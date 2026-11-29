@@ -17,7 +17,7 @@ use huntaway_mcp::transport::control::{McpControl, McpMessage};
 use huntaway_platform::config::VERSION;
 use huntaway_runs::Run;
 use huntaway_agents::codex::queries::{CodexQueries, QueriesConfig};
-use huntaway_agents::codex::requests::{Classified, CodexRequest, prompt_answer};
+use huntaway_agents::codex::requests::{Classified, CodexRequest};
 use huntaway_runs::claude::ClaudeOutput;
 use huntaway_runs::codex::{AgentOutput, CodexOutput};
 use huntaway_runs::dir::RunDir;
@@ -118,44 +118,6 @@ impl AgentRequestHandler for PermissionRequests {
     }
 }
 
-/// Codex's approvals and questions (R6.1), asked as the permission prompts Claude's `can_use_tool` are
-/// (`Permissions.onCodex`): in the background, as `stdio:<run>:codex:<id>`.
-struct CodexPrompts {
-    permissions: Arc<Permissions>,
-}
-
-impl CodexRequestHandler for CodexPrompts {
-    fn handle(&self, run: Run, request: CodexRequest, classified: Classified) -> BoxFuture {
-        let permissions = self.permissions.clone();
-        Box::pin(async move {
-            let Classified::Prompt {
-                tool_name,
-                input,
-                tool_use_id,
-                ask,
-            } = classified
-            else {
-                return;
-            };
-            let u = huntaway_runs::permissions::ToolUse {
-                tool_name,
-                input,
-                tool_use_id,
-                codex: Some(ask),
-                acp: false,
-            };
-            let id = huntaway_agents::codex::requests::request_id(&request.id);
-            if let Err(e) = permissions.on_codex(&run, &id, u).await {
-                tracing::error!(
-                    module = "permissions",
-                    "run={} a Codex prompt failed: {e:?}",
-                    run.id
-                );
-            }
-        })
-    }
-}
-
 /// The board's tools as a Codex thread's dynamic tools (`McpCodexRegistered`): each `item/tool/call` a board call.
 struct CodexTools {
     calls: Arc<huntaway_mcp::calls::ToolCalls>,
@@ -197,18 +159,7 @@ impl RunLink for ServerRunLink {
         decision: &'a huntaway_runs::permissions::Decision,
     ) -> huntaway_runs::output::BoxFuture<'a, bool> {
         Box::pin(async move {
-            let updated = match decision {
-                huntaway_runs::permissions::Decision::Allow { updated_input, .. } => {
-                    Some(updated_input)
-                }
-                huntaway_runs::permissions::Decision::Deny { .. } => None,
-            };
-            let mut answer = serde_json::Map::new();
-            answer.insert(
-                "result".into(),
-                prompt_answer(ask, decision.is_allow(), updated),
-            );
-            let id = ask.get("id").cloned().unwrap_or(Value::Null);
+            let (id, answer) = huntaway_runs::permissions::codex::codex_answer(ask, decision);
             self.requests.respond_codex(&run.id, &id, &answer)
         })
     }
@@ -354,7 +305,7 @@ impl RunsArea {
         }));
         requests.register_codex(
             CodexKind::Prompt,
-            Arc::new(CodexPrompts {
+            Arc::new(huntaway_runs::permissions::codex::CodexPrompts {
                 permissions: server.permissions.clone(),
             }),
         );
