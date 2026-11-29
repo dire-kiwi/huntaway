@@ -23,6 +23,11 @@ base64 = "0.22"
 getrandom = "0.3"
 # `host.info` asked over HTTP when a host is linked by URL, and a found host's health.
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"] }
+# Discovery's mDNS: address reuse and the interface multicast goes out of (socket2), the machine's interfaces
+# (getifaddrs).
+socket2 = { version = "0.6", features = ["all"] }
+libc = "0.2"
 
 [dev-dependencies]
 tempfile = "3"
+tokio = { workspace = true, features = ["test-util"] }

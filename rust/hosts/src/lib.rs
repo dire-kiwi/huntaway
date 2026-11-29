@@ -11,4 +11,5 @@
 //! - `discovery`: finding other hosts (mDNS, Tailscale, the hosts linked hosts link).
 //! - `settings_sync`: settings kept the same across hosts, with version vectors (`SettingsSync`, its exchange).
 
+pub mod discovery;
 pub mod seal;
