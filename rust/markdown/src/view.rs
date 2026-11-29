@@ -16,7 +16,7 @@ use crate::highlight::{self, fence_lang};
 use crate::inline::{Atom, Geometry, Paragraph, RunStyle};
 use crate::links::{DocPath, board_doc_link, shows_url};
 use crate::parse::{self, Align, Block, Doc, Inline, List, Table};
-use crate::style::{self, BODY, BODY_LH, MONO, SANS};
+use crate::style::{self, BODY, BODY_LH, MONO, SANS, em};
 
 actions!(markdown, [Copy, SelectAll]);
 
@@ -596,7 +596,7 @@ impl Build<'_> {
                     BODY_LH,
                     TextAlign::Left,
                     "\n\n",
-                    (16., 16.),
+                    (em(16., 14., BODY), em(16., 14., BODY)),
                 )?
             }
             Block::Html(text) => {
@@ -610,9 +610,9 @@ impl Build<'_> {
                 ix.base.size = size;
                 ix.base.weight = weight;
                 ix.code_size = match level {
-                    2 => 18.,
-                    3 => 16.,
-                    _ => size * 12. / 14.,
+                    2 => em(18., 20., size),
+                    3 => em(16., 18., size),
+                    _ => em(12., 14., size),
                 };
                 if *level <= 4 {
                     ix.base.color = style::headings();
@@ -644,9 +644,9 @@ impl Build<'_> {
                     p.push(Inline::Text("\u{201d}".into()));
                 }
                 Node::Box {
-                    margin: (18.667, 18.667),
+                    margin: (em(24., 18., BODY), em(24., 18., BODY)),
                     style: BoxStyle {
-                        padding: [0., 0., 0., 15.556],
+                        padding: [0., 0., 0., em(20., 18., BODY)],
                         border: [0., 0., 0., 4.],
                         border_color: Some(style::line_strong()),
                         ..BoxStyle::default()
@@ -659,7 +659,7 @@ impl Build<'_> {
             Block::Code { lang, text } => self.code(lang.as_deref(), text),
             Block::Table(table) => self.table(table),
             Block::Rule => Node::Box {
-                margin: (40., 40.),
+                margin: (em(40., 14., BODY), em(40., 14., BODY)),
                 style: BoxStyle {
                     border: [1., 0., 0., 0.],
                     border_color: Some(style::line()),
@@ -897,13 +897,13 @@ impl Build<'_> {
                             let (mut mt, mut mb) = if inner.top_item && list.ordered.is_none() {
                                 (8., 8.)
                             } else {
-                                (16., 16.)
+                                (em(16., 14., BODY), em(16., 14., BODY))
                             };
                             if inner.top_item && i == 0 {
-                                mt = 16.;
+                                mt = em(16., 14., BODY);
                             }
                             if inner.top_item && i + 1 == count {
-                                mb = 16.;
+                                mb = em(16., 14., BODY);
                             }
                             self.text(atoms, &ix.base, BODY_LH, TextAlign::Left, sep, (mt, mb))
                         }
@@ -944,9 +944,9 @@ impl Build<'_> {
                     },
                 };
                 Node::Box {
-                    margin: (4., 4.),
+                    margin: (em(4., 14., BODY), em(4., 14., BODY)),
                     style: BoxStyle {
-                        padding: [0., 0., 0., 6.],
+                        padding: [0., 0., 0., em(6., 14., BODY)],
                         ..BoxStyle::default()
                     },
                     marker: Some(marker),
@@ -955,9 +955,13 @@ impl Build<'_> {
             })
             .collect();
         Node::Box {
-            margin: if cx.in_list { (8., 8.) } else { (16., 16.) },
+            margin: if cx.in_list {
+                (em(8., 14., BODY), em(8., 14., BODY))
+            } else {
+                (em(16., 14., BODY), em(16., 14., BODY))
+            },
             style: BoxStyle {
-                padding: [0., 0., 0., 22.],
+                padding: [0., 0., 0., em(22., 14., BODY)],
                 ..BoxStyle::default()
             },
             marker: None,
@@ -981,13 +985,18 @@ impl Build<'_> {
             )
         } else {
             (
-                12.5 * 12. / 14.,
+                em(12., 14., 12.5),
                 12.5,
-                20.833,
-                [8.333, 12.5, 8.333, 12.5],
+                em(20., 12., 12.5),
+                [
+                    em(8., 12., 12.5),
+                    em(12., 12., 12.5),
+                    em(8., 12., 12.5),
+                    em(12., 12., 12.5),
+                ],
                 style::pre_code(),
                 style::pre_bg(),
-                (20.833, 20.833),
+                (em(20., 12., 12.5), em(20., 12., 12.5)),
             )
         };
         let base = RunStyle {
@@ -1122,10 +1131,30 @@ fn link_ix(ix: &Ix, link: usize) -> Ix {
 /// A heading's size, line height, weight and margins (prose-sm's; h5 and h6 have none of their own).
 fn heading(level: u8) -> (f32, f32, FontWeight, (f32, f32)) {
     match level {
-        1 => (30., 36., FontWeight::EXTRA_BOLD, (0., 24.)),
-        2 => (20., 28., FontWeight::BOLD, (32., 16.)),
-        3 => (18., 28., FontWeight::SEMIBOLD, (28., 8.)),
-        4 => (BODY, 20., FontWeight::SEMIBOLD, (20., 8.)),
+        1 => (
+            30.,
+            em(36., 30., 30.),
+            FontWeight::EXTRA_BOLD,
+            (0., em(24., 30., 30.)),
+        ),
+        2 => (
+            20.,
+            em(28., 20., 20.),
+            FontWeight::BOLD,
+            (em(32., 20., 20.), em(16., 20., 20.)),
+        ),
+        3 => (
+            18.,
+            em(28., 18., 18.),
+            FontWeight::SEMIBOLD,
+            (em(28., 18., 18.), em(8., 18., 18.)),
+        ),
+        4 => (
+            BODY,
+            em(20., 14., BODY),
+            FontWeight::SEMIBOLD,
+            (em(20., 14., BODY), em(8., 14., BODY)),
+        ),
         _ => (BODY, BODY_LH, FontWeight::NORMAL, (0., 0.)),
     }
 }

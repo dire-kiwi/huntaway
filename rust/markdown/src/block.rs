@@ -138,15 +138,18 @@ pub struct LaidCell {
     pub text: Option<Rc<inline::Layout>>,
 }
 
+/// A length as Chromium keeps it: in 64ths of a pixel, rounded down (a 22.4px line is 22.390625px). Over a long
+/// document the difference adds up to pixels.
+pub(crate) fn lu(v: f32) -> f32 {
+    (v * 64.).floor() / 64.
+}
+
 /// Lays `node` out in `width`.
 pub fn layout(node: &Node, width: f32, window: &Window) -> Laid {
+    let (mt, mb) = node.margin();
+    let margin = &(lu(mt), lu(mb));
     match node {
-        Node::Text {
-            margin,
-            para,
-            nowrap,
-            ..
-        } => {
+        Node::Text { para, nowrap, .. } => {
             let l = Rc::new(inline::layout(para, (!nowrap).then_some(width), window));
             Laid {
                 width: if *nowrap {
@@ -161,12 +164,12 @@ pub fn layout(node: &Node, width: f32, window: &Window) -> Laid {
             }
         }
         Node::Box {
-            margin,
             style,
             marker,
             children,
+            ..
         } => {
-            let [pt, pr, pb, pl] = style.padding;
+            let [pt, pr, pb, pl] = style.padding.map(lu);
             let [bt, br, bb, bl] = style.border;
             let inner = (width - pl - pr - bl - br).max(0.);
             let kids: Vec<Laid> = children.iter().map(|c| layout(c, inner, window)).collect();
@@ -219,7 +222,7 @@ pub fn layout(node: &Node, width: f32, window: &Window) -> Laid {
                 },
             }
         }
-        Node::Table { margin, rows } => {
+        Node::Table { rows, .. } => {
             let cols = rows.iter().map(|r| r.cells.len()).max().unwrap_or(0);
             // Each column's widest content with its padding; the width shared out in proportion to them.
             let mut max = vec![0f32; cols];

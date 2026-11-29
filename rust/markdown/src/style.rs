@@ -71,4 +71,13 @@ pub fn selection() -> Hsla {
 
 /// The body: 14px, a line height of 1.6.
 pub const BODY: f32 = 14.;
-pub const BODY_LH: f32 = 22.4;
+/// `1.6 * 14` as Chromium has it: in doubles, then a float (22.3999996px).
+pub const BODY_LH: f32 = (1.6_f64 * 14.) as f32;
+
+/// Tailwind Typography's `em(px, base)` at a font size of `size`, as Chromium computes it: the plugin's ratio rounded to
+/// seven decimals (16/14 is 1.1428571em), times the size in doubles, kept as a float (15.9999990px), which block.rs's
+/// `lu` then keeps in 64ths of a pixel (15.984375px). Over a long document the difference is pixels.
+pub fn em(px: f32, base: f32, size: f32) -> f32 {
+    let ratio = (f64::from(px) / f64::from(base) * 1e7).round() / 1e7;
+    (ratio * f64::from(size)) as f32
+}

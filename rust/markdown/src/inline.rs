@@ -597,7 +597,7 @@ pub fn layout(p: &Paragraph, width: Option<f32>, window: &Window) -> Layout {
         rows.pop();
     }
 
-    let lh = p.line_height;
+    let lh = crate::block::lu(p.line_height);
     // Chromium's: the font's ascent and descent rounded to whole pixels, and the half-leading above them floored, so
     // a line's baseline is a whole number of pixels below its top.
     let (ascent, descent) = (ascent.round(), descent.round());
