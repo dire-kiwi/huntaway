@@ -27,7 +27,7 @@ Beside this file:
 
 ## Before you start: what you have
 
-Find out these three things and keep them in mind:
+Find out these four things and keep them in mind:
 
 1. **The board's learning tools.** If you have `learning_get`, you are in a subject's own learning thread, and the
    board keeps the subject and its objectives: `learning_get` gives the subject's name, scope and guide, and
@@ -47,6 +47,13 @@ Find out these three things and keep them in mind:
    when it writes nothing.
 3. **Interactive replies.** If the board told you that you can reply with UI (A2UI), you can ask the step 1 question
    as a short form. If it didn't, ask it as plain text.
+
+4. **A builder.** On the board, the user can choose one model to talk with them and another to build the subject's
+   guide and questions. A learning thread then has a subagent, `learning-builder`, on the building model. Your
+   instructions say so if you have one, or if you are one. The thread does the steps that talk with the user: it asks
+   (step 1), shows the proposal and takes the corrections (step 3), and tells the user (step 7). The builder does the
+   rest: the survey (step 2), the outline and objectives of the proposal, and steps 4 to 6. Without a builder, you do
+   every step yourself.
 
 Write down the commit you read: `git rev-parse --short HEAD` in the repository. If you are in a task's worktree
 whose branch hasn't changed the subject's files, use the commit of the branch it came from (`git merge-base HEAD

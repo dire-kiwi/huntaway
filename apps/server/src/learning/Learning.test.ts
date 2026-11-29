@@ -3,12 +3,15 @@ import { Effect, Option, Stream } from "effect"
 import { SecureRandom } from "effect/crypto"
 import { isOnBoard, ObjectiveId, ProjectId, QuestionId, SubjectId, TaskId, threadKindOf, Timestamp } from "@huntaway/contracts"
 import type { BoardEvent, LearningSubject, Mark, QuestionKind } from "@huntaway/contracts"
-import { gitRepo, TestBoard } from "@huntaway/testing"
+import { fakeAgent, gitRepo, TestBoard } from "@huntaway/testing"
+import { builderAgents } from "../agents/claude/launch.ts"
+import { LEARNING_BUILDER } from "../prompts/learning.ts"
 import { Actor } from "../platform/Changes.ts"
 import { Db } from "../platform/Db.ts"
 import { Events } from "../platform/Events.ts"
 import { Profiles } from "../profiles/Profiles.ts"
 import { Projects } from "../projects/Projects.ts"
+import { LaunchFacts } from "../runs/LaunchFacts.ts"
 import { RunRepo } from "../runs/RunRepo.ts"
 import { Runs } from "../runs/Runs.ts"
 import { HostSettings } from "../settings/HostSettings.ts"
@@ -260,6 +263,43 @@ describe("Learning", () => {
             [s.id, project.id, true],
           ],
         )
+      }),
+    ),
+  )
+
+  // HE-134
+  it.effect("has two models: its thread's own, and the one its guide and questions are built on, as the thread's builder", () =>
+    run(
+      Effect.gen(function* () {
+        yield* switchOn
+        const learning = yield* Learning
+        const facts = yield* LaunchFacts
+        const { project } = yield* board
+        // Neither given: the thread inherits its model, and builds on it too.
+        const plain = yield* learning.create({ project_id: project.id, name: "How a chart runs", model: " ", build_model: "" })
+        assert.deepStrictEqual([plain.build_model, (yield* (yield* Tasks).get(threadOf(plain))).model], [null, null])
+        const alone = (yield* facts.claude((yield* fakeAgent({ task: threadOf(plain) })).run, "go")).spec
+        assert.isFalse(alone.args.includes("--agents"))
+        assert.notInclude(alone.systemPrompt, LEARNING_BUILDER)
+        // Both given: the thread talks on one, and has the builder on the other.
+        const s = yield* learning.create({ project_id: project.id, name: "The language", model: " sonnet ", build_model: " claude-opus-5-5 " })
+        assert.deepStrictEqual([s.build_model, (yield* (yield* Tasks).get(threadOf(s))).model], ["claude-opus-5-5", "sonnet"])
+        assert.strictEqual((yield* learning.subject(s.id)).subject.build_model, "claude-opus-5-5")
+        const launched = (yield* facts.claude((yield* fakeAgent({ task: threadOf(s) })).run, "go")).spec
+        assert.strictEqual(launched.args[launched.args.indexOf("--model") + 1], "sonnet")
+        assert.strictEqual(launched.args[launched.args.indexOf("--agents") + 1], yield* builderAgents("claude-opus-5-5"))
+        assert.include(launched.systemPrompt, `another model than yours, claude-opus-5-5, which you have as the subagent \`${LEARNING_BUILDER}\``)
+        // Changed, its thread's next run builds with the new one; cleared, the thread builds for itself again.
+        assert.strictEqual((yield* learning.update(s.id, { build_model: "opus" })).build_model, "opus")
+        const next = (yield* facts.claude((yield* fakeAgent({ task: threadOf(s) })).run, "go")).spec
+        assert.strictEqual(next.args[next.args.indexOf("--agents") + 1], yield* builderAgents("opus"))
+        assert.strictEqual((yield* learning.update(s.id, { build_model: " " })).build_model, null)
+        const cleared = (yield* facts.claude((yield* fakeAgent({ task: threadOf(s) })).run, "go")).spec
+        assert.isFalse(cleared.args.includes("--agents"))
+        assert.notInclude(cleared.systemPrompt, LEARNING_BUILDER)
+        // A change that doesn't name it leaves it.
+        yield* learning.update(s.id, { build_model: "opus" })
+        assert.strictEqual((yield* learning.update(s.id, { scope: "Charts" })).build_model, "opus")
       }),
     ),
   )

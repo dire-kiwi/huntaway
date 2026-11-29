@@ -455,6 +455,7 @@ Superseded by HE-96 (above): kept as the record of what came over.
 The Learn pages (`components/learning/`), a subject's page (the thread's `TaskView` with an `aside`: a column beside
 the thread, or a tab where there's no room), the quiz card (`task/thread/QuizCard.tsx`, with code blocks highlighted
 by `HighlightedCode.tsx`) and a learning thread's folded working. See [16-learning.md](16-learning.md#the-web).
+HE-134 added a subject's two models (`learning/Models.tsx`): see [16-learning.md](16-learning.md#two-models).
 
 ### As built in 4.8 (HE-5): web
 

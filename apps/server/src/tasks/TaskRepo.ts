@@ -394,6 +394,12 @@ export interface TaskRepoShape {
   readonly configs: (profile: ProfileId, project: ProjectRef | null) => Effect.Effect<ReadonlyArray<AgentConfigId>>
   /** How many of a profile's projects that aren't archived are in a group. */
   readonly groupProjects: (profile: ProfileId, group: string) => Effect.Effect<number>
+  /**
+   * HE-134: the model the subject of a learning thread has its guide and questions built on (`learning_subjects.build_model`),
+   * if it has one; null for any other task. Read here, above the learning area, for the thread's launch, which is above
+   * it too (docs/plan/16-learning.md, "Two models").
+   */
+  readonly learningBuildModel: (thread: TaskId) => Effect.Effect<string | null>
 
   // The queue and steers (docs/plan/04-database.md): the rows the task's `queued_message` and `steering` are read from.
   /** The messages queued for the task's next run, in order. */
@@ -435,6 +441,7 @@ const LostRows = JsonColumn(Schema.Array(Schema.Struct({ kind: Schema.String, la
 const projectRows = rowsOf(ProjectRow)
 const profileRows = rowsOf(ProfileRow)
 const idRows = rowsOf(Id)
+const buildModelRows = rowsOf(Schema.Struct({ build_model: Text }))
 const taskIdRows = rowsOf(TaskIdRow)
 const projectIdRows = rowsOf(ProjectIdRow)
 const inFluxRows = rowsOf(WorktreeInFlux)
@@ -573,6 +580,12 @@ export class TaskRepo extends Context.Service<TaskRepo, TaskRepoShape>()("huntaw
       const groupProjects = (profileId: ProfileId, group: string) =>
         count(sql`SELECT COUNT(*) AS n FROM projects WHERE profile_id = ${profileId} AND group_name = ${group} AND archived_at IS NULL`)
 
+      const learningBuildModel = (thread: TaskId) =>
+        Effect.map(buildModelRows(sql`SELECT build_model FROM learning_subjects WHERE task_id = ${thread}`), (found) => {
+          const model = found[0]?.build_model?.trim() ?? ""
+          return model === "" ? null : model
+        })
+
       const queued = (task: TaskId) => queueRows(sql`SELECT text, source, automation_run_id, hops FROM task_queue WHERE task_id = ${task} ORDER BY seq`)
       const enqueue = (task: TaskId, row: QueuedRow, now: Timestamp) =>
         sql`INSERT INTO task_queue (task_id, text, source, automation_run_id, hops, created_at)
@@ -675,6 +688,7 @@ export class TaskRepo extends Context.Service<TaskRepo, TaskRepoShape>()("huntaw
         profiles,
         configs,
         groupProjects,
+        learningBuildModel,
       })
     }),
   )

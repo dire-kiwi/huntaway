@@ -294,6 +294,8 @@ export class Prompts extends Context.Service<Prompts, PromptsShape>()("huntaway-
           pen: kind._tag === "Pen" ? yield* penOf(task, kind) : "",
           stackBrief: kind._tag === "Stack" ? yield* stackBriefFor(task) : "",
           stackLevel,
+          // HE-134: a learning thread on Claude Code has its subject's builder (`LaunchFacts` gives it the subagent).
+          builder: kind._tag === "Learning" && !run.codex ? yield* taskRepo.learningBuildModel(task.id) : null,
           github: yield* githubOf(task, project),
           // The board serves gh (4.4), and docs when the docs plugin runs (HE-42), unless the project has its own server of
           // that name or turns it off (6.4).

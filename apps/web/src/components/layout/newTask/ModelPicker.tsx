@@ -12,6 +12,8 @@ export function ModelPicker({
   placeholder = "model id, e.g. claude-opus-5-5",
   commitOnBlur = false,
   className = pickerClass,
+  title = "Model",
+  defaultLabel = "Default model",
 }: {
   value: string
   onChange: (v: string) => void
@@ -25,6 +27,10 @@ export function ModelPicker({
    */
   commitOnBlur?: boolean | undefined
   className?: string | undefined
+  /** What it's the model of, where a form has more than one picker. */
+  title?: string | undefined
+  /** What picking none is called: "Default model" (with what it inherits), or what stands in for it. */
+  defaultLabel?: string | undefined
 }) {
   const [editing, setEditing] = useState(false)
   const [draft, setDraft] = useState("")
@@ -36,6 +42,7 @@ export function ModelPicker({
     return (
       <Input
         autoFocus
+        aria-label={title}
         value={draft}
         placeholder={placeholder}
         className="h-7 w-52 font-mono text-[12px]"
@@ -58,6 +65,7 @@ export function ModelPicker({
     return (
       <Input
         autoFocus
+        aria-label={title}
         value={value}
         placeholder={placeholder}
         className="h-7 w-52 font-mono text-[12px]"
@@ -74,8 +82,8 @@ export function ModelPicker({
     )
   }
   return (
-    <Select className={className} title="Model" value={value} onChange={(v) => (v === "__custom" ? startEditing() : onChange(v))}>
-      <option value="">{inherited ? `Default model (${inherited})` : "Default model"}</option>
+    <Select className={className} title={title} value={value} onChange={(v) => (v === "__custom" ? startEditing() : onChange(v))}>
+      <option value="">{inherited ? `${defaultLabel} (${inherited})` : defaultLabel}</option>
       {options.map((m) => (
         <option key={m.id} value={m.id}>
           {m.label}

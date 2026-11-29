@@ -63,6 +63,12 @@ export const LearningSubject = Schema.Struct({
   known_at: Schema.NullOr(Timestamp),
   /** What the agent said of the user's knowledge when it finished the subject (`learning_finish`), or of the last sitting it paused. */
   summary: Schema.NullOr(Schema.String),
+  /**
+   * HE-134: the model its guide and its questions are built on, by its thread's `learning-builder` subagent, while its
+   * thread (on its own model, its task's) talks with the user. Null: the thread's own model builds them too. Claude
+   * Code threads only. Absent from older servers.
+   */
+  build_model: Schema.optional(Schema.NullOr(Schema.String)),
   created_at: Timestamp,
   updated_at: Timestamp,
   /** Worked out: its objectives' levels, and when its last question was asked. */
@@ -152,6 +158,10 @@ export const NewSubject = Schema.Struct({
   scope: Schema.optional(Schema.String),
   /** An existing guide's slug; none to have one written first. */
   guide: Schema.optional(Schema.NullOr(Schema.String)),
+  /** HE-134: the model its thread talks with the user on; unset or blank is its project's, then its profile's, then the host's. */
+  model: Schema.optional(Schema.NullOr(Schema.String)),
+  /** HE-134: the model its guide and questions are built on (`LearningSubject.build_model`); unset or blank is the thread's own. */
+  build_model: Schema.optional(Schema.NullOr(Schema.String)),
 })
 export interface NewSubject extends Schema.Schema.Type<typeof NewSubject> {}
 
@@ -162,6 +172,8 @@ export const SubjectPatch = Schema.Struct({
   guide: Schema.optional(Schema.NullOr(Schema.String)),
   status: Schema.optional(SubjectStatus),
   commit: Schema.optional(Schema.NullOr(Schema.String)),
+  /** HE-134: null or blank is the thread's own model. Its thread's next run builds with it. (The thread's own model is its task's: `tasks.update`.) */
+  build_model: Schema.optional(Schema.NullOr(Schema.String)),
 })
 export interface SubjectPatch extends Schema.Schema.Type<typeof SubjectPatch> {}
 

@@ -11,6 +11,7 @@ version 3); this page is the area as built, and each task of the stack adds what
 | 3   | HE-128 | The board tools (`learning_get`, `learning_set`, `quiz_ask`, `quiz_mark`, `learning_finish`), the card  |
 | 4   | HE-129 | The thread's real prompt (`prompts/learning.ts`), the two skills built in and given to every learning thread |
 | 5   | HE-130 | The web: a Learn page per project and per profile, New subject, a subject's page, the question card      |
+| 6   | HE-134 | Two models: the thread's own, and one its guide and questions are built on (the `learning-builder` subagent) |
 
 Everything is behind the `learning` experiment (Settings → Experiments) until the trial on Roadbook is done: every
 `learning.*` RPC (and every method of `Learning`) is `Unavailable` (`what: "learning"`) while it is off.
@@ -50,6 +51,7 @@ as a scratch task. Its row in each table over the kind:
 | Workflows                            | Not run on it (`workflows/engine/start.ts`)                                                   |
 | Its system prompt                    | `prompts/learning.ts` (`learningThread`, HE-129): "The prompt", below                        |
 | Its skills (`AgentTools`)            | `learning-guide` and `learning-quiz`, built in, whatever the switches say: "Built-in skills", below |
+| Its models                           | Its own (`tasks.model`, as any thread's) talks with the user; its subject's `build_model`, if it has one, builds the guide and the questions as a subagent: "Two models", below |
 
 It reads the project's repository without changing it, as a scratch task in a project does: the prompt says so, and
 the `learning-quiz` skill makes copies in the thread's folder for anything that writes. No worktree, so a subject
@@ -83,8 +85,13 @@ the agent, in this order:
   runs in a copy in its folder), and hands code work to a task with `create_task`;
 - the board's tools (`boardTools`), and that it asks with `request_user_input` and never moves its thread.
 
-Goldens: "learning thread" and "learning thread on an ACP agent" in `agents/prompts/fixtures/systemPrompts.ts`, and a
-test that each learning tool is named in it as its `Tool` is.
+- HE-134, with a builder ("Two models", below): after the skills, that the guide and the questions are built on another
+  model, by the `learning-builder` subagent, what it gives the builder (the guide's proposal and writing, each
+  question's preparing) and what stays its own (asking, marking, saying what was right); and `quiz_ask`'s `expected` is
+  then the answer the builder established.
+
+Goldens: "learning thread", "learning thread on an ACP agent" and "learning thread with a builder" in
+`agents/prompts/fixtures/systemPrompts.ts`, and a test that each learning tool is named in it as its `Tool` is.
 
 ### Built-in skills
 
@@ -123,14 +130,50 @@ fields (`core` a boolean, kinds in lowercase, `check` null for reading) and that
 `final`, the card's own Hint and I don't know, the answers' messages, a typed reply closing the card, and
 `learning_finish` paused closing an open question.
 
+## Two models
+
+HE-134. A subject has two models, so that a fast one can talk with the user while a stronger one does the reading and
+writing (or the other way round):
+
+| Model        | Kept                                         | Does                                                                                     |
+| ------------ | -------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| The thread's | `tasks.model`, on the subject's thread       | Talks with the user: asks what the skills ask, shows proposals, asks each question, marks the answers, finishes |
+| The builder's | `learning_subjects.build_model` (null: none) | Surveys the code, proposes the guide's outline and objectives, writes and publishes the guide, prepares each question with its answer; decides a contested mark |
+
+- **The thread's own** is its task's model, as any thread's: `NewSubject.model` sets it when the subject is made (blank:
+  the project's, then the profile's, then the host's), and `tasks.update` changes it after (the picker beside the
+  thread's message box).
+- **The builder is a subagent of the thread**, `learning-builder` (`LEARNING_BUILDER`, `prompts/learning.ts`), not a
+  thread or a run of its own. A Claude Code run of a learning thread whose subject has a `build_model` is launched with
+  `--agents` (`agents/claude/launch.ts` `builderAgents`): the builder's description and prompt (`learningBuilder`), its
+  `model` (an alias or an id, as `--model` takes them), `skills` (`LEARNING_SKILLS`, both in its context from the
+  start: a subagent has none of its thread's), and `disallowedTools`, the board's tools that are the thread's own
+  (`BUILDER_KEPT_FROM`: `quiz_ask`, `quiz_hint`, `quiz_mark`, `learning_finish`, `request_user_input`). It keeps
+  `learning_get` and `learning_set` (it registers the objectives of the guide it writes) and the docs server.
+- **The thread is told** (`learningThread`'s `builder`, from `PromptContext.builder`): "The prompt", above. The builder
+  is told what it is, the pieces it's started for and what each returns, that it never talks with the user, and that
+  it doesn't change the project.
+- **Both read one fact**, at each launch: `TaskRepo.learningBuildModel(thread)` (`learning_subjects.build_model` by the
+  subject's `task_id`). `Prompts` and `LaunchFacts` are above the learning area in the dependency order, so the read
+  is in the task repository, which the learning tables already join. A change to `build_model` (`learning.update`)
+  applies from the thread's next run; cleared, the thread builds for itself again.
+- **Without one** (null, the default) nothing changes: the thread does everything, as before HE-134.
+- **Claude Code only.** Codex and ACP agents aren't given the subagent, so a thread on one is told nothing of it and
+  builds for itself, whatever `build_model` says; the web offers the second picker only for a thread on Claude Code.
+- The builder's steps show in the thread as any subagent's (folded with the rest of the working), and beside the
+  subject as the agent's subagents do (HE-130).
+
+Checked on Claude Code 2.1.332: a `--agents` definition with a model's id runs its subagent on that model while the
+session runs on another, and its `skills` are loaded from a folder given with `--add-dir`, as a run's skills are.
+
 ## Data
 
-One migration, `2026-11-29-learning.ts`, and HE-128's `2026-11-30-learning-summary.ts` (the subject's `summary`).
-Every table is STRICT.
+One migration, `2026-11-29-learning.ts`, HE-128's `2026-11-30-learning-summary.ts` (the subject's `summary`) and
+HE-134's `2026-12-01-learning-build-model.ts` (its `build_model`). Every table is STRICT.
 
 | Table                 | Columns                                                                                                                                                                           |
 | --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `learning_subjects`   | id, profile_id, project_id (both cascade), name (unique per profile and project, NOCASE), scope, guide (a Docs slug), task_id (its thread), commit_sha, status, known_at, summary (HE-128), created_at, updated_at |
+| `learning_subjects`   | id, profile_id, project_id (both cascade), name (unique per profile and project, NOCASE), scope, guide (a Docs slug), task_id (its thread), commit_sha, status, known_at, summary (HE-128), build_model (HE-134), created_at, updated_at |
 | `learning_objectives` | id, subject_id (cascades), number (`O<n>`, unique in the subject), text, core, refs (JSON), kinds (JSON), check_command, retired, created_at, updated_at                         |
 | `learning_questions`  | id, subject_id (cascades), number (`Q<n>`), objectives (JSON ids), kind, final, prompt, options (JSON), starter, language, expected, check_command, commit_sha, request_id, asked_at, answer, answered_at, mark, hinted, feedback, marked_at |
 | `tasks`               | `learning_subject_id`: the subject a learning thread is for                                                                                                                       |
@@ -194,7 +237,7 @@ In `packages/contracts/src/learning.ts`. Ids: `SubjectId`, `ObjectiveId`, `Quest
   `APPLIED_KINDS`, `isApplied`. `Level`: `new`, `shaky`, `solid`. `SubjectStatus`: `learning`, `paused`, `known`.
   `Mark`: `correct`, `partly`, `wrong`, `unanswered` (closed without an answer: the user stopped).
 - `LearningSubject`: the row's fields (`task_id` null once its thread is gone; `summary`, the agent's at
-  `learning_finish`), with `levels` (`LevelCounts`:
+  `learning_finish`; `build_model`, HE-134, optional: absent from older servers), with `levels` (`LevelCounts`:
   objectives not retired at each level) and `last_asked_at`, worked out.
 - `LearningObjective`: `number`, `text`, `core`, `refs`, `kinds`, `check` ("Checked with"), `retired`, and the
   rule's `level`, `counting` (the question ids that count towards it) and `needs` (`ObjectiveNeeds`, null once solid).
@@ -203,8 +246,8 @@ In `packages/contracts/src/learning.ts`. Ids: `SubjectId`, `ObjectiveId`, `Quest
   `answered_at`, `mark`, `hinted`, `feedback`, `marked_at`.
 - `LearningSubjectDetail` (`learning.subject`): `subject`, `objectives`, `questions` (in order), `known`, `final` (the
   final task's question id that passed).
-- `NewSubject`: `project_id`, `name`, `scope?`, `guide?`. `SubjectPatch`: `name?`, `scope?`, `guide?`, `status?`,
-  `commit?`.
+- `NewSubject`: `project_id`, `name`, `scope?`, `guide?`, and HE-134's `model?` (its thread's) and `build_model?`.
+  `SubjectPatch`: `name?`, `scope?`, `guide?`, `status?`, `commit?`, `build_model?` (null or blank: none).
 
 **A question's `expected` and `check` are null in everything a client gets until it's marked** (`correct`, `partly`
 or `wrong`; an `unanswered` one may be asked again, so it keeps them back too): `Learning.subject` sends questions
@@ -320,7 +363,10 @@ always in the narrow layout), and the profile's pages have **Learn** (`PluginEnt
 - **New subject** (`NewSubject.tsx`): the name, what it should cover and what for (the scope), and the guide: _Write
   one first_ (none) or _Use an existing guide_, a link to a Docs document or its slug (`guideSlug` takes the slug out
   of a link to any of its pages). From the profile's page it asks for the project too. `learning.create`, then the
-  subject's page. `Conflict` is said as "<project> has a subject called that already".
+  subject's page. `Conflict` is said as "<project> has a subject called that already". HE-134: and two models
+  (`Models.tsx`), **Thread's model** (the models of the config the thread will run on, the first its project offers;
+  none picked is what it inherits) and **Guide and questions** (`BuildModelPicker`: Claude's, or _Same as the
+  thread_), the second only where that config is Claude Code's (`hasBuilder`).
 - **The subject's page** is the thread's own view (`TaskView`) with an `aside`: the subject's column
   (`SubjectAside`) in place of the key items beside the thread, under the agent's todo list and subagents as the key
   items have them (the header leaves its Agents pill to the column), and where the view isn't wide enough for a column, a
@@ -328,7 +374,9 @@ always in the narrow layout), and the profile's pages have **Learn** (`PluginEnt
   its summary once it has one), its objectives (each with its level; opened, its refs, what it still needs
   (`needsText`) and its questions, those counting towards it marked), the final task's questions, the retired
   objectives folded, and **Remove subject**, which asks first (`learning.remove`, then the Learn page). A subject
-  whose thread was deleted shows the column alone.
+  whose thread was deleted shows the column alone. HE-134: under the levels, **Guide and questions** with the
+  builder's model (`BuildModel`: `learning.update`'s `build_model`, saved as it's picked), for a thread on Claude
+  Code; the thread's own model is beside its message box, as any thread's.
 - **The thread in the task view** (`isLearningThread`): its tabs are Thread, Terminal and Details (no Changes, Code or
   Review); it opens on Thread in any status (`openingTab`); no Start button (its start message is sent when it's made);
   its breadcrumb and Back go to the project's Learn page. It's _lasting_ (`taskFacts`): no status list, merge, pull
@@ -416,7 +464,13 @@ board tools use it.
   thread, off the board, started on the subject, lasting; made on a host without agents; levels from the questions and
   the answer key kept back until marked; known refused until the rule says so; renamed with its thread, with the
   events; two subjects of one project that don't touch each other, one removed with its thread and rows and the other
-  whole.
+  whole. HE-134: a subject's two models, its thread launched (`LaunchFacts.claude`) on its own with the builder on the
+  other and told of it, the builder changed and cleared.
+- HE-134: `agents/claude/launch.test.ts` (the `--agents` definition: its model, skills and the tools it's kept from;
+  none without a builder), `agents/prompts/system.test.ts` (the thread's paragraph, none for Codex or an ACP agent;
+  the builder's own prompt), `rpc/learning.test.ts` (`build_model` over the wire), and the browser's
+  `learning.test.mjs` (both pickers in New subject, the fake agent launched with `--model` and `--agents`, the
+  column's picker changed and cleared).
 - `rpc/learning.test.ts`: the RPCs in process: refused while off, the errors as the contract's, `expected` and `check`
   null over the wire until marked.
 - `packages/contracts/test/threadKind.test.ts`: the kind's rows.

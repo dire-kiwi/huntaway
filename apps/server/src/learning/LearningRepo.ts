@@ -30,6 +30,7 @@ const SubjectRow = Schema.Struct({
   status: SubjectStatus,
   known_at: Time,
   summary: Text,
+  build_model: Text,
   created_at: Timestamp,
   updated_at: Timestamp,
 })
@@ -79,7 +80,7 @@ const questionRows = rowsOf(QuestionRow)
 
 // The columns whose names differ from the wire's: `commit` and `check` are SQL keywords.
 const SELECT_SUBJECT = `SELECT s.id, s.profile_id, s.project_id, s.name, s.scope, s.guide, t.id AS task_id, s.commit_sha AS "commit",
-  s.status, s.known_at, s.summary, s.created_at, s.updated_at
+  s.status, s.known_at, s.summary, s.build_model, s.created_at, s.updated_at
 FROM learning_subjects s LEFT JOIN tasks t ON t.id = s.task_id`
 const SELECT_OBJECTIVE = `SELECT id, subject_id, number, text, core, refs, kinds, check_command AS "check", retired, created_at, updated_at
 FROM learning_objectives`
@@ -96,6 +97,8 @@ export interface NewSubjectRow {
   readonly scope: string
   readonly guide: string | null
   readonly task_id: TaskId
+  /** HE-134: the model its guide and questions are built on; null for its thread's own. */
+  readonly build_model: string | null
 }
 
 /** What a change to a subject writes; what is left out stays. */
@@ -107,6 +110,7 @@ export interface SubjectColumns {
   readonly status?: LearningSubject["status"] | undefined
   readonly known_at?: Timestamp | null | undefined
   readonly summary?: string | null | undefined
+  readonly build_model?: string | null | undefined
 }
 
 /** A new objective's row: numbered after the subject's others (`O<n>`, never reused), or with the free number it's given. */
@@ -172,8 +176,8 @@ export class LearningRepo extends Context.Service<LearningRepo, LearningRepoShap
         )
 
       const insertSubject: LearningRepoShape["insertSubject"] = (row, now) =>
-        sql`INSERT INTO learning_subjects (id, profile_id, project_id, name, scope, guide, task_id, created_at, updated_at)
-          VALUES (${row.id}, ${row.profile_id}, ${row.project_id}, ${row.name}, ${row.scope}, ${row.guide}, ${row.task_id}, ${now}, ${now})`.pipe(
+        sql`INSERT INTO learning_subjects (id, profile_id, project_id, name, scope, guide, task_id, build_model, created_at, updated_at)
+          VALUES (${row.id}, ${row.profile_id}, ${row.project_id}, ${row.name}, ${row.scope}, ${row.guide}, ${row.task_id}, ${row.build_model}, ${now}, ${now})`.pipe(
           Effect.asVoid,
           Effect.orDie,
         )

@@ -141,6 +141,39 @@ describe("claudeLaunch", () => {
     }),
   )
 
+  // HE-134
+  it.effect("a learning subject's builder is a subagent on its own model, with the learning skills and without the thread's own tools", () =>
+    Effect.gen(function* () {
+      const golden = goldenOf("a task's first run")
+      const spec = yield* claudeLaunch({ ...inputOf(golden, {}), model: "sonnet", builder: "claude-opus-5-5" })
+      // The thread's own model is the run's; the builder's is its subagent's.
+      assert.strictEqual(spec.args[spec.args.indexOf("--model") + 1], "sonnet")
+      const agents = yield* Schema.decodeEffect(Schema.fromJsonString(Schema.Record(Schema.String, Schema.Record(Schema.String, Schema.Unknown))))(
+        spec.args[spec.args.indexOf("--agents") + 1] ?? "",
+      ).pipe(Effect.orDie)
+      assert.deepStrictEqual(Object.keys(agents), ["learning-builder"])
+      const builder = agents["learning-builder"] ?? {}
+      assert.deepStrictEqual(
+        [builder["model"], builder["skills"], builder["disallowedTools"]],
+        [
+          "claude-opus-5-5",
+          ["learning-guide", "learning-quiz"],
+          [
+            "mcp__huntaway__quiz_ask",
+            "mcp__huntaway__quiz_hint",
+            "mcp__huntaway__quiz_mark",
+            "mcp__huntaway__learning_finish",
+            "mcp__huntaway__request_user_input",
+          ],
+        ],
+      )
+      assert.isTrue(typeof builder["description"] === "string" && typeof builder["prompt"] === "string")
+      // Without one, the run is given no agents of the board's.
+      assert.isFalse((yield* claudeLaunch(inputOf(golden, {}))).args.includes("--agents"))
+      assert.isFalse((yield* claudeLaunch({ ...inputOf(golden, {}), builder: null })).args.includes("--agents"))
+    }),
+  )
+
   // HE-107
   it.effect("Code Mode is asked for in the settings, beside the hooks or on its own", () =>
     Effect.gen(function* () {

@@ -1,16 +1,25 @@
 // HE-130: New subject (docs/plan/16-learning.md, The web): its name, what it should cover and what for, and either an
 // existing guide (a Docs document) or "write one first". `learning.create` makes the subject and its thread and starts
-// it; the subject's page opens on it.
+// it; the subject's page opens on it. HE-134: and its two models, the thread's own and the one its guide and questions
+// are built on.
 import type { HostProject as Project } from "@huntaway/client"
 import { ProjectId } from "@huntaway/contracts"
 import { clsx } from "clsx"
 import { Exit } from "effect"
 import { Loader2 } from "lucide-react"
 import { useState } from "react"
+import { inheritedModel, modelOptions, modelPlaceholder, ownModelPick, useAgentModels } from "../../agents"
+import { useBoard } from "../../state/board"
 import { isTagged, useMutation } from "../../state/mutation"
 import { navigate } from "../../state/route"
+import { useAvailableConfigs } from "../boardHelpers"
+import { ModelPicker } from "../layout/newTask/ModelPicker"
 import { Button, ErrorBox, Field, Help, Input, Modal, ModalFooter, Select, SUBMIT_KEYS, Textarea } from "../ui"
 import { guideSlug } from "./learning"
+import { BUILD_MODEL_HELP, BuildModelPicker, hasBuilder, THREAD_MODEL_HELP } from "./Models"
+
+/** A model picker as wide as its field. */
+const MODEL_CLASS = "h-8 w-full rounded-md border border-line bg-panel px-2 text-[12.5px] text-fg outline-none"
 
 /** `projects`: the ones it can be in (one, from a project's Learn page; the profile's, from the profile's). */
 export function NewSubjectModal({ projects, onClose }: { projects: ReadonlyArray<Project>; onClose: () => void }) {
@@ -20,13 +29,29 @@ export function NewSubjectModal({ projects, onClose }: { projects: ReadonlyArray
   const [scope, setScope] = useState("")
   const [existing, setExisting] = useState(false)
   const [guide, setGuide] = useState("")
+  // HE-134: its thread runs on the first config its project offers (as `learning.create` picks it), so the models are that one's.
+  const config = useAvailableConfigs(project?.host_id ?? "", project?.profile_id ?? "", project)[0]
+  const models = useAgentModels(project?.host_id ?? "", config)
+  const profileModel = useBoard((s) => s.profiles.find((p) => p.host_id === project?.host_id && p.id === project?.profile_id)?.default_model)
+  const hostModel = useBoard((s) => (project ? s.hostSettings[project.host_id]?.default_model : undefined))
+  const [model, setModel] = useState("")
+  const [buildModel, setBuildModel] = useState("")
+  const builds = hasBuilder(config)
   const [{ busy, error, failure }, create] = useMutation("learning.create")
   const slug = guideSlug(guide)
   const ready = !!project && name.trim() !== "" && (!existing || slug !== "") && !busy
   const submit = () => {
     if (!ready) return
     void create(project.host_id, {
-      subject: { project_id: ProjectId.make(project.id), name: name.trim(), scope: scope.trim(), guide: existing ? slug : null },
+      subject: {
+        project_id: ProjectId.make(project.id),
+        name: name.trim(),
+        scope: scope.trim(),
+        guide: existing ? slug : null,
+        // A pick left from another project's agent isn't this one's to run.
+        model: (builds ? model : ownModelPick(model, models)) || null,
+        build_model: (builds && buildModel) || null,
+      },
     }).then((exit) => {
       if (Exit.isSuccess(exit)) navigate({ name: "learn", projectId: project.id, subject: exit.value.id })
     })
@@ -98,6 +123,24 @@ export function NewSubjectModal({ projects, onClose }: { projects: ReadonlyArray
               onChange={(e) => setGuide(e.target.value)}
               placeholder="A link to the document, or its slug"
             />
+          )}
+        </div>
+        <div className="grid grid-cols-2 gap-3 narrow:grid-cols-1">
+          <Field label="Thread's model" help={THREAD_MODEL_HELP}>
+            <ModelPicker
+              title="Thread's model"
+              value={model}
+              onChange={setModel}
+              options={modelOptions(config, models)}
+              placeholder={modelPlaceholder(config)}
+              inherited={inheritedModel(config, models, project?.model, profileModel, hostModel)}
+              className={MODEL_CLASS}
+            />
+          </Field>
+          {builds && (
+            <Field label="Guide and questions" help={BUILD_MODEL_HELP}>
+              <BuildModelPicker value={buildModel} onChange={setBuildModel} className={MODEL_CLASS} />
+            </Field>
           )}
         </div>
         <ModalFooter className="space-y-3">

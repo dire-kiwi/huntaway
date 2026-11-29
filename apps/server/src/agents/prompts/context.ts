@@ -59,6 +59,11 @@ export interface PromptContext {
   readonly stackBrief: string
   /** HE-105: for a task that's a level of a stack, its place in it and the stack's thread; null for any other. */
   readonly stackLevel: StackLevel | null
+  /**
+   * HE-134: for a learning thread on Claude Code whose subject has a `build_model`, that model: it has the
+   * `learning-builder` subagent on it. null (or unset) for any other.
+   */
+  readonly builder?: string | null | undefined
   /** HE-118: for a task of a set across repositories, the set as it is now (the lead first); null (or unset) for any other. */
   readonly set?: SetBrief | null | undefined
   /** Where a task with its own branch opens its pull request, if its repository is on GitHub. null until plan task 4.4 (`Gh`) reads the remotes. */

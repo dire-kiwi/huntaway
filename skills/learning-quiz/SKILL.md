@@ -38,6 +38,20 @@ Look at your tools before you start.
 Everything else in this skill is the same in both modes. Where a step is different, it says **Board mode** and
 **Page mode**.
 
+## With a builder
+
+On the board, the user can choose one model to talk with them and another to build the subject's guide and questions.
+A learning thread then has a subagent, `learning-builder`, on the building model. Your instructions say so if you have
+one, or if you are one. The work is then in two parts:
+
+- **The thread** talks with the user. It loads the record, chooses each objective and kind, asks, marks, says what was
+  right, and finishes the subject. Where this skill says **Prepare**, it gives the objective and the kind to the
+  builder and waits for the question. It asks that question as it was returned.
+- **The builder** does "Preparing a question", and nothing that the user sees. It returns each question as the user
+  is to read it, with the expected answer and the check. It doesn't ask, give hints, mark or finish.
+
+Without a builder, you do all of this skill yourself.
+
 ## Where you work
 
 - You can read the repository, and you must not change it. Don't edit, build into, or commit to it, and don't add a
