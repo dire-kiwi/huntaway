@@ -1066,7 +1066,8 @@ array, where Effect wants an object.
   fake agent's run's "Ready to review", sent to one recording endpoint, decrypted with each device's keys, the same
   headers, VAPID token, RFC 8188 header, record length and message; the outbox rows of a move, a run's start and its
   move to In review, the same text on both hosts (ids aside); `telemetry backfill --dry-run` and `telemetry test` give
-  the same output on one folder.
+  the same output on one folder. The UI's screens (`settings.push`, `settings.host.telemetry`) with both pages on the
+  Rust host after the seeds: 1.99 % (0.48 % outside text) and 2.30 % (0.28 %).
 
 #### As built in R7.3: automations (`huntaway-flow::automations`)
 
