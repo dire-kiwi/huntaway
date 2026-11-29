@@ -52,8 +52,10 @@ export const LearningSubject = Schema.Struct({
   name: Schema.String,
   /** What it covers and what for, in the user's words. */
   scope: Schema.String,
-  /** Its guide's Docs document (its slug), or none yet. */
+  /** A Docs document it refers to (its slug), if it has one. Its guide is the board's own (HE-137, `learning.guide`). */
   guide: Schema.NullOr(Schema.String),
+  /** HE-137: when its guide was last published to the board (`guide_publish`); null while it has none. */
+  guide_at: Schema.NullOr(Timestamp),
   /** Its thread (`task_type` `learning`); null once that's gone. */
   task_id: Schema.NullOr(TaskId),
   /** The commit its questions were last checked against. */
@@ -150,7 +152,7 @@ export const NewSubject = Schema.Struct({
   name: Schema.String,
   /** What it should cover and what for. Default "". */
   scope: Schema.optional(Schema.String),
-  /** An existing guide's slug; none to have one written first. */
+  /** A Docs document to work from (its slug): what its guide and its questions may refer to. */
   guide: Schema.optional(Schema.NullOr(Schema.String)),
 })
 export interface NewSubject extends Schema.Schema.Type<typeof NewSubject> {}

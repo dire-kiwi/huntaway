@@ -49,6 +49,9 @@ export const BOARD_TOOLS: ReadonlyArray<string> = [
   "quiz_hint",
   "quiz_mark",
   "learning_finish",
+  // HE-137: the subject's guide on the board, its thread's only too.
+  "guide_publish",
+  "guide_answer",
   // HE-78: registered with the browser area (apps/server/src/browser/HtmlRender.ts), whose Chrome takes the previews.
   "html_preview",
   "html_render",
@@ -56,7 +59,8 @@ export const BOARD_TOOLS: ReadonlyArray<string> = [
 
 /**
  * Which of the board's tools a run is offered (HE-128): a review thread's the reviewers' only; a learning thread's the
- * learning ones (`learning_get`, `quiz_ask`, `quiz_hint`, `quiz_mark`, `learning_finish`) besides all the rest; any other thread's
+ * learning ones (`learning_get`, `quiz_ask`, `quiz_hint`, `quiz_mark`, `learning_finish`, and HE-137's `guide_publish` and `guide_answer`)
+ * besides all the rest; any other thread's
  * all but those two groups.
  */
 export type ToolAudience = "review" | "learning" | "thread"

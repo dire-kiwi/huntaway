@@ -13,6 +13,15 @@
 //   about the first objective not solid that the last question wasn't on, of an applied kind while it needs one, else of
 //   a kind it hasn't an answer of.
 
+//
+// HE-137, the subject's guide: a first turn whose prompt contains "fake-guide" writes a guide in the thread's folder
+// (`guide/index.md`, `guide/how-it-runs.md`, and an exercise's starter `exercises/first.ts`) and publishes it with
+// `guide_publish`; its second page has an editor on `repo:<path>` when the prompt names one so. A question asked on
+// the guide ("A question on the guide, C3, …") is answered with `guide_answer` ("fake answer for C3"), and nothing else
+// is done that turn.
+import { mkdirSync, writeFileSync } from "node:fs"
+import { join } from "node:path"
+
 /** A board tool's call: its result's text, and whether it was an error. */
 export type CallTool = (name: string, args: unknown) => Promise<{ readonly text: string; readonly error: boolean }>
 
@@ -24,7 +33,32 @@ const strings = (v: unknown): ReadonlyArray<string> => list(v).filter((x): x is 
 const APPLIED: ReadonlySet<string> = new Set(["predict", "fix", "write"])
 
 /** Whether a prompt is the fake quiz's. */
-export const isFakeQuiz = (text: string): boolean => text.includes("fake-quiz") || /^Q\d+(, my answer|: I don't know|: a hint)/.test(text.trim())
+export const isFakeQuiz = (text: string): boolean =>
+  text.includes("fake-quiz") ||
+  text.includes("fake-guide") ||
+  /^Q\d+(, my answer|: I don't know|: a hint)/.test(text.trim()) ||
+  GUIDE_QUESTION.test(text.trim())
+
+/** A question asked on the guide, as the board sends it. */
+const GUIDE_QUESTION = /^(?:A question on|More on) the guide, (C\d+)/
+
+/** The fake guide, written in `dir` (the thread's folder): two pages and an exercise's starter. */
+const writeGuide = (dir: string, repoFile: string | null): void => {
+  mkdirSync(join(dir, "guide"), { recursive: true })
+  mkdirSync(join(dir, "exercises"), { recursive: true })
+  writeFileSync(join(dir, "exercises", "first.ts"), "// fake-guide: make this return 42\nexport const answer = (): number => {\n  return 0\n}\n")
+  writeFileSync(
+    join(dir, "guide", "index.md"),
+    "# The fake subject\n\nA chart runs from its first state to its last. This page says what the subject is.\n\n" +
+      "## Check yourself\n\nWhich state does a chart start in?\n\n```answer\nIts **first** state.\n```\n\n" +
+      '## An exercise\n\nMake `answer` return 42.\n\n```editor work:exercises/first.ts lines=2-4 title="The exercise"\n```\n',
+  )
+  writeFileSync(
+    join(dir, "guide", "how-it-runs.md"),
+    "# How it runs\n\nEvents move a chart from state to state.\n\n```ts\nconst next = step(state, event)\n```\n" +
+      (repoFile === null ? "" : `\nThe real file:\n\n\`\`\`editor repo:${repoFile}\n\`\`\`\n`),
+  )
+}
 
 const brief = async (call: CallTool): Promise<Json | null> => {
   const got = await call("learning_get", {})
@@ -67,8 +101,18 @@ const next = (b: Json): Json | null => {
 
 /** One turn of the fake quiz; what it said, for its reply. */
 export const fakeQuiz = async (text: string, call: CallTool): Promise<string> => {
+  const asked = GUIDE_QUESTION.exec(text.trim())?.[1]
+  if (asked !== undefined) {
+    const answered = await call("guide_answer", { comment: asked, answer: `fake answer for ${asked}: it is **so** because the code says so.` })
+    return answered.error ? `fake-quiz: not answered: ${answered.text}` : `fake-quiz: answered ${asked}`
+  }
   let b = await brief(call)
   if (b === null) return "fake-quiz: no learning subject here"
+  if (text.includes("fake-guide") && text.includes("Start the subject")) {
+    writeGuide(process.cwd(), /repo:([^\s`"]+)/.exec(text)?.[1] ?? null)
+    const published = await call("guide_publish", { pages: ["index", "how-it-runs"] })
+    if (published.error) return `fake-quiz: the guide wasn't published: ${published.text}`
+  }
   if (list(b["objectives"]).length === 0) {
     await call("learning_set", {
       objectives: [
@@ -101,6 +145,6 @@ export const fakeQuiz = async (text: string, call: CallTool): Promise<string> =>
   }
   const ask = next(b)
   if (ask === null) return "fake-quiz: nothing to ask"
-  const asked = await call("quiz_ask", ask)
-  return asked.error ? `fake-quiz: not asked: ${asked.text}` : `fake-quiz: asked ${String(ask["kind"])}`
+  const put = await call("quiz_ask", ask)
+  return put.error ? `fake-quiz: not asked: ${put.text}` : `fake-quiz: asked ${String(ask["kind"])}`
 }

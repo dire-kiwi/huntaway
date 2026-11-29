@@ -278,6 +278,12 @@ import { SpacesHandlers } from "./rpc/spaces.ts"
 import { BrowserHandlers } from "./rpc/browser.ts"
 import { SpeechHandlers } from "./rpc/speech.ts"
 import { LearningHandlers } from "./rpc/learning.ts"
+import { GuideHandlers } from "./rpc/learningGuide.ts"
+import { Guide } from "./learning/Guide.ts"
+import { GuideFiles } from "./learning/GuideFiles.ts"
+import { GuideRepo } from "./learning/GuideRepo.ts"
+import { LanguageServers } from "./lsp/LanguageServers.ts"
+import { LspRoute } from "./http/lsp.ts"
 import { Learning } from "./learning/Learning.ts"
 import { LearningRepo } from "./learning/LearningRepo.ts"
 import { Quiz } from "./learning/Quiz.ts"
@@ -341,7 +347,7 @@ import { WorkflowApprovals } from "./workflows/WorkflowApprovals.ts"
 import { WorkflowStore } from "./workflows/WorkflowStore.ts"
 // HE-34: plugins.
 import notes from "@huntaway/plugin/example/notes"
-import { LearningRpcs, PluginRpcs, SpeechRpcs } from "@huntaway/contracts"
+import { GuideRpcs, LearningRpcs, PluginRpcs, SpeechRpcs } from "@huntaway/contracts"
 import { PluginRoutes } from "./http/plugins.ts"
 import { installed } from "./plugins/installed.ts"
 import { InstalledPlugins } from "./plugins/InstalledPlugins.ts"
@@ -713,7 +719,13 @@ export const areasLayer = <T, E1, R1, E2, R2, C, E3, R3, A, E4, R4>(
     Layer.provideMerge(Layer.mergeAll(Wait.layer, CommandApproval.layerPermissions)),
     // HE-127: learning subjects and their threads, over the runs and tasks areas; HE-128: what the board's learning
     // tools do, which answers the quiz cards (`Questions.onQuizAnswer`).
-    Layer.provideMerge(Layer.mergeAll(Learning.layer, Quiz.layer).pipe(Layer.provideMerge(LearningRepo.layer))),
+    // HE-137: a subject's guide on the board, the files its editors show, and their language servers.
+    Layer.provideMerge(
+      Layer.mergeAll(Learning.layer, Quiz.layer, Guide.layer).pipe(
+        Layer.provideMerge(GuideFiles.layer),
+        Layer.provideMerge(Layer.mergeAll(LearningRepo.layer, GuideRepo.layer, LanguageServers.layer)),
+      ),
+    ),
     // 6.6: workflows: changing them, and the engine (registered with the agents area's `WorkflowFacts`) over its store.
     Layer.provideMerge(WorkflowsLive),
     // 6.7: the assistant, over documents (its brief) and automations (its routines).
@@ -812,6 +824,8 @@ export const Served = PublicRpcs.merge(
   SpeechRpcs,
   // HE-127
   LearningRpcs,
+  // HE-137
+  GuideRpcs,
 )
 
 /** Their handlers. One line per area. */
@@ -870,6 +884,7 @@ export const HandlersLive = Layer.mergeAll(
   SpeechHandlers,
   // HE-127
   LearningHandlers,
+  GuideHandlers,
 ).pipe(Layer.provideMerge(AuthLive))
 
 /** The RPC groups over a websocket and over HTTP POST, on `/api/rpc`. */
@@ -887,6 +902,7 @@ export const RoutesLive = Layer.mergeAll(
   McpHttpRoute,
   OtlpRoute /* 6.9 */,
   TerminalRoute /* 6.1 */,
+  LspRoute /* HE-137 */,
   BrowserRoute /* HE-62 */,
   SpacesRoute /* HE-35 */,
   // 6.5: automations' webhooks.

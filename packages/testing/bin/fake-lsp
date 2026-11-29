@@ -1,0 +1,7 @@
+#!/bin/sh
+# A stand-in language server (fake-lsp.ts beside this file, which says what it does): Node runs the TypeScript directly,
+# as bin/huntaway does the server's. $HUNTAWAY_NODE, else node on PATH. A test puts a link to this, or a script that
+# runs it, where the board looks for a language server.
+self=$(readlink -f "$0" 2>/dev/null)
+[ -n "$self" ] && [ -f "$self" ] || self=$(cd -P "$(dirname "$0")" && pwd)/$(basename "$0")
+exec "${HUNTAWAY_NODE:-node}" --disable-warning=ExperimentalWarning "$(dirname "$self")/fake-lsp.ts" "$@"

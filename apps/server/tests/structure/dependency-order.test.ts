@@ -33,6 +33,8 @@ const order: ReadonlyArray<ReadonlyArray<string>> = [
   ["automations"],
   ["docs"],
   ["assistant"],
+  // HE-137: the host's language servers, run for the board's code editors: the platform's processes and nothing else.
+  ["lsp"],
   // HE-127: learning subjects, their threads and the rule for knowing one; the board's learning tools (mcp) use them.
   ["learning"],
   ["mcp"],
