@@ -17,6 +17,7 @@ pub mod desktop_op;
 pub mod document;
 pub mod json;
 pub mod learning;
+pub mod link;
 pub mod migration;
 pub mod pen;
 pub mod permission;

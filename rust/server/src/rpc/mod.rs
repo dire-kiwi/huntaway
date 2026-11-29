@@ -529,9 +529,9 @@ impl Server {
         let authorization = header(headers, "authorization");
         let given = bearer(authorization.as_deref()).ok_or(RpcError::Unauthorized {})?;
         let session = if self.identity.is_board_token(given) {
-            Session::BOARD
+            Session::board()
         } else if self.identity.is_hub_token(given) {
-            Session::HUB
+            Session::hub()
         } else {
             return Err(RpcError::Unauthorized {});
         };

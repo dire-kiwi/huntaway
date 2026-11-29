@@ -1,0 +1,28 @@
+[package]
+name = "huntaway-hosts"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+description = "Huntaway's hosts area (apps/server/src/hosts, HE-141 R8): links between hosts, the relay, discovery, settings sync"
+
+[dependencies]
+huntaway-protocol = { path = "../protocol" }
+huntaway-store = { path = "../store" }
+huntaway-platform = { path = "../platform" }
+tokio = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+chrono = { workspace = true }
+tracing = { workspace = true }
+futures-util = "0.3"
+# Dialled links and the relay's sockets; `wss://` hosts over rustls (ring, as reqwest's elsewhere in the workspace).
+tokio-tungstenite = { version = "0.27", features = ["rustls-tls-webpki-roots"] }
+hmac = "0.12"
+sha2 = "0.10"
+base64 = "0.22"
+getrandom = "0.3"
+# `host.info` asked over HTTP when a host is linked by URL, and a found host's health.
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"] }
+
+[dev-dependencies]
+tempfile = "3"
