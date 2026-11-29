@@ -510,6 +510,31 @@ taken back by Backspace, Tab) as a person types them (Monaco decides what a key 
 after a change: keys sent at once outrun it) and compares the copies `learning.file` gives back: the same. It then
 opens clangd's hover on `add` in both: the same text.
 
+## The switch (R9.5 and G6.3)
+
+The whole verification, run in HE-141 after G6.3 and `huntaway-testing` (30 November 2026), on one checkout, each tool
+starting its own test servers ([06-switch.md](06-switch.md) is how a machine switches):
+
+| Check | Result |
+| --- | --- |
+| `pnpm test:e2e` with `HUNTAWAY_IMPL=rust` | 47 of 50 (23 of 25 files whole). `launcher.test.ts`'s two that stand a fake program in for node with `HUNTAWAY_NODE` fail as expected (they test the shell's loop, which `HUNTAWAY_IMPL=rust` gives `huntaway-rs`). `runs.test.ts`'s steer failed once: the Rust host wrote a steer twice when a send and the run's start wrote steers at once (fixed: one writer at a time, `RunInput::write_steers`); 6 runs of the file in a row pass since. So 48 of 50, the 2 expected |
+| `node scripts/wire-diff.mjs --fail-missing` | 1069 same, 0 differ, 0 missing, 6 known |
+| `node scripts/mcp-diff.mjs` | 276 same, 0 differ, 0 known |
+| `scripts/folder-swap.sh` | 29 and 27 same (both cases files), 0 differ, both ways |
+| `node scripts/hosts-pairs.mjs` | 4 pairings, 0 steps differ from ts-ts |
+| `tests/parity/runs-flow.sh claude`, `codex`, `acp` | the same, each; `codex` with `HUNTAWAY_FAKES=rust` (rust/testing's fake-codex) too |
+| `tests/parity/runs-swap.sh` (plain and its background round), `--agent codex` (also with `HUNTAWAY_FAKES=rust`), `--review`, `--workflow` | the same, all four ways each |
+| `node scripts/cli-diff.mjs` | 89 same, 0 differ, 3 known (`import-legacy`, `--wizard`, `--completions zsh`) |
+| `node scripts/rehearsal-check.mjs` | all checks pass; 245 of 250 outcomes the same, the 5 others reads the Rust host doesn't serve on a rehearsal: `board.previewStatus` and `projects.systemPrompt` (not ported on either Rust server), `workflows.list`, `workflows.get`, `workflows.runsOfTask` (a read-only server builds no flow area) |
+| `pnpm test:ui` (React on TypeScript) with the GPUI build in rust/web/dist, so the servers serve it at `/` and the harness's `huntaway_ui=react` cookie gets React | 118 of 120 files at once; the other 2 (`workflowPresets`, `learning`: a page still blank, a quiz's turn, at 5 s and 20 s under the load of 120 files) pass run again on their own |
+| `ui-compare.mjs` on `board`, `settings.server`, `settings.shortcuts`, `settings.experiments` | 1.57 %, 0.98 %, 0.88 %, 0.42 % (the new *Use the new UI* switch, on in the GPUI page and off in the React one by design, masked) |
+| By hand: both servers, `/` with no cookie and no `?server=` | the GPUI board, live (a task made over RPC shows); Settings → Experiments → *Use the new UI* off gives the React app (`huntaway_ui=react`), on gives the GPUI one; `test-server.sh --ui react` gives React with no cookie, kept across `restart` |
+
+Not reached: the GPUI+Rust pairing running the suite (G6.3's "done when"). `apps/web/tests/ui` finds things in the
+DOM, and the GPUI page has no accessibility mirror yet ([02-ui.md](02-ui.md#the-gaps-and-how-each-is-closed), G0.3),
+so `ui-check.mjs --ui gpui` opens the GPUI page but its steps find nothing on it. The React+Rust pairing (the suite
+with `HUNTAWAY_IMPL=rust`) wasn't run whole either: the e2e suite above is the Rust host's.
+
 ## Tools for agents
 
 | Tool | Change |
