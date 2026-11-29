@@ -421,10 +421,7 @@ mod tests {
         assert!(reaches(&g, "pr", "fix"));
         assert!(!reaches(&g, "review", "fix"));
         assert_eq!(fresh_id(&g, "agent"), "agent1");
-        assert_eq!(
-            rename_node(&mut g, "pr", "p r!"),
-            Some("pr".into()).filter(|_| false)
-        );
+        assert_eq!(rename_node(&mut g, "pr", "p r!"), None);
         assert_eq!(rename_node(&mut g, "pr", "open-pr"), Some("open-pr".into()));
         assert!(g.edges.iter().any(|e| e.from == "open-pr"));
     }

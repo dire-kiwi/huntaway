@@ -224,6 +224,16 @@ fn act(
     .detach();
 }
 
+/// Markdown (`<Markdown text>`: `prose-chat`, kept while it shows under `key`).
+fn markdown(key: String, text: &str, window: &mut Window, cx: &mut App) -> AnyElement {
+    let text = text.to_string();
+    window
+        .use_keyed_state(SharedString::from(key), cx, move |_, cx| {
+            huntaway_markdown::Markdown::new(text, huntaway_markdown::Options::default(), cx)
+        })
+        .into_any_element()
+}
+
 fn error_box(e: String) -> AnyElement {
     div()
         .rounded(px(4.))
@@ -293,6 +303,7 @@ pub fn tab_view(
                         r,
                         label,
                         shown.get(&r.id).map(Vec::as_slice).unwrap_or(&[]),
+                        window,
                         cx,
                     ));
                 }
@@ -330,6 +341,7 @@ fn run_block(
     run: &WorkflowRun,
     label: &str,
     only: &[String],
+    window: &mut Window,
     cx: &mut App,
 ) -> AnyElement {
     let steps: Vec<&huntaway_protocol::contracts::AgentNode> = run
@@ -479,7 +491,12 @@ fn run_block(
                                 .text_right()
                                 .child(format!("{}.", i + 1)),
                         )
-                        .child(issue.clone()),
+                        .child(markdown(
+                            format!("wf-issue:{}:{}:{i}:{issue}", run.id, a.id),
+                            issue,
+                            window,
+                            cx,
+                        )),
                 );
             }
             step = step.child(list);
@@ -490,15 +507,13 @@ fn run_block(
                 WorkflowNodeState::Running | WorkflowNodeState::Skipped
             )
         {
-            step = step.child(
-                div()
-                    .text_color(if r.state == WorkflowNodeState::Done {
-                        theme::fg()
-                    } else {
-                        theme::muted()
-                    })
-                    .child(t.clone()),
-            );
+            // `prose-chat` sets its own colour (the page's text), whatever the step's.
+            step = step.child(markdown(
+                format!("wf-text:{}:{}:{t}", run.id, a.id),
+                t,
+                window,
+                cx,
+            ));
         }
         if let Some(thread) = r.thread_id.clone() {
             let router = router.cloned();

@@ -1083,10 +1083,21 @@ impl TaskView {
                             })
                             .child(
                                 div()
+                                    .flex()
                                     .flex_none()
-                                    .w(px(*w + 0.001))
-                                    .whitespace_nowrap()
-                                    .child(SharedString::from(tab_label(t))),
+                                    .items_center()
+                                    .gap(px(4.))
+                                    // G5.3: a workflow's tab has the workflow icon before its name.
+                                    .when(t.starts_with("wf:"), |d| {
+                                        d.child(icon(Icon::Workflow, 11., theme::faint()))
+                                    })
+                                    .child(
+                                        div()
+                                            .flex_none()
+                                            .w(px(*w + 0.001))
+                                            .whitespace_nowrap()
+                                            .child(SharedString::from(tab_label(t))),
+                                    ),
                             )
                             .on_click(move |_, _, cx| {
                                 let pick = pick.clone();

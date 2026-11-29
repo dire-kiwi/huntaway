@@ -1304,31 +1304,18 @@
     {
       "name": "project.workflows",
       "path": "/",
-      "replay": [
-        "click Demo",
-        "click Project settings",
-        "click Workflows"
-      ],
+      "replay": ["click Demo", "click Project settings", "click Workflows"],
       "seed": "tests/parity/workflows-seed.sh",
       "threshold": 2,
-      "why": "G5.3: a project's settings, Workflows: the project's switch, the presets and three workflows (one on), on a `--demo --no-agents` server with tests/parity/workflows-seed.sh run on it. Measured TBD"
+      "why": "G5.3: a project's settings, Workflows: the project's switch, the presets and three workflows (one on), on a `--demo --no-agents` server with tests/parity/workflows-seed.sh run on it. Measured 0.76%, 0.03% outside text and icons"
     },
     {
       "name": "project.workflows.canvas",
       "path": "/",
-      "replay": [
-        "click Demo",
-        "click Project settings",
-        "click Workflows",
-        "wheel 0",
-        "wheel 0",
-        "wheel 0",
-        "wheel 0",
-        "click Work, pull request and review"
-      ],
+      "replay": ["click Demo", "click Project settings", "click Workflows", "wheel 0", "wheel 0", "wheel 0", "wheel 0", "click Work, pull request and review"],
       "seed": "tests/parity/workflows-seed.sh",
       "threshold": 2,
-      "why": "G5.3: a workflow with no automation in the canvas editor at 100%, its first column selected. Measured TBD"
+      "why": "G5.3: a workflow with no automation in the canvas editor at 100%, its first column selected. Measured 1.36%, 0.02% outside: glyph edges, the diamonds' and lines' antialiasing"
     },
     {
       "name": "project.workflows.canvas.zoomed",
@@ -1347,7 +1334,7 @@
       ],
       "seed": "tests/parity/workflows-seed.sh",
       "threshold": 2,
-      "why": "G5.3: the same workflow zoomed out twice (64%): the nodes, their text and the lines laid out times the zoom. Measured TBD"
+      "why": "G5.3: the same workflow zoomed out twice (64%): the nodes, their text and the lines laid out times the zoom. Measured 1.56%, 0.05% outside: glyphs at 8px, and the Zoom out button's tooltip GPUI shows under the pointer (Chromium's native title isn't in a screenshot)"
     },
     {
       "name": "task.workflow-run",
@@ -1356,14 +1343,18 @@
         "page": "task",
         "task": "DEMO-1"
       },
-      "replay": [
-        "wheel 0",
-        "wheel 0",
-        "click Opinion"
-      ],
+      "replay": ["wheel 0", "wheel 0", "click Opinion"],
       "seed": "tests/parity/workflows-seed.sh",
       "threshold": 2,
-      "why": "G5.3: a workflow's run in its task's tab (WorkflowTabView): the reviewer that failed at once with no agents, and Run again; the details' list of the project's workflows beside it. Measured TBD"
+      "why": "G5.3: a workflow's run in its task's tab (WorkflowTabView): the reviewer that failed at once with no agents, and Run again; the details' list of the project's workflows beside it. Measured 1.03%, 0.18% outside: the board behind the dialog and the key items' section rules (G3.1's)"
+    },
+    {
+      "name": "project.workflows.values",
+      "path": "/",
+      "replay": ["click Demo", "click Project settings", "click Workflows", "wheel 0", "wheel 0", "wheel 0", "wheel 0", "click Label the plan"],
+      "seed": "tests/parity/workflows-seed.sh",
+      "threshold": 2,
+      "why": "G5.3: a workflow of checks, an A/B test and values (a task, a compose wired into a send) on the canvas, its start selected. Measured 1.52%, 0.03% outside: glyph edges, and the inspector's note wrapping a word sooner"
     }
   ]
 }

@@ -51,6 +51,9 @@ pub struct Local {
     editor: Option<Entity<WorkflowEditor>>,
 }
 
+/// Opens the editor on a workflow (or a new one).
+type OpenEditor = Rc<dyn Fn(Opened, &mut Window, &mut App)>;
+
 /// The name of the change a row's switch and the project's switch make: its failure shows under the list.
 const CHANGE: &str = "workflows-change";
 
@@ -274,7 +277,7 @@ impl SettingsPage {
         &mut self,
         w: &Workflow,
         host: &str,
-        open: Rc<dyn Fn(Opened, &mut Window, &mut App)>,
+        open: OpenEditor,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let this = cx.entity().downgrade();
@@ -321,6 +324,8 @@ impl SettingsPage {
         };
         let name = div()
             .id(SharedString::from(format!("workflow-name-{id}")))
+            // Chromium's 19.5 and 17.25px lines, which its rows round to 54px apart.
+            .h(px(37.))
             .min_w_0()
             .flex_1()
             .flex()
@@ -332,6 +337,7 @@ impl SettingsPage {
             })
             .child(
                 div()
+                    .h(px(19.5))
                     .flex()
                     .items_center()
                     .gap(px(6.))
@@ -346,6 +352,7 @@ impl SettingsPage {
             )
             .child(
                 div()
+                    .h(px(17.25))
                     .min_w_0()
                     .truncate()
                     .text_px(11.5)

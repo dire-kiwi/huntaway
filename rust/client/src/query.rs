@@ -188,7 +188,9 @@ pub fn trigger(method: &str, board: &HostBoard, payload: &Value) -> Option<Strin
         "workflows.list" => counted(&board.workflows, text(payload.get("project_id"))),
         "workflows.runsOfTask" => {
             let t = text(payload.get("task_id"));
-            let project = task(t).and_then(|t| t.project_id.clone()).unwrap_or_default();
+            let project = task(t)
+                .and_then(|t| t.project_id.clone())
+                .unwrap_or_default();
             format!(
                 "{}:{}",
                 counted(&board.workflow_runs, t),

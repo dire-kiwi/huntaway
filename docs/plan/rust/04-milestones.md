@@ -441,8 +441,9 @@ a project's settings (all but Skills and MCP, and G5.3's Workflows and Automatio
 forms. Their screens are in `tests/parity/ui-cases.json` (`settings.*`, `project.*`, and `agents.*` on a `--demo
 --fake-claude` server of their own); four are over 1.5 % and say why. What's left of the rows is listed in 02-ui.md.
 G5.3's automations half is built too ([02-ui.md](02-ui.md#as-built-a-projects-automations-g53-its-automations-half)):
-a project's Automations section, its editor and test delivery (`project.automations*`, under 1.2 %); its workflows
-half is not.
+a project's Automations section, its editor and test delivery (`project.automations*`, under 1.2 %); and its
+workflows half ([02-ui.md](02-ui.md#as-built-a-projects-workflows-g53-its-workflows-half)): the Workflows section, the
+canvas editor and a task's workflow tabs (`project.workflows*`, `task.workflow-run`, under 1.6 %).
 
 ## G6: the UI switch
 

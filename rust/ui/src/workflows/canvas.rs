@@ -41,6 +41,26 @@ struct Diamond {
     on: bool,
 }
 
+/// An icon of `size` at zoom `k`: drawn at its own size and scaled on the GPU (as Chromium scales a transformed
+/// subtree), where an icon rasterized at the small size fills its strokes in; laid out at the zoomed size.
+fn zoomed_icon(glyph: huntaway_widgets::Icon, size: f32, k: f32, color: Hsla) -> gpui::Div {
+    let off = (size * k - size) / 2.;
+    div().relative().flex_none().size(px(size * k)).child(
+        icon(glyph, size, color)
+            .absolute()
+            .left(px(off))
+            .top(px(off))
+            .with_transformation(gpui::Transformation::scale(size_of(k))),
+    )
+}
+
+fn size_of(k: f32) -> gpui::Size<f32> {
+    gpui::Size {
+        width: k,
+        height: k,
+    }
+}
+
 fn amber_text() -> Hsla {
     theme::alpha(tw::amber_200(), 0.8)
 }
@@ -555,7 +575,7 @@ impl WorkflowEditor {
                         .text_px(12.5 * k)
                         .medium()
                         .text_color(tone)
-                        .child(div().flex_none().child(icon(glyph, 12. * k, tone)))
+                        .child(zoomed_icon(glyph, 12., k, tone))
                         .child(
                             div()
                                 .min_w_0()

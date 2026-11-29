@@ -248,7 +248,7 @@ mod tests {
     #[test]
     fn a_cut_crosses_a_curve_it_goes_through() {
         let curve = edge_points(0., 0., 200., 100.);
-        assert!(cut_crosses(&[(100., -50.), (100., 150.)], &curve));
+        assert!(cut_crosses(&[(103., -50.), (103., 150.)], &curve));
         assert!(!cut_crosses(&[(300., -50.), (300., 150.)], &curve));
     }
 

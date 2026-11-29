@@ -352,23 +352,20 @@ impl WorkflowEditor {
                 let target = self.node_at(x, y).cloned();
                 if data {
                     // A value goes into an input: the socket it's dropped on, or a node's only input.
-                    match target {
-                        Some(t) => {
-                            let ins = ins_of(&t);
-                            let (_, ty) = pos(&t);
-                            let on = ins
-                                .iter()
-                                .find(|k| (y - ty - in_y(&t, k)).abs() <= PORT_H / 2.)
-                                .cloned();
-                            let input = on.or_else(|| (ins.len() == 1).then(|| ins[0].clone()));
-                            match input {
+                    if let Some(t) = target {
+                        let ins = ins_of(&t);
+                        let (_, ty) = pos(&t);
+                        let on = ins
+                            .iter()
+                            .find(|k| (y - ty - in_y(&t, k)).abs() <= PORT_H / 2.)
+                            .cloned();
+                        let input = on.or_else(|| (ins.len() == 1).then(|| ins[0].clone()));
+                        match input {
                                 Some(i) => self.connect_data(&from, &port, t.id(), &i),
                                 None => {
                                     self.err = Some("Drop the value on one of the step's inputs (the diamonds on its left).".into())
                                 }
                             }
-                        }
-                        None => {}
                     }
                 } else if let Some(t) = target {
                     self.connect(&from, &port, t.id());

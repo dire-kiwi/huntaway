@@ -221,7 +221,7 @@ impl WorkflowEditor {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let owner = id.to_string();
-        self.field_input(
+        let input = self.field_input(
             &format!("{id}:{key}"),
             value,
             placeholder,
@@ -230,11 +230,18 @@ impl WorkflowEditor {
             move |e, t| set(e, &owner, t),
             window,
             cx,
-        )
-        .into_any_element()
+        );
+        // A textarea sits on its line's baseline in Chromium (`TemplateField`'s `div.relative`), with the strut's
+        // descent of the pane's 12.5px text under it: about 6px.
+        if area {
+            div().pb(px(6.)).child(input).into_any_element()
+        } else {
+            input.into_any_element()
+        }
     }
 
     /// A text field that sets the node's string field `key`.
+    #[allow(clippy::too_many_arguments)]
     fn text_field(
         &mut self,
         id: &str,

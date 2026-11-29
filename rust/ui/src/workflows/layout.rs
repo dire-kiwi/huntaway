@@ -284,15 +284,15 @@ pub fn arrange(graph: &WorkflowGraph) -> WorkflowGraph {
         columns.into_iter().filter(|c| !c.is_empty()).collect();
     let len = filled.len();
     for _ in 0..SWEEPS {
-        for i in 1..len {
-            sweep(&mut place, &mut filled[i], true);
+        for c in filled.iter_mut().skip(1) {
+            sweep(&mut place, c, true);
         }
         for i in (0..len.saturating_sub(1)).rev() {
             sweep(&mut place, &mut filled[i], false);
         }
     }
-    for i in 1..len {
-        sweep(&mut place, &mut filled[i], true);
+    for c in filled.iter_mut().skip(1) {
+        sweep(&mut place, c, true);
     }
     let top = place.values().map(|p| p.1).fold(f32::INFINITY, f32::min);
     let mut g = graph.clone();
