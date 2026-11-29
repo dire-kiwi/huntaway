@@ -553,7 +553,7 @@ async fn run(session: Weak<Inner>) {
                 if let Some(s) = session.upgrade() {
                     let mut conn = s.conn.borrow_mut();
                     if !conn.ever {
-                        conn.error = Some(format!("{e}"));
+                        conn.error = Some(e.to_string());
                     }
                 }
             }
