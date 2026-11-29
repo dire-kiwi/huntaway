@@ -765,7 +765,7 @@ async fn pushes_over_https_with_the_accounts_token_and_fetches_use_only_its_cred
     let none = gh
         .fetch_env(&d, Some("nobody"), "https://github.com/o/r.git")
         .await;
-    assert!(none.get("HUNTAWAY_GH_GIT_TOKEN").is_none());
+    assert!(!none.contains_key("HUNTAWAY_GH_GIT_TOKEN"));
     assert!(
         none.values()
             .any(|v| v.as_deref() == Some("credential.https://github.com.helper"))
@@ -1151,4 +1151,56 @@ async fn the_board_s_own_gh_calls_time_out_and_say_so() {
         .unwrap_err()
         .message;
     assert_eq!(why, "gh pr view timed out after 300ms");
+}
+
+#[tokio::test]
+async fn previews_follow_a_projects_template_but_hand_set_ones_stay() {
+    let fake = FakeGitHub::new(json!({}));
+    let w = board(&fake);
+    let repo = w.b.repo_on_master(None);
+    let project = w.b.project_on(&repo, "T");
+    let pr = |n: i64| Some(format!("https://github.com/o/r/pull/{n}"));
+    let open = w.b.task_with(&project, "open", |r| r.pr_url = pr(1));
+    let done = w.b.task_with(&project, "done", |r| {
+        r.pr_url = pr(2);
+        r.status = Status::Done;
+    });
+    let mine = w.b.task_with(&project, "mine", |r| {
+        r.pr_url = pr(3);
+        r.preview_url = Some("https://by-hand.example".into());
+    });
+    let none = w.b.task(&project, "none");
+    w.pull_requests
+        .follow_previews(None, Some("https://pr-{pr}.example/{pr}"), &project.id)
+        .await;
+    assert_eq!(
+        w.b.get(&open.id).preview_url.as_deref(),
+        Some("https://pr-1.example/1")
+    );
+    assert_eq!(w.b.get(&done.id).preview_url, None);
+    assert_eq!(
+        w.b.get(&mine.id).preview_url.as_deref(),
+        Some("https://by-hand.example")
+    );
+    assert_eq!(w.b.get(&none.id).preview_url, None);
+    // Its previews move with the template, and go with it.
+    w.pull_requests
+        .follow_previews(
+            Some("https://pr-{pr}.example/{pr}"),
+            Some("https://p{pr}.example"),
+            &project.id,
+        )
+        .await;
+    assert_eq!(
+        w.b.get(&open.id).preview_url.as_deref(),
+        Some("https://p1.example")
+    );
+    w.pull_requests
+        .follow_previews(Some("https://p{pr}.example"), None, &project.id)
+        .await;
+    assert_eq!(w.b.get(&open.id).preview_url, None);
+    assert_eq!(
+        w.b.get(&mine.id).preview_url.as_deref(),
+        Some("https://by-hand.example")
+    );
 }

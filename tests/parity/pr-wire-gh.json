@@ -4,7 +4,13 @@
     "o/r": {
       "pulls": [
         {
-          "number": 4, "title": "Failing", "body": "", "state": "OPEN", "head": "a", "base": "main", "headOid": "4444444444444444444444444444444444444444",
+          "number": 4,
+          "title": "Failing",
+          "body": "",
+          "state": "OPEN",
+          "head": "a",
+          "base": "main",
+          "headOid": "4444444444444444444444444444444444444444",
           "checks": [
             { "name": "lint", "state": "FAILURE", "bucket": "fail", "workflow": "ci", "id": 77, "required": true, "link": "https://ci/77" },
             { "name": "test", "state": "SUCCESS", "bucket": "pass", "workflow": "ci", "id": 78 },
@@ -13,12 +19,28 @@
         },
         { "number": 5, "title": "Closed", "body": "", "state": "CLOSED", "head": "b", "base": "main" },
         {
-          "number": 6, "title": "Pending", "body": "", "state": "OPEN", "head": "c", "base": "main", "headOid": "6666666666666666666666666666666666666666",
+          "number": 6,
+          "title": "Pending",
+          "body": "",
+          "state": "OPEN",
+          "head": "c",
+          "base": "main",
+          "headOid": "6666666666666666666666666666666666666666",
           "checks": [{ "name": "build", "state": "PENDING", "bucket": "pending", "workflow": "ci", "id": 90 }]
         },
-        { "number": 7, "title": "Unreadable", "body": "", "state": "OPEN", "head": "d", "base": "main", "unreadable": "Something went wrong while executing your query." }
+        {
+          "number": 7,
+          "title": "Unreadable",
+          "body": "",
+          "state": "OPEN",
+          "head": "d",
+          "base": "main",
+          "unreadable": "Something went wrong while executing your query."
+        }
       ],
-      "jobs": { "77": "lint\tRun lint\t2026-11-01T01:02:03.4567890Z \u001b[31merror\u001b[0m: unused import\nlint\tRun lint\t2026-11-01T01:02:04.0000000Z ##[error]Process completed with exit code 1.\n" }
+      "jobs": {
+        "77": "lint\tRun lint\t2026-11-01T01:02:03.4567890Z \u001b[31merror\u001b[0m: unused import\nlint\tRun lint\t2026-11-01T01:02:04.0000000Z ##[error]Process completed with exit code 1.\n"
+      }
     }
   }
 }

@@ -160,7 +160,7 @@ task the handler spawns, ended by dropping its sender). A method of the catalog 
   (Asana's API isn't reached yet; a blank one disconnects), `profiles.delete` of a profile whose tasks have worktrees or
   start refs (git isn't run for them yet; one without is deleted as the TS deletes it), `board.previewStatus` of an
   http(s) URL (a URL that isn't is refused as the TS refuses it). Not served (the catalog's `Unavailable`):
-  `tasks.unmerged`, `tasks.skills`, `configs.models`, `projects.systemPrompt`, `projects.branches`, and `host.usage`'s
+  `tasks.unmerged` (served since R5.3), `tasks.skills`, `configs.models`, `projects.systemPrompt`, `projects.branches`, and `host.usage`'s
   `refresh` fetches nothing.
 - **Not ported with them**: `Profiles.ensure`'s service (the `seed` module still makes `--profile`'s), `Profiles.folders`
   (scratch folders of profiles settings sync made or removed), `Usage` and `ConfigArchives`.
@@ -376,6 +376,57 @@ them). `huntaway_board::git` is the little of the system git the projects area a
   `projects.create` and `tasks.create` (R2.2, R2.3).
 - **Not ported**: nothing of the three services. Not the same: a rewind's "stopped part way" text quotes Rust's I/O
   error, not Node's; a grep hit or label cut through a surrogate pair has U+FFFD where JavaScript keeps the lone half.
+
+#### As built in R5.3: gh and pull requests (`huntaway-git::github`)
+
+- **`huntaway_git::github`** is apps/server/src/github, function for function: `gh::Gh` (`run` for the gh tools with
+  the merge gate, `pr_merge`'s resolve and the stacked merge-async; `gh` for the board's own calls; `token`,
+  `shell_env`, `fetch_env`), `commands` (gh/commands.ts), `access::GitHubAccessLive` (the git area's `GitHubAccess`,
+  now what `TaskBase` gets in place of `NoGitHub`), `pr_watch` (`PrWatch` with prWatch/'s `target`, `pr`, `seen`,
+  `failed`, `merged`), `pull_requests::PullRequests` (`find`, `find_later`, `unmerged`, `approval`,
+  `follow_previews`), `merged_watcher::MergedWatcher` (merge/MergedWatcher.ts: its loop, 30 s then every 180 s,
+  started by `main.rs`), `repos::GithubRepos` (the accounts and repository lists of 6.11), `fix_checks` (Fix broken
+  checks up to the message) and `merge_gate` (`MergeGate.blocked`, the gh tools' say, until R5.5 has the gate). The
+  shared rules (accounts, targets, hardening) were `huntaway-shared`'s `gh`/`gh_targets` already. The same arguments,
+  environment (the agents', `GH_FIXED_ENV`, `UNSANDBOXED_GIT`, the account's private config folder made 0700 with
+  `hosts.yml` 0600 and removed after the call, the day-old sweep), timeouts (600 s a tool call, 60 s the board's own,
+  30 s a token or a help read, 5 s and 30 s for `unmerged` and `find`) and texts. gh runs with tokio in a process group
+  of its own, sent SIGTERM (SIGKILL 3 s later) when its time is up or its caller goes, its output kept to 16 MiB a
+  stream. JSON gh prints is read leniently over `serde_json::Value`, as the TypeScript reads it through `Schema.is`;
+  news is built in the TypeScript's key order (`github::js` has `JSON.stringify`).
+- **`huntaway-git` depends on `huntaway-board`** (it sits above it in the order) for `Areas::tasks_change` (a task's
+  `pr_url` and `preview_url` set with the derived columns, its event and the reactor's offer, as `Tasks.change`) and its
+  wire reads (the `task` event a kept read of checks publishes), and on `huntaway-prompts` for the pull requests' texts.
+  The rows are `huntaway_store::rows::pr_watch` (`pr_watches`, `pr_states`, the watchers' queries); a `pr_watches`
+  state is written in the schema's field order, where the TypeScript writes its spreads' order: the same JSON value, and
+  each host reads the other's.
+- **The fake gh** is `rust/git/src/bin/fake-gh.rs` (`env!("CARGO_BIN_EXE_fake-gh")` in rust/git's tests; target/debug
+  elsewhere), the port of packages/testing's fake-gh.ts and fake-gh-repos.ts: the same state file, lock, answers, exit
+  codes and calls log, byte for byte on 291 cases against the TypeScript fake (its SIGTERM is the TypeScript's: the
+  call finishes and writes its state). `test-server.sh --fake-gh` still runs the TypeScript one, on both hosts.
+- **The server**: `GitArea` builds `Gh` (`GhConfig::of(config)`), gives `TaskBase` the live access and
+  `ServerConfig.ssh_config`, and holds `GitHub { gh, prs, pull_requests, merged, repos }`; `main.rs` registers the gh
+  server's 17 tools (`huntaway_mcp::gh::register`, in their stubs' places: each runs `Gh::run` as the run's
+  `mcp-run.json` account, in its folder, arguments given as null left out) and spawns the merged watcher; the reactor
+  (`lifecycle::reactor::spawn_with`) hands `ProjectChanged` with a new preview template to `follow_previews`. RPCs:
+  `tasks.unmerged`, `tasks.fixChecks` (rpc/tasks.rs), `profiles.githubAccounts`, `profiles.githubRepos`
+  (rpc/github_repos.rs).
+- **Not yet, each for its task**: sending Fix broken checks' message (`Runs.send`, R3.4: until then it is refused as a
+  host without agents refuses it, the checks kept and the failures not counted as told), `Runs.ended`'s
+  `PullRequests.findLater` (R3.5 calls `server.git().github.pull_requests.find_later`), the `wait` tool's pull requests
+  (`PrWatch::request`/`watch`/`poll`/`delivered`/`last` are there for R4.3's tool), the in-review watcher
+  (`InReview.sweep`, R5.4, over `PrWatch` and prWatch/inReview.ts), GitHub's stacks (`GhStacks`, R5.5),
+  `projects.clone` and `projects.createOnGithub` (R7.14: their folder locks and rollbacks), `board.previewStatus` of an
+  http(s) URL (an HTTP client through the host's SOCKS proxy), the merged watcher's telemetry (R7.11), and `gh-run`
+  and `gh-hook` (rust/hooks isn't made yet: R4.5's `huntaway-hooks`, over `huntaway_shared::gh` and `Gh::shell_env`'s
+  variables). `MergedWatcher`'s "is its agent running" is the task's `running` column until the runs area keeps its
+  runs; notices go through the git area's `Board::notice`, which only logs until threads' notices are wired (R3.4).
+- **Checked**: the cases of `Gh.test.ts` (accounts and the config folder, gh's help read once, the merge gate, failures
+  and `Done.`, the stacked merge, a wait's shim, push URLs, hooks, local paths, a repository's own config, fetches),
+  `GitHubAccessLive`'s, `PullRequests.test.ts` (find where it's pushed, unmerged, approval), `PrWatch`'s reads, polls and
+  logs, `MergedWatcher.test.ts`'s merged and closed, previews, `commands.test.ts`, `repos/model.test.ts` and
+  `approvedByReviews`, on the fake gh (`rust/git/tests/github.rs`); `tests/golden_github.rs` against the TypeScript;
+  `mcp-diff.mjs`, `wire-diff.mjs` and `tests/parity/pr-wire.sh` on the wire and the folder (03-testing.md).
 
 #### As built in R4.1: the MCP dispatcher (`huntaway-mcp`)
 

@@ -202,6 +202,16 @@ an assistant's board calls too); and the line handlers that hand `McpControl` a 
 **Shows:** a task goes from To do to Done on the Rust host on its own: worktree, agent, pull request, reviewers, a
 round of fixes, merge.
 
+R5.3 was done in HE-141 ([01-crates.md](01-crates.md#as-built-in-r53-gh-and-pull-requests-huntaway-gitgithub)):
+`huntaway-git::github` (`Gh`, the tools' commands, `GitHubAccessLive`, `PrWatch` and prWatch/'s pure parts,
+`PullRequests`, `MergedWatcher`, `GithubRepos`' lists, `MergeGate.blocked`), the `fake-gh` bin, the gh MCP server's 17
+tools, `tasks.unmerged`, `tasks.fixChecks`, `profiles.githubAccounts` and `profiles.githubRepos`, with their cases on the
+fake GitHub, a golden test against the TypeScript (pure parts and gh's calls with their environment) and the wire
+checks (03-testing.md). Not done, each for the task that needs it: Fix broken checks' send and `Runs.ended`'s lookup
+(R3.4, R3.5), the `wait` tool's pull requests (R4.3), `InReview` (R5.4), `GhStacks` (R5.5), `projects.clone` and
+`projects.createOnGithub` (R7.14), `board.previewStatus` of a URL, and `gh-run`/`gh-hook` (with `huntaway-hooks`,
+R4.5).
+
 ## R6: Codex and ACP
 
 | Task | Title | Does | Size | Needs | Read | Done when |

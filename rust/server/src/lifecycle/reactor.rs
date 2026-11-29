@@ -12,6 +12,7 @@
 use std::sync::Arc;
 
 use huntaway_board::Areas;
+use huntaway_git::github::pull_requests::PullRequests;
 use huntaway_machine::terminal::Terminals;
 use huntaway_platform::changes::Change;
 use huntaway_protocol::domain::Status;
@@ -19,10 +20,30 @@ use tokio::task::JoinHandle;
 
 /// Starts the reactor's loop on `areas`' changes. It runs until the handle is aborted (the server's end).
 pub fn spawn(areas: Arc<Areas>, terminals: Arc<Terminals>) -> JoinHandle<()> {
+    spawn_with(areas, terminals, None)
+}
+
+/// [`spawn`], with the github area's pull requests (R5.3): a project's preview template changed, its tasks' previews
+/// follow it (`PullRequests.followPreviews`).
+pub fn spawn_with(
+    areas: Arc<Areas>,
+    terminals: Arc<Terminals>,
+    pull_requests: Option<Arc<PullRequests>>,
+) -> JoinHandle<()> {
     tokio::spawn(async move {
         loop {
             let change = areas.changes.take().await;
             let ends = terminals_end(&change);
+            if let (Some(prs), Change::ProjectChanged { before, after }) = (&pull_requests, &change)
+                && before.pr_preview_url != after.pr_preview_url
+            {
+                prs.follow_previews(
+                    before.pr_preview_url.as_deref(),
+                    after.pr_preview_url.as_deref(),
+                    &after.id,
+                )
+                .await;
+            }
             handle(&areas, change);
             // 6.1: its terminals end with it.
             if let Some(task) = ends {
@@ -71,7 +92,8 @@ pub fn handle(areas: &Areas, change: Change) {
                 tracing::error!(module = "reactor", "handling a change failed: {e:?}");
             }
         }
-        // Runs' ends (R3.5), restacks (R5), reviews (R4), workflows (R7), previews and workflow settings (R5, R7).
+        // Runs' ends (R3.5), restacks (R5), reviews (R4), workflows (R7), workflow settings (R7); previews are
+        // `spawn_with`'s (R5.3).
         Change::RunExited { .. }
         | Change::RestackAsk { .. }
         | Change::ReviewFinished { .. }

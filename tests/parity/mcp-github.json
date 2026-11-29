@@ -12,7 +12,15 @@
     "acme/other": { "pushed_at": null, "collaborators": ["octo"] },
     "o/r": {
       "pulls": [
-        { "number": 1, "title": "PR 1", "body": "", "state": "OPEN", "head": "x", "base": "main", "checks": [{ "name": "ci", "state": "PENDING", "bucket": "pending" }] },
+        {
+          "number": 1,
+          "title": "PR 1",
+          "body": "",
+          "state": "OPEN",
+          "head": "x",
+          "base": "main",
+          "checks": [{ "name": "ci", "state": "PENDING", "bucket": "pending" }]
+        },
         { "number": 6, "title": "PR 6", "body": "", "state": "MERGED", "head": "a", "base": "main", "stack": 4, "merged_at": "2026-11-09T00:00:00Z" },
         { "number": 7, "title": "PR 7", "body": "", "state": "OPEN", "head": "b", "base": "a", "stack": 4 },
         { "number": 8, "title": "PR 8", "body": "", "state": "OPEN", "head": "c", "base": "b", "stack": 5 },

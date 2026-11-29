@@ -93,6 +93,18 @@ worktree, so these cases leave it as it was); the writes of `tests/parity/wire-c
 stash and pop, discard, two rewinds, a commit refused), each host on its own fresh fixture, `--save` on the TypeScript
 one and `--expect` on the Rust one, a stash's time and commit ignored; and the folder, where the Rust host rewinds and
 a TypeScript host on a copy of the folder it ran on reads the same turns and diffs (its checkpoint row and ref).
+**The fake GitHub** (R5.3): `wire-diff.mjs` and `mcp-diff.mjs` start both hosts with `--fake-gh`, each over its own
+copy of `tests/parity/mcp-github.json` (accounts, organizations, repositories, stacked pull requests, an issue, a run),
+so no case ever runs the machine's gh; `profiles.githubAccounts` and `profiles.githubRepos` (lists, searches, an
+account, a refusal) are among `wire-cases.json`'s. `tests/parity/pr-wire.sh` makes tasks whose pull requests (on
+`tests/parity/pr-wire-gh.json`) fail, are closed, pending, unreadable or not there; the TypeScript host keeps #4's
+checks (Fix broken checks), then a TypeScript and a Rust host on copies give the same `tasks.get`, `tasks.fixChecks`
+and `tasks.unmerged` (a pending pull request's checks written, with its event), and a TypeScript host on the folder the
+Rust host wrote reads the checks it kept. Below the wire, `rust/git/tests/golden_github.rs` runs the TypeScript
+github area under node (`tests/golden/github.ts`): 238 questions to its pure parts (the tools' commands, targets, a
+pull request read from GitHub's answer, what is news, logs, the merged watcher's query, approvals) and 33 `Gh`
+operations over two copies of one fake GitHub behind a recorder of every gh call's arguments and GitHub and git
+variables: the same answers, the same calls with the same environment, and the same states after.
 
 A method the Rust host does not serve yet is reported as **missing**, apart from the differences: the Rust host
 answers it as Effect's server answers an unknown tag (a `Die`, "Unknown request tag: <method>"), which the React app
@@ -117,6 +129,9 @@ kind of argument the schemas refuse, reviewers, plan mode, an ended run, a host 
 too, a reconnect for a call it never had). `known` differences are reported apart, with why, and fail once they agree:
 the docs plugin's server (no plugins on the Rust host, R7.13), an assistant's board call (the approval rules, R4.5),
 and a board tool's real answer (R4.3). As R4.3 and later port tools, their calls join the cases and leave `known`.
+The gh server's tools (R5.3) are called for real, on the fake GitHub (`--fake-gh` over `tests/parity/mcp-github.json`
+on both hosts): views, lists, checks pending, comments, issues, runs and their logs, the API, merges (a stacked level
+with merge-async, one below an unmerged level), an account gh isn't signed in to, and the refusals.
 
 Below it, `rust/mcp/tests/decode.rs` holds the arguments' check to Effect's own messages for thousands of arguments
 `rust/mcp/scripts/fixtures.mjs` made from every tool's schema, and `rust/mcp/tests/servers.rs` holds `tools/list` to
