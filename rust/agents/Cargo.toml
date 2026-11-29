@@ -19,6 +19,6 @@ serde = { workspace = true }
 serde_json = { workspace = true }
 indexmap = { version = "2", features = ["serde"] }
 regex = "1"
-tokio = { workspace = true }
+tokio = { workspace = true, features = ["io-std"] }
 tracing = { workspace = true }
 libc = "0.2"
