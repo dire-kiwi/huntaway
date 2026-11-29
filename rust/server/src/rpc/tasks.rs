@@ -209,7 +209,8 @@ pub fn register(r: &mut Registry) {
                 .map_err(board_fail),
         )
     });
-    // Its agent, and its review and summaries (`Reviews.stopTask`, 4.6; its workflow runs with R7.4).
+    // Its agent, and its review and summaries (`Reviews.stopTask`, 4.6), and its workflow runs (`WorkflowEngine.stopTask`,
+    // 6.6).
     r.method::<tasks::Stop, _, _>(|call, p| async move {
         let runs = runs_of!(call, tasks::Stop::TAG);
         if let Err(e) = call.server.areas.tasks_get_by_id(&p.id) {
@@ -217,7 +218,7 @@ pub fn register(r: &mut Registry) {
         }
         match call.server.flow() {
             Some(flow) => flow_answer(
-                flow.reviews
+                flow.engine
                     .stop_task(&p.id)
                     .await
                     .map(|stopped| tasks::StopSuccess { stopped }),

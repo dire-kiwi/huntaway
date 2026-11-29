@@ -11,7 +11,8 @@
 //! - [`transport`]: over HTTP (`/api/mcp/<run>/<server>`), in process for Claude runs (`mcp_message`), and Codex's
 //!   dynamic tools.
 //! - [`builtin`]: every built-in server's tools, stubs until their areas come. [`automations`]: the automation tools
-//!   (R7.3), put in their stubs' places by the composition root. [`stdio`]: the `mcp-stdio` bridge.
+//!   (R7.3) and [`workflows`]: the workflow tools (R7.4), put in their stubs' places by the composition root.
+//!   [`stdio`]: the `mcp-stdio` bridge.
 //!
 //! [`Mcp`] is the area as the composition root builds it.
 
@@ -30,6 +31,7 @@ pub mod stdio;
 pub mod tool;
 pub mod tools;
 pub mod transport;
+pub mod workflows;
 
 use std::sync::Arc;
 

@@ -14,6 +14,7 @@ use huntaway_flow::merge::stack_threads::StackThreads;
 use huntaway_flow::review::in_review::InReview;
 use huntaway_flow::review::reviews::Reviews;
 use huntaway_flow::review::summaries::Summaries;
+use huntaway_flow::workflows::{WorkflowEngine, WorkflowParts, Workflows};
 use huntaway_threads::readers::ThreadReaders;
 
 use crate::rpc::Server;
@@ -31,6 +32,9 @@ pub struct FlowArea {
     pub targets: Arc<MergeTargets>,
     /// HE-105: each stack's own thread.
     pub stack_threads: Arc<StackThreads>,
+    /// R7.4: the workflows' runs (`WorkflowEngine`) and their changes (`Workflows`).
+    pub engine: Arc<WorkflowEngine>,
+    pub workflows: Arc<Workflows>,
 }
 
 impl FlowArea {
@@ -61,6 +65,21 @@ impl FlowArea {
             threads: server.threads.clone(),
             readers: readers.clone(),
             summaries: summaries.clone(),
+        });
+        let engine = WorkflowEngine::new(WorkflowParts {
+            areas: areas.clone(),
+            runs: runs.runs.clone(),
+            facts: runs.runs.facts().clone(),
+            base: git.base.clone(),
+            gh: Some(git.github.gh.clone()),
+            threads: server.threads.clone(),
+            readers: readers.clone(),
+            reviews: reviews.clone(),
+            meter: Some(runs.meter.clone()),
+        });
+        let workflows = Arc::new(Workflows {
+            engine: engine.clone(),
+            permissions: Some(server.permissions.clone()),
         });
         let gate = Arc::new(MergeGate {
             areas: areas.clone(),
@@ -101,6 +120,8 @@ impl FlowArea {
             gate,
             targets,
             stack_threads: Arc::new(StackThreads::new(server.areas.clone())),
+            engine,
+            workflows,
         }
     }
 }
@@ -113,7 +134,7 @@ pub fn build(server: &Server, runs: &RunsArea) -> Arc<FlowArea> {
 /// The reviewers' tool (mcp/tools/review.ts): `submit_review`, in its stub's place on the board's server. Its verdict
 /// is recorded on the reviewer's part of the review (`Reviews::submit`) and acted on when the reviewer's run ends. As
 /// `threadTool` does, null arguments are dropped and a list given as one string is a list of one, before its
-/// parameters are decoded. A workflow step's verdict (6.6) is R7.4's.
+/// parameters are decoded. A workflow step's verdict (6.6) is the workflow engine's (`WorkflowEngine::submit`).
 pub fn register_tools(servers: &huntaway_mcp::servers::McpServers, flow: Arc<FlowArea>) {
     use huntaway_mcp::servers::{RegisteredTool, ToolDef};
     use huntaway_mcp::tool::{ToolError, own_thread};
@@ -175,6 +196,23 @@ pub fn register_tools(servers: &huntaway_mcp::servers::McpServers, flow: Arc<Flo
                 .read(|c| huntaway_board::tasks::repo::get(c, &thread.id))
                 .map_err(|e| ToolError::defect(format!("{e:?}")))?
                 .ok_or_else(|| ToolError::other("unknown task"))?;
+            // 6.6: a workflow's verdict step's, recorded on its step.
+            if WorkflowEngine::is_workflow_thread(&task) {
+                return match flow
+                    .engine
+                    .submit(
+                        &task,
+                        &run.id,
+                        &submitted.verdict,
+                        submitted.summary.as_deref(),
+                        &submitted.serious_issues,
+                    )
+                    .await
+                {
+                    Ok((ok, note)) => Ok(json!({ "ok": ok, "note": note })),
+                    Err(e) => Err(ToolError::other(e.text())),
+                };
+            }
             match flow.reviews.submit(&task, &run.id, &submitted).await {
                 Ok((ok, note)) => Ok(json!({ "ok": ok, "note": note })),
                 Err(e) => Err(ToolError::other(e.text())),

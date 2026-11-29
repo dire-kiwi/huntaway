@@ -60,9 +60,9 @@ fn flag(args: &Map<String, Value>, k: &str) -> bool {
 }
 
 /// Who the caller is and what it may reach (mcp/resolve.ts, as far as these tools use it).
-struct Reach {
-    db: Arc<Db>,
-    host_name: String,
+pub(crate) struct Reach {
+    pub(crate) db: Arc<Db>,
+    pub(crate) host_name: String,
 }
 
 impl Reach {
@@ -164,7 +164,7 @@ impl Reach {
     }
 
     /// A project named by an agent: its id, key, name or former key, optionally as `<profile>:<key>`.
-    fn project(
+    pub(crate) fn project(
         &self,
         caller: &Caller,
         r: &str,
@@ -220,7 +220,7 @@ impl Reach {
     }
 
     /// The project an agent names, or (none named) the caller's own.
-    fn project_or_own(
+    pub(crate) fn project_or_own(
         &self,
         caller: &Caller,
         r: Option<&str>,
@@ -246,7 +246,7 @@ impl Reach {
     }
 
     /// A task named by an agent: its id or a project key like `ABC-12`, optionally as `<profile>:ABC-12`.
-    fn task(&self, caller: &Caller, r: &str, profile: Option<&str>) -> Result<String, ToolError> {
+    pub(crate) fn task(&self, caller: &Caller, r: &str, profile: Option<&str>) -> Result<String, ToolError> {
         let (prefix, rest) = self.split_ref(r)?;
         let rest = huntaway_prompts::js::trim(rest);
         let boards = self.pick_boards(caller, prefix.or(profile))?;

@@ -363,6 +363,13 @@ async fn run(mut config: ServerConfig) -> Result<(), StartupError> {
     server.set_flow(flow.clone());
     // R5.4: the reviewers' `submit_review`, in its stub's place.
     huntaway_server::flow_area::register_tools(&mcp.servers, flow.clone());
+    // R7.4: the workflow tools, in their stubs' places.
+    huntaway_mcp::workflows::register(
+        &mcp.servers,
+        flow.workflows.clone(),
+        server.permissions.clone(),
+        &server.identity.host_name,
+    );
     // R5.4: the pull requests of tasks in In review, read every 2 minutes (a sweep every 15 s).
     let _in_review = flow.in_review.spawn();
     // R7.3: the automations send their messages through the runs area.

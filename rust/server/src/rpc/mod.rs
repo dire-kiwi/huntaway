@@ -43,6 +43,7 @@ pub mod analytics;
 pub mod approval_rules;
 pub mod attachments;
 pub mod automations;
+pub mod workflows;
 pub mod board;
 pub mod browser;
 pub mod catalog;
@@ -126,6 +127,7 @@ pub fn registry() -> Registry {
     learning_guide::register(&mut r);
     agent_tools::register(&mut r);
     task_documents::register(&mut r);
+    workflows::register(&mut r);
     r
 }
 
