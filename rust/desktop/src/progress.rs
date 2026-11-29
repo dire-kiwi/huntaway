@@ -66,7 +66,7 @@ pub fn server_step(step: &StartupStep, written: Option<f64>) -> StartupView {
                         bytes_text(total, total)
                     )
                 }),
-                share: (total > 0.).then(|| done / total),
+                share: (total > 0.).then_some(done / total),
             }
         }
         "migrate" => {
@@ -74,7 +74,7 @@ pub fn server_step(step: &StartupStep, written: Option<f64>) -> StartupView {
             StartupView {
                 step: "Updating the database".into(),
                 detail: (total > 0.).then(|| format!("{} of {}", (done + 1.).min(total), total)),
-                share: (total > 0.).then(|| done / total),
+                share: (total > 0.).then_some(done / total),
             }
         }
         "start" => app_step("Starting the board", None),

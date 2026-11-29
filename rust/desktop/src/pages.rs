@@ -278,6 +278,9 @@ pub enum ErrorAction {
     SkipBackup,
 }
 
+/// What the error page does with a button pressed.
+type OnAction = Box<dyn Fn(ErrorAction, &mut Window, &mut App)>;
+
 /// The error page: what went wrong, the server's last output, desktop.json's path, and Retry.
 pub struct ErrorPage {
     pub title: Option<String>,
@@ -285,7 +288,7 @@ pub struct ErrorPage {
     pub backup: Option<BackupFailure>,
     pub log: Vec<String>,
     pub config_path: String,
-    on_action: Option<Box<dyn Fn(ErrorAction, &mut Window, &mut App)>>,
+    on_action: Option<OnAction>,
 }
 
 impl ErrorPage {
@@ -387,10 +390,11 @@ impl Render for ErrorPage {
                     .child(pre(self.message.clone(), ERROR));
             }
         }
-        let mut buttons = div()
-            .flex()
-            .my(px(14.))
-            .child(self.button(ErrorAction::Retry, "Retry", true, cx));
+        let mut buttons =
+            div()
+                .flex()
+                .my(px(14.))
+                .child(self.button(ErrorAction::Retry, "Retry", true, cx));
         if self.backup.is_some() {
             buttons = buttons.child(self.button(
                 ErrorAction::SkipBackup,

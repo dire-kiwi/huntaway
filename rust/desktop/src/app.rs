@@ -17,8 +17,8 @@ use std::time::Duration;
 use futures::StreamExt;
 use futures::channel::mpsc;
 use gpui::{
-    App, AppContext as _, Bounds, Context, Entity, IntoElement, Pixels, Render, Subscription, Window,
-    WindowBounds, WindowHandle, WindowOptions, div, prelude::*, px, size,
+    App, AppContext as _, Bounds, Context, Entity, IntoElement, Pixels, Render, Subscription,
+    Window, WindowBounds, WindowHandle, WindowOptions, div, prelude::*, px, size,
 };
 use huntaway_client::route::{MemoryHistory, Router};
 use huntaway_client::storage::{FileStore, Store};
@@ -81,7 +81,13 @@ pub struct BoardView {
 }
 
 impl BoardView {
-    fn set_refused(&mut self, refused: bool, store: &Store, window: &mut Window, cx: &mut Context<Self>) {
+    fn set_refused(
+        &mut self,
+        refused: bool,
+        store: &Store,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         if refused == self.token.is_some() {
             return;
         }
@@ -162,7 +168,12 @@ impl DesktopWindow {
             error.message.clone(),
             error.backup.clone(),
             self.shared.servers.log(),
-            self.shared.servers.desktop().config_path.display().to_string(),
+            self.shared
+                .servers
+                .desktop()
+                .config_path
+                .display()
+                .to_string(),
         );
         let shared = self.shared.clone();
         page.on_action(move |action, _, cx| {
@@ -214,12 +225,19 @@ impl DesktopWindow {
     /// The board of `target` in this window, at the page it wants.
     fn show_board(&mut self, target: &Target, window: &mut Window, cx: &mut Context<Self>) {
         let store = self.shared.store.clone();
-        let token = auth::initial_token(&store, Some(target.token.as_str()).filter(|t| !t.is_empty()));
+        let token = auth::initial_token(
+            &store,
+            Some(target.token.as_str()).filter(|t| !t.is_empty()),
+        );
         let router = Router::new(Rc::new(MemoryHistory::new(&self.wanted)));
         let state = AppState::new(router.clone(), store.clone(), Store::memory(), None);
         let app = cx.new(|_| state);
         let shell = cx.new(|cx| Shell::new(app.clone(), window, cx));
-        let client = huntaway_ui::live::connect(cx, huntaway_client::runtime::rpc_ws_url(&target.base), token);
+        let client = huntaway_ui::live::connect(
+            cx,
+            huntaway_client::runtime::rpc_ws_url(&target.base),
+            token,
+        );
         auth::start(&client, &store);
         // G2.3/G2.4's extras (pens, stacks, the graph, New task), as the web build gives the shell them.
         let extras = cx.new(|_| huntaway_ui::extras::Extras::new(Some(client.clone()), None));
@@ -289,8 +307,13 @@ fn window_file(desktop: &Desktop) -> PathBuf {
 }
 
 fn saved_bounds(desktop: &Desktop) -> Option<Bounds<Pixels>> {
-    let v: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(window_file(desktop)).ok()?).ok()?;
-    let n = |k: &str| v.get(k).and_then(serde_json::Value::as_f64).map(|n| n as f32);
+    let v: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(window_file(desktop)).ok()?).ok()?;
+    let n = |k: &str| {
+        v.get(k)
+            .and_then(serde_json::Value::as_f64)
+            .map(|n| n as f32)
+    };
     let (w, h) = (n("width")?, n("height")?);
     (w >= 400. && h >= 300.).then(|| Bounds {
         origin: gpui::point(px(n("x").unwrap_or(0.)), px(n("y").unwrap_or(0.))),
@@ -310,7 +333,8 @@ fn save_bounds(desktop: &Desktop, bounds: Bounds<Pixels>) {
 /// Opens a window on page `at` of the board.
 pub fn open_window(shared: &Rc<Shared>, at: String, cx: &mut App) {
     let desktop = shared.servers.desktop().clone();
-    let bounds = saved_bounds(&desktop).unwrap_or_else(|| Bounds::centered(None, size(px(1440.), px(900.)), cx));
+    let bounds = saved_bounds(&desktop)
+        .unwrap_or_else(|| Bounds::centered(None, size(px(1440.), px(900.)), cx));
     let options = WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(bounds)),
         app_id: Some("huntaway-desktop".into()),
@@ -398,7 +422,9 @@ pub fn follow_news(shared: &Rc<Shared>, mut news: mpsc::UnboundedReceiver<News>,
 pub fn start(desktop: Desktop, store: Option<Store>, cx: &mut App) -> Rc<Shared> {
     let (tx, rx) = mpsc::unbounded();
     let store = store.unwrap_or_else(|| {
-        Store::new(Rc::new(FileStore::open(desktop.config_dir.join("storage.json"))))
+        Store::new(Rc::new(FileStore::open(
+            desktop.config_dir.join("storage.json"),
+        )))
     });
     let servers = Servers::new(desktop, move |n| {
         let _ = tx.unbounded_send(n);

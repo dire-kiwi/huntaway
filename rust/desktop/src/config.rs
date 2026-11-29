@@ -109,7 +109,11 @@ pub fn data_dir_for(
 /// The app's folder: `HUNTAWAY_DESKTOP_DIR`, else `<the system's configuration folder>/huntaway-effect` (where the
 /// Electron app keeps its own, Electron's appData: `$XDG_CONFIG_HOME` or `~/.config`, or `~/Library/Application
 /// Support` on macOS).
-pub fn config_dir_for(env_dir: Option<&str>, home: &Path, xdg_config_home: Option<&str>) -> PathBuf {
+pub fn config_dir_for(
+    env_dir: Option<&str>,
+    home: &Path,
+    xdg_config_home: Option<&str>,
+) -> PathBuf {
     if let Some(d) = env_dir.filter(|d| !d.is_empty()) {
         return PathBuf::from(d);
     }

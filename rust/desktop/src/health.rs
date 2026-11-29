@@ -41,7 +41,11 @@ pub fn probe(port: u16) -> Probe {
         }
     }
     let status = String::from_utf8_lossy(&head[..got]);
-    match status.split_whitespace().nth(1).and_then(|s| s.parse::<u16>().ok()) {
+    match status
+        .split_whitespace()
+        .nth(1)
+        .and_then(|s| s.parse::<u16>().ok())
+    {
         Some(code) if (200..300).contains(&code) => Probe::Up,
         _ => Probe::Other,
     }
@@ -96,8 +100,10 @@ pub mod tests {
                 let mut buf = [0u8; 1024];
                 let _ = s.read(&mut buf);
                 let _ = s.write_all(
-                    format!("HTTP/1.1 {status} X\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{{}}")
-                        .as_bytes(),
+                    format!(
+                        "HTTP/1.1 {status} X\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{{}}"
+                    )
+                    .as_bytes(),
                 );
             }
         });

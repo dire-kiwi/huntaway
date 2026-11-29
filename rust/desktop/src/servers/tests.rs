@@ -99,9 +99,15 @@ fn starts_the_launcher_reads_its_token_and_stops_it_with_the_app() {
     );
     assert_eq!(
         read(format!("{}.args", bin.display())).trim(),
-        format!("serve --port {port} --data-dir {}", t.0.join("data").display())
+        format!(
+            "serve --port {port} --data-dir {}",
+            t.0.join("data").display()
+        )
     );
-    let pid: u32 = read(format!("{}.pid", bin.display())).trim().parse().unwrap();
+    let pid: u32 = read(format!("{}.pid", bin.display()))
+        .trim()
+        .parse()
+        .unwrap();
     assert!(alive(pid));
     assert!(s.running());
     // Quitting stops the server started here (SIGTERM to the launcher), and waits for it.
@@ -233,7 +239,9 @@ fn follows_the_servers_start_for_the_progress_page() {
             let view = format!(
                 "{}{}{}",
                 v.step,
-                v.detail.as_ref().map_or(String::new(), |d| format!(" ({d})")),
+                v.detail
+                    .as_ref()
+                    .map_or(String::new(), |d| format!(" ({d})")),
                 v.share
                     .map_or(String::new(), |s| format!(" {}%", (s * 100.).round()))
             );
@@ -270,10 +278,14 @@ fn finds_the_server_to_start() {
     let c = find_server(&d, |_| None).unwrap();
     assert_eq!(c.bin, t.0.join("apps/server/bin/huntaway"));
     assert!(c.env.contains(&("HUNTAWAY_IMPL".into(), "rust".into())));
-    assert!(c.env.contains(&(
-        "HUNTAWAY_RS_BIN".into(),
-        t.0.join("target/debug/huntaway-rs").to_string_lossy().into_owned()
-    )));
+    assert!(
+        c.env.contains(&(
+            "HUNTAWAY_RS_BIN".into(),
+            t.0.join("target/debug/huntaway-rs")
+                .to_string_lossy()
+                .into_owned()
+        ))
+    );
     // A release with the app in it: the huntaway beside it, with release updates on.
     let release = t.0.join("release");
     std::fs::create_dir_all(&release).unwrap();
@@ -282,7 +294,10 @@ fn finds_the_server_to_start() {
     r.exe_dir = Some(release.clone());
     let c = find_server(&r, |_| None).unwrap();
     assert_eq!(c.bin, release.join("huntaway"));
-    assert!(c.env.contains(&("HUNTAWAY_RELEASE_UPDATES".into(), "dire-kiwi/huntaway".into())));
+    assert!(c.env.contains(&(
+        "HUNTAWAY_RELEASE_UPDATES".into(),
+        "dire-kiwi/huntaway".into()
+    )));
     // serverBin wins; none at all says how to set one.
     r.server_bin = Some(release.join("huntaway"));
     assert!(find_server(&r, |_| None).unwrap().env.is_empty());

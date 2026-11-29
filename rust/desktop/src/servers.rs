@@ -20,8 +20,8 @@ use std::time::{Duration, Instant};
 use crate::config::Desktop;
 use crate::health;
 use crate::progress::{
-    BackupFailure, StartupView, app_step, backup_failure, protocol_line, ready_token,
-    server_step, startup_step,
+    BackupFailure, StartupView, app_step, backup_failure, protocol_line, ready_token, server_step,
+    startup_step,
 };
 
 /// The server's last lines of output kept for the progress and error pages.
@@ -149,7 +149,10 @@ impl Handle {
                 return;
             }
             let g = lock(&self.poke.0);
-            let _ = self.poke.1.wait_timeout(g, left.min(Duration::from_millis(100)));
+            let _ = self
+                .poke
+                .1
+                .wait_timeout(g, left.min(Duration::from_millis(100)));
         }
     }
 }
@@ -178,7 +181,10 @@ pub struct Choice {
 }
 
 /// The server to start (see the module), or why there's none.
-pub fn find_server(desktop: &Desktop, var: impl Fn(&str) -> Option<String>) -> Result<Choice, String> {
+pub fn find_server(
+    desktop: &Desktop,
+    var: impl Fn(&str) -> Option<String>,
+) -> Result<Choice, String> {
     if let Some(bin) = desktop.server_bin.as_ref().filter(|b| b.exists()) {
         return Ok(Choice {
             bin: bin.clone(),
@@ -223,6 +229,8 @@ pub fn find_server(desktop: &Desktop, var: impl Fn(&str) -> Option<String>) -> R
 }
 
 type Listener = Box<dyn Fn(News) + Send + Sync>;
+/// The environment, by name.
+type Env = Box<dyn Fn(&str) -> Option<String> + Send + Sync>;
 
 struct State {
     startup: Startup,
@@ -242,7 +250,7 @@ struct Inner {
     state: Mutex<State>,
     listener: Listener,
     /// The environment the server to start is looked for in (the process's; a test's own).
-    var: Box<dyn Fn(&str) -> Option<String> + Send + Sync>,
+    var: Env,
 }
 
 /// The servers of the windows: see the module.
@@ -450,10 +458,11 @@ impl Servers {
         self.set_starting(true);
         self.update_startup(|s| s.log.clear());
         let result = (|| {
-            let choice = find_server(&self.0.desktop, &self.0.var).map_err(|message| StartFailed {
-                message,
-                backup: None,
-            })?;
+            let choice =
+                find_server(&self.0.desktop, &self.0.var).map_err(|message| StartFailed {
+                    message,
+                    backup: None,
+                })?;
             self.start_one(&choice)
         })();
         self.set_starting(false);
@@ -589,10 +598,7 @@ impl Servers {
                         None => "Server exited with a signal".into(),
                     },
                 };
-                return Err(StartFailed {
-                    message,
-                    backup,
-                });
+                return Err(StartFailed { message, backup });
             }
             let left = (*lock(&heard) + READY_TIMEOUT).saturating_duration_since(Instant::now());
             if left.is_zero() {
@@ -607,7 +613,10 @@ impl Servers {
                 });
             }
             let g = lock(&handle.poke.0);
-            let _ = handle.poke.1.wait_timeout(g, left.min(Duration::from_millis(200)));
+            let _ = handle
+                .poke
+                .1
+                .wait_timeout(g, left.min(Duration::from_millis(200)));
             // A server that is ready only after the wait timed out is still taken (the windows hear it then).
         }
     }
@@ -674,7 +683,8 @@ impl Servers {
         let now = Instant::now();
         let recent = {
             let mut st = self.state();
-            st.restarts.retain(|t| now.duration_since(*t) < RESTART_WINDOW);
+            st.restarts
+                .retain(|t| now.duration_since(*t) < RESTART_WINDOW);
             let recent = st.restarts.len();
             if recent >= MAX_RESTARTS {
                 st.restarts.clear();
