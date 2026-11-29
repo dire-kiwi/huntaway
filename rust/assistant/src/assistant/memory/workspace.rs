@@ -274,6 +274,10 @@ impl Git {
             UNSET.iter().map(|k| (k.to_string(), None)).collect();
         for (k, v) in [
             ("GIT_TERMINAL_PROMPT", "0"),
+            // A read (log, show, a diff against the files) never takes the index's lock for its optional refresh:
+            // only the workspace's writes do, under `Memory`'s lock, so a read beside a write can't make the write's
+            // `git add` fail on `index.lock` (seen in CI: a Memory tab's read while a save committed).
+            ("GIT_OPTIONAL_LOCKS", "0"),
             ("GIT_LITERAL_PATHSPECS", "1"),
             ("GIT_CONFIG_NOSYSTEM", "1"),
             ("GIT_CONFIG_GLOBAL", "/dev/null"),
