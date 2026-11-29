@@ -33,6 +33,9 @@ pub struct SummaryBar {
     err: Option<String>,
     markdowns: HashMap<String, Entity<Markdown>>,
     scroll: ScrollHandle,
+    /// The summary thread it's drawn beside (a review thread's view, `ChangeSummaryView`'s `threadId`): only that
+    /// summarizer's, in full, with no bar and no link to its thread.
+    beside: Option<String>,
     _follow: gpui::Task<()>,
 }
 
@@ -63,8 +66,15 @@ impl SummaryBar {
             err: None,
             markdowns: HashMap::new(),
             scroll: ScrollHandle::new(),
+            beside: None,
             _follow: follow,
         }
+    }
+
+    /// Only the summary of `thread`, in full (see `beside`).
+    pub fn beside(mut self, thread: String) -> Self {
+        self.beside = Some(thread);
+        self
     }
 
     /// Whether the bar shows for `task`: once there's a summary, or a review that passed to summarise (TaskView.tsx's
@@ -216,6 +226,9 @@ impl SummaryBar {
         }
         let id = s.thread_id.clone();
         let router = self.router.clone();
+        if self.beside.is_some() {
+            return col.into_any_element();
+        }
         col = col.child(
             div().flex().child(
                 Button::new(SharedString::from(format!("summary-thread-{id}")))
@@ -250,8 +263,12 @@ impl SummaryBar {
                 .find(|p| p.item.id == pid)
                 .map(|p| p.item.auto_summary)
         });
+        let list: Vec<ChangeSummary> = match &self.beside {
+            Some(id) => all.iter().filter(|s| s.thread_id == *id).cloned().collect(),
+            None => all.clone(),
+        };
         let mut col = div().flex().flex_col().gap(px(10.)).text_px(12.5);
-        if all.is_empty() {
+        if list.is_empty() {
             col = col.child(div().text_color(theme::muted()).child(huntaway_a11y::text(format!(
                 "No summary yet. {}",
                 if auto == Some(false) {
@@ -261,10 +278,11 @@ impl SummaryBar {
                 }
             ))));
         }
-        for s in &all {
+        let several = all.len() > 1 && self.beside.is_none();
+        for s in &list {
             let waiting = s.state == SummaryState::Running
                 && super::model::waiting(board.tasks.get(&s.thread_id).map(|t| &*t.item)).is_some();
-            let b = self.block(task, s, all.len() > 1, waiting, window, cx);
+            let b = self.block(task, s, several, waiting, window, cx);
             col = col.child(b);
         }
         if !running && task.kind == TaskKind::Task {
@@ -303,6 +321,9 @@ impl Render for SummaryBar {
         let Some(task) = board.tasks.get(&self.task_id).map(|t| t.item.clone()) else {
             return div().into_any_element();
         };
+        if self.beside.is_some() {
+            return self.summaries(&task, window, cx);
+        }
         let narrow = huntaway_widgets::narrow(window);
         let line = model::summary_line(&task);
         let open = self.open;

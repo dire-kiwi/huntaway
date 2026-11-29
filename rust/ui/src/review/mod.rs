@@ -10,8 +10,10 @@
 //!   of messages and the note over the composer.
 //! - [`model`] is what they work out with nothing drawn, with the TypeScript's cases.
 //!
-//! Not here: `ReviewVerdict` (the fan-out compare view's), and the review thread's own view (view/ReviewThreadView.tsx:
-//! a reviewer's thread opens in the task view as any task does).
+//! A review thread's own view (view/ReviewThreadView.tsx) is the task view's (`task::review_thread`), with
+//! [`ReviewView::beside`] and `SummaryBar::beside` (`ChangeSummaryView`'s `threadId`) in the column beside it.
+//!
+//! Not here: `ReviewVerdict` (the fan-out compare view's).
 
 pub mod context;
 pub mod model;
@@ -230,6 +232,9 @@ pub struct ReviewView {
     /// The task's profile, which the task keys in what the reviewers wrote are looked up near.
     profile: Option<String>,
     scroll: ScrollHandle,
+    /// The review thread it's drawn beside (a review thread's view, `ReviewSummary`'s `threadId`): its part is marked,
+    /// with no link to itself, and there's no Review thread button or rounds of fixes; nor a scroller of its own.
+    beside: Option<String>,
     _follow: gpui::Task<()>,
 }
 
@@ -264,8 +269,15 @@ impl ReviewView {
             markdowns: HashMap::new(),
             profile: None,
             scroll: ScrollHandle::new(),
+            beside: None,
             _follow: follow,
         }
+    }
+
+    /// Drawn beside review thread `thread` (see `beside`).
+    pub fn beside(mut self, thread: String) -> Self {
+        self.beside = Some(thread);
+        self
     }
 
     fn open_task(&self, id: &str) {
@@ -403,6 +415,7 @@ impl ReviewView {
             part.label.clone()
         };
         let id = part.thread_id.clone();
+        let current = self.beside.as_deref() == Some(part.thread_id.as_str());
         let this = cx.entity().downgrade();
         let head = div()
             .flex()
@@ -427,21 +440,23 @@ impl ReviewView {
                     .text_color(tone_text(d.tone))
                     .child(huntaway_a11y::text(d.label)),
             )
-            .child(
-                div()
-                    .id(SharedString::from(format!("part-thread-{id}")))
-                    .ml_auto()
-                    .flex_none()
-                    .text_color(theme::faint())
-                    .hover(|s| s.text_color(theme::fg()))
-                    .tooltip(huntaway_widgets::tooltip::text(
-                        "Open this reviewer's thread",
-                    ))
-                    .on_click(move |_, _, cx| {
-                        let _ = this.update(cx, |v, _| v.open_task(&id));
-                    })
-                    .child(icon(Icon::MessageSquareText, 12., theme::faint())),
-            );
+            .when(!current, |d| {
+                d.child(
+                    div()
+                        .id(SharedString::from(format!("part-thread-{id}")))
+                        .ml_auto()
+                        .flex_none()
+                        .text_color(theme::faint())
+                        .hover(|s| s.text_color(theme::fg()))
+                        .tooltip(huntaway_widgets::tooltip::text(
+                            "Open this reviewer's thread",
+                        ))
+                        .on_click(move |_, _, cx| {
+                            let _ = this.update(cx, |v, _| v.open_task(&id));
+                        })
+                        .child(icon(Icon::MessageSquareText, 12., theme::faint())),
+                )
+            });
         let key = format!("part:{}", part.thread_id);
         let findings = self.findings(
             &key,
@@ -457,7 +472,11 @@ impl ReviewView {
             .gap(px(6.))
             .rounded(px(8.))
             .border_1()
-            .border_color(theme::line())
+            .border_color(if current {
+                alpha(st_review(), 0.4)
+            } else {
+                theme::line().into()
+            })
             .p(px(10.))
             .child(head)
             .children(findings.into_iter().map(|(el, _)| el))
@@ -880,6 +899,7 @@ impl Render for ReviewView {
         let this = cx.entity().downgrade();
         if let Some(r) = &r
             && parts.len() == 1
+            && self.beside.is_none()
         {
             let id = r.thread_id.clone();
             let this = this.clone();
@@ -936,9 +956,13 @@ impl Render for ReviewView {
             col = col.child(error_line(e.clone()));
         }
         if task.kind == TaskKind::Task
+            && self.beside.is_none()
             && let Some(rounds) = self.fix_rounds(&task, cx)
         {
             col = col.child(rounds);
+        }
+        if self.beside.is_some() {
+            return col.into_any_element();
         }
         div()
             .id("review-tab")

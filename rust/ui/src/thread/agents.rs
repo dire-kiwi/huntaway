@@ -186,6 +186,8 @@ pub struct AgentsPill {
     on_reveal: OnPick,
     open: bool,
     at: Measured,
+    /// What cuts the pill off (its ancestors' clip, the task view's), as last drawn.
+    clip: Rc<std::cell::Cell<Option<gpui::Bounds<gpui::Pixels>>>>,
 }
 
 impl AgentsPill {
@@ -200,6 +202,7 @@ impl AgentsPill {
             on_reveal,
             open: false,
             at: Measured::default(),
+            clip: Rc::default(),
         }
     }
 
@@ -245,6 +248,15 @@ impl gpui::Render for AgentsPill {
             .text_color(if running { theme::fg() } else { theme::muted() })
             .hover(|d| d.bg(white(0.05)))
             .child(self.at.measure())
+            .child({
+                let clip = self.clip.clone();
+                gpui::canvas(
+                    move |_, window, _| clip.set(Some(window.content_mask().bounds)),
+                    |_, _, _, _| {},
+                )
+                .absolute()
+                .size_0()
+            })
             .child(if running {
                 spinner(12., theme::status(Status::InProgress)).into_any_element()
             } else {
@@ -304,21 +316,28 @@ impl gpui::Render for AgentsPill {
                 .priority(3)
                 .into_any_element()
             } else {
-                let width = px(384.).min(viewport.width - px(16.));
+                // Under the pill, lined up with its right edge, unless that would put it past what cuts it off on the
+                // left (the task view, the window); then as far right as fits (`usePlace`).
+                let edge = px(8.);
+                let (mut lo, mut hi) = (edge, viewport.width - edge);
+                if let Some(c) = self.clip.get() {
+                    lo = lo.max(c.left() + edge);
+                    hi = hi.min(c.right() - edge);
+                }
+                let width = px(384.).min(hi - lo).max(px(0.));
                 let panel = panel
                     .w(width)
                     .a11y(Node::new(Role::Generic).attr("class", "absolute top-full shadow-xl"));
                 match self.at.get() {
-                    Some(b) => huntaway_widgets::popover::float(
-                        b,
-                        Anchor::BottomRight,
-                        Anchor::TopRight,
-                        (0., 6.),
-                        8.,
-                        3,
-                        panel,
-                    )
-                    .into_any_element(),
+                    Some(b) => {
+                        let left = lo.max(b.right().min(hi) - width);
+                        huntaway_widgets::popover::float_at(
+                            gpui::point(left, b.bottom() + px(6.)),
+                            3,
+                            panel,
+                        )
+                        .into_any_element()
+                    }
                     None => div().into_any_element(),
                 }
             }

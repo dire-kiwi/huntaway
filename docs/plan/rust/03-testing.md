@@ -311,10 +311,13 @@ is). Not yet:
 
 - `newTaskTokens`' "a repository that becomes git's after the board loads gets worktrees": the board's WorktreeSetup page
   (a project that isn't ready shows its setup, "Start setup thread") isn't in the GPUI board.
-- `subagentThread`'s header layouts ("the controls come back beside the title…", "…still leave the title row after the
-  title is edited"): GPUI keeps the controls beside a long title at a width where React's `useControlsFit` puts them in
-  a row of their own; and "a crowded review thread's header…": a review thread opens as any task (React's
-  ReviewThreadView isn't ported), so its Agents list doesn't show the subagent in the thread it draws.
+- `subagentThread` passes since (HE-141 leftovers): the controls' fit (`useControlsFit`) is taken in the frame the
+  title is measured in (a notify from inside the render waited for the next input, so after a resize the controls stayed
+  beside a title of no width), the row's overflow counts as React's `scrollWidth` does, and the title is measured again
+  after an edit; a review thread has its own view (`task::review_thread`, ReviewThreadView.tsx); the Agents list is
+  placed within what clips the pill (React's `usePlace`); "Show in thread" stops the list following its end, which
+  had scrolled it straight back; and a press on a control that moved to another parent as GPUI drew (the task header's
+  tabs going to a row of their own) follows it by its role and name (a11y.js).
 
 What made the rest pass, beside the views' features (draft cards, the Subagents section and Agents pill, the task
 header and frames, the new task dialog's tokens and drafts, the Tokens tab):

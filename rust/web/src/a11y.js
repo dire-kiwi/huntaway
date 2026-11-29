@@ -631,7 +631,17 @@ export function make_mirror(pull, request, draw) {
       const card = r?.el.closest?.("[data-task]")
       const task = card?.getAttribute("data-task")
       const before = (card ?? r?.el)?.getBoundingClientRect()
-      const find = () => (card?.isConnected ? card : task ? root.querySelector(`[data-task="${CSS.escape(task)}"]`) : r?.el.isConnected ? r.el : null)
+      // A control that moved to another parent (the task header's tabs going to a row of their own as the frame that
+      // opened the task is measured) is another element there: it's followed by what it's called, where one element
+      // is called that (the end of its path, a named node's role and name).
+      const tail = r?.path.slice(r.path.lastIndexOf("/") + 1)
+      const moved = () => {
+        if (!tail?.includes(":")) return null
+        const found = [...recs.values()].filter((x) => x.el.isConnected && x.path.endsWith(`/${tail}`))
+        return found.length === 1 ? found[0].el : null
+      }
+      const find = () =>
+        card?.isConnected ? card : task ? root.querySelector(`[data-task="${CSS.escape(task)}"]`) : r?.el.isConnected ? r.el : moved()
       settle()
       const after = find()?.getBoundingClientRect()
       shift = before && after ? [after.left - before.left, after.top - before.top] : null

@@ -735,7 +735,9 @@ impl ThreadView {
             self.open.insert(format!("group:{key}"));
         }
         self.show_subagent(None, cx);
-        // Its rows change height: the list measures them again, then it's scrolled to the row.
+        // Its rows change height: the list measures them again, then it's scrolled to the row. A list following its
+        // end would go back there as it's laid out: it stops, until it's scrolled to the end again.
+        self.list.pause_following_tail();
         self.list.remeasure();
         if let Some(ix) = at {
             self.list.scroll_to_reveal_item(ix);

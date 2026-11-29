@@ -15,6 +15,7 @@ pub mod details;
 pub mod frame;
 pub mod model;
 pub mod page;
+mod review_thread;
 pub mod section;
 pub mod slots;
 pub mod terminal;
@@ -71,6 +72,8 @@ pub fn thread_view(
             false,
             "This is the pen's own thread: one conversation that lasts, about the tasks in this pen. Its agent can say how they're going, add tasks to the pen, start or chase them, and keep notes on what the pen is for.",
         )]
+    } else if task.kind == huntaway_protocol::domain::TaskKind::Review {
+        vec![(false, review_thread::empty_and_placeholder(task).0)]
     } else if model::is_stack_thread(task) {
         vec![(
             false,
@@ -140,6 +143,8 @@ fn composer_placeholder(task: &Task) -> Option<&'static str> {
         Some(
             "Ask about this pen's tasks, or what to do next: e.g. how's it going, or add a task for the footer fix",
         )
+    } else if task.kind == huntaway_protocol::domain::TaskKind::Review {
+        Some(review_thread::empty_and_placeholder(task).1)
     } else {
         None
     }
@@ -216,6 +221,8 @@ pub struct TaskView {
     context_pill: Option<(String, Entity<crate::review::context::ContextPill>)>,
     /// HE-112: the header's Agents pill, by the task it lists the subagents of.
     agents_pill: Option<(String, Entity<crate::thread::agents::AgentsPill>)>,
+    /// A review thread's view: the latest review or summary beside it, by `<host>:<task>:<thread>`.
+    review_aside: Option<(String, AnyView)>,
     /// The caller's tab ([`ExtraTab`]), and what the column beside the thread shows in place of the key items (a
     /// learning subject's objectives), a tab of its own where there's no room for the column (HE-130).
     extra: Option<ExtraTab>,
@@ -299,6 +306,7 @@ impl TaskView {
             seeking: false,
             context_pill: None,
             agents_pill: None,
+            review_aside: None,
             extra: None,
             aside: None,
             _follow: follow,
@@ -676,6 +684,12 @@ impl Render for TaskView {
                 .size_full()
                 .child(self.root.measure())
                 .into_any_element();
+        }
+        // A reviewer's, summarizer's or workflow step's thread has a view of its own (`ReviewThreadView`).
+        if task.kind == huntaway_protocol::domain::TaskKind::Review
+            && let Some(w) = width
+        {
+            return self.review_thread(task, board, w, window, cx);
         }
         let wide = width.map_or(!narrow, |w| w >= model::WIDE);
         let project = model::project_of(&board, &task.host_id, &task).cloned();
