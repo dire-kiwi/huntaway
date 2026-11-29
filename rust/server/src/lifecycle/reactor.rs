@@ -3,26 +3,50 @@
 //! tests wait on.
 //!
 //! What it does so far, of the TypeScript's: a task that moved, was deleted or changed what it waits for may unblock
-//! the tasks waiting on its project (`Dependencies.reconcile`, which only finds them until agents run). The rest joins
+//! the tasks waiting on its project (`Dependencies.reconcile`, which only finds them until agents run); a task that is
+//! done or deleted has its terminals ended (R7.1, `Terminals::kill_all`). The rest joins
 //! with its area: a change's notes in its thread (threads, R3), runs' ends, reviews, merges, restacks, stack threads
-//! and titles, workflows, status scripts, terminals, temp folders, permissions, telemetry, previews following a
+//! and titles, workflows, status scripts, temp folders, permissions, telemetry, previews following a
 //! project's template (the `match` below names each).
 
 use std::sync::Arc;
 
 use huntaway_board::Areas;
+use huntaway_machine::terminal::Terminals;
 use huntaway_platform::changes::Change;
+use huntaway_protocol::domain::Status;
 use tokio::task::JoinHandle;
 
 /// Starts the reactor's loop on `areas`' changes. It runs until the handle is aborted (the server's end).
-pub fn spawn(areas: Arc<Areas>) -> JoinHandle<()> {
+pub fn spawn(areas: Arc<Areas>, terminals: Arc<Terminals>) -> JoinHandle<()> {
     tokio::spawn(async move {
         loop {
             let change = areas.changes.take().await;
+            let ends = terminals_end(&change);
             handle(&areas, change);
+            // 6.1: its terminals end with it.
+            if let Some(task) = ends {
+                terminals.kill_all(&task).await;
+            }
             areas.changes.done();
         }
     })
+}
+
+/// The task whose terminals a change ends: one deleted, or one that moved to Done.
+pub fn terminals_end(change: &Change) -> Option<String> {
+    let Change::TaskChanged { before, after, .. } = change else {
+        return None;
+    };
+    match (before, after) {
+        (Some(b), None) => Some(b.id.clone()),
+        (b, Some(a))
+            if a.status == Status::Done && b.as_ref().map(|b| b.status) != Some(a.status) =>
+        {
+            Some(a.id.clone())
+        }
+        _ => None,
+    }
 }
 
 /// One change, as `Reactor.handle` does what this host has of it.
@@ -69,7 +93,13 @@ mod tests {
         let areas = Arc::new(Areas::test(
             std::env::temp_dir().join("huntaway-reactor-tests"),
         ));
-        let reactor = spawn(areas.clone());
+        let dir = tempfile::tempdir().unwrap();
+        let config = huntaway_platform::config::ServerConfig::test(dir.path());
+        let db = Arc::new(huntaway_platform::db::Db::memory(Arc::new(
+            huntaway_platform::events::Events::new(),
+        )));
+        let terminals = crate::rpc::terminals(&config, &db);
+        let reactor = spawn(areas.clone(), terminals);
         areas.changes.idle().await;
         for _ in 0..3 {
             areas.changes.offer(Change::TaskChanged {
@@ -81,5 +111,37 @@ mod tests {
         }
         areas.changes.idle().await;
         reactor.abort();
+    }
+
+    fn wire(status: &str) -> Box<huntaway_protocol::domain::Task> {
+        let db =
+            huntaway_platform::db::Db::memory(Arc::new(huntaway_platform::events::Events::new()));
+        let mut row =
+            huntaway_store::rows::task::TaskRow::new("t", "p", "T", "2026-11-30T00:00:00.000Z");
+        row.status = huntaway_store::rows::json::Status::parse(status).unwrap();
+        Box::new(db.read(|c| huntaway_board::wire::one_task(c, row)).unwrap())
+    }
+
+    fn change(before: Option<&str>, after: Option<&str>) -> Change {
+        Change::TaskChanged {
+            before: before.map(wire),
+            after: after.map(wire),
+            cause: Actor::User,
+            notes: vec![],
+        }
+    }
+
+    // Reactor.ts (6.1): a task's terminals end when it's deleted and when it moves to Done; not on other moves.
+    #[test]
+    fn a_tasks_terminals_end_when_it_is_deleted_or_moves_to_done() {
+        let t = Some("t".to_owned());
+        assert_eq!(terminals_end(&change(Some("todo"), None)), t);
+        assert_eq!(terminals_end(&change(Some("in_review"), Some("done"))), t);
+        assert_eq!(terminals_end(&change(Some("done"), Some("done"))), None);
+        assert_eq!(
+            terminals_end(&change(Some("todo"), Some("in_progress"))),
+            None
+        );
+        assert_eq!(terminals_end(&change(None, Some("todo"))), None);
     }
 }

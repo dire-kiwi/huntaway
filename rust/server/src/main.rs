@@ -207,7 +207,9 @@ async fn run(mut config: ServerConfig) -> Result<(), StartupError> {
     let _pruner = server.areas.spawn_attachments_pruner();
     // Startup step 5, then the reactor (lifecycle).
     lifecycle::recovery::run(&server.areas);
-    let _reactor = lifecycle::reactor::spawn(server.areas.clone());
+    let _reactor = lifecycle::reactor::spawn(server.areas.clone(), server.terminals.clone());
+    // R7.1: tool terminals no board keeps open, and the sessions of tasks that are gone, ended every 30 s.
+    let _reaper = server.terminals.spawn_reaper();
     // 6. Listening.
     let listener = tokio::net::TcpListener::bind(&address)
         .await
