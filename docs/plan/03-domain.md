@@ -186,7 +186,7 @@ export type ThreadKind =
   | { _tag: "PensRoot" }
   | { _tag: "Pen"; pen: PenId }
   | { _tag: "Stack"; of: TaskId } // HE-105: a stack's own thread, in its project under the stack's bottom task
-  | { _tag: "Learning"; project_id: ProjectId; subject: SubjectId } // HE-127: a learning subject's thread
+  | { _tag: "Learning"; project_id: ProjectId | null; subject: SubjectId } // HE-127: a learning subject's thread
   | { _tag: "Review"; of: TaskId }
   | { _tag: "Summary"; of: TaskId }
   | { _tag: "WorkflowStep"; of: TaskId }
@@ -200,7 +200,8 @@ attention only) and is off the board's columns. See [07-agents.md](07-agents.md#
 
 A learning subject's thread (HE-127) is a task row with `task_type` `learning` in the subject's project, whose
 `learning_subject_id` names its subject; it lasts the same way, works in its own folder and is off the board's columns.
-See [16-learning.md](16-learning.md).
+A subject of no project (HE-135) has its thread in none, numbered with its profile's scratch tasks (`S-<n>`). See
+[16-learning.md](16-learning.md).
 
 `threadKindOf` is a pure function in `packages/contracts`, so the clients use it too. "Is on a board", "takes a
 status", "is reviewed", "has a merge", "which key letter" and "which system prompt" are all tables over `_tag`.

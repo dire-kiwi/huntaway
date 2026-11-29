@@ -332,9 +332,12 @@ const IN_ALL = "(t.project_id IS NOT NULL OR t.task_type IS NOT 'routine')"
 /** `all`'s order. */
 const ALL_ORDER = "ORDER BY t.project_id, t.position, t.created_at"
 
-/** The task types numbered together in a profile: `S-` for scratch tasks and the pens threads, `A-` for the assistant and its routines. */
+/**
+ * The task types numbered together in a profile: `S-` for scratch tasks, the pens threads and the threads of learning
+ * subjects of no project (HE-135), `A-` for the assistant and its routines.
+ */
 const familyTypes: { readonly [F in Exclude<NumberFamily, "project" | "group">]: ReadonlyArray<string> } = {
-  scratch: ["scratch", "pens", "pen"],
+  scratch: ["scratch", "pens", "pen", "learning"],
   assistant: ["assistant", "routine"],
 }
 

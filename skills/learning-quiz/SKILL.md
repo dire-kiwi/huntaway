@@ -4,9 +4,11 @@ description: >
   Quiz the user on one subject of a project, one question at a time, until they know it: questions made from the
   repository as it is now (pick, read, predict, find, fix, write, explain), each answer established from the code
   before it is asked and checked against the code, by running it where possible. Keeps a record of every question and
-  how well each objective is known, so a subject can be stopped and continued later. Use when the user asks to be
-  quizzed, tested or examined on a part of a project, to practise or check what they learnt from a guide written with
-  the learning-guide skill, to continue a learning subject, or types /learning-quiz followed by a subject.
+  how well each objective is known, so a subject can be stopped and continued later. Also for a subject that isn't a
+  part of any project (rocket engines, a language, a piece of maths): each answer is then established from a source
+  you read, or by working it out, before it is asked. Use when the user asks to be quizzed, tested or examined on a
+  part of a project or on any other subject, to practise or check what they learnt from a guide written with the
+  learning-guide skill, to continue a learning subject, or types /learning-quiz followed by a subject.
 ---
 
 # Learning quiz
@@ -17,6 +19,10 @@ the objectives and a page to send the user to when they miss one. A guide is use
 
 You decide whether each answer is right. The rule in "The rule for knowing a subject" makes your decisions visible:
 the user can always see why you are still asking.
+
+A subject can also be **of no project**: something the user wants to learn that has no repository on the board, such
+as "Rocket engines: the turbopump". The sitting, the rule and the record are the same. "A subject that isn't a part
+of a project" below says what changes: read it first when it applies.
 
 These instructions are for Claude Code and Codex agents. Tools are named as their servers name them: the board's
 `huntaway` server (`learning_get`, `learning_set`, `quiz_ask`, `quiz_prepare`, `quiz_hint`, `quiz_mark`,
@@ -82,6 +88,60 @@ Without a builder, you do all of this skill yourself.
 - To run the project's code for a question (a Predict, your own solution), write small scripts in your folder that
   import the project's code, and run them from there.
 
+## A subject that isn't a part of a project
+
+The subject is of no project when your instructions say so (a learning thread made on a profile's Learn page says
+"It isn't a part of any project"), when `learning_get` gives `subject.project` as `false`, or when you are in a task
+in no project and the subject isn't about a repository. Then there is no repository, no commit and no copy to make.
+**Sources take the repository's place**: the guide's own (its `index` page lists them) and others that you find.
+Wherever this skill says "the code", "the repository" or "the commit", do this instead:
+
+- **The quiz is on the subject, not on the guide's wording.** Ask what the sources establish. A question that only
+  someone who read the guide's exact sentences could answer is a bad question.
+- **Establish each answer in the turn you prepare it**, in one of two ways:
+  - **From a source**: open the source and read the passage now, with the tools you have to read the web or the
+    user's documents. Don't use what you remember of it, or what the guide says of it, without reading it again.
+    Write the answer down with the source's link and section.
+  - **By working it out**: a calculation, a derivation or code. Run it as a script in your folder and keep the real
+    output. Don't do arithmetic in your head.
+
+  If you can do neither (no source says it, and nothing can be run), don't ask the question. If you can't read the
+  web and the user gave no documents, tell them, and quiz only on what the guide's pages say, naming the page.
+
+- **What you write down** (`quiz_ask`'s `expected`, or the answer file): the answer; what makes an answer only partly
+  right; for an answer in the user's own words, the points it must have (two to four), so you mark against them and
+  not against your impression; and "Decided by": the source's link and section, or your script.
+- **No commit**: leave `commit` out of `learning_set` and `quiz_ask`, and skip the steps about `git`. In page mode,
+  the answer file's and the record's "Commit" lines hold the date instead.
+- **Your folder** holds your notes, your scripts and the user's code. Nothing in this skill about the repository's
+  copy applies.
+- **Feedback** says where it is: the guide's page, and the source's link and section, in the place of `path:line`.
+- **A contested mark** is decided by the source: read it again, and quote the passage that decides it.
+- **No guide** (step 1): work out the objectives from sources that you read, and give each its source as "where".
+- **Page mode**: the guide's slug is usually `learning-<subject>`, and a new document goes in the folder `Learning`
+  with the label `learning`.
+
+### Kinds for a subject of no project
+
+| Kind    | The user                                                        | How you check the answer                                     |
+| ------- | --------------------------------------------------------------- | ------------------------------------------------------------ |
+| Pick    | chooses from three to five options                              | Against what you established before asking                   |
+| Find    | names the part, the step or the place where something happens   | Against the source                                           |
+| Read    | says what a passage, a diagram, a table or some figures show    | Against the source it came from                              |
+| Explain | says why it is the way it is                                    | Against the points you wrote down, each from a source        |
+| Predict | says what happens, or what the value is, for given inputs       | You worked it out with those inputs before asking (a script) |
+| Fix     | says what is wrong with a faulty statement, calculation or code | Your own correction, worked out before asking                |
+| Write   | produces it: a calculation, a derivation, a short design, code  | Your own solution, then reading theirs against your points   |
+
+Predict, Fix and Write are still the applied kinds. An objective lists one only where an answer can be checked by
+working it out or by running something. An objective that lists none becomes solid on two right answers of two
+different kinds, as the rule says. For a Predict question about numbers, say the precision you want (two significant
+figures, say), and take an answer within it as right.
+
+The final task crosses the core objectives: one real case worked through from start to end (size a pump from a
+thrust and a chamber pressure; translate and explain a paragraph), marked against the points and the numbers that
+you established first.
+
 ## A sitting
 
 ### 1. Load
@@ -89,7 +149,8 @@ Without a builder, you do all of this skill yourself.
 **Board mode**: call `learning_get` at the start of every sitting, and again whenever you aren't sure where the
 subject is (after a long pause, or a new conversation). It gives:
 
-- `subject`: its name, scope, guide (a Docs slug), the commit it was read at, its status and its summary;
+- `subject`: its name, scope, whether it is a part of a project (`project`), guide (a Docs slug), the commit it was
+  read at, its status and its summary;
 - `objectives`: each with its `level` (new, shaky, solid) and `needs` (what the rule still wants of it);
 - `questions`: the last ones, with what you expected and their marks; `asked`, how many there are in all;
 - `open`: the question that is open (`Q<n>`), if one is: the user may still answer it on its card;

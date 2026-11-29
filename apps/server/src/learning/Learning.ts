@@ -27,10 +27,11 @@ import { LearningRepo } from "./LearningRepo.ts"
 import type { StoredObjective, StoredSubject, SubjectColumns } from "./LearningRepo.ts"
 import { startMessage } from "./text.ts"
 
-// Learning subjects (HE-127, docs/plan/16-learning.md): a project has as many as the user likes, each learnt on its own
-// in its own thread (`task_type` `learning`, in the project, off its columns), with its own objectives and record. The
-// levels and whether a subject is known are the rule's (`decide`), worked out on every read. Everything here refuses
-// while the `learning` experiment is off.
+// Learning subjects (HE-127, docs/plan/16-learning.md): a profile has as many as the user likes, each a part of one of
+// its projects or of none (HE-135), each learnt on its own in its own thread (`task_type` `learning`, in the subject's
+// project if it has one, off the board's columns), with its own objectives and record. The levels and whether a subject
+// is known are the rule's (`decide`), worked out on every read. Everything here refuses while the `learning` experiment
+// is off.
 
 export class SubjectNotFound extends Schema.TaggedError<SubjectNotFound, { readonly brand: unique symbol }>()("SubjectNotFound", { id: Schema.String }) {}
 
@@ -55,7 +56,11 @@ const checkName = (name: string) =>
     return trimmed
   })
 
-const taken = (name: string) => new Conflict({ reason: "duplicate_name", detail: `the project has a subject named ${name} already` })
+const taken = (name: string, inProject: boolean) =>
+  new Conflict({
+    reason: "duplicate_name",
+    detail: inProject ? `the project has a subject named ${name} already` : `the profile has a subject of no project named ${name} already`,
+  })
 
 /** A blank guide is none. */
 const guideOf = (guide: string | null | undefined): string | null => {
@@ -80,7 +85,7 @@ const judged = (subject: StoredSubject, objectives: ReadonlyArray<StoredObjectiv
 }
 
 export interface LearningShape {
-  /** A project's subjects, or a profile's (every project's), oldest first, with their levels. */
+  /** A project's subjects, or a profile's (every project's, and those of no project), oldest first, with their levels. */
   readonly subjects: (
     of: { readonly project: ProjectId } | { readonly profile: ProfileId },
   ) => Effect.Effect<ReadonlyArray<LearningSubject>, ProjectNotFound | ProfileNotFound | Unavailable>
@@ -88,9 +93,11 @@ export interface LearningShape {
   readonly subject: (id: SubjectId) => Effect.Effect<LearningSubjectDetail, SubjectNotFound | Unavailable>
   /**
    * Makes a subject and its thread in one transaction (`task` and `learning` events), then starts the thread on the
-   * subject. HE-134: the thread runs on `model`, and the subject's guide and questions are built on `build_model`. A thread that can't start (a host without agents) is left in To do: the subject is made all the same.
+   * subject. Of a project, or (HE-135) of a profile alone, its thread in no project. HE-134: the thread runs on `model`,
+   * and the subject's guide and questions are built on `build_model`. A thread that can't start (a host without agents)
+   * is left in To do: the subject is made all the same.
    */
-  readonly create: (input: NewSubject) => Effect.Effect<LearningSubject, ProjectNotFound | Invalid | Conflict | Unavailable>
+  readonly create: (input: NewSubject) => Effect.Effect<LearningSubject, ProjectNotFound | ProfileNotFound | Invalid | Conflict | Unavailable>
   /** Changes a subject (its thread is renamed with it). `known` only while the rule says it is. Emits `learning`. */
   readonly update: (id: SubjectId, patch: SubjectPatch) => Effect.Effect<LearningSubject, SubjectNotFound | Invalid | Conflict | Unavailable>
   /** Deletes a subject's thread (its agent stopped), then the subject with its objectives and questions. Emits `learning`. */
@@ -160,9 +167,16 @@ export class Learning extends Context.Service<Learning, LearningShape>()("huntaw
       const create = Effect.fn("Learning.create")(function* (input: NewSubject) {
         yield* on
         const name = yield* checkName(input.name)
-        const project = yield* taskRepo.project(input.project_id)
-        if (project === null) return yield* new ProjectNotFound({ id: input.project_id })
-        if (project.archived) return yield* new Invalid({ field: "project_id", reason: `the project "${project.name}" is archived` })
+        // Its project, or none (HE-135): then its profile is the one given.
+        const projectId = input.project_id ?? null
+        const project = projectId === null ? null : yield* taskRepo.project(projectId)
+        if (projectId !== null && project === null) return yield* new ProjectNotFound({ id: projectId })
+        if (project?.archived === true) return yield* new Invalid({ field: "project_id", reason: `the project "${project.name}" is archived` })
+        if (project !== null && input.profile_id !== undefined && input.profile_id !== project.profile_id)
+          return yield* new Invalid({ field: "profile_id", reason: `the project "${project.name}" is another profile's` })
+        const profileId = project?.profile_id ?? input.profile_id
+        if (profileId === undefined) return yield* new Invalid({ field: "profile_id", reason: "a subject of no project needs its profile" })
+        if (project === null && (yield* taskRepo.profile(profileId)) === null) return yield* new ProfileNotFound({ id: profileId })
         const id = SubjectId.make(yield* random.uuidV4())
         const threadId = TaskId.make(yield* random.uuidV4())
         const scope = input.scope?.trim() ?? ""
@@ -173,14 +187,15 @@ export class Learning extends Context.Service<Learning, LearningShape>()("huntaw
         const now = yield* nowTimestamp
         const made = yield* db.tx(
           Effect.gen(function* () {
-            if ((yield* repo.byName(project.profile_id, project.id, name)) !== null) return yield* taken(name)
-            const configs = yield* taskRepo.configs(project.profile_id, project)
+            if ((yield* repo.byName(profileId, projectId, name)) !== null) return yield* taken(name, project !== null)
+            const configs = yield* taskRepo.configs(profileId, project)
             yield* taskRepo.insert(
               threadId,
               {
-                family: "project",
-                profile_id: project.profile_id,
-                project_id: project.id,
+                // One in no project is numbered with its profile's scratch tasks (`S-<n>`).
+                family: project === null ? "scratch" : "project",
+                profile_id: profileId,
+                project_id: projectId,
                 generateTitle: false,
                 // Its title is its subject's, and stays so (renamed with it).
                 columns: {
@@ -197,7 +212,7 @@ export class Learning extends Context.Service<Learning, LearningShape>()("huntaw
               },
               now,
             )
-            yield* repo.insertSubject({ id, profile_id: project.profile_id, project_id: project.id, name, scope, guide, task_id: threadId, build_model }, now)
+            yield* repo.insertSubject({ id, profile_id: profileId, project_id: projectId, name, scope, guide, task_id: threadId, build_model }, now)
             const thread = yield* taskRepo.get(threadId)
             const stored = yield* repo.subject(id)
             if (thread === null || stored === null) return yield* Effect.die(new Error("the subject's rows are gone"))
@@ -207,7 +222,7 @@ export class Learning extends Context.Service<Learning, LearningShape>()("huntaw
           }),
         )
         // Its agent starts on the subject. Refused (no agents here, say), the thread waits in To do for the user's message.
-        yield* runs.send(threadId, { text: startMessage({ name, scope, guide }), source: "user" }).pipe(Effect.ignore)
+        yield* runs.send(threadId, { text: startMessage({ name, scope, guide, project: project !== null }), source: "user" }).pipe(Effect.ignore)
         return (yield* viewOf(made)).view
       })
 
@@ -219,7 +234,7 @@ export class Learning extends Context.Service<Learning, LearningShape>()("huntaw
           Effect.gen(function* () {
             const was = yield* load(id)
             if (name !== undefined && name.toLowerCase() !== was.name.toLowerCase()) {
-              if ((yield* repo.byName(was.profile_id, was.project_id, name)) !== null) return yield* taken(name)
+              if ((yield* repo.byName(was.profile_id, was.project_id, name)) !== null) return yield* taken(name, was.project_id !== null)
             }
             const columns: { -readonly [K in keyof SubjectColumns]: SubjectColumns[K] } = {
               name,

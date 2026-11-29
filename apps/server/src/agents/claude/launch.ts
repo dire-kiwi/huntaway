@@ -140,9 +140,10 @@ export interface ClaudeLaunchInput {
   readonly sessionCodeMode?: boolean | undefined
   /**
    * HE-134: for a learning thread whose subject has a `build_model`, that model: the run is given the
-   * `learning-builder` subagent on it (`--agents`), which builds the guide and prepares the questions. Left out: none.
+   * `learning-builder` subagent on it (`--agents`), which builds the guide and prepares the questions. `inProject`: the
+   * subject is a part of a project (HE-135: one of none has no repository, and its builder is told so). Left out: none.
    */
-  readonly builder?: string | null | undefined
+  readonly builder?: { readonly model: string; readonly inProject: boolean } | null | undefined
   /** The thread's approval rules (all modes'), if it has any. */
   readonly rules: Rules | null
   /** The project's own skills and MCP servers, and those it turns off. */
@@ -234,10 +235,10 @@ export const mcpRun = (settings: McpRunSettings, servers: ServedServers, task?: 
  * the subject builds with (an alias or a model's id, as `--model` takes them), with both learning skills in its context
  * from the start (a subagent has none of its thread's), and without the board's tools that are the thread's own.
  */
-export const builderAgents = (model: string): Effect.Effect<string> =>
+export const builderAgents = (model: string, inProject = true): Effect.Effect<string> =>
   toJson({
     [LEARNING_BUILDER]: {
-      ...learningBuilder(model),
+      ...learningBuilder(model, inProject),
       skills: LEARNING_SKILLS,
       disallowedTools: BUILDER_KEPT_FROM.map((tool) => `mcp__${BOARD_SERVER}__${tool}`),
     },
@@ -317,7 +318,7 @@ export const claudeLaunch = (input: ClaudeLaunchInput): Effect.Effect<LaunchSpec
     if (input.effort !== null) args.push("--effort", claudeEffort(input.effort))
     // HE-134: a learning subject's builder, on the model its guide and questions are built on.
     const builder = input.builder ?? null
-    if (builder !== null) args.push("--agents", yield* builderAgents(builder))
+    if (builder !== null) args.push("--agents", yield* builderAgents(builder.model, builder.inProject))
     const addDirs = [
       ...input.addDirs,
       ...(tools.skills_dir === null ? [] : [tools.skills_dir]),

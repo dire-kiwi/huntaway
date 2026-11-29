@@ -373,4 +373,39 @@ describe("AgentTools", () => {
       assert.isFalse(yield* fs.exists(run.skills_dir ?? ""))
     }).pipe(Effect.scoped, Effect.provide(TestBoard({ skillsDir: checkoutDir }))),
   )
+
+  it.effect("gives a learning thread in no project the built-in skills, and what its profile switches on (HE-135)", () =>
+    Effect.gen(function* () {
+      const tools = yield* AgentTools
+      const fs = yield* FileSystem.FileSystem
+      const dataDir = yield* DataDir
+      const { profile } = yield* board()
+      const learning = yield* insertTask({ profile_id: profile, project_id: null, task_type: "learning", learning_subject_id: "s1", title: "learn" })
+      const scratch = yield* insertTask({ profile_id: profile, project_id: null, task_type: "scratch", title: "ask" })
+      const docs = yield* tools.addServer(null, { name: "docs", config: { url: "https://d" }, auto_allow: true })
+      const google = yield* tools.addServer(null, { name: "google", config: { command: "uvx" } })
+      const mine = yield* tools.addSkill(null, { content: md("pdf") })
+      // Every switch off: both learning skills, in a folder of its own under its profile's, and no servers.
+      const run = yield* tools.forRun(learning)
+      assert.strictEqual(run.skills_dir, `${dataDir.profileDir(profile)}/agent-threads/${learning.id}`)
+      assert.deepStrictEqual(yield* written(run.skills_dir), ["learning-guide", "learning-quiz"])
+      assert.isTrue(yield* fs.exists(`${run.skills_dir ?? ""}/.claude/skills/learning-guide/checklist.md`))
+      assert.deepStrictEqual(Object.keys(run.mcp_servers), [])
+      assert.deepStrictEqual(
+        (yield* tools.taskSkills(learning.id)).skills.map((s) => s.name),
+        ["learning-guide", "learning-quiz"],
+      )
+      // What its profile switches on, it has too: the Docs server for its guide, a skill; never the assistant's Google account.
+      for (const item of [docs.id, google.id, mine.id]) yield* tools.setSwitch({ scope: "profile", scope_id: profile, item_id: item, enabled: true })
+      const on = yield* tools.forRun(learning)
+      assert.deepStrictEqual(Object.keys(on.mcp_servers), ["docs"])
+      assert.deepStrictEqual(on.allowed, [toolPrefix("docs")])
+      assert.deepStrictEqual(yield* written(on.skills_dir), ["learning-guide", "learning-quiz", "pdf"])
+      // A scratch task in no project has none of it, as before, and the profile's own folder isn't the thread's.
+      assert.deepStrictEqual(yield* tools.forRun(scratch), { skills_dir: null, mcp_servers: {}, allowed: [], disallowed: [] })
+      // Its folder goes with it.
+      yield* (yield* TaskDeletion).delete(learning.id, { deleteBranch: false }, Actor.user)
+      assert.isFalse(yield* fs.exists(run.skills_dir ?? ""))
+    }).pipe(Effect.scoped, Effect.provide(TestBoard({ skillsDir: checkoutDir }))),
+  )
 })

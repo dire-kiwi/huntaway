@@ -84,9 +84,14 @@ export function App() {
     }
     if (isRoutine(routeTask)) return
     if (routeGroup !== undefined) return navigate(groupTaskUrl(routeTask.host_id, routeGroup, routeTask.id), { replace: true })
-    // HE-130: a learning subject's thread is on its subject's page.
-    if (isLearningThread(routeTask) && routeTask.project_id && routeTask.learning_subject_id)
-      return navigate(href({ name: "learn", projectId: routeTask.project_id, subject: routeTask.learning_subject_id }), { replace: true })
+    // HE-130: a learning subject's thread is on its subject's page: its project's, or (HE-135, in no project) its profile's.
+    if (isLearningThread(routeTask) && routeTask.learning_subject_id) {
+      if (routeTask.project_id)
+        return navigate(href({ name: "learn", projectId: routeTask.project_id, subject: routeTask.learning_subject_id }), { replace: true })
+      if (routeProfile !== undefined)
+        return navigate(href({ name: "profileLearn", profile: routeProfile, subject: routeTask.learning_subject_id }), { replace: true })
+      return
+    }
     if (routeTask.kind === "task" && !routeTask.project_id && routeProfile !== undefined)
       return navigate(profileTaskUrl(routeProfile, routeTask.id), { replace: true })
     if (routeTask.project_id) navigate(boardTaskUrl(routeTask.project_id, routeTask.id), { replace: true })
@@ -162,7 +167,12 @@ export function App() {
                   ) : (
                     <SubjectPage key={route.subject} projectId={route.projectId} subjectId={route.subject} />
                   ))}
-                {route.name === "profileLearn" && <ProfileLearnPage key={route.profile} profile={route.profile} />}
+                {route.name === "profileLearn" &&
+                  (route.subject === undefined ? (
+                    <ProfileLearnPage key={route.profile} profile={route.profile} />
+                  ) : (
+                    <SubjectPage key={route.subject} profile={route.profile} subjectId={route.subject} />
+                  ))}
               </Suspense>
             </ChunkBoundary>
           </div>

@@ -1,7 +1,7 @@
 import { assert, describe, it } from "@effect/vitest"
 import { Effect, Option, Stream } from "effect"
 import { SecureRandom } from "effect/crypto"
-import { isOnBoard, ObjectiveId, ProjectId, QuestionId, SubjectId, TaskId, threadKindOf, Timestamp } from "@huntaway/contracts"
+import { isOnBoard, ObjectiveId, ProfileId, ProjectId, QuestionId, SubjectId, TaskId, threadKindOf, Timestamp } from "@huntaway/contracts"
 import type { BoardEvent, LearningSubject, Mark, QuestionKind } from "@huntaway/contracts"
 import { fakeAgent, gitRepo, TestBoard } from "@huntaway/testing"
 import { builderAgents } from "../agents/claude/launch.ts"
@@ -16,6 +16,7 @@ import { RunRepo } from "../runs/RunRepo.ts"
 import { Runs } from "../runs/Runs.ts"
 import { HostSettings } from "../settings/HostSettings.ts"
 import { TaskRepo } from "../tasks/TaskRepo.ts"
+import { TaskRefs } from "../tasks/TaskRefs.ts"
 import { Tasks } from "../tasks/Tasks.ts"
 import { Threads } from "../threads/Threads.ts"
 import { Learning } from "./Learning.ts"
@@ -149,7 +150,9 @@ describe("Learning", () => {
         assert.isFalse(isOnBoard(kind))
         // Started, on the subject.
         assert.isTrue(yield* started(made.task_id))
-        assert.deepStrictEqual(yield* userMessages(thread.id), [startMessage({ name: "The language", scope: "Read and write charts", guide: null })])
+        assert.deepStrictEqual(yield* userMessages(thread.id), [
+          startMessage({ name: "The language", scope: "Read and write charts", guide: null, project: true }),
+        ])
         // It lasts: never to review, merge or Done.
         assert.strictEqual(yield* tag((yield* Tasks).update(thread.id, { status: "in_review" }, Actor.user)), "Invalid")
         // Listed for its project and its profile, and found from its thread.
@@ -167,6 +170,69 @@ describe("Learning", () => {
         assert.strictEqual(yield* tag(learning.create({ project_id: project.id, name: "  " })), "Invalid")
         assert.strictEqual(yield* tag(learning.create({ project_id: ProjectId.make("gone"), name: "X" })), "ProjectNotFound")
         assert.strictEqual(yield* tag(learning.subject(SubjectId.make("gone"))), "SubjectNotFound")
+      }),
+    ),
+  )
+
+  it.effect("makes a subject of no project: its profile's alone, its thread in no project, keyed S-<n> (HE-135)", () =>
+    run(
+      Effect.gen(function* () {
+        yield* switchOn
+        const learning = yield* Learning
+        const { me, project } = yield* board
+        const made = yield* learning.create({ profile_id: me.id, name: "Rocket engines", scope: "Why cycles differ" })
+        assert.deepStrictEqual([made.name, made.profile_id, made.project_id, made.status], ["Rocket engines", me.id, null, "learning"])
+        const thread = yield* (yield* Tasks).get(threadOf(made))
+        assert.deepStrictEqual(
+          [thread.key, thread.project_id, thread.profile_id, thread.title, thread.task_type, thread.learning_subject_id, thread.use_worktree],
+          ["S-1", null, me.id, "Rocket engines", "learning", made.id, false],
+        )
+        const kind = threadKindOf(thread)
+        assert.deepStrictEqual(kind, { _tag: "Learning", project_id: null, subject: made.id })
+        assert.isFalse(isOnBoard(kind))
+        // Found by its key, and numbered with the profile's scratch tasks.
+        assert.strictEqual((yield* (yield* TaskRefs).resolve("S-1", { own: me.id })).id, thread.id)
+        const scratch = yield* (yield* Tasks).create({ profile_id: me.id, task_type: "scratch", title: "Ask", description: "" }, Actor.user)
+        assert.strictEqual(scratch.key, "S-2")
+        // Started, and told it has no repository.
+        assert.isTrue(yield* started(made.task_id))
+        const [first] = yield* userMessages(thread.id)
+        assert.strictEqual(first, startMessage({ name: "Rocket engines", scope: "Why cycles differ", guide: null, project: false }))
+        assert.include(first ?? "", "It isn't a part of a project")
+        // It lasts, as a project's does.
+        assert.strictEqual(yield* tag((yield* Tasks).update(thread.id, { status: "in_review" }, Actor.user)), "Invalid")
+        // Listed for its profile, not for the profile's project; found from its thread.
+        assert.deepStrictEqual(
+          (yield* learning.subjects({ profile: me.id })).map((s) => s.id),
+          [made.id],
+        )
+        assert.deepStrictEqual(yield* learning.subjects({ project: project.id }), [])
+        assert.strictEqual((yield* learning.ofThread(thread.id))?.id, made.id)
+        // Its name is its profile's among its subjects of no project (in any case): a project's subject may share it.
+        assert.strictEqual(yield* tag(learning.create({ profile_id: me.id, name: "rocket ENGINES" })), "Conflict")
+        const inProject = yield* learning.create({ project_id: project.id, name: "Rocket engines" })
+        assert.strictEqual(inProject.project_id, project.id)
+        assert.strictEqual(
+          yield* tag(learning.update(made.id, { name: "ROCKET engines" }).pipe(Effect.andThen(learning.create({ profile_id: me.id, name: "Rocket Engines" })))),
+          "Conflict",
+        )
+        assert.strictEqual((yield* learning.update(made.id, { name: "Other" })).name, "Other")
+        assert.strictEqual((yield* (yield* Tasks).get(thread.id)).title, "Other")
+        // Neither a project nor a profile, a profile that isn't there, and a project of another profile, are refused.
+        assert.strictEqual(yield* tag(learning.create({ name: "X" })), "Invalid")
+        assert.strictEqual(yield* tag(learning.create({ project_id: null, name: "X" })), "Invalid")
+        assert.strictEqual(yield* tag(learning.create({ profile_id: ProfileId.make("gone"), name: "X" })), "ProfileNotFound")
+        const other = yield* (yield* Profiles).create({ name: "other" }).pipe(Effect.orDie)
+        assert.strictEqual(yield* tag(learning.create({ project_id: project.id, profile_id: other.id, name: "X" })), "Invalid")
+        // Another profile may have one of the same name.
+        assert.strictEqual((yield* learning.create({ profile_id: other.id, name: "Other" })).project_id, null)
+        // Removed with its thread; the project's is left.
+        yield* learning.remove(made.id, Actor.user)
+        assert.isNull(yield* (yield* TaskRepo).get(thread.id))
+        assert.deepStrictEqual(
+          (yield* learning.subjects({ profile: me.id })).map((s) => s.id),
+          [inProject.id],
+        )
       }),
     ),
   )
@@ -274,7 +340,7 @@ describe("Learning", () => {
         yield* switchOn
         const learning = yield* Learning
         const facts = yield* LaunchFacts
-        const { project } = yield* board
+        const { me, project } = yield* board
         // Neither given: the thread inherits its model, and builds on it too.
         const plain = yield* learning.create({ project_id: project.id, name: "How a chart runs", model: " ", build_model: "" })
         assert.deepStrictEqual([plain.build_model, (yield* (yield* Tasks).get(threadOf(plain))).model], [null, null])
@@ -300,6 +366,12 @@ describe("Learning", () => {
         // A change that doesn't name it leaves it.
         yield* learning.update(s.id, { build_model: "opus" })
         assert.strictEqual((yield* learning.update(s.id, { scope: "Charts" })).build_model, "opus")
+        // HE-135: a subject of no project has its builder too, told there's no repository.
+        const rockets = yield* learning.create({ profile_id: me.id, name: "Rocket engines", build_model: "opus" })
+        const sourced = (yield* facts.claude((yield* fakeAgent({ task: threadOf(rockets) })).run, "go")).spec
+        assert.strictEqual(sourced.args[sourced.args.indexOf("--agents") + 1], yield* builderAgents("opus", false))
+        assert.notStrictEqual(yield* builderAgents("opus", false), yield* builderAgents("opus"))
+        assert.include(sourced.systemPrompt, "have it survey the subject's sources")
       }),
     ),
   )

@@ -53,10 +53,17 @@ export class TaskDeletion extends Context.Service<TaskDeletion, TaskDeletionShap
         if (homeless !== null) yield* runs.abort(homeless)
         // 6.4: its review and summary threads' own skills folders go with them, and a learning thread's its own (HE-129).
         const withSkills = threadKindOf(task)._tag === "Learning" ? [task, ...reviewThreads] : reviewThreads
-        const skillFolders = Effect.forEach(withSkills, (r) => (r.project_id === null ? Effect.void : agentTools.removeThreadSkills(r.project_id, r.id)), {
-          concurrency: 1,
-          discard: true,
-        })
+        // HE-135: a learning thread in no project has its folder under its profile's.
+        const skillFolders = Effect.forEach(
+          withSkills,
+          (r) =>
+            r.project_id !== null
+              ? agentTools.removeThreadSkills({ project: r.project_id }, r.id)
+              : r.id === task.id
+                ? agentTools.removeThreadSkills({ profile: r.profile_id }, r.id)
+                : Effect.void,
+          { concurrency: 1, discard: true },
+        )
         return yield* tasks.delete(id, options, by).pipe(Effect.tap(() => skillFolders))
       })
 

@@ -1,7 +1,7 @@
 # 16. Learning
 
-HE-125, 29 November 2026. An agent teaches the user one subject of a project, then questions them on it until the
-board's rule says they know it. The plan was approved as a Docs document (`he-125-learning-guides-and-quizzes`,
+HE-125, 29 November 2026. An agent teaches the user one subject, a part of a project or (HE-135) anything else, then
+questions them on it until the board's rule says they know it. The plan was approved as a Docs document (`he-125-learning-guides-and-quizzes`,
 version 3); this page is the area as built, and each task of the stack adds what it built:
 
 | #   | Task   | What                                                                                                    |
@@ -11,7 +11,8 @@ version 3); this page is the area as built, and each task of the stack adds what
 | 3   | HE-128 | The board tools (`learning_get`, `learning_set`, `quiz_ask`, `quiz_mark`, `learning_finish`), the card  |
 | 4   | HE-129 | The thread's real prompt (`prompts/learning.ts`), the two skills built in and given to every learning thread |
 | 5   | HE-130 | The web: a Learn page per project and per profile, New subject, a subject's page, the question card      |
-| 6   | HE-134 | Two models: the thread's own, and one its guide and questions are built on (the `learning-builder` subagent) |
+| 6   | HE-135 | Subjects of no project: "Subjects of no project", below, and what it changed is marked HE-135 on this page |
+| 7   | HE-134 | Two models: the thread's own, and one its guide and questions are built on (the `learning-builder` subagent) |
 
 Everything is behind the `learning` experiment (Settings → Experiments) until the trial on Roadbook is done: every
 `learning.*` RPC (and every method of `Learning`) is `Unavailable` (`what: "learning"`) while it is off.
@@ -20,8 +21,41 @@ Everything is behind the `learning` experiment (Settings → Experiments) until 
 
 **A project has as many subjects as the user likes, and each is learnt on its own**: its own thread, objectives and
 record. Two subjects of a project can be under way at once, and removing one leaves the others whole (a test holds
-this: `learning/Learning.test.ts`). A subject belongs to one profile's project; its name is unique among that profile's
-subjects of the project, in any case.
+this: `learning/Learning.test.ts`). A subject belongs to one profile, and to one of its projects or (HE-135) to none;
+its name is unique among that profile's subjects of the project, in any case, or among its subjects of no project.
+
+### Subjects of no project
+
+HE-135. Not everything worth learning is a project on the board: "Rocket engines: the turbopump" has no repository. So
+**a subject's project is optional**. One without (`project_id` null) is its profile's alone:
+
+| Question              | A subject of no project                                                                                     |
+| --------------------- | ----------------------------------------------------------------------------------------------------------- |
+| Whose it is           | Its profile's (`profile_id`): `learning.create` takes `profile_id` in place of `project_id`                 |
+| Its name              | Unique among its profile's subjects of no project, in any case. A project's subject may have the same name  |
+| Its thread            | In no project: `threadKindOf` gives `{ _tag: "Learning", project_id: null, subject }`, the same row of every table below. Numbered with its profile's scratch tasks and keyed `S-<n>` (`TaskRepo`'s `familyTypes.scratch`, `keyLetter`'s `S`): no key letter of its own, since `L` may be a project's key |
+| Where it works        | Its own folder, as any learning thread. There is no repository to read                                      |
+| What its agent has    | The learning skills, in a folder of its own under its profile's (`profiles/<id>/agent-threads/<task id>`), and the global skills and MCP servers **its profile switches on** (a search server, say), as the profile's assistant has them (`AgentTools`' `Profile` scope with `learning`). Never the assistant's Google server. A scratch task in no project still has none |
+| What it's taught from | Sources its agent finds and reads in the thread (the web, what the user gives it), and what it works out and runs in its folder: the prompt says so, and each skill has a section, "A subject that isn't a part of a project", for what changes (sources for the repository, a source list for the commit, what each kind of question means, and that an applied kind needs something that can be worked out or run) |
+| `commit`              | Stays null: the prompt and the skills don't ask for one                                                     |
+| An objective's `refs` | Where it is in its sources: the guide's page, a source's number and section, a link (the subject's page draws a link as one) |
+| `learning_get`        | `subject.project` is `false` (it is `true` for a project's), which the skills read                          |
+| `learning_set` by name | From a task of the same profile in no project (a scratch task that wrote the guide), among the profile's subjects of no project. A project's task doesn't reach it, nor it a project's subjects |
+| On the web            | Made and listed on the profile's Learn page; its page is `/profile/<name>/learn/<subject>`                   |
+| The `learning` event  | `project_id` null: the client counts it for the subject and the profile                                     |
+
+Deleting a project still deletes its subjects (the column cascades); deleting a profile deletes all of its. A subject
+doesn't move between a project and none: make another.
+
+Decided here:
+
+- **A null project, not a kind of subject.** Everything but where the facts come from is the same (the thread, the
+  record, the rule, the card), so there is one table, one thread kind and one set of tools, and `project_id` says which.
+- **The profile's Learn page is where they live**, and its New subject offers "No project" first: a project's subjects
+  are made from the project's own page more often.
+- **The skills, not the board, carry the difference in method.** The board can't check that an answer came from a
+  source any more than that it came from the code; the prompt and the skills ask for it (a source read in this
+  sitting, named with its link; never from memory alone), and the answer key is kept from the user the same way.
 
 A subject's status is `learning`, `paused` or `known`. `known` is the rule's to give: `learning.update` (and task 3's
 `learning_finish`) refuses it with `Invalid` until `decide` says the subject is known, and sets `known_at`. A subject
@@ -32,10 +66,10 @@ rule was met, and the levels say how it stands. `quiz_ask` on a `paused` subject
 ## The thread
 
 A subject's thread is a task row: `task_type` `learning`, in the subject's project (numbered and keyed as its tasks
-are: `RB-12`), with `learning_subject_id` naming its subject, `use_worktree` false, titled with the subject's name
-(pinned; renamed with it) and its scope as the description. `threadKindOf` gives
-`{ _tag: "Learning", project_id, subject }`; a `learning` row without a project or a subject (none is made so) is taken
-as a scratch task. Its row in each table over the kind:
+are: `RB-12`) or in none for a subject of no project (HE-135: `S-3`), with `learning_subject_id` naming its subject,
+`use_worktree` false, titled with the subject's name (pinned; renamed with it) and its scope as the description.
+`threadKindOf` gives `{ _tag: "Learning", project_id, subject }` (`project_id` null for one in no project); a `learning`
+row without a subject (none is made so) is taken as a scratch task. Its row in each table over the kind:
 
 | Question                             | Learning                                                                                      |
 | ------------------------------------ | --------------------------------------------------------------------------------------------- |
@@ -55,11 +89,11 @@ as a scratch task. Its row in each table over the kind:
 
 It reads the project's repository without changing it, as a scratch task in a project does: the prompt says so, and
 the `learning-quiz` skill makes copies in the thread's folder for anything that writes. No worktree, so a subject
-starts in seconds.
+starts in seconds. One in no project has no repository: "Subjects of no project", above.
 
 `learning.create` makes the subject and its thread in one transaction (a `task` and a `learning` event), then sends the
-thread its start message as the user's (`learning/text.ts` `startMessage`: the subject, its scope, its guide or "write
-one first"). A thread that can't start (a host run with `--no-agents`) waits in To do; the subject is made all the
+thread its start message as the user's (`learning/text.ts` `startMessage`: the subject, its scope, that it isn't a
+part of a project when it isn't, its guide or "write one first"). A thread that can't start (a host run with `--no-agents`) waits in To do; the subject is made all the
 same. `/new` in the thread starts a fresh conversation on the same subject: the record is in the tables.
 
 `learning.remove` deletes the thread first (`TaskDeletion`: its agent stopped, its folder and rows gone), then the
@@ -83,6 +117,12 @@ the agent, in this order:
   `quiz_mark`'s `answer`; never the answer in a message before the mark; quiz questions only with `quiz_ask`;
 - what it isn't: it doesn't change the project (no edits, commits, pushes, pull requests or worktrees; what writes
   runs in a copy in its folder), and hands code work to a task with `create_task`;
+- HE-135, for a subject of no project (`project` null), in the place of what is said of the repository: that it isn't
+  a part of any project, so there is no repository, and it teaches from sources it finds and reads in the thread and
+  from what it works out and runs; no commit; that each skill has a section for such a subject; that what it says
+  comes from a source it read, named with its link, or something it ran, not from memory alone; and that it doesn't
+  look for a repository in the board's projects or change them. What a project's thread is told is word for word what
+  HE-129 said;
 - the board's tools (`boardTools`), and that it asks with `request_user_input` and never moves its thread.
 
 - HE-134, with a builder ("Two models", below): after the skills, that the guide and the questions are built on another
@@ -91,7 +131,8 @@ the agent, in this order:
   prepared question's id, which it gives `quiz_ask` as `prepared`; and that it reads what was expected from
   `learning_get` once the user has answered or asked for a hint.
 
-Goldens: "learning thread", "learning thread on an ACP agent" and "learning thread with a builder" in
+Goldens: "learning thread", "learning thread on an ACP agent", (HE-135) "learning thread in no project" and (HE-134)
+"learning thread with a builder" in
 `agents/prompts/fixtures/systemPrompts.ts`, and a test that each learning tool is named in it as its `Tool` is.
 
 ### Built-in skills
@@ -117,7 +158,8 @@ skills** (`agents/BuiltinSkills.ts`):
 - **Given to every learning thread** whatever the switches say: `LEARNING_SKILLS` are the thread's extra skills
   (`effective(inv, extra)`, as a review thread's `thread_tools.skills`), in a skills folder of its own
   (`agent-threads/<task id>`, deleted with the thread by `TaskDeletion`), so the project's other runs don't gain them.
-  Its run's report of them isn't the project's to list (`recordSeen`).
+  Its run's report of them isn't the project's to list (`recordSeen`). A thread in no project (HE-135) has the folder
+  under its profile's, with what the profile switches on: "Subjects of no project", above.
 - **A user's own skill of the same name wins**: a global one (the user's, or a source's) takes the built-in one's
   place in the global list (`AgentTools`' `globalSkills`), and a project's own takes a global one's, as before. A
   saved skill that replaces one copied whole leaves none of the copied files behind (`syncSkills`).
@@ -171,6 +213,9 @@ writing (or the other way round):
   is in the task repository, which the learning tables already join. A change to `build_model` (`learning.update`)
   applies from the thread's next run; cleared, the thread builds for itself again.
 - **Without one** (null, the default) nothing changes: the thread does everything, as before HE-134.
+- **A subject of no project** (HE-135) has its builder the same way. Its builder is told, as its thread is, that there
+  is no repository and that it works from sources it finds and reads (`learningBuilder`'s `inProject`, from the
+  launch's `builder.inProject`), and the thread's paragraph says "the subject's sources" where it says "the code".
 - **Claude Code only.** Codex and ACP agents aren't given the subagent, so a thread on one is told nothing of it and
   builds for itself, whatever `build_model` says; the web offers the second picker only for a thread on Claude Code.
 - The builder's steps show in the thread as any subagent's (folded with the rest of the working), and beside the
@@ -181,13 +226,16 @@ session runs on another, and its `skills` are loaded from a folder given with `-
 
 ## Data
 
-One migration, `2026-11-29-learning.ts`, HE-128's `2026-11-30-learning-summary.ts` (the subject's `summary`) and
-HE-134's `2026-12-01-learning-build-model.ts` (its `build_model`) and `2026-12-02-learning-prepared.ts`
-(`learning_prepared`). Every table is STRICT.
+One migration, `2026-11-29-learning.ts`, HE-128's `2026-11-30-learning-summary.ts` (the subject's `summary`),
+HE-135's `2026-12-01-learning-without-project.ts`, which makes `learning_subjects` again with `project_id` nullable
+(SQLite can't drop a NOT NULL; its rows are kept, a test holds it: `platform/Migrations.test.ts`), and HE-134's
+`2026-12-02-learning-build-model.ts` (the subject's `build_model`) and `2026-12-02-learning-prepared.ts`
+(`learning_prepared`). HE-134's first runs `after` HE-135's: that one copies `learning_subjects` by a list of its
+columns, and would leave a column added before it out. Every table is STRICT.
 
 | Table                 | Columns                                                                                                                                                                           |
 | --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `learning_subjects`   | id, profile_id, project_id (both cascade), name (unique per profile and project, NOCASE), scope, guide (a Docs slug), task_id (its thread), commit_sha, status, known_at, summary (HE-128), build_model (HE-134), created_at, updated_at |
+| `learning_subjects`   | id, profile_id, project_id (both cascade; project_id null for a subject of no project, HE-135), name (unique per profile and project, NOCASE, and per profile among those of no project: two partial indexes, as a unique index takes every NULL for different), scope, guide (a Docs slug), task_id (its thread), commit_sha, status, known_at, summary (HE-128), build_model (HE-134), created_at, updated_at |
 | `learning_objectives` | id, subject_id (cascades), number (`O<n>`, unique in the subject), text, core, refs (JSON), kinds (JSON), check_command, retired, created_at, updated_at                         |
 | `learning_questions`  | id, subject_id (cascades), number (`Q<n>`), objectives (JSON ids), kind, final, prompt, options (JSON), starter, language, expected, check_command, commit_sha, request_id, asked_at, answer, answered_at, mark, hinted, feedback, marked_at |
 | `learning_prepared`   | HE-134. id, subject_id (cascades), number (`P<n>`, unique in the subject), objectives (JSON ids), kind, final, prompt, options (JSON), starter, language, expected, check_command, commit_sha, question_id (the question it was asked as; null until then), created_at |
@@ -207,7 +255,8 @@ Decided here, where the plan's table differed:
   find each other.
 - `commit` and `check` are SQL keywords: the columns are `commit_sha` and `check_command`, read as `commit` and `check`.
 
-`LearningRepo` (`learning/LearningRepo.ts`) has: `subjects` (of a project or a profile), `subject`, `byName`,
+`LearningRepo` (`learning/LearningRepo.ts`) has: `subjects` (of a project, of a profile, or with `alone` only a
+profile's of no project), `subject`, `byName` (in a project, or with none among the profile's of no project),
 `ofThread`, `insertSubject`, `updateSubject`, `deleteSubject`, `objectives` and `questions` (of a list of subjects, a
 question with its answer key), `insertObjective` and `insertQuestion` (each numbered after its subject's others: call
 them in a transaction), `updateQuestion` (the answer, mark, feedback). HE-128 added `updateObjective`, `question` (one, with its answer key),
@@ -262,8 +311,11 @@ In `packages/contracts/src/learning.ts`. Ids: `SubjectId`, `ObjectiveId`, `Quest
   `answered_at`, `mark`, `hinted`, `feedback`, `marked_at`.
 - `LearningSubjectDetail` (`learning.subject`): `subject`, `objectives`, `questions` (in order), `known`, `final` (the
   final task's question id that passed).
-- `NewSubject`: `project_id`, `name`, `scope?`, `guide?`, and HE-134's `model?` (its thread's) and `build_model?`.
-  `SubjectPatch`: `name?`, `scope?`, `guide?`, `status?`, `commit?`, `build_model?` (null or blank: none).
+- `NewSubject`: `project_id?`, `profile_id?`, `name`, `scope?`, `guide?`: a project, or (HE-135) with none the profile
+  whose subject it is (`Invalid` with neither, or with a project of another profile); and HE-134's `model?` (its
+  thread's) and `build_model?`. `SubjectPatch`: `name?`, `scope?`, `guide?`, `status?`, `commit?`, `build_model?` (null
+  or blank: none).
+- `LearningSubject.project_id` and the `learning` event's are null for a subject of no project.
 
 **A question's `expected` and `check` are null in everything a client gets until it's marked** (`correct`, `partly`
 or `wrong`; an `unanswered` one may be asked again, so it keeps them back too): `Learning.subject` sends questions
@@ -287,7 +339,7 @@ says them: objectives `O<n>`, questions `Q<n>` (`o3` and `3` are taken too).
 
 | Tool              | Offered to       | Takes                                                                                                                             | Does |
 | ----------------- | ---------------- | --------------------------------------------------------------------------------------------------------------------------------- | ---- |
-| `learning_get`    | Learning threads | nothing                                                                                                                           | The subject (name, scope, guide, commit, status, summary); its objectives with `level` and `needs`; the last 10 questions with their answer keys (the agent's own); `asked`; `open` (`Q<n>` or null); `prepared` (HE-134: the last 10 prepared questions not asked yet, each `P<n>` with its objectives, kind, `final` and its prompt's first line, without its answer key); `rule` (`levels`, `known`, `final_passed`, `resting`: the objectives of the last `rest` questions, `placement`, the rule's numbers); `wants`, a sentence of what the rule still wants |
+| `learning_get`    | Learning threads | nothing                                                                                                                           | The subject (name, scope, `project`: whether it's a part of one (HE-135), guide, commit, status, summary); its objectives with `level` and `needs`; the last 10 questions with their answer keys (the agent's own); `asked`; `open` (`Q<n>` or null); `prepared` (HE-134: the last 10 prepared questions not asked yet, each `P<n>` with its objectives, kind, `final` and its prompt's first line, without its answer key); `rule` (`levels`, `known`, `final_passed`, `resting`: the objectives of the last `rest` questions, `placement`, the rule's numbers); `wants`, a sentence of what the rule still wants |
 | `learning_set`    | Every thread     | `subject?` (a name), `guide?`, `commit?`, `objectives?`: each `{ id?, text?, core?, refs?, kinds?, check?, retired? }`            | An objective with an id that was there before the call is changed (only what's given); one with a free id is added with it, then those without one after every id taken, so one never takes an id another of the call names (`text` needed; core by default). Never deleted: retired. Answers with `added`, `updated` and the objectives with their levels |
 | `quiz_ask`        | Learning threads | `objectives?` (`O<n>`, the one it was chosen for first), `kind`, `prompt`, `options?` (Pick: 2 to 7), `starter?`, `language?`, `expected`, `check?`, `final?`, `commit?`; or (HE-134) `prepared` (`P<n>`) alone | Records the question and opens its card. The run's `attention` is `Q<n> · <kind>: <first line>`, so it ends in Needs attention, as after `request_user_input`. A final task's objectives are all the core ones by default. With `prepared`, the question is the one handed over with `quiz_prepare`, as it was prepared |
 | `quiz_prepare`    | Learning threads | A question whole, as `quiz_ask` takes one: `kind`, `prompt` and `expected` needed | HE-134, for the thread's builder: keeps the question with its answer key (`learning_prepared`), checked as `quiz_ask` checks one, and answers with its id, `P<n>` (numbered in the subject, never used again). Nothing is shown to the user, and the run's `attention` isn't set |
@@ -301,7 +353,7 @@ says them: objectives `O<n>`, questions `Q<n>` (`o3` and `3` are taken too).
   this was a `review` flag. A tool not offered can still be called by name, so the handlers refuse any task but a
   learning thread (`NOT_A_LEARNING_THREAD`), and act on that thread's subject only.
 - **`learning_set` from another task** names the subject (in any case) among its own project's; a task in another
-  project, or in none, doesn't reach it. A subject that isn't there is refused, with the project's subjects named:
+  project doesn't reach it. HE-135: a task in no project names one among its profile's subjects of no project. A subject that isn't there is refused, with the project's subjects named:
   subjects are made on the Learn page, and a guide whose subject doesn't exist yet leaves its objectives on its
   `objectives` page, which the subject's thread registers at its first sitting (the skill says so).
 - **What `quiz_ask` refuses**: while a question is open (mark it first, `unanswered` if the user moved on); objectives
@@ -365,16 +417,33 @@ whose scope is `fake-quiz`.
 HE-130. All of it shows only while the experiment is on (`experimentsAtom` has `learning`); the host refuses the RPCs
 anyway while it's off.
 
+**Only the hosts that have Learning are asked** (HE-133). `experimentsAtom` is the page's own host's switch, and a board
+has other hosts: one that doesn't sync its settings may have Learning off (its `learning.*` calls are `Unavailable`),
+and one on a build older than Learning hasn't the calls at all (Effect's RPC server answers "Unknown request tag:
+learning.subjects"). `hostHasExperiment(board, host, "learning")` (`packages/client`, `board/board.ts`) reads the host's
+own `HostSettings.experiments` as its board has them, which an older build never lists `learning` in. So:
+
+- the profile's Learn page reads `learning.subjects` only from the hosts that have it, as one list (`Subjects`, one atom
+  over a query for each host): what has come while the rest is read, a host's failure under its name, and "No subjects
+  yet" once, when every host answered with none. Under it, a line names the hosts left out and why ("Not shown:
+  <profile>'s subjects on <host>, which hasn't Learning…");
+- New subject from the profile's page offers only the projects on hosts that have it, and (HE-135) "No project" only
+  on those hosts;
+- a project's Learn page on a host without it says so in place of its subjects, with no New subject, and the sidebar
+  shows no Learn button beside such a project.
+
 ### Pages and routes
 
 | Route                              | Page                                                                                                     |
 | ---------------------------------- | -------------------------------------------------------------------------------------------------------- |
 | `/p/<project>/learn`               | The project's Learn page (`learning/LearnPage.tsx` `ProjectLearnPage`): its subjects, New subject         |
-| `/profile/<name>/learn`            | The profile's (`ProfileLearnPage`): every subject of its projects, on each host it's on, each with its project |
+| `/profile/<name>/learn`            | The profile's (`ProfileLearnPage`): every subject of its projects, on each host it's on, each with its project, and (HE-135) its subjects of no project ("No project") |
 | `/p/<project>/learn/<subject>`     | The subject's page (`learning/SubjectPage.tsx`)                                                           |
+| `/profile/<name>/learn/<subject>`  | HE-135: the page of a subject of no project (the same component). Its host is the one its thread is on, else the first its profile is on that has Learning |
 
-`router.ts` has them as `learn` (`projectId`, `subject?`) and `profileLearn` (`profile`). A learning thread's own link
-(`/t/<id>`) moves on to its subject's page (`App.tsx`, as other threads move on to their boards). The sidebar links
+`router.ts` has them as `learn` (`projectId`, `subject?`) and `profileLearn` (`profile`, `subject?`). A learning thread's
+own link (`/t/<id>`) moves on to its subject's page (`App.tsx`, as other threads move on to their boards), its
+project's or its profile's. The sidebar links
 them: a project's row has a Learn button beside it (`ProjectRow`, shown on hover, while its Learn page is open, and
 always in the narrow layout), and the profile's pages have **Learn** (`PluginEntries.tsx` `LearnEntry`).
 
@@ -384,11 +453,14 @@ always in the narrow layout), and the profile's pages have **Learn** (`PluginEnt
   `/docs/<profile id>/d/<slug>`), and Continue (Open once known).
 - **New subject** (`NewSubject.tsx`): the name, what it should cover and what for (the scope), and the guide: _Write
   one first_ (none) or _Use an existing guide_, a link to a Docs document or its slug (`guideSlug` takes the slug out
-  of a link to any of its pages). From the profile's page it asks for the project too. `learning.create`, then the
-  subject's page. `Conflict` is said as "<project> has a subject called that already". HE-134: and two models
-  (`Models.tsx`), **Thread's model** (the models of the config the thread will run on, the first its project offers;
-  none picked is what it inherits) and **Guide and questions** (`BuildModelPicker`: Claude's, or _Same as the
-  thread_), the second only where that config is Claude Code's (`hasBuilder`).
+  of a link to any of its pages). From the profile's page it asks for the project too, **No project** first (HE-135;
+  on each host the profile is on, named when there are several), then the profile's projects; the name's and the
+  scope's examples follow the choice. `learning.create`, then the subject's page. `Conflict` is said as "<project> has
+  a subject called that already", or "You have a subject called that already". HE-134: and two models
+  (`Models.tsx`), **Thread's model** (the models of the config the thread will run on, the first its project offers,
+  or its profile for a subject of no project; none picked is what it inherits) and **Guide and questions**
+  (`BuildModelPicker`: Claude's, or _Same as the thread_), the second only where that config is Claude Code's
+  (`hasBuilder`).
 - **The subject's page** is the thread's own view (`TaskView`) with an `aside`: the subject's column
   (`SubjectAside`) in place of the key items beside the thread, under the agent's todo list and subagents as the key
   items have them (the header leaves its Agents pill to the column), and where the view isn't wide enough for a column, a
@@ -402,7 +474,9 @@ always in the narrow layout), and the profile's pages have **Learn** (`PluginEnt
 - **The thread in the task view** (`isLearningThread`): its tabs are Thread, Terminal and Details (no Changes, Code or
   Review); it opens on Thread in any status (`openingTab`); no Start button (its start message is sent when it's made);
   its breadcrumb and Back go to the project's Learn page. It's _lasting_ (`taskFacts`): no status list, merge, pull
-  request or worktree in Details, which says what a learning thread is.
+  request or worktree in Details, which says what a learning thread is. One in no project (HE-135) goes back to its
+  profile's Learn page (its breadcrumb is "<profile> · Learn"), and isn't on the profile's board with the scratch tasks
+  (`useBoardTasks`).
 
 The queries are `learning.subjects` and `learning.subject`, read again on the host board's `learning` counters
 (`invalidate.ts` `triggers`: by project or profile, and by subject), so a level that moves as a question is marked
@@ -444,7 +518,8 @@ step on ("Working · 3 steps", `result` null). Text, cards and questions stay ou
 
 No card yet (phase 3). The phone app draws a quiz question as a board question: its text, Hint and I don't know as
 choices, and a box for a typed answer, which answer it as the web's card does. Its thread shows the agent's steps
-folded already.
+folded already. Its Tasks tab lists projects' tasks, so the thread of a subject of no project (HE-135) isn't listed
+there: the phone's Learn screen (phase 3) is where it will be.
 
 ## RPCs and the event
 
@@ -459,9 +534,11 @@ on the read-only server (where the experiment is off, so its reads are `Unavaila
 | `learning.update`   | `id`, `patch: SubjectPatch`     | `LearningSubject`       | NotFound, Invalid, Conflict, Unavailable |
 | `learning.remove`   | `id`                            | nothing                 | NotFound, Unavailable                    |
 
-`subjects` and `subject` need `read`; the rest `operate`. Subjects are listed oldest first.
+`subjects` and `subject` need `read`; the rest `operate`. Subjects are listed oldest first. A profile's are those of
+its projects and (HE-135) those of no project; `learning.create` gives `NotFound` for a profile that isn't there.
 
-The board event `learning` (`LearningChanged`: `profile_id`, `project_id`, `subject_id`, `removed`) is emitted after
+The board event `learning` (`LearningChanged`: `profile_id`, `project_id` (null for a subject of no project),
+`subject_id`, `removed`) is emitted after
 each change commits: made, changed, removed, and (HE-128) a question asked, answered or marked, which changes levels. It carries
 what to read again, not the subject. `packages/client`'s host board keeps, by subject, project and profile, the number of
 the latest one about it (`learning`), which the web's queries read again on (`invalidate.ts`, HE-130).
@@ -486,8 +563,9 @@ board tools use it.
   thread, off the board, started on the subject, lasting; made on a host without agents; levels from the questions and
   the answer key kept back until marked; known refused until the rule says so; renamed with its thread, with the
   events; two subjects of one project that don't touch each other, one removed with its thread and rows and the other
-  whole. HE-134: a subject's two models, its thread launched (`LaunchFacts.claude`) on its own with the builder on the
-  other and told of it, the builder changed and cleared.
+  whole. HE-135: a subject of no project made with its thread in none, keyed `S-1` and found by it, told it has no
+  repository, listed for its profile and not its project, its name its profile's alone, what `create` refuses. HE-134: a subject's two models, its thread launched (`LaunchFacts.claude`) on its own with the
+  builder on the other and told of it, the builder changed and cleared.
 - HE-134: `agents/claude/launch.test.ts` (the `--agents` definition: its model, skills and the tools it's kept from;
   none without a builder), `agents/prompts/system.test.ts` (the thread's paragraph, none for Codex or an ACP agent;
   the builder's own prompt), `mcp/tools/learning.test.ts` (`quiz_prepare`: a question kept with its key and asked by
@@ -497,7 +575,7 @@ board tools use it.
   `learning.test.mjs` (both pickers in New subject, the fake agent launched with `--model` and `--agents`, the
   column's picker changed and cleared).
 - `rpc/learning.test.ts`: the RPCs in process: refused while off, the errors as the contract's, `expected` and `check`
-  null over the wire until marked.
+  null over the wire until marked; (HE-135) one of no project made, listed and refused by name over the wire.
 - `packages/contracts/test/threadKind.test.ts`: the kind's rows.
 - `agents/prompts/system.test.ts` (HE-129): the prompt's goldens, and each learning tool named as built.
 - `agents/BuiltinSkills.test.ts` (HE-129): the checkout's skills pass the board's own validation (`discover`,
@@ -515,6 +593,14 @@ board tools use it.
   as recorded; what `quiz_ask` refuses; `quiz_mark` only on an open question unless contested; `learning_finish`
   refused until the rule is met, paused closing the open question, then known with its summary.
 - `mcp/tools/tasks.test.ts`: the tool lists of each audience.
+- HE-135: `platform/Migrations.test.ts` (the table made again with its rows, a null project, the two name indexes,
+  the cascades); `agents/AgentTools.test.ts` (a learning thread in no project: both skills in its profile's
+  `agent-threads`, what the profile switches on, never Google, gone with the thread; a scratch task in no project
+  still none); `mcp/tools/learning.test.ts` (its thread's tools, `subject.project`, `learning_set` by name from a
+  task in no project and from nowhere else); `agents/prompts/system.test.ts` (its prompt); `threadKind.test.ts`; a
+  second whole-server test (its thread run by the fake claude in no project, a card answered and marked); and in
+  `apps/web/tests/ui/learning.test.mjs`, one made from the profile's Learn page with No project offered first, its
+  page, the list, a second of its name refused, off the profile's board, its thread's link, removed.
 - `tests/e2e/learning.test.ts`: a whole server with the fake claude, two subjects in one project: one from
   `learning.create` to known, each question answered on its card with `threads.answerQuestion`, with no answer key in
   its thread while a question is open; the other given a hint (its card opened again by its agent) and then answered
@@ -526,3 +612,6 @@ board tools use it.
   questions; the Learn page and the profile's; a second subject left as it was, then removed after asking; a thread's
   link opening its subject's page; a card's prompt with its code highlighted, its hint apart, a Fix card's starter, and cards closed without an answer). Unit: `tests/unit/turnFold.test.ts` (a learning thread's fold),
   `itemModel.test.ts` (the quiz row's prompt, hint and states), `openingTab.test.ts`.
+- HE-133, several hosts: `apps/web/tests/ui/learningHosts.test.mjs` (a hub with Learning and a linked host without it,
+  the same profile on both: one "No subjects yet", the host named as left out, no error, no Learn button beside its
+  project, its project's Learn page saying why; then, with Learning on there too, its subject in the one list).

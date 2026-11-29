@@ -145,7 +145,7 @@ describe("claudeLaunch", () => {
   it.effect("a learning subject's builder is a subagent on its own model, with the learning skills and without the thread's own tools", () =>
     Effect.gen(function* () {
       const golden = goldenOf("a task's first run")
-      const spec = yield* claudeLaunch({ ...inputOf(golden, {}), model: "sonnet", builder: "claude-opus-5-5" })
+      const spec = yield* claudeLaunch({ ...inputOf(golden, {}), model: "sonnet", builder: { model: "claude-opus-5-5", inProject: true } })
       // The thread's own model is the run's; the builder's is its subagent's.
       assert.strictEqual(spec.args[spec.args.indexOf("--model") + 1], "sonnet")
       const agents = yield* Schema.decodeEffect(Schema.fromJsonString(Schema.Record(Schema.String, Schema.Record(Schema.String, Schema.Unknown))))(

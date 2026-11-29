@@ -221,6 +221,7 @@ const cases: ReadonlyArray<readonly [string, Thread, Partial<PromptContext>]> = 
   ["workflow step, no parent", thread({ kind: "review", task_type: "workflow", parent_id: TaskId.make("t3"), number: 0, title: "Step" }), {}],
   ["learning thread", learning, { tmp: "/tmp/ha/12", docsTools: true, a2ui: true }],
   ["learning thread on an ACP agent", learning, { codex: true, acp: true }],
+  ["learning thread in no project", { ...learning, project_id: null, title: "Rocket engines" }, { tmp: "/tmp/ha/12", docsTools: true, a2ui: true }],
   ["learning thread with a builder", learning, { builder: "claude-opus-5-5", docsTools: true }],
 ]
 
@@ -464,6 +465,19 @@ describe("systemPrompt", () => {
     assert.notInclude(acp, "Work by the two skills")
   })
 
+  it("a learning thread in no project is told there's no repository, and to teach from sources it reads (HE-135)", () => {
+    const own = base({ ...learning, project_id: null, title: "Rocket engines" })
+    assert.isTrue(own.startsWith("You teach the user one subject on the Huntaway board"), own)
+    assert.isTrue(own.includes('learning thread, S-12 (id t1). The subject is "Rocket engines". It isn\'t a part of any project on the board'), own)
+    assert.include(own, "Each has a section on a subject that isn't a part of a project")
+    assert.include(own, "from a source you read in this thread, named with its link")
+    for (const tool of [LearningGet, LearningSet, QuizAsk, QuizHint, QuizMark, LearningFinish]) assert.include(own, `- \`${tool.name}\`:`)
+    for (const not of ["repository /src/web", "the commit", "You don't change the project", "In review"]) assert.notInclude(own, not)
+    assertParagraphs(own)
+    const acp = base({ ...learning, project_id: null, title: "Rocket engines" }, { codex: true, acp: true })
+    assert.include(acp, "establish each question's answer from a source you read in this thread")
+  })
+
   it("a learning thread with a builder is told what the builder does and what stays its own (HE-134)", () => {
     const own = base(learning, { builder: "claude-opus-5-5" })
     assert.include(own, `built on another model than yours, claude-opus-5-5, which you have as the subagent \`${LEARNING_BUILDER}\``)
@@ -499,6 +513,19 @@ describe("systemPrompt", () => {
     assert.include(builder.prompt, "never write the answer to a question that isn't marked yet")
     assert.isFalse(BUILDER_KEPT_FROM.includes(QuizPrepare.name))
     assertParagraphs(builder.prompt)
+    // HE-135: a subject of no project has no repository, and its thread and its builder are told of sources instead.
+    const alone = base({ ...learning, project_id: null, title: "Rocket engines" }, { builder: "claude-opus-5-5" })
+    assert.include(alone, `which you have as the subagent \`${LEARNING_BUILDER}\``)
+    assert.include(alone, "have it survey the subject's sources")
+    assert.notInclude(alone, "survey the code")
+    assertParagraphs(alone)
+    const sourced = learningBuilder("claude-opus-5-5", false).prompt
+    assert.include(sourced, "The subject isn't a part of any project on the board, so there is no repository for it")
+    assert.include(sourced, "Each has a section on a subject that isn't a part of a project")
+    for (const not of ["You don't change the project", "the commit", "path:line", "of a project on the Huntaway board"]) assert.notInclude(sourced, not)
+    for (const tool of BUILDER_KEPT_FROM) assert.include(sourced, `\`${tool}\``)
+    assertParagraphs(sourced)
+    assert.include(builder.prompt, "You don't change the project")
   })
 
   it("a stack's own thread is told it manages the stack, and its stack last (HE-105)", () => {

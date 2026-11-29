@@ -2,8 +2,9 @@ import { useAtomValue } from "@effect/atom-react"
 import { clsx } from "clsx"
 import { GraduationCap, Pin } from "lucide-react"
 import type { MouseEvent } from "react"
-import { experimentsAtom, type HostProject as Project } from "@huntaway/client"
+import { experimentsAtom, hostHasExperiment, type HostProject as Project } from "@huntaway/client"
 import type { Host } from "@huntaway/contracts"
+import { useBoard } from "../../../state/board"
 import { navigate } from "../../../state/route"
 import { ProfileAvatar } from "../../board/Board"
 import { RunningDot } from "../../ui"
@@ -43,7 +44,9 @@ export function ProjectRow({
   isFavorite,
   projectMenu,
 }: RowProps & { p: Project; dim?: boolean | undefined }) {
-  const learning = useAtomValue(experimentsAtom, (on) => on.includes("learning"))
+  // HE-133: and its own host has Learning (one with it off, or on a build older than it, hasn't the Learn page's calls).
+  const hostLearns = useBoard((b) => hostHasExperiment(b, p.host_id, "learning"))
+  const learning = useAtomValue(experimentsAtom, (on) => on.includes("learning")) && hostLearns
   const s = stats[p.id]
   const owner = profileOf(p)
   const pin = isPinned(p)

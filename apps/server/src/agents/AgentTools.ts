@@ -29,7 +29,7 @@ import type { AgentConfigRow } from "../profiles/AgentConfigRepo.ts"
 import { ProjectRepo } from "../projects/ProjectRepo.ts"
 import { TaskRepo } from "../tasks/TaskRepo.ts"
 import { TaskNotFound } from "../tasks/Tasks.ts"
-import { boardSkillsOff, effective, forgetSkill, mergeSeen, reportedSkills, SEEN_DAYS, withBoardSkills } from "./agentTools/effective.ts"
+import { boardSkillsOff, effective, GOOGLE_SERVER, forgetSkill, mergeSeen, reportedSkills, SEEN_DAYS, withBoardSkills } from "./agentTools/effective.ts"
 import type { InitTools, Inventory, SkillRow } from "./agentTools/effective.ts"
 import { discover, SourceFailed, syncSkills } from "./agentTools/files.ts"
 import type { Found } from "./agentTools/files.ts"
@@ -110,8 +110,8 @@ export interface AgentToolsShape {
   readonly removeSource: (id: string) => Effect.Effect<void, ToolNotFound>
   /**
    * The skills and servers a run of `task` gets, its skills written to their folder first: its project's (a review
-   * thread's own skills too), or for a profile's assistant and its routines the global ones the profile switches on.
-   * Other threads in no project get none.
+   * thread's own skills too), or for a profile's assistant and its routines the global ones the profile switches on,
+   * as for a learning thread in no project (HE-135), with its built-in skills. Other threads in no project get none.
    */
   readonly forRun: (task: ToolTask) => Effect.Effect<RunTools>
   /** The same, without writing the skills (what a run would get, for its prompts). */
@@ -122,8 +122,8 @@ export interface AgentToolsShape {
   readonly taskSkills: (task: TaskId) => Effect.Effect<TaskSkills, TaskNotFound>
   /** HE-102: the output styles a Claude run's `initialize` answer listed, kept (in memory) for its task's `/output-style` menu. */
   readonly recordOutputStyles: (task: TaskId, reported: ReportedStyles) => Effect.Effect<void>
-  /** A deleted review or summary thread's skills folder goes with it. */
-  readonly removeThreadSkills: (project: ProjectId, thread: TaskId) => Effect.Effect<void>
+  /** A deleted review or summary thread's skills folder goes with it, and a learning thread's (in its project's folder, or its profile's). */
+  readonly removeThreadSkills: (owner: ThreadSkillsOwner, thread: TaskId) => Effect.Effect<void>
   /**
    * Settings sync's sources (HE-46): those it added, which have no clone yet, are cloned (one that fails says why on the
    * source, and is tried again next time), and the clones of sources it removed are deleted.
@@ -138,11 +138,15 @@ const nonBlank = (s: string | null | undefined): string | null => {
 
 /**
  * Whose skills and servers a run gets: a project's (with a review thread's own, or a learning thread's built-in ones,
- * `learning`), or a profile's, for its runs in no project.
+ * `learning`), or a profile's, for its runs in no project: its assistant's, and (HE-135) those of a learning thread in
+ * no project (`learning`, the thread), which has the built-in ones too.
  */
 type Scope =
   | { readonly _tag: "Project"; readonly project: ProjectId; readonly thread: TaskId | null; readonly learning: boolean }
-  | { readonly _tag: "Profile"; readonly profile: string }
+  | { readonly _tag: "Profile"; readonly profile: string; readonly learning: TaskId | null }
+
+/** Where a thread's own skills folder is: under its project's folder, or its profile's for a thread in no project. */
+export type ThreadSkillsOwner = { readonly project: ProjectId } | { readonly profile: string }
 
 /** A built-in skill isn't the user's to change: their own of its name takes its place. */
 const notBuiltin = (owner: ProjectId | null, id: string) =>
@@ -182,7 +186,9 @@ const scopeOf = (task: ToolTask): Scope | null => {
     const learning = kind === "Learning"
     return { _tag: "Project", project: task.project_id, thread: task.kind === "review" || learning ? task.id : null, learning }
   }
-  return kind === "Assistant" || kind === "Routine" ? { _tag: "Profile", profile: task.profile_id } : null
+  // HE-135: a learning thread in no project has what its profile switches on, and the learning skills.
+  if (kind === "Learning") return { _tag: "Profile", profile: task.profile_id, learning: task.id }
+  return kind === "Assistant" || kind === "Routine" ? { _tag: "Profile", profile: task.profile_id, learning: null } : null
 }
 
 export class AgentTools extends Context.Service<AgentTools, AgentToolsShape>()("huntaway-server/agents/AgentTools") {
@@ -611,7 +617,8 @@ export class AgentTools extends Context.Service<AgentTools, AgentToolsShape>()("
        * Where a review or summary thread with skills of its own, or a learning thread, has them, so the project's other
        * runs don't lose or gain them.
        */
-      const threadSkillsRoot = (project: ProjectId, thread: TaskId) => `${dataDir.projectDir(project)}/agent-threads/${thread}`
+      const threadSkillsRoot = (owner: ThreadSkillsOwner, thread: TaskId) =>
+        `${"project" in owner ? dataDir.projectDir(owner.project) : dataDir.profileDir(owner.profile)}/agent-threads/${thread}`
 
       const runTools = Effect.fnUntraced(function* (scope: Scope, sync: boolean) {
         let { skills, servers } = effective(yield* inventory(scope))
@@ -628,7 +635,16 @@ export class AgentTools extends Context.Service<AgentTools, AgentToolsShape>()("
             servers = servers.filter((s) => !off.includes(s.name))
             o = { ...o, disabled_mcp_servers: [...o.disabled_mcp_servers, ...off] }
           }
-          root = scope.thread !== null && extra.length > 0 ? threadSkillsRoot(scope.project, scope.thread) : `${dataDir.projectDir(scope.project)}/agent`
+          root =
+            scope.thread !== null && extra.length > 0
+              ? threadSkillsRoot({ project: scope.project }, scope.thread)
+              : `${dataDir.projectDir(scope.project)}/agent`
+        } else if (scope.learning !== null) {
+          // HE-135: a learning thread in no project, in a skills folder of its own, as one in a project. The assistant's
+          // Google account isn't its to use.
+          skills = effective(yield* inventory(scope), LEARNING_SKILLS).skills
+          servers = servers.filter((s) => s.name !== GOOGLE_SERVER)
+          root = threadSkillsRoot({ profile: scope.profile }, scope.learning)
         } else root = `${dataDir.profileDir(scope.profile)}/agent`
         if (sync) yield* syncSkills(fs, `${root}/.claude/skills`, skills, sourcesRoot)
         const tools: RunTools = {
@@ -714,9 +730,10 @@ export class AgentTools extends Context.Service<AgentTools, AgentToolsShape>()("
           off = boardSkillsOff(inv, board)
           o = yield* repo.overrides(project.id)
         } else if (scope !== null) {
-          // A profile's assistant (and its routine threads) has the global skills its profile switches on.
+          // A profile's assistant (and its routine threads) has the global skills its profile switches on, and a learning
+          // thread in no project those and the learning ones.
           const inv = yield* inventory(scope)
-          board = effective(inv).skills
+          board = effective(inv, yield* extraOf(task)).skills
           off = inv.globalSkills.map((s) => s.name).filter((n) => !board.some((s) => s.name === n))
         }
         // HE-69: an ACP agent is given no skills (neither Claude Code's folders nor Codex's), so its composer offers none.
@@ -776,7 +793,7 @@ export class AgentTools extends Context.Service<AgentTools, AgentToolsShape>()("
         recordSeen,
         taskSkills,
         recordOutputStyles,
-        removeThreadSkills: (project, thread) => removeDir(threadSkillsRoot(project, thread)),
+        removeThreadSkills: (owner, thread) => removeDir(threadSkillsRoot(owner, thread)),
         catchUp: Effect.gen(function* () {
           for (const s of yield* repo.sources) {
             if (s.commit === "")
