@@ -1246,6 +1246,59 @@
       "threshold": 1.2,
       "outside": 0.1,
       "why": "scripts/thread-seed.sh's card threads (G3.3): the React task page's thread pane ([data-autoscroll]) against ?page=thread. An agent's HTML page (html_render) in its frame over the canvas, as tall as the page says. Measured 0.91%, 0.00% outside (HE-141, G3.3, SwiftShader's WebGPU); the page itself is Chromium's in both"
+    },
+    {
+      "name": "assistant",
+      "path": "/assistant/Default",
+      "seed": "tests/parity/assistant-seed.sh",
+      "threshold": 3.0,
+      "outside": 0.3,
+      "why": "G3.7: the profile's assistant at /assistant/<profile> (assistant.get with here), its task view full width on the Thread tab: the empty thread's notice, the composer, the key items' Working on. On a `--demo --no-agents --fake-claude` server with tests/parity/assistant-seed.sh. B is the GPUI shell at the same path. Measured 0.78%, 0.12% outside text and icons (HE-141, G3.7)"
+    },
+    {
+      "name": "assistant.memory",
+      "path": "/assistant/Default",
+      "seed": "tests/parity/assistant-seed.sh",
+      "threshold": 3.0,
+      "outside": 0.9,
+      "why": "G3.7: the assistant's Memory tab, USER.md open in its editor beside the list of files. On a `--demo --no-agents --fake-claude` server with tests/parity/assistant-seed.sh. B is the GPUI shell at the same path. Measured 1.18%, 0.60% outside text and icons (HE-141, G3.7)",
+      "replay": ["click Memory"]
+    },
+    {
+      "name": "assistant.brief",
+      "path": "/assistant/Default",
+      "seed": "tests/parity/assistant-seed.sh",
+      "threshold": 3.0,
+      "outside": 0.2,
+      "why": "G3.7: the assistant's Brief tab with no brief yet: the morning brief's template. On a `--demo --no-agents --fake-claude` server with tests/parity/assistant-seed.sh. B is the GPUI shell at the same path. Measured 0.88%, 0.06% outside text and icons (HE-141, G3.7)",
+      "replay": ["click Brief"]
+    },
+    {
+      "name": "assistant.routines",
+      "path": "/assistant/Default",
+      "seed": "tests/parity/assistant-seed.sh",
+      "threshold": 3.0,
+      "outside": 0.2,
+      "why": "G3.7: the assistant's Routines tab: a routine that's on (its next run a day off) and one paused. On a `--demo --no-agents --fake-claude` server with tests/parity/assistant-seed.sh. B is the GPUI shell at the same path. Measured 1.01%, 0.05% outside text and icons (HE-141, G3.7)",
+      "replay": ["click Routines"]
+    },
+    {
+      "name": "assistant.routines.edit",
+      "path": "/assistant/Default",
+      "seed": "tests/parity/assistant-seed.sh",
+      "threshold": 3.0,
+      "outside": 0.4,
+      "why": "G3.7: a routine opened in G5.3's editor from the Routines tab (its name clicked): Run in a fresh thread, what to do, its budget. On a `--demo --no-agents --fake-claude` server with tests/parity/assistant-seed.sh. B is the GPUI shell at the same path. Measured 1.41%, 0.20% outside text and icons (HE-141, G3.7)",
+      "replay": ["click Routines", "wheel 0", "wheel 0", "wheel 0", "wheel 0", "click Inbox check"]
+    },
+    {
+      "name": "assistant.actions",
+      "path": "/assistant/Default",
+      "seed": "tests/parity/assistant-seed.sh",
+      "threshold": 3.0,
+      "outside": 0.2,
+      "why": "G3.7: the assistant's Actions tab (approvalRules.log) with nothing in it yet. On a `--demo --no-agents --fake-claude` server with tests/parity/assistant-seed.sh. B is the GPUI shell at the same path. Measured 0.65%, 0.07% outside text and icons (HE-141, G3.7)",
+      "replay": ["click Actions"]
     }
   ]
 }

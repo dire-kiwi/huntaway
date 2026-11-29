@@ -142,6 +142,27 @@ pub(super) fn tab_view(
                 )
                 .into_any_element()
         }
+        // G3.7: the assistant's memory, brief, routines and action log.
+        "memory" | "brief" | "routines" | "actions" => {
+            let me = cx.entity().downgrade();
+            let to_thread = std::rc::Rc::new(move |_: &mut Window, cx: &mut gpui::App| {
+                me.update(cx, |v, cx| v.select_tab("thread".into(), cx))
+                    .ok();
+            });
+            let (client, router, store) =
+                (view.client.clone(), view.router.clone(), view.store.clone());
+            crate::assistant::tab_view(
+                tab,
+                &client,
+                router.as_ref(),
+                store.as_ref(),
+                task,
+                to_thread,
+                window,
+                cx,
+            )
+            .unwrap_or_else(|| tab_placeholder(tab))
+        }
         _ => tab_placeholder(tab),
     }
 }

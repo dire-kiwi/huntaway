@@ -31,7 +31,7 @@ use huntaway_widgets::{Icon, icon};
 use serde_json::Value;
 
 mod archived;
-mod assistant;
+pub(crate) mod assistant;
 mod configs;
 mod experiments;
 mod host_page;
