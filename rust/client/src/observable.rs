@@ -105,7 +105,7 @@ impl<T> Observable<T> {
     pub fn wait_until<R, F: FnMut(&T) -> Option<R>>(&self, f: F) -> WaitUntil<T, F> {
         WaitUntil {
             of: self.clone(),
-            f,
+            f: Box::new(f),
         }
     }
 }
@@ -148,15 +148,16 @@ impl<T> Stream for Changes<T> {
 /// See [`Observable::wait_until`].
 pub struct WaitUntil<T, F> {
     of: Observable<T>,
-    f: F,
+    // Boxed, so the future is `Unpin` whatever `f` is.
+    f: Box<F>,
 }
 
-impl<T, R, F: FnMut(&T) -> Option<R> + Unpin> Future for WaitUntil<T, F> {
+impl<T, R, F: FnMut(&T) -> Option<R>> Future for WaitUntil<T, F> {
     type Output = R;
 
     fn poll(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<R> {
         let this = &mut *self;
-        if let Some(r) = this.of.with(&mut this.f) {
+        if let Some(r) = this.of.with(&mut *this.f) {
             return Poll::Ready(r);
         }
         this.of.park(cx);
