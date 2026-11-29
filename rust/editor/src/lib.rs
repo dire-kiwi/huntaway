@@ -16,6 +16,8 @@ pub mod completion;
 mod element;
 mod input;
 pub mod style;
+#[cfg(test)]
+mod tests;
 
 pub use buffer::{Buffer, EditKind, Selection};
 pub use completion::{CompletionItem, CompletionSource, Completions};

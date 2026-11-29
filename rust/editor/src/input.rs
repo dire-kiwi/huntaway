@@ -175,8 +175,8 @@ pub struct TextInput {
     menu_scroll: ScrollHandle,
     /// The start of the completion Escape closed, which stays closed until the text changes.
     closed_at: Option<usize>,
-    layout: Option<Layout>,
-    scroll: Point<Pixels>,
+    pub(crate) layout: Option<Layout>,
+    pub(crate) scroll: Point<Pixels>,
     autoscroll: bool,
     /// The x Up and Down keep to, from where they started.
     goal_x: Option<Pixels>,
@@ -216,7 +216,11 @@ impl TextInput {
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         let focus = cx.focus_handle();
         let subscriptions = vec![
-            cx.on_focus(&focus, window, |this, _, cx| {
+            cx.on_focus(&focus, window, |this, window, cx| {
+                if this.disabled {
+                    window.blur(cx);
+                    return;
+                }
                 this.caret_shown = true;
                 this.start_blinking(cx);
                 this.refresh_completions(cx);
@@ -324,8 +328,9 @@ impl TextInput {
     pub fn is_disabled(&self) -> bool {
         self.disabled
     }
+    /// Whether it has the keyboard (a disabled field never has).
     pub fn is_focused(&self, window: &Window) -> bool {
-        self.focus.is_focused(window)
+        !self.disabled && self.focus.is_focused(window)
     }
     /// The completion list's items and lit item, while it's open.
     pub fn completions(&self) -> Option<(&Completions, usize)> {
@@ -381,7 +386,9 @@ impl TextInput {
         self.refresh_completions(cx);
     }
     pub fn focus(&self, window: &mut Window, cx: &mut App) {
-        window.focus(&self.focus, cx);
+        if !self.disabled {
+            window.focus(&self.focus, cx);
+        }
     }
 
     // For the element.
@@ -420,14 +427,14 @@ impl TextInput {
             self.buffer.text()
         }
     }
-    fn to_display(&self, offset: usize) -> usize {
+    fn offset_to_display(&self, offset: usize) -> usize {
         if self.password {
             self.buffer.rope().byte_to_char(offset) * Self::DOT.len_utf8()
         } else {
             offset
         }
     }
-    fn from_display(&self, offset: usize) -> usize {
+    fn display_to_offset(&self, offset: usize) -> usize {
         if self.password {
             let chars = (offset / Self::DOT.len_utf8()).min(self.buffer.rope().len_chars());
             self.buffer.rope().char_to_byte(chars)
@@ -437,15 +444,15 @@ impl TextInput {
     }
     pub(crate) fn display_selection(&self) -> Range<usize> {
         let r = self.buffer.selection().range();
-        self.to_display(r.start)..self.to_display(r.end)
+        self.offset_to_display(r.start)..self.offset_to_display(r.end)
     }
     pub(crate) fn display_cursor(&self) -> usize {
-        self.to_display(self.buffer.cursor())
+        self.offset_to_display(self.buffer.cursor())
     }
     pub(crate) fn display_marked(&self) -> Option<Range<usize>> {
         self.buffer
             .marked()
-            .map(|m| self.to_display(m.start)..self.to_display(m.end))
+            .map(|m| self.offset_to_display(m.start)..self.offset_to_display(m.end))
     }
 
     // What happens after a change.
@@ -550,7 +557,7 @@ impl TextInput {
         let Some(layout) = self.display_layout() else {
             return if down { self.buffer.len() } else { 0 };
         };
-        let at = self.to_display(cursor);
+        let at = self.offset_to_display(cursor);
         let row = layout.row_of(at);
         let x = self.goal_x.unwrap_or_else(|| layout.point_for(at).x);
         let target = if down {
@@ -564,7 +571,7 @@ impl TextInput {
             }
             layout.offset_in_row(row - 1, x)
         };
-        let target = self.from_display(target);
+        let target = self.display_to_offset(target);
         self.goal_x = Some(x);
         target
     }
@@ -578,13 +585,13 @@ impl TextInput {
             let line = self.buffer.line_range(cursor);
             return if end { line.end } else { line.start };
         };
-        let row = layout.row_of(self.to_display(cursor));
+        let row = layout.row_of(self.offset_to_display(cursor));
         let at = if end {
             layout.row_end(row)
         } else {
             layout.rows[row].start
         };
-        self.from_display(at)
+        self.display_to_offset(at)
     }
 
     fn word_left_of(&self, at: usize) -> usize {
@@ -873,7 +880,7 @@ impl TextInput {
             return self.buffer.len();
         };
         let p = position - layout.bounds.origin + layout.scroll;
-        self.from_display(layout.offset_for(p))
+        self.display_to_offset(layout.offset_for(p))
     }
 
     fn on_mouse_down(
@@ -978,7 +985,7 @@ impl TextInput {
         if !self.focus.is_focused(window) {
             return None;
         }
-        let at = layout.point_for(self.to_display(menu.completions.range.start));
+        let at = layout.point_for(self.offset_to_display(menu.completions.range.start));
         let anchor =
             layout.bounds.origin - layout.scroll + at + point(px(0.), layout.line_height + px(2.));
         let shadow = MenuColors::shadow();
@@ -1202,8 +1209,8 @@ impl gpui::EntityInputHandler for TextInput {
         let layout = self.layout.as_ref()?;
         let range = self.buffer.range_from_utf16(&range_utf16);
         let origin = element_bounds.origin - layout.scroll;
-        let start = layout.point_for(self.to_display(range.start));
-        let mut end = layout.point_for(self.to_display(range.end));
+        let start = layout.point_for(self.offset_to_display(range.start));
+        let mut end = layout.point_for(self.offset_to_display(range.end));
         if end.y != start.y {
             end = point(layout.content.width, start.y);
         }
@@ -1242,7 +1249,7 @@ impl gpui::EntityInputHandler for TextInput {
 
 impl Render for TextInput {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let focused = self.focus.is_focused(window);
+        let focused = self.is_focused(window);
         let style = &self.style;
         let multiline = self.multiline();
         let border = if focused && style.focus_border.is_some() {
