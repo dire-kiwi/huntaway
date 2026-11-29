@@ -2,8 +2,7 @@
 //! `Merges`, `MergeGate`, `MergeTargets` and `StackThreads` layers; `StackTitles` is the runs area's, R3.6): `huntaway-flow`'s services over
 //! the board's areas, the runs area and the git area. Built in `main.rs` after the runs area (`Server::flow()`); it
 //! registers the merge facts with the board (`Merges.registered`; the workflow engine registers its `WorkflowFacts` as
-//! it is made) and the gate with the questions
-//! (`MergeGate.registered`).
+//! it is made) and the gate with the questions (`MergeGate.registered`).
 
 use std::sync::Arc;
 

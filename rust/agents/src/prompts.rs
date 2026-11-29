@@ -2,10 +2,11 @@
 //! builders read ([`PromptContext`]), gathered from the board's rows, and huntaway-prompts' builders called on them.
 //! The texts are huntaway-prompts'; this is the gathering.
 //!
-//! What the areas not ported yet give is what the TypeScript's give when their feature is off (its `OFF`): no workflow
-//! (`workflowStart` None, `boardPr` false, R7.x), no stack facts (`stackBrief` "" and `stackLevel` None: the stack threads, R5.5), no set across repositories'
-//! brief (HE-118, with the sets' launch), and GitHub only through `TaskBase::github` when the composition root gives a
-//! `TaskBase`. `preview` (projects.systemPrompt) isn't here.
+//! A project's workflows are read through the board's `WorkflowFacts` ([`Prompts::set_areas`]): a column's start text
+//! and `boardPr`. What the areas not ported yet give is what the TypeScript's give when their feature is off (its
+//! `OFF`): no stack facts (`stackBrief` "" and `stackLevel` None: the stack threads, R5.5), no set across
+//! repositories' brief (HE-118, with the sets' launch), and GitHub only through `TaskBase::github` when the
+//! composition root gives a `TaskBase`. `preview` (projects.systemPrompt) isn't here.
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -126,7 +127,8 @@ pub fn prompt_kind(kind: &Kind) -> ThreadKind {
 }
 
 /// What a thread is told to do when it starts (`startInstructions(threadKindOf(task), project, null)`): its project's
-/// start prompt for a code task, else the default. (A workflow's In progress text comes with workflows, R7.x.)
+/// start prompt for a code task, else the default (the thread shows this, as the TypeScript's does; the agent is sent
+/// a workflow's column text, `Prompts::start`).
 pub fn start_instructions_for(task: &Task, project: Option<&project::ProjectRow>) -> String {
     let kind = prompt_kind(&thread_kind_of(&ThreadKindFields::from(task)));
     let project: Option<PromptProject> = project.and_then(|p| recast(p).ok());
