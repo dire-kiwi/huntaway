@@ -165,7 +165,69 @@ if (step === "start") {
   process.stdout.write(
     `${JSON.stringify({ task: normal(done), thread: normal(page(done.id)), reviewer: normal(reviewer), reviewer_thread: normal(page(thread)) }, null, 2)}\n`,
   )
+} else if (step === "workflow-start") {
+  // R7.4: the project uses workflows; entering In review, TES-1 ("fake-commit") runs one whose agent step ("Notes", a
+  // thread of its own) is left in its turn (the fake claude sleeps before it replies).
+  rpc("projects.update", { id: env.HUNTAWAY_TEST_PROJECT, patch: { use_workflows: true, auto_review: false, auto_summary: false } })
+  rpc("workflows.create", {
+    workflow: {
+      project_id: env.HUNTAWAY_TEST_PROJECT,
+      name: "Notes",
+      graph: {
+        nodes: [
+          { kind: "column", status: "in_review", prompt: "", id: "review", x: 0, y: 0 },
+          { kind: "agent", name: "Notes", prompt: "Write notes on {{task.key}}.", output: "text", tab: "Notes", id: "notes", x: 200, y: 0 },
+          { kind: "condition", check: "has_pr", id: "pr", x: 400, y: 0 },
+        ],
+        edges: [
+          { from: "review", port: "done", to: "notes" },
+          { from: "notes", port: "done", to: "pr" },
+        ],
+      },
+    },
+  })
+  const t = rpc("tasks.create", { task: { project_id: env.HUNTAWAY_TEST_PROJECT, title: "Noted", description: "fake-commit", start: true } })
+  rpc("tasks.update", { id: t.id, patch: { title_pinned: true } })
+  const stepThread = () => {
+    const [run] = rpc("workflows.runsOfTask", { task_id: t.id }).runs
+    return run?.nodes.notes?.state === "running" ? run.nodes.notes.thread_id : undefined
+  }
+  for (let i = 0; i < 300; i++) {
+    const thread = stepThread()
+    if (thread !== undefined && rpc("tasks.get", { id: thread }).running) break
+    await sleep(200)
+  }
+  await sleep(500)
+} else if (step === "workflow-finish") {
+  const settled = (x) => rpc("workflows.runsOfTask", { task_id: x.id }).runs.every((r) => r.state !== "running")
+  const done = await until("its workflow run ended", (x) => !x.running && settled(x))
+  const runs = rpc("workflows.runsOfTask", { task_id: done.id })
+  const thread = runs.runs[0]?.nodes.notes?.thread_id
+  for (let i = 0; i < 300 && thread !== undefined && rpc("tasks.get", { id: thread }).running; i++) await sleep(200)
+  const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gu
+  const TIME = /\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?Z/gu
+  const dataDir = env.HUNTAWAY_TEST_DATA_DIR
+  const normal = (v) =>
+    JSON.parse(
+      JSON.stringify(v, (k, x) => {
+        if (typeof x === "string")
+          return x
+            .split(dataDir)
+            .join("<data>")
+            .replace(UUID, "<uuid>")
+            .replace(TIME, "<time>")
+            .replace(/toolu_[0-9a-f]+/gu, "toolu_<id>")
+            .replace(/\b[0-9a-f]{40}\b/gu, "<sha>")
+            .replace(/\b[0-9a-f]{10}\b/gu, "<sha>")
+        if (k === "duration_ms" || k === "position" || k === "context") return "<n>"
+        return x
+      }),
+    )
+  const page = (id) => rpc("threads.page", { task_id: id, before: 1e9, limit: 200 })
+  process.stdout.write(
+    `${JSON.stringify({ task: normal(done), thread: normal(page(done.id)), runs: normal(runs), step: thread === undefined ? null : normal(rpc("tasks.get", { id: thread })), step_thread: thread === undefined ? null : normal(page(thread)) }, null, 2)}\n`,
+  )
 } else {
-  console.error("usage: runs-swap.mjs start|finish|review-start|review-finish --env <server env> [--background]")
+  console.error("usage: runs-swap.mjs start|finish|review-start|review-finish|workflow-start|workflow-finish --env <server env> [--background]")
   process.exit(2)
 }

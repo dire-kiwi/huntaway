@@ -2,7 +2,7 @@
 # A run across a switch of hosts (HE-141, R3.5; docs/plan/rust/03-testing.md, Folder): a run one host started goes on
 # under the other, on the same data folder, and is steered, stopped and ended there, with the fake claude.
 #
-#   tests/parity/runs-swap.sh [--agent claude|codex] [--keep] [--review]
+#   tests/parity/runs-swap.sh [--agent claude|codex] [--keep] [--review | --workflow]
 #
 # With `--agent codex` (R6.1) the seed's config is a Codex one and the servers run the fake codex (`--codex-bin`): the
 # run is `huntaway codex-run` (one host's adapter) under the shim, and the other host follows its Codex lines.
@@ -17,6 +17,11 @@
 # With --review (R5.4), the run that crosses the switch is TES-1's reviewer's: the first host starts TES-1 ("fake-commit",
 # automatic reviews on) and its review, and the second re-attaches the reviewer's run (the fake claude sleeps 3 s before
 # each reply, so it's still going), sees it end and acts on the review (runs-swap.mjs review-start, review-finish).
+#
+# With --workflow (R7.4), it's TES-1's workflow agent step's: the first host starts TES-1 ("fake-commit") in a project
+# that uses workflows, whose workflow's agent step ("Notes") starts as it enters In review, and the second re-attaches
+# the step's run (the fake sleeps 3 s), sees it end and goes on with the workflow run (runs-swap.mjs workflow-start,
+# workflow-finish).
 #
 # Exits 1 when a round differs (runs-flow.mjs --compare prints where). --keep leaves the folders and the answers.
 set -euo pipefail
@@ -33,7 +38,11 @@ while [[ $# -gt 0 ]]; do
       start=review-start finish=review-finish
       export HUNTAWAY_FAKE_CLAUDE_SLEEP=3
       ;;
-    *) echo "usage: runs-swap.sh [--agent claude|codex] [--keep] [--review]" >&2; exit 2 ;;
+    --workflow)
+      start=workflow-start finish=workflow-finish
+      export HUNTAWAY_FAKE_CLAUDE_SLEEP=3
+      ;;
+    *) echo "usage: runs-swap.sh [--agent claude|codex] [--keep] [--review | --workflow]" >&2; exit 2 ;;
   esac
   shift
 done
@@ -59,7 +68,7 @@ round() {
   local args=(--seed --fake-claude --codex-bin "$root/packages/testing/bin/fake-codex")
   [[ $first == rust ]] && args+=(--rust)
   # A review's end looks for the task's pull request: gh is the fake GitHub's, never the machine's.
-  [[ $start == review-start ]] && args+=(--fake-gh)
+  [[ $start == review-start || $start == workflow-start ]] && args+=(--fake-gh)
   "$test_server" "${args[@]}" > "$env"
   local dir
   dir="$(sed -n 's/^export HUNTAWAY_TEST_DATA_DIR=//p' "$env")"

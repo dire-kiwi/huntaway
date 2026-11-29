@@ -29,6 +29,10 @@
 //         (`tasks.mergeTarget`).
 // The server may be started with --fake-gh too, so nothing reaches GitHub.
 //   TES-9 "out-of-usage": the config out of usage until its reset, then `tasks.waitForLimit`.
+//   TES-10 (R7.4) "fake-commit" in a project that uses workflows: entering In review runs one (changed → a text step in
+//         its own thread → a message to the agent with its output, one round); the message's run ends in In review,
+//         which runs it again, out of rounds: Needs attention. Then it's run by hand on TES-1. The report has both
+//         tasks' workflow runs and step threads, and the run by hand as `workflows.run` answered it.
 // It prints (or writes to --out) each task (`tasks.get`), its context (`tasks.context`, the meter's breakdown) and its
 // thread (`threads.page`), normalized. `--compare` exits
 // 1 with the differences when two such files differ.
@@ -165,6 +169,8 @@ let waited = null
 let reviewed = null
 let mergedSix = null
 let onward = null
+let byHand = null
+let workflowRuns = null
 if (agent === "claude") {
   // TES-6: a review with a round of fixes, its summary, and its merge.
   rpc("projects.update", { id: project, patch: { auto_review: true, auto_summary: true, review_rounds: 2 } })
@@ -198,6 +204,49 @@ if (agent === "claude") {
   await until("TES-9", "out of usage", (t) => !t.running && t.limit_reset_at !== null && t.status === "needs_attention")
   waited = rpc("tasks.waitForLimit", { id: nine })
   keys.push("TES-9")
+
+  // TES-10 (R7.4): the project uses workflows. Its workflow starts as the task enters In review: a check that its work
+  // changed, a text step ("Notes", its own thread) and a message to the task's agent with what it wrote, one round.
+  // The message starts the agent again, whose run ends in In review, which runs the workflow again: out of rounds, the
+  // task needs attention. Then the workflow is run by hand from its start, on TES-1.
+  rpc("projects.update", { id: project, patch: { use_workflows: true, auto_review: false, auto_summary: false } })
+  const flow = rpc("workflows.create", {
+    workflow: {
+      project_id: project,
+      name: "Notes",
+      graph: {
+        nodes: [
+          { kind: "trigger", on: "manual", id: "start", x: 0, y: 0 },
+          { kind: "column", status: "in_review", prompt: "", id: "review", x: 0, y: 120 },
+          { kind: "condition", check: "changed", id: "changed", x: 200, y: 120 },
+          { kind: "agent", name: "Notes", prompt: "Write notes on {{task.key}}.", output: "text", tab: "Notes", id: "notes", x: 400, y: 120 },
+          { kind: "send_to_task", message: "The notes: {{notes.text}}", max_rounds: 1, id: "tell", x: 600, y: 120 },
+        ],
+        edges: [
+          { from: "start", port: "out", to: "notes" },
+          { from: "review", port: "done", to: "changed" },
+          { from: "changed", port: "yes", to: "notes" },
+          { from: "notes", port: "done", to: "tell" },
+        ],
+      },
+    },
+  })
+  const ten = create("Worked on", "fake-commit", true).id
+  pin(ten)
+  const settledRuns = (t) => rpc("workflows.runsOfTask", { task_id: t.id }).runs.every((r) => r.state !== "running")
+  await until("TES-10", "out of rounds", (t) => !t.running && t.status === "needs_attention" && settledRuns(t))
+  byHand = rpc("workflows.run", { id: flow.id, task_id: one })
+  await until("TES-1", "its workflow run", (t) => !t.running && settledRuns(t))
+  workflowRuns = ["TES-10", "TES-1"].map((key) => {
+    const t = rpc("tasks.get", { id: key })
+    const runs = rpc("workflows.runsOfTask", { task_id: t.id })
+    const steps = [...new Set(runs.runs.flatMap((r) => Object.values(r.nodes).flatMap((n) => (n.thread_id === undefined ? [] : [n.thread_id]))))]
+    return {
+      runs,
+      threads: steps.map((id) => ({ task: rpc("tasks.get", { id }), thread: rpc("threads.page", { task_id: id, before: 1e9, limit: 200 }) })),
+    }
+  })
+  keys.push("TES-10")
 } else {
   // TES-6 (Codex and ACP agents): a call of the board's tools (a dynamic tool's for Codex, the board's MCP server's
   // through `mcp-stdio` for the ACP agent), one both hosts serve (`a2ui_rules`).
@@ -230,6 +279,8 @@ const normal = (v) =>
             // Commits: each host's run makes its own.
             .replace(/\b[0-9a-f]{40}\b/gu, "<sha>")
             .replace(/\b[0-9a-f]{10}\b/gu, "<sha>")
+            // A short commit the fake cut its quote of a prompt at (TES-10's notes, quoted again).
+            .replace(/\(commit [0-9a-f]{1,9} \(/gu, "(commit <sha> (")
         )
       // How long a fake turn took, and what a turn's tokens cost, aren't the hosts' to say.
       if (k === "duration_ms" || k === "position") return "<n>"
@@ -255,6 +306,8 @@ const report = {
   }),
   merged: mergedSix === null ? null : normal(mergedSix),
   onward: onward === null ? null : normal(onward),
+  byHand: byHand === null ? null : normal(byHand),
+  workflows: workflowRuns === null ? null : normal(workflowRuns),
 }
 const text = `${JSON.stringify(report, null, 2)}\n`
 const out = opt("--out")

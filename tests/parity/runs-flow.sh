@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # rust/runs/scripts/runs-flow.mjs on both hosts (HE-141, R3.4, R6.1, R6.2; docs/plan/rust/03-testing.md, Wire): a fresh
-# `test-server.sh --seed --fake-claude` TypeScript server and a Rust one, each with the fake codex as its `--codex-bin`,
+# `test-server.sh --seed --fake-claude --fake-gh` TypeScript server and a Rust one, each with the fake codex as its `--codex-bin`,
 # the same steps on each with the agent asked for, and the two reports compared.
 #
 #   tests/parity/runs-flow.sh [claude|codex|acp] [--keep]
@@ -29,7 +29,7 @@ trap cleanup EXIT
 # host <ts|rust>: the flow on a fresh server of that host, its report in $work/<host>.json.
 host() {
   local name=$1 env=$work/$1-env
-  local args=(--seed --fake-claude --codex-bin "$root/packages/testing/bin/fake-codex")
+  local args=(--seed --fake-claude --fake-gh --codex-bin "$root/packages/testing/bin/fake-codex")
   [[ $name == rust ]] && args+=(--rust)
   "$test_server" "${args[@]}" > "$env"
   dirs+=("$(sed -n 's/^export HUNTAWAY_TEST_DATA_DIR=//p' "$env")")
