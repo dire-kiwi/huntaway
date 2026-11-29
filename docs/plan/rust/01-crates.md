@@ -142,6 +142,40 @@ rows and publish its events, checked against folders the TS server made (`rust/s
 the areas as those are ported. What a fresh Rust host doesn't write yet: settings sync's `setting_versions` and
 `settings_sync_since` (the TS server writes them when it next starts on the folder) and the docs plugin's database.
 
+#### As built in R7.10: speech
+
+- **`huntaway-speech-worker`** (`rust/speech-worker`) is a library and a binary. The library is what the server shares
+  with the worker and has no native code: `protocol` (the JSON lines of `workerProtocol.ts`, byte for byte, so either
+  worker serves either server) and `audio` (`audio.ts`, and Effect's `Base64.decode` rules). The binary is
+  `speech-worker.ts`: one request a line, answered in order, the model kept loaded, exit 0 when stdin closes.
+- **transcribe.cpp is not built by Cargo.** The worker `dlopen`s (`libloading`) the same prebuilt `libtranscribe` the TS
+  worker loads through koffi, from the same npm package (`@transcribe-cpp/<platform>`, put in the checkout by `pnpm
+  install`): `TRANSCRIBE_LIBRARY`, else a `node_modules` above the worker's binary or the working folder (npm's layout
+  or pnpm's store). As `transcribe-cpp`'s loader does, it refuses a package whose `contract.json` names another header
+  hash or version, and a library whose version or struct layouts (`transcribe_abi_struct_size`) differ from the
+  binding's. Only the calls the worker makes are bound (load, capabilities, `long_form`, one session and run a piece).
+  This replaces the plan's `cmake` and `bindgen` build: no C++ toolchain in `cargo test`, the same engine on the same
+  GGUF files, and the error texts the TS worker gives (`loading model …: file not found (status 3)`). A release must
+  ship the package's folder and point `TRANSCRIBE_LIBRARY` at it (R9); the opt-in CUDA package isn't looked for.
+- **`huntaway-machine::speech`** is `SpeechEngine` (the worker's process: one request at a time; a request whose future
+  is dropped drops the process with it; stopped after ten idle minutes; five minutes a request), behind an `Engine`
+  trait, and `Speech` over an `Http` trait (`ReqwestHttp`: reqwest with rustls). The wire types (`SpeechStatus` and the
+  rest) are in `speech::types` for now; they move to `huntaway-protocol` when the composer's dictation (G3.4) needs them.
+  `huntaway-speech-worker` dev-depends on `huntaway-machine`, so the engine's tests run the real binary
+  (`CARGO_BIN_EXE_…`).
+- **`rpc/speech.rs`** makes the area's service on the first call, one per data folder, until the composition root
+  gives `Server` its services. The worker is `$HUNTAWAY_SPEECH_WORKER`, else `huntaway-speech-worker` beside
+  `huntaway-rs` (`cargo build` builds both; `cargo build -p huntaway-server`, as `test-server.sh --rust` runs it, builds
+  only the server, so a transcription there needs `cargo build -p huntaway-speech-worker` first).
+- **Tests**: `audio.test.ts`'s and `Speech.test.ts`'s cases (`rust/machine/tests/speech.rs`, a fake HTTP client and
+  engine), `SpeechEngine.test.ts`'s (`rust/speech-worker/tests/engine.rs`, the real worker; without the npm package,
+  as in CI's `cargo test`, it checks only that the worker says the library is missing). Gated by variables, as no model
+  is cached on a test machine: `HUNTAWAY_SPEECH_TEST_MODEL` (a GGUF file; with `HUNTAWAY_SPEECH_TEST_PCM` and
+  `HUNTAWAY_SPEECH_TEST_TEXT`, a recording and what it must say) transcribes with a real model;
+  `HUNTAWAY_SPEECH_TEST_NETWORK=1` reaches Hugging Face with the real client (a small file of a model's repository, no
+  model). Wire: the `speech.*` cases of `tests/parity/wire-cases.json` (status, the refusals, every `transcribe`
+  refusal with no model).
+
 ## The toolchain and Cranelift
 
 ```toml
@@ -219,7 +253,7 @@ from the TypeScript server unless said.
 | `desktop/` | 1,653 | `huntaway-machine::desktop` | `cua-driver` |
 | `spaces/` | 3,860 | `huntaway-machine::spaces` | `docker` (the CLI); Teleport: `rusty-leveldb`, `snap`, `aes` and `cbc` and `pbkdf2` for Chromium's cookies, `oo7` for the keyring |
 | `browser/` | 2,404 | `huntaway-machine::browser` | Chrome over `--remote-debugging-pipe` (fds 3 and 4 through `command-fds`), CDP by hand as `cdp.ts`, `zip` for Chrome for Testing |
-| `speech/`, `speech-worker.ts` | 623 | `huntaway-machine::speech`, and the worker `huntaway-speech-worker` | transcribe.cpp built by `cmake` in the worker crate and bound with `bindgen`; the same GGUF models and catalog. The worker stays a process of its own, so a crash in native code does not end the server |
+| `speech/`, `speech-worker.ts` | 623 | `huntaway-machine::speech`, and the worker `huntaway-speech-worker` | transcribe.cpp's prebuilt library from its npm package, loaded with `libloading` (as built in R7.10, above: not built by Cargo); the same GGUF models and catalog; `reqwest` with rustls for the download. The worker stays a process of its own, so a crash in native code does not end the server |
 | `update/` | 2,249 | `huntaway-update::update` | `reqwest` (GitHub releases), `tar`, `flate2`, `semver`; `systemctl` |
 | `analytics/` | 791 | `huntaway-update::analytics` | — |
 | `hooks/` | 300 | `huntaway-hooks` | std and `huntaway-shared` only, no tokio: a hook starts in a few milliseconds rather than 25 to 60 |

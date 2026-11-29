@@ -42,6 +42,7 @@ pub mod plugins;
 pub mod profiles;
 pub mod projects;
 pub mod public;
+pub mod speech;
 pub mod tasks;
 
 use std::collections::HashMap;
@@ -81,6 +82,7 @@ pub fn registry() -> Registry {
     plugins::register(&mut r);
     hub::register(&mut r);
     admin::register(&mut r);
+    speech::register(&mut r);
     r
 }
 
@@ -559,6 +561,12 @@ mod tests {
                 "hub.hosts.watch",
                 "hub.hosts.list",
                 "admin.status",
+                "speech.status",
+                "speech.download",
+                "speech.cancel",
+                "speech.remove",
+                "speech.select",
+                "speech.transcribe",
             ]
         );
         let r = registry();

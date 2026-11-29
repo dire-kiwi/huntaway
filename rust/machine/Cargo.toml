@@ -1,0 +1,23 @@
+[package]
+name = "huntaway-machine"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+description = "Huntaway's areas that drive this machine (apps/server/src/{terminal,desktop,spaces,browser,speech}); speech so far"
+
+[dependencies]
+huntaway-protocol = { path = "../protocol" }
+huntaway-store = { path = "../store" }
+huntaway-platform = { path = "../platform" }
+huntaway-speech-worker = { path = "../speech-worker" }
+serde = { workspace = true }
+serde_json = { workspace = true }
+tokio = { workspace = true }
+tracing = { workspace = true }
+futures-util = "0.3"
+# Models come from Hugging Face over HTTPS: rustls, with its own roots, so no system TLS library is needed.
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "stream", "http2"] }
+
+[dev-dependencies]
+tempfile = "3"
+sha2 = "0.10"
