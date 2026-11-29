@@ -165,10 +165,7 @@ pub fn tool_use(item: &Value) -> Option<(String, Value)> {
         }
         "webSearch" => match str_field(field(item, "action"), "url") {
             Some(url) => Some(("WebFetch".into(), json!({ "url": url }))),
-            None => Some((
-                "WebSearch".into(),
-                json!({ "query": field(item, "query") }),
-            )),
+            None => Some(("WebSearch".into(), json!({ "query": field(item, "query") }))),
         },
         "imageView" => Some(("Read".into(), json!({ "file_path": field(item, "path") }))),
         "collabAgentToolCall" => {
@@ -191,7 +188,11 @@ pub fn tool_use(item: &Value) -> Option<(String, Value)> {
 pub fn shown_at_start(kind: &str) -> bool {
     matches!(
         kind,
-        "commandExecution" | "fileChange" | "mcpToolCall" | "dynamicToolCall" | "collabAgentToolCall"
+        "commandExecution"
+            | "fileChange"
+            | "mcpToolCall"
+            | "dynamicToolCall"
+            | "collabAgentToolCall"
     )
 }
 
@@ -215,10 +216,7 @@ pub fn tool_output(item: &Value) -> (String, bool) {
                 };
                 out.push_str(&format!("{sep}(exit code {code})"));
             }
-            (
-                out,
-                status == "failed" || code.is_some_and(|c| c != 0),
-            )
+            (out, status == "failed" || code.is_some_and(|c| c != 0))
         }
         "fileChange" => match status {
             "declined" => ("The change was declined.".into(), true),
@@ -260,10 +258,7 @@ pub fn tool_output(item: &Value) -> (String, bool) {
             },
             false,
         ),
-        "collabAgentToolCall" => (
-            json_pretty(field(item, "agentsStates")),
-            status == "failed",
-        ),
+        "collabAgentToolCall" => (json_pretty(field(item, "agentsStates")), status == "failed"),
         _ => (String::new(), status == "failed"),
     }
 }
@@ -288,13 +283,7 @@ fn indent(v: &Value, at: &str) -> String {
         Value::Object(o) => {
             let parts: Vec<String> = js_order(o)
                 .into_iter()
-                .map(|(k, x)| {
-                    format!(
-                        "{inner}{}: {}",
-                        Value::String(k.clone()),
-                        indent(x, &inner)
-                    )
-                })
+                .map(|(k, x)| format!("{inner}{}: {}", Value::String(k.clone()), indent(x, &inner)))
                 .collect();
             format!("{{\n{}\n{at}}}", parts.join(",\n"))
         }
@@ -305,7 +294,9 @@ fn indent(v: &Value, at: &str) -> String {
 /// An object's entries in the order JavaScript iterates them: integer keys first, ascending, then the rest as given.
 pub fn js_order(o: &Map<String, Value>) -> Vec<(&String, &Value)> {
     let index = |k: &str| -> Option<u32> {
-        if k == "0" || (!k.starts_with('0') && !k.is_empty() && k.bytes().all(|b| b.is_ascii_digit())) {
+        if k == "0"
+            || (!k.starts_with('0') && !k.is_empty() && k.bytes().all(|b| b.is_ascii_digit()))
+        {
             k.parse::<u32>().ok().filter(|n| *n < u32::MAX)
         } else {
             None
@@ -331,7 +322,10 @@ mod tests {
             display_command("/usr/bin/bash -lc 'ls -la && printf hi > hello.txt'"),
             "ls -la && printf hi > hello.txt"
         );
-        assert_eq!(display_command("/bin/zsh -lc 'echo '\\''hi'\\'''"), "echo 'hi'");
+        assert_eq!(
+            display_command("/bin/zsh -lc 'echo '\\''hi'\\'''"),
+            "echo 'hi'"
+        );
         assert_eq!(display_command("bash -c \"make\""), "make");
         assert_eq!(
             display_command(r#"/usr/bin/bash -lc "printf 'hi\\n' && git commit -m \"Add it\"""#),
@@ -368,8 +362,13 @@ mod tests {
             Some("mcp__claude_ai_Drive__find")
         );
         assert_eq!(
-            tool_output(&json!({"type": "collabAgentToolCall", "status": "completed", "agentsStates": {"a": {"status": "running"}}})),
-            ("{\n  \"a\": {\n    \"status\": \"running\"\n  }\n}".into(), false)
+            tool_output(
+                &json!({"type": "collabAgentToolCall", "status": "completed", "agentsStates": {"a": {"status": "running"}}})
+            ),
+            (
+                "{\n  \"a\": {\n    \"status\": \"running\"\n  }\n}".into(),
+                false
+            )
         );
     }
 }

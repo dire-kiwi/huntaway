@@ -312,6 +312,8 @@ pub struct RunsArea {
     pub port: Arc<AtomicU16>,
     /// One-off questions to Codex (`CodexQueries`: `configs.models`, a Codex config's usage).
     pub codex_queries: Arc<CodexQueries>,
+    /// What a launch reads (the board tools' `wait` takes the task's temp folder from it, `TaskTmp.ensure`).
+    pub facts: Arc<LaunchFacts>,
 }
 
 impl RunsArea {
@@ -459,7 +461,7 @@ impl RunsArea {
             input: input.clone(),
             follower: follower.clone(),
             threads: server.threads.clone(),
-            facts,
+            facts: facts.clone(),
             requests: requests.clone(),
             background: background.clone(),
             recovery,
@@ -501,6 +503,7 @@ impl RunsArea {
             dir,
             port,
             codex_queries,
+            facts,
         }
     }
 }

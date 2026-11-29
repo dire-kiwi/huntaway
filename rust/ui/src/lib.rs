@@ -30,6 +30,8 @@ pub mod composer;
 pub mod data;
 pub mod desktop;
 pub mod extras;
+// G3.3: iframes over the canvas (rust/web hosts them).
+pub mod frames;
 pub mod graph;
 pub mod live;
 pub mod model;

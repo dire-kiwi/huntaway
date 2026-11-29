@@ -9,7 +9,8 @@
 //
 // Without --ts and --rust it starts a TypeScript test server (`scripts/test-server.sh --demo --no-agents`, and
 // --seed with --seed), then a Rust one on a copy of its data folder (`--rust --no-agents --from=<its data dir>`), and
-// stops both at the end (--keep leaves them running and prints their env files).
+// stops both at the end (--keep leaves them running and prints their env files). Both run gh as the fake GitHub
+// (`--fake-gh`, each over its own copy of tests/parity/mcp-github.json), never the machine's.
 //
 // Options:
 //   --cases <file>       the cases, default tests/parity/wire-cases.json (below)
@@ -124,8 +125,8 @@ function readEnv(where) {
 }
 
 /** Starts a test server (test-server.sh with `args`) and answers its env. */
-function startServer(args) {
-  const out = execFileSync(testServer, args, { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "inherit"], timeout: 600_000 })
+function startServer(args, env = process.env) {
+  const out = execFileSync(testServer, args, { cwd: root, env, encoding: "utf8", stdio: ["ignore", "pipe", "inherit"], timeout: 600_000 })
   const dir = out.match(/^export HUNTAWAY_TEST_DATA_DIR=(.*)$/m)?.[1]
   if (!dir) throw new Error(`test-server.sh ${args.join(" ")} printed no data folder:\n${out}`)
   return readEnv(dir)
@@ -572,9 +573,11 @@ async function main() {
       // start again at each boot, and the server that made the demo board has numbered its rows' events.
       const source = startServer(["--demo", "--no-agents", ...(o.seed ? ["--seed"] : [])])
       try {
-        ts = startServer(["--no-agents", `--from=${source.dataDir}`])
+        // gh is the fake GitHub on both (each its own copy of tests/parity/mcp-github.json), never the machine's.
+        const gh = { ...process.env, HUNTAWAY_FAKE_GH_SEED: path.join(root, "tests/parity/mcp-github.json") }
+        ts = startServer(["--no-agents", "--fake-gh", `--from=${source.dataDir}`], gh)
         started.push(ts)
-        rust = startServer(["--rust", "--no-agents", `--from=${source.dataDir}`])
+        rust = startServer(["--rust", "--no-agents", "--fake-gh", `--from=${source.dataDir}`], gh)
         started.push(rust)
       } finally {
         stopServer(source)

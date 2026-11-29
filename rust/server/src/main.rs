@@ -235,6 +235,7 @@ async fn run(mut config: ServerConfig) -> Result<(), StartupError> {
     let address = format!("{}:{}", config.host, config.port);
     let supervisor = config.supervisor.as_ref().map(|s| s.pid);
     let board = Board::new(db.clone(), Some(config.home.clone()));
+    let agent_env = config.agent_env();
     let server = Arc::new(rpc::Server::new(
         config,
         identity,
@@ -244,25 +245,64 @@ async fn run(mut config: ServerConfig) -> Result<(), StartupError> {
     ));
     // The MCP area (R4.1): the board's MCP servers with the built-in tools, and the dispatcher over `mcp_calls`; an
     // approval rule's ask goes to the user through the permission prompts (R4.2), and the assistant's board calls are
-    // held to its profile's rules (R4.5). No waits yet (R4.4).
+    // held to its profile's rules (R4.5). The board's tools (R4.3, R4.4) are over the areas, and their links to the
+    // runs, prompts and pull requests over the server's (`board_links`); the wait's hooks wrap the permissions'.
+    let dirs = Arc::new(huntaway_runs::dir::RunDir::new(&data, VERSION));
+    let tools = huntaway_mcp::board::Board::new(huntaway_mcp::board::BoardParts {
+        areas: server.areas.clone(),
+        threads: server.threads.clone(),
+        dirs: dirs.clone(),
+        host_name: server.identity.host_name.clone(),
+        links: Arc::new(huntaway_server::board_links::ServerLinks::new(
+            server.clone(),
+        )),
+        agent_env,
+    });
     let mcp = huntaway_mcp::Mcp::new(huntaway_mcp::calls::Parts {
         db: db.clone(),
-        dirs: Arc::new(huntaway_runs::dir::RunDir::new(&data, VERSION)),
+        dirs,
         servers: Arc::new(huntaway_mcp::servers::McpServers::new(VERSION)),
-        hooks: Arc::new(huntaway_mcp::hooks::PermissionHooks {
+        hooks: tools.hooks(Arc::new(huntaway_mcp::hooks::PermissionHooks {
             permissions: server.permissions.clone(),
-        }),
+        })),
         rules: Arc::new(huntaway_mcp::hooks::ApprovalRulesOf {
             rules: server.approval_rules.clone(),
         }),
         host_id: server.identity.host_id.clone(),
         host_name: server.identity.host_name.clone(),
     });
+    // R4.3: the board's tools first; R7.7's browser and html tools then replace their stubs.
+    huntaway_mcp::board::register(&mcp.servers, &tools);
+    // R7.7: each task's browser, and the `browser` server's tools, over the MCP area; and the board's `html_render`
+    // and `html_preview`, whose previews use its Chrome. Idle pages close every minute; a new SOCKS proxy closes Chrome.
+    huntaway_machine::browser::tools::register(&mcp.servers, server.browsers.clone());
+    huntaway_machine::browser::html::register(
+        &mcp.servers,
+        server.browsers.clone(),
+        server.config.data_dir.clone(),
+    );
+    let _browser_reaper = server.browsers.spawn_reaper();
+    let _proxy_follower = server.browsers.spawn_proxy_follower(server.events.clone());
     let mcp_routes = mcp.router(&server.identity.token);
     // The runs area (R3.4, R3.5): agents' runs, their input and their ends, over the git and MCP areas; it registers
     // its `RunLink` with the permission prompts and the questions.
     let runs = Arc::new(huntaway_server::runs_area::RunsArea::new(&server, &mcp));
     server.set_runs(runs.clone());
+    // R5.3: the gh server's tools, in their stubs' places, and the watcher of pull requests merged on GitHub.
+    let github = &server.git().github;
+    huntaway_mcp::gh::register(
+        &mcp.servers,
+        huntaway_mcp::gh::GhTools {
+            gh: github.gh.clone(),
+            dirs: mcp.calls.dirs().clone(),
+            reads: server.git().base.reads.clone(),
+        },
+    );
+    github.merged.set_is_running(Arc::new({
+        let runs = runs.runs.clone();
+        move |id: &str| runs.is_running(id)
+    }));
+    let _merged_watcher = github.merged.spawn();
     // Startup step 4: attachments nothing refers to, now and every 6 hours.
     let _pruner = server.areas.spawn_attachments_pruner();
     // Every thread's log pruned to its last day: now, then every hour.
@@ -316,6 +356,7 @@ async fn run(mut config: ServerConfig) -> Result<(), StartupError> {
         "token": if server.identity.token_given { None } else { Some(server.identity.token.clone()) },
     });
     println!("HUNTAWAY_READY {ready}");
+    let browsers = server.browsers.clone();
     let app = http::router_with(server, mcp_routes);
     let shutdown = async {
         let mut term = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())
@@ -326,9 +367,13 @@ async fn run(mut config: ServerConfig) -> Result<(), StartupError> {
             _ = supervisor_gone(supervisor) => tracing::warn!("the supervisor has gone; shutting down"),
         }
     };
-    tokio::select! {
+    let ended = tokio::select! {
         served = axum::serve(listener, app) => served.map_err(|e| StartupError(e.to_string())),
         // Open websockets would hold a graceful shutdown; the TS server exits within 2 s regardless.
         _ = shutdown => Ok(()),
-    }
+    };
+    // The headless Chrome is asked to close, so its profile (cookies, storage) is written out, as the TS server's
+    // scope does; killed after 5 s at most.
+    let _ = tokio::time::timeout(std::time::Duration::from_secs(5), browsers.shutdown()).await;
+    ended
 }

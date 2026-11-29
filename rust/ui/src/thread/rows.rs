@@ -102,52 +102,41 @@ impl ThreadView {
     ) -> AnyElement {
         match &**row {
             Row::User {
+                key: user_key,
                 text,
                 auto,
                 steered,
-                ..
-            } => user_message(text, *auto, *steered, &self.drift),
-            Row::Text { key, text } => {
-                if text.contains("<a2ui>") {
-                    placeholder("An interactive reply (its card comes with G3.3).")
-                } else {
-                    self.markdown(key, text, cx).into_any_element()
-                }
+            } => match self.render_clicks(user_key, text, cx) {
+                // A message that holds clicks on interactive replies (HE-77): the clicks, then any other text.
+                Some((clicks, rest)) => user_bubble(clicks, &rest, *auto, &self.drift),
+                None => user_message(text, *auto, *steered, &self.drift),
+            },
+            Row::Text { key, text } if !text.contains("<a2ui>") => {
+                self.markdown(key, text, cx).into_any_element()
             }
             Row::Thinking { key, text } => {
                 self.collapsible(format!("think:{key}"), Icon::Brain, "Thinking", text, cx)
             }
             Row::Tools { calls, .. } => self.tool_group(key, calls, running, window, cx),
-            Row::Html { call, .. } => {
-                let title = model::shown(model::field(&call.input, "title"));
-                placeholder(&format!("An HTML page: {title} (drawn with G3.3)."))
-            }
             Row::Event {
                 key,
                 level,
                 text,
                 detail,
             } => self.event_line(key, level, text, detail.as_deref(), cx),
-            Row::Permission { data, .. } => placeholder(&format!(
-                "Permission for {} ({}): its card comes with G3.3.",
-                data.tool_name, data.status
-            )),
-            Row::Question { request, .. }
-            | Row::Quiz { request, .. }
-            | Row::Connection { request, .. } => {
-                let md = model::field(request, "metadata").unwrap_or(&serde_json::Value::Null);
-                let q = model::str_of(md, "question")
-                    .or_else(|| {
-                        model::list_of(model::field(request, "questions"))
-                            .first()
-                            .and_then(|q| model::str_of(q, "question"))
-                    })
-                    .unwrap_or("");
-                placeholder(&format!("A question: {q} (its card comes with G3.3)."))
-            }
-            Row::Suggestions { .. } => {
-                placeholder("The assistant's suggestions (their card comes with G3.3).")
-            }
+            Row::Html { call, .. } => match self.render_card(key, row, running, window, cx) {
+                Some(page) => page,
+                // While it runs, or if it failed: its call, as a tool row.
+                None => self.tool_group(key, std::slice::from_ref(call), running, window, cx),
+            },
+            Row::Text { .. }
+            | Row::Permission { .. }
+            | Row::Question { .. }
+            | Row::Quiz { .. }
+            | Row::Connection { .. }
+            | Row::Suggestions { .. } => self
+                .render_card(key, row, running, window, cx)
+                .unwrap_or_else(|| div().into_any_element()),
             Row::Result { data, .. } => {
                 self.drift.add(17.25 - gpui_line(17.25));
                 result_line(data)
@@ -1100,6 +1089,43 @@ fn user_message(text: &str, auto: bool, steered: bool, drift: &super::text::Drif
         .into_any_element()
 }
 
+/// A user's message whose text is `head` (the clicks on interactive replies in it) and then `rest`.
+fn user_bubble(head: AnyElement, rest: &str, auto: bool, drift: &super::text::Drift) -> AnyElement {
+    let rest = rest.trim();
+    div()
+        .flex()
+        .justify_end()
+        .child(
+            t(13.5, 20.25)
+                .max_w(gpui::relative(0.85))
+                .rounded(px(16.))
+                .rounded_br(px(6.))
+                .border_1()
+                .px(px(14.))
+                .py(px(8.))
+                .map(|d| {
+                    if auto {
+                        d.border_color(theme::line()).text_color(theme::muted())
+                    } else {
+                        d.border_color(theme::line_strong()).bg(theme::raised())
+                    }
+                })
+                .child(head)
+                .when(!rest.is_empty(), |d| {
+                    d.child(
+                        div().mt(px(6.)).child(
+                            frac_text(
+                                rest.to_owned(),
+                                Look::new(theme::SANS, 13.5, 20.25, theme::fg()),
+                            )
+                            .drift(drift),
+                        ),
+                    )
+                }),
+        )
+        .into_any_element()
+}
+
 /// A turn's end (items.tsx's `ResultLine`): how long it took, its turns and cost, between two lines.
 fn result_line(data: &model::ResultData) -> AnyElement {
     let mut bits = vec![];
@@ -1207,19 +1233,6 @@ fn status_badge(s: &Subagent, compact: bool) -> AnyElement {
         ),
     };
     row.into_any_element()
-}
-
-/// What a row of G3.3's draws until then: a card saying what it is.
-fn placeholder(what: &str) -> AnyElement {
-    t(12.5, 18.75)
-        .rounded(px(8.))
-        .border_1()
-        .border_color(theme::line())
-        .bg(panel_60())
-        .p(px(12.))
-        .text_color(theme::muted())
-        .child(what.to_owned())
-        .into_any_element()
 }
 
 #[cfg(test)]

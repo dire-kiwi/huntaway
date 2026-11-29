@@ -42,9 +42,11 @@ pub mod analytics;
 pub mod approval_rules;
 pub mod attachments;
 pub mod board;
+pub mod browser;
 pub mod catalog;
 pub mod checkpoints;
 pub mod git;
+pub mod github_repos;
 pub mod host;
 pub mod hub;
 pub mod pens;
@@ -100,12 +102,14 @@ pub fn registry() -> Registry {
     admin::register(&mut r);
     speech::register(&mut r);
     git::register(&mut r);
+    github_repos::register(&mut r);
     checkpoints::register(&mut r);
     threads::register(&mut r);
     terminal::register(&mut r);
     permissions::register(&mut r);
     approval_rules::register(&mut r);
     analytics::register(&mut r);
+    browser::register(&mut r);
     r
 }
 
@@ -129,6 +133,8 @@ pub struct Server {
     pub threads: Arc<huntaway_threads::threads::Threads>,
     /// R7.1: the tasks' terminals (`huntaway-machine`).
     pub terminals: Arc<huntaway_machine::terminal::Terminals>,
+    /// R7.7: the tasks' browsers (`huntaway-machine`): `browser.*`, `/api/browser/<ticket>`, the `browser` tools.
+    pub browsers: Arc<huntaway_machine::browser::Browsers>,
     /// Permission prompts (`permissions.*`, R4.2), the board's questions and the approval rules (`approvalRules.*`,
     /// R4.5). The runs area registers its `RunLink` with `permissions` and `questions`.
     pub permissions: Arc<huntaway_runs::permissions::Permissions>,
@@ -353,6 +359,7 @@ impl Server {
         ));
         let threads = threads::service(db.clone(), events.clone());
         let terminals = terminals(&config, &db);
+        let browsers = browsers(&config, &db);
         let approval_rules = Arc::new(huntaway_runs::permissions::rules::ApprovalRules::new(
             db.clone(),
         ));
@@ -374,6 +381,7 @@ impl Server {
             changes: areas.changes.clone(),
             areas,
             terminals,
+            browsers,
             config,
             identity,
             about,
@@ -395,6 +403,7 @@ impl Server {
                 &self.config,
                 self.db.clone(),
                 self.threads.clone(),
+                self.areas.clone(),
             ))
         })
     }
@@ -494,6 +503,26 @@ pub(crate) fn terminals(
         Arc::new(places),
         Arc::new(RealCommands),
         Arc::new(SystemClock::default()),
+    )
+}
+
+/// The data folder's tasks' browsers: `HUNTAWAY_CHROME`, else Chrome for Testing's build under `<data>/browser/chrome`.
+pub(crate) fn browsers(
+    config: &ServerConfig,
+    db: &Arc<Db>,
+) -> Arc<huntaway_machine::browser::Browsers> {
+    use huntaway_machine::browser::{Browsers, install::ChromeInstall};
+    let install = ChromeInstall::new(
+        &config.data_dir,
+        config.chrome_bin.clone(),
+        config.chrome_release.clone(),
+        &config.platform,
+    );
+    Browsers::new(
+        db.clone(),
+        &config.data_dir,
+        Arc::new(install),
+        config.chrome_sandbox,
     )
 }
 
