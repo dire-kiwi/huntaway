@@ -542,6 +542,8 @@ export function make_mirror(pull, request, draw) {
   // (a pill that came in front of the tabs), and a script's click aimed at the element's box as the mirror showed it.
   // The frame is drawn and taken as the press starts, and the press (to its release) moves as the element did.
   let shift = null
+  // The element a press is on, and where it was, while the press lasts.
+  let pressed_at = null
   const send = (e) => {
     const c = canvas()
     if (!c) return true
@@ -560,11 +562,20 @@ export function make_mirror(pull, request, draw) {
       const card = r?.el.closest?.("[data-task]")
       const task = card?.getAttribute("data-task")
       const before = (card ?? r?.el)?.getBoundingClientRect()
+      const find = () => (card?.isConnected ? card : task ? root.querySelector(`[data-task="${CSS.escape(task)}"]`) : r?.el.isConnected ? r.el : null)
       settle()
-      const now = card?.isConnected ? card : task ? root.querySelector(`[data-task="${CSS.escape(task)}"]`) : r?.el.isConnected ? r.el : null
-      const after = now?.getBoundingClientRect()
+      const after = find()?.getBoundingClientRect()
       shift = before && after ? [after.left - before.left, after.top - before.top] : null
+      pressed_at = before ? { find, before } : null
+    } else if (e.type === "pointerup" && pressed_at) {
+      // What came meanwhile (a pill in front of the tabs as a run starts) moves it again: the release follows it, so
+      // GPUI's click has its press and release on the same thing.
+      const { find, before } = pressed_at
+      settle()
+      const after = find()?.getBoundingClientRect()
+      if (after) shift = [after.left - before.left, after.top - before.top]
     }
+    if (e.type === "pointerup" || e.type === "pointercancel") pressed_at = null
     const [dx, dy] = shift ?? [0, 0]
     if (e.type === "pointerup" || e.type === "pointercancel") shift = null
     if (!dx && !dy) return c.dispatchEvent(new e.constructor(e.type, e))
