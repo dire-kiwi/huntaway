@@ -38,6 +38,8 @@ pub struct Shell {
     /// G5.1/G5.2: the settings, a host's page or a project's settings, kept while the route stays on one of them (it
     /// follows the route between them itself).
     settings: Option<Entity<crate::settings::SettingsPage>>,
+    /// A board with no profiles: its welcome page (Onboarding.tsx).
+    onboarding: Option<Entity<crate::settings::SettingsPage>>,
     /// G4.3: a Learn page or a subject's page, kept while the route stays on it.
     learn: Option<LearnView>,
     /// G5.5: a plugin's page, kept while the route stays on one.
@@ -95,6 +97,7 @@ impl Shell {
             board: None,
             analytics: None,
             settings: None,
+            onboarding: None,
             learn: None,
             plugin_page: None,
             guide: None,
@@ -845,18 +848,44 @@ impl Render for Shell {
         {
             window.on_next_frame(move |_, _| drawn());
         }
+        // A board with none of its own (App.tsx): the settings (where hosts that have some are linked), else the
+        // welcome page with its first profile's form.
         if board.profiles.is_empty() {
-            return root
-                .child(
-                    div()
-                        .p(px(32.))
-                        .text_color(theme::muted())
-                        .child(huntaway_a11y::text(
-                            "No profiles yet: onboarding comes with G5.1 of the port.",
-                        )),
-                )
-                .into_any_element();
+            let Some(client) = self.app.read(cx).client.clone() else {
+                return root
+                    .child(
+                        div()
+                            .p(px(32.))
+                            .text_color(theme::muted())
+                            .child(huntaway_a11y::text("No profiles yet.")),
+                    )
+                    .into_any_element();
+            };
+            if matches!(route, Route::Settings { .. }) {
+                let page = self.settings_page(&route, cx);
+                return root.child(page).into_any_element();
+            }
+            self.settings = None;
+            let page = match &self.onboarding {
+                Some(p) => p.clone(),
+                None => {
+                    let store = self.app.read(cx).store.clone();
+                    let p = cx.new(|cx| {
+                        crate::settings::SettingsPage::new(
+                            client,
+                            None,
+                            Some(store),
+                            crate::settings::View::Onboarding,
+                            cx,
+                        )
+                    });
+                    self.onboarding = Some(p.clone());
+                    p
+                }
+            };
+            return root.child(page).into_any_element();
         }
+        self.onboarding = None;
         let page_el = self.page(&route, window, cx);
         let app_entity = self.app.clone();
         // The compare view over everything: what says the page is drawn waits for it instead of the task panel it covers.

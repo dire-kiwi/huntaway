@@ -114,6 +114,10 @@ impl AppState {
             cx.notify();
             return Task::ready(Ok(()));
         };
+        // Before the request: the task's event reaches every tab before the answer does (`noteMove`).
+        if let Some(status) = patch["status"].as_str() {
+            crate::notifier::note_move(&self.store, host, id, status);
+        }
         // Shown moved at once, as the React board's optimistic move is, rather than once the client's pending move has
         // gone round its board (a frame or more later, by when the host may have answered).
         self.board = with_patch(&self.board, host, id, &patch);

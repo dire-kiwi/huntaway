@@ -104,11 +104,10 @@ fn frame_json(tree: &Tree) -> String {
                 None => placed.clip,
             };
             let shows = shown.size.width > gpui::px(0.) && shown.size.height > gpui::px(0.);
-            let b = if shows {
-                shown
-            } else {
-                gpui::Bounds::new(placed.bounds.origin, gpui::size(gpui::px(0.), gpui::px(0.)))
-            };
+            // A node that doesn't show at all (scrolled out of a list that isn't a scroller, past a dialog's fold) keeps
+            // its own box, as the React page's element does (Playwright calls it visible), but takes no pointer events,
+            // so it can't stand over what does show there.
+            let b = if shows { shown } else { placed.bounds };
             let mut v = json!({
                 "p": path,
                 "u": placed.parent.map_or(-1, |p| p as i64),
@@ -162,6 +161,9 @@ fn frame_json(tree: &Tree) -> String {
             }
             if let Some(sc) = scrolls[i] {
                 set("sc", json!([sc.x, sc.y, sc.width, sc.height, sc.smooth]));
+            }
+            if !shows {
+                set("hid", true.into());
             }
             if !n.attrs.is_empty() {
                 set(

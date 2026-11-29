@@ -90,6 +90,8 @@ pub enum Role {
     /// An SVG `<path>` (a line drawn between two things, as the graph's arrows are): a box of no role, found by its
     /// tag and attributes (`marker-end`).
     Path,
+    /// `<strong>`: bold words in a paragraph (a release's notes).
+    Strong,
 }
 
 impl Role {
@@ -150,6 +152,7 @@ impl Role {
             Code => ("code", None),
             Icon => ("svg", None),
             Path => ("path", None),
+            Strong => ("strong", None),
         }
     }
 
@@ -256,6 +259,13 @@ impl Node {
     }
     pub fn text(mut self, text: impl Into<SharedString>) -> Self {
         self.text = Some(text.into());
+        self
+    }
+    /// Its text, where it has some.
+    pub fn map_text(mut self, text: Option<SharedString>) -> Self {
+        if text.is_some() {
+            self.text = text;
+        }
         self
     }
     pub fn title(mut self, title: impl Into<SharedString>) -> Self {

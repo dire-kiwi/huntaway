@@ -6,7 +6,7 @@
 //! and `boardPr`. What the areas not ported yet give is what the TypeScript's give when their feature is off (its
 //! `OFF`): no stack facts (`stackBrief` "" and `stackLevel` None: the stack threads, R5.5), no set across
 //! repositories' brief (HE-118, with the sets' launch), and GitHub only through `TaskBase::github` when the
-//! composition root gives a `TaskBase`. `preview` (projects.systemPrompt) isn't here.
+//! composition root gives a `TaskBase`. `preview` is `projects.systemPrompt`'s.
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -495,6 +495,101 @@ impl Prompts {
         let kind = thread_kind_of(&ThreadKindFields::from(&task));
         let context = self.context_of(&task, &kind, run).await?;
         Ok(system_prompt(prompt_kind(&kind), &context))
+    }
+
+    /// What the agent of a new thread in `project` would be told (`preview`, `projects.systemPrompt`): a task numbered as
+    /// the project's next, titled "Task title", with `options` and the project's settings as they are now. Its worktree,
+    /// if it has one, is where setup would put it, on a branch from the project's base branch, else `current_branch`
+    /// (the one checked out in its repository); its agent is what a new task in the project runs on, and its permission
+    /// mode the one given, else the project's, else the host's, else Ask.
+    pub async fn preview(
+        &self,
+        project: &huntaway_protocol::domain::Project,
+        options: &huntaway_protocol::contracts::SystemPromptOptions,
+        current_branch: Option<String>,
+    ) -> Result<huntaway_protocol::contracts::SystemPromptPreview> {
+        use huntaway_protocol::contracts::{Agent, SystemPromptOptionsType, SystemPromptPreview};
+        use huntaway_store::rows::{agent_config, json as row_json};
+        let scratch = options.r#type == Some(SystemPromptOptionsType::Scratch);
+        let (profile_configs, configs, number, host_mode) = self.db.read(|c| -> Result<_> {
+            let profile = profile::get(c, &project.profile_id)?
+                .ok_or_else(|| PromptError::Failed(format!("no profile {}", project.profile_id)))?;
+            let configs = agent_config::list(c)?;
+            let number: i64 = c.query_row(
+                "SELECT next_number FROM projects WHERE id = ?1",
+                [&project.id],
+                |r| r.get(0),
+            )?;
+            let host_mode: Option<PermissionMode> = settings::host_settings(c)?
+                .default_permission_mode
+                .and_then(|m| recast(&m).ok());
+            Ok((
+                profile.claude_config_ids.clone(),
+                configs,
+                number,
+                host_mode,
+            ))
+        })?;
+        let use_worktree =
+            !scratch && options.worktree.unwrap_or(project.use_worktrees) && project.is_git;
+        let name = format!("{number}-task-title");
+        let base_branch = if use_worktree {
+            set(project.base_branch.as_deref()).or(current_branch)
+        } else {
+            None
+        };
+        let mut row =
+            task_rows::TaskRow::new("<task id>", project.profile_id.clone(), "Task title", "");
+        row.project_id = Some(project.id.clone());
+        row.number = number;
+        row.task_type = scratch.then_some(row_json::TaskType::Scratch);
+        row.labels = [WireLabel::Plan, WireLabel::Artifact, WireLabel::Diagram]
+            .into_iter()
+            .filter(|l| options.labels.as_ref().is_some_and(|ls| ls.contains(l)))
+            .map(|l| match l {
+                WireLabel::Plan => row_json::DocumentLabel::Plan,
+                WireLabel::Artifact => row_json::DocumentLabel::Artifact,
+                WireLabel::Diagram => row_json::DocumentLabel::Diagram,
+            })
+            .collect();
+        row.use_worktree = use_worktree;
+        row.worktree_path = use_worktree.then(|| format!("{}/{name}", project.worktrees_root));
+        row.branch = use_worktree.then(|| format!("ia/{}-{name}", project.key.to_lowercase()));
+        row.base_branch = base_branch;
+        let task = self
+            .db
+            .read(|c| huntaway_board::wire::one_task(c, row))
+            .map_err(PromptError::from)?;
+        // What a new task in the project runs on: its own configs, else its profile's; the first one known.
+        let own = project
+            .claude_config_ids
+            .clone()
+            .filter(|ids| !ids.is_empty())
+            .unwrap_or(profile_configs);
+        let runtime = options.runtime.unwrap_or_else(|| {
+            own.iter()
+                .find_map(|id| configs.iter().find(|c| &c.id == id))
+                .and_then(|c| recast::<_, Agent>(&c.agent).ok())
+                .unwrap_or(Agent::Claude)
+        });
+        let permission_mode = options
+            .permission_mode
+            .or(project.permission_mode)
+            .or(host_mode)
+            .unwrap_or(PermissionMode::Default);
+        let kind = thread_kind_of(&ThreadKindFields::from(&task));
+        let run = RunTold {
+            codex: runtime != Agent::Claude,
+            acp: runtime == Agent::Acp,
+            permission_mode: Some(permission_mode),
+            ..RunTold::default()
+        };
+        let context = self.context_of(&task, &kind, &run).await?;
+        Ok(SystemPromptPreview {
+            text: system_prompt(prompt_kind(&kind), &context),
+            runtime,
+            permission_mode,
+        })
     }
 
     /// What a prompt run (not a `/compact`) of `task` is sent for `text`: a task's first prompt when its agent has no

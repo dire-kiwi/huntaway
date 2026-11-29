@@ -245,13 +245,21 @@ fn checkbox_row(
     label: &str,
     checked: bool,
     on_change: impl Fn(bool, &mut Window, &mut gpui::App) + 'static,
-) -> gpui::Div {
+) -> gpui::Stateful<gpui::Div> {
+    let id: SharedString = id.into();
+    // A `<label>` round its checkbox: a press anywhere on it toggles the box, which its words name.
     div()
+        .id(SharedString::from(format!("{id}-label")))
+        .relative()
+        .child(huntaway_a11y::open(huntaway_a11y::Node::new(
+            huntaway_a11y::Role::Label,
+        )))
         .flex()
         .items_center()
         .gap(px(10.))
         .text_color(theme::fg())
-        .child(Checkbox::new(id.into(), checked).on_change(on_change))
+        .on_click(move |_, w, cx| on_change(!checked, w, cx))
+        .child(Checkbox::new(id, checked))
         .child(huntaway_a11y::text(label.to_string()))
 }
 
@@ -385,7 +393,9 @@ impl SettingsPage {
                     .id(SharedString::from(format!("notify-{id}")))
                     .role(gpui::Role::RadioButton)
                     .child(huntaway_a11y::open(
-                        huntaway_a11y::Node::new(huntaway_a11y::Role::Radio).checked(on),
+                        huntaway_a11y::Node::new(huntaway_a11y::Role::Radio)
+                            .checked(on)
+                            .name(*name),
                     ))
                     .rounded(px(6.))
                     .px(px(10.))
@@ -529,11 +539,11 @@ impl SettingsPage {
                             .gap(px(6.))
                             .child(
                                 div().flex().items_center().gap(px(6.)).child(label("Notify with")).child(
-                                    Help::new("help-notify-with", "Notify with").child(div().child(
+                                    Help::new("help-notify-with", "Notify with").child(div().child(huntaway_a11y::text(
                                         "A system notification, a sound, or both. The sound plays once you've \
                                          clicked or typed on the page since it loaded: browsers don't let a page play \
                                          sound before that.",
-                                    )),
+                                    ))),
                                 ),
                             )
                             .child(
@@ -775,10 +785,10 @@ impl SettingsPage {
                             .on_click(turn_on),
                     )
                     .when(denied, |d| {
-                        d.child(div().text_color(tw::amber_200()).child(
+                        d.child(div().text_color(tw::amber_200()).child(huntaway_a11y::text(
                             "This browser blocks the board's notifications: allow them in its settings for this \
                              site first.",
-                        ))
+                        )))
                     })
                     .into_any_element(),
             );
@@ -1063,8 +1073,12 @@ impl SettingsPage {
                 )
                 .into_any_element()
         };
+        let group = huntaway_a11y::Node::new(huntaway_a11y::Role::Group)
+            .name(format!("Events pushed to {name}"));
         if compact {
             div()
+                .relative()
+                .child(huntaway_a11y::open(group))
                 .flex()
                 .flex_wrap()
                 .items_center()
@@ -1090,6 +1104,8 @@ impl SettingsPage {
                     .into_any_element(),
             );
             div()
+                .relative()
+                .child(huntaway_a11y::open(group))
                 .flex()
                 .flex_col()
                 .gap(px(8.))

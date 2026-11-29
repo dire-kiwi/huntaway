@@ -318,16 +318,28 @@ impl Client {
 
     /// Calls `method` on `host` as a change: the queries of its group there (and the groups it invalidates) are read
     /// again once it has run, whether it succeeded or not.
-    pub async fn mutate(
+    ///
+    /// The request goes out when this is called, not when the answer is first awaited: as the React page's call does,
+    /// so what the page shows next (a switch's new state, "Starting…") never runs ahead of it.
+    pub fn mutate(
         &self,
         host: &str,
         method: &str,
         payload: Value,
-    ) -> Result<Value, CallError> {
-        let r = self.call(host, method, payload).await;
-        self.queries()
-            .invalidate(host, &groups_invalidated_by(method));
-        r
+    ) -> LocalBoxFuture<'static, Result<Value, CallError>> {
+        let call = self.call(host, method, payload);
+        let (queries, host) = (self.queries(), host.to_owned());
+        let groups: Vec<String> = groups_invalidated_by(method)
+            .into_iter()
+            .map(str::to_owned)
+            .collect();
+        async move {
+            let r = call.await;
+            let groups: Vec<&str> = groups.iter().map(String::as_str).collect();
+            queries.invalidate(&host, &groups);
+            r
+        }
+        .boxed_local()
     }
 
     /// Reads the queries of `groups` on `host` again (a "Search again", or after a change made another way).

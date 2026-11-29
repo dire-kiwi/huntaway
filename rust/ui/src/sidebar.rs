@@ -41,6 +41,8 @@ pub struct Sidebar {
     marked_err: Option<String>,
     /// Why the last change of a project's group failed.
     group_error: Option<String>,
+    /// The Update button's restart dialog (server/RestartModal.tsx), while it's open.
+    restart: Option<Entity<crate::restart::RestartDialog>>,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -62,8 +64,41 @@ impl Sidebar {
             group_error: None,
             marked_dialog: None,
             marked_err: None,
+            restart: None,
             _subscriptions: subs,
         }
+    }
+
+    /// The Update button's restart dialog, over this board's own server as its status is now.
+    fn open_restart(&mut self, kind: crate::restart::Kind, cx: &mut Context<Self>) {
+        let app = self.app.read(cx);
+        let (Some(client), Some(status), Some(host)) = (
+            app.client.clone(),
+            app.server_status.clone(),
+            app.board.local_host_id.clone(),
+        ) else {
+            return;
+        };
+        let this = cx.entity().downgrade();
+        let dialog = cx.new(|cx| {
+            crate::restart::RestartDialog::new(
+                client,
+                host,
+                false,
+                status,
+                kind,
+                move |cx| {
+                    let _ = this.update(cx, |s, cx| {
+                        s.restart = None;
+                        cx.notify();
+                    });
+                },
+                None,
+                cx,
+            )
+        });
+        self.restart = Some(dialog);
+        cx.notify();
     }
 
     fn go(&self, route: Route, cx: &mut App) {
@@ -1029,6 +1064,10 @@ impl Render for Sidebar {
         // The plugins' pages (`PluginEntries`); none leaves no gap.
         let plugin_rows = (!plugins.is_empty()).then(|| {
             div()
+                .relative()
+                .child(huntaway_a11y::open(
+                    huntaway_a11y::Node::new(huntaway_a11y::Role::Navigation).name("Plugins"),
+                ))
                 .flex()
                 .flex_col()
                 .gap(px(2.))
@@ -1529,8 +1568,11 @@ impl Render for Sidebar {
             );
         }
 
-        // The Update button (settings/Server.tsx's `UpdateButton`): a restart under way, or commits the server isn't
-        // running. HOOK(G5.1): it opens the restart dialog; until then, Settings.
+        // The Update button (settings/Server.tsx's `UpdateButton`): a restart under way, commits the server isn't
+        // running, or a newer release downloaded and ready. It opens the restart dialog.
+        let release = status
+            .as_ref()
+            .and_then(crate::settings::server_staged_release);
         let update = {
             let busy = restart.as_ref().filter(|r| r.phase != "failed");
             let count = |k: &str| {
@@ -1560,12 +1602,22 @@ impl Render for Sidebar {
                     }
                     .to_string(),
                 ),
+                None if release.is_some() => {
+                    Some(format!("v{} · Update", release.clone().unwrap_or_default()))
+                }
                 None if pending > 0 => Some(format!(
                     "{pending} new commit{} · {}",
                     if pending == 1 { "" } else { "s" },
                     if deployed > 0 { "Update" } else { "Restart" }
                 )),
                 None => None,
+            };
+            let kind = if release.is_some() {
+                crate::restart::Kind::Release
+            } else if deployed > 0 {
+                crate::restart::Kind::Update
+            } else {
+                crate::restart::Kind::Restart
             };
             label.map(|l| {
                 div()
@@ -1593,14 +1645,7 @@ impl Render for Sidebar {
                         theme::accent(),
                     ))
                     .child(div().truncate().child(huntaway_a11y::text(l)))
-                    .on_click(cx.listener(|s, _, _, cx| {
-                        s.go(
-                            Route::Settings {
-                                tab: Some("server".into()),
-                            },
-                            cx,
-                        )
-                    }))
+                    .on_click(cx.listener(move |s, _, _, cx| s.open_restart(kind, cx)))
             })
         };
 
@@ -1704,6 +1749,7 @@ impl Render for Sidebar {
                     .border_color(theme::line())
                     .p(px(8.))
                     .children(update)
+                    .children(self.restart.clone())
                     .child(
                         nav_item(
                             "settings",

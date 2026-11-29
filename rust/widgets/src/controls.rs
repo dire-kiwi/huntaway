@@ -57,6 +57,8 @@ pub struct Button {
     label: Option<SharedString>,
     on_click: Option<ClickHandler>,
     tooltip: Option<SharedString>,
+    /// Its accessible name where its words (or icon) don't say it (`aria-label`).
+    aria_label: Option<SharedString>,
 }
 
 impl Button {
@@ -72,6 +74,7 @@ impl Button {
             label: None,
             on_click: None,
             tooltip: None,
+            aria_label: None,
         }
     }
 
@@ -111,6 +114,11 @@ impl Button {
     /// Its text, after its icon and children, in a box as wide as Chromium makes it ([`sized_text`]).
     pub fn label(mut self, label: impl Into<SharedString>) -> Self {
         self.label = Some(label.into());
+        self
+    }
+    /// Its `aria-label`.
+    pub fn aria_label(mut self, label: impl Into<SharedString>) -> Self {
+        self.aria_label = Some(label.into());
         self
     }
     /// The `title`: shown as a tooltip.
@@ -191,6 +199,10 @@ impl RenderOnce for Button {
         let node = Node::new(Role::Button).disabled(self.disabled);
         let node = match &self.tooltip {
             Some(t) => node.title(t.clone()),
+            None => node,
+        };
+        let node = match self.aria_label.clone() {
+            Some(l) => node.name(l),
             None => node,
         };
         base.when_some(self.tooltip, |d, t| d.tooltip(crate::tooltip::text(t)))
@@ -460,6 +472,8 @@ impl ParentElement for Field {
 
 impl RenderOnce for Field {
     fn render(self, window: &mut Window, _: &mut App) -> impl IntoElement {
+        let width =
+            crate::text::text_width(window, &self.label, theme::SANS, 12., FontWeight::NORMAL);
         let label = sized_text(window, self.label, theme::SANS, 12., FontWeight::NORMAL)
             .text_tw_xs()
             .medium()
@@ -467,24 +481,32 @@ impl RenderOnce for Field {
         let hint = self
             .hint
             .map(|h| div().text_tw_xs().text_color(theme::faint()).child(h));
+        let Some(help) = self.help else {
+            return div()
+                .flex()
+                .flex_col()
+                .gap(px(6.))
+                .child(label)
+                .children(self.children)
+                .children(hint)
+                .a11y(Node::new(Role::Label))
+                .into_any_element();
+        };
+        // The ? is beside the label's text but not in the `<label>` (which would name it): laid over the first row.
         div()
-            .flex()
-            .flex_col()
-            .gap(px(6.))
-            .map(|d| match self.help {
-                None => d.child(label),
-                Some(help) => d.child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .gap(px(6.))
-                        .child(label)
-                        .child(help),
-                ),
-            })
-            .children(self.children)
-            .children(hint)
-            .a11y(Node::new(Role::Label))
+            .relative()
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(px(6.))
+                    .child(div().flex().items_center().min_h(px(16.)).child(label))
+                    .children(self.children)
+                    .children(hint)
+                    .a11y(Node::new(Role::Label)),
+            )
+            .child(div().absolute().top_0().left(width + px(6.)).child(help))
+            .into_any_element()
     }
 }
 
@@ -494,15 +516,73 @@ pub struct Toggle {
     id: ElementId,
     checked: bool,
     label: AnyElement,
+    /// Its words, when its label is text: the switch's accessible name (the mirror's text of its `<button>`).
+    name: Option<SharedString>,
     on_change: Option<ChangeHandler>,
 }
 
+/// What a [`Toggle`]'s label (or a [`crate::modal::Modal`]'s title) can be: text, which also names it for the
+/// accessibility mirror, or an element of the caller's.
+pub trait IntoLabel {
+    fn into_label(self) -> (AnyElement, Option<SharedString>);
+}
+
+impl IntoLabel for &str {
+    fn into_label(self) -> (AnyElement, Option<SharedString>) {
+        SharedString::from(self.to_string()).into_label()
+    }
+}
+
+impl IntoLabel for String {
+    fn into_label(self) -> (AnyElement, Option<SharedString>) {
+        SharedString::from(self).into_label()
+    }
+}
+
+impl IntoLabel for &String {
+    fn into_label(self) -> (AnyElement, Option<SharedString>) {
+        self.as_str().into_label()
+    }
+}
+
+impl IntoLabel for SharedString {
+    fn into_label(self) -> (AnyElement, Option<SharedString>) {
+        (self.clone().into_any_element(), Some(self))
+    }
+}
+
+impl IntoLabel for gpui::Div {
+    fn into_label(self) -> (AnyElement, Option<SharedString>) {
+        (self.into_any_element(), None)
+    }
+}
+
+impl IntoLabel for AnyElement {
+    fn into_label(self) -> (AnyElement, Option<SharedString>) {
+        (self, None)
+    }
+}
+
+impl IntoLabel for gpui::Stateful<gpui::Div> {
+    fn into_label(self) -> (AnyElement, Option<SharedString>) {
+        (self.into_any_element(), None)
+    }
+}
+
+impl IntoLabel for crate::a11y::Semantic {
+    fn into_label(self) -> (AnyElement, Option<SharedString>) {
+        (self.into_any_element(), None)
+    }
+}
+
 impl Toggle {
-    pub fn new(id: impl Into<ElementId>, checked: bool, label: impl IntoElement) -> Self {
+    pub fn new(id: impl Into<ElementId>, checked: bool, label: impl IntoLabel) -> Self {
+        let (label, name) = label.into_label();
         Self {
             id: id.into(),
             checked,
-            label: label.into_any_element(),
+            label,
+            name,
             on_change: None,
         }
     }
@@ -557,7 +637,7 @@ impl RenderOnce for Toggle {
             )
             // A `<button>`'s words: they wrap where the row is too narrow for them (a phone), each line centred.
             .child(div().min_w_0().text_center().child(self.label))
-            .a11y(Node::new(Role::Switch).checked(checked))
+            .a11y(Node::new(Role::Switch).checked(checked).map_text(self.name))
     }
 }
 
