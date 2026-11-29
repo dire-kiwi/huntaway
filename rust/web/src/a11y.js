@@ -288,9 +288,25 @@ export function make_mirror(pull, request, draw) {
   requestAnimationFrame(tick)
 
   // Events on the mirror go on to the canvas.
+  // A scroller the page scrolled whose scroll event hasn't come yet (Playwright scrolls an element into view and
+  // clicks it before the next frame): GPUI is told first, so the press lands where the page shows it.
+  const flushScrolls = () => {
+    let moved = false
+    for (const r of recs.values()) {
+      if (!r.scroll || r.target || !r.el.isConnected) continue
+      const [x, y] = [r.el.scrollLeft, r.el.scrollTop]
+      if (Math.abs(x - r.scroll[0]) <= 1 && Math.abs(y - r.scroll[1]) <= 1) continue
+      if (r.synced && Math.abs(x - r.synced[0]) <= 1 && Math.abs(y - r.synced[1]) <= 1) continue
+      r.synced = [x, y]
+      ask(r, "scroll", "", Math.max(0, Math.round(x)), Math.max(0, Math.round(y)))
+      moved = true
+    }
+    if (moved) settle()
+  }
   const send = (e) => {
     const c = canvas()
     if (!c) return true
+    if (e.type === "pointerdown" || e.type === "contextmenu") flushScrolls()
     return c.dispatchEvent(new e.constructor(e.type, e))
   }
   for (const type of ["pointerdown", "pointermove", "pointerup", "pointercancel"])
@@ -322,6 +338,7 @@ export function make_mirror(pull, request, draw) {
         isPrimary: true,
         button: 0,
       }
+      flushScrolls()
       canvas()?.dispatchEvent(new PointerEvent("pointerdown", { ...at, buttons: 1 }))
       canvas()?.dispatchEvent(new PointerEvent("pointerup", { ...at, buttons: 0 }))
     }
