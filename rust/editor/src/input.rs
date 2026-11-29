@@ -219,6 +219,8 @@ pub struct TextInput {
     /// Its accessible name and title (`aria-label`, `title`), where the page's field has them.
     label: Option<SharedString>,
     title: Option<SharedString>,
+    /// Attributes of the page's field the mirror's has too (a class a check finds it by).
+    attrs: Vec<(SharedString, SharedString)>,
     keys: Keys,
     password: bool,
     disabled: bool,
@@ -306,6 +308,7 @@ impl TextInput {
             placeholder: SharedString::default(),
             label: None,
             title: None,
+            attrs: Vec::new(),
             keys: Keys::field(),
             password: false,
             disabled: false,
@@ -343,6 +346,12 @@ impl TextInput {
     /// Its `title`.
     pub fn with_title(mut self, title: impl Into<SharedString>) -> Self {
         self.title = Some(title.into());
+        self
+    }
+
+    /// An attribute of the page's field (`class`, `data-…`), for the accessibility mirror.
+    pub fn with_attr(mut self, name: impl Into<SharedString>, value: impl Into<SharedString>) -> Self {
+        self.attrs.push((name.into(), value.into()));
         self
     }
 
@@ -440,6 +449,11 @@ impl TextInput {
         self.buffer.select(selection);
         self.moved(cx);
     }
+    /// What it shows while it's empty.
+    pub fn placeholder(&self) -> &str {
+        &self.placeholder
+    }
+
     pub fn set_placeholder(
         &mut self,
         placeholder: impl Into<SharedString>,
@@ -1571,6 +1585,9 @@ impl TextInput {
         }
         if let Some(t) = &self.title {
             node = node.title(t.clone());
+        }
+        for (k, v) in &self.attrs {
+            node = node.attr(k.clone(), v.clone());
         }
         node
     }

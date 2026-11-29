@@ -1128,9 +1128,16 @@ impl Render for Sidebar {
                     }),
             )
             .child(
-                // HOOK(G5.2): New project's dialog.
+                // New project's dialog (NewProjectModal.tsx), in the active profile to start with.
                 div()
                     .id("add-project")
+                    .on_click({
+                        let app = self.app.clone();
+                        move |_, window, cx| {
+                            let profile = active_profile(app.read(cx));
+                            crate::new_project::open(&app, profile, window, cx);
+                        }
+                    })
                     .ml_auto()
                     .size(px(28.))
                     .flex()

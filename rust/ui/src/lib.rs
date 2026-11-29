@@ -40,6 +40,7 @@ pub mod guide;
 pub mod learning;
 pub mod live;
 pub mod model;
+pub mod new_project;
 pub mod new_task;
 pub mod parts;
 pub mod pens;

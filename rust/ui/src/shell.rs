@@ -860,6 +860,8 @@ impl Render for Shell {
             )
             .children(task_panel)
             .children(compare)
+            // The Add project dialog (settings/NewProjectModal.tsx), over everything.
+            .children(crate::new_project::dialog())
             .into_any_element()
     }
 }
