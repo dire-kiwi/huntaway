@@ -1209,8 +1209,12 @@ array, where Effect wants an object.
   Ready for merge) column never holds its task: the run's end moves it on as without workflows, `done_when: finish`
   isn't asked for, and a merge's workflow run to Done doesn't start. Columns entered by a move (In review, To do…) and
   runs by hand work as on the TypeScript host.
-- **Checked**: the cases of check.test.ts, values.test.ts, splits.test.ts and reviewSettings.test.ts (unit tests), and
-  of the engine's test files that this host can run (`rust/flow/tests/workflows.rs`; see its head for which); 41
+- **Checked**: check.test.ts (7 of 7) and the pure cases of values.test.ts, advance.test.ts and splits.test.ts as unit
+  tests; on the board's services (`rust/flow/tests/workflows.rs`, 38 tests): advance 5, triggers 7 of 10, agentSteps 3,
+  columns 11, merge 3 of 5, pullRequests 2 of 3 (the push on rust/git's fake gh), reviewSettings 2, values 2, splits 1,
+  and Workflows.ts's rules. Its `agent_finishes` stands in for `RunEnds` with the engine's `finish_due` and
+  `work_done` (the seam above); not ported: the todo-list cases (RunEnds' nudge), a merge decided starting workflows
+  (MergeGate), the merge queue's own cases, and a slow pull request step not holding others up (a blocking fake gh); 41
   wire-diff calls (`workflows: …` and `workflows.*` in wire-cases.json: reads, every refusal of a create, the column
   clash, writes with their event counts, a run by hand on DEMO-1 and its runs) and 19 mcp-diff cases (the tools' lists
   and refusals; approvals wait for the user and aren't diffed), the same bytes; `runs-flow.mjs`'s TES-10 (a project that
