@@ -2769,6 +2769,7 @@ dependencies = [
  "clap",
  "futures-util",
  "httpdate",
+ "huntaway-board",
  "huntaway-platform",
  "huntaway-protocol",
  "huntaway-store",

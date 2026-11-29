@@ -12,8 +12,11 @@
 //! Errors are the contract's ([`Fail::Error`] with an `RpcError`) or a defect ([`Fail::Defect`]: a database that can't
 //! be read, a row that doesn't decode), which the RPC answers as a `Die`.
 
+pub mod areas;
 pub mod tasks;
 pub mod wire;
+
+pub use areas::Areas;
 
 use huntaway_protocol::errors::RpcError;
 

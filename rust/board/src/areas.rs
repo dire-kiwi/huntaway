@@ -1,0 +1,52 @@
+//! What the board's services share, built once in the composition root (`huntaway-server`'s `Server::new`): the
+//! database, the locks, the reactor's queue, the data folder, the home folder `~` stands for, and processes. Each area
+//! adds its methods in an `impl Areas` block of its own module (`tasks::service`, `projects`, `pens`, `attachments`),
+//! so adding an area is adding its module.
+
+use std::path::PathBuf;
+use std::sync::Arc;
+
+use huntaway_platform::changes::{Change, Changes};
+use huntaway_platform::db::Db;
+use huntaway_platform::keyed_lock::KeyedLock;
+use huntaway_platform::proc::Proc;
+use huntaway_store::datadir::DataDir;
+
+pub struct Areas {
+    pub db: Arc<Db>,
+    pub locks: Arc<KeyedLock>,
+    /// What a change offers the reactor after its commit.
+    pub changes: Arc<Changes<Change>>,
+    pub data: DataDir,
+    /// The home folder `~` in a path the user gives stands for.
+    pub home: PathBuf,
+    pub proc: Proc,
+    /// `--no-agents`: no Claude Code or Codex here.
+    pub no_agents: bool,
+}
+
+impl Areas {
+    pub fn new(db: Arc<Db>, data: DataDir, home: PathBuf, no_agents: bool) -> Areas {
+        Areas {
+            db,
+            locks: Arc::new(KeyedLock::new()),
+            changes: Arc::new(Changes::new()),
+            data,
+            home,
+            proc: Proc::new(),
+            no_agents,
+        }
+    }
+
+    /// Over a database in memory and a data folder in `root`, for tests.
+    pub fn test(root: impl Into<PathBuf>) -> Areas {
+        let events = Arc::new(huntaway_platform::events::Events::new());
+        let root = root.into();
+        Areas::new(
+            Arc::new(Db::memory(events)),
+            DataDir::at(&root),
+            root,
+            true,
+        )
+    }
+}

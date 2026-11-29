@@ -92,6 +92,8 @@ pub struct Server {
     pub db: Arc<Db>,
     pub board: Board,
     pub events: Arc<Events>,
+    /// The board's writes (`huntaway-board`).
+    pub areas: Arc<huntaway_board::Areas>,
     methods: Registry,
     /// Numbers for the "fibers" an interrupt names, as Effect's are.
     fibers: AtomicI64,
@@ -267,7 +269,14 @@ impl Server {
         events: Arc<Events>,
     ) -> Server {
         let about = About::new(&config, &identity);
+        let areas = Arc::new(huntaway_board::Areas::new(
+            db.clone(),
+            huntaway_store::datadir::DataDir::at(&config.data_dir),
+            config.home.clone(),
+            config.no_agents,
+        ));
         Server {
+            areas,
             config,
             identity,
             about,
