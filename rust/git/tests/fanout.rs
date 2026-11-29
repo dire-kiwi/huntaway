@@ -2,13 +2,15 @@
 //! with real worktrees, a bare `origin`, and the fake gh (src/bin/fake-gh.rs) for closing pull requests.
 
 mod common;
+#[path = "common/fake_gh.rs"]
+mod fake_gh;
 
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
-use common::fake_gh::{FakeGitHub, gh_at};
 use common::{TestBoard, exists, git, git_ok, write};
+use fake_gh::{FakeGitHub, gh_at};
 use huntaway_board::{Areas, Fail};
 use huntaway_git::fanout::{Fanout, NoRuns, StopWait};
 use huntaway_git::github::access::GitHubAccessLive;

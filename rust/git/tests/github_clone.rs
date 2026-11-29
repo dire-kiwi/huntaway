@@ -2,12 +2,14 @@
 //! GitHub cases), over the fake gh (src/bin/fake-gh.rs), whose repositories are cloned from folders here.
 
 mod common;
+#[path = "common/fake_gh.rs"]
+mod fake_gh;
 
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use common::fake_gh::{FakeGitHub, gh_at};
 use common::{TestBoard, exists, git, read, write};
+use fake_gh::{FakeGitHub, gh_at};
 use huntaway_board::{Areas, Fail};
 use huntaway_git::github::access::GitHubAccessLive;
 use huntaway_git::github::repos::GithubRepos;

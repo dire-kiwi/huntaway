@@ -1,4 +1,5 @@
-//! The fake GitHub (src/bin/fake-gh.rs) for a test, and `Gh` over it, as github.rs has them.
+//! The fake GitHub (src/bin/fake-gh.rs) for a test, and `Gh` over it, as github.rs has them. Not a module of
+//! `common` (rust/machine's tests share that, without the fake): `#[path = "common/fake_gh.rs"] mod fake_gh;`.
 
 #![allow(dead_code)]
 
@@ -10,7 +11,7 @@ use huntaway_git::github::gh::{Gh, GhConfig};
 use serde_json::Value;
 use tempfile::TempDir;
 
-use super::GIT_ENV;
+use crate::common::GIT_ENV;
 
 /// A fake GitHub in a temp folder: its state's file and the `gh` that answers from it.
 pub struct FakeGitHub {
