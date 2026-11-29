@@ -441,8 +441,11 @@ impl TextInput {
         placeholder: impl Into<SharedString>,
         cx: &mut Context<Self>,
     ) {
-        self.placeholder = placeholder.into();
-        cx.notify();
+        let placeholder = placeholder.into();
+        if placeholder != self.placeholder {
+            self.placeholder = placeholder;
+            cx.notify();
+        }
     }
     pub fn set_style(&mut self, style: InputStyle, cx: &mut Context<Self>) {
         self.style = style;

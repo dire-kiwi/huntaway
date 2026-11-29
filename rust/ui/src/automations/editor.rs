@@ -152,6 +152,27 @@ fn origin_of(server_url: &str) -> String {
     format!("{scheme}://{host}")
 }
 
+/// What React's input of the editor's field `key` has besides its value: its `aria-label`, `type`, `data-testid`.
+fn field_attrs(key: &str) -> Vec<(&'static str, &'static str)> {
+    match key {
+        "every" => vec![("type", "number"), ("aria-label", "Every")],
+        "cron" => vec![("aria-label", "Cron expression")],
+        "at" => vec![("aria-label", "At")],
+        "webhook-url" => vec![
+            ("aria-label", "Webhook URL"),
+            ("data-testid", "webhook-url"),
+        ],
+        "secret" => vec![("aria-label", "Secret")],
+        "simple-0" => vec![("aria-label", "Events")],
+        "simple-1" => vec![("aria-label", "Actions")],
+        "simple-2" => vec![("aria-label", "Labels")],
+        "coalesce" | "budget" => vec![("type", "number")],
+        k if k.starts_with("filter-path-") => vec![("aria-label", "Value to check")],
+        k if k.starts_with("filter-value-") => vec![("aria-label", "Filter value")],
+        _ => vec![],
+    }
+}
+
 impl AutomationEditor {
     #[allow(clippy::too_many_arguments)]
     pub fn new(
@@ -209,9 +230,13 @@ impl AutomationEditor {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Entity<TextInput> {
-        if let Some(e) = self.inputs.get(key) {
-            return e.clone();
+        if let Some(e) = self.inputs.get(key).cloned() {
+            // React's placeholder follows what it depends on (a webhook's title).
+            let placeholder = placeholder.to_string();
+            e.update(cx, |i, cx| i.set_placeholder(placeholder, cx));
+            return e;
         }
+        let attrs = field_attrs(key);
         let (value, placeholder) = (value.to_string(), placeholder.to_string());
         let e = cx.new(|cx| {
             let base = if area {
@@ -223,6 +248,9 @@ impl AutomationEditor {
                 .with_style(style)
                 .with_text(&value)
                 .with_placeholder(placeholder);
+            for (k, v) in attrs {
+                input = input.with_a11y_attr(k, v);
+            }
             // A field shows its value from the start, as a browser's does.
             input.select(huntaway_editor::Selection::caret(0), cx);
             input
@@ -604,6 +632,7 @@ impl AutomationEditor {
                     window,
                     cx,
                 );
+
                 let this = cx.entity().downgrade();
                 // `w-20` and `w-28` lose to `Input`'s and the select's own `w-full` (the CSS order): the input, the
                 // select and the note share the row, each shrunk from its width (the row's, the row's, the note's
@@ -1007,7 +1036,7 @@ impl AutomationEditor {
                 .children(
                     self.address_error
                         .clone()
-                        .map(|e| div().text_tw_xs().text_color(tw::red_400()).child(e)),
+                        .map(|e| div().text_tw_xs().text_color(tw::red_400()).child(huntaway_a11y::text(e))),
                 )
                 .into_any_element(),
         );
@@ -1020,23 +1049,17 @@ impl AutomationEditor {
         let secret = self.input(
             "secret",
             &self.d.secret.clone(),
-            "",
+            if has_secret && !self.d.remove_secret {
+                "Saved (type a new one to replace it)"
+            } else {
+                "None: deliveries aren't checked"
+            },
             mono12(),
             false,
             |e, t| e.d.secret = t,
             window,
             cx,
         );
-        secret.update(cx, |i, cx| {
-            i.set_placeholder(
-                if has_secret && !self.d.remove_secret {
-                    "Saved (type a new one to replace it)"
-                } else {
-                    "None: deliveries aren't checked"
-                },
-                cx,
-            )
-        });
         let generate = {
             let this = this.clone();
             Button::new("secret-generate")
@@ -2052,11 +2075,12 @@ impl Render for AutomationEditor {
         let (close, cancel, save, submit) = (this.clone(), this.clone(), this.clone(), this);
         let footer = modal_footer()
             .gap(px(8.))
-            .children(
-                self.error
-                    .clone()
-                    .map(|e| div().text_tw_xs().text_color(tw::red_400()).child(e)),
-            )
+            .children(self.error.clone().map(|e| {
+                div()
+                    .text_tw_xs()
+                    .text_color(tw::red_400())
+                    .child(huntaway_a11y::text(e))
+            }))
             .child(
                 div()
                     .flex()

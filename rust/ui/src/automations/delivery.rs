@@ -231,11 +231,12 @@ impl Render for TestDelivery {
                 }))
         });
         let footer = modal_footer()
-            .children(
-                self.error
-                    .clone()
-                    .map(|e| div().text_tw_xs().text_color(tw::red_400()).child(e)),
-            )
+            .children(self.error.clone().map(|e| {
+                div()
+                    .text_tw_xs()
+                    .text_color(tw::red_400())
+                    .child(huntaway_a11y::text(e))
+            }))
             .child(
                 div()
                     .flex()
