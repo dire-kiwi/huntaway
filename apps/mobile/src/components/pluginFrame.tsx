@@ -1,9 +1,9 @@
 import { useAtomValue } from "@effect/atom-react"
-import { pluginCall, pluginEventAtom, query } from "@huntaway/client"
+import { type PluginPeer, pluginCall, pluginEventAtom, pluginPeersAtom, query } from "@huntaway/client"
 import { TaskId } from "@huntaway/contracts"
 import { Cause, Exit } from "effect"
 import { AsyncResult } from "effect/reactivity"
-import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { type RefObject, useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { ActivityIndicator, View } from "react-native"
 import { type FrameContext, frameDocument, frameMessage } from "../logic/frame"
 import { frameBase, frameLink, type PageRef, pagePath, queryOf, targetOfBoardPath } from "../logic/links"
@@ -16,7 +16,8 @@ import { Empty } from "./ui"
 
 // One of a plugin's pages in its frame (HE-99; docs/plan/15-plugins.md, Pages), as the web board's PluginFrame:
 // rendered by the plugin on its host (`plugins.page`, read again on its events that say `reload`), and the app's end of
-// the frame's bridge. The documents are the docs plugin's pages.
+// the frame's bridge. The documents are the docs plugin's pages. HE-139: the bridge reaches the plugin on the board's
+// other hosts too (`hosts`, a call's `host`, their events).
 
 /** How long after one move of the app a frame's page may ask for the next: a page can't run the app away from the user. */
 const MOVE_EVERY_MS = 700
@@ -111,8 +112,17 @@ function Frame({
   // The plugin's events, to its page.
   const event = useAtomValue(pluginEventAtom(host, plugin))
   useEffect(() => {
-    if (event !== null) frame.current?.deliver({ iaPluginEvent: event })
-  }, [event])
+    if (event !== null) frame.current?.deliver({ iaPluginEvent: event, host })
+  }, [event, host])
+
+  // The hosts it runs on, which the page may call it on, and told again when they change.
+  const peers = useAtomValue(pluginPeersAtom(host, plugin))
+  const latestPeers = useRef(peers)
+  useEffect(() => {
+    if (latestPeers.current === peers) return
+    latestPeers.current = peers
+    frame.current?.deliver({ iaPluginHosts: peers })
+  }, [peers])
 
   const onMessage = useCallback(
     (data: unknown) => {
@@ -123,9 +133,13 @@ function Frame({
         scrolled.current = m.y
         return
       }
+      if (m.kind === "hosts") return frame.current?.deliver({ iaPluginReply: { id: m.id, ok: true, value: latestPeers.current } })
       if (m.kind === "call") {
         const { id } = m
-        return runExit(pluginCall(host, plugin, m.method, m.payload), (exit) =>
+        const on = m.host ?? host
+        if (!latestPeers.current.some((p) => p.id === on))
+          return frame.current?.deliver({ iaPluginReply: { id, ok: false, error: `${plugin} isn't running on host ${on}` } })
+        return runExit(pluginCall(on, plugin, m.method, m.payload), (exit) =>
           frame.current?.deliver({
             iaPluginReply: Exit.isSuccess(exit) ? { id, ok: true, value: exit.value } : { id, ok: false, error: exitError(exit) ?? "interrupted" },
           }),
@@ -144,6 +158,16 @@ function Frame({
   return (
     <View style={fill ? { flex: 1, backgroundColor: colors.bg } : { height }}>
       <FrameView ref={frame} html={doc} title={title} height={fill ? null : height} onMessage={onMessage} />
+      {peers.map((p) => (p.self ? null : <PeerEvents key={p.id} peer={p} plugin={plugin} frame={frame} />))}
     </View>
   )
+}
+
+/** HE-139: the plugin's events on another host it runs on, to the page (which hears them with `everyHost`). */
+function PeerEvents({ peer, plugin, frame }: { readonly peer: PluginPeer; readonly plugin: string; readonly frame: RefObject<FrameHandle | null> }) {
+  const event = useAtomValue(pluginEventAtom(peer.id, plugin))
+  useEffect(() => {
+    if (event !== null) frame.current?.deliver({ iaPluginEvent: event, host: peer.id })
+  }, [event, peer.id, frame])
+  return null
 }

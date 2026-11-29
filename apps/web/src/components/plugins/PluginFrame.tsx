@@ -1,8 +1,8 @@
 import { useAtomValue } from "@effect/atom-react"
-import { pluginCall, pluginEventAtom, query } from "@huntaway/client"
+import { type PluginPeer, pluginCall, pluginEventAtom, pluginPeersAtom, query } from "@huntaway/client"
 import { TaskId } from "@huntaway/contracts"
 import { Exit } from "effect"
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
+import { type RefObject, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { exitError, runExit } from "../../state/mutation"
 import { navigate, openTask } from "../../state/route"
 import { followsFrameInput, fromFrame, openable, trackBoardInput } from "../task/htmlFrame"
@@ -11,6 +11,8 @@ import { boardVars, pluginFrame, type FrameContext } from "./frameSource"
 
 // HE-34: one of a plugin's pages in its frame (docs/plan/15-plugins.md, Pages): rendered by the plugin on its host
 // (`plugins.page`, read again on its events with `reload`), and the board's end of the frame's bridge.
+// HE-139: the bridge reaches the plugin on the board's other hosts too: it says which run it (`hosts`), calls it on one
+// (a call's `host`), and passes on their events.
 
 const NO_QUERY: Readonly<Record<string, string>> = {}
 
@@ -113,8 +115,17 @@ function Frame({
   // The plugin's events, to its frame.
   const event = useAtomValue(pluginEventAtom(host, plugin))
   useEffect(() => {
-    if (event !== null) frame.current?.contentWindow?.postMessage({ iaPluginEvent: event }, "*")
-  }, [event])
+    if (event !== null) frame.current?.contentWindow?.postMessage({ iaPluginEvent: event, host }, "*")
+  }, [event, host])
+
+  // The hosts it runs on, which the frame may call it on, and told again when they change.
+  const peers = useAtomValue(pluginPeersAtom(host, plugin))
+  const latestPeers = useRef(peers)
+  useEffect(() => {
+    if (latestPeers.current === peers) return
+    latestPeers.current = peers
+    frame.current?.contentWindow?.postMessage({ iaPluginHosts: peers }, "*")
+  }, [peers])
 
   useEffect(() => {
     trackBoardInput()
@@ -128,10 +139,17 @@ function Frame({
         if (kind === "call") {
           const id = Reflect.get(m, "id")
           const method = Reflect.get(m, "method")
+          const asked: unknown = Reflect.get(m, "host")
           if (typeof id !== "number" || typeof method !== "string") return
-          void runExit(pluginCall(host, plugin, method, Reflect.get(m, "payload"))).then((exit) =>
+          const on = typeof asked === "string" ? asked : host
+          if (!latestPeers.current.some((p) => p.id === on)) return reply(id, { ok: false, error: `${plugin} isn't running on host ${on}` })
+          void runExit(pluginCall(on, plugin, method, Reflect.get(m, "payload"))).then((exit) =>
             reply(id, Exit.isSuccess(exit) ? { ok: true, value: exit.value } : { ok: false, error: exitError(exit) ?? "interrupted" }),
           )
+        }
+        if (kind === "hosts") {
+          const id = Reflect.get(m, "id")
+          if (typeof id === "number") reply(id, { ok: true, value: latestPeers.current })
         }
         // Moving the board needs the user's own click or key press in the frame.
         if (kind === "navigate" && navigator.userActivation?.isActive) {
@@ -168,12 +186,24 @@ function Frame({
 
   if (empty) return null
   return (
-    <iframe
-      ref={frame}
-      title={title ?? plugin}
-      sandbox="allow-scripts"
-      className={fill ? "h-full w-full border-0" : "w-full border-0"}
-      style={fill ? undefined : { height }}
-    />
+    <>
+      <iframe
+        ref={frame}
+        title={title ?? plugin}
+        sandbox="allow-scripts"
+        className={fill ? "h-full w-full border-0" : "w-full border-0"}
+        style={fill ? undefined : { height }}
+      />
+      {peers.map((p) => (p.self ? null : <PeerEvents key={p.id} peer={p} plugin={plugin} frame={frame} />))}
+    </>
   )
+}
+
+/** HE-139: the plugin's events on another host it runs on, to the frame (which hears them with `everyHost`). */
+function PeerEvents({ peer, plugin, frame }: { peer: PluginPeer; plugin: string; frame: RefObject<HTMLIFrameElement | null> }) {
+  const event = useAtomValue(pluginEventAtom(peer.id, plugin))
+  useEffect(() => {
+    if (event !== null) frame.current?.contentWindow?.postMessage({ iaPluginEvent: event, host: peer.id }, "*")
+  }, [event, peer.id, frame])
+  return null
 }

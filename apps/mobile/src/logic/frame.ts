@@ -3,7 +3,8 @@ import { toJson } from "./json"
 
 // A plugin's page in its frame, on the phone (HE-99; docs/plan/15-plugins.md, Pages): the plugin's HTML with the policy
 // the web board's frames load under (FRAME_CSP: no network), the board's theme on its `:root`, and `window.huntaway`,
-// the bridge to the app (`call`, `navigate`, `openTask`, `onEvent`, `context`). It is the web's
+// the bridge to the app (`call`, `navigate`, `openTask`, `onEvent`, `context`, and since HE-139 `hosts` and `onHosts`:
+// the hosts the plugin runs on, which `call(method, payload, { host })` reaches). It is the web's
 // components/plugins/frameSource.ts and task/htmlFrame.ts over again, for a web view: the scripts are text here, not
 // functions turned to text, since Hermes keeps bytecode and no source; and the page talks to the app through the web
 // view's `ReactNativeWebView.postMessage` (text), or to the page around it when the app runs in a browser for a check.
@@ -45,10 +46,12 @@ const GUARD = String.raw`function () {
 }`
 
 /**
- * The bridge. To the app: `{iaPlugin: {kind, …}}` for `call` (answered with `{iaPluginReply: {id, ok, value | error}}`),
- * `navigate`, `openTask` and `height` (when the app sizes the frame to its page), and `{iaOpen: url}` for a link the
- * user followed, resolved against the page's address on the board (`base`). From the app, through `__huntawayDeliver`
- * (a web view) or a message (a browser): the replies, and the plugin's events as `{iaPluginEvent: event}`.
+ * The bridge. To the app: `{iaPlugin: {kind, …}}` for `call` (with the `host` to call it on, if not the frame's;
+ * answered with `{iaPluginReply: {id, ok, value | error}}`), `hosts` (answered the same way), `navigate`, `openTask` and
+ * `height` (when the app sizes the frame to its page), and `{iaOpen: url}` for a link the user followed, resolved
+ * against the page's address on the board (`base`). From the app, through `__huntawayDeliver` (a web view) or a message
+ * (a browser): the replies, the plugin's events as `{iaPluginEvent: event, host}` (`onEvent`'s listeners hear the
+ * frame's host's, or every host's with `{ everyHost: true }`), and the hosts again as `{iaPluginHosts: hosts}`.
  * `__huntawayLinks` starts following links, once the page's own scripts have had the first say (it is called after
  * them). A page that fills its frame says where it is scrolled to (`scroll`, a few times a second at most), and one
  * loaded again (the plugin's event said `reload`: an answer saved, a comment added) is put back at `y`, and again as its
@@ -64,19 +67,29 @@ const BRIDGE = String.raw`function (context, base, report, y) {
   var post = function (m) { send({ iaPlugin: m }) };
   var waiting = new Map();
   var listeners = [];
+  var hostListeners = [];
   var next = 0;
+  var request = function (m) {
+    return new Promise(function (resolve, reject) {
+      next += 1;
+      waiting.set(next, { resolve: resolve, reject: reject });
+      m.id = next;
+      post(m);
+    });
+  };
   window.huntaway = {
     context: context,
-    call: function (method, payload) {
-      return new Promise(function (resolve, reject) {
-        next += 1;
-        waiting.set(next, { resolve: resolve, reject: reject });
-        post({ kind: "call", id: next, method: method, payload: payload === undefined ? null : payload });
-      });
+    call: function (method, payload, options) {
+      var m = { kind: "call", method: method, payload: payload === undefined ? null : payload };
+      var host = options && options.host;
+      if (typeof host === "string" && host !== context.host) m.host = host;
+      return request(m);
     },
+    hosts: function () { return request({ kind: "hosts" }) },
+    onHosts: function (listener) { hostListeners.push(listener) },
     navigate: function (path) { post({ kind: "navigate", path: path }) },
     openTask: function (id) { post({ kind: "openTask", id: id }) },
-    onEvent: function (listener) { listeners.push(listener) }
+    onEvent: function (listener, options) { listeners.push({ listener: listener, everyHost: !!(options && options.everyHost) }) }
   };
   var deliver = function (data) {
     if (!data || typeof data !== "object") return;
@@ -86,7 +99,11 @@ const BRIDGE = String.raw`function (context, base, report, y) {
       waiting.delete(reply.id);
       if (w) { if (reply.ok) w.resolve(reply.value); else w.reject(new Error(String(reply.error))) }
     }
-    if (data.iaPluginEvent) listeners.forEach(function (listener) { listener(data.iaPluginEvent) });
+    if (data.iaPluginEvent) {
+      var host = typeof data.host === "string" ? data.host : context.host;
+      listeners.forEach(function (l) { if (l.everyHost || host === context.host) l.listener(data.iaPluginEvent, host) });
+    }
+    if (Array.isArray(data.iaPluginHosts)) hostListeners.forEach(function (listener) { listener(data.iaPluginHosts) });
   };
   window.__huntawayDeliver = deliver;
   addEventListener("message", function (e) { if (!native() && e.source === parent) deliver(e.data) });
@@ -151,7 +168,10 @@ export function frameDocument(
 
 /** What a frame's page asks of the app. */
 export type FrameMessage =
-  | { readonly kind: "call"; readonly id: number; readonly method: string; readonly payload: unknown }
+  /** `host`: another host the plugin runs on, to call it there (HE-139). */
+  | { readonly kind: "call"; readonly id: number; readonly method: string; readonly payload: unknown; readonly host?: string }
+  /** Which hosts the plugin runs on (HE-139). */
+  | { readonly kind: "hosts"; readonly id: number }
   | { readonly kind: "navigate"; readonly path: string }
   | { readonly kind: "openTask"; readonly id: string }
   | { readonly kind: "height"; readonly height: number }
@@ -173,8 +193,11 @@ export function frameMessage(data: unknown): FrameMessage | null {
   const id = field(m, "id")
   if (kind === "call") {
     const method = field(m, "method")
-    return typeof id === "number" && typeof method === "string" ? { kind, id, method, payload: field(m, "payload") } : null
+    const host = field(m, "host")
+    if (typeof id !== "number" || typeof method !== "string") return null
+    return typeof host === "string" ? { kind, id, method, payload: field(m, "payload"), host } : { kind, id, method, payload: field(m, "payload") }
   }
+  if (kind === "hosts") return typeof id === "number" ? { kind, id } : null
   if (kind === "navigate") {
     const path = field(m, "path")
     // A board path, never another site's.
@@ -192,14 +215,15 @@ export function frameMessage(data: unknown): FrameMessage | null {
   return null
 }
 
-/** What goes back into a frame's page: a call's answer, or one of the plugin's events. */
+/** What goes back into a frame's page: a call's answer, one of the plugin's events (and its host), or the hosts it runs on. */
 export type FrameReply =
   | {
       readonly iaPluginReply:
         | { readonly id: number; readonly ok: true; readonly value: unknown }
         | { readonly id: number; readonly ok: false; readonly error: string }
     }
-  | { readonly iaPluginEvent: unknown }
+  | { readonly iaPluginEvent: unknown; readonly host: string }
+  | { readonly iaPluginHosts: unknown }
 
 /** The script that hands `reply` to a web view's page (`injectJavaScript`). */
 export const deliverScript = (reply: FrameReply): string => `window.__huntawayDeliver&&window.__huntawayDeliver(${arg(reply)});true;`
