@@ -352,6 +352,35 @@ impl ContextMeter {
         Ok(())
     }
 
+    /// A Codex (or ACP agent's) `thread/tokenUsage/updated` (R6.1: `onCodexUsage`): its last request's total is the
+    /// context, the model's window its size. A child thread's isn't the task's.
+    pub fn on_codex_usage(&self, run: &RunRow, params: &Value) -> Result<(), MeterError> {
+        let session = self
+            .db
+            .read(|c| huntaway_store::rows::task::get(c, &run.task_id))
+            .map_err(|e| MeterError::Board(e.to_string()))?
+            .and_then(|t| t.session_id);
+        if let (Some(Value::String(thread)), Some(session)) = (params.get("threadId"), &session)
+            && thread != session
+        {
+            return Ok(());
+        }
+        let usage = params.get("tokenUsage");
+        let Some(tokens) = u64_of(
+            usage
+                .and_then(|u| u.get("last"))
+                .and_then(|l| l.get("totalTokens")),
+        ) else {
+            return Ok(());
+        };
+        self.db.tx(|tx| turn_usage(tx, &run.id, tokens))?;
+        self.set_tokens(
+            &run.task_id,
+            tokens,
+            u64_of(usage.and_then(|u| u.get("modelContextWindow"))),
+        )
+    }
+
     /// Where a compaction came from: the agent's own (`auto`), the board's after a session sat idle (a `/compact` run
     /// no user message started), or the user's.
     fn compaction_source(&self, run: &RunRow, trigger: &str) -> Result<&'static str, MeterError> {

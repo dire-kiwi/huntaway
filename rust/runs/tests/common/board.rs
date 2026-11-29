@@ -151,6 +151,7 @@ impl Board {
             Arc::new(NoRules),
             LaunchConfig {
                 claude_bin: "claude".into(),
+                codex_bin: "codex".into(),
                 exe: None,
                 home: tmp.path().to_path_buf(),
                 data_root: tmp.path().to_path_buf(),

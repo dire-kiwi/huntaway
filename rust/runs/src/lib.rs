@@ -19,6 +19,7 @@
 
 pub mod background;
 pub mod claude;
+pub mod codex;
 pub mod dev_servers;
 pub mod dir;
 pub mod ends;

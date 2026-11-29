@@ -9,8 +9,8 @@
 //! that's out of usage; a prompt whose own rate limits show no 5-hour window, with usage that doesn't show one either,
 //! stops the restarts until the setting is turned on again (or the server restarts). A prompt that fails, or that
 //! doesn't leave a window running, is tried again later, backing off from [`RETRY_MS`] up to [`MAX_RETRY_MS`]. Not
-//! through a proxy, nor for an ACP config. A Codex config's window would be started by a turn of its cheapest model
-//! (`CodexQueries.title`), which comes with Codex (R6.1): until then its prompt fails.
+//! through a proxy, nor for an ACP config. A Codex config's window is started by a low-effort turn of its cheapest model
+//! (`CodexQueries::title`, R6.1, given with [`UsageWindow::set_codex`]), and only its usage says whether it did.
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -206,6 +206,10 @@ pub fn shows_five_hour(v: &Value) -> Option<bool> {
     Some(field(windows, "five_hour").is_some_and(Value::is_object) || ty == Some("five_hour"))
 }
 
+/// The throwaway prompt a Codex config's window is started with (the Claude one's is [`WindowPrompt`]'s).
+const CODEX_WINDOW_SYSTEM: &str = "Reply with only the word OK.";
+const CODEX_WINDOW_PROMPT: &str = "OK";
+
 pub struct UsageWindow {
     db: Arc<Db>,
     usage: Arc<Usages>,
@@ -213,6 +217,8 @@ pub struct UsageWindow {
     side_calls: SideCalls,
     clock: Arc<dyn Fn() -> i64 + Send + Sync>,
     watches: Mutex<HashMap<String, Watch>>,
+    /// Codex, and the folder its window's turn runs in (the data folder).
+    codex: std::sync::OnceLock<(Arc<crate::codex::queries::CodexQueries>, String)>,
 }
 
 impl UsageWindow {
@@ -224,6 +230,11 @@ impl UsageWindow {
             prompt,
             Arc::new(|| chrono::Utc::now().timestamp_millis()),
         )
+    }
+
+    /// Codex's window turns from now on (`CodexQueries::title`), in `cwd` (the data folder).
+    pub fn set_codex(&self, codex: Arc<crate::codex::queries::CodexQueries>, cwd: String) {
+        let _ = self.codex.set((codex, cwd));
     }
 
     /// With `clock` (ms since the epoch), for tests: the usage's own clock should be the same.
@@ -240,6 +251,7 @@ impl UsageWindow {
             prompt,
             clock,
             watches: Mutex::default(),
+            codex: std::sync::OnceLock::new(),
         })
     }
 
@@ -274,10 +286,20 @@ impl UsageWindow {
     /// Send the prompt that starts a window: whether its rate limits showed a 5-hour window, if they said. Its tokens
     /// are kept.
     async fn ping(&self, c: &AgentConfigRow) -> Result<Option<bool>, String> {
+        // Codex's: a low-effort turn of its cheapest model, away from any repository, as titles are. Its reply doesn't
+        // say whether a window started; its usage does.
         if c.agent == Agent::Codex {
-            return Err(
-                "Codex's window prompt comes with its agent, not on the Rust host yet".into(),
-            );
+            let Some((codex, cwd)) = self.codex.get() else {
+                return Err("this server asks Codex nothing".into());
+            };
+            let answer = codex
+                .title(c, cwd, CODEX_WINDOW_SYSTEM, CODEX_WINDOW_PROMPT)
+                .await;
+            if let Some(spent) = &answer.spent {
+                self.side_calls
+                    .record(Purpose::Window, None, Some(&c.id), spent);
+            }
+            return answer.reply.map(|_| None);
         }
         let out = self.prompt.send(c).await?;
         if let Some(spent) = spent_from_claude_stream(&out.stdout) {

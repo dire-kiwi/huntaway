@@ -1,0 +1,485 @@
+//! A Codex run's output (runs/codex/output.ts's cases, apps/server/src/runs/codex/output.test.ts): the lines an adapter
+//! wrote, handed to the follower's line handler (`AgentOutput`, which sends a run whose folder has `codex.json` to
+//! `CodexOutput`) as the follower does, on the board's services: the session and turn written to the task and run, the
+//! turn's end closing the input, a line read again adding nothing, Codex's approvals and questions asked as the
+//! thread's prompts and answered on the run's input as Codex takes them (and not when Codex stops waiting), and a tool
+//! of another namespace answered at once; and the context meter: the thread's token usage (not a child thread's) is the
+//! task's context, and a turn's end records it. Left out with their areas: a subagent's end ending the wait (R4.4's
+//! `RunWaits`) and the task documents' edits (HE-122, 6.2).
+
+mod common;
+
+use std::sync::Arc;
+
+use common::{AT, BOOT, TestRuns};
+use huntaway_agents::claude::lines::ControlRequestLine;
+use huntaway_agents::context_meter::ContextMeter;
+use huntaway_agents::prompts::Prompts;
+use huntaway_board::Fail;
+use huntaway_protocol::contracts::{PermissionAnswer, Task};
+use huntaway_protocol::thread::Item;
+use huntaway_runs::claude::ClaudeOutput;
+use huntaway_runs::codex::{AgentOutput, CodexOutput};
+use huntaway_runs::hooks::{NoBackground, TurnHooks};
+use huntaway_runs::input::RunInput;
+use huntaway_runs::output::{BoxFuture, RunOutput};
+use huntaway_runs::permissions::codex::{CodexPrompts, codex_answer};
+use huntaway_runs::permissions::rules::ApprovalRules;
+use huntaway_runs::permissions::{Decision, Permissions, RunLink};
+use huntaway_runs::requests::{AgentRequestHandler, AgentRequests, CodexKind};
+use huntaway_runs::run_hooks::RunHooks;
+use huntaway_runs::{NewRun, Run, RunKind, RunPhase};
+use huntaway_store::datadir::DataDir;
+use huntaway_threads::NoTaskEvents;
+use huntaway_threads::readers::ThreadReaders;
+use huntaway_threads::threads::Threads;
+use serde_json::{Value, json};
+
+/// What permissions write on a run's input, as the runs area's link does: Codex's answers through `AgentRequests`.
+struct Link {
+    requests: Arc<AgentRequests>,
+}
+
+impl RunLink for Link {
+    fn respond<'a>(&'a self, run: &'a Run, response: Value) -> BoxFuture<'a, bool> {
+        Box::pin(async move { self.requests.respond(&run.id, &response) })
+    }
+
+    fn respond_codex<'a>(
+        &'a self,
+        run: &'a Run,
+        ask: &'a Value,
+        decision: &'a Decision,
+    ) -> BoxFuture<'a, bool> {
+        Box::pin(async move {
+            let (id, answer) = codex_answer(ask, decision);
+            self.requests.respond_codex(&run.id, &id, &answer)
+        })
+    }
+
+    fn send<'a>(&'a self, _: &'a str, _: &'a str, _: bool) -> BoxFuture<'a, Result<Task, Fail>> {
+        Box::pin(async { Err(Fail::Defect("no messages here".into())) })
+    }
+}
+
+/// The permissions area as the runs area hands it requests' cancellations (`AgentRequests.cancel`, which Codex's
+/// `serverRequest/resolved` is): its prompt expires.
+struct Cancels {
+    permissions: Arc<Permissions>,
+}
+
+impl AgentRequestHandler for Cancels {
+    fn handle(
+        &self,
+        _run: Run,
+        _request: ControlRequestLine,
+    ) -> huntaway_runs::requests::BoxFuture {
+        Box::pin(async {})
+    }
+
+    fn cancel(&self, run: Run, request_id: String) -> huntaway_runs::requests::BoxFuture {
+        self.permissions.on_cancel(&run, &request_id).unwrap();
+        Box::pin(async {})
+    }
+}
+
+struct Board {
+    t: TestRuns,
+    threads: Arc<Threads>,
+    permissions: Arc<Permissions>,
+    output: AgentOutput,
+}
+
+impl Board {
+    fn new() -> Board {
+        let t = TestRuns::new();
+        let db = t.db.clone();
+        let threads = Arc::new(Threads::new(db.clone(), BOOT, Arc::new(NoTaskEvents)));
+        let prompts = Arc::new(Prompts::new(db.clone(), t.tmp.path(), t.tmp.path(), None));
+        let background: Arc<dyn huntaway_runs::hooks::Background> = Arc::new(NoBackground);
+        let input = RunInput::new(
+            db.clone(),
+            t.dir.clone(),
+            t.shim.clone(),
+            threads.clone(),
+            prompts,
+            background.clone(),
+            t.changes.clone(),
+        );
+        let requests = Arc::new(AgentRequests::new(t.dir.clone()));
+        let data = DataDir::at(t.tmp.path().join("data"));
+        std::fs::create_dir_all(&data.root).unwrap();
+        let permissions = Arc::new(Permissions::new(
+            db.clone(),
+            threads.clone(),
+            t.changes.clone(),
+            Arc::new(ApprovalRules::new(db.clone())),
+            data,
+        ));
+        permissions.register(Arc::new(Link {
+            requests: requests.clone(),
+        }));
+        requests.set_permissions(Arc::new(Cancels {
+            permissions: permissions.clone(),
+        }));
+        requests.register_codex(
+            CodexKind::Prompt,
+            Arc::new(CodexPrompts {
+                permissions: permissions.clone(),
+            }),
+        );
+        let hooks = Arc::new(RunHooks {
+            input,
+            requests,
+            turn_hooks: Arc::new(TurnHooks::default()),
+            checkpoints: None,
+            usage: None,
+            meter: Some(ContextMeter::new(
+                db.clone(),
+                Arc::new(ThreadReaders::new(db.clone())),
+            )),
+            background,
+            db: db.clone(),
+            dir: t.dir.clone(),
+        });
+        let claude = Arc::new(ClaudeOutput::new(
+            db.clone(),
+            t.dir.clone(),
+            threads.clone(),
+            Arc::new(NoTaskEvents),
+            hooks.clone(),
+        ));
+        let codex = Arc::new(CodexOutput::new(
+            db,
+            threads.clone(),
+            Arc::new(NoTaskEvents),
+            hooks,
+            None,
+        ));
+        let output = AgentOutput::new(claude, codex, t.dir.clone());
+        Board {
+            t,
+            threads,
+            permissions,
+            output,
+        }
+    }
+
+    /// A fake Codex run: its folder says it's Codex's, it takes input, and its task has no session yet.
+    fn codex_agent(&self) -> Run {
+        let task = self.t.fake_task();
+        let run = self
+            .t
+            .repo
+            .insert(&NewRun {
+                id: uuid::Uuid::new_v4().to_string(),
+                task_id: task,
+                kind: RunKind::Prompt,
+                hops: 0,
+                created_at: AT.into(),
+            })
+            .unwrap();
+        self.t.repo.set_phase(&run.id, RunPhase::Running).unwrap();
+        let folder = self.t.dir.folder(&run.id);
+        folder.make().unwrap();
+        self.t.dir.write_header(&run.id).unwrap();
+        folder.write_prompt("").unwrap();
+        std::fs::write(folder.file("out.jsonl"), "").unwrap();
+        std::fs::write(
+            folder.file("codex.json"),
+            r#"{"cwd":"/","approval_policy":"untrusted","approvals_reviewer":"user","sandbox":"read-only"}"#,
+        )
+        .unwrap();
+        folder.create_input().unwrap();
+        self.row(&run.id)
+    }
+
+    fn row(&self, id: &str) -> Run {
+        self.t.repo.get(id).unwrap().unwrap()
+    }
+
+    /// The agent writes `lines`, and the handler takes each in turn, as the follower does.
+    async fn feed(&self, run: &Run, lines: &[Value]) {
+        let out = self.t.dir.folder(&run.id).file("out.jsonl");
+        for line in lines {
+            let text = line.to_string();
+            use std::io::Write;
+            let mut f = std::fs::OpenOptions::new().append(true).open(&out).unwrap();
+            writeln!(f, "{text}").unwrap();
+            let end = std::fs::metadata(&out).unwrap().len();
+            self.output
+                .handle(&self.row(&run.id), &text, end)
+                .await
+                .unwrap();
+        }
+    }
+
+    fn input(&self, run: &Run) -> Vec<Value> {
+        std::fs::read_to_string(self.t.dir.folder(&run.id).file("input.jsonl"))
+            .unwrap_or_default()
+            .lines()
+            .filter(|l| !l.is_empty())
+            .map(|l| serde_json::from_str(l).unwrap())
+            .collect()
+    }
+
+    fn items(&self, task: &str) -> Vec<Item> {
+        self.threads
+            .stored(task)
+            .unwrap()
+            .entries
+            .into_iter()
+            .map(|e| e.item)
+            .collect()
+    }
+
+    async fn answer(&self, id: &str, a: Value) {
+        let a: PermissionAnswer = serde_json::from_value(a).unwrap();
+        self.permissions.answer(id, &a, "user").await.unwrap();
+    }
+}
+
+fn started() -> Value {
+    json!({ "method": "thread/started", "params": { "thread": { "id": "th1" } } })
+}
+
+fn turn(lines: Vec<Value>, status: &str) -> Vec<Value> {
+    let mut all = vec![
+        json!({ "method": "turn/started", "params": { "threadId": "th1", "turn": { "id": "turn1" } } }),
+    ];
+    all.extend(lines);
+    all.push(json!({ "method": "turn/completed", "params": { "threadId": "th1", "turn": { "id": "turn1", "status": status } } }));
+    all
+}
+
+fn said(id: &str, text: &str) -> Value {
+    json!({ "method": "item/completed", "params": { "threadId": "th1", "item": { "type": "agentMessage", "id": id, "text": text } } })
+}
+
+#[tokio::test]
+async fn its_session_and_turn_go_on_the_task_and_run_its_items_in_the_thread_and_its_turns_end_closes_the_input()
+ {
+    let b = Board::new();
+    let run = b.codex_agent();
+    let mut lines = vec![started()];
+    lines.extend(turn(vec![said("m1", "Built.")], "completed"));
+    b.feed(&run, &lines).await;
+    let task =
+        b.t.db
+            .read(|c| huntaway_store::rows::task::get(c, &run.task_id))
+            .unwrap()
+            .unwrap();
+    let row = b.row(&run.id);
+    assert_eq!(
+        (
+            task.session_id.as_deref(),
+            row.session_id.as_deref(),
+            row.agent_at.as_deref(),
+            row.saw_result,
+            row.between_turns,
+            row.result_error.clone()
+        ),
+        (Some("th1"), Some("th1"), Some("turn1"), true, true, None)
+    );
+    let kinds: Vec<&str> = b
+        .items(&run.task_id)
+        .iter()
+        .map(|i| match i {
+            Item::AssistantMessage(_) => "assistant_message",
+            Item::TurnResult(_) => "turn_result",
+            _ => "other",
+        })
+        .collect();
+    assert_eq!(kinds, ["assistant_message", "turn_result"]);
+    // What the readers say it said last (the old restart case's).
+    let readers = ThreadReaders::new(b.t.db.clone());
+    assert_eq!(
+        readers
+            .last_assistant_text(&run.task_id)
+            .unwrap()
+            .as_deref(),
+        Some("Built.")
+    );
+    assert!(b.t.dir.folder(&run.id).file("input.closed").exists());
+}
+
+#[tokio::test]
+async fn a_line_read_again_its_offset_not_saved_adds_nothing_more() {
+    let b = Board::new();
+    let run = b.codex_agent();
+    b.feed(&run, &[started(), said("m1", "Once.")]).await;
+    b.feed(&run, &[said("m1", "Once.")]).await;
+    let ids: Vec<String> = b
+        .items(&run.task_id)
+        .iter()
+        .map(|i| i.id().to_owned())
+        .collect();
+    assert_eq!(ids, ["m1"]);
+}
+
+#[tokio::test]
+async fn an_approval_on_the_output_is_a_prompt_answered_on_the_input_as_codex_takes_it() {
+    let b = Board::new();
+    let run = b.codex_agent();
+    b.feed(
+        &run,
+        &[
+            started(),
+            json!({ "method": "turn/started", "params": { "threadId": "th1", "turn": { "id": "turn1" } } }),
+            json!({ "method": "item/started", "params": { "threadId": "th1", "item": { "type": "commandExecution", "id": "c1", "command": "/bin/bash -lc 'make'" } } }),
+            json!({ "id": 10, "method": "item/commandExecution/requestApproval", "params": { "threadId": "th1", "itemId": "c1", "command": "/bin/bash -lc 'make'", "cwd": "/w" } }),
+        ],
+    )
+    .await;
+    let call = format!("stdio:{}:codex:10", run.id);
+    let id = b.permissions.asking(&call).await;
+    let pending = b.permissions.pending(Some(&run.task_id), None).unwrap();
+    let asked: Vec<Value> = pending
+        .iter()
+        .map(|p| json!([p.tool_name, p.input]))
+        .collect();
+    assert_eq!(asked, [json!(["Bash", { "command": "make", "cwd": "/w" }])]);
+    b.answer(&id, json!({ "decision": "allow" })).await;
+    b.permissions.settled(&call).await;
+    assert_eq!(
+        b.input(&run),
+        [json!({ "type": "codex_response", "id": 10, "result": { "decision": "accept" } })]
+    );
+    // The thread's request is for the command's call.
+    let stored = b.threads.stored(&run.task_id).unwrap();
+    let requests: Vec<Value> = stored
+        .requests
+        .iter()
+        .map(|r| serde_json::to_value(r).unwrap())
+        .map(|r| json!([r["type"], r["tool_call_id"], r["resolution"]["outcome"]]))
+        .collect();
+    assert_eq!(requests, [json!(["permission", "c1", "allow"])]);
+}
+
+#[tokio::test]
+async fn codexs_questions_are_the_request_user_input_prompt_answered_by_question_id() {
+    let b = Board::new();
+    let run = b.codex_agent();
+    b.feed(
+        &run,
+        &[
+            started(),
+            json!({ "id": "q", "method": "item/tool/requestUserInput", "params": { "threadId": "th1", "itemId": "i1",
+                "questions": [{ "id": "colour", "header": "Colour", "question": "Which colour?", "options": [{ "label": "Red" }, { "label": "Blue" }] }] } }),
+        ],
+    )
+    .await;
+    let call = format!("stdio:{}:codex:\"q\"", run.id);
+    let id = b.permissions.asking(&call).await;
+    b.answer(&id, json!({ "decision": "allow", "answers": [["Blue"]] }))
+        .await;
+    b.permissions.settled(&call).await;
+    assert_eq!(
+        b.input(&run),
+        [
+            json!({ "type": "codex_response", "id": "q", "result": { "answers": { "colour": { "answers": ["Blue"] } } } })
+        ]
+    );
+}
+
+#[tokio::test]
+async fn a_request_codex_stops_waiting_for_expires_its_prompt_unanswered() {
+    let b = Board::new();
+    let run = b.codex_agent();
+    b.feed(
+        &run,
+        &[
+            started(),
+            json!({ "id": 11, "method": "item/fileChange/requestApproval", "params": { "threadId": "th1", "itemId": "f1" } }),
+        ],
+    )
+    .await;
+    let call = format!("stdio:{}:codex:11", run.id);
+    b.permissions.asking(&call).await;
+    b.feed(
+        &run,
+        &[json!({ "method": "serverRequest/resolved", "params": { "threadId": "th1", "requestId": 11 } })],
+    )
+    .await;
+    b.permissions.settled(&call).await;
+    assert!(
+        b.permissions
+            .pending(Some(&run.task_id), None)
+            .unwrap()
+            .is_empty()
+    );
+    assert!(b.input(&run).is_empty());
+}
+
+#[tokio::test]
+async fn another_namespaces_tool_is_answered_at_once_there_is_no_such_tool() {
+    let b = Board::new();
+    let run = b.codex_agent();
+    b.feed(
+        &run,
+        &[
+            started(),
+            json!({ "id": 12, "method": "item/tool/call", "params": { "threadId": "th1", "callId": "d0", "namespace": "other", "tool": "x", "arguments": {} } }),
+        ],
+    )
+    .await;
+    assert_eq!(
+        b.input(&run),
+        [
+            json!({ "type": "codex_response", "id": 12, "result": { "contentItems": [{ "type": "inputText", "text": "There's no tool other.x." }], "success": false } })
+        ]
+    );
+}
+
+#[tokio::test]
+async fn a_board_tool_with_no_dispatch_is_refused_at_once() {
+    // The MCP area registers the dynamic-tools transport (huntaway-mcp's `transport::codex`); without it the board says
+    // it doesn't handle them, so Codex isn't left waiting.
+    let b = Board::new();
+    let run = b.codex_agent();
+    b.feed(
+        &run,
+        &[
+            started(),
+            json!({ "id": 13, "method": "item/tool/call", "params": { "threadId": "th1", "callId": "d1", "namespace": "huntaway", "tool": "get_task", "arguments": {} } }),
+        ],
+    )
+    .await;
+    assert_eq!(
+        b.input(&run),
+        [
+            json!({ "type": "codex_response", "id": 13, "error": { "code": -32601, "message": "the board doesn't handle the board's tools yet" } })
+        ]
+    );
+}
+
+#[tokio::test]
+async fn the_threads_token_usage_is_the_tasks_context_a_childs_isnt_and_the_turn_is_recorded() {
+    let b = Board::new();
+    let run = b.codex_agent();
+    let usage = |thread: &str, total: i64| {
+        let t = json!({ "totalTokens": total, "inputTokens": total, "cachedInputTokens": 0, "outputTokens": 0, "reasoningOutputTokens": 0 });
+        json!({ "method": "thread/tokenUsage/updated", "params": { "threadId": thread, "turnId": "turn1", "tokenUsage": { "total": t, "last": t, "modelContextWindow": 200000 } } })
+    };
+    let mut lines = vec![started()];
+    lines.extend(turn(
+        vec![usage("th1", 1200), usage("child", 99)],
+        "completed",
+    ));
+    b.feed(&run, &lines).await;
+    let task =
+        b.t.db
+            .read(|c| huntaway_board::tasks::repo::get(c, &run.task_id))
+            .unwrap()
+            .unwrap();
+    let context = serde_json::to_value(&task.context).unwrap();
+    assert_eq!(
+        (context["tokens"].clone(), context["max_tokens"].clone()),
+        (json!(1200), json!(200000))
+    );
+    let turns: i64 =
+        b.t.db
+            .read(|c| c.query_row("SELECT count(*) FROM context_stats", [], |r| r.get(0)))
+            .unwrap();
+    assert_eq!(turns, 1);
+}

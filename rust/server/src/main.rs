@@ -88,6 +88,13 @@ fn main() {
     {
         std::process::exit(code);
     }
+    // The Codex and ACP adapters, a run's own process under ia-shim (`huntaway-rs codex-run <dir>/codex.json`,
+    // `huntaway-rs acp-run [--list-models] <spec.json>`): the TypeScript launcher's entry files, as the hooks are.
+    if let Some(name) = args.get(1)
+        && let Some(code) = huntaway_agents::run_adapter(name, &args[2..])
+    {
+        std::process::exit(code);
+    }
     if std::env::args().nth(1).as_deref() == Some("--version") {
         println!("huntaway {VERSION}");
         return;

@@ -268,6 +268,17 @@ in `e2e-rust` (no `e2e-rust` suite yet; runs-flow is its stand-in), the agent's 
 | R6.1 | Codex | `agents/codex/` (the adapter as `huntaway-rs codex-run`, launch spec, permission modes, lines, translator, requests, dynamic tools), `runs/codex/output.ts`, `CodexQueries`; the 20 recorded Codex sessions | 3,300 | R4.2 | ../07 Codex | `codex.test.ts` and `flow.test.ts` with Codex in `e2e-rust` |
 | R6.2 | ACP agents | `agents/acp/` (the adapter as `huntaway-rs acp-run`), `AcpQueries` | 2,400 | R4.2 | ../07 ACP agents | `acp.test.ts` in `e2e-rust` |
 
+R6.1 and R6.2 were done in HE-141 ([01-crates.md](01-crates.md#as-built-in-r61-codex)): `huntaway_agents::{codex, acp}`
+(the adapters as `huntaway-rs codex-run` and `acp-run`, the same processes as the TypeScript's, so a run's folder is
+either host's), `huntaway_runs::codex` (the line handler both agents' runs go to), the launch by the config's agent, the
+Codex requests' glue, and `configs.models`. Checked: the TypeScript tests' own calls recorded and made again
+(record-codex.mjs, record-acp.mjs), the adapters against the fakes, and on both hosts `tests/parity/runs-flow.sh codex`
+and `acp` (the same tasks and threads but the TypeScript's context meter, R3.6), `runs-swap.sh --agent codex` (the
+same all four ways) and `wire-cases-models.json` (21 the same). Not done: the e2e files themselves (`codex.test.ts`,
+`acp.test.ts` in `e2e-rust`, which come with R9's pairing); what R3.6 and R4.4 bring (the context meter's Codex
+usage and compactions, a subagent's end on the wait); `CodexQueries.title`; a Codex run's skills in the composer
+(R7.2).
+
 ## R7: the rest of one host
 
 Independent of each other unless said; all need R4, and those touching git need R5.1.

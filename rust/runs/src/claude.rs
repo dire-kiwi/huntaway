@@ -849,7 +849,7 @@ fn problem_text(p: &LineProblem) -> String {
     }
 }
 
-fn saved_seq(e: &huntaway_protocol::thread::SavedEvent) -> i64 {
+pub(crate) fn saved_seq(e: &huntaway_protocol::thread::SavedEvent) -> i64 {
     use huntaway_protocol::thread::SavedEvent;
     match e {
         SavedEvent::ItemAdded(e) => e.seq,
@@ -860,7 +860,7 @@ fn saved_seq(e: &huntaway_protocol::thread::SavedEvent) -> i64 {
 }
 
 /// A thread event that is saved (not a delta) as the saved event it is.
-fn saved_of(e: &ThreadEvent) -> Option<huntaway_protocol::thread::SavedEvent> {
+pub(crate) fn saved_of(e: &ThreadEvent) -> Option<huntaway_protocol::thread::SavedEvent> {
     use huntaway_protocol::thread::SavedEvent;
     Some(match e {
         ThreadEvent::ItemAdded(e) => SavedEvent::ItemAdded(e.clone()),
