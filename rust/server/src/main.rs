@@ -293,6 +293,10 @@ async fn run(mut config: ServerConfig) -> Result<(), StartupError> {
     let _reaper = server.terminals.spawn_reaper();
     // Tasks waiting for a usage limit carry on once it resets.
     let _limit_resets = runs.runs.spawn_limit_resets();
+    // R7.2: settings sync's skill sources cloned (and removed ones' clones deleted), now and on each change; a deleted
+    // task's documents and skills folders, and a deleted project's tasks' documents, removed.
+    let _sources = server.agent_tools.spawn_catching_up();
+    let _folders = huntaway_server::runs_area::spawn_folder_cleanup(&server);
     // Recovery's `toolCalls.resume` (the MCP area isn't on `Server`): board calls cut short are taken up again.
     mcp.start();
     // 6. Listening.

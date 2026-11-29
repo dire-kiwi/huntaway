@@ -1,0 +1,20 @@
+[package]
+name = "huntaway-assistant"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+description = "Huntaway's documents, assistant, language servers and learning (apps/server/src/{docs,assistant,lsp,learning}): so far a task's documents"
+
+[dependencies]
+huntaway-protocol = { path = "../protocol" }
+huntaway-store = { path = "../store" }
+huntaway-platform = { path = "../platform" }
+huntaway-threads = { path = "../threads" }
+huntaway-board = { path = "../board" }
+rusqlite = { workspace = true }
+serde_json = { workspace = true }
+chrono = { workspace = true }
+tracing = { workspace = true }
+
+[dev-dependencies]
+tempfile = "3"

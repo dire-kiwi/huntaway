@@ -209,6 +209,40 @@ impl BoardServers for McpServed {
     }
 }
 
+/// R7.2: a deleted task's documents folder and its threads' own skills folders go with it, and a deleted project's
+/// tasks' documents by a sweep (`TaskDocuments.registered`; `TaskDeletion`'s `removeThreadSkills`). The thread's
+/// profile isn't on the event: the folder is looked for under every profile's.
+pub fn spawn_folder_cleanup(server: &Server) -> tokio::task::JoinHandle<()> {
+    use huntaway_agents::agent_tools::ThreadSkillsOwner;
+    let docs = server.documents.clone();
+    let tools = server.agent_tools.clone();
+    let data = DataDir::at(&server.config.data_dir);
+    let mut watch = server.events.watch(None);
+    tokio::spawn(async move {
+        while let Some(e) = watch.live.recv().await {
+            match e.kind() {
+                "task_deleted" => {
+                    let Some(id) = e.0.get("id").and_then(Value::as_str) else {
+                        continue;
+                    };
+                    docs.removed(id);
+                    if let Some(project) = e.0.get("project_id").and_then(Value::as_str) {
+                        tools.remove_thread_skills(&ThreadSkillsOwner::Project(project.into()), id);
+                    }
+                    if let Ok(profiles) = std::fs::read_dir(data.file("profiles")) {
+                        for p in profiles.flatten() {
+                            let name = p.file_name().to_string_lossy().into_owned();
+                            tools.remove_thread_skills(&ThreadSkillsOwner::Profile(name), id);
+                        }
+                    }
+                }
+                "project_deleted" => docs.sweep(),
+                _ => {}
+            }
+        }
+    })
+}
+
 pub struct RunsArea {
     pub runs: Arc<Runs>,
     pub ends: Arc<RunEnds>,
@@ -239,6 +273,8 @@ impl RunsArea {
             config.home.clone(),
             Some(git.base.clone()),
         ));
+        // R7.2: what a run is told of the board's servers follows its project's agent tools.
+        prompts.set_agent_tools(server.agent_tools.clone());
         let background: Arc<dyn Background> = Arc::new(NoBackground);
         let changes = server.areas.changes.clone();
         let input = RunInput::new(
@@ -276,6 +312,8 @@ impl RunsArea {
             crate::rpc::threads::task_events(db.clone(), server.events.clone()),
             hooks,
         ));
+        // R7.2: what a run's `init` lists, and its `initialize` answer's output styles.
+        output.set_agent_tools(server.agent_tools.clone());
         let follower = Arc::new(RunFollower::new(
             dir.clone(),
             repo.clone(),
@@ -320,6 +358,8 @@ impl RunsArea {
                 host_name: server.identity.host_name.clone(),
             },
         ));
+        // R7.2: a run's skills (written to its folder) and MCP servers.
+        facts.set_agent_tools(server.agent_tools.clone());
         let runs = Runs::new(RunsParts {
             areas: server.areas.clone(),
             repo: repo.clone(),
