@@ -18,9 +18,10 @@
 // Then (R5.4, R5.5) with automatic reviews and summaries on:
 //   TES-6 "fake-commit fake-review-fixes-once": its run commits and ends In progress for its review; the reviewer finds
 //         an issue, which goes back to its agent (a round of fixes, another commit); reviewed again, it passes, its
-//         changes are summarised, and it moves to In review. Moved to Ready for merge, its agent is asked to merge (the
-//         fake doesn't, with no HUNTAWAY_FAKE_CLAUDE_MERGE: it ends in Needs attention, still merging), then the user
-//         moves it to Done.
+//         changes are summarised, and it moves to In review. Moved to Ready for merge, its agent is asked to merge. The
+//         fake doesn't merge here (with no HUNTAWAY_FAKE_CLAUDE_MERGE; with `branch`, its push is refused, as the seeded
+//         repository has main checked out): its run ends with the task still merging, in Needs attention, and the user
+//         moves it to Done. A fake that merges and says so (`update_task`) leaves it in Done itself.
 //   TES-7, TES-8 (no agents): TES-8 merges into TES-7, which is closed as not done: TES-8 is held, then sent onward
 //         (`tasks.mergeTarget`).
 // The server may be started with --fake-gh too, so nothing reaches GitHub.
@@ -156,9 +157,10 @@ const settled = (t) =>
 const reviewed = await until("TES-6", "reviewed", (t) => settled(t) && t.review.state === "passed" && t.summaries.length > 0)
 rpc("tasks.update", { id: six, patch: { status: "ready_for_merge" } })
 const asked = (t) => items(t).some((i) => i.type === "user_message" && String(i.text).startsWith('The user moved this task to "Ready for merge".'))
-// The fake doesn't merge: its run ends with the task still merging, in Needs attention.
-await until("TES-6", "asked to merge", (t) => !t.running && asked(t) && t.status === "needs_attention")
-const mergedSix = rpc("tasks.update", { id: six, patch: { status: "done", resolution: "done" } })
+// The fake merges and says so (HUNTAWAY_FAKE_CLAUDE_MERGE=branch), or doesn't: its run ends with the task still
+// merging, in Needs attention, and the user moves it to Done.
+const afterMerge = await until("TES-6", "asked to merge", (t) => !t.running && asked(t) && (t.status === "done" || t.status === "needs_attention"))
+const mergedSix = afterMerge.status === "done" ? afterMerge : rpc("tasks.update", { id: six, patch: { status: "done", resolution: "done" } })
 
 // TES-7 and TES-8: what merges into a task closed without being merged is held, then sent onward.
 const seven = create("Target", "Closed", false).id
