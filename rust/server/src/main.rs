@@ -279,6 +279,8 @@ async fn run(mut config: ServerConfig) -> Result<(), StartupError> {
     // R5.4, R5.5: reviews, summaries, merges and stacks, over the runs and git areas.
     let flow = huntaway_server::flow_area::build(&server, &runs);
     server.set_flow(flow.clone());
+    // R5.4: the pull requests of tasks in In review, read every 2 minutes (a sweep every 15 s).
+    let _in_review = flow.in_review.spawn();
     // Startup step 4: attachments nothing refers to, now and every 6 hours.
     let _pruner = server.areas.spawn_attachments_pruner();
     // Every thread's log pruned to its last day: now, then every hour.

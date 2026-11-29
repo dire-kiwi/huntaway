@@ -4,15 +4,28 @@
 
 use std::sync::Arc;
 
+use huntaway_flow::review::in_review::InReview;
+use huntaway_threads::readers::ThreadReaders;
+
 use crate::rpc::Server;
 use crate::runs_area::RunsArea;
 
-pub struct FlowArea {}
+pub struct FlowArea {
+    /// R5.4: the pull requests of tasks waiting in In review (`InReview.sweep`); `main.rs` spawns its watcher.
+    pub in_review: Arc<InReview>,
+}
 
 impl FlowArea {
     pub fn new(server: &Server, runs: &RunsArea) -> FlowArea {
-        let _ = (server, runs);
-        FlowArea {}
+        let readers = Arc::new(ThreadReaders::new(server.db.clone()));
+        let in_review = InReview::new(
+            server.areas.clone(),
+            server.git().github.prs.clone(),
+            runs.runs.clone(),
+            server.threads.clone(),
+            readers,
+        );
+        FlowArea { in_review }
     }
 }
 

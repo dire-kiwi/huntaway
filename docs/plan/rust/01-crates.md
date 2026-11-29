@@ -463,6 +463,23 @@ them). `huntaway_board::git` is the little of the system git the projects area a
   level's agent is told…", "a waiting level can be talked to…", where held tasks go and the whole-stack merges; the
   retarget case sends its level onward with the columns `setTarget`'s `onward` writes.
 
+#### As built in R5.4 and R5.5: reviews, merges and stacks (`huntaway-flow`)
+
+- **`review::in_review::InReview`** (InReview.ts's `sweep` and watcher; Fix broken checks stayed R5.3's
+  `github::fix_checks`): the tasks in In review with a pull request in projects that watch them
+  (`huntaway_store::rows::pr_watch::in_review`), each read every 120 s from when the board first sees it there (a sweep
+  every 15 s, the first at once, four reads at a time; nothing with `--no-agents`), as its task's account, through
+  `PrWatch`; failures back off as a wait's do and are said once at `GIVE_UP`; news the project wakes for goes to an idle
+  agent through `Runs::send` (`Outgoing::board`, the `wakeMessage` text with the failed jobs' logs), checked again after
+  the logs are read (`set_after_logs` is the TypeScript's `AfterLogs`). The pure rules (`decideWake`, `idle`, `woke`,
+  `COMMENT_WAKES`) are `huntaway_git::github::pr_watch::in_review`; `pr_watch::read_row`/`write_row` are public for
+  the wake's transaction. Its clock is the service's (`set_clock`, milliseconds), so tests sweep "as though n reads'
+  time had gone by" without pausing tokio's clock, which would time gh's calls out at once. `FlowArea.in_review`;
+  `main.rs` spawns the watcher. Checked: InReview.test.ts's eight watcher cases and its Fix broken checks case
+  (`rust/flow/tests/in_review.rs`, on the Rust fake gh and the runs area with no ia-shim, a reactor of the test's own
+  taking `RunExited`). Where it differs: a wake's run fails to launch at once here, so the first case checks the task
+  left In review rather than that it is In progress.
+
 #### As built in R4.1: the MCP dispatcher (`huntaway-mcp`)
 
 `rust/mcp` has `mcp/`'s frame (`jsonrpc`, `tool`, `McpServers`, `McpCallRepo`, `ToolCalls`, `McpHooks`, the three
