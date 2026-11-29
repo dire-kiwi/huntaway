@@ -93,7 +93,8 @@ jobs:
           if [ -d target ] && [ "$(du -sm target | cut -f1)" -gt 20480 ]; then rm -rf target; fi
 
       - name: Rust toolchain
-        run: rustup toolchain install stable --profile minimal && rustup default stable
+        # rust-toolchain.toml names the nightly and its components (Cranelift, wasm32); this installs them.
+        run: rustup toolchain install
 
       # Self-hosted runners keep their target directory instead.
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
