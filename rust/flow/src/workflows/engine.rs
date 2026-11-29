@@ -103,16 +103,7 @@ fn done_none() -> Done {
 }
 
 /// The column node whose work a task's agent's run did, which takes the task on once that run ends (`FinishDue`).
-#[derive(Debug, Clone, PartialEq)]
-pub struct FinishDue {
-    pub workflow_id: String,
-    pub node: String,
-    pub status: Status,
-    /// The run waiting at the node; None for In progress's node with no run yet.
-    pub run_id: Option<String>,
-    pub asks_finish: bool,
-    pub note: String,
-}
+pub use huntaway_board::workflow_facts::FinishDue;
 
 /// What starts a run.
 #[derive(Debug, Clone, Default)]
@@ -178,8 +169,10 @@ fn first_line(s: &str) -> String {
 }
 
 impl WorkflowEngine {
+    /// The engine, its reader of a task's workflows registered with the board (`WorkflowEngine.registered`): the
+    /// prompts, a run's end and the merge queue read them through `Areas::workflow_facts`.
     pub fn new(p: WorkflowParts) -> Arc<WorkflowEngine> {
-        Arc::new(WorkflowEngine {
+        let engine = Arc::new(WorkflowEngine {
             p,
             chains: Mutex::new(HashMap::new()),
             background: watch::channel(0).0,
@@ -189,7 +182,12 @@ impl WorkflowEngine {
                 (u64::from_le_bytes(b) >> 11) as f64 / (1u64 << 53) as f64
             })),
             open_pr_target: Mutex::new(None),
-        })
+        });
+        engine
+            .p
+            .areas
+            .register_workflow_facts(Arc::new(EngineFacts(Arc::downgrade(&engine))));
+        engine
     }
 
     /// The random numbers (in [0, 1)) A/B tests pick their paths by (tests give their own).
@@ -2715,4 +2713,54 @@ pub fn latest_runs(all: &[RunState], steps: bool) -> Vec<RunState> {
             .then_with(|| index(a).cmp(&index(b)))
     });
     sorted.into_iter().cloned().collect()
+}
+
+/// The engine's reader of `WorkflowFacts` (engine/facts.ts `factsReader`), registered on the board by
+/// [`WorkflowEngine::new`]; weak, as the board's areas outlive nothing the engine holds. A read that fails is logged
+/// and taken as no workflow.
+struct EngineFacts(std::sync::Weak<WorkflowEngine>);
+
+impl EngineFacts {
+    fn ask<A: Default>(
+        &self,
+        what: &str,
+        task: &Task,
+        f: impl FnOnce(&WorkflowEngine) -> R<A>,
+    ) -> A {
+        let Some(engine) = self.0.upgrade() else {
+            return A::default();
+        };
+        f(&engine).unwrap_or_else(|e| {
+            tracing::warn!(
+                module = "workflows",
+                "task={} reading its workflows' {what}: {e:?}",
+                task.id
+            );
+            A::default()
+        })
+    }
+}
+
+impl huntaway_board::workflow_facts::WorkflowFactsReader for EngineFacts {
+    fn start_instructions(&self, task: &Task) -> Option<String> {
+        self.ask("start", task, |e| e.start_instructions(task))
+    }
+    fn board_opens_pr(&self, task: &Task) -> bool {
+        self.ask("pull request", task, |e| e.board_opens_pr(task))
+    }
+    fn merge_instructions(&self, task: &Task) -> Option<String> {
+        self.ask("merge prompt", task, |e| e.merge_instructions(task))
+    }
+    fn merge_finish(&self, task: &Task) -> Option<String> {
+        self.ask("merge finish", task, |e| e.merge_finish(task))
+    }
+    fn finish_due(&self, task: &Task) -> Option<FinishDue> {
+        self.ask("column due", task, |e| e.finish_due(task))
+    }
+    fn with_finish(&self, task: &Task, text: &str) -> String {
+        match self.0.upgrade() {
+            Some(e) => e.with_finish(task, text),
+            None => text.to_owned(),
+        }
+    }
 }

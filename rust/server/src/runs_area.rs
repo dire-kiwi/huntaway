@@ -444,6 +444,8 @@ impl RunsArea {
         ));
         // R7.2: what a run is told of the board's servers follows its project's agent tools.
         prompts.set_agent_tools(server.agent_tools.clone());
+        // R7.4: a project's workflows (the flow area registers their reader on the board) give a column's start text.
+        prompts.set_areas(server.areas.clone());
         let work = BackgroundWork::new(db.clone(), dir.clone());
         let background: Arc<dyn Background> = work.clone();
         let readers = Arc::new(ThreadReaders::new(db.clone()));

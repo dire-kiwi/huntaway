@@ -728,7 +728,7 @@ stack_threads }`.
   whose read connection can't see the write and, on a database in memory, panics).
 - **Not here**: the context meter's clear before a review or summary (R3.6), telemetry's `review` and `merge` events
   (R7.11), workflows' reviews, verdict steps and merge prompts (R7.4 since: a workflow thread's `ReviewFinished`
-  and `submit_review` are the workflow engine's; its merge prompts wait for the `WorkflowFacts` seam), `Fanout` (R7.14). The fake agent's merge
+  and `submit_review` are the workflow engine's; its merge prompts are the `WorkflowFacts` seam's), `Fanout` (R7.14). The fake agent's merge
   says it's done with `update_task`, a board tool of R4.3's, so runs-flow's merge stops at the request (the fake is
   run without its merge knob) and the user moves the task to Done.
 
@@ -1254,28 +1254,31 @@ array, where Effect wants an object.
   (`move_review_settings`). Recovery calls `resume` after the reviews' reconcile. The tools are
   `huntaway_mcp::workflows::register` (main.rs, after the flow area), resolving projects and tasks with the automation
   tools' `Reach` (made `pub(crate)`).
-- **Not wired yet: the `WorkflowFacts` seam.** The TypeScript's `WorkflowFacts` (agents/WorkflowFacts.ts) is read by
-  `Prompts` (a column's prompt as In progress's start text, `boardPr`), `RunEnds` (`finishDue`: the column that holds
-  the task for its run's work, offering `WorkflowWorkDone` with its `due`; `mergesToDone`; `withDueFinish` in the todo
-  nudge) and the merge request (`mergeInstructions`, `mergeFinish`). Those are huntaway-agents', huntaway-runs' and
-  huntaway-board's, outside R7.4's crates, so they are left as they were: the engine has the reader's methods, and the
-  seam is a reader trait registered on `Areas` (as `register_merge_facts`) that `RunEnds::ended` reads before the
-  task's lock and `Prompts` reads through `set_areas`. Until it's wired, on this host a workflow's In progress (and
-  Ready for merge) column never holds its task: the run's end moves it on as without workflows, `done_when: finish`
-  isn't asked for, and a merge's workflow run to Done doesn't start. Columns entered by a move (In review, To do…) and
-  runs by hand work as on the TypeScript host.
+- **The `WorkflowFacts` seam** (agents/WorkflowFacts.ts): `huntaway_board::workflow_facts` has the reader trait
+  (`WorkflowFactsReader`: `start_instructions`, `board_opens_pr`, `merge_instructions`, `merge_finish`, `finish_due`,
+  `with_finish`), `FinishDue` (the engine's too) and `with_due_finish`; `WorkflowEngine::new` registers its reader on
+  `Areas` (`register_workflow_facts`, a weak reference, as `WorkflowEngine.registered`), read as `Areas::workflow_facts()`
+  (None: no workflow, the old defaults). The reader reads on connections of its own (`Db::read`), so it's never called
+  inside a transaction (on a database in memory that panics) or another read: `RunEnds::ended` reads `finish_due` (or,
+  for a merging task, `merge_finish`) before the task's lock, where the TypeScript reads in `recordEnd`'s transaction,
+  decides with them, offers `WorkflowWorkDone` with the due (and `merge_finished`), and ends the todo nudge with
+  `with_due_finish`; `Prompts` has the areas through `set_areas` (runs_area.rs, beside `set_agent_tools`): `start` puts
+  In progress's column text in place of the start prompt (read before its own read), `context_of` sets `board_pr`; the
+  merge request (`Merges::request_merge`) takes the workflow's Ready for merge prompt and finish
+  (`MergeRequestInput.workflow_instructions`/`workflow_finish`).
 - **Checked**: check.test.ts (7 of 7) and the pure cases of values.test.ts, advance.test.ts and splits.test.ts as unit
-  tests; on the board's services (`rust/flow/tests/workflows.rs`, 38 tests): advance 5, triggers 7 of 10, agentSteps 3,
-  columns 11, merge 3 of 5, pullRequests 2 of 3 (the push on rust/git's fake gh), reviewSettings 2, values 2, splits 1,
-  and Workflows.ts's rules. Its `agent_finishes` stands in for `RunEnds` with the engine's `finish_due` and
-  `work_done` (the seam above); not ported: the todo-list cases (RunEnds' nudge), a merge decided starting workflows
-  (MergeGate), the merge queue's own cases, and a slow pull request step not holding others up (a blocking fake gh); 41
+  tests; on the board's services (`rust/flow/tests/workflows.rs`, 43 tests, its runs' ends through `RunEnds` and its
+  reactor with the merge queue's `task_changed`): advance 5, triggers 10 of 10, agentSteps 3, columns 11, merge 5 of 5,
+  pullRequests 2 of 3 (the push on rust/git's fake gh), reviewSettings 2, values 2, splits 1, and Workflows.ts's rules;
+  not ported: a slow pull request step not holding others up (a blocking fake gh); 41
   wire-diff calls (`workflows: …` and `workflows.*` in wire-cases.json: reads, every refusal of a create, the column
   clash, writes with their event counts, a run by hand on DEMO-1 and its runs) and 19 mcp-diff cases (the tools' lists
   and refusals; approvals wait for the user and aren't diffed), the same bytes; `runs-flow.mjs`'s TES-10 (a project that
   uses workflows: In review → changed → a text step in its own thread → a message to the agent with its output, then
-  out of rounds, and a run by hand) and `runs-swap.sh --workflow` (a workflow's agent step whose run crosses the switch
-  of hosts), the same on both hosts.
+  out of rounds, and a run by hand) and TES-11 (another workflow's In progress column with `done_when: finish`: its
+  prompt is the first prompt's, a run without `finish_work` holds the task in Needs attention, one with it is taken on
+  to Backlog), and `runs-swap.sh --workflow` (a workflow's agent step whose run crosses the switch of hosts), the same
+  on both hosts.
 - **Not here**: read.ts's decoding failures are this reader's words (`nodes: expected an array`), not Effect's; the
   approvals aren't diffed; telemetry of runs (R7.11).
 

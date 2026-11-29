@@ -33,6 +33,9 @@
 //         its own thread → a message to the agent with its output, one round); the message's run ends in In review,
 //         which runs it again, out of rounds: Needs attention. Then it's run by hand on TES-1. The report has both
 //         tasks' workflow runs and step threads, and the run by hand as `workflows.run` answered it.
+//   TES-11 (R7.4, `WorkflowFacts`): a workflow's In progress column that waits for `finish_work` (`done_when:
+//         "finish"`) holds the task: its first prompt is the column's, the run that doesn't call it ends in Needs
+//         attention, and the next, which does, is taken on by the workflow to Backlog.
 // It prints (or writes to --out) each task (`tasks.get`), its context (`tasks.context`, the meter's breakdown) and its
 // thread (`threads.page`), normalized. `--compare` exits
 // 1 with the differences when two such files differ.
@@ -247,6 +250,31 @@ if (agent === "claude") {
     }
   })
   keys.push("TES-10")
+
+  // TES-11 (the `WorkflowFacts` seam): another workflow's In progress column, which waits for `finish_work`, holds the
+  // task its run worked on. Its first prompt is the column's (and says how to finish); the run ends without
+  // `finish_work`: Needs attention. Sent a message whose run calls it ("fake-board-call"), the workflow takes the task
+  // on from the column, to Backlog.
+  rpc("workflows.create", {
+    workflow: {
+      project_id: project,
+      name: "Work",
+      graph: {
+        nodes: [
+          { kind: "column", status: "in_progress", prompt: "Build {{task.title}}.", done_when: "finish", id: "work", x: 0, y: 0 },
+          { kind: "column", status: "backlog", prompt: "", id: "out", x: 200, y: 0 },
+        ],
+        edges: [{ from: "work", port: "done", to: "out" }],
+      },
+    },
+  })
+  const eleven = create("Held", "Hold it", true).id
+  pin(eleven)
+  await until("TES-11", "held for finish_work", (t) => !t.running && t.status === "needs_attention")
+  rpc("tasks.send", { id: eleven, text: "fake-board-call finish_work {}" })
+  await until("TES-11", "taken on by its workflow", (t) => !t.running && t.status === "backlog" && settledRuns(t))
+  workflowRuns.push({ runs: rpc("workflows.runsOfTask", { task_id: eleven }), threads: [] })
+  keys.push("TES-11")
 } else {
   // TES-6 (Codex and ACP agents): a call of the board's tools (a dynamic tool's for Codex, the board's MCP server's
   // through `mcp-stdio` for the ACP agent), one both hosts serve (`a2ui_rules`).
