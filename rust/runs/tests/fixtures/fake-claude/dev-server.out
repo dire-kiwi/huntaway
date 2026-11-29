@@ -1,0 +1,11 @@
+{"type":"system","subtype":"init","session_id":"<uuid>","model":"fake","cwd":"/","tools":[]}
+{"type":"assistant","session_id":"<uuid>","uuid":"<uuid>","parent_tool_use_id":null,"message":{"id":"msg_<hex>","role":"assistant","model":"fake","content":[{"type":"tool_use","id":"toolu_<hex>","name":"Bash","input":{"command":"pnpm dev","description":"Start the dev server","run_in_background":true}}]}}
+{"type":"system","subtype":"background_tasks_changed","tasks":[{"task_id":"b<hex>","task_type":"local_bash","description":"Start the dev server"}],"session_id":"<uuid>"}
+{"type":"system","subtype":"task_started","task_id":"b<hex>","tool_use_id":"toolu_<hex>","task_type":"local_bash","description":"Start the dev server","session_id":"<uuid>"}
+{"type":"user","session_id":"<uuid>","uuid":"<uuid>","parent_tool_use_id":null,"message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_<hex>","content":"Command running in background with ID: b<hex>."}]}}
+{"type":"assistant","session_id":"<uuid>","uuid":"<uuid>","parent_tool_use_id":null,"message":{"id":"msg_<hex>","role":"assistant","model":"fake","content":[{"type":"text","text":"Fake reply to: fake-dev-server"}],"usage":{"input_tokens":1,"output_tokens":1}}}
+{"type":"result","subtype":"success","is_error":false,"result":"Fake reply to: fake-dev-server","session_id":"<uuid>","duration_ms":1,"num_turns":1,"total_cost_usd":0,"modelUsage":{}}
+{"type":"control_response","response":{"subtype":"success","request_id":"st-1","response":{}}}
+{"type":"system","subtype":"background_tasks_changed","tasks":[],"session_id":"<uuid>"}
+{"type":"control_response","response":{"subtype":"error","request_id":"st-2","error":"No task nope"}}
+exit 0 null

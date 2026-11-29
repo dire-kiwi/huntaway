@@ -2647,6 +2647,7 @@ dependencies = [
  "huntaway-platform",
  "huntaway-store",
  "libc",
+ "regex",
  "rusqlite",
  "serde",
  "serde_json",

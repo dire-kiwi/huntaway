@@ -1,0 +1,27 @@
+{
+  "mcpServers": {
+    "browser": {
+      "headers": {
+        "Authorization": "Bearer f22eef5afbc4ce7153acb901780e3c91ad3b33e8f81e4334c48aa8c0f7dbab51"
+      },
+      "timeout": 900000,
+      "type": "http",
+      "url": "http://127.0.0.1:41443/api/mcp/f52ebc4c-67e5-40d1-a040-593729ad7206/browser"
+    },
+    "docs": {
+      "headers": {
+        "Authorization": "Bearer f22eef5afbc4ce7153acb901780e3c91ad3b33e8f81e4334c48aa8c0f7dbab51"
+      },
+      "type": "http",
+      "url": "http://127.0.0.1:41443/api/mcp/f52ebc4c-67e5-40d1-a040-593729ad7206/docs"
+    },
+    "gh": {
+      "headers": {
+        "Authorization": "Bearer f22eef5afbc4ce7153acb901780e3c91ad3b33e8f81e4334c48aa8c0f7dbab51"
+      },
+      "timeout": 900000,
+      "type": "http",
+      "url": "http://127.0.0.1:41443/api/mcp/f52ebc4c-67e5-40d1-a040-593729ad7206/gh"
+    }
+  }
+}
