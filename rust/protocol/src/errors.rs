@@ -30,15 +30,23 @@ pub enum RpcError {
 
 impl RpcError {
     pub fn not_found(what: &str, id: impl Into<String>) -> Self {
-        RpcError::NotFound { what: what.to_owned(), id: id.into() }
+        RpcError::NotFound {
+            what: what.to_owned(),
+            id: id.into(),
+        }
     }
 
     pub fn invalid(field: &str, reason: impl Into<String>) -> Self {
-        RpcError::Invalid { field: field.to_owned(), reason: reason.into() }
+        RpcError::Invalid {
+            field: field.to_owned(),
+            reason: reason.into(),
+        }
     }
 
     pub fn forbidden(scope: &str) -> Self {
-        RpcError::Forbidden { scope: scope.to_owned() }
+        RpcError::Forbidden {
+            scope: scope.to_owned(),
+        }
     }
 }
 
@@ -50,10 +58,20 @@ mod tests {
     fn encodes_as_effect_does() {
         // From the TS server: `huntaway rpc tasks.get '{"id":"nope"}'`.
         let e = RpcError::not_found("task", "nope");
-        assert_eq!(serde_json::to_string(&e).unwrap(), r#"{"_tag":"NotFound","what":"task","id":"nope"}"#);
-        assert_eq!(serde_json::to_string(&RpcError::Unauthorized {}).unwrap(), r#"{"_tag":"Unauthorized"}"#);
-        assert_eq!(serde_json::to_string(&RpcError::forbidden("admin")).unwrap(), r#"{"_tag":"Forbidden","scope":"admin"}"#);
-        let back: RpcError = serde_json::from_str(r#"{"_tag":"Invalid","field":"url","reason":"bad"}"#).unwrap();
+        assert_eq!(
+            serde_json::to_string(&e).unwrap(),
+            r#"{"_tag":"NotFound","what":"task","id":"nope"}"#
+        );
+        assert_eq!(
+            serde_json::to_string(&RpcError::Unauthorized {}).unwrap(),
+            r#"{"_tag":"Unauthorized"}"#
+        );
+        assert_eq!(
+            serde_json::to_string(&RpcError::forbidden("admin")).unwrap(),
+            r#"{"_tag":"Forbidden","scope":"admin"}"#
+        );
+        let back: RpcError =
+            serde_json::from_str(r#"{"_tag":"Invalid","field":"url","reason":"bad"}"#).unwrap();
         assert_eq!(back, RpcError::invalid("url", "bad"));
     }
 }

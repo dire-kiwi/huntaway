@@ -5,3 +5,8 @@
 [workspace]
 members = ["rust/shim", "rust/protocol", "rust/server"]
 resolver = "3"
+
+# serde_json writes floats through zmij, whose SIMD intrinsic (`_mm_mulhi_epu16`) Cranelift doesn't support: a debug
+# build aborts on the first f64 it writes. It is compiled by LLVM instead.
+[profile.dev.package.zmij]
+codegen-backend = "llvm"
