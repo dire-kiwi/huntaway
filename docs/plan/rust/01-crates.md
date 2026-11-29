@@ -682,7 +682,8 @@ tailcats), `Leftovers.test.ts` (2 of 7: the five on `TaskTmp`'s remove and sweep
 `RunEnds.test.ts`'s usage, `/new` and idle compaction cases. `runs-flow.mjs` gives the same tasks, `tasks.context` and
 threads on both hosts with fake-claude, now with a task that runs out of usage and waits for the reset (TES-6);
 `runs-swap.sh` runs four more rounds with a dev server in the background, shown by the second host, ended by the stop,
-told to the next prompt and dropped by the scan, all the same; `wire-cases.json` has the five RPCs' refusals (13 cases).
+told to the next prompt and dropped by the scan, all the same; `wire-cases.json` has the five RPCs' refusals (13 cases),
+and `mcp-cases.json` `background_wait`'s (2).
 
 **Not ported**: `TaskTmp.changed`/`deleted` (a task's temp folder removed once it's done or deleted, and the sweep; the
 reactor doesn't call them yet), telemetry's events (R7.11), Codex's usage, titles and window (R6.1), the `wait` tool's
