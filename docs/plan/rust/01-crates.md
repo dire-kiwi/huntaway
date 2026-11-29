@@ -587,8 +587,15 @@ stack_threads, stack_titles }`.
   `extendReview`, `summarize`, `mergeTarget`, `mergeStack` served, and `tasks.stop` is `Reviews.stopTask`.
 - **Checked**: `rust/runs/scripts/runs-flow.mjs` (a review with a round of fixes, a summary, a merge request, a target
   closed and its task sent onward) and `tests/parity/runs-swap.sh --review` the same on both hosts; the refusals in
-  `wire-cases.json`; the ported cases of model.test.ts, Reviews.test.ts, decide.test.ts, request.test.ts,
-  sets.test.ts, Merges.test.ts and Stacks.test.ts (`rust/flow`, see the tests' headers for what each leaves out).
+  `wire-cases.json` (12 cases); model.test.ts (15 unit tests, `review/model_tests.rs`; its prompt texts are
+  `rust/prompts`' goldens'), Reviews.test.ts (all 24, `tests/reviews.rs`), decide.test.ts, request.test.ts and
+  sets.test.ts (29 unit tests, `merge/*_tests.rs`; decide.test.ts's lanes and stacks blocks are huntaway-board's
+  `lanes` tests), Merges.test.ts (all 7), Stacks.test.ts's MergeTargets and Merges cases and SetsLanding.test.ts's
+  landing cases (`tests/merges.rs`, 19). Not ported: "a restacked level's agent is told…" (`Prompts` leaves the stack
+  facts out), SetsLanding's "leaving the set" (the tasks area's). **Decided** in the tests: a launch here fails at once
+  (no ia-shim), so `tests/reviews.rs`' reactor holds the board's launches' ends until its `settle`, as though they took
+  a while. A write's decision reads through its own transaction (`rows::run::has_active`, not `Runs::is_running`,
+  whose read connection can't see the write and, on a database in memory, panics).
 - **Not here**: the context meter's clear before a review or summary (R3.6), telemetry's `review` and `merge` events
   (R7.11), workflows' reviews, verdict steps and merge prompts (R7.4: a workflow thread's `ReviewFinished` is left,
   and `submit_review` from one is refused as from a thread with no review), `Fanout` (R7.14). The fake agent's merge
