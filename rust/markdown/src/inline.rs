@@ -598,7 +598,10 @@ pub fn layout(p: &Paragraph, width: Option<f32>, window: &Window) -> Layout {
     }
 
     let lh = p.line_height;
-    let half_leading = (lh - (ascent + descent)) / 2.;
+    // Chromium's: the font's ascent and descent rounded to whole pixels, and the half-leading above them floored, so
+    // a line's baseline is a whole number of pixels below its top.
+    let (ascent, descent) = (ascent.round(), descent.round());
+    let half_leading = ((lh - (ascent + descent)) / 2.).floor();
     let mut lines = Vec::with_capacity(rows.len());
     let mut code_boxes = Vec::new();
     let mut content_width: f32 = 0.;
@@ -620,8 +623,8 @@ pub fn layout(p: &Paragraph, width: Option<f32>, window: &Window) -> Layout {
                 Atom::Text(_, style) => {
                     if piece.pad_before > 0. {
                         let fid = ts.resolve_font(&style.font());
-                        let a = f(ts.ascent(fid, px(style.size)));
-                        let d = f(ts.descent(fid, px(style.size))).abs();
+                        let a = f(ts.ascent(fid, px(style.size))).round();
+                        let d = f(ts.descent(fid, px(style.size))).abs().round();
                         code_start = Some((x, style.code.unwrap_or_default(), a, d));
                         x += piece.pad_before;
                     }
@@ -703,13 +706,6 @@ pub fn layout(p: &Paragraph, width: Option<f32>, window: &Window) -> Layout {
             code_boxes.push((x0, x, n, color, a, d));
         }
         content_width = content_width.max(end);
-        if std::env::var_os("MD_FRAGS").is_some() {
-            let s: Vec<String> = frags
-                .iter()
-                .map(|fr| format!("{:.1}:{:?}", fr.x, &p.text[fr.range.clone()]))
-                .collect();
-            eprintln!("line {n}: {}", s.join(" "));
-        }
         let range = match (frags.first(), frags.last()) {
             (Some(a), Some(b)) => a.range.start..b.range.end,
             _ => {

@@ -50,7 +50,7 @@ pub enum LinkTarget {
     Doc(DocPath),
     /// A footnote, by number, and the place it was referred to.
     Footnote(usize),
-    FootnoteBack(usize),
+    FootnoteBack(usize, usize),
 }
 
 pub type ResolveTask = Rc<dyn Fn(&str, &str) -> Option<TaskLink>>;
@@ -214,7 +214,15 @@ impl Markdown {
                 t.len()
             };
             if i > start.block {
-                out.push_str(block.sep);
+                // As a browser copies: a tab between a row's cells, else the most line breaks either block asks for
+                // (a paragraph two, a list item or a table row one).
+                let breaks = |sep: &str| sep.matches('\n').count();
+                if block.sep == "\t" {
+                    out.push('\t');
+                } else {
+                    let n = breaks(block.sep).max(breaks(blocks[i - 1].sep)).max(1);
+                    out.push_str(&"\n".repeat(n));
+                }
             }
             out.push_str(t.get(s..e).unwrap_or(""));
         }
@@ -250,6 +258,12 @@ impl Markdown {
         if let Some(text) = self.selected_text() {
             cx.write_to_clipboard(ClipboardItem::new_string(text));
         }
+    }
+
+    /// Where block `index`'s text was last painted, and its text.
+    pub fn block(&self, index: usize) -> Option<(gpui::Bounds<Pixels>, &str)> {
+        let bounds = self.geometry.borrow().get(index)?.as_ref()?.bounds;
+        Some((bounds, &self.blocks().get(index)?.text))
     }
 
     /// The place in the text nearest to `p`, as last painted.
@@ -838,9 +852,16 @@ impl Build<'_> {
                     s.raise = s.size * 0.5;
                     out.push(Atom::Text(n.to_string(), s));
                 }
-                Inline::FootnoteBack(n) => {
-                    let link = self.link(LinkTarget::FootnoteBack(*n));
-                    out.push(Atom::Text("\u{21a9}".into(), link_ix(ix, link).base));
+                Inline::FootnoteBack(n, k) => {
+                    let link = self.link(LinkTarget::FootnoteBack(*n, *k));
+                    let base = link_ix(ix, link).base;
+                    out.push(Atom::Text("\u{21a9}".into(), base.clone()));
+                    if *k > 1 {
+                        let mut s = base;
+                        s.size = ix.base.size * 0.75;
+                        s.raise = s.size * 0.5;
+                        out.push(Atom::Text(k.to_string(), s));
+                    }
                 }
             }
         }

@@ -89,8 +89,9 @@ pub enum Inline {
     },
     /// A footnote reference: its number, shown raised.
     FootnoteRef(usize),
-    /// The link back from a footnote to where it was referred to (`↩`).
-    FootnoteBack(usize),
+    /// A link back from footnote `.0` to where it was referred to the `.1`th time (`↩`, and from the second on its
+    /// number raised).
+    FootnoteBack(usize, usize),
     /// A hard line break (two spaces or a backslash at a line's end).
     Break,
     /// A task list item's checkbox.
@@ -116,6 +117,7 @@ pub fn parse(text: &str, task_refs: bool) -> Doc {
         task_refs,
         notes: HashMap::new(),
         order: Vec::new(),
+        refs: HashMap::new(),
     };
     // Footnote definitions first, by name, so references number them as they come.
     for node in root.descendants() {
@@ -132,8 +134,11 @@ pub fn parse(text: &str, task_refs: bool) -> Doc {
             .map(|(i, name)| {
                 let def = cx.notes[name];
                 let mut body = cx.blocks(def);
-                // The link back goes at the end of its last paragraph, after a space, or in a paragraph of its own.
-                let back = [Inline::Text(" ".into()), Inline::FootnoteBack(i + 1)];
+                // A link back for each reference, at the end of its last paragraph after a space, or in a paragraph
+                // of its own.
+                let back: Vec<Inline> = (1..=cx.refs.get(name).copied().unwrap_or(1))
+                    .flat_map(|k| [Inline::Text(" ".into()), Inline::FootnoteBack(i + 1, k)])
+                    .collect();
                 match body.last_mut() {
                     Some(Block::Paragraph(inlines)) => {
                         inlines.extend(back);
@@ -154,6 +159,8 @@ struct Cx<'a> {
     notes: HashMap<String, &'a AstNode<'a>>,
     /// The footnotes' names, in the order they're first referred to.
     order: Vec<String>,
+    /// How many times each footnote is referred to.
+    refs: HashMap<String, usize>,
 }
 
 impl<'a> Cx<'a> {
@@ -297,6 +304,7 @@ impl<'a> Cx<'a> {
                     out.push(Inline::Text(format!("[^{}]", r.name)));
                     return;
                 }
+                *self.refs.entry(r.name.clone()).or_default() += 1;
                 let n = match self.order.iter().position(|n| *n == r.name) {
                     Some(i) => i + 1,
                     None => {
@@ -508,7 +516,12 @@ pub fn inline_text(inlines: &[Inline]) -> String {
             Inline::Emph(c) | Inline::Strong(c) | Inline::Strike(c) => s.push_str(&inline_text(c)),
             Inline::Link { children, .. } => s.push_str(&inline_text(children)),
             Inline::FootnoteRef(n) => s.push_str(&n.to_string()),
-            Inline::FootnoteBack(_) => s.push('↩'),
+            Inline::FootnoteBack(_, k) => {
+                s.push('↩');
+                if *k > 1 {
+                    s.push_str(&k.to_string());
+                }
+            }
             Inline::Break => s.push('\n'),
             Inline::Checkbox(_) => {}
         }
@@ -616,7 +629,9 @@ mod tests {
             notes[0],
             [Block::Paragraph(vec![
                 Inline::Text("B. ".into()),
-                Inline::FootnoteBack(1)
+                Inline::FootnoteBack(1, 1),
+                Inline::Text(" ".into()),
+                Inline::FootnoteBack(1, 2)
             ])]
         );
     }
@@ -662,5 +677,194 @@ mod tests {
                 Inline::Text(" done".into())
             ])]
         );
+    }
+
+    use serde_json::{Value, json};
+
+    /// An element as tools/hast.mjs writes one: `[tag, attributes, children]`.
+    fn el(tag: &str, attrs: Value, children: Vec<Value>) -> Value {
+        json!([tag, attrs, merge(children)])
+    }
+
+    /// Text beside text as one, and the line break after a `<br>` dropped (tools/hast.mjs does the same).
+    fn merge(children: Vec<Value>) -> Vec<Value> {
+        let mut out: Vec<Value> = Vec::new();
+        for c in children {
+            let after_br = out.last().is_some_and(|l| l[0] == "br");
+            match (out.last_mut(), c) {
+                (Some(Value::String(last)), Value::String(s)) => last.push_str(&s),
+                (_, Value::String(s)) if after_br => out.push(Value::String(
+                    s.strip_prefix('\n').unwrap_or(&s).to_string(),
+                )),
+                (_, c) => out.push(c),
+            }
+        }
+        out.into_iter().filter(|c| c != "").collect()
+    }
+
+    fn inlines(i: &[Inline]) -> Vec<Value> {
+        i.iter()
+            .map(|i| match i {
+                Inline::Text(t) => json!(t),
+                Inline::TaskRef { text, .. } => json!(text),
+                Inline::Code(t) => el("code", json!({}), vec![json!(t)]),
+                Inline::Emph(c) => el("em", json!({}), inlines(c)),
+                Inline::Strong(c) => el("strong", json!({}), inlines(c)),
+                Inline::Strike(c) => el("del", json!({}), inlines(c)),
+                Inline::Link { href, children } => {
+                    el("a", json!({ "href": href }), inlines(children))
+                }
+                Inline::FootnoteRef(n) => el(
+                    "sup",
+                    json!({}),
+                    vec![el("a", json!({}), vec![json!(n.to_string())])],
+                ),
+                Inline::FootnoteBack(_, k) => {
+                    let mut c = vec![json!("\u{21a9}")];
+                    if *k > 1 {
+                        c.push(el("sup", json!({}), vec![json!(k.to_string())]));
+                    }
+                    el("a", json!({}), c)
+                }
+                Inline::Break => el("br", json!({}), vec![]),
+                Inline::Checkbox(done) => {
+                    let attrs = if *done {
+                        json!({ "type": "checkbox", "checked": true })
+                    } else {
+                        json!({ "type": "checkbox" })
+                    };
+                    el("input", attrs, vec![])
+                }
+            })
+            .collect()
+    }
+
+    fn blocks(b: &[Block]) -> Vec<Value> {
+        b.iter().map(block).collect()
+    }
+
+    fn list(l: &List) -> Value {
+        let tasks = l.items.iter().any(|i| i.task.is_some());
+        let mut attrs = serde_json::Map::new();
+        if tasks {
+            attrs.insert("class".into(), json!("contains-task-list"));
+        }
+        if let Some(start) = l.ordered.filter(|s| *s != 1) {
+            attrs.insert("start".into(), json!(start.to_string()));
+        }
+        let items = l
+            .items
+            .iter()
+            .map(|item| {
+                let attrs = if item.task.is_some() {
+                    json!({ "class": "task-list-item" })
+                } else {
+                    json!({})
+                };
+                let content = item
+                    .blocks
+                    .iter()
+                    .flat_map(|b| match b {
+                        Block::Paragraph(i) if l.tight => inlines(i),
+                        other => vec![block(other)],
+                    })
+                    .collect();
+                el("li", attrs, content)
+            })
+            .collect();
+        el(
+            if l.ordered.is_some() { "ol" } else { "ul" },
+            Value::Object(attrs),
+            items,
+        )
+    }
+
+    fn block(b: &Block) -> Value {
+        match b {
+            Block::Paragraph(i) => el("p", json!({}), inlines(i)),
+            Block::Heading { level, content } => {
+                el(&format!("h{level}"), json!({}), inlines(content))
+            }
+            Block::Quote(b) => el("blockquote", json!({}), blocks(b)),
+            Block::List(l) => list(l),
+            Block::Code { lang, text } => {
+                let attrs = match lang {
+                    Some(l) => json!({ "class": format!("language-{l}") }),
+                    None => json!({}),
+                };
+                el(
+                    "pre",
+                    json!({}),
+                    vec![el("code", attrs, vec![json!(format!("{text}\n"))])],
+                )
+            }
+            Block::Table(t) => {
+                let row = |tag: &str, cells: &[Vec<Inline>]| {
+                    el(
+                        "tr",
+                        json!({}),
+                        cells
+                            .iter()
+                            .map(|c| el(tag, json!({}), inlines(c)))
+                            .collect(),
+                    )
+                };
+                let mut parts = vec![el("thead", json!({}), vec![row("th", &t.head)])];
+                if !t.rows.is_empty() {
+                    parts.push(el(
+                        "tbody",
+                        json!({}),
+                        t.rows.iter().map(|r| row("td", r)).collect(),
+                    ));
+                }
+                el("table", json!({}), parts)
+            }
+            Block::Rule => el("hr", json!({}), vec![]),
+            Block::Html(t) => json!(t.trim()),
+            Block::Footnotes(notes) => {
+                let items = notes
+                    .iter()
+                    .map(|b| el("li", json!({}), blocks(b)))
+                    .collect();
+                el(
+                    "section",
+                    json!({}),
+                    vec![
+                        el("h2", json!({}), vec![json!("Footnotes")]),
+                        el("ol", json!({}), items),
+                    ],
+                )
+            }
+        }
+    }
+
+    /// Every fixture parses to the tree react-markdown makes of it (tools/hast.mjs).
+    #[test]
+    fn blocks_are_react_markdowns() {
+        let fixture: Value = serde_json::from_str(include_str!("../fixtures/hast.json")).unwrap();
+        let docs = [
+            ("code.md", include_str!("../fixtures/code.md")),
+            ("edge.md", include_str!("../fixtures/edge.md")),
+            ("more.md", include_str!("../fixtures/more.md")),
+            ("prose.md", include_str!("../fixtures/prose.md")),
+        ];
+        assert_eq!(docs.len(), fixture.as_object().unwrap().len());
+        for (name, text) in docs {
+            let got = Value::Array(blocks(&parse(text, false).blocks));
+            let want = &fixture[name];
+            if &got != want {
+                let (g, w) = (got.as_array().unwrap(), want.as_array().unwrap());
+                let at = g
+                    .iter()
+                    .zip(w)
+                    .position(|(a, b)| a != b)
+                    .unwrap_or(g.len().min(w.len()));
+                panic!(
+                    "{name}: block {at} differs\n  want {}\n  got  {}",
+                    w.get(at).map_or("nothing".into(), |v| v.to_string()),
+                    g.get(at).map_or("nothing".into(), |v| v.to_string())
+                );
+            }
+        }
     }
 }

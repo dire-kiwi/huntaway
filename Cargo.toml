@@ -30,5 +30,3 @@ codegen-backend = "llvm"
 codegen-backend = "llvm"
 [profile.dev.package.memchr-n]
 codegen-backend = "llvm"
-[profile.dev.package.comrak]
-codegen-backend = "llvm"
