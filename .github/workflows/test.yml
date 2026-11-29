@@ -155,6 +155,14 @@ jobs:
           have=$(wasm-bindgen --version 2>/dev/null | awk '{ print $2 }') || true
           [ "$have" = "$want" ] || (cd "$RUNNER_TEMP" && cargo install --locked wasm-bindgen-cli --version "$want")
 
+      # Vite+ (the version in pnpm-workspace.yaml's catalog), Node 24 and pnpm, and `vp install`: build.sh copies the
+      # page's mermaid.min.js from node_modules; without it a guide's diagram shows its source, and `compare`'s
+      # learn.guide.diagram screen is over its threshold.
+      - uses: &setup-vp voidzero-dev/setup-vp@cab1ab9eaff52d4857875f4f2c016e36af8f2c76 # v1.22.0
+        with: &setup-vp-with
+          node-version: 24
+          cache: ${{ runner.environment == 'github-hosted' }}
+
       - name: The web build
         run: rust/web/build.sh
 
@@ -175,11 +183,8 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      # Vite+ (the version in pnpm-workspace.yaml's catalog), Node 24 and pnpm, and `vp install`.
-      - uses: &setup-vp voidzero-dev/setup-vp@cab1ab9eaff52d4857875f4f2c016e36af8f2c76 # v1.22.0
-        with: &setup-vp-with
-          node-version: 24
-          cache: ${{ runner.environment == 'github-hosted' }}
+      - uses: *setup-vp
+        with: *setup-vp-with
 
       - name: pnpm check
         run: pnpm check

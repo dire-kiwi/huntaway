@@ -252,7 +252,10 @@ A file joins a pairing's job when the task that ports its area makes it pass the
 `apps/web/tests/ui/harness.mjs` takes the pairing from the environment: `HUNTAWAY_TEST_UI=gpui` starts each test
 server with `--ui-dir rust/web/dist` (the GPUI build, which without `?server=` connects to the host that served it) and
 gives `ui-check.mjs` `ui: "gpui"` (`--ui gpui`: WebGPU and WebGL on SwiftShader, and `goto` waits for the mirror's first
-frame, `<body data-a11y>`); `HUNTAWAY_TEST_HOST=rust` adds `--rust`. `HUNTAWAY_UI_TEST_FILES` (comma-separated names)
+frame, `<body data-a11y>`, as does a check's own `page.goto` or `reload` of the board in that context: a second tab's
+page compiles the 50 MB wasm again, which took longer than a step's 5 s on a GitHub runner); `HUNTAWAY_TEST_HOST=rust`
+adds `--rust`. A check that fails keeps its server's log (and the fake agent's) beside its screenshot,
+`<tmp>/ui-check-<pid>-<n>-server.log`, which the CI jobs upload with it. `HUNTAWAY_UI_TEST_FILES` (comma-separated names)
 runs exactly those files (a name on vitest's command line is a substring filter: `sets.test.mjs` also runs
 `workflowPresets.test.mjs`). `tests/parity/pairings.json` lists each pairing's passing files, and the `ui-pairing` job
 of `.github/workflows/test.yml` runs them for `react-rust`, `gpui-ts` and `gpui-rust` (after `rust-ui`, whose web

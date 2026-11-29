@@ -144,10 +144,11 @@ function setUp(screen, envFile) {
   for (const [method, payload] of screen.setup ?? []) {
     let json = JSON.stringify(payload)
     for (const [, key] of json.matchAll(/<([A-Z]+-\d+)'s id>/g)) {
-      const project = JSON.parse(run(huntaway, ["rpc", "--env", envFile, "projects.list", "{}"])).find((p) => key.startsWith(`${p.key}-`))
-      const tasks = JSON.parse(
-        run(huntaway, ["rpc", "--env", envFile, "tasks.list", JSON.stringify({ filter: { _tag: "ByProject", project_id: project.id } })]),
-      )
+      const rpc = (m, p) => JSON.parse(run(huntaway, ["rpc", "--env", envFile, m, JSON.stringify(p)]))
+      const project = rpc("profiles.list", null)
+        .flatMap((profile) => rpc("projects.list", { profile_id: profile.id }))
+        .find((p) => key.startsWith(`${p.key}-`))
+      const tasks = rpc("tasks.list", { filter: { _tag: "ByProject", project_id: project.id } })
       json = json.replaceAll(`<${key}'s id>`, tasks.find((t) => t.key === key).id)
     }
     run(huntaway, ["rpc", "--env", envFile, method, json])
