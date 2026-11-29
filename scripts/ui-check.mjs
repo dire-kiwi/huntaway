@@ -201,6 +201,25 @@ export async function open({
     )
   context.setDefaultTimeout(timeout)
   context.setDefaultNavigationTimeout(Math.max(timeout, 15000))
+  if (ui === "gpui") {
+    // On the GPUI page a navigation is done once the mirror has its first frame, as `goto` waits for: the board's wasm
+    // (50 MB) is compiled again in each context, which took over 5 s on a GitHub runner, so a check's own `goto` of
+    // another page (a second tab) gave up on its first element before the page had any. Pages of other origins (a test's
+    // own server) are left as they are.
+    const settled = async (p, nav) => {
+      const r = await nav()
+      if (p.url().startsWith(`${base}/`) || p.url() === base) await mirrored(p)
+      return r
+    }
+    const waits = (p) => {
+      const [goto, reload] = [p.goto.bind(p), p.reload.bind(p)]
+      p.goto = (...a) => settled(p, () => goto(...a))
+      p.reload = (...a) => settled(p, () => reload(...a))
+      return p
+    }
+    const newPage = context.newPage.bind(context)
+    context.newPage = async (...a) => waits(await newPage(...a))
+  }
   const page = await context.newPage()
   const errors = []
   // The app asks every server for its open token (see fetchOpenToken), and only PR previews have one.
