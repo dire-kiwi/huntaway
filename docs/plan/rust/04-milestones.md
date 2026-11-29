@@ -1,0 +1,243 @@
+# 4. Milestones and tasks
+
+The work as board tasks, subtasks of HE-141: one agent, one pull request, merged to `main` on its own. A task depends
+on the ones named; tasks with no dependency between them run in parallel. Sizes are the TypeScript each task replaces
+(non-test lines, counted as in [the README](README.md#what-was-checked-and-how)); "new" is code with no TypeScript
+counterpart (a widget the browser gave the React app for free).
+
+There are two tracks. **The host** (R0 to R9) is checked with the React app against it; **the UI** (G0 to G6) is
+checked against the TypeScript server. They meet at the end, when the GPUI app runs on the Rust host.
+
+## What every task is given
+
+1. This plan's [README](README.md) and [01-crates.md](01-crates.md), then the pages in its row (`01`…`05` are this
+   folder's; `../06` and the like are the Effect plan's).
+2. The TypeScript sources it replaces, named in its row: the specification of behaviour. The Effect plan's page for the
+   area says why they are as they are.
+3. The TypeScript test files whose cases it ports.
+
+## What "done" means for every task
+
+- Every behaviour of the sources it replaces is ported, or named in the pull request as dropped with the line of
+  [05-risks-and-open.md](05-risks-and-open.md) that drops it. The TypeScript tests' cases are ported; a dropped case
+  is named with its reason.
+- `cargo test`, `cargo clippy -- -D warnings`, `cargo fmt --check` and `cargo deny check` pass, and `pnpm check` and
+  `pnpm test` still do.
+- **A host task**: every RPC it serves has a `wire-diff.mjs` scenario that passes, errors included. A schema change is
+  a named migration in both servers. The `tests/ui` files of its area pass with the React app on the Rust host and
+  are added to that pairing in `tests/pairings.json`.
+- **A UI task**: each screen in its row is compared with `ui-compare.mjs` and is under its threshold; the table of
+  mismatches and the diff images of the worst three are in the pull request. The `tests/ui` files of its area pass
+  with the GPUI app on the TypeScript server and are added to that pairing. It was looked at in a browser.
+- The pull request says what it did not verify.
+
+## R0: foundation
+
+Under way in HE-141 (R0.1 to R0.4); R0.5 after them. Nothing else starts before R0.5, except the types (R1.2 and R1.3,
+after R0.3) and the UI's foundation (G0.2 and G0.3, after R0.4).
+
+| Task | Title | Does | Size | Needs | Read | Done when |
+| --- | --- | --- | ---: | --- | --- | --- |
+| R0.1 | Workspace and Cranelift | The Cargo workspace, `rust-toolchain.toml`, `.cargo/config.toml` (Cranelift for dev, LLVM for release and the web profiles), `cargo-deny`, the `rust`, `rust-wasm` and `rust-release` CI jobs; the whole graph built both ways and the per-crate LLVM overrides listed | new | — | 01 | CI green on all three jobs |
+| R0.2 | huntaway-store | `Db` (pragmas, WAL, one writer), the named migrations, `Backup`, `DataDir`, the identity files, the data folder's file types | 1,700 (`platform/Db`, `Migrations`, `Backup`, `DataDir`, `columns`, `Identity`; `migrations/`) | R0.1 | 01; ../04 | The schema tier passes; a folder made by the TypeScript `--seed` opens |
+| R0.3 | Protocol and server skeleton | NDJSON framing and Effect RPC's messages, `Auth` and scopes, `public.*`, `host.info`; axum on `/api/rpc` (websocket and HTTP); `serve`, `token`, `--version`, the ready line, shutdown | 2,000 (contracts' `ids`, `time`, `errors`, `session`, `rpc/public`, `host`, `serialization`; `rpc/AuthLive`, `http/`, `serve.ts`, `bin.ts`) | R0.1 | 01; ../05 | `huntaway rpc public.health` against `huntaway-rs`; recorded messages round-trip |
+| R0.4 | UI and web skeleton | `huntaway-web` boots on `gpui_web` from the host's `/`, connects over a websocket and shows `host.info`; the bundled fonts load; the wasm size budget | 400 (`main.tsx`, `App.tsx`'s frame) | R0.1 | 02 | Draws in headless Chromium, WebGPU or WebGL2 |
+| R0.5 | Parity harness | `test-server.sh --rust`, `--ui`, `--ui-alt`; the `huntaway_ui` cookie in both servers; `HUNTAWAY_IMPL=rust` in the launcher; `wire-diff.mjs`, `folder-swap.sh`, `ui-compare.mjs`, `tests/pairings.json`, their CI jobs; the WebGPU-on-SwiftShader check; the thresholds calibrated on two static screens | new (scripts) | R0.2, R0.3, R0.4 | 03 | `ui-compare` on the token screen and `wire-diff` on `public.*` run in CI |
+
+## R1: a real board, read-only, on the Rust host
+
+| Task | Title | Does | Size | Needs | Read | Done when |
+| --- | --- | --- | ---: | --- | --- | --- |
+| R1.1 | Platform services | `ServerConfig` (every `serve` flag and `HUNTAWAY_*` variable), `Events` (the numbered tail, replay, resync), `Changes`, `KeyedLock`, `Proc` (timeouts, caps, process groups, `agentEnv`), `Secrets`, logging in the old line format, `Lag` | 1,900 (`platform/` but the store's part and telemetry) | R0.5 | 01; ../06 Platform | Its cases ported; `serve --help` lists what the TypeScript's does |
+| R1.2 | Domain types and threads | `huntaway-protocol`: every domain type, error and `BoardEvent`, the thread protocol and its reducer, with the contracts' tests | 3,500 (`packages/contracts/src` but `rpc/`) | R0.3 | ../03 | Fixtures of every type round-trip; the reducer's cases pass |
+| R1.3 | RPC groups | The payloads, results, errors and scopes of all 248 methods in 41 groups | 2,800 (`contracts/src/rpc/`) | R1.2 | ../05 | A structural test: every TypeScript RPC has a Rust one with the same name, scope and error tags |
+| R1.4 | Board reads | The read side of settings, profiles, agent configs, projects, tasks (`TaskRepo`, the full task wire struct, `TaskRefs`), pens, `attachments.get` | 4,500 (of `settings/`, `profiles/`, `projects/`, `tasks/`) | R1.1, R1.3 | ../06 Tasks; inv 07 §7.7–7.9, 09 | Wire scenarios for each read |
+| R1.5 | Watching the board | `board.watch` (snapshot, replay, resync), `ThreadStore`, `ThreadReaders`, `threads.watch`, `threads.page`, `board.previewStatus` | 1,700 (`threads/`, `board/`) | R1.4 | ../05 The board, ../07 Threads | The React app on `huntaway-rs`, on a folder the TypeScript server made with `--demo`, draws the board and a task's thread; writes answer `Unavailable` |
+
+**Shows:** a TypeScript host's board, served read-only by the Rust host, in the React app.
+
+## R2: a board without agents
+
+| Task | Title | Does | Size | Needs | Read | Done when |
+| --- | --- | --- | ---: | --- | --- | --- |
+| R2.1 | Settings, profiles, configs | `HostSettings.update`, `Profiles` and `AgentConfigs` writes, `Usage` (without archives), `host.*` | 1,800 | R1.5 | ../06 Settings; inv 02 §2.1 | Wire scenarios; Settings' profile checks in the React+Rust pairing |
+| R2.2 | Projects | Create from a folder, keys and former keys, update, archive, delete, `branches`; `projects.*` | 1,000 | R2.1 | ../06 Projects | Wire scenarios; the project checks |
+| R2.3 | Task decisions and writes | `tasks/decide.ts` with its cases, `Tasks.create/update/delete`, `lanes`, `checks`, `sets`, `reminders`, `Leftovers`, `Dependencies`; the `Reactor` and `Recovery` skeletons | 3,500 (`tasks/`, `lifecycle/`) | R2.2 | ../01, ../06 Tasks | The board's `tests/ui` checks (drag and drop, search, filters, two tabs) in the React+Rust pairing |
+| R2.4 | Pens, attachments, demo | `Pens`, `penChecks`, `Attachments` (upload, pruner), the demo seed (`--demo`), `--open-token` | 1,200 | R2.3 | inv 02 §2.9 | `test-server.sh --rust --demo` makes the TypeScript's demo board; the folder tier's first round trip |
+
+**Shows:** the board in the React app on the Rust host: projects, tasks, drag and drop, live across two tabs; a
+folder edited by one server and read back by the other.
+
+## R3: threads and Claude runs
+
+| Task | Title | Does | Size | Needs | Read | Done when |
+| --- | --- | --- | ---: | --- | --- | --- |
+| R3.1 | Run folder and shim | `RunDir`, `Shim`, `RunRepo`, `RunFollower`, `Run`, `RunOutput`; the TypeScript `fake-claude` under the Rust host | 1,300 | R2.3 | ../07 The run folder | A fake run's lines are followed from the saved offset |
+| R3.2 | Claude driver | Launch spec (checked against `launchSpecs`, as JSON), line schemas, state, tools, access, the translator, `runs/claude/output.ts`; the 22 recorded Claude sessions | 2,850 (`agents/claude` but fixtures; `runs/claude`) | R3.1, R1.2 | ../07 The two drivers; inv 01 §5, 08 §3.5 | Every recorded session gives the TypeScript's items |
+| R3.3 | Prompts | `huntaway-prompts`: every prompt's text and its fill function, `agents/Prompts.ts`, `agents/prompts/` | 3,400 | R0.5 | ../07 Prompts | Every prompt, filled from the same fixtures, byte for byte the TypeScript's |
+| R3.4 | Send, steer, stop | `Runs`, `RunInput`, `queue`, `LaunchFacts`, `AgentRequests`, `RunWaits`, `TurnHooks`, `SetupThread`, `AssistantLaunch`, `McpControl`; `tasks.send`, `stop`, `dropQueued`, `/new`, `/compact` | 3,000 | R3.2, R3.3 | ../07 The run; inv 01 §2, §9 | The thread and composer checks in the React+Rust pairing |
+| R3.5 | The end of a run | `finish.ts`, `RunEnds`, `decideFinish` with its cases, the reactor's `RunExited`, re-attach at startup, `TaskDeletion`, `runs/sets.ts` | 1,000 | R3.4 | ../07 When a run ends | `restart.test.ts` and `runs.test.ts` in `e2e-rust`; the folder tier's run across the switch |
+| R3.6 | Usage, titles, tokens | `Titles`, `TitleModel`, `UsageWindow`, `Tokens`, `tokens/`, `ContextMeter`, `ContextStatsRepo`, `Compaction`, `SideCalls`, `WindowPrompt`, `StackTitles`, `profiles/usage` | 2,900 | R3.5 | ../07 Titles, usage, tokens | Wire scenarios for `host.usage`, `tasks.context` |
+| R3.7 | Background work, dev servers | `BackgroundWork`, `background.ts`, `DevServers`, `devServers/proc`, `PortForwards`, `TaskTmp`, model fallback | 1,600 | R3.5 | ../07; inv 02 §2.11 | Their e2e cases |
+
+**Shows:** a task started with a real `claude` on the Rust host, its thread streaming in the React app, steered,
+stopped, and the server restarted under it. **Measure** start-up, memory and the follower's lines per second against
+the TypeScript server ([10-testing.md](../10-testing.md#measurements)) before going on.
+
+## R4: what agents ask
+
+| Task | Title | Does | Size | Needs | Read | Done when |
+| --- | --- | --- | ---: | --- | --- | --- |
+| R4.1 | MCP dispatcher | `ToolCalls` (at most once, resume), `tool.ts`, `jsonrpc`, `McpServers`, the control and HTTP transports, `McpCallRepo`, `McpHooks`, `resolve`, the per-run secret | 2,000 | R3.5 | ../07 Board tools | `tools/list` the TypeScript's, for every server |
+| R4.2 | Permissions and questions | `Permissions` (ask, answer, modes, plans, late answers, expiry, the sweeper), `Questions`, `UserMessages`; `permissions.*` | 1,800 | R4.1 | ../07 Permissions | `permissions.test.ts` in `e2e-rust` |
+| R4.3 | Board tools | The read tools, `create_task`, `update_task`, `send_to_task`, `request_user_input`, `finish_work`, pens, tracking, suggestions, connections, `submit_review`'s call (`mcp/tools/` but automations, workflows, learning, gh) | 2,200 | R4.2 | ../07 Board tools; inv 03 §2.3–2.5 | `boardTools.test.ts`, `mcp.test.ts` in `e2e-rust` |
+| R4.4 | Approvals and wait | `Approvals` and the tools that always ask; `Wait`, `wait/`, `background_wait` | 1,400 | R4.3 | ../07 `wait` | Their cases |
+| R4.5 | Approval rules and hooks | `huntaway-shared` (approval rules, the shell reader, gh's rules); `ApprovalRules`; `huntaway-hooks`' three binaries, which the launcher runs | 3,000 (`packages/shared`, `agents/ApprovalRules`, `rules`, `hooks/`) | R4.2 | ../06 Hook commands | `hooks.test.ts` in `e2e-rust`; a hook's median start under 5 ms |
+
+## R5: git, GitHub, review, merge
+
+| Task | Title | Does | Size | Needs | Read | Done when |
+| --- | --- | --- | ---: | --- | --- | --- |
+| R5.1 | Git and worktrees | `Git`, `Worktrees`, `worktree/`, `TaskBase`, `StatusScripts`, `branchNames`, `paths`, `GitHubAccess` | 3,500 | R3.4 | ../06 Git | Its cases, on real git |
+| R5.2 | Changes and checkpoints | `ChangesTab`, `FilesTab`, `Checkpoints` and rewind; `git.*`, `checkpoints.*` | 2,000 | R5.1 | ../06 As built in 4.2, 4.3, HE-79 | The Changes tab's checks in the React+Rust pairing |
+| R5.3 | gh and pull requests | `Gh` (accounts, hardening), `GithubRemote`, `PullRequests`, `PrWatch`, `MergedWatcher`; the `gh` MCP server; `gh-run` | 3,000 | R4.1, R5.1 | ../06 GitHub | Its cases, on the fake GitHub |
+| R5.4 | Reviews | `Reviews`, `Summaries`, `ReviewStats`, `InReview`, `ReviewRepo`; the reactor's `ReviewFinished` | 1,900 | R5.1, R4.3 | ../06 Review | Its cases |
+| R5.5 | Merges and stacks | `Merges`, `merge/decide.ts` with the lane cases, `MergeGate`, `MergeTargets`; `Restack`, `GhStacks`, `MergeFacts`, `RepoBranches`, `StackThreads` | 2,400 | R5.3, R5.4 | ../06 Merge | `flow.test.ts` (with Claude) in `e2e-rust` |
+
+**Shows:** a task goes from To do to Done on the Rust host on its own: worktree, agent, pull request, reviewers, a
+round of fixes, merge.
+
+## R6: Codex and ACP
+
+| Task | Title | Does | Size | Needs | Read | Done when |
+| --- | --- | --- | ---: | --- | --- | --- |
+| R6.1 | Codex | `agents/codex/` (the adapter as `huntaway-rs codex-run`, launch spec, permission modes, lines, translator, requests, dynamic tools), `runs/codex/output.ts`, `CodexQueries`; the 20 recorded Codex sessions | 3,300 | R4.2 | ../07 Codex | `codex.test.ts` and `flow.test.ts` with Codex in `e2e-rust` |
+| R6.2 | ACP agents | `agents/acp/` (the adapter as `huntaway-rs acp-run`), `AcpQueries` | 2,400 | R4.2 | ../07 ACP agents | `acp.test.ts` in `e2e-rust` |
+
+## R7: the rest of one host
+
+Independent of each other unless said; all need R4, and those touching git need R5.1.
+
+| Task | Title | Does | Size | Needs | Read | Done when |
+| --- | --- | --- | ---: | --- | --- | --- |
+| R7.1 | Terminals | `Terminals`, `Pty` on `openpty` (no Python), `attach`, `tmux`; the terminal socket | 650 | R5.1 | ../06 Terminal | The terminal checks in the React+Rust pairing |
+| R7.2 | Agent tools, documents | `AgentTools`, `AgentToolsRepo`, `agentTools/`, `BuiltinSkills`, `configEnv`; `TaskDocuments` | 2,500 | R4.1 | ../06 As built in 6.4 | Wire scenarios for `agentTools.*`, `taskDocuments.*` |
+| R7.3 | Automations | `automations/` and their tools; `croner` against `schedule.ts`' cases | 3,900 | R4.4 | ../06 Automations | `automations.test.ts` in `e2e-rust` |
+| R7.4 | Workflows | `workflows/` (`graph.ts` with its cases, the engine, the store) and their tools; the reactor's workflow steps | 3,750 | R5.5 | ../06 Workflows | Its cases |
+| R7.5 | Assistant | `assistant/`: `Assistant`, `Memory`, `Tracked`, `Brief`, `Google`, `Connections`, `Suggestions` | 3,350 | R7.3 | ../06 Assistant | Its cases |
+| R7.6 | Learning and language servers | `learning/` (`Quiz`, `Guide`, `GuideFiles`), `lsp/`, the learning tools | 3,200 | R4.3 | ../16 | `learning.test.ts`, `guide.test.ts` in `e2e-rust` |
+| R7.7 | Browser and HTML pages | `browser/`: CDP over the pipe, `ChromeInstall`, `Browsers`, the viewer's socket, the `browser` tools, `HtmlRender` | 2,400 | R4.1 | ../06 Browser | Its cases, on this machine's Chromium |
+| R7.8 | Computer use | `desktop/`: `CuaDriver`, `CuaInstall`, `DesktopClaims`, the `desktop` tools | 1,650 | R4.1 | ../06 As built in 6.10 | Its cases, on the fake driver |
+| R7.9 | Spaces | `spaces/`: `Docker`, `Spaces`, `SignIns`, `Teleport` (LevelDB, snappy, Chromium's cookies) | 3,850 | R7.7 | ../06 Spaces | Its cases, on the fake Docker |
+| R7.10 | Speech | `speech/`, `huntaway-speech-worker` on transcribe.cpp | 620, and the C++ build | R1.1 | ../06 Speech | `SpeechEngine`'s cases; a model downloaded and checked |
+| R7.11 | Push, analytics, telemetry | `push/` (RFC 8291, 8292), `analytics/`, `Telemetry` (the outbox, the OTLP receiver, ClickHouse), `cli/telemetry` | 3,700 | R4.2 | ../06 As built in 6.8, 6.9 | A push decrypted by the fake push service; its cases |
+| R7.12 | A2UI | `huntaway-a2ui` (the macros, builder, catalogs, rules), `a2ui_check` | 3,500 (`packages/a2ui`) | R4.3 | ../07 Interactive replies | `packages/a2ui`'s cases |
+| R7.13 | Plugin host | Depends on the open question: the Node plugin host (`PluginHost` over a socket, pages, calls, routes, MCP tools; `plugins/<id>/plugin.db` as now), or the docs plugin ported | 450, and new | R4.1 | ../15 | `docs.test.ts` in `e2e-rust` |
+| R7.14 | Repos, archives, Asana, fanout | `GithubRepos`, `Relocation`, `Asana`, `ConfigArchives`, `dataFolders`, `claudeLogin`, `Fanout` | 2,000 | R5.3 | ../06 As built in 6.11 | Their cases |
+
+## R8: hosts
+
+| Task | Title | Does | Size | Needs | Read | Done when |
+| --- | --- | --- | ---: | --- | --- | --- |
+| R8.1 | Links and the relay | `Links`, `LinkRepo`, `LinkConnections`, `Relay`, `pipe`, `SessionSeal`, `Hubs`; `hub.hosts.*`, `link.*` | 1,800 | R4.3 | ../08 | `hosts.test.ts` in `e2e-rust`, **and a TypeScript hub with a Rust host, and the reverse** |
+| R8.2 | Dial-in, SSH, devices | `Ssh`, `Uplink`, `HostTools`, `AssistantHost`, `Mesh`, `Devices` and pairing, `mcp/acrossHosts`, `ssh-host` | 1,300 | R8.1, R7.5 | ../08 | The `hosts-*` e2e files |
+| R8.3 | Discovery, settings sync | `Discovery` (mDNS, UDP, Tailscale), `SettingsSync`, its exchange and fields, `CopyConfig` | 2,500 | R8.1 | ../08 | `hosts-sync.test.ts` across the two languages |
+
+## R9: updates, packages, the switch
+
+| Task | Title | Does | Size | Needs | Read | Done when |
+| --- | --- | --- | ---: | --- | --- | --- |
+| R9.1 | Supervisor and updates | `Supervisor`, `Restarts`, `Updater`, `HostUpdates`, `admin.*`; the launcher execs `huntaway-rs` on exit 75 | 700 | R8.1 | ../06 Startup; inv 05 §2.6 | `launcher.test.ts`, `server.test.ts` in `e2e-rust` |
+| R9.2 | Releases and packages | `Releases`, `releases/`, `Service`, `Systemd`; a Rust release (one binary, the web build, the shim, the launcher), the install scripts | 1,650, and scripts | R9.1 | ../02 Releases | `releases.test.ts`; a release installed on a scratch host |
+| R9.3 | The rest of the CLI; the phone | `rpc`, `dev`, `install-service`, `google-auth`, `mcp-stdio`; the phone app run against the Rust host | 820 | R9.1 | ../06 The CLI | `huntaway-rs rpc --list` the TypeScript's; the phone's screens checked |
+| R9.4 | Rehearsal folders | `ReadOnlyMain`, `ImportGuard`, the read-only spawner, `AuthReadOnly` | 850 | R9.1 | ../06 A read-only server | `rehearsal.test.ts` in `e2e-rust` |
+| R9.5 | The host switch | Every e2e file, wire scenario and folder round trip green; `fake-claude`, `fake-gh` and the fakes ported to `huntaway-testing`; the React+Rust pairing whole; the switch on each host (the user's); the TypeScript server kept one release as the way back, then removed | 5,500 (`packages/testing`) | R9.2, R9.3, R9.4, R7, R6 | 03 | The React+Rust pairing passes the whole suite |
+
+## G0: the UI's foundation
+
+G0.1 is R0.4, the skeleton.
+
+| Task | Title | Does | Size | Needs | Screens (threshold) | Done when |
+| --- | --- | --- | ---: | --- | --- | --- |
+| G0.2 | huntaway-client | Sessions (one per host, reconnect, relayed), the board model (`applyBoardEvent`, optimistic moves), threads (windows, pages, the reducer), queries, mutations, invalidation; the socket trait (web and native) | 4,000 (`packages/client`, `apps/web/src/state`) | R0.4, R1.3 | — | `packages/client`'s cases; a board followed live from the TypeScript server |
+| G0.3 | The browser's side | `router.ts` with its cases, storage under the same keys, **the accessibility mirror** with pointer forwarding, **the frames layer** with clipping, notifications, the file input | 800, and new | R0.4 | — | A `tests/ui` file clicks and types through the mirror; a frame under a menu is clipped |
+| G0.4 | Theme, fonts, icons | The `Theme` from `index.css` and `theme.ts`, the bundled fonts, lucide's icons, `tw2gpui.mjs`; the token screen | 450 | R0.5 | token screen (1.5 %) | The first screen under its threshold |
+
+## G1: widgets
+
+| Task | Title | Does | Size | Needs | Screens (threshold) | Done when |
+| --- | --- | --- | ---: | --- | --- | --- |
+| G1.1 | Primitives | `ui/`: controls, `Modal`, `ContextMenu`, `Select`, `Help`, `Loading`, status, time, links, `AgentIcon`; scroll areas, tooltips, images | 2,000, and new | G0.4 | a page of every primitive, both apps (1.5 %) | Keyboard and focus as the React ones |
+| G1.2 | Text input | `TextField`, `TextArea` (selection, IME, undo, clipboard, auto-grow), the `@`, `/` and template completions | 800, and new | G1.1 | the composer empty, with a completion open (1.5 %) | IME composition checked in Chromium |
+| G1.3 | Markdown, code, selection | `comrak` to elements, `syntect` on shiki's grammars and the board's theme, `SelectableText` | 600, and new | G1.1 | a Markdown page with every element, code in five languages (3 %, 4 %) | Tokens split as shiki's on the fixtures |
+
+## G2: the board
+
+| Task | Title | Does | Size | Needs | Screens (threshold) | Done when |
+| --- | --- | --- | ---: | --- | --- | --- |
+| G2.1 | Shell and sidebar | `App.tsx`, the shell, `Sidebar`, `sidebar/`, notifications and push, `AgentsPill`, the move and title modals, errors, `shortcuts.ts`, page shortcuts | 3,800 | G0.2, G0.3, G1.1 | sidebar open and folded, notifications, phone menu (1.5 %) | Its `tests/ui` files in the GPUI+TypeScript pairing |
+| G2.2 | Columns and cards | `Board`, `TaskBoard`, `taskBoard/`, `TaskCard`, `BoardControls`, `boardQuery`, `taskOrder`, `Lasso`, the confirm dialogs, `Dependencies`, `boardHelpers`; drag and drop | 4,200 | G2.1 | the demo board; filtered; a card dragged; the lasso; the phone board (2 %) | The board's `tests/ui` files |
+| G2.3 | Stacks, pens, sets, graph | `StackCard`, `stacks`, `StackedOn`, `MergesInto`, `MergeWork`, `Pens`, `penModel`, `Sets`, `Fanout`, `GraphView` | 3,200 | G2.2 | a stack open, the pens tab, the graph view (2 %) | Their `tests/ui` files |
+| G2.4 | New task | `newTask/`, `NewTaskModal`, attachments by picker, paste and drop | 2,200 | G1.2, G2.1 | empty; filled with an attachment; the phone sheet (1.5 %) | Its `tests/ui` files |
+
+## G3: a task
+
+| Task | Title | Does | Size | Needs | Screens (threshold) | Done when |
+| --- | --- | --- | ---: | --- | --- | --- |
+| G3.1 | Task view | `TaskView`, `view/` and `details/`, the title, tabs and panes, `ExternalLinks`, `Thread.tsx`'s frame | 3,500 | G2.1 | Details of a task with a pull request; the panes resized (1.5 %) | Its `tests/ui` files |
+| G3.2 | The thread | `ItemList`, `items`, `itemModel`, `threadModel`, `tools`, `turnFold`, `subagents`, `Background`, task refs and doc links | 2,800 | G3.1, G1.3 | a running turn, tool groups folded and open, a subagent, a long thread scrolled (3 %) | The thread's `tests/ui` files |
+| G3.3 | Cards and replies | `requestCards`, `approvalDetails`, the connection, sign-in, suggestion and quiz cards, A2UI replies (`a2ui/`), HTML pages and mail drafts in frames | 3,000 | G3.2, G0.3 | an approval, a question, an A2UI reply, an HTML page (3 %) | `permissions`, `htmlPage` and their files |
+| G3.4 | The composer | `Composer`, `drafts`, `ModeSelect`, `ModelEffort`, `Attachments`, dictation (`Dictation`, `speech/recorder`) | 1,500 | G3.2, G1.2 | empty, a draft, attachments, the mode menu, recording (1.5 %) | The composer's files |
+| G3.5 | Review, rewind, documents | `Review`, `Reviewers`, `Rewind`, `Context`, `ContextStats`, `Document` with `planTheme` and `htmlFrame` in frames, Mermaid | 2,700 | G3.2, R7.7 | a review, rewind, a plan, context stats (3 %) | Their files |
+| G3.6 | Terminal, browser, desktop | `huntaway-term` on `alacritty_terminal`; `Terminal`, `BrowserStream`, `BrowserBar`, `Desktop`; the streams drawn and driven | 1,400, and new | G3.1 | a terminal with output; the browser tab (stream masked) (4 %) | The terminal and browser files |
+| G3.7 | Assistant and its pages | `AssistantPage`, `Memory`, `Brief`, `GoogleCard`, `Routines`, `Workflows`, `Reminders`, `ActionLog`, `ApprovalRules`, `WorktreeSetup` | 2,600 | G3.2 | the assistant, memory, brief (3 %) | Their files |
+
+## G4: code
+
+| Task | Title | Does | Size | Needs | Screens (threshold) | Done when |
+| --- | --- | --- | ---: | --- | --- | --- |
+| G4.1 | Changes tab | `changes/`: the tree of changes, `DiffLines` virtual, compare, line comments, highlighting | 2,950 | G3.1, G1.3 | a diff split and unified, a comment, a large diff scrolled (4 %) | The Changes tab's files |
+| G4.2 | Code tab | `code/`: the file tree, the file view, symbols | 1,100 | G3.1, G1.3 | a tree and a file (4 %) | Its files |
+| G4.3 | Learning and the editor | `learning/`, `huntaway-editor` in place of Monaco, its LSP client over the ticket socket, Mermaid through the host | 2,950, and new (the editor) | G1.3, G1.2 | the learn page, a subject, a guide page with an editor (3 %, 4 %) | `guide`, `learning` files |
+
+## G5: settings
+
+| Task | Title | Does | Size | Needs | Screens (threshold) | Done when |
+| --- | --- | --- | ---: | --- | --- | --- |
+| G5.1 | Hosts and server | `settings/hosts/`, `settings/server/`, `HostPage`, `Hosts`, `Network`, `Server`, `HostDesktop`, versions, onboarding; the pairing QR | 3,700 | G2.1 | each tab (1.5 %) | Their files |
+| G5.2 | Projects and agents | `settings/project/`, `settings/agentTools/`, `AgentTools`, `AgentStepTools`, `ClaudeConfigs`, `Assistants`, `ArchivedProjects`, `NewProjectModal`, `DirPicker`, `GithubRepos`, `TemplateField`, `Voice`, `Experiments`, `Shortcuts`, `Plugins` | 4,400 | G2.1, G1.2 | each tab (1.5 %) | Their files |
+| G5.3 | Automations and workflows | `settings/automations/`, `settings/workflows/` with the canvas editor (pan, zoom, drag) | 4,200 | G2.1 | the list, an automation, the canvas at two zooms (2 %) | Their files |
+| G5.4 | Analytics and usage | `settings/analytics/`, `Analytics`, `TokenStats`, `DiskUsage`, `Usage`, `Telemetry`, the charts | 4,000 | G2.1 | each chart on the demo data (3 %) | Their files |
+| G5.5 | Spaces, sign-ins, plugin pages | `HostSpaces`, `SiteSignIns`, `TeleportDialog`, `Guide`, `plugins/` (`PluginFrame`, `PluginPage`), `Settings.tsx` | 1,700 | G0.3, G2.1 | the docs plugin's pages, the guide (1 % outside the frame) | Their files |
+
+## G6: the UI switch
+
+| Task | Title | Does | Size | Needs | Screens (threshold) | Done when |
+| --- | --- | --- | ---: | --- | --- | --- |
+| G6.1 | Phone layout | Every screen at 390×844 with touch; long press, touch scrolling | — | G5 | every screen's phone state | The phone screens under threshold |
+| G6.2 | Desktop app | `huntaway-desktop` in place of Electron (open question) | 3,300 (`apps/desktop`) | G5, R9.2 | the progress page | `Servers`' cases; a window on a started server |
+| G6.3 | The UI switch | The GPUI build at `/` on both servers; React behind the cookie for one release, then removed with the TypeScript server | — | G6.1, R9.5 | all | **The GPUI+Rust pairing passes the whole suite and every screen is under threshold** |
+
+## Order at a glance
+
+```
+R0 ─► R1 ─► R2 ─► R3 ─► R4 ─┬─► R5 ─┬─► R7 (fourteen in parallel) ─┐
+                            │       └─► R6                         ├─► R9 ─┐
+                            └─► R8 ────────────────────────────────┘       │
+R1.3 ─► G0 ─► G1 ─► G2 ─► G3 ─► G4 ─► G5 ─► G6.1 ──────────────────────────┴─► G6.3
+```
+
+55 host tasks and 28 UI tasks: 83. The host's tasks replace about 106,000 lines of server and 23,000 of packages; the
+UI's about 61,000 lines of components and state, and add what GPUI does not give (text input, selection, Markdown,
+the editor, the terminal, the mirror and frames).
+
+## Working on a board while building its replacement
+
+The habits of [13-milestones.md](../13-milestones.md#working-on-a-board-while-building-its-replacement) hold: a pull
+request merges the day it opens; a task never stacks on another's branch; one RPC group, one migration, one view per
+file, so two tasks rarely edit the same lines. Two more for this port:
+
+- **The TypeScript keeps changing** while the port is written. A feature merged to the TypeScript after its area was
+  ported is ported too, in a task of its own, named after the TypeScript task (`HE-<n> in Rust`). A schema change is
+  always made in both in one pull request.
+- **Freeze before the switch.** From R9.5 and G6.3, new features go into Rust only.
