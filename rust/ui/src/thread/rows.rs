@@ -396,20 +396,38 @@ impl ThreadView {
                             ))),
                     )
                     .when_some(
-                        data.key.clone().filter(|_| data.task_id.is_some()),
-                        |d, k| {
+                        data.key.clone().zip(data.task_id.clone()),
+                        |d, (k, task_id)| {
+                            let router = self.router.clone();
                             d.child(
                                 div()
+                                    .id(SharedString::from(format!("report-open-{key}")))
                                     .ml_auto()
                                     .flex_none()
                                     .mono()
                                     .text_color(theme::faint())
-                                    .child(huntaway_a11y::text(k)),
+                                    .hover(|s| s.text_color(theme::fg()).underline())
+                                    .cursor_pointer()
+                                    .on_click(move |_, _, _| {
+                                        if let Some(r) = &router {
+                                            r.open_task_modal(&task_id);
+                                        }
+                                    })
+                                    .child(k.clone())
+                                    .a11y(
+                                        huntaway_a11y::Node::new(huntaway_a11y::Role::Button)
+                                            .text(k)
+                                            .title("Open its thread"),
+                                    ),
                             )
                         },
                     ),
             )
             .child(body)
+            .a11y(
+                huntaway_a11y::Node::new(huntaway_a11y::Role::Generic)
+                    .attr("data-testid", "routine-report"),
+            )
             .into_any_element()
     }
 

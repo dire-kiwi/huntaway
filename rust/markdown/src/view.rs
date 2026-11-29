@@ -11,7 +11,7 @@ use gpui::{
     div, px,
 };
 
-use crate::block::{BoxStyle, Cell, Document, LayoutCache, Marker, Node, Row};
+use crate::block::{BoxStyle, Cell, Document, LayoutCache, LinkAttrs, Marker, Node, Row, TextRole};
 use crate::highlight::{self, fence_lang};
 use crate::inline::{Atom, Geometry, Paragraph, RunStyle};
 use crate::links::{DocPath, board_doc_link, shows_url};
@@ -53,6 +53,9 @@ pub enum LinkTarget {
     FootnoteBack(usize, usize),
 }
 
+/// [`Markdown::on_select`].
+pub type OnSelect = Rc<dyn Fn(&mut Window, &mut App)>;
+
 pub type ResolveTask = Rc<dyn Fn(&str, &str) -> Option<TaskLink>>;
 pub type OnLink = Rc<dyn Fn(&LinkTarget, &mut Window, &mut App)>;
 
@@ -68,6 +71,25 @@ pub struct Options {
     /// A guide's page (index.css's `.guide-prose`): 14.5px text on lines of 1.7, its headings smaller (h1 1.7em, h2
     /// 1.3em with 1.8em above, h3 1.1em), everything else in proportion.
     pub guide: bool,
+    /// The attributes a link's element has on the React page (`href`, `target`), for the accessibility tree; without
+    /// it, [`default_link_attrs`].
+    pub link_attrs: Option<LinkAttrsOf>,
+}
+
+/// [`Options::link_attrs`].
+pub type LinkAttrsOf = Rc<dyn Fn(&LinkTarget) -> Vec<(SharedString, SharedString)>>;
+
+/// A link's attributes as MarkdownView's `<a>` has them: an address opens in a new tab, a board document in the board.
+pub fn default_link_attrs(target: &LinkTarget) -> Vec<(SharedString, SharedString)> {
+    match target {
+        LinkTarget::Url(href) => vec![
+            ("href".into(), href.clone().into()),
+            ("target".into(), "_blank".into()),
+            ("rel".into(), "noreferrer".into()),
+        ],
+        LinkTarget::Doc(doc) => vec![("href".into(), doc.path.clone().into())],
+        LinkTarget::Task(_) | LinkTarget::Footnote(_) | LinkTarget::FootnoteBack(..) => vec![],
+    }
 }
 
 impl Default for Options {
@@ -78,6 +100,7 @@ impl Default for Options {
             resolve_task: None,
             origin: "http://localhost".into(),
             guide: false,
+            link_attrs: None,
         }
     }
 }
@@ -101,6 +124,8 @@ struct Built {
     root: Rc<Node>,
     blocks: Vec<BlockText>,
     links: Vec<LinkTarget>,
+    /// The links' attributes, for the accessibility tree.
+    link_attrs: LinkAttrs,
     cache: LayoutCache,
 }
 
@@ -117,6 +142,10 @@ pub struct Markdown {
     geometry: Geometry,
     on_link: Option<OnLink>,
     on_drawn: Option<Box<dyn FnOnce()>>,
+    /// Called once text is selected from the accessibility mirror (the page's own selection).
+    on_select: Option<OnSelect>,
+    /// The passages marked in the text.
+    marks: Rc<Vec<crate::block::PassageMark>>,
 }
 
 impl Markdown {
@@ -134,6 +163,8 @@ impl Markdown {
             geometry: Geometry::default(),
             on_link: None,
             on_drawn: None,
+            on_select: None,
+            marks: Rc::default(),
         }
     }
 
@@ -155,6 +186,51 @@ impl Markdown {
 
     pub fn on_link(&mut self, f: impl Fn(&LinkTarget, &mut Window, &mut App) + 'static) {
         self.on_link = Some(Rc::new(f));
+    }
+
+    /// Marks passages of the text (a guide's passages asked about).
+    pub fn set_marks(&mut self, marks: Vec<crate::block::PassageMark>, cx: &mut Context<Self>) {
+        if *self.marks != marks {
+            self.marks = Rc::new(marks);
+            cx.notify();
+        }
+    }
+
+    /// Where `quote` is in the text: the block and its bytes, the one after `before` first (a guide's question's
+    /// passage, `rangeOf`).
+    pub fn find_passage(
+        &mut self,
+        quote: &str,
+        before: Option<&str>,
+    ) -> Option<(usize, Range<usize>)> {
+        let quote = quote.trim();
+        if quote.is_empty() {
+            return None;
+        }
+        self.built();
+        let blocks = self.blocks();
+        let find = |with: Option<&str>| {
+            blocks.iter().enumerate().find_map(|(i, b)| {
+                let at = match with {
+                    Some(before) => b
+                        .text
+                        .find(&format!("{before}{quote}"))
+                        .map(|a| a + before.len()),
+                    None => b.text.find(quote),
+                }?;
+                Some((i, at..at + quote.len()))
+            })
+        };
+        before
+            .filter(|b| !b.is_empty())
+            .and_then(|b| find(Some(b)))
+            .or_else(|| find(None))
+    }
+
+    /// Called after text is selected from the accessibility mirror (a selection the page made), as a mouse's
+    /// release after selecting is.
+    pub fn on_select(&mut self, f: impl Fn(&mut Window, &mut App) + 'static) {
+        self.on_select = Some(Rc::new(f));
     }
 
     /// Called once the document has been drawn (for screenshots).
@@ -188,10 +264,21 @@ impl Markdown {
                 marker: None,
                 children,
             };
+            let attrs = self.options.link_attrs.clone();
+            let link_attrs = Rc::new(
+                b.links
+                    .iter()
+                    .map(|l| match &attrs {
+                        Some(f) => f(l),
+                        None => default_link_attrs(l),
+                    })
+                    .collect(),
+            );
             self.built = Some(Built {
                 root: Rc::new(root),
                 blocks: b.blocks,
                 links: b.links,
+                link_attrs,
                 cache: LayoutCache::default(),
             });
         }
@@ -452,13 +539,46 @@ impl Focusable for Markdown {
 impl Render for Markdown {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let built = self.built();
-        let (root, cache) = (built.root.clone(), built.cache.clone());
+        let (root, cache, links) = (
+            built.root.clone(),
+            built.cache.clone(),
+            built.link_attrs.clone(),
+        );
         let doc = Document {
             root,
             cache,
             geometry: self.geometry.clone(),
             selections: Rc::new(self.selections()),
             selection_color: style::selection(),
+            links,
+            marks: self.marks.clone(),
+            on_select: Some({
+                let me = cx.entity().downgrade();
+                Rc::new(
+                    move |block, range: Range<usize>, window: &mut Window, cx: &mut App| {
+                        let then = me
+                            .update(cx, |md, cx| {
+                                md.select(
+                                    Pos {
+                                        block,
+                                        offset: range.start,
+                                    },
+                                    Pos {
+                                        block,
+                                        offset: range.end,
+                                    },
+                                    cx,
+                                );
+                                md.on_select.clone()
+                            })
+                            .ok()
+                            .flatten();
+                        if let Some(f) = then {
+                            f(window, cx);
+                        }
+                    },
+                )
+            }),
         };
         if let Some(drawn) = self.on_drawn.take() {
             drawn();
@@ -500,8 +620,21 @@ impl Render for Markdown {
             )
             .relative()
             .w_full()
+            // MarkdownView's `<div className="prose-chat">` (GuideMarkdown's adds `guide-prose`), which checks find
+            // a message's links in.
+            .child(huntaway_a11y::open(
+                huntaway_a11y::Node::new(huntaway_a11y::Role::Generic).attr(
+                    "class",
+                    if self.options.guide {
+                        "prose-chat guide-prose"
+                    } else {
+                        "prose-chat"
+                    },
+                ),
+            ))
             .child(watch)
             .child(doc)
+            .child(huntaway_a11y::close())
     }
 }
 
@@ -648,7 +781,11 @@ impl Build<'_> {
                     ix.bold_color = None;
                 }
                 let atoms = self.atoms(content, &ix);
-                self.text(atoms, &ix.base, lh, TextAlign::Left, "\n\n", margin)?
+                let mut node = self.text(atoms, &ix.base, lh, TextAlign::Left, "\n\n", margin)?;
+                if let Node::Text { role, .. } = &mut node {
+                    *role = TextRole::Heading(*level);
+                }
+                node
             }
             Block::Quote(blocks) => {
                 let inner = Cx {
@@ -768,6 +905,7 @@ impl Build<'_> {
             para: Rc::new(para),
             index,
             nowrap,
+            role: TextRole::Paragraph,
         }
     }
 
@@ -1073,7 +1211,10 @@ impl Build<'_> {
             None => vec![Atom::Text(text.to_string(), base.clone())],
         };
         let para = Paragraph::new(atoms, base.font(), strut, lh, TextAlign::Left, true);
-        let text = self.text_node(para, "\n\n", (0., 0.), true);
+        let mut text = self.text_node(para, "\n\n", (0., 0.), true);
+        if let Node::Text { role, .. } = &mut text {
+            *role = TextRole::Code(if highlight { fence_lang(lang) } else { None });
+        }
         Node::Box {
             margin,
             style: BoxStyle {

@@ -122,7 +122,7 @@ pub fn cards(
                 .text_size(px(12.))
                 .line_height(px(18.))
                 .text_color(theme::faint())
-                .child(empty_text(tasks, s, env.narrow))
+                .child(huntaway_a11y::text(empty_text(tasks, s, env.narrow)))
                 .into_any_element(),
         );
     }

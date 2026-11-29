@@ -152,6 +152,10 @@ pub struct ThreadView {
     settling: bool,
     sub_scroll: gpui::ScrollHandle,
     on_drawn: Option<Box<dyn FnOnce()>>,
+    /// What opens the tasks the thread links to (a routine report's run, in a dialog over the page).
+    pub router: Option<huntaway_client::route::Router>,
+    /// The task as its view read it (`tasks.get`), for one the board hasn't got (a routine's thread): its host and it.
+    fetched: Option<(String, Arc<Task>)>,
     /// G3.5: the task's turns, for the user messages' rewind marks.
     turns: rewind::ThreadTurns,
     /// Each entry's height as last measured, by its key, for the mirror's nodes of rows not drawn.
@@ -240,6 +244,8 @@ impl ThreadView {
             settling: false,
             sub_scroll: gpui::ScrollHandle::new(),
             on_drawn: None,
+            router: None,
+            fetched: None,
             turns: Default::default(),
             heights: Default::default(),
             shown: false,
@@ -266,6 +272,24 @@ impl ThreadView {
         self.task.as_ref()
     }
 
+    /// Follows `task` on `host` though the board hasn't got it (a routine's thread, which no list has).
+    pub fn set_fetched(&mut self, host: &str, task: Arc<Task>, cx: &mut Context<Self>) {
+        self.fetched = Some((host.to_owned(), task));
+        self.board_changed(cx);
+    }
+
+    /// It has rows to show, or its agent is running.
+    pub fn has_rows(&self) -> bool {
+        !self.entries.is_empty() || self.task.as_ref().is_some_and(|t| t.running)
+    }
+
+    /// Its thread is read and has nothing in it, and its agent isn't running (Thread.tsx's `empty`).
+    pub fn loaded_empty(&self) -> bool {
+        self.thread.snap.is_some()
+            && self.entries.is_empty()
+            && !self.task.as_ref().is_some_and(|t| t.running)
+    }
+
     /// The board changed: the task as it is now, and its thread followed once its host is known.
     fn board_changed(&mut self, cx: &mut Context<Self>) {
         let board = self.client.board().get();
@@ -275,8 +299,13 @@ impl ThreadView {
                 .values()
                 .find(|t| t.item.key.eq_ignore_ascii_case(&self.want))
         });
-        let Some(found) = found else { return };
-        let (host, task) = (found.host_id.to_string(), found.item.clone());
+        let (host, task) = match (found, &self.fetched) {
+            (Some(found), _) => (found.host_id.to_string(), found.item.clone()),
+            (None, Some((host, task))) if task.id == self.want || task.key == self.want => {
+                (host.clone(), task.clone())
+            }
+            _ => return,
+        };
         let cwd = task.worktree_path.clone().or_else(|| {
             let pid = task.project_id.as_deref()?;
             board
@@ -363,7 +392,11 @@ impl ThreadView {
     /// scrolled column with its text, as the React page has every loaded row in its DOM: a check finds them, and
     /// scrolls to one before a click. Those below the screen are where the list measured them; those above, spread
     /// over the height above it by the heights they had when drawn.
-    fn undrawn_rows(&self, state: &ListState) -> huntaway_a11y::Hook {
+    fn undrawn_rows(
+        &self,
+        state: &ListState,
+        quizzes: HashMap<String, (String, Option<String>)>,
+    ) -> huntaway_a11y::Hook {
         let state = state.clone();
         let entries = self.entries.clone();
         let cwd = self.cwd.clone();
@@ -419,15 +452,27 @@ impl ThreadView {
                 let (e, Some(b)) = (&entries[ix], at[ix]) else {
                     continue;
                 };
+                // A quiz card is its group (`Question N`) with its pill's words.
+                let quiz = quizzes.get(e.key());
                 let (key, parts) = match e {
                     Entry::Older => ("older".to_owned(), vec![older.to_owned()]),
                     Entry::Notice(_) => ("notice".to_owned(), vec![why.clone()]),
-                    _ => (format!("row:{}", e.key()), entry_text(e, cwd.as_deref())),
+                    _ => match quiz {
+                        Some((_, said)) => {
+                            (format!("row:{}", e.key()), said.iter().cloned().collect())
+                        }
+                        None => (format!("row:{}", e.key()), entry_text(e, cwd.as_deref())),
+                    },
                 };
                 if parts.iter().all(String::is_empty) || drawn.contains(key.as_str()) {
                     continue;
                 }
                 let mut node = Node::new(Role::Generic).key(key);
+                if let Some((label, _)) = quiz {
+                    node = Node::new(Role::Group)
+                        .name(label.clone())
+                        .key(node.key.clone().unwrap_or_default());
+                }
                 if e.in_column() {
                     node = node.in_group(column_node());
                 }
@@ -773,6 +818,24 @@ impl ThreadView {
         md
     }
 
+    /// [`Self::markdown`] with its code blocks highlighted (MarkdownView's `code`: a quiz card's prompt).
+    fn markdown_code(&mut self, key: &str, text: &str, cx: &mut Context<Self>) -> Entity<Markdown> {
+        if !self.markdowns.borrow().contains_key(key) {
+            let options = Options {
+                highlight_code: true,
+                resolve_task: Some(self.resolver()),
+                ..Options::default()
+            };
+            let md = cx.new(|cx| {
+                let mut md = Markdown::new(SharedString::from(text.to_owned()), options, cx);
+                md.on_link(|target, _window, cx| open_link(target, cx));
+                md
+            });
+            self.markdowns.borrow_mut().insert(key.to_owned(), md);
+        }
+        self.markdown(key, text, cx)
+    }
+
     fn markdown_view(&self, key: &str, text: &str, cx: &mut Context<Self>) -> Entity<Markdown> {
         if let Some(md) = self.markdowns.borrow().get(key) {
             if md.read(cx).source() != text {
@@ -864,6 +927,9 @@ impl ThreadView {
             std::mem::take(&mut self.drift_docs),
         );
         self.drifts.insert(entry.key().to_owned(), drift);
+        // Each row a node of its own key, so its mirror stays the same element as rows before it come and go.
+        let node =
+            huntaway_a11y::Node::new(huntaway_a11y::Role::Generic).key(entry.key().to_owned());
         if !entry.in_column() {
             // Above the column: the notice and the loader are as wide as the thread.
             return body
@@ -884,6 +950,8 @@ impl ThreadView {
             if first_in_column { 24. } else { 16. } + fix,
             if last { 24. + tail } else { 0. },
         )
+        .a11y(node)
+        .into_any_element()
     }
 
     /// Moves each row by whole pixels so that it starts where Chromium's does. GPUI gives each row a whole number of
@@ -1109,12 +1177,10 @@ fn column(body: AnyElement, top: f32, bottom: f32) -> AnyElement {
         .into_any_element()
 }
 
-/// Opens a link of a message: another page in a new tab; a task or a document isn't opened from here yet.
+/// Opens a link of a message: another page in a new tab, a board document in the board; a task isn't opened from here
+/// yet.
 fn open_link(target: &LinkTarget, cx: &mut App) {
-    match target {
-        LinkTarget::Url(url) => cx.open_url(url),
-        other => log::info!("the thread doesn't open {other:?} yet"),
-    }
+    crate::app::open_markdown_link(target, cx)
 }
 
 impl Render for ThreadView {
@@ -1157,6 +1223,22 @@ impl Render for ThreadView {
         let viewport = f32::from(state.viewport_bounds().size.height);
         let thumb = huntaway_widgets::scroll::thumb(viewport, viewport + max, -offset)
             .filter(|_| self.scrollbar);
+        // The quiz cards as the mirror has those the list doesn't draw: the group each is, and its pill's words.
+        let quiz_rows: Vec<(String, i64, serde_json::Value)> = self
+            .entries
+            .iter()
+            .filter_map(|e| match e {
+                Entry::Row(_, row) => match &**row {
+                    Row::Quiz { key, id, request } => Some((key.clone(), *id, request.clone())),
+                    _ => None,
+                },
+                _ => None,
+            })
+            .collect();
+        let quizzes: HashMap<String, (String, Option<String>)> = quiz_rows
+            .into_iter()
+            .map(|(key, id, request)| (key, self.quiz_summary(id, &request, cx)))
+            .collect();
         let scope = self.cards.frames.clone();
         let full = self.render_full_page(window, cx);
         root.track_focus(&self.keys)
@@ -1211,7 +1293,7 @@ impl Render for ThreadView {
                                         !self.shown,
                                     ),
                                 )
-                                .when(self.shown, |d| d.child(self.undrawn_rows(&state)))
+                                .when(self.shown, |d| d.child(self.undrawn_rows(&state, quizzes)))
                                 .a11y(
                                     huntaway_a11y::list_scroller(&state, {
                                         let this = cx.entity().downgrade();

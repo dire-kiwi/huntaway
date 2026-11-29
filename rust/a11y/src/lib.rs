@@ -198,6 +198,8 @@ pub enum Request {
     /// A [`Node::scroller`]'s content is to be scrolled to `x`, `y` (CSS pixels from its start): its mirror was
     /// scrolled from the page (a script's `scrollTo`, `scrollTop`, `scrollIntoView`).
     Scroll { x: f32, y: f32 },
+    /// Part of its text is selected (UTF-16 offsets): the page selected it in its mirror (a check's `Range`).
+    Select { selection: Range<usize> },
 }
 
 /// What a scroller shows of its content (see [`Node::scroller`]).
@@ -254,6 +256,9 @@ pub struct Node {
     pub scroll: Option<Scroll>,
     /// It scrolls as this GPUI scroll handle has it, read once the frame is laid out ([`Node::scroll_handle`]).
     pub scroll_handle: Option<gpui::ScrollHandle>,
+    /// A run of text inside its parent's (a span of a paragraph): its mirror flows inline in its parent's, unplaced,
+    /// so the parent's `innerText` reads as the text does.
+    pub inline: bool,
     /// A text field's selection (UTF-16 offsets, as the DOM counts), which its mirror's follows as GPUI's changes.
     pub selection: Option<Range<usize>>,
     /// The box its siblings of the same group share (see [`Node::in_group`]).
@@ -417,6 +422,11 @@ impl Node {
                 smooth: false,
             })
         })
+    }
+    /// A run of text in its parent's: see [`Node::inline`].
+    pub fn inline(mut self) -> Self {
+        self.inline = true;
+        self
     }
     /// The name a check finds it by: its name, else its text, else its title.
     pub fn label(&self) -> Option<&SharedString> {

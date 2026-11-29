@@ -621,6 +621,7 @@ pub fn workflows_list(
                     })
                     .icon(if on { Icon::Loader2 } else { Icon::Play }, 11.)
                     .label("Run")
+                    .aria_label(format!("Run {}", w.name))
                     .on_click(move |_, _, cx| {
                         let _ = &name;
                         act(

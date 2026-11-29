@@ -300,6 +300,17 @@ fills `locator("textarea")`, which finds gpui_web's IME textarea as well as the 
 page can't avoid without patching gpui_web), hosts' second (the task view's status buttons, `role=button[name='Needs
 attention']`), and forkedSkills (a forked Skill's subagent rows in a thread, `[data-tool-row]`).
 
+The assistant's, learning's, the docs', automations', workflows' and the task panes' pass (HE-141) added 23 files to
+both GPUI pairings: assistant, assistantHost, automations, brief, browser, checkIns, desktop, docLinks, docsEditor,
+docsOnLinkedHost, documentCsp, driver, guide, learningGuide, learningHosts, markdownImages, plan, planDiagrams,
+routines, terminal, workflowPresets, workflowWires and workflows; and workflows, workflowPresets and workflowWires to
+React + Rust (`workflows.*` on the Rust host). driver.test.mjs routes pages of its own in: `goto` waits for the mirror
+only on the GPUI page (one whose script loads `huntaway_web.js`). learning passes 5 of its 6: the long quiz ("a
+subject from the Learn page, quizzed on every kind of card to known") passed before the thread's virtual-list mirror
+came in, and with it a press on a card's field or button late in the thread (after a reload, with the page pinned to
+the thread's end) is taken by the column round the rows. A quiz card the list doesn't draw is its `Question N` group
+with its pill's words. The documents' Mermaid checks are the slowest on the GPUI page (its start, Mermaid's first
+render) and the first to time out on a loaded machine.
 #### The task, thread and composer files
 
 Of the 26 files of a task and its thread (`a2ui`, `completeMenu`, `confirmErrors`, `connectionCard`,

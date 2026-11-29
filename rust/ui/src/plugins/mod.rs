@@ -281,6 +281,21 @@ impl PluginFrames {
         }
     }
 
+    /// Takes out every frame but `keep` (a plugin's page left for another: React's frame is keyed by its address, so
+    /// the one left goes, rather than staying hidden in the page as a frame not drawn does).
+    pub fn keep_only(&mut self, keep: Option<&str>) {
+        let gone: Vec<SharedString> = self
+            .frames
+            .keys()
+            .filter(|id| Some(id.as_ref()) != keep)
+            .cloned()
+            .collect();
+        for id in gone {
+            self.frames.remove(&id);
+            self.scope.remove(&id);
+        }
+    }
+
     /// The scope's element round everything its frames may be drawn in.
     pub fn wrap(&self, child: impl IntoElement) -> ScopeElement {
         self.scope.wrap(child)

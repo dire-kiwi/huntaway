@@ -376,6 +376,9 @@ impl RenderOnce for Select {
                 node = node.attr("aria-activedescendant", format!("{list_id}-{active}"));
             }
         }
+        if let Some(t) = &self.title {
+            node = node.title(t.clone());
+        }
         if let Some(l) = &self.aria_label {
             node = node.name(l.clone());
         }

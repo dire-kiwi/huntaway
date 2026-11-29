@@ -12,6 +12,7 @@ use gpui::{
     AnyElement, Context, Image, ImageFormat, IntoElement, ObjectFit, ParentElement, Render, Styled,
     Task, Window, div, img, prelude::*, px, relative,
 };
+use huntaway_a11y::{A11yExt as _, Node, Role};
 use huntaway_client::Client;
 use huntaway_client::query::{Query, QueryOptions, QueryState};
 use huntaway_protocol::contracts::{DesktopFrame, DesktopFrameResult, DesktopOp, DesktopOpStatus};
@@ -216,7 +217,8 @@ impl Render for DesktopPane {
                 .child(
                     img(image.clone())
                         .size_full()
-                        .object_fit(ObjectFit::Contain),
+                        .object_fit(ObjectFit::Contain)
+                        .a11y(Node::new(Role::Img).name("What the agent sees")),
                 )
                 .into_any_element(),
             None => div()
@@ -333,7 +335,7 @@ impl Render for DesktopPane {
                 .text_px(11.5)
                 .font_weight(gpui::FontWeight::BOLD)
                 .text_color(theme::faint())
-                .child(huntaway_a11y::text("WHAT IT DID")),
+                .child("WHAT IT DID".a11y(huntaway_a11y::text_node("What it did"))),
         )
         .child(list);
         div()

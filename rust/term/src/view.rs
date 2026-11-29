@@ -16,6 +16,8 @@ use gpui::{
     prelude::*, px, relative, size,
 };
 
+use huntaway_a11y::A11yExt as _;
+
 use crate::colors::{self, Rgba};
 use crate::input::{self, Action, Button, Key, Mods};
 use crate::term::{MouseMode, Point as Cell, SelectKind, Term, flags};
@@ -87,6 +89,9 @@ pub struct TerminalView {
     /// `border-box`).
     pub padding: gpui::Size<Pixels>,
     pub font_family: SharedString,
+    /// What the accessibility mirror's helper textarea (xterm.js's `.xterm-helper-textarea`) holds since the last key
+    /// GPUI took: what is typed or filled in there is sent as the difference from it.
+    helper: String,
 }
 
 impl EventEmitter<TerminalEvent> for TerminalView {}
@@ -120,6 +125,7 @@ impl TerminalView {
             scrollbar: px(14.),
             padding: gpui::Size::default(),
             font_family: FONT_FAMILY.into(),
+            helper: String::new(),
         }
     }
 
@@ -214,7 +220,24 @@ impl TerminalView {
         true
     }
 
+    /// The mirror's helper textarea now holds `text`: what was added to it is typed, what was taken off is
+    /// backspaced (as xterm.js reads its own textarea's input).
+    fn helper_value(&mut self, text: &str, cx: &mut Context<Self>) {
+        let bytes = if let Some(added) = text.strip_prefix(self.helper.as_str()) {
+            added.as_bytes().to_vec()
+        } else if let Some(gone) = self.helper.strip_prefix(text) {
+            vec![0x7f; gone.chars().count()]
+        } else {
+            text.as_bytes().to_vec()
+        };
+        self.helper = text.to_owned();
+        if !bytes.is_empty() {
+            self.typed(bytes, cx);
+        }
+    }
+
     fn key_down(&mut self, e: &KeyDownEvent, _: &mut Window, cx: &mut Context<Self>) {
+        self.helper.clear();
         let ks = &e.keystroke;
         let m = ks.modifiers;
         let mods = Mods {
@@ -509,6 +532,9 @@ impl Render for TerminalView {
             .key_context("Terminal")
             .on_key_down(cx.listener(Self::key_down))
             .child(TerminalElement { view: cx.entity() })
+            // xterm.js's element, which the page's checks find by its class (the rows and the helper textarea are
+            // recorded in the grid's prepaint).
+            .a11y(huntaway_a11y::Node::new(huntaway_a11y::Role::Generic).attr("class", "xterm"))
     }
 }
 
@@ -601,6 +627,51 @@ impl EntityInputHandler for TerminalView {
     ) -> Option<usize> {
         None
     }
+}
+
+/// The accessibility mirror's xterm.js parts: `.xterm-rows`, the screen's text, and `.xterm-helper-textarea` at the
+/// cursor, a field whose typing goes to the program.
+fn mirror(
+    entity: &Entity<TerminalView>,
+    view: &TerminalView,
+    bounds: Bounds<Pixels>,
+    cursor: (usize, usize),
+    (cw, ch): (Pixels, Pixels),
+    window: &Window,
+) {
+    use huntaway_a11y::{Node, Request, Role};
+    let term = &view.term;
+    let mut rows: Vec<String> = (0..term.rows())
+        .map(|y| term.view_row(y).text(0, term.cols(), true))
+        .collect();
+    while rows.last().is_some_and(String::is_empty) {
+        rows.pop();
+    }
+    huntaway_a11y::leaf(
+        Node::new(Role::Generic)
+            .attr("class", "xterm-rows")
+            .text(rows.join("\n")),
+        bounds,
+        window,
+    );
+    let weak = entity.downgrade();
+    let helper = Node::new(Role::TextArea)
+        .attr("class", "xterm-helper-textarea")
+        .name("Terminal input")
+        .value(view.helper.clone())
+        .focus(&view.focus)
+        .handler(move |request, window, cx| {
+            let _ = weak.update(cx, |v, cx| match request {
+                Request::Focus => v.focus.focus(window, cx),
+                Request::SetValue { text, .. } => v.helper_value(text, cx),
+                Request::Select { .. } | Request::Scroll { .. } | Request::File { .. } => {}
+            });
+        });
+    let at = point(
+        bounds.origin.x + cw * cursor.0.min(term.cols().saturating_sub(1)) as f32,
+        bounds.origin.y + ch * cursor.1 as f32,
+    );
+    huntaway_a11y::leaf(helper, Bounds::new(at, size(cw, ch)), window);
 }
 
 /// The grid: see the module.
@@ -843,6 +914,9 @@ impl Element for TerminalElement {
                 x += span;
             }
             flush(run_start, &mut text, &mut runs, &mut lines, window);
+        }
+        if huntaway_a11y::enabled() {
+            mirror(&self.view, view, bounds, cursor, (cw, ch), window);
         }
         if hover.is_some() {
             window.set_cursor_style(Pointer::PointingHand, &hitbox);

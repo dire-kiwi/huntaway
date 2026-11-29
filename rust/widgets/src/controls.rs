@@ -747,6 +747,7 @@ pub fn open_link_bar(
         .py(px(6.))
         .text_px(12.)
         .text_color(tw::amber_200())
+        .child(crate::a11y::open(Node::new(Role::Alert)))
         .child(
             div()
                 .flex_none()
@@ -761,7 +762,12 @@ pub fn open_link_bar(
                 .truncate()
                 .mono()
                 .text_px(11.5)
-                .child(crate::a11y::text(url)),
+                // The React bar's `<code title={url}>`.
+                .child(crate::a11y::open(
+                    Node::new(Role::Code).title(url.clone()).text(url.clone()),
+                ))
+                .child(url)
+                .child(crate::a11y::close()),
         )
         .child(
             Button::new("open-link")
@@ -774,4 +780,5 @@ pub fn open_link_bar(
                 .title("Don't open it")
                 .on_click(on_dismiss),
         )
+        .child(crate::a11y::close())
 }

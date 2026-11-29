@@ -218,8 +218,8 @@ pub struct TextInput {
     buffer: Buffer,
     style: InputStyle,
     placeholder: SharedString,
-    /// Its accessible name (`aria-label`).
-    name: Option<SharedString>,
+    /// Its accessible name (`aria-label`), where nothing labels it.
+    aria_label: SharedString,
     keys: Keys,
     password: bool,
     disabled: bool,
@@ -244,6 +244,8 @@ pub struct TextInput {
     blink: Option<Task<()>>,
     /// Whether it had the keyboard when last told or drawn.
     was_focused: bool,
+    /// Attributes its accessibility node has besides its text (`type="number"`, an `aria-label`).
+    a11y_attrs: Vec<(SharedString, SharedString)>,
     _subscriptions: Vec<gpui::Subscription>,
 }
 
@@ -319,7 +321,7 @@ impl TextInput {
             buffer: Buffer::new("", false),
             style: InputStyle::field(),
             placeholder: SharedString::default(),
-            name: None,
+            aria_label: SharedString::default(),
             marks: Vec::new(),
             keys: Keys::field(),
             password: false,
@@ -339,11 +341,22 @@ impl TextInput {
             caret_shown: true,
             blink: None,
             was_focused: false,
+            a11y_attrs: Vec::new(),
             _subscriptions: subscriptions,
         }
     }
 
     // Set up.
+
+    /// An attribute of its accessibility node, as the React element has it (`type="number"`, `aria-label`).
+    pub fn with_a11y_attr(
+        mut self,
+        name: impl Into<SharedString>,
+        value: impl Into<SharedString>,
+    ) -> Self {
+        self.a11y_attrs.push((name.into(), value.into()));
+        self
+    }
 
     pub fn with_text(mut self, text: &str) -> Self {
         self.buffer.set_text(text);
@@ -353,15 +366,18 @@ impl TextInput {
         self.placeholder = placeholder.into();
         self
     }
-    /// Its accessible name (`aria-label`), as the React field's.
-    pub fn with_name(mut self, name: impl Into<SharedString>) -> Self {
-        self.name = Some(name.into());
+    /// `aria-label`: its accessible name, where no label names it.
+    pub fn with_aria_label(mut self, label: impl Into<SharedString>) -> Self {
+        self.aria_label = label.into();
         self
     }
-    /// Names it for the accessibility mirror (an `aria-label`): [`Self::with_name`].
-    pub fn with_label(mut self, label: impl Into<SharedString>) -> Self {
-        self.name = Some(label.into());
-        self
+    /// Its accessible name (`aria-label`), as the React field's: [`TextInput::with_aria_label`].
+    pub fn with_name(self, name: impl Into<SharedString>) -> Self {
+        self.with_aria_label(name)
+    }
+    /// Its accessible name (the React field's `aria-label`): [`TextInput::with_aria_label`].
+    pub fn with_label(self, label: impl Into<SharedString>) -> Self {
+        self.with_aria_label(label)
     }
     pub fn with_style(mut self, style: InputStyle) -> Self {
         self.style = style;
@@ -458,8 +474,29 @@ impl TextInput {
         placeholder: impl Into<SharedString>,
         cx: &mut Context<Self>,
     ) {
-        self.placeholder = placeholder.into();
+        let placeholder = placeholder.into();
+        if placeholder != self.placeholder {
+            self.placeholder = placeholder;
+            cx.notify();
+        }
+    }
+    pub fn set_aria_label(&mut self, label: impl Into<SharedString>, cx: &mut Context<Self>) {
+        self.aria_label = label.into();
         cx.notify();
+    }
+    /// Sets (or with None, takes away) an attribute of its mirror's (`aria-invalid`).
+    pub fn set_a11y_attr(&mut self, name: &str, value: Option<&str>, cx: &mut Context<Self>) {
+        let was = self.a11y_attrs.clone();
+        self.a11y_attrs.retain(|(n, _)| n.as_ref() != name);
+        if let Some(v) = value {
+            self.a11y_attrs.push((
+                SharedString::from(name.to_owned()),
+                SharedString::from(v.to_owned()),
+            ));
+        }
+        if was != self.a11y_attrs {
+            cx.notify();
+        }
     }
     pub fn set_style(&mut self, style: InputStyle, cx: &mut Context<Self>) {
         self.style = style;
@@ -1636,6 +1673,7 @@ impl TextInput {
         .handler(move |request, window, cx| {
             let _ = this.update(cx, |input, cx| match request {
                 Request::Focus => input.focus(window, cx),
+                Request::Select { .. } | Request::Scroll { .. } => {}
                 Request::SetValue { text, selection } => {
                     if input.editable() {
                         if input.buffer.text() != *text {
@@ -1646,14 +1684,22 @@ impl TextInput {
                         input.select(Selection { anchor, head }, cx);
                     }
                 }
-                Request::Scroll { .. } | Request::File { .. } => {}
+                Request::File { .. } => {}
             });
         });
         if !self.placeholder.is_empty() {
             node = node.placeholder(self.placeholder.clone());
         }
-        if let Some(name) = &self.name {
-            node = node.name(name.clone());
+        if !self.aria_label.is_empty() {
+            node = node.name(self.aria_label.clone());
+        }
+        // Its font, as a check reads it from the field (a code box's monospace).
+        node = node.attr(
+            "style",
+            format!("font-family:\"{}\"", self.style.font_family),
+        );
+        for (k, v) in &self.a11y_attrs {
+            node = node.attr(k.clone(), v.clone());
         }
         node
     }

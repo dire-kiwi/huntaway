@@ -6,6 +6,7 @@ use gpui::{
     AnyElement, Context, IntoElement, ParentElement, SharedString, Styled, Window, div, prelude::*,
     px,
 };
+use huntaway_a11y::A11yExt as _;
 use huntaway_client::board::Board;
 use huntaway_client::query::QueryOptions;
 use huntaway_widgets::Icon;
@@ -146,18 +147,21 @@ impl SettingsPage {
                                 .text_px(11.)
                                 .semibold()
                                 .text_color(theme::faint())
-                                .child(huntaway_a11y::text("GOOGLE")),
+                                .child(huntaway_a11y::A11yExt::a11y(
+                                    "GOOGLE",
+                                    huntaway_a11y::text_node("Google"),
+                                )),
                         )
                         .child(self.google_card(&home.host_id, pid, window, cx))
                         .into_any_element(),
                     (why, _) => div()
                         .text_px(12.5)
                         .text_color(theme::muted())
-                        .child(unavailable_note(
+                        .child(huntaway_a11y::text(unavailable_note(
                             name,
                             host.as_ref().map_or("its host", |h| h.name.as_str()),
                             why.unwrap_or("no_profile"),
-                        ))
+                        )))
                         .into_any_element(),
                 };
                 let board_name = local.as_ref().map_or("this board".to_string(), |h| h.name.clone());
@@ -187,7 +191,7 @@ impl SettingsPage {
                                 .gap(px(20.))
                                 .p(px(16.))
                                 .children(remote.map(|h| {
-                                    div().text_px(12.5).text_color(theme::muted()).child(if h.uplink {
+                                    div().text_px(12.5).text_color(theme::muted()).child(huntaway_a11y::text(if h.uplink {
                                         format!(
                                             "Its agents can use {board_name}'s projects and tasks, with the access \
                                              their profile has here."
@@ -198,9 +202,13 @@ impl SettingsPage {
                                              Settings → Hosts ({}).",
                                             h.name
                                         )
-                                    })
+                                    }))
                                 }))
                                 .child(body),
+                        )
+                        .a11y(
+                            huntaway_a11y::Node::new(huntaway_a11y::Role::Group)
+                                .name(format!("{name}'s assistant")),
                         )
                         .into_any_element(),
                 )
@@ -432,11 +440,11 @@ impl SettingsPage {
                     .items_center()
                     .gap(px(8.))
                     .child(dot(8., dot_color))
-                    .child(div().min_w_0().flex_1().truncate().text_color(theme::fg()).child(if connected {
+                    .child(div().min_w_0().flex_1().truncate().text_color(theme::fg()).child(huntaway_a11y::text(if connected {
                         format!("Connected as {}", st["account"].as_str().unwrap_or("?"))
                     } else {
                         "Not connected".into()
-                    }))
+                    })))
                     .child(
                         Button::new(SharedString::from(format!("google-check-{key}")))
                             .small()
