@@ -169,24 +169,27 @@ impl Palette {
         } else if pen.has(flags::DIM) {
             bg_override = Some(resolved_bg.with_opacity(0.5));
         }
-        let mut color = match fg {
+        // The default text colour is checked as the foreground even when inverse (as xterm.js does), so inverse text
+        // on the default colours comes out a grey that reads on the foreground.
+        let (color, unadjusted) = match fg {
             Paint::Indexed(mut i) => {
                 if pen.has(flags::BOLD) && i < 8 {
                     i += 8;
                 }
-                self.rgba(i as usize)
+                let c = self.rgba(i as usize);
+                (c, c)
             }
-            Paint::Rgb(r, g, b) => Rgba::rgb(r, g, b),
-            Paint::Default if inverse => self.background(),
-            Paint::Default => self.foreground(),
+            Paint::Rgb(r, g, b) => (Rgba::rgb(r, g, b), Rgba::rgb(r, g, b)),
+            Paint::Default if inverse => (self.foreground(), self.background()),
+            Paint::Default => (self.foreground(), self.foreground()),
         };
         let ratio = MINIMUM_CONTRAST / if pen.has(flags::DIM) { 2. } else { 1. };
         let against = bg_override.unwrap_or(resolved_bg);
-        if let Some(adjusted) = ensure_contrast(against, color, ratio) {
-            color = adjusted;
-        } else if pen.has(flags::DIM) {
-            color = color.with_opacity(0.5);
-        }
+        let color = match ensure_contrast(against, color, ratio) {
+            Some(adjusted) => adjusted,
+            None if pen.has(flags::DIM) => unadjusted.with_opacity(0.5),
+            None => unadjusted,
+        };
         (color, drawn_bg)
     }
 }
@@ -251,7 +254,8 @@ pub fn ensure_contrast(bg: Rgba, fg: Rgba, ratio: f64) -> Option<Rgba> {
         return None;
     }
     let ratio_of = |c: Rgba| contrast(bl, c.luminance());
-    let (first, second): (fn(Rgba, Rgba, f64) -> Rgba, fn(Rgba, Rgba, f64) -> Rgba) = if fl < bl {
+    type Shift = fn(Rgba, Rgba, f64) -> Rgba;
+    let (first, second): (Shift, Shift) = if fl < bl {
         (reduce, increase)
     } else {
         (increase, reduce)
@@ -301,6 +305,9 @@ mod tests {
             flags: flags::INVERSE,
             ..Pen::default()
         };
-        assert_eq!(p.cell(&inverse, false), (BACKGROUND, Some(FOREGROUND)));
+        let (text, bg) = p.cell(&inverse, false);
+        assert_eq!(bg, Some(FOREGROUND));
+        // A grey, not the background: the foreground made to read on itself.
+        assert!(text.r > BACKGROUND.r + 40 && text.r < FOREGROUND.r - 40);
     }
 }

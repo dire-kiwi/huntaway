@@ -229,7 +229,7 @@ pub enum Action {
     Move,
 }
 
-/// The report of a mouse event at the cell (`col`, `row`, from 0) for a program that asked for `mode`, written as
+/// The report of a mouse event at the cell (`col`, `row`), from 0, for a program that asked for `mode`, written as
 /// `encoding`; None where the mode doesn't report it. `held`: a button is down (for a move in Drag mode).
 pub fn mouse(
     mode: MouseMode,
@@ -237,8 +237,7 @@ pub fn mouse(
     button: Button,
     action: Action,
     held: bool,
-    col: usize,
-    row: usize,
+    (col, row): (usize, usize),
     mods: Mods,
 ) -> Option<Vec<u8>> {
     let wheel = matches!(button, Button::WheelUp | Button::WheelDown);
@@ -400,7 +399,17 @@ mod tests {
 
     #[test]
     fn mouse_reports() {
-        let sgr = |b, a, held| mouse(MouseMode::Drag, MouseEncoding::Sgr, b, a, held, 4, 2, NONE);
+        let sgr = |b, a, held| {
+            mouse(
+                MouseMode::Drag,
+                MouseEncoding::Sgr,
+                b,
+                a,
+                held,
+                (4, 2),
+                NONE,
+            )
+        };
         assert_eq!(
             sgr(Button::Left, Action::Down, true).unwrap(),
             b"\x1b[<0;5;3M"
@@ -424,8 +433,7 @@ mod tests {
             Button::Left,
             Action::Up,
             false,
-            0,
-            0,
+            (0, 0),
             NONE,
         );
         assert_eq!(x10.unwrap(), b"\x1b[M#!!");
@@ -436,8 +444,7 @@ mod tests {
                 Button::Left,
                 Action::Down,
                 false,
-                0,
-                0,
+                (0, 0),
                 NONE
             ),
             None

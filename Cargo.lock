@@ -3116,6 +3116,7 @@ dependencies = [
  "huntaway-markdown",
  "huntaway-protocol",
  "huntaway-shared",
+ "huntaway-term",
  "huntaway-widgets",
  "image",
  "indexmap",

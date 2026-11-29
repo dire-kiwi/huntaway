@@ -15,7 +15,7 @@
 //! - `page=gallery[&open=select|menu|modal]`: huntaway-widgets' gallery of every primitive (beside the React app's
 //!   dev-only apps/web/gallery.html), with motion reduced so it stands still for a screenshot.
 //! - `page=token`: the token screen.
-//! - `page=task&task=<id or key>[&side]` (with `server`): the board with that task open over it (huntaway-ui's
+//! - `page=task&task=<id or key>[&side][&tab=terminal][&browser][&desktop]` (with `server`): the board with that task open over it (huntaway-ui's
 //!   `task::page`, G3.1), until the board's shell opens tasks from its cards.
 //! - `page=thread&task=<id or key>[&still=1][&scrollbars=0]`: a task's thread on `server` (huntaway-ui's `ThreadView`),
 //!   the page `scripts/ui-compare.mjs` compares with the React task page's thread (G3.2); `scrollbars=0` as headless
@@ -98,6 +98,12 @@ pub fn start() {
         // task view until the board's shell opens tasks from its cards.
         Some("task") => {
             let Some(url) = server else { return };
+            // G3.6 hook: `&tab=terminal`, `&browser`, `&desktop` open the task there.
+            huntaway_ui::task::page::set_opening(huntaway_ui::task::page::Opening {
+                tab: param("tab"),
+                browser: param("browser").is_some(),
+                desktop: param("desktop").is_some(),
+            });
             gpui_platform::application_with_web_backend(backend)
                 .with_assets(Assets)
                 .run(move |cx| {

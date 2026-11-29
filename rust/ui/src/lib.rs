@@ -20,7 +20,9 @@ use huntaway_client::storage::Store;
 
 pub mod app;
 pub mod board;
+pub mod browser;
 pub mod data;
+pub mod desktop;
 pub mod extras;
 pub mod graph;
 pub mod live;

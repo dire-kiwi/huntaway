@@ -40,7 +40,7 @@ pub fn load_fonts(cx: &App) -> anyhow::Result<()> {
 pub enum TerminalEvent {
     /// Bytes for the program: keys, pastes, mouse reports, the terminal's answers.
     Input(Vec<u8>),
-    /// The terminal fitted itself to a new size.
+    /// The terminal fitted itself to its box for the first time, or to a new size.
     Resize { cols: u16, rows: u16 },
 }
 
@@ -72,6 +72,8 @@ pub struct TerminalView {
     pressed_at: Option<(usize, usize)>,
     /// The link under the pointer: its row, first and last columns, address.
     hover: Option<(usize, usize, usize, String)>,
+    /// Its size has been told ([`TerminalEvent::Resize`]).
+    told: bool,
     /// The wheel's part of a line not yet scrolled.
     wheel_partial: f32,
     /// The cursor shows (it blinks while focused).
@@ -81,6 +83,9 @@ pub struct TerminalView {
     _blinker: Option<Task<()>>,
     /// The room on the right the fit leaves (the fit addon's for xterm.js's scrollbar).
     pub scrollbar: Pixels,
+    /// The padding of the box it is in, which the fit addon counts in (its parent's width and height are
+    /// `border-box`).
+    pub padding: gpui::Size<Pixels>,
     pub font_family: SharedString,
 }
 
@@ -107,11 +112,13 @@ impl TerminalView {
             drag: Drag::None,
             pressed_at: None,
             hover: None,
+            told: false,
             wheel_partial: 0.,
             blink_on: true,
             blink: true,
             _blinker: None,
             scrollbar: px(14.),
+            padding: gpui::Size::default(),
             font_family: FONT_FAMILY.into(),
         }
     }
@@ -125,9 +132,9 @@ impl TerminalView {
         (self.term.cols() as u16, self.term.rows() as u16)
     }
 
-    /// Whether it has measured its box yet (its size is the box's).
+    /// Whether it has fitted itself to its box yet (and told its size).
     pub fn fitted(&self) -> bool {
-        self.bounds.is_some()
+        self.told
     }
 
     /// The program's output.
@@ -300,8 +307,7 @@ impl TerminalView {
             button,
             action,
             held,
-            at.0,
-            at.1,
+            at,
             mods,
         ) {
             cx.emit(TerminalEvent::Input(bytes));
@@ -475,14 +481,16 @@ impl TerminalView {
     fn fit(&mut self, bounds: Bounds<Pixels>, metrics: Metrics, cx: &mut Context<Self>) {
         self.metrics = Some(metrics);
         self.bounds = Some(bounds);
-        let width = f32::from(bounds.size.width - self.scrollbar);
-        let height = f32::from(bounds.size.height);
+        let width = f32::from(bounds.size.width + self.padding.width - self.scrollbar);
+        let height = f32::from(bounds.size.height + self.padding.height);
         if width <= 0. || height <= 0. {
             return;
         }
         let cols = ((width / f32::from(metrics.width)).floor() as usize).max(2);
         let rows = ((height / f32::from(metrics.height)).floor() as usize).max(1);
-        if (cols, rows) != (self.term.cols(), self.term.rows()) {
+        // The first fit is told even when it keeps the size: the owner connects once it knows it.
+        if !self.told || (cols, rows) != (self.term.cols(), self.term.rows()) {
+            self.told = true;
             self.term.resize(cols, rows);
             cx.emit(TerminalEvent::Resize {
                 cols: cols as u16,
@@ -621,7 +629,8 @@ fn hsla(c: Rgba) -> Hsla {
 }
 
 /// The cell size xterm.js works out (DomRenderer.ts `_updateDimensions`): the font's advance, and its ascent and
-/// descent rounded up to device pixels, times the line height, rounded down.
+/// descent (whole CSS pixels each, as Chromium's `fontBoundingBox` gives them) rounded up to device pixels, times the
+/// line height, rounded down.
 fn metrics(family: &SharedString, window: &Window) -> Metrics {
     let ts = window.text_system();
     let font = gpui::font(family.clone());
@@ -631,7 +640,9 @@ fn metrics(family: &SharedString, window: &Window) -> Metrics {
         .advance(id, size, 'W')
         .map_or(px(FONT_SIZE * 0.6), |s| s.width);
     let dpr = window.scale_factor();
-    let char_h = (f32::from(ts.ascent(id, size) - ts.descent(id, size)) * dpr).ceil();
+    let ascent = f32::from(ts.ascent(id, size)).round();
+    let descent = f32::from(-ts.descent(id, size)).round();
+    let char_h = ((ascent + descent) * dpr).ceil();
     let cell_h = (char_h * LINE_HEIGHT).floor() / dpr;
     Metrics {
         width: advance,
@@ -690,7 +701,11 @@ impl Element for TerminalElement {
         let (cw, ch) = (m.width, m.height);
         let origin = bounds.origin;
         let font_size = px(FONT_SIZE);
-        let base_font = gpui::font(family.clone());
+        // No ligatures: xterm.js's spans have a letter spacing, which turns them off in Chromium.
+        let base_font = Font {
+            features: gpui::FontFeatures::disable_ligatures(),
+            ..gpui::font(family.clone())
+        };
         let mut quads = vec![];
         let mut over = vec![];
         let mut lines = vec![];
@@ -743,8 +758,12 @@ impl Element for TerminalElement {
                 if let Some(bg) = bg {
                     quads.push(fill(cell_bounds, hsla(bg)));
                 }
+                // The selection is drawn opaque (`selectionBackgroundOpaque`).
                 if selected {
-                    quads.push(fill(cell_bounds, hsla(colors::SELECTION)));
+                    quads.push(fill(
+                        cell_bounds,
+                        hsla(colors::blend(palette.background(), colors::SELECTION)),
+                    ));
                 }
                 let at_cursor = cursor_shown && (x, y) == cursor;
                 if at_cursor {
