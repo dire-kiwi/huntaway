@@ -475,6 +475,64 @@
       "threshold": 3,
       "outside": 1.6,
       "why": "G5.4: the Context tab: tiles, the histogram of turns' contexts, the limits table (Chromium's auto table layout), compactions. Measured 2.29%, 1.07% outside: rows a pixel apart, as the report's"
+    },
+    {
+      "name": "analytics.tokens",
+      "path": "/analytics",
+      "size": "1600x2600",
+      "storage": {
+        "ia.analytics.tab": "{\"value\":\"tokens\"}",
+        "ia.analytics.preset": "{\"value\":\"last_30\"}"
+      },
+      "seed": "tests/parity/analytics-seed.sh",
+      "threshold": 3,
+      "outside": 0.45,
+      "why": "G5.4: the Tokens tab over the last 30 days of tests/parity/analytics-seed.sh's rows, the whole page at 1600x2600: the measures, tiles, all tokens by day, the prompt cache and its hit rate by day, what they were spent on, models, tasks, reviews and their tables. Measured 2.46%, 0.30% outside (HE-141): glyph edges, and rows a pixel apart where Chromium's fractional heights round the other way"
+    },
+    {
+      "name": "analytics.tokens.cost",
+      "path": "/analytics",
+      "size": "1600x900",
+      "storage": {
+        "ia.analytics.tab": "{\"value\":\"tokens\"}",
+        "ia.analytics.preset": "{\"value\":\"last_7\"}"
+      },
+      "actions": [
+        {
+          "click": [617, 130]
+        },
+        {
+          "move": [120, 600]
+        },
+        {
+          "wait": 500
+        }
+      ],
+      "seed": "tests/parity/analytics-seed.sh",
+      "threshold": 2,
+      "outside": 0.38,
+      "why": "G5.4: the Tokens tab over the last 7 days with Cost picked in the Measure toggle (the chart's $ ticks, the weekday labels). Measured 1.36%, 0.25% outside"
+    },
+    {
+      "name": "analytics.disk",
+      "path": "/analytics",
+      "size": "1600x900",
+      "storage": {
+        "ia.analytics.tab": "{\"value\":\"disk\"}"
+      },
+      "seed": "tests/parity/analytics-seed.sh",
+      "threshold": 3,
+      "outside": 1.65,
+      "why": "G5.4: the Disk tab on the demo board: tiles (two-line hints), the project's bar and its legend, the project table opened (one project), the notes with the host's disk. Measured 2.84%, 1.10% outside: the five tiles are 115.75px tall in Chromium and 115 here, which moves everything under them a pixel or two; the 'in N ms' and free space can change between the two pages"
+    },
+    {
+      "name": "sidebar.usage",
+      "path": "/",
+      "size": "1600x900",
+      "seed": "tests/parity/usage-seed.sh",
+      "threshold": 2,
+      "outside": 0.4,
+      "why": "G5.4: the sidebar's usage panel (Usage left, the Default config, its fetch's error) over the demo board, after tests/parity/usage-seed.sh (on a fresh --demo server: it points the config at an empty folder before showing its usage, so no real login is read). Measured 1.63%, 0.27% outside: the board's own (2%, G2.2's), the panel matches but for USAGE LEFT's letter spacing (tracking-wide), which GPUI has no style for"
     }
   ]
 }

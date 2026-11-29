@@ -360,7 +360,7 @@ pub fn fed_tokens(t: &Totals) -> i64 {
 /// The share of the input fed in that was read from the cache; none with none fed in.
 pub fn hit_rate(t: &Totals) -> Option<f64> {
     let fed = fed_tokens(t);
-    (fed != 0).then(|| t.cache_read as f64 / fed as f64)
+    (fed != 0).then_some(t.cache_read as f64 / fed as f64)
 }
 
 /// A hit rate below this, on at least `POOR_HIT_MIN` tokens of input, is flagged: the cache is being written and not
@@ -765,7 +765,7 @@ pub fn by_implementer(d: &TokenData, tasks: &[TaskReviews]) -> Vec<(String, Revi
             (model, summarise(&reviews, &ts))
         })
         .collect();
-    out.sort_by(|a, b| b.1.tasks.cmp(&a.1.tasks));
+    out.sort_by_key(|b| std::cmp::Reverse(b.1.tasks));
     out
 }
 
@@ -779,7 +779,7 @@ pub fn by_reviewer(reviews: &[UReview]) -> Vec<(String, ReviewSummary)> {
         .into_iter()
         .map(|(k, rs)| (k, summarise(&rs, &[])))
         .collect();
-    out.sort_by(|a, b| b.1.reviews.cmp(&a.1.reviews));
+    out.sort_by_key(|b| std::cmp::Reverse(b.1.reviews));
     out
 }
 

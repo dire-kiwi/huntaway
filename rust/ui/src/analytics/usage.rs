@@ -440,7 +440,7 @@ impl Render for UsagePanel {
         if rows.is_empty() {
             return div().into_any_element();
         }
-        rows.sort_by(|x, y| x.1.to_lowercase().cmp(&y.1.to_lowercase()));
+        rows.sort_by_key(|x| x.1.to_lowercase());
         let multi_host = rows.iter().any(|r| r.0 != rows[0].0);
         let host_name = |id: &str| {
             board
