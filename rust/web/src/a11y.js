@@ -293,7 +293,14 @@ export function make_mirror(pull, request, draw) {
   // nor for a scroller marked `data-autoscroll` (a thread following its agent) unless what the menu is on is in it.
   // Escape goes to GPUI, whose menu has the keyboard.
   let anchor = null
-  doc.addEventListener("contextmenu", (e) => (anchor = e.target instanceof Node && root.contains(e.target) ? e.target : null), true)
+  // What was right-pressed, before GPUI opens the menu over it (the contextmenu event that follows is the menu's).
+  doc.addEventListener(
+    "pointerdown",
+    (e) => {
+      if (e.button === 2 && e.target instanceof Node && root.contains(e.target)) anchor = e.target
+    },
+    true,
+  )
   doc.addEventListener(
     "scroll",
     (e) => {
