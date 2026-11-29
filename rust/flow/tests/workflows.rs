@@ -2870,7 +2870,6 @@ struct Remote {
 
 impl Remote {
     fn new() -> (Remote, World) {
-        use std::os::unix::fs::PermissionsExt;
         let dir = tempfile::tempdir().unwrap();
         let state = dir.path().join("github.json");
         std::fs::write(
@@ -2879,7 +2878,7 @@ impl Remote {
         )
         .unwrap();
         let bin = dir.path().join("gh");
-        std::fs::write(
+        huntaway_platform::proc::write_executable(
             &bin,
             format!(
                 "#!/bin/sh\nHUNTAWAY_FAKE_GH_STATE='{}' exec '{}' \"$@\"\n",
@@ -2888,19 +2887,17 @@ impl Remote {
             ),
         )
         .unwrap();
-        std::fs::set_permissions(&bin, std::fs::Permissions::from_mode(0o755)).unwrap();
         let bare = dir.path().join("remote.git");
         git(
             dir.path(),
             &["init", "-q", "--bare", &bare.to_string_lossy()],
         );
         let ssh = dir.path().join("fake-ssh");
-        std::fs::write(
+        huntaway_platform::proc::write_executable(
             &ssh,
             format!("#!/bin/sh\nexec git receive-pack '{}'\n", bare.display()),
         )
         .unwrap();
-        std::fs::set_permissions(&ssh, std::fs::Permissions::from_mode(0o755)).unwrap();
         let world = World::build(
             Some(bin.to_string_lossy().into_owned()),
             vec![
