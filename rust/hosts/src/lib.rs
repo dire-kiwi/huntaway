@@ -13,7 +13,9 @@
 //! - `settings_sync`: settings kept the same across hosts, with version vectors (`SettingsSync`, its exchange).
 
 pub mod connections;
+pub mod discovery;
 pub mod hubs;
+pub mod links;
 pub mod peer;
 pub mod pipe;
 pub mod push;
