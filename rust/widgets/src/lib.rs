@@ -18,7 +18,6 @@ pub mod controls;
 pub mod focus;
 pub mod gallery;
 pub mod help;
-pub mod input;
 pub mod links;
 pub mod list;
 pub mod loading;

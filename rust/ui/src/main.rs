@@ -44,13 +44,22 @@ fn main() -> anyhow::Result<()> {
         .with_assets(huntaway_ui::Assets)
         .run(move |cx| match server {
             Some(url) => {
-                let view = huntaway_ui::open_board_window(cx, None, shot.now);
+                let state = huntaway_ui::AppState::new(
+                    huntaway_client::route::Router::new(std::rc::Rc::new(
+                        huntaway_client::route::MemoryHistory::new("/"),
+                    )),
+                    huntaway_client::storage::Store::memory(),
+                    huntaway_client::storage::Store::memory(),
+                    shot.now,
+                );
+                let shell = huntaway_ui::open_app_window(cx, state);
+                let app = shell.read(cx).app.clone();
                 let url = huntaway_client::runtime::rpc_ws_url(&url);
                 let client = huntaway_ui::live::connect(cx, url, token);
-                huntaway_ui::live::follow(client, view, |_| {}, cx);
+                huntaway_ui::live::follow(client, app, |_| {}, cx);
             }
             None => {
-                huntaway_ui::open_board_window(cx, Some(board), shot.now);
+                huntaway_ui::open_app_window(cx, huntaway_ui::fixture_state(board, shot.now));
             }
         });
     Ok(())
@@ -90,8 +99,9 @@ fn screenshot(board: huntaway_ui::data::Fixture, out: &str, shot: &Shot) -> anyh
         });
     cx.update(|cx| huntaway_ui::load_fonts(cx))?;
     let now = shot.now;
-    let window = cx.open_window(size(px(shot.size.0), px(shot.size.1)), |_, cx| {
-        cx.new(|_| huntaway_ui::BoardView::new(Some(board), now))
+    let window = cx.open_window(size(px(shot.size.0), px(shot.size.1)), |window, cx| {
+        let app = cx.new(|_| huntaway_ui::fixture_state(board, now));
+        cx.new(|cx| huntaway_ui::Shell::new(app, window, cx))
     })?;
     cx.simulate_window_scale_factor_change(window.into(), shot.scale);
     // Icons and the logo load from the asset source on the background executor: draw until they're in.

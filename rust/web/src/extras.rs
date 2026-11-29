@@ -17,7 +17,7 @@ use futures::StreamExt;
 use futures::channel::mpsc;
 use gpui::{App, AppContext as _, Entity};
 use huntaway_client::Client;
-use huntaway_ui::BoardView;
+use huntaway_ui::Shell;
 use huntaway_ui::extras::{Extras, View};
 use huntaway_ui::new_task::PickedFile;
 use huntaway_widgets::Status;
@@ -62,7 +62,7 @@ fn status(id: &str) -> Status {
 /// Gives `view` its extras, following `client`'s board (or, without one, the demo board `snapshot`), and applies the
 /// switches once the board is in; `mark_drawn` marks the page.
 pub fn start(
-    view: &Entity<BoardView>,
+    view: &Entity<Shell>,
     client: Option<Client>,
     snapshot: Option<serde_json::Value>,
     now_ms: Option<i64>,
@@ -73,14 +73,17 @@ pub fn start(
     // The text inputs' keys (Backspace, the arrows, a completion list's Enter and Tab…).
     huntaway_editor::bind_keys(cx);
     let extras = cx.new(|_| Extras::new(client.clone(), now_ms));
-    view.update(cx, |v, cx| {
-        v.extras = Some(extras.clone());
+    let app = view.read(cx).app.clone();
+    app.update(cx, |a, cx| {
+        a.extras = Some(extras.clone());
+        // Each change of the extras draws the views again.
         cx.observe(&extras, |_, _, cx| cx.notify()).detach();
-        if switches.any() {
-            // Marked once the switches are applied.
-            v.on_drawn(|| {});
-        }
+        cx.notify();
     });
+    if switches.any() {
+        // Marked once the switches are applied.
+        view.update(cx, |v, _| v.on_drawn(|| {}));
+    }
     files(&extras, cx);
     match (&client, snapshot) {
         (Some(c), _) => Extras::follow(&extras, c.clone(), cx),

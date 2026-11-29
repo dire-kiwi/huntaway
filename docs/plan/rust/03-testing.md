@@ -210,16 +210,19 @@ one says why in its pull request and lists it in [05-risks-and-open.md](05-risks
 
 `ui-compare.mjs` does less than the above so far. The GPUI page is `rust/web/dist` (rust/web/build.sh) served on a port
 of its own and pointed at the test server (`?server=…&token=…`), not the same origin through the `huntaway_ui` cookie
-(not built yet, nor `test-server.sh --ui`/`--ui-alt`); it shows only the board, so a screen is a path for the React
-page and a query for the GPUI one, with no steps, and there is no layout check (it needs the mirror, G0.3). A page is
+(not built yet, nor `test-server.sh --ui`/`--ui-alt`). The static server answers any path with the page, so both pages
+open at the screen's `path` and the GPUI one takes its route from it. With no mirror, a screen's `actions` act by
+position, the same on both pages (`move`, `click`, `rclick`, `drag`, `type`, `press`, `wait`), and its `storage` and
+`session` set keys both apps keep alike before they load (the view, the backlog, a board's filters); there is no
+layout check (it needs the mirror, G0.3). A page is
 taken once two screenshots in a row are the same. **Mismatch** is the share of pixels more than 24 apart in some
 channel (not `pixelmatch`), with glyph edges counted; beside it, the mismatch **outside text and icons** (the React
 page's text runs, SVGs and images, a pixel around each, left out), which is layout, boxes and colours, and is the
 sharper check. The browser's fontconfig resolves the React page's sans-serif fallbacks (it asks for Inter, which it
 does not bundle, then the system's sans) to Liberation Sans, the font `huntaway-ui` bundles, so a machine's own sans
 does not count: Adwaita Sans in its place took the board from 1.64 % to 2.22 %, and Ubuntu's is DejaVu Sans.
-`--cases tests/parity/ui-cases.json` runs every screen (`name`, `path`, `query`, `size`, `scale`,
-`threshold`, `outside`, `why`), writes `<out>/<screen>/{a,b,diff}.png` and `<out>/table.md`, and fails on a screen
+`--cases tests/parity/ui-cases.json` runs every screen (`name`, `path`, `query`, `size`, `scale`, `storage`,
+`session`, `actions`, `steps` (ui-check.mjs's, on the React page only), `threshold`, `outside`, `why`), writes `<out>/<screen>/{a,b,diff}.png` and `<out>/table.md`, and fails on a screen
 over either threshold.
 
 Calibrated on the demo board (`test-server.sh --demo`), WebGPU on SwiftShader in headless Chromium 158; WebGL2
@@ -231,9 +234,27 @@ Calibrated on the demo board (`test-server.sh --demo`), WebGPU on SwiftShader in
 | `board.wide` | 1900×1000 | 1.40–1.42 % | 2 % | 0.29 % | 0.45 % |
 | `board.x2` | 1600×900 at scale 2 | 1.24–1.28 % | 1.9 % | 0.14 % | 0.21 % |
 
-Each is the measure and half again, capped at the board's 2 %. At 1280×800 the board measures 4.09 % (2.02 % outside
-text): the React toolbar wraps its search, Filter and Sort into a second row there and the GPUI one does not. That is
-`BoardControls`' to close (G2.2), and the screen joins the cases then.
+Each is the measure and half again, capped at the board's 2 %. At 1280×800 the board measured 4.09 % (2.02 % outside
+text): the React toolbar wraps its search, Filter and Sort into a second row there and the GPUI one did not.
+
+G2.1 and G2.2 (HE-141) closed that and added the board's states, each threshold the measure and half again capped at
+2 % (the search's list, rows of text, at a text screen's 3 %); every `why` in the file has its measure:
+
+| Screen | What | Measured | Outside text |
+| --- | --- | ---: | ---: |
+| `board`, `board.wide`, `board.x2` | as above, on the G2 board | 1.57 %, 1.37 %, 1.16 % | 0.27 %, 0.29 %, 0.10 % |
+| `board.1280` | 1280×800: the controls in the row under the header | 1.64 % | 0.24 % |
+| `board.phone`, `board.phone.menu` | 390×844: one column with its tabs; the sidebar's drawer open | 1.20 %, 1.17 % | 0.20 %, 0.24 % |
+| `board.filtered`, `board.filter.menu` | two statuses filtered (the filter bar's chips); Filter's menu open | 1.16 %, 1.84 % | 0.52 %, 0.32 % |
+| `board.searched` | "demo" in the search, its hits listed | 2.47 % | 0.37 % |
+| `board.list` | the list view | 1.21 % | 0.43 % |
+| `board.hovered`, `board.merge-queue`, `board.reminders`, `board.backlog` | a card hovered; the two bins' popovers; the Backlog open | 1.56 %, 1.61 %, 1.65 %, 1.34 % | 0.27 %, 0.32 %, 0.32 %, 0.27 % |
+
+The cards' other states need rows the demo board hasn't: on a `--demo` server given a star, reminders (one due, one
+to come), a pull request, a preview, a dependency, an external link and an unread review with `huntaway rpc
+tasks.update`, the board measured 1.94 % (1.66 % wide), the list 1.60 %, the sidebar's Starred folded 1.76 % and the
+Reminders bin open 1.92 %. Those aren't in the cases file, whose screens are the plain demo board's (running agents,
+costs, branches and attention reasons need runs, and a screen that changes the board changes the next one's).
 
 ## Tools for agents
 
