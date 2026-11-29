@@ -15,6 +15,8 @@
 //! - `page=gallery[&open=select|menu|modal]`: huntaway-widgets' gallery of every primitive (beside the React app's
 //!   dev-only apps/web/gallery.html), with motion reduced so it stands still for a screenshot.
 //! - `page=token`: the token screen.
+//! - `page=markdown&doc=prose|code|more`: not the board but a Markdown fixture drawn by huntaway-markdown, the page
+//!   `scripts/ui-compare.mjs` compares with apps/web/dev/markdown.html (G1.3).
 //!
 //! With `server`, the board shows once the host takes the token; while it refuses it (none kept, or a wrong one, and the
 //! host hands none out), the token screen asks for one, keeps it and the board follows.
@@ -69,10 +71,14 @@ pub fn start() {
         .expect("the demo fixture parses");
 
     match param("page").as_deref() {
+        Some("markdown") => {
+            markdown_page(backend, param("doc").unwrap_or_default());
+            return;
+        }
         Some("gallery") => {
             let open = huntaway_widgets::gallery::Open::parse(&param("open").unwrap_or_default());
             gpui_platform::application_with_web_backend(backend)
-                .with_assets(huntaway_ui::Assets)
+                .with_assets(Assets)
                 .run(move |cx| {
                     huntaway_widgets::set_reduced_motion(true);
                     huntaway_ui::open_window(cx, |window, cx| {
@@ -84,7 +90,7 @@ pub fn start() {
         }
         Some("token") => {
             gpui_platform::application_with_web_backend(backend)
-                .with_assets(huntaway_ui::Assets)
+                .with_assets(Assets)
                 .run(move |cx| {
                     huntaway_ui::open_window(cx, |window, cx| {
                         let mut screen = huntaway_ui::TokenScreen::new(window, cx);
@@ -99,7 +105,7 @@ pub fn start() {
     if param("page").as_deref() == Some("inputs") {
         let state = huntaway_editor::gallery::PageState::parse(&param("state").unwrap_or_default());
         gpui_platform::application_with_web_backend(backend)
-            .with_assets(huntaway_ui::Assets)
+            .with_assets(Assets)
             .run(move |cx| {
                 if let Err(e) = huntaway_ui::load_fonts(cx) {
                     web_sys::console::error_1(&format!("failed to load the fonts: {e:#}").into());
@@ -124,7 +130,7 @@ pub fn start() {
     }
 
     gpui_platform::application_with_web_backend(backend)
-        .with_assets(huntaway_ui::Assets)
+        .with_assets(Assets)
         .run(move |cx| {
             let root = huntaway_ui::open_window(cx, |_, cx| {
                 Root::new(cx.new(|_| huntaway_ui::BoardView::new(None, now_ms)))
@@ -189,6 +195,51 @@ pub fn start() {
                 },
                 cx,
             );
+        });
+}
+
+/// The app's assets and huntaway-markdown's (its italic fonts, its icons under `markdown/`).
+struct Assets;
+
+impl gpui::AssetSource for Assets {
+    fn load(&self, path: &str) -> anyhow::Result<Option<std::borrow::Cow<'static, [u8]>>> {
+        match huntaway_markdown::asset(path) {
+            Some(bytes) => Ok(Some(bytes)),
+            None => huntaway_ui::Assets.load(path),
+        }
+    }
+
+    fn list(&self, path: &str) -> anyhow::Result<Vec<gpui::SharedString>> {
+        huntaway_ui::Assets.list(path)
+    }
+}
+
+/// `?page=markdown`: a fixture of rust/markdown on the page the React component draws it on.
+fn markdown_page(backend: gpui_platform::WebBackendPreference, doc: String) {
+    use gpui::{AppContext as _, Bounds, WindowBounds, WindowOptions, px, size};
+    gpui_platform::application_with_web_backend(backend)
+        .with_assets(Assets)
+        .run(move |cx| {
+            if let Err(e) =
+                huntaway_ui::load_fonts(cx).and_then(|()| huntaway_markdown::load_fonts(cx))
+            {
+                log::error!("failed to load the fonts: {e:#}");
+            }
+            huntaway_markdown::init(cx);
+            let bounds = Bounds::centered(None, size(px(1600.), px(900.)), cx);
+            let window = cx.open_window(
+                WindowOptions {
+                    window_bounds: Some(WindowBounds::Windowed(bounds)),
+                    ..Default::default()
+                },
+                |_, cx| cx.new(|cx| huntaway_markdown::demo::DemoPage::new(&doc, cx)),
+            );
+            if let Ok(window) = window {
+                let _ = window.update(cx, |page, _, cx| {
+                    page.markdown.update(cx, |md, _| md.on_drawn(mark_drawn));
+                });
+            }
+            cx.activate(true);
         });
 }
 
