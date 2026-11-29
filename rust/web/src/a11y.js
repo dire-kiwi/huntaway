@@ -249,11 +249,10 @@ export function make_mirror(pull, request, draw) {
       placed.push(r)
     }
     // Before gpui_web's IME textarea, as the React page's fields come before anything after them: a check's
-    // `locator("textarea").first()` is the first field shown, not the IME's. Not while either has the keyboard, which
-    // the move would take from it.
+    // `locator("textarea").first()` is the first field shown, not the IME's. Not while a field of the mirror's has the
+    // keyboard, which the move would take from it.
     const t = ime()
-    const active = doc.activeElement
-    if (t && active !== t && !root.contains(active) && t.compareDocumentPosition(root) & Node.DOCUMENT_POSITION_FOLLOWING)
+    if (t && !root.contains(doc.activeElement) && t.compareDocumentPosition(root) & Node.DOCUMENT_POSITION_FOLLOWING)
       t.before(root)
     for (const [path, r] of recs)
       if (!seen.has(path)) {
