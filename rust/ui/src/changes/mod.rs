@@ -15,6 +15,7 @@
 //! neither has this one; the `git.*` methods for them are the host's, for agents and the review.
 
 pub mod comments;
+pub mod compare;
 pub mod diffs;
 mod patch;
 mod review_bar;
@@ -238,6 +239,9 @@ pub struct ChangesView {
     on_show_code: crate::code::OnAction,
     /// What the page asked of this tab, until the diff has come to do it on.
     asked: Option<Asked>,
+    /// Only the branch's diff, as the compare view shows each task's (`BranchView` with no comments): no tree, no bar,
+    /// no picking lines or commenting, no keys, and no polling (the diff is read again as the task changes).
+    bare: bool,
     _subs: Vec<gpui::Subscription>,
     _watch: Option<gpui::Task<()>>,
 }
@@ -252,13 +256,90 @@ impl ChangesView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
+        Self::make(
+            client,
+            store,
+            host,
+            task_id,
+            on_show_code,
+            false,
+            window,
+            cx,
+        )
+    }
+
+    /// A task's diff against its base alone, unified or `split`, for the compare view.
+    pub fn bare(
+        client: Client,
+        host: String,
+        task_id: String,
+        split: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let mut v = Self::make(
+            client,
+            None,
+            host,
+            task_id,
+            Rc::new(|_, _| {}),
+            true,
+            window,
+            cx,
+        );
+        v.split = split;
+        v
+    }
+
+    /// Unified or side by side, as the compare view's toggle says.
+    pub fn set_split(&mut self, split: bool, cx: &mut Context<Self>) {
+        if self.split != split {
+            self.split = split;
+            self.scroll_x = 0.;
+            cx.notify();
+        }
+    }
+
+    /// Scrolls to file `path`'s diff, unfolded (the compare view's overview).
+    pub fn go_to_file(&mut self, path: &str, cx: &mut Context<Self>) {
+        let Some(p) = self.parsed() else { return };
+        let Some(i) = p.files.iter().position(|f| f.path == path) else {
+            return;
+        };
+        let Some(k) = self.shown.iter().position(|&s| s == i) else {
+            return;
+        };
+        if let Some(at) = self.items.iter().position(|x| *x == Item::File(k)) {
+            self.list.scroll_to(gpui::ListOffset {
+                item_ix: at,
+                offset_in_item: px(0.),
+            });
+            cx.notify();
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn make(
+        client: Client,
+        store: Option<Store>,
+        host: String,
+        task_id: String,
+        on_show_code: crate::code::OnAction,
+        bare: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
         let key = format!("{host}:{task_id}");
         let diff = Held::new(
             &client,
             &host,
             "git.taskDiff",
             json!({ "id": task_id }),
-            polled(4),
+            if bare {
+                huntaway_client::query::QueryOptions::default()
+            } else {
+                polled(4)
+            },
             cx,
         );
         let tree = cx.new(|cx| FileTree::new(window, cx));
@@ -269,7 +350,11 @@ impl ChangesView {
                 window.focus(&this.focus, cx);
             },
         );
-        let asked = ASKED.with(|a| a.borrow_mut().take());
+        let asked = if bare {
+            None
+        } else {
+            ASKED.with(|a| a.borrow_mut().take())
+        };
         if let Some(file) = asked.as_ref().and_then(|a| a.file.clone()) {
             set_changes_place(&key, cx, |p| p.at = Some(file));
         }
@@ -331,12 +416,15 @@ impl ChangesView {
             confirm: None,
             on_show_code,
             asked,
+            bare,
             _subs: vec![leave],
             _watch: watch,
         };
         view.load_review();
         // As the Code tab does, keys go to the view as it opens.
-        window.focus(&view.focus, cx);
+        if !bare {
+            window.focus(&view.focus, cx);
+        }
         view
     }
 
@@ -440,7 +528,8 @@ impl ChangesView {
 
     fn on_key(&mut self, e: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         let m = &e.keystroke.modifiers;
-        if !self.focus.is_focused(window)
+        if self.bare
+            || !self.focus.is_focused(window)
             || m.control
             || m.platform
             || m.alt
@@ -717,6 +806,9 @@ fn counts(adds: u32, dels: u32) -> impl IntoElement {
 
 impl Render for ChangesView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if self.bare {
+            return self.render_bare(window, cx);
+        }
         self.load_review();
         self.sync_drafts(window, cx);
         let place = changes_place(&self.key, cx);
@@ -1009,10 +1101,57 @@ impl Render for ChangesView {
                 )
             })
             .children(self.confirm.clone())
+            .into_any_element()
     }
 }
 
 impl ChangesView {
+    /// The bare view: the diff, "Loading the diff…" until it has come, or why it couldn't be read (`useDiffs` makes a
+    /// failed read an unavailable diff), in the compare view's `p-2`.
+    fn render_bare(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        let loaded = self.diff.loaded();
+        let parsed = self.parsed();
+        let body = match (&parsed, loaded) {
+            (Some(_), _) => self.diff_pane(parsed.as_ref(), None, None, window, cx),
+            (None, Loaded::Failed(e)) => div()
+                .p(px(8.))
+                .child(
+                    div()
+                        .px(px(6.))
+                        .text_px(12.)
+                        .line_height(px(18.))
+                        .mono()
+                        .text_color(tw::red_400())
+                        .child(format!("Diff unavailable: {e}")),
+                )
+                .into_any_element(),
+            (None, _) => div()
+                .p(px(8.))
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(8.))
+                        .px(px(6.))
+                        .text_px(12.)
+                        .line_height(px(18.))
+                        .text_color(theme::faint())
+                        .child(huntaway_widgets::loading::spinner(12., theme::faint()))
+                        .child("Loading the diff…"),
+                )
+                .into_any_element(),
+        };
+        div()
+            .id("compare-diff")
+            .size_full()
+            .flex()
+            .flex_col()
+            .min_h_0()
+            .bg(theme::bg())
+            .child(body)
+            .into_any_element()
+    }
+
     /// `LayoutToggle`: unified or split (`|`).
     fn layout_toggle(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let split = self.split;

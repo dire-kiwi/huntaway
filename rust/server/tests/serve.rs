@@ -81,6 +81,8 @@ fn serve(name: &str) -> Served {
         // A home of its own: no config folder of this machine's is read.
         .env("HOME", &dir)
         .env_remove("HUNTAWAY_TOKEN")
+        // What runs it (an agent's own host, a release) is not this test's launcher: no build.json of another's.
+        .env_remove("HUNTAWAY_EXE")
         .env_remove("HUNTAWAY_PORT")
         // It stops if this test process dies without stopping it (a failed assertion aborts it).
         .env("HUNTAWAY_SUPERVISOR_PID", std::process::id().to_string())

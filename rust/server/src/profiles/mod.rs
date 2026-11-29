@@ -4,8 +4,9 @@
 //! with the same SQL effects and events as the TS server's. They move to `huntaway-board::profiles` with the board's
 //! crate.
 //!
-//! Not here yet: Asana (`Asana.ts`: a token is checked with Asana before it is kept; `profiles.update` with one answers
-//! `Unavailable`), usage (`Usage.ts`, fetched from the agents' accounts) and config archives (`ConfigArchives.ts`).
+//! Asana (`Asana.ts`) is `huntaway_board::asana`: a token is checked with it before it is kept
+//! ([`Profiles::update_checked`]) and a profile's search is [`Profiles::asana_tasks`]. Usage is `huntaway_board::usage`
+//! and config archives `huntaway_board::archives`.
 //! `Profiles.folders`, which makes and removes the scratch folders of profiles settings sync made or removed in a
 //! transaction, comes with settings sync: here a profile's folder is made when it is and removed when it is deleted.
 
@@ -14,10 +15,12 @@ pub mod configs;
 
 use std::path::Path;
 
+use huntaway_board::asana::{self, Asana, asana_label};
 use huntaway_platform::DataDir;
 use huntaway_platform::db::{Db, Tx};
 use huntaway_protocol::domain::{NewProfile, Profile, ProfilePatch, Reviewer};
 use huntaway_protocol::errors::RpcError;
+use huntaway_protocol::rpc::asana::AsanaTask;
 use huntaway_store::columns::now_timestamp;
 use huntaway_store::rows::profile::ProfileRow;
 use huntaway_store::rows::{agent_config, profile};
@@ -149,16 +152,39 @@ impl<'a> Profiles<'a> {
         Ok(made)
     }
 
-    /// `profiles.update` (`Profiles.update`): each field given is set. Emits `profiles_changed`.
+    /// `profiles.update` (`Profiles.update`): each field given is set. Emits `profiles_changed`. A token is checked
+    /// with Asana first, which names who it's for (`Invalid` `asana_token` with Asana's words when it's turned down);
+    /// null or blank disconnects.
+    pub async fn update_checked(
+        &self,
+        asana: &Asana,
+        id: &str,
+        patch: &ProfilePatch,
+    ) -> Result<Profile, Fail> {
+        let user = asana_user_of(asana, patch).await?;
+        self.apply(id, patch, user)
+    }
+
+    /// `profiles.update` with no Asana token to check: one given is refused (`Unavailable`), as only
+    /// [`Profiles::update_checked`] reaches Asana.
     pub fn update(&self, id: &str, patch: &ProfilePatch) -> Result<Profile, Fail> {
-        // A token is checked with Asana first, which names who it's for; null or blank disconnects.
-        let asana_token = patch.asana_token.as_ref().map(|t| blank(t.as_deref()));
-        if let Some(Some(_)) = asana_token {
+        if let Some(Some(_)) = patch.asana_token.as_ref().map(|t| blank(t.as_deref())) {
             return Err(Fail::Error(RpcError::Unavailable {
-                what: "profiles.update on the Rust host".into(),
-                reason: "connecting Asana (asana_token) isn't ported to the Rust host yet".into(),
+                what: "asana".into(),
+                reason: "a token is checked with Asana (Profiles::update_checked)".into(),
             }));
         }
+        self.apply(id, patch, None)
+    }
+
+    /// The update, `asana_user` being who a given token is for (checked already).
+    fn apply(
+        &self,
+        id: &str,
+        patch: &ProfilePatch,
+        asana_user: Option<String>,
+    ) -> Result<Profile, Fail> {
+        let asana_token = patch.asana_token.as_ref().map(|t| blank(t.as_deref()));
         let assistant_host = match &patch.assistant_host {
             Some(v) => Some(self.check_assistant_host(v.as_deref())?),
             None => None,
@@ -225,9 +251,9 @@ impl<'a> Profiles<'a> {
             if let Some(v) = clone_dir.clone() {
                 row.clone_dir = v;
             }
-            if asana_token.is_some() {
-                row.asana_token = None;
-                row.asana_user = None;
+            if let Some(token) = &asana_token {
+                row.asana_user = token.as_ref().and(asana_user.clone());
+                row.asana_token = token.clone();
             }
             set(&mut row.asana_enabled, patch.asana_enabled);
             set(&mut row.limit_wait, patch.limit_wait);
@@ -286,6 +312,50 @@ impl<'a> Profiles<'a> {
         })
     }
 
+    /// `profiles.asanaTasks` (`Profiles.asanaTasks`): the Asana tasks the profile's token finds for `q` (a search, or
+    /// a task's URL: none for one the token can't see). `Unavailable` (`asana`) while Asana is off for it or it isn't
+    /// connected; `External` (`Asana`) for Asana's failures.
+    pub async fn asana_tasks(
+        &self,
+        asana: &Asana,
+        id: &str,
+        q: &str,
+    ) -> Result<Vec<AsanaTask>, Fail> {
+        let row = self
+            .db
+            .read(|c| profile::get(c, id))?
+            .ok_or_else(|| not_found(id))?;
+        let off = |reason: String| {
+            Fail::Error(RpcError::Unavailable {
+                what: "asana".into(),
+                reason,
+            })
+        };
+        if !row.asana_enabled {
+            return Err(off(format!(
+                "Asana is turned off for the {} profile (Settings → Profiles)",
+                row.name
+            )));
+        }
+        let Some(token) = row.asana_token else {
+            return Err(off(format!(
+                "the {} profile isn't connected to Asana",
+                row.name
+            )));
+        };
+        match asana.search(&token, q).await {
+            Ok(found) => Ok(found),
+            // A task's URL that the token can't see finds nothing.
+            Err(e) if e.kind == asana::Kind::NotFound && asana::task_gid(q.trim()).is_some() => {
+                Ok(vec![])
+            }
+            Err(e) => Err(Fail::Error(RpcError::External {
+                service: "Asana".into(),
+                reason: e.message,
+            })),
+        }
+    }
+
     /// `profiles.delete` (`Worktrees.deleteProfile`, then `Profiles.delete`): the profile with its projects, its tasks
     /// and their threads, then its and its projects' folders in the data folder (unless something still in use is
     /// inside). Refused while one of its agents runs. Emits `project_deleted` for each project, `task_deleted` for
@@ -338,6 +408,17 @@ impl<'a> Profiles<'a> {
         }
         remove_unused_dir(&self.data.profile_dir(id), &used, "profile");
         Ok(())
+    }
+}
+
+/// Who a patch's Asana token is for ("Name (email)"), checked with Asana; None when it gives none or a blank one.
+async fn asana_user_of(asana: &Asana, patch: &ProfilePatch) -> Result<Option<String>, Fail> {
+    let Some(Some(token)) = patch.asana_token.as_ref().map(|t| blank(t.as_deref())) else {
+        return Ok(None);
+    };
+    match asana.me(&token).await {
+        Ok(user) => Ok(Some(asana_label(&user))),
+        Err(e) => Err(invalid("asana_token", e.message)),
     }
 }
 

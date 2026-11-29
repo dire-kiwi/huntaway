@@ -92,7 +92,10 @@ pub fn cards(
                     .relative()
                     .when(tab.is_some(), |d| d.pt(px(10.)))
                     .children(label)
-                    .child(card_of(t, crate::sets::card_badges(&e, &t.id, cx)))
+                    .child(card_of(
+                        t,
+                        crate::sets::card_badges(&e, &env.app, &t.id, cx),
+                    ))
                     .children(tab)
                     .into_any_element()
             }

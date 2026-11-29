@@ -409,10 +409,19 @@ impl Board {
             .collect();
         let moving = move_repo == Some(Value::Bool(true));
         if changed.contains(&"repo_path") {
-            // `Relocation.check`: the project's folder moved or to be moved, which this host doesn't do yet.
-            return Err(ToolError::other(
-                "changing a project's repo_path isn't available on the Rust host yet",
-            ));
+            // A new repository path has to be the project's folder, or where it can move to (`Relocation.check`).
+            let Some(relocation) = self.relocation.get() else {
+                return Err(ToolError::other(
+                    "changing a project's repo_path isn't available on this host",
+                ));
+            };
+            relocation
+                .check(p, &after.repo_path, moving)
+                .await
+                .map_err(told)?;
+            if moving {
+                changed.push("move_repo");
+            }
         } else if moving {
             return Err(ToolError::other(
                 "move_repo needs a new repo_path to move the folder to",
@@ -433,6 +442,9 @@ impl Board {
         let changes: Vec<Value> = changed
             .drain(..)
             .map(|k| {
+                if k == "move_repo" {
+                    return json!({ "field": k, "from": false, "to": true, "needs_approval": true });
+                }
                 json!({
                     "field": k,
                     "from": get(&before_v, k),
@@ -466,6 +478,11 @@ impl Board {
             .ok_or_else(unreadable)?;
         if apply.is_empty() {
             return self.areas.projects_get(id).map_err(told);
+        }
+        if let Some(relocation) = self.relocation.get() {
+            let patch: ProjectPatch =
+                serde_json::from_value(Value::Object(apply.clone())).map_err(|_| unreadable())?;
+            return relocation.update(id, &patch).await.map_err(told);
         }
         let mut rest = apply.clone();
         rest.remove("move_repo");

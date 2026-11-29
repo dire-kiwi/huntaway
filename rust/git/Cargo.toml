@@ -20,6 +20,8 @@ thiserror = { workspace = true }
 tracing = { workspace = true }
 libc = "0.2"
 uuid = { workspace = true }
+# A fan-out's facts, four tasks at a time (fanout.rs).
+futures-util = "0.3"
 
 [dev-dependencies]
 tempfile = "3"

@@ -9,8 +9,8 @@
 //! holds while that link's connection does (`Guard`): its relay ends when that connection goes, or when the link's Mesh
 //! switch is turned off for a host that dialled in.
 //!
-//! Not yet (R8.2): hosts the mesh reaches through a neighbour (`Mesh.through`), and a paired device's relays ending
-//! when it is unpaired (`Devices`).
+//! A host the mesh reaches through a neighbour (`Mesh.through`) is reached by a ticket of that neighbour's, asked for on
+//! this host's connection to it (`hub.hosts.openRelay` with `as`). A paired device's relays end when it is unpaired.
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
@@ -24,6 +24,7 @@ use huntaway_protocol::session::{BOARD_SCOPES, Scope, Session, SessionKind};
 use huntaway_store::rows::link::LinkMode;
 
 use crate::connections::{Connections, Live, Via, random_hex, shared_with, stream_path};
+use crate::mesh::Mesh;
 use crate::pipe::End;
 use crate::seal::{now_ms, scope_of, wire_kind, wire_scope};
 
@@ -58,6 +59,8 @@ enum Target {
     Link(String),
     /// This hub itself, for the host that dialled in over `via`.
     Own { via: String },
+    /// A host the mesh reaches through the neighbour `hop`.
+    Mesh { host: String, hop: String },
 }
 
 /// The link a ticket's session came over, and its connection then.
@@ -74,6 +77,8 @@ struct Ticket {
     session: AssertedSession,
     expires: i64,
     guard: Option<Guard>,
+    /// The device paired here that asked for it (HE-91): its relay ends when the device is unpaired.
+    device: Option<String>,
 }
 
 /// The client a neighbour relays for (`as`): its session as that neighbour has it.
@@ -131,6 +136,12 @@ pub struct Opened {
 }
 
 impl Opened {
+    /// The device paired here the socket is for (HE-91, R9.3: its unpairing ends the socket): a device's own session
+    /// here, not one a link asserts for a device of another board's (which is never paired here).
+    pub fn device_id(&self) -> Option<&str> {
+        self.ticket.device.as_deref()
+    }
+
     /// The socket to the host.
     pub async fn end(&self) -> Result<End, RpcError> {
         match &self.ticket.target {
@@ -145,10 +156,44 @@ impl Opened {
                     .self_socket(&self.ticket.path, &self.ticket.session, via)
                     .await
             }
+            Target::Mesh { host, hop } => self.through_hop(host, hop).await,
         }
     }
 
-    /// Resolves once the relay must end before it expires: the link its session came over went, or no longer lets it in.
+    /// The socket to a mesh host: a ticket of the neighbour's, then its `/api/relay/<ticket>` on this hub's way to it.
+    async fn through_hop(&self, host: &str, hop: &str) -> Result<End, RpcError> {
+        let live = self.conns.live(hop)?;
+        let t = &self.ticket.session;
+        let kind = if t.kind == AssertedSessionKind::Device {
+            "device"
+        } else {
+            "board"
+        };
+        let ask = serde_json::json!({
+            "host_id": host,
+            "path": self.ticket.path,
+            "as": { "kind": kind, "scopes": t.scopes, "device_id": t.device_id },
+        });
+        let offline = || RpcError::HostOffline {
+            host_id: host.to_owned(),
+            host_name: host.to_owned(),
+        };
+        let answer = live
+            .client
+            .call_value("hub.hosts.openRelay", ask)
+            .await
+            .map_err(|_| offline())?;
+        let ticket = answer
+            .get("ticket")
+            .and_then(serde_json::Value::as_str)
+            .ok_or_else(offline)?;
+        self.conns
+            .open(&live, &format!("/api/relay/{ticket}"), t)
+            .await
+    }
+
+    /// Resolves once the relay must end before it expires: the link its session came over went, or no longer lets it
+    /// in. (A device's unpairing is the server's to wait for: [`Opened::device_id`].)
     pub async fn revoked(&self) {
         let Some(guard) = &self.ticket.guard else {
             return std::future::pending().await;
@@ -175,13 +220,15 @@ fn holds(conns: &Connections, guard: &Guard) -> bool {
 
 pub struct Relay {
     conns: Arc<Connections>,
+    mesh: Arc<Mesh>,
     tickets: Mutex<HashMap<String, Ticket>>,
 }
 
 impl Relay {
-    pub fn new(conns: Arc<Connections>) -> Relay {
+    pub fn new(conns: Arc<Connections>, mesh: Arc<Mesh>) -> Relay {
         Relay {
             conns,
+            mesh,
             tickets: Mutex::default(),
         }
     }
@@ -192,6 +239,7 @@ impl Relay {
         path: &str,
         session: AssertedSession,
         guard: Option<Guard>,
+        device: Option<String>,
     ) -> String {
         let now = now_ms();
         let ticket = random_hex(32);
@@ -206,6 +254,7 @@ impl Relay {
                 session,
                 expires: now + TICKET_LIFE.as_millis() as i64,
                 guard,
+                device,
             },
         );
         ticket
@@ -262,12 +311,28 @@ impl Relay {
         }
         let asserted = asserted_for(session, relayed, now_ms() + RELAYED.as_millis() as i64);
         let guard = self.guard_of(session)?;
+        // A device's own session here (not one a link asserts for a device of another board's).
+        let device = (session.kind == SessionKind::Device && session.via_link.is_none())
+            .then(|| session.device_id.clone())
+            .flatten();
         if self.conns.row(host).is_some() {
             let live = self.conns.live(host)?;
-            return Ok(self.issue(Target::Link(live.id.clone()), path, asserted, guard));
+            return Ok(self.issue(Target::Link(live.id.clone()), path, asserted, guard, device));
         }
-        // A host the mesh reaches through a neighbour (`Mesh.through`) is R8.2's.
-        Err(RpcError::not_found("host", host))
+        let Some(hop) = self.mesh.through(host) else {
+            return Err(RpcError::not_found("host", host));
+        };
+        self.conns.live(&hop)?;
+        Ok(self.issue(
+            Target::Mesh {
+                host: host.to_owned(),
+                hop,
+            },
+            path,
+            asserted,
+            guard,
+            device,
+        ))
     }
 
     /// `link.ticket`: a ticket to this host's own `path`, for the host that dialled in on RPC connection `over`.
@@ -339,6 +404,7 @@ impl Relay {
             path,
             asserted,
             Some(guard),
+            None,
         ))
     }
 
@@ -363,8 +429,14 @@ impl Relay {
         {
             return Ok(None);
         }
-        if let Target::Link(host) = &found.target {
-            self.conns.live(host)?;
+        match &found.target {
+            Target::Link(host) => {
+                self.conns.live(host)?;
+            }
+            Target::Mesh { hop, .. } => {
+                self.conns.live(hop)?;
+            }
+            Target::Own { .. } => {}
         }
         Ok(Some(Opened {
             conns: self.conns.clone(),

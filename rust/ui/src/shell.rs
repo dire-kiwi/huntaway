@@ -45,6 +45,9 @@ pub struct Shell {
     /// G3.1's frame for the route's task (`?task=`, `?modal=`) over the page, once there's a client to read it with; a
     /// fixture's board shows a placeholder.
     task_panel: Option<Entity<crate::task::TaskPanel>>,
+    /// The tasks made from one prompt compared over the whole page (`&compare`, R7.14), kept while the route's task
+    /// is the same.
+    compare: Option<Entity<crate::changes::compare::CompareView>>,
     /// Shows the route's task over any page (`?page=task`), not only over a board.
     pub any_page_panel: bool,
     /// Called once the task panel has drawn its task.
@@ -91,6 +94,7 @@ impl Shell {
             learn: None,
             plugin_page: None,
             task_panel: None,
+            compare: None,
             any_page_panel: false,
             panel_drawn: None,
             focus,
@@ -698,11 +702,12 @@ impl Render for Shell {
         let board = app.board.clone();
         let error = app.error.clone();
         let drawer_open = app.drawer_open;
-        let panel = app
-            .router
-            .panel()
-            .filter(|_| route::has_panel(&route))
-            .map(|p| p.task_id);
+        let panel = app.router.panel().filter(|_| route::has_panel(&route));
+        let compare_id = panel
+            .as_ref()
+            .filter(|p| p.compare)
+            .map(|p| p.task_id.clone());
+        let panel = panel.map(|p| p.task_id);
         let root = page(div())
             .id("shell")
             .track_focus(&self.focus)
@@ -767,9 +772,11 @@ impl Render for Shell {
         }
         let page_el = self.page(&route, window, cx);
         let app_entity = self.app.clone();
+        // The compare view over everything: what says the page is drawn waits for it instead of the task panel it covers.
+        let compare = self.compare_view(compare_id, cx);
         // G3.1 hook: the task view over the page; a fixture's board, with no client, has a placeholder.
-        let task_panel = self.task_panel(narrow, cx);
-        let panel = panel.filter(|_| task_panel.is_none());
+        let task_panel = self.task_panel(narrow, cx).filter(|_| compare.is_none());
+        let panel = panel.filter(|_| task_panel.is_none() && compare.is_none());
         root.flex()
             .flex_col()
             .child(
@@ -821,6 +828,45 @@ impl Render for Shell {
                     }),
             )
             .children(task_panel)
+            .children(compare)
             .into_any_element()
+    }
+}
+
+impl Shell {
+    /// The compare view of `task_id`, made once there's a client (and again for another task).
+    fn compare_view(
+        &mut self,
+        task_id: Option<String>,
+        cx: &mut Context<Self>,
+    ) -> Option<Entity<crate::changes::compare::CompareView>> {
+        let Some(task_id) = task_id else {
+            self.compare = None;
+            return None;
+        };
+        let app = self.app.read(cx);
+        let client = app.client.clone()?;
+        if self
+            .compare
+            .as_ref()
+            .is_none_or(|c| c.read(cx).task_id() != task_id)
+        {
+            let (router, store) = (app.router.clone(), app.store.clone());
+            let drawn = self.panel_drawn.take();
+            self.compare = Some(cx.new(|cx| {
+                let mut c = crate::changes::compare::CompareView::new(
+                    client,
+                    router,
+                    Some(store),
+                    task_id,
+                    cx,
+                );
+                if let Some(f) = drawn {
+                    c.on_drawn(f);
+                }
+                c
+            }));
+        }
+        self.compare.clone()
     }
 }

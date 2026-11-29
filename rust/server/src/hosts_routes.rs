@@ -86,12 +86,21 @@ pub async fn relay_socket(
                     return;
                 };
                 let left = (opened.expires - huntaway_hosts::seal::now_ms()).max(0) as u64;
+                // R9.3: a paired device's socket ends when the device is unpaired here.
+                let device = opened.device_id().map(str::to_owned);
+                let unpaired = async {
+                    match &device {
+                        Some(id) => server.devices.revoked(id).await,
+                        None => std::future::pending().await,
+                    }
+                };
                 tokio::select! {
                     _ = tokio::time::timeout(
                         std::time::Duration::from_millis(left),
                         huntaway_hosts::pipe::pipe(client, host, Default::default()),
                     ) => {}
                     _ = opened.revoked() => {}
+                    _ = unpaired => {}
                 }
             }),
         Err(_) => StatusCode::BAD_REQUEST.into_response(),

@@ -24,3 +24,5 @@ serde_json = "1"
 
 [dev-dependencies]
 tempfile = "3"
+# Its tests' fake gh is written with write_executable, so running it never fails with "Text file busy".
+huntaway-platform = { path = "../platform" }

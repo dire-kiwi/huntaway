@@ -2,10 +2,11 @@
 //! builders read ([`PromptContext`]), gathered from the board's rows, and huntaway-prompts' builders called on them.
 //! The texts are huntaway-prompts'; this is the gathering.
 //!
-//! What the areas not ported yet give is what the TypeScript's give when their feature is off (its `OFF`): no workflow
-//! (`workflowStart` None, `boardPr` false, R7.x), no stack facts (`stackBrief` "" and `stackLevel` None: the stack threads, R5.5), no set across repositories'
-//! brief (HE-118, with the sets' launch), and GitHub only through `TaskBase::github` when the composition root gives a
-//! `TaskBase`. `preview` (projects.systemPrompt) isn't here.
+//! A project's workflows are read through the board's `WorkflowFacts` ([`Prompts::set_areas`]): a column's start text
+//! and `boardPr`. What the areas not ported yet give is what the TypeScript's give when their feature is off (its
+//! `OFF`): no stack facts (`stackBrief` "" and `stackLevel` None: the stack threads, R5.5), no set across
+//! repositories' brief (HE-118, with the sets' launch), and GitHub only through `TaskBase::github` when the
+//! composition root gives a `TaskBase`. `preview` (projects.systemPrompt) isn't here.
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -126,7 +127,8 @@ pub fn prompt_kind(kind: &Kind) -> ThreadKind {
 }
 
 /// What a thread is told to do when it starts (`startInstructions(threadKindOf(task), project, null)`): its project's
-/// start prompt for a code task, else the default. (A workflow's In progress text comes with workflows, R7.x.)
+/// start prompt for a code task, else the default (the thread shows this, as the TypeScript's does; the agent is sent
+/// a workflow's column text, `Prompts::start`).
 pub fn start_instructions_for(task: &Task, project: Option<&project::ProjectRow>) -> String {
     let kind = prompt_kind(&thread_kind_of(&ThreadKindFields::from(task)));
     let project: Option<PromptProject> = project.and_then(|p| recast(p).ok());
@@ -171,6 +173,9 @@ pub struct Prompts {
     base: Option<Arc<TaskBase>>,
     /// R7.2: the project's agent tools, which may leave out the board's own servers (`agentTools.preview`).
     tools: std::sync::OnceLock<Arc<crate::agent_tools::AgentTools>>,
+    /// R7.4: the board's areas, whose workflows' reader (`WorkflowFacts`) gives a column's start text and whether an
+    /// `open_pr` step opens the task's pull request.
+    areas: std::sync::OnceLock<Arc<huntaway_board::Areas>>,
 }
 
 impl Prompts {
@@ -186,12 +191,25 @@ impl Prompts {
             home: home.into(),
             base,
             tools: std::sync::OnceLock::new(),
+            areas: std::sync::OnceLock::new(),
         }
     }
 
     /// Gives the prompts the agent tools (once): what a run gets of the board's servers follows its project's.
     pub fn set_agent_tools(&self, tools: Arc<crate::agent_tools::AgentTools>) {
         let _ = self.tools.set(tools);
+    }
+
+    /// Gives the prompts the board's areas (once): a project's workflows are read through their `WorkflowFacts`.
+    pub fn set_areas(&self, areas: Arc<huntaway_board::Areas>) {
+        let _ = self.areas.set(areas);
+    }
+
+    /// The workflows area's reader, once it's registered (`WorkflowFacts`): None reads as no workflow.
+    fn workflow_facts(
+        &self,
+    ) -> Option<Arc<dyn huntaway_board::workflow_facts::WorkflowFactsReader>> {
+        self.areas.get().and_then(|a| a.workflow_facts())
     }
 
     fn documents_folder(&self, task: &str) -> PathBuf {
@@ -412,7 +430,10 @@ impl Prompts {
             // The board serves gh (4.4), and docs when the docs plugin runs (HE-42), unless the project's own tools
             // turn them off or have a server of the name (6.4).
             gh_tools: uses_server(&tools, GH_SERVER, true),
-            board_pr: false,
+            // 6.6: an `open_pr` step follows In progress's done, so the agent isn't told to push and open one itself.
+            board_pr: self
+                .workflow_facts()
+                .is_some_and(|f| f.board_opens_pr(task)),
             workflow_start: None,
             docs_tools: uses_server(&tools, DOCS_SERVER, run.docs_server),
             desktop_host: run.desktop_host.clone(),
@@ -479,6 +500,12 @@ impl Prompts {
     /// What a prompt run (not a `/compact`) of `task` is sent for `text`: a task's first prompt when its agent has no
     /// session yet, `/plan` rewritten, and the note on what the keys in it name.
     pub fn start(&self, id: &str, text: &str, lost: Vec<LostWork>) -> Result<String> {
+        // 6.6: the project's workflow's In progress text, in place of its start prompt (read on a connection of its
+        // own, before this one).
+        let workflow_start = match self.workflow_facts() {
+            Some(f) => f.start_instructions(&self.db.read(|c| Self::load(c, id))?),
+            None => None,
+        };
         self.db.read(|c| {
             let task = Self::load(c, id)?;
             let kind = thread_kind_of(&ThreadKindFields::from(&task));
@@ -486,7 +513,10 @@ impl Prompts {
                 Some(p) => project::get(c, p)?,
                 None => None,
             };
-            let ctx = self.start_context(&task, project.as_ref())?;
+            let ctx = PromptContext {
+                workflow_start,
+                ..self.start_context(&task, project.as_ref())?
+            };
             let board = if task.kind == TaskKind::Task {
                 Self::mention_board(c, &mentions_scanned(&ctx, text))?
             } else {

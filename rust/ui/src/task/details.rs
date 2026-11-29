@@ -705,6 +705,12 @@ impl TaskView {
             .child(list)
             .children(resolution)
             .children(self.status_notes(task, window))
+            // G3.5: more rounds of fixes, once the review's are used up (`MoreFixRounds`).
+            .children(
+                (task.status == Status::NeedsAttention)
+                    .then(|| crate::review::more_fix_rounds(&self.client, task, window, cx))
+                    .flatten(),
+            )
             .children(self.part_error("status"));
         section("Status", None, Some(body.into_any_element())).into_any_element()
     }
@@ -1005,6 +1011,10 @@ impl TaskView {
                 .child(self.details.preview.input.clone())
                 .children(self.part_error("preview"));
             out.push(section("Preview", right, Some(body.into_any_element())).into_any_element());
+        }
+        // G5.3: the project's workflows, and how each last ran on the task.
+        if let Some(list) = crate::workflows::run::workflows_list(&self.client, task, window, cx) {
+            out.push(section("Workflows", None, Some(list)).into_any_element());
         }
         if task.kind == TaskKind::Task && fx.code {
             follow_field(
@@ -2177,7 +2187,15 @@ impl TaskView {
                         .child(huntaway_a11y::text(time))
                         .children(spent.map(|s| format!("· {s}"))),
                 );
-            let body = div().child(line).children(self.status_notes(task, _window));
+            let body = div()
+                .child(line)
+                .children(self.status_notes(task, _window))
+                // G3.5: more rounds of fixes (`StatusNotes`' `MoreFixRounds`).
+                .children(
+                    (task.status == Status::NeedsAttention)
+                        .then(|| crate::review::more_fix_rounds(&self.client, task, _window, cx))
+                        .flatten(),
+                );
             col = col.child(section("Status", None, Some(body.into_any_element())));
         }
         // G3.7: the assistant's tracked work.
@@ -2238,6 +2256,10 @@ impl TaskView {
                 )
                 .on_click(move |_, _, cx| cx.open_url(&u));
             col = col.child(section("Preview", None, Some(body.into_any_element())));
+        }
+        // G5.3: the project's workflows, and how each last ran on the task.
+        if let Some(list) = crate::workflows::run::workflows_list(&self.client, task, _window, cx) {
+            col = col.child(section("Workflows", None, Some(list)));
         }
         if task.kind == TaskKind::Task && fx.code && !task.depends_on.is_empty() {
             col = col.child(section(

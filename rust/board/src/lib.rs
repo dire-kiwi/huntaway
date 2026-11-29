@@ -7,20 +7,26 @@
 //! - `tasks`: the task rules (`decide`, `checks`, `lanes`, `sets`, `pen_checks`, `reminders`), the columns a change
 //!   writes, the repository (`repo`) and the service (`service::Tasks`).
 //! - `projects`, `pens`, `attachments`: their services.
+//! - `asana`: Asana's API (a profile's token, the link dialog's search); `fake-asana` is its fake.
 //! - `usage`: the agent configs' subscription usage (`usage::Usages`), fetched and kept in memory.
 //! - `wire`: rows as their wire types.
+//! - `workflow_facts`: the seam the workflows area reads a task's workflows through (`WorkflowFacts`).
 //!
 //! Errors are the contract's ([`Fail::Error`] with an `RpcError`) or a defect ([`Fail::Defect`]: a database that can't
 //! be read, a row that doesn't decode), which the RPC answers as a `Die`.
 
+pub mod archives;
 pub mod areas;
+pub mod asana;
 pub mod attachments;
+pub mod claude_login;
 pub mod git;
 pub mod pens;
 pub mod projects;
 pub mod tasks;
 pub mod usage;
 pub mod wire;
+pub mod workflow_facts;
 
 pub use areas::Areas;
 

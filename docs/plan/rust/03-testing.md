@@ -10,6 +10,7 @@ answers, files and pixels with the reference directly.
 | --- | --- | --- | --- |
 | Wire | `scripts/wire-diff.mjs`, cases in `tests/parity/wire-cases.json` | Node, against two test servers | The same requests to the TypeScript and the Rust server give the same answers and events |
 | MCP | `scripts/mcp-diff.mjs`, cases in `tests/parity/mcp-cases.json` | Node, against two test servers | The same MCP requests, with the same runs' secrets, give the same answers |
+| Hosts | `scripts/hosts-pairs.mjs` (`--real-sshd`: this machine's ssh and an sshd of its own; else `scripts/fake-ssh.mjs`, `test-server.sh --fake-ssh`) | Node, a hub, a host and the servers they link, in each pairing of the two servers | Links, the relay, settings sync, board tools across hosts, paired devices, the mesh, SSH and dial-in give the same answers and tables in ts-ts, ts-rs, rs-ts and rs-rs, field order included |
 | Protocol fixtures | `rust/protocol/tests/` | `cargo test` | Every message recorded from the TypeScript server decodes, and encodes back to the same JSON value |
 | Schema | `rust/store/tests/schema.rs` | `cargo test` (runs the TypeScript migrations with Node) | Both sides' migrations make the same `sqlite_schema` |
 | Folder | `scripts/folder-swap.sh`, its reads in `tests/parity/folder-cases.json` | Node and both servers | A folder one server wrote is read the same by the other, both ways, a running agent included |
@@ -25,6 +26,16 @@ The rules of [10-testing.md](../10-testing.md#tiers) hold for the Rust tests too
 wall-clock assertions in the unit and service tiers; wait for what the code produces (a `oneshot`, an event, the end
 of a task) and move time with tokio's paused clock; a dependency is replaced through its trait, never by an
 environment variable read by the code under test.
+
+Tests pass alone and under load (the whole root `cargo test`, several agents building at once):
+
+- A fake program a test writes and runs (a fake gh, claude, codex, docker, a git hook) is written with
+  `huntaway_platform::proc::write_executable`, never `fs::write` and a chmod: a file this process writes is open in
+  every child another test's thread forks meanwhile, and running it then fails with "Text file busy".
+- Where a real process (Chrome, tailcat, a fake's script) is waited for in real time, the wait has a deadline of about
+  a minute, spent only when it doesn't come, and says what it was waiting for.
+- `tokio::select!` picks among ready branches at random: where two outcomes can be ready together (the desktop pane
+  takes a tab and closes its headless page), the branch decides which one it reports.
 
 ## Wire
 
@@ -121,6 +132,19 @@ contract's `Unavailable` with `what: "<method> on the Rust host"` as missing, sh
 instead. Missing fails the run with `--fail-missing`, which CI passes: its cases are all methods the Rust host serves,
 so one that stops answering fails, and a cases file of methods still to come can be run without it to see what is
 left.
+
+**R7.14's cases** (`tests/parity/r714-wire.sh`, over `tests/parity/wire-cases-r714.json`) need a fixture of their own:
+a TypeScript test server (`--seed --no-agents --fake-gh`, its "test" config on an empty folder) with three tasks made
+from one prompt, configs on folders of their own and two projects on repositories of their own (one moved outside the
+board). Both hosts run over the fake gh (o/r cloned from a folder of the script's) and **the fake Asana**, rust/board's
+`fake-asana` binary on a free port given as `$HUNTAWAY_ASANA_URL` (the same data and answers as
+packages/testing/bin/fake-asana.ts). The TypeScript host on the fixture saves its answers, the fixture is restored, the
+Rust host must give the same (72 answers over both transports, each write with its event count): Asana's search and
+token check, `configs.exportArchive`/`importArchive` (an archive's bytes aside: tar stages the login with the time it
+was read), `tasks.fanout`/`pickFanout`, `projects.clone`/`createOnGithub`, and relocation's refusals, a move and a
+folder followed. Then a TypeScript host on a copy of the Rust host's folder reads the projects, tasks and profile as
+the Rust host read them. `seq` is left out of its events: the TypeScript host publishes one event before the run's
+watch opens.
 
 ## MCP
 
@@ -458,6 +482,30 @@ Skills and MCP dialogs, replayed from their buttons on a `--demo --fake-claude` 
 On the wire, `wire-cases.json`'s 72 `agent tools: …` cases (03's Wire): with them the whole file is 637 the same, none
 missing, 6 known.
 
+### The review, rewinding and the context
+
+G3.5's screens run on a `--seed --fake-claude --fake-gh` server (agents on, the fake agent) with
+`tests/parity/ui-seed-review.sh` run on it, a server of their own (`--only '^(review|rewind)\.'`). Measured on a TS host
+and on the Rust host (the same to 0.03 %):
+
+| Screen | Measured | Threshold | Outside text, measured | Threshold |
+| --- | ---: | ---: | ---: | ---: |
+| `review.done` (a review passed on its second round, the round of fixes) | 0.88–0.89 % | 1.3 % | 0.13 % | 0.3 % |
+| `review.running` (Reviewing…) | 0.68–0.69 % | 1.1 % | 0.15 % | 0.3 % |
+| `review.issues` (an issue after the rounds of fixes) | 1.12 % | 1.5 % | 0.18 % | 0.35 % |
+| `review.more-rounds` (its Details tab's Status) | 1.60–1.61 % | 2.0 % | 0.34 % | 0.5 % |
+| `review.summary` (the bar over the composer; the thread masked) | 1.48–1.50 % | 1.9 % | 0.27 % | 0.45 % |
+| `review.summary.open` | 1.44–1.45 % | 1.9 % | 0.20 % | 0.4 % |
+| `rewind.note` (the note over the composer, the rewound mark) | 1.38–1.39 % | 1.8 % | 0.22 % | 0.4 % |
+| `rewind.picker` (`/rewind`'s list) | 1.12 % | 1.5 % | 0.16 % | 0.3 % |
+| `rewind.dialog` (the newest message picked) | 1.31 % | 1.7 % | 0.07 % | 0.2 % |
+| `rewind.mark` (a user message's mark in the thread, hovered and clicked) | 1.31 % | 1.7 % | 0.07 % | 0.2 % |
+| `review.context` (the context dialog) | 1.69 % | 2.1 % | 0.03 % | 0.15 % |
+
+The thread's rows behind the summary bar are masked (`[data-autoscroll]`): the GPUI thread keeps room for its scrollbar
+in the task view, which headless Chromium doesn't draw (the thread's own screens pass `scrollbars=0`). What's left is
+GPUI's whole-pixel lines (13px text on 19px lines where Chromium has 19.5) and the key items' column (G3.1).
+
 ### Learning and the code editor
 
 G4.3's screens, on a `--seed --fake-claude` server of their own (its agent config an empty folder) with
@@ -493,10 +541,13 @@ opens clangd's hover on `add` in both: the same text.
 | `scripts/ui-compare.mjs` | New: above. `node scripts/ui-compare.mjs --env $TMPDIR/server-env --cases tests/parity/ui-cases.json --out $TMPDIR/compare` (`--only <regex>` for some screens), or one screen with `--size`, `--scale`, `--path` |
 | `scripts/wire-diff.mjs` | New: above. `node scripts/wire-diff.mjs` starts both servers itself; `--only <regex>`, `--transport http\|ws` |
 | `scripts/folder-swap.sh` | New: above. `--keep` leaves the folders and the saved answers |
+| `scripts/cli-diff.mjs` | New (R9.3): `bin/huntaway <args>` and `HUNTAWAY_IMPL=rust bin/huntaway <args>` in a sandbox each (home, XDG folders, cwd), stdout, stderr and exit code compared, `rpc` against a TypeScript test server of its own too; `--only <substring>`, `--show` |
+| `scripts/rehearsal-check.mjs` | New (R9.4): a rehearsal folder (`scripts/rehearsal-folder.ts`, `@huntaway/testing`'s `importedFolder`) served read-only by each host through the launcher, every read and change of the contract called, the outcomes compared, the repository and old folder checked unchanged; and a switch's folder refused while its old database is open |
+| `scripts/phone-check.mjs` | New (R9.3): apps/mobile's web build (`pnpm --filter huntaway-mobile export:web`) paired by PIN with a test server (`HUNTAWAY_IMPL=rust` for the Rust host), its board's tasks found; requests to 7878 and 7879 turned away in the browser, as the app looks there first |
 | `rust/runs/scripts/runs-flow.mjs` | New (R3.4): a task's runs from start to end on one `--seed --fake-claude` server (started with `start`, resumed, `/new`; steered, queued for the turn's end, the queue taken back, stopped, the queued message's run; moved to In progress; two permission prompts, allowed and denied), its tasks and threads normalized: `--env <env> --out <file>` on each host, then `--compare <ts> <rust>`. R5.4/R5.5 added (Claude only) a review with a round of fixes, its summary and its merge request (TES-6), and a task held when what it merges into closed, then sent onward (TES-7, TES-8); start the servers with `--fake-gh` too |
 | `tests/parity/runs-swap.sh` | New (R3.5): step 4 of the folder tier, above. `--keep` leaves the folders and the answers; `--review` (R5.4) a reviewer's run across the switch; `--agent codex` (R6.1) swaps a Codex run (the seed's config made Codex's, the fake codex as `--codex-bin`): the same all four ways |
 | `rust/runs/scripts/runs-flow.mjs --agent codex\|acp` | R6.1, R6.2: the same flow with the seed's config made Codex's (the server started with `--codex-bin packages/testing/bin/fake-codex`) or an ACP agent's (its command packages/testing/bin/fake-acp), and a sixth task calling one of the board's tools (`fake-board-call a2ui_rules {}`: Codex's dynamic tool, the ACP agent's through `huntaway-rs mcp-stdio`). A steer isn't waited for: Codex echoes it once the model moves on, an ACP agent has none |
-| `tests/parity/runs-flow.sh [claude\|codex\|acp]` | New (R6.1): runs-flow.mjs on a fresh TypeScript and a fresh Rust `--seed --fake-claude` server with the fake codex, compared. Codex and ACP: the same but the TypeScript's context meter (R3.6) |
+| `tests/parity/runs-flow.sh [claude\|codex\|acp]` | New (R6.1): runs-flow.mjs on a fresh TypeScript and a fresh Rust `--seed --fake-claude` server with the fake codex, compared: the same for each, the tasks' context included |
 | `tests/parity/models-setup.sh` | New (R6.1, R6.2): the servers for `wire-cases-models.json` (`configs.models` of a Claude, a Codex and an ACP config, with the fakes on the servers' PATH and as `--codex-bin`: never the machine's `codex` or `agy`) |
 | `rust/agents/scripts/record-codex.mjs` | New (R6.1): runs the TypeScript Codex tests (and acp/map.test.ts) under a stand-in `@effect/vitest`, recording each call they make of the modules they test; `rust/agents/tests/codex_golden.rs` makes the calls again of the Rust modules. The way to hold a pure port to its TypeScript tests without porting them by hand |
 | `rust/agents/scripts/record-acp.mjs` | New (R6.2): the ACP mapping, sessions, helpers and launches recorded from the TypeScript modules (`tests/acp_golden.rs`) |

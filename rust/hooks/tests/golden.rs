@@ -39,7 +39,7 @@ fn fake_github(dir: &Path, state: &Value) -> Vec<(String, String)> {
     std::fs::write(&file, state.to_string()).unwrap();
     let gh = dir.join("gh");
     let fake = repo().join("packages/testing/bin/fake-gh");
-    std::fs::write(
+    huntaway_platform::proc::write_executable(
         &gh,
         format!(
             "#!/bin/sh\nHUNTAWAY_FAKE_GH_STATE='{}' exec '{}' \"$@\"\n",
@@ -48,8 +48,6 @@ fn fake_github(dir: &Path, state: &Value) -> Vec<(String, String)> {
         ),
     )
     .unwrap();
-    use std::os::unix::fs::PermissionsExt;
-    std::fs::set_permissions(&gh, std::fs::Permissions::from_mode(0o755)).unwrap();
     vec![
         ("HUNTAWAY_GH_BIN".into(), gh.display().to_string()),
         (

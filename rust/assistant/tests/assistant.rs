@@ -1054,8 +1054,7 @@ async fn google_set_up(b: &Board) -> String {
     b.google.setup(&b.profile).await.unwrap();
     let dir = b.ws("google");
     let bin = format!("{dir}/uvx");
-    write(&bin, "#!/bin/sh\n");
-    std::fs::set_permissions(&bin, std::fs::Permissions::from_mode(0o755)).unwrap();
+    huntaway_platform::proc::write_executable(&bin, "#!/bin/sh\n").unwrap();
     let config = serde_json::json!({ "type": "stdio", "command": bin, "args": [], "env": {
         "GOOGLE_CLIENT_SECRET_PATH": format!("{dir}/client_secret.json"),
         "WORKSPACE_MCP_CREDENTIALS_DIR": format!("{dir}/credentials"),

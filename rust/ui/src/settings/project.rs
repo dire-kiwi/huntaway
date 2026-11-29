@@ -451,6 +451,7 @@ impl SettingsPage {
             "pull-requests" => self.project_pull_requests(&board, &form, window, cx),
             "scripts" => self.project_scripts(&form, window, cx),
             "automations" => self.project_automations(&item, window, cx),
+            "workflows" => self.project_workflows(&item, window, cx),
             _ => vec![],
         };
         let help = match current.id {

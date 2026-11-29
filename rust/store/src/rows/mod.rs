@@ -15,6 +15,7 @@ pub mod automation;
 pub mod checkpoint;
 pub mod desktop_op;
 pub mod document;
+pub mod fanout;
 pub mod json;
 pub mod learning;
 pub mod link;
@@ -25,6 +26,7 @@ pub mod pr_watch;
 pub mod profile;
 pub mod project;
 pub mod push;
+pub mod relocation;
 pub mod review;
 pub mod run;
 pub mod setting_version;
@@ -34,6 +36,7 @@ pub mod space_teleport;
 pub mod task;
 pub mod telemetry;
 pub mod thread;
+pub mod workflow;
 
 /// A TEXT column or JSON string holding one of a fixed set of values, by the TypeScript's `Schema.Literals`.
 macro_rules! text_enum {

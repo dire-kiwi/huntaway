@@ -1413,7 +1413,13 @@ impl ThreadView {
                 format!(" in {project}")
             })
             .into_any_element();
-        let summary = nonempty(field(i, "reason"));
+        // G5.3: the workflow's steps (`WorkflowChangeDetail`), and the reason or else what it does.
+        let change = crate::workflows::steps::change_of(i);
+        let summary = change
+            .as_ref()
+            .and_then(crate::workflows::steps::summary)
+            .or_else(|| nonempty(field(i, "reason")));
+        let detail = change.as_ref().map(crate::workflows::steps::change_detail);
         self.approval_card(
             key,
             data,
@@ -1424,7 +1430,7 @@ impl ThreadView {
                 Icon::Workflow
             }),
             op == "delete",
-            None,
+            detail,
             summary,
             cx,
         )

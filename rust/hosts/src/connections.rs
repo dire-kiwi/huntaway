@@ -178,6 +178,14 @@ pub fn offline(id: &str, name: &str) -> RpcError {
     }
 }
 
+/// An `Unavailable`'s reason (another error's tag).
+fn unavailable_reason(e: RpcError) -> String {
+    match e {
+        RpcError::Unavailable { reason, .. } => reason,
+        other => other.tag().to_owned(),
+    }
+}
+
 /// What the hosts area needs of the server.
 pub struct HostsParts {
     pub db: Arc<Db>,
@@ -189,6 +197,8 @@ pub struct HostsParts {
     pub hub_token: String,
     /// What this host says of itself in `link.hello` now (its role as its settings have it).
     pub hello: Arc<dyn Fn() -> LinkHello + Send + Sync>,
+    /// How SSH links are reached (none: an `ssh` link is shown offline).
+    pub ssh: Option<crate::ssh::Ssh>,
 }
 
 #[derive(Default)]
@@ -665,14 +675,49 @@ impl Connections {
         }
     }
 
-    async fn attempt(&self, link: &LinkRow) -> bool {
-        if link.mode == LinkMode::Ssh {
-            // SSH links are R8.2's (`Ssh`): not dialled by the Rust host yet.
+    /// One connection to an SSH host: its forced command, a tunnel, then as a dialled host through it.
+    async fn over_ssh(&self, link: &LinkRow) -> bool {
+        let offline = |reason: String| {
             self.set_view(&link.id, |v| {
                 v.status = LinkStatus::Offline;
-                v.reason = Some("SSH links aren't available on the Rust host yet".into());
+                v.reason = Some(reason);
+            });
+            false
+        };
+        let Some(ssh) = &self.parts.ssh else {
+            return offline("this host doesn't reach hosts over SSH".into());
+        };
+        let Some(target) = &link.ssh else {
+            self.set_view(&link.id, |v| {
+                v.status = LinkStatus::Refused;
+                v.reason = Some("the link has no SSH target".into());
             });
             return false;
+        };
+        let details = match ssh.details(target, false).await {
+            Ok(d) => d,
+            Err(e) => return offline(unavailable_reason(e)),
+        };
+        if link.token.as_deref() != Some(details.token.as_str()) {
+            let _ = self
+                .parts
+                .db
+                .tx(|tx| repo::set_token(tx, &link.id, &details.token));
+        }
+        let mut tunnel = match ssh.tunnel(target, details.port).await {
+            Ok(t) => t,
+            Err(e) => return offline(unavailable_reason(e)),
+        };
+        let url = format!("http://127.0.0.1:{}", tunnel.port);
+        tokio::select! {
+            came_up = self.dialled(link, &url, &details.token) => came_up,
+            _ = tunnel.process.exited() => false,
+        }
+    }
+
+    async fn attempt(&self, link: &LinkRow) -> bool {
+        if link.mode == LinkMode::Ssh {
+            return self.over_ssh(link).await;
         }
         match (&link.url, &link.token) {
             (Some(url), Some(token)) => self.dialled(link, url, token).await,
