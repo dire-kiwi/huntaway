@@ -141,7 +141,7 @@ refusals, the assistant's tracked work and suggestions, `request_user_input`'s c
 requests, `wait`'s refusals, a wait that ends at once on a task seen otherwise and one that times out, the changes'
 refusals before anything is asked, then the changes in order (a project's prompts, tasks made and started on a host
 with no agents, a pen made, used, changed and deleted, a thread's `created_tasks`): 195 requests the same, 0 differ,
-2 known (the docs plugin, and the assistant's `request_connection`). A case's `ignore` replaces in both answers `<uuid>` (ids the hosts made), `<data-dir>` (each host's folder),
+1 known (the docs plugin; the assistant's `request_connection` the same since R7.5, its card asked). A case's `ignore` replaces in both answers `<uuid>` (ids the hosts made), `<data-dir>` (each host's folder),
 `<id8>` or a regular expression; a tool's JSON text is compared value by value; `--show <regex>` prints the Rust host's
 answers. What asks the user (an approval, a wait's command) is left out: the TypeScript host's call would wait for an
 answer no one gives; `rust/mcp/tests/board_tools.rs` has those cases with a user that answers.
@@ -179,7 +179,11 @@ The folder is the format that matters most, because no importer stands between t
    whose turn goes on until it is stopped; the server is restarted on the same folder and port as the other host (its
    launch file's binary swapped, `test-server.sh restart`), which re-attaches the run from its saved offset; then it
    steers it, stops it and ends it. TS→TS is the reference; TS→Rust, Rust→TS and Rust→Rust give its task and thread,
-   normalized, the same. `rust/runs/examples/run-swap.rs` is the by-hand version (R3.1).
+   normalized, the same. `rust/runs/examples/run-swap.rs` is the by-hand version (R3.1). With `--review` (R5.4) the
+   run that crosses is a reviewer's: the first host starts a task with automatic reviews on and its review (the fake
+   claude sleeping 3 s before each reply, `--fake-gh` too), the second re-attaches the reviewer's run, takes its
+   `submit_review` and its end, and acts on the review; the task, its thread and the reviewer's are the same all four
+   ways.
 
 Further families of rows (threads, runs, reviews, workflows, automations, documents, attachments, learning, links)
 join step 1 and the cases file as the Rust host reads them.
@@ -439,8 +443,8 @@ missing, 6 known.
 | `scripts/ui-compare.mjs` | New: above. `node scripts/ui-compare.mjs --env $TMPDIR/server-env --cases tests/parity/ui-cases.json --out $TMPDIR/compare` (`--only <regex>` for some screens), or one screen with `--size`, `--scale`, `--path` |
 | `scripts/wire-diff.mjs` | New: above. `node scripts/wire-diff.mjs` starts both servers itself; `--only <regex>`, `--transport http\|ws` |
 | `scripts/folder-swap.sh` | New: above. `--keep` leaves the folders and the saved answers |
-| `rust/runs/scripts/runs-flow.mjs` | New (R3.4): a task's runs from start to end on one `--seed --fake-claude` server (started with `start`, resumed, `/new`; steered, queued for the turn's end, the queue taken back, stopped, the queued message's run; moved to In progress; two permission prompts, allowed and denied), its tasks and threads normalized: `--env <env> --out <file>` on each host, then `--compare <ts> <rust>` |
-| `tests/parity/runs-swap.sh` | New (R3.5): step 4 of the folder tier, above. `--keep` leaves the folders and the answers; `--agent codex` (R6.1) swaps a Codex run (the seed's config made Codex's, the fake codex as `--codex-bin`): the same all four ways |
+| `rust/runs/scripts/runs-flow.mjs` | New (R3.4): a task's runs from start to end on one `--seed --fake-claude` server (started with `start`, resumed, `/new`; steered, queued for the turn's end, the queue taken back, stopped, the queued message's run; moved to In progress; two permission prompts, allowed and denied), its tasks and threads normalized: `--env <env> --out <file>` on each host, then `--compare <ts> <rust>`. R5.4/R5.5 added (Claude only) a review with a round of fixes, its summary and its merge request (TES-6), and a task held when what it merges into closed, then sent onward (TES-7, TES-8); start the servers with `--fake-gh` too |
+| `tests/parity/runs-swap.sh` | New (R3.5): step 4 of the folder tier, above. `--keep` leaves the folders and the answers; `--review` (R5.4) a reviewer's run across the switch; `--agent codex` (R6.1) swaps a Codex run (the seed's config made Codex's, the fake codex as `--codex-bin`): the same all four ways |
 | `rust/runs/scripts/runs-flow.mjs --agent codex\|acp` | R6.1, R6.2: the same flow with the seed's config made Codex's (the server started with `--codex-bin packages/testing/bin/fake-codex`) or an ACP agent's (its command packages/testing/bin/fake-acp), and a sixth task calling one of the board's tools (`fake-board-call a2ui_rules {}`: Codex's dynamic tool, the ACP agent's through `huntaway-rs mcp-stdio`). A steer isn't waited for: Codex echoes it once the model moves on, an ACP agent has none |
 | `tests/parity/runs-flow.sh [claude\|codex\|acp]` | New (R6.1): runs-flow.mjs on a fresh TypeScript and a fresh Rust `--seed --fake-claude` server with the fake codex, compared. Codex and ACP: the same but the TypeScript's context meter (R3.6) |
 | `tests/parity/models-setup.sh` | New (R6.1, R6.2): the servers for `wire-cases-models.json` (`configs.models` of a Claude, a Codex and an ACP config, with the fakes on the servers' PATH and as `--codex-bin`: never the machine's `codex` or `agy`) |

@@ -398,6 +398,166 @@
       }
     },
     {
+      "name": "tasks.stackThread, a task in no stack",
+      "method": "tasks.stackThread",
+      "payload": {
+        "id": "$tasks[key=DEMO-3].id"
+      },
+      "events": 0
+    },
+    {
+      "name": "tasks.stackThread, no such task",
+      "method": "tasks.stackThread",
+      "payload": {
+        "id": "nope"
+      },
+      "events": 0
+    },
+    {
+      "name": "tasks.updateStack, a task in no stack",
+      "method": "tasks.updateStack",
+      "payload": {
+        "id": "$tasks[key=DEMO-3].id",
+        "title": "A stack"
+      },
+      "events": 0
+    },
+    {
+      "name": "tasks.updateStack, nothing to change",
+      "method": "tasks.updateStack",
+      "payload": {
+        "id": "$tasks[key=DEMO-3].id"
+      },
+      "events": 0
+    },
+    {
+      "name": "tasks.updateStack, a title and regenerate",
+      "method": "tasks.updateStack",
+      "payload": {
+        "id": "$tasks[key=DEMO-3].id",
+        "title": "A stack",
+        "regenerate": true
+      },
+      "events": 0
+    },
+    {
+      "name": "tasks.updateStack, a title too long",
+      "method": "tasks.updateStack",
+      "payload": {
+        "id": "$tasks[key=DEMO-3].id",
+        "title": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+      },
+      "events": 0
+    },
+    {
+      "name": "tasks.updateStack, no such task",
+      "method": "tasks.updateStack",
+      "payload": {
+        "id": "nope",
+        "regenerate": true
+      },
+      "events": 0
+    },
+    {
+      "name": "tasks.review, no agents on this host",
+      "method": "tasks.review",
+      "payload": {
+        "id": "$tasks[key=DEMO-3].id"
+      },
+      "events": 0
+    },
+    {
+      "name": "tasks.review, a task in Done",
+      "method": "tasks.review",
+      "payload": {
+        "id": "$tasks[key=DEMO-1].id"
+      },
+      "events": 0
+    },
+    {
+      "name": "tasks.review, no such task",
+      "method": "tasks.review",
+      "payload": {
+        "id": "nope"
+      },
+      "events": 0
+    },
+    {
+      "name": "tasks.extendReview, no review with issues",
+      "method": "tasks.extendReview",
+      "payload": {
+        "id": "$tasks[key=DEMO-3].id"
+      },
+      "events": 0
+    },
+    {
+      "name": "tasks.extendReview, no such task",
+      "method": "tasks.extendReview",
+      "payload": {
+        "id": "nope"
+      },
+      "events": 0
+    },
+    {
+      "name": "tasks.summarize, no agents on this host",
+      "method": "tasks.summarize",
+      "payload": {
+        "id": "$tasks[key=DEMO-3].id"
+      },
+      "events": 0
+    },
+    {
+      "name": "tasks.summarize, no such task",
+      "method": "tasks.summarize",
+      "payload": {
+        "id": "nope"
+      },
+      "events": 0
+    },
+    {
+      "name": "tasks.mergeTarget, nothing to choose",
+      "method": "tasks.mergeTarget",
+      "payload": {
+        "id": "$tasks[key=DEMO-3].id",
+        "to": "onward"
+      },
+      "events": 0
+    },
+    {
+      "name": "tasks.mergeTarget, no choice",
+      "method": "tasks.mergeTarget",
+      "payload": {
+        "id": "$tasks[key=DEMO-3].id",
+        "to": "  "
+      },
+      "events": 0
+    },
+    {
+      "name": "tasks.mergeTarget, no such task",
+      "method": "tasks.mergeTarget",
+      "payload": {
+        "id": "nope",
+        "to": "close"
+      },
+      "events": 0
+    },
+    {
+      "name": "tasks.mergeStack, a task in no stack",
+      "method": "tasks.mergeStack",
+      "payload": {
+        "id": "$tasks[key=DEMO-3].id"
+      },
+      "events": 0
+    },
+    {
+      "name": "tasks.mergeStack, no such task",
+      "method": "tasks.mergeStack",
+      "payload": {
+        "id": "nope"
+      },
+      "events": 0
+    },
+    {
       "name": "board.previewStatus, not http",
       "method": "board.previewStatus",
       "payload": {
@@ -4737,6 +4897,473 @@
     },
     { "name": "admin.telemetry, off again", "method": "admin.telemetry", "ignore": ["last_error", "last_error_at"] },
     { "name": "admin.eventLoop", "method": "admin.eventLoop", "payload": {}, "ignore": ["since", "delay_ms", "stalls"] },
-    { "name": "admin.eventLoop, reset", "method": "admin.eventLoop", "payload": { "reset": true }, "ignore": ["since", "delay_ms", "stalls"] }
+    { "name": "admin.eventLoop, reset", "method": "admin.eventLoop", "payload": { "reset": true }, "ignore": ["since", "delay_ms", "stalls"] },
+    {
+      "name": "assistant: profiles.list",
+      "method": "profiles.list",
+      "as": "aprofiles",
+      "ignore": ["created_at"]
+    },
+    {
+      "name": "assistant.get, a profile that isn't there",
+      "method": "assistant.get",
+      "payload": {
+        "profile_id": "nope"
+      }
+    },
+    {
+      "name": "assistant.get, made the first time",
+      "method": "assistant.get",
+      "transports": ["http"],
+      "payload": {
+        "profile_id": "$aprofiles[name=Default].id",
+        "here": true
+      },
+      "as": "asst",
+      "made": {
+        "asst": "id"
+      },
+      "ignore": ["created_at", "updated_at", "status_changed_at", "last_activity_at"],
+      "events": 1
+    },
+    {
+      "name": "assistant.get, again",
+      "method": "assistant.get",
+      "payload": {
+        "profile_id": "$aprofiles[name=Default].id"
+      },
+      "ignore": ["created_at", "updated_at", "status_changed_at", "last_activity_at"]
+    },
+    {
+      "name": "assistant.memory",
+      "method": "assistant.memory",
+      "payload": {
+        "profile_id": "$aprofiles[name=Default].id"
+      },
+      "ignore": ["modified"]
+    },
+    {
+      "name": "assistant.memoryFile",
+      "method": "assistant.memoryFile",
+      "payload": {
+        "profile_id": "$aprofiles[name=Default].id",
+        "path": "USER.md"
+      },
+      "as": "auser"
+    },
+    {
+      "name": "assistant.memoryFile, out of the workspace",
+      "method": "assistant.memoryFile",
+      "payload": {
+        "profile_id": "$aprofiles[name=Default].id",
+        "path": "../x"
+      }
+    },
+    {
+      "name": "assistant.memoryFile, into the history",
+      "method": "assistant.memoryFile",
+      "payload": {
+        "profile_id": "$aprofiles[name=Default].id",
+        "path": "a/.git"
+      }
+    },
+    {
+      "name": "assistant.memoryFile, not a commit",
+      "method": "assistant.memoryFile",
+      "payload": {
+        "profile_id": "$aprofiles[name=Default].id",
+        "path": "USER.md",
+        "rev": "HEAD"
+      }
+    },
+    {
+      "name": "assistant.memoryFile, not there",
+      "method": "assistant.memoryFile",
+      "payload": {
+        "profile_id": "$aprofiles[name=Default].id",
+        "path": "notes.md"
+      }
+    },
+    {
+      "name": "assistant.memoryFile, a folder",
+      "method": "assistant.memoryFile",
+      "payload": {
+        "profile_id": "$aprofiles[name=Default].id",
+        "path": "memory"
+      }
+    },
+    {
+      "name": "assistant.writeMemoryFile, changed meanwhile",
+      "method": "assistant.writeMemoryFile",
+      "payload": {
+        "profile_id": "$aprofiles[name=Default].id",
+        "path": "USER.md",
+        "content": "# Me\n",
+        "expected": "something else"
+      }
+    },
+    {
+      "name": "assistant.writeMemoryFile",
+      "method": "assistant.writeMemoryFile",
+      "transports": ["http"],
+      "payload": {
+        "profile_id": "$aprofiles[name=Default].id",
+        "path": "USER.md",
+        "content": "# About the user\n\n- Ivan, in Wellington\n",
+        "expected": "$auser.content"
+      },
+      "ignore": ["commit"]
+    },
+    {
+      "name": "assistant.writeMemoryFile, a note in a new folder",
+      "method": "assistant.writeMemoryFile",
+      "transports": ["http"],
+      "payload": {
+        "profile_id": "$aprofiles[name=Default].id",
+        "path": "memory/topics/invoices.md",
+        "content": "---\nname: Invoices\nkeywords: [invoice]\n---\n- Sent on the 1st\n",
+        "expected": null
+      },
+      "ignore": ["commit"]
+    },
+    {
+      "name": "assistant.writeMemoryFile, the same again",
+      "method": "assistant.writeMemoryFile",
+      "transports": ["http"],
+      "payload": {
+        "profile_id": "$aprofiles[name=Default].id",
+        "path": "memory/topics/invoices.md",
+        "content": "---\nname: Invoices\nkeywords: [invoice]\n---\n- Sent on the 1st\n",
+        "force": true
+      }
+    },
+    {
+      "name": "assistant.memoryHistory",
+      "method": "assistant.memoryHistory",
+      "payload": {
+        "profile_id": "$aprofiles[name=Default].id"
+      },
+      "as": "ahist",
+      "ignore": ["sha", "date"]
+    },
+    {
+      "name": "assistant.memoryHistory, of a file",
+      "method": "assistant.memoryHistory",
+      "payload": {
+        "profile_id": "$aprofiles[name=Default].id",
+        "path": "USER.md"
+      },
+      "ignore": ["sha", "date"]
+    },
+    {
+      "name": "assistant.memoryDiff",
+      "method": "assistant.memoryDiff",
+      "payload": {
+        "profile_id": "$aprofiles[name=Default].id",
+        "rev": "$ahist.commits[1].sha"
+      },
+      "ignore": ["rev"]
+    },
+    {
+      "name": "assistant.memoryDiff, of a file",
+      "method": "assistant.memoryDiff",
+      "payload": {
+        "profile_id": "$aprofiles[name=Default].id",
+        "rev": "$ahist.commits[2].sha",
+        "path": "USER.md"
+      },
+      "ignore": ["rev"]
+    },
+    {
+      "name": "assistant.memoryDiff, no such commit",
+      "method": "assistant.memoryDiff",
+      "payload": {
+        "profile_id": "$aprofiles[name=Default].id",
+        "rev": "abcdef1234"
+      }
+    },
+    {
+      "name": "assistant.memoryFile, as it was",
+      "method": "assistant.memoryFile",
+      "payload": {
+        "profile_id": "$aprofiles[name=Default].id",
+        "path": "USER.md",
+        "rev": "$ahist.commits[2].sha"
+      },
+      "ignore": ["rev"]
+    },
+    {
+      "name": "assistant.restoreMemory",
+      "method": "assistant.restoreMemory",
+      "transports": ["http"],
+      "payload": {
+        "profile_id": "$aprofiles[name=Default].id",
+        "path": "USER.md",
+        "rev": "$ahist.commits[2].sha"
+      },
+      "ignore": ["commit"]
+    },
+    {
+      "name": "assistant.restoreMemory, not in that commit",
+      "method": "assistant.restoreMemory",
+      "payload": {
+        "profile_id": "$aprofiles[name=Default].id",
+        "path": "notes.md",
+        "rev": "$ahist.commits[2].sha"
+      },
+      "ignore": ["id"]
+    },
+    {
+      "name": "assistant.memory, after the edits",
+      "method": "assistant.memory",
+      "payload": {
+        "profile_id": "$aprofiles[name=Default].id"
+      },
+      "ignore": ["modified"]
+    },
+    {
+      "name": "assistant.importMemory, nothing pasted",
+      "method": "assistant.importMemory",
+      "payload": {
+        "profile_id": "$aprofiles[name=Default].id",
+        "text": "  "
+      }
+    },
+    {
+      "name": "assistant.briefFeedback, no topic",
+      "method": "assistant.briefFeedback",
+      "payload": {
+        "profile_id": "$aprofiles[name=Default].id",
+        "rating": "up",
+        "topic": " <> ",
+        "text": null
+      }
+    },
+    {
+      "name": "assistant.briefFeedback",
+      "method": "assistant.briefFeedback",
+      "transports": ["http"],
+      "payload": {
+        "profile_id": "$aprofiles[name=Default].id",
+        "rating": "down",
+        "kind": "Mail",
+        "topic": "  Newsletters from <b>Substack</b>"
+      },
+      "ignore": ["commit"]
+    },
+    {
+      "name": "assistant.briefFeedback, taken back",
+      "method": "assistant.briefFeedback",
+      "transports": ["http"],
+      "payload": {
+        "profile_id": "$aprofiles[name=Default].id",
+        "rating": "clear",
+        "kind": "weather",
+        "text": "Newsletters from bSubstack/b"
+      },
+      "ignore": ["commit"]
+    },
+    {
+      "name": "assistant.addCheckIn, the experiment off",
+      "method": "assistant.addCheckIn",
+      "payload": {
+        "profile_id": "$aprofiles[name=Default].id"
+      }
+    },
+    {
+      "name": "assistant.addBrief",
+      "method": "assistant.addBrief",
+      "transports": ["http"],
+      "payload": {
+        "profile_id": "$aprofiles[name=Default].id",
+        "time": " 06:45 ",
+        "weekdays": ["sat", "sun"]
+      },
+      "as": "abrief",
+      "made": {
+        "abrief": "id"
+      },
+      "ignore": ["created_at", "updated_at", "next_run_at", "last_run_at", "finished_at", "due_at"],
+      "events": 1
+    },
+    {
+      "name": "assistant: host.updateSettings, check-ins on",
+      "method": "host.updateSettings",
+      "transports": ["http"],
+      "payload": {
+        "patch": {
+          "experiments": ["check_ins"]
+        }
+      },
+      "ignore": ["updated_at"],
+      "events": 1
+    },
+    {
+      "name": "assistant.addCheckIn",
+      "method": "assistant.addCheckIn",
+      "transports": ["http"],
+      "payload": {
+        "profile_id": "$aprofiles[name=Default].id",
+        "times": [" 09:15 ", "", "15:00"],
+        "google": true
+      },
+      "as": "acheckin",
+      "made": {
+        "acheckin": "id"
+      },
+      "ignore": ["created_at", "updated_at", "next_run_at", "last_run_at", "finished_at", "due_at"],
+      "events": 1
+    },
+    {
+      "name": "automations.delete, the check-in",
+      "method": "automations.delete",
+      "transports": ["http"],
+      "payload": {
+        "id": "$acheckin.id"
+      },
+      "events": 1
+    },
+    {
+      "name": "assistant: host.updateSettings, check-ins off",
+      "method": "host.updateSettings",
+      "transports": ["http"],
+      "payload": {
+        "patch": {
+          "experiments": []
+        }
+      },
+      "ignore": ["updated_at"],
+      "events": 1
+    },
+    {
+      "name": "assistant.send, no agents here",
+      "method": "assistant.send",
+      "transports": ["http"],
+      "payload": {
+        "profile_id": "$aprofiles[name=Default].id",
+        "text": "Hello"
+      }
+    },
+    {
+      "name": "assistant.importMemory, no agents here",
+      "method": "assistant.importMemory",
+      "transports": ["http"],
+      "payload": {
+        "profile_id": "$aprofiles[name=Default].id",
+        "text": "I'm Ivan."
+      }
+    },
+    {
+      "name": "assistant.addBrief, a profile that isn't there",
+      "method": "assistant.addBrief",
+      "payload": {
+        "profile_id": "nope"
+      }
+    },
+    {
+      "name": "automations.delete, the brief",
+      "method": "automations.delete",
+      "transports": ["http"],
+      "payload": {
+        "id": "$abrief.id"
+      },
+      "events": 1
+    },
+    {
+      "name": "assistant.google",
+      "method": "assistant.google",
+      "payload": {
+        "profile_id": "$aprofiles[name=Default].id"
+      }
+    },
+    {
+      "name": "assistant.google, checked",
+      "method": "assistant.google",
+      "payload": {
+        "profile_id": "$aprofiles[name=Default].id",
+        "check": true
+      }
+    },
+    {
+      "name": "assistant.google, a profile that isn't there",
+      "method": "assistant.google",
+      "payload": {
+        "profile_id": "nope"
+      }
+    },
+    {
+      "name": "tasks.removeTracked, nothing on its list",
+      "method": "tasks.removeTracked",
+      "payload": {
+        "id": "$asst.id",
+        "ids": ["t1"]
+      },
+      "ignore": ["created_at", "updated_at", "status_changed_at", "last_activity_at"]
+    },
+    {
+      "name": "tasks.removeTracked, a task that isn't there",
+      "method": "tasks.removeTracked",
+      "payload": {
+        "id": "nope",
+        "ids": []
+      }
+    },
+    {
+      "name": "threads.checkConnection, no such card",
+      "method": "threads.checkConnection",
+      "payload": {
+        "task_id": "$asst.id",
+        "request_id": "nope"
+      }
+    },
+    {
+      "name": "threads.skipConnection, a task that isn't there",
+      "method": "threads.skipConnection",
+      "payload": {
+        "task_id": "nope",
+        "request_id": "nope"
+      }
+    },
+    {
+      "name": "assistant.setupGoogle",
+      "method": "assistant.setupGoogle",
+      "transports": ["http"],
+      "payload": {
+        "profile_id": "$aprofiles[name=Default].id"
+      },
+      "made": {
+        "agoogle": "server.id"
+      },
+      "events": 2
+    },
+    {
+      "name": "assistant.setupGoogle, again",
+      "method": "assistant.setupGoogle",
+      "transports": ["http"],
+      "payload": {
+        "profile_id": "$aprofiles[name=Default].id"
+      },
+      "events": 1
+    },
+    {
+      "name": "threads.actOnSuggestion, a task that isn't there",
+      "method": "threads.actOnSuggestion",
+      "payload": {
+        "task_id": "nope",
+        "item_id": "legacy:1",
+        "index": 0,
+        "choice": "done"
+      }
+    },
+    {
+      "name": "threads.actOnSuggestion, no such card",
+      "method": "threads.actOnSuggestion",
+      "payload": {
+        "task_id": "$asst.id",
+        "item_id": "nope",
+        "index": 2,
+        "choice": "keep"
+      }
+    }
   ]
 }

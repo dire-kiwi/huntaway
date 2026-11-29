@@ -403,10 +403,29 @@ async fn run(mut config: ServerConfig) -> Result<(), StartupError> {
         move |id: &str| runs.is_running(id)
     }));
     let _merged_watcher = github.merged.spawn();
+    // 4.8: a restack waits for the agents (and reviewers) in a level's worktree, as the runs area knows them.
+    server.git().restack.set_is_running(Arc::new({
+        let runs = runs.runs.clone();
+        move |id: &str| runs.is_running(id)
+    }));
+    // R5.4, R5.5: reviews, summaries, merges and stacks, over the runs and git areas.
+    let flow = huntaway_server::flow_area::build(&server, &runs);
+    server.set_flow(flow.clone());
+    // R5.4: the reviewers' `submit_review`, in its stub's place.
+    huntaway_server::flow_area::register_tools(&mcp.servers, flow.clone());
+    // R5.4: the pull requests of tasks in In review, read every 2 minutes (a sweep every 15 s).
+    let _in_review = flow.in_review.spawn();
     // R7.3: the automations send their messages through the runs area.
     server.automations().set_messenger(Arc::new(
         huntaway_flow::automations::service::RunsMessenger(runs.runs.clone()),
     ));
+    // R7.5: the assistant area registers with the routines, the launch and the turns (`AssistantHooks`), sends its
+    // messages through the runs area, puts `request_connection` in its stub's place, and looks at its open connection
+    // cards now and every 30 s (`Connections.watcher`).
+    let assistant = server.assistant().clone();
+    assistant.register(&server, &runs);
+    huntaway_mcp::board::connections::register(&mcp.servers, &tools, assistant.connections.clone());
+    let _connections = assistant.connections.spawn_watcher();
     // Startup step 4: attachments nothing refers to, now and every 6 hours.
     let _pruner = server.areas.spawn_attachments_pruner();
     // Every thread's log pruned to its last day: now, then every hour.
@@ -430,7 +449,7 @@ async fn run(mut config: ServerConfig) -> Result<(), StartupError> {
             "expiring orphaned prompts failed: {e:?}"
         );
     }
-    lifecycle::recovery::run(&server.areas, Some(&runs)).await;
+    lifecycle::recovery::run(&server.areas, Some(&runs), Some(server.git()), Some(&flow)).await;
     let _reactor = lifecycle::reactor::spawn(lifecycle::reactor::Reactor {
         areas: server.areas.clone(),
         threads: Some(server.threads.clone()),
@@ -438,6 +457,7 @@ async fn run(mut config: ServerConfig) -> Result<(), StartupError> {
         git: Some(server.git().clone()),
         terminals: Some(server.terminals.clone()),
         permissions: Some(server.permissions.clone()),
+        flow: Some(flow.clone()),
         automations: Some(server.automations().clone()),
     });
     // R7.11: the push watcher, over the board's events from here on; telemetry's exporter, its minute's metrics and

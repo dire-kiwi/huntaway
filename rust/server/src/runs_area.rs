@@ -608,6 +608,14 @@ impl RunsArea {
             )
             .with_codex(codex_queries.clone()),
         );
+        // 4.8: a launch waits for a restack of its task's branch to settle first.
+        facts.set_before_work(Arc::new({
+            let restack = git.restack.clone();
+            move |id: String| {
+                let restack = restack.clone();
+                Box::pin(async move { restack.settled(&id).await })
+            }
+        }));
         // R7.2: a run's skills (written to its folder) and MCP servers.
         facts.set_agent_tools(server.agent_tools.clone());
         let runs = Runs::new(RunsParts {
@@ -636,8 +644,9 @@ impl RunsArea {
             turn_hooks: turn_hooks.clone(),
             checkpoints: Some(git.checkpoints.clone()),
             task_base: Some(git.base.clone()),
-            // Reviews come with R5.4.
-            reviews: false,
+            // R5.4: the flow area's `Reviews` (built in `main.rs` right after this area) reviews a task its project
+            // reviews, so it stays in In progress for its review (`ReviewDue`).
+            reviews: true,
             tokens: Some(tokens.clone()),
             dev_servers: Some(dev_servers.clone()),
         });

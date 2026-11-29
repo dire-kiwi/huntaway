@@ -24,6 +24,7 @@ pub mod pr_watch;
 pub mod profile;
 pub mod project;
 pub mod push;
+pub mod review;
 pub mod run;
 pub mod settings;
 pub mod sign_in;

@@ -17,6 +17,7 @@ huntaway-machine = { path = "../machine" }
 huntaway-board = { path = "../board" }
 huntaway-git = { path = "../git" }
 huntaway-runs = { path = "../runs" }
+huntaway-flow = { path = "../flow" }
 huntaway-mcp = { path = "../mcp" }
 huntaway-hooks = { path = "../hooks" }
 huntaway-threads = { path = "../threads" }
@@ -24,7 +25,6 @@ huntaway-update = { path = "../update" }
 huntaway-agents = { path = "../agents" }
 huntaway-assistant = { path = "../assistant" }
 huntaway-shared = { path = "../shared" }
-huntaway-flow = { path = "../flow" }
 huntaway-hosts = { path = "../hosts" }
 axum = { version = "0.8", features = ["ws"] }
 tokio = { workspace = true }

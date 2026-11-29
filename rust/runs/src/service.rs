@@ -332,6 +332,11 @@ impl Runs {
         &self.p.requests
     }
 
+    /// What a launch reads (the reviews and summaries read a thread's config with it).
+    pub fn facts(&self) -> &Arc<LaunchFacts> {
+        &self.p.facts
+    }
+
     fn load(&self, id: &str) -> R<Task> {
         self.db().read(|c| load_task(c, id))
     }
@@ -461,6 +466,10 @@ impl Runs {
         // 4.3: the conversation rollback a rewind asked for is done with (made, or for another session).
         if let Some(c) = self.p.facts.checkpoints() {
             c.rewound(&run.task_id, prepared.rewind.as_ref());
+        }
+        // 6.7: the assistant's routines' reports it started with are read, and its conversation was told its memory.
+        for f in prepared.started {
+            f();
         }
         // Preparing is over: from here a stop goes to the agent, and messages sent meanwhile go to it now.
         self.p.input.write_steers(&run.task_id);
