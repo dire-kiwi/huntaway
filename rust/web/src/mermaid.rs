@@ -155,6 +155,11 @@ async fn svg(source: String) -> Result<String, String> {
 async fn raster(svg: String) -> Result<(Vec<u8>, f32, f32), String> {
     let (w, h) = view_box(&svg).ok_or("the diagram has no size")?;
     let window = web_sys::window().ok_or("no window")?;
+    // After the next frame: what the SVG alone gives (the diagram's place, the page's image of it) is drawn first.
+    let frame = Promise::new(&mut |resolve, _| {
+        let _ = window.request_animation_frame(&resolve);
+    });
+    let _ = JsFuture::from(frame).await;
     let scale = window.device_pixel_ratio().max(1.) as f32;
     // Drawn as an image (so it can't run anything), onto a canvas.
     let image = web_sys::HtmlImageElement::new().map_err(js_err)?;
@@ -207,7 +212,10 @@ async fn bake(html: String) -> Result<String, String> {
         .query_selector_all("ia-diagram > pre")
         .map_err(js_err)?;
     for i in 0..pres.length() {
-        let Some(pre) = pres.get(i).and_then(|n| n.dyn_into::<web_sys::Element>().ok()) else {
+        let Some(pre) = pres
+            .get(i)
+            .and_then(|n| n.dyn_into::<web_sys::Element>().ok())
+        else {
             continue;
         };
         let Some(host) = pre.parent_element() else {

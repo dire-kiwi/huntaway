@@ -115,6 +115,8 @@ pub enum FrameEvent {
         message: serde_json::Value,
         by_user: bool,
     },
+    /// Its document has loaded (the iframe's `load`).
+    Loaded,
     /// `iaScroll`: where a document's page is scrolled to (htmlFrame.ts' `keepPlace`), to put it back after a reload.
     Scroll(f32),
     /// `iaDiagram`: a plan's `<ia-diagram>` asks the board to draw its Mermaid `source` (planTheme.ts' `iaDiagrams`);

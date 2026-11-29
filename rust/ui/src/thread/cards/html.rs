@@ -416,6 +416,7 @@ impl ThreadView {
             FrameEvent::Board { .. }
             | FrameEvent::Plugin { .. }
             | FrameEvent::Scroll(_)
+            | FrameEvent::Loaded
             | FrameEvent::Diagram { .. } => return,
         }
         cx.notify();

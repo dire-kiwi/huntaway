@@ -17,8 +17,7 @@ use std::rc::Rc;
 use futures::future::LocalBoxFuture;
 use gpui::{
     AnyElement, AnyView, App, Bounds, ClipboardItem, Context, IntoElement, ParentElement, Pixels,
-    Render, SharedString, Styled, Window, div, linear_color_stop, linear_gradient, prelude::*,
-    px,
+    Render, SharedString, Styled, Window, div, linear_color_stop, linear_gradient, prelude::*, px,
 };
 use huntaway_a11y::A11yExt as _;
 use huntaway_widgets::controls::{Button, open_link_bar};
@@ -204,7 +203,9 @@ pub struct DocumentView {
 struct Diagram {
     source: Option<String>,
     svg: Option<String>,
-    image: Option<(std::sync::Arc<gpui::Image>, f32, f32)>,
+    /// The SVG's size, from its viewBox.
+    size: Option<(f32, f32)>,
+    image: Option<std::sync::Arc<gpui::Image>>,
     error: Option<String>,
     /// None fits it to the width (no wider than its own size).
     zoom: Option<f32>,
@@ -218,8 +219,7 @@ struct Diagram {
 #[derive(Clone)]
 pub struct Mermaid {
     pub svg: Rc<dyn Fn(String) -> LocalBoxFuture<'static, Result<String, String>>>,
-    pub raster:
-        Rc<dyn Fn(String) -> LocalBoxFuture<'static, Result<(Vec<u8>, f32, f32), String>>>,
+    pub raster: Rc<dyn Fn(String) -> LocalBoxFuture<'static, Result<(Vec<u8>, f32, f32), String>>>,
     pub bake: Rc<dyn Fn(String) -> LocalBoxFuture<'static, Result<String, String>>>,
 }
 
@@ -246,6 +246,11 @@ pub fn diagram_image(svg: &str) -> String {
 
 /// The width a Mermaid SVG is drawn at, from its viewBox (`svgWidth`).
 pub fn svg_width(svg: &str) -> Option<f32> {
+    svg_size(svg).map(|(w, _)| w)
+}
+
+/// The width and height of an SVG's viewBox.
+pub fn svg_size(svg: &str) -> Option<(f32, f32)> {
     let at = svg.find("viewBox=\"")? + 9;
     let rest = &svg[at..];
     let nums: Vec<f32> = rest[..rest.find('"')?]
@@ -253,7 +258,10 @@ pub fn svg_width(svg: &str) -> Option<f32> {
         .filter(|s| !s.is_empty())
         .filter_map(|s| s.parse().ok())
         .collect();
-    nums.get(2).copied().filter(|w| *w > 0.)
+    match nums[..] {
+        [_, _, w, h] if w > 0. && h > 0. => Some((w, h)),
+        _ => None,
+    }
 }
 
 /// The zooms a diagram steps through (`ZOOMS`).
@@ -353,6 +361,12 @@ impl DocumentView {
     fn frame_event(&mut self, event: FrameEvent, cx: &mut Context<Self>) {
         match event {
             FrameEvent::Scroll(y) => self.scroll = y,
+            // Told the room at its bottom as it loads (`onLoad={sendInset}`): it may have grown since the page was made.
+            FrameEvent::Loaded => {
+                let frame = self.frame_id();
+                self.frames
+                    .post(&frame, &json!({ "iaInset": self.inset_sent }));
+            }
             FrameEvent::Open { url, .. } => {
                 self.asked = Some(url);
                 cx.notify();
@@ -391,11 +405,7 @@ impl DocumentView {
         } else {
             content.to_owned()
         };
-        let page = SharedString::from(scripts::frame_doc(
-            &html,
-            self.scroll,
-            inset,
-        ));
+        let page = SharedString::from(scripts::frame_doc(&html, self.scroll, inset));
         self.page = Some((Rc::from(content), page.clone()));
         page
     }
@@ -413,30 +423,51 @@ impl DocumentView {
         };
         let (drawing, key) = ((m.svg)(source.to_owned()), source.to_owned());
         cx.spawn(async move |this, cx| {
-            let drawn = drawing.await;
-            let image = match &drawn {
-                Ok(svg) => Some((m.raster)(svg.clone()).await),
-                Err(_) => None,
+            // The SVG first (the page's image of it, laid out at its size), then GPUI's picture of it.
+            let svg = match drawing.await {
+                Ok(svg) => svg,
+                Err(e) => {
+                    let _ = this.update(cx, |d, cx| {
+                        if d.diagram.source.as_deref() == Some(key.as_str()) {
+                            d.diagram.error = Some(e);
+                            cx.notify();
+                        }
+                    });
+                    return;
+                }
             };
+            let Some(size) = svg_size(&svg) else {
+                return;
+            };
+            let current = this
+                .update(cx, |d, cx| {
+                    let current = d.diagram.source.as_deref() == Some(key.as_str());
+                    if current {
+                        d.diagram.svg = Some(svg.clone());
+                        d.diagram.size = Some(size);
+                        d.diagram.image = None;
+                        d.diagram.error = None;
+                        cx.notify();
+                    }
+                    current
+                })
+                .unwrap_or(false);
+            if !current {
+                return;
+            }
+            let picture = (m.raster)(svg).await;
             let _ = this.update(cx, |d, cx| {
                 if d.diagram.source.as_deref() != Some(key.as_str()) {
                     return;
                 }
-                match (drawn, image) {
-                    (Ok(svg), Some(Ok((png, w, h)))) => {
-                        d.diagram.svg = Some(svg);
-                        d.diagram.image = Some((
-                            std::sync::Arc::new(gpui::Image::from_bytes(
-                                gpui::ImageFormat::Png,
-                                png,
-                            )),
-                            w,
-                            h,
-                        ));
-                        d.diagram.error = None;
+                match picture {
+                    Ok((png, _, _)) => {
+                        d.diagram.image = Some(std::sync::Arc::new(gpui::Image::from_bytes(
+                            gpui::ImageFormat::Png,
+                            png,
+                        )))
                     }
-                    (Ok(_), Some(Err(e))) | (Err(e), _) => d.diagram.error = Some(e),
-                    (Ok(_), None) => {}
+                    Err(e) => d.diagram.error = Some(e),
                 }
                 cx.notify();
             });
@@ -678,9 +709,8 @@ impl DocumentView {
                         IconButton::new("doc-download", Icon::Download, 13.)
                             .title(format!("Download {file}"))
                             .on_click(move |_, _, cx| {
-                                let _ = this.update(cx, |d, cx| {
-                                    d.download(download.clone(), themed, cx)
-                                });
+                                let _ = this
+                                    .update(cx, |d, cx| d.download(download.clone(), themed, cx));
                             })
                     })
                     .children(svg.clone().map(|svg| {
@@ -846,10 +876,6 @@ impl DocumentView {
             None => name.to_owned(),
         };
         let floating = themed;
-        // Made once what floats over its bottom has been laid out, so the page leaves room for it from the start.
-        if floating && self.overlay_at.get().is_none() {
-            return div().size_full().into_any_element();
-        }
         let page = self.page_for(&content, themed, inset);
         let mut doc = FrameDoc::sandboxed(page, title);
         doc.color_scheme = "".into();
@@ -907,35 +933,41 @@ impl DocumentView {
                         .flex_1()
                         .mono()
                         .text_px(11.5)
-                        .child(huntaway_a11y::open(
-                            huntaway_a11y::Node::new(huntaway_a11y::Role::Pre),
-                        ))
+                        .child(huntaway_a11y::open(huntaway_a11y::Node::new(
+                            huntaway_a11y::Role::Pre,
+                        )))
                         .child(huntaway_a11y::text(e))
                         .child(huntaway_a11y::close()),
                 )
         });
         let box_w = d.width.get();
         let fit = |w: f32| if box_w > 0. { w.min(box_w - 48.) } else { w };
-        let image = d.image.clone().map(|(image, w, h)| {
+        // At the SVG's size (fitted or zoomed) as soon as Mermaid has drawn it; GPUI's picture of it once it's made.
+        let image = d.size.map(|(w, h)| {
             let shown = match d.zoom {
                 None => fit(w),
                 Some(z) => w * z,
             }
             .max(1.);
             let src = d.svg.as_deref().map(diagram_image).unwrap_or_default();
-            gpui::img(gpui::ImageSource::Image(image))
+            div()
                 .flex_none()
                 .mx_auto()
                 .w(px(shown))
-                .h(px(shown * h / w.max(1.)))
+                .h(px(shown * h / w))
                 .when(d.error.is_some(), |i| i.opacity(0.4))
+                .children(
+                    d.image
+                        .clone()
+                        .map(|i| gpui::img(gpui::ImageSource::Image(i)).size_full()),
+                )
                 .a11y(
                     huntaway_a11y::Node::new(huntaway_a11y::Role::Img)
                         .name("Diagram")
                         .attr("src", src),
                 )
         });
-        let drawing = d.image.is_none() && d.error.is_none();
+        let drawing = d.size.is_none() && d.error.is_none();
         let width = d.width.clone();
         let me = this.clone();
         let measure = gpui::canvas(
@@ -959,7 +991,7 @@ impl DocumentView {
             None => "Fit".to_owned(),
             Some(z) => format!("{}%", (z * 100.).round() as i32),
         };
-        let svg_w = d.image.as_ref().map(|(_, w, _)| *w);
+        let svg_w = d.size.map(|(w, _)| w);
         let step = move |dir: i32| {
             let this = this.clone();
             move |_: &gpui::ClickEvent, _: &mut Window, cx: &mut App| {
@@ -979,7 +1011,7 @@ impl DocumentView {
             }
         };
         let fit_this = cx.entity().downgrade();
-        let controls = d.image.is_some().then(|| {
+        let controls = d.size.is_some().then(|| {
             div()
                 .absolute()
                 .right(px(12.))
@@ -1106,7 +1138,8 @@ impl Render for DocumentView {
         };
         // The page is told as that grows (`iaInset`); it was made with it.
         if self.page.is_some() && (inset - self.inset_sent).abs() > 0.5 {
-            self.frames.post(&self.frame_id(), &json!({ "iaInset": inset }));
+            self.frames
+                .post(&self.frame_id(), &json!({ "iaInset": inset }));
         }
         self.inset_sent = inset;
         let header = self.header(doc.as_deref(), running, cx);
