@@ -27,6 +27,10 @@ use gpui::{
 pub struct FrameDoc {
     /// `srcdoc`.
     pub srcdoc: SharedString,
+    /// G5.5: `src`, a page loaded from an address rather than `srcdoc` (a Space's viewer); empty for `srcdoc`.
+    pub src: SharedString,
+    /// G5.5: `allow`, the features the page may use (`clipboard-read; fullscreen`…); empty for none.
+    pub allow: SharedString,
     /// `title`.
     pub title: SharedString,
     /// `sandbox` (e.g. `allow-scripts allow-forms`).
@@ -45,6 +49,8 @@ impl FrameDoc {
     pub fn sandboxed(srcdoc: impl Into<SharedString>, title: impl Into<SharedString>) -> Self {
         Self {
             srcdoc: srcdoc.into(),
+            src: "".into(),
+            allow: "".into(),
             title: title.into(),
             sandbox: "allow-scripts allow-forms".into(),
             referrer_policy: "no-referrer".into(),
@@ -57,11 +63,32 @@ impl FrameDoc {
     pub fn plugin(srcdoc: impl Into<SharedString>, title: impl Into<SharedString>) -> Self {
         Self {
             srcdoc: srcdoc.into(),
+            src: "".into(),
+            allow: "".into(),
             title: title.into(),
             sandbox: "allow-scripts".into(),
             referrer_policy: "".into(),
             color_scheme: "dark".into(),
             board_links: true,
+        }
+    }
+
+    /// G5.5: the page at `src`, in `sandbox`, allowed `allow` (a Space's viewer: HostSpaces.tsx's `SpaceViewer`).
+    pub fn url(
+        src: impl Into<SharedString>,
+        title: impl Into<SharedString>,
+        sandbox: impl Into<SharedString>,
+        allow: impl Into<SharedString>,
+    ) -> Self {
+        Self {
+            srcdoc: "".into(),
+            src: src.into(),
+            allow: allow.into(),
+            title: title.into(),
+            sandbox: sandbox.into(),
+            referrer_policy: "".into(),
+            color_scheme: "dark".into(),
+            board_links: false,
         }
     }
 }

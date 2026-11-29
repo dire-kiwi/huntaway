@@ -38,7 +38,8 @@
 // --only <regex> runs the screens whose name matches. A threshold only goes down (docs/plan/rust/03-testing.md).
 // A screen can also have `clip`, a CSS selector on A: only that element of A is compared, and B's page is sized to it (a
 // part of a page drawn on its own, e.g. the thread at `?page=thread`); `replay`, done on both pages before the shot:
-// "click <text>" clicks the middle of the first element of A whose text has <text> (or whose label or title is it), and
+// "click <text>" clicks the middle of the first element of A whose text has <text> (`click "<text>"`: whose text is
+// exactly <text>), or whose label or title is it, and
 // B at the same point (relative to the clip), so a click on B lands where B's layout should have it; "wheel <dy>"
 // scrolls by <dy> CSS pixels with the mouse over the middle of the clip (or the page); and `steps`, ui-check.mjs's steps
 // (click, type, press…) run on the React page only, after opening its path, and `seed`, the script that made its data.
@@ -236,9 +237,10 @@ async function stepOnA(page, step, box, timeout) {
   const [verb, ...rest] = step.split(" ")
   const arg = rest.join(" ")
   if (verb === "click") {
-    // Its text, else its label or title (an icon's button).
+    // Its text, else its label or title (an icon's button); "<text>" in double quotes is its whole text, exactly.
+    const exact = arg.length > 1 && arg.startsWith('"') && arg.endsWith('"')
     const el = page
-      .getByText(arg)
+      .getByText(exact ? arg.slice(1, -1) : arg, { exact })
       .or(page.getByLabel(arg, { exact: true }))
       .or(page.getByTitle(arg, { exact: true }))
       .first()

@@ -41,8 +41,8 @@ pub mod model;
 pub mod new_task;
 pub mod parts;
 pub mod pens;
-pub mod push;
 pub mod plugins;
+pub mod push;
 pub mod sets;
 // G5.3: a project's automations (its settings' Automations section).
 pub mod automations;
@@ -50,6 +50,7 @@ pub mod automations;
 pub mod settings;
 pub mod shell;
 pub mod sidebar;
+pub mod spaces;
 pub mod stacks;
 // G3.1: a task, open (its view, frame and slots for the thread and composer).
 pub mod task;

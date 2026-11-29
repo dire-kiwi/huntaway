@@ -159,7 +159,14 @@ impl WebFrames {
         let _ = iframe.set_attribute("title", &doc.title);
         let _ = iframe.set_attribute("sandbox", &doc.sandbox);
         let _ = iframe.set_attribute("referrerpolicy", &doc.referrer_policy);
-        iframe.set_srcdoc(&doc.srcdoc);
+        if !doc.allow.is_empty() {
+            let _ = iframe.set_attribute("allow", &doc.allow);
+        }
+        if doc.src.is_empty() {
+            iframe.set_srcdoc(&doc.srcdoc);
+        } else {
+            iframe.set_src(&doc.src);
+        }
     }
 
     /// Tells the frame's scope when the pointer goes over the frame and off it.

@@ -81,7 +81,9 @@ these, so each proposal below is what is built. A later answer changes the plan 
 Settings screens over their kind's 1.5 % (HE-141, G5.1 and G5.2, `tests/parity/ui-cases.json`): `settings.plugins`
 (1.65 % since G5.5 drew the plugins' frames), `settings.host` and `agents.host` (2.38 % and 2.54 %, 0.12 % and 0.55 %
 outside text: glyph edges in long paragraphs drawn at fractional baselines, and a paragraph wrapping a word sooner),
-and `project.prompts` (2.59 %: huntaway-editor's text areas wrap a word sooner than Chromium's textareas).
+and `project.prompts` (2.59 %: huntaway-editor's text areas wrap a word sooner than Chromium's textareas). G5.5's
+`spaces.teleport` (1.58 %, 0.06 % outside text): the React page blurs the host page behind the dialog
+(`backdrop-blur`), which GPUI can't; the dialog's own share is 0.58 %.
 
 ## Not verified
 
