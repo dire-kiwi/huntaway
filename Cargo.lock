@@ -2814,6 +2814,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "huntaway-git"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "huntaway-platform",
+ "huntaway-store",
+ "libc",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
 name = "huntaway-machine"
 version = "0.1.0"
 dependencies = [

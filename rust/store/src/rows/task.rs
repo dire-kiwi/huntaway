@@ -546,6 +546,49 @@ pub fn projectless(
     )
 }
 
+/// The review, summary and workflow-step threads under a task (`TaskRepo.reviewThreads`), oldest first.
+pub fn review_threads(conn: &Connection, id: &str) -> Result<Vec<TaskRow>> {
+    query(
+        conn,
+        "WHERE parent_id = ?1 AND kind = 'review' ORDER BY created_at",
+        [id],
+    )
+}
+
+/// HE-118: the set's lead whose live run was given `task`'s worktree as it started (`TaskRepo.heldBy`).
+pub fn held_by(conn: &Connection, task: &str) -> Result<Option<TaskRow>> {
+    Ok(query(
+        conn,
+        "WHERE id = (SELECT r.task_id FROM run_grants g JOIN runs r ON r.id = g.run_id
+           WHERE g.task_id = ?1 AND r.status != 'exited' ORDER BY r.seq LIMIT 1)",
+        [task],
+    )?
+    .into_iter()
+    .next())
+}
+
+/// The tasks whose worktree a stopped server left half set up or half removed (`TaskRepo.worktreesInFlux`), in
+/// [`all`]'s order but the routines of no project.
+pub fn worktrees_in_flux(conn: &Connection) -> Result<Vec<TaskRow>> {
+    query(
+        conn,
+        "WHERE worktree_state IN ('setting_up', 'tearing_down')
+           AND (project_id IS NOT NULL OR task_type IS NOT 'routine') ORDER BY project_id, position, created_at",
+        [],
+    )
+}
+
+/// How many of a project's tasks (`ProjectRepo.running`), or a profile's (`ProfileRepo.running`), have an agent
+/// running.
+pub fn running(conn: &Connection, project: Option<&str>, profile: Option<&str>) -> Result<i64> {
+    Ok(conn
+        .prepare_cached(
+            "SELECT COUNT(*) FROM tasks WHERE (?1 IS NULL OR project_id = ?1) AND (?2 IS NULL OR profile_id = ?2)
+               AND running = 1",
+        )?
+        .query_row(params![project, profile], |r| r.get(0))?)
+}
+
 /// Which family of a profile's tasks in no project a key letter names (`TaskRefs.onBoard`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Family {

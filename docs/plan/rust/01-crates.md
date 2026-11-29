@@ -219,6 +219,38 @@ again, resumed at the offset Rust saved and ended it; and the other way, a run R
 Rust fake-claude) was adopted by the TypeScript server, which took its session id, stopped it, and ended it "Stopped by
 user". The tests find `ia-shim` at `target/debug/ia-shim`, else build it into `target/runs-tests-shim` (the outer
 cargo may hold `target/`'s lock).
+#### As built in R5.1: `huntaway-git`, git and worktrees
+
+`rust/git` has `Git`, `paths`, `GitHubAccess`, `branchNames`, `worktree/`, `TaskBase`, `Worktrees` and
+`StatusScripts`, function for function (`worktree::upstream::start_point` is `startPoint`, and so on), the same git
+commands, arguments, environment (`GIT_TERMINAL_PROMPT=0`, `GIT_OPTIONAL_LOCKS=0` for polled reads, hooks on),
+timeouts (60 s a command and a fetch, 30 min a setup or teardown script, 5 min a status script, 5 s `ssh -G`) and
+texts. How it is built and what it reaches:
+
+- **`Git::new(config.agent_env())`** runs git with tokio (not `Proc`: it needs stdout as bytes, a 64 MiB cap with
+  `truncated`, and stdin); `ssh -G` goes through `Proc`. Scripts (`worktree::scripts::run_script`) lead a process group
+  of their own, killed with `SIGKILL` when over their time, when they fail, or when their caller stops waiting; left
+  alone when they succeed.
+- **Reads** are the store's rows (`board::Reads` over `Db`); `huntaway-store` gained `task::review_threads`,
+  `held_by`, `worktrees_in_flux` and `running` for it. Rows are `TaskRow`/`ProjectRow`, not the wire `Task`.
+- **Writes and other areas** are a `board::Board` the composition root implements: `change` (`Tasks.change` with
+  `Actor.board`, its checks and its event) and `notice` (`Threads.notice`), and, doing nothing by default until their
+  areas are ported, `record_fingerprint` and `hold_project` (6.11's `Projects`/`Relocation`), `stop_leftovers`
+  (`Leftovers.stopTask`), `forget_checkpoints` (R5.2), `delete_project`/`delete_profile`. `Worktrees::before_teardown`
+  takes `Terminals`' hook (R7.1). `GitHubAccess` is a trait (`NoGitHub` is `layerNone`); its 4.8 stack methods come
+  with R5.5.
+- **Values on the wire** (`wire::DiffResult`, `MergeWork`, `Branch`, `MergedWorktreeResult`) are serde structs in the
+  contract's field order, here until R1.3 puts them in `huntaway-protocol`. No RPC is wired yet: `git.taskDiff`,
+  `git.mergeWork` and `projects.branches` are `TaskBase::diff`, `merge_work` and `branches`;
+  `git.setupWorktree`/`teardownWorktree` are `Worktrees::setup`/`teardown` with `idle`, `projects.removeMergedWorktrees`
+  is `remove_merged`. `StatusScripts::changed` is the reactor's to call, in commit order.
+- **Checked**: the cases of `Git.test.ts`, `Worktrees.test.ts`, `TaskBase.test.ts`, `StatusScripts.test.ts`,
+  `branchNames.test.ts` (its `branchNamesOf` case) and `worktree/files.test.ts`, on real repositories
+  (`rust/git/tests`); and `tests/golden.rs`, which runs the TypeScript `TaskBase` under node
+  (`tests/golden/taskbase.ts`) over the same board and repositories and compares the answers (`diff`, `mergeWork` and
+  `branches` as text), skipped where `pnpm install` hasn't been run. Left to their areas: `Worktrees.test.ts`' launch
+  cases (runs), the tasks area's checks on `start_from`, and the case that needs `Restack` (R5.5). An I/O error's text
+  in a worktree file's report is Rust's, not Node's.
 
 ## The toolchain and Cranelift
 
