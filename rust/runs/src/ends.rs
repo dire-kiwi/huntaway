@@ -452,7 +452,7 @@ impl RunEnds {
         self.turn_hooks.turn_ended(&change.task, None).await;
         let plan_only = self.turn_checkpoints(change).await;
         // HA-409: the board ended it at its turn's end, leaving its dev servers running.
-        let detached = self.background.detached(&change.run) > 0;
+        let detached = !self.background.detached(&change.run).is_empty();
         let was_nudged = nudged(
             self.readers
                 .last_user_message(&change.task)
