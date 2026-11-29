@@ -1,0 +1,231 @@
+//! The runs area as the composition root builds it (`Main.ts`'s `Runs`, `RunInput`, `RunFollower`, `ClaudeOutput`,
+//! `AgentRequests`, `LaunchFacts`, `RunEnds` and `TurnHooks` layers), over the server's database, threads, git area and
+//! the MCP area: the MCP area answers the runs' `mcp_message` requests (`McpControlRegistered`) and describes the
+//! board's servers to their launches. Permission prompts go to `huntaway_runs::requests::NoPermissions` until R4.2
+//! sets its `Permissions` ([`RunsArea::requests`]`.set_permissions`).
+
+use std::sync::Arc;
+use std::sync::atomic::AtomicU16;
+
+use huntaway_agents::claude::launch::ServedServers;
+use huntaway_agents::claude::lines::{ControlRequest, ControlRequestLine};
+use huntaway_agents::prompts::Prompts;
+use huntaway_mcp::Mcp;
+use huntaway_mcp::tool::Audience;
+use huntaway_mcp::transport::control::{McpControl, McpMessage};
+use huntaway_platform::config::VERSION;
+use huntaway_runs::claude::ClaudeOutput;
+use huntaway_runs::dir::RunDir;
+use huntaway_runs::ends::RunEnds;
+use huntaway_runs::follower::RunFollower;
+use huntaway_runs::hooks::{Background, NoBackground, TurnHooks};
+use huntaway_runs::input::RunInput;
+use huntaway_runs::launch::{LaunchConfig, LaunchFacts, NoRules};
+use huntaway_runs::recovery::Recovery;
+use huntaway_runs::repo::RunRepo;
+use huntaway_runs::requests::{AgentRequestHandler, AgentRequests, BoardServers, BoxFuture};
+use huntaway_runs::run_hooks::RunHooks;
+use huntaway_runs::service::{Runs, RunsParts};
+use huntaway_runs::shim::{Shim, ShimConfig};
+use huntaway_runs::Run;
+use huntaway_store::datadir::DataDir;
+use huntaway_store::rows::task::TaskRow;
+use huntaway_threads::readers::ThreadReaders;
+use serde_json::Value;
+
+use crate::rpc::Server;
+
+/// The MCP area's in-process transport, as the runs area hands it a run's `mcp_message` requests.
+struct McpRequests {
+    control: Arc<McpControl>,
+}
+
+impl AgentRequestHandler for McpRequests {
+    fn handle(&self, run: Run, request: ControlRequestLine) -> BoxFuture {
+        let control = self.control.clone();
+        Box::pin(async move {
+            if let ControlRequest::McpMessage(m) = request.request {
+                control
+                    .handle(
+                        &run,
+                        McpMessage {
+                            request_id: request.request_id,
+                            server_name: Value::String(m.server_name),
+                            message: m.message,
+                        },
+                    )
+                    .await;
+            }
+        })
+    }
+
+    fn cancel(&self, run: Run, request_id: String) -> BoxFuture {
+        let control = self.control.clone();
+        Box::pin(async move { control.cancel(&run, &request_id).await })
+    }
+}
+
+/// What the launch is told of the board's MCP servers: the board server's manifest for the thread, and gh's server
+/// served always, the desktop's, the Spaces' and the browser's while their gates say so (no plugins' yet, R7.13).
+struct McpServed {
+    control: Arc<McpControl>,
+    mcp: Arc<huntaway_mcp::servers::McpServers>,
+}
+
+impl BoardServers for McpServed {
+    fn manifest(&self, task: &TaskRow) -> Value {
+        self.control.manifest(Audience::of(task))
+    }
+
+    fn served(&self) -> BoxFuture<ServedServers> {
+        let servers = self.mcp.clone();
+        Box::pin(async move {
+            ServedServers {
+                gh: true,
+                desktop: servers.serves("desktop").await,
+                spaces: servers.serves("spaces").await,
+                browser: servers.serves("browser").await,
+                plugins: vec![],
+            }
+        })
+    }
+}
+
+pub struct RunsArea {
+    pub runs: Arc<Runs>,
+    pub ends: Arc<RunEnds>,
+    pub input: Arc<RunInput>,
+    pub requests: Arc<AgentRequests>,
+    pub turn_hooks: Arc<TurnHooks>,
+    pub follower: Arc<RunFollower>,
+    pub repo: Arc<RunRepo>,
+    pub dir: Arc<RunDir>,
+    /// The port this server listens on, once it does: the runs' MCP URLs (`Listening.port`).
+    pub port: Arc<AtomicU16>,
+}
+
+impl RunsArea {
+    pub fn new(server: &Server, mcp: &Mcp) -> RunsArea {
+        let config = &server.config;
+        let db = server.db.clone();
+        let data = DataDir::at(&config.data_dir);
+        let dir = Arc::new(RunDir::new(&data, VERSION));
+        let repo = Arc::new(RunRepo::new(db.clone()));
+        let shim = Arc::new(Shim::new(dir.clone(), ShimConfig::from_server(config)));
+        let git = server.git();
+        let prompts = Arc::new(Prompts::new(
+            db.clone(),
+            config.data_dir.clone(),
+            config.home.clone(),
+            Some(git.base.clone()),
+        ));
+        let background: Arc<dyn Background> = Arc::new(NoBackground);
+        let changes = server.areas.changes.clone();
+        let input = RunInput::new(
+            db.clone(),
+            dir.clone(),
+            shim.clone(),
+            server.threads.clone(),
+            prompts.clone(),
+            background.clone(),
+            changes.clone(),
+        );
+        let requests = Arc::new(AgentRequests::new(dir.clone()));
+        let control = Arc::new(McpControl::new(mcp.calls.clone()));
+        requests.register_mcp(Arc::new(McpRequests {
+            control: control.clone(),
+        }));
+        requests.provide_servers(Arc::new(McpServed {
+            control,
+            mcp: mcp.servers.clone(),
+        }));
+        let turn_hooks = Arc::new(TurnHooks::default());
+        let hooks = Arc::new(RunHooks {
+            input: input.clone(),
+            requests: requests.clone(),
+            turn_hooks: turn_hooks.clone(),
+            checkpoints: Some(git.checkpoints.clone()),
+        });
+        let output = Arc::new(ClaudeOutput::new(
+            db.clone(),
+            dir.clone(),
+            server.threads.clone(),
+            crate::rpc::threads::task_events(db.clone(), server.events.clone()),
+            hooks,
+        ));
+        let follower = Arc::new(RunFollower::new(
+            dir.clone(),
+            repo.clone(),
+            shim.clone(),
+            changes.clone(),
+            output,
+        ));
+        let recovery = Arc::new(Recovery::new(
+            dir.clone(),
+            repo.clone(),
+            shim.clone(),
+            follower.clone(),
+            changes,
+        ));
+        let port = Arc::new(AtomicU16::new(config.port));
+        let facts = Arc::new(LaunchFacts::new(
+            db.clone(),
+            dir.clone(),
+            server.threads.clone(),
+            prompts,
+            requests.clone(),
+            background.clone(),
+            Some(git.worktrees.clone()),
+            Some(git.checkpoints.clone()),
+            Arc::new(NoRules),
+            LaunchConfig {
+                claude_bin: config.claude_bin.clone(),
+                exe: config.exe.as_ref().map(|e| e.display().to_string()),
+                home: config.home.clone(),
+                data_root: config.data_dir.clone(),
+                tmp_dir: config.tmp_dir.clone(),
+                task_tmp_root: config.task_tmp_root.clone(),
+                port: port.clone(),
+                token: server.identity.token.clone(),
+                host_name: server.identity.host_name.clone(),
+            },
+        ));
+        let runs = Runs::new(RunsParts {
+            areas: server.areas.clone(),
+            repo: repo.clone(),
+            dir: dir.clone(),
+            shim,
+            input: input.clone(),
+            follower: follower.clone(),
+            threads: server.threads.clone(),
+            facts,
+            requests: requests.clone(),
+            background: background.clone(),
+            recovery,
+        });
+        let ends = Arc::new(RunEnds {
+            areas: server.areas.clone(),
+            runs: runs.clone(),
+            threads: server.threads.clone(),
+            readers: Arc::new(ThreadReaders::new(db)),
+            requests: requests.clone(),
+            background,
+            turn_hooks: turn_hooks.clone(),
+            checkpoints: Some(git.checkpoints.clone()),
+            task_base: Some(git.base.clone()),
+            // Reviews come with R5.4.
+            reviews: false,
+        });
+        RunsArea {
+            runs,
+            ends,
+            input,
+            requests,
+            turn_hooks,
+            follower,
+            repo,
+            dir,
+            port,
+        }
+    }
+}

@@ -19,6 +19,7 @@ huntaway-git = { path = "../git" }
 huntaway-runs = { path = "../runs" }
 huntaway-mcp = { path = "../mcp" }
 huntaway-threads = { path = "../threads" }
+huntaway-agents = { path = "../agents" }
 axum = { version = "0.8", features = ["ws"] }
 tokio = { workspace = true }
 rusqlite = { workspace = true }

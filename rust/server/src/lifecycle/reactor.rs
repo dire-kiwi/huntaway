@@ -2,54 +2,126 @@
 //! time, in the order they were committed; a failure is logged and doesn't stop the loop; `Changes::idle` is what
 //! tests wait on.
 //!
-//! What it does so far, of the TypeScript's: a task that moved, was deleted or changed what it waits for may unblock
-//! the tasks waiting on its project (`Dependencies.reconcile`, which only finds them until agents run). The rest joins
-//! with its area: a change's notes in its thread (threads, R3), runs' ends, reviews, merges, restacks, stack threads
-//! and titles, workflows, status scripts, terminals, temp folders, permissions, telemetry, previews following a
-//! project's template (the `match` below names each).
+//! What it does so far, of the TypeScript's: a run's end (`RunEnds`, then what its agent took in of the branch it's
+//! stacked on, `TaskBase::keep_starts`); a change's notes in its thread; and a task that moved, was deleted or changed
+//! what it waits for may unblock the tasks waiting on its project (`Runs.startUnblocked`; with no runs area,
+//! `Dependencies.reconcile`, which only finds them). The rest joins with its area: reviews, merges, restacks, stack
+//! threads and titles, workflows, status scripts, terminals, temp folders, permissions, telemetry, previews following
+//! a project's template (the `match` below names each).
 
 use std::sync::Arc;
 
 use huntaway_board::Areas;
-use huntaway_platform::changes::Change;
+use huntaway_platform::changes::{Change, NoteLevel};
+use huntaway_protocol::thread::NoticeLevel;
+use huntaway_runs::ends::RunExited;
+use huntaway_threads::threads::Threads;
 use tokio::task::JoinHandle;
 
+use crate::git_area::GitArea;
+use crate::runs_area::RunsArea;
+
+/// What the reactor acts through: the board's areas, and the areas the composition root built.
+#[derive(Clone)]
+pub struct Reactor {
+    pub areas: Arc<Areas>,
+    pub threads: Option<Arc<Threads>>,
+    pub runs: Option<Arc<RunsArea>>,
+    pub git: Option<Arc<GitArea>>,
+}
+
+impl Reactor {
+    /// Over the board's areas alone (tests).
+    pub fn bare(areas: Arc<Areas>) -> Reactor {
+        Reactor {
+            areas,
+            threads: None,
+            runs: None,
+            git: None,
+        }
+    }
+}
+
 /// Starts the reactor's loop on `areas`' changes. It runs until the handle is aborted (the server's end).
-pub fn spawn(areas: Arc<Areas>) -> JoinHandle<()> {
+pub fn spawn(reactor: Reactor) -> JoinHandle<()> {
     tokio::spawn(async move {
         loop {
-            let change = areas.changes.take().await;
-            handle(&areas, change);
-            areas.changes.done();
+            let change = reactor.areas.changes.take().await;
+            handle(&reactor, change).await;
+            reactor.areas.changes.done();
         }
     })
 }
 
 /// One change, as `Reactor.handle` does what this host has of it.
-pub fn handle(areas: &Areas, change: Change) {
+pub async fn handle(r: &Reactor, change: Change) {
     match change {
+        // A run's end (docs/plan/07-agents.md, When a run ends): its task's column, under its lock, then what follows
+        // as for any change of the task (the `TaskChanged` it offers).
+        Change::RunExited {
+            run,
+            task,
+            exit,
+            error_tail,
+        } => {
+            if let Some(runs) = &r.runs {
+                runs.ends
+                    .ended(&RunExited {
+                        run,
+                        task: task.clone(),
+                        exit,
+                        error_tail,
+                    })
+                    .await;
+            }
+            // 6.5's routines' reports come with R7.3; 4.8's restack after a run with R5.5.
+            // What its agent took in of the branch it's stacked on, and the tasks stacked on it of its own (4.1).
+            if let Some(git) = &r.git {
+                git.base.keep_starts(&task).await;
+            }
+        }
         Change::TaskChanged {
             before,
             after,
             cause: _,
-            notes: _,
+            notes,
         } => {
             let Some(task) = after.as_deref().or(before.as_deref()) else {
                 return;
             };
-            // What the change tells its thread comes with threads (R3).
+            // What the change tells its thread ("Nothing to merge…", "Stepped out of the merge queue…"), first.
+            if let (Some(after), Some(threads)) = (&after, &r.threads) {
+                for n in &notes {
+                    let level = match n.level {
+                        NoteLevel::Info => NoticeLevel::Info,
+                        NoteLevel::Warning => NoticeLevel::Warning,
+                    };
+                    let _ = threads.notice(&after.id, level, &n.text, None);
+                }
+            }
             let moved = before.as_ref().map(|t| t.status) != after.as_ref().map(|t| t.status);
             let deps_changed =
                 before.as_ref().map(|t| &t.depends_on) != after.as_ref().map(|t| &t.depends_on);
-            if (moved || deps_changed || after.is_none())
-                && let Err(e) = areas.dependencies_reconcile(task.project_id.as_deref())
+            if moved || deps_changed || after.is_none() {
+                match &r.runs {
+                    Some(runs) => runs.runs.start_unblocked(task.project_id.as_deref()).await,
+                    None => {
+                        if let Err(e) = r.areas.dependencies_reconcile(task.project_id.as_deref()) {
+                            tracing::error!(module = "reactor", "handling a change failed: {e:?}");
+                        }
+                    }
+                }
+            }
+            // Done: the tasks stacked on it keep where they took its branch up to (4.1).
+            if let (Some(after), Some(git)) = (&after, &r.git)
+                && moved
+                && after.status == huntaway_protocol::contracts::Status::Done
             {
-                tracing::error!(module = "reactor", "handling a change failed: {e:?}");
+                git.base.keep_starts(&after.id).await;
             }
         }
-        // Runs' ends (R3.5), restacks (R5), reviews (R4), workflows (R7), previews and workflow settings (R5, R7).
-        Change::RunExited { .. }
-        | Change::RestackAsk { .. }
+        // Restacks (R5), reviews (R4), workflows (R7), previews and workflow settings (R5, R7).
+        Change::RestackAsk { .. }
         | Change::ReviewFinished { .. }
         | Change::ReviewDue { .. }
         | Change::WorkflowWorkDone { .. }
@@ -69,7 +141,7 @@ mod tests {
         let areas = Arc::new(Areas::test(
             std::env::temp_dir().join("huntaway-reactor-tests"),
         ));
-        let reactor = spawn(areas.clone());
+        let reactor = spawn(Reactor::bare(areas.clone()));
         areas.changes.idle().await;
         for _ in 0..3 {
             areas.changes.offer(Change::TaskChanged {

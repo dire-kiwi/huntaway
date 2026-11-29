@@ -39,11 +39,16 @@ pub fn register(r: &mut Registry) {
 /// The server's threads, publishing a task its thread changed (its todo list) as the board's `task` event.
 pub fn service(db: Arc<Db>, events: Arc<Events>) -> Arc<Threads> {
     let boot = events.boot.clone();
-    let tasks = Arc::new(TaskEvents {
-        board: Arc::new(Board::new(db.clone(), None)),
-        events,
-    });
+    let tasks = task_events(db.clone(), events);
     Arc::new(Threads::new(db, boot, tasks))
+}
+
+/// What publishes a task whose row a thread's write (or a run's line) changed.
+pub fn task_events(db: Arc<Db>, events: Arc<Events>) -> Arc<dyn TaskChanged> {
+    Arc::new(TaskEvents {
+        board: Arc::new(Board::new(db, None)),
+        events,
+    })
 }
 
 /// A thread's error as the RPC answers it: a task that isn't there is `NotFound("task", id)`.

@@ -115,6 +115,8 @@ pub struct Server {
     pub areas: Arc<huntaway_board::Areas>,
     /// The git area's services, made on first use (`git()`).
     git: std::sync::OnceLock<Arc<crate::git_area::GitArea>>,
+    /// The runs area, once the composition root has built it (`set_runs`); none in tests that serve the board alone.
+    runs: std::sync::OnceLock<Arc<crate::runs_area::RunsArea>>,
     /// Tasks' threads (`threads.*`, and what writes to them).
     pub threads: Arc<huntaway_threads::threads::Threads>,
     methods: Registry,
@@ -346,6 +348,7 @@ impl Server {
             threads,
             events,
             git: std::sync::OnceLock::new(),
+            runs: std::sync::OnceLock::new(),
             methods: registry(),
             fibers: AtomicI64::new(1),
         }
@@ -354,7 +357,23 @@ impl Server {
     /// The git area (`huntaway-git`'s services and the board they write through).
     pub fn git(&self) -> &Arc<crate::git_area::GitArea> {
         self.git
-            .get_or_init(|| Arc::new(crate::git_area::GitArea::new(&self.config, self.db.clone())))
+            .get_or_init(|| {
+                Arc::new(crate::git_area::GitArea::new(
+                    &self.config,
+                    self.db.clone(),
+                    self.threads.clone(),
+                ))
+            })
+    }
+
+    /// The runs area, if the composition root built one.
+    pub fn runs(&self) -> Option<&Arc<crate::runs_area::RunsArea>> {
+        self.runs.get()
+    }
+
+    /// Gives the server its runs area (once).
+    pub fn set_runs(&self, runs: Arc<crate::runs_area::RunsArea>) {
+        let _ = self.runs.set(runs);
     }
 
     fn next_fiber(&self) -> i64 {

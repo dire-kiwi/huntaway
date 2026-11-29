@@ -19,10 +19,20 @@
 
 pub mod claude;
 pub mod dir;
+pub mod ends;
+pub mod finish;
 pub mod follower;
+pub mod hooks;
+pub mod input;
+pub mod launch;
 pub mod output;
+pub mod queue;
 pub mod recovery;
 pub mod repo;
+pub mod requests;
+pub mod run_hooks;
+pub mod service;
+pub mod sets;
 pub mod shim;
 
 pub use huntaway_store::rows::run::{

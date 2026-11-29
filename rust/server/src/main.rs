@@ -231,16 +231,15 @@ async fn run(mut config: ServerConfig) -> Result<(), StartupError> {
     });
     let mcp_routes = mcp.router(&identity.token);
     let server = Arc::new(rpc::Server::new(config, identity, db, board, events));
+    // The runs area (R3.4, R3.5): agents' runs, their input and their ends, over the git and MCP areas.
+    let runs = Arc::new(huntaway_server::runs_area::RunsArea::new(&server, &mcp));
+    server.set_runs(runs.clone());
     // Startup step 4: attachments nothing refers to, now and every 6 hours.
     let _pruner = server.areas.spawn_attachments_pruner();
     // Every thread's log pruned to its last day: now, then every hour.
     let _thread_pruner = server.threads.spawn_pruner();
-    // Startup step 5, then the reactor (lifecycle).
-    lifecycle::recovery::run(&server.areas);
-    let _reactor = lifecycle::reactor::spawn(server.areas.clone());
-    // Recovery's `toolCalls.resume` (the MCP area isn't on `Server`): board calls cut short are taken up again.
-    mcp.start();
-    // 6. Listening.
+    // The port is taken before recovery, so the runs it starts again (a queued message sent) know their MCP URL;
+    // connections wait in the backlog until the server serves.
     let listener = tokio::net::TcpListener::bind(&address)
         .await
         .map_err(|e| StartupError(format!("can't listen on {address}: {e}")))?;
@@ -248,6 +247,20 @@ async fn run(mut config: ServerConfig) -> Result<(), StartupError> {
         .local_addr()
         .map_err(|e| StartupError(e.to_string()))?
         .port();
+    runs.port.store(port, std::sync::atomic::Ordering::Relaxed);
+    // Startup step 5, then the reactor (lifecycle).
+    lifecycle::recovery::run(&server.areas, Some(&runs)).await;
+    let _reactor = lifecycle::reactor::spawn(lifecycle::reactor::Reactor {
+        areas: server.areas.clone(),
+        threads: Some(server.threads.clone()),
+        runs: Some(runs.clone()),
+        git: Some(server.git().clone()),
+    });
+    // Tasks waiting for a usage limit carry on once it resets.
+    let _limit_resets = runs.runs.spawn_limit_resets();
+    // Recovery's `toolCalls.resume` (the MCP area isn't on `Server`): board calls cut short are taken up again.
+    mcp.start();
+    // 6. Listening.
     tracing::info!(
         "listening on http://{}:{port} (host {}, data {})",
         server.config.host,

@@ -2783,6 +2783,9 @@ dependencies = [
 name = "huntaway-agents"
 version = "0.1.0"
 dependencies = [
+ "huntaway-board",
+ "huntaway-git",
+ "huntaway-platform",
  "huntaway-prompts",
  "huntaway-protocol",
  "huntaway-shared",
@@ -2790,6 +2793,7 @@ dependencies = [
  "huntaway-threads",
  "indexmap",
  "regex",
+ "rusqlite",
  "serde",
  "serde_json",
 ]
@@ -2973,8 +2977,12 @@ version = "0.1.0"
 dependencies = [
  "chrono",
  "huntaway-agents",
+ "huntaway-board",
+ "huntaway-git",
  "huntaway-platform",
+ "huntaway-prompts",
  "huntaway-protocol",
+ "huntaway-shared",
  "huntaway-store",
  "huntaway-threads",
  "libc",
@@ -2998,6 +3006,7 @@ dependencies = [
  "clap",
  "futures-util",
  "httpdate",
+ "huntaway-agents",
  "huntaway-board",
  "huntaway-git",
  "huntaway-machine",

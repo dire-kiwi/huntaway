@@ -425,7 +425,19 @@ impl Threads {
     /// A message to the agent, written by the board (the user's, the board's own, another agent's). Its item is
     /// `legacy:<n>`.
     pub fn user_message(&self, task: &str, text: &str, meta: &UserMessageMeta) -> Result<WriteNo> {
-        self.numbered_write(task, |n, at| {
+        self.db.tx(|tx| self.user_message_in(tx, task, text, meta))
+    }
+
+    /// `user_message` in the caller's transaction (a run's registration writes it with the run).
+    pub fn user_message_in(
+        &self,
+        tx: &mut Tx<'_>,
+        task: &str,
+        text: &str,
+        meta: &UserMessageMeta,
+    ) -> Result<WriteNo> {
+        Self::check(tx, task)?;
+        self.numbered(tx, task, |n, at| {
             let id = legacy_id(n);
             let item = UserMessage {
                 id: id.clone(),
@@ -467,11 +479,29 @@ impl Threads {
         text: &str,
         detail: Option<&str>,
     ) -> Result<WriteNo> {
-        self.board_write(task, |n, at| {
+        self.db
+            .tx(|tx| self.notice_in(tx, task, level, text, detail))
+    }
+
+    /// `notice` in the caller's transaction.
+    pub fn notice_in(
+        &self,
+        tx: &mut Tx<'_>,
+        task: &str,
+        level: NoticeLevel,
+        text: &str,
+        detail: Option<&str>,
+    ) -> Result<WriteNo> {
+        Self::check(tx, task)?;
+        self.numbered(tx, task, |n, at| {
             let mut item = notice_item(legacy_id(n), level, text, at);
             item.detail = detail.map(str::to_owned);
-            Item::Notice(item)
+            AgentWrite {
+                events: vec![NewEvent::added(Item::Notice(item))],
+                metas: ItemMetas::new(),
+            }
         })
+        .map(|(n, _)| n)
     }
 
     /// 6.5: a routine's report in the assistant's thread: a notice with code `routine_report`, `metadata` the report.

@@ -235,7 +235,10 @@ start() {
     bin="$root/apps/server/bin/huntaway"
     [[ -d $root/apps/server/node_modules/effect ]] ||
       { echo "apps/server has no node_modules; run pnpm install in $root first" >&2; exit 1; }
-    # Where the server looks for ia-shim (apps/server/src/runs/Shim.ts), save beside a release's huntaway.
+  fi
+  # Where the server looks for ia-shim (apps/server/src/runs/Shim.ts, rust/runs/src/shim.rs), save beside a release's
+  # huntaway: the Rust server's runs need it as the TS server's do.
+  if [[ ( $bin == "$root/apps/server/bin/huntaway" || -n $rust ) ]]; then
     if [[ -n $agents ]]; then
       if [[ -n ${HUNTAWAY_SHIM_BIN:-} ]]; then
         serve+=(--shim-bin "$HUNTAWAY_SHIM_BIN")
