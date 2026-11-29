@@ -37,7 +37,7 @@ mod experiments;
 mod host_page;
 mod hosts;
 mod network;
-mod notifications;
+pub mod notifications;
 pub mod parts;
 mod plugins;
 mod profiles;

@@ -33,4 +33,6 @@ mkdir -p "$dist"
 wasm-bindgen --target web --no-typescript --out-dir "$dist" "$root/target/wasm32-unknown-unknown/$profile/huntaway_web.wasm"
 cp "$here/index.html" "$dist/"
 cp "$root/rust/widgets/assets/logo.svg" "$dist/icon.svg"
+# The React app's service worker, unchanged (push notifications, R7.11), and the icons its notifications name.
+cp "$root/apps/web/public/sw.js" "$root/apps/web/public/icon-192.png" "$root/apps/web/public/badge-96.png" "$dist/"
 echo "built $dist ($(du -sh "$dist" | cut -f1)); serve it as static files, e.g. python3 -m http.server -d $dist -b 127.0.0.1 0"

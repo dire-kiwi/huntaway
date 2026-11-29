@@ -1029,6 +1029,28 @@
       "why": "G5.1/G5.2: A host's page (Configure, replayed on both pages): version, settings sync, terminal tools, SOCKS proxy, telemetry. On an unseeded `--demo` server. Measured 2.38%, 0.12% outside text and icons: over the settings' 1.5% because glyph edges in the page's long paragraphs (the layout, measured outside text, is 0.13%). B is the GPUI shell at the same path"
     },
     {
+      "name": "settings.push",
+      "path": "/settings/notifications",
+      "size": "1600x1100",
+      "storage": {
+        "ia.notifications": "{\"mode\":\"notify\",\"events\":{\"attention\":true,\"review\":true,\"merge\":false,\"done\":false},\"count\":true}"
+      },
+      "seed": "tests/parity/push-seed.sh",
+      "threshold": 3,
+      "outside": 0.5,
+      "why": "R7.11: Settings → Notifications with notifications on: the browser's permission (headless Chromium's is \"default\", so Enable shows), Try it, Turn on push for this device and the board's other devices (two from push-seed.sh, one with its last error), each with its events. On a `--demo` server of its own (the seed changes the plain settings.notifications screen). B is the GPUI shell at the same path"
+    },
+    {
+      "name": "settings.host.telemetry",
+      "path": "/settings/hosts",
+      "size": "1600x1500",
+      "replay": ["click Configure"],
+      "seed": "tests/parity/telemetry-seed.sh",
+      "threshold": 3,
+      "outside": 0.5,
+      "why": "R7.11: a host's page with its telemetry set (telemetry-seed.sh: a ClickHouse on a closed port, a user and a saved password, warnings, no agents' events): Sending, 0 waiting while nothing is queued. On a `--demo` server of its own, tall enough for the Telemetry section. B is the GPUI shell at the same path"
+    },
+    {
       "name": "project.general",
       "path": "/",
       "replay": ["click Demo", "click Project settings"],
