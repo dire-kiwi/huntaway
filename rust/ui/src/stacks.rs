@@ -713,9 +713,23 @@ impl Placement {
     }
 }
 
-/// A part of the bar for each level, in landing order, in its status colour; a gap, then the tasks beside it.
-fn stack_bar(s: &Stack) -> impl IntoElement {
+/// A part of the bar for each level, in landing order, in its status colour; a gap, then the tasks beside it. Each is a
+/// button named for its level (`labels`, by id), which opens it.
+fn stack_bar(
+    s: &Stack,
+    labels: Vec<(String, String)>,
+    app: &Entity<crate::app::AppState>,
+) -> impl IntoElement {
+    let label_of = |id: &str| {
+        labels
+            .iter()
+            .find(|(i, _)| i == id)
+            .map(|(_, l)| l.clone())
+            .unwrap_or_default()
+    };
     let part = |t: &T| {
+        let label = label_of(&t.id);
+        let (app, id) = (app.clone(), t.id.clone());
         let closed = t.status == WireStatus::Done && !is_merged(t);
         let st = status_of(t);
         let color: Hsla = if closed {
@@ -725,14 +739,31 @@ fn stack_bar(s: &Stack) -> impl IntoElement {
         };
         let faded = !t.running && matches!(st, Status::Todo | Status::Backlog);
         div()
+            .id(SharedString::from(format!("stack-part-{}", t.id)))
+            .child(huntaway_a11y::open(
+                huntaway_a11y::Node::new(huntaway_a11y::Role::Button)
+                    .name(label.clone())
+                    .title(label)
+                    .attr("data-part", t.id.clone()),
+            ))
             .flex_1()
             .min_w_0()
-            .h(px(6.))
-            .rounded_full()
-            .bg(if faded { alpha(color, 0.45) } else { color })
-            .when(failed_checks(t).is_some(), |d| {
-                d.border_1().border_color(theme::tw::red_400())
+            .my(px(-4.))
+            .py(px(4.))
+            .cursor_pointer()
+            .on_click(move |_, _, cx| {
+                cx.stop_propagation();
+                app.update(cx, |a, cx| a.open_task(&id, cx));
             })
+            .child(
+                div()
+                    .h(px(6.))
+                    .rounded_full()
+                    .bg(if faded { alpha(color, 0.45) } else { color })
+                    .when(failed_checks(t).is_some(), |d| {
+                        d.border_1().border_color(theme::tw::red_400())
+                    }),
+            )
     };
     div()
         .mt(px(12.))
@@ -776,8 +807,87 @@ fn header_button(
         .child(icon(ic, 13., color))
 }
 
-/// A gathered stack's card on the kanban board (`StackCard`).
-pub fn stack_card(this: &Entity<Extras>, s: &Stack, window: &Window, cx: &App) -> AnyElement {
+/// A gathered stack being dragged (to Ready for merge, which merges it whole).
+#[derive(Clone, Debug)]
+pub struct DraggedStack {
+    pub key: String,
+    pub title: String,
+    pub width: f32,
+}
+
+impl gpui::Render for DraggedStack {
+    fn render(&mut self, _: &mut Window, _: &mut gpui::Context<Self>) -> impl IntoElement {
+        div()
+            .w(px(self.width))
+            .opacity(0.75)
+            .rounded(px(8.))
+            .border_1()
+            .border_color(alpha(theme::accent(), 0.45))
+            .bg(theme::raised())
+            .p(px(12.))
+            .font_family(theme::SANS)
+            .flex()
+            .items_center()
+            .gap(px(6.))
+            .child(icon(Icon::Layers, 12., theme::accent()))
+            .child(
+                div()
+                    .text_px(13.)
+                    .text_color(theme::fg())
+                    .child(huntaway_a11y::text(self.title.clone())),
+            )
+    }
+}
+
+/// A level's name in a bar part's label: its key, as the board shows it.
+fn part_label(e: &Extras, t: &T) -> String {
+    let st = match status_of(t) {
+        Status::Backlog => "Backlog",
+        Status::Todo => "To do",
+        Status::InProgress => "In progress",
+        Status::NeedsAttention => "Needs attention",
+        Status::InReview => "In review",
+        Status::ReadyForMerge => "Ready for merge",
+        Status::Done => match t.resolution {
+            Some(Resolution::WontFix) => "Won't fix",
+            Some(Resolution::NotDone) => "Not done",
+            _ => "Done",
+        },
+    };
+    format!(
+        "{} {} · {st}{}{}",
+        e.key_of(t),
+        t.title,
+        if t.running {
+            ", its agent is working"
+        } else {
+            ""
+        },
+        if failed_checks(t).is_some() {
+            ", checks failed"
+        } else {
+            ""
+        }
+    )
+}
+
+/// The level a click on the card opens: the one that lands next, else its top, else its bottom.
+fn opens(s: &Stack) -> &T {
+    lands_next(s).or(s.main.last()).unwrap_or(&s.bottom)
+}
+
+/// A gathered stack's card on the kanban board (`StackCard`): a click opens the level that lands next, a right-click
+/// (or its menu button, on a phone) its menu, and it's dragged to Ready for merge to merge it whole.
+pub fn stack_card(
+    this: &Entity<Extras>,
+    s: &Stack,
+    env: &crate::board::card::CardEnv,
+    window: &Window,
+    cx: &App,
+) -> AnyElement {
+    let view = env.view.clone();
+    let app = env.app.clone();
+    let panel = env.open.clone();
     let e = this.read(cx);
     let all: HashMap<String, &T> = e.board.tasks.iter().map(|(k, v)| (k.clone(), v)).collect();
     let narrow = huntaway_widgets::narrow(window) || huntaway_widgets::touch();
@@ -809,6 +919,51 @@ pub fn stack_card(this: &Entity<Extras>, s: &Stack, window: &Window, cx: &App) -
         format!("{} levels +{} beside", s.main.len(), s.beside.len())
     };
     let key = s.key.clone();
+    let opens_task = opens(s).clone();
+    let open = panel.as_deref().is_some_and(|id| s.has(id));
+    let draggable = !open_main(s).is_empty() && !narrow;
+    let parts: Vec<(String, String)> = s
+        .tasks()
+        .map(|t| (t.id.clone(), part_label(e, t)))
+        .collect();
+    let on_open = {
+        let app = app.clone();
+        let id = opens_task.id.clone();
+        move |_: &gpui::ClickEvent, _: &mut Window, cx: &mut App| {
+            app.update(cx, |a, cx| a.open_task(&id, cx));
+        }
+    };
+    let on_menu = {
+        let (view, key) = (view.clone(), key.clone());
+        move |e: &gpui::MouseDownEvent, window: &mut Window, cx: &mut App| {
+            if e.modifiers.control {
+                return;
+            }
+            cx.stop_propagation();
+            view.update(cx, |b, cx| b.open_stack_menu(&key, e.position, window, cx));
+        }
+    };
+    let on_thread = {
+        let (view, key) = (view.clone(), key.clone());
+        move |_: &gpui::ClickEvent, _: &mut Window, cx: &mut App| {
+            cx.stop_propagation();
+            view.update(cx, |b, cx| b.open_stack_thread(&key, cx));
+        }
+    };
+    let menu_button = {
+        let (view, key) = (view.clone(), key.clone());
+        move |e: &gpui::ClickEvent, window: &mut Window, cx: &mut App| {
+            cx.stop_propagation();
+            let at = e.position();
+            view.update(cx, |b, cx| b.open_stack_menu(&key, at, window, cx));
+        }
+    };
+    let drag = DraggedStack {
+        key: key.clone(),
+        title: title.clone(),
+        width: 0.,
+    };
+    let places = env.places.clone();
     let spread = {
         let this = this.clone();
         let key = key.clone();
@@ -837,8 +992,20 @@ pub fn stack_card(this: &Entity<Extras>, s: &Stack, window: &Window, cx: &App) -
             Tone::Faint => theme::faint().into(),
         }
     };
+    let stack_node = huntaway_a11y::Node::new(huntaway_a11y::Role::Generic)
+        .key(format!("stack:{key}"))
+        .attr("data-stack", key.clone())
+        .attr("data-drop-before", opens_task.id.clone());
+    let mut card_node = huntaway_a11y::Node::new(huntaway_a11y::Role::Button)
+        .name(format!("Stack: {title}"))
+        .title(format!("Opens {}", opens_task.title));
+    if open {
+        card_node = card_node.attr("aria-current", "true");
+    }
+    let measure_key = format!("stack:{key}");
     div()
         .id(SharedString::from(format!("stack-{key}")))
+        .child(huntaway_a11y::open(stack_node))
         .flex_none()
         .relative()
         .pb(px(12.))
@@ -847,6 +1014,21 @@ pub fn stack_card(this: &Entity<Extras>, s: &Stack, window: &Window, cx: &App) -
         .child(
             div()
                 .id(SharedString::from(format!("stack-card-{key}")))
+                .child(huntaway_a11y::open(card_node))
+                .child(places.measure(measure_key.clone()))
+                .on_click(on_open)
+                .on_mouse_down(gpui::MouseButton::Right, on_menu)
+                .when(draggable, |d| {
+                    let places = places.clone();
+                    d.on_drag(drag, move |d, _, _, cx| {
+                        let mut d = d.clone();
+                        d.width = places
+                            .get(&format!("stack:{}", d.key))
+                            .map_or(220., |b| f32::from(b.size.width));
+                        cx.new(|_| d)
+                    })
+                })
+                .when(open, |d| d.bg(theme::raised()))
                 .relative()
                 .rounded(px(8.))
                 .border_1()
@@ -892,20 +1074,32 @@ pub fn stack_card(this: &Entity<Extras>, s: &Stack, window: &Window, cx: &App) -
                                     )
                                 })
                                 .when(running, |d| d.child(running_dot()))
-                                .child(header_button(
-                                    format!("stack-thread-{key}").into(),
-                                    Icon::MessagesSquare,
-                                    if thread_asks {
-                                        theme::status(Status::NeedsAttention).into()
-                                    } else {
-                                        theme::muted().into()
-                                    },
-                                    if thread_asks {
-                                        alpha(theme::status(Status::NeedsAttention), 0.6)
-                                    } else {
-                                        theme::line_strong().into()
-                                    },
-                                ))
+                                .child(
+                                    header_button(
+                                        format!("stack-thread-{key}").into(),
+                                        Icon::MessagesSquare,
+                                        if thread_asks {
+                                            theme::status(Status::NeedsAttention).into()
+                                        } else {
+                                            theme::muted().into()
+                                        },
+                                        if thread_asks {
+                                            alpha(theme::status(Status::NeedsAttention), 0.6)
+                                        } else {
+                                            theme::line_strong().into()
+                                        },
+                                    )
+                                    .child(huntaway_a11y::open(
+                                        huntaway_a11y::Node::new(huntaway_a11y::Role::Button)
+                                            .name("Open the stack's thread")
+                                            .title(if thread_asks {
+                                                "The stack's thread is asking you something"
+                                            } else {
+                                                "The stack's thread: message it to restack the stack, or anything else about the stack as a whole"
+                                            }),
+                                    ))
+                                    .on_click(on_thread),
+                                )
                                 .child(
                                     header_button(
                                         format!("stack-spread-{key}").into(),
@@ -913,8 +1107,37 @@ pub fn stack_card(this: &Entity<Extras>, s: &Stack, window: &Window, cx: &App) -
                                         theme::muted().into(),
                                         theme::line_strong().into(),
                                     )
+                                    .child(huntaway_a11y::open(
+                                        huntaway_a11y::Node::new(huntaway_a11y::Role::Button)
+                                            .name("Spread the stack")
+                                            .title("Spread the stack: show its levels' own cards"),
+                                    ))
                                     .on_click(spread),
-                                ),
+                                )
+                                .when(narrow, |d| {
+                                    d.child(
+                                        div()
+                                            .id(SharedString::from(format!("stack-menu-{key}")))
+                                            .child(huntaway_a11y::open(
+                                                huntaway_a11y::Node::new(huntaway_a11y::Role::Button)
+                                                    .name("Stack menu")
+                                                    .title("Stack menu")
+                                                    .attr("aria-haspopup", "menu"),
+                                            ))
+                                            .flex()
+                                            .flex_none()
+                                            .items_center()
+                                            .justify_center()
+                                            .my(px(-8.))
+                                            .mr(px(-8.))
+                                            .size(px(32.))
+                                            .rounded(px(6.))
+                                            .cursor_pointer()
+                                            .hover(|st| st.bg(theme::white(0.05)))
+                                            .child(icon(Icon::Ellipsis, 16., theme::faint()))
+                                            .on_click(menu_button),
+                                    )
+                                }),
                         ),
                 )
                 .child(
@@ -966,11 +1189,11 @@ pub fn stack_card(this: &Entity<Extras>, s: &Stack, window: &Window, cx: &App) -
                                         12.,
                                         n.icon_color.unwrap_or(color),
                                     )))
-                                    .child(div().min_w_0().child(text))
+                                    .child(div().min_w_0().child(huntaway_a11y::styled(text)))
                             })),
                     )
                 })
-                .child(stack_bar(s)),
+                .child(stack_bar(s, parts, &app)),
         )
         .into_any_element()
 }
@@ -985,11 +1208,28 @@ pub fn stack_tab(this: &Entity<Extras>, task_id: &str, cx: &App) -> Option<AnyEl
         Some(i) => format!("{} of {}", i + 1, s.main.len()),
         None => "beside".into(),
     };
+    let tip = match i {
+        Some(i) => format!(
+            "Level {} of {} of the stack “{}”. Gather the stack into one card",
+            i + 1,
+            s.main.len(),
+            stack_title(&s)
+        ),
+        None => format!(
+            "Beside the stack “{}”: it lands on its own. Gather the stack into one card",
+            stack_title(&s)
+        ),
+    };
     let key = s.key.clone();
     let this = this.clone();
     Some(
         div()
             .id(SharedString::from(format!("stack-tab-{task_id}")))
+            .child(huntaway_a11y::open(
+                huntaway_a11y::Node::new(huntaway_a11y::Role::Button)
+                    .name("Gather the stack")
+                    .title(tip),
+            ))
             .absolute()
             .top(px(1.))
             .right(px(8.))
@@ -1031,6 +1271,16 @@ pub fn stacks_switch(this: &Entity<Extras>, window: &Window, cx: &App) -> Option
     Some(
         div()
             .id("stacks-switch")
+            .child(huntaway_a11y::open(
+                huntaway_a11y::Node::new(huntaway_a11y::Role::Switch)
+                    .name("Stacks gathered")
+                    .checked(gathered)
+                    .title(if gathered {
+                        "Stacks are gathered into one card each: spread them all into their levels' cards"
+                    } else {
+                        "Gather each stack into one card"
+                    }),
+            ))
             .mr(px(4.))
             .flex()
             .flex_none()
@@ -1132,4 +1382,677 @@ mod tests {
         assert_eq!(names_of(&refs[..2], 3), "“a” and “b”");
         assert_eq!(names_of(&refs, 3), "“a”, “b” and 2 more");
     }
+}
+
+// ---- what the board does with a stack (useBoardStacks.tsx) ----------------------------------------------------------
+
+impl crate::board::TaskBoard {
+    fn stack_of(&self, key: &str, cx: &App) -> Option<Stack> {
+        let e = self.extras(cx)?;
+        let e = e.read(cx);
+        e.placement().stacks.into_iter().find(|s| s.key == key)
+    }
+
+    /// A gathered stack's menu (`menuItems`): Merge the stack, its thread, Spread its cards, its title.
+    pub fn open_stack_menu(
+        &mut self,
+        key: &str,
+        at: gpui::Point<gpui::Pixels>,
+        window: &mut Window,
+        cx: &mut gpui::Context<Self>,
+    ) {
+        use huntaway_widgets::menu::MenuItem;
+        let Some(s) = self.stack_of(key, cx) else {
+            return;
+        };
+        let view = cx.entity();
+        let mut items = Vec::new();
+        if s.main.iter().any(|t| t.status != WireStatus::Done) {
+            let (view, key) = (view.clone(), s.key.clone());
+            items.push(
+                MenuItem::new("Merge the stack")
+                    .on_select(move |_, cx| view.update(cx, |b, cx| b.merge_stack(&key, cx))),
+            );
+        }
+        {
+            let (view, key) = (view.clone(), s.key.clone());
+            let item = MenuItem::new("Open the stack's thread")
+                .on_select(move |_, cx| view.update(cx, |b, cx| b.open_stack_thread(&key, cx)));
+            items.push(if items.is_empty() {
+                item
+            } else {
+                item.divider()
+            });
+        }
+        if let Some(e) = self.extras(cx) {
+            let key = s.key.clone();
+            items.push(
+                MenuItem::new("Spread its cards")
+                    .on_select(move |_, cx| e.update(cx, |e, cx| e.set_gathered(&key, false, cx))),
+            );
+        }
+        {
+            let (view, key) = (view.clone(), s.key.clone());
+            items.push(MenuItem::new("Edit its title and description…").on_select(
+                move |window, cx| view.update(cx, |b, cx| b.edit_stack(&key, window, cx)),
+            ));
+        }
+        self.show_menu(at, Some(stack_title(&s).into()), items, window, cx);
+    }
+
+    /// Moves every open level of the stack's main line to Ready for merge, to merge as one run (`mergeStack`,
+    /// `tasks.mergeStack`); or says why not.
+    pub fn merge_stack(&mut self, key: &str, cx: &mut gpui::Context<Self>) {
+        let Some(s) = self.stack_of(key, cx) else {
+            return;
+        };
+        let all: HashMap<String, &T> = self
+            .app
+            .read(cx)
+            .board
+            .tasks
+            .iter()
+            .map(|(k, v)| (k.clone(), v))
+            .collect();
+        let check = merge_check(&s, &all);
+        if !check.ok {
+            self.drop_err = Some(format!(
+                "The stack can't merge yet. {}",
+                check.reason.unwrap_or_default()
+            ));
+            cx.notify();
+            return;
+        }
+        self.drop_err = None;
+        cx.notify();
+        let Some(client) = self.app.read(cx).client.clone() else {
+            return;
+        };
+        let (host, id) = (s.bottom.host_id.to_string(), s.bottom.id.clone());
+        cx.spawn(async move |this, cx| {
+            let r = client
+                .mutate(&host, "tasks.mergeStack", serde_json::json!({ "id": id }))
+                .await;
+            if let Err(e) = r {
+                let _ = this.update(cx, |b, cx| {
+                    b.drop_err = Some(format!(
+                        "Couldn't merge the stack: {}",
+                        crate::task::model::error_text(&e).unwrap_or_default()
+                    ));
+                    cx.notify();
+                });
+            }
+        })
+        .detach();
+    }
+
+    /// A gathered stack dropped (on Ready for merge, the only place that takes one).
+    pub fn drop_stack(&mut self, d: &DraggedStack, cx: &mut gpui::Context<Self>) {
+        self.drop_target = None;
+        self.merge_stack(&d.key, cx);
+    }
+
+    /// Opens the stack's own thread, made the first time (`tasks.stackThread`).
+    pub fn open_stack_thread(&mut self, key: &str, cx: &mut gpui::Context<Self>) {
+        let Some(s) = self.stack_of(key, cx) else {
+            return;
+        };
+        let Some(client) = self.app.read(cx).client.clone() else {
+            return;
+        };
+        self.drop_err = None;
+        let (host, id) = (s.bottom.host_id.to_string(), s.bottom.id.clone());
+        let app = self.app.clone();
+        cx.spawn(async move |this, cx| {
+            let r = client
+                .mutate(&host, "tasks.stackThread", serde_json::json!({ "id": id }))
+                .await;
+            let _ = this.update(cx, |b, cx| match r {
+                Ok(t) => {
+                    if let Some(id) = t["id"].as_str() {
+                        app.update(cx, |a, cx| a.open_task(id, cx));
+                    }
+                }
+                Err(e) => {
+                    b.drop_err = Some(format!(
+                        "Couldn't open the stack's thread: {}",
+                        crate::task::model::error_text(&e).unwrap_or_else(|| "it failed".into())
+                    ));
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
+    }
+
+    /// The dialog of a stack's title and description.
+    pub fn edit_stack(&mut self, key: &str, window: &mut Window, cx: &mut gpui::Context<Self>) {
+        let Some(s) = self.stack_of(key, cx) else {
+            return;
+        };
+        let client = self.app.read(cx).client.clone();
+        let view = cx.entity();
+        let d = cx.new(|cx| {
+            StackEditDialog::new(
+                &s,
+                client,
+                move |_, cx| {
+                    view.update(cx, |b, cx| {
+                        b.dialog = None;
+                        cx.notify();
+                    })
+                },
+                window,
+                cx,
+            )
+        });
+        self.dialog = Some(d.into());
+        cx.notify();
+    }
+}
+
+/// Edits a stack's title and description by hand (which pins them), or has the model write them again
+/// (`StackEditModal`, `tasks.updateStack`).
+pub struct StackEditDialog {
+    bottom: T,
+    client: Option<huntaway_client::Client>,
+    title: Entity<huntaway_editor::TextInput>,
+    description: Entity<huntaway_editor::TextInput>,
+    busy: bool,
+    error: Option<String>,
+    on_close: std::rc::Rc<dyn Fn(&mut Window, &mut App)>,
+}
+
+impl StackEditDialog {
+    pub fn new(
+        s: &Stack,
+        client: Option<huntaway_client::Client>,
+        on_close: impl Fn(&mut Window, &mut App) + 'static,
+        window: &mut Window,
+        cx: &mut gpui::Context<Self>,
+    ) -> Self {
+        let title_text = stack_title(s);
+        let title = cx.new(|cx| {
+            huntaway_editor::TextInput::new(window, cx)
+                .with_text(&title_text)
+                .with_label("Title")
+        });
+        let description = cx.new(|cx| {
+            huntaway_editor::TextArea::new(window, cx)
+                .with_text(s.bottom.stack_description.as_deref().unwrap_or(""))
+                .with_placeholder("What the whole stack is for")
+                .with_label("Description")
+        });
+        let len = title_text.len();
+        title.update(cx, |i, cx| {
+            i.focus(window, cx);
+            i.select(
+                huntaway_editor::Selection {
+                    anchor: 0,
+                    head: len,
+                },
+                cx,
+            );
+        });
+        cx.observe(&title, |_, _, cx| cx.notify()).detach();
+        Self {
+            bottom: s.bottom.clone(),
+            client,
+            title,
+            description,
+            busy: false,
+            error: None,
+            on_close: std::rc::Rc::new(on_close),
+        }
+    }
+
+    fn send(&mut self, body: serde_json::Value, window: &mut Window, cx: &mut gpui::Context<Self>) {
+        if self.busy {
+            return;
+        }
+        let Some(client) = self.client.clone() else {
+            (self.on_close)(window, cx);
+            return;
+        };
+        let mut payload = serde_json::json!({ "id": self.bottom.id });
+        if let (Some(p), Some(b)) = (payload.as_object_mut(), body.as_object()) {
+            p.extend(b.clone());
+        }
+        self.busy = true;
+        self.error = None;
+        cx.notify();
+        let host = self.bottom.host_id.to_string();
+        let close = self.on_close.clone();
+        cx.spawn_in(window, async move |this, cx| {
+            let r = client.mutate(&host, "tasks.updateStack", payload).await;
+            let _ = this.update_in(cx, |d, window, cx| match r {
+                Ok(_) => close(window, cx),
+                Err(e) => {
+                    d.busy = false;
+                    d.error = Some(format!(
+                        "Couldn't change the stack: {}",
+                        crate::task::model::error_text(&e).unwrap_or_default()
+                    ));
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
+    }
+
+    fn save(&mut self, window: &mut Window, cx: &mut gpui::Context<Self>) {
+        let title = self.title.read(cx).text().trim().to_string();
+        if title.is_empty() {
+            return;
+        }
+        let description = self.description.read(cx).text().trim().to_string();
+        self.send(
+            serde_json::json!({ "title": title, "description": description }),
+            window,
+            cx,
+        );
+    }
+}
+
+impl gpui::Render for StackEditDialog {
+    fn render(&mut self, _: &mut Window, cx: &mut gpui::Context<Self>) -> impl IntoElement {
+        use huntaway_widgets::controls::Button;
+        use huntaway_widgets::modal::{Modal, modal_footer};
+        let this = cx.entity();
+        let close = self.on_close.clone();
+        let disabled = self.busy || self.title.read(cx).text().trim().is_empty();
+        let hint = if self.bottom.stack_pinned {
+            "Set by hand: they stay as they are as levels come and go, until a model writes them again."
+        } else {
+            "A model writes them from the levels' titles and descriptions as the stack changes. Set by hand, they stay as they are."
+        };
+        let (save, save_click, again) = (this.clone(), this.clone(), this.clone());
+        let (cancel, x) = (close.clone(), close.clone());
+        Modal::new(
+            "stack-edit",
+            "The stack's title and description",
+            move |w, cx| x(w, cx),
+        )
+        .max_width(512.)
+        .on_submit(move |w, cx| save.update(cx, |d, cx| d.save(w, cx)))
+        .child(
+            div()
+                .flex()
+                .flex_col()
+                .gap(px(12.))
+                .child(self.title.clone())
+                .child(self.description.clone())
+                .child(
+                    div()
+                        .text_px(12.)
+                        .line_height(px(18.))
+                        .text_color(theme::faint())
+                        .child(huntaway_a11y::text(hint)),
+                )
+                .child(
+                    modal_footer()
+                        .children(self.error.clone().map(|e| {
+                            div()
+                                .text_tw_xs()
+                                .text_color(theme::tw::red_400())
+                                .child(huntaway_a11y::text(e))
+                        }))
+                        .child(
+                            div()
+                                .flex()
+                                .items_center()
+                                .justify_end()
+                                .gap(px(8.))
+                                .child(
+                                    div().mr_auto().child(
+                                        Button::new("stack-again")
+                                            .ghost()
+                                            .label("Write them again")
+                                            .disabled(self.busy)
+                                            .on_click(move |_, w, cx| {
+                                                again.update(cx, |d, cx| {
+                                                    d.send(
+                                                        serde_json::json!({ "regenerate": true }),
+                                                        w,
+                                                        cx,
+                                                    )
+                                                })
+                                            }),
+                                    ),
+                                )
+                                .child(
+                                    Button::new("stack-cancel")
+                                        .ghost()
+                                        .label("Cancel")
+                                        .on_click(move |_, w, cx| cancel(w, cx)),
+                                )
+                                .child(
+                                    Button::new("stack-save")
+                                        .primary()
+                                        .label("Save")
+                                        .disabled(disabled)
+                                        .on_click(move |_, w, cx| {
+                                            save_click.update(cx, |d, cx| d.save(w, cx))
+                                        }),
+                                ),
+                        ),
+                ),
+        )
+    }
+}
+
+// ---- the task view's parts on a stack level (StackedOn.tsx, stackSections.tsx, MergesInto.tsx's HeldChoice) ---------
+
+/// A task's key as the task view names it: its project's prefix and number.
+fn key_in(board: &huntaway_client::board::Board, t: &T) -> String {
+    let project = t.project_id.as_deref().and_then(|id| {
+        board
+            .projects
+            .iter()
+            .find(|p| p.host_id == t.host_id && p.id == id)
+    });
+    match project {
+        Some(p) => format!("{}-{}", p.key, t.number),
+        None => t.key.clone(),
+    }
+}
+
+/// The open stack levels on task `id`, in number order (`useOpenLevels`).
+fn open_levels<'a>(board: &'a huntaway_client::board::Board, host: &str, id: &str) -> Vec<&'a T> {
+    let mut levels: Vec<&T> = board
+        .tasks
+        .values()
+        .filter(|t| {
+            &*t.host_id == host && stacked_below_id(t) == Some(id) && t.status != WireStatus::Done
+        })
+        .collect();
+    levels.sort_by_key(|t| t.number);
+    levels
+}
+
+/// What a stack level's merge waits for in Ready for merge (`useStackWait`): the task below to be merged, or the
+/// board's restack of it.
+pub fn stack_wait(task: &T, board: &huntaway_client::board::Board) -> Option<String> {
+    if task.status != WireStatus::ReadyForMerge {
+        return None;
+    }
+    let github = task.github_stack.is_some();
+    let by = if github { "GitHub" } else { "the board" };
+    let below_id = stacked_below_id(task);
+    let below = below_id.and_then(|id| board.tasks.get(id));
+    let key = below.map_or_else(|| "the task below".to_string(), |b| key_in(board, b));
+    let restack = task.restack;
+    if restack == Some(TaskRestack::Due) {
+        return Some(format!(
+            "{key} is merged: it waits for {by} to restack it onto where that went, then merges there."
+        ));
+    }
+    if restack == Some(TaskRestack::Conflict) {
+        return Some(format!(
+            "{key} is merged, but the board couldn't restack it onto where that went: it waits for its agent to."
+        ));
+    }
+    let b = below?;
+    if is_merged(b) || b.status == WireStatus::Done {
+        return None;
+    }
+    Some(format!(
+        "Waits for {key}, which it {}, to be merged. Then {by} restacks it onto where that went, and it merges there.",
+        if github {
+            "is stacked on (on GitHub)"
+        } else {
+            "lands after"
+        }
+    ))
+}
+
+/// The title of the task view's section on the task stack level `task` lands after (`stackedOnTitle`).
+pub fn stacked_on_title(task: &T) -> &'static str {
+    if task.github_stack.is_some() {
+        "Stacked on"
+    } else {
+        "Lands after"
+    }
+}
+
+/// The task view's "Stacked on" or "Lands after" (`StackedOnSection`): the task below, how landing after it stands,
+/// and the choice its merge waits on once that's closed or deleted (`HeldChoice`).
+pub fn stacked_on_section(
+    task: &T,
+    board: &huntaway_client::board::Board,
+    client: &huntaway_client::Client,
+    open_task: impl Fn(&str, &mut Window, &mut App) + Clone + 'static,
+) -> AnyElement {
+    let below_id = stacked_below_id(task).map(str::to_string);
+    let below = below_id.as_deref().and_then(|id| board.tasks.get(id));
+    let project = task.project_id.as_deref().and_then(|id| {
+        board
+            .projects
+            .iter()
+            .find(|p| p.host_id == task.host_id && p.id == id)
+    });
+    let base = project
+        .and_then(|p| p.base_branch.clone())
+        .filter(|b| !b.is_empty())
+        .unwrap_or_else(|| "the base branch".into());
+    let github = task.github_stack.is_some();
+    let by = if github { "GitHub" } else { "the board" };
+    let open = task.status != WireStatus::Done;
+    let gone = below.is_none_or(|b| b.status == WireStatus::Done && !is_merged(b));
+    let text: Option<String> = if open && task.restack == Some(TaskRestack::Due) {
+        Some(format!(
+            "That one is merged: {by} is restacking this onto where it went."
+        ))
+    } else if open && task.restack == Some(TaskRestack::Conflict) {
+        Some("That one is merged, but the board couldn't restack this onto where it went: its agent is asked to. Its merge waits until then.".into())
+    } else if let Some(b) = below {
+        if is_merged(b) {
+            open.then(|| {
+                format!(
+                    "That one is merged, so this goes where it went ({}).",
+                    task.base_branch
+                        .clone()
+                        .filter(|x| !x.is_empty())
+                        .unwrap_or_else(|| base.clone())
+                )
+            })
+        } else if b.status == WireStatus::Done {
+            None
+        } else if task.status == WireStatus::ReadyForMerge {
+            Some(format!(
+                "Its merge waits for that one to be merged. Then {by} restacks it onto where that went, and it merges there."
+            ))
+        } else if github {
+            Some("Its pull request is in a stack on GitHub with that task's. It merges after that one: GitHub then restacks it onto where that went.".into())
+        } else {
+            Some("Its pull request targets that task's branch, as an ordinary pull request (GitHub doesn't know they're related). It merges after that one: the board then restacks it onto where that went.".into())
+        }
+    } else {
+        None
+    };
+    let below_row = match below {
+        Some(b) => {
+            let label = if is_merged(b) {
+                "merged".to_string()
+            } else if b.status == WireStatus::Done {
+                "closed".to_string()
+            } else {
+                crate::model::status_label(b.status).to_string()
+            };
+            let (id, open_task) = (b.id.clone(), open_task.clone());
+            div()
+                .id("stacked-on-below")
+                .child(huntaway_a11y::open(huntaway_a11y::Node::new(
+                    huntaway_a11y::Role::Button,
+                )))
+                .cursor_pointer()
+                .flex()
+                .flex_wrap()
+                .gap(px(4.))
+                .on_click(move |_, w, cx| open_task(&id, w, cx))
+                .child(
+                    div()
+                        .font_family(theme::MONO)
+                        .text_px(11.5)
+                        .text_color(theme::faint())
+                        .child(huntaway_a11y::text(key_in(board, b))),
+                )
+                .child(
+                    div()
+                        .text_color(theme::fg())
+                        .child(huntaway_a11y::text(b.title.clone())),
+                )
+                .child(
+                    div()
+                        .text_color(theme::faint())
+                        .child(huntaway_a11y::text(format!("({label})"))),
+                )
+                .into_any_element()
+        }
+        None => div()
+            .child(huntaway_a11y::text("A task that's since been deleted."))
+            .into_any_element(),
+    };
+    let held = (open && gone)
+        .then(|| below_id.clone())
+        .flatten()
+        .and_then(|id| held_choice(task, &id, below, board, client, &base));
+    div()
+        .flex()
+        .flex_col()
+        .gap(px(8.))
+        .child(
+            div()
+                .text_px(12.5)
+                .text_color(theme::muted())
+                .child(below_row),
+        )
+        .children(text.map(|t| {
+            div()
+                .text_px(12.)
+                .line_height(px(18.))
+                .text_color(theme::faint())
+                .child(huntaway_a11y::text(t))
+        }))
+        .children(held)
+        .into_any_element()
+}
+
+/// Where the open stack levels on `gone` (closed without being merged, or deleted) go now, all at once: where it was
+/// going, or closed too (`HeldChoice` with `stacked`; `tasks.mergeTarget`).
+fn held_choice(
+    task: &T,
+    gone_id: &str,
+    gone: Option<&T>,
+    board: &huntaway_client::board::Board,
+    client: &huntaway_client::Client,
+    base: &str,
+) -> Option<AnyElement> {
+    let levels = open_levels(board, &task.host_id, gone_id);
+    let first = levels.first()?.id.clone();
+    let gone_key = gone.map(|g| key_in(board, g));
+    let under = gone
+        .and_then(|g| stacked_below_id(g))
+        .and_then(|id| board.tasks.get(id));
+    let into = gone
+        .and_then(|g| g.merges_into.as_deref())
+        .and_then(|id| board.tasks.get(id));
+    let onward = under.filter(|u| u.status != WireStatus::Done).or(into);
+    let onward_to = onward
+        .filter(|o| o.status != WireStatus::Done)
+        .map_or_else(|| base.to_string(), |o| key_in(board, o));
+    let one = levels.len() == 1;
+    let keys = levels
+        .iter()
+        .map(|t| key_in(board, t))
+        .collect::<Vec<_>>()
+        .join(", ");
+    let text = format!(
+        "{}, so {}. Choose where {} now.",
+        match &gone_key {
+            Some(k) => format!("{k} was closed without being merged"),
+            None => "The task they land after was deleted".into(),
+        },
+        if one {
+            format!("{}'s merge waits", key_in(board, levels[0]))
+        } else {
+            format!("the merges of {keys} wait")
+        },
+        if one { "it goes" } else { "they all go" }
+    );
+    let after = format!(
+        " The board restacks {} there, without its commits.",
+        if one { "its branch" } else { "their branches" }
+    );
+    let choose = |to: &'static str| {
+        let (client, host, id) = (client.clone(), task.host_id.to_string(), first.clone());
+        move |_: &gpui::ClickEvent, _: &mut Window, cx: &mut App| {
+            let (client, host, id) = (client.clone(), host.clone(), id.clone());
+            cx.spawn(async move |_| {
+                let _ = client
+                    .mutate(
+                        &host,
+                        "tasks.mergeTarget",
+                        serde_json::json!({ "id": id, "to": to }),
+                    )
+                    .await;
+            })
+            .detach();
+        }
+    };
+    let them = if one {
+        "it".to_string()
+    } else {
+        format!("them ({keys})")
+    };
+    use huntaway_widgets::controls::Button;
+    Some(
+        div()
+            .child(huntaway_a11y::open(
+                huntaway_a11y::Node::new(huntaway_a11y::Role::Group).name("Where they merge now"),
+            ))
+            .flex()
+            .flex_col()
+            .gap(px(8.))
+            .rounded(px(6.))
+            .border_1()
+            .border_color(alpha(theme::status(Status::NeedsAttention), 0.3))
+            .bg(alpha(theme::status(Status::NeedsAttention), 0.08))
+            .px(px(10.))
+            .py(px(8.))
+            .text_px(12.)
+            .line_height(px(18.))
+            .text_color(alpha(theme::tw::amber_200(), 0.9))
+            .child(
+                div().child(huntaway_a11y::text(text)).child(
+                    div()
+                        .text_color(alpha(theme::tw::amber_200(), 0.7))
+                        .child(huntaway_a11y::text(after)),
+                ),
+            )
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .items_start()
+                    .gap(px(6.))
+                    .child(
+                        Button::new("held-onward")
+                            .small()
+                            .label(match &gone_key {
+                                Some(k) => format!("Go where {k} was going ({onward_to})"),
+                                None => format!("Merge into {base} instead"),
+                            })
+                            .on_click(choose("onward")),
+                    )
+                    .child(
+                        Button::new("held-close")
+                            .small()
+                            .danger()
+                            .label(format!("Close {them} too"))
+                            .on_click(choose("close")),
+                    ),
+            )
+            .into_any_element(),
+    )
 }

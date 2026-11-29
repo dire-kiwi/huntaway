@@ -78,7 +78,9 @@ pub fn cards(
         )
         .into_iter()
         .map(|entry| match entry {
-            crate::extras::Entry::Stack(stack) => crate::stacks::stack_card(&e, &stack, window, cx),
+            crate::extras::Entry::Stack(stack) => {
+                crate::stacks::stack_card(&e, &stack, env, window, cx)
+            }
             crate::extras::Entry::Card(t) => {
                 let tab = crate::stacks::stack_tab(&e, &t.id, cx);
                 let label = if e.read(cx).pen_tab.is_empty() || !e.read(cx).on_profile_board() {
@@ -177,7 +179,8 @@ fn drop_column(
         })
         .on_drag_move(
             cx.listener(move |b, e: &DragMoveEvent<DraggedTask>, _, cx| {
-                if e.bounds.contains(&e.event.position) {
+                // A bin's popover over the column takes the drag there.
+                if e.bounds.contains(&e.event.position) && !b.over_bin(e.event.position) {
                     b.drag_over(s, &ids, e.event.position.y, cx);
                 } else if b.drop_target.as_ref().is_some_and(|t| t.status == s) {
                     b.drag_left(cx);
@@ -334,7 +337,9 @@ pub fn kanban(
                             .px(px(8.))
                             .pt(px(1.))
                             .pb(px(12.))
-                            .children(cards(b, tasks, &env, s, window, cx)),
+                            .children(cards(b, tasks, &env, s, window, cx))
+                            // The list that scrolls, as the checks find it (`.overflow-y-auto`).
+                            .a11y(Node::new(Role::Generic).attr("class", "overflow-y-auto")),
                     )
                     .a11y(column_node(s))
                     .into_any_element()

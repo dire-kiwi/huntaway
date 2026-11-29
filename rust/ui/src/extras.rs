@@ -47,6 +47,8 @@ pub struct Extras {
     /// The top bar's switch: every stack gathered unless set otherwise on its own (`own`, by the stack's key).
     pub gathered: bool,
     pub own: HashMap<String, bool>,
+    /// The page's storage, which keeps the stacks gathered or spread (`ia.board.stacks`, `ia.board.stackViews`).
+    pub store: Option<huntaway_client::storage::Store>,
     pub naming: Option<Naming>,
     pub new_task: Option<Entity<NewTask>>,
     /// Why a change of pens failed, under the tab bar.
@@ -65,6 +67,7 @@ impl Extras {
             view: View::Board,
             gathered: true,
             own: HashMap::new(),
+            store: None,
             naming: None,
             new_task: None,
             error: None,
@@ -254,7 +257,7 @@ impl Extras {
             .board
             .tasks
             .values()
-            .filter(|t| t.kind == TaskKind::Task && self.shows(&t.id))
+            .filter(|t| t.kind == TaskKind::Task && self.in_scope(t) && self.shows(&t.id))
             .cloned()
             .collect();
         let gathered = |s: &Stack| self.own.get(&s.key).copied().unwrap_or(self.gathered);
@@ -269,18 +272,39 @@ impl Extras {
             .find(|s| s.has(id) && !self.own.get(&s.key).copied().unwrap_or(self.gathered))
     }
 
+    /// Keeps the stacks' views in `store` from now on, starting from what it has.
+    pub fn keep_in(&mut self, store: huntaway_client::storage::Store) {
+        use huntaway_client::storage::{STACKS, stack_views};
+        self.gathered = STACKS.get(&store).as_deref() != Some("spread");
+        self.own = stack_views().get(&store).into_iter().collect();
+        self.store = Some(store);
+    }
+
+    fn save_views(&self) {
+        use huntaway_client::storage::{STACKS, stack_views};
+        if let Some(store) = &self.store {
+            STACKS.set(
+                store,
+                Some(if self.gathered { "gathered" } else { "spread" }),
+            );
+            stack_views().set(store, &self.own.clone().into_iter().collect());
+        }
+    }
+
     pub fn set_gathered(&mut self, key: &str, gathered: bool, cx: &mut Context<Self>) {
         if gathered == self.gathered {
             self.own.remove(key);
         } else {
             self.own.insert(key.to_string(), gathered);
         }
+        self.save_views();
         cx.notify();
     }
 
     pub fn gather_all(&mut self, gathered: bool, cx: &mut Context<Self>) {
         self.gathered = gathered;
         self.own.clear();
+        self.save_views();
         cx.notify();
     }
 
@@ -467,47 +491,22 @@ pub fn column_entries<'a, C>(
     out.into_iter().map(|(_, _, e)| e).collect()
 }
 
-/// The graph view of the board's tasks on the tab picked, in place of the columns; `None` in the board view.
+/// The graph view of `shown` (the board's tasks its filters keep, in the order of the statuses), in place of the
+/// columns; `None` in the board view.
 pub fn graph(
     this: &Entity<Extras>,
+    shown: Vec<T>,
+    env: &crate::board::card::CardEnv,
     width: Pixels,
     window: &gpui::Window,
     cx: &App,
 ) -> Option<AnyElement> {
-    let e = this.read(cx);
-    if e.view != View::Graph {
+    if this.read(cx).view != View::Graph {
         return None;
     }
-    // The board's tasks on the tab, archived ones too (the list view's are, which the graph view draws).
-    let mut tasks: Vec<T> = e
-        .board
-        .tasks
-        .values()
-        .filter(|t| on_board(t) && e.in_scope(t) && e.shows(&t.id))
-        .cloned()
-        .collect();
-    // In the board's order: by column, then by hand within each (`shownTasks`).
-    let column = |t: &T| {
-        let s = stacks::status_of(t);
-        [
-            Status::Backlog,
-            Status::Todo,
-            Status::InProgress,
-            Status::NeedsAttention,
-            Status::InReview,
-            Status::ReadyForMerge,
-            Status::Done,
-        ]
-        .iter()
-        .position(|x| *x == s)
-    };
-    tasks.sort_by(|a, b| {
-        column(a)
-            .cmp(&column(b))
-            .then(a.position.total_cmp(&b.position))
-            .then_with(|| a.created_at.cmp(&b.created_at))
-    });
-    Some(crate::graph::graph_view(this, &tasks, width, window, cx))
+    Some(crate::graph::graph_view(
+        this, &shown, env, width, window, cx,
+    ))
 }
 
 /// Opens the new task dialog, for a task in column `status`.

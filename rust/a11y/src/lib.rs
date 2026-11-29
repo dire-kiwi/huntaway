@@ -84,6 +84,9 @@ pub enum Role {
     Pre,
     /// `<code>`.
     Code,
+    /// An SVG `<path>` (a line drawn between two things, as the graph's arrows are): a box of no role, found by its
+    /// tag and attributes (`marker-end`).
+    Path,
 }
 
 impl Role {
@@ -142,6 +145,7 @@ impl Role {
             ColumnHeader => ("div", Some("columnheader")),
             Pre => ("pre", None),
             Code => ("code", None),
+            Path => ("path", None),
         }
     }
 
