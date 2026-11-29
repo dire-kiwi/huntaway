@@ -216,6 +216,10 @@ pub struct TextInput {
     buffer: Buffer,
     style: InputStyle,
     placeholder: SharedString,
+    /// Its accessible name (`aria-label`), where nothing labels it.
+    aria_label: SharedString,
+    /// More attributes its mirror has (`aria-invalid`), as the React field has them.
+    a11y_attrs: Vec<(SharedString, SharedString)>,
     keys: Keys,
     password: bool,
     disabled: bool,
@@ -301,6 +305,8 @@ impl TextInput {
             buffer: Buffer::new("", false),
             style: InputStyle::field(),
             placeholder: SharedString::default(),
+            aria_label: SharedString::default(),
+            a11y_attrs: Vec::new(),
             keys: Keys::field(),
             password: false,
             disabled: false,
@@ -331,6 +337,11 @@ impl TextInput {
     }
     pub fn with_placeholder(mut self, placeholder: impl Into<SharedString>) -> Self {
         self.placeholder = placeholder.into();
+        self
+    }
+    /// `aria-label`: its accessible name, where no label names it.
+    pub fn with_aria_label(mut self, label: impl Into<SharedString>) -> Self {
+        self.aria_label = label.into();
         self
     }
     pub fn with_style(mut self, style: InputStyle) -> Self {
@@ -430,6 +441,24 @@ impl TextInput {
     ) {
         self.placeholder = placeholder.into();
         cx.notify();
+    }
+    pub fn set_aria_label(&mut self, label: impl Into<SharedString>, cx: &mut Context<Self>) {
+        self.aria_label = label.into();
+        cx.notify();
+    }
+    /// Sets (or with None, takes away) an attribute of its mirror's (`aria-invalid`).
+    pub fn set_a11y_attr(&mut self, name: &str, value: Option<&str>, cx: &mut Context<Self>) {
+        let was = self.a11y_attrs.clone();
+        self.a11y_attrs.retain(|(n, _)| n.as_ref() != name);
+        if let Some(v) = value {
+            self.a11y_attrs.push((
+                SharedString::from(name.to_owned()),
+                SharedString::from(v.to_owned()),
+            ));
+        }
+        if was != self.a11y_attrs {
+            cx.notify();
+        }
     }
     pub fn set_style(&mut self, style: InputStyle, cx: &mut Context<Self>) {
         self.style = style;
@@ -1548,6 +1577,12 @@ impl TextInput {
         });
         if !self.placeholder.is_empty() {
             node = node.placeholder(self.placeholder.clone());
+        }
+        if !self.aria_label.is_empty() {
+            node = node.name(self.aria_label.clone());
+        }
+        for (name, value) in &self.a11y_attrs {
+            node = node.attr(name.clone(), value.clone());
         }
         node
     }

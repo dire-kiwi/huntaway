@@ -402,6 +402,12 @@ fn thread_page(
 /// The frames layer (G3.3): huntaway-ui's frames are iframes over the canvas.
 fn install_frames(cx: &mut gpui::App) {
     huntaway_ui::frames::set_host(cx, frames::WebFrames::install());
+    // What the React page asks with `window.confirm` (the assistant's Defaults), the browser's own.
+    huntaway_ui::assistant::rules::set_confirm(|q| {
+        web_sys::window()
+            .and_then(|w| w.confirm_with_message(q).ok())
+            .unwrap_or(false)
+    });
 }
 
 fn body() -> Option<web_sys::HtmlElement> {

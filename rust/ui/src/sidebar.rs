@@ -506,33 +506,40 @@ impl Render for Sidebar {
             let name = name.clone();
             let on = matches!(&route, Route::Assistant { profile } if *profile == name);
             Some(
-                div().px(px(8.)).pb(px(12.)).child(
-                    nav_item(
-                        "assistant",
-                        icon("bot", 15., theme::muted()),
-                        "Assistant",
-                        on,
-                        false,
-                        narrow,
-                        Some(
-                            div()
-                                .flex()
-                                .items_center()
-                                .gap(px(6.))
-                                .when(running, |d| d.child(running_dot()))
-                                .children(crate::parts::attention_badge(usize::from(attention)))
-                                .into_any_element(),
-                        ),
-                    )
-                    .on_click(cx.listener(move |s, _, _, cx| {
-                        s.go(
-                            Route::Assistant {
-                                profile: name.clone(),
-                            },
-                            cx,
+                div()
+                    .child(huntaway_a11y::open(
+                        huntaway_a11y::Node::new(huntaway_a11y::Role::Navigation).name("Assistant"),
+                    ))
+                    .px(px(8.))
+                    .pb(px(12.))
+                    .child(
+                        nav_item(
+                            "assistant",
+                            icon("bot", 15., theme::muted()),
+                            "Assistant",
+                            on,
+                            false,
+                            narrow,
+                            Some(
+                                div()
+                                    .flex()
+                                    .items_center()
+                                    .gap(px(6.))
+                                    .when(running, |d| d.child(running_dot()))
+                                    .children(crate::parts::attention_badge(usize::from(attention)))
+                                    .into_any_element(),
+                            ),
                         )
-                    })),
-                ),
+                        .on_click(cx.listener(move |s, _, _, cx| {
+                            s.go(
+                                Route::Assistant {
+                                    profile: name.clone(),
+                                },
+                                cx,
+                            )
+                        })),
+                    )
+                    .child(huntaway_a11y::close()),
             )
         });
 

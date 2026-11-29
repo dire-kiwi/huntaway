@@ -498,11 +498,11 @@ pub struct Toggle {
 }
 
 impl Toggle {
-    pub fn new(id: impl Into<ElementId>, checked: bool, label: impl IntoElement) -> Self {
+    pub fn new(id: impl Into<ElementId>, checked: bool, label: impl ToggleLabel) -> Self {
         Self {
             id: id.into(),
             checked,
-            label: label.into_any_element(),
+            label: label.into_label(),
             on_change: None,
         }
     }
@@ -558,6 +558,53 @@ impl RenderOnce for Toggle {
             // A `<button>`'s words: they wrap where the row is too narrow for them (a phone), each line centred.
             .child(div().min_w_0().text_center().child(self.label))
             .a11y(Node::new(Role::Switch).checked(checked))
+    }
+}
+
+/// A switch's label: words (which are its name in the accessibility mirror too), or an element of the caller's.
+pub trait ToggleLabel {
+    fn into_label(self) -> AnyElement;
+}
+
+impl ToggleLabel for &'static str {
+    fn into_label(self) -> AnyElement {
+        huntaway_a11y::text(self).into_any_element()
+    }
+}
+
+impl ToggleLabel for String {
+    fn into_label(self) -> AnyElement {
+        huntaway_a11y::text(self).into_any_element()
+    }
+}
+
+impl ToggleLabel for SharedString {
+    fn into_label(self) -> AnyElement {
+        huntaway_a11y::text(self).into_any_element()
+    }
+}
+
+impl ToggleLabel for AnyElement {
+    fn into_label(self) -> AnyElement {
+        self
+    }
+}
+
+impl ToggleLabel for huntaway_a11y::Semantic {
+    fn into_label(self) -> AnyElement {
+        self.into_any_element()
+    }
+}
+
+impl ToggleLabel for Div {
+    fn into_label(self) -> AnyElement {
+        self.into_any_element()
+    }
+}
+
+impl ToggleLabel for gpui::Stateful<Div> {
+    fn into_label(self) -> AnyElement {
+        self.into_any_element()
     }
 }
 

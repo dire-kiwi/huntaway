@@ -32,6 +32,7 @@ use huntaway_widgets::{Icon, icon};
 use serde_json::{Value, json};
 
 use super::{Reads, decoded, mutate, thousands};
+use huntaway_a11y::A11yExt as _;
 
 /// An edit not saved yet: what's typed, over `base` (what the editor opened; None for a file that wasn't there).
 #[derive(Clone, Debug, PartialEq)]
@@ -148,6 +149,9 @@ pub struct MemoryView {
     restore_error: Option<String>,
     importing: Option<Entity<ImportDialog>>,
     on_show_thread: super::ShowThread,
+    /// The tab's own keyboard, taken while nothing else has it, so Ctrl+S saves wherever the focus is (React's
+    /// window listener).
+    focus: gpui::FocusHandle,
 }
 
 impl MemoryView {
@@ -155,9 +159,10 @@ impl MemoryView {
         client: Client,
         task: &HostItem<Task>,
         on_show_thread: super::ShowThread,
-        _cx: &mut Context<Self>,
+        cx: &mut Context<Self>,
     ) -> Self {
         Self {
+            focus: cx.focus_handle(),
             reads: Reads::new(client.clone()),
             client,
             host: task.host_id.to_string(),
@@ -310,8 +315,10 @@ impl MemoryView {
         {
             return e.clone();
         }
+        let label = format!("Edit {}", self.path);
         let input = cx.new(|cx| {
             TextArea::new(window, cx)
+                .with_aria_label(label)
                 .with_style(InputStyle {
                     font_family: theme::MONO.into(),
                     font_size: px(12.5),
@@ -542,7 +549,11 @@ impl MemoryView {
                     .text_px(11.)
                     .line_height(px(16.5))
                     .text_color(theme::faint())
-                    .child(title(kind).to_uppercase()),
+                    .child(
+                        title(kind)
+                            .to_uppercase()
+                            .a11y(huntaway_a11y::text_node(title(kind))),
+                    ),
             );
             for f in group {
                 let loaded = loaded_kind(f.kind) || loaded_logs.contains(&f.path);
@@ -576,7 +587,7 @@ impl MemoryView {
                             } else {
                                 Hsla::from(theme::faint())
                             })
-                            .child(thousands(c))
+                            .child(huntaway_a11y::text(thousands(c)))
                             .into_any_element()
                     })
                 };
@@ -605,6 +616,15 @@ impl MemoryView {
                             let path = path.clone();
                             this.update(cx, |v, cx| v.open(path, cx))
                         })
+                        .child(huntaway_a11y::open(
+                            huntaway_a11y::Node::new(huntaway_a11y::Role::Button).title(
+                                if loaded {
+                                    "Loaded into each of the assistant's runs"
+                                } else {
+                                    "Not loaded: the assistant reads it when it needs it"
+                                },
+                            ),
+                        ))
                         .child(icon(
                             Icon::FileText,
                             13.,
@@ -631,10 +651,15 @@ impl MemoryView {
                                     .flex_none()
                                     .rounded_full()
                                     .bg(tw::amber_400())
-                                    .tooltip(huntaway_widgets::tooltip::text("Not saved")),
+                                    .tooltip(huntaway_widgets::tooltip::text("Not saved"))
+                                    .a11y(
+                                        huntaway_a11y::Node::new(huntaway_a11y::Role::Text)
+                                            .title("Not saved"),
+                                    ),
                             )
                         })
-                        .children(right),
+                        .children(right)
+                        .child(huntaway_a11y::close()),
                 );
             }
             list = list.child(g);
@@ -645,6 +670,9 @@ impl MemoryView {
             thousands((o.cap_bytes / 1024.).floor() as i64)
         );
         div()
+            .child(huntaway_a11y::open(huntaway_a11y::Node::new(
+                huntaway_a11y::Role::Complementary,
+            )))
             .flex()
             .flex_col()
             .w(px(256.))
@@ -695,6 +723,7 @@ impl MemoryView {
                         11. * 1.375,
                     )),
             )
+            .child(huntaway_a11y::close())
             .into_any_element()
     }
 
@@ -1199,8 +1228,12 @@ impl Render for MemoryView {
         let sidebar = self.sidebar(&o, &files, cx);
         let editor = self.file_editor(&o, file.as_ref(), window, cx);
         self.reads.end();
+        if window.focused(cx).is_none() && self.importing.is_none() {
+            self.focus.focus(window, cx);
+        }
         div()
             .id("memory")
+            .track_focus(&self.focus)
             .flex()
             .size_full()
             .min_h_0()

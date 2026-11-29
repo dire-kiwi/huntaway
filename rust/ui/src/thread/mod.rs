@@ -148,6 +148,8 @@ pub struct ThreadView {
     settling: bool,
     sub_scroll: gpui::ScrollHandle,
     on_drawn: Option<Box<dyn FnOnce()>>,
+    /// What opens the tasks the thread links to (a routine report's run, in a dialog over the page).
+    pub router: Option<huntaway_client::route::Router>,
     /// G3.5: the task's turns, for the user messages' rewind marks.
     turns: rewind::ThreadTurns,
     _follow: Vec<gpui::Task<()>>,
@@ -221,6 +223,7 @@ impl ThreadView {
             settling: false,
             sub_scroll: gpui::ScrollHandle::new(),
             on_drawn: None,
+            router: None,
             turns: Default::default(),
             _follow: vec![follow, frames],
         }

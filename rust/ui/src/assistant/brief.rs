@@ -31,6 +31,7 @@ use super::{Reads, decoded, mutate};
 use crate::automations::draft::{time_shown, time_typed};
 use crate::automations::text::{local_time, locale_string, time_until, trigger_text};
 use crate::settings::parts::Para;
+use huntaway_a11y::{A11yExt as _, Node, Role};
 
 /// The routine the template makes is called this (the server's brief `NAME`).
 pub const BRIEF_NAME: &str = "Morning brief";
@@ -70,21 +71,277 @@ pub fn parse_rated(raw: Option<&str>) -> BTreeMap<String, String> {
 }
 
 /// What the brief's frame shows of its page (`briefDoc`): its scripts and what could load or go elsewhere by itself
-/// taken out, then a policy that lets nothing load from elsewhere, and links in a new tab. The React page parses the
-/// page with the browser's DOMParser; this takes the elements out by their tags (the frame runs no scripts either way).
+/// taken out (`script, noscript, meta[http-equiv], base, iframe, frame, frameset, object, embed, portal, link,
+/// template`), every `on…` and `formaction` attribute, links opening in a new tab, then a policy that lets nothing load
+/// from elsewhere. The React page parses the page with the browser's DOMParser; this reads its tags as the HTML parser
+/// does where it matters: quoted attribute values (a `>` in one), comments (`<!-->` is a whole one), and the text of
+/// `script`, `style` and the like, which isn't markup.
 pub fn brief_doc(html: &str) -> String {
-    let drop = regex::Regex::new(
-        r"(?is)<(script|noscript|iframe|frame|frameset|object|embed|portal|template)\b.*?</\s*(script|noscript|iframe|frame|frameset|object|embed|portal|template)\s*>|<(script|noscript|meta\s+http-equiv|base|iframe|frame|frameset|object|embed|portal|link|template)\b[^>]*>",
-    )
-    .expect("a valid pattern");
-    let on = regex::Regex::new(r#"(?i)\s(on[a-z]+|formaction)\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)"#)
-        .expect("a valid pattern");
-    let cleaned = drop.replace_all(html, "");
-    let cleaned = on.replace_all(&cleaned, "");
     let csp = "default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:; form-action 'none'; base-uri 'none'";
     format!(
-        "<!doctype html><meta http-equiv=\"Content-Security-Policy\" content=\"{csp}\"><base target=\"_blank\">{cleaned}"
+        "<!doctype html><meta http-equiv=\"Content-Security-Policy\" content=\"{csp}\"><base target=\"_blank\">{}",
+        clean_html(html)
     )
+}
+
+/// Elements taken out with what's in them (`meta` only with an `http-equiv`).
+const DROPPED: [&str; 12] = [
+    "script", "noscript", "meta", "base", "iframe", "frame", "frameset", "object", "embed",
+    "portal", "link", "template",
+];
+/// Elements with no end tag.
+const VOID: [&str; 6] = ["meta", "base", "frame", "embed", "link", "img"];
+/// Elements whose content is text up to their end tag, not markup.
+const RAW: [&str; 8] = [
+    "script", "style", "textarea", "title", "xmp", "iframe", "noembed", "noframes",
+];
+
+struct Tag<'a> {
+    name: String,
+    end: bool,
+    attrs: Vec<(&'a str, Option<&'a str>)>,
+    self_closing: bool,
+    /// Where it ends (after its `>`).
+    to: usize,
+}
+
+fn skip_space(b: &[u8], mut i: usize) -> usize {
+    while i < b.len() && b[i].is_ascii_whitespace() {
+        i += 1;
+    }
+    i
+}
+
+/// The tag at `at` (a `<` and a letter, or `</` and a letter).
+fn read_tag(s: &str, at: usize) -> Tag<'_> {
+    let b = s.as_bytes();
+    let mut i = at + 1;
+    let end = b.get(i) == Some(&b'/');
+    if end {
+        i += 1;
+    }
+    let start = i;
+    while i < b.len() && !b[i].is_ascii_whitespace() && b[i] != b'>' && b[i] != b'/' {
+        i += 1;
+    }
+    let name = s[start..i].to_ascii_lowercase();
+    let mut attrs = Vec::new();
+    let mut self_closing = false;
+    loop {
+        while i < b.len()
+            && (b[i].is_ascii_whitespace() || (b[i] == b'/' && b.get(i + 1) != Some(&b'>')))
+        {
+            i += 1;
+        }
+        if i >= b.len() {
+            break;
+        }
+        if b[i] == b'>' {
+            i += 1;
+            break;
+        }
+        if b[i] == b'/' {
+            self_closing = true;
+            i += 2;
+            break;
+        }
+        let n0 = i;
+        i += 1;
+        while i < b.len()
+            && !b[i].is_ascii_whitespace()
+            && b[i] != b'>'
+            && b[i] != b'/'
+            && b[i] != b'='
+        {
+            i += 1;
+        }
+        let attr = &s[n0..i];
+        i = skip_space(b, i);
+        if b.get(i) != Some(&b'=') {
+            attrs.push((attr, None));
+            continue;
+        }
+        i = skip_space(b, i + 1);
+        let value = match b.get(i) {
+            Some(&q) if q == b'"' || q == b'\'' => {
+                let v0 = i + 1;
+                let close = s[v0..].find(q as char).map_or(s.len(), |k| v0 + k);
+                i = (close + 1).min(s.len());
+                &s[v0..close]
+            }
+            _ => {
+                let v0 = i;
+                while i < b.len() && !b[i].is_ascii_whitespace() && b[i] != b'>' {
+                    i += 1;
+                }
+                &s[v0..i]
+            }
+        };
+        attrs.push((attr, Some(value)));
+    }
+    Tag {
+        name,
+        end,
+        attrs,
+        self_closing,
+        to: i.min(s.len()),
+    }
+}
+
+/// Where the end tag `</name` at or after `from` starts, in any case (the end of `s` if none).
+fn end_tag(s: &str, from: usize, name: &str) -> usize {
+    let lower = s[from..].to_ascii_lowercase();
+    let want = format!("</{name}");
+    let mut k = 0;
+    while let Some(f) = lower[k..].find(&want) {
+        let at = k + f;
+        let after = lower.as_bytes().get(at + want.len());
+        if after.is_none_or(|c| c.is_ascii_whitespace() || *c == b'>' || *c == b'/') {
+            return from + at;
+        }
+        k = at + 1;
+    }
+    s.len()
+}
+
+/// Past the end of the element whose start tag ends at `from`: its matching end tag, counting those nested in it.
+fn past_element(s: &str, from: usize, name: &str) -> usize {
+    if RAW.contains(&name) {
+        let at = end_tag(s, from, name);
+        return if at >= s.len() {
+            s.len()
+        } else {
+            read_tag(s, at).to
+        };
+    }
+    let b = s.as_bytes();
+    let (mut depth, mut i) = (1, from);
+    while i < b.len() {
+        if b[i] == b'<'
+            && b.get(i + 1)
+                .is_some_and(|c| c.is_ascii_alphabetic() || *c == b'/')
+        {
+            let t = read_tag(s, i);
+            if t.name == name {
+                if t.end {
+                    depth -= 1;
+                    if depth == 0 {
+                        return t.to;
+                    }
+                } else if !t.self_closing {
+                    depth += 1;
+                }
+            }
+            i = t.to.max(i + 1);
+        } else {
+            i += 1;
+        }
+    }
+    s.len()
+}
+
+/// How long the comment at `at` (`<!--`) is: `<!-->` and `<!--->` end at once, else at `-->` or `--!>`.
+fn comment_len(s: &str, at: usize) -> usize {
+    let rest = &s[at + 4..];
+    if rest.starts_with('>') {
+        5
+    } else if rest.starts_with("->") {
+        6
+    } else {
+        let close = [
+            rest.find("-->").map(|k| k + 3),
+            rest.find("--!>").map(|k| k + 4),
+        ]
+        .into_iter()
+        .flatten()
+        .min()
+        .unwrap_or(rest.len());
+        4 + close
+    }
+}
+
+/// The page with what `briefDoc` takes out taken out: see [`brief_doc`].
+fn clean_html(s: &str) -> String {
+    let b = s.as_bytes();
+    let mut out = String::with_capacity(s.len());
+    let mut i = 0;
+    while i < b.len() {
+        if b[i] != b'<' {
+            let next = s[i..].find('<').map_or(s.len(), |k| i + k);
+            out.push_str(&s[i..next]);
+            i = next;
+            continue;
+        }
+        if s[i..].starts_with("<!--") {
+            let len = comment_len(s, i);
+            out.push_str(&s[i..i + len]);
+            i += len;
+            continue;
+        }
+        if s[i..].starts_with("<!") || s[i..].starts_with("<?") {
+            let close = s[i..].find('>').map_or(s.len(), |k| i + k + 1);
+            out.push_str(&s[i..close]);
+            i = close;
+            continue;
+        }
+        let starts_tag = b.get(i + 1).is_some_and(|c| c.is_ascii_alphabetic())
+            || (b.get(i + 1) == Some(&b'/')
+                && b.get(i + 2).is_some_and(|c| c.is_ascii_alphabetic()));
+        if !starts_tag {
+            out.push('<');
+            i += 1;
+            continue;
+        }
+        let t = read_tag(s, i);
+        let dropped = DROPPED.contains(&t.name.as_str())
+            && (t.name != "meta"
+                || t.attrs
+                    .iter()
+                    .any(|(n, _)| n.eq_ignore_ascii_case("http-equiv")));
+        if dropped {
+            i = if t.end || t.self_closing || VOID.contains(&t.name.as_str()) {
+                t.to
+            } else {
+                past_element(s, t.to, &t.name)
+            };
+            continue;
+        }
+        if t.end {
+            out.push_str(&s[i..t.to]);
+            i = t.to;
+            continue;
+        }
+        let link = t.name == "a" || t.name == "area";
+        out.push('<');
+        out.push_str(&t.name);
+        for (name, value) in &t.attrs {
+            let n = name.to_ascii_lowercase();
+            if n.starts_with("on") || n == "formaction" || (link && (n == "target" || n == "rel")) {
+                continue;
+            }
+            out.push(' ');
+            out.push_str(name);
+            if let Some(v) = value {
+                out.push_str("=\"");
+                out.push_str(&v.replace('"', "&quot;"));
+                out.push('"');
+            }
+        }
+        if link {
+            out.push_str(" target=\"_blank\" rel=\"noopener noreferrer\"");
+        }
+        if t.self_closing {
+            out.push_str(" /");
+        }
+        out.push('>');
+        i = t.to;
+        if RAW.contains(&t.name.as_str()) && !t.self_closing {
+            let close = end_tag(s, i, &t.name);
+            out.push_str(&s[i..close]);
+            i = close;
+        }
+    }
+    out
 }
 
 /// The day a version was written, as the picker says it (`Tue, 2 Dec`).
@@ -152,6 +409,7 @@ impl BriefView {
             TextInput::new(window, cx)
                 .with_text(&time_shown("07:30"))
                 .with_placeholder("--:-- --")
+                .with_aria_label("Time")
                 .with_style(style)
         });
         let sub = cx.subscribe(&time, |v: &mut Self, input, e: &InputEvent, cx| {
@@ -309,9 +567,11 @@ impl BriefView {
                         theme::SANS,
                         12.,
                         gpui::FontWeight::NORMAL,
-                    )),
+                    ))
+                    .a11y(Node::new(Role::Button).text(d.as_str()).pressed(on)),
             );
         }
+        let days = days.a11y(Node::new(Role::Group).name("Days"));
         let disabled = self.adding || self.time_value.is_empty() || self.days.is_empty();
         let add = {
             let this = this.clone();
@@ -378,8 +638,9 @@ impl BriefView {
             .children(
                 self.add_error
                     .clone()
-                    .map(|e| div().text_px(12.).text_color(tw::red_400()).child(e)),
+                    .map(|e| div().text_px(12.).text_color(tw::red_400()).child(huntaway_a11y::text(e))),
             )
+            .a11y(Node::new(Role::Generic).attr("data-testid", "brief-setup"))
             .into_any_element()
     }
 
@@ -438,7 +699,7 @@ impl BriefView {
                         .rounded(px(4.))
                         .when_some(bg, |d, c| d.bg(c))
                         .when(!pressed, |d| d.hover(|s| s.bg(theme::raised())))
-                        .tooltip(huntaway_widgets::tooltip::text(tip))
+                        .tooltip(huntaway_widgets::tooltip::text(tip.clone()))
                         .on_click(move |_, _, cx| {
                             let item = item.clone();
                             this.update(cx, |b, cx| {
@@ -453,11 +714,18 @@ impl BriefView {
                             },
                             13.,
                             fg,
-                        )),
+                        ))
+                        .a11y(
+                            Node::new(Role::Button)
+                                .name(tip.clone())
+                                .title(tip.clone())
+                                .pressed(pressed),
+                        ),
                 );
             }
-            list = list.child(row);
+            list = list.child(row.a11y(Node::new(Role::ListItem)));
         }
+        let list = list.a11y(Node::new(Role::List));
         div()
             .id("brief-items")
             .w(px(300.))
@@ -488,6 +756,11 @@ impl BriefView {
                 )
             })
             .child(list)
+            .a11y(
+                Node::new(Role::Complementary)
+                    .name("Rate the brief's items")
+                    .attr("data-testid", "brief-items"),
+            )
             .into_any_element()
     }
 }
@@ -784,5 +1057,35 @@ mod tests {
         );
         assert!(d.starts_with("<!doctype html><meta http-equiv=\"Content-Security-Policy\""));
         assert!(d.ends_with("<p>Hi</p>"), "{d}");
+    }
+
+    #[test]
+    fn the_brief_loses_what_hides_from_a_pattern() {
+        // brief.test.mjs' page: a script after an empty comment, an encoded refresh, one with a `>` in an attribute,
+        // a link that targets its own frame, an onerror.
+        let page = "<!--><script>bad()</script>--><!doctype html><html><head>\
+            <meta http-equiv='ref&#114;esh' content='1;url=http://evil.test/encoded'>\
+            <meta content='1;url=http://evil.test/?a>' http-equiv='refresh'><meta charset=utf-8>\
+            </head><body><h1>Morning brief</h1>\
+            <a id=self href='http://evil.test/self' target='_self'>Open it here</a>\
+            <img src='x' onerror=\"document.body.dataset.ran='yes'\"><noscript><p>x</p></noscript>\
+            <style>a > b { color: red }</style></body></html>";
+        let d = clean_html(page);
+        assert!(!d.contains("script"), "{d}");
+        assert!(
+            !d.contains("evil.test/encoded") && !d.contains("evil.test/?a"),
+            "{d}"
+        );
+        assert!(d.contains("<meta charset=\"utf-8\">"), "{d}");
+        assert!(
+            d.contains(
+                "<a id=\"self\" href=\"http://evil.test/self\" target=\"_blank\" rel=\"noopener noreferrer\">"
+            ),
+            "{d}"
+        );
+        assert!(d.contains("<img src=\"x\">"), "{d}");
+        assert!(!d.contains("noscript"), "{d}");
+        assert!(d.contains("<style>a > b { color: red }</style>"), "{d}");
+        assert!(d.starts_with("<!-->-->"), "{d}");
     }
 }

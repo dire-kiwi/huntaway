@@ -14,6 +14,7 @@ pub mod actions;
 pub mod brief;
 pub mod memory;
 pub mod routines;
+pub mod rules;
 pub mod tracked;
 
 use std::collections::HashMap;

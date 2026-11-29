@@ -18,6 +18,7 @@ use huntaway_client::storage::Store;
 use huntaway_widgets::theme::{self, black};
 
 use super::{Mode, TaskView};
+use huntaway_a11y::A11yExt as _;
 
 /// The route's open task, in its frame.
 pub struct TaskPanel {
@@ -259,15 +260,33 @@ impl TaskPanel {
         } else {
             dialog(frame, vw, vh)
         };
+        // React's `TaskModal`: `[data-task-modal]` round a dialog named "Task".
         root.child(
             div()
-                .id("modal-backdrop")
                 .absolute()
                 .inset_0()
-                .bg(black(0.6))
-                .on_mouse_down(MouseButton::Left, move |_, _, cx| this.read(cx).close(true)),
+                .child(
+                    div()
+                        .id("modal-backdrop")
+                        .absolute()
+                        .inset_0()
+                        .bg(black(0.6))
+                        .on_mouse_down(MouseButton::Left, move |_, _, cx| {
+                            this.read(cx).close(true)
+                        }),
+                )
+                .child(
+                    boxed.occlude().child(view).a11y(
+                        huntaway_a11y::Node::new(huntaway_a11y::Role::Dialog)
+                            .name("Task")
+                            .attr("aria-modal", "true"),
+                    ),
+                )
+                .a11y(
+                    huntaway_a11y::Node::new(huntaway_a11y::Role::Generic)
+                        .attr("data-task-modal", ""),
+                ),
         )
-        .child(boxed.occlude().child(view))
         .into_any_element()
     }
 }

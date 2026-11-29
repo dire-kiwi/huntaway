@@ -87,9 +87,13 @@ pub fn thread_view(
     };
     // A task an agent has worked on has a thread (G3.2); one never started shows the notice, as Thread.tsx does.
     let thread = (task.running || task.session_id.is_some()).then(|| {
-        let client = client.clone();
+        let (client, router) = (client.clone(), router.clone());
         let id = task.id.clone();
-        cx.new(|cx| crate::thread::ThreadView::new(client, &id, cx))
+        cx.new(|cx| {
+            let mut v = crate::thread::ThreadView::new(client, &id, cx);
+            v.router = router;
+            v
+        })
     });
     let summaries = cx.new(|cx| {
         crate::review::summary::SummaryBar::new(
