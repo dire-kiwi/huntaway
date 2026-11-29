@@ -300,6 +300,20 @@ whose scope is `fake-quiz`.
 HE-130. All of it shows only while the experiment is on (`experimentsAtom` has `learning`); the host refuses the RPCs
 anyway while it's off.
 
+**Only the hosts that have Learning are asked** (HE-133). `experimentsAtom` is the page's own host's switch, and a board
+has other hosts: one that doesn't sync its settings may have Learning off (its `learning.*` calls are `Unavailable`),
+and one on a build older than Learning hasn't the calls at all (Effect's RPC server answers "Unknown request tag:
+learning.subjects"). `hostHasExperiment(board, host, "learning")` (`packages/client`, `board/board.ts`) reads the host's
+own `HostSettings.experiments` as its board has them, which an older build never lists `learning` in. So:
+
+- the profile's Learn page reads `learning.subjects` only from the hosts that have it, as one list (`Subjects`, one atom
+  over a query for each host): what has come while the rest is read, a host's failure under its name, and "No subjects
+  yet" once, when every host answered with none. Under it, a line names the hosts left out and why ("Not shown:
+  <profile>'s subjects on <host>, which hasn't Learning…");
+- New subject from the profile's page offers only the projects on hosts that have it;
+- a project's Learn page on a host without it says so in place of its subjects, with no New subject, and the sidebar
+  shows no Learn button beside such a project.
+
 ### Pages and routes
 
 | Route                              | Page                                                                                                     |
@@ -447,3 +461,6 @@ board tools use it.
   questions; the Learn page and the profile's; a second subject left as it was, then removed after asking; a thread's
   link opening its subject's page; a card's prompt with its code highlighted, its hint apart, a Fix card's starter, and cards closed without an answer). Unit: `tests/unit/turnFold.test.ts` (a learning thread's fold),
   `itemModel.test.ts` (the quiz row's prompt, hint and states), `openingTab.test.ts`.
+- HE-133, several hosts: `apps/web/tests/ui/learningHosts.test.mjs` (a hub with Learning and a linked host without it,
+  the same profile on both: one "No subjects yet", the host named as left out, no error, no Learn button beside its
+  project, its project's Learn page saying why; then, with Learning on there too, its subject in the one list).

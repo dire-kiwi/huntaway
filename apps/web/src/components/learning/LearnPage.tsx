@@ -2,16 +2,20 @@
 // in its own thread: how many of its objectives are solid, shaky and new, when it was last sat, its guide, its status,
 // and Continue. New subject is here. A profile's lists every one of its projects' subjects. Only while the `learning`
 // experiment is on (Settings → Experiments): the host refuses every `learning.*` call while it's off.
+// HE-133: only the hosts that have Learning are asked (`hostHasExperiment`): one with it off refuses, and one whose
+// build is older than Learning hasn't the call ("Unknown request tag: learning.subjects"). The page names the hosts it
+// left out, and says "No subjects yet" once, not once for each host.
 import { useAtomValue } from "@effect/atom-react"
-import { experimentsAtom, query, type HostProject as Project } from "@huntaway/client"
+import { experimentsAtom, hostHasExperiment, query, type HostProject as Project } from "@huntaway/client"
 import { ProfileId, ProjectId, type LearningSubject } from "@huntaway/contracts"
+import { Atom } from "effect/reactivity"
 import { clsx } from "clsx"
-import { BookOpen, GraduationCap, Plus } from "lucide-react"
+import { BookOpen, GraduationCap, Loader2, Plus } from "lucide-react"
 import { useState, type ReactNode } from "react"
 import { useBoard } from "../../state/board"
 import { navigate } from "../../state/route"
 import { useProject } from "../boardHelpers"
-import { Ago, Button, Help, Loading, MenuButton, RunningDot } from "../ui"
+import { Ago, Button, ErrorBox, Help, MenuButton, resultError, resultValue, RunningDot } from "../ui"
 import { guideRoute, LEVEL_SAID, levelsText, STATUS_SAID } from "./learning"
 import { NewSubjectModal } from "./NewSubject"
 
@@ -20,6 +24,8 @@ export function ProjectLearnPage({ projectId }: { projectId: string }) {
   const project = useProject(projectId)
   const [adding, setAdding] = useState(false)
   const on = useAtomValue(experimentsAtom, (e) => e.includes("learning"))
+  const hostLearns = useBoard((s) => !!project && hostHasExperiment(s, project.host_id, "learning"))
+  const hostName = useBoard((s) => s.hosts.find((h) => h.id === project?.host_id)?.name)
   return (
     <LearnFrame
       crumb={
@@ -29,6 +35,7 @@ export function ProjectLearnPage({ projectId }: { projectId: string }) {
       }
       action={
         on &&
+        hostLearns &&
         project && (
           <Button size="sm" variant="primary" className="no-drag" onClick={() => setAdding(true)}>
             <Plus size={13} /> New subject
@@ -40,8 +47,12 @@ export function ProjectLearnPage({ projectId }: { projectId: string }) {
         <ExperimentOff />
       ) : !project ? (
         <div className="text-muted">Loading the project…</div>
+      ) : !hostLearns ? (
+        <div className="rounded-xl border border-dashed border-line p-6 text-center text-[13px] text-muted">
+          {project.name} is on {hostName ?? "another host"}, which hasn&apos;t Learning. {WHY_WITHOUT}
+        </div>
       ) : (
-        <Subjects host={project.host_id} payload={{ project_id: ProjectId.make(project.id) }} onNew={() => setAdding(true)} />
+        <Subjects sources={[{ host: project.host_id, of: "project_id", id: project.id }]} onNew={() => setAdding(true)} />
       )}
       {adding && project && <NewSubjectModal projects={[project]} onClose={() => setAdding(false)} />}
     </LearnFrame>
@@ -52,9 +63,14 @@ export function ProjectLearnPage({ projectId }: { projectId: string }) {
 export function ProfileLearnPage({ profile }: { profile: string }) {
   const profiles = useBoard((s) => s.profiles)
   const projects = useBoard((s) => s.projects)
+  const hosts = useBoard((s) => s.hosts)
+  const hostSettings = useBoard((s) => s.hostSettings)
   const on = useAtomValue(experimentsAtom, (e) => e.includes("learning"))
   const [adding, setAdding] = useState(false)
-  const own = profiles.filter((p) => p.name === profile)
+  const everywhere = profiles.filter((p) => p.name === profile)
+  // The profile on the hosts that have Learning, which are the ones asked; and the names of the hosts that haven't.
+  const own = everywhere.filter((p) => hostHasExperiment({ hostSettings }, p.host_id, "learning"))
+  const without = everywhere.filter((p) => !own.includes(p)).map((p) => hosts.find((h) => h.id === p.host_id)?.name ?? p.host_id)
   const theirs = projects.filter((p) => own.some((o) => o.host_id === p.host_id && o.id === p.profile_id))
   return (
     <LearnFrame
@@ -75,9 +91,14 @@ export function ProfileLearnPage({ profile }: { profile: string }) {
       {!on ? (
         <ExperimentOff />
       ) : (
-        own.map((p) => (
-          <Subjects key={`${p.host_id}:${p.id}`} host={p.host_id} payload={{ profile_id: ProfileId.make(p.id) }} withProject onNew={() => setAdding(true)} />
-        ))
+        <>
+          {own.length > 0 && <Subjects sources={own.map((p) => ({ host: p.host_id, of: "profile_id", id: p.id }))} withProject onNew={() => setAdding(true)} />}
+          {without.length > 0 && (
+            <p className="px-2 text-center text-[12px] text-faint" data-testid="hosts-without">
+              Not shown: {profile}&apos;s subjects on {NAMES.format(without)}, which {without.length === 1 ? "hasn't" : "haven't"} Learning. {WHY_WITHOUT}
+            </p>
+          )}
+        </>
       )}
       {adding && <NewSubjectModal projects={theirs} onClose={() => setAdding(false)} />}
     </LearnFrame>
@@ -119,23 +140,58 @@ function ExperimentOff() {
   )
 }
 
-/** One host's subjects, of a project or of a profile. */
-function Subjects({
-  host,
-  payload,
-  withProject = false,
-  onNew,
-}: {
-  host: string
-  payload: { project_id: ProjectId } | { profile_id: ProfileId }
-  withProject?: boolean | undefined
-  onNew: () => void
-}) {
-  const result = useAtomValue(query("learning.subjects", host, payload))
+/** Why a host hasn't Learning, and what gives it. */
+const WHY_WITHOUT = "It's switched off there (its Settings → Experiments), or its Huntaway is older than Learning and needs an update."
+
+const NAMES = new Intl.ListFormat("en", { type: "conjunction" })
+
+/** Whose subjects are read: a project's or a profile's, on its host. */
+interface Source {
+  readonly host: string
+  readonly of: "project_id" | "profile_id"
+  readonly id: string
+}
+
+/** The sources as one key, each "host\nof\nid", a line apart. */
+const sourcesKey = (sources: ReadonlyArray<Source>): string => sources.map((s) => `${s.host}\n${s.of}\n${s.id}`).join("\n")
+const sourcesOf = (key: string): Array<Source> => {
+  const parts = key === "" ? [] : key.split("\n")
+  return parts.flatMap((host, i) => (i % 3 === 0 ? [{ host, of: parts[i + 1] === "project_id" ? "project_id" : "profile_id", id: parts[i + 2] ?? "" }] : []))
+}
+const subjectsQuery = (s: Source) =>
+  query("learning.subjects", s.host, s.of === "project_id" ? { project_id: ProjectId.make(s.id) } : { profile_id: ProfileId.make(s.id) })
+
+/** Each source's subjects (a `learning.subjects` query each), with its host. */
+const subjectsAtom = Atom.family((key: string) => Atom.make((get) => sourcesOf(key).map((s) => [s.host, get(subjectsQuery(s))] as const)))
+
+/**
+ * The subjects of a project, or of a profile on each of its hosts, in one list: what has come while the rest is read, a
+ * host's failure under its name, and "No subjects yet" once every host has answered with none.
+ */
+function Subjects({ sources, withProject = false, onNew }: { sources: ReadonlyArray<Source>; withProject?: boolean | undefined; onNew: () => void }) {
+  const results = useAtomValue(subjectsAtom(sourcesKey(sources)))
+  const hosts = useBoard((s) => s.hosts)
+  const failed = results.flatMap(([host, result]) => {
+    const error = resultError(result)
+    return error === null ? [] : [{ host, error }]
+  })
+  const read = results.flatMap(([host, result]) => {
+    const subjects = resultValue(result)
+    return subjects === undefined ? [] : [subjects.map((subject) => ({ host, subject }))]
+  })
+  const subjects = read.flat()
+  const reading = read.length + failed.length < results.length
   return (
-    <Loading result={result}>
-      {(subjects) =>
-        subjects.length === 0 ? (
+    <>
+      {subjects.length > 0 ? (
+        <ul className="space-y-2.5" aria-label="Subjects">
+          {subjects.map(({ host, subject }) => (
+            <SubjectRow key={`${host}:${subject.id}`} subject={subject} host={host} withProject={withProject} />
+          ))}
+        </ul>
+      ) : (
+        !reading &&
+        read.length > 0 && (
           <div className="rounded-xl border border-dashed border-line p-6 text-center text-[13px] text-muted">
             No subjects yet.{" "}
             <button className="text-accent hover:underline" onClick={onNew}>
@@ -143,15 +199,13 @@ function Subjects({
             </button>{" "}
             starts one: a part of the project to learn in a few sittings, such as &ldquo;the language&rdquo; or &ldquo;how a chart runs&rdquo;.
           </div>
-        ) : (
-          <ul className="space-y-2.5" aria-label="Subjects">
-            {subjects.map((s) => (
-              <SubjectRow key={s.id} subject={s} host={host} withProject={withProject} />
-            ))}
-          </ul>
         )
-      }
-    </Loading>
+      )}
+      {reading && <Loader2 size={13} className="animate-spin" />}
+      {failed.map(({ host, error }) => (
+        <ErrorBox key={host}>{results.length > 1 ? `${hosts.find((h) => h.id === host)?.name ?? host}: ${error}` : error}</ErrorBox>
+      ))}
+    </>
   )
 }
 
