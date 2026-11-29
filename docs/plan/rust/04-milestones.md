@@ -395,8 +395,8 @@ phone's pairing (HE-91's `Devices`, which the phone app needs of a host and R8.2
   the guide's read-only answers, 127.0.0.1 unless `--host`, the RPC, health and UI routes only, and none of the
   board's loops. Checked by `scripts/rehearsal-check.mjs` (an imported folder from `@huntaway/testing`, served by
   each host through the launcher: every read and change of the contract, the tokens, `host.info`, and the
-  repository and old folder byte for byte as they were after; 244 of 250 outcomes the same, the others reads the Rust
-  host doesn't serve yet: `board.previewStatus`, `tasks.fanout`, `projects.systemPrompt`, `workflows.*`), the route
+  repository and old folder byte for byte as they were after; 245 of 250 outcomes the same, the others reads the Rust
+  host doesn't serve yet: `board.previewStatus`, `projects.systemPrompt`, `workflows.*`), the route
   and session cases of ReadOnlyMain.test.ts, and `rehearsal.test.ts` with `HUNTAWAY_IMPL=rust`.
 - **The phone**: `Devices` (`public.pair`, `hub.devices.*`, a device's `read`/`operate` session) in
   `huntaway-server::devices`. `scripts/phone-check.mjs` pairs apps/mobile's web build with a Rust host by PIN and
