@@ -800,10 +800,51 @@ through. gh-run's own failures (gh missing) say the OS error's text where Node s
   TS host, `--fail-missing` 0 over the whole file); 17 mcp-diff cases for the tools (the refusals and lists; approvals
   wait for the user and aren't diffed); on a running Rust host with fake-claude, a signed delivery that makes and starts
   a task (its run charged to the automation run), the 401, 413 and 404, and an `at` fired by the scheduler.
-- **Not here**: the assistant's launch reading unread routine reports (`Routines.unreadReports`/`markRead`) and the
-  assistant area's `RoutineHost.register` (R7.5: until then routines use the profile's existing assistant thread, as the
-  TypeScript does before its assistant area is up); telemetry's `automation_run` event (R7.11); the approvals' diffing
-  (they need a user's answer). A repeated header is taken as its last value (Node joins them with `, `).
+- **Not here**: telemetry's `automation_run` event (R7.11); the approvals' diffing (they need a user's answer). A
+  repeated header is taken as its last value (Node joins them with `, `). (The assistant's `RoutineHost.register` and
+  its launch's unread reports came with R7.5, below.)
+
+#### As built in R7.5: the assistant (`huntaway-assistant::assistant`)
+
+- **`huntaway-assistant`** (`rust/assistant`) is made with `assistant` (docs, lsp and learning join it as modules).
+  `Assistant` (get, made in one transaction that looks first; `send`; `here`/`open`, `Conflict` `in_use` for a profile
+  whose assistant runs elsewhere; `whose_workspace`; `import_memory`), `memory::Memory` (the workspace checked folder by
+  folder, never through a symlink; seeded; its history `<workspace>.git` beside it, git run with the TypeScript's
+  environment and `-c` flags under `LockKey::Workspace`; read, write with `changed_meanwhile`, history, diff, restore,
+  `change`; `for_run`, what a run is told and, before a later run's message, what changed, the notes its message names,
+  kept per conversation in memory; `turn_ended`'s commit in the background, `idle` for tests), `memory::text` and
+  `memory::notes` (frontmatter, keywords: `regex` without look-around, so the word edges are checked by hand),
+  `brief` (the brief's and the check-in's templates, `apply` of a rating to MEMORY.md), `google` (the card's status,
+  `setup`, `{{google}}`; the refresh token tried through a `TokenClient`, `ReqwestToken` the real one, a fake in the
+  tests) and `connections` (the cards: ask, check, skip, the 30 s sweep). The texts of assistant/ are here, not in
+  `huntaway-prompts` (which left them to this area); `memory.ts`'s are `huntaway-prompts::texts::memory`.
+- **Registered with the areas above** (`hooks.rs`, `AssistantHooks.ts`), by `huntaway-server::assistant_area` from
+  `main.rs`: `huntaway_flow::automations::host::AssistantAccess` (`RoutineHost::register`: the assistant made if need
+  be, synchronously, its history left to its first run; its checked workspace; `{{google}}`), `huntaway_runs::launch::
+  AssistantLauncher` (`LaunchFacts::register_assistant`: the workspace as the run's folder, the memory last in its
+  instructions, what changed and the routines' unread reports (`Automations::unread_reports`, `mark_read`) before its
+  message; `Prepared::started` runs once the agent started), and a `TurnHook` (the workspace committed after a turn,
+  `assistant_reply` published for the assistant's own). The assistant sends through a `Sender` (`UserMessages` for the
+  user's, `Runs::send` as the board's for a card settled). `request_connection` replaces its stub with
+  `huntaway_mcp::board::connections::register`.
+- **RPCs**: `rpc/assistant.rs`, every `assistant.*`, `tasks.removeTracked` (on huntaway-mcp's `untrack`) and
+  `threads.checkConnection`/`skipConnection`. A profile whose `assistant_host` is a linked host is answered as the
+  TypeScript answers with no hub (`AssistantHost` is R8.2's).
+- **Not ported yet**: the brief's document (`Brief.document`, `Brief.keep`: `brief.html`/`brief.json` kept as the
+  `brief` and `brief_items` documents a version a day, which needs the task documents of R7.2) and so the brief's items
+  (`briefText.items`); `Suggestions.act` (`threads.actOnSuggestion`, served `Unavailable`); the Google consent flow
+  (`huntaway google-auth`, R9.3); the server row and switch `setup` writes are the agent tools' SQL, written here until
+  R7.2 brings `AgentTools`; an assistant's terminal in its workspace (`LaunchFacts::workspace_of` is there for
+  `huntaway-machine`'s `Places`, not called yet); an imported board's workspace in the old folder is followed as the
+  TypeScript does, but no rehearsal host exists to try it on (R9.4).
+- **Tests**: the cases of `Memory.test.ts`, `Assistant.test.ts`, `Brief.test.ts`/`CheckIn.test.ts`' templates and
+  ratings, `Google.test.ts` and `Connections.test.ts` (`rust/assistant/tests/assistant.rs`, a fake sender and token
+  endpoint), `text.test.ts`, `notes.test.ts`, `briefText.test.ts`, `googleText.test.ts`' (beside the code). Wire: 46
+  cases in `wire-cases.json` (get, memory and every refusal, write, history, diff, restore, ratings, the templates,
+  Google's status and set-up, the tracked work, the cards' refusals, send and import with no agents), the same on both
+  hosts; mcp-diff's `request_connection` of the assistant the same (its card asked). `tests/parity/assistant-flow.mjs`
+  runs the assistant with the fake claude on each host (its folder, its instructions' memory, the memory update before
+  a later message, its thread and history): the same, but the context meter (R3.6).
 
 ## The toolchain and Cranelift
 

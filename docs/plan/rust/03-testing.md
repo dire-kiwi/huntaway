@@ -133,7 +133,7 @@ refusals, the assistant's tracked work and suggestions, `request_user_input`'s c
 requests, `wait`'s refusals, a wait that ends at once on a task seen otherwise and one that times out, the changes'
 refusals before anything is asked, then the changes in order (a project's prompts, tasks made and started on a host
 with no agents, a pen made, used, changed and deleted, a thread's `created_tasks`): 195 requests the same, 0 differ,
-2 known (the docs plugin, and the assistant's `request_connection`). A case's `ignore` replaces in both answers `<uuid>` (ids the hosts made), `<data-dir>` (each host's folder),
+1 known (the docs plugin; the assistant's `request_connection` the same since R7.5, its card asked). A case's `ignore` replaces in both answers `<uuid>` (ids the hosts made), `<data-dir>` (each host's folder),
 `<id8>` or a regular expression; a tool's JSON text is compared value by value; `--show <regex>` prints the Rust host's
 answers. What asks the user (an approval, a wait's command) is left out: the TypeScript host's call would wait for an
 answer no one gives; `rust/mcp/tests/board_tools.rs` has those cases with a user that answers.

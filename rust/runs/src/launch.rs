@@ -3,8 +3,8 @@
 //! checkpoint of it taken before the agent changes it (`Checkpoints::before_run`).
 //!
 //! Claude runs only: a thread whose config is Codex's or an ACP agent's is refused (R6.1, R6.2). Not ported with it,
-//! each left as the TypeScript is with the area off: the assistant's workspace, memory and routines' reports
-//! (`AssistantLaunch`, 6.7: the assistant works in its profile's scratch folder), a set's lead's followers' worktrees
+//! each left as the TypeScript is with the area off (the assistant's workspace, memory and routines' reports are the
+//! assistant area's, through [`AssistantLauncher`], R7.5): a set's lead's followers' worktrees
 //! (HE-118: none are set up or granted), a learning subject's builder (HE-134), telemetry's environment (6.9), the
 //! project's agent tools (`AgentTools.forRun`, R7.2: none), restacks and relocations settling first (R5.5, 6.11), and
 //! the approval rules (R4.5: [`LaunchRules`], none by default, which is what every thread but the assistant has).

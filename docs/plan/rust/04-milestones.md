@@ -276,6 +276,10 @@ R7.3 is built (`huntaway-flow::automations`, `automations.*`, the webhook route,
 [01-crates.md](01-crates.md#as-built-in-r73-automations-huntaway-flowautomations). Its UI half of G5.3 (the project's
 Automations section) is [02-ui.md](02-ui.md)'s.
 
+R7.5 is built but for the brief's document and `Suggestions.act` (`huntaway-assistant::assistant`, `assistant.*`,
+`tasks.removeTracked`, the connection cards and `request_connection`, the launch's workspace and memory, the routines'
+registration): [01-crates.md](01-crates.md#as-built-in-r75-the-assistant-huntaway-assistantassistant).
+
 R7.11's analytics part is built (`huntaway-update`, `analytics.*`), with R3.6's `profiles/usage` (`host.usage`
 fetches, `huntaway-board::usage`) and G5.4's views: [01-crates.md](01-crates.md#as-built-in-r711-analytics-and-r36-profilesusage-huntaway-update-huntaway-boardusage),
 [02-ui.md](02-ui.md#as-built-analytics-and-usage-g54). Push, telemetry and `cli/telemetry` are still to do, and so is
