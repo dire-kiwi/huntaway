@@ -1,60 +1,879 @@
 {
   "ignore": ["boot", "boot_id", "started_at", "fiberId"],
   "cases": [
-    { "name": "public.health", "method": "public.health" },
-    { "name": "public.health, a token given", "method": "public.health", "token": "bad" },
-    { "name": "public.openToken", "method": "public.openToken" },
-    { "name": "host.info", "method": "host.info" },
-    { "name": "host.info, no token", "method": "host.info", "token": "none" },
-    { "name": "host.info, a wrong token", "method": "host.info", "token": "bad" },
-    { "name": "host.info, an object for no payload", "method": "host.info", "payload": {} },
-    { "name": "host.settings", "method": "host.settings" },
-    { "name": "host.usage", "method": "host.usage", "payload": {} },
-    { "name": "admin.status", "method": "admin.status" },
-    { "name": "an unknown method", "method": "nope.nothing" },
-    { "name": "profiles.list", "method": "profiles.list", "as": "profiles" },
-    { "name": "configs.list", "method": "configs.list" },
-    { "name": "plugins.list", "method": "plugins.list", "known": "the Rust host runs no plugins yet: plugins are TypeScript modules the TS host loads" },
-    { "name": "projects.list", "method": "projects.list", "payload": { "profile_id": "$profiles[name=Default].id" }, "as": "projects" },
-    { "name": "projects.list, archived", "method": "projects.list", "payload": { "profile_id": "$profiles[name=Default].id", "archived": true } },
-    { "name": "projects.list, no such profile", "method": "projects.list", "payload": { "profile_id": "nobody" } },
-    { "name": "projects.get", "method": "projects.get", "payload": { "id": "$projects[key=DEMO].id" } },
-    { "name": "projects.get, no such project", "method": "projects.get", "payload": { "id": "nope" } },
+    {
+      "name": "public.health",
+      "method": "public.health"
+    },
+    {
+      "name": "public.health, a token given",
+      "method": "public.health",
+      "token": "bad"
+    },
+    {
+      "name": "public.openToken",
+      "method": "public.openToken"
+    },
+    {
+      "name": "host.info",
+      "method": "host.info"
+    },
+    {
+      "name": "host.info, no token",
+      "method": "host.info",
+      "token": "none"
+    },
+    {
+      "name": "host.info, a wrong token",
+      "method": "host.info",
+      "token": "bad"
+    },
+    {
+      "name": "host.info, an object for no payload",
+      "method": "host.info",
+      "payload": {}
+    },
+    {
+      "name": "host.settings",
+      "method": "host.settings"
+    },
+    {
+      "name": "host.usage",
+      "method": "host.usage",
+      "payload": {}
+    },
+    {
+      "name": "admin.status",
+      "method": "admin.status"
+    },
+    {
+      "name": "an unknown method",
+      "method": "nope.nothing"
+    },
+    {
+      "name": "profiles.list",
+      "method": "profiles.list",
+      "as": "profiles"
+    },
+    {
+      "name": "configs.list",
+      "method": "configs.list"
+    },
+    {
+      "name": "plugins.list",
+      "method": "plugins.list",
+      "known": "the Rust host runs no plugins yet: plugins are TypeScript modules the TS host loads"
+    },
+    {
+      "name": "projects.list",
+      "method": "projects.list",
+      "payload": {
+        "profile_id": "$profiles[name=Default].id"
+      },
+      "as": "projects"
+    },
+    {
+      "name": "projects.list, archived",
+      "method": "projects.list",
+      "payload": {
+        "profile_id": "$profiles[name=Default].id",
+        "archived": true
+      }
+    },
+    {
+      "name": "projects.list, no such profile",
+      "method": "projects.list",
+      "payload": {
+        "profile_id": "nobody"
+      }
+    },
+    {
+      "name": "projects.get",
+      "method": "projects.get",
+      "payload": {
+        "id": "$projects[key=DEMO].id"
+      }
+    },
+    {
+      "name": "projects.get, no such project",
+      "method": "projects.get",
+      "payload": {
+        "id": "nope"
+      }
+    },
     {
       "name": "tasks.list, by project",
       "method": "tasks.list",
-      "payload": { "filter": { "_tag": "ByProject", "project_id": "$projects[key=DEMO].id" } },
+      "payload": {
+        "filter": {
+          "_tag": "ByProject",
+          "project_id": "$projects[key=DEMO].id"
+        }
+      },
       "as": "tasks"
     },
     {
       "name": "tasks.list, by project, reviews",
       "method": "tasks.list",
-      "payload": { "filter": { "_tag": "ByProject", "project_id": "$projects[key=DEMO].id", "kind": "review" } }
+      "payload": {
+        "filter": {
+          "_tag": "ByProject",
+          "project_id": "$projects[key=DEMO].id",
+          "kind": "review"
+        }
+      }
     },
-    { "name": "tasks.list, no such project", "method": "tasks.list", "payload": { "filter": { "_tag": "ByProject", "project_id": "nope" } } },
-    { "name": "tasks.list, by profile", "method": "tasks.list", "payload": { "filter": { "_tag": "ByProfile", "profile_id": "$profiles[name=Default].id" } } },
+    {
+      "name": "tasks.list, no such project",
+      "method": "tasks.list",
+      "payload": {
+        "filter": {
+          "_tag": "ByProject",
+          "project_id": "nope"
+        }
+      }
+    },
+    {
+      "name": "tasks.list, by profile",
+      "method": "tasks.list",
+      "payload": {
+        "filter": {
+          "_tag": "ByProfile",
+          "profile_id": "$profiles[name=Default].id"
+        }
+      }
+    },
     {
       "name": "tasks.list, by profile, with the assistant's",
       "method": "tasks.list",
-      "payload": { "filter": { "_tag": "ByProfile", "profile_id": "$profiles[name=Default].id", "include_assistant": true } }
+      "payload": {
+        "filter": {
+          "_tag": "ByProfile",
+          "profile_id": "$profiles[name=Default].id",
+          "include_assistant": true
+        }
+      }
     },
     {
       "name": "tasks.list, projectless",
       "method": "tasks.list",
-      "payload": { "filter": { "_tag": "Projectless", "profile_id": "$profiles[name=Default].id" } }
+      "payload": {
+        "filter": {
+          "_tag": "Projectless",
+          "profile_id": "$profiles[name=Default].id"
+        }
+      }
     },
-    { "name": "tasks.get, by id", "method": "tasks.get", "payload": { "id": "$tasks[key=DEMO-3].id" } },
-    { "name": "tasks.get, by key", "method": "tasks.get", "payload": { "id": "DEMO-3" } },
-    { "name": "tasks.get, by key in lower case and spaced", "method": "tasks.get", "payload": { "id": " demo-3 " } },
-    { "name": "tasks.get, by profile and key", "method": "tasks.get", "payload": { "id": "Default:DEMO-3" } },
-    { "name": "tasks.get, a projectless task", "method": "tasks.get", "payload": { "id": "S-1" } },
-    { "name": "tasks.get, no such task", "method": "tasks.get", "payload": { "id": "DEMO-99" } },
-    { "name": "tasks.get, no such profile", "method": "tasks.get", "payload": { "id": "Nobody:DEMO-3" } },
-    { "name": "tasks.get, no id", "method": "tasks.get", "payload": { "nope": 1 } },
-    { "name": "hub.hosts.list", "method": "hub.hosts.list" },
-    { "name": "hub.hosts.watch", "method": "hub.hosts.watch", "stream": 1 },
-    { "name": "board.watch, the snapshot", "method": "board.watch", "payload": {}, "stream": 1 },
-    { "name": "board.watch, events only", "method": "board.watch", "payload": { "events_only": true }, "stream": 1 },
-    { "name": "board.watch, since another boot", "method": "board.watch", "payload": { "since": { "boot": "other", "seq": 0 } }, "stream": 1 }
+    {
+      "name": "tasks.get, by id",
+      "method": "tasks.get",
+      "payload": {
+        "id": "$tasks[key=DEMO-3].id"
+      }
+    },
+    {
+      "name": "tasks.get, by key",
+      "method": "tasks.get",
+      "payload": {
+        "id": "DEMO-3"
+      }
+    },
+    {
+      "name": "tasks.get, by key in lower case and spaced",
+      "method": "tasks.get",
+      "payload": {
+        "id": " demo-3 "
+      }
+    },
+    {
+      "name": "tasks.get, by profile and key",
+      "method": "tasks.get",
+      "payload": {
+        "id": "Default:DEMO-3"
+      }
+    },
+    {
+      "name": "tasks.get, a projectless task",
+      "method": "tasks.get",
+      "payload": {
+        "id": "S-1"
+      }
+    },
+    {
+      "name": "tasks.get, no such task",
+      "method": "tasks.get",
+      "payload": {
+        "id": "DEMO-99"
+      }
+    },
+    {
+      "name": "tasks.get, no such profile",
+      "method": "tasks.get",
+      "payload": {
+        "id": "Nobody:DEMO-3"
+      }
+    },
+    {
+      "name": "tasks.get, no id",
+      "method": "tasks.get",
+      "payload": {
+        "nope": 1
+      }
+    },
+    {
+      "name": "hub.hosts.list",
+      "method": "hub.hosts.list"
+    },
+    {
+      "name": "hub.hosts.watch",
+      "method": "hub.hosts.watch",
+      "stream": 1
+    },
+    {
+      "name": "board.watch, the snapshot",
+      "method": "board.watch",
+      "payload": {},
+      "stream": 1
+    },
+    {
+      "name": "board.watch, events only",
+      "method": "board.watch",
+      "payload": {
+        "events_only": true
+      },
+      "stream": 1
+    },
+    {
+      "name": "board.watch, since another boot",
+      "method": "board.watch",
+      "payload": {
+        "since": {
+          "boot": "other",
+          "seq": 0
+        }
+      },
+      "stream": 1
+    },
+    {
+      "name": "host.defaultPrompts",
+      "method": "host.defaultPrompts"
+    },
+    {
+      "name": "host.listDirs, a folder",
+      "method": "host.listDirs",
+      "payload": {
+        "path": "/usr/share/zoneinfo"
+      }
+    },
+    {
+      "name": "host.listDirs, a missing folder",
+      "method": "host.listDirs",
+      "payload": {
+        "path": "/nowhere/at/all"
+      }
+    },
+    {
+      "name": "host.listDirs, a missing relative folder",
+      "method": "host.listDirs",
+      "payload": {
+        "path": "no/such/folder"
+      }
+    },
+    {
+      "name": "host.listDirs, a file",
+      "method": "host.listDirs",
+      "payload": {
+        "path": "/etc/hostname"
+      }
+    },
+    {
+      "name": "tasks.context",
+      "method": "tasks.context",
+      "payload": {
+        "id": "$tasks[key=DEMO-3].id"
+      }
+    },
+    {
+      "name": "tasks.context, by key is not by id",
+      "method": "tasks.context",
+      "payload": {
+        "id": "DEMO-3"
+      }
+    },
+    {
+      "name": "board.previewStatus, not http",
+      "method": "board.previewStatus",
+      "payload": {
+        "url": "ftp://example.com"
+      }
+    },
+    {
+      "name": "host.updateSettings",
+      "method": "host.updateSettings",
+      "payload": {
+        "patch": {
+          "default_model": " opus ",
+          "default_effort": "high",
+          "default_permission_mode": "acceptEdits",
+          "public_url": " https://board.example.com// ",
+          "experiments": ["fold_turns", "check_ins"],
+          "terminal_tools": [
+            {
+              "id": "lg",
+              "name": " lazygit ",
+              "command": " lazygit "
+            },
+            {
+              "id": "ht",
+              "name": "htop",
+              "command": "htop"
+            }
+          ],
+          "release_prereleases": true,
+          "settings_sync": false
+        }
+      },
+      "transports": ["http"],
+      "events": 1
+    },
+    {
+      "name": "host.updateSettings, a SOCKS proxy",
+      "method": "host.updateSettings",
+      "payload": {
+        "patch": {
+          "socks_proxy": " socks5h://127.0.0.1 "
+        }
+      },
+      "transports": ["http"],
+      "events": 1
+    },
+    {
+      "name": "host.updateSettings, a bad public URL",
+      "method": "host.updateSettings",
+      "payload": {
+        "patch": {
+          "public_url": "ftp://x"
+        }
+      }
+    },
+    {
+      "name": "host.updateSettings, a bad SOCKS proxy",
+      "method": "host.updateSettings",
+      "payload": {
+        "patch": {
+          "socks_proxy": "http://x:1"
+        }
+      }
+    },
+    {
+      "name": "host.updateSettings, a scratch host not linked",
+      "method": "host.updateSettings",
+      "payload": {
+        "patch": {
+          "scratch_host": "nope"
+        }
+      }
+    },
+    {
+      "name": "host.updateSettings, a terminal tool without a command",
+      "method": "host.updateSettings",
+      "payload": {
+        "patch": {
+          "terminal_tools": [
+            {
+              "name": "x",
+              "command": " "
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "host.updateSettings, no token",
+      "method": "host.updateSettings",
+      "payload": {
+        "patch": {}
+      },
+      "token": "none"
+    },
+    {
+      "name": "host.updateSettings, no patch",
+      "method": "host.updateSettings",
+      "payload": {}
+    },
+    {
+      "name": "host.updateSettings, all cleared",
+      "method": "host.updateSettings",
+      "payload": {
+        "patch": {
+          "default_model": null,
+          "default_effort": null,
+          "default_permission_mode": null,
+          "public_url": "",
+          "socks_proxy": null,
+          "experiments": [],
+          "terminal_tools": [],
+          "release_prereleases": false,
+          "settings_sync": true,
+          "role": "projects"
+        }
+      },
+      "transports": ["http"],
+      "events": 1
+    },
+    {
+      "name": "host.settings, after",
+      "method": "host.settings"
+    },
+    {
+      "name": "configs.create",
+      "method": "configs.create",
+      "payload": {
+        "config": {
+          "name": " pool ",
+          "config_dir": " /claude/pool ",
+          "api_url": " http://10.0.0.7:8317/ ",
+          "api_key": "sk-1"
+        }
+      },
+      "transports": ["http"],
+      "as": "pool",
+      "made": {
+        "pool": "id"
+      },
+      "ignore": ["created_at"],
+      "events": 1
+    },
+    {
+      "name": "configs.create, an ACP agent",
+      "method": "configs.create",
+      "payload": {
+        "config": {
+          "name": "gemini",
+          "agent": "acp",
+          "command": "  agy   acp "
+        }
+      },
+      "transports": ["http"],
+      "as": "acp",
+      "made": {
+        "acp": "id"
+      },
+      "ignore": ["created_at"],
+      "events": 1
+    },
+    {
+      "name": "configs.create, a proxy for Codex",
+      "method": "configs.create",
+      "payload": {
+        "config": {
+          "name": "cx",
+          "agent": "codex",
+          "api_url": "http://x:1"
+        }
+      }
+    },
+    {
+      "name": "configs.create, a command line for Claude Code",
+      "method": "configs.create",
+      "payload": {
+        "config": {
+          "name": "x",
+          "command": "agy acp"
+        }
+      }
+    },
+    {
+      "name": "configs.create, no name",
+      "method": "configs.create",
+      "payload": {
+        "config": {
+          "name": " "
+        }
+      }
+    },
+    {
+      "name": "configs.create, not a URL",
+      "method": "configs.create",
+      "payload": {
+        "config": {
+          "name": "x",
+          "api_url": "nope"
+        }
+      }
+    },
+    {
+      "name": "configs.update",
+      "method": "configs.update",
+      "payload": {
+        "id": "$pool.id",
+        "patch": {
+          "management_key": "mk",
+          "show_usage": true,
+          "restart_window": true
+        }
+      },
+      "transports": ["http"],
+      "ignore": ["created_at"],
+      "events": 1
+    },
+    {
+      "name": "configs.update, a proxy's agent",
+      "method": "configs.update",
+      "payload": {
+        "id": "$pool.id",
+        "patch": {
+          "agent": "codex"
+        }
+      }
+    },
+    {
+      "name": "configs.update, ftp",
+      "method": "configs.update",
+      "payload": {
+        "id": "$pool.id",
+        "patch": {
+          "api_url": "ftp://x"
+        }
+      }
+    },
+    {
+      "name": "configs.update, no such config",
+      "method": "configs.update",
+      "payload": {
+        "id": "nope",
+        "patch": {}
+      }
+    },
+    {
+      "name": "configs.update, an ACP config becomes Codex's",
+      "method": "configs.update",
+      "payload": {
+        "id": "$acp.id",
+        "patch": {
+          "agent": "codex",
+          "name": " codex "
+        }
+      },
+      "transports": ["http"],
+      "ignore": ["created_at"],
+      "events": 1
+    },
+    {
+      "name": "profiles.create",
+      "method": "profiles.create",
+      "payload": {
+        "profile": {
+          "name": " work ",
+          "github_account": " work-me ",
+          "clone_dir": " ~/src/work ",
+          "tint": " #22C55E ",
+          "claude_config_ids": ["$pool.id", "$acp.id", "$pool.id"],
+          "assistant_config_id": "$acp.id",
+          "agent_access": [" Default ", "work", "", "lab"],
+          "reviewers": [
+            {
+              "claude_config_id": "$pool.id",
+              "model": " ",
+              "effort": null
+            }
+          ],
+          "summarizers": [
+            {
+              "claude_config_id": null,
+              "model": "haiku",
+              "effort": null,
+              "name": " Baseline ",
+              "skills": [" /tldr ", "tldr"],
+              "prompt": "  Be brief. "
+            }
+          ],
+          "limit_wait": true
+        }
+      },
+      "transports": ["http"],
+      "as": "work",
+      "made": {
+        "work": "id"
+      },
+      "ignore": ["created_at"],
+      "events": 1
+    },
+    {
+      "name": "profiles.create, a name taken in another case",
+      "method": "profiles.create",
+      "payload": {
+        "profile": {
+          "name": "WORK"
+        }
+      }
+    },
+    {
+      "name": "profiles.create, no name",
+      "method": "profiles.create",
+      "payload": {
+        "profile": {
+          "name": " "
+        }
+      }
+    },
+    {
+      "name": "profiles.create, a bad tint",
+      "method": "profiles.create",
+      "payload": {
+        "profile": {
+          "name": "x",
+          "tint": "red"
+        }
+      }
+    },
+    {
+      "name": "profiles.create, a bad GitHub account",
+      "method": "profiles.create",
+      "payload": {
+        "profile": {
+          "name": "x",
+          "github_account": "--user=x"
+        }
+      }
+    },
+    {
+      "name": "profiles.create, a relative clone folder",
+      "method": "profiles.create",
+      "payload": {
+        "profile": {
+          "name": "x",
+          "clone_dir": "src"
+        }
+      }
+    },
+    {
+      "name": "profiles.create, no such config",
+      "method": "profiles.create",
+      "payload": {
+        "profile": {
+          "name": "x",
+          "claude_config_ids": ["nope"]
+        }
+      }
+    },
+    {
+      "name": "profiles.create, an assistant config it doesn't have",
+      "method": "profiles.create",
+      "payload": {
+        "profile": {
+          "name": "x",
+          "claude_config_ids": ["$pool.id"],
+          "assistant_config_id": "$acp.id"
+        }
+      }
+    },
+    {
+      "name": "profiles.create, seven reviewers",
+      "method": "profiles.create",
+      "payload": {
+        "profile": {
+          "name": "x",
+          "reviewers": [
+            {
+              "claude_config_id": null,
+              "model": null,
+              "effort": null
+            },
+            {
+              "claude_config_id": null,
+              "model": null,
+              "effort": null
+            },
+            {
+              "claude_config_id": null,
+              "model": null,
+              "effort": null
+            },
+            {
+              "claude_config_id": null,
+              "model": null,
+              "effort": null
+            },
+            {
+              "claude_config_id": null,
+              "model": null,
+              "effort": null
+            },
+            {
+              "claude_config_id": null,
+              "model": null,
+              "effort": null
+            },
+            {
+              "claude_config_id": null,
+              "model": null,
+              "effort": null
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "profiles.create, a wrong token",
+      "method": "profiles.create",
+      "payload": {
+        "profile": {
+          "name": "x"
+        }
+      },
+      "token": "bad"
+    },
+    {
+      "name": "profiles.update",
+      "method": "profiles.update",
+      "payload": {
+        "id": "$work.id",
+        "patch": {
+          "name": " office ",
+          "default_model": " haiku ",
+          "default_output_style": " Concise ",
+          "claude_config_ids": ["$pool.id"],
+          "agent_access": ["lab", "*"],
+          "tint": null,
+          "telemetry": true,
+          "merge_approval": true,
+          "reviewers": [
+            {
+              "claude_config_id": null,
+              "model": "",
+              "effort": null
+            }
+          ]
+        }
+      },
+      "transports": ["http"],
+      "ignore": ["created_at"],
+      "events": 1
+    },
+    {
+      "name": "profiles.update, its name in another case",
+      "method": "profiles.update",
+      "payload": {
+        "id": "$work.id",
+        "patch": {
+          "name": "OFFICE"
+        }
+      },
+      "transports": ["http"],
+      "ignore": ["created_at"],
+      "events": 1
+    },
+    {
+      "name": "profiles.update, another's name",
+      "method": "profiles.update",
+      "payload": {
+        "id": "$work.id",
+        "patch": {
+          "name": "default"
+        }
+      }
+    },
+    {
+      "name": "profiles.update, an assistant host not linked",
+      "method": "profiles.update",
+      "payload": {
+        "id": "$work.id",
+        "patch": {
+          "assistant_host": "elsewhere"
+        }
+      }
+    },
+    {
+      "name": "profiles.update, a threads config it doesn't have",
+      "method": "profiles.update",
+      "payload": {
+        "id": "$work.id",
+        "patch": {
+          "threads_config_id": "$acp.id"
+        }
+      }
+    },
+    {
+      "name": "profiles.update, no such profile",
+      "method": "profiles.update",
+      "payload": {
+        "id": "nope",
+        "patch": {}
+      }
+    },
+    {
+      "name": "profiles.update, Asana disconnected",
+      "method": "profiles.update",
+      "payload": {
+        "id": "$work.id",
+        "patch": {
+          "asana_token": null
+        }
+      },
+      "transports": ["http"],
+      "ignore": ["created_at"],
+      "events": 1
+    },
+    {
+      "name": "configs.delete",
+      "method": "configs.delete",
+      "payload": {
+        "id": "$pool.id"
+      },
+      "transports": ["http"],
+      "ignore": ["created_at"],
+      "events": 1
+    },
+    {
+      "name": "configs.delete, again",
+      "method": "configs.delete",
+      "payload": {
+        "id": "$pool.id"
+      }
+    },
+    {
+      "name": "profiles.list, after",
+      "method": "profiles.list",
+      "ignore": ["created_at"]
+    },
+    {
+      "name": "configs.list, after",
+      "method": "configs.list",
+      "ignore": ["created_at"]
+    },
+    {
+      "name": "profiles.delete",
+      "method": "profiles.delete",
+      "payload": {
+        "id": "$work.id"
+      },
+      "transports": ["http"],
+      "ignore": ["created_at"],
+      "events": 1
+    },
+    {
+      "name": "profiles.delete, again",
+      "method": "profiles.delete",
+      "payload": {
+        "id": "$work.id"
+      }
+    },
+    {
+      "name": "configs.delete, the other",
+      "method": "configs.delete",
+      "payload": {
+        "id": "$acp.id"
+      },
+      "transports": ["http"],
+      "ignore": ["created_at"],
+      "events": 1
+    },
+    {
+      "name": "board.watch, after the writes",
+      "method": "board.watch",
+      "payload": {},
+      "stream": 1
+    }
   ]
 }
