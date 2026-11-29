@@ -6,6 +6,7 @@
 //! - [`json`]: JSON as the TypeScript handles it (numbers as JavaScript writes them, Effect's optional keys).
 
 pub mod claude;
+pub mod config_env;
 pub mod context_meter;
 pub mod json;
 pub mod prompts;
