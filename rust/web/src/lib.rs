@@ -88,6 +88,20 @@ fn own_origin() -> Option<String> {
 pub fn start() {
     gpui_platform::web_init();
     huntaway_ui::settings::offer_old_ui(use_old_ui); // G6.3
+    // The system's "reduce motion": the running dots, the spinners and the carets stand still. Each of their frames
+    // is the whole window drawn again, which in software (a browser without a GPU: WebGPU on SwiftShader) is the
+    // page's CPU all the while; the UI checks ask for it, as they make the React page's animations take no time.
+    if web_sys::window()
+        .and_then(|w| {
+            w.match_media("(prefers-reduced-motion: reduce)")
+                .ok()
+                .flatten()
+        })
+        .is_some_and(|m| m.matches())
+    {
+        huntaway_widgets::set_reduced_motion(true);
+        huntaway_editor::set_still_caret(true);
+    }
     let params = params();
     let param = |name: &str| {
         params

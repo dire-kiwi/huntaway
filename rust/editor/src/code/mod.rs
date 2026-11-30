@@ -573,6 +573,10 @@ impl CodeEditor {
 
     fn start_blinking(&mut self, cx: &mut Context<Self>) {
         self.caret_shown = true;
+        if crate::still_caret() {
+            self.blink = None;
+            return;
+        }
         self.blink = Some(cx.spawn(async move |this, cx| {
             loop {
                 cx.background_executor().timer(BLINK).await;

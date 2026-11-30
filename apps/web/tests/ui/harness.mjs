@@ -187,7 +187,18 @@ function noMotion() {
  * rather than the headless shell, for notifications and push.
  */
 export async function withBrowser(server, { fullBrowser = false, ...opts }, fn) {
-  const ui = await open({ url: server.url, token: server.token, log: () => {}, ui: UI, ...opts, browser: opts.browser ?? (await sharedBrowser(fullBrowser)) })
+  // The GPUI page's animations stand still where the system reduces motion (React's ignore it; noMotion stops theirs):
+  // each of their frames draws the whole window again, which in software on a loaded CI runner took the page's
+  // frames to a second each for as long as an agent worked.
+  const ui = await open({
+    url: server.url,
+    token: server.token,
+    log: () => {},
+    ui: UI,
+    reducedMotion: "reduce",
+    ...opts,
+    browser: opts.browser ?? (await sharedBrowser(fullBrowser)),
+  })
   await ui.context.addInitScript(noMotion)
   try {
     await fn(ui)

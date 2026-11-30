@@ -169,7 +169,8 @@ export const mirrored = (page) =>
  * Open a browser on the server. `errors` collects page and console errors that weren't allowed.
  * Options: url, token, size ("1900x1000"), touch (a touch screen), ui ("react" or "gpui": the `huntaway_ui` cookie, default react), timeout (ms), allowErrors (regexes), chromium (path),
  * log (function), browser (one from `launch` to open a context of its own in, which `close` closes instead of the browser),
- * onMiss (an async function run each time a way of matching a target finds nothing, for ui-check's own tests).
+ * onMiss (an async function run each time a way of matching a target finds nothing, for ui-check's own tests),
+ * reducedMotion ("reduce": the page is told its system reduces motion, as the UI checks tell it).
  */
 export async function open({
   url,
@@ -184,12 +185,17 @@ export async function open({
   browser: shared,
   onMiss,
   ui = "react",
+  reducedMotion,
 } = {}) {
   if (!url) throw new Error("no server URL: pass --env <file|data dir>, or --url and --token (variables set with `. <env file>` aren't exported)")
   const base = url.replace(/\/+$/, "")
   const [width, height] = parseSize(size)
   const browser = shared ?? (await launch(chromium, { ui }))
-  const context = await browser.newContext({ viewport: { width, height }, ...(touch && { hasTouch: true, isMobile: true }) })
+  const context = await browser.newContext({
+    viewport: { width, height },
+    ...(touch && { hasTouch: true, isMobile: true }),
+    ...(reducedMotion && { reducedMotion }),
+  })
   // G6.3: the servers give the GPUI build at / unless the `huntaway_ui` cookie asks for the React app, which steps drive.
   await context.addCookies([{ name: "huntaway_ui", value: ui, url: base }])
   // Signed in before the app's first script runs, so any page can be opened directly. Init scripts run in

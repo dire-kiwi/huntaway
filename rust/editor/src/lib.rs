@@ -36,6 +36,20 @@ use gpui::{App, KeyBinding, OperatingSystem};
 /// The key context the bindings are in.
 pub const CONTEXT: &str = "TextInput";
 
+thread_local! {
+    static STILL_CARET: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Carets stand still rather than blink (the web build's, where the system reduces motion): each blink draws the
+/// whole window again.
+pub fn set_still_caret(still: bool) {
+    STILL_CARET.with(|c| c.set(still));
+}
+
+pub(crate) fn still_caret() -> bool {
+    STILL_CARET.with(std::cell::Cell::get)
+}
+
 /// Binds the keys of [`TextInput`] in its key context, as a browser's text fields have them on this platform (on a
 /// Mac, Cmd and Alt where others have Ctrl).
 pub fn bind_keys(cx: &mut App) {

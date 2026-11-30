@@ -695,9 +695,13 @@ impl TextInput {
         cx.emit(InputEvent::SelectionChanged);
     }
 
-    /// Restarts the caret's blink: solid while typing, then on and off.
+    /// Restarts the caret's blink: solid while typing, then on and off (or solid: [`crate::set_still_caret`]).
     fn start_blinking(&mut self, cx: &mut Context<Self>) {
         self.caret_shown = true;
+        if crate::still_caret() {
+            self.blink = None;
+            return;
+        }
         self.blink = Some(cx.spawn(async move |this, cx| {
             loop {
                 cx.background_executor().timer(BLINK).await;
