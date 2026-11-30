@@ -363,9 +363,6 @@ pub struct TaskView {
     controls_box: Measured,
     /// The width the controls need beside the title, measured when they didn't fit (`useControlsFit`), for this task.
     controls_need: (String, f32),
-    /// The view's width the title row was last laid out at: what `title_box`, `row_box` and `controls_box` hold is that
-    /// layout's, and a shortfall is added to it (`useControlsFit` takes the row's width as it is when it measures).
-    laid_width: Option<f32>,
     /// The task from `tasks.get`, when the board hasn't it (a routine's thread), and whether that is being read.
     sought: Option<HostItem<Task>>,
     seeking: bool,
@@ -455,7 +452,6 @@ impl TaskView {
             row_box: Measured::default(),
             controls_box: Measured::default(),
             controls_need: (String::new(), 0.),
-            laid_width: None,
             sought: None,
             seeking: false,
             context_pill: None,
@@ -1002,17 +998,9 @@ impl TaskView {
         let fits = |need: &(String, f32)| {
             f.wide && (f.width.is_none() || need.0 != task.id || f.width.unwrap_or(0.) >= need.1)
         };
-        // The boxes are the last frame's layout: measured at another width (the view still settling, a dialog opening),
-        // their shortfall isn't this width's, and taken it would keep the controls in a row of their own for good.
-        let laid_width = self.laid_width.replace(f.width.unwrap_or(-1.));
-        if laid_width != f.width.or(Some(-1.)) {
-            // Laid out at this width in this frame: measured in the next (nothing else may draw one, e.g. a resize).
-            window.request_animation_frame();
-        }
         if fits(&self.controls_need)
             && self.title_edit.is_none()
             && let (Some(w), Some(title_box)) = (f.width, self.title_box.get())
-            && laid_width.is_some_and(|laid| (laid - w).abs() < 0.5)
         {
             let title_w = f32::from(text_width(
                 window,
@@ -1030,7 +1018,11 @@ impl TaskView {
             };
             let short = title_w.min(model::TITLE_MIN) - f32::from(title_box.size.width) + overflow;
             if short > 0.5 {
-                self.controls_need = (task.id.clone(), w + short);
+                // The shortfall is the last layout's (the boxes'), so it's added to the view's width in that layout
+                // rather than this frame's, which a resize or a frame still settling can have changed
+                // (`useControlsFit` takes the row's width as it measures).
+                let laid = self.root.get().map_or(w, |b| f32::from(b.size.width));
+                self.controls_need = (task.id.clone(), laid + short);
             }
         }
         let in_row = fits(&self.controls_need);
