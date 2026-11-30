@@ -763,7 +763,13 @@ fn rows_the_typescript_host_wrote_read_and_one_that_doesnt_is_a_notice() {
         nested(300)
     );
     set_data(&db, "thread_items", &task, "tc1", &deep);
-    set_data(&db, "thread_items", &task, "u2", r#"{"id":"u2","type":"user_mes"#);
+    set_data(
+        &db,
+        "thread_items",
+        &task,
+        "u2",
+        r#"{"id":"u2","type":"user_mes"#,
+    );
     set_data(
         &db,
         "thread_requests",
@@ -806,7 +812,11 @@ fn rows_the_typescript_host_wrote_read_and_one_that_doesnt_is_a_notice() {
         to_json(&requests)[0]["questions"][0]["question"],
         "\u{fffd}?"
     );
-    assert!(db.read(|c| store::request(c, &task, "p1")).unwrap().is_none());
+    assert!(
+        db.read(|c| store::request(c, &task, "p1"))
+            .unwrap()
+            .is_none()
+    );
 
     // The log: a cut event reads; one that doesn't sends the client to a fresh window.
     let last = saved.len() as i64;

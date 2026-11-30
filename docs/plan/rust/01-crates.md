@@ -870,7 +870,13 @@ their own in its place in the order (above store and platform, below agents and 
 - **`store`** (`ThreadStore.ts`): functions over a caller's connection or `Tx` (`append`, `window`, `page`,
   `events_after`, `prune`, the readers' scans); the statements are `huntaway_store::rows::thread`'s. An item's `data`
   is written in the struct's order, not the TypeScript's insertion order: the rows are equal as JSON values, and the
-  wire (Effect's schema order) is the same bytes.
+  wire (Effect's schema order) is the same bytes. Rows are read as `JSON.parse` reads what the TS host wrote
+  (`huntaway_store::json_text`, every JSON row and column of huntaway-store's too: a lone surrogate escape as U+FFFD,
+  nesting up to 1024 levels on a grown stack). **Decided**: one row that still doesn't read never fails its thread: an
+  item is a warning notice in its place (`store::UNREADABLE`, code `unreadable`, its id and time, its row untouched), a
+  request is left out, a saved event that doesn't read sends the client to a fresh window. A task's, project's or
+  profile's JSON column that doesn't read is its fallback, and a whole-row write keeps its text while the value is still
+  that fallback (`columns::Unread`), where the TS host would write the fallback.
 - **`threads::Threads`** (`Threads.ts`): the board's writes (`user_message`, `notice`, `report`, `card`, `update_item`,
   `open_request`, `resolve_request`) and the agents' (`append_from_agent`, `write_from_agent`, `write_from_run` in a
   line's own `Tx`), each publishing after its commit; previews; `watch` (a `Watch`: `first`, then `next().await`) and
@@ -1589,12 +1595,16 @@ TypeScript plugins in a Node process of their own, so the docs plugin (`@dire-ki
   `plugin.db` 0600 in WAL, its migrations recorded in its own `migrations` table, `huntaway_secrets`, `files/`), so a
   folder moves between the two hosts; `src/Plugins.ts` starts them in order (a bad id, a failed migration or `make`
   listed with its error, as `Plugins.ts`), and runs pages, calls, tools (with their `offer`), instructions and routes
-  (an Effect `HttpRouter.toWebHandler` of every plugin's routes); `src/wire.ts` is the line.
+  (an Effect `HttpRouter.toWebHandler` for each route alone); `src/wire.ts` is the line.
 - **The line**: NDJSON on the child's stdin and stdout, its log on stderr (logged by the server as `plugins`). Either
   side asks `{id, method, params}` and is answered `{id, ok}` or `{id, err: {reason, message, defect?}}`. The server
   asks `start` (the data folder, host id and name: the answer is each plugin's `plugins.list` entry, whether it has
   pages, its MCP server's listed tools, which have an `offer`, `preApproved` and `maxRequestBytes`, its calls' scopes
-  and its routes), `page`, `call`, `tool`, `instructions`, `offer` and `route`. The plugins ask for `PluginHost`'s
+  and its routes), `page`, `call`, `tool`, `instructions`, `offer` and `route` (the route the server matched and
+  authorised, as its plugin and its place in the plugin's routes, with the request on `http://127.0.0.1<path>`: the
+  plugin host runs that route alone, so a URL its router reads differently from the server's matcher (`..`, an escaped
+  `.`, a `Host` header naming another path) is a 404, never another route, as the TS server authorises and dispatches
+  from one match). The plugins ask for `PluginHost`'s
   services: `boardUrl`, `profiles`, `profile`, `task` (`TaskRefs.resolve`), `project`, `sendToTask` (the runs area,
   `source: "board"`), `emit` (a `plugin` board event), and `importable`/`importRows` for `PluginImport` (the board's
   `IMPORTABLE` tables read by the Rust host, a BLOB as `{"$blob": <base64>}`).
@@ -1617,7 +1627,9 @@ TypeScript plugins in a Node process of their own, so the docs plugin (`@dire-ki
   (seen in folder-swap with a malformed document); the Rust host answers an `Exit` with a `Die`.
 - **Checked**: `rust/mcp/tests/plugins.rs`, the cases of `Plugins.test.ts` (each plugin's database and migrations,
   the server through the dispatcher with its event and refusals, instructions and offers per run, pages per slot,
-  calls' scopes, plugins that can't start, secrets, `PluginImport`), a route, and a plugin that dies, on the real plugin
+  calls' scopes, plugins that can't start, secrets, `PluginImport`), a route (and that a request runs the route it
+  matched and no other: here, over the HTTP edge in `rust/server/tests/plugin_routes.rs`, and in the plugin host's
+  `src/Plugins.test.ts`), and a plugin that dies, on the real plugin
   host with `apps/plugin-host/tests/plugins.ts`'s plugins (skipped, saying so, where Node or `pnpm install` isn't: CI's
   plain `cargo test`); the line in `plugins/tests.rs`. On the wire, `plugins.list` (its known difference gone) and
   `plugins.page`/`plugins.call` (the docs plugin's pages, settings, a plugin or slot or call it hasn't) in
@@ -1853,7 +1865,10 @@ Where the Rust differs from Effect, on purpose:
   leaving it out. (The fixtures leave such keys out; none of the demo board's answers has one.)
 - **Checks** beyond `Int`, `Finite`, `NonEmptyArray` and required keys (`isMaxLength`, `isPattern`) are not made on
   decode: the server checks what it must, as `Invalid`.
-- **Strings** with a lone UTF-16 surrogate can't be held by a Rust `String` and don't decode.
+- **Strings** with a lone UTF-16 surrogate can't be held by a Rust `String` and don't decode. What the TS host wrote
+  to the database (`JSON.stringify` of a string cut in UTF-16 units, a cut emoji) is read by `huntaway_store::json_text`
+  with the half as U+FFFD, and is sent so: the wire differs from the TS host's there (wire-diff reads a lone surrogate
+  as U+FFFD on both sides).
 - **Key order**: JavaScript puts an object's integer keys (`"0"`, `"7"`) first. What Rust reads and writes back keeps
   the order it came in; a struct with named and rest keys (`McpServerConfig`) puts integer rest keys first; a map Rust
   builds itself is written in the order it was filled.

@@ -244,15 +244,18 @@ impl ProjectRow {
             self.created_at,
             self.auto_review,
             self.review_rounds,
-            self.unread.keep("claude_config_ids", to_json_or(&self.claude_config_ids)),
+            self.unread
+                .keep("claude_config_ids", to_json_or(&self.claude_config_ids)),
             self.start_prompt,
             self.review_prompt,
             self.merge_prompt,
             self.unread.keep("reviewers", to_json_or(&self.reviewers)),
             self.group_name,
             self.status_script,
-            self.unread.keep("status_scripts", Some(to_json(&self.status_scripts))),
-            self.unread.keep("former_keys", Some(to_json(&self.former_keys))),
+            self.unread
+                .keep("status_scripts", Some(to_json(&self.status_scripts))),
+            self.unread
+                .keep("former_keys", Some(to_json(&self.former_keys))),
             self.repo_root,
             self.archived_at,
             self.github_account,
@@ -263,7 +266,8 @@ impl ProjectRow {
             self.copy_files,
             self.link_folders,
             self.auto_summary,
-            self.unread.keep("summarizers", to_json_or(&self.summarizers)),
+            self.unread
+                .keep("summarizers", to_json_or(&self.summarizers)),
             self.pull_requests,
             self.merge_approval,
             self.require_pr_approval,

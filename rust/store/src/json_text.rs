@@ -118,10 +118,7 @@ mod tests {
     #[test]
     fn a_lone_surrogate_reads_as_the_replacement_character() {
         // Cut after an emoji's first half, as JSON.stringify writes it.
-        assert_eq!(
-            from_str::<String>(r#""abc\ud83d""#).unwrap(),
-            "abc\u{fffd}"
-        );
+        assert_eq!(from_str::<String>(r#""abc\ud83d""#).unwrap(), "abc\u{fffd}");
         assert_eq!(
             from_str::<String>(r#""\ude00 and \uD83D\u0041""#).unwrap(),
             "\u{fffd} and \u{fffd}A"
@@ -131,7 +128,10 @@ mod tests {
             from_str::<Value>(r#"{"a":"\ud83d\ude00","b":"\\ud83d","c":"x\"\ud83d"}"#).unwrap(),
             json!({ "a": "😀", "b": "\\ud83d", "c": "x\"\u{fffd}" })
         );
-        assert_eq!(from_str::<Value>("[\"é\",\"\\ud83d\"]").unwrap(), json!(["é", "\u{fffd}"]));
+        assert_eq!(
+            from_str::<Value>("[\"é\",\"\\ud83d\"]").unwrap(),
+            json!(["é", "\u{fffd}"])
+        );
         // Text that isn't JSON still fails.
         assert!(from_str::<Value>(r#""\ud83"#).is_err());
         assert!(from_str::<Value>("not json").is_err());

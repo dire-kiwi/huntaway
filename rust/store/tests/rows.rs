@@ -337,10 +337,16 @@ fn projects_and_profiles_keep_json_that_does_not_read() {
     profile::insert(&conn, &p).unwrap();
     let pr = project::ProjectRow::new("pr1", "p1", "Proj", "PR", "/r", "/s", "/w", "x");
     project::insert(&conn, &pr).unwrap();
-    conn.execute("UPDATE profiles SET reviewers = '{oops' WHERE id = 'p1'", [])
-        .unwrap();
-    conn.execute("UPDATE projects SET former_keys = 'nope' WHERE id = 'pr1'", [])
-        .unwrap();
+    conn.execute(
+        "UPDATE profiles SET reviewers = '{oops' WHERE id = 'p1'",
+        [],
+    )
+    .unwrap();
+    conn.execute(
+        "UPDATE projects SET former_keys = 'nope' WHERE id = 'pr1'",
+        [],
+    )
+    .unwrap();
     p = profile::get(&conn, "p1").unwrap().unwrap();
     assert!(p.reviewers.is_none());
     p.name = "Renamed".into();
@@ -350,6 +356,12 @@ fn projects_and_profiles_keep_json_that_does_not_read() {
     pr.name = "Renamed".into();
     project::update(&conn, &pr).unwrap();
     let text = |sql: &str| -> String { conn.query_row(sql, [], |r| r.get(0)).unwrap() };
-    assert_eq!(text("SELECT reviewers FROM profiles WHERE id = 'p1'"), "{oops");
-    assert_eq!(text("SELECT former_keys FROM projects WHERE id = 'pr1'"), "nope");
+    assert_eq!(
+        text("SELECT reviewers FROM profiles WHERE id = 'p1'"),
+        "{oops"
+    );
+    assert_eq!(
+        text("SELECT former_keys FROM projects WHERE id = 'pr1'"),
+        "nope"
+    );
 }

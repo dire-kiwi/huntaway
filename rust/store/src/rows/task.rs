@@ -413,7 +413,8 @@ impl TaskRow {
             self.preview_url,
             self.pr_url,
             self.unread.keep("pr_checks", to_json_or(&self.pr_checks)),
-            self.unread.keep("external_links", to_json_or(&self.external_links)),
+            self.unread
+                .keep("external_links", to_json_or(&self.external_links)),
             self.unread.keep("todos", to_json_or(&self.todos)),
             self.unread.keep("tracked", to_json_or(&self.tracked)),
             self.unread.keep("context", to_json_or(&self.context)),
@@ -441,26 +442,32 @@ impl TaskRow {
             self.merging,
             self.remerge,
             self.merge_approval,
-            self.unread.keep("depends_on", Some(to_json(&self.depends_on))),
+            self.unread
+                .keep("depends_on", Some(to_json(&self.depends_on))),
             self.waiting,
             self.session_id,
             self.running,
             self.run_started_at,
             self.limit_reset_at,
             self.unread.keep("agent_wait", to_json_or(&self.agent_wait)),
-            self.unread.keep("background_work", to_json_or(&self.background_work)),
+            self.unread
+                .keep("background_work", to_json_or(&self.background_work)),
             self.unread.keep("servers", to_json_or(&self.servers)),
-            self.unread.keep("lost_background", to_json_or(&self.lost_background)),
+            self.unread
+                .keep("lost_background", to_json_or(&self.lost_background)),
             self.steerable,
             self.model,
             self.effort,
             self.permission_mode,
             self.claude_config_id,
-            self.unread.keep("auto_allow", Some(to_json(&self.auto_allow))),
+            self.unread
+                .keep("auto_allow", Some(to_json(&self.auto_allow))),
             self.unread.keep("review", to_json_or(&self.review)),
-            self.unread.keep("summaries", Some(to_json(&self.summaries))),
+            self.unread
+                .keep("summaries", Some(to_json(&self.summaries))),
             self.unread.keep("rewind", to_json_or(&self.rewind)),
-            self.unread.keep("model_fallback", to_json_or(&self.model_fallback)),
+            self.unread
+                .keep("model_fallback", to_json_or(&self.model_fallback)),
             self.review_unread,
             self.output_style,
             self.lead_id,

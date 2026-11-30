@@ -149,8 +149,10 @@ impl ProfileRow {
             self.name,
             self.default_model,
             self.created_at,
-            self.unread.keep("claude_config_ids", Some(to_json(&self.claude_config_ids))),
-            self.unread.keep("agent_access", Some(to_json(&self.agent_access))),
+            self.unread
+                .keep("claude_config_ids", Some(to_json(&self.claude_config_ids))),
+            self.unread
+                .keep("agent_access", Some(to_json(&self.agent_access))),
             self.github_account,
             self.clone_dir,
             self.asana_token,
@@ -159,7 +161,8 @@ impl ProfileRow {
             self.limit_wait,
             self.limit_switch,
             self.unread.keep("reviewers", to_json_or(&self.reviewers)),
-            self.unread.keep("summarizers", to_json_or(&self.summarizers)),
+            self.unread
+                .keep("summarizers", to_json_or(&self.summarizers)),
             self.merge_approval,
             self.require_pr_approval,
             self.assistant_host,
@@ -168,7 +171,8 @@ impl ProfileRow {
             self.telemetry,
             self.telemetry_titles,
             self.tint,
-            self.unread.keep("approval_rules", to_json_or(&self.approval_rules)),
+            self.unread
+                .keep("approval_rules", to_json_or(&self.approval_rules)),
             self.default_output_style,
         ])?;
         Ok(())
