@@ -6,8 +6,11 @@
 #
 # 1. A TypeScript test server on a fresh folder (--seed --demo --no-agents) makes rows through its RPCs: tasks (one
 #    depending on another, in a pen, labelled, starred, moved), a project's and a profile's changes, a config, the
-#    host's settings. Then it restarts, so its reads are a first boot's as the others' are, and wire-diff.mjs saves its
-#    answers to the cases (default tests/parity/folder-cases.json).
+#    host's settings; a link's title is a string cut in an emoji, which JSON.stringify writes as a lone surrogate. It
+#    stops, and its first task's thread gets items as the TypeScript host writes them (JSON.stringify): a message cut
+#    in an emoji and a tool call whose input nests 300 deep, deeper than serde_json reads by default. Then it starts
+#    again, so its reads are a first boot's as the others' are, and wire-diff.mjs saves its answers to the cases
+#    (default tests/parity/folder-cases.json; wire-diff reads a lone surrogate as U+FFFD, as the Rust host does).
 # 2. It stops (its folder kept), and a Rust server starts on a copy of that folder: its answers must be the same. Before
 #    it starts, the folder gets documents in board.db's own tables and loses the docs plugin's data, so the Rust host's
 #    plugin host copies them into the plugin's database (R7.13), which step 4 reads (folder-cases-rust.json).
@@ -98,7 +101,7 @@ profile="$(var ts HUNTAWAY_TEST_PROFILE)"
 project="$(var ts HUNTAWAY_TEST_PROJECT)"
 first="$(created ts "{\"task\":{\"project_id\":\"$project\",\"title\":\"Made by the TypeScript host\",\"description\":\"Read back by the Rust one.\",\"labels\":[\"plan\",\"diagram\"]}}")"
 second="$(created ts "{\"task\":{\"project_id\":\"$project\",\"title\":\"Waits for the first\",\"depends_on\":[\"$first\"],\"pen\":\"Swap\",\"status\":\"backlog\"}}")"
-rpc ts tasks.update "{\"id\":\"$first\",\"patch\":{\"status\":\"in_review\",\"starred\":true,\"external_links\":[{\"provider\":\"asana\",\"id\":\"1200\",\"title\":\"Plan\",\"url\":\"https://app.asana.com/0/1/1200\"}]}}" > /dev/null
+rpc ts tasks.update "{\"id\":\"$first\",\"patch\":{\"status\":\"in_review\",\"starred\":true,\"external_links\":[{\"provider\":\"asana\",\"id\":\"1200\",\"title\":\"Plan \\ud83d\",\"url\":\"https://app.asana.com/0/1/1200\"}]}}" > /dev/null
 rpc ts tasks.update "{\"id\":\"$second\",\"patch\":{\"title\":\"Waits for the first, renamed\",\"position\":0.5}}" > /dev/null
 demo="$(rpc ts tasks.get '{"id":"DEMO-1"}')"
 rpc ts tasks.update "{\"id\":\"$(field "$demo" id)\",\"patch\":{\"status\":\"done\",\"resolution\":\"wont_fix\"}}" > /dev/null
@@ -106,6 +109,23 @@ rpc ts projects.update "{\"id\":\"$project\",\"patch\":{\"key\":\"TS\",\"base_br
 rpc ts profiles.update "{\"id\":\"$profile\",\"patch\":{\"default_model\":\"sonnet\",\"merge_approval\":true}}" > /dev/null
 rpc ts configs.create '{"config":{"name":"second","config_dir":"~/.claude-second"}}' > /dev/null
 rpc ts host.updateSettings '{"patch":{"default_model":"opus","terminal_tools":[{"name":"htop","command":"htop"}]}}' > /dev/null
+halt ts
+# A thread as the TypeScript host writes its items (ThreadStore, JSON.stringify): a message cut between an emoji's
+# halves (a lone surrogate escape, as a title cut in UTF-16 units is) and a tool call whose input nests 300 deep.
+node -e '
+  const { DatabaseSync } = require("node:sqlite")
+  const [db, task] = [new DatabaseSync(process.argv[1]), process.argv[2]]
+  const at = "2026-11-20T10:00:00.000Z"
+  let deep = "leaf"
+  for (let i = 0; i < 300; i++) deep = [deep]
+  const items = [
+    { id: "swap-u1", type: "user_message", text: `Cut ${"😀".slice(0, 1)}`, created_at: at },
+    { id: "swap-tc1", type: "tool_call", name: "Bash", kind: "shell", input: { deep }, status: "completed", created_at: at },
+  ]
+  items.forEach((item, pos) =>
+    db.prepare("INSERT INTO thread_items (task_id, id, pos, type, data, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)")
+      .run(task, item.id, pos, item.type, JSON.stringify(item), at, at))
+' "$(var ts HUNTAWAY_TEST_DATA_DIR)/board.db" "$first"
 # A first boot's reads, as the others' will be.
 "$test_server" restart "$(var ts HUNTAWAY_TEST_DATA_DIR)" > "$work/ts-env"
 compare ts --save "$work/ts.json"

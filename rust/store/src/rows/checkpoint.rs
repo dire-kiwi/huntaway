@@ -282,12 +282,12 @@ pub fn user_message(conn: &Connection, task: &str, write_no: i64) -> Result<Opti
     let Some((data, meta)) = found else {
         return Ok(None);
     };
-    let item: serde_json::Value = serde_json::from_str(&data)?;
+    let item: serde_json::Value = crate::json_text::from_str(&data)?;
     if item.get("type").and_then(|t| t.as_str()) != Some("user_message") {
         return Ok(None);
     }
     let meta: serde_json::Value = meta
-        .and_then(|m| serde_json::from_str(&m).ok())
+        .and_then(|m| crate::json_text::from_str(&m).ok())
         .filter(serde_json::Value::is_object)
         .unwrap_or_else(|| serde_json::json!({}));
     let flag = |k: &str| meta.get(k).and_then(serde_json::Value::as_bool);

@@ -45,9 +45,8 @@ const rsBin =
  */
 type Kind = "good" | "never_up" | "wrong_version" | "dies_after_recovery"
 
-/** The Rust package's launcher (scripts/package-rust.sh's preamble): it runs the huntaway-rs beside it. */
-const rustLauncher = () =>
-  readFileSync(launcher, "utf8").replace(/^here=\$\(dirname "\$self"\)$/m, (line) => `${line}\nHUNTAWAY_IMPL=rust\nexport HUNTAWAY_IMPL\nunset HUNTAWAY_RS_BIN`)
+/** Writes the Rust package's launcher to `file` (scripts/package-rust.sh's): it runs the huntaway-rs beside it. */
+const rustLauncher = (file: string) => execFileSync("bash", [new URL("../../../../scripts/package-rust.sh", import.meta.url).pathname, "--launcher", file])
 
 /** For the shell: single-quoted. */
 const shq = (s: string) => `'${s.replaceAll("'", `'\\''`)}'`
@@ -75,7 +74,7 @@ const tarball = (version: string, kind: Kind, pkg: Package = PACKAGE): Buffer =>
     writeFileSync(`${root}/ia-shim`, "not run: the test servers run no agents\n")
     writeFileSync(`${root}/ui/index.html`, `<html>release ${version}</html>\n`)
     if (pkg === "huntaway-rs-server") {
-      writeFileSync(`${root}/huntaway`, rustLauncher())
+      rustLauncher(`${root}/huntaway`)
       writeFileSync(`${root}/huntaway-rs`, rustServer(version, kind))
       chmodSync(`${root}/huntaway`, 0o755)
       chmodSync(`${root}/huntaway-rs`, 0o755)

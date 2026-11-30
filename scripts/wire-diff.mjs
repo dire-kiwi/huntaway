@@ -55,7 +55,9 @@
 // a path there (a new project's folder) that each host's answer then normalises back.
 //
 // What may differ between two hosts on copies of one folder is normalised before comparing: each host's data folder in
-// any string is "<data-dir>", and the values of the `ignore` keys are "…" (boot ids, start times, fibers). The rest is
+// any string is "<data-dir>", a lone UTF-16 surrogate is U+FFFD (the TypeScript host sends the half of an emoji a
+// string was cut in, which a Rust string can't hold: the Rust host reads it as U+FFFD, huntaway_store::json_text), and
+// the values of the `ignore` keys are "…" (boot ids, start times, fibers). The rest is
 // compared as JSON text, so the order of an object's keys counts too. A difference prints the call and each path where
 // the answers part, the TypeScript host's (or the saved) value first.
 //
@@ -358,7 +360,7 @@ const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g
 
 function normalize(value, ignore, dataDir, made = new Map()) {
   if (typeof value === "string") {
-    let s = (dataDir ? value.replaceAll(dataDir, "<data-dir>") : value).replace(TEST_DATA_DIR, "<data-dir>")
+    let s = (dataDir ? value.replaceAll(dataDir, "<data-dir>") : value).replace(TEST_DATA_DIR, "<data-dir>").toWellFormed()
     for (const [v, label] of made) s = s.replaceAll(v, label)
     return ignore.has("<uuid>") ? s.replace(UUID, "<uuid>") : s
   }

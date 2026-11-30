@@ -246,6 +246,6 @@ export default defineConfig({
     ],
   },
   test: {
-    projects: ["apps/server", "apps/web", "apps/desktop", "apps/mobile", "packages/*"],
+    projects: ["apps/server", "apps/plugin-host", "apps/web", "apps/desktop", "apps/mobile", "packages/*"],
   },
 })

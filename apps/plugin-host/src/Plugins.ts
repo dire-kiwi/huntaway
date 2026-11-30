@@ -64,6 +64,9 @@ const Params = {
   instructions: Schema.Struct({ plugin: Schema.String, run: Schema.NullOr(RunContext) }),
   offer: Schema.Struct({ plugin: Schema.String, tool: Schema.String, run: RunContext }),
   route: Schema.Struct({
+    /** The route the server matched and authorised: its plugin, and its place in that plugin's routes. */
+    plugin: Schema.String,
+    route: Schema.Int,
     url: Schema.String,
     method: Schema.String,
     headers: Schema.Array(Schema.Tuple([Schema.String, Schema.String])),
@@ -127,20 +130,30 @@ const describe = (l: Loaded) => {
   }
 }
 
-/** A web handler for every started plugin's routes, at `/plugins/<id><path>` (the server has checked their auth). */
-const routesHandler = (loaded: ReadonlyArray<Loaded>) =>
-  HttpRouter.toWebHandler(
-    HttpRouter.use((router) =>
-      Effect.forEach(
-        loaded.flatMap((l) => (l.parts?.routes ?? []).map((route) => ({ plugin: l.plugin.id, route }))),
-        ({ plugin, route }) =>
-          router.add(route.method, `/plugins/${plugin}${route.path}`, (request) =>
-            route.handle(request).pipe(Effect.annotateLogs({ module: "plugin", plugin })),
+/** Where a plugin's route is kept: its plugin and its place in the plugin's `routes` (the `routes` `describe` sends). */
+const routeKey = (plugin: string, index: number) => `${plugin}#${index}`
+
+/**
+ * A web handler for each started plugin's route, at `/plugins/<id><path>`, alone: the server matched the request to
+ * that route and checked its auth, so only that route may answer it. A URL that route doesn't match (one the server read
+ * differently: `..`, an escaped `.` or `/`, letters in another case) is a 404 here, never another route.
+ */
+const routeHandlers = (loaded: ReadonlyArray<Loaded>) =>
+  new Map(
+    loaded.flatMap((l) =>
+      (l.parts?.routes ?? []).map((route, index) => {
+        const plugin = l.plugin.id
+        const handler = HttpRouter.toWebHandler(
+          HttpRouter.use((router) =>
+            router.add(route.method, `/plugins/${plugin}${route.path}`, (request) =>
+              route.handle(request).pipe(Effect.annotateLogs({ module: "plugin", plugin })),
+            ),
           ),
-        { concurrency: 1, discard: true },
-      ),
+          { disableLogger: true },
+        )
+        return [routeKey(plugin, index), handler] as const
+      }),
     ),
-    { disableLogger: true },
   )
 
 const headersOf = (pairs: ReadonlyArray<readonly [string, string]>) => {
@@ -152,9 +165,9 @@ const headersOf = (pairs: ReadonlyArray<readonly [string, string]>) => {
 /** The host's answers to the server's questions, over the plugins `installed`. */
 export const makeHandle = Effect.fnUntraced(function* (installed: ReadonlyArray<Plugin>) {
   const services = yield* Effect.context<HttpClient.HttpClient | FileSystem.FileSystem | Path.Path | Scope.Scope | Board>()
-  const state = yield* Ref.make<{ readonly loaded: ReadonlyArray<Loaded>; readonly handler: ReturnType<typeof routesHandler> | null }>({
+  const state = yield* Ref.make<{ readonly loaded: ReadonlyArray<Loaded>; readonly routes: ReturnType<typeof routeHandlers> | null }>({
     loaded: [],
-    handler: null,
+    routes: null,
   })
 
   const startAll = Effect.fnUntraced(function* (facts: HostFacts) {
@@ -176,7 +189,7 @@ export const makeHandle = Effect.fnUntraced(function* (installed: ReadonlyArray<
       loaded.push({ plugin, parts: exit.value, error: null })
       yield* Effect.logInfo(`plugin ${plugin.id} ${plugin.version} started`)
     }
-    yield* Ref.set(state, { loaded, handler: routesHandler(loaded) })
+    yield* Ref.set(state, { loaded, routes: routeHandlers(loaded) })
     return loaded.map(describe)
   })
 
@@ -237,8 +250,10 @@ export const makeHandle = Effect.fnUntraced(function* (installed: ReadonlyArray<
       case "route":
         return Effect.gen(function* () {
           const p = yield* decode(Params.route)(params)
-          const handler = (yield* Ref.get(state)).handler
-          if (handler === null) return yield* PluginError.unavailable("the plugins haven't started")
+          const routes = (yield* Ref.get(state)).routes
+          if (routes === null) return yield* PluginError.unavailable("the plugins haven't started")
+          const handler = routes.get(routeKey(p.plugin, p.route))
+          if (handler === undefined) return yield* PluginError.notFound(`${p.plugin} has no route ${p.route}`)
           const body = p.body === "" ? null : Base64.decode(p.body)
           if (body !== null && body._tag === "Failure") return yield* PluginError.invalid("the request's body isn't base64")
           const response = yield* Effect.promise(() =>

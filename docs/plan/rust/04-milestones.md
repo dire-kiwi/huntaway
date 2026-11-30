@@ -412,7 +412,8 @@ phone's pairing (HE-91's `Devices`, which the phone app needs of a host and R8.2
   its production node_modules) with the Node it runs on (`node/`, optional: without it, a host's Node 24 on the PATH,
   else no plugins). The package's `huntaway` is the launcher with a preamble: `HUNTAWAY_IMPL=rust` whatever the environment says, its own
   `huntaway-rs` whatever `HUNTAWAY_RS_BIN` says, and `HUNTAWAY_PLUGIN_HOST`/`HUNTAWAY_NODE` at its plugin host and
-  Node (the launcher itself takes a Rust release only with `HUNTAWAY_IMPL=rust`; a later change can make it take
+  Node whatever the environment says, which it doesn't pass on to the release it execs, nor `install-service` to a
+  unit ([06-switch.md](06-switch.md#a-host-installed-from-a-release); `scripts/package-rust-test.sh`) (the launcher itself takes a Rust release only with `HUNTAWAY_IMPL=rust`; a later change can make it take
   `huntaway-rs` beside it with no `server/` as Rust, and the preamble goes). The workflow attaches it as
   `huntaway-rs-server-<v>-<os>-<arch>.tar.gz`, which Rust hosts update from (below). Checked: the package built here (`--version` with no `HUNTAWAY_IMPL`, served on a free port
   and a fresh folder, `/api/health`'s version and commit, the UI, the docs plugin started from `plugin-host/`, the

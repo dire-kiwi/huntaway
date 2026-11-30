@@ -38,6 +38,16 @@ subcommand, the hooks agents run, restarts (exit 75) and Rebuild & restart alike
 **Back**: remove the two variables (install the service again without them, or delete the lines) and restart. The
 folder is the TypeScript server's as before.
 
+**Rebuild & restart** (Settings → Server, a hub's Update, `--update-from`) on a checkout host builds what the restarted
+launcher runs, on either host: the React UI, then `rust/web/build.sh` when the checkout has `rust/web/dist` (the GPUI
+build it serves at `/`; a checkout that never built it keeps serving the React app there and isn't made to need
+wasm-bindgen; the TypeScript host skips it without cargo on the PATH). The Rust host then runs `cargo build -p
+huntaway-server -p ia-shim` in the profile of the `huntaway-rs` the launcher runs: `--release` when `HUNTAWAY_RS_BIN`
+is `<target>/release/huntaway-rs`, the debug build when it is `<target>/debug/huntaway-rs` or unset (`<target>` is
+`CARGO_TARGET_DIR`, else the checkout's `target/`). With `HUNTAWAY_RS_BIN` anywhere else it refuses to start, saying
+so, before a hub's Update changes the checkout: the restart would run that binary unchanged while reporting the new
+commit. The TypeScript host builds the release ia-shim as before.
+
 ## A host installed from a release
 
 A TypeScript release (`server/` beside its `huntaway`) always runs the TypeScript server, whatever `HUNTAWAY_IMPL`
@@ -59,6 +69,11 @@ the other release's `huntaway` on the same folder.
    for the TypeScript one) when that is newer than itself, so a Rust host never goes back to a newer TypeScript
    release the host had updated to before the switch, and the TypeScript host started again (the way back) finds its
    `app/` as it left it.
+4. Each Rust release runs its own plugin host and Node: its launcher sets `HUNTAWAY_PLUGIN_HOST` and `HUNTAWAY_NODE`
+   to its `plugin-host/` and `node/` whatever the environment says, the launcher doesn't pass on to what it execs a
+   variable naming its own release's files, and `install-service` leaves both out of the unit
+   (`scripts/package-rust-test.sh`). Before, every later release kept the first one's, which broke plugins once
+   updates pruned it.
 
 **Back**: `scripts/install-release-host.sh --version <the TypeScript version>` points `current` back at the
 TypeScript release (it is kept installed), then the printed `install-service` command, or restart the unit if it runs

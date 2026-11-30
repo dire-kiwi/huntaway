@@ -45,6 +45,41 @@
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+
+# The launcher, as the TypeScript package has it, with what a Rust package needs set before its first line that reads
+# them: it runs huntaway-rs (HUNTAWAY_IMPL=rust, which it keeps in the environment, so the hooks and restarts it runs
+# are Rust too), and huntaway-rs finds the plugin host and its Node here. They're set whatever the environment says,
+# as HUNTAWAY_IMPL is: a release execs the next one (Update, Roll back, the startup's choice) with its environment, and
+# the next one runs its own plugin host and Node, not the first release's (which a later update prunes). The launcher
+# doesn't pass on a variable that names its own release's files (apps/server/bin/huntaway, before it execs), and
+# install-service leaves both out of the unit (huntaway-update's service::ONCE). scripts/package-rust-test.sh tests it.
+preamble='# scripts/package-rust.sh: a Rust release. huntaway-rs beside this script is the server, whatever HUNTAWAY_RS_BIN
+# or HUNTAWAY_IMPL say (as a TypeScript release runs its own); the plugin host is in plugin-host/, on node/bin/node when
+# there is one, whatever HUNTAWAY_PLUGIN_HOST and HUNTAWAY_NODE say.
+HUNTAWAY_IMPL=rust
+export HUNTAWAY_IMPL
+unset HUNTAWAY_RS_BIN
+if [ -f "$here/plugin-host/src/main.js" ]; then
+  HUNTAWAY_PLUGIN_HOST=$here/plugin-host/src/main.js
+  export HUNTAWAY_PLUGIN_HOST
+fi
+if [ -x "$here/node/bin/node" ]; then
+  HUNTAWAY_NODE=$here/node/bin/node
+  export HUNTAWAY_NODE
+fi'
+# write_launcher <file>: apps/server/bin/huntaway with the preamble after its `here=` line.
+write_launcher() {
+  awk -v preamble="$preamble" '{ print } /^here=\$\(dirname "\$self"\)$/ && !done { print preamble; done = 1 } END { if (!done) exit 1 }' \
+    "$root/apps/server/bin/huntaway" > "$1" ||
+    { echo "apps/server/bin/huntaway has no 'here=\$(dirname \"\$self\")' line to add the Rust package's settings after" >&2; exit 1; }
+  chmod 755 "$1"
+}
+# `--launcher <file>` writes the package's launcher only (scripts/package-rust-test.sh, the releases e2e test).
+if [[ ${1:-} == --launcher ]]; then
+  write_launcher "${2:?usage: $0 --launcher <file>}"
+  exit 0
+fi
+
 out=${1:?usage: $0 <out dir> [<node binary>]}
 node_bin=${2:-}
 if [[ -n $node_bin ]]; then
@@ -83,25 +118,7 @@ out=$(cd "$out" && pwd)
 scratch=$(mktemp -d "${TMPDIR:-/tmp}/package-rust.XXXXXX")
 trap 'rm -rf "$scratch"' EXIT
 
-# The launcher, as the TypeScript package has it, with what a Rust package needs set before its first line that reads
-# them: it runs huntaway-rs (HUNTAWAY_IMPL=rust, which it keeps in the environment, so the hooks and restarts it runs
-# are Rust too), and huntaway-rs finds the plugin host and its Node here.
-preamble='# scripts/package-rust.sh: a Rust release. huntaway-rs beside this script is the server, whatever HUNTAWAY_RS_BIN
-# or HUNTAWAY_IMPL say (as a TypeScript release runs its own); the plugin host is in plugin-host/, on node/bin/node when there is one.
-HUNTAWAY_IMPL=rust
-export HUNTAWAY_IMPL
-unset HUNTAWAY_RS_BIN
-if [ -z "${HUNTAWAY_PLUGIN_HOST:-}" ] && [ -f "$here/plugin-host/src/main.js" ]; then
-  HUNTAWAY_PLUGIN_HOST=$here/plugin-host/src/main.js
-  export HUNTAWAY_PLUGIN_HOST
-fi
-if [ -z "${HUNTAWAY_NODE:-}" ] && [ -x "$here/node/bin/node" ]; then
-  HUNTAWAY_NODE=$here/node/bin/node
-  export HUNTAWAY_NODE
-fi'
-awk -v preamble="$preamble" '{ print } /^here=\$\(dirname "\$self"\)$/ && !done { print preamble; done = 1 } END { if (!done) exit 1 }' \
-  "$root/apps/server/bin/huntaway" > "$out/huntaway" ||
-  { echo "apps/server/bin/huntaway has no 'here=\$(dirname \"\$self\")' line to add the Rust package's settings after" >&2; exit 1; }
+write_launcher "$out/huntaway"
 
 for bin in huntaway-rs ia-shim approval-hook gh-hook gh-run huntaway-speech-worker; do
   cp "$target/$bin" "$out/$bin"
