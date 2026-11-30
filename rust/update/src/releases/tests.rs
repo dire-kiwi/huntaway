@@ -17,6 +17,9 @@ use crate::supervisor::Supervisor;
 struct Host {
     releases: Arc<Releases>,
     config: ServerConfig,
+    events: Arc<Events>,
+    /// What its restarts would have exec'd.
+    execs: Arc<std::sync::Mutex<Vec<crate::supervisor::ExecCall>>>,
     app: std::path::PathBuf,
     dir: tempfile::TempDir,
 }
@@ -38,16 +41,19 @@ fn host_on(repo: Option<&str>, version: &str, exe_in_app: Option<&str>, api: &st
         None => dir.path().join("bin/huntaway"),
     });
     let events = Arc::new(Events::new());
-    let restarts = Restarts::new(events.clone(), Supervisor::default(), vec![]);
+    let (supervisor, execs) = Supervisor::recording();
+    let restarts = Restarts::new(events.clone(), supervisor, vec![]);
     let releases = Releases::new(
         ReleaseConfig::of(&config),
-        events,
+        events.clone(),
         restarts,
         Arc::new(|| false),
     );
     Host {
         releases,
         config,
+        events,
+        execs,
         app,
         dir,
     }
@@ -438,4 +444,60 @@ async fn a_rust_host_stages_a_releases_rust_package_not_its_typescript_one() {
     );
     assert!(!h.app.join("0.4.0").exists());
     assert_eq!(read_installed(&h.app).staged.as_deref(), Some("0.2.0"));
+}
+
+/// Until the restart job has ended (unsupervised, a test's restart job ends failed once it tried to exec).
+async fn restart_ended(watch: &mut huntaway_platform::events::Watch) {
+    while let Some(e) = watch.live.recv().await {
+        if e.kind() == "restart" && e.0.get("phase").and_then(Value::as_str) == Some("failed") {
+            return;
+        }
+    }
+}
+
+#[tokio::test]
+async fn a_hubs_push_updates_a_rust_host_onto_the_rust_package_of_the_hubs_version() {
+    let releases = Arc::new(std::sync::Mutex::new("[]".to_owned()));
+    let files: Files = Arc::default();
+    let url = fake_github(releases.clone(), files.clone()).await;
+    let mut list = vec![];
+    for (version, rust) in [("0.2.0", true), ("0.3.0", false)] {
+        let mut assets = vec![(
+            format!("huntaway-server-{version}-linux-x64.tar.gz"),
+            tarball(
+                &format!("huntaway-server-{version}-linux-x64"),
+                version,
+                false,
+            ),
+        )];
+        if rust {
+            let top = format!("huntaway-rs-server-{version}-linux-x64");
+            assets.push((format!("{top}.tar.gz"), tarball(&top, version, true)));
+        }
+        files.lock().unwrap().extend(assets.iter().cloned());
+        list.insert(0, release_json(&url, version, &assets));
+    }
+    *releases.lock().unwrap() = Value::Array(list).to_string();
+    let h = host_on(Some("o/r"), "0.1.0", None, &url);
+
+    // A hub on 0.3.0, which has no Rust package: the host checks, and says so rather than taking the TypeScript one.
+    let Err(RpcError::Invalid { reason, .. }) = h.releases.update_from_hub("0.3.0").await else {
+        panic!("a hub's push took a Rust host onto a release without a Rust package")
+    };
+    assert!(
+        reason.contains("has no huntaway-rs-server-0.3.0-linux-x64.tar.gz"),
+        "{reason}"
+    );
+    // A hub on 0.2.0: the host downloads and stages 0.2.0's Rust package, and execs it.
+    let mut watch = h.events.watch(None);
+    let r = h.releases.update_from_hub("v0.2.0").await.unwrap();
+    assert_eq!(r.version.as_deref(), Some("0.2.0"));
+    restart_ended(&mut watch).await;
+    let execs = h.execs.lock().unwrap().clone();
+    assert_eq!(
+        execs.iter().map(|e| e.exe.clone()).collect::<Vec<_>>(),
+        [h.app.join("0.2.0/huntaway").display().to_string()]
+    );
+    assert!(h.app.join("0.2.0/huntaway-rs").is_file());
+    assert!(!h.dir.path().join("app").exists());
 }

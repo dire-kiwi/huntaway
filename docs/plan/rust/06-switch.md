@@ -47,13 +47,18 @@ the other release's `huntaway` on the same folder.
 1. Install the Rust release beside the TypeScript one: `scripts/install-release-host.sh --rust [--version <v>]
    [--data-dir <folder>] [--port <port>]` downloads the release's `huntaway-rs-server-<v>-<os>-<arch>.tar.gz`,
    checks its sha256 and that it runs, unpacks it into `<dir>/rs-<v>/` and points `<dir>/current` at it. It prints
-   the `install-service` and `serve` commands. Stop the TypeScript host (its agents keep running), then run the
-   service one.
-2. **Release updates stay off on it** (the printed commands leave out `HUNTAWAY_RELEASE_UPDATES`): a release's
-   `huntaway-server-…` tarball is still the TypeScript server, and an Update would take the host back to it. That
-   changes when a release publishes the Rust package under the `huntaway-server` name (the last step below).
-3. At startup a server execs the release it last updated to (`<data folder>/app/`) when that is newer than itself.
-   Install a Rust release at least as new as the newest TypeScript release the host has updated to.
+   the `install-service` and `serve` commands, with release updates on (`HUNTAWAY_RELEASE_UPDATES`). Stop the
+   TypeScript host (its agents keep running), then run the service one.
+2. **Release updates** work on it as on a TypeScript host (Settings → Server → Update and Roll back, the automatic
+   checks and downloads, a hub's Update from Settings → Hosts), but onto Rust releases only: the Rust host takes a
+   release's `huntaway-rs-server-<v>-<os>-<arch>.tar.gz` and never its `huntaway-server-…` (the TypeScript server),
+   and keeps what it downloads in `<data folder>/app-rs/`, with its own `state.json`, where the TypeScript host keeps
+   its own in `app/`. A release without a Rust package for the machine isn't offered to it; a hub that runs such a
+   release and pushes an Update gets "release v has no huntaway-rs-server-… , the package this host updates from".
+3. At startup each server execs the release of its own kind it last updated to (`app-rs/` for the Rust host, `app/`
+   for the TypeScript one) when that is newer than itself, so a Rust host never goes back to a newer TypeScript
+   release the host had updated to before the switch, and the TypeScript host started again (the way back) finds its
+   `app/` as it left it.
 
 **Back**: `scripts/install-release-host.sh --version <the TypeScript version>` points `current` back at the
 TypeScript release (it is kept installed), then the printed `install-service` command, or restart the unit if it runs
@@ -126,5 +131,8 @@ The React build is kept for one release as the way back, then removed with the T
 
 When every machine has switched and stayed: the release workflow names the Rust package `huntaway-server-…` (so
 release updates and the desktop app's server go to it), the TypeScript server, `apps/web` and the cookie switch are
-removed, and `HUNTAWAY_IMPL` goes from the launcher. Until then, new features go into Rust only
+removed, and `HUNTAWAY_IMPL` goes from the launcher. The Rust package keeps its `huntaway-rs-server-…` name as well,
+which Rust hosts update from. Before a TypeScript host can update onto the renamed package, the Rust server must
+settle as current, and roll back from, a release it was exec'd as from `app/` (it settles only `app-rs/` now, so the
+TypeScript launcher's next start would mark it bad). Until then, new features go into Rust only
 ([04-milestones.md](04-milestones.md#working-on-a-board-while-building-its-replacement)).

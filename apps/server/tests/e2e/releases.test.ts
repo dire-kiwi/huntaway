@@ -36,8 +36,7 @@ const APP = rust ? "app-rs" : "app"
 const OTHER_APP = rust ? "app" : "app-rs"
 /** The Rust server a Rust release of this checkout runs: the launcher's choice from a checkout. */
 const rsBin =
-  process.env["HUNTAWAY_RS_BIN"] ??
-  `${process.env["CARGO_TARGET_DIR"] ?? new URL("../../../../target", import.meta.url).pathname}/debug/huntaway-rs`
+  process.env["HUNTAWAY_RS_BIN"] ?? `${process.env["CARGO_TARGET_DIR"] ?? new URL("../../../../target", import.meta.url).pathname}/debug/huntaway-rs`
 
 /**
  * A release's server: this checkout's, with the release's build.json; or one that never comes up; or a wrong
@@ -48,10 +47,7 @@ type Kind = "good" | "never_up" | "wrong_version" | "dies_after_recovery"
 
 /** The Rust package's launcher (scripts/package-rust.sh's preamble): it runs the huntaway-rs beside it. */
 const rustLauncher = () =>
-  readFileSync(launcher, "utf8").replace(
-    /^here=\$\(dirname "\$self"\)$/m,
-    (line) => `${line}\nHUNTAWAY_IMPL=rust\nexport HUNTAWAY_IMPL\nunset HUNTAWAY_RS_BIN`,
-  )
+  readFileSync(launcher, "utf8").replace(/^here=\$\(dirname "\$self"\)$/m, (line) => `${line}\nHUNTAWAY_IMPL=rust\nexport HUNTAWAY_IMPL\nunset HUNTAWAY_RS_BIN`)
 
 /** For the shell: single-quoted. */
 const shq = (s: string) => `'${s.replaceAll("'", `'\\''`)}'`

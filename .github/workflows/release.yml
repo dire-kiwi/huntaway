@@ -166,7 +166,7 @@ jobs:
   # HE-141, R9.2: the Rust server's release, scripts/package-rust.sh's: huntaway-rs (the release profile, LLVM), ia-shim,
   # the hook programs, the speech worker, the React UI (ui/) and the GPUI web build (web/, wasm-opt'd), the plugin host
   # compiled to .js with its node_modules and the Node it runs on, in the TypeScript tarball's layout (build.json, one
-  # top folder, a .sha256). It's attached as huntaway-rs-server-<v>-<os>-<arch>.tar.gz, which no host updates from yet:
+  # top folder, a .sha256). It's attached as huntaway-rs-server-<v>-<os>-<arch>.tar.gz, which Rust hosts update from;
   # at the host switch (R9.5) it takes the huntaway-server name and the TypeScript one goes. The desktop app's GPUI
   # build (rust/desktop) isn't packaged here yet: the Electron app above is the release's.
   rust:
