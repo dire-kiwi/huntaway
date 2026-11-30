@@ -131,10 +131,27 @@ function playwright() {
 }
 
 /**
+ * How Chromium rasterizes the React page's glyphs, assigned to every font after the system's rules: grey anti-aliasing,
+ * slight hinting, no LCD subpixel colours. The thresholds were measured so (Arch's defaults). GitHub's Ubuntu runners
+ * turn subpixel `rgba` on, which draws every glyph of the React page with colour fringes the GPUI page (grey, its own
+ * rasterizer) never has: 35 of 61 screens of a shard went over their threshold by text alone (guide 6.7% → 11.7%).
+ */
+const RENDERING = {
+  antialias: "<bool>true</bool>",
+  hinting: "<bool>true</bool>",
+  hintstyle: "<const>hintslight</const>",
+  autohint: "<bool>false</bool>",
+  rgba: "<const>none</const>",
+  lcdfilter: "<const>lcddefault</const>",
+  embolden: "<bool>false</bool>",
+}
+
+/**
  * A fontconfig file for the browser: the system's, with the sans-serif families the React page falls back to (it asks
  * for Inter, which it doesn't bundle, then the system's sans) resolved to Liberation Sans, which the GPUI page bundles
  * (rust/widgets/assets/fonts). Without it the React page draws in whatever sans the machine has (DejaVu Sans on Ubuntu, so on
  * GitHub's runners): Adwaita Sans in its place took the board from 1.64% to 2.22%. Answers its path, in `dir`.
+ * It also pins how Chromium rasterizes the React page's glyphs (RENDERING), whatever the system's fontconfig says.
  */
 function fontsConf(dir) {
   const system = process.env.FONTCONFIG_FILE || "/etc/fonts/fonts.conf"
@@ -158,6 +175,11 @@ ${families
   </match>`,
   )
   .join("\n")}
+  <match target="font">
+${Object.entries(RENDERING)
+  .map(([name, value]) => `    <edit name="${name}" mode="assign">${value}</edit>`)
+  .join("\n")}
+  </match>
 </fontconfig>
 `,
   )

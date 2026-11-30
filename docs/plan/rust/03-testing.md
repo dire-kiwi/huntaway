@@ -479,7 +479,14 @@ channel (not `pixelmatch`), with glyph edges counted; beside it, the mismatch **
 page's text runs, SVGs and images, a pixel around each, left out), which is layout, boxes and colours, and is the
 sharper check. The browser's fontconfig resolves the React page's sans-serif fallbacks (it asks for Inter, which it
 does not bundle, then the system's sans) to Liberation Sans, the font `huntaway-ui` bundles, so a machine's own sans
-does not count: Adwaita Sans in its place took the board from 1.64 % to 2.22 %, and Ubuntu's is DejaVu Sans.
+does not count: Adwaita Sans in its place took the board from 1.64 % to 2.22 %, and Ubuntu's is DejaVu Sans. The same
+file pins how Chromium rasterizes those glyphs, after the system's rules: grey anti-aliasing (`rgba` none), slight
+hinting, the default LCD filter, no autohint or embolden, which is what the thresholds below were measured at (Arch's
+defaults). GitHub's Ubuntu runners turn subpixel `rgba` (rgb) on, and the React page's every glyph then has colour
+fringes the GPUI page's grey glyphs never have: 35 of 61 screens of a shard went over their threshold by text alone
+(`guide` 5.31 % → 11.72 %, `settings.profiles` 0.44 % → 0.88 %) while the GPUI page's shots were byte for byte those
+of this machine. With the rendering pinned, a fontconfig that turns `rgba` on gives the same React shots as one that
+does not.
 `--cases tests/parity/ui-cases.json` runs every screen (`name`, `path`, `query`, `size`, `scale`, `storage`,
 `session`, `actions`, `steps` (ui-check.mjs's, on the React page only), `clip`, `replay`, `mask`, `threshold`,
 `outside`, `why`), writes `<out>/<screen>/{a,b,diff}.png` and `<out>/table.md`, and fails on a screen
@@ -541,7 +548,7 @@ request_user_input and an HTML page (`html_render`, both in-process MCP calls, `
 | `thread.tools` (scrolled to the end) | 3.14 % | 3.3 % | 0.89 % | 1 % |
 | `thread.tools.open` (the earlier calls shown, a failed command and the todo list opened) | 2.16–2.32 % | 2.5 % | 0.00–0.02 % | 0.1 % |
 | `thread.subagent` (its row opened) | 1.82–1.96 % | 2.2 % | 0.20–0.22 % | 0.3 % |
-| `thread.subagent.own` (its own thread, with the bar) | 1.54 % | 2 % | 0.54 % | 0.7 % |
+| `thread.subagent.own` (its own thread, with the bar and the composer) | 1.14 % | 1.5 % | 0.21 % | 0.32 % |
 | `thread.running` | 1.02–1.15 % | 1.5 % | 0.00–0.02 % | 0.1 % |
 | `thread.streaming` | 1.47 % | 2 % | 0.02 % | 0.1 % |
 | `thread.long` (the end) | 2.02–2.08 % | 2.5 % | 0.00 % | 0.1 % |
@@ -558,7 +565,10 @@ What's left is text drawn by two rasterizers, but for `thread.tools`, over the p
 the Markdown reply's blocks is a 64th of a pixel higher than huntaway-markdown puts it (and than Chromium puts it on the
 crate's own dev page, where the crate matches to the 64th), 0.11px over the reply, which takes the thread's end over a
 half pixel, and everything above it is a pixel off. The `[data-thread]` clip of `thread.subagent.own` takes in the React
-composer too, which the GPUI page doesn't draw.
+composer too, so its GPUI page is `?page=thread&composer=1` (huntaway-ui's `task::ThreadWithComposer`: the thread with the
+task's composer under it); without it the case measured 0.82 % outside text, over its 0.7 %. What's left outside text
+there is the tool group's second row, a pixel taller than Chromium's (the subagent's own column isn't settled as the
+main thread's rows are).
 
 ### The composer
 

@@ -272,6 +272,11 @@ impl ThreadView {
         self.task.as_ref()
     }
 
+    /// The task's host, once the board has the task (empty until then).
+    pub fn host(&self) -> &str {
+        &self.host
+    }
+
     /// Follows `task` on `host` though the board hasn't got it (a routine's thread, which no list has).
     pub fn set_fetched(&mut self, host: &str, task: Arc<Task>, cx: &mut Context<Self>) {
         self.fetched = Some((host.to_owned(), task));
@@ -1104,6 +1109,9 @@ impl ThreadView {
                 .a11y(Node::new(Role::Generic).key("older"))
                 .into_any_element()
         });
+        // Its column is one row starting on a whole pixel (under the 40px bar), counted afresh each frame: not what the
+        // main thread's last entry left (whose cells would pile up frame by frame).
+        self.drift = Drift::default();
         div()
             .flex()
             .flex_col()
