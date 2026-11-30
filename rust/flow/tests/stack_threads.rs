@@ -186,9 +186,11 @@ impl Board {
         .await;
     }
 
-    /// A merged task deleted as TaskDeletion deletes it: the levels on it unstacked first (`TaskBase.unstack`, which
-    /// starts them from where their own work starts), then its row.
+    /// A merged task deleted as TaskDeletion deletes it: its stack's thread read (`before_delete`), the levels on it
+    /// unstacked (`TaskBase.unstack`, which starts them from where their own work starts), the thread rehomed, then its
+    /// row.
     async fn delete_merged(&self, id: &str) {
+        let facts = self.threads.before_delete(&self.reload(id)).unwrap();
         let on: Vec<String> = self
             .areas
             .db
@@ -210,9 +212,10 @@ impl Board {
             )
             .await;
         }
-        // TaskDeletion's `rehome` (the thread moved where its stack is before the row goes) is the reactor's settle
-        // here, once the levels are unstacked: the board's delete gives a thread only to a level still on the task.
-        self.areas.changes.idle().await;
+        // The thread goes where its stack will have a home before the row goes: the board's delete gives a thread only
+        // to a level still on the task.
+        // With no home, the thread goes with the row (its run is TaskDeletion's to stop).
+        let _homeless = self.threads.rehome(&self.reload(id), &facts).await.unwrap();
         self.delete(id).await;
     }
 

@@ -35,7 +35,11 @@ fn git(dir: &str, args: &[&str]) -> String {
         .env("GIT_CONFIG_GLOBAL", "/dev/null")
         .output()
         .unwrap();
-    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
     String::from_utf8_lossy(&out.stdout).into_owned()
 }
 
@@ -107,13 +111,7 @@ impl Host {
             .await
             .unwrap();
         let id = t["id"].as_str().unwrap().to_owned();
-        let row = self
-            .server
-            .git()
-            .worktrees
-            .setup(&id, true)
-            .await
-            .unwrap();
+        let row = self.server.git().worktrees.setup(&id, true).await.unwrap();
         assert_eq!(row.worktree_state, WorktreeState::Ready);
         (id, row.worktree_path.unwrap(), row.branch.unwrap())
     }
@@ -136,9 +134,7 @@ async fn a_task_with_a_worktree_is_deleted_with_it_and_its_branch() {
     assert!(!Path::new(&wt).exists(), "its worktree went");
     assert!(!h.branches().contains(&branch), "and its branch");
     // Its branch kept unless asked.
-    h.call("tasks.delete", json!({ "id": kept }))
-        .await
-        .unwrap();
+    h.call("tasks.delete", json!({ "id": kept })).await.unwrap();
     assert!(!Path::new(&kept_wt).exists());
     assert!(h.branches().contains(&kept_branch));
     assert_eq!(
@@ -224,13 +220,7 @@ async fn recovery_settles_worktrees_left_in_flux() {
         .unwrap();
     huntaway_server::lifecycle::recovery::run(&h.server.areas, None, Some(h.server.git()), None)
         .await;
-    let row = |id: &str| {
-        h.server
-            .db
-            .read(|c| task::get(c, id))
-            .unwrap()
-            .unwrap()
-    };
+    let row = |id: &str| h.server.db.read(|c| task::get(c, id)).unwrap().unwrap();
     assert_eq!(row(&there).worktree_state, WorktreeState::Ready);
     let gone = row(&gone);
     assert_eq!(
@@ -267,7 +257,11 @@ async fn a_worktree_that_goes_ends_its_tasks_terminals() {
             .unwrap()
     };
     let name = huntaway_machine::terminal::tmux::session_name(&id, None);
-    assert!(tmux(&["new-session", "-d", "-s", &name, "-c", &wt]).status.success());
+    assert!(
+        tmux(&["new-session", "-d", "-s", &name, "-c", &wt])
+            .status
+            .success()
+    );
     let running = |h: &Host| {
         let (terminals, id) = (h.server.terminals.clone(), id.clone());
         async move { terminals.status(&id, None).await.unwrap().running }
