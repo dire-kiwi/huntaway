@@ -55,6 +55,8 @@ done
 node -e '
 const { DatabaseSync } = require("node:sqlite")
 const db = new DatabaseSync(process.argv[1])
+// The server writes to it too as it runs: wait for its lock rather than fail on it ("database is locked", seen on CI).
+db.exec("PRAGMA busy_timeout = 10000")
 db.prepare("INSERT OR REPLACE INTO learning_guide_pages (subject_id, path, title, position, content, updated_at) VALUES (?, ?, ?, ?, ?, ?)").run(
   process.argv[2], "diagram", "A diagram", 2,
   "# A diagram\n\nHow a chart moves:\n\n```mermaid\ngraph LR\n  Idle --> Running\n  Running --> Done\n```\n\nThat is all.\n",
