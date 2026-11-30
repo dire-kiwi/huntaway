@@ -361,9 +361,8 @@ impl<'a> Profiles<'a> {
     /// inside). Refused while one of its agents runs. Emits `project_deleted` for each project, `task_deleted` for
     /// each task in no project, then `profiles_changed`.
     ///
-    /// The TS server first removes its projects' tasks' worktrees and start refs from their repositories, with git;
-    /// this server doesn't run git for them yet, so a profile with any is `Unavailable` here, rather than leaving them
-    /// in the repositories.
+    /// Its projects' tasks' worktrees and start refs are removed from their repositories first, by `profiles.delete`
+    /// (`Worktrees::clear_profile`).
     pub fn delete(&self, id: &str) -> Result<(), Fail> {
         let running = |n: i64| {
             format!(
@@ -372,12 +371,6 @@ impl<'a> Profiles<'a> {
             )
         };
         refuse_while_running(self.db.read(|c| profile::running(c, id))?, running)?;
-        if self.db.read(|c| profile::worktrees(c, id))? > 0 {
-            return Err(Fail::Error(RpcError::Unavailable {
-                what: "profiles.delete on the Rust host".into(),
-                reason: "removing its tasks' worktrees isn't ported to the Rust host yet".into(),
-            }));
-        }
         let deleted = self.db.tx(|tx| {
             if profile::get(tx, id)?.is_none() {
                 return Err(not_found(id));

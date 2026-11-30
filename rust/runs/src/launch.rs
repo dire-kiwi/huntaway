@@ -724,6 +724,10 @@ impl LaunchFacts {
             ),
         };
         let dir = format!("{root}/{}", tmp_folder(&owner));
+        // Under the lock `TaskTmp` decides and renames a folder away under.
+        let _held = crate::task_tmp::LOCK
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
         let made = (|| -> Result<(), String> {
             std::fs::DirBuilder::new()
                 .recursive(true)

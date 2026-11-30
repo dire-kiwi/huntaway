@@ -1,5 +1,5 @@
 //! The board tools' links to the server's other areas (HE-141, R4.3/R4.4; `huntaway_mcp::board::links`): the runs
-//! (`Runs.send`, `isRunning`, a task's deletion stopping its runs, `RunInput.queuedForTurnEnd`, `TaskTmp`), the
+//! (`Runs.send`, `isRunning`, a task's deletion (`TaskDeletion`), `RunInput.queuedForTurnEnd`, `TaskTmp`), the
 //! permission prompts and questions (`Permissions.approve`/`asked`/`ask`, `Questions.card`/`ask`), the approval rules
 //! (a wait's command is a Bash call), GitHub (`PrWatch`, `Gh.shellEnv`) and the workflows' latest runs (R7.4,
 //! `WorkflowEngine.latestRuns` for `get_task`).
@@ -16,7 +16,7 @@ use huntaway_mcp::board::common::told;
 use huntaway_mcp::board::links::{ApprovalKind, CommandAnswer, Links, NoLinks, SendFail};
 use huntaway_mcp::tool::{Caller, ToolError};
 use huntaway_platform::changes::Actor;
-use huntaway_protocol::contracts::{AgentWait, PermissionMode, Task, TaskKind, TaskType};
+use huntaway_protocol::contracts::{AgentWait, PermissionMode, Task};
 use huntaway_protocol::errors::RpcError;
 use huntaway_runs::permissions::prompts::PromptKind;
 use huntaway_runs::permissions::questions::{QuestionArgs, card};
@@ -104,38 +104,21 @@ impl Links for ServerLinks {
         self.server.runs().is_some_and(|r| r.runs.is_running(task))
     }
 
-    /// As `tasks.delete` deletes it: its runs (and its review threads') stopped first; one with a worktree refused,
-    /// which this host doesn't remove yet.
+    /// As `tasks.delete` deletes it (`TaskDeletion`): its runs (and its review threads') stopped first, then its
+    /// worktree removed.
     fn delete_task<'a>(
         &'a self,
-        areas: &'a Areas,
+        _areas: &'a Areas,
         task: &'a str,
         delete_branch: bool,
         by: &'a Actor,
     ) -> BoxFuture<'a, Result<(), Fail>> {
-        Box::pin(async move {
-            let t = areas.tasks_get_by_id(task)?;
-            if t.worktree_path.is_some() {
-                return Err(Fail::Error(RpcError::Unavailable {
-                    what: "tasks.delete on the Rust host".into(),
-                    reason: "removing a task's worktree comes with git worktrees (R5)".into(),
-                }));
-            }
-            if let Some(runs) = self.server.runs()
-                && !(t.kind == TaskKind::Task && t.task_type == Some(TaskType::Assistant))
-            {
-                let _ = runs.runs.abort(task).await;
-                let reviews = self
-                    .server
-                    .db
-                    .read(|c| huntaway_board::tasks::repo::review_threads(c, task))
-                    .unwrap_or_default();
-                for r in reviews {
-                    let _ = runs.runs.abort(&r.id).await;
-                }
-            }
-            areas.tasks_delete(task, delete_branch, by).await
-        })
+        Box::pin(crate::task_deletion::delete(
+            &self.server,
+            task,
+            delete_branch,
+            by,
+        ))
     }
 
     fn approve<'a>(

@@ -961,9 +961,9 @@ impl Worktrees {
         }
     }
 
-    /// Delete a project (refused while one of its agents runs): its tasks' worktrees go first, forced, each once a
-    /// setup under way is done, their branches kept so no committed work is lost; then `Board::delete_project`.
-    pub async fn delete_project(&self, project_id: &str) -> Result<(), DeleteRefused> {
+    /// What goes before a project is deleted (refused while one of its agents runs): its tasks' worktrees, forced, each
+    /// once a setup under way is done, their branches kept so no committed work is lost, and their start refs.
+    pub async fn clear_project(&self, project_id: &str) -> Result<(), DeleteRefused> {
         let Some(project) = self.reads.project(project_id) else {
             return Err(DeleteRefused::NotFound(format!("project {project_id}")));
         };
@@ -974,12 +974,12 @@ impl Worktrees {
             )
         })?;
         self.remove_project_worktrees(&project).await;
-        self.board.delete_project(project_id)
+        Ok(())
     }
 
-    /// Delete a profile (refused while one of its agents runs): its projects' worktrees go first, as
-    /// `delete_project`'s; then `Board::delete_profile`.
-    pub async fn delete_profile(&self, profile_id: &str) -> Result<(), DeleteRefused> {
+    /// What goes before a profile is deleted (refused while one of its agents runs): its projects' worktrees, as
+    /// `clear_project`'s.
+    pub async fn clear_profile(&self, profile_id: &str) -> Result<(), DeleteRefused> {
         // Refused before anything is removed, as `Profiles.delete` would refuse after.
         refuse_while_running(self.reads.running_in_profile(profile_id), |n| {
             format!(
@@ -990,6 +990,19 @@ impl Worktrees {
         for project in self.reads.projects(profile_id) {
             self.remove_project_worktrees(&project).await;
         }
+        Ok(())
+    }
+
+    /// Delete a project (`Worktrees.deleteProject`): `clear_project`, then `Board::delete_project`. The server's
+    /// `projects.delete` calls `clear_project` and then the board's own `projects_delete`, which is async.
+    pub async fn delete_project(&self, project_id: &str) -> Result<(), DeleteRefused> {
+        self.clear_project(project_id).await?;
+        self.board.delete_project(project_id)
+    }
+
+    /// Delete a profile (`Worktrees.deleteProfile`): `clear_profile`, then `Board::delete_profile`.
+    pub async fn delete_profile(&self, profile_id: &str) -> Result<(), DeleteRefused> {
+        self.clear_profile(profile_id).await?;
         self.board.delete_profile(profile_id)
     }
 

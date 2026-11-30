@@ -5,7 +5,8 @@
 //! (`Reviews.reconcileAll`), the runs whose tokens weren't counted (`Tokens.countPending`) and the stack titles' pass a
 //! minute on (`StackTitles.resume`, R3.6), then 4.8's restacks that were due (`Restack.resume`) and the stack levels to
 //! link on GitHub (`GhStacks.linkAll`, in the background), and the workflow runs a restart interrupted
-//! (`WorkflowEngine.resume`, R7.4, after the reviews). The rest join with their areas: worktrees in flux (R5).
+//! (`WorkflowEngine.resume`, R7.4, after the reviews). First of all, the worktrees a stopped server left in flux
+//! (`Worktrees.recover`).
 
 use huntaway_board::Areas;
 
@@ -20,6 +21,11 @@ pub async fn run(
     git: Option<&GitArea>,
     flow: Option<&FlowArea>,
 ) {
+    // Worktrees a stopped server left half set up or half removed (4.1): marked failed, or ready or gone by their
+    // folder, before anything sets one up again.
+    if let Some(git) = git {
+        git.worktrees.recover();
+    }
     match runs {
         Some(runs) => {
             runs.runs.reattach().await;

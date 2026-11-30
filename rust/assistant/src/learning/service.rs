@@ -352,7 +352,7 @@ impl Learning {
             if let Some(runs) = self.runs_area() {
                 let _ = runs.abort(thread).await;
             }
-            match self.areas.tasks_delete(thread, false, by).await {
+            match self.areas.delete_task(thread, false, by).await {
                 Ok(())
                 | Err(Fail::Error(RpcError::NotFound { .. } | RpcError::Conflict { .. })) => {}
                 Err(e) => return Err(e),

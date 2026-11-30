@@ -4293,6 +4293,183 @@
       "ignore": ["id", "created_at", "updated_at", "last_activity_at", "done_at", "seq", "<uuid>"]
     },
     {
+      "name": "worktree deletes: profiles.list",
+      "method": "profiles.list",
+      "as": "wdProfiles",
+      "transports": ["http"],
+      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "done_at", "archived_at", "seq", "<uuid>"]
+    },
+    {
+      "name": "worktree deletes: projects.create, a repository",
+      "method": "projects.create",
+      "payload": {
+        "project": {
+          "profile_id": "$wdProfiles[name=Default].id",
+          "name": "Wharf",
+          "repo_path": "<data-dir>/wharf"
+        }
+      },
+      "as": "wharf",
+      "transports": ["http"],
+      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "done_at", "archived_at", "seq", "<uuid>"],
+      "events": 1
+    },
+    {
+      "name": "worktree deletes: tasks.create, one to delete",
+      "method": "tasks.create",
+      "payload": {
+        "task": {
+          "project_id": "$wharf.id",
+          "title": "Wrap the parcel"
+        }
+      },
+      "as": "wrap",
+      "transports": ["http"],
+      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "done_at", "archived_at", "seq", "<uuid>"],
+      "events": 1
+    },
+    {
+      "name": "worktree deletes: setupWorktree, its worktree",
+      "method": "git.setupWorktree",
+      "payload": {
+        "id": "$wrap.id"
+      },
+      "transports": ["http"],
+      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "done_at", "archived_at", "seq", "<uuid>"],
+      "events": 3
+    },
+    {
+      "name": "worktree deletes: tasks.delete, with its worktree and branch",
+      "method": "tasks.delete",
+      "payload": {
+        "id": "$wrap.id",
+        "delete_branch": true
+      },
+      "transports": ["http"],
+      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "done_at", "archived_at", "seq", "<uuid>"],
+      "events": 3
+    },
+    {
+      "name": "worktree deletes: projects.branches, its branch gone",
+      "method": "projects.branches",
+      "payload": {
+        "id": "$wharf.id"
+      },
+      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "done_at", "archived_at", "seq", "<uuid>"]
+    },
+    {
+      "name": "worktree deletes: tasks.create, one in the project",
+      "method": "tasks.create",
+      "payload": {
+        "task": {
+          "project_id": "$wharf.id",
+          "title": "Load the ship"
+        }
+      },
+      "as": "load",
+      "transports": ["http"],
+      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "done_at", "archived_at", "seq", "<uuid>"],
+      "events": 1
+    },
+    {
+      "name": "worktree deletes: setupWorktree, the project's task's",
+      "method": "git.setupWorktree",
+      "payload": {
+        "id": "$load.id"
+      },
+      "transports": ["http"],
+      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "done_at", "archived_at", "seq", "<uuid>"],
+      "events": 3
+    },
+    {
+      "name": "worktree deletes: projects.delete, with a task's worktree",
+      "method": "projects.delete",
+      "payload": {
+        "id": "$wharf.id"
+      },
+      "transports": ["http"],
+      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "done_at", "archived_at", "seq", "<uuid>"],
+      "events": 1
+    },
+    {
+      "name": "worktree deletes: projects.delete, again",
+      "method": "projects.delete",
+      "payload": {
+        "id": "$wharf.id"
+      },
+      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "done_at", "archived_at", "seq", "<uuid>"]
+    },
+    {
+      "name": "worktree deletes: profiles.create, a profile to delete",
+      "method": "profiles.create",
+      "payload": {
+        "profile": {
+          "name": "Shed"
+        }
+      },
+      "as": "shed",
+      "transports": ["http"],
+      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "done_at", "archived_at", "seq", "<uuid>"],
+      "events": 1
+    },
+    {
+      "name": "worktree deletes: projects.create, in it",
+      "method": "projects.create",
+      "payload": {
+        "project": {
+          "profile_id": "$shed.id",
+          "name": "Bench",
+          "repo_path": "<data-dir>/bench"
+        }
+      },
+      "as": "bench",
+      "transports": ["http"],
+      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "done_at", "archived_at", "seq", "<uuid>"],
+      "events": 1
+    },
+    {
+      "name": "worktree deletes: tasks.create, in its project",
+      "method": "tasks.create",
+      "payload": {
+        "task": {
+          "project_id": "$bench.id",
+          "title": "Sand the top"
+        }
+      },
+      "as": "sand",
+      "transports": ["http"],
+      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "done_at", "archived_at", "seq", "<uuid>"],
+      "events": 1
+    },
+    {
+      "name": "worktree deletes: setupWorktree, its task's",
+      "method": "git.setupWorktree",
+      "payload": {
+        "id": "$sand.id"
+      },
+      "transports": ["http"],
+      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "done_at", "archived_at", "seq", "<uuid>"],
+      "events": 3
+    },
+    {
+      "name": "worktree deletes: profiles.delete, with a task's worktree",
+      "method": "profiles.delete",
+      "payload": {
+        "id": "$shed.id"
+      },
+      "transports": ["http"],
+      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "done_at", "archived_at", "seq", "<uuid>"],
+      "events": 2
+    },
+    {
+      "name": "worktree deletes: profiles.delete, again",
+      "method": "profiles.delete",
+      "payload": {
+        "id": "$shed.id"
+      },
+      "ignore": ["id", "created_at", "updated_at", "last_activity_at", "done_at", "archived_at", "seq", "<uuid>"]
+    },
+    {
       "name": "git.status, a demo task",
       "method": "git.status",
       "payload": {

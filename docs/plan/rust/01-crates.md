@@ -156,9 +156,9 @@ task the handler spawns, ended by dropping its sender). A method of the catalog 
   server; over a websocket the chunks ready when the last was acknowledged go as one.
 - **`lifecycle::Reactor`** takes `Server.changes` one at a time and `lifecycle::recover` runs before the server
   listens; both are skeletons whose steps are the TS calls, as comments, in the TS order, for the areas to fill in.
-- **What answers `Unavailable` on purpose**, though its method is served: `profiles.update` with an Asana token
-  (until R7.14, which checks it with Asana), `profiles.delete` of a profile whose tasks have worktrees or
-  start refs (git isn't run for them yet; one without is deleted as the TS deletes it), `board.previewStatus` of an
+- **What answers `Unavailable` on purpose**, though its method is served (`profiles.delete` of a profile whose tasks
+  have worktrees was one, until HE-141's `Worktrees::clear_profile`): `profiles.update` with an Asana token
+  (until R7.14, which checks it with Asana), `board.previewStatus` of an
   http(s) URL (a URL that isn't is refused as the TS refuses it). Not served (the catalog's `Unavailable`):
   `tasks.unmerged` (served since R5.3), `tasks.skills`, `configs.models`, `projects.systemPrompt`, `projects.branches`, and `host.usage`'s
   `refresh` fetches nothing.
@@ -242,8 +242,9 @@ plugin host's to make (R7.13).
   checked), over the store. The runs area's `LaunchFacts` replaces it when it is ported. **Left out**: an assistant's
   workspace as its terminal's place (R7.5 gives it through `Places`); a relayed terminal on another host (R8).
 - **Composition**: `rpc::Server` has `terminals` (built in `Server::new`); `main.rs` starts the reaper; the reactor ends a
-  task's terminals when it is deleted or moves to Done (`lifecycle::reactor::terminals_end`). No git `Worktrees` is
-  built by the server yet, so `register_teardown` is called by whoever builds one (the tests do).
+  task's terminals when it is deleted or moves to Done (`lifecycle::reactor::terminals_end`). `Server::git()` calls
+  `register_teardown` as it builds the git area, on every server however it was built, so a worktree that goes ends its
+  task's shells and tool sessions before its teardown script (`rust/server/tests/deletion.rs` checks it on tmux).
 - **Tests**: `tmux.test.ts`, `attach.test.ts` (tokio's paused clock) and `Pty.test.ts` beside the code;
   `Terminals.test.ts` in `rust/machine/tests/terminal.rs` on a real tmux over the git area's test board
   (`rust/git/tests/common`, by `#[path]`), its Done and deletion half as a reactor case; `rust/server/tests/terminal.rs`
@@ -523,7 +524,9 @@ timeouts (60 s a command and a fetch, 30 min a setup or teardown script, 5 min a
 texts. How it is built and what it reaches:
 
 - **`Git::new(config.agent_env())`** runs git with tokio (not `Proc`: it needs stdout as bytes, a 64 MiB cap with
-  `truncated`, and stdin); `ssh -G` goes through `Proc`. Scripts (`worktree::scripts::run_script`) lead a process group
+  `truncated`, and stdin); `ssh -G` goes through `Proc`. Git stopped before it ends (a request interrupted or its
+  socket closed, a timeout) is sent SIGTERM, as the TypeScript's is, so it removes `.git/index.lock`; SIGKILL follows
+  after `STOP_GRACE` (3 s), waited for in the background (`rust/git/tests/git_stop.rs`). Scripts (`worktree::scripts::run_script`) lead a process group
   of their own, killed with `SIGKILL` when over their time, when they fail, or when their caller stops waiting; left
   alone when they succeed.
 - **Reads** are the store's rows (`board::Reads` over `Db`); `huntaway-store` gained `task::review_threads`,
@@ -532,7 +535,10 @@ texts. How it is built and what it reaches:
   `Actor.board`, its checks and its event) and `notice` (`Threads.notice`), and, doing nothing by default until their
   areas are ported, `record_fingerprint` and `hold_project` (6.11's `Projects`/`Relocation`), `stop_leftovers`
   (`Leftovers.stopTask`), `forget_checkpoints` (R5.2), `delete_project`/`delete_profile`. `Worktrees::before_teardown`
-  takes `Terminals`' hook (R7.1). `GitHubAccess` is a trait (`NoGitHub` is `layerNone`); its 4.8 stack methods come
+  takes `Terminals`' hook (R7.1). `Worktrees.deleteProject`/`deleteProfile` are split: `clear_project`/`clear_profile`
+  (refused while an agent runs; the tasks' worktrees removed, forced, each under its worktree lock, branches kept)
+  then the board's deletion, which the server calls itself (`Areas::projects_delete` is async); `delete_project`/
+  `delete_profile` (clear, then `Board::delete_*`) stay for the crate's tests. `GitHubAccess` is a trait (`NoGitHub` is `layerNone`); its 4.8 stack methods come
   with R5.5.
 - **Values on the wire** (`wire::DiffResult`, `MergeWork`, `Branch`, `MergedWorktreeResult`) are serde structs in the
   contract's field order, here until R1.3 puts them in `huntaway-protocol`. The RPCs are wired in R5.2 (below):
@@ -582,8 +588,21 @@ them). `huntaway_board::git` is the little of the system git the projects area a
 - **The server** (`rust/server/src/git_area.rs`) builds the area once per server, on first use (`Server::git()`), and
   implements `board::Board` as `ServerBoard`: `change` writes the columns, sets `updated_at` and publishes the `task`
   event, without `Tasks.change`'s checks, derived columns or the reactor's offer (TODO R2.3); `notice` only logs (TODO
-  R1.5/R3.4, `Threads.notice`); `delete_project`/`delete_profile` refuse (TODO R2.2, R2.1); GitHub is `NoGitHub` (TODO
-  R5.3) and the worktree lock the area's own `KeyedLock`. `rpc/git.rs` serves every `git.*` method and, so that
+  R1.5/R3.4, `Threads.notice`); `stop_leftovers` is `huntaway-runs`' `Leftovers` over the task's temp folder and
+  worktree; `delete_project`/`delete_profile` aren't reached (`projects.delete` and `profiles.delete` call
+  `Worktrees::clear_project`/`clear_profile`, then `Areas::projects_delete`/`Profiles::delete`); GitHub is `NoGitHub`
+  (TODO R5.3) and the worktree lock the area's own `KeyedLock`. The git area also holds `TaskTmp` (the tasks' temp
+  folders' removal and sweep). Recovery runs `Worktrees::recover` first (worktrees left `setting_up` marked failed,
+  `tearing_down` ready or gone by their folder).
+- **`TaskDeletion`** (`rust/server/src/task_deletion.rs`, runs/TaskDeletion.ts): the user's `tasks.delete`, an agent's
+  approved `delete_task` (`board_links`), a suggestion's Delete, a learning subject's removal, a routine thread's pruning
+  and the reactor's stack threads all reach it, through `Areas::delete_task` (the board's hook, which the composition
+  root registers with `task_deletion::register`; without one, only `Areas::tasks_delete`). In order: the task's and its
+  reviewers' runs aborted, its stack's thread read (`StackThreads::before_delete`), `Worktrees::for_deletion` (forced
+  teardown once a setup under way is done, its branch with `delete_branch`, the levels on a merged task unstacked, its
+  start ref dropped), the thread rehomed (`rehome`; one with no home has its run aborted and goes with the row), then
+  `Areas::tasks_delete`. Checked on the server's RPC on a real repository (`rust/server/tests/deletion.rs`) and by
+  `wire-cases.json`'s "worktree deletes" (tasks, projects and profiles with worktrees, the same on both hosts). `rpc/git.rs` serves every `git.*` method and, so that
   `rpc/projects.rs` stays the projects area's, `projects.branches` and `projects.removeMergedWorktrees`;
   `rpc/checkpoints.rs` serves `checkpoints.*`, filling a rewind's `task` from the board's read.
 - **Checked**: the cases of `ChangesTab.test.ts`, `FilesTab.test.ts` and `Checkpoints.test.ts` (`rust/git/tests`;
@@ -751,11 +770,11 @@ stack_threads }`.
   (`tasks.stackThread`: found or made in the transaction that looks for it, in the stack's project under its bottom,
   pinned "Stack: …", its first config; `Invalid` `id` for a task in no stack), `find`, `move_under` and `settle` (the
   reactor's step: the threads moved where their stacks' homes are; the ones with no stack left are given back, and the
-  reactor aborts their runs and deletes them with `Areas::tasks_delete`). **Not here**: TaskDeletion's `beforeDelete`
-  and `rehome` (the thread moved before a deleted task's row goes): the board's delete gives a thread to the first level
-  on the deleted task (`lanes::stack_thread_heir`) and `settle` moves it on from there; TaskDeletion's unstacking of
-  the levels on a merged task (`TaskBase::unstack`) isn't called by the board's delete yet, so the ported case does it
-  first, as TaskDeletion would. Checked: settleThreads.test.ts's 6 cases (unit tests) and StackThreads.test.ts's but
+  reactor aborts their runs and deletes them with `Areas::delete_task`), and TaskDeletion's `before_delete` and
+  `rehome` (the thread moved where its stack will have a home before a deleted task's row goes, read before the levels
+  on a merged task are unstacked). The board's delete also gives a thread still under the deleted task to the first
+  level on it (`lanes::stack_thread_heir`) and `settle` moves it on from there. The ported cases delete a merged task
+  as TaskDeletion does (`before_delete`, the levels unstacked, `rehome`, the row). Checked: settleThreads.test.ts's 6 cases (unit tests) and StackThreads.test.ts's but
   the one on the system prompts (`Prompts` leaves the stack facts out on this host), 9, on the board's services with
   the reactor's two stack steps (`rust/flow/tests/stack_threads.rs`).
 - **Stack titles** were ported twice at once: as `merge::stack_titles` here (with no title model) and, with the model,
@@ -1437,15 +1456,18 @@ left running (`stop_left`) and refreshes an unpinned title; recovery counts pend
 `SideCalls.test.ts` (8), `titles/text.test.ts` (7), `TitleModel.test.ts` (2, on a fake `claude` script), `Titles.test.ts`
 (6), `StackTitles.test.ts` (14), `UsageWindow.test.ts` (8), `BackgroundWork.test.ts` (11, the HA-409 detach on a real
 agent process and listener), `DevServers.test.ts` (10, on real listeners), `PortForwards.test.ts` (13, on fake
-tailcats), `Leftovers.test.ts` (2 of 7: the five on `TaskTmp`'s remove and sweep wait for it), and `Runs.test.ts`'s and
+tailcats), `Leftovers.test.ts` (2 of 7: the five on `TaskTmp`'s remove and sweep, which stop real processes, aren't
+ported), `TaskTmp.test.ts`'s removal cases (8, `rust/runs/tests/task_tmp.rs`), and `Runs.test.ts`'s and
 `RunEnds.test.ts`'s usage, `/new` and idle compaction cases. `runs-flow.mjs` gives the same tasks, `tasks.context` and
 threads on both hosts with fake-claude, now with a task that runs out of usage and waits for the reset (TES-6);
 `runs-swap.sh` runs four more rounds with a dev server in the background, shown by the second host, ended by the stop,
 told to the next prompt and dropped by the scan, all the same; `wire-cases.json` has the five RPCs' refusals (13 cases),
 and `mcp-cases.json` `background_wait`'s (2).
 
-**Not ported**: `TaskTmp.changed`/`deleted` (a task's temp folder removed once it's done or deleted, and the sweep; the
-reactor doesn't call them yet), telemetry's events (R7.11), Codex's usage, titles and window (R6.1), the `wait` tool's
+**`TaskTmp`** (`huntaway_runs::task_tmp`): `changed`/`deleted` (the reactor's: a task's temp folder removed once it's
+done with no agent in it, or deleted, with what it left running), `sweep` (`main.rs`'s sweeper, now and every 10
+minutes) and `ensure`; a launch makes the folder under the same lock (`task_tmp::LOCK`). **Not ported**: telemetry's
+events (R7.11), Codex's usage, titles and window (R6.1), the `wait` tool's
 part in background work (R4.4). **Decided**: `Titles`' refresh reads the task, the user's replies and the queue in three
 reads, not one transaction. **Danger**: the title, stack title and window models run the server's `claude`; a test that
 creates a task with only a description, forms a stack or turns `restart_window` on must use `--fake-claude` (the

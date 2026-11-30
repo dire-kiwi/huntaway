@@ -762,8 +762,8 @@ impl Areas {
 
     /// `projects.delete` (`Worktrees.deleteProject`, then `Projects.delete`): refused while one of its agents runs;
     /// its tasks' start refs dropped; then the project with its tasks, and its folder in the data folder unless
-    /// another uses something in it. Never its repository. Emits `project_deleted`. A project whose tasks have
-    /// worktrees is refused as unavailable here: removing them is `huntaway-git`'s (R5).
+    /// another uses something in it. Never its repository. Emits `project_deleted`. Its tasks' worktrees are removed
+    /// before, by the server's `projects.delete` (`Worktrees::clear_project`, `huntaway-git`).
     pub async fn projects_delete(&self, id: &str) -> Result<(), Fail> {
         let (p, tasks) = self.db.read(|c| {
             let p = row(c, id)?;
@@ -772,14 +772,6 @@ impl Areas {
             })?;
             Ok::<_, Fail>((p, task::of_project(c, id, TaskKind::Task)?))
         })?;
-        if tasks.iter().any(|t| t.worktree_path.is_some()) {
-            return Err(Fail::Error(RpcError::Unavailable {
-                what: "projects.delete on the Rust host".into(),
-                reason:
-                    "the project's tasks have worktrees, which are removed with huntaway-git (R5)"
-                        .into(),
-            }));
-        }
         let dir = expand_tilde(&p.repo_path, &self.home_text());
         for t in tasks.iter().filter(|t| t.start_from.is_some()) {
             git::forget_start(&self.proc, &dir, &t.id).await;

@@ -53,7 +53,13 @@ pub fn register(r: &mut Registry) {
     r.unary(
         projects::Delete::TAG,
         projects::Delete::SCOPE,
+        // `Worktrees.deleteProject`: its tasks' worktrees go first, forced, their branches kept.
         |call, p: DeletePayload| async move {
+            if let Err(e) = call.server.git().worktrees.clear_project(&p.id).await {
+                return answer::<()>(Err(Fail::Error(crate::git_area::refused(
+                    e, "project", &p.id,
+                ))));
+            }
             answer(board(call.server.areas.projects_delete(&p.id).await))
         },
     );

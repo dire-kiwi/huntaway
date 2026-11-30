@@ -5,16 +5,17 @@
 //!
 //! The pure rules (`settle_threads` and what it reads) and the service: `thread` (`tasks.stackThread`), `find`, and
 //! `settle`, the reactor's step that moves a project's stack threads where their stacks are and gives back the ones
-//! with no stack left, for the caller to delete. `beforeDelete`/`rehome` (TaskDeletion's) are the board's here:
-//! `Areas::tasks_delete` gives the thread under a deleted task to the first level on it (`lanes::stack_thread_heir`),
-//! and `settle` then moves it on where its stack's home is.
+//! with no stack left, for the caller to delete; and `before_delete`/`rehome`, `TaskDeletion`'s: the thread of a
+//! deleted task's stack goes where its part of the stack will have a home, read before the levels on a merged task are
+//! unstacked. `Areas::tasks_delete` also gives a thread still under a deleted task to the first level on it
+//! (`lanes::stack_thread_heir`), and `settle` then moves it on where its stack's home is.
 
 use std::sync::Arc;
 
 use huntaway_board::tasks::columns::TaskColumns;
 use huntaway_board::tasks::decide::same_start;
 use huntaway_board::tasks::facts::{NewRow, NumberFamily};
-use huntaway_board::tasks::lanes::{StackState, stack_of, stack_state};
+use huntaway_board::tasks::lanes::{StackState, stack_of, stack_state, stacked_on};
 use huntaway_board::tasks::repo;
 use huntaway_board::{Areas, Fail, new_id, now};
 use huntaway_platform::changes::Actor;
@@ -65,6 +66,13 @@ fn oldest_first(a: &Task, b: &Task) -> std::cmp::Ordering {
 pub struct Move {
     pub id: String,
     pub to: String,
+}
+
+/// What `before_delete` reads of a task to be deleted (`DeleteFacts`).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct DeleteFacts {
+    pub thread: Option<String>,
+    pub on: Vec<String>,
 }
 
 /// What `settle_threads` decided: threads moved under a stack's bottom, and threads with no stack left to look after.
@@ -287,6 +295,69 @@ impl StackThreads {
             .into_iter()
             .filter(|x| x.kind == TaskKind::Task && x.profile_id == profile)
             .collect())
+    }
+
+    /// `beforeDelete`: before `task` is deleted (and the levels on a merged one unstacked), the thread of the stack it's
+    /// in, and the levels that land on it, as `rehome` needs them once they're unstacked.
+    pub fn before_delete(&self, task: &Task) -> Result<DeleteFacts, Fail> {
+        let rows = self.project_rows(task.project_id.as_deref(), &task.profile_id)?;
+        let group = if is_stack_thread(task) {
+            None
+        } else {
+            group_of(&rows, task)
+        };
+        let thread = rows
+            .iter()
+            .find(|t| is_stack_thread(t) && t.parent_id.as_deref() == Some(task.id.as_str()))
+            .or_else(|| {
+                let ids: Vec<String> = group?.iter().map(|l| l.id.clone()).collect();
+                threads_under(&rows, &ids).first().copied()
+            })
+            .map(|t| t.id.clone());
+        let on = stacked_on(&rows, &task.id)
+            .into_iter()
+            .filter(|t| t.kind == TaskKind::Task && t.merges_into.is_none() && !is_stack_thread(t))
+            .map(|t| t.id.clone())
+            .collect();
+        Ok(DeleteFacts { thread, on })
+    }
+
+    /// `rehome`: once the levels on `task` are unstacked, before its row goes, the stack's thread goes where its part of
+    /// the stack will have a home without `task` (`home_in`), else under the home of a level that landed on it. The
+    /// thread when it has none and would go with the row (its run is for the caller to stop); else None.
+    pub async fn rehome(&self, task: &Task, facts: &DeleteFacts) -> Result<Option<String>, Fail> {
+        let Some(thread_id) = &facts.thread else {
+            return Ok(None);
+        };
+        let rows: Vec<Task> = self
+            .project_rows(task.project_id.as_deref(), &task.profile_id)?
+            .into_iter()
+            .filter(|t| t.id != task.id)
+            .collect();
+        let Some(thread) = rows.iter().find(|t| &t.id == thread_id) else {
+            return Ok(None);
+        };
+        let own = thread.parent_id.as_deref().and_then(|p| home_in(&rows, p));
+        let homes: Vec<String> = facts
+            .on
+            .iter()
+            .filter_map(|id| home_in(&rows, id))
+            .collect();
+        let open = homes.iter().find(|h| !all_done(&rows, h));
+        // Its own part keeps it, unless that's all done and a part that landed on the task isn't.
+        let home = match own {
+            Some(own) if open.is_none() || !all_done(&rows, &own) => Some(own),
+            _ => open.or(homes.first()).cloned(),
+        };
+        let Some(home) = home else {
+            return Ok(
+                (thread.parent_id.as_deref() == Some(task.id.as_str())).then(|| thread.id.clone())
+            );
+        };
+        if thread.parent_id.as_deref() != Some(home.as_str()) {
+            self.move_under(&thread.id, &home).await;
+        }
+        Ok(None)
     }
 
     /// Moves thread `id` under task `to` (the board's change).

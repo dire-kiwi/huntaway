@@ -28,6 +28,21 @@ pub struct Areas {
     /// R7.4: the workflows area's reader of what a task's prompts, run's end and merge need of its workflows
     /// (`WorkflowFacts.register`).
     workflow_facts: std::sync::RwLock<Option<Arc<dyn crate::workflow_facts::WorkflowFactsReader>>>,
+    /// `TaskDeletion` (the composition root's, over the runs and git areas): what [`Areas::delete_task`] goes through.
+    task_deletion: std::sync::RwLock<Option<Arc<dyn TaskDeletion>>>,
+}
+
+/// `TaskDeletion.delete` (apps/server/src/runs/TaskDeletion.ts): a task deleted all the way, its agent and its reviewers'
+/// stopped and their queues dropped, its worktree torn down forced (its branch deleted with `delete_branch`) and the
+/// tasks stacked on it kept going where it went, then [`Areas::tasks_delete`]. The composition root implements it over
+/// the runs and git areas, which the board doesn't reach.
+pub trait TaskDeletion: Send + Sync {
+    fn delete<'a>(
+        &'a self,
+        id: &'a str,
+        delete_branch: bool,
+        by: &'a huntaway_platform::changes::Actor,
+    ) -> futures_util::future::BoxFuture<'a, Result<(), crate::Fail>>;
 }
 
 impl Areas {
@@ -42,6 +57,35 @@ impl Areas {
             no_agents,
             merge_facts: std::sync::RwLock::new(None),
             workflow_facts: std::sync::RwLock::new(None),
+            task_deletion: std::sync::RwLock::new(None),
+        }
+    }
+
+    /// The composition root's `TaskDeletion`, from now on.
+    pub fn register_task_deletion(&self, deletion: Arc<dyn TaskDeletion>) {
+        *self
+            .task_deletion
+            .write()
+            .unwrap_or_else(|e| e.into_inner()) = Some(deletion);
+    }
+
+    /// `TaskDeletion.delete`: what the user's `tasks.delete`, an agent's approved `delete_task`, a suggestion, a
+    /// learning subject, a routine's pruning and the reactor's stack threads all reach. Without one registered (the
+    /// board on its own, in tests), only [`Areas::tasks_delete`]: there are no runs to stop or worktrees to remove.
+    pub async fn delete_task(
+        &self,
+        id: &str,
+        delete_branch: bool,
+        by: &huntaway_platform::changes::Actor,
+    ) -> Result<(), crate::Fail> {
+        let deletion = self
+            .task_deletion
+            .read()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone();
+        match deletion {
+            Some(d) => d.delete(id, delete_branch, by).await,
+            None => self.tasks_delete(id, delete_branch, by).await,
         }
     }
 

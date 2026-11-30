@@ -102,8 +102,8 @@ R2.2 as built: `huntaway-board::projects` (`impl Areas`: `projects_create`, `pro
 `projects_delete`, `projects_refresh_git(s)`, `projects_branches`) with `projects::{checks, keys, repo}`, and
 `huntaway_board::git`, the little of the system git it runs, to move to `huntaway-git` (R5). `projects.get` reads the
 git facts again as the TypeScript does. Not served yet (`Unavailable`, "<method> on the Rust host"): a new folder in
-`projects.update` (relocation, R5), `projects.delete` of a project whose tasks have worktrees (R5),
-`projects.removeMergedWorktrees` (R5), `projects.systemPrompt` (prompts, R3) and `projects.setupThread` (runs, R3).
+`projects.update` (relocation, R5), `projects.delete` of a project whose tasks have worktrees (R5; served since HE-141's
+`Worktrees::clear_project`), `projects.removeMergedWorktrees` (R5), `projects.systemPrompt` (prompts, R3) and `projects.setupThread` (runs, R3).
 The profile checks the projects area uses (`blank`, reviewers, the GitHub account, config ids, `removeUnusedDir`,
 `usedPaths`) are in `projects::checks` and `projects::repo` until `huntaway-board::profiles` (R2.1) takes them.
 Checked by Projects.test.ts's cases (`rust/board/src/projects/tests.rs`) and the `projects writes:` cases of
@@ -122,7 +122,7 @@ GitHub or stacks and answer `Unavailable` ("<method> on the Rust host"). What di
 now: no merge area reads git and GitHub for a change (`MergeFacts` gives `GitFacts::default()`, so a move to Ready for
 merge has no work to merge unless tasks merge into it), a described task kept its placeholder title (until R3.6, which writes it),
 `tasks.create` with `start` makes the task and answers `Unavailable("agents")` as a `--no-agents` TypeScript host does,
-`tasks.delete` of a task with a worktree is refused (worktrees, R5), a move pushes no notification (R7.11), and the
+`tasks.delete` of a task with a worktree is refused (worktrees, R5; deleted with it since HE-141's `TaskDeletion`), a move pushes no notification (R7.11), and the
 reactor writes no thread notes (R3). Not ported here, as their callers are R3's and R5's: `Leftovers` (stopping what a
 task's agent left running), `TaskTmp`, `StackThreads`, `MergeFacts`' reader. Checked by Tasks.test.ts's write cases
 (`tasks/service_tests.rs`), the `tasks writes:` cases of `wire-cases.json` (75 calls the same, with the writes'
@@ -181,7 +181,8 @@ limits and the usage gate from runs, `waitForReset`, idle compaction, background
 graces, the banner's Stop, HA-409's detach), dev servers, port forwards, `background_wait`, and `tasks.stopServer`,
 `forwardServer`, `stopBackground`, `waitForLimit`, `updateStack`. Checked by the TypeScript tests' cases, `runs-flow.mjs`
 (the same `tasks.context` on both hosts, and a task out of usage), `runs-swap.sh` with a dev server across the switch,
-and wire cases. Not done: `TaskTmp`'s removal and sweep, telemetry, Codex's half (R6.1).
+and wire cases. `TaskTmp`'s removal and sweep came with HE-141's deletion work. Not done: telemetry, Codex's half
+(R6.1).
 
 **Shows:** a task started with a real `claude` on the Rust host, its thread streaming in the React app, steered,
 stopped, and the server restarted under it. **Measure** start-up, memory and the follower's lines per second against
