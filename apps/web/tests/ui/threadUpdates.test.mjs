@@ -71,13 +71,21 @@ test("Stop ends the agent's run", async () => {
 })
 
 // IA-161 review: a send still going when its composer went (another card) must not come back as a draft. Against the
-// real run: the send is answered after the card changes.
+// real run: the send is answered after the card changes. The run is held (fake-until-interrupted) until the check is
+// done: once it ended, the card would move to In review, under the side panel, and a click on it would reach the panel
+// on either page.
 test("a message sent while its composer is gone doesn't come back as a draft", async () => {
   const task = await newTask("Updates: gone", { status: "todo" })
   const other = await newTask("Updates: other", { status: "todo" })
   await withBrowser(server, {}, async (ui) => {
     const { page } = ui
-    await ui.run([`goto /p/${board.project.id}?task=${task.id}&side`, "click thread", "click css=textarea", "type Send this once", "press Enter"])
+    await ui.run([
+      `goto /p/${board.project.id}?task=${task.id}&side`,
+      "click thread",
+      "click css=textarea",
+      "type Send this once fake-until-interrupted",
+      "press Enter",
+    ])
     await page.locator(`[data-task="${other.id}"]`).click()
     await page.locator("header").getByText("Updates: other").first().waitFor()
     await page.locator(`[data-task="${task.id}"]`).click()
