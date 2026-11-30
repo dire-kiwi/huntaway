@@ -400,7 +400,7 @@ impl ThreadView {
     fn undrawn_rows(
         &self,
         state: &ListState,
-        quizzes: HashMap<String, (String, Option<String>)>,
+        quizzes: HashMap<String, cards::QuizSummary>,
     ) -> huntaway_a11y::Hook {
         let state = state.clone();
         let entries = self.entries.clone();
@@ -457,31 +457,57 @@ impl ThreadView {
                 let (e, Some(b)) = (&entries[ix], at[ix]) else {
                     continue;
                 };
-                // A quiz card is its group (`Question N`) with its pill's words.
+                // A quiz card is its group (`Question N`) with its pill's words, its hint and its mark's feedback
+                // (`quiz-hint`, `quiz-marked`).
                 let quiz = quizzes.get(e.key());
+                let texts = |parts: Vec<String>| -> Vec<Node> {
+                    parts
+                        .into_iter()
+                        .filter(|p| !p.is_empty())
+                        .map(huntaway_a11y::text_node)
+                        .collect()
+                };
                 let (key, parts) = match e {
-                    Entry::Older => ("older".to_owned(), vec![older.to_owned()]),
-                    Entry::Notice(_) => ("notice".to_owned(), vec![why.clone()]),
+                    Entry::Older => ("older".to_owned(), texts(vec![older.to_owned()])),
+                    Entry::Notice(_) => ("notice".to_owned(), texts(vec![why.clone()])),
                     _ => match quiz {
-                        Some((_, said)) => {
-                            (format!("row:{}", e.key()), said.iter().cloned().collect())
+                        Some(q) => {
+                            let marker = |id: &str, text: &str| {
+                                Node::new(Role::Generic)
+                                    .attr("data-testid", id.to_owned())
+                                    .text(text.to_owned())
+                            };
+                            let mut parts = texts(q.said.iter().cloned().collect());
+                            parts.extend(q.hint.as_deref().map(|h| marker("quiz-hint", h)));
+                            parts.extend(q.feedback.as_deref().map(|f| marker("quiz-marked", f)));
+                            (format!("row:{}", e.key()), parts)
                         }
-                        None => (format!("row:{}", e.key()), entry_text(e, cwd.as_deref())),
+                        None => (
+                            format!("row:{}", e.key()),
+                            texts(entry_text(e, cwd.as_deref())),
+                        ),
                     },
                 };
-                if parts.iter().all(String::is_empty) || drawn.contains(key.as_str()) {
+                if parts.is_empty() || drawn.contains(key.as_str()) {
                     continue;
                 }
                 let mut node = Node::new(Role::Generic).key(key);
-                if let Some((label, _)) = quiz {
+                if let Some(q) = quiz {
                     node = Node::new(Role::Group)
-                        .name(label.clone())
+                        .name(q.label.clone())
                         .key(node.key.clone().unwrap_or_default());
                 }
+                // Those above the drawn rows in a column of their own, and those below in another: the scroller puts
+                // its children in the order they're shown, so the rows read in the thread's order (a check's first
+                // card is the thread's first), as React's one column has them.
                 if e.in_column() {
-                    node = node.in_group(column_node());
+                    let column = column_node();
+                    node = node.in_group(if ix < first.item_ix {
+                        column
+                    } else {
+                        column.key("column-below")
+                    });
                 }
-                let parts = parts.into_iter().map(huntaway_a11y::text_node).collect();
                 huntaway_a11y::leaf_with(node, b, parts, window);
             }
         })
@@ -1278,7 +1304,7 @@ impl Render for ThreadView {
                 _ => None,
             })
             .collect();
-        let quizzes: HashMap<String, (String, Option<String>)> = quiz_rows
+        let quizzes: HashMap<String, cards::QuizSummary> = quiz_rows
             .into_iter()
             .map(|(key, id, request)| (key, self.quiz_summary(id, &request, cx)))
             .collect();
@@ -1345,6 +1371,9 @@ impl Render for ThreadView {
                                         }
                                     })
                                     .key("scroller")
+                                    // The rows drawn, and the columns of those it doesn't draw above and below
+                                    // them, in the order they're shown (see `undrawn_rows`).
+                                    .attr("data-a11y-order", "y")
                                     .attr("data-autoscroll", "")
                                     .attr("class", "min-h-0 flex-1 overflow-y-auto"),
                                 ),

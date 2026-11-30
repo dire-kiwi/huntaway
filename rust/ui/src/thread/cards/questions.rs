@@ -50,6 +50,18 @@ fn write_draft(store: Option<&Store>, question: &str, draft: Option<&str>) {
     }
 }
 
+/// A quiz card the thread's list doesn't draw, as the mirror has it (see `ThreadView::quiz_summary`).
+pub(in crate::thread) struct QuizSummary {
+    /// Its group's name, `Question N`.
+    pub label: String,
+    /// What its pill says.
+    pub said: Option<String>,
+    /// The hint the agent gave (`quiz-hint`).
+    pub hint: Option<String>,
+    /// Once it's marked, the mark's feedback (`quiz-marked`).
+    pub feedback: Option<String>,
+}
+
 /// A mark as the card says it, and its tone (`MARK_SAID`, `MarkPill`): `None` tone is "partly", amber.
 /// Where a quiz card is (see `ThreadView::quiz_state`).
 struct QuizState {
@@ -914,13 +926,13 @@ impl ThreadView {
     }
 
     /// A quiz card as the mirror has it while the thread's list doesn't draw it (scrolled out): the group it is
-    /// (`Question N`) and what its pill says, as the drawn card's.
+    /// (`Question N`), what its pill says, and its hint and its mark's feedback, as the drawn card's.
     pub(in crate::thread) fn quiz_summary(
         &mut self,
         id_: i64,
         request: &Value,
         cx: &mut Context<Self>,
-    ) -> (String, Option<String>) {
+    ) -> QuizSummary {
         let card = field(meta(request), "quiz").cloned().unwrap_or(Value::Null);
         let number = shown(field(&card, "number"));
         let question_id = str_of(&card, "question_id").unwrap_or("").to_owned();
@@ -944,7 +956,15 @@ impl ThreadView {
                 _ => None,
             },
         };
-        (format!("Question {number}"), said)
+        QuizSummary {
+            label: format!("Question {number}"),
+            said,
+            hint: str_of(&card, "hint").map(str::to_owned),
+            feedback: s
+                .marked
+                .as_ref()
+                .map(|q| str_of(q, "feedback").unwrap_or("").to_owned()),
+        }
     }
 
     pub(super) fn render_quiz(

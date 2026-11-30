@@ -23,6 +23,8 @@ mod prompts;
 mod questions;
 mod suggestions;
 
+pub(super) use questions::QuizSummary;
+
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
