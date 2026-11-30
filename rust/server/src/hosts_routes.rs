@@ -7,7 +7,7 @@ use axum::extract::ws::{CloseFrame, Message, WebSocket, WebSocketUpgrade};
 use axum::extract::{FromRequestParts, Request, State};
 use axum::http::{StatusCode, header};
 use axum::response::{IntoResponse, Response};
-use futures_util::{SinkExt, StreamExt};
+use futures_util::StreamExt;
 use huntaway_hosts::pipe::{End, Frame};
 use huntaway_protocol::errors::RpcError;
 use huntaway_protocol::ndjson::MAX_LINE;
@@ -25,17 +25,15 @@ fn json(status: StatusCode, body: serde_json::Value) -> Response {
 /// An accepted websocket as one end of a pipe (huntaway-hosts' `End`).
 pub fn socket_end(socket: WebSocket) -> End {
     let (sink, stream) = socket.split();
-    let tx = sink.sink_map_err(|e| e.to_string()).with(|f: Frame| {
-        futures_util::future::ready(Ok::<_, String>(match f {
-            Frame::Text(t) => Message::Text(t.into()),
-            Frame::Binary(b) => Message::Binary(b.into()),
-            Frame::Close(code, reason) => {
-                Message::Close(huntaway_hosts::pipe::sendable(code).map(|code| CloseFrame {
-                    code,
-                    reason: reason.into(),
-                }))
-            }
-        }))
+    let tx = huntaway_hosts::pipe::frame_sink(sink, |f| match f {
+        Frame::Text(t) => Message::Text(t.into()),
+        Frame::Binary(b) => Message::Binary(b.into()),
+        Frame::Close(code, reason) => {
+            Message::Close(huntaway_hosts::pipe::sendable(code).map(|code| CloseFrame {
+                code,
+                reason: reason.into(),
+            }))
+        }
     });
     let rx = stream.filter_map(|m| {
         futures_util::future::ready(match m {

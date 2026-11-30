@@ -9,6 +9,7 @@
 //! `dial` takes a message as long as RPC does (`RPC_MAX_MESSAGE`).
 
 use std::pin::Pin;
+use std::task::{Context, Poll};
 use std::time::Duration;
 
 use futures_util::{Sink, SinkExt, Stream, StreamExt};
@@ -118,9 +119,7 @@ where
     S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + Send + 'static,
 {
     let (sink, stream) = socket.split();
-    let tx = sink
-        .sink_map_err(|e| e.to_string())
-        .with(|f: Frame| futures_util::future::ready(Ok::<_, String>(to_message(f))));
+    let tx = frame_sink(sink, to_message);
     let rx = stream.filter_map(|m| {
         futures_util::future::ready(match m {
             Ok(m) => from_message(m).map(Ok),
@@ -128,6 +127,58 @@ where
         })
     });
     End::new(Box::pin(tx), Box::pin(rx))
+}
+
+/// A websocket's sink as a [`FrameSink`]: each frame made a message by `message`, each of its errors as text.
+///
+/// Not `sink_map_err`: futures' takes an `FnOnce`, so a sink's second error (closing it after a send failed, as `pipe`
+/// does when a relayed host goes) panics with "polled MapErr after completion", and a panic aborts a build that doesn't
+/// unwind (Cranelift's debug builds): the whole server.
+pub fn frame_sink<S, M>(sink: S, message: fn(Frame) -> M) -> FrameSink
+where
+    S: Sink<M> + Send + Unpin + 'static,
+    S::Error: std::fmt::Display,
+    M: 'static,
+{
+    Box::pin(Frames { sink, message })
+}
+
+struct Frames<S, M> {
+    sink: S,
+    message: fn(Frame) -> M,
+}
+
+impl<S, M> Sink<Frame> for Frames<S, M>
+where
+    S: Sink<M> + Unpin,
+    S::Error: std::fmt::Display,
+{
+    type Error = String;
+
+    fn poll_ready(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Result<(), String>> {
+        Pin::new(&mut self.get_mut().sink)
+            .poll_ready(cx)
+            .map_err(|e| e.to_string())
+    }
+
+    fn start_send(self: Pin<&mut Self>, frame: Frame) -> Result<(), String> {
+        let me = self.get_mut();
+        Pin::new(&mut me.sink)
+            .start_send((me.message)(frame))
+            .map_err(|e| e.to_string())
+    }
+
+    fn poll_flush(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Result<(), String>> {
+        Pin::new(&mut self.get_mut().sink)
+            .poll_flush(cx)
+            .map_err(|e| e.to_string())
+    }
+
+    fn poll_close(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Result<(), String>> {
+        Pin::new(&mut self.get_mut().sink)
+            .poll_close(cx)
+            .map_err(|e| e.to_string())
+    }
 }
 
 /// Whether the socket at `path` speaks RPC, so its frames may be cut anywhere: not a relay's (`/api/relay/<ticket>`, a
@@ -257,6 +308,44 @@ mod tests {
                 Frame::Binary(vec![5])
             ]
         );
+    }
+
+    /// A websocket over an in-memory stream whose other end is already gone: every write to it fails.
+    async fn broken() -> End {
+        let (here, there) = tokio::io::duplex(1024);
+        drop(there);
+        end_of(
+            tokio_tungstenite::WebSocketStream::from_raw_socket(
+                here,
+                tokio_tungstenite::tungstenite::protocol::Role::Server,
+                None,
+            )
+            .await,
+        )
+    }
+
+    #[tokio::test]
+    async fn a_socket_that_failed_fails_again_rather_than_panicking() {
+        let mut end = broken().await;
+        assert!(end.tx.send(Frame::Text("a".into())).await.is_err());
+        assert!(end.tx.send(Frame::Text("b".into())).await.is_err());
+        let _ = end.tx.close().await;
+    }
+
+    #[tokio::test]
+    async fn a_pipe_whose_other_side_went_ends_without_panicking() {
+        // The relayed host's socket is gone, mid-relay: the client's frame can't be passed on, and closing that side
+        // fails too (the hub aborted on it: HE-141, hostPage.test.mjs's "Remove from board").
+        let End { tx, .. } = broken().await;
+        let gone = End::new(tx, Box::pin(futures_util::stream::pending()));
+        let client = End::new(
+            Box::pin(futures_util::sink::drain().sink_map_err(|e| match e {})),
+            Box::pin(
+                futures_util::stream::iter([Ok(Frame::Text("hi".into()))])
+                    .chain(futures_util::stream::pending()),
+            ),
+        );
+        pipe(client, gone, PipeOptions::default()).await;
     }
 
     #[test]
