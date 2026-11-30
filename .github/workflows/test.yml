@@ -102,6 +102,19 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         if: runner.environment == 'github-hosted'
 
+      # huntaway-machine's browser tests start the runner image's Chromium: its first start reads it in from the image,
+      # 15 s or more, which went into the 30 s they give it to answer (Target.createTarget). Started once here first, as
+      # `test` and `e2e` do (HE-73); the step is defined here, the first job, for them to name.
+      - name: Chromium
+        if: runner.environment == 'github-hosted'
+        env:
+          CHROMIUM: /usr/bin/chromium
+        run: &chromium |
+          [ -x "$CHROMIUM" ] || { echo "::error::$CHROMIUM isn't on this runner: the browser's tests need a Chromium"; exit 1; }
+          timeout 300 "$CHROMIUM" --headless --no-sandbox --disable-gpu --no-first-run --user-data-dir="$RUNNER_TEMP/chromium" \
+            --dump-dom about:blank > /dev/null 2> "$RUNNER_TEMP/chromium.log" || { cat "$RUNNER_TEMP/chromium.log"; exit 1; }
+          echo "$("$CHROMIUM" --version) started in ${SECONDS}s"
+
       # Each test binary runs in a TMPDIR of its own and fails if it leaves anything in it (.cargo/test-runner).
       - name: cargo test
         run: cargo test --locked
@@ -217,11 +230,7 @@ jobs:
       # and 49 s on another, and 0.5 s after that, and in the middle of the tests, with every CPU busy, more than the
       # 20 s the server gives Chrome to answer (HE-73). Starting it once here reads it in before the tests.
       - name: Chromium
-        run: &chromium |
-          [ -x "$CHROMIUM" ] || { echo "::error::$CHROMIUM isn't on this runner: the browser's tests need a Chromium"; exit 1; }
-          timeout 300 "$CHROMIUM" --headless --no-sandbox --disable-gpu --no-first-run --user-data-dir="$RUNNER_TEMP/chromium" \
-            --dump-dom about:blank > /dev/null 2> "$RUNNER_TEMP/chromium.log" || { cat "$RUNNER_TEMP/chromium.log"; exit 1; }
-          echo "$("$CHROMIUM" --version) started in ${SECONDS}s"
+        run: *chromium
 
       # rust-toolchain.toml's nightly, installed once before the test servers build ia-shim: several of them at once
       # would each start rustup's auto-install of it, which races with itself (could not rename 'downloaded' file).
