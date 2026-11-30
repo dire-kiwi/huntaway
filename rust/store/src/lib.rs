@@ -12,6 +12,7 @@ pub mod backup;
 pub mod columns;
 pub mod datadir;
 pub mod db;
+pub mod json_text;
 pub mod migrations;
 pub mod rows;
 #[doc(hidden)]

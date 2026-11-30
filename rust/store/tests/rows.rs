@@ -296,4 +296,72 @@ fn json_that_does_not_read_is_the_columns_fallback() {
     assert!(t.review.is_none());
     assert!(t.labels.is_empty());
     assert!(t.restack.is_none());
+
+    // Written back whole, a column that didn't read keeps its text while its value is still the fallback; one given a
+    // value is written.
+    let mut t = t;
+    t.title = "Renamed".into();
+    t.todos = Some(vec![]);
+    task::update(&conn, &t).unwrap();
+    let columns = |sql: &str| -> (Option<String>, Option<String>, Option<String>) {
+        conn.query_row(sql, [], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+            .unwrap()
+    };
+    let (todos, labels, review) =
+        columns("SELECT todos, labels, review FROM tasks WHERE id = 't1'");
+    assert_eq!(todos.unwrap(), "[]");
+    assert_eq!(labels.unwrap(), "x");
+    assert_eq!(review.unwrap(), "nope");
+    // Given a value later, it's written.
+    let mut t = task::get(&conn, "t1").unwrap().unwrap();
+    t.labels = vec![DocumentLabel::Plan];
+    task::update(&conn, &t).unwrap();
+    let (_, labels, _) = columns("SELECT todos, labels, review FROM tasks WHERE id = 't1'");
+    assert_eq!(labels.unwrap(), r#"["plan"]"#);
+
+    // What the TypeScript host writes of a string cut in an emoji (JSON.stringify's lone surrogate) reads.
+    conn.execute(
+        r#"UPDATE tasks SET todos = '[{"text":"a \ud83d","status":"pending"}]' WHERE id = 't1'"#,
+        [],
+    )
+    .unwrap();
+    let t = task::get(&conn, "t1").unwrap().unwrap();
+    assert_eq!(t.todos.unwrap()[0].text, "a \u{fffd}");
+    assert_eq!(t.unread.keep("todos", None), None);
+}
+
+#[test]
+fn projects_and_profiles_keep_json_that_does_not_read() {
+    let conn = fresh();
+    let mut p = profile::ProfileRow::new("p1", "Me", "x");
+    profile::insert(&conn, &p).unwrap();
+    let pr = project::ProjectRow::new("pr1", "p1", "Proj", "PR", "/r", "/s", "/w", "x");
+    project::insert(&conn, &pr).unwrap();
+    conn.execute(
+        "UPDATE profiles SET reviewers = '{oops' WHERE id = 'p1'",
+        [],
+    )
+    .unwrap();
+    conn.execute(
+        "UPDATE projects SET former_keys = 'nope' WHERE id = 'pr1'",
+        [],
+    )
+    .unwrap();
+    p = profile::get(&conn, "p1").unwrap().unwrap();
+    assert!(p.reviewers.is_none());
+    p.name = "Renamed".into();
+    profile::update(&conn, &p).unwrap();
+    let mut pr = project::get(&conn, "pr1").unwrap().unwrap();
+    assert!(pr.former_keys.is_empty());
+    pr.name = "Renamed".into();
+    project::update(&conn, &pr).unwrap();
+    let text = |sql: &str| -> String { conn.query_row(sql, [], |r| r.get(0)).unwrap() };
+    assert_eq!(
+        text("SELECT reviewers FROM profiles WHERE id = 'p1'"),
+        "{oops"
+    );
+    assert_eq!(
+        text("SELECT former_keys FROM projects WHERE id = 'pr1'"),
+        "nope"
+    );
 }

@@ -4,15 +4,18 @@
 //!
 //! Every function takes the caller's connection, a [`huntaway_platform::db::Tx`] for a write (it derefs to one), and
 //! runs single statements and small groups; nothing here waits. The statements are `huntaway_store::rows::thread`'s.
-//! A row that doesn't decode is a defect (`huntaway_store::Error::Json`), but a meta that doesn't is `{}`, as
-//! `JsonColumn(ItemMeta, {})` reads it.
+//! Rows are read with `huntaway_store::json_text`, as `JSON.parse` reads what the TypeScript host wrote (a cut emoji's
+//! lone surrogate, deep nesting). An item that still doesn't read is a warning notice in its place, a request that
+//! doesn't is left out, an event that doesn't sends the client to a fresh window, and a meta that doesn't is `{}`, as
+//! `JsonColumn(ItemMeta, {})` reads it: one bad row never makes a thread unreadable.
 
 use std::collections::{BTreeSet, HashSet};
 
 use chrono::{DateTime, Duration, SecondsFormat, Utc};
 use huntaway_protocol::thread::{
-    AnyThreadEvent, Item, ItemPage, SavedEvent, ThreadRequest, patched,
+    AnyThreadEvent, Item, ItemPage, Notice, NoticeLevel, SavedEvent, ThreadRequest, patched,
 };
+use huntaway_store::json_text;
 use huntaway_store::rows::thread as rows;
 use huntaway_store::rows::thread::{ItemRow, PutItem, PutRequest, RequestRow};
 use rusqlite::Connection;
@@ -53,16 +56,45 @@ pub fn now() -> String {
 }
 
 fn entry(row: ItemRow) -> Result<Entry> {
+    let item = match json_text::from_str(&row.data) {
+        Ok(item) => item,
+        Err(e) => unreadable(&row, &e),
+    };
     Ok(Entry {
         pos: row.pos,
-        item: serde_json::from_str(&row.data)?,
+        item,
         meta: row
             .meta
             .as_deref()
-            .and_then(|m| serde_json::from_str(m).ok())
+            .and_then(|m| json_text::from_str(m).ok())
             .unwrap_or_default(),
         write_no: row.write_no,
         created_at: row.created_at,
+    })
+}
+
+/// The text of an item whose JSON doesn't read.
+pub const UNREADABLE: &str = "This entry couldn't be read.";
+
+/// An item whose JSON doesn't read even leniently ([`json_text`]): a warning notice in its place, with its id and
+/// time, so the rest of its thread still reads. Its row is left as it is.
+fn unreadable(row: &ItemRow, e: &serde_json::Error) -> Item {
+    tracing::warn!(
+        module = "threads",
+        "thread item {} at {} doesn't read ({e}): shown as a notice",
+        row.id,
+        row.pos
+    );
+    Item::Notice(Notice {
+        id: row.id.clone(),
+        parent_id: None,
+        created_at: Some(row.created_at.clone()),
+        metadata: None,
+        r#type: Default::default(),
+        level: NoticeLevel::Warning,
+        text: UNREADABLE.to_owned(),
+        code: Some("unreadable".to_owned()),
+        detail: Some(e.to_string()),
     })
 }
 
@@ -70,17 +102,30 @@ fn entries_of(rows: Vec<ItemRow>) -> Result<Vec<Entry>> {
     rows.into_iter().map(entry).collect()
 }
 
-fn stored_request(row: RequestRow) -> Result<StoredRequest> {
-    Ok(StoredRequest {
-        request: serde_json::from_str(&row.data)?,
-        write_no: row.write_no,
-    })
+/// A request's row, or None (logged) for one whose JSON doesn't read: there is no card to stand in for an open
+/// question or approval, and the rest of the thread does without it.
+fn stored_request(row: RequestRow) -> Option<StoredRequest> {
+    match json_text::from_str(&row.data) {
+        Ok(request) => Some(StoredRequest {
+            request,
+            write_no: row.write_no,
+        }),
+        Err(e) => {
+            tracing::warn!(
+                module = "threads",
+                "a thread request doesn't read ({e}): left out"
+            );
+            None
+        }
+    }
 }
 
 fn requests_of(rows: Vec<RequestRow>) -> Result<Vec<ThreadRequest>> {
-    rows.into_iter()
-        .map(|r| Ok(serde_json::from_str(&r.data)?))
-        .collect()
+    Ok(rows
+        .into_iter()
+        .filter_map(stored_request)
+        .map(|r| r.request)
+        .collect())
 }
 
 /// The next board-wide write number (`counters` row `thread_write`; the first is 1). Inside the write's transaction.
@@ -98,7 +143,7 @@ pub fn item(c: &Connection, task: &str, id: &str) -> Result<Option<Entry>> {
 }
 
 pub fn request(c: &Connection, task: &str, id: &str) -> Result<Option<StoredRequest>> {
-    rows::request(c, task, id)?.map(stored_request).transpose()
+    Ok(rows::request(c, task, id)?.and_then(stored_request))
 }
 
 /// Every item, in order, with what the board knows of it: what a translator is rebuilt from.
@@ -445,11 +490,21 @@ pub fn events_after(c: &Connection, task: &str, after: i64) -> Result<Option<Vec
     if after < first - 1 {
         return Ok(None);
     }
-    let events = rows::events_after(c, task, after)?
+    // An event that doesn't read leaves the log short of `after + 1`, as if pruned: the client takes a fresh window.
+    match rows::events_after(c, task, after)?
         .iter()
-        .map(|d| serde_json::from_str(d))
-        .collect::<serde_json::Result<_>>()?;
-    Ok(Some(events))
+        .map(|d| json_text::from_str(d))
+        .collect::<serde_json::Result<_>>()
+    {
+        Ok(events) => Ok(Some(events)),
+        Err(e) => {
+            tracing::warn!(
+                module = "threads",
+                "a saved event of {task} doesn't read ({e}): a fresh window"
+            );
+            Ok(None)
+        }
+    }
 }
 
 /// Removes every thread's events from before `before`. Returns how many went.
@@ -484,18 +539,18 @@ pub fn user_messages_between(
 
 /// The open question requests, oldest first.
 pub fn open_questions(c: &Connection, task: &str) -> Result<Vec<StoredRequest>> {
-    rows::open_questions(c, task)?
+    Ok(rows::open_questions(c, task)?
         .into_iter()
-        .map(stored_request)
-        .collect()
+        .filter_map(stored_request)
+        .collect())
 }
 
 /// The open connection cards in the assistants' and their routines' threads, by thread.
 pub fn open_connections(c: &Connection) -> Result<Vec<(String, StoredRequest)>> {
-    rows::open_connections(c)?
+    Ok(rows::open_connections(c)?
         .into_iter()
-        .map(|(task, row)| Ok((task, stored_request(row)?)))
-        .collect()
+        .filter_map(|(task, row)| Some((task, stored_request(row)?)))
+        .collect())
 }
 
 /// The routines' report notices whose report is not `read`, oldest first.

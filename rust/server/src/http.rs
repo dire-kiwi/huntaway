@@ -228,19 +228,12 @@ async fn plugin_route(
         }
     }
     let method = request.method().as_str().to_owned();
-    let host = request
-        .headers()
-        .get(header::HOST)
-        .and_then(|v| v.to_str().ok())
-        .unwrap_or("127.0.0.1")
-        .to_owned();
-    let url = format!(
-        "http://{host}{}",
-        request
-            .uri()
-            .path_and_query()
-            .map_or(path.as_str(), |p| p.as_str())
-    );
+    // The path and query as matched: the plugin host runs `matched` alone, on a URL of its own authority, so neither a
+    // `Host` header nor a path its router reads differently can reach another route than the one authorised here.
+    let target = request
+        .uri()
+        .path_and_query()
+        .map_or(path.clone(), |p| p.as_str().to_owned());
     let headers = header_pairs(request.headers());
     let Ok(body) = axum::body::to_bytes(request.into_body(), MAX_BODY).await else {
         return json(
@@ -248,7 +241,10 @@ async fn plugin_route(
             serde_json::json!({ "error": "the body is too large" }).to_string(),
         );
     };
-    let reply = match plugins.route(&method, &url, headers, &body).await {
+    let reply = match plugins
+        .route(&matched, &method, &target, headers, &body)
+        .await
+    {
         Ok(r) => r,
         Err(f) => {
             tracing::error!(

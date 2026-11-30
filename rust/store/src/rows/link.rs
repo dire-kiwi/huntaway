@@ -60,7 +60,7 @@ impl LinkRow {
             mode: row.get("mode")?,
             url: row.get("url")?,
             token: row.get("token")?,
-            ssh: ssh.and_then(|s| serde_json::from_str(&s).ok()),
+            ssh: ssh.and_then(|s| crate::json_text::from_str(&s).ok()),
             uplink: bit(row, "uplink")?,
             mesh: bit(row, "mesh")?,
             last_seen: row.get("last_seen")?,

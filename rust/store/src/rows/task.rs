@@ -11,7 +11,7 @@ use serde_json::Value;
 use super::json::*;
 use super::{insert_sql, update_sql};
 use crate::Result;
-use crate::columns::{bit, json, json_or, to_json, to_json_or};
+use crate::columns::{Unread, bit, to_json, to_json_or};
 
 /// A `tasks` row: every column, in table order. It serializes as its columns by name, JSON columns as their values: the
 /// wire `Task` is read from that (in huntaway-server).
@@ -109,6 +109,9 @@ pub struct TaskRow {
     pub lead_id: Option<String>,
     pub set_branch: Option<String>,
     pub learning_subject_id: Option<String>,
+    /// The JSON columns that didn't read, kept as stored when the row is written back (`columns::Unread`).
+    #[serde(skip)]
+    pub unread: Unread,
 }
 
 /// The columns in table order.
@@ -287,11 +290,13 @@ impl TaskRow {
             lead_id: None,
             set_branch: None,
             learning_subject_id: None,
+            unread: Unread::default(),
         }
     }
 
     pub fn from_row(row: &Row) -> rusqlite::Result<Self> {
         let restack: Option<String> = row.get("restack")?;
+        let mut unread = Unread::default();
         Ok(TaskRow {
             id: row.get("id")?,
             profile_id: row.get("profile_id")?,
@@ -301,7 +306,7 @@ impl TaskRow {
             group_name: row.get("group_name")?,
             created_by: row.get("created_by")?,
             task_type: row.get("task_type")?,
-            labels: json(row, "labels")?,
+            labels: unread.json(row, "labels")?,
             work_dir: row.get("work_dir")?,
             document_at: row.get("document_at")?,
             number: row.get("number")?,
@@ -320,11 +325,11 @@ impl TaskRow {
             reminder: row.get("reminder")?,
             preview_url: row.get("preview_url")?,
             pr_url: row.get("pr_url")?,
-            pr_checks: json_or(row, "pr_checks")?,
-            external_links: json_or(row, "external_links")?,
-            todos: json_or(row, "todos")?,
-            tracked: json_or(row, "tracked")?,
-            context: json_or(row, "context")?,
+            pr_checks: unread.json_or(row, "pr_checks")?,
+            external_links: unread.json_or(row, "external_links")?,
+            todos: unread.json_or(row, "todos")?,
+            tracked: unread.json_or(row, "tracked")?,
+            context: unread.json_or(row, "context")?,
             context_detail: row.get("context_detail")?,
             cost_usd: row.get("cost_usd")?,
             last_activity_at: row.get("last_activity_at")?,
@@ -336,9 +341,9 @@ impl TaskRow {
             base_branch: row.get("base_branch")?,
             worktree_state: row.get("worktree_state")?,
             worktree_error: row.get("worktree_error")?,
-            start_from: json_or(row, "start_from")?,
+            start_from: unread.json_or(row, "start_from")?,
             merges_into: row.get("merges_into")?,
-            carries: json_or(row, "carries")?,
+            carries: unread.json_or(row, "carries")?,
             restack: restack.as_deref().and_then(Restack::parse),
             github_stack: row.get("github_stack")?,
             stack_title: row.get("stack_title")?,
@@ -349,31 +354,32 @@ impl TaskRow {
             merging: bit(row, "merging")?,
             remerge: bit(row, "remerge")?,
             merge_approval: row.get("merge_approval")?,
-            depends_on: json(row, "depends_on")?,
+            depends_on: unread.json(row, "depends_on")?,
             waiting: bit(row, "waiting")?,
             session_id: row.get("session_id")?,
             running: bit(row, "running")?,
             run_started_at: row.get("run_started_at")?,
             limit_reset_at: row.get("limit_reset_at")?,
-            agent_wait: json_or(row, "agent_wait")?,
-            background_work: json_or(row, "background_work")?,
-            servers: json_or(row, "servers")?,
-            lost_background: json_or(row, "lost_background")?,
+            agent_wait: unread.json_or(row, "agent_wait")?,
+            background_work: unread.json_or(row, "background_work")?,
+            servers: unread.json_or(row, "servers")?,
+            lost_background: unread.json_or(row, "lost_background")?,
             steerable: bit(row, "steerable")?,
             model: row.get("model")?,
             effort: row.get("effort")?,
             permission_mode: row.get("permission_mode")?,
             claude_config_id: row.get("claude_config_id")?,
-            auto_allow: json(row, "auto_allow")?,
-            review: json_or(row, "review")?,
-            summaries: json(row, "summaries")?,
-            rewind: json_or(row, "rewind")?,
-            model_fallback: json_or(row, "model_fallback")?,
+            auto_allow: unread.json(row, "auto_allow")?,
+            review: unread.json_or(row, "review")?,
+            summaries: unread.json(row, "summaries")?,
+            rewind: unread.json_or(row, "rewind")?,
+            model_fallback: unread.json_or(row, "model_fallback")?,
             review_unread: bit(row, "review_unread")?,
             output_style: row.get("output_style")?,
             lead_id: row.get("lead_id")?,
             set_branch: row.get("set_branch")?,
             learning_subject_id: row.get("learning_subject_id")?,
+            unread,
         })
     }
 
@@ -387,7 +393,7 @@ impl TaskRow {
             self.group_name,
             self.created_by,
             self.task_type,
-            to_json(&self.labels),
+            self.unread.keep("labels", Some(to_json(&self.labels))),
             self.work_dir,
             self.document_at,
             self.number,
@@ -406,11 +412,12 @@ impl TaskRow {
             self.reminder,
             self.preview_url,
             self.pr_url,
-            to_json_or(&self.pr_checks),
-            to_json_or(&self.external_links),
-            to_json_or(&self.todos),
-            to_json_or(&self.tracked),
-            to_json_or(&self.context),
+            self.unread.keep("pr_checks", to_json_or(&self.pr_checks)),
+            self.unread
+                .keep("external_links", to_json_or(&self.external_links)),
+            self.unread.keep("todos", to_json_or(&self.todos)),
+            self.unread.keep("tracked", to_json_or(&self.tracked)),
+            self.unread.keep("context", to_json_or(&self.context)),
             self.context_detail,
             self.cost_usd,
             self.last_activity_at,
@@ -422,9 +429,9 @@ impl TaskRow {
             self.base_branch,
             self.worktree_state,
             self.worktree_error,
-            to_json_or(&self.start_from),
+            self.unread.keep("start_from", to_json_or(&self.start_from)),
             self.merges_into,
-            to_json_or(&self.carries),
+            self.unread.keep("carries", to_json_or(&self.carries)),
             self.restack,
             self.github_stack,
             self.stack_title,
@@ -435,26 +442,32 @@ impl TaskRow {
             self.merging,
             self.remerge,
             self.merge_approval,
-            to_json(&self.depends_on),
+            self.unread
+                .keep("depends_on", Some(to_json(&self.depends_on))),
             self.waiting,
             self.session_id,
             self.running,
             self.run_started_at,
             self.limit_reset_at,
-            to_json_or(&self.agent_wait),
-            to_json_or(&self.background_work),
-            to_json_or(&self.servers),
-            to_json_or(&self.lost_background),
+            self.unread.keep("agent_wait", to_json_or(&self.agent_wait)),
+            self.unread
+                .keep("background_work", to_json_or(&self.background_work)),
+            self.unread.keep("servers", to_json_or(&self.servers)),
+            self.unread
+                .keep("lost_background", to_json_or(&self.lost_background)),
             self.steerable,
             self.model,
             self.effort,
             self.permission_mode,
             self.claude_config_id,
-            to_json(&self.auto_allow),
-            to_json_or(&self.review),
-            to_json(&self.summaries),
-            to_json_or(&self.rewind),
-            to_json_or(&self.model_fallback),
+            self.unread
+                .keep("auto_allow", Some(to_json(&self.auto_allow))),
+            self.unread.keep("review", to_json_or(&self.review)),
+            self.unread
+                .keep("summaries", Some(to_json(&self.summaries))),
+            self.unread.keep("rewind", to_json_or(&self.rewind)),
+            self.unread
+                .keep("model_fallback", to_json_or(&self.model_fallback)),
             self.review_unread,
             self.output_style,
             self.lead_id,

@@ -472,8 +472,8 @@ pub(crate) fn host_settings(c: &Connection) -> Result<HostSettings, Fail> {
 fn approvals(c: &Connection) -> Result<Vec<Approval>, Fail> {
     let mut out = vec![];
     for row in permission::pending_approvals(c)? {
-        let input: Value =
-            serde_json::from_str(&row.input).unwrap_or(Value::String(row.input.clone()));
+        let input: Value = huntaway_store::json_text::from_str(&row.input)
+            .unwrap_or(Value::String(row.input.clone()));
         let kind =
             if row.kind == "automation" && input.get("workflow").is_some_and(|w| !w.is_null()) {
                 "workflow".to_owned()

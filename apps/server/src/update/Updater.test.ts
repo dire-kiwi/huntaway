@@ -261,6 +261,51 @@ describe("a hub's Update", () => {
   )
 })
 
+/** The commands (its log's `$ ` lines) of a rebuild of `src` with stand-ins for pnpm and cargo, up to its failing exec. */
+const rebuild = (src: string) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem
+    const bin = yield* tempDir
+    for (const program of ["pnpm", "cargo"]) {
+      yield* fs.writeFileString(`${bin}/${program}`, "#!/bin/sh\nexit 0\n")
+      yield* fs.chmod(`${bin}/${program}`, 0o755)
+    }
+    const { updater, context } = yield* host(src, () => null, { path: bin })
+    const watch = yield* Context.get(context, Events).watch(undefined)
+    const queue = yield* Queue.unbounded<BoardEvent>()
+    yield* watch.live.pipe(
+      Stream.runForEach((e) => Queue.offer(queue, e)),
+      Effect.forkScoped,
+    )
+    yield* updater.restart(true)
+    const commands: Array<string> = []
+    for (;;) {
+      const e = yield* Queue.take(queue)
+      if (e.type === "restart_log" && e.line.startsWith("$ ")) commands.push(e.line.slice(2))
+      // The test's server wasn't started by the launcher, so the exec at the end fails.
+      if (e.type === "restart" && e.phase === "failed") return commands
+    }
+  })
+
+describe("what a rebuild builds", () => {
+  live("a_rebuild_builds_the_gpui_web_build_a_checkout_serves", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem
+      const src = yield* tempDir
+      yield* fs.makeDirectory(`${src}/rust/web/dist`, { recursive: true })
+      yield* fs.writeFileString(`${src}/rust/web/build.sh`, "#!/bin/sh\nexit 0\n")
+      yield* fs.chmod(`${src}/rust/web/build.sh`, 0o755)
+      const install = "pnpm install --frozen-lockfile --filter huntaway-server... --filter huntaway-web..."
+      const web = "pnpm --filter huntaway-web run build"
+      const shim = "cargo build --release -p ia-shim"
+      assert.deepStrictEqual(yield* rebuild(src), [install, web, `${src}/rust/web/build.sh`, shim])
+      // A checkout without the GPUI web build serves the React app at /: nothing more is built.
+      yield* fs.remove(`${src}/rust/web/dist`, { recursive: true })
+      assert.deepStrictEqual(yield* rebuild(src), [install, web, shim])
+    }),
+  )
+})
+
 describe("the rebuild's helpers", () => {
   live("a_rebuild_without_cargo_keeps_a_prebuilt_ia_shim", () =>
     Effect.gen(function* () {

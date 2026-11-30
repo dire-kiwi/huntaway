@@ -12,6 +12,7 @@ use crate::Result;
 /// An item's row as the store reads it.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ItemRow {
+    pub id: String,
     pub pos: i64,
     pub write_no: Option<i64>,
     pub created_at: String,
@@ -24,6 +25,7 @@ pub struct ItemRow {
 impl ItemRow {
     fn from_row(row: &Row) -> rusqlite::Result<ItemRow> {
         Ok(ItemRow {
+            id: row.get("id")?,
             pos: row.get("pos")?,
             write_no: row.get("write_no")?,
             created_at: row.get("created_at")?,
@@ -34,7 +36,7 @@ impl ItemRow {
 }
 
 /// The columns an [`ItemRow`] reads.
-const ITEM: &str = "pos, write_no, created_at, data, meta";
+const ITEM: &str = "id, pos, write_no, created_at, data, meta";
 
 /// A request's row: the write that opened it and its JSON.
 #[derive(Debug, Clone, PartialEq)]
@@ -481,7 +483,7 @@ pub fn user_messages_between(
     to: &str,
 ) -> Result<Vec<(String, ItemRow)>> {
     let mut stmt = conn.prepare_cached(
-        "SELECT i.task_id, i.pos, i.write_no, i.created_at, i.data, i.meta FROM thread_items i JOIN tasks t ON t.id = i.task_id
+        "SELECT i.task_id, i.id, i.pos, i.write_no, i.created_at, i.data, i.meta FROM thread_items i JOIN tasks t ON t.id = i.task_id
           WHERE i.type = 'user_message' AND i.created_at >= ?1 AND i.created_at < ?2 AND t.profile_id = ?3
           ORDER BY i.created_at, i.task_id, i.pos",
     )?;

@@ -141,6 +141,8 @@ fn kept_env_keeps_the_servers_settings_not_one_starts() {
         ("HUNTAWAY_DESKTOP_SHELL", "1"),
         ("HUNTAWAY_SKIP_DB_BACKUP_ONCE", "1"),
         ("HUNTAWAY_EXE", "/x/huntaway"),
+        ("HUNTAWAY_PLUGIN_HOST", "/x/plugin-host/src/main.js"),
+        ("HUNTAWAY_NODE", "/x/node/bin/node"),
         ("PATH", "/bin"),
     ]
     .map(|(k, v)| (k.to_owned(), v.to_owned()))

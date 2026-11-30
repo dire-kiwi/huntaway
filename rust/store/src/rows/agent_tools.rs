@@ -85,13 +85,13 @@ impl ToolTable {
 
 /// A JSON column of strings, `[]` when it isn't one.
 fn strings(text: Option<String>) -> Vec<String> {
-    text.and_then(|t| serde_json::from_str::<Vec<String>>(&t).ok())
+    text.and_then(|t| crate::json_text::from_str::<Vec<String>>(&t).ok())
         .unwrap_or_default()
 }
 
 /// A JSON column holding an object, `{}` when it isn't one.
 fn object(text: Option<String>) -> Map<String, Value> {
-    match text.and_then(|t| serde_json::from_str::<Value>(&t).ok()) {
+    match text.and_then(|t| crate::json_text::from_str::<Value>(&t).ok()) {
         Some(Value::Object(m)) => m,
         _ => Map::new(),
     }

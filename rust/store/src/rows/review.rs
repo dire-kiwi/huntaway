@@ -98,7 +98,7 @@ pub fn skills(c: &Connection, thread: &str) -> Result<Vec<String>> {
         )
         .optional()?;
     Ok(text
-        .and_then(|t| serde_json::from_str(&t).ok())
+        .and_then(|t| crate::json_text::from_str(&t).ok())
         .unwrap_or_default())
 }
 
