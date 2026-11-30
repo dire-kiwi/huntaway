@@ -1903,6 +1903,28 @@ Where the Rust differs from Effect, on purpose:
   apps/web/tests/ui/cutText.test.mjs). The agents' output and their CLIs' and RPC answers (Claude Code's, Codex's and
   ACP agents' lines, transcripts, `--output-format json`) are read the same way in huntaway-agents and huntaway-runs,
   as the TS host's `JSON.parse` reads them (rust/agents/tests/cut_text.rs, runs-flow's TES-13).
+- **Deep JSON and the stack.** The lenient read grows the stack only for the parse (`json_text::from_str`); what is
+  done with a value 1,000 levels deep afterwards (a typed `serde_json::from_value`, a clone, a write, a drop) recurses
+  several frames a level, which overflowed a debug (Cranelift) build's 2 MiB tokio worker and aborted the host. So:
+  - **A server reads its clients no deeper than 128 levels** (serde_json's limit; `ndjson::Parser::inbound`,
+    `json_text::from_str_shallow`, lone surrogates still U+FFFD): `POST /api/rpc` and the websocket answer a request
+    nested deeper with the `Defect` a line that doesn't read gets (`NdjsonDecodeError`, its cause serde_json's
+    "recursion limit exceeded …"), as huntaway-rs did before the lenient read. **Decided**, differing from the TS host,
+    which reads any depth and fails such a request on its payload (`host.info` answers a `Die` "Expected null"): the
+    request is read before any token is checked, so a value that deep must never reach the handlers. A client's parser
+    (`Parser::new`, `decode_lines`) still reads 1024 levels: it reads what a server stored.
+  - **A reader that converts or keeps a deep value** reads with `json_text::from_str_then(text, f)` (or
+    `from_str_as::<T>`): the parse, `f` (the typed conversion, the clones) and the drop of the read `Value` all on the
+    grown stack. Claude's, Codex's and ACP's line and JSON-RPC decoders do (`decode_line`, `message_of`, `on_line`,
+    `input_of`), and a hub reading a linked host (`Parser::decode_as::<FromServer>`, peer.rs).
+  - **A run's output line is handled on a grown stack end to end** when it is deep
+    (`huntaway_runs::output::on_stack_for_line`, `json_text::on_stack_for_async`, which polls the handler on one):
+    Codex's translation converts the item it builds with `from_value`, and the thread's write, the hooks and the
+    drop follow. The ACP adapter maps and writes a deep `session/update` on one too (`json_text::on_stack_for`).
+  - **Defence in depth**: huntaway-rs's runtime gives its workers and blocking pool 8 MiB stacks
+    (`thread_stack_size`, rust/server/src/main.rs). The adapters (`acp-adapter`, Codex's) run on their process's main
+    thread. Tests run at 1,000 levels on 2 MiB threads (rust/agents/tests/deep_lines.rs, rust/runs/tests'
+    `claude_output`/`codex_output`, peer.rs, json_text's and ndjson's own, rust/server/tests/serve.rs).
 - **A line a client can't read** (deeper than 1024 levels, not JSON) fails only the request it answers, its
   `requestId` read from the line by a scan of the outer object's keys, and that request is interrupted at the server;
   the other calls and streams on the socket read on. Effect's client fails everything in flight, as the Rust one still

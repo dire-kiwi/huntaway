@@ -148,11 +148,11 @@ impl Conn {
                             None => break "closed".to_owned(),
                         };
                         heard = tokio::time::Instant::now();
-                        let Ok(values) = parser.decode(&bytes) else { break "a message that isn't NDJSON".to_owned() };
-                        for v in values {
-                            if let Ok(message) = serde_json::from_value::<FromServer>(v) {
-                                take(&table, &acks, message);
-                            }
+                        // Each line converted to a FromServer on a stack grown for a deep one (a host's answer
+                        // can nest 1024 levels, as a stored tool input does).
+                        let Ok(messages) = parser.decode_as::<FromServer>(&bytes) else { break "a message that isn't NDJSON".to_owned() };
+                        for message in messages.into_iter().flatten() {
+                            take(&table, &acks, message);
                         }
                     }
                     _ = ping.tick() => {
@@ -438,5 +438,60 @@ impl PeerClient {
         if let Some(conn) = self.conn.lock().await.take() {
             conn.stop.notify_one();
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use huntaway_protocol::json_text;
+
+    /// A client end whose frames come out of `sent` and whose incoming frames go in through `reply`.
+    fn in_memory() -> (
+        End,
+        mpsc::UnboundedReceiver<Frame>,
+        mpsc::UnboundedSender<Frame>,
+    ) {
+        let (sent_tx, sent) = mpsc::unbounded_channel::<Frame>();
+        let (reply, incoming) = mpsc::unbounded_channel::<Frame>();
+        let tx = futures_util::sink::unfold(sent_tx, |s, frame: Frame| async move {
+            s.send(frame).map_err(|e| e.to_string())?;
+            Ok::<_, String>(s)
+        });
+        let rx = futures_util::stream::unfold(incoming, |mut r| async move {
+            r.recv().await.map(|f| (Ok(f), r))
+        });
+        (End::new(Box::pin(tx), Box::pin(rx)), sent, reply)
+    }
+
+    #[tokio::test]
+    async fn an_answer_nested_a_thousand_objects_deep_decodes() {
+        // A TypeScript host answers with what it stored as it is: a tool input 1,000 objects deep. Its line is read
+        // and converted to a FromServer on a grown stack, not on this test's 2 MiB one (a debug build overflowed it).
+        let levels = 1000;
+        let deep = format!("{}1{}", r#"{"a":"#.repeat(levels), "}".repeat(levels));
+        let (end, mut sent, reply) = in_memory();
+        let client = PeerClient::over(end, "");
+        let answer = tokio::spawn(async move {
+            let Some(Frame::Text(request)) = sent.recv().await else {
+                panic!("no request");
+            };
+            let request: Value = serde_json::from_str(request.trim_end()).unwrap();
+            let id = match &request["id"] {
+                Value::String(s) => s.clone(),
+                other => other.to_string(),
+            };
+            let line = format!(
+                r#"{{"_tag":"Exit","requestId":"{id}","exit":{{"_tag":"Success","value":{deep}}}}}"#
+            );
+            reply.send(Frame::Text(line + "\n")).unwrap();
+            (sent, reply)
+        });
+        let value = client.call_value("tasks.get", Value::Null).await.unwrap();
+        assert_eq!(json_text::depth_of(&value), levels);
+        // Dropped on a grown stack too, as a caller holding a value this deep must.
+        json_text::on_stack_for(levels, move || drop(value));
+        let _ends = answer.await.unwrap();
+        client.close().await;
     }
 }

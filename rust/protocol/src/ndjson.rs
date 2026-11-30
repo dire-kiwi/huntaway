@@ -4,8 +4,11 @@
 //!
 //! A line reads as `JSON.parse` reads it ([`crate::json_text`]): a lone UTF-16 surrogate escape (the TypeScript host
 //! sends stored text as it is, an emoji cut in half included) as U+FFFD, nesting up to
-//! [`MAX_DEPTH`](crate::json_text::MAX_DEPTH) levels.
+//! [`MAX_DEPTH`](crate::json_text::MAX_DEPTH) levels. A server's parser ([`Parser::inbound`]) reads what its clients
+//! send no deeper than serde_json's 128 levels: a request nested deeper is answered with a `Defect`, as a line that
+//! isn't JSON is.
 
+use serde::de::DeserializeOwned;
 use serde_json::Value;
 
 /// The longest line a server reads (`MAX_MESSAGE` in apps/server/src/http/websocket.ts): 16 MiB.
@@ -55,6 +58,8 @@ pub struct BadLine {
 pub struct Parser {
     buffer: Vec<u8>,
     max: usize,
+    /// Lines read no deeper than serde_json's limit ([`Parser::inbound`]).
+    shallow: bool,
 }
 
 impl Default for Parser {
@@ -64,17 +69,32 @@ impl Default for Parser {
 }
 
 impl Parser {
+    /// A client's parser: a line reads up to [`MAX_DEPTH`](crate::json_text::MAX_DEPTH) levels deep, as what a
+    /// TypeScript server sends of what it stored does.
     pub fn new(max: usize) -> Parser {
         Parser {
             buffer: Vec::new(),
             max,
+            shallow: false,
+        }
+    }
+
+    /// A server's parser for what its clients send: a line reads no deeper than serde_json's 128 levels
+    /// ([`json_text::from_str_shallow`](crate::json_text::from_str_shallow)), so a request nested deeper (from anyone:
+    /// `POST /api/rpc` reads before any token is checked) is a line that doesn't read, answered with a `Defect`, and
+    /// never a value deep enough to overflow a worker's stack in the recursive code that handles it.
+    pub fn inbound(max: usize) -> Parser {
+        Parser {
+            shallow: true,
+            ..Parser::new(max)
         }
     }
 
     /// The complete lines in what came so far, parsed. A line that isn't JSON ends it, as Effect's parser does: the
     /// rest of the buffer is dropped (the server's way, answering one `Defect`).
     pub fn decode(&mut self, bytes: &[u8]) -> Result<Vec<Value>, NdjsonError> {
-        self.lines(bytes, true)?
+        let shallow = self.shallow;
+        self.lines(bytes, true, |text| read_value(text, shallow))?
             .into_iter()
             .map(|line| line.map_err(|bad| NdjsonError::Json(bad.error)))
             .collect()
@@ -87,14 +107,42 @@ impl Parser {
         &mut self,
         bytes: &[u8],
     ) -> Result<Vec<Result<Value, BadLine>>, NdjsonError> {
-        self.lines(bytes, false)
+        let shallow = self.shallow;
+        self.lines(bytes, false, |text| read_value(text, shallow))
     }
 
-    fn lines(
+    /// The complete lines in what came so far, each read as a `Value` and converted to `T` as
+    /// `serde_json::from_value` converts it, as [`decode`](Parser::decode) and a conversion would, but with the
+    /// conversion (and the drop of the `Value`) on the stack grown for a deep line
+    /// ([`json_text::from_str_as`](crate::json_text::from_str_as)): a line that isn't JSON ends it, one that isn't a
+    /// `T` is its error in its place. A client's parser reads up to 1024 levels, and a typed conversion of a value that
+    /// deep needs more than a worker's stack.
+    pub fn decode_as<T: DeserializeOwned>(
+        &mut self,
+        bytes: &[u8],
+    ) -> Result<Vec<Result<T, String>>, NdjsonError> {
+        let shallow = self.shallow;
+        let read = |text: &str| -> serde_json::Result<Result<T, String>> {
+            if shallow {
+                let value: Value = crate::json_text::from_str_shallow(text)?;
+                return Ok(serde_json::from_value(value).map_err(|e| e.to_string()));
+            }
+            crate::json_text::from_str_then(text, |value| {
+                serde_json::from_value(value).map_err(|e| e.to_string())
+            })
+        };
+        self.lines(bytes, true, read)?
+            .into_iter()
+            .map(|line| line.map_err(|bad| NdjsonError::Json(bad.error)))
+            .collect()
+    }
+
+    fn lines<R>(
         &mut self,
         bytes: &[u8],
         stop_at_bad: bool,
-    ) -> Result<Vec<Result<Value, BadLine>>, NdjsonError> {
+        read: impl Fn(&str) -> serde_json::Result<R>,
+    ) -> Result<Vec<Result<R, BadLine>>, NdjsonError> {
         self.buffer.extend_from_slice(bytes);
         let mut items = Vec::new();
         let mut start = 0;
@@ -112,7 +160,7 @@ impl Parser {
             if line.is_empty() {
                 continue;
             }
-            match parse_line(line) {
+            match parse_line(line, &read) {
                 Ok(v) => items.push(Ok(v)),
                 Err(bad) if stop_at_bad => {
                     self.buffer.clear();
@@ -131,9 +179,17 @@ impl Parser {
     }
 }
 
-fn parse_line(line: &[u8]) -> Result<Value, BadLine> {
+fn read_value(text: &str, shallow: bool) -> serde_json::Result<Value> {
+    if shallow {
+        crate::json_text::from_str_shallow(text)
+    } else {
+        crate::json_text::from_str(text)
+    }
+}
+
+fn parse_line<R>(line: &[u8], read: impl Fn(&str) -> serde_json::Result<R>) -> Result<R, BadLine> {
     let parsed = match std::str::from_utf8(line) {
-        Ok(text) => crate::json_text::from_str(text).map_err(|e| e.to_string()),
+        Ok(text) => read(text).map_err(|e| e.to_string()),
         Err(e) => Err(e.to_string()),
     };
     parsed.map_err(|error| BadLine {
@@ -306,6 +362,74 @@ mod tests {
             top_level_field(br#"{"values":[{"requestId":"1"}],"x"#, "requestId"),
             None
         );
+    }
+
+    #[test]
+    fn a_servers_parser_refuses_a_request_nested_past_serdes_limit() {
+        let request = |levels: usize| {
+            format!(
+                "{{\"_tag\":\"Request\",\"id\":\"1\",\"tag\":\"host.info\",\"payload\":{}1{},\"headers\":[]}}\n",
+                r#"{"a":"#.repeat(levels),
+                "}".repeat(levels)
+            )
+        };
+        // What serde_json refused before the lenient read (688d36f7): a NdjsonDecodeError's Defect, its message
+        // serde_json's.
+        for levels in [850, 1024] {
+            let Err(NdjsonError::Json(reason)) =
+                Parser::inbound(MAX_LINE).decode(request(levels).as_bytes())
+            else {
+                panic!("{levels} levels read");
+            };
+            assert!(reason.starts_with("recursion limit exceeded"), "{reason}");
+        }
+        // Shallower reads, a lone surrogate as U+FFFD; a client's parser reads the deep one.
+        let mut p = Parser::inbound(MAX_LINE);
+        assert_eq!(p.decode(request(100).as_bytes()).unwrap().len(), 1);
+        assert_eq!(
+            p.decode(b"\"\\ud83d\"\n").unwrap(),
+            vec![serde_json::json!("\u{fffd}")]
+        );
+        let deep = Parser::new(MAX_LINE)
+            .decode(request(1000).as_bytes())
+            .unwrap();
+        crate::json_text::on_stack_for(1024, move || drop(deep));
+    }
+
+    #[test]
+    fn decode_as_converts_each_line_on_the_grown_stack() {
+        #[derive(serde::Deserialize, Debug, PartialEq)]
+        struct Tagged {
+            _tag: String,
+        }
+        let levels = 1000;
+        let frame = format!(
+            "{{\"_tag\":\"Chunk\",\"v\":{}1{}}}\n2\n",
+            r#"{"a":"#.repeat(levels),
+            "}".repeat(levels)
+        );
+        std::thread::Builder::new()
+            .stack_size(2 * 1024 * 1024)
+            .spawn(move || {
+                let read = Parser::new(RPC_MAX_MESSAGE)
+                    .decode_as::<Tagged>(frame.as_bytes())
+                    .unwrap();
+                assert_eq!(read.len(), 2);
+                assert_eq!(
+                    read[0],
+                    Ok(Tagged {
+                        _tag: "Chunk".into()
+                    })
+                );
+                assert!(read[1].is_err());
+                assert!(matches!(
+                    Parser::default().decode_as::<Tagged>(b"{nope\n"),
+                    Err(NdjsonError::Json(_))
+                ));
+            })
+            .unwrap()
+            .join()
+            .unwrap();
     }
 
     #[test]

@@ -303,6 +303,54 @@ async fn lines_with_a_cut_emoji_read_as_json_parse_reads_them() {
 }
 
 #[tokio::test]
+async fn a_tool_input_a_thousand_objects_deep_is_recorded_without_overflowing() {
+    // A tool call whose input nests 1,000 objects (the deepest JSON.parse-like read is 1024 levels): decoded,
+    // translated, written into the thread and handed to the hooks, on this test's 2 MiB stack, the size of a tokio
+    // worker's. A debug build aborted the whole server on it (serde_json::from_value of the line on the worker's
+    // stack), and again on every restart, which reads the line again.
+    let levels = 1000;
+    let deep = format!("{}1{}", r#"{"a":"#.repeat(levels), "}".repeat(levels));
+    let line = format!(
+        r#"{{"type":"assistant","session_id":"s-1","uuid":"u-1","parent_tool_use_id":null,"message":{{"id":"msg_1","role":"assistant","model":"haiku","content":[{{"type":"tool_use","id":"toolu_deep","name":"Bash","input":{{"command":"ls","deep":{deep}}}}}]}}}}"#
+    );
+    let t = TestRuns::new();
+    let threads = Arc::new(Threads::new(t.db.clone(), "boot", Arc::new(NoTaskEvents)));
+    let output = ClaudeOutput::new(
+        t.db.clone(),
+        t.dir.clone(),
+        threads.clone(),
+        Arc::new(NoTaskEvents),
+        Arc::new(NoHooks),
+    );
+    task(&t.db, "task-1");
+    let run = start(&t, "run-1", "task-1", "nothing");
+    let out = format!(
+        "{}\n{line}\n",
+        fixture("tes-1-run-1.jsonl").lines().nth(1).unwrap()
+    );
+    replay(&output, &run, &out).await;
+    // The call is in the thread, its input stored whole (read as text: a Value this deep is only handled on a grown
+    // stack).
+    let data: String = t
+        .db
+        .read(|c| {
+            c.query_row(
+                "SELECT data FROM thread_items WHERE task_id = 'task-1' AND data LIKE '%toolu_deep%'",
+                [],
+                |r| r.get(0),
+            )
+        })
+        .unwrap();
+    assert!(data.contains(r#""type":"tool_call""#), "{}", &data[..200]);
+    assert!(data.contains(&deep), "the input isn't stored whole");
+    // The thread's page, read back and written as the RPC answer is, here too.
+    let page = serde_json::to_string(&threads.page("task-1", 100, 100).unwrap()).unwrap();
+    assert!(page.contains(&deep));
+    let offset = run_columns(&t, "run-1")["out_offset"].as_u64().unwrap();
+    assert_eq!(offset, out.len() as u64);
+}
+
+#[tokio::test]
 async fn a_line_read_again_after_a_crash_adds_nothing_twice() {
     let t = TestRuns::new();
     let threads = Arc::new(Threads::new(t.db.clone(), "boot", Arc::new(NoTaskEvents)));

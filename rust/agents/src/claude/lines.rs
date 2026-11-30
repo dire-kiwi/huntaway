@@ -1034,11 +1034,16 @@ const IGNORED_SYSTEM: [&str; 5] = [
     "thinking_tokens",
 ];
 
-/// One line of `out.jsonl` (without its newline), decoded; a problem for one to log and skip.
+/// One line of `out.jsonl` (without its newline), decoded; a problem for one to log and skip. The read, the typed
+/// conversion and the drop of the read `Value` are on a stack grown for a deep line
+/// ([`json_text::from_str_then`](huntaway_store::json_text::from_str_then)): a tool's input 1,000 levels deep is
+/// converted by code that recurses several frames a level.
 pub fn decode_line(line: &str) -> Result<ClaudeLine, LineProblem> {
-    let Ok(value) = huntaway_store::json_text::from_str::<Value>(line) else {
-        return Err(LineProblem::NotJson);
-    };
+    huntaway_store::json_text::from_str_then(line, decode_value)
+        .unwrap_or(Err(LineProblem::NotJson))
+}
+
+fn decode_value(value: Value) -> Result<ClaudeLine, LineProblem> {
     let Value::Object(o) = &value else {
         return Err(LineProblem::NotJson);
     };

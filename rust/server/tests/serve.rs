@@ -551,3 +551,66 @@ async fn answers_the_websocket_session_the_ts_server_did() {
     assert_eq!(resumed["requestId"], 21);
     assert_eq!(resumed["values"], serde_json::json!([hello]));
 }
+
+/// A request whose payload nests `levels` objects (`{"a":{"a":…1…}}`), with no token.
+fn deep_request(id: &str, levels: usize) -> String {
+    format!(
+        "{{\"_tag\":\"Request\",\"id\":\"{id}\",\"tag\":\"host.info\",\"payload\":{}1{},\"headers\":[]}}\n",
+        r#"{"a":"#.repeat(levels),
+        "}".repeat(levels)
+    )
+}
+
+/// The answer to a request nested past serde_json's 128 levels: the `Defect` a line that doesn't read gets (what
+/// huntaway-rs answered before its lenient read, 688d36f7). The TypeScript host reads it (JSON.parse has no such limit)
+/// and fails the request on its payload ("Expected null"); here it is never read deep enough for the recursive code
+/// that handles a request to overflow a worker's stack, which aborted the whole host in a debug build.
+#[track_caller]
+fn refused_as_too_deep(answer: &str) {
+    let answer: Value = serde_json::from_str(answer.trim_end()).unwrap();
+    assert_eq!(answer["_tag"], "Defect", "{answer}");
+    assert_eq!(answer["defect"]["name"], "NdjsonDecodeError", "{answer}");
+    assert_eq!(answer["defect"]["cause"]["name"], "SyntaxError", "{answer}");
+    let reason = answer["defect"]["cause"]["message"].as_str().unwrap();
+    assert!(reason.starts_with("recursion limit exceeded"), "{reason}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_request_nested_too_deep_is_a_defect_and_the_host_goes_on() {
+    let mut served = serve("deep");
+    let client = reqwest::Client::new();
+    let info = |id: &str| request_line(id, "host.info", &Value::Null, Some(TOKEN));
+    for levels in [850, 1024] {
+        let (status, _, text) = post(&client, &served.url, deep_request("1", levels)).await;
+        assert_eq!(status.as_u16(), 200);
+        refused_as_too_deep(&text);
+        let (_, _, text) = post(&client, &served.url, info("2")).await;
+        let answer: Value = serde_json::from_str(&text).unwrap();
+        assert_eq!(answer["exit"]["_tag"], "Success", "{answer}");
+    }
+
+    // Over the websocket too, and the socket goes on.
+    let url = format!("{}/api/rpc", served.url.replace("http", "ws"));
+    let (mut socket, _) = tokio_tungstenite::connect_async(url).await.unwrap();
+    for levels in [850, 1024] {
+        socket
+            .send(Message::Text(deep_request("3", levels).into()))
+            .await
+            .unwrap();
+        refused_as_too_deep(&recv(&mut socket).await);
+        socket.send(Message::Text(info("4").into())).await.unwrap();
+        let answer: Value = serde_json::from_str(&recv(&mut socket).await).unwrap();
+        assert_eq!(
+            (
+                answer["requestId"].as_str(),
+                answer["exit"]["_tag"].as_str()
+            ),
+            (Some("4"), Some("Success")),
+            "{answer}"
+        );
+    }
+    assert!(
+        served.child.try_wait().unwrap().is_none(),
+        "the host exited"
+    );
+}

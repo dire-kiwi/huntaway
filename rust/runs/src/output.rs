@@ -12,6 +12,22 @@ use crate::repo::RunRepo;
 pub type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 pub type HandleError = Box<dyn std::error::Error + Send + Sync>;
 
+/// `handling` a line of output, polled on a stack grown for it when the line is deep JSON
+/// ([`json_text::on_stack_for_async`](huntaway_store::json_text::on_stack_for_async)): an agent's line nests up to
+/// 1024 levels (a tool's input, as it came), and what's done with it (decoded, translated into thread items with
+/// typed conversions, written, handed to the hooks, dropped) recurses on it, which overflowed a debug build's worker
+/// stack and aborted the server, and again on every restart, which reads the line again.
+pub fn on_stack_for_line<'a, T: 'a>(line: &str, handling: BoxFuture<'a, T>) -> BoxFuture<'a, T> {
+    let depth = huntaway_store::json_text::depth_of_text(line);
+    if huntaway_store::json_text::is_deep(depth) {
+        Box::pin(huntaway_store::json_text::on_stack_for_async(
+            depth, handling,
+        ))
+    } else {
+        handling
+    }
+}
+
 pub trait RunOutput: Send + Sync + 'static {
     /// One line of a run's output (stream-json for Claude, JSON-RPC for Codex), in order; `end` is the byte offset
     /// after it. The handler saves `end` as the run's offset in the transaction that records what the line says, so a

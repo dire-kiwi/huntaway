@@ -388,7 +388,7 @@ async fn socket_session(server: Arc<Server>, socket: WebSocket, headers: Vec<(St
         }
     });
     let client = Client::new(server, out, true, headers);
-    let mut parser = Parser::new(MAX_LINE);
+    let mut parser = Parser::inbound(MAX_LINE);
     while let Some(Ok(message)) = stream.next().await {
         let bytes: Bytes = match message {
             Message::Text(t) => Bytes::from(t.as_str().to_owned()),
@@ -422,7 +422,7 @@ async fn socket_session(server: Arc<Server>, socket: WebSocket, headers: Vec<(St
 async fn rpc_http(State(server): State<Arc<Server>>, headers: HeaderMap, body: Bytes) -> Response {
     let (out, outgoing) = mpsc::unbounded_channel::<FromServer>();
     let client = Client::new(server, out, false, header_pairs(&headers));
-    match Parser::new(MAX_LINE).decode(&body) {
+    match Parser::inbound(MAX_LINE).decode(&body) {
         Ok(values) => values.into_iter().for_each(|v| client.on_message(v)),
         Err(e) => client.on_parse_error(&e),
     }

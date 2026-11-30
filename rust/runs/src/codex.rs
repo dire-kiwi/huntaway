@@ -581,7 +581,10 @@ impl RunOutput for CodexOutput {
         line: &'a str,
         end: u64,
     ) -> BoxFuture<'a, Result<(), HandleError>> {
-        Box::pin(async move { self.one(run, line, end).await })
+        crate::output::on_stack_for_line(
+            line,
+            Box::pin(async move { self.one(run, line, end).await }),
+        )
     }
 
     fn released(&self, run: &Run) {

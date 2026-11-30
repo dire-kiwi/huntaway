@@ -145,6 +145,12 @@ fn mcp_stdio(url: Option<String>) -> i32 {
 fn runtime() -> Result<tokio::runtime::Runtime, String> {
     tokio::runtime::Builder::new_multi_thread()
         .enable_all()
+        // 8 MiB for the workers and the blocking pool (it takes the same size), not tokio's 2 MiB: defence in depth
+        // for recursive code over deep JSON. What reads deep JSON (huntaway_protocol::json_text, up to 1024 levels)
+        // converts and drops it on a grown stack, and the RPC parser refuses requests past 128 levels; but a debug
+        // build's (Cranelift's) frames are large, and a value 1024 levels deep that some other path clones, writes
+        // or drops on a 2 MiB worker would abort the whole host.
+        .thread_stack_size(8 * 1024 * 1024)
         .build()
         .map_err(|e| format!("can't start the runtime: {e}"))
 }

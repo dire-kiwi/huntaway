@@ -362,6 +362,41 @@ async fn lines_with_a_cut_emoji_read_as_json_parse_reads_them() {
 }
 
 #[tokio::test]
+async fn a_tool_call_a_thousand_objects_deep_is_recorded_without_overflowing() {
+    // An MCP tool call whose arguments nest 1,000 objects, started and completed: decoded, translated and written on
+    // this test's 2 MiB stack, a tokio worker's size (a debug build's conversion of a line that deep overflowed it).
+    let b = Board::new();
+    let run = b.codex_agent();
+    let levels = 1000;
+    let deep = format!("{}1{}", r#"{"a":"#.repeat(levels), "}".repeat(levels));
+    let call = |method: &str, status: &str| {
+        format!(
+            r#"{{"method":"{method}","params":{{"threadId":"th1","item":{{"type":"mcpToolCall","id":"t1","server":"docs","tool":"find","arguments":{deep},"status":"{status}"}}}}}}"#
+        )
+    };
+    let lines = [
+        started().to_string(),
+        json!({ "method": "turn/started", "params": { "threadId": "th1", "turn": { "id": "turn1" } } })
+            .to_string(),
+        call("item/started", "inProgress"),
+        call("item/completed", "completed"),
+    ];
+    b.feed_text(&run, &lines).await;
+    let data: String =
+        b.t.db
+            .read(|c| {
+                c.query_row(
+                    "SELECT data FROM thread_items WHERE task_id = ?1 AND type = 'tool_call'",
+                    [&run.task_id],
+                    |r| r.get(0),
+                )
+            })
+            .unwrap();
+    assert!(data.contains(&deep), "the arguments aren't stored whole");
+    assert!(data.contains(r#""status":"completed""#), "{}", &data[..300]);
+}
+
+#[tokio::test]
 async fn a_line_read_again_its_offset_not_saved_adds_nothing_more() {
     let b = Board::new();
     let run = b.codex_agent();

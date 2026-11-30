@@ -307,16 +307,22 @@ fn on_line(shared: &Shared, incoming: &mpsc::UnboundedSender<Value>, line: &str)
             .unwrap_or_else(|e| e.into_inner())
             .remove(&id)
     };
-    let v = match huntaway_store::json_text::from_str::<Value>(line) {
-        Ok(v) => v,
-        Err(e) => {
-            if let Some((method, done)) = unreadable_response_id(line).and_then(take) {
-                let reason = format!("its answer didn't read as JSON: {e}");
-                let _ = done.send(Err(AppServerError::new(&method, reason)));
-            }
-            return;
-        }
-    };
+    // The read, the clone of a response's result and the drop of what's left on a stack grown for a deep line.
+    let read = huntaway_store::json_text::from_str_then(line, |v| on_value(incoming, &take, v));
+    if let Err(e) = read
+        && let Some((method, done)) = unreadable_response_id(line).and_then(take)
+    {
+        let reason = format!("its answer didn't read as JSON: {e}");
+        let _ = done.send(Err(AppServerError::new(&method, reason)));
+    }
+}
+
+/// A line of its stdout that read: a notification or request of its own is handed on, a response answers ours.
+fn on_value(
+    incoming: &mpsc::UnboundedSender<Value>,
+    take: &impl Fn(u64) -> Option<(String, oneshot::Sender<Result<Value, AppServerError>>)>,
+    v: Value,
+) {
     let Some(o) = v.as_object() else { return };
     if o.contains_key("method") {
         let _ = incoming.send(v);

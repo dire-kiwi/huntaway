@@ -91,8 +91,14 @@ fn user_text(content: &Value) -> String {
 }
 
 /// One line of input, or None for one the adapter doesn't take.
+/// The read and what's cloned of it on a stack grown for a deep line.
 fn input_of(line: &str) -> Option<Input> {
-    let v: Value = huntaway_store::json_text::from_str(line).ok()?;
+    huntaway_store::json_text::from_str_then(line, input_from)
+        .ok()
+        .flatten()
+}
+
+fn input_from(v: Value) -> Option<Input> {
     let o = v.as_object()?;
     match o.get("type").and_then(Value::as_str) {
         Some("user") => Some(Input::User {

@@ -883,7 +883,10 @@ impl RunOutput for ClaudeOutput {
         line: &'a str,
         end: u64,
     ) -> BoxFuture<'a, Result<(), HandleError>> {
-        Box::pin(async move { self.one(run, line, end).await })
+        crate::output::on_stack_for_line(
+            line,
+            Box::pin(async move { self.one(run, line, end).await }),
+        )
     }
 
     /// The follower let `run` go: its thread's state goes, unless a later run of the task has it now.

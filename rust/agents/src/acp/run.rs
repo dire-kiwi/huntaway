@@ -102,8 +102,14 @@ fn user_text(content: &Value) -> String {
 }
 
 /// One line of input, or None for one the adapter doesn't take.
+/// The read and what's cloned of it on a stack grown for a deep line.
 pub fn input_of(line: &str) -> Option<Input> {
-    let v: Value = huntaway_store::json_text::from_str(line).ok()?;
+    huntaway_store::json_text::from_str_then(line, input_from)
+        .ok()
+        .flatten()
+}
+
+fn input_from(v: Value) -> Option<Input> {
     let o = v.as_object()?;
     match o.get("type").and_then(Value::as_str) {
         Some("user") => Some(Input::User {
@@ -478,16 +484,22 @@ impl Run {
                     if str_field(&params, "sessionId").is_some_and(|of| of != session_id) {
                         continue;
                     }
-                    match session_update(field(&params, "update")) {
-                        None => warn(&self.redact.redact(&format!(
-                            "skipping a session/update the adapter couldn't read: {}",
-                            stringify(&params)
-                        ))),
-                        Some(u) => {
-                            let lines = update(&mut self.state, &u);
-                            self.emit(lines);
+                    // Mapped, written and dropped on a stack grown for a deep update (a tool's input as the model
+                    // wrote it, up to 1024 levels).
+                    let depth = huntaway_store::json_text::depth_of(&params);
+                    huntaway_store::json_text::on_stack_for(depth, || {
+                        match session_update(field(&params, "update")) {
+                            None => warn(&self.redact.redact(&format!(
+                                "skipping a session/update the adapter couldn't read: {}",
+                                stringify(&params)
+                            ))),
+                            Some(u) => {
+                                let lines = update(&mut self.state, &u);
+                                self.emit(lines);
+                            }
                         }
-                    }
+                        drop(params);
+                    });
                 }
                 Event::Agent(Some(AgentMessage::Request { id, method, params })) => {
                     if method != "session/request_permission" {
