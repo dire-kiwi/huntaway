@@ -81,4 +81,27 @@ plan's page for the area ([06-server.md](../06-server.md), [07-agents.md](../07-
   pin): their licences, what `gpui_web` implements (a hidden `<textarea>` for IME, clipboard, file drops, cursors, a
   text system on cosmic-text with a canvas fallback) and what it does not (no accessibility tree, no history or
   location, no file pickers, no WebSocket).
-- **Nothing was built or run for this plan.** The foundations (R0) are being built beside it in HE-141.
+- The plan was written before any of it was built; HE-141 then built it (below).
+
+## Where it stands (HE-141, 30 November 2026)
+
+Every milestone of [04-milestones.md](04-milestones.md) is built, R0 to R9 and G0 to G6, each with its "as built"
+notes and what it leaves. The checks, each run against the TypeScript host or the React app as the reference
+([03-testing.md](03-testing.md#the-switch-r95-and-g63)):
+
+- **The host.** `node scripts/wire-diff.mjs --fail-missing`: about 1,070 RPC cases the same on both hosts, none
+  different or missing, 6 known differences with their reasons. `mcp-diff` (276 same), `folder-swap.sh` (each host
+  reads what the other wrote, both ways), `cli-diff` (89 same; `import-legacy`, `--wizard` and `--completions` not
+  ported), `runs-flow` and `runs-swap` (a Claude, Codex and ACP run each, and a run that goes on across a switch of
+  hosts), `hosts-pairs` (linked hosts in every pairing). `pnpm test:e2e` with `HUNTAWAY_IMPL=rust`: 48 of 50, the two
+  left being the launcher's `HUNTAWAY_NODE` cases, which stand a fake program in for node.
+- **The UI.** `apps/web/tests/ui`, 120 files, passes whole in all four pairings (React or GPUI on the TypeScript or the
+  Rust host, `tests/parity/pairings.json`), on the GPUI page through the accessibility mirror. `ui-compare`: 181
+  screens, each under its threshold ([03-testing.md](03-testing.md#screens)), on this machine and on GitHub's runners.
+- **Not Rust**: the docs plugin and the other TypeScript plugins run in a Node plugin host (`apps/plugin-host`) that
+  the Rust host starts; the phone app stays React Native ([02-ui.md](02-ui.md)).
+- **The default UI stays React** until the switch ([06-switch.md](06-switch.md)): the GPUI build is served behind the
+  `huntaway_ui=gpui` cookie (Settings → Experiments → *Use the new UI*) or `HUNTAWAY_UI=gpui`.
+- **The open questions** of [05-risks-and-open.md](05-risks-and-open.md#open-questions) were taken as the plan proposed
+  them (Cranelift for debug builds and tests, our own widgets, per-screen thresholds, the Node plugin host, a native
+  GPUI desktop app): each is still one message away from a different answer.
