@@ -55,9 +55,8 @@ export const cookieUi = (header: string | undefined): UiBuild | undefined => {
  *
  * G6.3: two builds, the React app (`--ui-dir`, else apps/web/dist; a release's `ui/`) and the GPUI web build
  * (`HUNTAWAY_WEB_DIR`, else the `web/` beside a given UI folder, as a release has it, else this checkout's
- * rust/web/dist). A page gets the React app unless its `huntaway_ui` cookie says `gpui` (`HUNTAWAY_UI=gpui` makes the
- * GPUI build the default): React stays the default until the GPUI UI passes the UI checks whole (G6.3's "done when");
- * a build that isn't there gives way to the other. A file the chosen build doesn't have is
+ * rust/web/dist). A page gets the GPUI build unless its `huntaway_ui` cookie says `react` (`HUNTAWAY_UI=react` makes
+ * the React app the default); a build that isn't there gives way to the other. A file the chosen build doesn't have is
  * looked for in the other, so a page loaded before a switch still gets its own files.
  */
 export const StaticUi = Layer.unwrap(
@@ -66,7 +65,7 @@ export const StaticUi = Layer.unwrap(
     const fs = yield* FileSystem.FileSystem
     const path = yield* Path.Path
     const webDir = yield* Config.String("HUNTAWAY_WEB_DIR").pipe(Config.withDefault(""))
-    const defaultUi: UiBuild = (yield* Config.String("HUNTAWAY_UI").pipe(Config.withDefault(""))) === "gpui" ? "gpui" : "react"
+    const defaultUi: UiBuild = (yield* Config.String("HUNTAWAY_UI").pipe(Config.withDefault(""))) === "react" ? "react" : "gpui"
     const reactRoot = config.uiDir ?? (yield* path.fromFileUrl(checkoutUi).pipe(Effect.orDie))
     const webRoot =
       webDir !== "" ? webDir : config.uiDir !== null ? path.join(path.dirname(config.uiDir), "web") : yield* path.fromFileUrl(checkoutWeb).pipe(Effect.orDie)

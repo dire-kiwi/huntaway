@@ -447,8 +447,8 @@ header and frames, the new task dialog's tokens and drafts, the Tokens tab):
 ## Screens
 
 `scripts/ui-compare.mjs` opens the React page and the GPUI page on **one** test server, so both draw the same rows.
-The server serves both builds at `/`: the React app, and the GPUI build to a page whose `huntaway_ui` cookie is `gpui`
-(G6.3 built it as the release's switch, not a test-only one: [06-switch.md](06-switch.md#the-ui-react-at--until-the-gpui-ui-is-done-the-gpui-build-behind-a-cookie)),
+The server serves both builds at `/`: the GPUI build, and the React app to a page whose `huntaway_ui` cookie is `react`
+(G6.3 built it as the release's switch, not a test-only one: [06-switch.md](06-switch.md#the-ui-the-gpui-build-at--react-behind-a-cookie)),
 so routes and storage can be the same on both pages. For each screen it:
 
 1. Opens both pages at the screen's viewport with the same clock (`page.clock.install`, which the wasm's

@@ -7,7 +7,7 @@ the same folder, and switches back the same way. No importer runs and nothing is
 either way and outlive the server, so a run that is going on when the servers change is picked up by the other one
 (`tests/parity/runs-swap.sh`, [03-testing.md](03-testing.md#folder)).
 
-The UI is a separate switch: both servers serve the React app at `/` and the GPUI web build behind a cookie (below).
+The UI is a separate switch: both servers serve the GPUI web build at `/` and the React app behind a cookie (below).
 
 ## Before
 
@@ -62,26 +62,24 @@ TypeScript release (it is kept installed), then the printed `install-service` co
 ## The desktop app
 
 The Electron app starts its bundled server (a TypeScript release) or connects to a host's URL. Connected to a Rust host,
-it works as a browser does (and gets the React app or, with the cookie, the GPUI build: below). Its bundled server stays
+it works as a browser does (and gets the GPUI build or, with the cookie, the React app: below). Its bundled server stays
 TypeScript until the release ships `huntaway-desktop` ([02-ui.md](02-ui.md#as-built-the-desktop-app-g62)), the GPUI
 desktop app, in its place: that one starts the `huntaway` beside it (a Rust release's when packaged with
 `HUNTAWAY_PACKAGE_DESKTOP=1`). It has no tray, menu, badge, notifications or deep links yet, so the Electron app stays
 the one shipped until it has.
 
-## The UI: React at `/` until the GPUI UI is done, the GPUI build behind a cookie
+## The UI: the GPUI build at `/`, React behind a cookie
 
-Both servers serve the React app (`ui/`, `apps/web/dist`, `--ui-dir`) at `/`, and the GPUI web build (`web/` of a
-release, `rust/web/dist` of a checkout, `HUNTAWAY_WEB_DIR`) to a browser whose `huntaway_ui` cookie is `gpui`, with
-the page's own origin as its host (no `?server=` needed). The plan's G6.3 makes the GPUI build the default; that waits
-for its "done when" (the GPUI+Rust pairing passing the UI checks whole, `tests/parity/pairings.json`), because the
-default is what every host's board shows once it updates. Flipping it is the one-line `default_from` /
-`defaultUi` change in rust/server/src/ui.rs and apps/server/src/http/routes.ts. Each build's files are served whichever the cookie
-names, so a page loaded before a switch keeps working, and every answer says `Vary: Cookie`.
+Both servers serve the GPUI web build (`web/` of a release, `rust/web/dist` of a checkout, `HUNTAWAY_WEB_DIR`) at `/`,
+with the page's own origin as its host (no `?server=` needed), and the React app (`ui/`, `apps/web/dist`, `--ui-dir`)
+to a browser whose `huntaway_ui` cookie is `react`. G6.3 made the GPUI build the default once the GPUI pairings passed
+the UI checks whole (`tests/parity/pairings.json`, HE-141). Each build's files are served whichever the cookie names,
+so a page loaded before a switch keeps working, and every answer says `Vary: Cookie`.
 
 - **Per browser**: Settings → Experiments → *Use the new UI*, in both UIs. Switched off in the GPUI one, it sets
   `huntaway_ui=react` (a year, the whole host) and reloads into the React app; switched on in the React one, it sets
   `huntaway_ui=gpui` and reloads into the GPUI one. The React app shows it only where the host has the GPUI build.
-- **Per host**: `HUNTAWAY_UI=gpui` in the server's environment makes the GPUI build the default for browsers with no
+- **Per host**: `HUNTAWAY_UI=react` in the server's environment makes the React app the default for browsers with no
   cookie (a cookie still picks). `install-service` keeps it in the unit.
 - A host with no GPUI build (a release packaged with `HUNTAWAY_PACKAGE_WEB=0`, a checkout that never ran
   `rust/web/build.sh`) serves the React app at `/`, and one with no React build the GPUI one.
@@ -102,8 +100,8 @@ The React build is kept for one release as the way back, then removed with the T
 - Linked hosts: a hub's Settings → Hosts shows the host up; the phone app's Tasks tab loads (a paired phone stays
   paired: `Devices` is the same table).
 - The server's log (`<data folder>/server.log`, or `journalctl --user -u <unit>`) has no `ERROR` lines after startup.
-- The UI: `/` draws the React board; Settings → Experiments → *Use the new UI* on gives the GPUI one, off the React
-  one again.
+- The UI: `/` draws the GPUI board; Settings → Experiments → *Use the new UI* off gives the React app, on the GPUI one
+  again.
 
 ## What is still different
 
