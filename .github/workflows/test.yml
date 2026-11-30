@@ -327,16 +327,25 @@ jobs:
   # GPUI page): the React app on the Rust host, and the GPUI board (rust-ui's web build, served with --ui-dir and
   # driven through its accessibility mirror) on each host. Each runs the files tests/parity/pairings.json lists for it,
   # the ones that passed there, so none of them fails unnoticed; React on TypeScript is the `ui` job above, every file.
+  # A GPUI pairing's files are split between three runners (vitest's --shard: the same third of the list on each
+  # host, by a hash of each file's name): all 120 on one took gpui-ts 34 minutes and gpui-rust past the 40 the job had.
   ui-pairing:
-    name: ui (${{ matrix.pairing }})
+    name: ui (${{ matrix.pairing }}${{ matrix.shards > 1 && format(' {0}/{1}', matrix.shard, matrix.shards) || '' }})
     needs: [tree, rust-ui]
     if: needs.tree.outputs.skip != 'true'
     runs-on: *runs-on
-    timeout-minutes: 40
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        pairing: [react-rust, gpui-ts, gpui-rust]
+        include:
+          - { pairing: react-rust, shard: 1, shards: 1 }
+          - { pairing: gpui-ts, shard: 1, shards: 3 }
+          - { pairing: gpui-ts, shard: 2, shards: 3 }
+          - { pairing: gpui-ts, shard: 3, shards: 3 }
+          - { pairing: gpui-rust, shard: 1, shards: 3 }
+          - { pairing: gpui-rust, shard: 2, shards: 3 }
+          - { pairing: gpui-rust, shard: 3, shards: 3 }
     env:
       CARGO_INCREMENTAL: "0"
       SCCACHE_DISABLE: "1"
@@ -393,14 +402,15 @@ jobs:
           HUNTAWAY_UI_TEST_FILES=$(node -p 'require("../../tests/parity/pairings.json")[process.argv[1]].files.join(",")' "${{ matrix.pairing }}")
           if [ -z "$HUNTAWAY_UI_TEST_FILES" ]; then echo "no files pass on ${{ matrix.pairing }} yet"; exit 0; fi
           export HUNTAWAY_UI_TEST_FILES
-          pnpm exec vp test --config tests/ui/vitest.config.ts
+          pnpm exec vp test --config tests/ui/vitest.config.ts --shard=${{ matrix.shard }}/${{ matrix.shards }}
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:
-          name: ui-check-failures-${{ matrix.pairing }}
+          name: ui-check-failures-${{ matrix.pairing }}-${{ matrix.shard }}
           path: |
             /tmp/ui-check-*-failed.png
+            /tmp/ui-check-*-failed.html
             /tmp/ui-check-*-server.log
             /tmp/ui-check-*-fake-claude.log
           if-no-files-found: ignore
