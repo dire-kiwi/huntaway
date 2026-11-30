@@ -530,6 +530,43 @@ async fn a_stop_while_the_run_is_prepared_gives_its_launch_up() {
     );
 }
 
+// A stop that came as the launch finished (its agent started, the launch not yet over) was taken for one while it was
+// prepared: the launch was told to give up after its last look, so nobody stopped the agent, and a turn that waits to
+// be interrupted went on for good (threadUpdates.test.mjs's "Stop ends the agent's run" on the Rust host, now and then).
+// Real processes on worker threads, stopped as soon as the run is marked running (inside that window, often): each
+// run ends.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_stop_as_the_agent_starts_ends_its_run() {
+    let shim = common::ensure_shim().expect("ia-shim builds (cargo build -p ia-shim)");
+    let b = Board::with_agents(shim);
+    for _ in 0..10 {
+        let id = b.new_task("todo");
+        b.send(&id, "Take your time fake-until-interrupted")
+            .await
+            .unwrap();
+        let run = b.latest(&id).id;
+        while b.repo.get(&run).unwrap().unwrap().phase != RunPhase::Running {
+            tokio::task::yield_now().await;
+        }
+        assert!(b.runs.stop(&id).await.unwrap());
+        // Without a stop that reaches the agent it never ends: a deadline, not a wait.
+        let ended = tokio::time::timeout(std::time::Duration::from_secs(30), async {
+            loop {
+                let change = b.areas.changes.take().await;
+                b.areas.changes.done();
+                if let Change::RunExited { run: r, .. } = change
+                    && r == run
+                {
+                    return;
+                }
+            }
+        })
+        .await;
+        assert!(ended.is_ok(), "run {run} went on after its stop");
+        assert_ne!(b.repo.get(&run).unwrap().unwrap().stop, StopState::None);
+    }
+}
+
 #[tokio::test]
 async fn compact_starts_a_compaction_which_doesnt_move_the_card_with_no_conversation_theres_nothing_to_compact()
  {

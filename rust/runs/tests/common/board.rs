@@ -62,6 +62,19 @@ impl Board {
 
     /// With its background work and context meter (`full`), as the server has them.
     pub fn with(no_agents: bool, full: bool) -> Board {
+        Board::make(no_agents, full, None)
+    }
+
+    /// With agents on real processes: `shim` (ia-shim) running this crate's fake-claude.
+    pub fn with_agents(shim: std::path::PathBuf) -> Board {
+        Board::make(false, false, Some(shim))
+    }
+
+    fn make(no_agents: bool, full: bool, shim_bin: Option<std::path::PathBuf>) -> Board {
+        let claude_bin = match shim_bin {
+            Some(_) => super::fake_claude().to_string_lossy().into_owned(),
+            None => "claude".into(),
+        };
         let tmp = tempfile::tempdir().unwrap();
         let db = Arc::new(Db::memory(Arc::new(Events::new())));
         let areas = Arc::new(Areas::new(
@@ -80,7 +93,7 @@ impl Board {
         let shim = Arc::new(Shim::new(
             dir.clone(),
             ShimConfig {
-                shim_bin: Some("/nonexistent/ia-shim".into()),
+                shim_bin: Some(shim_bin.unwrap_or_else(|| "/nonexistent/ia-shim".into())),
                 exe: None,
                 home: tmp.path().to_path_buf(),
                 agent_env: vec![],
@@ -150,7 +163,7 @@ impl Board {
             None,
             Arc::new(NoRules),
             LaunchConfig {
-                claude_bin: "claude".into(),
+                claude_bin,
                 codex_bin: "codex".into(),
                 exe: None,
                 home: tmp.path().to_path_buf(),
