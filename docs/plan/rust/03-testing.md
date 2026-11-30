@@ -372,6 +372,34 @@ runs the React app's Vite dev server (its StrictMode), which has no GPUI counter
 With those, `tests/parity/pairings.json` lists all 120 files for GPUI + TypeScript and GPUI + Rust: notifications,
 learning and githubClone each passed 5 of 5 runs in a row on each GPUI pairing, two files at a time.
 
+#### On a CI runner
+
+All 120 files on one runner took gpui-ts 34 minutes and gpui-rust past the job's 40, so `ui-pairing` runs each GPUI
+pairing in thirds (vitest's `--shard=i/3` over the pairing's list, by a hash of each file's name: the same third on
+each host), 30 minutes a runner; react-rust stays whole. On gpui-ts three files failed there that passed on a desktop
+machine. Run as the runner has it (`taskset -c 0-3`, two files at a time, 15 s a step) with busy loops on the same CPUs,
+each failed on this machine too, for these causes:
+
+- **learning** waited for its first card's `correct`. Once the agent's long reply pushed Q1 out above the screen, the
+  thread's list no longer drew it, and the mirror's nodes of the rows it doesn't draw (`ThreadView::undrawn_rows`)
+  were one column after the drawn rows: the first `Question N` group in the page was Q2. Those above and those below
+  the drawn rows are now columns of their own, and the scroller puts its children in the order they're shown
+  (`data-a11y-order`); an undrawn quiz card also has its hint (`quiz-hint`) and its mark's feedback (`quiz-marked`).
+- **settingsPanels**' profile dialog closed on the Escape meant for a help. React's help (`useDismiss`) takes Escape on
+  the document in the capture phase while it's open, however it opened; the GPUI help took it only while its ? had the
+  keyboard, so a help shown by the pointer (or a click that didn't leave the keyboard there) let Escape through to the
+  dialog. Each help now intercepts Escape in its window while it's open (`cx.intercept_keystrokes`).
+- **threadUpdates**' steer has 3 s (the fake agent's sleep) from the run's start to send its second message. Every frame
+  of the running dot's pulse, a spinner or a caret's blink draws the whole window again, which on SwiftShader under
+  load took about a second a frame (the page's main thread idle: the GPU process drawing), all the while the agent
+  worked; Playwright's clicks wait for two animation frames, so Enter to Working… seen took 1.8 s and the click on the
+  composer 2 s. The web build honours `prefers-reduced-motion` (dots, spinners and carets stand still,
+  `huntaway_widgets::set_reduced_motion`, `huntaway_editor::set_still_caret`), and the checks' browser contexts ask for
+  it (ui-check.mjs's `reducedMotion`, harness.mjs), as `noMotion` makes the React page's animations take no time. The
+  click then takes about 0.1 s.
+
+RESULTS
+
 #### The task, thread and composer files
 
 Of the 26 files of a task and its thread (`a2ui`, `completeMenu`, `confirmErrors`, `connectionCard`,
