@@ -370,12 +370,14 @@ jobs:
       - uses: *setup-vp
         with: *setup-vp-with
 
+      # Every pairing's test servers run agents under ia-shim, which they build from rust-toolchain.toml's nightly: installed
+      # once here, as several servers starting at once would each start rustup's auto-install, which races with itself
+      # (could not rename 'downloaded' file).
       - name: Rust toolchain
-        if: endsWith(matrix.pairing, '-rust')
         run: rustup toolchain install
 
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        if: runner.environment == 'github-hosted' && endsWith(matrix.pairing, '-rust')
+        if: runner.environment == 'github-hosted'
 
       - name: Chromium
         if: runner.environment == 'github-hosted'
@@ -391,12 +393,13 @@ jobs:
           name: huntaway-web-${{ github.run_id }}-${{ github.run_attempt }}
           path: rust/web/dist
 
-      # The React app's build for react-rust; the Rust host (test-server.sh --rust builds it too, but under its time
-      # limit for a start).
+      # The React app's build for react-rust; the Rust host, and the ia-shim every pairing's agents run under (the test
+      # servers build them too, but under their time limit for a start, and several at once).
       - name: Build
         run: |
           if [[ ${{ matrix.pairing }} == react-* ]]; then pnpm build; fi
           if [[ ${{ matrix.pairing }} == *-rust ]]; then cargo build --locked -p huntaway-server; fi
+          cargo build --locked -p ia-shim
 
       - name: The pairing's files
         working-directory: apps/web
