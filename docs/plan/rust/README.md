@@ -100,8 +100,8 @@ notes and what it leaves. The checks, each run against the TypeScript host or th
   screens, each under its threshold ([03-testing.md](03-testing.md#screens)), on this machine and on GitHub's runners.
 - **Not Rust**: the docs plugin and the other TypeScript plugins run in a Node plugin host (`apps/plugin-host`) that
   the Rust host starts; the phone app stays React Native ([02-ui.md](02-ui.md)).
-- **The default UI stays React** until the switch ([06-switch.md](06-switch.md)): the GPUI build is served behind the
-  `huntaway_ui=gpui` cookie (Settings → Experiments → *Use the new UI*) or `HUNTAWAY_UI=gpui`.
+- **The default UI is the GPUI build** ([06-switch.md](06-switch.md)): the React app is served behind the
+  `huntaway_ui=react` cookie (Settings → Experiments → *Use the new UI* off) or `HUNTAWAY_UI=react`, for one release.
 - **The open questions** of [05-risks-and-open.md](05-risks-and-open.md#open-questions) were taken as the plan proposed
   them (Cranelift for debug builds and tests, our own widgets, per-screen thresholds, the Node plugin host, a native
   GPUI desktop app): each is still one message away from a different answer.

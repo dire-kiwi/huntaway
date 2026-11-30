@@ -160,13 +160,13 @@ pub enum UiBuild {
 }
 
 impl UiBuild {
-    /// `HUNTAWAY_UI`'s: `gpui` makes the GPUI build the default, anything else the React app (React stays the default
-    /// until the GPUI UI passes the UI checks whole, G6.3's "done when").
+    /// `HUNTAWAY_UI`'s: `react` makes the React app the default, anything else the GPUI build (G6.3: the default
+    /// since the GPUI UI passes the UI checks whole; the React app stays behind the cookie for a release).
     pub fn default_from(value: Option<&str>) -> UiBuild {
-        if value == Some("gpui") {
-            UiBuild::Gpui
-        } else {
+        if value == Some("react") {
             UiBuild::React
+        } else {
+            UiBuild::Gpui
         }
     }
 }
@@ -201,7 +201,7 @@ pub struct Builds<'a> {
 
 /// The server's builds, as routes.ts finds them: the React app at `ui_root` (`--ui-dir`, else apps/web/dist; a
 /// release's `ui/`); the GPUI web build at `HUNTAWAY_WEB_DIR`, else the `web/` beside a given UI folder (a release's),
-/// else the checkout's rust/web/dist; `HUNTAWAY_UI=gpui` makes the GPUI build the default (React is, until G6.3 is done).
+/// else the checkout's rust/web/dist; the GPUI build is the default, and `HUNTAWAY_UI=react` makes the React app it.
 pub fn builds_of(config: &ServerConfig) -> (PathBuf, PathBuf, UiBuild) {
     let var = |name: &str| {
         config
@@ -549,7 +549,7 @@ mod tests {
         assert_eq!(with("my_huntaway_ui=react"), None);
         assert_eq!(cookie_ui(&HeaderMap::new()), None);
         assert_eq!(UiBuild::default_from(Some("react")), UiBuild::React);
-        assert_eq!(UiBuild::default_from(None), UiBuild::React);
+        assert_eq!(UiBuild::default_from(None), UiBuild::Gpui);
         assert_eq!(UiBuild::default_from(Some("gpui")), UiBuild::Gpui);
     }
 
