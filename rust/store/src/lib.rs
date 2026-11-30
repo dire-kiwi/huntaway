@@ -12,13 +12,14 @@ pub mod backup;
 pub mod columns;
 pub mod datadir;
 pub mod db;
-pub mod json_text;
 pub mod migrations;
 pub mod rows;
 #[doc(hidden)]
 pub mod sample;
 
 pub use db::{open, open_memory, open_read_only};
+/// JSON text read as `JSON.parse` reads it; it lives in huntaway-protocol, where the client reads frames with it too.
+pub use huntaway_protocol::json_text;
 pub use migrations::{MIGRATIONS, MigrateOptions, Migration, StartupStep, run_migrations};
 
 /// What can go wrong here. `Startup` carries the TypeScript server's `StartupError` reasons, word for word.

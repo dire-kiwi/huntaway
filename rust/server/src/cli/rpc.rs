@@ -6,6 +6,7 @@
 use std::path::{Path, PathBuf};
 
 use futures_util::StreamExt;
+use huntaway_protocol::ndjson;
 use huntaway_protocol::rpc as p;
 use serde_json::Value;
 
@@ -264,7 +265,9 @@ async fn call(method: &str, json: Option<&str>, env: Option<&str>) -> Result<(),
         .await
         .map_err(|_| transport())?;
     let mut body = response.bytes_stream();
-    let mut buffer: Vec<u8> = vec![];
+    // Read as `JSON.parse` reads it: the TypeScript host sends stored text as it is, a cut emoji's lone surrogate escape
+    // included (printed here as U+FFFD), and JSON nested deeper than serde_json's 128 levels.
+    let mut parser = ndjson::Parser::new(ndjson::RPC_MAX_MESSAGE);
     loop {
         let Some(chunk) = body.next().await else {
             return Err(Refused(
@@ -272,11 +275,19 @@ async fn call(method: &str, json: Option<&str>, env: Option<&str>) -> Result<(),
                 "the call failed: the server ended the answer without an exit (is the test server running?)".into(),
             ));
         };
-        buffer.extend_from_slice(&chunk.map_err(|_| transport())?);
-        while let Some(at) = buffer.iter().position(|&b| b == b'\n') {
-            let line: Vec<u8> = buffer.drain(..=at).collect();
-            let Ok(message) = serde_json::from_slice::<Value>(&line) else {
-                continue;
+        let lines = parser
+            .decode_lines(&chunk.map_err(|_| transport())?)
+            .map_err(|e| Refused(1, format!("the call failed: {e:?}")))?;
+        for line in lines {
+            let message = match line {
+                Ok(message) => message,
+                Err(bad) if bad.request_id.as_deref() == Some("0") => {
+                    return Err(Refused(
+                        1,
+                        format!("the call failed: its answer can't be read: {}", bad.error),
+                    ));
+                }
+                Err(_) => continue,
             };
             match message.get("_tag").and_then(Value::as_str) {
                 Some("Chunk") => {

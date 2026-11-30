@@ -519,6 +519,7 @@ async fn watch_thread(
     preview: Observable<Option<Preview>>,
 ) {
     let rt = session.runtime().clone();
+    let mut backoff = Duration::from_secs(1);
     loop {
         let since = view.with(|v| v.snap.as_ref().map(|s| s.seq));
         let mut payload = json!({"task_id": task_id, "limit": WINDOW_ITEMS});
@@ -559,10 +560,14 @@ async fn watch_thread(
                 return;
             }
         }
-        // Again once connected; not at once when this one never got going.
+        // Again once connected; not at once when this one never got going, and each time longer (1 s, doubling to
+        // 30 s, as the board's), so a snapshot this end can't read is not asked for in a loop.
         session.wait_connected().await;
-        if !heard {
-            rt.sleep(Duration::from_secs(1)).await;
+        if heard {
+            backoff = Duration::from_secs(1);
+        } else {
+            rt.sleep(backoff).await;
+            backoff = (backoff * 2).min(crate::board::watch::MOST_BACKOFF);
         }
     }
 }

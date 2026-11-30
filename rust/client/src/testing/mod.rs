@@ -274,6 +274,13 @@ impl FakeHost {
         self.state.borrow_mut().up = true;
     }
 
+    /// Sends `text` on the open connection as it is (lines this end may not be able to read).
+    pub fn send_text(&self, text: &str) {
+        if let Some(tx) = &self.state.borrow().to_client {
+            let _ = tx.unbounded_send(SocketEvent::Text(text.to_owned()));
+        }
+    }
+
     /// Goes silent: the connection stays open but nothing comes from it (no answers, no pongs).
     pub fn go_silent(&self) {
         self.state.borrow_mut().silent = true;

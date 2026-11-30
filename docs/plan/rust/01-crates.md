@@ -1897,10 +1897,19 @@ Where the Rust differs from Effect, on purpose:
 - **Strings** with a lone UTF-16 surrogate can't be held by a Rust `String` and don't decode. What the TS host wrote
   to the database (`JSON.stringify` of a string cut in UTF-16 units, a cut emoji) is read by `huntaway_store::json_text`
   with the half as U+FFFD, and is sent so: the wire differs from the TS host's there (wire-diff reads a lone surrogate
-  as U+FFFD on both sides). The agents' output and their CLIs' and RPC answers (Claude Code's, Codex's and ACP agents'
-  lines, transcripts, `--output-format json`) are read the same way in huntaway-agents and huntaway-runs, as the TS
-  host's `JSON.parse` reads them; a Codex or ACP JSON-RPC answer that still doesn't read fails the request it answers
-  (its id read off the text), where the TS host drops it and the request waits for ever.
+  as U+FFFD on both sides). The decoder is `huntaway_protocol::json_text` (store's is a re-export), and the NDJSON
+  parser reads every line with it, so a client of a TS host (the GPUI page, `huntaway-rs rpc`) reads the escape the TS
+  host sends as it is, and JSON up to 1024 levels deep, as `JSON.parse` does (HE-141,
+  apps/web/tests/ui/cutText.test.mjs). The agents' output and their CLIs' and RPC answers (Claude Code's, Codex's and
+  ACP agents' lines, transcripts, `--output-format json`) are read the same way in huntaway-agents and huntaway-runs,
+  as the TS host's `JSON.parse` reads them (rust/agents/tests/cut_text.rs, runs-flow's TES-13).
+- **A line a client can't read** (deeper than 1024 levels, not JSON) fails only the request it answers, its
+  `requestId` read from the line by a scan of the outer object's keys, and that request is interrupted at the server;
+  the other calls and streams on the socket read on. Effect's client fails everything in flight, as the Rust one still
+  does for a line whose request can't be told. A thread's subscription that fails before anything comes is tried again
+  after 1 s, doubling to 30 s, as the board's. So too a Codex or ACP agent's JSON-RPC answer that doesn't read: it
+  fails the request it answers (its `id` read off the text, `huntaway_agents::json::unreadable_response_id`), where the
+  TS host drops it and the request waits for ever.
 - **Key order**: JavaScript puts an object's integer keys (`"0"`, `"7"`) first. What Rust reads and writes back keeps
   the order it came in; a struct with named and rest keys (`McpServerConfig`) puts integer rest keys first; a map Rust
   builds itself is written in the order it was filled.

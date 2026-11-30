@@ -263,3 +263,21 @@ fn keeps_a_label_on_one_line() {
         "Two lines"
     );
 }
+
+// A click's JSON is read as JSON.parse reads it: a value an agent cut in the middle of an emoji (a lone surrogate
+// escape) is the replacement character, not a click lost (HE-141).
+#[test]
+fn a_click_with_a_cut_emoji_is_still_a_click() {
+    let mut context = serde_json::Map::new();
+    context.insert("q".into(), serde_json::Value::String("abc".into()));
+    let action = Action {
+        surface_id: "s".into(),
+        name: "pick".into(),
+        source_component_id: "b".into(),
+        context,
+    };
+    let text = action_message(&action, Some("Pick")).replace(r#""abc""#, r#""abc\ud83d""#);
+    assert!(text.contains(r"\ud83d"), "{text}");
+    let click = action_of(&text).expect("a click");
+    assert_eq!(click.action.context["q"], "abc\u{FFFD}");
+}

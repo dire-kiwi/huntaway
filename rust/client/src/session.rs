@@ -429,6 +429,39 @@ impl Inner {
         }
     }
 
+    /// A message read as JSON: dispatched, or, when it isn't a message, failing the request it names.
+    fn receive(&self, v: Value) {
+        let id = v.get("requestId").and_then(|id| match id {
+            Value::String(s) => s.parse().ok(),
+            other => other.as_i64(),
+        });
+        match serde_json::from_value::<FromServer>(v) {
+            Ok(m) => self.dispatch(m),
+            Err(e) => self.unreadable(id, format!("a message this client can't read: {e}")),
+        }
+    }
+
+    /// A message that can't be read: fails the request it answers, when that can be told (and stops it at the server,
+    /// a stream otherwise waiting for its chunk's `Ack`), else every request in flight, as Effect's client does. The
+    /// other requests read on, so their streams are not subscribed again.
+    fn unreadable(&self, id: Option<i64>, why: String) {
+        log::warn!("{why}");
+        let Some(id) = id else {
+            let pending = std::mem::take(&mut self.conn.borrow_mut().pending);
+            for (_, p) in pending {
+                p.end(Err(CallError::Decode(why.clone())));
+            }
+            return;
+        };
+        let Some(p) = self.conn.borrow_mut().pending.remove(&id) else {
+            return;
+        };
+        if let Some(out) = &self.conn.borrow().out {
+            let _ = out.unbounded_send(ClientMessage::Interrupt { request_id: id }.to_line());
+        }
+        p.end(Err(CallError::Decode(why)));
+    }
+
     /// Something stopped waiting on request `id`: forgets it, and tells the server.
     fn interrupt(&self, id: i64) {
         let mut conn = self.conn.borrow_mut();
@@ -575,7 +608,7 @@ async fn serve(session: &Weak<Inner>, rt: &Rt, socket: crate::runtime::Socket) -
         }
         None => return "the session closed".into(),
     };
-    let mut parser = ndjson::Parser::default();
+    let mut parser = ndjson::Parser::new(ndjson::RPC_MAX_MESSAGE);
     let mut last_seen = rt.now_ms();
     let mut awaiting = false;
     let mut tick = rt.sleep(ping).fuse();
@@ -589,26 +622,25 @@ async fn serve(session: &Weak<Inner>, rt: &Rt, socket: crate::runtime::Socket) -
                     None => return "the socket closed".into(),
                 };
                 let Some(s) = session.upgrade() else { return "the session closed".into() };
-                match parser.decode(&bytes) {
-                    Ok(values) => {
-                        if !values.is_empty() {
+                match parser.decode_lines(&bytes) {
+                    Ok(lines) => {
+                        if !lines.is_empty() {
                             last_seen = rt.now_ms();
                             awaiting = false;
                         }
-                        for v in values {
-                            match serde_json::from_value::<FromServer>(v) {
-                                Ok(m) => s.dispatch(m),
-                                Err(e) => log::warn!("a message this client can't read: {e}"),
+                        for line in lines {
+                            match line {
+                                Ok(v) => s.receive(v),
+                                Err(bad) => s.unreadable(
+                                    bad.request_id.as_deref().and_then(|id| id.parse().ok()),
+                                    format!("a message this client can't read: {}", bad.error),
+                                ),
                             }
                         }
                     }
-                    // Effect's client fails what is in flight ("Error decoding message") and reads on.
-                    Err(e) => {
-                        let pending = std::mem::take(&mut s.conn.borrow_mut().pending);
-                        for (_, p) in pending {
-                            p.end(Err(CallError::Decode(format!("{e:?}"))));
-                        }
-                    }
+                    // A line past the limit: Effect's client fails what is in flight ("Error decoding message") and
+                    // reads on.
+                    Err(e) => s.unreadable(None, format!("{e:?}")),
                 }
             }
             _ = tick => {
@@ -634,15 +666,25 @@ async fn http_call(
         .post(url, line)
         .await
         .map_err(CallError::Disconnected)?;
-    let mut parser = ndjson::Parser::default();
+    let mut parser = ndjson::Parser::new(ndjson::RPC_MAX_MESSAGE);
     let mut body = body.into_bytes();
     if !body.ends_with(b"\n") {
         body.push(b'\n');
     }
-    let values = parser
-        .decode(&body)
+    let lines = parser
+        .decode_lines(&body)
         .map_err(|e| CallError::Decode(format!("{e:?}")))?;
-    for v in values {
+    for line in lines {
+        let v = match line {
+            Ok(v) => v,
+            Err(bad) if bad.request_id.as_deref().and_then(|r| r.parse().ok()) == Some(id) => {
+                return Err(CallError::Decode(format!(
+                    "a message this client can't read: {}",
+                    bad.error
+                )));
+            }
+            Err(_) => continue,
+        };
         match serde_json::from_value::<FromServer>(v) {
             Ok(FromServer::Exit { request_id, exit }) if number(&request_id) == Some(id) => {
                 return exit_result(exit);
@@ -806,6 +848,79 @@ mod tests {
             died.borrow().clone().unwrap(),
             Err(CallError::Died(json!("Unknown request tag: nope.nothing")))
         );
+    }
+
+    #[test]
+    fn a_message_that_cant_be_read_fails_only_its_own_request() {
+        let rt = TestRuntime::new();
+        let a = FakeHost::new(&rt, "host-a");
+        let s = session(&rt, &a);
+        let mut watch = s.stream("board.watch", json!({}));
+        let got = Rc::new(RefCell::new(vec![]));
+        let g = got.clone();
+        let watching = run(
+            &rt,
+            Box::pin(async move {
+                while let Some(v) = watch.next().await {
+                    g.borrow_mut().push(v);
+                }
+            }),
+        );
+        assert_eq!(got.borrow().len(), 2, "hello and the snapshot");
+        a.on("slow", |_| Box::pin(futures::future::pending()));
+        let slow = run(&rt, s.call("slow", Value::Null));
+        let bad = run(&rt, s.call("slow", Value::Null));
+        let watch_id = 0;
+        let bad_id = 2;
+        // An emoji cut in half, as the TypeScript host sends a stored string, reads as U+FFFD.
+        a.send_text(&format!(
+            "{{\"_tag\":\"Chunk\",\"requestId\":\"{watch_id}\",\"values\":[{{\"type\":\"x\",\"text\":\"abc\\ud83d\"}}]}}\n"
+        ));
+        // Deeper than anything reads: only the call it answers fails, and the server is told to stop it.
+        let levels = huntaway_protocol::json_text::MAX_DEPTH + 1;
+        a.send_text(&format!(
+            "{{\"_tag\":\"Exit\",\"requestId\":\"{bad_id}\",\"exit\":{{\"_tag\":\"Success\",\"value\":{}1{}}}}}\n",
+            "[".repeat(levels),
+            "]".repeat(levels)
+        ));
+        // A message that is JSON but not a message: the same.
+        let odd = run(&rt, s.call("slow", Value::Null));
+        a.send_text("{\"_tag\":\"Exit\",\"requestId\":\"3\",\"exit\":{\"_tag\":\"Nope\"}}\n");
+        rt.run();
+        assert_eq!(got.borrow()[2].as_ref().unwrap()["text"], "abc\u{fffd}");
+        assert!(
+            matches!(bad.borrow().clone(), Some(Err(CallError::Decode(why))) if why.contains("levels deep"))
+        );
+        assert!(matches!(
+            odd.borrow().clone(),
+            Some(Err(CallError::Decode(_)))
+        ));
+        assert!(slow.borrow().is_none(), "the other call still waits");
+        assert!(watching.borrow().is_none(), "the stream still runs");
+        assert!(s.connected().get());
+        assert!(
+            a.received()
+                .contains(&json!({"_tag": "Interrupt", "requestId": bad_id}))
+        );
+        // A chunk of a stream that can't be read ends that stream.
+        a.send_text(&format!(
+            "{{\"_tag\":\"Chunk\",\"requestId\":\"{watch_id}\",\"values\":[{}]}}\n",
+            "[".repeat(levels)
+        ));
+        rt.run();
+        assert!(watching.borrow().is_some());
+        assert!(matches!(
+            got.borrow().last(),
+            Some(Err(CallError::Decode(_)))
+        ));
+        assert!(slow.borrow().is_none());
+        // A line whose request can't be told fails what is in flight, as Effect's client does.
+        a.send_text("{nope\n");
+        rt.run();
+        assert!(matches!(
+            slow.borrow().clone(),
+            Some(Err(CallError::Decode(_)))
+        ));
     }
 
     struct FakeHttp(Rc<RefCell<Vec<String>>>);
