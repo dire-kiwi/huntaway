@@ -409,7 +409,14 @@ impl Shell {
                     Some(p) => p.clone(),
                     None => {
                         let (app, p) = (self.app.clone(), profile.clone());
-                        let page = cx.new(|cx| crate::analytics::Analytics::new(app, p, cx));
+                        let drawn = self.on_drawn.take();
+                        let page = cx.new(|cx| {
+                            let mut page = crate::analytics::Analytics::new(app, p, cx);
+                            if let Some(f) = drawn {
+                                page.on_drawn(f);
+                            }
+                            page
+                        });
                         self.analytics = Some(page.clone());
                         page
                     }
@@ -919,6 +926,7 @@ impl Render for Shell {
         if !settings_route
             && !plugin_route
             && !learn_route
+            && !matches!(route, Route::Analytics { .. })
             && let Some(drawn) = self.on_drawn.take()
         {
             window.on_next_frame(move |_, _| drawn());

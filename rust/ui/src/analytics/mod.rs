@@ -211,6 +211,9 @@ pub struct Analytics {
     pub(crate) compaction_source: Option<context_data::CompactSource>,
     pub(crate) compactions_all: bool,
     pub(crate) context_tasks_all: bool,
+    /// Called once the shown tab's read has answered and been drawn (the web build marks the page for
+    /// scripts/ui-compare.mjs, whose steps would otherwise land on a page still loading).
+    on_drawn: Option<Box<dyn FnOnce()>>,
 }
 
 impl Analytics {
@@ -260,6 +263,7 @@ impl Analytics {
             week_opened: None,
             compaction_source: None,
             compactions_all: false,
+            on_drawn: None,
             context_tasks_all: false,
         }
     }
@@ -438,6 +442,21 @@ impl Analytics {
                 }));
             }
             Tab::Disk => {}
+        }
+    }
+
+    /// Calls `f` once the shown tab's data is drawn.
+    pub fn on_drawn(&mut self, f: impl FnOnce() + 'static) {
+        self.on_drawn = Some(Box::new(f));
+    }
+
+    /// Whether the shown tab has its data (the Disk tab reads its own).
+    fn has_data(&self) -> bool {
+        match self.tab {
+            Tab::Context => self.context.data.is_some(),
+            Tab::Tokens => self.tokens.data.is_some(),
+            Tab::Disk => true,
+            _ => self.activity.data.is_some(),
         }
     }
 
@@ -970,6 +989,12 @@ impl Render for Analytics {
             });
         }
         self.ensure_read(false, cx);
+        if !self.loading()
+            && self.has_data()
+            && let Some(drawn) = self.on_drawn.take()
+        {
+            window.on_next_frame(move |_, _| drawn());
+        }
         let range = self.range(cx);
         let root = div()
             .flex()
