@@ -1024,7 +1024,7 @@ packages:
       effect: ^4.1.4
 
   '@dire-kiwi/docs-render@https://github.com/dire-kiwi/docs/releases/download/render-v0.8.0/dire-kiwi-docs-render-0.8.0.tgz':
-    resolution: {tarball: https://github.com/dire-kiwi/docs/releases/download/render-v0.8.0/dire-kiwi-docs-render-0.8.0.tgz}
+    resolution: {integrity: sha512-7TPSgJbOvHeZhbBqocwn8+JuWHvZMRC+M8NA8cesSQRXOqJwOJQ3r65EyccOckxJxM7WD8fQXiHEXt00U60bLQ==, tarball: https://github.com/dire-kiwi/docs/releases/download/render-v0.8.0/dire-kiwi-docs-render-0.8.0.tgz}
     version: 0.8.0
     engines: {node: '>=20'}
 
