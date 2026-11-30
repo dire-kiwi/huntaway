@@ -1,0 +1,184 @@
+<!doctype html>
+<!--
+  The React app's inputs, for comparing with huntaway-editor's (rust/web's ?page=inputs, src/gallery.rs): the markup and
+  Tailwind classes of the components, copied as they are, styled by the web build's own stylesheet (apps/web/dist, from
+  `pnpm build`), with each input where the GPUI page puts it. ?state= is as gallery.rs's PageState: empty, text,
+  focus-<n>, select-<n>, completion (n: 0 the board's search box, 1 a title `Input`, 2 a password `Input`, 3 the new
+  task dialog's description, 4 the composer). compare.mjs serves it and runs scripts/ui-compare.mjs on both.
+-->
+<html lang="en" class="dark">
+  <head>
+    <meta charset="utf-8" />
+    <title>Inputs (React)</title>
+  </head>
+  <body>
+    <!-- board/BoardControls.tsx's search box -->
+    <div style="position: absolute; left: 40px; top: 40px">
+      <div class="relative narrow:min-w-0 narrow:flex-1">
+        <svg
+          xmlns="http://www.w3.org/2000/svg"
+          width="13"
+          height="13"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          class="pointer-events-none absolute top-1/2 left-2 -translate-y-1/2 text-faint"
+        >
+          <path d="m21 21-4.34-4.34"></path>
+          <circle cx="11" cy="11" r="8"></circle>
+        </svg>
+        <input
+          id="i0"
+          placeholder="Search tasks"
+          class="h-7 w-36 rounded-md border bg-panel pr-6 pl-7 text-[12.5px] text-fg placeholder:text-faint outline-none transition-[width] focus:w-56 focus:border-accent/60 lg:w-48 narrow:h-8 narrow:w-full narrow:focus:w-full border-line"
+        />
+      </div>
+    </div>
+
+    <!-- ui/controls.tsx's Input -->
+    <div style="position: absolute; left: 40px; top: 96px; width: 420px">
+      <input
+        id="i1"
+        placeholder="Title"
+        class="h-8 w-full rounded-md border border-line bg-panel px-2.5 text-[13px] text-fg placeholder:text-faint outline-none focus:border-accent/60 focus:ring-2 focus:ring-accent/15"
+      />
+    </div>
+    <div style="position: absolute; left: 480px; top: 96px; width: 240px">
+      <input
+        id="i2"
+        type="password"
+        placeholder="Password"
+        class="h-8 w-full rounded-md border border-line bg-panel px-2.5 text-[13px] text-fg placeholder:text-faint outline-none focus:border-accent/60 focus:ring-2 focus:ring-accent/15"
+      />
+    </div>
+
+    <!-- layout/newTask/Editor.tsx: the description, its text drawn by the mirror behind the transparent text area -->
+    <div style="position: absolute; left: 40px; top: 152px; width: 560px">
+      <div class="relative rounded-md border border-line bg-panel focus-within:border-accent/60 focus-within:ring-2 focus-within:ring-accent/15">
+        <div
+          id="mirror"
+          aria-hidden="true"
+          class="m-0 px-2.5 py-2 text-[13px] leading-[1.6] whitespace-pre-wrap break-words pointer-events-none absolute top-0 left-0 overflow-hidden text-fg"
+        ></div>
+        <textarea
+          id="i3"
+          rows="8"
+          spellcheck="false"
+          placeholder="Describe the task. This becomes the agent's instructions (markdown), and a title is written from it."
+          class="m-0 px-2.5 py-2 text-[13px] leading-[1.6] whitespace-pre-wrap break-words relative block w-full resize-y bg-transparent text-transparent caret-fg outline-none selection:bg-accent/30 placeholder:text-faint"
+        ></textarea>
+      </div>
+    </div>
+
+    <!-- task/thread/Composer.tsx: its box, text area and controls' row -->
+    <div style="position: absolute; left: 40px; top: 360px; width: 560px">
+      <div class="rounded-2xl border border-line-strong bg-panel-2 focus-within:border-accent/50">
+        <textarea
+          id="i4"
+          rows="1"
+          placeholder="Reply to the agent…"
+          class="block max-h-[260px] w-full resize-none bg-transparent px-4 pt-3 pb-1 text-[13.5px] text-fg placeholder:text-faint outline-none"
+        ></textarea>
+        <div class="flex items-center gap-2 px-3 pb-2"><div class="h-7"></div></div>
+      </div>
+    </div>
+
+    <!-- The description's completion list (Editor.tsx), for ?state=completion -->
+    <div id="list" role="listbox" hidden class="fixed z-10 overflow-y-auto rounded-lg border border-line-strong bg-panel-2 p-1 shadow-xl shadow-black/50 w-72">
+      <div class="px-2 pt-1 pb-1 text-[10.5px] font-semibold tracking-wider text-faint uppercase">Type, label or command</div>
+    </div>
+
+    <script type="module">
+      // As gallery.rs's TEXTS, SELECTED and COMPLETION_TEXT.
+      const TEXTS = [
+        "login",
+        "Fix the login redirect",
+        "hunter22",
+        "The login page sends people back to / after they sign in,\nnot to the page they asked for.\n\nKeep the ?next= parameter through the OAuth round trip.",
+        "Looks good. Can you also add a test for the redirect?",
+      ]
+      const SELECTED = [
+        [0, 5],
+        [8, 13],
+        [0, 8],
+        [15, 73],
+        [25, 35],
+      ]
+      const COMPLETION_TEXT = "Fix the login redirect /"
+      const ITEMS = [
+        ["task", "Task"],
+        ["scratch", "Scratch"],
+        ["plan", "Plan"],
+        ["bug", "Bug label"],
+      ]
+
+      // The web build's stylesheet, whatever its hashed name.
+      const index = await (await fetch("/apps/web/dist/index.html")).text()
+      const href = /href="(\/assets\/index-[^"]+\.css)"/.exec(index)?.[1]
+      if (!href) throw new Error("apps/web/dist has no stylesheet: run pnpm build")
+      const link = Object.assign(document.createElement("link"), { rel: "stylesheet", href })
+      await new Promise((resolve, reject) => {
+        link.onload = resolve
+        link.onerror = reject
+        document.head.append(link)
+      })
+
+      const state = new URLSearchParams(location.search).get("state") ?? "empty"
+      const inputs = [0, 1, 2, 3, 4].map((i) => document.getElementById(`i${i}`))
+      const completion = state === "completion"
+      inputs.forEach((el, i) => {
+        el.value = completion ? (i === 3 ? COMPLETION_TEXT : "") : state === "empty" ? "" : TEXTS[i]
+      })
+      // The search box's border while it has text.
+      if (inputs[0].value) inputs[0].classList.replace("border-line", "border-accent/50")
+      inputs[0].classList.toggle("lg:w-56", !!inputs[0].value)
+
+      // The description's mirror: its text, with the marker at the `/` being completed.
+      const ta = inputs[3]
+      const mirror = document.getElementById("mirror")
+      const slash = completion ? COMPLETION_TEXT.lastIndexOf("/") : -1
+      const marker = document.createElement("span")
+      if (slash >= 0) mirror.append(ta.value.slice(0, slash), marker, ta.value.slice(slash), "\n")
+      else mirror.append(ta.value, "\n")
+      mirror.style.width = `${ta.clientWidth}px`
+      mirror.style.height = `${ta.clientHeight}px`
+
+      // The composer grows with its text (Composer.tsx's fit).
+      const composer = inputs[4]
+      composer.style.height = "0px"
+      composer.style.height = `${Math.min(composer.scrollHeight, 260)}px`
+
+      const n = Number(/^(?:focus|select)-(\d)$/.exec(state)?.[1] ?? (completion ? 3 : -1))
+      if (n >= 0) {
+        const el = inputs[n]
+        el.focus()
+        const [a, b] = state.startsWith("select") ? SELECTED[n] : [el.value.length, el.value.length]
+        el.setSelectionRange(a, b)
+      }
+
+      if (completion) {
+        const list = document.getElementById("list")
+        ITEMS.forEach(([value, label], i) => {
+          const b = document.createElement("button")
+          b.type = "button"
+          b.className = `flex w-full items-center gap-2 rounded-md px-2 py-1 text-left text-[12.5px] ${i === 0 ? "bg-raised text-fg" : "text-muted"}`
+          const code = Object.assign(document.createElement("code"), { className: "shrink-0 font-mono text-[12px] text-accent", textContent: `/${value}` })
+          const span = Object.assign(document.createElement("span"), { className: "truncate", textContent: label })
+          b.append(code, span)
+          list.append(b)
+        })
+        list.hidden = false
+        // useEditorLayout's place().
+        const at = marker.getBoundingClientRect()
+        const box = ta.getBoundingClientRect()
+        const below = window.innerHeight - at.bottom - 10
+        list.style.maxHeight = `${Math.max(80, below)}px`
+        list.style.top = `${at.bottom + 2}px`
+        list.style.left = `${Math.max(box.left, Math.min(at.left, box.left + ta.clientWidth - list.offsetWidth))}px`
+      }
+    </script>
+  </body>
+</html>

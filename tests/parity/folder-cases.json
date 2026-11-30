@@ -1,0 +1,31 @@
+{
+  "ignore": ["boot", "boot_id", "started_at", "fiberId"],
+  "cases": [
+    { "name": "public.health", "method": "public.health" },
+    { "name": "host.info", "method": "host.info" },
+    { "name": "host.settings", "method": "host.settings" },
+    { "name": "profiles.list", "method": "profiles.list", "as": "profiles" },
+    { "name": "configs.list", "method": "configs.list" },
+    { "name": "projects.list, Default", "method": "projects.list", "payload": { "profile_id": "$profiles[name=Default].id" } },
+    { "name": "projects.list, test", "method": "projects.list", "payload": { "profile_id": "$profiles[name=test].id" }, "as": "projects" },
+    { "name": "projects.get, the renamed one", "method": "projects.get", "payload": { "id": "$projects[key=TS].id" } },
+    {
+      "name": "tasks.list, the renamed project",
+      "method": "tasks.list",
+      "payload": { "filter": { "_tag": "ByProject", "project_id": "$projects[key=TS].id" } },
+      "as": "tsTasks"
+    },
+    { "name": "tasks.list, Default", "method": "tasks.list", "payload": { "filter": { "_tag": "ByProfile", "profile_id": "$profiles[name=Default].id" } } },
+    { "name": "tasks.list, test", "method": "tasks.list", "payload": { "filter": { "_tag": "ByProfile", "profile_id": "$profiles[name=test].id" } } },
+    { "name": "tasks.get, the first made", "method": "tasks.get", "payload": { "id": "TS-1" } },
+    { "name": "tasks.get, by its project's former key", "method": "tasks.get", "payload": { "id": "TES-2" } },
+    { "name": "tasks.get, the demo's done task", "method": "tasks.get", "payload": { "id": "DEMO-1" } },
+    {
+      "name": "threads.watch, the first task's: a message cut in an emoji, a tool call 300 deep",
+      "method": "threads.watch",
+      "payload": { "task_id": "$tsTasks[key=TS-1].id", "limit": 100 },
+      "stream": 1
+    },
+    { "name": "board.watch, the snapshot", "method": "board.watch", "payload": {}, "stream": 1 }
+  ]
+}

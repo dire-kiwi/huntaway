@@ -1,0 +1,9 @@
+{"type":"control_response","response":{"subtype":"success","request_id":"init-1","response":{"commands":[]}}}
+{"type":"system","subtype":"init","session_id":"<uuid>","model":"sonnet","cwd":"/","tools":[]}
+{"type":"assistant","session_id":"<uuid>","uuid":"<uuid>","parent_tool_use_id":null,"message":{"id":"msg_<hex>","role":"assistant","model":"sonnet","content":[{"type":"text","text":"Fake reply to: hi"}],"usage":{"input_tokens":1,"output_tokens":1}}}
+{"type":"result","subtype":"success","is_error":false,"result":"Fake reply to: hi","session_id":"<uuid>","duration_ms":1,"num_turns":1,"total_cost_usd":0,"modelUsage":{}}
+{"type":"control_response","response":{"subtype":"success","request_id":"x-1","response":{}}}
+{"type":"user","message":{"role":"user","content":"second"},"session_id":"<uuid>","uuid":"u-2","isReplay":true}
+{"type":"assistant","session_id":"<uuid>","uuid":"<uuid>","parent_tool_use_id":null,"message":{"id":"msg_<hex>","role":"assistant","model":"sonnet","content":[{"type":"text","text":"Fake reply to: second"}],"usage":{"input_tokens":1,"output_tokens":1}}}
+{"type":"result","subtype":"success","is_error":false,"result":"Fake reply to: second","session_id":"<uuid>","duration_ms":1,"num_turns":1,"total_cost_usd":0,"modelUsage":{}}
+exit 0 null

@@ -1,0 +1,55 @@
+profiles.list#success	[]
+profiles.create#payload	{"profile":{"name":""}}
+profiles.create#payload	{"profile":{"name":"0"}}
+profiles.create#payload	{"profile":{"name":"J7On","clone_dir":null,"summarizers":[]}}
+profiles.create#payload	{"profile":{"name":"-1","github_account":""}}
+profiles.create#payload	{"profile":{"name":"","default_output_style":null,"merge_approval":false}}
+profiles.create#payload	{"profile":{"name":"😀","assistant_host":"gR[C^Gi/gS&o","tint":null}}
+profiles.create#success	{"id":"","name":"","claude_config_ids":[],"default_model":"","agent_access":[],"github_account":"","clone_dir":null,"asana_user":"","asana_enabled":false,"limit_wait":false,"limit_switch":true,"reviewers":[],"summarizers":[],"merge_approval":false,"require_pr_approval":false,"assistant_host":"","assistant_config_id":null,"threads_config_id":null,"telemetry":false,"telemetry_titles":false,"tint":"","created_at":""}
+profiles.create#success	{"id":"","name":"","claude_config_ids":[],"default_model":"","agent_access":[],"github_account":"","clone_dir":"","asana_user":"","asana_enabled":false,"limit_wait":true,"limit_switch":false,"reviewers":[],"summarizers":[],"merge_approval":true,"require_pr_approval":true,"assistant_host":null,"assistant_config_id":null,"threads_config_id":"","telemetry":true,"telemetry_titles":false,"tint":null,"created_at":""}
+profiles.create#success	{"id":"constructor","name":"\n","claude_config_ids":[],"default_model":null,"agent_access":[],"github_account":"😀","clone_dir":null,"asana_user":null,"asana_enabled":true,"limit_wait":true,"limit_switch":true,"reviewers":[],"summarizers":[],"merge_approval":true,"require_pr_approval":true,"assistant_host":null,"assistant_config_id":null,"threads_config_id":null,"telemetry":true,"telemetry_titles":false,"tint":null,"created_at":"\n"}
+profiles.update#payload	{"id":"","patch":{}}
+profiles.update#payload	{"id":"#&,B","patch":{"merge_approval":false,"telemetry_titles":true}}
+profiles.update#payload	{"id":" ","patch":{}}
+profiles.update#payload	{"id":"","patch":{"github_account":"\t"}}
+profiles.update#payload	{"id":"","patch":{"reviewers":[],"assistant_host":"0","threads_config_id":null}}
+profiles.update#success	{"id":"","name":"","claude_config_ids":[],"default_model":null,"agent_access":[],"github_account":null,"clone_dir":null,"asana_user":null,"asana_enabled":true,"limit_wait":true,"limit_switch":false,"reviewers":[],"summarizers":[],"merge_approval":false,"require_pr_approval":true,"assistant_host":"","assistant_config_id":null,"threads_config_id":null,"telemetry":true,"telemetry_titles":false,"tint":null,"created_at":""}
+profiles.update#success	{"id":"","name":"","claude_config_ids":[],"default_model":null,"agent_access":[],"github_account":null,"clone_dir":"","asana_user":"","asana_enabled":false,"limit_wait":false,"limit_switch":false,"reviewers":[],"summarizers":[],"merge_approval":false,"require_pr_approval":true,"assistant_host":null,"assistant_config_id":null,"threads_config_id":"","telemetry":false,"telemetry_titles":false,"tint":"","created_at":""}
+profiles.update#success	{"id":"O )&","name":"-1","claude_config_ids":[],"default_model":"-1","agent_access":["br)","",""," "],"github_account":null,"clone_dir":null,"asana_user":null,"asana_enabled":false,"limit_wait":false,"limit_switch":false,"reviewers":[{"claude_config_id":null,"model":null,"effort":null},{"claude_config_id":null,"model":null,"effort":"GP?[","prompt":""},{"claude_config_id":"","model":"","effort":null},{"claude_config_id":null,"model":"W>q)","effort":null}],"summarizers":[{"claude_config_id":null,"model":"","effort":"0"}],"merge_approval":true,"require_pr_approval":false,"assistant_host":"0","assistant_config_id":null,"threads_config_id":null,"telemetry":false,"telemetry_titles":false,"tint":"","created_at":".VV^"}
+profiles.update#success	{"id":"B_S","name":"","claude_config_ids":["9HP"],"default_model":"","agent_access":["-1","","","\n"],"github_account":null,"clone_dir":"-1","asana_user":"1]","asana_enabled":false,"limit_wait":true,"limit_switch":true,"reviewers":[],"summarizers":[],"merge_approval":true,"require_pr_approval":true,"assistant_host":"\u0000","assistant_config_id":null,"threads_config_id":null,"telemetry":true,"telemetry_titles":true,"tint":null,"created_at":"0"}
+profiles.delete#payload	{"id":""}
+profiles.delete#payload	{"id":"0"}
+profiles.delete#payload	{"id":"k0U"}
+profiles.delete#payload	{"id":">Z55e9lvm"}
+configs.list#success	[]
+configs.create#payload	{"config":{"name":""}}
+configs.create#payload	{"config":{"name":"t","config_dir":"~'","api_url":null}}
+configs.create#payload	{"config":{"name":"-1"}}
+configs.create#payload	{"config":{"name":"","command":"\n","api_key":null}}
+configs.create#payload	{"config":{"name":"\u0000","api_key":"w","management_key":"=.,6KPA?fl?0"}}
+configs.create#payload	{"config":{"name":"","config_dir":"U[u:vVvMtC25"}}
+configs.create#success	{"id":"","name":"","config_dir":"","agent":"acp","show_usage":false,"restart_window":true,"api_url":"","settings_api_url":"","has_api_key":false,"has_management_key":true,"created_at":""}
+configs.create#success	{"id":"","name":"","config_dir":"","agent":"codex","show_usage":true,"restart_window":false,"api_url":null,"settings_api_url":null,"has_api_key":true,"has_management_key":true,"created_at":""}
+configs.create#success	{"id":"[k/D\"{f./XXI","name":"4294967295","config_dir":" ","agent":"acp","command":null,"show_usage":true,"restart_window":true,"api_url":"\u0000","settings_api_url":"jr(}|rW","has_api_key":true,"has_management_key":true,"created_at":"constructor"}
+configs.create#success	{"id":"8@]KV9","name":"__proto__","config_dir":"Ht$Yg","agent":"codex","show_usage":true,"restart_window":false,"api_url":"toString","settings_api_url":">7Hd,$`PO?Uj","has_api_key":false,"has_management_key":true,"created_at":"constructor"}
+configs.create#success	{"id":"","name":"~LQW6(","config_dir":"A-eG3WP|-2cQ","agent":"acp","show_usage":true,"restart_window":true,"api_url":null,"settings_api_url":null,"has_api_key":true,"has_management_key":false,"created_at":""}
+configs.update#payload	{"id":"","patch":{}}
+configs.update#payload	{"id":"'eop","patch":{}}
+configs.update#payload	{"id":"\u0000","patch":{}}
+configs.update#payload	{"id":"constructor","patch":{"agent":"acp","command":null,"api_url":null,"management_key":")![^DkMtJ-"}}
+configs.update#payload	{"id":"0","patch":{"api_key":"-1"}}
+configs.update#success	{"id":"","name":"","config_dir":"","agent":"acp","show_usage":true,"restart_window":true,"api_url":null,"settings_api_url":"","has_api_key":true,"has_management_key":true,"created_at":""}
+configs.update#success	{"id":"","name":"","config_dir":"","agent":"codex","show_usage":true,"restart_window":true,"api_url":"","settings_api_url":"","has_api_key":false,"has_management_key":false,"created_at":""}
+configs.update#success	{"id":"\u0000","name":"","config_dir":"__proto__","agent":"codex","show_usage":true,"restart_window":true,"api_url":null,"settings_api_url":null,"has_api_key":false,"has_management_key":false,"created_at":"0"}
+configs.delete#payload	{"id":""}
+configs.delete#payload	{"id":"😀"}
+configs.delete#payload	{"id":"/qL;7lgSLMX2"}
+configs.delete#payload	{"id":"prototype"}
+configs.models#payload	{"id":""}
+configs.models#payload	{"id":"["}
+configs.models#payload	{"id":"\n"}
+configs.models#payload	{"id":" "}
+configs.models#payload	{"id":"U_9Y{;kWT$a7"}
+configs.models#payload	{"id":"`y<\"yJW/}mB+"}
+configs.models#success	[]
+configs.models#success	[{"id":"\n","name":"{e|G","description":null,"is_default":true,"efforts":["KD@","0","0","u( n"],"default_effort":null}]

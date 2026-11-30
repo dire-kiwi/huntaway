@@ -1,0 +1,57 @@
+[package]
+name = "huntaway-ui"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+publish = false
+description = "Huntaway's board in GPUI: the views, theme and state shared by the native app and the web build (rust/web)"
+
+[lib]
+path = "src/lib.rs"
+
+# The native app, for development: `cargo run -p huntaway-ui`.
+[[bin]]
+name = "huntaway-ui"
+path = "src/main.rs"
+
+[features]
+# `huntaway-ui --screenshot <png>`: draws the board offscreen with GPUI's headless renderer and saves it, without
+# opening a window (GPUI's test platform with the real text system, and wgpu with no surface).
+screenshot = ["gpui/test-support", "gpui_wgpu/test-support", "dep:image"]
+
+[dependencies]
+anyhow = "1"
+# The Analytics page's calendar in the browser's time zone: on the web, `wasmbind` asks the browser for its offsets.
+chrono = { workspace = true, features = ["wasmbind"] }
+futures = "0.3"
+base64 = "0.22"
+huntaway-a2ui = { path = "../a2ui" }
+huntaway-a11y = { path = "../a11y" }
+huntaway-client = { path = "../client" }
+huntaway-editor = { path = "../editor" }
+huntaway-markdown = { path = "../markdown" }
+huntaway-shared = { path = "../shared" }
+huntaway-term = { path = "../term", features = ["view"] }
+indexmap = "2"
+regex = "1"
+huntaway-protocol = { path = "../protocol" }
+log = "0.4"
+gpui = { git = "https://github.com/zed-industries/zed", rev = "9fa23a0cf0d173f29afc19998b029855ba298326", default-features = false }
+huntaway-widgets = { path = "../widgets" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+ttf-parser = "0.25"
+web-time = "1"
+
+[target.'cfg(not(target_family = "wasm"))'.dependencies]
+gpui_platform = { git = "https://github.com/zed-industries/zed", rev = "9fa23a0cf0d173f29afc19998b029855ba298326", default-features = false, features = [
+  "wayland",
+  "x11",
+] }
+gpui_wgpu = { git = "https://github.com/zed-industries/zed", rev = "9fa23a0cf0d173f29afc19998b029855ba298326", optional = true }
+image = { version = "0.25", default-features = false, features = ["png"], optional = true }
+
+[dev-dependencies]
+gpui = { git = "https://github.com/zed-industries/zed", rev = "9fa23a0cf0d173f29afc19998b029855ba298326", default-features = false, features = [
+  "test-support",
+] }

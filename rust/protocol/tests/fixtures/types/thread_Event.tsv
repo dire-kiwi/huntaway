@@ -1,0 +1,46 @@
+thread/Event.ItemAdded	{"type":"item.added","thread_id":"","seq":0,"item":{"id":"","type":"notice","level":"warning","text":""}}
+thread/Event.ItemAdded	{"type":"item.added","thread_id":"","seq":1,"item":{"id":"","type":"tool_call","name":"","kind":"subagent","input":-6e-323,"status":"cancelled"}}
+thread/Event.ItemAdded	{"type":"item.added","thread_id":"","seq":16,"item":{"id":"0","type":"compaction"}}
+thread/Event.ItemAdded	{"type":"item.added","thread_id":"l!V6_E=-!hMt","seq":-60,"item":{"id":"","type":"user_message","text":"toString"}}
+thread/Event.ItemAdded	{"type":"item.added","thread_id":"0","seq":7,"item":{"id":"__proto__","type":"reasoning","text":"\n"}}
+thread/Event.ItemUpdated	{"type":"item.updated","thread_id":"","seq":-1,"item_id":"","patch":{}}
+thread/Event.ItemUpdated	{"type":"item.updated","thread_id":"0","seq":-14,"item_id":"","patch":{"|m":false,"a}UR":{}}}
+thread/Event.ItemUpdated	{"type":"item.updated","thread_id":"H]6f","seq":15,"item_id":"","patch":{"0":[true,[],"",1e-323],"l1NO":"😀","fK":true,"#GV":{}}}
+thread/Event.ItemUpdated	{"type":"item.updated","thread_id":"constructor","seq":-1,"item_id":"4294967295","patch":{"constructor":null,"toString":false,"5N":{},"":"4294967295","sw/7j^":["",{"2 @YH@?{T39":[],"I":true},"4294967295",true,[],{"^w5gIf\" /{[w":null},-1.206838642167794e-15],"(e@":["toString"],"-1":"constructor","URWU,7pn+Tjq":true,"(A#CbW/nk7\\.":false,"4294967295":false,"AsB2`O8`p.?2":"h9F:@fMW3"}}
+thread/Event.ItemUpdated	{"type":"item.updated","thread_id":"0","seq":-1,"item_id":"Mw0SfpWq0cUc","patch":{}}
+thread/Event.RequestOpened	{"type":"request.opened","thread_id":"","seq":-1,"request":{"id":"","type":"question","questions":[{"id":"","question":""}]}}
+thread/Event.RequestOpened	{"type":"request.opened","thread_id":"","seq":0,"request":{"id":"","type":"plan","plan":""}}
+thread/Event.RequestOpened	{"type":"request.opened","thread_id":"😀","seq":-1,"request":{"id":"","created_at":"\n","type":"plan","plan":"-1"}}
+thread/Event.RequestOpened	{"type":"request.opened","thread_id":"H{P","seq":-15,"request":{"id":"","type":"permission","name":"","kind":"subagent","input":[null,""]}}
+thread/Event.RequestOpened	{"type":"request.opened","thread_id":"toString","seq":138,"request":{"id":"x^3^Fm","type":"plan","plan":"BQ"}}
+thread/Event.RequestOpened	{"type":"request.opened","thread_id":"H","seq":-123,"request":{"id":"toString","type":"plan","plan":" "}}
+thread/Event.RequestResolved	{"type":"request.resolved","thread_id":"","seq":0,"request_id":"","resolution":{"outcome":"allow"}}
+thread/Event.RequestResolved	{"type":"request.resolved","thread_id":"","seq":1,"request_id":"","resolution":{"outcome":"cancel"}}
+thread/Event.RequestResolved	{"type":"request.resolved","thread_id":";HW","seq":-3,"request_id":"0^!d","resolution":{"outcome":"cancel"}}
+thread/Event.RequestResolved	{"type":"request.resolved","thread_id":"k3h]","seq":16,"request_id":"ypCM","resolution":{"outcome":"allow"}}
+thread/Event.RequestResolved	{"type":"request.resolved","thread_id":"hb","seq":1,"request_id":"tq#x","resolution":{"outcome":"answer"}}
+thread/Event.RequestResolved	{"type":"request.resolved","thread_id":"f*nFF`xo+mNI","seq":-140,"request_id":"^n","resolution":{"outcome":"allow","message":"","permission_mode":"dont_ask"}}
+thread/Event.RequestResolved	{"type":"request.resolved","thread_id":"c'FxUJ","seq":99,"request_id":"4294967295","resolution":{"outcome":"cancel","message":"\t"}}
+thread/Event.RequestResolved	{"type":"request.resolved","thread_id":"","seq":83,"request_id":"","resolution":{"outcome":"cancel"}}
+thread/Event.Delta	{"type":"delta","thread_id":"","seq":0,"item_id":"","kind":"reasoning","offset":1,"text":""}
+thread/Event.Delta	{"type":"delta","thread_id":"","seq":0,"item_id":"","kind":"reasoning","offset":0,"text":""}
+thread/Event.Delta	{"type":"delta","thread_id":"eQ&v","seq":14,"item_id":"nG","kind":"text","offset":15,"text":"0"}
+thread/Event.Delta	{"type":"delta","thread_id":"\u0000","seq":-1,"item_id":">Wq","kind":"reasoning","offset":3,"text":"\u0000"}
+thread/Event.Delta	{"type":"delta","thread_id":"\t","seq":-3,"item_id":"#`","kind":"text","offset":2,"text":"\u0000"}
+thread/Event.Delta	{"type":"delta","thread_id":"\n","seq":-49,"item_id":"*'pbj%y","kind":"text","offset":42,"text":"5+V2\"D*%IDNv"}
+thread/Event.Delta	{"type":"delta","thread_id":" ","seq":-82,"item_id":"0","kind":"reasoning","offset":103,"text":"4294967295"}
+thread/Event.Delta	{"type":"delta","thread_id":"toString","seq":98,"item_id":"__proto__","kind":"reasoning","offset":-4,"text":"constructor"}
+thread/Event.ThreadEvent	{"type":"request.opened","thread_id":"","seq":-1,"request":{"id":"","type":"permission","name":"","kind":"mcp","input":{}}}
+thread/Event.ThreadEvent	{"type":"request.opened","thread_id":"","seq":0,"request":{"id":"","type":"question","questions":[{"id":"","question":""}]}}
+thread/Event.ThreadEvent	{"type":"request.resolved","thread_id":")~","seq":-3,"request_id":"smjU","resolution":{"outcome":"allow"}}
+thread/Event.ThreadEvent	{"type":"item.added","thread_id":"","seq":95,"item":{"id":"$","parent_id":"$g/-!=(dUT$W","created_at":"'uS<,M>VgEd","metadata":{},"type":"reasoning","text":"-1"}}
+thread/Event.ThreadEvent	{"type":"item.updated","thread_id":"</%*i9I","seq":-144,"item_id":"`WoT`=","patch":{}}
+thread/Event.SavedEvent	{"type":"request.resolved","thread_id":"","seq":-1,"request_id":"","resolution":{"outcome":"answer"}}
+thread/Event.SavedEvent	{"type":"request.resolved","thread_id":"","seq":-1,"request_id":"","resolution":{"outcome":"deny"}}
+thread/Event.SavedEvent	{"type":"request.resolved","thread_id":"\u0000","seq":13,"request_id":"\t","resolution":{"outcome":"cancel"}}
+thread/Event.SavedEvent	{"type":"item.updated","thread_id":"\u0000","seq":0,"item_id":" ","patch":{"Nw-*J\"<e#:H4":-4.4e-323,"~%%> Z[;@E<c":false}}
+thread/Event.UnknownEvent	{"type":"","thread_id":"","seq":0}
+thread/Event.UnknownEvent	{"type":"nM(","thread_id":"","seq":-4}
+thread/Event.UnknownEvent	{"type":"}B|(","thread_id":"","seq":8}
+thread/Event.UnknownEvent	{"type":"😀","thread_id":"","seq":-13}
+thread/Event.UnknownEvent	{"type":"1{IJV*g1,)I","thread_id":"","seq":42}

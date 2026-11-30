@@ -1,0 +1,54 @@
+learningGuide.GuideRoot	"work"
+learningGuide.GuideRoot	"repo"
+learningGuide.GuideFileRef	{"root":"repo","path":""}
+learningGuide.GuideFileRef	{"root":"work","path":""}
+learningGuide.GuideFileRef	{"root":"work","path":"8lU"}
+learningGuide.GuideFileRef	{"root":"work","path":"%#I"}
+learningGuide.GuideFileRef	{"root":"work","path":"0"}
+learningGuide.GuideFileRef	{"root":"work","path":"'X*^"}
+learningGuide.GuideFileRef	{"root":"repo","path":"\t"}
+learningGuide.GuideFile	{"root":"repo","path":"","content":"","edited":false,"language":null,"uri":""}
+learningGuide.GuideFile	{"root":"repo","path":"","content":"","edited":true,"language":"","uri":""}
+learningGuide.GuideFile	{"root":"repo","path":"","content":"\u0000","edited":false,"language":null,"uri":"e*+="}
+learningGuide.GuideFile	{"root":"work","path":"?+_a","content":"CwDi","edited":true,"language":null,"uri":"?["}
+learningGuide.GuideFile	{"root":"work","path":"4294967295","content":"\n","edited":true,"language":null,"uri":"4294967295"}
+learningGuide.GuideFile	{"root":"work","path":"__proto__","content":"0","edited":false,"language":null,"uri":""}
+learningGuide.GuideFile	{"root":"work","path":"aNs","content":"%j2r K\\:coh","edited":true,"language":"4{[*Po7=w","uri":"prototype"}
+learningGuide.GuidePage	{"path":"","title":"","content":"","updated_at":""}
+learningGuide.GuidePage	{"path":"G","title":"GF6{","content":"`5`?","updated_at":""}
+learningGuide.GuidePage	{"path":"","title":"-1","content":"70\\Z","updated_at":""}
+learningGuide.GuidePage	{"path":"","title":"prototype","content":"prototype","updated_at":""}
+learningGuide.GuidePage	{"path":"prototype","title":"","content":")]6=!M6@z","updated_at":"__proto__"}
+learningGuide.GuidePage	{"path":"","title":"0","content":"\t","updated_at":"wpP"}
+learningGuide.GuideMessage	{"by":"agent","text":"","at":""}
+learningGuide.GuideMessage	{"by":"user","text":"j?Tj","at":""}
+learningGuide.GuideMessage	{"by":"agent","text":"","at":"?igx"}
+learningGuide.GuideMessage	{"by":"agent","text":" ","at":""}
+learningGuide.GuideMessage	{"by":"user","text":"B|,cm'vY|]@K","at":"Yn<BR.Hgc~lw"}
+learningGuide.GuideMessage	{"by":"agent","text":"","at":"8;^`SQMkwb!"}
+learningGuide.GuideMessage	{"by":"user","text":"toString","at":"/a`tMl{^-*O]"}
+learningGuide.GuideAnchor	{}
+learningGuide.GuideAnchor	{"before":"","end":16}
+learningGuide.GuideAnchor	{"before":"-1","start":-2}
+learningGuide.GuideAnchor	{"start":-95}
+learningGuide.GuideAnchor	{"before":"g[OC/VZDG","file":{"root":"work","path":"0"},"start":-5,"end":-6}
+learningGuide.GuideComment	{"id":"","subject_id":"","number":-1,"page":"","quote":"","anchor":{},"messages":[],"resolved":true,"created_at":"","updated_at":""}
+learningGuide.GuideComment	{"id":"","subject_id":"","number":1,"page":"","quote":"","anchor":{},"messages":[],"resolved":true,"created_at":"","updated_at":""}
+learningGuide.GuideComment	{"id":"-1","subject_id":"(sE?","number":-3,"page":"Sf","quote":"a]","anchor":{"before":"","file":{"root":"repo","path":"\u0000"}},"messages":[{"by":"user","text":"&","at":""}],"resolved":false,"created_at":"","updated_at":"[Z_G"}
+learningGuide.GuideComment	{"id":" ","subject_id":"\n","number":14,"page":"}p\\-","quote":" ","anchor":{"end":3},"messages":[{"by":"user","text":"rR2i","at":"\n"},{"by":"user","text":"\n","at":"A5&"}],"resolved":false,"created_at":" ","updated_at":":+"}
+learningGuide.GuideComment	{"id":"IXF<\\V+)","subject_id":"?`IFYj&`#\\d2","number":138,"page":"","quote":"constructor","anchor":{"before":"4294967295","start":-80,"end":3},"messages":[{"by":"user","text":"toString","at":"Ac*[MD{`"},{"by":"agent","text":"SO","at":"😀"},{"by":"user","text":"__proto__","at":"\n"},{"by":"user","text":"","at":" "}],"resolved":false,"created_at":"\n","updated_at":""}
+learningGuide.LearningGuide	{"subject_id":"","published_at":null,"pages":[],"comments":[]}
+learningGuide.LearningGuide	{"subject_id":"","published_at":"","pages":[],"comments":[]}
+learningGuide.LearningGuide	{"subject_id":"0","published_at":null,"pages":[],"comments":[]}
+learningGuide.LearningGuide	{"subject_id":"S~y cFg","published_at":null,"pages":[{"path":"X}vrP","title":"","content":"toString","updated_at":"UEu"},{"path":"iE0oTr*s@W","title":"","content":"","updated_at":"toString"}],"comments":[]}
+learningGuide.NewGuideQuestion	{"page":"","text":""}
+learningGuide.NewGuideQuestion	{"page":"","quote":"","anchor":{"file":{"root":"repo","path":"KQS\""}},"text":""}
+learningGuide.NewGuideQuestion	{"page":";cIl","text":""}
+learningGuide.NewGuideQuestion	{"page":"","text":"0"}
+learningGuide.NewGuideQuestion	{"page":"","text":"__proto__"}
+learningGuide.NewGuideQuestion	{"page":"😀","text":"0"}
+learningGuide.LanguageServerTicket	{"ticket":"","id":"","name":"","languages":[],"repo_uri":"","work_uri":""}
+learningGuide.LanguageServerTicket	{"ticket":"*2hI","id":"","name":"8X+g","languages":["\u0000","\t"],"repo_uri":"","work_uri":"k)}-"}
+learningGuide.LanguageServerTicket	{"ticket":"0","id":"0","name":"Hvfn","languages":[" ","*WE","😀","SW(?"],"repo_uri":"};","work_uri":""}
+learningGuide.LanguageServerTicket	{"ticket":"","id":"constructor","name":"-1","languages":["4294967295","\n","}",">GnQ","^:TMcVS(ElwW","\u0000","BO*jF)e*K)ld","","toString"],"repo_uri":"m,j","work_uri":"O0@Ea]-hZ^"}
+learningGuide.LanguageServerTicket	{"ticket":"8h\"RJDznbQ{]","id":"oW]O0xg=D","name":"prototype","languages":[],"repo_uri":"","work_uri":""}

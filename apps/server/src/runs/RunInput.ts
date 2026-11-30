@@ -1,4 +1,4 @@
-import { Clock, Context, Effect, Fiber, FiberMap, FileSystem, Layer, Option, Schema } from "effect"
+import { Clock, Context, Effect, Fiber, FiberMap, FileSystem, Layer, Option, Schema, Semaphore } from "effect"
 import type { Duration } from "effect"
 import { SecureRandom } from "effect/crypto"
 import type { RunId, TaskId } from "@huntaway/contracts"
@@ -147,6 +147,9 @@ export class RunInput extends Context.Service<RunInput, RunInputShape>()("huntaw
       const steerTimers = yield* FiberMap.make<RunId>()
       const graceTimers = yield* FiberMap.make<RunId>()
       const shellTimers = yield* FiberMap.make<RunId>()
+      // A message written to a run's input, and a turn's end closing it with no message waiting: one at a time (see
+      // `turnEnded`).
+      const inputLock = yield* Semaphore.make(1)
 
       const closeInput = (run: RunId) => dir.closeInput(run).pipe(Effect.catch((e) => Effect.logError(`run=${run} closing the agent's input: ${e.reason}`)))
       const closeAndKill = Effect.fnUntraced(function* (run: RunId) {
@@ -170,8 +173,9 @@ export class RunInput extends Context.Service<RunInput, RunInputShape>()("huntaw
           if (steer.written) continue
           // `/plan` (only steered into a run that can write the plan) says how; and what the keys in it name.
           const text = yield* prompts.steer(task, steer.text).pipe(Effect.orElseSucceed(() => steer.text))
-          const sent = yield* dir
-            .appendInput(steer.run_id, yield* userInput(steer.id, text))
+          const line = yield* userInput(steer.id, text)
+          const sent = yield* inputLock
+            .withPermits(1)(dir.appendInput(steer.run_id, line))
             .pipe(Effect.catch((e) => Effect.logWarning(`run=${steer.run_id} writing a message to the agent: ${e.reason}`).pipe(Effect.as(false))))
           // Keep the order: the rest wait with it.
           if (!sent) break
@@ -304,7 +308,22 @@ export class RunInput extends Context.Service<RunInput, RunInputShape>()("huntaw
             return
           }
         }
-        yield* closeInput(run.id)
+        // A message sent as the turn ended, since the look above, is either seen here (its row is added before it is
+        // written), and gets its grace, or finds the input closed and is queued again at the run's end. Written between
+        // the look and the close, the agent would take it in and start a turn with no input to answer its tool calls on:
+        // its first call went unanswered and the run failed (the learning UI check, an answer sent as the quiz's turn ended).
+        const sent = yield* inputLock.withPermits(1)(
+          Effect.gen(function* () {
+            const now = yield* tasks.steers(run.task_id, run.id)
+            if (now.length === 0) yield* closeInput(run.id)
+            return now
+          }),
+        )
+        if (sent.length > 0)
+          yield* closeUnlessTakenIn(
+            run,
+            sent.map((s) => s.id),
+          )
       })
 
       /** Whether the run is between turns with only dev servers left that it doesn't wait on, and nothing sent to it. */

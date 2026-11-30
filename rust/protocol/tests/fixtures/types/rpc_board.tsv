@@ -1,0 +1,28 @@
+rpc/board.PreviewStatus	{"up":true,"status":0}
+rpc/board.PreviewStatus	{"up":true,"status":null}
+rpc/board.PreviewStatus	{"up":false,"status":null}
+rpc/board.PreviewStatus	{"up":true,"status":-12,"error":" "}
+rpc/board.PreviewStatus	{"up":true,"status":-79}
+rpc/board.PreviewStatus	{"up":true,"status":140}
+board.watch#payload	{}
+board.watch#payload	{"since":{"boot":"-1","seq":-3}}
+board.watch#payload	{"since":{"boot":"\n","seq":-4}}
+board.watch#payload	{"events_only":false}
+board.watch#success	{"type":"project_deleted","id":"","seq":1}
+board.watch#success	{"type":"snapshot","seq":0,"profiles":[],"configs":[],"projects":[],"archived_projects":[],"tasks":[],"pens":[],"settings":{"default_model":"","default_effort":null,"default_permission_mode":"plan","scratch_host":null,"terminal_tools":[],"public_url":"","release_prereleases":true,"settings_sync":false},"usage":[],"approvals":[]}
+board.watch#success	{"type":"plugin","plugin":"","topic":"","profile_id":"0","data":"0","reload":false,"seq":-16}
+board.watch#success	{"type":"release_checked","seq":-15}
+board.previewStatus#payload	{"url":""}
+board.previewStatus#payload	{"url":"-1"}
+board.previewStatus#payload	{"url":"😀"}
+board.previewStatus#payload	{"url":" "}
+board.previewStatus#payload	{"url":"4294967295"}
+board.previewStatus#payload	{"url":"prototype"}
+board.previewStatus#payload	{"url":"we"}
+board.previewStatus#success	{"up":false,"status":0}
+board.previewStatus#success	{"up":true,"status":0}
+board.previewStatus#success	{"up":true,"status":7,"error":"ZqjY"}
+board.previewStatus#success	{"up":true,"status":null}
+board.previewStatus#success	{"up":true,"status":-4}
+board.previewStatus#success	{"up":true,"status":90,"error":"toString"}
+board.previewStatus#success	{"up":false,"status":78,"error":""}

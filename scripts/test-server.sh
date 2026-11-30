@@ -10,7 +10,8 @@
 # Options (anything else goes to `huntaway serve`, e.g. --demo):
 #   --seed         add an agent config "test" on $HUNTAWAY_TEST_CLAUDE_CONFIG (default ~/.claude-personal), a "test"
 #                  profile on it with default model $HUNTAWAY_TEST_MODEL (default haiku), and a project "Test" (key
-#                  TES) on a fresh git repo in <data-dir>/repo, through `huntaway rpc`
+#                  TES) on a fresh git repo in <data-dir>/repo, through `huntaway rpc` (with --rust, `huntaway-rs seed`
+#                  makes the same rows before the server first starts)
 #   --fake-claude  run agents with packages/testing/bin/fake-claude (prints a reply and a result, no model; its
 #                  HUNTAWAY_FAKE_CLAUDE_* knobs are kept for `restart`, and it logs to <data-dir>/fake-claude.log)
 #   --no-agents    no agent runs at all (`serve --no-agents`)
@@ -19,6 +20,25 @@
 #                  $HUNTAWAY_FAKE_GH_SEED's file if set, else from no accounts and no repositories
 #   --fake-desktop run the Cua Driver as packages/testing/bin/fake-cua-driver (canned windows and images, never this
 #                  machine's desktop), logging its calls to <data-dir>/fake-cua.log, with the screen said to be unlocked
+#   --fake-docker  run Docker as packages/testing/bin/fake-docker over <data-dir>/fake-docker (its images and containers,
+#                  its call log; nothing runs), every Space's spacesd on $HUNTAWAY_FAKE_SPACESD_PORT if set (else port 1:
+#                  none). Without it a test server has no Docker at all (HE-141): Spaces never reach this machine's
+#                  Docker
+#   --fake-ssh     run ssh as scripts/fake-ssh.mjs (SSH links to another test server on this machine: no sshd, no
+#                  key installed anywhere), reading its far end from <data-dir>/fake-ssh/env (FAKE_SSH_HOST, _PORT,
+#                  _DATA_DIR lines, written by the test) and logging its calls to <data-dir>/fake-ssh/log. Without it a
+#                  test server's SSH links run the machine's ssh
+#   --from=<dir>   start from a copy of another data folder (a stopped test server's, say) rather than an empty one:
+#                  its database, ids and tokens and files, but not its log, pid or env (HE-141: one board's data
+#                  served by the TS server and by the Rust one)
+#   --rust         run the Rust server (target/debug/huntaway-rs, which `start` builds with cargo) rather than the TS
+#                  one; --demo and --seed make the same boards on it as on the TS server. HUNTAWAY_IMPL=rust in the
+#                  environment runs it through the launcher instead (bin/huntaway, which execs huntaway-rs in node's
+#                  place), as a service manager would, with restarts and Updates; --seed then seeds it over its RPC
+#   --ui react|gpui  which UI a browser without the `huntaway_ui` cookie gets at / (G6.3: HUNTAWAY_UI for the server).
+#                  By default the GPUI build (rust/web/dist, rust/web/build.sh) where it is built, else the React app
+#                  (apps/web/dist); a page whose cookie names the other gets that one (scripts/ui-check.mjs sets
+#                  huntaway_ui=react unless given --ui gpui)
 #
 # `start` prints shell assignments (HUNTAWAY_TEST_URL, HUNTAWAY_TEST_TOKEN, HUNTAWAY_TEST_PID, HUNTAWAY_TEST_DATA_DIR,
 # HUNTAWAY_TEST_ENV, and with --seed HUNTAWAY_TEST_PROFILE, HUNTAWAY_TEST_PROJECT, HUNTAWAY_TEST_REPO), so
@@ -71,24 +91,29 @@ data_dir() {
 # and $token.
 launch() {
   local dir=$1
-  local bin serve desktop_env=()
+  local bin serve desktop_env=() docker_env=() ssh_env=() ui_env=()
   # shellcheck disable=SC1091
   . "$dir/launch"
+  # Spaces' Docker is the fake one --fake-docker gives, else none: never this machine's.
+  [[ ${#docker_env[@]} -gt 0 ]] || docker_env=(HUNTAWAY_DOCKER="$dir/no-docker-on-test-servers")
   # Nothing from an agent's or a live server's environment (hubs, tokens, profiles, its restart file) carries over:
   # every HUNTAWAY_* variable but Node's. Its temp folder goes with the data dir.
   local unset=() v
   for v in $(compgen -e HUNTAWAY_ || true); do
-    [[ $v == HUNTAWAY_NODE || $v == HUNTAWAY_FAKE_CLAUDE_* ]] || unset+=(-u "$v")
+    [[ $v == HUNTAWAY_NODE || $v == HUNTAWAY_IMPL || $v == HUNTAWAY_RS_BIN || $v == HUNTAWAY_FAKE_CLAUDE_* ]] || unset+=(-u "$v")
   done
   mkdir -p "$dir/tmp"
   # 6.11: Asana is the fake a test gives ($HUNTAWAY_ASANA_URL), else none at all: a test server never reaches Asana.
   local asana=${HUNTAWAY_ASANA_URL:-http://127.0.0.1:9/no-asana-on-test-servers}
+  # Releases are the fake a test gives ($HUNTAWAY_RELEASE_API), else none: a test server's release check (--release-updates)
+  # never reaches GitHub.
+  local release_api=${HUNTAWAY_RELEASE_API:-http://127.0.0.1:9/no-github-on-test-servers}
   # HE-62: the tasks' browser is this machine's Chromium ($CHROMIUM, else /usr/bin/chromium, as ui-check's), without
   # Chrome's sandbox as Playwright runs it; never a download of chrome-headless-shell.
   local chrome=${CHROMIUM:-/usr/bin/chromium} chrome_env=()
   if [[ -x $chrome ]]; then chrome_env=(HUNTAWAY_CHROME="$chrome" HUNTAWAY_CHROME_SANDBOX=0)
   else chrome_env=(HUNTAWAY_CHROME_RELEASE='{"version":"none","url":"http://127.0.0.1:9/no-chrome-downloads-on-test-servers","bytes":1,"sha256":"0","program":"none"}'); fi
-  TMPDIR="$dir/tmp" env "${unset[@]}" HUNTAWAY_ASANA_URL="$asana" "${desktop_env[@]}" "${chrome_env[@]}" \
+  TMPDIR="$dir/tmp" env "${unset[@]}" HUNTAWAY_ASANA_URL="$asana" HUNTAWAY_RELEASE_API="$release_api" "${desktop_env[@]}" "${docker_env[@]}" "${chrome_env[@]}" "${ssh_env[@]}" "${ui_env[@]}" \
     setsid "$bin" serve --host 127.0.0.1 --port "$2" --data-dir "$dir" --name test --no-discovery "${serve[@]}" \
     > "$dir/server.log" 2>&1 < /dev/null &
   pid=$!
@@ -149,15 +174,21 @@ json() {
   node -e 'console.log(JSON.stringify(process.argv[1]))' "$1"
 }
 
+# The seeded project's repository: a README and its first commit.
+seed_repo() {
+  local repo=$1
+  git init -q -b main "$repo" &&
+    echo "# Test repo" > "$repo/README.md" &&
+    git -C "$repo" add README.md &&
+    git -C "$repo" -c user.name=test -c user.email=test@example.invalid commit -qm "Initial commit"
+}
+
 # An agent config, a "test" profile on it and a project on a new git repo, written to <dir>/seed.env.
 seed() {
   local dir=$1 repo="$1/repo" config profile project
   local config_dir=${HUNTAWAY_TEST_CLAUDE_CONFIG:-~/.claude-personal} model=${HUNTAWAY_TEST_MODEL:-haiku}
   # Called from a condition, where set -e doesn't apply: hence the &&s.
-  git init -q -b main "$repo" &&
-    echo "# Test repo" > "$repo/README.md" &&
-    git -C "$repo" add README.md &&
-    git -C "$repo" -c user.name=test -c user.email=test@example.invalid commit -qm "Initial commit" &&
+  seed_repo "$repo" &&
     config="$(rpc_field "$dir" configs.create id "{\"config\":{\"name\":\"test\",\"config_dir\":$(json "$config_dir")}}")" &&
     profile="$(rpc_field "$dir" profiles.create id "{\"profile\":{\"name\":\"test\",\"claude_config_ids\":[\"$config\"],\"default_model\":$(json "$model")}}")" &&
     project="$(rpc_field "$dir" projects.create id "{\"project\":{\"profile_id\":\"$profile\",\"name\":\"Test\",\"key\":\"TES\",\"repo_path\":$(json "$repo")}}")" ||
@@ -167,6 +198,15 @@ seed() {
     echo "export HUNTAWAY_TEST_PROJECT=$project"
     echo "export HUNTAWAY_TEST_REPO=$repo"
   } > "$dir/seed.env"
+}
+
+# The same board made by the Rust server's `seed` (it has no configs.create and the rest yet), in the folder before the
+# server first starts on it: the same rows (rust/server/tests/seed.rs), the same <dir>/seed.env.
+seed_rust() {
+  local dir=$1 repo="$1/repo"
+  local config_dir=${HUNTAWAY_TEST_CLAUDE_CONFIG:-~/.claude-personal} model=${HUNTAWAY_TEST_MODEL:-haiku}
+  seed_repo "$repo" &&
+    "$bin" seed --data-dir "$dir" --repo "$repo" --config-dir "$config_dir" --model "$model" > "$dir/seed.env"
 }
 
 # Builds ia-shim (debug) where the checkout has none, or its sources (rust/shim, Cargo.lock) changed since the one the
@@ -186,17 +226,35 @@ build_shim() {
 }
 
 start() {
-  local bin=${HUNTAWAY_TEST_BIN:-} do_seed="" agents=1 fake="" fake_gh="" serve=() desktop_env=()
+  local bin=${HUNTAWAY_TEST_BIN:-} do_seed="" agents=1 fake="" fake_gh="" serve=() desktop_env=() docker_env=() fake_docker="" from="" rust=""
+  local fake_ssh="" ssh_env=() ui="" ui_env=() next=""
   for a in "$@"; do
+    if [[ $next == ui ]]; then a=--ui=$a; next=""; fi
     case $a in
+      --from=*) from=${a#--from=} ;;
+      --ui) next=ui ;;
+      --ui=*) ui=${a#--ui=} ;;
+      --rust)
+        bin="${CARGO_TARGET_DIR:-$root/target}/debug/huntaway-rs" rust=1
+        (cd "$root" && cargo build -q -p huntaway-server -p huntaway-speech-worker >&2) || { echo "cargo build -p huntaway-server failed in $root" >&2; exit 1; }
+        ;;
       --seed) do_seed=1 ;;
       --fake-claude) fake=1 ;;
       --fake-gh) fake_gh=1 ;;
       --fake-desktop) desktop_env=(HUNTAWAY_CUA_DRIVER="$root/packages/testing/bin/fake-cua-driver" HUNTAWAY_DESKTOP_LOCKED=0) ;;
+      --fake-docker) fake_docker=1 ;;
+      --fake-ssh) fake_ssh=1 ;;
       --no-agents) agents="" ;;
       *) serve+=("$a") ;;
     esac
   done
+  case $ui in
+    "") ;;
+    react | gpui) ui_env=(HUNTAWAY_UI="$ui") ;;
+    *) echo "--ui is react or gpui, not $ui" >&2; exit 2 ;;
+  esac
+  [[ $ui == gpui && ! -f $root/rust/web/dist/index.html ]] &&
+    echo "no GPUI build in $root/rust/web/dist (rust/web/build.sh): the server gives the React app instead" >&2
   if [[ -z $agents ]]; then
     serve+=(--no-agents)
   elif [[ -n $fake ]]; then
@@ -205,11 +263,19 @@ start() {
   # --open-token: a board that hands out its token never shows system notifications, so a test server opened in the
   # user's browser doesn't pop up on their desktop. HUNTAWAY_TEST_OPEN_TOKEN=0 starts a normal board instead.
   if [[ ${HUNTAWAY_TEST_OPEN_TOKEN:-1} != 0 && " ${serve[*]} " != *" --open-token "* ]]; then serve+=(--open-token); fi
+  # HE-141: HUNTAWAY_IMPL=rust runs the Rust server through the launcher (bin/huntaway execs huntaway-rs in node's
+  # place, `restart` and an Update's exec included), so it is built here as --rust builds it.
+  if [[ -z $bin && -z $rust && ${HUNTAWAY_IMPL:-} == rust && -z ${HUNTAWAY_RS_BIN:-} ]]; then
+    (cd "$root" && cargo build -q -p huntaway-server -p huntaway-speech-worker >&2) || { echo "cargo build -p huntaway-server failed in $root" >&2; exit 1; }
+  fi
   if [[ -z $bin ]]; then
     bin="$root/apps/server/bin/huntaway"
     [[ -d $root/apps/server/node_modules/effect ]] ||
       { echo "apps/server has no node_modules; run pnpm install in $root first" >&2; exit 1; }
-    # Where the server looks for ia-shim (apps/server/src/runs/Shim.ts), save beside a release's huntaway.
+  fi
+  # Where the server looks for ia-shim (apps/server/src/runs/Shim.ts, rust/runs/src/shim.rs), save beside a release's
+  # huntaway: the Rust server's runs need it as the TS server's do.
+  if [[ ( $bin == "$root/apps/server/bin/huntaway" || -n $rust ) ]]; then
     if [[ -n $agents ]]; then
       if [[ -n ${HUNTAWAY_SHIM_BIN:-} ]]; then
         serve+=(--shim-bin "$HUNTAWAY_SHIM_BIN")
@@ -224,6 +290,14 @@ start() {
 
   local dir
   dir="$(mktemp -d -t huntaway-test-XXXXXX)"
+  if [[ -n $from ]]; then
+    [[ -f $from/board.db ]] || { echo "--from=$from has no board.db" >&2; rm -rf "$dir"; exit 1; }
+    # All but its temp folder, which a running server (its Node compile cache) changes under the copy.
+    for entry in "$from"/* "$from"/.[!.]*; do
+      [[ -e $entry && $(basename "$entry") != tmp ]] && cp -a "$entry" "$dir/"
+    done
+    rm -rf "$dir/server.pid" "$dir/server.log" "$dir/server.prev.log" "$dir/env" "$dir/launch" "$dir/tmp"
+  fi
   touch "$dir/$marker"
   [[ -n $fake ]] && export HUNTAWAY_FAKE_CLAUDE_LOG="$dir/fake-claude.log"
   if [[ -n $fake_gh ]]; then
@@ -235,20 +309,41 @@ start() {
     export HUNTAWAY_FAKE_CLAUDE_GH="$dir/gh"
   fi
   [[ ${#desktop_env[@]} -gt 0 ]] && desktop_env+=(HUNTAWAY_FAKE_CUA_LOG="$dir/fake-cua.log")
+  if [[ -n $fake_docker ]]; then
+    # A copied folder's fake Docker (--from) keeps its containers; its script is this folder's.
+    mkdir -p "$dir/fake-docker"
+    printf '#!/bin/sh\nHUNTAWAY_FAKE_DOCKER_DIR=%q exec %q "$@"\n' "$dir/fake-docker" "$root/packages/testing/bin/fake-docker" > "$dir/fake-docker/docker"
+    chmod +x "$dir/fake-docker/docker"
+    [[ -n ${HUNTAWAY_FAKE_SPACESD_PORT:-} ]] && echo "$HUNTAWAY_FAKE_SPACESD_PORT" > "$dir/fake-docker/spacesd-port"
+    docker_env=(HUNTAWAY_DOCKER="$dir/fake-docker/docker")
+  fi
+  if [[ -n $fake_ssh ]]; then
+    mkdir -p "$dir/fake-ssh"
+    touch "$dir/fake-ssh/env"
+    printf '#!/bin/sh\nFAKE_SSH_ENV=%q FAKE_SSH_LOG=%q exec %q %q "$@"\n' "$dir/fake-ssh/env" "$dir/fake-ssh/log" \
+      "${HUNTAWAY_NODE:-$(command -v node)}" "$root/scripts/fake-ssh.mjs" > "$dir/fake-ssh/ssh"
+    chmod +x "$dir/fake-ssh/ssh"
+    ssh_env=(HUNTAWAY_SSH_BIN="$dir/fake-ssh/ssh")
+  fi
   # What `restart` needs to start the same server again, the fake claude's knobs too.
   {
-    declare -p bin serve desktop_env
+    declare -p bin serve desktop_env docker_env ssh_env ui_env
     for v in $(compgen -e HUNTAWAY_FAKE_CLAUDE_ || true); do
       printf 'export %s=%q\n' "$v" "${!v}"
     done
   } > "$dir/launch"
 
   local pid port token
+  if [[ -n $do_seed && -n $rust ]] && ! seed_rust "$dir" >&2; then
+    echo "seeding failed" >&2
+    rm -rf "$dir"
+    exit 1
+  fi
   if ! launch "$dir" 0; then
     rm -rf "$dir"
     exit 1
   fi
-  if [[ -n $do_seed ]]; then
+  if [[ -n $do_seed && -z $rust ]]; then
     write_env "$dir" > /dev/null
     if ! seed "$dir" >&2; then
       echo "seeding failed; the server's log:" >&2

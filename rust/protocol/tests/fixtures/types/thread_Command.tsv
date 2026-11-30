@@ -1,0 +1,36 @@
+thread/Command.SendCommand	{"type":"send","text":""}
+thread/Command.SendCommand	{"type":"send","text":"\u0000"}
+thread/Command.SendCommand	{"type":"send","text":"\n"}
+thread/Command.InterruptCommand	{"type":"interrupt"}
+thread/Command.InterruptCommand	{"type":"interrupt","thread_id":""}
+thread/Command.InterruptCommand	{"type":"interrupt","thread_id":"P"}
+thread/Command.InterruptCommand	{"type":"interrupt","thread_id":")J=Gu4M']JOH"}
+thread/Command.RespondCommand	{"type":"respond","request_id":"","resolution":{"outcome":"deny"}}
+thread/Command.RespondCommand	{"type":"respond","request_id":"","resolution":{"outcome":"cancel"}}
+thread/Command.RespondCommand	{"type":"respond","thread_id":"\">wt","request_id":"0","resolution":{"outcome":"allow","always":true}}
+thread/Command.RespondCommand	{"type":"respond","thread_id":"","request_id":" ","resolution":{"outcome":"deny"}}
+thread/Command.RespondCommand	{"type":"respond","request_id":"eQy@);","resolution":{"outcome":"deny","permission_mode":"accept_edits"}}
+thread/Command.RespondCommand	{"type":"respond","request_id":"t|ZEU*_9ma2l","resolution":{"outcome":"cancel","permission_mode":"auto"}}
+thread/Command.SetOptionsCommand	{"type":"set_options"}
+thread/Command.SetOptionsCommand	{"type":"set_options","model":"0"}
+thread/Command.SetOptionsCommand	{"type":"set_options","thread_id":"","permission_mode":"auto"}
+thread/Command.SetOptionsCommand	{"type":"set_options","permission_mode":"default"}
+thread/Command.RewindCommand	{"type":"rewind","item_id":""}
+thread/Command.RewindCommand	{"type":"rewind","item_id":"R["}
+thread/Command.RewindCommand	{"type":"rewind","item_id":"-1","branch":true}
+thread/Command.RewindCommand	{"type":"rewind","item_id":"i","conversation":true,"branch":false}
+thread/Command.RewindCommand	{"type":"rewind","thread_id":"7D2 ","item_id":"","conversation":false}
+thread/Command.NewSessionCommand	{"type":"new_session"}
+thread/Command.NewSessionCommand	{"type":"new_session","thread_id":"😀"}
+thread/Command.CompactCommand	{"type":"compact"}
+thread/Command.CompactCommand	{"type":"compact","thread_id":"s"}
+thread/Command.CompactCommand	{"type":"compact","thread_id":"u`"}
+thread/Command.CompactCommand	{"type":"compact","thread_id":"[a0c6_\\(%"}
+thread/Command.Command	{"type":"interrupt"}
+thread/Command.Command	{"type":"rewind","item_id":""}
+thread/Command.Command	{"type":"set_options","thread_id":""}
+thread/Command.Command	{"type":"interrupt","thread_id":"😀"}
+thread/Command.Command	{"type":"send","thread_id":"😀","text":"$"}
+thread/Command.Command	{"type":"send","text":"\n"}
+thread/Command.Command	{"type":"rewind","thread_id":"hs2S\\wd:4'","item_id":"prototype","conversation":true,"branch":false}
+thread/Command.Command	{"type":"compact"}

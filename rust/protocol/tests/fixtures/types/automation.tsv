@@ -1,0 +1,97 @@
+automation.Weekday	"wed"
+automation.Weekday	"fri"
+automation.Weekday	"mon"
+automation.Weekday	"sat"
+automation.Weekday	"sun"
+automation.FilterOp	"not_exists"
+automation.FilterOp	"contains"
+automation.FilterOp	"in"
+automation.FilterOp	"exists"
+automation.FilterOp	"equals"
+automation.Filter	{"path":"","op":"exists","value":[]}
+automation.Filter	{"path":"","op":"not_equals","value":true}
+automation.Filter	{"path":"","op":"not_equals","value":-1.7976931348623137e+308}
+automation.Filter	{"path":"\t","op":"contains","value":"b"}
+automation.Filter	{"path":"sC+!7a\"9'Db","op":"not_equals","value":7.4e-323}
+automation.Filter	{"path":"P7?ZxYQa.t?","op":"in","value":null}
+automation.Trigger	{"kind":"at","at":""}
+automation.Trigger	{"kind":"webhook","filters":[],"coalesce_seconds":0,"coalesce_key":""}
+automation.Trigger	{"kind":"interval","every_minutes":13}
+automation.Trigger	{"kind":"at","at":"-1"}
+automation.Trigger	{"kind":"at","at":"😀"}
+automation.Trigger	{"kind":"webhook","filters":[],"coalesce_seconds":83,"coalesce_key":""}
+automation.Trigger	{"kind":"interval","every_minutes":6}
+automation.Trigger	{"kind":"webhook","filters":[{"path":"","op":"in","value":false},{"path":"__proto__","op":"starts_with","value":"X*-; "},{"path":" ","op":"starts_with","value":null},{"path":";'2YCR#h","op":"exists","value":1.851477421509662e+102},{"path":"","op":"not_equals","value":[null,null,[],[],{},[],{},"__proto__",[],true,1.7976931348623147e+308,false]},{"path":"O!HWU8u+f","op":"not_equals","value":"0"},{"path":"","op":"starts_with","value":true},{"path":"4294967295","op":"in","value":-4.546774923080991e-92},{"path":"\u0000","op":"in","value":[]},{"path":"","op":"in","value":{}},{"path":"Oa+2Z-M=n,.r","op":"not_equals","value":{}},{"path":"\t","op":"not_in","value":false}],"coalesce_seconds":53,"coalesce_key":"EN/@p=K@bY"}
+automation.AssistantMode	"fresh"
+automation.AssistantMode	"thread"
+automation.Action	{"kind":"send_to_task","task_id":"","message":""}
+automation.Action	{"kind":"message_assistant","message":"","mode":"thread"}
+automation.Action	{"kind":"create_task","title":"\t","description":"Wi","task_type":"scratch","claude_config_id":"\n","model":null,"effort":null,"status":"backlog","start":true}
+automation.Action	{"kind":"message_assistant","message":"","mode":"fresh"}
+automation.Action	{"kind":"message_assistant","message":"R","mode":"thread"}
+automation.Action	{"kind":"message_assistant","message":"g\"gU`?X*?Ehw","mode":"thread"}
+automation.Action	{"kind":"create_task","title":"","description":"\n","task_type":null,"labels":[],"claude_config_id":"Yj3+|\"b S9]Z","model":null,"effort":"-1","status":"backlog","start":false}
+automation.ActiveHours	{"start":"","end":"","weekdays":[]}
+automation.ActiveHours	{"start":"*:5","end":"\t","weekdays":["sun"]}
+automation.ActiveHours	{"start":"","end":" ","weekdays":["sun","sat","thu","mon"]}
+automation.ActiveHours	{"start":"😀","end":"\u0000","weekdays":["wed","mon"]}
+automation.ActiveHours	{"start":"4294967295","end":",2qY&IPX1Anv","weekdays":[]}
+automation.ActiveHours	{"start":"JH%xP'l8!Wy`","end":"KHHbkjF!/","weekdays":["mon","thu","sun","thu","sat","sat","fri","fri","wed","tue"]}
+automation.TriggerInput	{"kind":"cron","expr":""}
+automation.TriggerInput	{"kind":"at","at":"\t"}
+automation.TriggerInput	{"kind":"interval","every_minutes":2}
+automation.TriggerInput	{"kind":"at","at":"as6"}
+automation.TriggerInput	{"kind":"webhook","filters":[],"coalesce_seconds":-137,"coalesce_key":"\n"}
+automation.TriggerInput	{"kind":"cron","expr":"bGiX*7VCGj{\""}
+automation.ActionInput	{"kind":"message_assistant","message":""}
+automation.ActionInput	{"kind":"create_task","title":""}
+automation.ActionInput	{"kind":"send_to_task","task_id":"\u0000","message":"0"}
+automation.ActionInput	{"kind":"send_to_task","task_id":"","message":""}
+automation.ActionInput	{"kind":"create_task","title":"c","description":"\u0000"}
+automation.ActionInput	{"kind":"send_to_task","task_id":"~IK/","message":""}
+automation.ActionInput	{"kind":"message_assistant","message":"0","mode":"thread"}
+automation.ActiveHoursInput	{"start":"","end":""}
+automation.ActiveHoursInput	{"start":"-1","end":"{cAX","weekdays":[]}
+automation.ActiveHoursInput	{"start":"u_jr","end":"😀"}
+automation.ActiveHoursInput	{"start":"U$~","end":""}
+automation.NewAutomation	{"name":"","trigger":{"kind":"interval","every_minutes":-1},"action":{"kind":"create_task","title":""}}
+automation.NewAutomation	{"name":"","trigger":{"kind":"webhook"},"action":{"kind":"create_task","title":""}}
+automation.NewAutomation	{"name":"q,1","trigger":{"kind":"daily","time":" "},"action":{"kind":"create_task","title":"😀"}}
+automation.NewAutomation	{"name":"^3","trigger":{"kind":"cron","expr":"0"},"action":{"kind":"message_assistant","message":"0","mode":"fresh"},"active_hours":null}
+automation.NewAutomation	{"name":"4294967295","trigger":{"kind":"cron","expr":""},"action":{"kind":"send_to_task","task_id":"","message":"constructor"},"active_hours":null,"budget_usd":null}
+automation.AutomationPatch	{}
+automation.AutomationPatch	{"name":"😀","enabled":false,"precheck":"I"}
+automation.AutomationPatch	{"name":"\u0000","enabled":false,"action":{"kind":"message_assistant","message":"x","mode":"fresh"},"active_hours":null}
+automation.AutomationPatch	{"rotate_token":true,"precheck":"-1","budget_usd":null}
+automation.AutomationPatch	{"action":{"kind":"create_task","title":"7['LKEV","description":"","claude_config_id":null,"model":"4294967295","effort":"~DZ3;"},"precheck":"5)LwaV`SaY"}
+automation.RunSource	"webhook"
+automation.RunSource	"schedule"
+automation.RunSource	"manual"
+automation.AutomationRunStatus	"coalesced"
+automation.AutomationRunStatus	"pending"
+automation.AutomationRunStatus	"running"
+automation.AutomationRunStatus	"filtered"
+automation.AutomationRunStatus	"duplicate"
+automation.RunOutcome	"failed"
+automation.RunOutcome	"quiet"
+automation.RunOutcome	"asked"
+automation.AutomationRun	{"id":"","automation_id":"","source":"manual","status":"duplicate","detail":"","outcome":null,"cost_usd":null,"task_id":null,"delivery_id":"","event":null,"count":0,"batch_id":null,"due_at":null,"created_at":"","finished_at":null}
+automation.AutomationRun	{"id":"","automation_id":"","source":"schedule","status":"pending","detail":null,"outcome":null,"cost_usd":null,"task_id":null,"delivery_id":null,"event":null,"count":1,"batch_id":null,"due_at":null,"created_at":"","finished_at":""}
+automation.AutomationRun	{"id":"S[[9","automation_id":"","source":"schedule","status":"running","detail":null,"outcome":"reported","cost_usd":1.7976931348623137e+308,"task_id":" ","delivery_id":"0","event":"","count":16,"batch_id":"","due_at":"","created_at":"I%gO","finished_at":null}
+automation.AutomationRun	{"id":"__proto__","automation_id":"😀","source":"webhook","status":"failed","detail":" ","outcome":null,"cost_usd":null,"task_id":"\u0000","delivery_id":"#gcf{]M=Lu","event":"H1i9*!3U}J","count":5,"batch_id":null,"due_at":"\n","created_at":"-1","finished_at":null}
+automation.AutomationRun	{"id":"&,","automation_id":"3LkH","source":"schedule","status":"filtered","detail":null,"outcome":"stopped","cost_usd":null,"task_id":":}R","delivery_id":"\t","event":"%y_1t","count":46,"batch_id":"A&8brY\\F.","due_at":null,"created_at":"-1","finished_at":null}
+automation.Automation	{"id":"","profile_id":"","project_id":null,"name":"","enabled":true,"trigger":{"kind":"daily","time":"","weekdays":[]},"action":{"kind":"send_to_task","task_id":"","message":""},"active_hours":{"start":"","end":"","weekdays":[]},"precheck":"","budget_usd":7e-323,"next_run_at":null,"last_run_at":null,"created_at":"","updated_at":"","cost_usd":1.7976931348623131e+308,"cost_today_usd":-3.269651516835916e+129,"last_run":{"id":"","automation_id":"","source":"schedule","status":"ok","detail":null,"outcome":"failed","cost_usd":null,"task_id":null,"delivery_id":"","event":"","count":-1,"batch_id":null,"due_at":"","created_at":"","finished_at":null}}
+automation.Automation	{"id":"","profile_id":"","project_id":null,"name":"","enabled":false,"trigger":{"kind":"at","at":""},"action":{"kind":"message_assistant","message":"","mode":"thread"},"active_hours":null,"precheck":null,"budget_usd":12447168437.843616,"next_run_at":"","last_run_at":null,"created_at":"","updated_at":"","cost_usd":9.563306562649495e+241,"cost_today_usd":-6.7005535778701736e+218,"last_run":{"id":"","automation_id":"","source":"webhook","status":"pending","detail":null,"outcome":"stopped","cost_usd":1.7976931348623153e+308,"task_id":"","delivery_id":"","event":"","count":0,"batch_id":null,"due_at":null,"created_at":"","finished_at":null}}
+automation.HostTimeZone	{"name":null,"offset":""}
+automation.HostTimeZone	{"name":"0","offset":"\"5G"}
+automation.HostTimeZone	{"name":null,"offset":"0"}
+automation.HostTimeZone	{"name":"toString","offset":"0"}
+automation.HostTimeZone	{"name":null,"offset":"\u0000"}
+automation.HostTimeZone	{"name":"\n","offset":"<K"}
+automation.AutomationList	{"automations":[],"time_zone":{"name":"","offset":""}}
+automation.AutomationList	{"automations":[],"time_zone":{"name":null,"offset":""}}
+automation.AutomationList	{"automations":[],"time_zone":{"name":null,"offset":" "}}
+automation.AutomationList	{"automations":[],"time_zone":{"name":null,"offset":"G#Yi"}}
+automation.AutomationList	{"automations":[],"time_zone":{"name":" ","offset":"0"}}
+automation.AutomationRuns	{"runs":[],"latest_delivery":null}
+automation.AutomationRuns	{"runs":[],"latest_delivery":{"body":false,"event":null}}

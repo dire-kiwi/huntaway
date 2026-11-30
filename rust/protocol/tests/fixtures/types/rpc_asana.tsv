@@ -1,0 +1,10 @@
+rpc/asana.AsanaTask	{"gid":"","name":"","url":"","completed":true,"notes":"","assignee":"","projects":[],"workspace":""}
+rpc/asana.AsanaTask	{"gid":"","name":"","url":"","completed":false,"notes":"","assignee":"","projects":[],"workspace":""}
+rpc/asana.AsanaTask	{"gid":"😀","name":"","url":"😀","completed":true,"notes":"-1","assignee":"kD8","projects":["bR","?&K"],"workspace":null}
+profiles.asanaTasks#payload	{"profile_id":"","q":""}
+profiles.asanaTasks#payload	{"profile_id":"\u0000","q":""}
+profiles.asanaTasks#payload	{"profile_id":"}ZKq","q":"😀"}
+profiles.asanaTasks#payload	{"profile_id":"0","q":""}
+profiles.asanaTasks#payload	{"profile_id":"}=","q":""}
+profiles.asanaTasks#payload	{"profile_id":"q5-lL]Ockkou","q":"-1"}
+profiles.asanaTasks#success	[]

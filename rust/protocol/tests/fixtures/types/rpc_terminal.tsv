@@ -1,0 +1,54 @@
+rpc/terminal.TerminalStatus	{"available":true,"running":false,"cwd":"","reason":"","tool":{"id":"","name":"","command":""}}
+rpc/terminal.TerminalStatus	{"available":true,"running":false,"cwd":null,"reason":null,"tool":null}
+rpc/terminal.TerminalStatus	{"available":false,"running":true,"cwd":"","reason":",Q4Y","tool":{"id":"","name":"0","command":"\n"}}
+rpc/terminal.TerminalStatus	{"available":true,"running":false,"cwd":"2D","reason":"😀","tool":{"id":"\t","name":"","command":""}}
+rpc/terminal.TerminalStatus	{"available":false,"running":true,"cwd":"\t","reason":null,"tool":null}
+rpc/terminal.TerminalStatus	{"available":false,"running":true,"cwd":"Ah{{6zLeDKI^","reason":"ch$i3O^Cz","tool":null}
+rpc/terminal.TerminalTicket	{"ticket":""}
+rpc/terminal.TerminalTicket	{"ticket":"\u0000"}
+rpc/terminal.TerminalTicket	{"ticket":" "}
+rpc/terminal.TerminalTicket	{"ticket":"y^ry,xLvN{"}
+rpc/terminal.TerminalTicket	{"ticket":"constructor"}
+rpc/terminal.TerminalServerFrame	{"type":"ping"}
+rpc/terminal.TerminalServerFrame	{"type":"ready"}
+rpc/terminal.TerminalClientFrame	{"type":"ack","bytes":0}
+rpc/terminal.TerminalClientFrame	{"type":"ack","bytes":-1}
+rpc/terminal.TerminalClientFrame	{"type":"resize","cols":7,"rows":2}
+rpc/terminal.TerminalClientFrame	{"type":"pong"}
+rpc/terminal.TerminalClientFrame	{"type":"ack","bytes":52}
+rpc/terminal.TerminalClientFrame	{"type":"resize","cols":-2,"rows":82}
+terminal.status#payload	{"task_id":""}
+terminal.status#payload	{"task_id":"\u0000"}
+terminal.status#payload	{"task_id":"g"}
+terminal.status#payload	{"task_id":"Im"}
+terminal.status#payload	{"task_id":"RLq!K+Z1$"}
+terminal.status#payload	{"task_id":"0"}
+terminal.status#success	{"available":false,"running":false,"cwd":null,"reason":"","tool":null}
+terminal.status#success	{"available":false,"running":true,"cwd":null,"reason":"","tool":null}
+terminal.status#success	{"available":false,"running":false,"cwd":null,"reason":null,"tool":null}
+terminal.status#success	{"available":true,"running":true,"cwd":null,"reason":null,"tool":null}
+terminal.status#success	{"available":true,"running":false,"cwd":null,"reason":"s","tool":{"id":"","name":"","command":"KH^I"}}
+terminal.status#success	{"available":true,"running":true,"cwd":null,"reason":"\t","tool":{"id":" ","name":"constructor","command":""}}
+terminal.status#success	{"available":true,"running":false,"cwd":"\u0000","reason":"\\@|.nw#~","tool":{"id":"\n","name":"af2C4","command":"~?<SQ:(}@*d"}}
+terminal.status#success	{"available":true,"running":false,"cwd":null,"reason":null,"tool":{"id":"__proto__","name":" ","command":"constructor"}}
+terminal.open#payload	{"task_id":""}
+terminal.open#payload	{"task_id":"O\"Sk"}
+terminal.open#payload	{"task_id":"prototype"}
+terminal.open#payload	{"task_id":"g+NW\\GXZB"}
+terminal.open#payload	{"task_id":"1 .qtr]$JojY"}
+terminal.open#success	{"ticket":""}
+terminal.open#success	{"ticket":"\n"}
+terminal.open#success	{"ticket":"y+{"}
+terminal.open#success	{"ticket":"co1G"}
+terminal.open#success	{"ticket":"[yr0"}
+terminal.kill#payload	{"task_id":""}
+terminal.kill#payload	{"task_id":"\t"}
+terminal.kill#payload	{"task_id":"","tool":null}
+terminal.kill#payload	{"task_id":"aW{"}
+terminal.kill#payload	{"task_id":" ","tool":""}
+terminal.kill#payload	{"task_id":"\\T"}
+terminal.keepalive#payload	{"task_id":"","tool":""}
+terminal.keepalive#payload	{"task_id":"@hSl","tool":""}
+terminal.keepalive#payload	{"task_id":"\n","tool":"😀"}
+terminal.keepalive#payload	{"task_id":" ","tool":"0"}
+terminal.keepalive#payload	{"task_id":"\n","tool":""}

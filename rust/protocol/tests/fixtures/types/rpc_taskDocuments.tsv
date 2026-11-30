@@ -1,0 +1,27 @@
+rpc/taskDocuments.DocumentVersion	{"version":1,"open":false,"created_at":"","updated_at":"","size":0}
+rpc/taskDocuments.DocumentVersion	{"version":1,"open":true,"created_at":"","updated_at":"","size":-1}
+rpc/taskDocuments.DocumentVersion	{"version":11,"open":true,"created_at":":U\\","updated_at":"\u0000","size":11}
+rpc/taskDocuments.DocumentVersion	{"version":-2,"open":false,"created_at":"\\F.","updated_at":"ya^.","size":0}
+rpc/taskDocuments.DocumentVersion	{"version":-38,"open":false,"created_at":"h1sR>:oo]@","updated_at":"0","size":124}
+rpc/taskDocuments.DocumentVersion	{"version":10,"open":false,"created_at":"","updated_at":")EN%+S9-'8{9","size":-137}
+rpc/taskDocuments.TaskDocumentLabel	"artifact"
+rpc/taskDocuments.TaskDocumentLabel	"diagram"
+rpc/taskDocuments.TaskDocumentLabel	"brief"
+rpc/taskDocuments.TaskDocumentLabel	"plan"
+rpc/taskDocuments.TaskDocument	{"label":"artifact","file":"","versions":[],"version":null,"content":null}
+rpc/taskDocuments.TaskDocument	{"label":"plan","file":"","versions":[],"version":null,"content":null}
+rpc/taskDocuments.TaskDocument	{"label":"brief","file":null,"versions":[],"version":null,"content":"gM"}
+rpc/taskDocuments.TaskDocument	{"label":"plan","file":" ","versions":[],"version":null,"content":null}
+rpc/taskDocuments.TaskDocument	{"label":"plan","file":"C(CB[0X","versions":[{"version":3,"open":true,"created_at":"prototype","updated_at":"v>Ly'","size":-3}],"version":-4,"content":null}
+rpc/taskDocuments.TaskDocument	{"label":"diagram","file":null,"versions":[{"version":-144,"open":false,"created_at":"4294967295","updated_at":"hi!me!@R&4E=","size":-138},{"version":3,"open":false,"created_at":"\t","updated_at":"","size":7},{"version":-115,"open":false,"created_at":"6.w","updated_at":"~j5m^Q.Hk","size":-134}],"version":-137,"content":"f8;Yj ^l","items":[]}
+tasks.document#payload	{"id":""}
+tasks.document#payload	{"id":"\u0000"}
+tasks.document#payload	{"id":"","version":2}
+tasks.document#payload	{"id":"0"}
+tasks.document#payload	{"id":"mAe7d-Q3","label":"brief","version":-27}
+tasks.document#payload	{"id":"S(yp8!?{#;^e"}
+tasks.document#payload	{"id":"","label":"brief"}
+tasks.document#success	{"label":"diagram","file":"","versions":[],"version":0,"content":""}
+tasks.document#success	{"label":"plan","file":null,"versions":[],"version":null,"content":null}
+tasks.document#success	{"label":"brief","file":"😀","versions":[{"version":-6,"open":true,"created_at":"\t","updated_at":"\t","size":14},{"version":-1,"open":true,"created_at":"","updated_at":"\n","size":-3},{"version":1,"open":true,"created_at":"","updated_at":"","size":13},{"version":11,"open":true,"created_at":"","updated_at":"K#cn","size":-4}],"version":null,"content":null}
+tasks.document#success	{"label":"diagram","file":"\n","versions":[{"version":11,"open":false,"created_at":"\t","updated_at":"+fN;M8CAF.z&","size":-112}],"version":119,"content":null}

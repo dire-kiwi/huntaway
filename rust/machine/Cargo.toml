@@ -1,0 +1,56 @@
+[package]
+name = "huntaway-machine"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+description = "Huntaway's areas that drive this machine (apps/server/src/{terminal,desktop,spaces,browser,speech}); speech, terminal and browser so far"
+
+[dependencies]
+huntaway-protocol = { path = "../protocol" }
+huntaway-store = { path = "../store" }
+huntaway-platform = { path = "../platform" }
+huntaway-speech-worker = { path = "../speech-worker" }
+# R7.1: a worktree's teardown ends its task's terminals (`Worktrees::before_teardown`).
+huntaway-git = { path = "../git" }
+serde = { workspace = true }
+serde_json = { workspace = true }
+tokio = { workspace = true }
+tracing = { workspace = true }
+rusqlite = { workspace = true }
+futures-util = "0.3"
+# Models come from Hugging Face over HTTPS: rustls, with its own roots, so no system TLS library is needed.
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "stream", "http2"] }
+# R7.1: the terminals' pty (openpty, ioctl, setsid) and their tickets.
+libc = "0.2"
+getrandom = "0.3"
+# R7.7: the browser's tools go on the board's MCP servers (machine is below mcp in the dependency order); addresses
+# through `browser_url`, a desktop pane's parts through `PaneJoin`, pages through `html_render`.
+huntaway-mcp = { path = "../mcp" }
+huntaway-shared = { path = "../shared" }
+# R7.7: screencast frames and screenshots are base64; Chrome for Testing's zip is checked against its SHA-256.
+base64 = "0.22"
+sha2 = "0.10"
+
+# R7.8: the desktop journal's op ids.
+uuid = { workspace = true }
+# R7.9: a Space's viewer ticket's expiry; the relay's and the tools' times. Sign-ins' origins, as WHATWG URLs.
+# R7.9 (teleport): Chromium's Safe Storage (PBKDF2-HMAC-SHA1, AES-128-CBC), the public suffix list's sites (ICANN and
+# private sections, as tldts reads them), origins' hosts, LevelDB's keys in the order they're met, and expiry times.
+aes = "0.8"
+cbc = { version = "0.1", features = ["alloc"] }
+pbkdf2 = { version = "0.12", default-features = false, features = ["hmac"] }
+sha1 = "0.10"
+psl = "2"
+url = "2"
+indexmap = "2"
+chrono = { workspace = true }
+
+[dev-dependencies]
+tempfile = "3"
+chrono = { workspace = true }
+tokio = { workspace = true, features = ["test-util"] }
+# R7.7: the browser's tests call its tools as a run does, through the dispatcher.
+huntaway-runs = { path = "../runs" }
+uuid = { workspace = true }
+# R7.9: the fake spacesd the Spaces' tests run on 127.0.0.1.
+axum = "0.8"

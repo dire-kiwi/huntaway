@@ -1,0 +1,24 @@
+{
+  "name": "huntaway-plugin-host",
+  "version": "0.1.0",
+  "private": true,
+  "description": "The plugin host the Rust server (huntaway-rs) starts: the installed TypeScript plugins on Effect, their parts over NDJSON on its stdin and stdout",
+  "license": "MIT",
+  "type": "module",
+  "dependencies": {
+    "@dire-kiwi/docs-huntaway": "https://github.com/dire-kiwi/docs/releases/download/huntaway-v0.5.0/dire-kiwi-docs-huntaway-0.5.0.tgz",
+    "@effect/platform-node": "catalog:",
+    "@effect/sql-sqlite-node": "catalog:",
+    "@huntaway/plugin": "workspace:*",
+    "effect": "catalog:"
+  },
+  "devDependencies": {
+    "@effect/vitest": "catalog:",
+    "@types/node": "catalog:",
+    "vite": "catalog:",
+    "vite-plus": "catalog:"
+  },
+  "engines": {
+    "node": ">=24"
+  }
+}

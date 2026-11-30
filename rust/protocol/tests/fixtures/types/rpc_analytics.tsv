@@ -1,0 +1,117 @@
+rpc/analytics.AnalyticsTask	{"id":"","project_id":"","kind":"","number":-1,"title":"","status":""}
+rpc/analytics.AnalyticsTask	{"id":"","project_id":"","kind":"","number":1,"title":"","status":""}
+rpc/analytics.AnalyticsTask	{"id":"-1","project_id":"F","kind":" ","number":12,"title":"","status":">"}
+rpc/analytics.AnalyticsTask	{"id":"u4MnLT0`0R$m","project_id":null,"kind":"\n","number":-67,"title":"\u0000","status":"toString"}
+rpc/analytics.AnalyticsProject	{"id":"","name":"","key":""}
+rpc/analytics.AnalyticsProject	{"id":"uP)s","name":"","key":""}
+rpc/analytics.AnalyticsProject	{"id":"uy)I","name":"0","key":"\t"}
+rpc/analytics.AnalyticsProject	{"id":"\n","name":"","key":" "}
+rpc/analytics.AnalyticsProject	{"id":"","name":"\n","key":"%gitnTB;:^jD"}
+rpc/analytics.AnalyticsProject	{"id":"\t","name":"o$0%c&4XP}D?","key":"\n"}
+rpc/analytics.AnalyticsProject	{"id":"constructor","name":"toString","key":"\u0000"}
+rpc/analytics.AnalyticsEvent	{"at":"","task_id":"","kind":"","text":""}
+rpc/analytics.AnalyticsEvent	{"at":"\t","task_id":"}","kind":"VJ9J","text":"-?f%"}
+rpc/analytics.AnalyticsEvent	{"at":"VhI","task_id":"\t","kind":"\n","text":"h?AU"}
+rpc/analytics.AnalyticsEvent	{"at":"(m{(!","task_id":"","kind":"prototype","text":"\t"}
+rpc/analytics.AnalyticsRun	{"task_id":"","kind":"","started_at":"","ended_at":""}
+rpc/analytics.AnalyticsRun	{"task_id":"","kind":"","started_at":"","ended_at":null}
+rpc/analytics.AnalyticsRun	{"task_id":"f8rh","kind":">tSj","started_at":"😀","ended_at":null}
+rpc/analytics.AnalyticsRun	{"task_id":"%Ki","kind":"","started_at":" ","ended_at":null}
+rpc/analytics.AnalyticsRun	{"task_id":"","kind":"=&,T","started_at":"","ended_at":null}
+rpc/analytics.AnalyticsRun	{"task_id":"constructor","kind":"}t%EN4(o","started_at":"","ended_at":"amQ.o[sl"}
+rpc/analytics.AnalyticsRun	{"task_id":"4294967295","kind":"-%J`:M.f<,(n","started_at":"\n","ended_at":"0"}
+rpc/analytics.AnalyticsRun	{"task_id":"]DW?kxgn","kind":"constructor","started_at":"constructor","ended_at":"0"}
+rpc/analytics.AnalyticsReport	{"events":[],"runs":[],"tasks":[],"projects":[]}
+rpc/analytics.ContextStat	{"at":"","task_id":"","kind":"","tokens":0,"start_tokens":null,"post_tokens":null,"max_tokens":null,"model":null,"source":null,"cost_usd":-1.962634864317115e+67,"duration_ms":1}
+rpc/analytics.ContextStat	{"at":"","task_id":"","kind":"","tokens":0,"start_tokens":null,"post_tokens":null,"max_tokens":1,"model":"","source":null,"cost_usd":-1.797693134862315e+308,"duration_ms":-1}
+rpc/analytics.ContextStat	{"at":"jA,?","task_id":"AJT","kind":"9=OA","tokens":null,"start_tokens":-14,"post_tokens":null,"max_tokens":-3,"model":null,"source":" ","cost_usd":6.85143020355648e-69,"duration_ms":null}
+rpc/analytics.ContextStat	{"at":"\n","task_id":"","kind":"s","tokens":6,"start_tokens":null,"post_tokens":null,"max_tokens":null,"model":"0","source":null,"cost_usd":null,"duration_ms":-3}
+rpc/analytics.ContextStat	{"at":"","task_id":"\n","kind":"bkY+=UO@aH","tokens":null,"start_tokens":-23,"post_tokens":null,"max_tokens":null,"model":null,"source":"toString","cost_usd":1.5498591389553663e-140,"duration_ms":-2}
+rpc/analytics.ContextStat	{"at":"^w8-Zd0Ys?6n","task_id":"prototype","kind":"","tokens":null,"start_tokens":null,"post_tokens":null,"max_tokens":120,"model":null,"source":"\n","cost_usd":-2.0835318344942847e-27,"duration_ms":32}
+rpc/analytics.ContextStat	{"at":"","task_id":".&{1}HaJOEJ;","kind":">n(+GJJ?=0rC","tokens":140,"start_tokens":139,"post_tokens":140,"max_tokens":-142,"model":"toString","source":null,"cost_usd":2.2857271345455315e-196,"duration_ms":-53}
+rpc/analytics.ContextReport	{"stats":[],"tasks":[],"projects":[]}
+rpc/analytics.UsageRow	{"run_id":"","call_id":null,"task_id":"","kind":"","at":"","model":"","runtime":"","input_tokens":0,"output_tokens":1,"cache_read_tokens":1,"cache_write_tokens":1,"cache_write_1h_tokens":null,"cache_write_5m_tokens":null,"reasoning_tokens":0,"cost_usd":null,"estimated":true}
+rpc/analytics.UsageRow	{"run_id":null,"call_id":"","task_id":null,"kind":"","at":"","model":"","runtime":"","input_tokens":0,"output_tokens":0,"cache_read_tokens":1,"cache_write_tokens":0,"cache_write_1h_tokens":null,"cache_write_5m_tokens":null,"reasoning_tokens":0,"cost_usd":null,"estimated":false}
+rpc/analytics.UsageRow	{"run_id":null,"call_id":null,"task_id":null,"kind":"0","at":"","model":"","runtime":"-1","input_tokens":-4,"output_tokens":0,"cache_read_tokens":-9,"cache_write_tokens":-4,"cache_write_1h_tokens":null,"cache_write_5m_tokens":null,"reasoning_tokens":-16,"cost_usd":2.1231417712640956e+88,"estimated":false}
+rpc/analytics.UsageRow	{"run_id":null,"call_id":"DX","task_id":"\u0000","kind":"0","at":"\n","model":"","runtime":"","input_tokens":15,"output_tokens":0,"cache_read_tokens":-2,"cache_write_tokens":-12,"cache_write_1h_tokens":null,"cache_write_5m_tokens":null,"reasoning_tokens":16,"cost_usd":1.7976931348623121e+308,"estimated":true}
+rpc/analytics.UsageRow	{"run_id":null,"call_id":"{my8","task_id":null,"kind":"toString","at":"__proto__","model":"-1","runtime":"","input_tokens":79,"output_tokens":1,"cache_read_tokens":2,"cache_write_tokens":141,"cache_write_1h_tokens":null,"cache_write_5m_tokens":null,"reasoning_tokens":-5,"cost_usd":-8.4e-323,"estimated":false}
+rpc/analytics.UsageRow	{"run_id":"9vxsM+g(wJcn","call_id":null,"task_id":"_g$jfz","kind":"4294967295","at":"\t","model":"","runtime":"\n","input_tokens":-5,"output_tokens":-5,"cache_read_tokens":7,"cache_write_tokens":123,"cache_write_1h_tokens":-2,"cache_write_5m_tokens":62,"reasoning_tokens":-47,"cost_usd":null,"estimated":false}
+rpc/analytics.ReviewRow	{"task_id":"","thread_id":"","at":"","verdict":"","serious":-1,"minor":null,"minor_noted":true,"label":null,"model":"","round":-1,"effort":"","task_model":null}
+rpc/analytics.ReviewRow	{"task_id":"","thread_id":"","at":"","verdict":"","serious":0,"minor":0,"minor_noted":true,"label":null,"model":null,"round":1,"effort":"","task_model":""}
+rpc/analytics.ReviewRow	{"task_id":"Gr%b","thread_id":" ","at":"-1","verdict":" ","serious":-1,"minor":null,"minor_noted":false,"label":null,"model":"p<-T","round":4,"effort":null,"task_model":null}
+rpc/analytics.ReviewRow	{"task_id":"","thread_id":"\t","at":"-1","verdict":"&","serious":-12,"minor":4,"minor_noted":true,"label":"😀","model":"o<g2","round":12,"effort":null,"task_model":""}
+rpc/analytics.ReviewRow	{"task_id":"","thread_id":"Qw6Q","at":"","verdict":"","serious":-140,"minor":6,"minor_noted":true,"label":null,"model":"toString","round":-37,"effort":null,"task_model":""}
+rpc/analytics.RoundRow	{"task_id":"","round":0,"at":"","verdict":"","serious":-1,"reviewers":1}
+rpc/analytics.RoundRow	{"task_id":"","round":-1,"at":"","verdict":"","serious":0,"reviewers":0}
+rpc/analytics.RoundRow	{"task_id":"-1","round":2,"at":"lzt","verdict":"\t","serious":5,"reviewers":11}
+rpc/analytics.RoundRow	{"task_id":"0,{W","round":-4,"at":"","verdict":"0","serious":-4,"reviewers":-4}
+rpc/analytics.RoundRow	{"task_id":"prototype","round":-65,"at":"","verdict":"0","serious":130,"reviewers":-30}
+rpc/analytics.RoundRow	{"task_id":"toString","round":-1,"at":"6d`}bm-u","verdict":"0","serious":-62,"reviewers":142}
+rpc/analytics.FollowUp	{"task_id":"","created_by":"","at":""}
+rpc/analytics.FollowUp	{"task_id":"B8)","created_by":"TfH","at":"-1"}
+rpc/analytics.FollowUp	{"task_id":" ","created_by":"","at":""}
+rpc/analytics.FollowUp	{"task_id":"\n","created_by":"\u0000","at":"\n"}
+rpc/analytics.FollowUp	{"task_id":"","created_by":"prototype","at":"1s7pU|zsh*5"}
+rpc/analytics.FollowUp	{"task_id":"__proto__","created_by":"😀","at":"\"W^h"}
+rpc/analytics.FollowUp	{"task_id":"^a92i?+fD(;Y","created_by":"prototype","at":"|/,i}z^Um|T'"}
+rpc/analytics.UsageTask	{"id":"","project_id":null,"kind":"","number":1,"title":"","status":"","parent_id":null,"task_type":null,"subproject":false,"group_name":null,"model":null}
+rpc/analytics.UsageTask	{"id":"","project_id":"","kind":"","number":0,"title":"","status":"","parent_id":"","task_type":null,"subproject":true,"group_name":null,"model":null}
+rpc/analytics.UsageTask	{"id":"1L5","project_id":null,"kind":"!","number":-16,"title":"QWm&","status":" ","parent_id":"4Oje","task_type":null,"subproject":true,"group_name":null,"model":null}
+rpc/analytics.UsageTask	{"id":"","project_id":"","kind":"}v-q3~c)s+MP","number":-2,"title":"F)`n^_bM&(#q","status":"","parent_id":"😀","task_type":null,"subproject":true,"group_name":"","model":"G+"}
+rpc/analytics.UsageTask	{"id":"","project_id":"","kind":"prototype","number":-48,"title":"O","status":"\u0000","parent_id":"","task_type":"T2Fib$~%JLi{","subproject":false,"group_name":"Y{pCU?r","model":null}
+rpc/analytics.TokenReport	{"usage":[],"reviews":[],"rounds":[],"follow_ups":[],"tasks":[],"projects":[],"pending":0}
+rpc/analytics.DiskSize	{"bytes":-4e-323,"files":0}
+rpc/analytics.DiskSize	{"bytes":-8.4e-323,"files":0}
+rpc/analytics.DiskSize	{"bytes":1.797693134862315e+308,"files":-2}
+rpc/analytics.DiskSize	{"bytes":-9e-323,"files":-14}
+rpc/analytics.DiskSize	{"bytes":-2.5624265490606788e+275,"files":4}
+rpc/analytics.DiskSize	{"bytes":-1.7976931348623141e+308,"files":22}
+rpc/analytics.DiskSize	{"bytes":-4.78544541540328e-90,"files":0}
+rpc/analytics.DiskSize	{"bytes":-3.8688866179907963e-118,"files":-7}
+rpc/analytics.DiskWorktree	{"task_id":"","kind":null,"number":0,"title":null,"status":"","path":"","size":{"bytes":1.5e-323,"files":1}}
+rpc/analytics.DiskWorktree	{"task_id":"","kind":null,"number":0,"title":null,"status":"","path":"","size":{"bytes":2e-323,"files":0}}
+rpc/analytics.DiskWorktree	{"task_id":null,"kind":"\u0000","number":2,"title":null,"status":"xNwq","path":"","size":{"bytes":1.7976931348623141e+308,"files":-16}}
+rpc/analytics.DiskWorktree	{"task_id":"\t","kind":null,"number":null,"title":null,"status":null,"path":"bj7Ey<Te)","size":{"bytes":-2.6107542400233066e-295,"files":-7}}
+rpc/analytics.DiskWorktree	{"task_id":null,"kind":null,"number":null,"title":"","status":"a","path":"u'1P.n","size":{"bytes":5e-324,"files":-3}}
+rpc/analytics.DiskWorktree	{"task_id":null,"kind":null,"number":-99,"title":null,"status":"\"n/ftU\\_%^Ch","path":"cNx-{KBAZ","size":{"bytes":3.1675446122206444e-214,"files":41}}
+rpc/analytics.DiskProject	{"id":"","name":"","key":"","repo_path":"","repo":{"bytes":2e-323,"files":1},"git":null,"worktrees":[],"other":{"bytes":-1.7976931348623123e+308,"files":1},"runs":{"bytes":7e-323,"files":0}}
+rpc/analytics.DiskProject	{"id":"","name":"","key":"","repo_path":"","repo":{"bytes":-2.635451863915651e+87,"files":1},"git":null,"worktrees":[],"other":{"bytes":7.926094972614471e-49,"files":0},"runs":{"bytes":-8e-323,"files":-1}}
+rpc/analytics.DiskProject	{"id":" ","name":" ","key":"","repo_path":"","repo":{"bytes":-1e-323,"files":-2},"git":{"bytes":1.8144330596742699e-25,"files":-9},"worktrees":[],"other":{"bytes":0,"files":5},"runs":{"bytes":-8.131251512922451e-101,"files":-4}}
+rpc/analytics.DiskProject	{"id":"","name":"[?","key":"nH?;","repo_path":"K","repo":null,"git":{"bytes":3.2090027475017857e-96,"files":0},"worktrees":[],"other":{"bytes":-1.496460098694948e+107,"files":-3},"runs":{"bytes":1.797693134862312e+308,"files":6}}
+rpc/analytics.DiskReport	{"projects":[],"scratch":{"bytes":-1.5217826238782591e-240,"files":1},"runs":{"bytes":-3e-323,"files":0},"runs_kept_days":-1,"database":null,"backups":null,"filesystem":null,"elapsed_ms":1.7976931348623143e+308}
+rpc/analytics.DiskReport	{"projects":[],"scratch":{"bytes":4.4e-323,"files":0},"runs":{"bytes":-1.797693134862313e+308,"files":0},"runs_kept_days":1,"database":null,"backups":{"bytes":5.4e-323,"files":1},"filesystem":null,"elapsed_ms":-1.068012036785882e-294}
+rpc/analytics.DiskReport	{"projects":[],"scratch":{"bytes":5.4e-323,"files":1},"runs":{"bytes":6.520257145853562e-223,"files":11},"runs_kept_days":-13,"database":-1.4673570117869245e+177,"backups":null,"filesystem":{"total":-5.488708393557899e+169,"free":-3e-323},"elapsed_ms":-1.889768196368274e+285}
+rpc/analytics.DiskReport	{"projects":[],"scratch":{"bytes":4e-323,"files":-9},"runs":{"bytes":6.942978238511539e+243,"files":-13},"runs_kept_days":-14,"database":7e-323,"backups":{"bytes":4.4e-323,"files":3},"filesystem":null,"elapsed_ms":3.881401417550138e-146}
+rpc/analytics.DiskReport	{"projects":[],"scratch":{"bytes":-7.926355258126056e-105,"files":-10},"runs":{"bytes":-1.7976931348623153e+308,"files":0},"runs_kept_days":-14,"database":null,"backups":null,"filesystem":{"total":-3.407824790456124e-224,"free":3.1602375484701664e-269},"elapsed_ms":3.9906691070967163e+120}
+rpc/analytics.DiskReport	{"projects":[],"scratch":{"bytes":-1.1496040812833824e+33,"files":-143},"runs":{"bytes":-1.7976931348623155e+308,"files":-7},"runs_kept_days":-6,"database":-5.997715815968343e-97,"backups":null,"filesystem":null,"elapsed_ms":1.797693134862314e+308}
+analytics.report#payload	{"profile_id":"","from":"","to":""}
+analytics.report#payload	{"profile_id":"0","from":"","to":"\u0000"}
+analytics.report#payload	{"profile_id":" ","from":"0","to":"\n"}
+analytics.report#payload	{"profile_id":"Wwhc","from":"t!k","to":"\t"}
+analytics.report#payload	{"profile_id":"","from":"prototype","to":"constructor"}
+analytics.report#payload	{"profile_id":"","from":"n19","to":"\t"}
+analytics.report#success	{"events":[],"runs":[],"tasks":[],"projects":[]}
+analytics.report#success	{"events":[],"runs":[{"task_id":"\n","kind":"!Kc","started_at":"\t","ended_at":null},{"task_id":"WL6","kind":"w`}j","started_at":"","ended_at":""},{"task_id":"L9uL","kind":"\t","started_at":" ","ended_at":null},{"task_id":"0","kind":"JW4T","started_at":"😀","ended_at":null}],"tasks":[],"projects":[]}
+analytics.contextStats#payload	{"profile_id":"","from":"","to":""}
+analytics.contextStats#payload	{"profile_id":"","from":"😀","to":"0"}
+analytics.contextStats#payload	{"profile_id":"😀","from":"","to":"0"}
+analytics.contextStats#payload	{"profile_id":"\u0000","from":"","to":"p"}
+analytics.contextStats#payload	{"profile_id":"^O5!h","from":"4294967295","to":"S(HNY$5tJelK"}
+analytics.contextStats#payload	{"profile_id":" ","from":"toString","to":"toString"}
+analytics.contextStats#payload	{"profile_id":".}%sLnTo4E-M","from":"","to":"vQV"}
+analytics.contextStats#success	{"stats":[],"tasks":[],"projects":[]}
+analytics.tokenStats#payload	{"profile_id":"","from":"","to":""}
+analytics.tokenStats#payload	{"profile_id":"4((","from":"\u0000","to":"+t#"}
+analytics.tokenStats#payload	{"profile_id":"4294967295","from":"@k2eAO+!#*PB","to":"😀"}
+analytics.tokenStats#payload	{"profile_id":"","from":"z>JBpD^H%?zP","to":"/sg*%mHqx>?r"}
+analytics.tokenStats#success	{"usage":[],"reviews":[],"rounds":[],"follow_ups":[],"tasks":[],"projects":[],"pending":1}
+analytics.tokenStats#success	{"usage":[],"reviews":[],"rounds":[],"follow_ups":[],"tasks":[],"projects":[],"pending":0}
+analytics.diskUsage#payload	{"profile_id":""}
+analytics.diskUsage#payload	{"profile_id":"P Ew"}
+analytics.diskUsage#payload	{"profile_id":"-1"}
+analytics.diskUsage#payload	{"profile_id":"prototype"}
+analytics.diskUsage#success	{"projects":[],"scratch":{"bytes":-1.7976931348623137e+308,"files":0},"runs":{"bytes":1.5e-323,"files":0},"runs_kept_days":1,"database":null,"backups":{"bytes":-1.6048959798321704e-37,"files":0},"filesystem":{"total":836133866.4532404,"free":2.1912097250824316e-209},"elapsed_ms":-1.7976931348623137e+308}
+analytics.diskUsage#success	{"projects":[],"scratch":{"bytes":-1.7976931348623121e+308,"files":1},"runs":{"bytes":5e-324,"files":0},"runs_kept_days":-1,"database":-4.1389626870384856e+37,"backups":null,"filesystem":{"total":-2.007161442574216e+99,"free":-1.0047187329463705e-140},"elapsed_ms":3.5e-323}
+analytics.diskUsage#success	{"projects":[],"scratch":{"bytes":1.7061032947445927e-154,"files":3},"runs":{"bytes":1.0099599758133186e+276,"files":-3},"runs_kept_days":4,"database":3.04899409892421e-215,"backups":null,"filesystem":{"total":2.2948741403558976e-262,"free":-8.4e-323},"elapsed_ms":2.5e-323}
+analytics.diskUsage#success	{"projects":[],"scratch":{"bytes":-1.7976931348623137e+308,"files":4},"runs":{"bytes":-1.7976931348623151e+308,"files":-14},"runs_kept_days":5,"database":-2.5409623792073356e+260,"backups":null,"filesystem":null,"elapsed_ms":-3.5e-323}
+analytics.diskUsage#success	{"projects":[{"id":" ","name":"-1","key":"","repo_path":"-1","repo":{"bytes":5.6896131026178035e-134,"files":-4},"git":{"bytes":8.4e-323,"files":-12},"worktrees":[{"task_id":"xt","kind":"","number":null,"title":"","status":"Xw","path":"=Q","size":{"bytes":7.4e-323,"files":-12}},{"task_id":null,"kind":null,"number":null,"title":"","status":null,"path":"","size":{"bytes":8.4e-323,"files":10}},{"task_id":"ST7+","kind":null,"number":null,"title":".tb","status":null,"path":"hT","size":{"bytes":1.7976931348623143e+308,"files":13}},{"task_id":null,"kind":null,"number":null,"title":null,"status":"xFcQ","path":"","size":{"bytes":1.7976931348623151e+308,"files":1}}],"other":{"bytes":-1.7976931348623127e+308,"files":12},"runs":{"bytes":-5.4e-323,"files":2}}],"scratch":{"bytes":3.45236214831222e-234,"files":1},"runs":{"bytes":-1e-323,"files":0},"runs_kept_days":-5,"database":null,"backups":{"bytes":1.4347387835627038e-23,"files":-3},"filesystem":{"total":-7.4e-323,"free":-8.672036004690952e+87},"elapsed_ms":6.310860962520857e-90}

@@ -5,6 +5,8 @@
 // Dropped from the old check: times on cards moving on by themselves (the board's, HE-3's), a subproject's Board button
 // counting its tasks (subprojects are gone), and the open card being marked (the board's).
 import assert from "node:assert/strict"
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
 import { afterAll, beforeAll, test } from "vite-plus/test"
 import { eventually, seedAgentBoard, seedBoard, startServer, threadScroller, withBrowser } from "./harness.mjs"
 
@@ -52,6 +54,8 @@ test("a task changed in one tab, or elsewhere, shows in another tab's open task 
     await server.rpc("tasks.update", { id: task.id, patch: { status: "needs_attention" } })
     await eventually(async () => assert.equal(await statusShown(other), "Needs attention"))
     await ui.run(["click details"])
+    // This tab has the script's move too, before it moves the task back (else the click would be on its own status).
+    await eventually(async () => assert.equal(await statusShown(page), "Needs attention"))
     await page.locator("section:has(h3:text-is('Status')) button", { hasText: "In review" }).click()
     await eventually(async () => assert.equal(await statusShown(other), "In review"))
     await other.close()
@@ -60,12 +64,20 @@ test("a task changed in one tab, or elsewhere, shows in another tab's open task 
 
 // The fake agent's reply streams in as the preview (HUNTAWAY_FAKE_CLAUDE_TEXT, sent a delta at a time every
 // HUNTAWAY_FAKE_CLAUDE_STREAM_SLEEP seconds, for a prompt with the "fake-subagent" marker, which also runs a subagent).
+// It stops halfway, and before the saved reply, until the check has seen each part (HUNTAWAY_FAKE_CLAUDE_STREAM_HOLD):
+// a slow page (the GPUI one on a CI runner's software WebGPU) would otherwise draw the stream only once it was over.
 // It checks that a thread at its end follows the streamed text, that one scrolled up stays where it is, and that the
 // saved reply takes the streamed text's place, in both tabs (the old liveUpdates check, IA-167, with the deltas its
 // socket sent).
 test("the reply being written streams into the thread, which follows it at its end", async () => {
   const paragraphs = Array.from({ length: 60 }, (_, i) => `streamed ${i}`)
-  Object.assign(process.env, { HUNTAWAY_FAKE_CLAUDE_TEXT: `Streaming **now**\n\n${paragraphs.join("\n\n")}`, HUNTAWAY_FAKE_CLAUDE_STREAM_SLEEP: "0.05" })
+  const holdDir = mkdtempSync(`${tmpdir()}/stream-hold-`)
+  const hold = `${holdDir}/go`
+  Object.assign(process.env, {
+    HUNTAWAY_FAKE_CLAUDE_TEXT: `Streaming **now**\n\n${paragraphs.join("\n\n")}`,
+    HUNTAWAY_FAKE_CLAUDE_STREAM_SLEEP: "0.05",
+    HUNTAWAY_FAKE_CLAUDE_STREAM_HOLD: hold,
+  })
   const running = startServer("--fake-claude")
   try {
     const { project } = await seedAgentBoard(running)
@@ -92,9 +104,12 @@ test("the reply being written streams into the thread, which follows it at its e
         return el.scrollTop
       })
       assert.equal(scrolled, 100)
+      // The rest of the stream.
+      writeFileSync(hold, "")
       await ui.run(["wait streamed 40"])
       assert.equal((await scrolledAt(page)).top, 100, "a thread scrolled up isn't moved by streamed text")
       // The saved reply takes the streamed text's place.
+      writeFileSync(`${hold}.done`, "")
       await ui.run(["gone Streaming **now**", "wait streamed 59"])
       await other.getByText("Streaming **now**").waitFor({ state: "detached" })
       await other.getByText("streamed 59", { exact: true }).waitFor()
@@ -103,6 +118,8 @@ test("the reply being written streams into the thread, which follows it at its e
   } finally {
     delete process.env.HUNTAWAY_FAKE_CLAUDE_TEXT
     delete process.env.HUNTAWAY_FAKE_CLAUDE_STREAM_SLEEP
+    delete process.env.HUNTAWAY_FAKE_CLAUDE_STREAM_HOLD
     running.stop()
+    rmSync(holdDir, { recursive: true, force: true })
   }
 })

@@ -1,0 +1,30 @@
+[package]
+name = "huntaway-testing"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+description = "Huntaway's test fakes in Rust (packages/testing, R9.5): fake-codex, fake-acp and the Codex adapter test's fake app-server, and where tests find them"
+
+[[bin]]
+name = "fake-codex"
+path = "src/bin/fake-codex.rs"
+
+[[bin]]
+name = "fake-acp"
+path = "src/bin/fake-acp.rs"
+
+[[bin]]
+name = "fake-app-server"
+path = "src/bin/fake-app-server.rs"
+
+[[bin]]
+name = "fake-ssh"
+path = "src/bin/fake-ssh.rs"
+
+[dependencies]
+serde_json = { workspace = true }
+uuid = { workspace = true }
+regex = "1"
+
+[dev-dependencies]
+tempfile = "3"

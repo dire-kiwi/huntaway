@@ -490,7 +490,10 @@ Consumed: agent output lines (above); task status changes (via `state.update_tas
 - `turn_ended` with nothing waiting: if background tasks are going, leave the input open (HA-187) unless the run was
   stopped (then close + kill); if tasks ended during the turn and some outcomes weren't given to the agent and the run
   asks on its output, wait `FOLLOW_UP_GRACE` for the follow-up turn; else close the input. With steers waiting: wait
-  `STEER_GRACE`, then close so they go to the next run.
+  `STEER_GRACE`, then close so they go to the next run. The last look for steers and the close are one step against
+  `write_steers`' writes (a lock both take, HE-141): a message sent as the turn ended, written between a look that
+  missed it and the close, started a turn in an agent whose input was then closed, so its first tool call went
+  unanswered and the run failed (the learning UI check's quiz answers, sent as the card's turn ended).
 - An agent that asks on its output needs its input open for any turn (Claude Code denies permission requests with
   "Stream closed" once it's closed), hence `close_unless_turn_starts`.
 - A `result` is **not** this run's turn end when (HA-404/405): `origin.kind == "task-notification"` with `num_turns == 0`

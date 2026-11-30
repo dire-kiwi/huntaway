@@ -408,12 +408,15 @@ describe("hosts, whole servers", () => {
           (made) => Effect.sync(() => made.terminate()),
         )
         const viewport = yield* Effect.callback<BrowserServerFrame, string>((resume) => {
+          // What the host said last before it closed: an `error` frame says why.
+          let said = ""
           ws.on("message", (data, binary) => {
             if (binary || !Buffer.isBuffer(data)) return
             const frame = decodeFrame(data.toString("utf8"))
             if (Option.isSome(frame) && frame.value.type === "viewport") resume(Effect.succeed(frame.value))
+            else said = data.toString("utf8").slice(0, 500)
           })
-          ws.once("close", (code) => resume(Effect.fail(`the browser's socket closed (${code})`)))
+          ws.once("close", (code) => resume(Effect.fail(`the browser's socket closed (${code})${said === "" ? "" : `, after ${said}`}`)))
         }).pipe(Effect.timeoutOrElse({ duration: "30 seconds", orElse: () => Effect.fail("no viewport from the host's browser") }))
         assert.deepStrictEqual(viewport, { type: "viewport", width: 640, height: 480 })
       }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),

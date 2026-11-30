@@ -29,6 +29,8 @@
 //   HUNTAWAY_FAKE_CLAUDE_SESSIONS  "1" keeps the sessions each config folder (CLAUDE_CONFIG_DIR) has, in a file
 //                                beside the log, and fails a --resume of one the folder hasn't, as Claude Code does
 //   HUNTAWAY_FAKE_CLAUDE_STREAM_SLEEP  seconds between streamed deltas (default 0.02)
+//   HUNTAWAY_FAKE_CLAUDE_STREAM_HOLD   a path: a streamed reply stops halfway until it exists, and is sent whole (the
+//                                saved reply) only once <path>.done does, so a check sees each part however slow its page
 //
 // Messages steered into a run (stream-json lines on stdin after the prompt, while it sleeps) are echoed back as Claude
 // Code does (`isReplay`), and answered in its reply. A run started with `--permission-prompt-tool stdio` asks for
@@ -36,26 +38,26 @@
 // "fake-ask-permission" (a Bash call), "fake-ask-question" (AskUserQuestion), "fake-ask-plan" (ExitPlanMode),
 // "fake-ask-mail" (the Google server's send_gmail_message), "fake-ask-event" (its manage_event, making an event) and
 // "fake-ask-sign-ins" (HE-49: the spaces server's space_request_sign_ins, as its card's input; an allowed one's reply
-// gives the input it was allowed with). It
-// waits for each `control_response` on stdin (taking in messages sent meanwhile), and its reply says what each answer
-// was ("permission Bash: allow", with a question's answers, a plan's new mode or a Google tool's input as allowed, or
-// "deny: <message>"). An allowed Google tool is run, with the input it was allowed with, on the `google` server of the
-// run's --mcp-config if it has one over stdio (such as the stub Google server), and the reply says what it returned. An `interrupt`
-// meanwhile cancels the request (`control_cancel_request`) and ends the turn as interrupted. A run whose input starts
-// with an `initialize` control request that registers the in-process "huntaway" server (`sdkMcpServers`) calls the
-// board's tools through it for each "fake-board-call <tool> <JSON arguments>" line in its prompt (an `mcp_message`
-// `tools/call` control request), waiting for each answer as for a permission, and its reply says what each returned
-// ("board wait: {...}"). A `/compact` prompt prints a compact_boundary. A prompt containing "fake-subagent" runs a
-// subagent (a Task call, with a Read inside it), and streams its reply's text (stream_event deltas) before the
-// assistant message. A prompt containing "fake-skill-fork" runs a forked skill (`/code-review`: a Skill call that Claude
-// Code runs as a `local_agent` subagent), whose child's Bash call is asked for as above before it goes on. A prompt
-// containing "fake-until-interrupted" keeps its turn going until an `interrupt` (which the
-// sleep before a reply doesn't heed), then ends it as Claude Code does: "[Request interrupted by user]" and an
-// error_during_execution result. A prompt containing "fake-dev-server" starts a dev server as Claude Code's Bash tool does
-// with run_in_background (a `pnpm dev` call, `background_tasks_changed` and `task_started`): a Node server listening on a
-// free port on 127.0.0.1, in a session of its own, which outlives the fake if it's killed outright. As Claude Code does,
-// the fake doesn't exit while it has one, even once its input ends; a `stop_task` stops one, and a SIGTERM stops them
-// all before it exits (HE-56).
+// gives the input it was allowed with). It waits for each `control_response` on stdin (taking in messages sent
+// meanwhile), and its reply says what each answer was ("permission Bash: allow", with a question's answers, a plan's
+// new mode or a Google tool's input as allowed, or "deny: <message>"). An allowed Google tool is run, with the input it
+// was allowed with, on the `google` server of the run's --mcp-config if it has one over stdio (such as the stub Google
+// server), and the reply says what it returned. An `interrupt` meanwhile cancels the request (`control_cancel_request`)
+// and ends the turn as interrupted. A run whose input starts with an `initialize` control request that registers the
+// in-process "huntaway" server (`sdkMcpServers`) calls the board's tools through it for each "fake-board-call <tool>
+// <JSON arguments>" line in its prompt (an `mcp_message` `tools/call` control request), waiting for each answer as for
+// a permission, and its reply says what each returned ("board wait: {...}"). A `/compact` prompt prints a
+// compact_boundary. A prompt containing "fake-subagent" runs a subagent (a Task call, with a Read inside it), and
+// streams its reply's text (stream_event deltas) before the assistant message. A prompt containing "fake-skill-fork"
+// runs a forked skill (`/code-review`: a Skill call that Claude Code runs as a `local_agent` subagent), whose child's
+// Bash call is asked for as above before it goes on. A prompt containing "fake-until-interrupted" keeps its turn going
+// until an `interrupt` (which the sleep before a reply doesn't heed), then ends it as Claude Code does: "[Request
+// interrupted by user]" and an error_during_execution result. A prompt containing "fake-until-steered" starts its sleep
+// once a message is steered in. A prompt containing "fake-dev-server" starts a dev server as Claude Code's Bash tool
+// does with run_in_background (a `pnpm dev` call, `background_tasks_changed` and `task_started`): a Node server
+// listening on a free port on 127.0.0.1, in a session of its own, which outlives the fake if it's killed outright. As
+// Claude Code does, the fake doesn't exit while it has one, even once its input ends; a `stop_task` stops one, and a
+// SIGTERM stops them all before it exits (HE-56). A first prompt with "fake-cut-emoji" cuts an emoji in each line.
 //
 // Interactive replies (HE-77). A prompt containing "fake-a2ui" is answered with an A2UI Express block, a form on the
 // surface "fake-form" (a title field and two buttons), one containing "fake-a2ui-choice" with the board's `Choice`
@@ -87,7 +89,7 @@
 //   refuse  it doesn't merge, and replies so (the board then says it finished without merging)
 // Without it, a merge request is answered like any other prompt.
 import { spawn, spawnSync } from "node:child_process"
-import { appendFileSync, readFileSync, writeFileSync } from "node:fs"
+import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs"
 import { dirname, join, resolve } from "node:path"
 import { randomUUID } from "node:crypto"
 import { fakeA2uiDone, fakeA2uiReply } from "./fake-a2ui.ts"
@@ -115,7 +117,8 @@ const parse = (line: string): unknown => {
 }
 const hex = (n: number) => randomUUID().replaceAll("-", "").slice(0, n)
 const sleep = (seconds: number) => new Promise<void>((done) => setTimeout(done, seconds * 1000))
-const emit = (v: Json) => process.stdout.write(`${JSON.stringify(v)}\n`)
+let cut = false // Half an emoji (`"\ud83d"`) in each line, as Claude Code writes when it cuts text in UTF-16 units.
+const emit = (v: Json) => process.stdout.write(`${JSON.stringify(cut ? { ...v, cut: "\u{1F600}".slice(0, 1) } : v)}\n`)
 /** Exit once stdout has drained; never resolves. */
 const exit = (code: number) =>
   new Promise<never>(() => {
@@ -178,6 +181,10 @@ class Input {
     return this.lines.shift() ?? ""
   }
 
+  /** Waits until a line that `is` is among those here (it stays to be read), or the input ends. */
+  async until(is: (line: string) => boolean): Promise<void> {
+    while (!this.lines.some(is) && !this.ended) await this.waitForData(null)
+  }
   /** The lines already here, without waiting for more. */
   async waiting(): Promise<Array<string>> {
     await new Promise<void>((done) => setImmediate(done))
@@ -237,6 +244,7 @@ if (args.includes("--version")) {
 }
 
 const prompt = await readPrompt()
+cut = prompt.includes("fake-cut-emoji")
 const log = env.HUNTAWAY_FAKE_CLAUDE_LOG
 // Files kept beside the log (or in the current folder without one).
 const beside = (name: string) => join(dirname(log ?? resolve(".")), name)
@@ -296,6 +304,7 @@ if (env.HUNTAWAY_FAKE_CLAUDE_SESSIONS === "1") {
 }
 
 emit({ type: "system", subtype: "init", session_id: session, model, cwd: process.cwd(), tools: [] })
+if (streamInput && prompt.includes("fake-until-steered")) await stdin.until((l) => field(parse(l), "type") === "user")
 await sleep(Number(env.HUNTAWAY_FAKE_CLAUDE_SLEEP ?? "0"))
 
 let steered: Array<string> = []
@@ -913,7 +922,13 @@ const turn = async (text: string) => {
       parent_tool_use_id: null,
       event: { type: "content_block_start", index: 0, content_block: { type: "text", text: "" } },
     })
+    const hold = env.HUNTAWAY_FAKE_CLAUDE_STREAM_HOLD
+    const until = async (file: string) => {
+      while (!existsSync(file)) await sleep(0.05)
+    }
+    const half = Math.floor(reply.length / 16) * 8
     for (let i = 0; i < reply.length; i += 8) {
+      if (hold && i === half) await until(hold)
       emit({
         type: "stream_event",
         session_id: session,
@@ -922,6 +937,7 @@ const turn = async (text: string) => {
       })
       await sleep(Number(env.HUNTAWAY_FAKE_CLAUDE_STREAM_SLEEP ?? "0.02"))
     }
+    if (hold) await until(`${hold}.done`)
   }
   emit({
     type: "assistant",

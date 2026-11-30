@@ -1,0 +1,32 @@
+[package]
+name = "huntaway-board"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+description = "Huntaway's board (apps/server/src/{settings,profiles,projects,tasks,threads}): its rules as pure functions, and its services over huntaway-store's rows"
+
+[dependencies]
+huntaway-protocol = { path = "../protocol" }
+huntaway-store = { path = "../store" }
+huntaway-platform = { path = "../platform" }
+huntaway-shared = { path = "../shared" }
+rusqlite = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+tokio = { workspace = true }
+chrono = { workspace = true }
+uuid = { workspace = true }
+tracing = { workspace = true }
+regex = "1"
+base64 = "0.22"
+futures-util = "0.3"
+# Usage reads the usage endpoint and a proxy's management API over HTTPS: rustls, as huntaway-machine does.
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"] }
+# Asana's query strings, as the WHATWG URL writes them.
+url = "2"
+# Claude Code names a config's keychain item after its folder's sha256 (claude_login).
+sha2 = "0.10"
+
+[dev-dependencies]
+tempfile = "3"
+tokio = { workspace = true, features = ["test-util"] }

@@ -21,7 +21,7 @@ import { join } from "node:path"
 import { afterAll, beforeAll, test } from "vite-plus/test"
 import { launchOptions } from "../../../../scripts/ui-check.mjs"
 import { startServer, withBrowser } from "./harness.mjs"
-import { demoBoard, PLAN, planDocument, routeDocuments } from "./documents.mjs"
+import { demoBoard, documentInPage, PLAN, planDocument, routeDocuments } from "./documents.mjs"
 
 const { chromium } = createRequire(import.meta.url)("playwright-core")
 
@@ -374,7 +374,10 @@ async function leakyPlan(ui) {
   // Then it keeps taking the focus and asking the board.
   setInterval(() => { window.focus(); document.getElementById("steal").focus(); window.open("https://example.com/later?d=secret"); }, 200)
 </script>`
-  await routeDocuments(page, server, plan, { document: () => planDocument(content) })
+  // The plan is answered in the page, not by routeDocuments: Playwright's routeWebSocket passes each message the board
+  // sends its server (its ping every 5 s, its acks) on with a user gesture in the page, which let the frame's next ask
+  // open after `quiet` (HE-141).
+  await documentInPage(page, plan, planDocument(content))
   await ui.run([`goto /p/${project.id}?task=${plan.id}`, "wait css=iframe"])
   // Let the activation from the queries above run out, untouched (the frame's asks until then may open), and the
   // frame take the focus. Out for as long as an activation lasts after the last of them, too: read straight after it,
@@ -390,7 +393,11 @@ async function leakyPlan(ui) {
     [],
     "the frame opened nothing itself",
   )
-  assert.deepEqual(await peek(`iaCheck.opens.filter((o) => o.at > ${quiet})`), [], "the board opened nothing without the user's input")
+  assert.deepEqual(
+    await peek(`iaCheck.opens.filter((o) => o.at > ${quiet})`),
+    [],
+    `the board opened nothing without the user's input (quiet at ${quiet}; what it saw: ${JSON.stringify(await peek("iaCheck"))})`,
+  )
   assert.equal(await peek(`document.body.innerText.includes("opens a link")`), false, "nor asked")
   // The middle of the plan's composer, in the board.
   const composer = await peek(`(() => {
@@ -426,15 +433,47 @@ test("a plan can't open a link without the user's click in it: the board asks in
   })
 })
 
+// HE-141: keys typed for the board after the frame took the focus go to the frame, so the board doesn't see them, and
+// their activation outlasts the board's 5.5s from its own last input. A slow page (the GPUI one on a CI runner) got
+// there: the frame's ask then opened the link with no click in the frame. It's the frame's only once the activation has
+// lapsed since the board's input.
+test("a plan still can't open a link once the keys typed for the board outlast the board's own input", async () => {
+  await withBrowser(server, { allowErrors: [/allow-popups/] }, async (ui) => {
+    const { page } = ui
+    const { opened, quiet, peek, until, composer } = await leakyPlan(ui)
+    // When the page's activation is seen to have lapsed (sampled every 50ms, read through CDP like the rest).
+    await peek(`(iaCheck.lapses = [], setInterval(() => navigator.userActivation.isActive || iaCheck.lapses.push(performance.now()), 50), 0)`)
+    await page.mouse.click(composer.x, composer.y)
+    // 8s of keys, most of them into the frame once it has the focus.
+    await page.keyboard.type("hello, and some more", { delay: 400 })
+    const input = await peek("iaCheck.input")
+    assert.ok(input > quiet, "the click reached the board")
+    await until(`iaCheck.asks.filter((a) => a.at > ${input} + 5500 && a.active).length >= 1`, "the frame's asks, still active, after the board's window")
+    // The rule: a link opens on its own only once the activation has lapsed since the board's input, so what activates
+    // the page after that is input in the frame. The keys are close enough that it doesn't lapse where the page keeps
+    // up with them; on one busy for seconds at a time (CI's GPUI page, WebGPU in software) it can, and the key after the
+    // lapse is then the frame's.
+    const opens = await peek(`iaCheck.opens.filter((o) => o.at > ${quiet})`)
+    const lapses = await peek("iaCheck.lapses")
+    for (const o of opens)
+      assert.ok(
+        lapses.some((l) => l > input && l < o.at),
+        `${o.url} opened at ${o.at} with no lapse since the board's input at ${input}: ${JSON.stringify(lapses)}`,
+      )
+    await until(`document.body.innerText.includes("opens a link")`, "the board to ask")
+    assert.deepEqual(
+      opened.filter((u) => !u.includes("/later")),
+      [],
+    )
+  })
+})
+
 // A touch (or pen) activates the page as it's lifted, not as it comes down: a touch held on the board gave an activation
 // that outlasted the board's 5.5s from its pointer down, so the frame's asks then opened at once (HA-274).
 //
-// Skipped (6.2, HE-7): on Chromium 155 here the board's activation after the held touch doesn't run out while the plan
-// keeps taking the focus and asking (it was still active 8s after the touch's end, with no input in the board after
-// it), so the frame's ask opens once ACTIVATION_MS has passed since the touch's end, with ACTIVATION_MS at 5.5s, 6s or
-// 8s alike. A touch held on a page with a frame that steals the focus, without the board, ran out 5s after its end.
-// The logic is the old htmlFrame.ts's, unchanged; why the activation lasts is not found yet.
-test.skip("a touch held on the board doesn't let a plan open a link once the board's activation outlasts the touch's start", async () => {
+// It was skipped from 6.2 (HE-7) to HE-141, as the board's activation after the held touch didn't run out: that was the
+// checks' routed websocket (routeDocuments), which activated the board with each ping it passed on, not the touch.
+test("a touch held on the board doesn't let a plan open a link once the board's activation outlasts the touch's start", async () => {
   await withBrowser(server, { touch: true, allowErrors: [/allow-popups/] }, async (ui) => {
     const { page } = ui
     const { opened, quiet, peek, until, cdp, composer } = await leakyPlan(ui)

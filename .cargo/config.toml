@@ -1,3 +1,7 @@
+# HE-141: profile.dev's codegen-backend is a nightly feature.
+[unstable]
+codegen-backend = true
+
 # Faster builds that take less disk: each task worktree has its own target directory.
 
 # sccache, when it's installed (see rustc-wrapper): worktrees share one build of each dependency.
@@ -14,8 +18,17 @@ debug = false
 # ia-shim and each test binary). Debuggers and backtraces read it from there.
 [profile.dev]
 split-debuginfo = "unpacked"
+# HE-141: debug builds and tests are compiled by Cranelift, which compiles several times faster than LLVM.
+# Release builds (and wasm32, which Cranelift can't target) use LLVM. Needs the nightly in rust-toolchain.toml.
+codegen-backend = "cranelift"
 
 # Test binaries run in a TMPDIR of their own, removed when they exit, and fail if they leave anything in it (see
 # test-runner).
 [target.'cfg(all())']
 runner = ".cargo/test-runner"
+
+# HE-141: the web build (rust/web). Cranelift has no wasm32 backend, so code for wasm32 is compiled by LLVM in every
+# profile: rustc takes the last -Zcodegen-backend, and these flags come after the one profile.dev gives. Build scripts
+# and proc macros run on the host and stay on Cranelift. getrandom (through uuid, in gpui) reads the browser's crypto.
+[target.wasm32-unknown-unknown]
+rustflags = ["-Zcodegen-backend=llvm", "--cfg", 'getrandom_backend="wasm_js"']

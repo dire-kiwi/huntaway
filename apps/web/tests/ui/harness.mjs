@@ -6,7 +6,7 @@
 // methods the web app does, over `POST /api/rpc` (newline-delimited JSON, as `huntaway rpc` does). The old checks ran on
 // the demo board (`--demo`); these make the board they need with `seedBoard`, so they say what they start from.
 import { execFileSync } from "node:child_process"
-import { mkdirSync, mkdtempSync, readFileSync } from "node:fs"
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
@@ -27,6 +27,17 @@ export class RpcError extends Error {
 let requestId = 0
 
 /**
+ * The pairing the checks run on (HE-141, docs/plan/rust/03-testing.md, The UI checks on the GPUI page): the UI is
+ * $HUNTAWAY_TEST_UI, `react` (apps/web/dist, the default) or `gpui` (rust/web/dist, rust/web/build.sh's, which the
+ * server serves with --ui-dir and the checks drive through its accessibility mirror); the host is $HUNTAWAY_TEST_HOST,
+ * `ts` (the default) or `rust` (test-server.sh --rust). tests/parity/pairings.json lists the files that pass on each.
+ */
+export const UI = process.env["HUNTAWAY_TEST_UI"] === "gpui" ? "gpui" : "react"
+export const HOST = process.env["HUNTAWAY_TEST_HOST"] === "rust" ? "rust" : "ts"
+const gpuiDist = fileURLToPath(new URL("../../../../rust/web/dist", import.meta.url))
+const pairing = () => [...(HOST === "rust" ? ["--rust"] : []), ...(UI === "gpui" ? ["--ui-dir", gpuiDist] : [])]
+
+/**
  * Start a test server (agents off, no open token, so a browser without the token sees the token screen). Returns { url, token, dataDir, rpc, stop }.
  */
 export function startServer(...args) {
@@ -34,6 +45,7 @@ export function startServer(...args) {
   // progress sends the message that starts its agent. A check that needs agents to run (a Start button, a run) asks for
   // the fake one with `--fake-claude`.
   if (!args.includes("--fake-claude") && !args.includes("--no-agents")) args = [...args, "--no-agents"]
+  args = [...pairing(), ...args]
   const out = execFileSync(script, ["start", ...args], {
     encoding: "utf8",
     env: { ...process.env, HUNTAWAY_TEST_OPEN_TOKEN: "0" },
@@ -146,7 +158,7 @@ let failures = 0
 // and push.
 const browsers = new Map()
 const sharedBrowser = async (full = false) => {
-  if (!(await browsers.get(full))?.isConnected()) browsers.set(full, launch(undefined, { shell: !full }))
+  if (!(await browsers.get(full))?.isConnected()) browsers.set(full, launch(undefined, { shell: !full, ui: UI }))
   return browsers.get(full)
 }
 afterAll(async () => {
@@ -170,11 +182,23 @@ function noMotion() {
 /**
  * Run `fn` with a browser on the server (see `open` in scripts/ui-check.mjs), then close it. Page and console errors that
  * weren't allowed fail the check; if `fn` failed as well, they're added to its error, and a screenshot of the page is
- * saved to <tmp>/ui-check-<pid>-<n>-failed.png. `fullBrowser`: in the full Chromium rather than the headless shell, for
- * notifications and push.
+ * saved to <tmp>/ui-check-<pid>-<n>-failed.png, with the server's log as it was then (and the fake agent's, if it ran)
+ * beside it (`-server.log`, `-fake-claude.log`), which CI keeps with the screenshot. `fullBrowser`: in the full Chromium
+ * rather than the headless shell, for notifications and push.
  */
 export async function withBrowser(server, { fullBrowser = false, ...opts }, fn) {
-  const ui = await open({ url: server.url, token: server.token, log: () => {}, ...opts, browser: opts.browser ?? (await sharedBrowser(fullBrowser)) })
+  // The GPUI page's animations stand still where the system reduces motion (React's ignore it; noMotion stops theirs):
+  // each of their frames draws the whole window again, which in software on a loaded CI runner took the page's
+  // frames to a second each for as long as an agent worked.
+  const ui = await open({
+    url: server.url,
+    token: server.token,
+    log: () => {},
+    ui: UI,
+    reducedMotion: "reduce",
+    ...opts,
+    browser: opts.browser ?? (await sharedBrowser(fullBrowser)),
+  })
   await ui.context.addInitScript(noMotion)
   try {
     await fn(ui)
@@ -188,6 +212,22 @@ export async function withBrowser(server, { fullBrowser = false, ...opts }, fn) 
       )
     )
       e.message += `\nthe page at the time: ${shot} (${ui.page.url()})`
+    // The GPUI page's accessibility mirror at the time, which the steps looked in.
+    if (UI === "gpui") {
+      const html = await ui.page.evaluate(() => document.querySelector("#huntaway-a11y")?.outerHTML ?? "").catch(() => "")
+      if (html) {
+        const file = shot.replace(/\.png$/, ".html")
+        writeFileSync(file, html)
+        e.message += `\nthe mirror at the time: ${file}`
+      }
+    }
+    for (const log of ["server.log", "fake-claude.log"]) {
+      const from = server.dataDir && join(server.dataDir, log)
+      if (!from || !existsSync(from)) continue
+      const to = shot.replace(/-failed\.png$/, `-${log}`)
+      copyFileSync(from, to)
+      e.message += `\nits ${log}: ${to}`
+    }
     throw e
   } finally {
     await ui.close()
@@ -200,7 +240,11 @@ export async function withBrowser(server, { fullBrowser = false, ...opts }, fn) 
  * the server saves after a click, which a check would otherwise sleep for and then read. Returns what `check` returned,
  * or throws its last error.
  */
-export async function eventually(check, ms = 5000) {
+// How long a check waits by default: a step's time (scripts/ui-check.mjs), which HUNTAWAY_UI_STEP_TIMEOUT raises where
+// the page is slow (CI's GPUI pairings, WebGPU in software): a change another tab draws takes as long to show there.
+const WAIT = Number(process.env["HUNTAWAY_UI_STEP_TIMEOUT"]) || 5000
+
+export async function eventually(check, ms = WAIT) {
   for (const end = Date.now() + ms; ; await new Promise((r) => setTimeout(r, 25))) {
     try {
       return await check()
@@ -221,7 +265,8 @@ export const failure = (error) => ({ _tag: "Failure", cause: [{ _tag: "Fail", er
  * requests with `page.route`. Every request the page makes is recorded (`{ tag, payload }`, oldest first, in the array
  * it returns) and given to `handle`, which returns undefined to let it through, an answer (`success(…)`,
  * `failure(…)`) to give instead of the server's, or a promise of either: a request held until the test lets it go.
- * Call it before the page opens.
+ * Call it before the page opens. Playwright passes each message on with an evaluate in the page that is a user gesture,
+ * so the page has the user's activation after each (its pings too, every 5 s): not for a check of what needs one.
  */
 export async function routeRpc(page, handle = () => undefined) {
   const calls = []

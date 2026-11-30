@@ -1,0 +1,5 @@
+{"type":"system","subtype":"init","session_id":"<uuid>","model":"fake","cwd":"/","tools":[]}
+{"type":"rate_limit_event","rate_limit_info":{"status":"rejected","resetsAt":<t>,"rateLimitType":"five_hour","overageStatus":"rejected","isUsingOverage":false,"unifiedWindows":{"five_hour":{"utilization":1,"resetsAt":<t>,"status":"rejected"},"seven_day":{"utilization":0.62,"resetsAt":<t>,"status":"allowed"}}},"session_id":"<uuid>"}
+{"type":"assistant","session_id":"<uuid>","uuid":"<uuid>","parent_tool_use_id":null,"error":"rate_limit","api_error_status":429,"api_error":"usage_limit_reached","api_error_params":{"rate_limit_info":{"status":"rejected","resetsAt":<t>,"rateLimitType":"five_hour","overageStatus":"rejected","isUsingOverage":false}},"message":{"id":"<uuid>","role":"assistant","model":"<synthetic>","content":[{"type":"text","text":"You've hit your 5-hour limit · resets <clock>"}]}}
+{"type":"result","subtype":"success","is_error":true,"api_error_status":429,"api_error":"usage_limit_reached","result":"You've hit your 5-hour limit · resets <clock>","session_id":"<uuid>","duration_ms":1,"num_turns":1,"total_cost_usd":0}
+exit 0 null

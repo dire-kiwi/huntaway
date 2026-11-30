@@ -1,0 +1,47 @@
+speech.status#success	{"unsupported":"","models":[],"active":"","downloading":{"model":"","phase":"downloading","received":0,"total":1},"failed":null}
+speech.status#success	{"unsupported":"","models":[],"active":"","downloading":null,"failed":null}
+speech.status#success	{"unsupported":null,"models":[],"active":"","downloading":null,"failed":{"model":"","reason":"j@!$EP<5@BtI"}}
+speech.download#payload	{"model":""}
+speech.download#payload	{"model":"-1"}
+speech.download#payload	{"model":"'"}
+speech.download#payload	{"model":"😀"}
+speech.download#payload	{"model":"DP_x7Kc}5M1M"}
+speech.download#payload	{"model":"0"}
+speech.download#success	{"unsupported":"","models":[],"active":null,"downloading":null,"failed":null}
+speech.download#success	{"unsupported":null,"models":[],"active":"","downloading":null,"failed":null}
+speech.download#success	{"unsupported":null,"models":[{"id":"\t","name":"pu>6","description":"f?),","size":0,"languages":[],"recommended":true,"installed":false},{"id":"UL4M","name":"\n","description":"|V,P","size":1,"languages":["\n"],"recommended":false,"installed":true},{"id":"pY|+","name":"\t","description":"😀","size":-1,"languages":[],"recommended":true,"installed":true},{"id":"😀","name":"","description":"😀","size":16,"languages":["-1"],"recommended":false,"installed":false}],"active":null,"downloading":null,"failed":null}
+speech.download#success	{"unsupported":"\u0000","models":[],"active":null,"downloading":null,"failed":null}
+speech.cancel#success	{"unsupported":null,"models":[],"active":"","downloading":{"model":"","phase":"downloading","received":0,"total":0},"failed":null}
+speech.cancel#success	{"unsupported":"","models":[],"active":"","downloading":{"model":"","phase":"verifying","received":1,"total":0},"failed":{"model":"","reason":""}}
+speech.cancel#success	{"unsupported":null,"models":[],"active":null,"downloading":null,"failed":null}
+speech.remove#payload	{"model":""}
+speech.remove#payload	{"model":"😀"}
+speech.remove#payload	{"model":"]Y"}
+speech.remove#payload	{"model":"/AIr45el*G"}
+speech.remove#payload	{"model":"3mdOHM!G3w}l"}
+speech.remove#payload	{"model":"$M#8~yD_"}
+speech.remove#success	{"unsupported":null,"models":[],"active":"","downloading":{"model":"","phase":"verifying","received":1,"total":0},"failed":{"model":"","reason":""}}
+speech.remove#success	{"unsupported":null,"models":[],"active":"","downloading":{"model":"","phase":"downloading","received":-1,"total":1},"failed":null}
+speech.remove#success	{"unsupported":null,"models":[],"active":null,"downloading":{"model":"\t","phase":"downloading","received":3,"total":-4},"failed":null}
+speech.select#payload	{"model":""}
+speech.select#payload	{"model":" "}
+speech.select#payload	{"model":"\t"}
+speech.select#payload	{"model":"J l$"}
+speech.select#payload	{"model":"}a+b.Qgj~uh1"}
+speech.select#payload	{"model":"-1"}
+speech.select#payload	{"model":"😀"}
+speech.select#success	{"unsupported":"","models":[],"active":"","downloading":{"model":"","phase":"verifying","received":0,"total":1},"failed":{"model":"","reason":""}}
+speech.select#success	{"unsupported":"","models":[],"active":null,"downloading":{"model":"","phase":"downloading","received":0,"total":0},"failed":{"model":"","reason":""}}
+speech.select#success	{"unsupported":null,"models":[{"id":"e/","name":"","description":"","size":-14,"languages":["","\n","O"],"recommended":true,"installed":true},{"id":"","name":"+","description":"Bi","size":8,"languages":[],"recommended":true,"installed":true},{"id":"","name":"]D,6","description":"M>JP","size":16,"languages":["0","B3[C"],"recommended":false,"installed":true}],"active":null,"downloading":{"model":"H_","phase":"downloading","received":-12,"total":-13},"failed":null}
+speech.select#success	{"unsupported":"k[e@GN!Yg","models":[],"active":"\u0000","downloading":{"model":"","phase":"downloading","received":91,"total":-102},"failed":null}
+speech.select#success	{"unsupported":null,"models":[],"active":"jDb&~=","downloading":{"model":"\n","phase":"verifying","received":-4,"total":-122},"failed":null}
+speech.transcribe#payload	{"audio":""}
+speech.transcribe#payload	{"audio":"😀"}
+speech.transcribe#payload	{"audio":"toString"}
+speech.transcribe#payload	{"audio":"4294967295"}
+speech.transcribe#success	{"text":""}
+speech.transcribe#success	{"text":"."}
+speech.transcribe#success	{"text":"😀"}
+speech.transcribe#success	{"text":" "}
+speech.transcribe#success	{"text":"D{zd_~\".i#Th"}
+speech.transcribe#success	{"text":"constructor"}

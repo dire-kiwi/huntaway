@@ -1,0 +1,48 @@
+[package]
+name = "huntaway-markdown"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+publish = false
+description = "Huntaway's Markdown in GPUI: the thread's react-markdown and remark-gfm look, highlighted code, selectable text"
+
+[features]
+# `cargo run -p huntaway-markdown --example page --features screenshot -- --doc prose --screenshot out.png`: the page
+# drawn offscreen with GPUI's headless renderer, for checking a change without building the web page.
+screenshot = ["gpui/test-support", "dep:gpui_wgpu", "gpui_wgpu/test-support", "dep:image"]
+
+[dependencies]
+huntaway-a11y = { path = "../a11y" }
+anyhow = "1"
+# The parser: cmark-gfm's port, which remark-gfm follows (tables, task lists, strikethrough, autolinks, footnotes).
+comrak = { version = "1.2", default-features = false }
+gpui = { git = "https://github.com/zed-industries/zed", rev = "9fa23a0cf0d173f29afc19998b029855ba298326", default-features = false }
+# The highlighter: vscode-textmate's tokenizer on a pure Rust Oniguruma (ferroni), so shiki's grammars (grammars/) split
+# code where shiki does. No C, so it builds for wasm32.
+irosashi = { version = "0.3.2", default-features = false }
+log = "0.4"
+# The grammars are kept deflated (grammars/*.json.deflate).
+miniz_oxide = "0.8"
+serde_json = "1"
+url = "2"
+
+[target.'cfg(not(target_family = "wasm"))'.dev-dependencies]
+gpui_platform = { git = "https://github.com/zed-industries/zed", rev = "9fa23a0cf0d173f29afc19998b029855ba298326", default-features = false, features = [
+  "wayland",
+  "x11",
+] }
+# tests/selection.rs: the view laid out by the real text system in a window with no renderer, and driven by mouse events.
+gpui = { git = "https://github.com/zed-industries/zed", rev = "9fa23a0cf0d173f29afc19998b029855ba298326", default-features = false, features = [
+  "test-support",
+] }
+gpui_wgpu = { git = "https://github.com/zed-industries/zed", rev = "9fa23a0cf0d173f29afc19998b029855ba298326" }
+
+[target.'cfg(not(target_family = "wasm"))'.dependencies]
+gpui_wgpu = { git = "https://github.com/zed-industries/zed", rev = "9fa23a0cf0d173f29afc19998b029855ba298326", optional = true }
+image = { version = "0.25", default-features = false, features = ["png"], optional = true }
+
+[dev-dependencies]
+ttf-parser = "0.25"
+
+[[example]]
+name = "page"

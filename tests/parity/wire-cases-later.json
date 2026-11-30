@@ -1,0 +1,19 @@
+{
+  "ignore": ["boot", "boot_id", "started_at", "fiberId"],
+  "cases": [
+    { "name": "profiles.list", "method": "profiles.list", "as": "profiles" },
+    { "name": "configs.list", "method": "configs.list", "as": "configs" },
+    { "name": "projects.list", "method": "projects.list", "payload": { "profile_id": "$profiles[name=Default].id" }, "as": "projects" },
+    {
+      "name": "tasks.list, by project",
+      "method": "tasks.list",
+      "payload": { "filter": { "_tag": "ByProject", "project_id": "$projects[key=DEMO].id" } },
+      "as": "tasks"
+    },
+    { "name": "tasks.skills", "method": "tasks.skills", "payload": { "id": "$tasks[key=DEMO-3].id" } },
+    { "name": "configs.models", "method": "configs.models", "payload": { "id": "$configs[0].id" } },
+    { "name": "board.previewStatus", "method": "board.previewStatus", "payload": { "url": "https://example.com/" } },
+    { "name": "projects.systemPrompt", "method": "projects.systemPrompt", "payload": { "id": "$projects[key=DEMO].id", "options": {} } },
+    { "name": "projects.branches", "method": "projects.branches", "payload": { "id": "$projects[key=DEMO].id" } }
+  ]
+}

@@ -1,0 +1,110 @@
+[package]
+name = "huntaway-web"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+publish = false
+description = "Huntaway's GPUI board in the browser: the wasm entry for huntaway-ui on gpui_web (build.sh builds dist/)"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+path = "src/lib.rs"
+
+# Only for wasm32: natively the crate is empty. gpui_web is single-threaded here (gpui_platform's `multithreaded` is
+# off): no atomics, build-std or cross-origin isolation headers, so dist/ is plain static files.
+[target.'cfg(target_family = "wasm")'.dependencies]
+huntaway-client = { path = "../client" }
+huntaway-ui = { path = "../ui" }
+huntaway-a11y = { path = "../a11y" }
+huntaway-editor = { path = "../editor" }
+huntaway-widgets = { path = "../widgets" }
+huntaway-markdown = { path = "../markdown" }
+anyhow = "1"
+log = "0.4"
+gpui = { git = "https://github.com/zed-industries/zed", rev = "9fa23a0cf0d173f29afc19998b029855ba298326", default-features = false }
+gpui_platform = { git = "https://github.com/zed-industries/zed", rev = "9fa23a0cf0d173f29afc19998b029855ba298326", default-features = false }
+futures = "0.3"
+js-sys = "0.3"
+serde_json = "1"
+wasm-bindgen = "0.2"
+wasm-bindgen-futures = "0.4"
+web-sys = { version = "0.3", features = [
+  "Blob",
+  "BlobPropertyBag",
+  "CanvasRenderingContext2d",
+  "ClipboardEvent",
+  "DataTransfer",
+  "DomStringList",
+  "DragEvent",
+  "File",
+  "FileList",
+  "HtmlInputElement",
+  "CssStyleDeclaration",
+  "DomRect",
+  "HtmlIFrameElement",
+  "MessageEvent",
+  "MouseEvent",
+  "Navigator",
+  "Performance",
+  "WheelEvent",
+  "WheelEventInit",
+  "console",
+  "Document",
+  "Element",
+  "Event",
+  "EventTarget",
+  "History",
+  "HtmlCanvasElement",
+  "HtmlElement",
+  "HtmlImageElement",
+  # G4.3: Mermaid's script, and its SVG read and written out as XML.
+  "HtmlScriptElement",
+  "DomParser",
+  "NodeList",
+  "SupportedType",
+  "XmlSerializer",
+  "HtmlLinkElement",
+  "Location",
+  "Storage",
+  "StorageEvent",
+  "Url",
+  "UrlSearchParams",
+  "VisibilityState",
+  "Window",
+  "Storage",
+  # The composer (G3.4): dictation's microphone, and the drag of files over it.
+  "AnalyserNode",
+  "AudioBuffer",
+  "AudioBufferSourceNode",
+  "AudioContext",
+  "AudioDestinationNode",
+  "AudioNode",
+  "AudioScheduledSourceNode",
+  "BaseAudioContext",
+  "BlobEvent",
+  "BlobPropertyBag",
+  "DomException",
+  "MediaDevices",
+  "MediaQueryList",
+  "MediaRecorder",
+  "MediaStream",
+  "MediaStreamAudioSourceNode",
+  "MediaStreamConstraints",
+  "MediaStreamTrack",
+  "Navigator",
+  "OfflineAudioContext",
+  "RecordingState",
+  # Notifications and Web Push (R7.11): the permission, the service worker and its push subscription.
+  "Notification",
+  "NotificationOptions",
+  "NotificationPermission",
+  "PermissionStatus",
+  "Permissions",
+  "PushManager",
+  "PushSubscription",
+  "PushSubscriptionJson",
+  "PushSubscriptionOptions",
+  "PushSubscriptionOptionsInit",
+  "ServiceWorkerContainer",
+  "ServiceWorkerRegistration",
+] }

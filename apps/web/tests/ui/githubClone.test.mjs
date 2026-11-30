@@ -6,7 +6,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { afterAll, beforeAll, test } from "vite-plus/test"
-import { gate, gitRepo, makeProfile, routeRpc, startServer, success, withBrowser } from "./harness.mjs"
+import { UI, eventually, gate, gitRepo, makeProfile, routeRpc, startServer, success, withBrowser } from "./harness.mjs"
 
 // The old tests/ui/githubClone.test.mjs. The old check answered `GET /github-repos` with `page.route`; this one answers
 // `profiles.githubRepos` on the RPC websocket (`routeRpc`), and holds `projects.clone` there for the "closed while it
@@ -112,6 +112,8 @@ test("adds a project from GitHub into the profile's clone folder", async () => {
     // Closed while it clones, the project is still added, but the board stays where it is.
     holdClones = true
     await ui.run(["click [data-repo='o/slow']", "click role=button[name='Clone and add project']", "wait Cloning…", "press Escape", "gone [data-modal]"])
+    // Let go once it's held: the GPUI page sends it a moment after it shows Cloning…, React's in the click.
+    await eventually(async () => assert.equal(cloning.held(), 1))
     cloning.release(undefined)
     await ui.run(["wait css=aside >> text=slow", `assert location.pathname === '/p/${added.id}'`])
   })
@@ -185,8 +187,9 @@ async function startDevServer(api) {
 }
 
 // IA-171 review: in development StrictMode mounts the dialog twice, which mustn't leave it taking itself for closed (and
-// so neither closing nor showing errors once the clone is done).
-test("adds a project from GitHub with the dev server's StrictMode", async () => {
+// so neither closing nor showing errors once the clone is done). The dev server serves the React app, so the GPUI page
+// (HUNTAWAY_TEST_UI=gpui) has nothing here to check: it has no StrictMode.
+test.skipIf(UI === "gpui")("adds a project from GitHub with the dev server's StrictMode", async () => {
   const dev = await startDevServer(server)
   try {
     await withBrowser({ ...server, url: dev.url }, { timeout: 20000 }, async (ui) => {
