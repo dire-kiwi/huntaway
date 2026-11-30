@@ -56,7 +56,7 @@ impl Mds {
             let mut m = Markdown::new(t, options, cx);
             m.on_link(|target, _, cx| {
                 if let huntaway_markdown::LinkTarget::Url(u) = target {
-                    cx.open_url(u)
+                    huntaway_widgets::links::open_url(cx, u)
                 }
             });
             m

@@ -5,10 +5,13 @@
 //! The page's query string picks what it shows:
 //! - `server=<url>`: the board of a running server, live, over its websocket (`ws(s)://<server>/api/rpc`, with
 //!   `POST /api/rpc` as the fallback for calls), through huntaway-client; without it, the host the page was served by
-//!   (its origin, over HTTP(S): a host serves this build at `/`, G6.3).
+//!   (its origin, over HTTP(S): a host serves this build at `/`, G6.3). A server of another origin than the page's
+//!   only with its own `?token=` (huntaway-client's `auth::PageServer`): the token this browser keeps is never sent
+//!   there, and nothing that server hands out is kept; without one, `server` is ignored. A host serves the page with
+//!   `connect-src 'self'`, so only a page served elsewhere (scripts/ui-compare.mjs's) reaches another server at all.
 //! - `fixture`: the demo board (huntaway-ui's fixture) rather than a server's.
-//! - `token=<token>`: the board token, kept in `ia.token` as the React app keeps it and taken off the URL; without it,
-//!   the kept one, or the one a board started with `--open-token` hands out.
+//! - `token=<token>`: the board token, kept in `ia.token` as the React app keeps it (for the page's own host) and taken
+//!   off the URL; without it, the kept one, or the one a board started with `--open-token` hands out.
 //! - `now=<ms since the epoch>`: the time relative times count from, for screenshots that don't change with the clock.
 //! - `backend=webgpu|webgl`: GPUI's renderer; by default WebGPU where the browser has it, else WebGL2.
 //! - `page=inputs&state=<state>[&a11y=1]`: instead of the board, huntaway-editor's page of the React app's inputs (its
@@ -84,9 +87,26 @@ fn own_origin() -> Option<String> {
         .flatten()
 }
 
+/// A panic leaves the page drawn as it was and answering nothing: after the console's report (gpui's hook), the page's
+/// `huntawayFailed` (rust/web/index.html) says the board stopped, with a way back to the classic board.
+fn report_panics() {
+    let console = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        console(info);
+        let why = info.payload_as_str().unwrap_or("a panic").to_owned();
+        if let Some(w) = web_sys::window()
+            && let Ok(f) = js_sys::Reflect::get(&w, &"huntawayFailed".into())
+            && let Ok(f) = f.dyn_into::<js_sys::Function>()
+        {
+            let _ = f.call1(&JsValue::NULL, &why.into());
+        }
+    }));
+}
+
 #[wasm_bindgen(start)]
 pub fn start() {
     gpui_platform::web_init();
+    report_panics();
     huntaway_ui::settings::offer_old_ui(use_old_ui); // G6.3
     // The system's "reduce motion": the running dots, the spinners and the carets stand still. Each of their frames
     // is the whole window drawn again, which in software (a browser without a GPU: WebGPU on SwiftShader) is the
@@ -115,15 +135,22 @@ pub fn start() {
         _ => gpui_platform::WebBackendPreference::Auto,
     };
     let now_ms = param("now").and_then(|n| n.parse().ok());
-    let store = Store::new(Rc::new(storage::LocalStorage));
-    // `?token=` once: kept, and taken off the URL (how the desktop shell and shared links sign in).
+    // Without `?server=`, the host the page came from (G6.3: a host serves this build at `/`); `?fixture` shows the
+    // demo board instead. Another server than the page's own only with its own `?token=`, which isn't kept: the token
+    // this browser keeps is its own host's (`auth::PageServer`).
+    let page_server = auth::PageServer::pick(
+        own_origin().as_deref(),
+        param("server").as_deref(),
+        param("token").as_deref(),
+        param("fixture").is_some(),
+    );
+    let other_server = matches!(page_server, auth::PageServer::Other(_));
+    let store = page_server.store(&Store::new(Rc::new(storage::LocalStorage)));
+    // `?token=` once: kept (for the page's own host), and taken off the URL (how the desktop shell and shared links
+    // sign in).
     let token = auth::initial_token(&store, param("token").as_deref());
     router::take_param("token");
-    // Without `?server=`, the host the page came from (G6.3: a host serves this build at `/`); `?fixture` shows the
-    // demo board instead.
-    let server = param("server")
-        .or_else(|| param("fixture").is_none().then(own_origin).flatten())
-        .map(|url| huntaway_client::runtime::rpc_ws_url(&url));
+    let server = page_server.url().map(huntaway_client::runtime::rpc_ws_url);
     let route = router::router();
     let tab = Rc::new(page::Tab::default());
     let fixture = huntaway_ui::data::Fixture::parse(huntaway_ui::DEMO_FIXTURE)
@@ -335,13 +362,16 @@ pub fn start() {
             ); // G2.3/G2.4 hook
             auth::start(&client, &store);
             push::start(&route); // R7.11 hook
-            wasm_bindgen_futures::spawn_local({
-                let (c, s, h) = (client.clone(), store.clone(), push::host(&store));
-                async move {
-                    // Whatever fails here is tried again on the next load.
-                    let _ = huntaway_ui::push::resend(c, s, h).await;
-                }
-            }); // R7.11 hook
+            // This browser's push subscription is its own host's: not handed to another server.
+            if !other_server {
+                wasm_bindgen_futures::spawn_local({
+                    let (c, s, h) = (client.clone(), store.clone(), push::host(&store));
+                    async move {
+                        // Whatever fails here is tried again on the next load.
+                        let _ = huntaway_ui::push::resend(c, s, h).await;
+                    }
+                }); // R7.11 hook
+            }
             {
                 let (c, s) = (client.clone(), store.clone());
                 root.update(cx, |root, _| {
@@ -351,8 +381,8 @@ pub fn start() {
             {
                 let (c, s) = (client.clone(), store.clone());
                 storage::on_change_elsewhere(move |key| {
-                    // Another tab signed in or out.
-                    if key.as_deref() == Some(huntaway_client::storage::TOKEN.0) {
+                    // Another tab signed in or out (of the page's own host: another server's token is this page's).
+                    if key.as_deref() == Some(huntaway_client::storage::TOKEN.0) && !other_server {
                         auth::token_changed_elsewhere(&c, &s);
                     }
                     s.changed_elsewhere();
@@ -494,8 +524,20 @@ fn thread_page(
     a11y::install(cx);
 }
 
-/// The frames layer (G3.3): huntaway-ui's frames are iframes over the canvas.
+/// A link of the UI: a new tab with no `window.opener` (it can't send the board's tab elsewhere) and no referrer, as the
+/// React app's links (`rel="noopener noreferrer"`); GPUI's own `open_url` is a bare `window.open(url)`.
+fn open_link(url: &str) {
+    if let Some(w) = web_sys::window()
+        && let Err(e) =
+            w.open_with_url_and_target_and_features(url, "_blank", "noopener,noreferrer")
+    {
+        log::warn!("couldn't open {url}: {e:?}");
+    }
+}
+
+/// The frames layer (G3.3): huntaway-ui's frames are iframes over the canvas; and how the UI's links open.
 fn install_frames(cx: &mut gpui::App) {
+    huntaway_widgets::links::set_url_opener(cx, open_link);
     huntaway_ui::frames::set_host(cx, frames::WebFrames::install());
     // G4.3: Mermaid by the page's mermaid.js, wherever frames are (a guide's and a document's diagrams).
     mermaid::install();

@@ -6,7 +6,7 @@ import { assert, describe, it } from "@effect/vitest"
 import { ConfigProvider, Effect, Layer } from "effect"
 import { HttpClient, HttpClientRequest, HttpRouter } from "effect/http"
 import { TestPlatform } from "@huntaway/testing"
-import { acceptsEncoding, cookieUi, StaticUi } from "./routes.ts"
+import { acceptsEncoding, cookieUi, StaticUi, webCsp } from "./routes.ts"
 
 // The built UI's precompressed files (HE-71): the build writes `.br` and `.gz` beside each text file, and the server
 // sends the one the browser accepts, as the file's own type, with its own ETag.
@@ -126,6 +126,9 @@ describe("the UI switch", () => {
       const gpui = yield* get("/board/p1", html)
       assert.include(gpui.text, "GPUI")
       assert.strictEqual(gpui.headers["vary"], "Cookie")
+      // The GPUI page talks to this host only, whatever its `?server=` says; the React app's page has no such policy.
+      assert.match(gpui.headers["content-security-policy"] ?? "", /^connect-src 'self' ws:\/\/(\S+) wss:\/\/\1$/)
+      assert.isUndefined((yield* get("/board/p1", { ...html, cookie: "huntaway_ui=react" })).headers["content-security-policy"])
       assert.include((yield* get("/", { ...html, cookie: "a=1; huntaway_ui=gpui" })).text, "GPUI")
       assert.include((yield* get("/board/p1", { ...html, cookie: "a=1; huntaway_ui=react" })).text, "React")
       // Each build's files, whichever the page asked for: a page loaded before a switch keeps working.
@@ -147,6 +150,14 @@ describe("the UI switch", () => {
       assert.include((yield* get("/", { accept: "text/html", cookie: "huntaway_ui=gpui" })).text, "Huntaway")
     }).pipe(Effect.provide(served)),
   )
+
+  it("lets the GPUI page reach this host only", () => {
+    assert.strictEqual(webCsp("127.0.0.1:7000"), "connect-src 'self' ws://127.0.0.1:7000 wss://127.0.0.1:7000")
+    assert.strictEqual(webCsp("[::1]:80"), "connect-src 'self' ws://[::1]:80 wss://[::1]:80")
+    assert.strictEqual(webCsp(undefined), "connect-src 'self'")
+    assert.strictEqual(webCsp("a.example; script-src *"), "connect-src 'self'")
+    assert.strictEqual(webCsp("a.example *"), "connect-src 'self'")
+  })
 
   it("reads the cookie among others", () => {
     assert.strictEqual(cookieUi("x=1; huntaway_ui=react; y=2"), "react")

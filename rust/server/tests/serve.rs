@@ -323,6 +323,15 @@ async fn serves_the_http_edge_as_the_ts_server() {
         .await
         .unwrap();
     assert_eq!(gpui.headers()["vary"], "Cookie");
+    // It talks to this host only, whatever its `?server=` says (routes.ts `webCsp`).
+    let host = served
+        .url
+        .trim_start_matches("http://")
+        .trim_end_matches('/');
+    assert_eq!(
+        gpui.headers()["content-security-policy"],
+        format!("connect-src 'self' ws://{host} wss://{host}").as_str()
+    );
     assert_eq!(gpui.text().await.unwrap(), "<title>GPUI</title>");
     let cookie = ("cookie", "a=1; huntaway_ui=react");
     let script = get("/huntaway_web.js", &[cookie]).await.unwrap();
@@ -337,6 +346,7 @@ async fn serves_the_http_edge_as_the_ts_server() {
         .unwrap();
     assert_eq!(page.status().as_u16(), 200);
     assert_eq!(page.headers()["cache-control"], "no-cache");
+    assert!(page.headers().get("content-security-policy").is_none());
     assert!(
         page.text()
             .await

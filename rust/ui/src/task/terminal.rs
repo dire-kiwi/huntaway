@@ -172,6 +172,7 @@ impl TerminalPane {
                     }
                     p.maybe_start(window, cx);
                 }
+                TerminalEvent::OpenLink(url) => huntaway_widgets::links::open_url(cx, url),
             },
         );
         self._subscriptions = vec![sub];

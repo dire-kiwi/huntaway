@@ -383,7 +383,7 @@ impl ThreadView {
                 "page",
                 url,
                 cx.listener(move |v, _, _, cx| {
-                    cx.open_url(&u);
+                    huntaway_widgets::links::open_url(cx, &u);
                     if let Some(p) = v.cards.pages.pages.get_mut(&k1) {
                         p.asked = None;
                     }
@@ -606,7 +606,7 @@ impl ThreadView {
 fn open_elsewhere(name: &str, html: &str, cx: &mut gpui::App) {
     let path = std::env::temp_dir().join(name);
     if std::fs::write(&path, page_document(html)).is_ok() {
-        cx.open_url(&format!("file://{}", path.display()));
+        huntaway_widgets::links::open_url(cx, &format!("file://{}", path.display()));
     }
 }
 

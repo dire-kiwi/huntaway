@@ -1800,7 +1800,7 @@ impl TaskView {
                     )
                     .on_click(move |_, _, cx| {
                         if let Some(u) = &url {
-                            cx.open_url(u);
+                            huntaway_widgets::links::open_url(cx, u);
                         }
                     }),
             );
@@ -2343,7 +2343,7 @@ impl TaskView {
                         .hover(|s| s.underline())
                         .child(huntaway_a11y::text(shown)),
                 )
-                .on_click(move |_, _, cx| cx.open_url(&u));
+                .on_click(move |_, _, cx| huntaway_widgets::links::open_url(cx, &u));
             col = col.child(section("Preview", None, Some(body.into_any_element())));
         }
         // G5.3: the project's workflows, and how each last ran on the task.

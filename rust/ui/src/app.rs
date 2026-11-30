@@ -174,7 +174,7 @@ pub fn page_navigate(url: &str, cx: &mut gpui::App) {
 /// other address in a new tab.
 pub fn open_markdown_link(target: &huntaway_markdown::LinkTarget, cx: &mut gpui::App) {
     match target {
-        huntaway_markdown::LinkTarget::Url(url) => cx.open_url(url),
+        huntaway_markdown::LinkTarget::Url(url) => huntaway_widgets::links::open_url(cx, url),
         huntaway_markdown::LinkTarget::Doc(doc) => page_navigate(&doc.path, cx),
         other => log::info!("a Markdown text doesn't open {other:?} here yet"),
     }

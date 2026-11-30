@@ -538,7 +538,9 @@ fn media_link(url: &str, what: &str, said: &str) -> AnyElement {
         .gap(px(6.))
         .text_color(theme::accent())
         .hover(|s| s.underline())
-        .when(safe, |d| d.on_click(move |_, _, cx| cx.open_url(&url)))
+        .when(safe, |d| {
+            d.on_click(move |_, _, cx| huntaway_widgets::links::open_url(cx, &url))
+        })
         .child(icon(Icon::ExternalLink, 13., theme::accent()))
         .child(huntaway_a11y::text(if said.is_empty() {
             what.to_owned()
@@ -1673,7 +1675,7 @@ impl ThreadView {
                     ),
                 );
                 if url.starts_with("http://") || url.starts_with("https://") {
-                    cx.open_url(&url);
+                    huntaway_widgets::links::open_url(cx, &url);
                 }
             }
             return;

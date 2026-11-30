@@ -164,7 +164,7 @@ impl SettingsPage {
                         .child(format!("v{v}"))
                         .on_click({
                             let url = url.clone();
-                            move |_, _, cx| cx.open_url(&url)
+                            move |_, _, cx| huntaway_widgets::links::open_url(cx, &url)
                         })
                         .a11y(
                             Node::new(Role::Link)

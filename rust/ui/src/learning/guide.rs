@@ -253,7 +253,7 @@ impl GuideView {
             );
             m.on_link(|target, _, cx| {
                 if let huntaway_markdown::LinkTarget::Url(u) = target {
-                    cx.open_url(u)
+                    huntaway_widgets::links::open_url(cx, u)
                 }
             });
             // Text selected from the accessibility mirror offers to ask about it, as a mouse's selection does, under

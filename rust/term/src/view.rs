@@ -44,6 +44,8 @@ pub enum TerminalEvent {
     Input(Vec<u8>),
     /// The terminal fitted itself to its box for the first time, or to a new size.
     Resize { cols: u16, rows: u16 },
+    /// A link in it was clicked: its owner opens it (huntaway-ui's `open_url`, a new tab on the web with no opener).
+    OpenLink(String),
 }
 
 /// A cell's size, as xterm.js measures it.
@@ -451,7 +453,7 @@ impl TerminalView {
             && self.term.selection_range().is_none()
             && let Some((_, _, _, url)) = &self.hover
         {
-            cx.open_url(url);
+            cx.emit(TerminalEvent::OpenLink(url.clone()));
         }
         self.pressed_at = None;
         cx.notify();

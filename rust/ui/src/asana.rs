@@ -82,7 +82,7 @@ pub fn link_list(links: &[ExternalLink], chips: bool, on_remove: OnRemove) -> An
                         .gap(px(4.))
                         .cursor_pointer()
                         .hover(|s| s.text_color(theme::fg()))
-                        .on_click(move |_, _, cx| cx.open_url(&url))
+                        .on_click(move |_, _, cx| huntaway_widgets::links::open_url(cx, &url))
                         .child(huntaway_widgets::agent::asana_mark(11.))
                         .child(div().truncate().child(huntaway_a11y::text(title.clone())))
                         .a11y(

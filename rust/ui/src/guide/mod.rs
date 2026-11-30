@@ -449,7 +449,7 @@ impl GuidePage {
     /// Opens a link: another page of the guide (and its heading), or a page outside it in a new tab (`openGuide`).
     fn open(&mut self, link: GuideLink, cx: &mut Context<Self>) {
         match link {
-            GuideLink::External(url) => cx.open_url(&url),
+            GuideLink::External(url) => huntaway_widgets::links::open_url(cx, &url),
             GuideLink::Page { page, hash } => {
                 let url = format!(
                     "{}{}",
@@ -606,7 +606,7 @@ impl Render for GuidePage {
                     .text_color(theme::muted())
                     .cursor_pointer()
                     .hover(|s| s.text_color(theme::fg()))
-                    .on_click(move |_, _, cx| cx.open_url(&github))
+                    .on_click(move |_, _, cx| huntaway_widgets::links::open_url(cx, &github))
                     .when(!narrow, |d| {
                         d.child(sized_text(
                             window,

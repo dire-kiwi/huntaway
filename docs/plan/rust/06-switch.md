@@ -84,6 +84,10 @@ so a page loaded before a switch keeps working, and every answer says `Vary: Coo
 - **Per browser**: Settings → Experiments → *Use the new UI*, in both UIs. Switched off in the GPUI one, it sets
   `huntaway_ui=react` (a year, the whole host) and reloads into the React app; switched on in the React one, it sets
   `huntaway_ui=gpui` and reloads into the GPUI one. The React app shows it only where the host has the GPUI build.
+  A GPUI page that can't run (no WebGPU nor WebGL2, a failed start, a panic) offers *Use the classic board*, the same
+  cookie, where the host has the React build ([02-ui.md](02-ui.md)).
+- **The GPUI build's answers** carry `Content-Security-Policy: connect-src 'self' ws://<host> wss://<host>`: the page
+  talks to its own host only, whatever a link's `?server=` says.
 - **Per host**: `HUNTAWAY_UI=react` in the server's environment makes the React app the default for browsers with no
   cookie (a cookie still picks). `install-service` keeps it in the unit.
 - A host with no GPUI build (a release packaged with `HUNTAWAY_PACKAGE_WEB=0`, a checkout that never ran

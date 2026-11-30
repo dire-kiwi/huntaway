@@ -588,7 +588,7 @@ impl BrowserWebview {
                 IconButton::new("webview-open", Icon::ExternalLink, 13.)
                     .title("Open in your browser")
                     .disabled(url.is_empty())
-                    .on_click(move |_, _, cx| cx.open_url(&url)),
+                    .on_click(move |_, _, cx| huntaway_widgets::links::open_url(cx, &url)),
             )
             .child(
                 IconButton::new("webview-close", Icon::X, 15.)

@@ -1377,7 +1377,7 @@ impl Render for DocumentView {
                 self.label.as_str(),
                 url,
                 move |_, _, cx| {
-                    cx.open_url(&open);
+                    huntaway_widgets::links::open_url(cx, &open);
                     let _ = done.update(cx, |d, cx| {
                         d.asked = None;
                         cx.notify();

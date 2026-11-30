@@ -99,6 +99,42 @@ impl KeyValue for FileStore {
     }
 }
 
+/// A page's storage with its token keys ([`TOKEN`], [`OPEN_BOARD`]) in memory: the page of another server than its own
+/// (`auth::PageServer::Other`), which never reads the token this browser keeps for its own host, nor keeps one over it.
+struct TokenInMemory {
+    kept: Rc<dyn KeyValue>,
+    token: MemoryStore,
+}
+
+impl TokenInMemory {
+    fn holds(key: &str) -> bool {
+        key == TOKEN.0 || key == OPEN_BOARD.0
+    }
+}
+
+impl KeyValue for TokenInMemory {
+    fn get(&self, key: &str) -> Option<String> {
+        if Self::holds(key) {
+            self.token.get(key)
+        } else {
+            self.kept.get(key)
+        }
+    }
+
+    fn set(&self, key: &str, value: Option<&str>) {
+        self.try_set(key, value);
+    }
+
+    fn try_set(&self, key: &str, value: Option<&str>) -> bool {
+        if Self::holds(key) {
+            self.token.set(key, value);
+            true
+        } else {
+            self.kept.try_set(key, value)
+        }
+    }
+}
+
 /// The page's storage, and a count of the changes made through it (what reads a key follows it).
 #[derive(Clone)]
 pub struct Store {
@@ -116,6 +152,14 @@ impl Store {
 
     pub fn memory() -> Store {
         Store::new(Rc::new(MemoryStore::default()))
+    }
+
+    /// This storage with the token's keys apart, in memory: nothing read from or written to them reaches it.
+    pub fn with_token_in_memory(&self) -> Store {
+        Store::new(Rc::new(TokenInMemory {
+            kept: self.kv.clone(),
+            token: MemoryStore::default(),
+        }))
     }
 
     pub fn raw(&self, key: &str) -> Option<String> {

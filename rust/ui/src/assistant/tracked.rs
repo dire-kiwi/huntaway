@@ -259,7 +259,7 @@ pub fn section_of(
                         if let (Some(id), Some(r)) = (&task_id, &router) {
                             r.open_task_modal(id);
                         } else if let Some(u) = &url {
-                            cx.open_url(u);
+                            huntaway_widgets::links::open_url(cx, u);
                         }
                     })
                     .child(div().mt(px(3.)).flex_none().child(icon(ic, 13., tone)))

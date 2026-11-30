@@ -138,7 +138,7 @@ fn title_link(id: &str, label: &str, url: String, title: Option<&str>) -> impl I
         })
         .child(icon(Icon::ExternalLink, 12., theme::accent()))
         .child(huntaway_a11y::text(label.to_string()))
-        .on_click(move |_, _, cx| cx.open_url(&url))
+        .on_click(move |_, _, cx| huntaway_widgets::links::open_url(cx, &url))
 }
 
 impl Render for SpaceViewer {

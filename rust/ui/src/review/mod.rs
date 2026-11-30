@@ -133,7 +133,7 @@ pub fn pulse(el: gpui::Stateful<gpui::Div>) -> AnyElement {
 /// Opens a link of a review's Markdown: another page; a task or a document isn't opened from here yet.
 fn open_link(target: &LinkTarget, cx: &mut App) {
     if let LinkTarget::Url(url) = target {
-        cx.open_url(url);
+        huntaway_widgets::links::open_url(cx, url);
     }
 }
 

@@ -230,6 +230,25 @@ pub fn builds_of(config: &ServerConfig) -> (PathBuf, PathBuf, UiBuild) {
     )
 }
 
+/// The GPUI build's policy (routes.ts `webCsp`): the page talks to this host only, whatever its `?server=` says, so it
+/// can't hand the board's token to another (rust/client's `auth::PageServer`). `'self'` and this host's `ws(s)://`
+/// (by its `Host` header, where that is a plain host), for a browser whose `'self'` doesn't cover websockets. Not in
+/// the page's own `<meta>`: scripts/ui-compare.mjs serves the build itself and points it at a test server.
+pub fn web_csp(headers: &HeaderMap) -> String {
+    let host = headers
+        .get(header::HOST)
+        .and_then(|v| v.to_str().ok())
+        .filter(|h| {
+            !h.is_empty()
+                && h.bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b".-:[]".contains(&b))
+        });
+    match host {
+        Some(h) => format!("connect-src 'self' ws://{h} wss://{h}"),
+        None => "connect-src 'self'".into(),
+    }
+}
+
 /// The UI's answer to a GET of `url` (a path and query): from the build the page's `huntaway_ui` cookie names, else the
 /// default one; a build that isn't there gives way to the other, and a file the chosen build doesn't have is looked for
 /// in the other, so a page loaded before a switch still gets its own files. `Vary: Cookie` on every answer.
@@ -250,7 +269,12 @@ pub async fn serve(
             continue;
         }
         match serve_in(root, method, url, headers).await {
-            Ok(r) => {
+            Ok(mut r) => {
+                if root == builds.web
+                    && let Ok(csp) = HeaderValue::from_str(&web_csp(headers))
+                {
+                    r.headers_mut().insert(header::CONTENT_SECURITY_POLICY, csp);
+                }
                 answer = Some(r);
                 break;
             }
@@ -551,6 +575,28 @@ mod tests {
         assert_eq!(UiBuild::default_from(Some("react")), UiBuild::React);
         assert_eq!(UiBuild::default_from(None), UiBuild::Gpui);
         assert_eq!(UiBuild::default_from(Some("gpui")), UiBuild::Gpui);
+    }
+
+    #[test]
+    fn the_gpui_build_talks_to_its_own_host_only() {
+        let with = |host: Option<&str>| {
+            let mut h = HeaderMap::new();
+            if let Some(host) = host {
+                h.insert(header::HOST, HeaderValue::from_str(host).unwrap());
+            }
+            web_csp(&h)
+        };
+        assert_eq!(
+            with(Some("127.0.0.1:7000")),
+            "connect-src 'self' ws://127.0.0.1:7000 wss://127.0.0.1:7000"
+        );
+        assert_eq!(
+            with(Some("[::1]:80")),
+            "connect-src 'self' ws://[::1]:80 wss://[::1]:80"
+        );
+        assert_eq!(with(None), "connect-src 'self'");
+        assert_eq!(with(Some("a.example; script-src *")), "connect-src 'self'");
+        assert_eq!(with(Some("a.example *")), "connect-src 'self'");
     }
 
     #[test]

@@ -49,6 +49,15 @@ export const cookieUi = (header: string | undefined): UiBuild | undefined => {
 }
 
 /**
+ * The GPUI build's policy: the page talks to this host only, whatever its `?server=` says, so it can't hand the board's
+ * token to another (rust/client's `auth::PageServer`). `'self'` and this host's `ws(s)://` (by its `Host` header, where
+ * that is a plain host), for a browser whose `'self'` doesn't cover websockets. Not in the page's own `<meta>`:
+ * scripts/ui-compare.mjs serves the build itself and points it at a test server. rust/server/src/ui.rs `web_csp`.
+ */
+export const webCsp = (host: string | undefined): string =>
+  host !== undefined && /^[A-Za-z0-9.:[\]-]+$/.test(host) ? `connect-src 'self' ws://${host} wss://${host}` : "connect-src 'self'"
+
+/**
  * The built UI for everything not under `/api`, with the single-page fallback (docs/plan/inventory/07-server-root-api.md,
  * 7.4). `/assets/*` is immutable; everything else is `no-cache`. Files never leave the UI folder. With no UI folder,
  * a 404.
@@ -83,17 +92,21 @@ export const StaticUi = Layer.unwrap(
     const builds = [...(hasReact ? ["react"] : []), ...(hasWeb ? ["gpui"] : [])].join(",")
     return HttpRouter.use(
       Effect.fn(function* (router) {
-        const react = hasReact ? [yield* HttpStaticServer.make({ root: reactRoot, spa: true })] : []
-        const web = hasWeb ? [yield* HttpStaticServer.make({ root: webRoot, spa: true })] : []
+        const react = hasReact ? [{ serve: yield* HttpStaticServer.make({ root: reactRoot, spa: true }), web: false }] : []
+        const web = hasWeb ? [{ serve: yield* HttpStaticServer.make({ root: webRoot, spa: true }), web: true }] : []
         yield* router.add("GET", "/*", (request) =>
           Effect.gen(function* () {
             const wanted = cookieUi(request.headers["cookie"]) ?? defaultUi
             const [first, ...rest] = wanted === "react" ? [...react, ...web] : [...web, ...react]
             if (first === undefined) return HttpServerResponse.text("no UI here: run pnpm build", { status: 404 })
-            const response = yield* rest.reduce(
-              (served, other) => served.pipe(Effect.catchIf(isNotFound, () => servePrecompressed(other, request))),
-              servePrecompressed(first, request),
-            )
+            // The GPUI build's answers carry its policy: it talks to this host only.
+            const serve = (build: (typeof rest)[number]) =>
+              build.web
+                ? servePrecompressed(build.serve, request).pipe(
+                    Effect.map((r) => HttpServerResponse.setHeader(r, "content-security-policy", webCsp(request.headers["host"]))),
+                  )
+                : servePrecompressed(build.serve, request)
+            const response = yield* rest.reduce((served, other) => served.pipe(Effect.catchIf(isNotFound, () => serve(other))), serve(first))
             const immutable = request.url.startsWith("/assets/") && !request.url.endsWith(".html")
             const vary = response.headers["vary"]
             return HttpServerResponse.setHeaders(response, {
