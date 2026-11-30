@@ -44,7 +44,7 @@ pub fn spent_from_claude_stream(stdout: &str) -> Option<Spent> {
         if !l.contains("\"result\"") {
             continue;
         }
-        if let Ok(v) = serde_json::from_str::<Value>(l)
+        if let Ok(v) = huntaway_store::json_text::from_str::<Value>(l)
             && field(Some(&v), "type").and_then(Value::as_str) == Some("result")
         {
             return Some(spent_from_claude(&v));

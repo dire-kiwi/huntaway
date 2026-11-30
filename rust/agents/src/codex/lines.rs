@@ -171,7 +171,7 @@ pub fn decode_value(value: &Value) -> Result<CodexLine, LineProblem> {
 
 /// One line of `out.jsonl` (without its newline), decoded; a problem for one to log and skip.
 pub fn decode_line(line: &str) -> Result<CodexLine, LineProblem> {
-    match serde_json::from_str::<Value>(line) {
+    match huntaway_store::json_text::from_str::<Value>(line) {
         Ok(v) => decode_value(&v),
         Err(_) => Err(LineProblem::NotJson),
     }

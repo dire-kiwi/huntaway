@@ -218,6 +218,81 @@ async fn the_typescripts_lines_make_the_typescripts_thread() {
     );
 }
 
+/// A fresh board's thread and run row after `out` is replayed as task-1's run-1.
+async fn replayed(out: &str) -> (Value, Value) {
+    let t = TestRuns::new();
+    let threads = Arc::new(Threads::new(t.db.clone(), "boot", Arc::new(NoTaskEvents)));
+    let output = ClaudeOutput::new(
+        t.db.clone(),
+        t.dir.clone(),
+        threads.clone(),
+        Arc::new(NoTaskEvents),
+        Arc::new(NoHooks),
+    );
+    task(&t.db, "task-1");
+    let run = start(&t, "run-1", "task-1", "nothing");
+    replay(&output, &run, out).await;
+    let page = serde_json::to_value(threads.page("task-1", 100, 100).unwrap()).unwrap();
+    let mut row = run_columns(&t, "run-1");
+    row.as_object_mut().unwrap().remove("out_offset");
+    (normalized(&page), row)
+}
+
+#[tokio::test]
+async fn lines_with_a_cut_emoji_read_as_json_parse_reads_them() {
+    // Claude Code cuts text in UTF-16 units (a tool's result cut by length), so a line may have half an emoji: a lone
+    // surrogate escape, which serde_json refuses. The subagent's call and its result, the tool result that ends the
+    // subagent, the reply and the turn's `result` each have one here.
+    let out = fixture("tes-1-run-1.jsonl");
+    let cut = out
+        .replace(
+            r#""description":"Look around""#,
+            r#""description":"Look around\ud83d""#,
+        )
+        .replace(r##""content":"# Readme""##, r##""content":"# Readme\ud83d""##)
+        .replace(
+            r#""content":"It has a README.""#,
+            r#""content":"It has a README.\ud83d""#,
+        )
+        .replace(r#""text":"Fake reply to:"#, r#""text":"\ud83dFake reply to:"#)
+        .replace(r#""result":"Fake reply to:"#, r#""result":"\ud83dFake reply to:"#);
+    let refused = cut
+        .lines()
+        .filter(|l| serde_json::from_str::<Value>(l).is_err())
+        .count();
+    assert_eq!(refused, 6);
+    let (want_page, want_row) = replayed(&out).await;
+    let (page, row) = replayed(&cut).await;
+    // Every line was taken in: the same thread and run, the half emoji read as U+FFFD, as a browser shows it. The turn
+    // ended (`saw_result`), and the tool calls have their results.
+    let text = serde_json::to_string(&page).unwrap();
+    assert!(text.matches('\u{FFFD}').count() >= 5, "{text}");
+    assert_eq!(text.replace('\u{FFFD}', ""), want_page.to_string());
+    assert_eq!(row, want_row);
+    assert_eq!(row["saw_result"], json!(1));
+    let calls: Vec<Value> = page["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|i| i["type"] == "tool_call")
+        .map(|i| json!([i["status"], i["result"]["content"]]))
+        .collect();
+    assert_eq!(
+        calls,
+        [
+            json!(["completed", "It has a README.\u{FFFD}"]),
+            json!(["completed", "# Readme\u{FFFD}"])
+        ]
+    );
+    assert!(
+        page["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|i| i["type"] == "turn_result" && i["ok"] == json!(true))
+    );
+}
+
 #[tokio::test]
 async fn a_line_read_again_after_a_crash_adds_nothing_twice() {
     let t = TestRuns::new();

@@ -80,7 +80,7 @@ fn parse_int(text: &str) -> Option<i64> {
 /// `background`: a JSON list of tasks, or (older builds) of their ids, or just their count.
 pub fn parse_background(text: Option<&str>) -> Vec<BackgroundTask> {
     let Some(text) = text else { return vec![] };
-    if let Ok(Value::Array(list)) = serde_json::from_str::<Value>(text) {
+    if let Ok(Value::Array(list)) = huntaway_store::json_text::from_str::<Value>(text) {
         return list
             .iter()
             .map(|t| match t {
@@ -120,7 +120,7 @@ pub fn parse_background(text: Option<&str>) -> Vec<BackgroundTask> {
 
 /// A JSON list of strings (`background-waited`); anything else is none.
 pub fn parse_ids(text: Option<&str>) -> Vec<String> {
-    match text.and_then(|t| serde_json::from_str::<Value>(t).ok()) {
+    match text.and_then(|t| huntaway_store::json_text::from_str::<Value>(t).ok()) {
         Some(Value::Array(a)) => a
             .iter()
             .filter_map(|v| v.as_str().map(str::to_owned))
@@ -131,7 +131,7 @@ pub fn parse_ids(text: Option<&str>) -> Vec<String> {
 
 /// `background-killed`: the tasks the board stopped.
 pub fn parse_killed(text: Option<&str>) -> Vec<BackgroundTask> {
-    match text.and_then(|t| serde_json::from_str::<Value>(t).ok()) {
+    match text.and_then(|t| huntaway_store::json_text::from_str::<Value>(t).ok()) {
         Some(Value::Array(a)) => parse_background(text)
             .into_iter()
             .zip(a.iter())
@@ -145,7 +145,7 @@ pub fn parse_killed(text: Option<&str>) -> Vec<BackgroundTask> {
 /// `background-ended`; an unreadable one (an older build's empty file) says some ended, none known taken in.
 pub fn parse_ended(text: Option<&str>) -> Option<BackgroundEnded> {
     let text = text?;
-    let v: Value = serde_json::from_str(text).unwrap_or(Value::Null);
+    let v: Value = huntaway_store::json_text::from_str(text).unwrap_or(Value::Null);
     if let (Some(Value::Array(ended)), Some(Value::Array(taken))) =
         (field(&v, "ended"), field(&v, "taken"))
     {
@@ -168,7 +168,7 @@ pub fn parse_ended(text: Option<&str>) -> Option<BackgroundEnded> {
 
 /// `background-calls`, in the file's order.
 pub fn parse_calls(text: Option<&str>) -> Vec<(String, BackgroundCall)> {
-    let Some(Value::Object(m)) = text.and_then(|t| serde_json::from_str::<Value>(t).ok()) else {
+    let Some(Value::Object(m)) = text.and_then(|t| huntaway_store::json_text::from_str::<Value>(t).ok()) else {
         return vec![];
     };
     m.iter()
@@ -586,7 +586,7 @@ impl BackgroundWork {
             })?;
         Ok(text
             .flatten()
-            .and_then(|t| serde_json::from_str::<Vec<Value>>(&t).ok())
+            .and_then(|t| huntaway_store::json_text::from_str::<Vec<Value>>(&t).ok())
             .unwrap_or_default()
             .into_iter()
             .filter(|v| {

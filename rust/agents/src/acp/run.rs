@@ -103,7 +103,7 @@ fn user_text(content: &Value) -> String {
 
 /// One line of input, or None for one the adapter doesn't take.
 pub fn input_of(line: &str) -> Option<Input> {
-    let v: Value = serde_json::from_str(line).ok()?;
+    let v: Value = huntaway_store::json_text::from_str(line).ok()?;
     let o = v.as_object()?;
     match o.get("type").and_then(Value::as_str) {
         Some("user") => Some(Input::User {
@@ -165,7 +165,7 @@ pub async fn read_spec(path: &str, what: &str, not: &str) -> Result<AcpSpec, Fai
     let raw = tokio::fs::read_to_string(path)
         .await
         .map_err(|e| fail(format!("reading {what}: {e}")))?;
-    let v: Value = serde_json::from_str(&raw).unwrap_or(Value::Null);
+    let v: Value = huntaway_store::json_text::from_str(&raw).unwrap_or(Value::Null);
     spec_from_json(&v).ok_or_else(|| fail(not))
 }
 

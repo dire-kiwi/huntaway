@@ -201,15 +201,20 @@ impl Board {
 
     /// The agent writes `lines`, and the handler takes each in turn, as the follower does.
     async fn feed(&self, run: &Run, lines: &[Value]) {
+        let texts: Vec<String> = lines.iter().map(Value::to_string).collect();
+        self.feed_text(run, &texts).await;
+    }
+
+    /// [`Board::feed`], the lines as text.
+    async fn feed_text(&self, run: &Run, lines: &[String]) {
         let out = self.t.dir.folder(&run.id).file("out.jsonl");
-        for line in lines {
-            let text = line.to_string();
+        for text in lines {
             use std::io::Write;
             let mut f = std::fs::OpenOptions::new().append(true).open(&out).unwrap();
             writeln!(f, "{text}").unwrap();
             let end = std::fs::metadata(&out).unwrap().len();
             self.output
-                .handle(&self.row(&run.id), &text, end)
+                .handle(&self.row(&run.id), text, end)
                 .await
                 .unwrap();
         }
@@ -302,6 +307,58 @@ async fn its_session_and_turn_go_on_the_task_and_run_its_items_in_the_thread_and
         Some("Built.")
     );
     assert!(b.t.dir.folder(&run.id).file("input.closed").exists());
+}
+
+#[tokio::test]
+async fn lines_with_a_cut_emoji_read_as_json_parse_reads_them() {
+    // Half an emoji (a lone surrogate escape, which serde_json refuses) in a message, a command's approval and the
+    // turn's end: each is taken in, the half read as U+FFFD.
+    let b = Board::new();
+    let run = b.codex_agent();
+    let cut = |v: Value| v.to_string().replace("CUT", r"\ud83d");
+    let lines = [
+        cut(started()),
+        cut(
+            json!({ "method": "turn/started", "params": { "threadId": "th1", "turn": { "id": "turn1" } } }),
+        ),
+        cut(said("m1", "Built CUT")),
+        cut(
+            json!({ "method": "item/started", "params": { "threadId": "th1", "item": { "type": "commandExecution", "id": "c1", "command": "/bin/bash -lc 'echo CUT'" } } }),
+        ),
+        cut(
+            json!({ "id": 10, "method": "item/commandExecution/requestApproval", "params": { "threadId": "th1", "itemId": "c1", "command": "/bin/bash -lc 'echo CUT'", "cwd": "/w" } }),
+        ),
+    ];
+    assert!(serde_json::from_str::<Value>(&lines[2]).is_err());
+    b.feed_text(&run, &lines).await;
+    let call = format!("stdio:{}:codex:10", run.id);
+    let id = b.permissions.asking(&call).await;
+    let [p] = b
+        .permissions
+        .pending(Some(&run.task_id), None)
+        .unwrap()
+        .try_into()
+        .unwrap();
+    assert_eq!(p.input, json!({ "command": "echo \u{FFFD}", "cwd": "/w" }));
+    b.answer(&id, json!({ "decision": "allow" })).await;
+    b.permissions.settled(&call).await;
+    b.feed_text(
+        &run,
+        &[cut(
+            json!({ "method": "turn/completed", "params": { "threadId": "th1", "turn": { "id": "turn1", "status": "completed", "error": { "message": "CUT" } } } }),
+        )],
+    )
+    .await;
+    let row = b.row(&run.id);
+    assert!(row.saw_result && row.between_turns);
+    let readers = ThreadReaders::new(b.t.db.clone());
+    assert_eq!(
+        readers
+            .last_assistant_text(&run.task_id)
+            .unwrap()
+            .as_deref(),
+        Some("Built \u{FFFD}")
+    );
 }
 
 #[tokio::test]

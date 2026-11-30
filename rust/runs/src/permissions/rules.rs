@@ -340,7 +340,7 @@ fn saved_in(c: &Connection, profile: &str) -> Result<Option<Rules>, Fail> {
     let Some(Some(text)) = log_rows::saved_rules(c, profile)? else {
         return Ok(None);
     };
-    let Ok(v) = serde_json::from_str::<Value>(&text) else {
+    let Ok(v) = huntaway_store::json_text::from_str::<Value>(&text) else {
         return Ok(None);
     };
     let Some(list) = field(&v, "rules").and_then(Value::as_array) else {

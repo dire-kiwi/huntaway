@@ -1,5 +1,8 @@
 //! JSON as the TypeScript handles it: numbers written as JavaScript writes them, fields read off unknown values, deep
 //! equality that doesn't count key order, and the serde helpers for Effect's optional and nullable keys.
+//!
+//! What the agents and their CLIs write is read with `huntaway_store::json_text::from_str`, as `JSON.parse` reads it (a
+//! lone surrogate escape, from text cut in UTF-16 units, as U+FFFD), never with serde_json's stricter `from_str`.
 
 use serde::{Deserialize, Deserializer};
 use serde_json::{Map, Value};
@@ -116,6 +119,54 @@ pub fn flat<T>(v: &Option<Option<T>>) -> Option<&T> {
     v.as_ref().and_then(Option::as_ref)
 }
 
+/// The id of a JSON-RPC response whose line still doesn't read as JSON: a whole-number `"id"` key at the top level of
+/// an object that has no `"method"` key there. The request it answers then fails, rather than waiting for ever.
+pub fn unreadable_response_id(line: &str) -> Option<u64> {
+    let b = line.as_bytes();
+    if b.iter().find(|c| !c.is_ascii_whitespace()) != Some(&b'{') {
+        return None;
+    }
+    let skip_space = |mut j: usize| {
+        while b.get(j).is_some_and(u8::is_ascii_whitespace) {
+            j += 1;
+        }
+        j
+    };
+    let (mut depth, mut i, mut id, mut method) = (0usize, 0usize, None, false);
+    while i < b.len() {
+        match b[i] {
+            b'"' => {
+                let start = i + 1;
+                i = start;
+                while i < b.len() && b[i] != b'"' {
+                    i += if b[i] == b'\\' { 2 } else { 1 };
+                }
+                let key = &b[start..i.min(b.len())];
+                i += 1;
+                let colon = skip_space(i);
+                if depth == 1 && b.get(colon) == Some(&b':') {
+                    let at = skip_space(colon + 1);
+                    match key {
+                        b"method" => method = true,
+                        b"id" => {
+                            let digits = b[at..].iter().take_while(|c| c.is_ascii_digit()).count();
+                            let whole = !matches!(b.get(at + digits), Some(b'.' | b'e' | b'E'));
+                            id = line[at..at + digits].parse().ok().filter(|_| whole);
+                        }
+                        _ => {}
+                    }
+                }
+                continue;
+            }
+            b'{' | b'[' => depth += 1,
+            b'}' | b']' => depth = depth.saturating_sub(1),
+            _ => {}
+        }
+        i += 1;
+    }
+    if method { None } else { id }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -131,5 +182,26 @@ mod tests {
             &json!({"b": [1], "a": 1.0})
         ));
         assert!(!same_json(&json!({"a": 1}), &json!({"a": 1, "b": 2})));
+    }
+
+    #[test]
+    fn an_unreadable_responses_id() {
+        // Not JSON (a stray comma), so only its id is read; braces and quotes in its strings don't count.
+        let bad = r#"{"id": 7, "result": {"text": "a \"quoted\" {", "n": [1,]}}"#;
+        assert_eq!(unreadable_response_id(bad), Some(7));
+        assert_eq!(
+            unreadable_response_id(r#"{"result": {"id": 3, x}, "id":12}"#),
+            Some(12)
+        );
+        assert_eq!(unreadable_response_id(r#"{"id": 9"#), Some(9));
+        // A request or notification of the agent's, an id that isn't a whole number, or not an object: none.
+        assert_eq!(
+            unreadable_response_id(r#"{"id": 4, "method": "x", x}"#),
+            None
+        );
+        assert_eq!(unreadable_response_id(r#"{"id": "a", x}"#), None);
+        assert_eq!(unreadable_response_id(r#"{"id": 2.5, x}"#), None);
+        assert_eq!(unreadable_response_id(r#"[{"id": 4}, x]"#), None);
+        assert_eq!(unreadable_response_id("not json"), None);
     }
 }

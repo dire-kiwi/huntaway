@@ -1036,7 +1036,7 @@ const IGNORED_SYSTEM: [&str; 5] = [
 
 /// One line of `out.jsonl` (without its newline), decoded; a problem for one to log and skip.
 pub fn decode_line(line: &str) -> Result<ClaudeLine, LineProblem> {
-    let Ok(value) = serde_json::from_str::<Value>(line) else {
+    let Ok(value) = huntaway_store::json_text::from_str::<Value>(line) else {
         return Err(LineProblem::NotJson);
     };
     let Value::Object(o) = &value else {

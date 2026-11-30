@@ -47,7 +47,7 @@ fn unavailable(reason: impl Into<String>) -> RpcError {
 
 /// The address in a line of `tailcat --json serve`'s stdout (`{"listenAddr":"tc…"}`), or None.
 pub fn listen_address_of(line: &str) -> Option<String> {
-    let v: serde_json::Value = serde_json::from_str(line.trim()).ok()?;
+    let v: serde_json::Value = huntaway_store::json_text::from_str(line.trim()).ok()?;
     let a = v.as_object()?.get("listenAddr")?.as_str()?;
     let rest = a.strip_prefix("tc")?;
     (!rest.is_empty()

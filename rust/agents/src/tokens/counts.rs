@@ -203,7 +203,7 @@ pub fn by_model_json(m: &ByModel) -> Value {
 
 /// A saved snapshot's models (it must be an object of them), or None.
 pub fn by_model_of(text: &str) -> Option<ByModel> {
-    let v: Value = serde_json::from_str(text).ok()?;
+    let v: Value = huntaway_store::json_text::from_str(text).ok()?;
     let o = v.as_object()?;
     Some(
         o.iter()

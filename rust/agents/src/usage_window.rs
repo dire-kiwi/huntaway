@@ -269,7 +269,7 @@ impl UsageWindow {
     fn read_output(&self, config: &str, stdout: &str) -> Option<bool> {
         let mut reported = None;
         for l in stdout.split('\n') {
-            let Ok(v) = serde_json::from_str::<Value>(l) else {
+            let Ok(v) = huntaway_store::json_text::from_str::<Value>(l) else {
                 continue;
             };
             if v.get("type").and_then(Value::as_str) != Some("rate_limit_event") {

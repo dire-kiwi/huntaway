@@ -1446,6 +1446,30 @@ async fn a_prompt_on_the_output_is_asked_linked_to_its_call_and_answered_on_the_
 }
 
 #[tokio::test]
+async fn a_prompt_whose_input_has_a_cut_emoji_is_asked() {
+    // Claude Code's line as it writes it, half an emoji in its input (a lone surrogate escape, which serde_json refuses
+    // and `JSON.parse` reads): decoded as the follower decodes it, and handed on as the runs area does.
+    let t = T::new();
+    let (task, run) = t.running_task(None, None);
+    let raw = r#"{"type":"control_request","request_id":"r1","request":{"subtype":"can_use_tool","tool_name":"Bash","input":{"command":"echo \ud83d"},"tool_use_id":"toolu_r1"}}"#;
+    assert!(serde_json::from_str::<Value>(raw).is_err());
+    let Ok(huntaway_agents::claude::ClaudeLine::ControlRequest(line)) =
+        huntaway_agents::claude::decode_line(raw)
+    else {
+        panic!("not a control request");
+    };
+    t.output(&run, serde_json::to_value(&line).unwrap()).await;
+    let id = t.waiting_on(&run, "r1").await;
+    let request = t.request(&task, &id);
+    assert_eq!(
+        (request["type"].clone(), request["tool_call_id"].clone()),
+        (json!("permission"), json!("toolu_r1"))
+    );
+    let [p] = t.permissions.pending(Some(&task), None).unwrap().try_into().unwrap();
+    assert_eq!(p.input, json!({ "command": "echo \u{FFFD}" }));
+}
+
+#[tokio::test]
 async fn the_threads_mode_now_decides_what_it_asks_and_a_plan_approved_into_a_mode_switches_claude_to_it()
  {
     let t = T::new();

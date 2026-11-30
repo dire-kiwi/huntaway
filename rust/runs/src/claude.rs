@@ -145,7 +145,7 @@ fn echoes(line: &ClaudeLine, raw: &str, id: &str) -> bool {
     if !raw.contains(id) {
         return false;
     }
-    let Ok(v) = serde_json::from_str::<Value>(raw) else {
+    let Ok(v) = huntaway_store::json_text::from_str::<Value>(raw) else {
         return false;
     };
     v.get("user_message_uuids")

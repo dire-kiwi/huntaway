@@ -55,7 +55,7 @@ pub struct Before {
 pub type Earlier<'a> = &'a dyn Fn(&str) -> Option<Before>;
 
 fn parse(line: &str) -> Option<Value> {
-    serde_json::from_str(line).ok()
+    huntaway_store::json_text::from_str(line).ok()
 }
 
 fn is_map(v: Option<&Value>) -> Option<&serde_json::Map<String, Value>> {

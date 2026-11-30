@@ -31,7 +31,7 @@ pub fn models_from_listing(stdout: &str) -> Option<Vec<AgentModel>> {
     stdout
         .split('\n')
         .filter(|l| !js_trim(l).is_empty())
-        .find_map(|l| serde_json::from_str::<ModelList>(l).ok())
+        .find_map(|l| huntaway_store::json_text::from_str::<ModelList>(l).ok())
         .map(|listing| {
             listing
                 .models

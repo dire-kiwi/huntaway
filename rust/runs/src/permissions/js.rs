@@ -64,7 +64,7 @@ fn write(v: &Value, out: &mut String) {
 
 /// A stored input: its JSON, or the text itself when it isn't JSON (a row an old board wrote).
 pub fn parsed(text: &str) -> Value {
-    serde_json::from_str(text).unwrap_or_else(|_| Value::String(text.to_owned()))
+    huntaway_store::json_text::from_str(text).unwrap_or_else(|_| Value::String(text.to_owned()))
 }
 
 /// Whether `v` is a JSON object (`Predicate.isObject` and not an array, as the TypeScript asks it).

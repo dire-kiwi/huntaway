@@ -92,7 +92,7 @@ fn user_text(content: &Value) -> String {
 
 /// One line of input, or None for one the adapter doesn't take.
 fn input_of(line: &str) -> Option<Input> {
-    let v: Value = serde_json::from_str(line).ok()?;
+    let v: Value = huntaway_store::json_text::from_str(line).ok()?;
     let o = v.as_object()?;
     match o.get("type").and_then(Value::as_str) {
         Some("user") => Some(Input::User {
@@ -381,7 +381,7 @@ pub async fn run_adapter(spec_path: &str, mut io: AdapterIo) -> Result<(), Adapt
     let emit = io.write_line.clone();
     let raw = std::fs::read_to_string(spec_path)
         .map_err(|e| AdapterError(format!("reading codex.json: {e}")))?;
-    let spec = serde_json::from_str::<Value>(&raw)
+    let spec = huntaway_store::json_text::from_str::<Value>(&raw)
         .ok()
         .and_then(|v| spec_from_json(&v));
     let Some(spec) = spec else {
@@ -390,7 +390,7 @@ pub async fn run_adapter(spec_path: &str, mut io: AdapterIo) -> Result<(), Adapt
     let dir = Path::new(spec_path).parent().unwrap_or(Path::new("."));
     let mcp_raw = std::fs::read_to_string(dir.join("mcp.json"))
         .map_err(|e| AdapterError(format!("reading mcp.json: {e}")))?;
-    let mcp_json: Value = serde_json::from_str(&mcp_raw).unwrap_or(Value::Null);
+    let mcp_json: Value = huntaway_store::json_text::from_str(&mcp_raw).unwrap_or(Value::Null);
 
     // The input: its lines as they come, ended by None.
     let (inputs_tx, mut inputs) = mpsc::unbounded_channel::<Option<Input>>();
@@ -826,4 +826,21 @@ pub fn main(args: &[String]) -> i32 {
     // Its stdin may still be open (the board's input file): the process ends here.
     runtime.shutdown_background();
     code
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_message_with_a_cut_emoji_reads_as_json_parse_reads_it() {
+        let line = r#"{"type":"user","uuid":"u1","message":{"role":"user","content":"hi \ud83d"}}"#;
+        assert_eq!(
+            input_of(line),
+            Some(Input::User {
+                id: "u1".into(),
+                text: "hi \u{FFFD}".into(),
+            })
+        );
+    }
 }

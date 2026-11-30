@@ -570,7 +570,7 @@ impl ContextMeter {
             Ok(ContextView {
                 context: t.context,
                 detail: raw
-                    .and_then(|r| serde_json::from_str(&r).ok())
+                    .and_then(|r| huntaway_store::json_text::from_str(&r).ok())
                     .unwrap_or(Value::Null),
             })
         })

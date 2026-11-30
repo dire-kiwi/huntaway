@@ -19,6 +19,7 @@ use tokio::sync::{mpsc, watch};
 use tokio::task::JoinHandle;
 
 use super::js::stringify;
+use crate::json::unreadable_response_id;
 
 /// The agent couldn't be started, or a request of the adapter's failed (`code` the agent's JSON-RPC error code).
 #[derive(Debug, Clone, PartialEq)]
@@ -59,9 +60,19 @@ pub enum AgentMessage {
     },
 }
 
-/// A JSON-RPC line, or None for one that isn't.
+/// A JSON-RPC line, read as `JSON.parse` reads it, or None for one that isn't. A response that still doesn't read is
+/// its request's failure (the TypeScript's drops it, and the request waits for ever).
 pub fn message_of(line: &str) -> Option<AgentMessage> {
-    let v: Value = serde_json::from_str(line).ok()?;
+    let v: Value = match huntaway_store::json_text::from_str(line) {
+        Ok(v) => v,
+        Err(e) => {
+            return unreadable_response_id(line).map(|id| AgentMessage::Response {
+                id: id as f64,
+                result: Value::Null,
+                error: Some((None, format!("its answer didn't read as JSON: {e}"))),
+            });
+        }
+    };
     let o = v.as_object()?;
     let params = || o.get("params").cloned().unwrap_or(Value::Null);
     if let Some(method) = o.get("method").and_then(Value::as_str) {

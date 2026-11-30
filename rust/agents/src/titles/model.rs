@@ -146,7 +146,7 @@ impl ClaudeTitleModel {
             }
         };
         // Its `result`, with the title and the tokens it took.
-        let result = serde_json::from_str::<Value>(&out.stdout)
+        let result = huntaway_store::json_text::from_str::<Value>(&out.stdout)
             .ok()
             .filter(|v| v.get("type").and_then(Value::as_str) == Some("result"));
         let spent = result.as_ref().map(spent_from_claude);

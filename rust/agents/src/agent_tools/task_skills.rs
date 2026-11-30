@@ -97,7 +97,7 @@ fn add_aliases(found: &mut Vec<FoundSkill>) {
 
 /// `installed_plugins.json`'s `plugins`, if it reads as the TypeScript's schema does.
 fn plugins_of(text: &str) -> Vec<(String, Vec<serde_json::Map<String, Value>>)> {
-    let Ok(Value::Object(root)) = serde_json::from_str::<Value>(text) else {
+    let Ok(Value::Object(root)) = huntaway_store::json_text::from_str::<Value>(text) else {
         return vec![];
     };
     let Some(plugins) = root.get("plugins") else {

@@ -18,6 +18,8 @@ use tokio::process::Command;
 use tokio::sync::{mpsc, oneshot, watch};
 use tokio::task::JoinHandle;
 
+use crate::json::unreadable_response_id;
+
 /// A request to the app-server failed: it answered with an error, or it exited (or never started: `method` is "").
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AppServerError {
@@ -161,9 +163,20 @@ impl AppServer {
         });
         let reading = shared.clone();
         let reader = tokio::spawn(async move {
-            let mut lines = BufReader::new(stdout).lines();
-            while let Ok(Some(line)) = lines.next_line().await {
-                on_line(&reading, &incoming_tx, &line);
+            // As text, invalid UTF-8 replaced (as the TypeScript's `decodeText`), so such a line doesn't end the reading.
+            let mut out = BufReader::new(stdout);
+            let mut buf = vec![];
+            while let Ok(n) = out.read_until(b'\n', &mut buf).await
+                && n > 0
+            {
+                if buf.last() == Some(&b'\n') {
+                    buf.pop();
+                    if buf.last() == Some(&b'\r') {
+                        buf.pop();
+                    }
+                }
+                on_line(&reading, &incoming_tx, &String::from_utf8_lossy(&buf));
+                buf.clear();
             }
             // The process is gone: whatever still waits fails, and `next` ends.
             reading.gone.store(true, Ordering::SeqCst);
@@ -284,9 +297,25 @@ impl AppServer {
     }
 }
 
+/// One line of its stdout, read as `JSON.parse` reads it. A response that still doesn't read fails its request (the
+/// TypeScript's drops it, and the request waits for ever); any other line that doesn't is skipped.
 fn on_line(shared: &Shared, incoming: &mpsc::UnboundedSender<Value>, line: &str) {
-    let Ok(v) = serde_json::from_str::<Value>(line) else {
-        return;
+    let take = |id: u64| {
+        shared
+            .pending
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .remove(&id)
+    };
+    let v = match huntaway_store::json_text::from_str::<Value>(line) {
+        Ok(v) => v,
+        Err(e) => {
+            if let Some((method, done)) = unreadable_response_id(line).and_then(take) {
+                let reason = format!("its answer didn't read as JSON: {e}");
+                let _ = done.send(Err(AppServerError::new(&method, reason)));
+            }
+            return;
+        }
     };
     let Some(o) = v.as_object() else { return };
     if o.contains_key("method") {
@@ -297,12 +326,7 @@ fn on_line(shared: &Shared, incoming: &mpsc::UnboundedSender<Value>, line: &str)
     let Some(id) = o.get("id").and_then(Value::as_u64) else {
         return;
     };
-    let Some((method, done)) = shared
-        .pending
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .remove(&id)
-    else {
+    let Some((method, done)) = take(id) else {
         return;
     };
     let answer = match o.get("error") {
