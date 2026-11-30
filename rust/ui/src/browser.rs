@@ -322,7 +322,7 @@ impl BrowserStream {
                         this.update_in(cx, |b, window, cx| b.draw(bytes, window, cx))
                     }
                     SocketEvent::Text(t) => this.update(cx, |b, cx| {
-                        if let Ok(v) = serde_json::from_str::<Value>(&t) {
+                        if let Ok(v) = huntaway_protocol::json_text::from_str::<Value>(&t) {
                             b.handle(&v, cx);
                         }
                     }),

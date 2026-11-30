@@ -8,7 +8,13 @@
 //!   [`MAX_DEPTH`] levels, on a stack grown for it; deeper than that is an error the caller reads as its fallback or a
 //!   placeholder, as it does any text that doesn't parse.
 //!
-//! Every reader of a row's or a column's JSON text in huntaway-store and huntaway-threads goes through [`from_str`].
+//! Every reader of a row's or a column's JSON text in huntaway-store and huntaway-threads goes through [`from_str`]
+//! (`huntaway_store::json_text` is this module), and so does every NDJSON line read ([`crate::ndjson`]): the
+//! TypeScript host sends what it stored as it is, so the clients (the GPUI page, `huntaway-rs rpc`) read the same text.
+//!
+//! On wasm32 (the web page) `stacker` builds too and moves Rust's stack in linear memory to one it allocates; the
+//! engine's own call stack is the browser's, which a read 1024 levels deep stays inside (apps/web/tests/ui/cutText.test.mjs
+//! shows a thread item 1000 levels deep on the GPUI page).
 
 use std::borrow::Cow;
 

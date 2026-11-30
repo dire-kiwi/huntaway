@@ -1,6 +1,10 @@
 //! Effect's NDJSON serialization (`RpcSerialization.makeNdjson`): one JSON value per line, `\r\n` taken as `\n`, blank
 //! lines skipped. A websocket frame or an HTTP body may hold several lines, or part of one; the parser keeps what comes
 //! after the last newline for the next call.
+//!
+//! A line reads as `JSON.parse` reads it ([`crate::json_text`]): a lone UTF-16 surrogate escape (the TypeScript host
+//! sends stored text as it is, an emoji cut in half included) as U+FFFD, nesting up to
+//! [`MAX_DEPTH`](crate::json_text::MAX_DEPTH) levels.
 
 use serde_json::Value;
 
@@ -38,6 +42,15 @@ impl NdjsonError {
     }
 }
 
+/// A line that doesn't read even leniently, with what could be read of its envelope: the request it answers (a
+/// `Chunk`'s or an `Exit`'s `requestId`) and its `_tag`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct BadLine {
+    pub error: String,
+    pub request_id: Option<String>,
+    pub tag: Option<String>,
+}
+
 #[derive(Debug)]
 pub struct Parser {
     buffer: Vec<u8>,
@@ -58,8 +71,30 @@ impl Parser {
         }
     }
 
-    /// The complete lines in what came so far, parsed.
+    /// The complete lines in what came so far, parsed. A line that isn't JSON ends it, as Effect's parser does: the
+    /// rest of the buffer is dropped (the server's way, answering one `Defect`).
     pub fn decode(&mut self, bytes: &[u8]) -> Result<Vec<Value>, NdjsonError> {
+        self.lines(bytes, true)?
+            .into_iter()
+            .map(|line| line.map_err(|bad| NdjsonError::Json(bad.error)))
+            .collect()
+    }
+
+    /// The complete lines in what came so far, each parsed or not: a line that isn't JSON is answered in its place and
+    /// the lines after it still read (the client's way, which fails only the request a bad line answers). A line
+    /// longer than the limit still ends it.
+    pub fn decode_lines(
+        &mut self,
+        bytes: &[u8],
+    ) -> Result<Vec<Result<Value, BadLine>>, NdjsonError> {
+        self.lines(bytes, false)
+    }
+
+    fn lines(
+        &mut self,
+        bytes: &[u8],
+        stop_at_bad: bool,
+    ) -> Result<Vec<Result<Value, BadLine>>, NdjsonError> {
         self.buffer.extend_from_slice(bytes);
         let mut items = Vec::new();
         let mut start = 0;
@@ -73,16 +108,19 @@ impl Parser {
             if line.last() == Some(&b'\r') {
                 line = &line[..line.len() - 1];
             }
-            if !line.is_empty() {
-                match serde_json::from_slice(line) {
-                    Ok(v) => items.push(v),
-                    Err(e) => {
-                        self.buffer.clear();
-                        return Err(NdjsonError::Json(e.to_string()));
-                    }
-                }
-            }
             start = end + 1;
+            if line.is_empty() {
+                continue;
+            }
+            match parse_line(line) {
+                Ok(v) => items.push(Ok(v)),
+                Err(bad) if stop_at_bad => {
+                    self.buffer.clear();
+                    items.push(Err(bad));
+                    return Ok(items);
+                }
+                Err(bad) => items.push(Err(bad)),
+            }
         }
         self.buffer.drain(..start);
         if self.buffer.len() > self.max {
@@ -91,6 +129,74 @@ impl Parser {
         }
         Ok(items)
     }
+}
+
+fn parse_line(line: &[u8]) -> Result<Value, BadLine> {
+    let parsed = match std::str::from_utf8(line) {
+        Ok(text) => crate::json_text::from_str(text).map_err(|e| e.to_string()),
+        Err(e) => Err(e.to_string()),
+    };
+    parsed.map_err(|error| BadLine {
+        error,
+        request_id: top_level_field(line, "requestId"),
+        tag: top_level_field(line, "_tag"),
+    })
+}
+
+/// The value of the top-level object's field `key` in a line that may not be JSON, when it is a string (its text, not
+/// unescaped) or a number: a scan that reads only the outermost object's keys, so a `requestId` inside a value doesn't
+/// count.
+pub fn top_level_field(line: &[u8], key: &str) -> Option<String> {
+    let (mut depth, mut i) = (0usize, 0usize);
+    // The last string closed at depth 1: where its text starts and ends.
+    let mut last: Option<(usize, usize)> = None;
+    while i < line.len() {
+        match line[i] {
+            b'"' => {
+                let from = i + 1;
+                i += 1;
+                while i < line.len() && line[i] != b'"' {
+                    i += if line[i] == b'\\' { 2 } else { 1 };
+                }
+                last = (depth == 1).then_some((from, i.min(line.len())));
+            }
+            b'{' | b'[' => depth += 1,
+            b'}' | b']' => depth = depth.saturating_sub(1),
+            b':' if depth == 1 => {
+                if let Some((from, to)) = last.take()
+                    && &line[from..to] == key.as_bytes()
+                {
+                    return scalar_at(line, i + 1);
+                }
+            }
+            _ => {}
+        }
+        i += 1;
+    }
+    None
+}
+
+/// The string's text (without escapes) or the number at `at`, after whitespace.
+fn scalar_at(line: &[u8], mut at: usize) -> Option<String> {
+    while line.get(at).is_some_and(u8::is_ascii_whitespace) {
+        at += 1;
+    }
+    let rest = line.get(at..)?;
+    let text = if let Some(string) = rest.strip_prefix(b"\"") {
+        let end = string.iter().position(|&b| b == b'"' || b == b'\\')?;
+        if string[end] != b'"' {
+            return None;
+        }
+        &string[..end]
+    } else {
+        let end = rest
+            .iter()
+            .position(|b| !(b.is_ascii_digit() || *b == b'-'))
+            .unwrap_or(rest.len());
+        &rest[..end]
+    };
+    let text = std::str::from_utf8(text).ok()?;
+    (!text.is_empty()).then(|| text.to_owned())
 }
 
 #[cfg(test)]
@@ -142,6 +248,64 @@ mod tests {
         // The server's own limit, Effect's default, turns the same message down.
         assert!(Parser::default().decode(bytes).is_err());
         const { assert!(RPC_MAX_MESSAGE > 17 * 1024 * 1024) };
+    }
+
+    #[test]
+    fn reads_a_lone_surrogate_and_deep_nesting_as_json_parse_does() {
+        let mut p = Parser::new(RPC_MAX_MESSAGE);
+        let line =
+            "{\"_tag\":\"Chunk\",\"requestId\":\"4\",\"values\":[{\"text\":\"abc\\ud83d\"}]}\n";
+        assert_eq!(
+            p.decode(line.as_bytes()).unwrap(),
+            vec![
+                serde_json::json!({"_tag": "Chunk", "requestId": "4", "values": [{"text": "abc\u{fffd}"}]})
+            ]
+        );
+        let deep = format!("{}1{}\n", "[".repeat(500), "]".repeat(500));
+        assert_eq!(Parser::default().decode(deep.as_bytes()).unwrap().len(), 1);
+    }
+
+    #[test]
+    fn a_bad_line_is_answered_in_its_place_with_its_request() {
+        let levels = crate::json_text::MAX_DEPTH + 1;
+        let too_deep = format!(
+            "{{\"_tag\":\"Chunk\",\"requestId\":\"7\",\"values\":[{{\"requestId\":\"1\",\"v\":{}1{}}}]}}",
+            "[".repeat(levels),
+            "]".repeat(levels)
+        );
+        let frame = format!(
+            "1\n{too_deep}\n{{\"_tag\":\"Exit\",\"requestId\": 9,\"exit\":nope}}\n{{nope\n2\n"
+        );
+        let lines = Parser::default().decode_lines(frame.as_bytes()).unwrap();
+        assert_eq!(lines.len(), 5);
+        assert_eq!(lines[0], Ok(serde_json::json!(1)));
+        let bad = |i: usize| lines[i].clone().unwrap_err();
+        assert_eq!(
+            (bad(1).request_id.as_deref(), bad(1).tag.as_deref()),
+            (Some("7"), Some("Chunk"))
+        );
+        assert!(
+            bad(1).error.contains("1028 levels deep"),
+            "{}",
+            bad(1).error
+        );
+        assert_eq!(
+            (bad(2).request_id.as_deref(), bad(2).tag.as_deref()),
+            (Some("9"), Some("Exit"))
+        );
+        assert_eq!((bad(3).request_id, bad(3).tag), (None, None));
+        // The lines after a bad one still read.
+        assert_eq!(lines[4], Ok(serde_json::json!(2)));
+        // `decode` stops at the first, as Effect's parser does.
+        assert!(matches!(
+            Parser::default().decode(frame.as_bytes()),
+            Err(NdjsonError::Json(_))
+        ));
+        // A `requestId` only inside a value isn't the line's.
+        assert_eq!(
+            top_level_field(br#"{"values":[{"requestId":"1"}],"x"#, "requestId"),
+            None
+        );
     }
 
     #[test]

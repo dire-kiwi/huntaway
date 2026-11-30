@@ -13,6 +13,7 @@ pub mod errors;
 pub mod events;
 pub mod host;
 pub mod json;
+pub mod json_text;
 pub mod ndjson;
 pub mod rpc;
 pub mod session;

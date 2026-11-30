@@ -1897,7 +1897,15 @@ Where the Rust differs from Effect, on purpose:
 - **Strings** with a lone UTF-16 surrogate can't be held by a Rust `String` and don't decode. What the TS host wrote
   to the database (`JSON.stringify` of a string cut in UTF-16 units, a cut emoji) is read by `huntaway_store::json_text`
   with the half as U+FFFD, and is sent so: the wire differs from the TS host's there (wire-diff reads a lone surrogate
-  as U+FFFD on both sides).
+  as U+FFFD on both sides). The decoder is `huntaway_protocol::json_text` (store's is a re-export), and the NDJSON
+  parser reads every line with it, so a client of a TS host (the GPUI page, `huntaway-rs rpc`) reads the escape the TS
+  host sends as it is, and JSON up to 1024 levels deep, as `JSON.parse` does (HE-141,
+  apps/web/tests/ui/cutText.test.mjs).
+- **A line a client can't read** (deeper than 1024 levels, not JSON) fails only the request it answers, its
+  `requestId` read from the line by a scan of the outer object's keys, and that request is interrupted at the server;
+  the other calls and streams on the socket read on. Effect's client fails everything in flight, as the Rust one still
+  does for a line whose request can't be told. A thread's subscription that fails before anything comes is tried again
+  after 1 s, doubling to 30 s, as the board's.
 - **Key order**: JavaScript puts an object's integer keys (`"0"`, `"7"`) first. What Rust reads and writes back keeps
   the order it came in; a struct with named and rest keys (`McpServerConfig`) puts integer rest keys first; a map Rust
   builds itself is written in the order it was filled.
