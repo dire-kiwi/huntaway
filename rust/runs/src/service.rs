@@ -259,6 +259,9 @@ struct Launching {
     run: String,
     cancel: watch::Sender<bool>,
     done: watch::Receiver<bool>,
+    /// Its agent has started and the launch won't look at `cancel` again: a stop goes to the agent. Set, and `cancel`
+    /// sent, only under the map's lock, so that a stop either gives the launch up or reaches the agent.
+    handed_over: bool,
 }
 
 /// A thread's own words for the board's notices: what `threads.notice` writes, a task gone meanwhile left be.
@@ -441,7 +444,8 @@ impl Runs {
             )
             .await
             .map_err(|e| LaunchEnd::Failed(e.reason))?;
-        if self.cancelled(&run.task_id, &run.id) {
+        // The launch's last look at a stop: from here one goes to the agent.
+        if !self.hand_over(&run.task_id, &run.id) {
             return Err(LaunchEnd::Interrupted);
         }
         self.p
@@ -479,12 +483,19 @@ impl Runs {
         Ok(())
     }
 
-    fn cancelled(&self, task: &str, run: &str) -> bool {
-        self.launches
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .get(task)
-            .is_some_and(|l| l.run == run && *l.cancel.borrow())
+    /// Whether the launch of `run` goes on (it wasn't stopped), its stops from now on the agent's.
+    fn hand_over(&self, task: &str, run: &str) -> bool {
+        let mut launches = self.launches.lock().unwrap_or_else(|e| e.into_inner());
+        match launches.get_mut(task) {
+            Some(l) if l.run == run => {
+                if *l.cancel.borrow() {
+                    return false;
+                }
+                l.handed_over = true;
+                true
+            }
+            _ => true,
+        }
     }
 
     /// Launches `run` in the background, one per task.
@@ -500,6 +511,7 @@ impl Runs {
                     run: run.id.clone(),
                     cancel,
                     done,
+                    handed_over: false,
                 },
             ) {
                 let _ = old.cancel.send(true);
@@ -1422,9 +1434,12 @@ impl Runs {
         // Being prepared: the launch is given up, and its end reaps what it may have started.
         let launching = {
             let launches = self.launches.lock().unwrap_or_else(|e| e.into_inner());
-            launches.get(id).map(|l| (l.cancel.clone(), l.done.clone()))
+            launches
+                .get(id)
+                .filter(|l| !l.handed_over)
+                .map(|l| (l.run.clone(), l.done.clone()))
         };
-        if let Some((cancel, mut done)) = launching {
+        if let Some((launch, mut done)) = launching {
             let stop_id = format!("stop-{}", new_id());
             self.db().tx(|tx| {
                 run_rows::update(
@@ -1437,9 +1452,21 @@ impl Runs {
                     },
                 )
             })?;
-            let _ = cancel.send(true);
-            let _ = done.wait_for(|d| *d).await;
-            return Ok(true);
+            // Unless its agent started meanwhile (the launch then never sees `cancel`): that one is stopped below.
+            let given_up = {
+                let launches = self.launches.lock().unwrap_or_else(|e| e.into_inner());
+                match launches.get(id) {
+                    Some(l) if l.run == launch && !l.handed_over => {
+                        let _ = l.cancel.send(true);
+                        true
+                    }
+                    _ => false,
+                }
+            };
+            if given_up {
+                let _ = done.wait_for(|d| *d).await;
+                return Ok(true);
+            }
         }
         self.p.input.stop(&run, kill);
         Ok(true)
