@@ -55,6 +55,10 @@ const ONCE: &[&str] = &[
     "HUNTAWAY_MALLOC_MMAP",
     "HUNTAWAY_BUNDLED_SERVER",
     "HUNTAWAY_SKIP_DB_BACKUP_ONCE",
+    // A Rust release's launcher sets these to its own files each start (scripts/package-rust.sh): a unit that kept
+    // them would run a later release with the plugin host and Node of the one it was installed from.
+    "HUNTAWAY_PLUGIN_HOST",
+    "HUNTAWAY_NODE",
 ];
 
 /// The `HUNTAWAY_*` variables a unit keeps: those that configure the server, not the desktop app's nor one start's.

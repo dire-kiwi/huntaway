@@ -203,6 +203,10 @@ if [ "$code" = 75 ] && [ -f "$HUNTAWAY_RESTART_FILE" ] && [ -O "$HUNTAWAY_RESTAR
   rm -rf "$dir"
   unset HUNTAWAY_RESTART_FILE HUNTAWAY_SUPERVISOR_PID
   [ -n "${HUNTAWAY_MALLOC_MMAP:-}" ] && unset MALLOC_MMAP_THRESHOLD_ HUNTAWAY_MALLOC_MMAP
+  # What names this release's own files (a Rust release's plugin host and Node, scripts/package-rust.sh) isn't for
+  # what it execs: another release sets its own, a checkout finds its own, and this one may be pruned.
+  case ${HUNTAWAY_PLUGIN_HOST:-} in "$here"/*) unset HUNTAWAY_PLUGIN_HOST ;; esac
+  case ${HUNTAWAY_NODE:-} in "$here"/*) unset HUNTAWAY_NODE ;; esac
   if [ -n "$next" ] && [ -x "$next" ]; then
     exec "$next" "$@"
   fi

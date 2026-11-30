@@ -3,9 +3,11 @@
 //! lacks, a commit fetched from its own origin, or a release version), and the body a hub sends a linked host
 //! (`body_for`). Also the server's status, which `admin.status` gives (the stable core).
 //!
-//! The Rust server's rebuild builds what it runs: the web UI as the TypeScript's does, then `cargo build -p
-//! huntaway-server -p ia-shim` (the debug build `bin/huntaway` runs under `HUNTAWAY_IMPL=rust`), and restarts into
-//! `apps/server/bin/huntaway` as the TypeScript's does.
+//! The Rust server's rebuild builds what it runs: the React UI as the TypeScript's does, the GPUI web build
+//! (`rust/web/build.sh`) when the checkout has one (`rust/web/dist`, which the server serves at `/`; a checkout without
+//! it serves the React app there, and isn't made to need wasm-bindgen), then `cargo build -p huntaway-server -p
+//! ia-shim` in the profile whose `huntaway-rs` `bin/huntaway` runs under `HUNTAWAY_IMPL=rust` (`rebuild_profile`:
+//! `HUNTAWAY_RS_BIN`'s, else the debug build), and restarts into `apps/server/bin/huntaway` as the TypeScript's does.
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -157,6 +159,10 @@ pub struct UpdaterConfig {
     pub home: PathBuf,
     pub path: String,
     pub data_dir: PathBuf,
+    /// `HUNTAWAY_RS_BIN`: the `huntaway-rs` the launcher runs, when not the checkout's debug build.
+    pub rs_bin: Option<String>,
+    /// `CARGO_TARGET_DIR`, which the launcher and cargo both go by.
+    pub cargo_target_dir: Option<PathBuf>,
 }
 
 impl UpdaterConfig {
@@ -170,8 +176,43 @@ impl UpdaterConfig {
             home: c.home.clone(),
             path: c.path.clone(),
             data_dir: c.data_dir.clone(),
+            rs_bin: c
+                .huntaway_env
+                .iter()
+                .find(|(k, _)| k == "HUNTAWAY_RS_BIN")
+                .map(|(_, v)| v.clone()),
+            cargo_target_dir: std::env::var_os("CARGO_TARGET_DIR")
+                .filter(|d| !d.is_empty())
+                .map(PathBuf::from),
         }
     }
+}
+
+/// The cargo profile a rebuild builds: the one whose `huntaway-rs` the launcher runs once the server restarts into it
+/// (`HUNTAWAY_RS_BIN`, which the restart keeps, else `<target>/debug/huntaway-rs`), so that the restart runs what was
+/// built. `HUNTAWAY_RS_BIN` naming any other file is refused: the restart would run it unchanged while the server said
+/// it ran the checkout's new commit.
+pub fn rebuild_profile(rs_bin: Option<&str>, target: &Path) -> Result<&'static str, String> {
+    let Some(bin) = rs_bin.filter(|b| !b.is_empty()) else {
+        return Ok("debug");
+    };
+    let same = |a: &Path, b: &Path| {
+        a == b
+            || matches!(
+                (std::fs::canonicalize(a), std::fs::canonicalize(b)),
+                (Ok(x), Ok(y)) if x == y
+            )
+    };
+    for profile in ["debug", "release"] {
+        if same(Path::new(bin), &target.join(profile).join("huntaway-rs")) {
+            return Ok(profile);
+        }
+    }
+    Err(format!(
+        "HUNTAWAY_RS_BIN is {bin}, which a rebuild doesn't build (it builds {}/debug/huntaway-rs, or release/ for one \
+         there): rebuild it by hand, or start the server with HUNTAWAY_RS_BIN at one of those",
+        target.display()
+    ))
 }
 
 pub struct Updater {
@@ -239,6 +280,18 @@ impl Updater {
 
     pub fn service(&self) -> &Arc<Service> {
         &self.service
+    }
+
+    /// `rebuild_profile` for this server's checkout.
+    fn profile(&self) -> Result<&'static str, String> {
+        let Some(src) = &self.c.source_dir else {
+            return Ok("debug");
+        };
+        let target = match &self.c.cargo_target_dir {
+            Some(t) => src.join(t),
+            None => src.join("target"),
+        };
+        rebuild_profile(self.c.rs_bin.as_deref(), &target)
     }
 
     fn deployed(&self) -> Option<Deployed> {
@@ -402,7 +455,10 @@ impl Updater {
         path: &str,
     ) -> Result<(), JobFailed> {
         use tokio::io::AsyncBufReadExt;
-        let command = format!("{program} {}", args.join(" "));
+        let command = std::iter::once(program)
+            .chain(args.iter().map(String::as_str))
+            .collect::<Vec<_>>()
+            .join(" ");
         self.restarts.log(&format!("$ {command}"));
         let failed = |e: String| JobFailed(format!("failed to run {program}: {e}"));
         let mut child = tokio::process::Command::new(program)
@@ -454,6 +510,7 @@ impl Updater {
             let Some(src) = self.c.source_dir.clone() else {
                 return Err(JobFailed("source checkout not found".into()));
             };
+            let profile = self.profile().map_err(JobFailed)?;
             // Servers started from a desktop session may not have ~/.cargo/bin on PATH.
             let cargo_bin = self.c.home.join(".cargo/bin").display().to_string();
             let path = if Path::new(&cargo_bin).exists()
@@ -496,15 +553,23 @@ impl Updater {
                 &path,
             )
             .await?;
+            if src.join("rust/web/dist").is_dir() {
+                let build = src.join("rust/web/build.sh").display().to_string();
+                self.step(&src, &build, &[], &path).await?;
+            } else {
+                self.restarts.log(
+                    "no rust/web/dist: the GPUI web build isn't rebuilt (rust/web/build.sh makes it; without it the React app is served at /)",
+                );
+            }
             self.restarts.phase(RestartPhase::BuildingServer, None);
-            // The Rust server and the ia-shim its agents run under, as `bin/huntaway` runs them.
-            self.step(
-                &src,
-                "cargo",
-                &["build", "-p", "huntaway-server", "-p", "ia-shim"].map(str::to_owned),
-                &path,
-            )
-            .await?;
+            // The Rust server and the ia-shim its agents run under, in the profile `bin/huntaway` runs.
+            let mut cargo = vec!["build"];
+            if profile == "release" {
+                cargo.push("--release");
+            }
+            cargo.extend(["-p", "huntaway-server", "-p", "ia-shim"]);
+            let cargo: Vec<String> = cargo.into_iter().map(str::to_owned).collect();
+            self.step(&src, "cargo", &cargo, &path).await?;
             exe = Some(src.join("apps/server/bin/huntaway").display().to_string());
         }
         let Some(exe) = exe else {
@@ -521,6 +586,12 @@ impl Updater {
             return Err(RpcError::Unavailable {
                 what: "rebuild".into(),
                 reason: "source checkout not found; start the server with --source-dir".into(),
+            });
+        }
+        if rebuild && let Err(reason) = self.profile() {
+            return Err(RpcError::Unavailable {
+                what: "rebuild".into(),
+                reason,
             });
         }
         let me = self.clone();
@@ -560,6 +631,8 @@ impl Updater {
         if self.runs_already(dir, commit).await {
             return Ok(up_to_date());
         }
+        // Before the checkout changes: a rebuild that wouldn't run what it builds isn't started.
+        self.profile().map_err(refuse)?;
         self.not_busy()?;
         if dirty(dir).await {
             return Err(refuse("this host's checkout has uncommitted changes"));
@@ -613,6 +686,7 @@ impl Updater {
         let Some(branch) = branch_of(dir).await else {
             return Err(refuse("this host's checkout isn't on a branch"));
         };
+        self.profile().map_err(refuse)?;
         self.not_busy()?;
         if dirty(dir).await {
             return Err(refuse("this host's checkout has uncommitted changes"));
