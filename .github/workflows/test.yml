@@ -217,7 +217,7 @@ jobs:
       # and 49 s on another, and 0.5 s after that, and in the middle of the tests, with every CPU busy, more than the
       # 20 s the server gives Chrome to answer (HE-73). Starting it once here reads it in before the tests.
       - name: Chromium
-        run: |
+        run: &chromium |
           [ -x "$CHROMIUM" ] || { echo "::error::$CHROMIUM isn't on this runner: the browser's tests need a Chromium"; exit 1; }
           timeout 300 "$CHROMIUM" --headless --no-sandbox --disable-gpu --no-first-run --user-data-dir="$RUNNER_TEMP/chromium" \
             --dump-dom about:blank > /dev/null 2> "$RUNNER_TEMP/chromium.log" || { cat "$RUNNER_TEMP/chromium.log"; exit 1; }
@@ -241,11 +241,21 @@ jobs:
     if: needs.tree.outputs.skip != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    env:
+      # The HE-93 test's host runs a task's browser in the runner image's Chromium, as `test` does (it fails, not skips,
+      # if the image stops having one).
+      CHROMIUM: /usr/bin/chromium
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - uses: *setup-vp
         with: *setup-vp-with
+
+      # As in `test` (HE-73): Chromium's first start on a runner reads it in from the image, 15 s or more, which in the
+      # HE-93 test went into the 20 s the host gives Chrome to answer, and its socket closed with "the headless browser
+      # didn't start" in 2 of 4 runs. Started once here, it starts in under a second in the tests.
+      - name: Chromium
+        run: *chromium
 
       # rust-toolchain.toml's nightly, installed once before the test servers build ia-shim: several of them at once
       # would each start rustup's auto-install of it, which races with itself (could not rename 'downloaded' file).
