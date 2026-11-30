@@ -435,8 +435,9 @@ test("a plan still can't open a link once the keys typed for the board outlast t
     const { page } = ui
     const { opened, quiet, peek, until, composer } = await leakyPlan(ui)
     await page.mouse.click(composer.x, composer.y)
-    // 7.5s of keys, most of them into the frame once it has the focus.
-    await page.keyboard.type("hello", { delay: 1500 })
+    // 8s of keys, most of them into the frame once it has the focus. Close enough together that the activation can't lapse
+    // between two even on a page that's busy for seconds at a time (CI's GPUI one): a key after a lapse is the frame's.
+    await page.keyboard.type("hello, and some more", { delay: 400 })
     const input = await peek("iaCheck.input")
     assert.ok(input > quiet, "the click reached the board")
     await until(`iaCheck.asks.filter((a) => a.at > ${input} + 5500 && a.active).length >= 1`, "the frame's asks, still active, after the board's window")
