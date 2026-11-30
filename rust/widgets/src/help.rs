@@ -2,16 +2,18 @@
 //! the pointer is on it (or on the help), and a click keeps it open until a press outside it or Escape, which is how it
 //! opens on a touch screen. Escape closes it wherever the keyboard is, ahead of anything else (a dialog it's in stays
 //! open), as useDismiss's listener on the document does. The help is placed under the ? (or above it, when there's no
-//! room under), 10px to its left and kept 8px inside the window.
+//! room under), 10px to its left and kept 8px inside the window, from where the ? is in the frame it's drawn in: a ?
+//! that moved (a line came in above it) doesn't have its help over its new place for a frame, taking a press meant
+//! for the ?.
 
 use gpui::{
-    Anchor, AnyElement, App, ElementId, IntoElement, ParentElement, RenderOnce, SharedString,
-    Window, div, prelude::*, px,
+    Anchor, AnchoredPositionMode, AnyElement, App, Bounds, ElementId, IntoElement, ParentElement,
+    RenderOnce, SharedString, Window, anchored, div, point, prelude::*, px, size,
 };
 use smallvec::SmallVec;
 
 use crate::a11y::A11yExt as _;
-use crate::popover::{Measured, float};
+use crate::popover::{Measured, layer};
 use crate::text::TextStyles;
 use crate::theme;
 use crate::{Icon, icon};
@@ -139,7 +141,6 @@ impl RenderOnce for Help {
         let s = state.read(cx);
         let open = s.shown != Shown::No;
         let button = s.button.clone();
-        let target = s.button.get();
         let focus = s.focus.clone();
         let label = self.label.clone();
         div()
@@ -193,42 +194,48 @@ impl RenderOnce for Help {
                     })
                 }
             })
-            .when_some(target.filter(|_| open), |d, target| {
+            .when(open, |d| {
                 let on_help = state.clone();
                 let out = state.clone();
-                d.child(float(
-                    target,
-                    Anchor::BottomLeft,
-                    Anchor::TopLeft,
-                    (-10., 0.),
-                    8.,
-                    3,
-                    div()
-                        .id("help-panel")
-                        .role(gpui::Role::Tooltip)
-                        .child(crate::a11y::open(crate::a11y::Node::new(
-                            crate::a11y::Role::Tooltip,
-                        )))
-                        .occlude()
-                        .on_hover(move |hovered, _, cx| {
-                            on_help.update(cx, |s, cx| {
-                                s.on_help = *hovered;
-                                s.hover();
-                                cx.notify();
-                            })
+                let panel = div()
+                    .id("help-panel")
+                    .role(gpui::Role::Tooltip)
+                    .child(crate::a11y::open(crate::a11y::Node::new(
+                        crate::a11y::Role::Tooltip,
+                    )))
+                    .occlude()
+                    .on_hover(move |hovered, _, cx| {
+                        on_help.update(cx, |s, cx| {
+                            s.on_help = *hovered;
+                            s.hover();
+                            cx.notify();
                         })
-                        .on_mouse_down_out(move |e, _, cx| {
-                            // A press on the ? is its own click.
-                            if target.contains(&e.position) {
-                                return;
-                            }
-                            out.update(cx, |s, cx| {
-                                s.shown = Shown::No;
-                                cx.notify();
-                            })
+                    })
+                    .on_mouse_down_out(move |e, _, cx| {
+                        // A press on the ? is its own click.
+                        if button.get().is_some_and(|b| b.contains(&e.position)) {
+                            return;
+                        }
+                        out.update(cx, |s, cx| {
+                            s.shown = Shown::No;
+                            cx.notify();
                         })
-                        .child(help_panel(self.children)),
-                ))
+                    })
+                    .child(help_panel(self.children));
+                // Over the ?'s box, which the help is attached to as it's laid out in this frame.
+                let own = Bounds::new(point(px(0.), px(0.)), size(px(16.), px(16.)));
+                d.child(
+                    div().absolute().top_0().left_0().size_full().child(layer(
+                        3,
+                        anchored()
+                            .position_mode(AnchoredPositionMode::Local)
+                            .attach(own, Anchor::BottomLeft)
+                            .anchor(Anchor::TopLeft)
+                            .offset(point(px(-10.), px(0.)))
+                            .snap_to_window_with_margin(px(8.))
+                            .child(panel),
+                    )),
+                )
             })
             .a11y(
                 crate::a11y::Node::new(crate::a11y::Role::Button)

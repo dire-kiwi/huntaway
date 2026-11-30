@@ -10,7 +10,7 @@ use std::rc::Rc;
 
 use gpui::{
     AnyElement, App, Context, ElementId, FocusHandle, IntoElement, KeyDownEvent, ParentElement,
-    Render, RenderOnce, SharedString, Task, Window, deferred, div, point, prelude::*, px,
+    Render, RenderOnce, SharedString, Task, Window, div, point, prelude::*, px,
 };
 use smallvec::SmallVec;
 
@@ -284,7 +284,9 @@ impl RenderOnce for Modal {
 
         let pressed = state.clone();
         let released = state.clone();
-        deferred(
+        // Its helps, lists and menus are over it (`layer`).
+        crate::popover::layer(
+            10,
             gpui::anchored().position(point(px(0.), px(0.))).child(
                 div()
                     .id(self.id)
@@ -314,7 +316,6 @@ impl RenderOnce for Modal {
                     .a11y(Node::new(Role::Generic).attr("data-modal", "")),
             ),
         )
-        .priority(10)
     }
 }
 
