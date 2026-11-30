@@ -6,6 +6,8 @@ license = "MIT AND Apache-2.0"
 description = "A2UI for the board (packages/a2ui): splitting a reply into its blocks, the catalogs, the macros and builder, the rules; builds for wasm32"
 
 [dependencies]
+# json_text: JSON an agent wrote read as JSON.parse reads it (a cut emoji, deep nesting).
+huntaway-protocol = { path = "../protocol" }
 indexmap = { version = "2", features = ["serde"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }

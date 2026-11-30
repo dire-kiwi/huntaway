@@ -382,7 +382,7 @@ pub fn action_of(text: &str) -> Option<Click> {
 }
 
 fn action_from(json: &str) -> Option<Action> {
-    let Ok(Value::Object(value)) = serde_json::from_str::<Value>(json) else {
+    let Ok(Value::Object(value)) = huntaway_protocol::json_text::from_str::<Value>(json) else {
         return None;
     };
     let (Some(Value::String(surface_id)), Some(Value::String(name))) =
