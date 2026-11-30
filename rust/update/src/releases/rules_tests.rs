@@ -50,7 +50,7 @@ fn release(tag: &str, prerelease: bool) -> GhRelease {
 
 fn picked(releases: &[GhRelease], pre: bool, bad: &[&str]) -> Option<String> {
     let bad: Vec<String> = bad.iter().map(|b| (*b).to_owned()).collect();
-    pick(releases, "linux-x64", pre, &bad).map(|p| version_string(&p.version))
+    pick(releases, TS_PACKAGE, "linux-x64", pre, &bad).map(|p| version_string(&p.version))
 }
 
 fn state(f: impl FnOnce(&mut Installed)) -> Installed {
@@ -171,11 +171,97 @@ fn prereleases_count_only_when_the_setting_is_on() {
 fn a_bad_version_isnt_offered() {
     let list = [release("v0.3.0", false), release("v0.2.0", false)];
     assert_eq!(picked(&list, false, &["0.3.0"]), some("0.2.0"));
-    let o: Vec<String> = offered(&list, "linux-x64", false, &["0.3.0".into()])
+    let o: Vec<String> = offered(&list, TS_PACKAGE, "linux-x64", false, &["0.3.0".into()])
         .iter()
         .map(|o| version_string(&o.version))
         .collect();
     assert_eq!(o, ["0.2.0"]);
+}
+
+/// `release(tag)` with its Rust package beside the TypeScript one, as the release workflow attaches both.
+fn with_rust(r: GhRelease) -> GhRelease {
+    let version = tag_version(&r.tag_name).to_owned();
+    let mut assets = r.assets.clone().unwrap_or_default();
+    for platform in ["linux-x64", "mac-arm64"] {
+        assets.push(asset(
+            &format!("huntaway-rs-server-{version}-{platform}.tar.gz"),
+            Some(DIGEST),
+        ));
+    }
+    GhRelease {
+        assets: Some(assets),
+        ..r
+    }
+}
+
+fn picked_rust(releases: &[GhRelease], pre: bool) -> Option<(String, String)> {
+    pick(releases, RUST_PACKAGE, "linux-x64", pre, &[])
+        .map(|p| (version_string(&p.version), p.asset.name))
+}
+
+#[test]
+fn a_rust_host_takes_the_rust_package_and_a_typescript_host_the_typescript_one() {
+    let list = [with_rust(release("v0.2.0", false))];
+    assert_eq!(
+        picked_rust(&list, false),
+        Some((
+            "0.2.0".into(),
+            "huntaway-rs-server-0.2.0-linux-x64.tar.gz".into()
+        ))
+    );
+    assert_eq!(
+        pick(&list, TS_PACKAGE, "linux-x64", false, &[]).map(|p| p.asset.name),
+        some("huntaway-server-0.2.0-linux-x64.tar.gz")
+    );
+    assert_eq!(
+        package_asset_name(RUST_PACKAGE, "1.2.3-rc.1", "mac-arm64"),
+        "huntaway-rs-server-1.2.3-rc.1-mac-arm64.tar.gz"
+    );
+}
+
+#[test]
+fn a_rust_host_skips_releases_without_a_rust_package_for_it() {
+    // 0.4.0 has only the TypeScript package, 0.3.5's Rust one has no digest, 0.3.2's is another platform's, and
+    // 0.3.1 is a prerelease: 0.3.0 is the newest a Rust host can run, though a TypeScript host would take 0.4.0.
+    let no_digest = GhRelease {
+        assets: Some(vec![asset(
+            "huntaway-rs-server-0.3.5-linux-x64.tar.gz",
+            None,
+        )]),
+        ..release("v0.3.5", false)
+    };
+    let other_platform = GhRelease {
+        assets: Some(vec![asset(
+            "huntaway-rs-server-0.3.2-mac-arm64.tar.gz",
+            Some(DIGEST),
+        )]),
+        ..release("v0.3.2", false)
+    };
+    let list = [
+        release("v0.4.0", false),
+        no_digest,
+        other_platform,
+        with_rust(release("v0.3.1", true)),
+        with_rust(release("v0.3.0", false)),
+        with_rust(release("v0.2.0", false)),
+    ];
+    assert_eq!(picked_rust(&list, false).map(|p| p.0), some("0.3.0"));
+    assert_eq!(picked_rust(&list, true).map(|p| p.0), some("0.3.1"));
+    assert_eq!(picked(&list, false, &[]), some("0.4.0"));
+    // A release list with no Rust package at all offers a Rust host nothing.
+    assert_eq!(picked_rust(&[release("v0.9.0", false)], true), None);
+    // Nor does a TypeScript host take a release that has only the Rust package.
+    let rust_only = GhRelease {
+        assets: Some(vec![asset(
+            "huntaway-rs-server-0.5.0-linux-x64.tar.gz",
+            Some(DIGEST),
+        )]),
+        ..release("v0.5.0", false)
+    };
+    assert_eq!(
+        pick(&[rust_only], TS_PACKAGE, "linux-x64", false, &[]),
+        None
+    );
 }
 
 #[test]

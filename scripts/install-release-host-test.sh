@@ -104,14 +104,13 @@ check "$odd" 7879 --data-dir "$odd"
 check "$tmp/home/.local/share/huntaway-effect" 7879 --version v10.0.0-rc.1
 [ "$(readlink "$tmp/servers/current")" = 10.0.0-rc.1 ] || fail "current doesn't point at 10.0.0-rc.1"
 out=$(run --version 9.11.0 2>&1) && fail "installed a draft: $out"
-# --rust (HE-141): the release's Rust server, beside the TypeScript one, with release updates off; installing the
-# TypeScript one again is the way back.
+# --rust (HE-141): the release's Rust server, beside the TypeScript one, with release updates on (it updates from the
+# releases' Rust package); installing the TypeScript one again is the way back.
 { jq '.[]' "$tmp/releases.json"; pkg=huntaway-rs-server release 9.10.0 false false; } | jq -s . > "$tmp/r" && mv "$tmp/r" "$tmp/releases.json"
-out=$(run --rust) || fail "the installer failed with --rust: $out"
+check "$tmp/home/.local/share/huntaway-effect" 7879 --rust
 [ "$(readlink "$tmp/servers/current")" = rs-9.10.0 ] || fail "current doesn't point at rs-9.10.0: $(readlink "$tmp/servers/current")"
-serve=$(printf '%s\n' "$out" | sed -n 's/^  \(.* serve .*\) …$/\1/p')
-got=$(sh -c "$serve" 2>&1) || fail "$serve didn't run: $got"
-printf '%s\n' "$got" | grep -qxF 'updates=' || fail "release updates on for the Rust server: $serve gave: $got"
+out=$(run --rust) || fail "the installer failed with --rust: $out"
+printf '%s\n' "$out" | grep -q 'the Rust server' || fail "the Rust server's commands don't say so: $out"
 out=$(run --version 9.10.0) || fail "the installer failed going back: $out"
 printf '%s\n' "$out" | grep -q 'already installed' || fail "9.10.0 wasn't kept installed: $out"
 [ "$(readlink "$tmp/servers/current")" = 9.10.0 ] || fail "current isn't back at 9.10.0: $(readlink "$tmp/servers/current")"

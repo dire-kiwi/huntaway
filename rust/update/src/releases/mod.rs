@@ -3,6 +3,11 @@
 //! newest this server could run into `<data dir>/app/<v>/` in the background (sha256, the tarball's safety rules, a
 //! smoke test), restart onto it on Update through the launcher, settle it as current once it is up, and roll back.
 //! `app/state.json` is shared with the desktop shell. The rules are [`rules`]; this is the service over them.
+//!
+//! The Rust host (HE-141) updates onto Rust releases only: a release's `huntaway-rs-server-<v>-<platform>.tar.gz`
+//! ([`RUST_PACKAGE`]), into `<data dir>/app-rs/` ([`APP_DIR`]) rather than the TypeScript host's `app/`, so neither
+//! host ever execs, stages over, prunes or rolls back to the other's releases on a folder both have run on. The rules
+//! (`state.json`, staging, startup, Roll back) are the same in either folder.
 
 pub mod rules;
 #[cfg(test)]
@@ -101,15 +106,27 @@ pub struct ReleaseConfig {
     pub bundled_server: Option<String>,
     pub skip_db_backup: bool,
     pub args: Vec<String>,
+    /// The release package this host updates from ([`RUST_PACKAGE`]).
+    pub package: String,
     pub app: PathBuf,
     pub backups: PathBuf,
     pub database: PathBuf,
+}
+
+/// The folder of the data folder the Rust host keeps the releases it downloaded in, with their `state.json`. The
+/// TypeScript host keeps its own in `app/` (which it prunes of anything its `state.json` doesn't name).
+pub const APP_DIR: &str = "app-rs";
+
+/// `<data dir>/app-rs`.
+pub fn app_dir(data_dir: &Path) -> PathBuf {
+    huntaway_store::datadir::DataDir::at(data_dir).file(APP_DIR)
 }
 
 impl ReleaseConfig {
     pub fn of(config: &ServerConfig) -> ReleaseConfig {
         let data = huntaway_store::datadir::DataDir::at(&config.data_dir);
         ReleaseConfig {
+            package: RUST_PACKAGE.into(),
             repo: config.release_repo.clone(),
             api: config.release_api.clone(),
             version: config.version.clone(),
@@ -121,7 +138,7 @@ impl ReleaseConfig {
             bundled_server: config.bundled_server.clone(),
             skip_db_backup: config.skip_db_backup,
             args: config.args.clone(),
-            app: data.file("app"),
+            app: app_dir(&config.data_dir),
             backups: data.backups(),
             database: data.database(),
         }
@@ -407,7 +424,7 @@ impl Releases {
         } else {
             return Err(Self::refused(res).await);
         };
-        let Some(picked) = pick(&releases, &self.c.platform, pre, &bad) else {
+        let Some(picked) = pick(&releases, &self.c.package, &self.c.platform, pre, &bad) else {
             return Ok(Checked {
                 etag,
                 releases: Some(releases),
@@ -461,6 +478,7 @@ impl Releases {
         Some(
             offered(
                 checked.releases.as_deref().unwrap_or_default(),
+                &self.c.package,
                 &self.c.platform,
                 (self.prereleases)(),
                 &bad,
@@ -722,7 +740,7 @@ impl Releases {
         let _ = std::fs::remove_file(&tarball);
         if !complete(partial) {
             return Err(JobFailed(format!(
-                "{} doesn't have huntaway, ia-shim and ui/index.html",
+                "{} doesn't have huntaway, huntaway-rs, ia-shim and ui/index.html",
                 asset.name
             )));
         }
@@ -1053,6 +1071,33 @@ impl Releases {
         }
     }
 
+    /// Why `version` can't be updated to when the last check listed it without this host's package (a hub on a
+    /// release whose Rust package wasn't attached, say).
+    fn without_package(&self, version: &Semver) -> Option<String> {
+        let checked = self.last().clone();
+        let release = checked.releases.iter().flatten().find(|r| {
+            r.draft != Some(true)
+                && parse_version(tag_version(&r.tag_name))
+                    .is_some_and(|rv| compare(&rv, version) == Ordering::Equal)
+        })?;
+        let name = package_asset_name(
+            &self.c.package,
+            tag_version(&release.tag_name),
+            &self.c.platform,
+        );
+        let has = release
+            .assets
+            .iter()
+            .flatten()
+            .any(|a| a.name == name && sha256_of(a).is_some());
+        (!has).then(|| {
+            format!(
+                "release {} has no {name} with a sha256, the package this host updates from",
+                version_string(version)
+            )
+        })
+    }
+
     /// Restarts onto `version` (a restart job): at once if staged, after its download otherwise.
     pub fn update(self: &Arc<Self>, version: &str) -> Result<(), RpcError> {
         if self.c.repo.is_none() {
@@ -1088,7 +1133,9 @@ impl Releases {
         if asset.is_none() && !self.is_staged(&v) {
             return Err(RpcError::invalid(
                 "version",
-                format!("{v} isn't the latest release; check for releases again"),
+                self.without_package(&parsed).unwrap_or_else(|| {
+                    format!("{v} isn't the latest release; check for releases again")
+                }),
             ));
         }
         let me = self.clone();
@@ -1240,8 +1287,9 @@ impl Releases {
                 if old != next {
                     tracing::info!(
                         module = "release",
-                        "this server ({}) is newer than the releases installed in app/ before it; forgetting them",
-                        self.c.version
+                        "this server ({}) is newer than the releases installed in {} before it; forgetting them",
+                        self.c.version,
+                        self.c.app.display()
                     );
                 }
                 return Ok(None);
@@ -1375,59 +1423,17 @@ impl Releases {
 /// that the desktop app didn't start execs the release in `app/` it last updated to, when that is newer than itself,
 /// passing itself as `HUNTAWAY_BUNDLED_SERVER` so Roll back can come back to it. A `trying` still set never came up
 /// and is marked bad. Returns when there's nothing to start, or the exec failed.
+///
+/// Only the Rust releases in `app-rs/` count: a newer TypeScript release the host updated to before it switched (in
+/// `app/`) is never started by a Rust host.
 pub fn exec_installed(config: &ServerConfig, supervisor: &Supervisor) {
-    let (Some(_), None, Some(_), Some(exe)) = (
-        &config.release_repo,
-        &config.desktop_version,
-        supervisor.pid,
-        config.exe.as_ref().map(|e| e.display().to_string()),
-    ) else {
-        return;
-    };
-    let app = huntaway_store::datadir::DataDir::at(&config.data_dir).file("app");
-    if running_from_app(&app, Some(&exe)).is_some() {
+    if supervisor.pid.is_none() {
         return;
     }
-    let Some(running) = parse_version(&config.version) else {
+    let Some((chosen, bin, env)) = chosen_at_startup(config) else {
         return;
     };
-    let old = read_installed(&app);
-    let ok: Vec<String> = [&old.current, &old.previous, &old.trying]
-        .into_iter()
-        .flatten()
-        .filter(|v| complete(&app.join(v)))
-        .cloned()
-        .collect();
-    let (next, chosen, failed) = choose_at_startup(&old, &running, |v| {
-        ok.iter().any(|o| o == v) && version_dir(&app, v).is_some()
-    });
-    if let Some(f) = failed {
-        tracing::warn!(
-            module = "release",
-            "release {f} didn't start last time, so it isn't started or offered again"
-        );
-    }
-    if next != old
-        && let Err(e) = write_installed(&app, &next)
-    {
-        tracing::warn!(
-            module = "release",
-            "choosing a release in app/ to start: {e}"
-        );
-        return;
-    }
-    let Some(chosen) = chosen else { return };
-    let bin = app.join(&chosen).join("huntaway");
-    tracing::info!(
-        module = "release",
-        "starting release {chosen}, which this host last updated to, from {}",
-        bin.display()
-    );
-    let env = if config.bundled_server.is_none() {
-        vec![("HUNTAWAY_BUNDLED_SERVER".to_owned(), exe.clone())]
-    } else {
-        vec![]
-    };
+    let app = app_dir(&config.data_dir);
     let failure = supervisor.exec(&bin.to_string_lossy(), &config.args, &env);
     tracing::warn!(
         module = "release",
@@ -1450,4 +1456,63 @@ pub fn exec_installed(config: &ServerConfig, supervisor: &Supervisor) {
             },
         );
     }
+}
+
+/// The release a server starts in its place: its version, its `huntaway` and what to add to its environment.
+pub type StartupChoice = (String, PathBuf, Vec<(String, String)>);
+
+/// [`exec_installed`]'s choice, with `state.json` changed for it (`trying` set, a `trying` left over marked bad):
+/// the version, the `huntaway` to exec and what to add to its environment. None when there's nothing to start.
+pub fn chosen_at_startup(config: &ServerConfig) -> Option<StartupChoice> {
+    let (Some(_), None, Some(exe)) = (
+        &config.release_repo,
+        &config.desktop_version,
+        config.exe.as_ref().map(|e| e.display().to_string()),
+    ) else {
+        return None;
+    };
+    let app = app_dir(&config.data_dir);
+    if running_from_app(&app, Some(&exe)).is_some() {
+        return None;
+    }
+    let running = parse_version(&config.version)?;
+    let old = read_installed(&app);
+    let ok: Vec<String> = [&old.current, &old.previous, &old.trying]
+        .into_iter()
+        .flatten()
+        .filter(|v| complete(&app.join(v)))
+        .cloned()
+        .collect();
+    let (next, chosen, failed) = choose_at_startup(&old, &running, |v| {
+        ok.iter().any(|o| o == v) && version_dir(&app, v).is_some()
+    });
+    if let Some(f) = failed {
+        tracing::warn!(
+            module = "release",
+            "release {f} didn't start last time, so it isn't started or offered again"
+        );
+    }
+    if next != old
+        && let Err(e) = write_installed(&app, &next)
+    {
+        tracing::warn!(
+            module = "release",
+            "choosing a release in {} to start: {e}",
+            app.display()
+        );
+        return None;
+    }
+    let chosen = chosen?;
+    let bin = app.join(&chosen).join("huntaway");
+    tracing::info!(
+        module = "release",
+        "starting release {chosen}, which this host last updated to, from {}",
+        bin.display()
+    );
+    let env = if config.bundled_server.is_none() {
+        vec![("HUNTAWAY_BUNDLED_SERVER".to_owned(), exe.clone())]
+    } else {
+        vec![]
+    };
+    Some((chosen, bin, env))
 }

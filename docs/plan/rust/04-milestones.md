@@ -370,7 +370,7 @@ phone's pairing (HE-91's `Devices`, which the phone app needs of a host and R8.2
   (`$HUNTAWAY_RS_BIN`, else a Rust release's `huntaway-rs` beside the launcher, else the checkout's
   `target/debug/huntaway-rs`); `serve` runs it in node's place under the launcher's loop, so restarts, crashes and an
   Update's exec go as they do for node. A TypeScript release package (`server/` beside the launcher) runs its own
-  server whatever the variable says, so a Rust host updates onto a TypeScript release and rolls back to itself.
+  server whatever the variable says (a Rust host no longer updates onto one: R9.2's release updates below).
   `scripts/test-server.sh` keeps the variable, builds `huntaway-rs` for it, and seeds a Rust host over its RPC.
 - **R9.3, the command line** (`huntaway-server::cli`): effect/cli's lexer, parser, values, help and refusals
   (`cli::parse`, `cli::help`) over `bin.ts`'s commands, so `huntaway-rs` takes and refuses the same command lines with
@@ -413,12 +413,28 @@ phone's pairing (HE-91's `Devices`, which the phone app needs of a host and R8.2
   `huntaway-rs` whatever `HUNTAWAY_RS_BIN` says, and `HUNTAWAY_PLUGIN_HOST`/`HUNTAWAY_NODE` at its plugin host and
   Node (the launcher itself takes a Rust release only with `HUNTAWAY_IMPL=rust`; a later change can make it take
   `huntaway-rs` beside it with no `server/` as Rust, and the preamble goes). The workflow attaches it as
-  `huntaway-rs-server-<v>-<os>-<arch>.tar.gz`, which no host updates from until the switch (R9.5) gives it the
-  `huntaway-server` name. Checked: the package built here (`--version` with no `HUNTAWAY_IMPL`, served on a free port
+  `huntaway-rs-server-<v>-<os>-<arch>.tar.gz`, which Rust hosts update from (below). Checked: the package built here (`--version` with no `HUNTAWAY_IMPL`, served on a free port
   and a fresh folder, `/api/health`'s version and commit, the UI, the docs plugin started from `plugin-host/`, the
   approval hook through `huntaway` and on its own), a TypeScript host and a Rust host each updated onto it from a fake GitHub (checked, downloaded, smoke-tested,
   staged, Update exec'd it as the same process and it settled as current, Roll back went back), and `releases.test.ts` with
-  `HUNTAWAY_IMPL=rust`. The workflow's YAML is not run here. The desktop app isn't in it yet (`HUNTAWAY_PACKAGE_DESKTOP=1`
+  `HUNTAWAY_IMPL=rust`. The workflow's YAML is not run here.
+- **Release updates on a Rust host** (HE-141, after R9.2): the Rust host's `Releases` takes a release's
+  `huntaway-rs-server-<v>-<platform>.tar.gz` (`rules::RUST_PACKAGE`; `offered`/`pick` take the package name) and
+  never its `huntaway-server-…`, and keeps what it downloads in `<data dir>/app-rs/` (`releases::APP_DIR`, its own
+  `state.json`) rather than the TypeScript host's `app/`, so on a folder both have run on neither execs, stages over,
+  prunes or rolls back to the other's releases, and startup's "exec the release it last updated to when newer" only
+  looks at its own kind. A release folder counts as complete for it only with `huntaway-rs` in it (a TypeScript
+  package under the Rust name is refused at staging). A hub's push (`hub.hosts.pushUpdate`) sends the hub's version
+  as before; the host updates onto that version's package of its own kind, and says when the release has none ("release
+  v has no huntaway-rs-server-v-linux-x64.tar.gz with a sha256, the package this host updates from"). The TypeScript
+  host is unchanged. `scripts/install-release-host.sh --rust` prints its commands with `HUNTAWAY_RELEASE_UPDATES` now.
+  Checked: `huntaway-update`'s tests (the asset choice for each kind, startup ignoring `app/` and TypeScript folders,
+  a check against a fake GitHub staging the Rust package of a release with both into `app-rs/`, refusing a
+  TypeScript server under the Rust name, and a hub's push of a version with and without a Rust package);
+  `releases.test.ts` with and without `HUNTAWAY_IMPL=rust`, whose fake releases now carry both packages (the other
+  kind's never comes up): each host checks, stages its own kind into its own folder, Update execs it as the same
+  process and it settles, broken releases are refused or marked bad, and Roll back goes back to the installed server;
+  `install-release-host-test.sh`. The desktop app isn't in it yet (`HUNTAWAY_PACKAGE_DESKTOP=1`
   adds it; the release keeps the Electron app until G6.2's gaps close, 02-ui.md).
 - **The phone**: `Devices` (`public.pair`, `hub.devices.*`, a device's `read`/`operate` session) in
   `huntaway-server::devices`. `scripts/phone-check.mjs` pairs apps/mobile's web build with a Rust host by PIN and
@@ -451,7 +467,8 @@ R9.5's code is built in HE-141; the switch on each machine is the user's ([06-sw
   and `projects.setupThread` (`huntaway-board`'s `projects::setup`, the server's `rpc/projects.rs`, with wire cases)
   are served.
 - **Not done**: the TypeScript server's removal (one release after the switch: [06-switch.md](06-switch.md#the-last-step-one-release-later)),
-  and publishing the Rust package under the `huntaway-server` name, which moves every release host onto it.
+  and publishing the Rust package under the `huntaway-server` name, which moves every TypeScript release host onto it
+  (it keeps its `huntaway-rs-server` name too, which Rust hosts update from; [06-switch.md](06-switch.md#the-last-step-one-release-later)).
 
 ## G0: the UI's foundation
 

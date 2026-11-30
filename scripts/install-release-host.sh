@@ -11,8 +11,8 @@
 # a user systemd service on Linux, or by hand), and the forced command for a hub that links it over SSH.
 #
 # --rust installs the release's Rust server instead (HE-141, docs/plan/rust/06-switch.md): its
-# huntaway-rs-server-<v>-linux-<arch>.tar.gz, into <dir>/rs-<v>/, on the same data folder. Until the releases name it
-# huntaway-server, release updates would take the host back to the TypeScript server, so its commands have them off.
+# huntaway-rs-server-<v>-linux-<arch>.tar.gz, into <dir>/rs-<v>/, on the same data folder. Its release updates take
+# the same Rust package of each newer release (into <data dir>/app-rs/), never the TypeScript one.
 # Installing a release again (with or without --rust) points current back at it, which is the way back.
 set -eu
 
@@ -77,13 +77,12 @@ else
 fi
 
 # A path that stays the same when a newer tarball is installed. The server itself starts the release it last updated to
-# (in <data dir>/app/), when that's newer than its own.
+# (in <data dir>/app/, or app-rs/ for the Rust server), when that's newer than its own.
 ln -sfn "$installed" "$dir/current"
 server=$dir/current/huntaway
-# Release updates, but on a Rust server, which they would take back to the TypeScript one (see --rust).
 updates="HUNTAWAY_RELEASE_UPDATES=$repo "
 with="with release updates on"
-if [ "$package" = huntaway-rs-server ]; then updates="" with="(the Rust server, with release updates off)"; fi
+if [ "$package" = huntaway-rs-server ]; then with="(the Rust server) with release updates on, from the releases' Rust package"; fi
 
 # For the shell: single-quoted, with any ' in it as '\''.
 q() { printf "'%s'" "$(printf '%s' "$1" | sed "s/'/'\\\\''/g")"; }

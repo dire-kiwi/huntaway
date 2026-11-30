@@ -430,9 +430,27 @@ pub struct Offer {
     pub asset: GhAsset,
 }
 
+/// The package a TypeScript host updates from: `huntaway-server-<v>-<platform>.tar.gz`.
+pub const TS_PACKAGE: &str = "huntaway-server";
+/// The package a Rust host updates from (HE-141): `huntaway-rs-server-<v>-<platform>.tar.gz`, `scripts/package-rust.sh`'s.
+/// A Rust host takes only this one, so an Update never takes it back to the TypeScript server.
+pub const RUST_PACKAGE: &str = "huntaway-rs-server";
+
+/// A release's tarball of `package` for `platform`, as the release workflow names it.
+pub fn package_asset_name(package: &str, version: &str, platform: &str) -> String {
+    format!("{package}-{version}-{platform}.tar.gz")
+}
+
 /// The releases a check could pick: not drafts, not prereleases unless included, not bad, with a semver tag and a
-/// server tarball for `platform` that has a sha256 digest.
-pub fn offered(releases: &[GhRelease], platform: &str, pre: bool, bad: &[String]) -> Vec<Offer> {
+/// server tarball of `package` (this host's kind: [`RUST_PACKAGE`] on the Rust host) for `platform` that has a sha256
+/// digest.
+pub fn offered(
+    releases: &[GhRelease],
+    package: &str,
+    platform: &str,
+    pre: bool,
+    bad: &[String],
+) -> Vec<Offer> {
     releases
         .iter()
         .filter_map(|r| {
@@ -444,7 +462,7 @@ pub fn offered(releases: &[GhRelease], platform: &str, pre: bool, bad: &[String]
             if bad.iter().any(|b| same_version(b, &version)) {
                 return None;
             }
-            let name = format!("huntaway-server-{text}-{platform}.tar.gz");
+            let name = package_asset_name(package, text, platform);
             let asset = r
                 .assets
                 .iter()
@@ -461,14 +479,19 @@ pub fn offered(releases: &[GhRelease], platform: &str, pre: bool, bad: &[String]
 }
 
 /// The highest of `offered` (the last of equals).
-pub fn pick(releases: &[GhRelease], platform: &str, pre: bool, bad: &[String]) -> Option<Offer> {
-    offered(releases, platform, pre, bad).into_iter().fold(
-        None,
-        |best: Option<Offer>, o| match best {
+pub fn pick(
+    releases: &[GhRelease],
+    package: &str,
+    platform: &str,
+    pre: bool,
+    bad: &[String],
+) -> Option<Offer> {
+    offered(releases, package, platform, pre, bad)
+        .into_iter()
+        .fold(None, |best: Option<Offer>, o| match best {
             Some(b) if compare(&o.version, &b.version) == Ordering::Less => Some(b),
             _ => Some(o),
-        },
-    )
+        })
 }
 
 /// The release a check picked, with its manifest's shell when it has one.
@@ -589,8 +612,10 @@ pub fn rate_limit(
 
 // ---------- the tarball ----------
 
-/// What a release's server needs beside it: itself, the shim its agents run under, and the UI it serves.
-pub const RELEASE_FILES: [&str; 3] = ["huntaway", "ia-shim", "ui/index.html"];
+/// What a release's server needs beside it: its launcher and the Rust server the launcher runs (a TypeScript
+/// release has `server/` there instead, so it never counts as one a Rust host can run), the shim its agents run
+/// under, and the UI it serves.
+pub const RELEASE_FILES: [&str; 4] = ["huntaway", "huntaway-rs", "ia-shim", "ui/index.html"];
 
 /// The tarball's entries (`tar -tzf`) must all be in one top folder, with nothing leading out of it.
 pub fn check_entries(listing: &str) -> Option<String> {
