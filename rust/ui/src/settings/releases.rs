@@ -29,6 +29,12 @@ pub trait ShellUpdater {
     fn kind(&self) -> Option<String>;
     fn update(&self, on_progress: Rc<dyn Fn(Value)>)
     -> LocalBoxFuture<'static, Result<(), String>>;
+    /// The notice's `shell` (`{version, install, path, outdated, package, error}`) when the app decides itself
+    /// whether it has an update (the GPUI desktop app, huntaway-desktop's `update::shell`), in place of the server's
+    /// `release.shell`, which describes an app that passed itself to the server. `release` is the server's.
+    fn shell(&self, _release: &Value) -> Option<Value> {
+        None
+    }
 }
 
 struct Shell(Rc<dyn ShellUpdater>);
@@ -458,19 +464,28 @@ impl SettingsPage {
         remote: bool,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
-        let shell = &release["shell"];
+        let updater = cx.try_global::<Shell>().map(|s| s.0.clone());
+        let own = updater
+            .as_ref()
+            .filter(|_| !remote)
+            .and_then(|u| u.shell(release));
+        let shell = own.as_ref().unwrap_or(&release["shell"]);
         if !shell.is_object() || shell["outdated"].as_bool() != Some(true) {
             return None;
         }
         let pkg = &shell["package"];
         let latest = &release["latest"];
         let install = shell["install"].as_str().unwrap_or_default().to_string();
-        let updater = cx.try_global::<Shell>().map(|s| s.0.clone());
         let kind = updater.as_ref().and_then(|u| u.kind());
         let can = !remote && pkg.is_object() && kind.as_deref() == Some(install.as_str());
         let key = format!("shell-{host}");
         let progress = self.local.shell_progress.get(&key).cloned();
-        let err = self.local.shell_error.get(&key).cloned();
+        let err = self
+            .local
+            .shell_error
+            .get(&key)
+            .cloned()
+            .or_else(|| shell["error"].as_str().map(str::to_owned));
         let copied = self.local.copied.as_deref() == Some(key.as_str());
         let command = (install == "pacman" && pkg.is_object())
             .then(|| format!("sudo pacman -U {}", pkg["url"].as_str().unwrap_or_default()));
@@ -509,7 +524,10 @@ impl SettingsPage {
                     .justify_between()
                     .gap(px(12.))
                     .child(
+                        // It wraps beside the button, as the React page's flex item shrinks.
                         div()
+                            .flex_1()
+                            .min_w_0()
                             .child(div().medium().text_color(theme::fg()).child(text(format!(
                                 "The desktop app {}has an update",
                                 if remote { "on this host " } else { "" }

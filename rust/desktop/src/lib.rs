@@ -11,6 +11,7 @@
 //! - [`pages`]: the progress and error pages.
 //! - [`app`]: the windows.
 //! - [`single`]: one app per folder; starting it again opens a window in the one that runs.
+//! - [`update`]: updating the app's own package from a release, and starting the new one.
 
 pub mod app;
 pub mod config;
@@ -19,6 +20,7 @@ pub mod pages;
 pub mod progress;
 pub mod servers;
 pub mod single;
+pub mod update;
 
 /// The assets the views load: huntaway-markdown's (its fonts, its icons under `markdown/`), then huntaway-ui's.
 pub struct Assets;

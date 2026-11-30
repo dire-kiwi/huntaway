@@ -265,7 +265,8 @@ export const failure = (error) => ({ _tag: "Failure", cause: [{ _tag: "Fail", er
  * requests with `page.route`. Every request the page makes is recorded (`{ tag, payload }`, oldest first, in the array
  * it returns) and given to `handle`, which returns undefined to let it through, an answer (`success(…)`,
  * `failure(…)`) to give instead of the server's, or a promise of either: a request held until the test lets it go.
- * Call it before the page opens.
+ * Call it before the page opens. Playwright passes each message on with an evaluate in the page that is a user gesture,
+ * so the page has the user's activation after each (its pings too, every 5 s): not for a check of what needs one.
  */
 export async function routeRpc(page, handle = () => undefined) {
   const calls = []

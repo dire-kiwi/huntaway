@@ -6,8 +6,9 @@
 //! The server to start: `HUNTAWAY_SERVER_BIN` or desktop.json's `serverBin`; else the `huntaway` beside this app's
 //! binary (a release with the app in it: the bundled server); else the checkout's `apps/server/bin/huntaway`, run with
 //! `HUNTAWAY_IMPL=rust` (and the `huntaway-rs` built beside this binary). Unlike the Electron app it doesn't choose
-//! among the releases installed in `<data>/app/` itself: the Rust server does that as it starts (`exec_installed`,
-//! R9.1), marking a version that never came up bad.
+//! among the releases installed in the data folder itself: the Rust server does that as it starts (`exec_installed`,
+//! R9.1), among the Rust releases in `<data>/app-rs/` (huntaway-update's `releases::APP_DIR`), marking a version that
+//! never came up bad.
 //!
 //! Plain threads, not GPUI: the windows hear what happens through the `News` callback.
 
@@ -753,6 +754,11 @@ impl Servers {
         ));
         server.stop();
         true
+    }
+
+    /// The app goes on after all (an update's new app didn't start): a server is started again as before [`Self::quit`].
+    pub fn resume(&self) {
+        self.state().stopping = false;
     }
 
     /// The pid of the launcher started here, if one runs.
