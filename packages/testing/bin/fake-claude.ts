@@ -38,27 +38,26 @@
 // "fake-ask-permission" (a Bash call), "fake-ask-question" (AskUserQuestion), "fake-ask-plan" (ExitPlanMode),
 // "fake-ask-mail" (the Google server's send_gmail_message), "fake-ask-event" (its manage_event, making an event) and
 // "fake-ask-sign-ins" (HE-49: the spaces server's space_request_sign_ins, as its card's input; an allowed one's reply
-// gives the input it was allowed with). It
-// waits for each `control_response` on stdin (taking in messages sent meanwhile), and its reply says what each answer
-// was ("permission Bash: allow", with a question's answers, a plan's new mode or a Google tool's input as allowed, or
-// "deny: <message>"). An allowed Google tool is run, with the input it was allowed with, on the `google` server of the
-// run's --mcp-config if it has one over stdio (such as the stub Google server), and the reply says what it returned. An `interrupt`
-// meanwhile cancels the request (`control_cancel_request`) and ends the turn as interrupted. A run whose input starts
-// with an `initialize` control request that registers the in-process "huntaway" server (`sdkMcpServers`) calls the
-// board's tools through it for each "fake-board-call <tool> <JSON arguments>" line in its prompt (an `mcp_message`
-// `tools/call` control request), waiting for each answer as for a permission, and its reply says what each returned
-// ("board wait: {...}"). A `/compact` prompt prints a compact_boundary. A prompt containing "fake-subagent" runs a
-// subagent (a Task call, with a Read inside it), and streams its reply's text (stream_event deltas) before the
-// assistant message. A prompt containing "fake-skill-fork" runs a forked skill (`/code-review`: a Skill call that Claude
-// Code runs as a `local_agent` subagent), whose child's Bash call is asked for as above before it goes on. A prompt
-// containing "fake-until-interrupted" keeps its turn going until an `interrupt` (which the
-// sleep before a reply doesn't heed), then ends it as Claude Code does: "[Request interrupted by user]" and an
-// error_during_execution result. A prompt containing "fake-until-steered" starts its sleep once a message is steered
-// in. A prompt containing "fake-dev-server" starts a dev server as Claude Code's Bash tool does
-// with run_in_background (a `pnpm dev` call, `background_tasks_changed` and `task_started`): a Node server listening on a
-// free port on 127.0.0.1, in a session of its own, which outlives the fake if it's killed outright. As Claude Code does,
-// the fake doesn't exit while it has one, even once its input ends; a `stop_task` stops one, and a SIGTERM stops them
-// all before it exits (HE-56).
+// gives the input it was allowed with). It waits for each `control_response` on stdin (taking in messages sent
+// meanwhile), and its reply says what each answer was ("permission Bash: allow", with a question's answers, a plan's
+// new mode or a Google tool's input as allowed, or "deny: <message>"). An allowed Google tool is run, with the input it
+// was allowed with, on the `google` server of the run's --mcp-config if it has one over stdio (such as the stub Google
+// server), and the reply says what it returned. An `interrupt` meanwhile cancels the request (`control_cancel_request`)
+// and ends the turn as interrupted. A run whose input starts with an `initialize` control request that registers the
+// in-process "huntaway" server (`sdkMcpServers`) calls the board's tools through it for each "fake-board-call <tool>
+// <JSON arguments>" line in its prompt (an `mcp_message` `tools/call` control request), waiting for each answer as for
+// a permission, and its reply says what each returned ("board wait: {...}"). A `/compact` prompt prints a
+// compact_boundary. A prompt containing "fake-subagent" runs a subagent (a Task call, with a Read inside it), and
+// streams its reply's text (stream_event deltas) before the assistant message. A prompt containing "fake-skill-fork"
+// runs a forked skill (`/code-review`: a Skill call that Claude Code runs as a `local_agent` subagent), whose child's
+// Bash call is asked for as above before it goes on. A prompt containing "fake-until-interrupted" keeps its turn going
+// until an `interrupt` (which the sleep before a reply doesn't heed), then ends it as Claude Code does: "[Request
+// interrupted by user]" and an error_during_execution result. A prompt containing "fake-until-steered" starts its sleep
+// once a message is steered in. A prompt containing "fake-dev-server" starts a dev server as Claude Code's Bash tool
+// does with run_in_background (a `pnpm dev` call, `background_tasks_changed` and `task_started`): a Node server
+// listening on a free port on 127.0.0.1, in a session of its own, which outlives the fake if it's killed outright. As
+// Claude Code does, the fake doesn't exit while it has one, even once its input ends; a `stop_task` stops one, and a
+// SIGTERM stops them all before it exits (HE-56). A first prompt with "fake-cut-emoji" cuts an emoji in each line.
 //
 // Interactive replies (HE-77). A prompt containing "fake-a2ui" is answered with an A2UI Express block, a form on the
 // surface "fake-form" (a title field and two buttons), one containing "fake-a2ui-choice" with the board's `Choice`
@@ -118,7 +117,8 @@ const parse = (line: string): unknown => {
 }
 const hex = (n: number) => randomUUID().replaceAll("-", "").slice(0, n)
 const sleep = (seconds: number) => new Promise<void>((done) => setTimeout(done, seconds * 1000))
-const emit = (v: Json) => process.stdout.write(`${JSON.stringify(v)}\n`)
+let cut = false // Half an emoji (`"\ud83d"`) in each line, as Claude Code writes when it cuts text in UTF-16 units.
+const emit = (v: Json) => process.stdout.write(`${JSON.stringify(cut ? { ...v, cut: "\u{1F600}".slice(0, 1) } : v)}\n`)
 /** Exit once stdout has drained; never resolves. */
 const exit = (code: number) =>
   new Promise<never>(() => {
@@ -244,6 +244,7 @@ if (args.includes("--version")) {
 }
 
 const prompt = await readPrompt()
+cut = prompt.includes("fake-cut-emoji")
 const log = env.HUNTAWAY_FAKE_CLAUDE_LOG
 // Files kept beside the log (or in the current folder without one).
 const beside = (name: string) => join(dirname(log ?? resolve(".")), name)

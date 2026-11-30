@@ -38,6 +38,7 @@
 //         attention, and the next, which does, is taken on by the workflow to Backlog.
 //   TES-12 (HE-118) a set led from TES with WEB-1 in a second project ("Web", WEB, a fresh repository): the lead's launch
 //         sets up WEB-1's worktree and is given it; its run ends in In review, and WEB-1, unchanged, closed as not done.
+//   TES-13 "fake-ask-permission fake-cut-emoji": as TES-4, every line of the agent's with half an emoji in it.
 // The report also has what the fake claude's agent runs were started with (its log): their config folders
 // (`CLAUDE_CONFIG_DIR`; runs-flow.sh gives the seed an empty one of its own) and the lead's `--add-dir`s.
 // It prints (or writes to --out) each task (`tasks.get`), its context (`tasks.context`, the meter's breakdown) and its
@@ -300,6 +301,15 @@ if (agent === "claude") {
   await until("TES-12", "ran", (t) => !t.running && items(t).some((i) => i.type === "turn_result"))
   await until("WEB-1", "closed by its lead's end", (t) => t.status !== "todo")
   keys.push("TES-12", "WEB-1")
+
+  // TES-13 (HE-141): every line the agent writes has half an emoji in it ("fake-cut-emoji", a lone surrogate escape,
+  // which `JSON.parse` reads and serde_json refuses): its permission prompt is asked, its tool call completes, and its
+  // turn ends.
+  const thirteen = create("Cut", "fake-ask-permission fake-cut-emoji", true).id
+  pin(thirteen)
+  rpc("permissions.answer", { id: (await prompted("TES-13", thirteen)).id, answer: { decision: "allow" } })
+  await until("TES-13", "ran", (t) => !t.running && items(t).some((i) => i.type === "turn_result"))
+  keys.push("TES-13")
 } else {
   // TES-6 (Codex and ACP agents): a call of the board's tools (a dynamic tool's for Codex, the board's MCP server's
   // through `mcp-stdio` for the ACP agent), one both hosts serve (`a2ui_rules`).
