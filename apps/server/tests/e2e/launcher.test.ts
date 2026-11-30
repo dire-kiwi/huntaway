@@ -37,6 +37,9 @@ const environ = (pid: number) =>
     )
   })
 
+/** The folder of the data folder the server keeps its releases in: app-rs/ for the Rust server (HE-141). */
+const APP = process.env["HUNTAWAY_IMPL"] === "rust" ? "app-rs" : "app"
+
 const SERVE = (dataDir: string) => ["serve", "--port", "0", "--host", "127.0.0.1", "--data-dir", dataDir, "--no-agents"]
 
 const makeClient = RpcClient.make(CliRpcs)
@@ -140,13 +143,16 @@ describe("bin/huntaway", () => {
       const path = yield* Path.Path
       const dataDir = yield* e2eDataDir
       const out = `${dataDir}/started`
-      // A release in app/ that says how it was started, in place of serving.
-      const dir = `${dataDir}/app/9.9.9`
+      // A release in app/ (app-rs/ and with huntaway-rs for the Rust server, HE-141) that says how it was started, in
+      // place of serving.
+      const app = `${dataDir}/${APP}`
+      const dir = `${app}/9.9.9`
       yield* fs.makeDirectory(`${dir}/ui`, { recursive: true })
       yield* fs.writeFileString(`${dir}/huntaway`, `#!/bin/sh\necho "$$ $HUNTAWAY_BUNDLED_SERVER $*" > ${out}\n`, { mode: 0o755 })
+      yield* fs.writeFileString(`${dir}/huntaway-rs`, "")
       yield* fs.writeFileString(`${dir}/ia-shim`, "")
       yield* fs.writeFileString(`${dir}/ui/index.html`, "")
-      yield* fs.writeFileString(`${dataDir}/app/state.json`, '{"current":"9.9.9","bad":[]}')
+      yield* fs.writeFileString(`${app}/state.json`, '{"current":"9.9.9","bad":[]}')
       const args = [...SERVE(dataDir), "--release-updates", "o/r"]
       const server = yield* launchServer(args, { HUNTAWAY_DESKTOP_VERSION: undefined, HUNTAWAY_BUNDLED_SERVER: undefined })
       assert.strictEqual(yield* server.exited, 0)
@@ -154,7 +160,7 @@ describe("bin/huntaway", () => {
       assert.strictEqual(Number(pid), server.pid, "the release runs as the launcher's process")
       assert.strictEqual(bundled, yield* fs.realPath(yield* path.fromFileUrl(launcherUrl)), "so that Roll back can come back to this server")
       assert.deepStrictEqual(given, args)
-      assert.include(yield* fs.readFileString(`${dataDir}/app/state.json`), '"trying":"9.9.9"')
+      assert.include(yield* fs.readFileString(`${app}/state.json`), '"trying":"9.9.9"')
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
   )
 })

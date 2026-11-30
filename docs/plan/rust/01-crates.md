@@ -1884,7 +1884,9 @@ frame with `\n`.
   integers, ids in the contract's forms. A table of cases per column family is the test.
 - **The same files.** `auth_token`, `hub_token`, `import.json`, `runs/<id>/{spec.json, run.json, out.jsonl,
   input.jsonl, mcp.json, mcp-run.json, codex.json, acp.json}`, the tmux socket, attachments, `speech/models/`,
-  `browser/`, `plugins/<id>/plugin.db`, `app/state.json` (shared with the desktop shell) and the rest `DataDir` names:
+  `browser/`, `plugins/<id>/plugin.db`, `app/state.json` (shared with the desktop shell; the Rust host's own release
+  updates go in `app-rs/` with a `state.json` of the same shape, [06-switch.md](06-switch.md#a-host-installed-from-a-release))
+  and the rest `DataDir` names:
   their serde types are in `huntaway-store::files`, field order and optional fields as the TypeScript writes them.
   JSON is compared as values, not bytes, except where a reader depends on bytes (`out.jsonl`'s offsets are the shim's).
 - **One host at a time.** The Rust host takes the same guard the TypeScript one does against a second server on the
