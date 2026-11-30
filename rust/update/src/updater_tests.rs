@@ -1,6 +1,6 @@
 //! Updater.test.ts's cases for a checkout host: following a deployment (whose `/api/health` is a little server of the
-//! test's own), what a hub bundles, a hub's push and its refusals, and a rebuild that can't run. Git runs for real in
-//! temp folders. (`buildsShim` isn't ported: the Rust server's rebuild builds the server and the shim with cargo.)
+//! test's own), what a hub bundles, a hub's push and its refusals, a rebuild that can't run, and what a rebuild
+//! builds (with stand-ins for pnpm and cargo). Git runs for real in temp folders. (`buildsShim` isn't ported: the Rust server's rebuild builds the server and the shim with cargo.)
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -134,9 +134,28 @@ fn host(
     running: Option<String>,
     release_repo: Option<&str>,
 ) -> Host {
+    host_with(
+        src,
+        deployed,
+        running,
+        release_repo,
+        Supervisor::default(),
+        |_| {},
+    )
+}
+
+/// `host`, with `supervisor` and its updater's config as `config` leaves it.
+fn host_with(
+    src: Option<&Path>,
+    deployed: Option<String>,
+    running: Option<String>,
+    release_repo: Option<&str>,
+    supervisor: Supervisor,
+    config: impl FnOnce(&mut UpdaterConfig),
+) -> Host {
     let data = tempfile::tempdir().unwrap();
     let events = Arc::new(Events::new());
-    let restarts = Restarts::new(events.clone(), Supervisor::default(), vec!["serve".into()]);
+    let restarts = Restarts::new(events.clone(), supervisor, vec!["serve".into()]);
     let mut server = huntaway_platform::config::ServerConfig::test(data.path());
     server.release_repo = release_repo.map(str::to_owned);
     server.release_api = "http://127.0.0.1:9".into();
@@ -154,17 +173,21 @@ fn host(
         restarts: restarts.clone(),
     });
     let running = running.or_else(|| src.map(|s| git_in(s, &["rev-parse", "HEAD"])));
+    let mut c = UpdaterConfig {
+        source_dir: src.map(Path::to_path_buf),
+        update_from: deployed,
+        release_repo: release_repo.map(str::to_owned),
+        version: "0.1.0".into(),
+        exe: None,
+        home: data.path().to_path_buf(),
+        path: String::new(),
+        data_dir: data.path().to_path_buf(),
+        rs_bin: None,
+        cargo_target_dir: None,
+    };
+    config(&mut c);
     let updater = Updater::new(UpdaterParts {
-        config: UpdaterConfig {
-            source_dir: src.map(Path::to_path_buf),
-            update_from: deployed,
-            release_repo: release_repo.map(str::to_owned),
-            version: "0.1.0".into(),
-            exe: None,
-            home: data.path().to_path_buf(),
-            path: String::new(),
-            data_dir: data.path().to_path_buf(),
-        },
+        config: c,
         boot_id: "boot".into(),
         started_at: "now".into(),
         running,
@@ -525,4 +548,138 @@ fn a_rebuild_runs_pnpm_from_path_else_the_pinned_one_through_npx() {
         pnpm_command(&e, empty.path()),
         ("npx".into(), vec!["--yes".into(), "pnpm".into()])
     );
+}
+
+#[test]
+fn a_rebuild_builds_the_profile_the_launcher_runs() {
+    let src = tempfile::tempdir().unwrap();
+    let target = src.path().join("target");
+    let t = target.display();
+    assert_eq!(rebuild_profile(None, &target), Ok("debug"));
+    assert_eq!(rebuild_profile(Some(""), &target), Ok("debug"));
+    let debug = format!("{t}/debug/huntaway-rs");
+    let release = format!("{t}/release/huntaway-rs");
+    assert_eq!(rebuild_profile(Some(&debug), &target), Ok("debug"));
+    assert_eq!(rebuild_profile(Some(&release), &target), Ok("release"));
+    // The same file by another path (the desktop app's `HUNTAWAY_RS_BIN`, through a link to the checkout).
+    std::fs::create_dir_all(target.join("release")).unwrap();
+    std::fs::write(target.join("release/huntaway-rs"), "").unwrap();
+    let link = tempfile::tempdir().unwrap();
+    std::os::unix::fs::symlink(src.path(), link.path().join("checkout")).unwrap();
+    let linked = link.path().join("checkout/target/release/huntaway-rs");
+    assert_eq!(
+        rebuild_profile(Some(&linked.display().to_string()), &target),
+        Ok("release")
+    );
+    // Any other: the restart would run it unchanged.
+    let e = rebuild_profile(Some("/opt/huntaway-rs"), &target).unwrap_err();
+    assert!(e.contains("HUNTAWAY_RS_BIN is /opt/huntaway-rs"), "{e}");
+    let e = rebuild_profile(Some(&format!("{t}/other/huntaway-rs")), &target).unwrap_err();
+    assert!(e.contains("rebuild it by hand"), "{e}");
+}
+
+/// A program for a rebuild's step that does nothing and succeeds.
+fn succeeds(path: &Path) {
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(path, "#!/bin/sh\nexit 0\n").unwrap();
+    std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755)).unwrap();
+}
+
+/// A rebuild of `src` with stand-ins for pnpm and cargo, and `rs_bin`: the commands it ran (its log's `$ ` lines),
+/// and the launcher it restarted into.
+async fn rebuild(src: &Path, rs_bin: Option<String>) -> (Vec<String>, Vec<String>) {
+    let bin = tempfile::tempdir().unwrap();
+    succeeds(&bin.path().join("pnpm"));
+    succeeds(&bin.path().join("cargo"));
+    let (supervisor, calls) = Supervisor::recording();
+    let path = bin.path().display().to_string();
+    let running = Some("0".repeat(40));
+    let h = host_with(Some(src), None, running, None, supervisor, |c| {
+        c.path = path;
+        c.rs_bin = rs_bin;
+    });
+    let mut watch = h.events.watch(None);
+    h.updater.restart(true).unwrap();
+    let mut commands = vec![];
+    loop {
+        let e = watch.live.recv().await.unwrap();
+        if e.kind() == "restart_log"
+            && let Some(c) = e.0["line"].as_str().unwrap().strip_prefix("$ ")
+        {
+            commands.push(c.to_owned());
+        }
+        if e.kind() == "restart" && e.0["phase"] == "failed" {
+            break;
+        }
+    }
+    let exes = calls
+        .lock()
+        .unwrap()
+        .iter()
+        .map(|c| c.exe.clone())
+        .collect();
+    (commands, exes)
+}
+
+#[tokio::test]
+async fn a_rebuild_builds_the_gpui_web_build_it_serves_and_the_server_the_launcher_runs() {
+    let src = tempfile::tempdir().unwrap();
+    let s = src.path().display().to_string();
+    // A checkout that serves its GPUI web build, run by HUNTAWAY_RS_BIN's release build (the desktop app's way).
+    std::fs::create_dir_all(src.path().join("rust/web/dist")).unwrap();
+    succeeds(&src.path().join("rust/web/build.sh"));
+    let (commands, exes) =
+        rebuild(src.path(), Some(format!("{s}/target/release/huntaway-rs"))).await;
+    let install =
+        "pnpm install --frozen-lockfile --filter huntaway-server... --filter huntaway-web...";
+    assert_eq!(
+        commands,
+        [
+            install.to_owned(),
+            "pnpm --filter huntaway-web run build".to_owned(),
+            format!("{s}/rust/web/build.sh"),
+            "cargo build --release -p huntaway-server -p ia-shim".to_owned(),
+        ]
+    );
+    assert_eq!(exes, [format!("{s}/apps/server/bin/huntaway")]);
+    // One without rust/web/dist serves the React app at /, and the launcher's default is the debug build.
+    std::fs::remove_dir_all(src.path().join("rust/web/dist")).unwrap();
+    let (commands, _) = rebuild(src.path(), None).await;
+    assert_eq!(
+        commands,
+        [
+            install,
+            "pnpm --filter huntaway-web run build",
+            "cargo build -p huntaway-server -p ia-shim",
+        ]
+    );
+}
+
+#[tokio::test]
+async fn a_rebuild_that_wouldnt_run_what_it_builds_is_refused_before_the_checkout_changes() {
+    let c = checkout();
+    let ahead = commit(&c.origin, "ahead");
+    let h = host_with(Some(&c.src), None, None, None, Supervisor::default(), |u| {
+        u.rs_bin = Some("/opt/huntaway-rs".into())
+    });
+    let reason = |e: RpcError| match e {
+        RpcError::Unavailable { reason, .. } => reason,
+        other => format!("{other:?}"),
+    };
+    let e = h.updater.restart(true).unwrap_err();
+    assert!(reason(e).contains("HUNTAWAY_RS_BIN is /opt/huntaway-rs"));
+    let e = h
+        .updater
+        .update(UpdateRequest {
+            commit: Some(ahead),
+            bundle: None,
+            branch: None,
+            version: None,
+        })
+        .await
+        .unwrap_err();
+    assert!(reason(e).contains("HUNTAWAY_RS_BIN is /opt/huntaway-rs"));
+    assert_eq!(git_in(&c.src, &["rev-parse", "HEAD"]), c.first);
+    assert!(h.restarts.current().is_none());
 }
