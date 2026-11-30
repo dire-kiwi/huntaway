@@ -898,7 +898,7 @@ async fn deleting_a_project_deletes_its_tasks_and_data_folder_never_its_reposito
 }
 
 #[tokio::test]
-async fn deleting_a_project_is_refused_while_its_agents_run_or_its_tasks_have_worktrees() {
+async fn deleting_a_project_is_refused_while_its_agents_run() {
     let b = board();
     let p = b.make("x").await;
     b.insert_task("t", &p);
@@ -907,9 +907,11 @@ async fn deleting_a_project_is_refused_while_its_agents_run_or_its_tasks_have_wo
         reason(b.areas.projects_delete(&p.id).await),
         "agent_running"
     );
-    b.sql("UPDATE tasks SET running = 0, worktree_path = '/somewhere'");
-    assert_eq!(tag(b.areas.projects_delete(&p.id).await), "Unavailable");
     assert!(b.areas.projects_get(&p.id).is_ok());
+    // Its tasks' worktrees are the server's to remove first (`Worktrees::clear_project`): the board deletes it.
+    b.sql("UPDATE tasks SET running = 0, worktree_path = '/somewhere'");
+    b.areas.projects_delete(&p.id).await.unwrap();
+    assert_eq!(tag(b.areas.projects_get(&p.id)), "NotFound");
 }
 
 #[tokio::test]
