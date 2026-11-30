@@ -716,8 +716,10 @@ is shown; a key typed in one isn't a shortcut of the board's (`shortcuts.ts` `fo
 - **Checks.** `tests/ui/plan.test.mjs`, `planDiagrams.test.mjs`, `planTheme.test.mjs` and `documentCsp.test.mjs` (the
   old ones), on the demo board (`--demo`), with `tests/ui/documents.mjs`: a document's contents and a send's answer are
   given on the page's RPC websocket (`routeDocuments`; agents are off), and "a version written over" gets its `task`
-  event the same way. Skipped, with its reason in the file: "a touch held on the board doesn't let a plan open a link",
-  as on Chromium 155 the board's activation after the held touch didn't run out while the plan kept taking the focus.
+  event the same way. Playwright's `routeWebSocket` passes each message the page sends on with a `userGesture`
+  evaluate in the page, which activates it (each ping, every 5 s): the checks that a plan can't open a link without the
+  user's input give the plan in the page instead (`documentInPage`), and "a touch held on the board doesn't let a plan
+  open a link", skipped from 6.2 as the board's activation after the held touch didn't run out, runs again (HE-141).
   `markdownImages.test.mjs` is about a task's description (Markdown), not its documents, and isn't ported here.
 
 ### Step 1 as done for `docs/` (6.3, HE-7)

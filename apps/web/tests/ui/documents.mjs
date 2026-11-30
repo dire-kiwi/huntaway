@@ -32,7 +32,7 @@ export const planDocument = (content, { open = false, versions = null, version =
  * Sits between the page and its server on the RPC websocket, for `task`. `document(payload)`, if given, answers its
  * `tasks.document` (undefined lets it through); its `tasks.send` is recorded in `sent` (the texts) and answered with the
  * task, once `hold()` (if given) resolves. `push(event)` gives the page a board event, as its server would. Call it
- * before the page opens.
+ * before the page opens. Each message the page sends then activates it, as a user gesture does: see `documentInPage`.
  */
 export async function routeDocuments(page, server, task, { document, hold } = {}) {
   const sent = []
@@ -73,6 +73,38 @@ export async function routeDocuments(page, server, task, { document, hold } = {}
     at.ws.send(`${JSON.stringify({ _tag: "Chunk", requestId: at.watch, values: [event] })}\n`)
   }
   return { sent, push }
+}
+
+/**
+ * Answers `task`'s `tasks.document` with `document` in the page itself, for a check that must not give the page a user
+ * activation: `routeDocuments` (Playwright's `routeWebSocket`) hands each message the page sends its server on with a
+ * `Runtime.callFunctionOn` in the page that has `userGesture: true`, so each RPC ping (every 5 s), ack or request
+ * activated the board as if the user had clicked it (HE-141). This wraps the page's `WebSocket` (an init script, in the
+ * board's own document only) and touches nothing else. Call it before the page opens.
+ */
+export async function documentInPage(page, task, document) {
+  await page.addInitScript(
+    ([id, value]) => {
+      if (window !== window.top) return
+      const send = Object.getOwnPropertyDescriptor(WebSocket.prototype, "send").value
+      WebSocket.prototype.send = function (data) {
+        if (typeof data !== "string" || !new URL(this.url).pathname.endsWith("/api/rpc")) {
+          send.call(this, data)
+          return
+        }
+        const through = []
+        for (const line of data.split("\n").filter(Boolean)) {
+          const r = JSON.parse(line)
+          if (r._tag === "Request" && r.tag === "tasks.document" && r.payload?.id === id) {
+            const exit = { _tag: "Exit", requestId: r.id, exit: { _tag: "Success", value } }
+            setTimeout(() => this.dispatchEvent(new MessageEvent("message", { data: `${JSON.stringify(exit)}\n` })))
+          } else through.push(`${line}\n`)
+        }
+        if (through.length) send.call(this, through.join(""))
+      }
+    },
+    [task.id, document],
+  )
 }
 
 /** The page's own frames: the document's (the first), and the frames in it. */
