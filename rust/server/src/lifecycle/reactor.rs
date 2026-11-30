@@ -12,7 +12,8 @@
 //! a run's end, its automations' step (R7.3, `Routines.runEnded`); stack titles (`StackTitles.changed`), what a done or
 //! deleted task's agents left running (`DevServers.stopLeft`), an unpinned title's refresh (R3.6, R3.7); R7.4's
 //! workflows (`ReviewFinished`, `WorkflowWorkDone`, `WorkflowRunSettled`, `PromptStarted`, `ProjectChanged`, a move). The rest
-//! joins with its area: status scripts, temp folders (`TaskTmp`), telemetry (the `match` below names each).
+//! joins with its area: status scripts (the `match` below names each). A deleted task's temp folder goes, and a done
+//! one's once no agent works in it (`TaskTmp`).
 
 use std::sync::Arc;
 
@@ -287,12 +288,34 @@ pub async fn handle(r: &Reactor, change: Change) {
                     if let Some(runs) = &r.runs {
                         let _ = runs.runs.abort(&id).await;
                     }
-                    if let Err(e) = r.areas.tasks_delete(&id, false, &Actor::Board).await {
+                    if let Err(e) = r.areas.delete_task(&id, false, &Actor::Board).await {
                         tracing::debug!(
                             module = "reactor",
                             "task={id} deleting a stack thread: {e:?}"
                         );
                     }
+                }
+            }
+            // A deleted task's temp folder goes (in the background), with what it left running; done with no agent left
+            // in it, its folder goes too (it may be a review thread's run ending).
+            if let Some(git) = &r.git {
+                match (&before, &after) {
+                    (Some(gone), None) => git.task_tmp.deleted(&gone.id),
+                    (_, Some(a))
+                        if moved || before.as_ref().map(|b| b.running) != Some(a.running) =>
+                    {
+                        let review_of = match a.kind {
+                            TaskKind::Review => a.parent_id.as_deref(),
+                            _ => None,
+                        };
+                        git.task_tmp.changed(
+                            &a.id,
+                            a.kind == TaskKind::Task,
+                            review_of,
+                            a.status == Status::Done,
+                        );
+                    }
+                    _ => {}
                 }
             }
             if let Some(runs) = &r.runs {

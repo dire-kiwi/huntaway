@@ -162,39 +162,19 @@ pub fn register(r: &mut Registry) {
             )
         },
     );
-    // `TaskDeletion`: its run is stopped and its queue dropped first (and its reviewers'), then its worktree goes. This
-    // host removes no worktree yet: a task with one is refused rather than left with its folder.
+    // `TaskDeletion`: its run is stopped and its queue dropped first (and its reviewers'), then its worktree goes.
     r.unary(
         tasks::Delete::TAG,
         tasks::Delete::SCOPE,
         |call, p: tasks::DeletePayload| async move {
-            let areas = &call.server.areas;
-            let found = areas.tasks_get_by_id(&p.id);
-            if let Ok(t) = &found
-                && t.worktree_path.is_some()
-            {
-                return unavailable(
-                    tasks::Delete::TAG,
-                    "removing a task's worktree comes with git worktrees (R5)",
-                );
-            }
-            if let (Ok(t), Some(runs)) = (&found, call.server.runs())
-                && !(t.kind == huntaway_protocol::contracts::TaskKind::Task
-                    && t.task_type == Some(huntaway_protocol::contracts::TaskType::Assistant))
-            {
-                let _ = runs.runs.abort(&p.id).await;
-                let reviews = call
-                    .server
-                    .db
-                    .read(|c| huntaway_board::tasks::repo::review_threads(c, &p.id))
-                    .unwrap_or_default();
-                for r in reviews {
-                    let _ = runs.runs.abort(&r.id).await;
-                }
-            }
-            let done = areas
-                .tasks_delete(&p.id, p.delete_branch == Some(true), &actor(&call))
-                .await;
+            let by = actor(&call);
+            let done = crate::task_deletion::delete(
+                &call.server,
+                &p.id,
+                p.delete_branch == Some(true),
+                &by,
+            )
+            .await;
             match done {
                 Ok(()) => success(()),
                 Err(e) => answer::<()>(Err(board_fail(e))),

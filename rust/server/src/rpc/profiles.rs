@@ -23,7 +23,14 @@ pub fn register(r: &mut Registry) {
     });
     // Its projects' worktrees go first (`Worktrees.deleteProfile`).
     r.method::<p::ProfilesDelete, _, _>(|call, payload| async move {
-        answer(Profiles::of(&call.server).delete(&payload.id))
+        let id = &payload.id;
+        // A profile that isn't there is `Profiles::delete`'s to say.
+        if let Err(e) = call.server.git().worktrees.clear_profile(id).await {
+            return answer::<()>(Err(crate::board::Fail::Error(crate::git_area::refused(
+                e, "profile", id,
+            ))));
+        }
+        answer(Profiles::of(&call.server).delete(id))
     });
     r.method::<p::ConfigsList, _, _>(
         |call, ()| async move { answer(call.server.board.configs_list()) },

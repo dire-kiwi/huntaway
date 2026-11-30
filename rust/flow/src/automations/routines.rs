@@ -370,7 +370,8 @@ impl Automations {
             .read(|c| rows::old_routine_threads(c, &cutoff))
             .unwrap_or_default();
         for id in old {
-            if let Err(e) = self.areas.tasks_delete(&id, false, &Actor::Board).await {
+            // `TaskDeletion`: its agent stopped and its worktree removed first.
+            if let Err(e) = self.areas.delete_task(&id, false, &Actor::Board).await {
                 tracing::warn!(
                     module = "automations",
                     "task={id} pruning an old routine thread: {e:?}"

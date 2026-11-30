@@ -5,6 +5,9 @@
 //! [`GitFailed`] with git's own message, as the old `git_ok`.
 //!
 //! Hooks are not switched off: the old server ran them for `worktree add` too.
+//!
+//! Git that is stopped before it ends (its request interrupted, its time up) is sent SIGTERM, then SIGKILL a few seconds
+//! on ([`STOP_GRACE`]): on SIGTERM git removes its lock files, which SIGKILL would leave behind.
 
 use std::process::Stdio;
 use std::sync::Arc;
@@ -139,6 +142,45 @@ async fn collect(mut stream: impl AsyncRead + Unpin, max: usize) -> (Vec<u8>, bo
     }
 }
 
+/// How long git has after SIGTERM to end before it's killed.
+pub const STOP_GRACE: Duration = Duration::from_secs(3);
+
+/// A git process not yet waited for to its end. Dropped before that (its caller stopped waiting, a client's request
+/// interrupted or its socket closed, or its time was up), it's sent SIGTERM, as the TypeScript's are, so git removes
+/// its lock files (`.git/index.lock`) rather than leaving them to fail every later command in the worktree; then,
+/// still there after [`STOP_GRACE`], SIGKILL. Waited for in the background, so its pid isn't reused meanwhile.
+struct Running(Option<tokio::process::Child>);
+
+impl Drop for Running {
+    fn drop(&mut self) {
+        let Some(mut child) = self.0.take() else {
+            return;
+        };
+        if let Some(pid) = child.id().and_then(|p| i32::try_from(p).ok()) {
+            // SAFETY: kill(2) on the child's pid, which can't be reused until it is waited for; a failure is ignored.
+            unsafe {
+                libc::kill(pid, libc::SIGTERM);
+            }
+        }
+        match tokio::runtime::Handle::try_current() {
+            Ok(rt) => {
+                rt.spawn(async move {
+                    if tokio::time::timeout(STOP_GRACE, child.wait())
+                        .await
+                        .is_err()
+                    {
+                        let _ = child.kill().await;
+                    }
+                });
+            }
+            // No runtime to wait in (it is shutting down): killed now.
+            Err(_) => {
+                let _ = child.start_kill();
+            }
+        }
+    }
+}
+
 /// Runs git. Cheap to clone.
 #[derive(Debug, Clone, Default)]
 pub struct Git {
@@ -183,8 +225,7 @@ impl Git {
         cmd.args(args)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .kill_on_drop(true);
+            .stderr(Stdio::piped());
         let mut env: Vec<(&str, Option<&str>)> = self
             .env
             .iter()
@@ -203,10 +244,11 @@ impl Git {
         }
         let max = options.max_bytes.unwrap_or(MAX_GIT_OUTPUT);
         let once = async {
-            let mut child = cmd.spawn().map_err(|e| e.to_string())?;
-            let stdin = child.stdin.take();
-            let stdout = child.stdout.take();
-            let stderr = child.stderr.take();
+            let mut child = Running(Some(cmd.spawn().map_err(|e| e.to_string())?));
+            let running = child.0.as_mut().ok_or("git went")?;
+            let stdin = running.stdin.take();
+            let stdout = running.stdout.take();
+            let stderr = running.stderr.take();
             let input = options.stdin.clone().unwrap_or_default();
             let write = async {
                 if let Some(mut pipe) = stdin {
@@ -226,7 +268,9 @@ impl Git {
                     None => vec![],
                 }
             };
-            let ((), out, err, status) = tokio::join!(write, out, err, child.wait());
+            let ((), out, err, status) = tokio::join!(write, out, err, running.wait());
+            // Ended: nothing for `Running` to stop.
+            child.0 = None;
             let status = status.map_err(|e| e.to_string())?;
             use std::os::unix::process::ExitStatusExt;
             let code = status

@@ -153,7 +153,8 @@ impl Suggestions {
                 self.assistant.sender()?.user(&row.task_id, &text).await?;
             }
             SuggestionAction::Delete => {
-                areas.tasks_delete(&row.task_id, false, by).await?;
+                // `TaskDeletion`: its agent stopped and its worktree removed first.
+                areas.delete_task(&row.task_id, false, by).await?;
             }
         }
         Ok(outcome)

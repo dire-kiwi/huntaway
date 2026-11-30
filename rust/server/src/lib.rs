@@ -37,5 +37,6 @@ pub mod seed;
 pub mod settings;
 pub mod settings_sync;
 pub mod spaces_relay;
+pub mod task_deletion;
 pub mod telemetry_cli;
 pub mod ui;

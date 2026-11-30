@@ -332,6 +332,8 @@ async fn run(mut config: ServerConfig) -> Result<(), StartupError> {
         board,
         events,
     ));
+    // `TaskDeletion`: what the board's `Areas::delete_task` goes through (runs stopped, worktree removed).
+    huntaway_server::task_deletion::register(&server);
     let _ticker = server.lag.spawn_ticker();
     // R7.11: the logs tee, beside server.log's lines.
     server.telemetry.install_tee();
@@ -566,6 +568,8 @@ async fn run(mut config: ServerConfig) -> Result<(), StartupError> {
         &server.events,
     );
     let _folders = huntaway_server::runs_area::spawn_folder_cleanup(&server);
+    // Startup step 4: the temp folders of done and deleted tasks, now and every 10 minutes (`TaskTmp.sweeper`).
+    let _task_tmp = server.git().task_tmp.spawn_sweeper();
     let _compaction = runs.runs.spawn_compaction();
     let _scanner = runs.dev_servers.spawn_scanner();
     if let Err(e) = runs.port_forwards.reset() {

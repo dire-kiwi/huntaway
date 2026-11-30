@@ -40,6 +40,7 @@ pub mod run_hooks;
 pub mod service;
 pub mod sets;
 pub mod shim;
+pub mod task_tmp;
 
 pub use huntaway_store::rows::run::{
     NewRun, RunColumns, RunKind, RunPhase, RunRow as Run, StopState,

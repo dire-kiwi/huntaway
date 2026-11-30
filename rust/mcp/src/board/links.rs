@@ -223,7 +223,7 @@ impl Links for NoLinks {
     }
 
     /// No run to stop and no queue but the rows: the task as `Tasks.delete` deletes it. One with a worktree is
-    /// refused, as `tasks.delete` refuses it on this host, rather than left with its folder.
+    /// refused rather than left with its folder: removing it is the server's `TaskDeletion`'s.
     fn delete_task<'a>(
         &'a self,
         areas: &'a Areas,
@@ -237,7 +237,7 @@ impl Links for NoLinks {
                 return Err(Fail::Error(
                     huntaway_protocol::errors::RpcError::Unavailable {
                         what: "tasks.delete on the Rust host".into(),
-                        reason: "removing a task's worktree comes with git worktrees (R5)".into(),
+                        reason: "removing a task's worktree is the server's TaskDeletion's".into(),
                     },
                 ));
             }

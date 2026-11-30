@@ -661,14 +661,18 @@ impl Server {
     }
 
     /// The git area (`huntaway-git`'s services and the board they write through).
+    /// Made here, on every server however it was built: its worktrees end their task's terminals before they go
+    /// (`Terminals.registered`, 6.1), and stop what the task left running.
     pub fn git(&self) -> &Arc<crate::git_area::GitArea> {
         self.git.get_or_init(|| {
-            Arc::new(crate::git_area::GitArea::new(
+            let git = Arc::new(crate::git_area::GitArea::new(
                 &self.config,
                 self.db.clone(),
                 self.threads.clone(),
                 self.areas.clone(),
-            ))
+            ));
+            self.terminals.register_teardown(&git.worktrees);
+            git
         })
     }
 

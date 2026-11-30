@@ -7,9 +7,11 @@
 //! - `change` writes the task's columns and publishes its `task` event, as `Tasks.change` does, without `Tasks`'
 //!   checks, derived columns or the reactor's offer (TODO R2.3: `Tasks.change` in `huntaway-board`).
 //! - `notice` is `Threads.notice`, a notice in the task's thread.
-//! - `delete_project`, `delete_profile` refuse (TODO R2.1, R2.2: `Profiles.delete`, `Projects.delete`).
-//! - `hold_project` and `record_fingerprint` are R7.14's `Relocation` and `Projects`; `stop_leftovers` does nothing, as
-//!   `huntaway-git`'s default (TODO R2.3's `Leftovers`); `forget_checkpoints` is the checkpoints'.
+//! - `delete_project`, `delete_profile` refuse: `Projects.delete` is async (`Areas::projects_delete`), so the server's
+//!   `projects.delete` and `profiles.delete` call `Worktrees::clear_project`/`clear_profile` and then the areas'
+//!   deletions themselves.
+//! - `hold_project` and `record_fingerprint` are R7.14's `Relocation` and `Projects`; `stop_leftovers` is `Leftovers`'
+//!   (`huntaway-runs`), over the task's temp folder and worktree; `forget_checkpoints` is the checkpoints'.
 //! - GitHub is gh's (R5.3, [`GitHub`]); the worktree lock is the area's own `KeyedLock` until the server has one for
 //!   every area.
 
@@ -33,6 +35,8 @@ use huntaway_git::{Git, TaskBase, Worktrees};
 use huntaway_platform::config::ServerConfig;
 use huntaway_platform::db::Db;
 use huntaway_platform::keyed_lock::KeyedLock;
+use huntaway_runs::leftovers::{LeftoverScope, Leftovers};
+use huntaway_runs::task_tmp::TaskTmp;
 use huntaway_store::columns::now_timestamp;
 use huntaway_store::rows::task::{self, TaskRow};
 
@@ -45,6 +49,9 @@ pub struct ServerBoard {
     /// R7.14: what holds a project's folder during a setup, and records its fingerprint.
     relocation: OnceLock<Weak<Relocation>>,
     areas: OnceLock<Weak<huntaway_board::Areas>>,
+    /// The tasks' temp folders: what a task left running from its worktree or its folder is stopped before the
+    /// worktree goes (`Leftovers.stopTask`).
+    task_tmp: OnceLock<Arc<TaskTmp>>,
 }
 
 impl ServerBoard {
@@ -60,6 +67,7 @@ impl ServerBoard {
             checkpoints: OnceLock::new(),
             relocation: OnceLock::new(),
             areas: OnceLock::new(),
+            task_tmp: OnceLock::new(),
         }
     }
 }
@@ -126,6 +134,32 @@ impl Board for ServerBoard {
         })
     }
 
+    fn stop_leftovers<'a>(
+        &'a self,
+        task: &'a TaskRow,
+        wt: &'a str,
+    ) -> BoxFut<'a, Result<(), String>> {
+        Box::pin(async move {
+            let Some(tmp) = self.task_tmp.get() else {
+                return Ok(());
+            };
+            let owner = match (task.kind, &task.parent_id) {
+                (huntaway_store::rows::json::TaskKind::Review, Some(p)) => p.as_str(),
+                _ => task.id.as_str(),
+            };
+            let scope = LeftoverScope {
+                tmp: vec![tmp.dir(owner)],
+                worktrees: vec![wt.to_owned()],
+                data_dir: tmp.data_dir().to_owned(),
+                tmp_root: Some(tmp.root.clone()),
+            };
+            Leftovers::new()
+                .stop_task(&scope, &format!("task {}", task.id), None)
+                .await;
+            Ok(())
+        })
+    }
+
     fn forget_checkpoints<'a>(&'a self, task: &'a str, repo: &'a str) -> BoxFut<'a, ()> {
         Box::pin(async move {
             if let Some(c) = self.checkpoints.get().and_then(Weak::upgrade) {
@@ -134,20 +168,37 @@ impl Board for ServerBoard {
         })
     }
 
+    // Not reached: the server deletes through `Worktrees::clear_project` and `Areas::projects_delete`.
     fn delete_project(&self, id: &str) -> Result<(), DeleteRefused> {
-        // TODO R2.2: `Projects.delete`.
         Err(DeleteRefused::Conflict {
             reason: "in_use".into(),
-            detail: format!("deleting project {id} isn't on the Rust host yet"),
+            detail: format!("project {id} is deleted with projects.delete"),
         })
     }
 
+    // Not reached: the server deletes through `Worktrees::clear_profile` and `Profiles::delete`.
     fn delete_profile(&self, id: &str) -> Result<(), DeleteRefused> {
-        // TODO R2.1: `Profiles.delete`.
         Err(DeleteRefused::Conflict {
             reason: "in_use".into(),
-            detail: format!("deleting profile {id} isn't on the Rust host yet"),
+            detail: format!("profile {id} is deleted with profiles.delete"),
         })
+    }
+}
+
+/// Why `Worktrees::clear_project` or `clear_profile` refused, as the RPC's error: `NotFound` for the `kind` `id`, or
+/// its `Conflict`.
+pub fn refused(e: DeleteRefused, kind: &str, id: &str) -> huntaway_protocol::errors::RpcError {
+    use huntaway_protocol::contracts::ConflictReason;
+    use huntaway_protocol::errors::RpcError;
+    match e {
+        DeleteRefused::NotFound(_) => RpcError::not_found(kind, id),
+        DeleteRefused::Conflict { reason, detail } => RpcError::Conflict {
+            reason: ConflictReason::ALL
+                .into_iter()
+                .find(|r| r.as_str() == reason)
+                .unwrap_or(ConflictReason::AgentRunning),
+            detail,
+        },
     }
 }
 
@@ -178,6 +229,8 @@ pub struct GitArea {
     pub relocation: Arc<Relocation>,
     /// 4.8: stack levels restacked once the level below merged (R5.5).
     pub restack: Arc<Restack>,
+    /// The tasks' temp folders, removed once done or deleted (`TaskTmp`; the reactor's and the sweeper's).
+    pub task_tmp: Arc<TaskTmp>,
 }
 
 impl GitArea {
@@ -188,6 +241,7 @@ impl GitArea {
         areas: Arc<huntaway_board::Areas>,
     ) -> GitArea {
         let home = config.home.to_string_lossy().into_owned();
+        let db_for_tmp = db.clone();
         let board = Arc::new(ServerBoard::new(db.clone(), config.home.clone(), threads));
         let git = Git::new(config.agent_env());
         // R5.3: GitHub through gh, as each task's account (`GithubLive`).
@@ -261,6 +315,13 @@ impl GitArea {
         );
         let _ = board.relocation.set(Arc::downgrade(&relocation));
         let _ = board.areas.set(Arc::downgrade(&areas));
+        let task_tmp = Arc::new(TaskTmp::new(
+            db_for_tmp,
+            &config.tmp_dir,
+            config.task_tmp_root.as_deref(),
+            &config.data_dir,
+        ));
+        let _ = board.task_tmp.set(task_tmp.clone());
         let fanout = Arc::new(huntaway_git::fanout::Fanout::new(
             github.gh.clone(),
             base.clone(),
@@ -268,6 +329,7 @@ impl GitArea {
             areas,
         ));
         GitArea {
+            task_tmp,
             relocation,
             fanout,
             github,
