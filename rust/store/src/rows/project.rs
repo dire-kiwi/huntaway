@@ -5,7 +5,7 @@ use rusqlite::{Connection, OptionalExtension, Row, params};
 use super::json::{PermissionMode, Reviewer, WatchPullRequests};
 use super::{insert_sql, update_sql};
 use crate::Result;
-use crate::columns::{bit, json, json_or, nullable_bit, to_json, to_json_or};
+use crate::columns::{Unread, bit, nullable_bit, to_json, to_json_or};
 
 /// A `projects` row: every column. It serializes as its columns by name, as [`super::task::TaskRow`] does.
 #[derive(Debug, Clone, PartialEq, serde::Serialize)]
@@ -59,6 +59,9 @@ pub struct ProjectRow {
     pub is_git: bool,
     pub has_commits: bool,
     pub output_style: Option<String>,
+    /// The JSON columns that didn't read, kept as stored when the row is written back (`columns::Unread`).
+    #[serde(skip)]
+    pub unread: Unread,
 }
 
 /// The columns in table order.
@@ -167,10 +170,12 @@ impl ProjectRow {
             is_git: false,
             has_commits: false,
             output_style: None,
+            unread: Unread::default(),
         }
     }
 
     pub fn from_row(row: &Row) -> rusqlite::Result<Self> {
+        let mut unread = Unread::default();
         Ok(ProjectRow {
             id: row.get("id")?,
             profile_id: row.get("profile_id")?,
@@ -189,15 +194,15 @@ impl ProjectRow {
             created_at: row.get("created_at")?,
             auto_review: bit(row, "auto_review")?,
             review_rounds: row.get("review_rounds")?,
-            claude_config_ids: json_or(row, "claude_config_ids")?,
+            claude_config_ids: unread.json_or(row, "claude_config_ids")?,
             start_prompt: row.get("start_prompt")?,
             review_prompt: row.get("review_prompt")?,
             merge_prompt: row.get("merge_prompt")?,
-            reviewers: json_or(row, "reviewers")?,
+            reviewers: unread.json_or(row, "reviewers")?,
             group_name: row.get("group_name")?,
             status_script: row.get("status_script")?,
-            status_scripts: json(row, "status_scripts")?,
-            former_keys: json(row, "former_keys")?,
+            status_scripts: unread.json(row, "status_scripts")?,
+            former_keys: unread.json(row, "former_keys")?,
             repo_root: row.get("repo_root")?,
             archived_at: row.get("archived_at")?,
             github_account: row.get("github_account")?,
@@ -208,7 +213,7 @@ impl ProjectRow {
             copy_files: row.get("copy_files")?,
             link_folders: row.get("link_folders")?,
             auto_summary: bit(row, "auto_summary")?,
-            summarizers: json_or(row, "summarizers")?,
+            summarizers: unread.json_or(row, "summarizers")?,
             pull_requests: bit(row, "pull_requests")?,
             merge_approval: nullable_bit(row, "merge_approval")?,
             require_pr_approval: nullable_bit(row, "require_pr_approval")?,
@@ -216,6 +221,7 @@ impl ProjectRow {
             is_git: bit(row, "is_git")?,
             has_commits: bit(row, "has_commits")?,
             output_style: row.get("output_style")?,
+            unread,
         })
     }
 
@@ -238,15 +244,15 @@ impl ProjectRow {
             self.created_at,
             self.auto_review,
             self.review_rounds,
-            to_json_or(&self.claude_config_ids),
+            self.unread.keep("claude_config_ids", to_json_or(&self.claude_config_ids)),
             self.start_prompt,
             self.review_prompt,
             self.merge_prompt,
-            to_json_or(&self.reviewers),
+            self.unread.keep("reviewers", to_json_or(&self.reviewers)),
             self.group_name,
             self.status_script,
-            to_json(&self.status_scripts),
-            to_json(&self.former_keys),
+            self.unread.keep("status_scripts", Some(to_json(&self.status_scripts))),
+            self.unread.keep("former_keys", Some(to_json(&self.former_keys))),
             self.repo_root,
             self.archived_at,
             self.github_account,
@@ -257,7 +263,7 @@ impl ProjectRow {
             self.copy_files,
             self.link_folders,
             self.auto_summary,
-            to_json_or(&self.summarizers),
+            self.unread.keep("summarizers", to_json_or(&self.summarizers)),
             self.pull_requests,
             self.merge_approval,
             self.require_pr_approval,

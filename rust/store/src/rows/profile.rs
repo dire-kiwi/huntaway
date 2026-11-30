@@ -5,7 +5,7 @@ use rusqlite::{Connection, OptionalExtension, Row, params};
 use super::json::Reviewer;
 use super::{insert_sql, update_sql};
 use crate::Result;
-use crate::columns::{bit, json, json_or, to_json, to_json_or};
+use crate::columns::{Unread, bit, to_json, to_json_or};
 
 /// A `profiles` row: every column. It serializes as its columns by name, but the Asana token.
 #[derive(Debug, Clone, PartialEq, serde::Serialize)]
@@ -40,6 +40,9 @@ pub struct ProfileRow {
     /// The approval rules (`ApprovalRulesRepo`), JSON kept as it is; null for the defaults.
     pub approval_rules: Option<serde_json::Value>,
     pub default_output_style: Option<String>,
+    /// The JSON columns that didn't read, kept as stored when the row is written back (`columns::Unread`).
+    #[serde(skip)]
+    pub unread: Unread,
 }
 
 /// The columns in table order.
@@ -104,17 +107,19 @@ impl ProfileRow {
             tint: None,
             approval_rules: None,
             default_output_style: None,
+            unread: Unread::default(),
         }
     }
 
     pub fn from_row(row: &Row) -> rusqlite::Result<Self> {
+        let mut unread = Unread::default();
         Ok(ProfileRow {
             id: row.get("id")?,
             name: row.get("name")?,
             default_model: row.get("default_model")?,
             created_at: row.get("created_at")?,
-            claude_config_ids: json(row, "claude_config_ids")?,
-            agent_access: json(row, "agent_access")?,
+            claude_config_ids: unread.json(row, "claude_config_ids")?,
+            agent_access: unread.json(row, "agent_access")?,
             github_account: row.get("github_account")?,
             clone_dir: row.get("clone_dir")?,
             asana_token: row.get("asana_token")?,
@@ -122,8 +127,8 @@ impl ProfileRow {
             asana_enabled: bit(row, "asana_enabled")?,
             limit_wait: bit(row, "limit_wait")?,
             limit_switch: bit(row, "limit_switch")?,
-            reviewers: json_or(row, "reviewers")?,
-            summarizers: json_or(row, "summarizers")?,
+            reviewers: unread.json_or(row, "reviewers")?,
+            summarizers: unread.json_or(row, "summarizers")?,
             merge_approval: bit(row, "merge_approval")?,
             require_pr_approval: bit(row, "require_pr_approval")?,
             assistant_host: row.get("assistant_host")?,
@@ -132,8 +137,9 @@ impl ProfileRow {
             telemetry: bit(row, "telemetry")?,
             telemetry_titles: bit(row, "telemetry_titles")?,
             tint: row.get("tint")?,
-            approval_rules: json_or(row, "approval_rules")?,
+            approval_rules: unread.json_or(row, "approval_rules")?,
             default_output_style: row.get("default_output_style")?,
+            unread,
         })
     }
 
@@ -143,8 +149,8 @@ impl ProfileRow {
             self.name,
             self.default_model,
             self.created_at,
-            to_json(&self.claude_config_ids),
-            to_json(&self.agent_access),
+            self.unread.keep("claude_config_ids", Some(to_json(&self.claude_config_ids))),
+            self.unread.keep("agent_access", Some(to_json(&self.agent_access))),
             self.github_account,
             self.clone_dir,
             self.asana_token,
@@ -152,8 +158,8 @@ impl ProfileRow {
             self.asana_enabled,
             self.limit_wait,
             self.limit_switch,
-            to_json_or(&self.reviewers),
-            to_json_or(&self.summarizers),
+            self.unread.keep("reviewers", to_json_or(&self.reviewers)),
+            self.unread.keep("summarizers", to_json_or(&self.summarizers)),
             self.merge_approval,
             self.require_pr_approval,
             self.assistant_host,
@@ -162,7 +168,7 @@ impl ProfileRow {
             self.telemetry,
             self.telemetry_titles,
             self.tint,
-            to_json_or(&self.approval_rules),
+            self.unread.keep("approval_rules", to_json_or(&self.approval_rules)),
             self.default_output_style,
         ])?;
         Ok(())

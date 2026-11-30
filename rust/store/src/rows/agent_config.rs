@@ -157,7 +157,7 @@ pub fn delete(conn: &Connection, id: &str) -> Result<()> {
         Ok(rows)
     };
     // A list that doesn't read is the column's fallback, none (`JsonColumn(…, [])`).
-    let parse = |text: &str| serde_json::from_str::<Vec<String>>(text).unwrap_or_default();
+    let parse = |text: &str| crate::json_text::from_str::<Vec<String>>(text).unwrap_or_default();
     for (profile, text) in lists("SELECT id, claude_config_ids FROM profiles")? {
         let list = parse(&text);
         if list.iter().any(|x| x == id) {

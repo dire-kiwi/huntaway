@@ -59,9 +59,10 @@ pub fn json_or<T: DeserializeOwned>(row: &Row, column: &str) -> rusqlite::Result
     Ok(text.and_then(|t| parse_json(column, &t)))
 }
 
-/// Parses a JSON column's text leniently. A value that doesn't parse is logged and read as missing.
+/// Parses a JSON column's text leniently ([`crate::json_text`]). A value that doesn't parse is logged and read as
+/// missing.
 pub fn parse_json<T: DeserializeOwned>(column: &str, text: &str) -> Option<T> {
-    match serde_json::from_str(text) {
+    match crate::json_text::from_str(text) {
         Ok(v) => Some(v),
         Err(e) => {
             tracing::debug!(
@@ -69,6 +70,69 @@ pub fn parse_json<T: DeserializeOwned>(column: &str, text: &str) -> Option<T> {
             );
             None
         }
+    }
+}
+
+/// The JSON columns of a row that didn't read, with their text as stored: a row written back whole keeps that text
+/// rather than the fallback the column read as (`NULL`, `[]`), while the value is still that fallback. Not a column.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Unread(Vec<(&'static str, String, Option<String>)>);
+
+impl Unread {
+    /// Reads a JSON column like [`json`], noting its text when it doesn't read.
+    pub fn json<T: DeserializeOwned + Default + Serialize>(
+        &mut self,
+        row: &Row,
+        column: &'static str,
+    ) -> rusqlite::Result<T> {
+        let (value, text) = self.read::<T>(row, column)?;
+        if let Some(text) = text {
+            self.0.push((column, text, Some(to_json(&T::default()))));
+        }
+        Ok(value.unwrap_or_default())
+    }
+
+    /// Reads a nullable JSON column like [`json_or`], noting its text when it doesn't read.
+    pub fn json_or<T: DeserializeOwned>(
+        &mut self,
+        row: &Row,
+        column: &'static str,
+    ) -> rusqlite::Result<Option<T>> {
+        let (value, text) = self.read::<T>(row, column)?;
+        if let Some(text) = text {
+            self.0.push((column, text, None));
+        }
+        Ok(value)
+    }
+
+    /// The value, or the text when there is some that didn't read.
+    fn read<T: DeserializeOwned>(
+        &self,
+        row: &Row,
+        column: &'static str,
+    ) -> rusqlite::Result<(Option<T>, Option<String>)> {
+        let text: Option<String> = row.get(column)?;
+        Ok(match text {
+            None => (None, None),
+            Some(t) => match parse_json(column, &t) {
+                Some(v) => (Some(v), None),
+                None => (None, Some(t)),
+            },
+        })
+    }
+
+    /// What to write to `column` for a value whose JSON is `written`: the text that didn't read while the value is
+    /// still what it read as, else `written`.
+    pub fn keep(&self, column: &str, written: Option<String>) -> Option<String> {
+        match self.0.iter().find(|(c, _, _)| *c == column) {
+            Some((_, text, fallback)) if *fallback == written => Some(text.clone()),
+            _ => written,
+        }
+    }
+
+    /// Whether every JSON column read.
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
     }
 }
 

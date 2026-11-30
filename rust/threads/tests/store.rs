@@ -702,3 +702,124 @@ fn agent_threads_example_thread_saved_folds_to_what_the_store_reads() {
         item_page(&all, 5, 3)
     );
 }
+
+// ---- rows the TypeScript host wrote ----
+
+/// Sets a row's JSON text as the TypeScript host would have written it.
+fn set_data(db: &Db, table: &str, task: &str, id: &str, data: &str) {
+    db.tx(|tx| {
+        tx.execute(
+            &format!("UPDATE {table} SET data = ?1 WHERE task_id = ?2 AND id = ?3"),
+            [data, task, id],
+        )
+    })
+    .unwrap();
+}
+
+fn set_event(db: &Db, task: &str, seq: i64, data: &str) {
+    db.tx(|tx| {
+        tx.execute(
+            "UPDATE thread_events SET data = ?1 WHERE task_id = ?2 AND seq = ?3",
+            rusqlite::params![data, task, seq],
+        )
+    })
+    .unwrap();
+}
+
+fn nested(depth: usize) -> String {
+    format!("{}\"leaf\"{}", "[".repeat(depth), "]".repeat(depth))
+}
+
+#[test]
+fn rows_the_typescript_host_wrote_read_and_one_that_doesnt_is_a_notice() {
+    let db = db();
+    let task = new_task(&db);
+    let q = json!({"id": "q1", "type": "question", "questions": [{"id": "a", "question": "?"}]});
+    let p = json!({"id": "p1", "type": "permission", "name": "Bash", "kind": "shell", "input": {}, "tool_call_id": "tc1"});
+    let saved = append(
+        &db,
+        &task,
+        vec![
+            added(json!({"id": "u1", "type": "user_message", "text": "hi"})),
+            added(
+                json!({"id": "tc1", "type": "tool_call", "name": "Bash", "kind": "shell", "input": {}, "status": "pending"}),
+            ),
+            added(json!({"id": "u2", "type": "user_message", "text": "broken"})),
+            added(json!({"id": "u3", "type": "user_message", "text": "after"})),
+            event(json!({"type": "request.opened", "request": q})),
+            event(json!({"type": "request.opened", "request": p})),
+        ],
+    );
+    // JSON.stringify of a string cut between an emoji's halves; a tool's input 300 deep; a row that isn't JSON.
+    set_data(
+        &db,
+        "thread_items",
+        &task,
+        "u1",
+        r#"{"id":"u1","type":"user_message","text":"cut \ud83d"}"#,
+    );
+    let deep = format!(
+        r#"{{"id":"tc1","type":"tool_call","name":"Bash","kind":"shell","input":{},"status":"pending"}}"#,
+        nested(300)
+    );
+    set_data(&db, "thread_items", &task, "tc1", &deep);
+    set_data(&db, "thread_items", &task, "u2", r#"{"id":"u2","type":"user_mes"#);
+    set_data(
+        &db,
+        "thread_requests",
+        &task,
+        "q1",
+        r#"{"id":"q1","type":"question","questions":[{"id":"a","question":"\ud83d?"}]}"#,
+    );
+    set_data(&db, "thread_requests", &task, "p1", "{");
+
+    let items = whole(&db, &task).items;
+    assert_eq!(ids(&items, |i| i.id()), ["u1", "tc1", "u2", "u3"]);
+    let read = to_json(&items);
+    assert_eq!(read[0]["text"], "cut \u{fffd}");
+    let mut input = &read[1]["input"];
+    for _ in 0..300 {
+        input = &input[0];
+    }
+    assert_eq!(input, "leaf");
+    assert_eq!(read[2]["type"], "notice");
+    assert_eq!(read[2]["level"], "warning");
+    assert_eq!(read[2]["text"], store::UNREADABLE);
+    assert_eq!(read[2]["code"], "unreadable");
+    assert_eq!(read[2]["created_at"], AT);
+    assert_eq!(read[3]["text"], "after");
+    // The row that doesn't read is left as it was.
+    let kept: String = db
+        .read(|c| {
+            c.query_row(
+                "SELECT data FROM thread_items WHERE task_id = ?1 AND id = 'u2'",
+                [&task],
+                |r| r.get(0),
+            )
+        })
+        .unwrap();
+    assert_eq!(kept, r#"{"id":"u2","type":"user_mes"#);
+    // A request that doesn't read is left out; the cut one reads.
+    let requests = db.read(|c| store::requests(c, &task)).unwrap();
+    assert_eq!(ids(&requests, |r| r.id()), ["q1"]);
+    assert_eq!(
+        to_json(&requests)[0]["questions"][0]["question"],
+        "\u{fffd}?"
+    );
+    assert!(db.read(|c| store::request(c, &task, "p1")).unwrap().is_none());
+
+    // The log: a cut event reads; one that doesn't sends the client to a fresh window.
+    let last = saved.len() as i64;
+    set_event(
+        &db,
+        &task,
+        last,
+        &format!(
+            r#"{{"type":"item.added","thread_id":"{task}","seq":{last},"item":{{"id":"x","type":"user_message","text":"\udc00"}}}}"#
+        ),
+    );
+    let tail = after(&db, &task, last - 1).unwrap();
+    assert_eq!(to_json(&tail)[0]["item"]["text"], "\u{fffd}");
+    set_event(&db, &task, last, "nope");
+    assert_eq!(after(&db, &task, last - 1), None);
+}
