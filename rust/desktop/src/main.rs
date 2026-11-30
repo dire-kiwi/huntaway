@@ -188,7 +188,9 @@ fn update_from_cli(
         Err(why) => {
             let back = update::roll_back(&install, &installed.backup);
             match back {
-                Ok(()) => anyhow::bail!("v{v} didn't start ({why}), so the app went back to v{current}."),
+                Ok(()) => {
+                    anyhow::bail!("v{v} didn't start ({why}), so the app went back to v{current}.")
+                }
                 Err(e) => anyhow::bail!("v{v} didn't start ({why}). {e}"),
             }
         }

@@ -233,7 +233,8 @@ impl Install {
     }
 }
 
-const YOURSELF: &str = "Download the new version from the release's page and put it in place yourself.";
+const YOURSELF: &str =
+    "Download the new version from the release's page and put it in place yourself.";
 
 fn writable(dir: &Path) -> bool {
     use std::os::unix::ffi::OsStrExt;
@@ -287,7 +288,9 @@ impl Progress {
                 version,
                 bytes,
                 total,
-            } => json!({"phase": "downloading", "version": version, "bytes": bytes, "total": total}),
+            } => {
+                json!({"phase": "downloading", "version": version, "bytes": bytes, "total": total})
+            }
             Progress::Restarting { version } => json!({"phase": "restarting", "version": version}),
         }
     }
@@ -297,7 +300,10 @@ impl Progress {
 /// that is newer than this app (`current`). Otherwise why there's nothing to install.
 pub fn release_of(status: &Value, current: &str) -> Result<String, String> {
     let Some(version) = status["release"]["latest"]["version"].as_str() else {
-        return Err("The server hasn't found a release yet. Check for updates in Settings → Server first.".into());
+        return Err(
+            "The server hasn't found a release yet. Check for updates in Settings → Server first."
+                .into(),
+        );
     };
     if !current.is_empty() && compare_versions(version, current) != Some(Ordering::Greater) {
         return Err(format!(
@@ -442,7 +448,9 @@ pub fn find_package(
             .send()
             .map_err(|e| {
                 if e.is_timeout() {
-                    format!("Couldn't reach GitHub for release v{version}: it didn't answer in time.")
+                    format!(
+                        "Couldn't reach GitHub for release v{version}: it didn't answer in time."
+                    )
                 } else {
                     format!("Couldn't reach GitHub for release v{version}: {e}")
                 }
@@ -517,7 +525,11 @@ pub fn download(
     on_progress: &mut dyn FnMut(u64, u64),
 ) -> Result<(), String> {
     use std::os::unix::fs::OpenOptionsExt;
-    let where_ = file.parent().unwrap_or(Path::new("/")).display().to_string();
+    let where_ = file
+        .parent()
+        .unwrap_or(Path::new("/"))
+        .display()
+        .to_string();
     let mut out = std::fs::OpenOptions::new()
         .write(true)
         .create_new(true)
@@ -607,7 +619,9 @@ pub fn check_entries(listing: &str) -> Result<String, String> {
         let path = line.trim_end_matches('/');
         let first = path.split('/').next().unwrap_or_default();
         if line.starts_with('/') || path.split('/').any(|c| c == "..") || first.is_empty() {
-            return Err(format!("The package has an entry outside its folder: {line}"));
+            return Err(format!(
+                "The package has an entry outside its folder: {line}"
+            ));
         }
         match top {
             None => top = Some(first),
@@ -629,7 +643,9 @@ pub fn check_types(listing: &str) -> Result<(), String> {
         .lines()
         .find(|l| !l.is_empty() && !l.starts_with('-') && !l.starts_with('d'))
     {
-        Some(l) => Err(format!("The package has something other than a file or folder: {l}")),
+        Some(l) => Err(format!(
+            "The package has something other than a file or folder: {l}"
+        )),
         None => Ok(()),
     }
 }
@@ -687,12 +703,7 @@ pub fn unpack(
     let t = tarball.as_os_str();
     let top = check_entries(&tar(&["-tzf".as_ref(), t])?)?;
     check_types(&tar(&["-tvzf".as_ref(), t])?)?;
-    tar(&[
-        "-xzf".as_ref(),
-        t,
-        "-C".as_ref(),
-        into.as_os_str(),
-    ])?;
+    tar(&["-xzf".as_ref(), t, "-C".as_ref(), into.as_os_str()])?;
     let root = into.join(&top);
     no_links(&root)?;
     let exe = root.join(&install.exe);
@@ -754,9 +765,7 @@ pub fn swap(install: &Install, new_root: &Path) -> Result<PathBuf, String> {
 
 /// Puts the app in `backup` back in place of the one that didn't start, which is removed.
 pub fn roll_back(install: &Install, backup: &Path) -> Result<(), String> {
-    let failed = install
-        .parent()
-        .join(format!(".{}.failed", install.name()));
+    let failed = install.parent().join(format!(".{}.failed", install.name()));
     let _ = std::fs::remove_dir_all(&failed);
     std::fs::rename(&install.root, &failed)
         .and_then(|()| std::fs::rename(backup, &install.root))
@@ -840,13 +849,19 @@ pub fn install(
     let stage = stage_dir(install)?;
     let result = (|| {
         let file = stage.join(&pkg.name);
-        download(&pkg.url, &file, &pkg.sha256, pkg.size, &mut |bytes, total| {
-            on_progress(Progress::Downloading {
-                version: version.clone(),
-                bytes,
-                total,
-            })
-        })?;
+        download(
+            &pkg.url,
+            &file,
+            &pkg.sha256,
+            pkg.size,
+            &mut |bytes, total| {
+                on_progress(Progress::Downloading {
+                    version: version.clone(),
+                    bytes,
+                    total,
+                })
+            },
+        )?;
         let unpacked = stage.join("unpacked");
         std::fs::create_dir(&unpacked).map_err(|e| e.to_string())?;
         let root = unpack(&file, &unpacked, install, &version)?;

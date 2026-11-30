@@ -92,7 +92,12 @@ pub fn start(fake: Fake) -> FakeServer {
     FakeServer { base, requests }
 }
 
-type Answer = (&'static str, Vec<(&'static str, String)>, Vec<u8>, Option<usize>);
+type Answer = (
+    &'static str,
+    Vec<(&'static str, String)>,
+    Vec<u8>,
+    Option<usize>,
+);
 
 fn answer(fake: &Fake, base: &str, method: &str, path: &str) -> Answer {
     let json_answer = |status, v: Value| {

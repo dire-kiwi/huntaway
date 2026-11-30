@@ -283,10 +283,7 @@ fn a_download_is_checked_against_its_digest_and_removed_when_it_fails() {
     })
     .unwrap();
     assert_eq!(std::fs::read(&file).unwrap(), bytes);
-    assert_eq!(
-        seen.last(),
-        Some(&(bytes.len() as u64, bytes.len() as u64))
-    );
+    assert_eq!(seen.last(), Some(&(bytes.len() as u64, bytes.len() as u64)));
     std::fs::remove_file(&file).unwrap();
     for (fake, expected) in [
         (
@@ -324,7 +321,12 @@ fn a_download_never_writes_through_something_already_at_its_path() {
     let e = download(&url, &file, &sha256(&f.assets[0].1), 0, &mut |_, _| {}).unwrap_err();
     assert!(e.contains("Couldn't save the download in "), "{e}");
     assert_eq!(std::fs::read_to_string(&doc).unwrap(), "precious");
-    assert!(std::fs::symlink_metadata(&file).unwrap().file_type().is_symlink());
+    assert!(
+        std::fs::symlink_metadata(&file)
+            .unwrap()
+            .file_type()
+            .is_symlink()
+    );
     assert!(s.requests().is_empty());
 }
 
@@ -337,7 +339,10 @@ fn a_package_has_one_top_folder_of_files_and_folders() {
         ("a/../../x\n", "outside its folder"),
         ("", "empty"),
     ] {
-        assert!(check_entries(listing).unwrap_err().contains(why), "{listing}");
+        assert!(
+            check_entries(listing).unwrap_err().contains(why),
+            "{listing}"
+        );
     }
     assert!(check_types("drwxr-xr-x a/\n-rw-r--r-- a/x\n").is_ok());
     assert!(check_types("lrwxrwxrwx a/l -> /etc\n").is_err());
@@ -452,7 +457,10 @@ fn a_new_app_that_exits_or_hangs_before_its_window_opens_hasnt_started() {
     let dir = temp();
     let exe = stand_in(&dir.path().join("a"), "1.1.0", "echo broken >&2; exit 3");
     let e = relaunch(&relaunch_of(exe, dir.path(), Duration::from_secs(30))).unwrap_err();
-    assert!(e.contains("exited (exit status: 3) before its window opened"), "{e}");
+    assert!(
+        e.contains("exited (exit status: 3) before its window opened"),
+        "{e}"
+    );
     // One that hangs is stopped after the timeout, with what it started (its process group).
     let marker = dir.path().join("child-pid");
     let exe = stand_in(
@@ -478,7 +486,8 @@ fn updates_are_off_in_a_checkout_for_a_remote_board_or_when_blank() {
     let mut d = crate::config::Desktop::for_test(dir.path(), 1);
     let none = |_: &str| None;
     assert!(!updates_off(&d, none));
-    assert!(updates_off(&d, |k: &str| (k == "HUNTAWAY_RELEASE_UPDATES").then(|| " ".into())));
+    assert!(updates_off(&d, |k: &str| (k == "HUNTAWAY_RELEASE_UPDATES")
+        .then(|| " ".into())));
     d.checkout_root = Some(dir.path().into());
     assert!(updates_off(&d, none));
     d.checkout_root = None;
@@ -494,7 +503,10 @@ fn updates_are_off_in_a_checkout_for_a_remote_board_or_when_blank() {
         "t".into(),
         "1.0.0".into(),
     );
-    assert_eq!((o.api.as_str(), o.repo.as_str()), ("http://127.0.0.1:5", "me/fork"));
+    assert_eq!(
+        (o.api.as_str(), o.repo.as_str()),
+        ("http://127.0.0.1:5", "me/fork")
+    );
     let o = Options::from_env(none, "b".into(), "t".into(), "1.0.0".into());
     assert_eq!((o.api.as_str(), o.repo.as_str()), (API, REPO));
 }

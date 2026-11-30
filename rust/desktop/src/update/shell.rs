@@ -83,7 +83,10 @@ impl DesktopUpdater {
         }
         self.last_error.borrow_mut().take();
         let options = self.options(target.base, target.token);
-        let result = self.clone().install_and_restart(install, options, on_progress).await;
+        let result = self
+            .clone()
+            .install_and_restart(install, options, on_progress)
+            .await;
         if let Err(e) = &result {
             eprintln!("updating the desktop app failed: {e}");
             *self.last_error.borrow_mut() = Some(e.clone());
@@ -126,7 +129,12 @@ impl DesktopUpdater {
         }?;
         let version = installed.version.clone();
         eprintln!("installed the desktop app v{version}; restarting");
-        on_progress(Progress::Restarting { version: version.clone() }.to_json());
+        on_progress(
+            Progress::Restarting {
+                version: version.clone(),
+            }
+            .to_json(),
+        );
         let shared = self.shared.clone();
         self.cx.update(|cx| {
             crate::app::show_updating(&shared, &format!("Installing Huntaway {version}"), cx)
@@ -155,7 +163,8 @@ impl DesktopUpdater {
                 let back = super::roll_back(&install, &installed.backup);
                 (self.relisten)();
                 self.shared.servers.resume();
-                self.cx.update(|cx| crate::app::show_restored(&self.shared, cx));
+                self.cx
+                    .update(|cx| crate::app::show_restored(&self.shared, cx));
                 Err(match back {
                     Ok(()) => format!(
                         "v{version} didn't start ({why}), so the app went back to v{}.",
@@ -183,7 +192,10 @@ impl huntaway_ui::settings::ShellUpdater for DesktopUpdater {
         i.writable().is_ok().then(|| i.kind_name().to_owned())
     }
 
-    fn update(&self, on_progress: Rc<dyn Fn(Value)>) -> LocalBoxFuture<'static, Result<(), String>> {
+    fn update(
+        &self,
+        on_progress: Rc<dyn Fn(Value)>,
+    ) -> LocalBoxFuture<'static, Result<(), String>> {
         match self.me.upgrade() {
             Some(me) => me.run(on_progress).boxed_local(),
             None => futures::future::ready(Err(CANT.to_owned())).boxed_local(),
