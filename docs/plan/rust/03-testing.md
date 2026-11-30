@@ -382,9 +382,10 @@ each failed on this machine too, for these causes:
 
 - **learning** waited for its first card's `correct`. Once the agent's long reply pushed Q1 out above the screen, the
   thread's list no longer drew it, and the mirror's nodes of the rows it doesn't draw (`ThreadView::undrawn_rows`)
-  were one column after the drawn rows: the first `Question N` group in the page was Q2. Those above and those below
-  the drawn rows are now columns of their own, and the scroller puts its children in the order they're shown
-  (`data-a11y-order`); an undrawn quiz card also has its hint (`quiz-hint`) and its mark's feedback (`quiz-marked`).
+  were one column after the drawn rows: the first `Question N` group in the page was Q2. The scroller now puts its
+  children in the order they're shown (`data-a11y-order`), so that column comes first once it has a row above the
+  screen (it stays one column: threadPages finds the rows as the scroller's `div.mx-auto`); an undrawn quiz card
+  also has its hint (`quiz-hint`) and its mark's feedback (`quiz-marked`).
 - **settingsPanels**' profile dialog closed on the Escape meant for a help. React's help (`useDismiss`) takes Escape on
   the document in the capture phase while it's open, however it opened; the GPUI help took it only while its ? had the
   keyboard, so a help shown by the pointer (or a click that didn't leave the keyboard there) let Escape through to the
@@ -395,10 +396,19 @@ each failed on this machine too, for these causes:
   worked; Playwright's clicks wait for two animation frames, so Enter to Working… seen took 1.8 s and the click on the
   composer 2 s. The web build honours `prefers-reduced-motion` (dots, spinners and carets stand still,
   `huntaway_widgets::set_reduced_motion`, `huntaway_editor::set_still_caret`), and the checks' browser contexts ask for
-  it (ui-check.mjs's `reducedMotion`, harness.mjs), as `noMotion` makes the React page's animations take no time. The
-  click then takes about 0.1 s.
+  it (ui-check.mjs's `reducedMotion`, harness.mjs), as `noMotion` makes the React page's animations take no time.
+  The page draws nothing while the agent works then (0 frames a second), and Enter to the second send took 1.7 to 3.1 s
+  (the click 0.1 to 1.1 s: a press and its release each draw a frame). That is still most of the 3 s: with the machine
+  at load 17 to 45 from other work, the steer failed about one run in four on either host, which the runner, with
+  nothing else on it, doesn't see. A fake agent that waits for the steered message, rather than a sleep, would take the
+  timing out of the check.
 
-RESULTS
+The three files, three runs (`taskset -c 0-3`, two at a time, two busy loops on the same CPUs): before, learning and
+settingsPanels passed each, threadUpdates' steer failed each (and learning failed in one more run of four); after,
+all three passed in 6 of 6. The settings cause on its own, the help shown by the pointer with a field's keyboard and
+Escape pressed, closed the dialog 12 times of 12 before and none after. Each third of a pairing, on four CPUs of this
+machine two at a time: gpui-ts 12, 14 and 14 minutes, gpui-rust 11, 14 and 11 (the job's 30 have room for a slower
+runner and the build).
 
 #### The task, thread and composer files
 
