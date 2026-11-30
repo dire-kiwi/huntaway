@@ -319,6 +319,20 @@ mod tests {
         });
     }
 
+    /// What a reader that only looks at a deep value does with it: clone, write and drop it on a worker's stack, which
+    /// holds at [`MAX_DEPTH`] in a debug build. A typed conversion (`from_value`) doesn't, hence [`from_str_then`].
+    #[test]
+    fn a_deep_value_clones_writes_and_drops_on_a_workers_stack() {
+        let text = objects(MAX_DEPTH - 1);
+        on_a_workers_stack(move || {
+            let v: Value = from_str(&text).unwrap();
+            let again = v.clone();
+            assert_eq!(serde_json::to_string(&again).unwrap(), text);
+            drop(again);
+            drop(v);
+        });
+    }
+
     #[test]
     fn a_shallow_read_keeps_serde_jsons_limit() {
         assert_eq!(

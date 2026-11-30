@@ -422,18 +422,22 @@ impl Permissions {
         if row.kind == "tool" {
             return None;
         }
-        let input = parsed(&row.input);
-        let v = json!({
-            "request_id": row.id,
-            "status": row.status.as_str(),
-            "note": row.note,
-            "task_id": row.task_id,
-            "created_at": row.created_at,
-            "kind": shown_kind(&row.kind, &input),
-            "tool_name": row.tool_name,
-            "input": input,
-        });
-        serde_json::from_value(v).ok()
+        // An input stored as it came can nest up to 1024 levels: read, converted and dropped on a stack grown for it.
+        let depth = huntaway_store::json_text::depth_of_text(&row.input);
+        huntaway_store::json_text::on_stack_for(depth, || {
+            let input = parsed(&row.input);
+            let v = json!({
+                "request_id": row.id,
+                "status": row.status.as_str(),
+                "note": row.note,
+                "task_id": row.task_id,
+                "created_at": row.created_at,
+                "kind": shown_kind(&row.kind, &input),
+                "tool_name": row.tool_name,
+                "input": input,
+            });
+            serde_json::from_value(v).ok()
+        })
     }
 
     fn approval_changed(tx: &mut Tx<'_>, row: &PromptRow, open: bool) {

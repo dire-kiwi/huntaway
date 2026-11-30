@@ -472,30 +472,40 @@ pub(crate) fn host_settings(c: &Connection) -> Result<HostSettings, Fail> {
 fn approvals(c: &Connection) -> Result<Vec<Approval>, Fail> {
     let mut out = vec![];
     for row in permission::pending_approvals(c)? {
-        let input: Value = huntaway_store::json_text::from_str(&row.input)
-            .unwrap_or(Value::String(row.input.clone()));
-        let kind =
-            if row.kind == "automation" && input.get("workflow").is_some_and(|w| !w.is_null()) {
-                "workflow".to_owned()
-            } else {
-                row.kind.clone()
-            };
-        if kind == "tool" || !input.is_object() || !fits(&kind, &row.tool_name) {
-            continue;
-        }
-        let fields = json!({
-            "request_id": row.id,
-            "status": row.status,
-            "note": row.note,
-            "task_id": row.task_id,
-            "created_at": row.created_at,
-            "kind": kind,
-            "tool_name": row.tool_name,
-            "input": input,
-        });
-        if let Value::Object(map) = fields {
-            out.push(decode("approval", map)?);
-        }
+        // An input stored as it came can nest up to 1024 levels: read, converted and dropped on a stack grown for it.
+        let depth = huntaway_store::json_text::depth_of_text(&row.input);
+        let approval = huntaway_store::json_text::on_stack_for(
+            depth,
+            || -> Result<Option<Approval>, Fail> {
+                let input: Value = huntaway_store::json_text::from_str(&row.input)
+                    .unwrap_or(Value::String(row.input.clone()));
+                let kind = if row.kind == "automation"
+                    && input.get("workflow").is_some_and(|w| !w.is_null())
+                {
+                    "workflow".to_owned()
+                } else {
+                    row.kind.clone()
+                };
+                if kind == "tool" || !input.is_object() || !fits(&kind, &row.tool_name) {
+                    return Ok(None);
+                }
+                let fields = json!({
+                    "request_id": row.id,
+                    "status": row.status,
+                    "note": row.note,
+                    "task_id": row.task_id,
+                    "created_at": row.created_at,
+                    "kind": kind,
+                    "tool_name": row.tool_name,
+                    "input": input,
+                });
+                match fields {
+                    Value::Object(map) => decode("approval", map).map(Some),
+                    _ => Ok(None),
+                }
+            },
+        )?;
+        out.extend(approval);
     }
     Ok(out)
 }
