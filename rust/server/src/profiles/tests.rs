@@ -727,14 +727,16 @@ fn deleting_a_profile_keeps_its_folder_if_another_profiles_project_uses_it() {
 }
 
 #[test]
-fn deleting_a_profile_whose_tasks_have_worktrees_is_unavailable_here() {
+fn deleting_a_profile_whose_tasks_have_worktrees_deletes_it() {
+    // Its tasks' worktrees are the server's to remove first (`Worktrees::clear_profile`, tests/deletion.rs): the
+    // profile's own deletion no longer refuses them.
     let b = Board::new();
     let p = b.create(json!({ "name": "work" })).unwrap();
     insert_project(&b, "pr", &p.id, "/s", "/w", None);
     insert_task(&b, "t", &p.id, Some("pr"), "task");
     b.sql("UPDATE tasks SET worktree_path = '/w/t' WHERE id = 't'");
-    assert_eq!(tag(b.profiles().delete(&p.id)), "Unavailable");
-    assert_eq!(b.get(&p.id).name, "work");
+    b.profiles().delete(&p.id).unwrap();
+    assert!(b.db.read(|c| profile::get(c, &p.id)).unwrap().is_none());
 }
 
 // ---- AgentConfigs.test.ts ----
