@@ -771,6 +771,28 @@ async fn claude_code_refusing_the_boards_tools_is_said_in_the_thread() {
 // ---- the end of a run ----
 
 #[tokio::test]
+async fn a_runs_end_ends_the_wait_its_agent_was_in_and_not_a_later_runs() {
+    let b = Board::new(false);
+    let (task, agent) = b.running();
+    let wait = |run: &str| {
+        b.sql(&format!(
+            "UPDATE tasks SET agent_wait = '{{\"reason\":null,\"since\":\"{AT}\",\"until\":\"{AT}\",\"tasks\":[],\"call_id\":\"w1\",\"run_id\":\"{run}\"}}' WHERE id = '{task}';"
+        ));
+    };
+    // A later run's wait stays.
+    wait("a-later-run");
+    b.ended(&agent, exit(1)).await;
+    assert!(b.task(&task).agent_wait.is_some());
+    let (task2, agent2) = b.running();
+    b.sql(&format!(
+        "UPDATE tasks SET agent_wait = '{{\"reason\":null,\"since\":\"{AT}\",\"until\":\"{AT}\",\"tasks\":[],\"call_id\":\"w1\",\"run_id\":\"{}\"}}' WHERE id = '{task2}';",
+        agent2.id
+    ));
+    b.ended(&agent2, exit(1)).await;
+    assert!(b.task(&task2).agent_wait.is_none());
+}
+
+#[tokio::test]
 async fn an_ended_runs_task_goes_to_its_column_review_stopped_failed_a_question() {
     let b = Board::new(false);
     let (ok, agent) = b.running();

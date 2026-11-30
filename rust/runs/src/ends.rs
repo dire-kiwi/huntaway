@@ -4,8 +4,9 @@
 //! later run has started, whose start and end set the task's state; then what is queued is sent before the column is
 //! written (so the card stays where it is), and the column written, with a `TaskChanged` for the reactor.
 //!
-//! Not here, with their areas: the wait its agent was in (`RunWaits`, R4.4), its tokens (`Tokens`, R3.6), its dev
-//! servers (`DevServers`, R3.7) and the pull request it may have opened (`PullRequests.findLater`, R5.3). The
+//! After the lock, the wait its agent was in is over ([`crate::waits::over`]). Not here, with their areas: its tokens
+//! (`Tokens`, R3.6), its dev servers (`DevServers`, R3.7) and the pull request it may have opened
+//! (`PullRequests.findLater`, R5.3). The
 //! workflows' columns are the board's `WorkflowFacts` (R7.4), read before the task's lock, as the reader reads on
 //! connections of its own: none without the workflows area. With no
 //! reviews area ([`RunEnds::reviews`] false: tests that build none), a task its project reviews goes on to In review
@@ -354,6 +355,24 @@ impl RunEnds {
             .await
     }
 
+    /// The wait the run's agent was in is over (`RunWaits.over`): the task published if it was written.
+    fn wait_over(&self, run: &Run) {
+        let done = self.areas.db.tx(|tx| -> Result<(), Fail> {
+            let wrote = crate::waits::over(tx, &run.task_id, &run.id)
+                .map_err(|e| Fail::Defect(e.to_string()))?;
+            if wrote {
+                let after = repo::load(tx, &run.task_id)?;
+                let value =
+                    serde_json::to_value(&after).map_err(|e| Fail::Defect(e.to_string()))?;
+                tx.emit("task", [("task".to_owned(), value)]);
+            }
+            Ok(())
+        });
+        if let Err(e) = done {
+            tracing::warn!(module = "runs", "run={} ending its wait: {e:?}", run.id);
+        }
+    }
+
     /// HE-118: the end of a set's lead's run lets go the tasks it held: what was queued for one meanwhile, still in
     /// To do, is sent as any message is.
     async fn release_followers(&self, run: &Run) {
@@ -541,8 +560,9 @@ impl RunEnds {
             later,
             queued,
         } = first;
-        // What the run had going goes with it: its tokens are counted, its servers looked for a while longer, its
-        // prompts expire, the reply being written ends.
+        // What the run had going goes with it: its wait is over, its tokens are counted, its servers looked for a while
+        // longer, its prompts expire, the reply being written ends.
+        self.wait_over(&run);
         if let Some(t) = &self.tokens {
             t.run_ended(&run.task_id);
         }

@@ -4,8 +4,9 @@
 //! turn's end closing the input, a line read again adding nothing, Codex's approvals and questions asked as the
 //! thread's prompts and answered on the run's input as Codex takes them (and not when Codex stops waiting), and a tool
 //! of another namespace answered at once; and the context meter: the thread's token usage (not a child thread's) is the
-//! task's context, and a turn's end records it. Left out with their areas: a subagent's end ending the wait (R4.4's
-//! `RunWaits`) and the task documents' edits (HE-122, 6.2).
+//! task's context, and a turn's end records it; and the wait its agent is in (`RunWaits`): ended by its own thread's
+//! work and its turn's end, a subagent's end recorded on it. Left out with its area: the task documents' edits (HE-122,
+//! 6.2).
 
 mod common;
 
@@ -482,4 +483,84 @@ async fn the_threads_token_usage_is_the_tasks_context_a_childs_isnt_and_the_turn
             .read(|c| c.query_row("SELECT count(*) FROM context_stats", [], |r| r.get(0)))
             .unwrap();
     assert_eq!(turns, 1);
+}
+
+impl Board {
+    /// The task of `run` is in a wait (call `w1`) of that run.
+    fn set_wait(&self, run: &Run) {
+        let wait = json!({ "reason": null, "since": AT, "until": AT, "tasks": [], "call_id": "w1", "run_id": run.id });
+        self.t
+            .db
+            .tx(|tx| {
+                tx.execute(
+                    "UPDATE tasks SET agent_wait = ?1 WHERE id = ?2",
+                    [wait.to_string(), run.task_id.clone()],
+                )
+            })
+            .unwrap();
+    }
+
+    fn wait_of(&self, run: &Run) -> Option<huntaway_protocol::contracts::AgentWait> {
+        self.t
+            .db
+            .read(|c| huntaway_board::tasks::repo::get(c, &run.task_id))
+            .unwrap()
+            .unwrap()
+            .agent_wait
+    }
+}
+
+#[tokio::test]
+async fn a_subagent_that_ends_ends_the_wait_for_it() {
+    let b = Board::new();
+    let run = b.codex_agent();
+    b.feed(
+        &run,
+        &[
+            started(),
+            json!({ "method": "thread/started", "params": { "thread": { "id": "child", "parentThreadId": "th1", "preview": "Look into it" } } }),
+        ],
+    )
+    .await;
+    b.set_wait(&run);
+    b.feed(
+        &run,
+        &[json!({ "method": "turn/completed", "params": { "threadId": "child", "turn": { "id": "ct", "status": "failed", "error": { "message": "It broke" } } } })],
+    )
+    .await;
+    assert_eq!(
+        b.wait_of(&run).unwrap().subagent_finished,
+        Some(
+            json!({ "status": "failed", "summary": "It broke", "task_id": null, "tool_use_id": "codex-agent-child" })
+        )
+    );
+}
+
+#[tokio::test]
+async fn its_own_threads_work_and_its_turns_end_end_its_wait() {
+    let b = Board::new();
+    let run = b.codex_agent();
+    b.feed(
+        &run,
+        &[
+            started(),
+            json!({ "method": "turn/started", "params": { "threadId": "th1", "turn": { "id": "turn1" } } }),
+        ],
+    )
+    .await;
+    b.set_wait(&run);
+    // A command of its own thread: it's working again.
+    b.feed(
+        &run,
+        &[json!({ "method": "item/started", "params": { "threadId": "th1", "turnId": "turn1", "item": { "type": "commandExecution", "id": "c1", "command": "ls", "cwd": "/", "status": "inProgress" } } })],
+    )
+    .await;
+    assert_eq!(b.wait_of(&run), None);
+    b.set_wait(&run);
+    b.feed(
+        &run,
+        &[json!({ "method": "turn/completed", "params": { "threadId": "th1", "turn": { "id": "turn1", "status": "completed" } } })],
+    )
+    .await;
+    assert_eq!(b.wait_of(&run), None);
 }

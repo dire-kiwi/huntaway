@@ -10,8 +10,9 @@
 //!
 //! An ACP agent's run (`acp.json`) is a Codex run here: its adapter writes Codex's lines ([`AgentOutput`] routes them).
 //!
-//! Not here, with their areas: the context meter (`ContextMeter.onCodexUsage`, `onCompacted`, `recordTurn`, R3.6) and
-//! the wait a turn's end or a subagent's end settles (`RunWaits`, R4.4).
+//! The wait its agent is in (`RunWaits`, [`crate::waits`]): its own thread's tool calls (`Working`) and a turn's end end
+//! it in the line's transaction; a subagent's end is recorded on it after the commit, as the TypeScript does. Not here,
+//! with its area: the context meter (`ContextMeter.onCodexUsage`, `onCompacted`, `recordTurn`, R3.6).
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
@@ -25,6 +26,7 @@ use huntaway_agents::codex::translate::{
 };
 use huntaway_board::usage::Usages;
 use huntaway_platform::db::{Db, Tx};
+use huntaway_protocol::contracts::SubagentStatus;
 use huntaway_protocol::thread::{AnyThreadEvent, NoticeLevel, ThreadEvent};
 use huntaway_store::rows::checkpoint::TurnStatus;
 use huntaway_store::rows::run as run_rows;
@@ -272,8 +274,12 @@ impl CodexOutput {
                             ..RunColumns::default()
                         },
                     )?;
+                    // A turn that ended isn't waiting any more, even if the agent gave up on the call.
+                    self.wait_over(tx, run)?;
                     turn_ended = true;
                 }
+                // A tool call of its own thread means it's working again.
+                CodexEffect::Working => self.wait_over(tx, run)?,
                 CodexEffect::Echoed { uuid } => {
                     self.hooks.steered(tx, run, uuid).map_err(Failed)?;
                 }
@@ -300,10 +306,8 @@ impl CodexOutput {
                         },
                     )?;
                 }
-                // A tool call of its own thread means it's working again: the wait it was in is R4.4's. The rest
-                // follows the commit.
-                CodexEffect::Working
-                | CodexEffect::PreviewReset
+                // The rest follows the commit.
+                CodexEffect::PreviewReset
                 | CodexEffect::PreviewText { .. }
                 | CodexEffect::SubagentEnded { .. }
                 | CodexEffect::RateLimits { .. }
@@ -398,6 +402,31 @@ impl CodexOutput {
             .and_then(|t| t.claude_config_id)
     }
 
+    /// The run's wait is over (`RunWaits.over`), in the line's transaction.
+    fn wait_over(&self, tx: &mut Tx<'_>, run: &Run) -> Result<(), Failed> {
+        if crate::waits::over(tx, &run.task_id, &run.id)? {
+            self.tasks.changed(tx, &run.task_id)?;
+        }
+        Ok(())
+    }
+
+    /// A subagent (its Agent call `id`) ended: recorded on the run's wait, the first only (`RunWaits.subagentEnded`).
+    fn subagent_ended(&self, run: &Run, id: &str, status: &str, summary: Option<&str>) {
+        let written = self.db.tx(|tx| -> Result<(), Failed> {
+            if crate::waits::subagent_finished(tx, run, Some(id), None, summary, status)? {
+                self.tasks.changed(tx, &run.task_id)?;
+            }
+            Ok(())
+        });
+        if let Err(e) = written {
+            tracing::warn!(
+                module = "runs",
+                "run={} a subagent's end for its wait: {e}",
+                run.id
+            );
+        }
+    }
+
     /// What follows the line's commit.
     fn follow(&self, run: &Run, after: &After) {
         self.kept
@@ -415,6 +444,21 @@ impl CodexOutput {
                 CodexEffect::RateLimits { rate_limits: rl } => {
                     if let (Some(usage), Some(config)) = (&self.usage, self.config_of(run)) {
                         usage.set_limits(&config, &rate_limits(rl), plan_type(rl));
+                    }
+                }
+                CodexEffect::SubagentEnded {
+                    id,
+                    status,
+                    summary,
+                } => {
+                    let status = match status {
+                        SubagentStatus::Completed => Some("completed"),
+                        SubagentStatus::Failed => Some("failed"),
+                        SubagentStatus::Stopped => Some("stopped"),
+                        SubagentStatus::Running => None,
+                    };
+                    if let Some(status) = status {
+                        self.subagent_ended(run, id, status, summary.as_deref());
                     }
                 }
                 // Refused for the account's usage limit: the config is out until it resets, which the run's end reads.

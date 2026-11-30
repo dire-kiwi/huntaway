@@ -26,7 +26,7 @@ use huntaway_prompts::build::mentions::{
 use huntaway_prompts::build::start::{FirstPromptFacts, mentions_scanned, plan_rest, run_prompt};
 use huntaway_prompts::build::system::system_prompt;
 use huntaway_prompts::js;
-use huntaway_prompts::texts::code_task::{Github, Target};
+use huntaway_prompts::texts::code_task::{Github, SetBrief, SetMember, Target};
 use huntaway_prompts::texts::common::LostWork;
 use huntaway_prompts::texts::documents::{DocumentFile, DocumentLabel, plan_command};
 use huntaway_prompts::texts::threads::{PenBrief, PenBriefTask, pen_brief};
@@ -491,10 +491,62 @@ impl Prompts {
     /// What a run of `task` is told on top of its agent's own system prompt.
     pub async fn system(&self, id: &str, run: &RunTold) -> Result<String> {
         let now = self.db.read(|c| Self::load(c, id))?;
-        let task = self.as_told(now)?;
+        let task = self.as_told(now.clone())?;
         let kind = thread_kind_of(&ThreadKindFields::from(&task));
-        let context = self.context_of(&task, &kind, run).await?;
+        let mut context = self.context_of(&task, &kind, run).await?;
+        if matches!(kind, Kind::Code { .. }) {
+            context.set = self.set_for(&now, run)?;
+        }
         Ok(system_prompt(prompt_kind(&kind), &context))
+    }
+
+    /// HE-118: the set across repositories a task is in, as its run is told of it (`setFor`); None for a task in none.
+    fn set_for(&self, task: &Task, run: &RunTold) -> Result<Option<SetBrief>> {
+        use huntaway_board::tasks::columns::{lead_id, set_branch};
+        let lead = lead_id(task);
+        if task.kind != TaskKind::Task || (set_branch(task).is_none() && lead.is_none()) {
+            return Ok(None);
+        }
+        let of = lead.unwrap_or(&task.id).to_owned();
+        self.db.read(|c| -> Result<Option<SetBrief>> {
+            let rows = tasks::in_set(c, &of)?;
+            if rows.len() < 2 {
+                return Ok(None);
+            }
+            let mut members = vec![];
+            for t in &rows {
+                let p = match &t.project_id {
+                    Some(p) => project::get(c, p)?,
+                    None => None,
+                };
+                let own_branch = set_branch(t).filter(|b| !b.is_empty()).map(str::to_owned);
+                members.push(SetMember {
+                    key: t.key.clone(),
+                    title: t.title.clone(),
+                    project: p.as_ref().map_or("no project".into(), |p| p.name.clone()),
+                    repository: p.as_ref().map_or("none".into(), |p| p.repo_path.clone()),
+                    worktree: (t.worktree_state
+                        == huntaway_protocol::contracts::WorktreeState::Ready)
+                        .then(|| t.worktree_path.clone())
+                        .flatten(),
+                    branch: t.branch.clone().or(own_branch),
+                    base: t
+                        .base_branch
+                        .clone()
+                        .or_else(|| set(p.as_ref().and_then(|p| p.base_branch.as_deref()))),
+                    status: t.status.as_str().to_owned(),
+                    closed: t.status == Status::Done
+                        && !huntaway_board::tasks::dependencies::is_merged(t.status, t.resolution),
+                    lead: lead_id(t).is_none(),
+                    is_self: t.id == task.id,
+                    granted: run.granted.contains(&t.id),
+                });
+            }
+            Ok(Some(SetBrief {
+                members,
+                no_dirs: run.acp,
+            }))
+        })
     }
 
     /// What the agent of a new thread in `project` would be told (`preview`, `projects.systemPrompt`): a task numbered as

@@ -5,11 +5,15 @@
 //! By the thread's config's agent: Claude's, Codex's (R6.1: the model and effort Codex takes, the git directory and
 //! package caches as writable roots, a reviewer's read-only sandbox, the session's dynamic tools, a rewind's turn) or an
 //! ACP agent's (R6.2: the task's own model and effort, no compaction, no rewind of the conversation). The assistant's
-//! workspace, memory and routines' reports are the assistant area's, through [`AssistantLauncher`] (R7.5). Not ported
-//! with it, each left as the TypeScript is with the area off: a set's lead's followers' worktrees
-//! (HE-118: none are set up or granted), a learning subject's builder (HE-134), telemetry's environment (6.9), the
-//! project's agent tools (`AgentTools.forRun`, R7.2), restacks and relocations settling first (R5.5, 6.11), and
-//! the approval rules (R4.5: [`LaunchRules`], none by default, which is what every thread but the assistant has).
+//! workspace, memory and routines' reports are the assistant area's, through [`AssistantLauncher`] (R7.5).
+//!
+//! As the TypeScript's: a set's lead sets up its followers' worktrees with its own and is granted those still in To do
+//! (HE-118: `set_up_followers`, `grant_set`; Claude's `--add-dir`s, Codex's writable roots with their repositories' git
+//! directories; an ACP launch takes no other folders, so none); a stack's own thread reads and writes its open levels'
+//! worktrees (HE-105, `stack_dirs`); every agent's launch waits for its project's relocation (6.11) and its task's
+//! restack (4.8) to settle. What the composition root gives: the agent tools (`set_agent_tools`, R7.2), the relocation
+//! (`set_relocation`), the task locks a grant takes (`set_locks`), and the approval rules (R4.5: [`LaunchRules`], none
+//! by default, which is what every thread but the assistant has).
 
 use std::os::unix::fs::{DirBuilderExt, MetadataExt, PermissionsExt};
 use std::path::{Path, PathBuf};
@@ -27,7 +31,11 @@ use huntaway_git::Worktrees;
 use huntaway_git::checkpoints::{Checkpoints, StartedRun};
 use huntaway_git::worktrees::WorktreeError;
 use huntaway_platform::db::Db;
-use huntaway_protocol::contracts::{PermissionMode, Task, TaskKind, TaskType, WorktreeState};
+use huntaway_platform::keyed_lock::{KeyedLock, LockKey};
+use huntaway_protocol::contracts::{
+    PermissionMode, Status, Task, TaskKind, TaskType, WorktreeState,
+};
+use huntaway_protocol::thread::NoticeLevel;
 use huntaway_shared::approval_rules::Rules;
 use huntaway_store::rows::agent_config::{self, AgentConfigRow};
 use huntaway_store::rows::json::Rewind;
@@ -37,6 +45,7 @@ use huntaway_threads::threads::Threads;
 use crate::dir::RunDir;
 use crate::hooks::Background;
 use crate::requests::AgentRequests;
+use crate::sets::{is_lead, takes_grant};
 use crate::{Run, RunColumns, RunKind};
 
 /// Why a launch was given up before its agent started: its text is what the run's end says.
@@ -232,8 +241,12 @@ pub struct LaunchFacts {
     codex_queries: Option<Arc<CodexQueries>>,
     /// R7.2: the project's skills and servers a run gets (`AgentTools.forRun`); none until given.
     agent_tools: std::sync::OnceLock<Arc<huntaway_agents::agent_tools::AgentTools>>,
-    /// R7.14: a launch waits while its project's folder moves (`Relocation.settled`); none until given.
-    relocation: std::sync::OnceLock<Arc<huntaway_git::relocation::Relocation>>,
+    /// R7.14: a launch waits while its project's folder moves (`Relocation.settled`, given the project's id); none
+    /// until given.
+    relocation: std::sync::OnceLock<BeforeWork>,
+    /// HE-118: a set's lead is given its followers' worktrees under each follower's task lock; none until given (then
+    /// each grant is its transaction alone).
+    locks: std::sync::OnceLock<Arc<KeyedLock>>,
     assistant: std::sync::RwLock<Option<Arc<dyn AssistantLauncher>>>,
 }
 
@@ -277,7 +290,20 @@ impl LaunchFacts {
 
     /// R7.14: gives the launches what they wait on while a project's folder moves (once).
     pub fn set_relocation(&self, relocation: Arc<huntaway_git::relocation::Relocation>) {
-        let _ = self.relocation.set(relocation);
+        self.set_relocation_wait(Arc::new(move |project: String| {
+            let relocation = relocation.clone();
+            Box::pin(async move { relocation.settled(&project).await })
+        }));
+    }
+
+    /// R7.14: what a launch waits on while its project's folder moves, given the project's id (once).
+    pub fn set_relocation_wait(&self, settled: BeforeWork) {
+        let _ = self.relocation.set(settled);
+    }
+
+    /// HE-118: the board's task locks, which a lead's grants take (once).
+    pub fn set_locks(&self, locks: Arc<KeyedLock>) {
+        let _ = self.locks.set(locks);
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -308,6 +334,7 @@ impl LaunchFacts {
             codex_queries: None,
             agent_tools: std::sync::OnceLock::new(),
             relocation: std::sync::OnceLock::new(),
+            locks: std::sync::OnceLock::new(),
             assistant: std::sync::RwLock::new(None),
         }
     }
@@ -415,7 +442,9 @@ impl LaunchFacts {
     /// started in, unless that folder is gone or not known; else its config's. None for the agent's default.
     fn config_dir_of(&self, task: &Task, cfg: Option<&AgentConfigRow>) -> Option<String> {
         let current = non_blank(cfg.map(|c| c.config_dir.as_str()));
-        let session = task.session_id.as_deref()?;
+        let Some(session) = task.session_id.as_deref() else {
+            return current;
+        };
         let was = self
             .db
             .read(|c| run_rows::session_start(c, &task.id, session))
@@ -437,6 +466,174 @@ impl LaunchFacts {
         } else {
             current
         }
+    }
+
+    /// Whether `path` (`~` its home) is there.
+    fn exists(&self, path: &str) -> bool {
+        Path::new(&self.expand(path)).exists()
+    }
+
+    /// HE-118: the worktrees of the tasks a lead's run was given.
+    fn dirs_of(&self, granted: &[Task]) -> Vec<String> {
+        granted
+            .iter()
+            .filter_map(|t| t.worktree_path.as_deref().map(|w| self.expand(w)))
+            .collect()
+    }
+
+    /// HE-105: the worktrees a stack's own thread restacks in (its stack's open levels' that are set up), besides the
+    /// project's repository it works in; none for any other thread (`stackDirs`).
+    pub fn stack_dirs(&self, task: &Task) -> Vec<String> {
+        use huntaway_board::tasks::lanes::{StackState, stack_of, stack_state};
+        if task.kind != TaskKind::Task || task.task_type != Some(TaskType::Stack) {
+            return vec![];
+        }
+        let (Some(parent), Some(project)) = (&task.parent_id, &task.project_id) else {
+            return vec![];
+        };
+        let Ok(parent) = self.load(parent) else {
+            return vec![];
+        };
+        let rows: Vec<Task> = self
+            .db
+            .read(|c| huntaway_board::tasks::repo::project_tasks(c, project))
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|t| t.kind == TaskKind::Task && t.profile_id == task.profile_id)
+            .collect();
+        // A level held on a deleted or closed one below is all that's left of its stack until the user says where it
+        // goes (`heldLevel`).
+        let held = |t: &Task| {
+            t.status != Status::Done
+                && matches!(
+                    stack_state(&rows, t),
+                    StackState::Deleted | StackState::Closed
+                )
+        };
+        let levels: Vec<&Task> = match stack_of(&rows, &parent) {
+            Some(s) => s.levels,
+            None if held(&parent) => vec![&parent],
+            None => vec![],
+        };
+        levels
+            .into_iter()
+            .filter(|l| l.status != Status::Done && l.worktree_state == WorktreeState::Ready)
+            .filter_map(|l| l.worktree_path.as_deref().map(|w| self.expand(w)))
+            .collect()
+    }
+
+    /// HE-118: a set's lead's worktree comes with the set's others: each open one not running is set up too (nothing
+    /// for one that's ready). A failure in one is the lead's, its thread saying which; the follower's own thread says
+    /// why (`setUpFollowers`).
+    async fn set_up_followers(
+        &self,
+        lead: &Task,
+        worktrees: &Arc<Worktrees>,
+    ) -> Result<(), LaunchFailed> {
+        if !is_lead(lead) {
+            return Ok(());
+        }
+        let set = self
+            .db
+            .read(|c| huntaway_board::tasks::repo::in_set(c, &lead.id))
+            .map_err(|e| failed(format!("{e:?}")))?;
+        for f in set.iter().skip(1) {
+            if f.status == Status::Done
+                || f.running
+                || (f.worktree_state == WorktreeState::Ready
+                    && f.worktree_path.as_deref().is_some_and(|w| self.exists(w)))
+            {
+                continue;
+            }
+            let _ = self.threads.notice(
+                &lead.id,
+                NoticeLevel::Info,
+                &format!("Setting up {}'s worktree…", f.key),
+                None,
+            );
+            let reason = match worktrees.setup(&f.id, false).await {
+                Ok(_) => {
+                    let _ = self.threads.notice(
+                        &f.id,
+                        NoticeLevel::Info,
+                        &format!(
+                            "This task waits in To do while its lead, {}, works in this worktree",
+                            lead.key
+                        ),
+                        Some(
+                            "Its own agent starts only for its own work: a review round's fixes, a merge conflict, or a message from the lead or the user.",
+                        ),
+                    );
+                    continue;
+                }
+                Err(WorktreeError::TaskNotFound(_)) => continue,
+                Err(e @ WorktreeError::AgentInWorktree) => e.to_string(),
+                Err(WorktreeError::Failed(e)) => e.reason,
+            };
+            let project = f
+                .project_id
+                .as_ref()
+                .and_then(|p| self.db.read(|c| project::get(c, p)).ok().flatten());
+            let which = match project {
+                Some(p) => format!("{}'s worktree ({}, {})", f.key, p.name, p.repo_path),
+                None => format!("{}'s worktree", f.key),
+            };
+            let _ = self.threads.notice(
+                &lead.id,
+                NoticeLevel::Error,
+                &format!("Couldn't set up {which}"),
+                Some(&reason),
+            );
+            return Err(LaunchFailed(format!(
+                "{which} couldn't be set up: {reason}"
+            )));
+        }
+        Ok(())
+    }
+
+    /// HE-118: the worktrees a set's lead's run is given as it starts: those of the set's tasks in To do with no run
+    /// of their own, set up. Each is recorded on the run (`run_rows::grant`) under its task's lock, so its own agent
+    /// can't start, nor the task leave To do, between the look and the grant. None for a compaction, which does no
+    /// work (`grantSet`).
+    async fn grant_set(&self, run: &Run, lead: &Task) -> Vec<Task> {
+        use huntaway_board::Fail;
+        if !is_lead(lead) || run.kind != RunKind::Prompt {
+            return vec![];
+        }
+        let set = self
+            .db
+            .read(|c| huntaway_board::tasks::repo::in_set(c, &lead.id))
+            .unwrap_or_default();
+        let mut given = vec![];
+        for f in set.iter().skip(1) {
+            let _held = match self.locks.get() {
+                Some(l) => Some(l.lock(LockKey::Task(f.id.clone())).await),
+                None => None,
+            };
+            let granted = self.db.tx(|tx| -> Result<Option<Task>, Fail> {
+                let Some(now) = huntaway_board::tasks::repo::get(tx, &f.id)? else {
+                    return Ok(None);
+                };
+                let active =
+                    run_rows::has_active(tx, &now.id).map_err(|e| Fail::Defect(e.to_string()))?;
+                if !takes_grant(&now) || active {
+                    return Ok(None);
+                }
+                run_rows::grant(tx, &run.id, &now.id).map_err(|e| Fail::Defect(e.to_string()))?;
+                Ok(Some(now))
+            });
+            match granted {
+                Ok(Some(t)) => given.push(t),
+                Ok(None) => {}
+                Err(e) => tracing::warn!(
+                    module = "runs",
+                    "run={} giving it {}'s worktree: {e:?}",
+                    run.id,
+                    f.id
+                ),
+            }
+        }
+        given
     }
 
     /// The proxy a config sends its agents through (its own `api_url`): its URL and key.
@@ -617,6 +814,9 @@ impl LaunchFacts {
                     return Err(LaunchFailed(format!("TaskNotFound: {}", t.id)));
                 }
             }
+            // HE-118: a set's lead sets up the set's other worktrees with its own.
+            let lead = self.load(&task.id)?;
+            self.set_up_followers(&lead, worktrees).await?;
         }
         // A checkpoint of the worktree before the agent changes it, after any rewind asked for meanwhile.
         if let Some(checkpoints) = &self.checkpoints {
@@ -817,6 +1017,24 @@ impl LaunchFacts {
             .then(|| String::from_utf8_lossy(&out.stdout).into_owned())
     }
 
+    /// The repository's git directory (shared by its worktrees) that `cwd` is in, absolute; None outside one.
+    async fn git_common_dir(cwd: &str) -> Option<String> {
+        Self::git(
+            cwd,
+            &["rev-parse", "--path-format=absolute", "--git-common-dir"],
+            None,
+        )
+        .await
+        .and_then(|d| non_blank(Some(&d)))
+    }
+
+    /// 6.11: not while the task's project's folder moves, so what's read of the project says where it is now.
+    async fn relocation_settled(&self, task: &Task) {
+        if let (Some(settled), Some(p)) = (self.relocation.get(), &task.project_id) {
+            settled(p.clone()).await;
+        }
+    }
+
     /// The directories in `cwd` that git ignores as a whole (build output, installed packages): a Codex reviewer may
     /// write them without changing the work. Agents' own settings stay read-only. At most 200, absolute.
     async fn ignored_dirs(&self, cwd: &str) -> Vec<String> {
@@ -880,6 +1098,8 @@ impl LaunchFacts {
         cfg: &AgentConfigRow,
     ) -> Result<Prepared, LaunchFailed> {
         let before = self.load(&run.task_id)?;
+        // 6.11: as Claude's launch.
+        self.relocation_settled(&before).await;
         let (project, profile, host) = self.places(&before)?;
         let task = self.prepare_work(run, before, project.is_some()).await?;
         let compact = run.kind == RunKind::Compact;
@@ -948,28 +1168,38 @@ impl LaunchFacts {
         };
         let tmp = self.task_tmp(&task);
         let served = self.requests.served().await;
+        // HE-118: as Claude's launch, as writable roots.
+        let granted = self.grant_set(run, &task).await;
         let system_prompt = self
             .prompts
             .system(
                 &task.id,
                 &RunTold {
                     memory: workspace.as_ref().map(|w| w.memory.clone()),
+                    granted: granted.iter().map(|t| t.id.clone()).collect(),
                     ..self.told(true, false, permission_mode, tmp.clone(), &served)
                 },
             )
             .await
             .map_err(failed)?;
         let config_dir = self.config_dir_of(&task, Some(cfg));
-        let git_dir = Self::git(
-            &self.expand(&cwd),
-            &["rev-parse", "--path-format=absolute", "--git-common-dir"],
-            None,
-        )
-        .await
-        .and_then(|d| non_blank(Some(&d)));
+        let git_dir = Self::git_common_dir(&self.expand(&cwd)).await;
         let caches = self.cache_dirs();
         let mut work = vec![self.expand(&cwd)];
         work.extend(git_dir.iter().cloned());
+        // HE-118: a follower's worktree is another repository's, whose commits are written in that repository's git
+        // directory (its index, objects and refs), so that is writable too, as the run's own is.
+        let mut granted_dirs: Vec<String> = vec![];
+        for d in self.dirs_of(&granted) {
+            let common = Self::git_common_dir(&d).await;
+            for x in [Some(d), common].into_iter().flatten() {
+                if Some(&x) != git_dir.as_ref() && !granted_dirs.contains(&x) {
+                    granted_dirs.push(x);
+                }
+            }
+        }
+        let mut work_dirs = self.stack_dirs(&task);
+        work_dirs.extend(granted_dirs);
         let review_fs = if review && permission_mode != PermissionMode::BypassPermissions {
             let mut write: Vec<String> = caches.clone();
             write.extend(self.ignored_dirs(&cwd).await);
@@ -1035,7 +1265,7 @@ impl LaunchFacts {
             prompt_id: huntaway_board::new_id(),
             git_dir,
             cache_dirs: caches,
-            work_dirs: Some(vec![]),
+            work_dirs: Some(work_dirs),
             documents_dir: docs
                 .as_ref()
                 .map(|d| d.display().to_string())
@@ -1102,6 +1332,8 @@ impl LaunchFacts {
             ));
         }
         let before = self.load(&run.task_id)?;
+        // 6.11: as Claude's launch.
+        self.relocation_settled(&before).await;
         let (project, profile, host) = self.places(&before)?;
         let task = self.prepare_work(run, before, project.is_some()).await?;
         // 6.7: the assistant and its routine threads work in its workspace, with its memory.
@@ -1233,24 +1465,8 @@ impl LaunchFacts {
 
     async fn claude(&self, run: &Run, text: &str) -> Result<Prepared, LaunchFailed> {
         let mut task = self.load(&run.task_id)?;
-        // 6.11: not while its project's folder moves, so what's read of the project says where it is now.
-        if let (Some(r), Some(p)) = (self.relocation.get(), &task.project_id) {
-            r.settled(p).await;
-        }
-        let (project, profile, host) = self
-            .db
-            .read(|c| -> huntaway_store::Result<_> {
-                let project = match &task.project_id {
-                    Some(p) => project::get(c, p)?,
-                    None => None,
-                };
-                Ok((
-                    project,
-                    profile::get(c, &task.profile_id)?,
-                    settings::host_settings(c)?,
-                ))
-            })
-            .map_err(failed)?;
+        self.relocation_settled(&task).await;
+        let (project, profile, host) = self.places(&task)?;
         let cfg = self.config(&task);
         // A thread created while its profile had no configs takes the default it has now, and keeps it.
         if task.claude_config_id.is_none()
@@ -1341,24 +1557,16 @@ impl LaunchFacts {
         };
         let tmp = self.task_tmp(&task);
         let served = self.requests.served().await;
+        // HE-118: a set's lead works in its followers' worktrees that are still in To do.
+        let granted = self.grant_set(run, &task).await;
         let system_prompt = self
             .prompts
             .system(
                 &task.id,
                 &RunTold {
-                    codex: false,
-                    acp: false,
-                    permission_mode: Some(permission_mode),
-                    tmp: tmp.clone(),
-                    desktop_host: served.desktop.then(|| self.config.host_name.clone()),
-                    spaces_host: served.spaces.then(|| self.config.host_name.clone()),
-                    browser_tools: served.browser,
-                    docs_server: served
-                        .plugins
-                        .iter()
-                        .any(|p| p.name == huntaway_agents::claude::access::DOCS_SERVER),
                     memory: workspace.as_ref().map(|w| w.memory.clone()),
-                    granted: vec![],
+                    granted: granted.iter().map(|t| t.id.clone()).collect(),
+                    ..self.told(false, false, permission_mode, tmp.clone(), &served)
                 },
             )
             .await
@@ -1375,6 +1583,8 @@ impl LaunchFacts {
             None => false,
         };
         let mut add_dirs = group;
+        add_dirs.extend(self.stack_dirs(&task));
+        add_dirs.extend(self.dirs_of(&granted));
         if let Some(d) = &docs
             && d.display().to_string() != cwd
         {
