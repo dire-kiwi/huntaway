@@ -648,6 +648,11 @@ impl ClaudeOutput {
             agent_at,
             fallback,
         } = self.apply(tx, run, line, &made.effects, cost, &now)?;
+        // The wait its agent is in: its own thread's other calls and its turn's end end it, a subagent's end is
+        // recorded.
+        if crate::waits::line(tx, run, line)? {
+            self.tasks.changed(tx, &run.task_id)?;
+        }
         if let ClaudeLine::ControlResponse(r) = line {
             self.init_answered(tx, run, r)?;
         }

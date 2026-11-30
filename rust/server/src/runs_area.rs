@@ -632,6 +632,8 @@ impl RunsArea {
         facts.set_agent_tools(server.agent_tools.clone());
         // R7.14: a launch waits while its project's folder moves.
         facts.set_relocation(server.git().relocation.clone());
+        // HE-118: a lead's grants take each follower's task lock.
+        facts.set_locks(server.areas.locks.clone());
         let runs = Runs::new(RunsParts {
             areas: server.areas.clone(),
             repo: repo.clone(),

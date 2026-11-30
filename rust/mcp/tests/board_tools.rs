@@ -7,8 +7,8 @@
 //!
 //! Left out, with why: what needs `Permissions` itself (an approval's card, its `attention_reason`, a thread's mode
 //! changed while it asks: R4.2), the approval rules' cases (R4.5), the cases across hosts (R8.2), learning's and the
-//! workflows' (R7.x), a wait on a pull request (R5.3), a Codex or ACP run's reviewer, and what needs a run's output
-//! (a subagent's end, a turn's end: R3.4).
+//! workflows' (R7.x), a wait on a pull request (R5.3), and a Codex or ACP run's reviewer. A wait's cases that need a
+//! run's output (its own thread's calls, a subagent's end, a turn's end) feed its lines to the Claude line handler.
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
@@ -1760,6 +1760,283 @@ async fn a_wait_ends_on_a_message_a_stop_or_a_move() {
         [&v["ended"], &v["note"]],
         [&json!("stopped"), &json!("The run was stopped.")]
     );
+}
+
+// ---- Wait.test.ts with the run's output (`RunWaits`: huntaway_runs::waits through the Claude line handler) ----------
+
+/// Publishes a task its line wrote, as the server's `TaskEvents` does, so a wait looks again.
+struct Published;
+
+impl huntaway_threads::TaskChanged for Published {
+    fn changed(&self, tx: &mut huntaway_platform::db::Tx<'_>, task: &str) -> rusqlite::Result<()> {
+        let now = huntaway_board::tasks::repo::load(tx, task)
+            .map_err(|e| rusqlite::Error::ToSqlConversionFailure(format!("{e:?}").into()))?;
+        tx.emit(
+            "task",
+            [("task".to_owned(), serde_json::to_value(now).unwrap())],
+        );
+        Ok(())
+    }
+}
+
+/// The agents' output, as the follower hands each line to a Claude run's line handler.
+struct Output {
+    handler: huntaway_runs::claude::ClaudeOutput,
+    ends: Mutex<HashMap<String, u64>>,
+}
+
+impl T {
+    fn output(&self) -> Output {
+        let threads = Arc::new(Threads::new(
+            self.areas.db.clone(),
+            "boot",
+            Arc::new(Published),
+        ));
+        Output {
+            handler: huntaway_runs::claude::ClaudeOutput::new(
+                self.areas.db.clone(),
+                Arc::new(RunDir::with_boot(
+                    self.dir.path().join("data/runs"),
+                    None,
+                    "test",
+                )),
+                threads,
+                Arc::new(Published),
+                Arc::new(huntaway_runs::claude::NoHooks),
+            ),
+            ends: Mutex::default(),
+        }
+    }
+
+    /// Another run of `task` (its id `id`), going.
+    fn run_of(&self, task: &str, id: &str) -> Run {
+        self.areas
+            .db
+            .tx(|tx| {
+                run_rows::insert(
+                    tx,
+                    &run_rows::NewRun {
+                        id: id.into(),
+                        task_id: task.into(),
+                        kind: run_rows::RunKind::Prompt,
+                        hops: 0,
+                        created_at: AT.into(),
+                    },
+                )
+            })
+            .unwrap()
+    }
+
+    /// Waits until the agent's wait is stored (the call has started it).
+    async fn waiting(&self, a: &Agent) -> huntaway_protocol::contracts::AgentWait {
+        loop {
+            if let Some(w) = self.get(&a.task).unwrap().agent_wait {
+                return w;
+            }
+            tokio::task::yield_now().await;
+        }
+    }
+}
+
+impl Output {
+    /// Run `run` writes `line`.
+    async fn feed(&self, run: &Run, line: Value) {
+        use huntaway_runs::output::RunOutput;
+        let raw = line.to_string();
+        let end = {
+            let mut ends = self.ends.lock().unwrap();
+            let end = ends.entry(run.id.clone()).or_default();
+            *end += raw.len() as u64 + 1;
+            *end
+        };
+        self.handler.handle(run, &raw, end).await.unwrap();
+    }
+}
+
+/// An assistant message of the agent's (`parent`: a subagent's) calling `name`.
+fn tool_call(id: &str, name: &str, parent: Option<&str>) -> Value {
+    json!({
+        "type": "assistant",
+        "parent_tool_use_id": parent,
+        "message": {"content": [{"type": "tool_use", "id": id, "name": name, "input": {}}]},
+    })
+}
+
+#[tokio::test(start_paused = true)]
+async fn its_own_threads_other_tool_calls_end_a_wait_its_subagents_dont() {
+    let t = Arc::new(t());
+    let p = t.profile("personal", &[]);
+    let kiw = t.project(&p, "kiwicd", "KIW");
+    let me = t.agent(&t.task(&kiw, "Caller").await);
+    let out = t.output();
+    out.feed(&me.run, tool_call("sub", "Agent", None)).await;
+    let (t1, m1) = (t.clone(), me.clone());
+    let waiting = tokio::spawn(async move {
+        t1.call(&m1, "wait", json!({"reason": "r", "seconds": 30}), "w1")
+            .await
+    });
+    t.waiting(&me).await;
+    out.feed(&me.run, tool_call("t1", "Bash", Some("sub")))
+        .await;
+    assert!(t.get(&me.task).unwrap().agent_wait.is_some());
+    // Nor does its own call of the wait.
+    out.feed(&me.run, tool_call("t0", "mcp__huntaway__wait", None))
+        .await;
+    assert!(t.get(&me.task).unwrap().agent_wait.is_some());
+    out.feed(&me.run, tool_call("t2", "Read", None)).await;
+    assert_eq!(waiting.await.unwrap().unwrap()["ended"], json!("resumed"));
+    assert!(t.get(&me.task).unwrap().agent_wait.is_none());
+}
+
+#[tokio::test(start_paused = true)]
+async fn only_a_subagents_terminal_status_wakes_its_own_runs_wait_the_first_only() {
+    let t = Arc::new(t());
+    let p = t.profile("personal", &[]);
+    let kiw = t.project(&p, "kiwicd", "KIW");
+    let planner = t.task(&kiw, "Planner").await;
+    let other = t.task(&kiw, "Other").await;
+    let me = t.agent(&planner);
+    let out = t.output();
+    // An Agent call needn't be the first content block.
+    out.feed(
+        &me.run,
+        json!({"type": "assistant", "message": {"content": [
+            {"type": "text", "text": "Starting a worker"},
+            {"type": "tool_use", "name": "Agent", "id": "child", "input": {}},
+        ]}}),
+    )
+    .await;
+    let other_run = t.agent(&other).run;
+    let stale_run = t.run_of(&planner.id, "stale-run");
+    let done = json!({"type": "system", "subtype": "task_notification", "tool_use_id": "child", "status": "completed", "summary": "Ready"});
+    let (t1, m1) = (t.clone(), me.clone());
+    let waiting = tokio::spawn(async move {
+        t1.call(&m1, "wait", json!({"reason": "r", "seconds": 30}), "w1")
+            .await
+    });
+    let original = t.waiting(&me).await;
+    for event in [
+        json!({"subtype": "task_started", "tool_use_id": "child"}),
+        json!({"subtype": "task_progress", "tool_use_id": "child", "description": "Working"}),
+        json!({"subtype": "task_updated", "tool_use_id": "child", "patch": {"status": "running"}}),
+        json!({"subtype": "task_notification", "tool_use_id": "shell-or-internal-agent", "status": "completed"}),
+    ] {
+        let mut line = json!({"type": "system"});
+        line.as_object_mut()
+            .unwrap()
+            .extend(event.as_object().unwrap().clone());
+        out.feed(&me.run, line).await;
+        assert_eq!(
+            t.get(&planner.id).unwrap().agent_wait.as_ref(),
+            Some(&original)
+        );
+    }
+    // Another run's, or a stale run's of the same task: not this wait's.
+    out.feed(&stale_run, done.clone()).await;
+    out.feed(&other_run, done.clone()).await;
+    assert_eq!(
+        t.get(&planner.id).unwrap().agent_wait.as_ref(),
+        Some(&original)
+    );
+    out.feed(&me.run, done).await;
+    // The first completion wins even if several children finish together.
+    out.feed(
+        &me.run,
+        json!({"type": "system", "subtype": "task_notification", "tool_use_id": "child", "status": "failed"}),
+    )
+    .await;
+    let v = waiting.await.unwrap().unwrap();
+    assert_eq!(v["ended"], json!("subagent_finished"));
+    assert_eq!(
+        v["subagent"],
+        json!({"status": "completed", "summary": "Ready", "task_id": null, "tool_use_id": "child"})
+    );
+    assert!(t.get(&planner.id).unwrap().agent_wait.is_none());
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_subagents_completion_is_kept_until_a_retried_wait_returns() {
+    let t = Arc::new(t());
+    let p = t.profile("personal", &[]);
+    let kiw = t.project(&p, "kiwicd", "KIW");
+    let planner = t.task(&kiw, "Planner").await;
+    let me = t.agent(&planner);
+    let out = t.output();
+    out.feed(
+        &me.run,
+        json!({"type": "assistant", "message": {"content": [{"type": "tool_use", "name": "Task", "id": "child", "input": {}}]}}),
+    )
+    .await;
+    out.feed(
+        &me.run,
+        json!({"type": "system", "subtype": "task_started", "tool_use_id": "child", "task_id": "background"}),
+    )
+    .await;
+    // The wait of call c1 is stored (the server stopped while it waited).
+    let created = t.get(&planner.id).unwrap().created_at;
+    let stored = json!({"reason": null, "since": created, "until": created, "tasks": [], "call_id": "c1", "run_id": me.run.id});
+    t.sql(
+        "UPDATE tasks SET agent_wait = ?1 WHERE id = ?2",
+        rusqlite::params![stored.to_string(), planner.id],
+    );
+    // Claude can name a background child by its task_id instead of its tool_use_id.
+    out.feed(
+        &me.run,
+        json!({"type": "system", "subtype": "task_notification", "task_id": "background", "status": "completed", "summary": "Report"}),
+    )
+    .await;
+    assert!(
+        t.get(&planner.id)
+            .unwrap()
+            .agent_wait
+            .unwrap()
+            .subagent_finished
+            .is_some()
+    );
+    let v = t
+        .call(&me, "wait", json!({"reason": "r", "seconds": 30}), "c1")
+        .await
+        .unwrap();
+    assert_eq!(
+        [&v["ended"], &v["note"]],
+        [
+            &json!("subagent_finished"),
+            &json!("A subagent finished (see subagent).")
+        ]
+    );
+    assert_eq!(
+        v["subagent"],
+        json!({"status": "completed", "summary": "Report", "task_id": "background", "tool_use_id": "child"})
+    );
+    // A new wait doesn't replay an old completion.
+    let v = t
+        .call(&me, "wait", json!({"reason": "r", "seconds": 1}), "c2")
+        .await
+        .unwrap();
+    assert_eq!(v["ended"], json!("timeout"));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_turns_end_ends_its_wait() {
+    let t = Arc::new(t());
+    let p = t.profile("personal", &[]);
+    let kiw = t.project(&p, "kiwicd", "KIW");
+    let me = t.agent(&t.task(&kiw, "Caller").await);
+    let out = t.output();
+    let (t1, m1) = (t.clone(), me.clone());
+    let waiting = tokio::spawn(async move {
+        t1.call(&m1, "wait", json!({"reason": "r", "seconds": 30}), "w1")
+            .await
+    });
+    t.waiting(&me).await;
+    // The agent gave up on the call, and its turn ended: it isn't waiting any more.
+    out.feed(
+        &me.run,
+        json!({"type": "result", "subtype": "success", "is_error": false, "total_cost_usd": 0, "num_turns": 1, "session_id": "s1"}),
+    )
+    .await;
+    assert!(t.get(&me.task).unwrap().agent_wait.is_none());
+    assert_eq!(waiting.await.unwrap().unwrap()["ended"], json!("resumed"));
 }
 
 #[tokio::test(start_paused = true)]

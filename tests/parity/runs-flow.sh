@@ -28,6 +28,10 @@ cleanup() {
   rm -rf "$work"
 }
 trap cleanup EXIT
+# The seed's config folder: an empty one of this script's, the same for both hosts (the report says which folder each
+# agent run started in), never a real login's.
+export HUNTAWAY_TEST_CLAUDE_CONFIG=$work/claude-config
+mkdir -p "$HUNTAWAY_TEST_CLAUDE_CONFIG"
 
 # host <ts|rust>: the flow on a fresh server of that host, its report in $work/<host>.json.
 host() {
