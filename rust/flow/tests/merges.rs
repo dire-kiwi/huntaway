@@ -765,7 +765,18 @@ async fn a_merge_that_needs_changes_lets_the_queue_go_and_rejoins_it_at_the_back
     let agent = Actor::Agent {
         task_id: Some(a.id.clone()),
     };
-    // Only a merging task steps out, and only into In progress.
+    // Only a merging task whose agent is merging it steps out: B, waiting its turn, doesn't (checked before A steps out,
+    // which lets the queue start B's merge).
+    assert!(
+        w.update(
+            &b.id,
+            json!({"status": "in_progress", "remerge": true}),
+            &Actor::User
+        )
+        .await
+        .is_err()
+    );
+    // And only into In progress.
     assert!(
         w.update(
             &a.id,
@@ -786,15 +797,6 @@ async fn a_merge_that_needs_changes_lets_the_queue_go_and_rejoins_it_at_the_back
     assert_eq!(
         (out.status, out.merging, out.remerge),
         (Status::InProgress, false, true)
-    );
-    assert!(
-        w.update(
-            &b.id,
-            json!({"status": "in_progress", "remerge": true}),
-            &Actor::User
-        )
-        .await
-        .is_err()
     );
     w.settle().await;
     assert!(w.told(
