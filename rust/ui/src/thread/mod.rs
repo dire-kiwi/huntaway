@@ -497,16 +497,10 @@ impl ThreadView {
                         .name(q.label.clone())
                         .key(node.key.clone().unwrap_or_default());
                 }
-                // Those above the drawn rows in a column of their own, and those below in another: the scroller puts
-                // its children in the order they're shown, so the rows read in the thread's order (a check's first
-                // card is the thread's first), as React's one column has them.
+                // In the column the drawn rows are in (recorded just before these), which puts its rows in the order
+                // they're shown: the thread's, as React's one column has them (a check's first card is the first).
                 if e.in_column() {
-                    let column = column_node();
-                    node = node.in_group(if ix < first.item_ix {
-                        column
-                    } else {
-                        column.key("column-below")
-                    });
+                    node = node.in_group(column_node());
                 }
                 huntaway_a11y::leaf_with(node, b, parts, window);
             }
