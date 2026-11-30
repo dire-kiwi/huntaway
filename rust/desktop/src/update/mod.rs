@@ -652,14 +652,15 @@ pub fn check_types(listing: &str) -> Result<(), String> {
 
 /// Runs `exe --version` (30 seconds at most), what it printed.
 fn version_of(exe: &Path) -> Result<String, String> {
-    let mut child = Command::new(exe)
-        .arg("--version")
-        .env_remove(relaunch::READY_ENV)
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .map_err(|e| e.to_string())?;
+    let mut child = relaunch::spawn(
+        Command::new(exe)
+            .arg("--version")
+            .env_remove(relaunch::READY_ENV)
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped()),
+    )
+    .map_err(|e| e.to_string())?;
     let deadline = Instant::now() + Duration::from_secs(30);
     loop {
         if let Some(status) = child.try_wait().map_err(|e| e.to_string())? {

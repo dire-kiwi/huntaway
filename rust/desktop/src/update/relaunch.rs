@@ -71,9 +71,7 @@ pub fn relaunch(r: &Relaunch) -> Result<u32, String> {
         .env(READY_ENV, &r.ready)
         .stdin(Stdio::null());
     std::os::unix::process::CommandExt::process_group(&mut command, 0);
-    let mut child = command
-        .spawn()
-        .map_err(|e| format!("it couldn't be started: {e}"))?;
+    let mut child = spawn(&mut command).map_err(|e| format!("it couldn't be started: {e}"))?;
     let pid = child.id();
     let started = Instant::now();
     let up = || r.ready.is_file();
@@ -123,4 +121,19 @@ fn stop_group(pid: u32, child: &mut std::process::Child) {
     // SAFETY: as above.
     unsafe { libc::kill(group, libc::SIGKILL) };
     let _ = child.wait();
+}
+
+/// `command` started, tried again for a moment while its file is busy (ETXTBSY: just written, and another thread's
+/// child, between its fork and exec, still has it open).
+pub(crate) fn spawn(command: &mut Command) -> std::io::Result<std::process::Child> {
+    let mut tries = 0;
+    loop {
+        match command.spawn() {
+            Err(e) if e.raw_os_error() == Some(libc::ETXTBSY) && tries < 40 => {
+                tries += 1;
+                std::thread::sleep(Duration::from_millis(25));
+            }
+            other => return other,
+        }
+    }
 }

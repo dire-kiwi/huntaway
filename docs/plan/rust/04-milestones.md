@@ -610,8 +610,10 @@ blur).
 | G6.2 | Desktop app | `huntaway-desktop` in place of Electron (05, Q7: decided as proposed) | 3,300 (`apps/desktop`) | G5, R9.2 | the progress page | `Servers`' cases; a window on a started server |
 
 G6.2 is built in HE-141 ([02-ui.md](02-ui.md#as-built-the-desktop-app-g62)): the progress page 0.23 % from Electron's,
-`Servers`' cases, and a window on a `huntaway-rs` it started; not yet the tray, menu, badge, notifications, deep links or
-its own package's updates.
+`Servers`' cases, and a window on a `huntaway-rs` it started; and its own package's updates (Settings → Server's Update
+app, `huntaway-desktop --update`: the release's `huntaway-desktop-<v>-<os>-<arch>.tar.gz`, checked by its digest,
+swapped in place of the app's folder or `.app`, started, and rolled back if its window doesn't open; the release
+workflow's `desktop-rust` job publishes it). Not yet the tray, menu, badge, notifications or deep links.
 | G6.3 | The UI switch | The GPUI build at `/` on both servers; React behind the cookie for one release, then removed with the TypeScript server | — | G6.1, R9.5 | all | **The GPUI+Rust pairing passes the whole suite and every screen is under threshold** |
 
 G6.1, as built in HE-141 ([02-ui.md](02-ui.md#as-built-the-phone-layout-g61)): touch, the swipe between columns and a

@@ -376,31 +376,10 @@ fn an_update_swaps_the_folder_and_rolling_back_puts_it_back() {
     assert_eq!(names(dir.path()), ["huntaway"]);
 }
 
-#[test]
-fn a_package_that_doesnt_run_or_says_another_version_isnt_installed() {
-    for (then_version, expected) in [("1.0.9", "not 'huntaway-desktop 1.1.0'")] {
-        let work = temp();
-        let exe = stand_in(&work.path().join("src"), then_version, STARTS);
-        let bytes = fake::package(work.path(), "top", Path::new(EXE), &exe, "1.1.0");
-        let s = fake::start(Fake {
-            status: release_status("1.1.0"),
-            tag: "v1.1.0".into(),
-            assets: vec![(asset_name("1.1.0", PLATFORM), bytes)],
-            ..Fake::default()
-        });
-        let dir = temp();
-        let install = installed(dir.path(), "1.0.0");
-        let e = super::install(&install, &options(&s.base, "1.0.0"), &mut |_| {}).unwrap_err();
-        assert!(e.contains(expected), "{e}");
-        assert_eq!(app_version(Some(&install.root)), "1.0.0");
-        assert_eq!(names(dir.path()), ["huntaway"]);
-    }
-    // One whose binary can't run at all.
+/// Release 1.1.0 whose package's app is `exe`, installed over a 1.0.0: why it wasn't, checking the 1.0.0 is left.
+fn refused(exe: &Path) -> String {
     let work = temp();
-    let junk = work.path().join("junk");
-    std::fs::write(&junk, "\x7fELF not really").unwrap();
-    std::fs::set_permissions(&junk, std::fs::Permissions::from_mode(0o755)).unwrap();
-    let bytes = fake::package(work.path(), "top", Path::new(EXE), &junk, "1.1.0");
+    let bytes = fake::package(work.path(), "top", Path::new(EXE), exe, "1.1.0");
     let s = fake::start(Fake {
         status: release_status("1.1.0"),
         tag: "v1.1.0".into(),
@@ -410,8 +389,23 @@ fn a_package_that_doesnt_run_or_says_another_version_isnt_installed() {
     let dir = temp();
     let install = installed(dir.path(), "1.0.0");
     let e = super::install(&install, &options(&s.base, "1.0.0"), &mut |_| {}).unwrap_err();
-    assert!(e.contains("v1.1.0's app doesn't run here"), "{e}");
+    assert_eq!(app_version(Some(&install.root)), "1.0.0");
     assert_eq!(names(dir.path()), ["huntaway"]);
+    e
+}
+
+#[test]
+fn a_package_that_doesnt_run_or_says_another_version_isnt_installed() {
+    let work = temp();
+    let other = stand_in(&work.path().join("src"), "1.0.9", STARTS);
+    let e = refused(&other);
+    assert!(e.contains("not 'huntaway-desktop 1.1.0'"), "{e}");
+    // One whose binary can't run at all.
+    let junk = work.path().join("junk");
+    std::fs::write(&junk, "\x7fELF not really").unwrap();
+    std::fs::set_permissions(&junk, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let e = refused(&junk);
+    assert!(e.contains("v1.1.0's app doesn't run here"), "{e}");
 }
 
 #[test]
@@ -468,8 +462,8 @@ fn a_new_app_that_exits_or_hangs_before_its_window_opens_hasnt_started() {
         "1.1.0",
         &format!("sleep 600 & echo $! > {}; wait", marker.display()),
     );
-    let e = relaunch(&relaunch_of(exe, dir.path(), Duration::from_millis(500))).unwrap_err();
-    assert!(e.contains("didn't open in 0.5 seconds"), "{e}");
+    let e = relaunch(&relaunch_of(exe, dir.path(), Duration::from_secs(2))).unwrap_err();
+    assert!(e.contains("didn't open in 2 seconds"), "{e}");
     let pid = std::fs::read_to_string(&marker).unwrap().trim().to_owned();
     // Gone, or a zombie its new parent hasn't reaped yet.
     let state = std::fs::read_to_string(format!("/proc/{pid}/stat")).unwrap_or_default();
