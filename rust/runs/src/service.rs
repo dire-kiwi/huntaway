@@ -257,6 +257,8 @@ enum LaunchEnd {
 /// A launch being prepared: its stop, and its end.
 struct Launching {
     run: String,
+    /// Set with `send_replace`: the launch reads it after its receiver has gone (once it is prepared), and a `send`
+    /// with no receiver left changes nothing, so a stop while the shim started was lost and the agent went on.
     cancel: watch::Sender<bool>,
     done: watch::Receiver<bool>,
     /// Its agent has started and the launch won't look at `cancel` again: a stop goes to the agent. Set, and `cancel`
@@ -514,7 +516,7 @@ impl Runs {
                     handed_over: false,
                 },
             ) {
-                let _ = old.cancel.send(true);
+                old.cancel.send_replace(true);
             }
         }
         tokio::spawn(async move {
@@ -528,7 +530,7 @@ impl Runs {
                     launches.remove(&run.task_id);
                 }
             }
-            let _ = done_tx.send(true);
+            done_tx.send_replace(true);
         });
     }
 
@@ -1457,7 +1459,7 @@ impl Runs {
                 let launches = self.launches.lock().unwrap_or_else(|e| e.into_inner());
                 match launches.get(id) {
                     Some(l) if l.run == launch && !l.handed_over => {
-                        let _ = l.cancel.send(true);
+                        l.cancel.send_replace(true);
                         true
                     }
                     _ => false,

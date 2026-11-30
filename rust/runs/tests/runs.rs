@@ -530,22 +530,30 @@ async fn a_stop_while_the_run_is_prepared_gives_its_launch_up() {
     );
 }
 
-// A stop that came as the launch finished (its agent started, the launch not yet over) was taken for one while it was
-// prepared: the launch was told to give up after its last look, so nobody stopped the agent, and a turn that waits to
+// A stop while the launch started its shim, or as it finished (its agent started, the launch not yet over), was lost:
+// the launch's stop was sent on a channel whose receiver had gone once it was prepared (which changes nothing), and
+// after its last look a stop still went to the launch, not the agent. Nobody stopped the agent, and a turn that waits to
 // be interrupted went on for good (threadUpdates.test.mjs's "Stop ends the agent's run" on the Rust host, now and then).
-// Real processes on worker threads, stopped as soon as the run is marked running (inside that window, often): each
-// run ends.
+// Real processes on worker threads, stopped as soon as the run's folder is prepared, or as soon as it is marked running:
+// each run ends.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn a_stop_as_the_agent_starts_ends_its_run() {
+async fn a_stop_while_the_agent_starts_ends_its_run() {
     let shim = common::ensure_shim().expect("ia-shim builds (cargo build -p ia-shim)");
     let b = Board::with_agents(shim);
-    for _ in 0..10 {
+    for n in 0..10 {
         let id = b.new_task("todo");
         b.send(&id, "Take your time fake-until-interrupted")
             .await
             .unwrap();
         let run = b.latest(&id).id;
-        while b.repo.get(&run).unwrap().unwrap().phase != RunPhase::Running {
+        let started = |run: &str| {
+            if n % 2 == 0 {
+                b.dir.folder(run).spec().is_some()
+            } else {
+                b.repo.get(run).unwrap().unwrap().phase == RunPhase::Running
+            }
+        };
+        while !started(&run) {
             tokio::task::yield_now().await;
         }
         assert!(b.runs.stop(&id).await.unwrap());
@@ -562,6 +570,10 @@ async fn a_stop_as_the_agent_starts_ends_its_run() {
             }
         })
         .await;
+        if ended.is_err() {
+            // Not left behind running.
+            b.input.close_and_kill(&run);
+        }
         assert!(ended.is_ok(), "run {run} went on after its stop");
         assert_ne!(b.repo.get(&run).unwrap().unwrap().stop, StopState::None);
     }
