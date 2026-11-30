@@ -633,15 +633,47 @@ impl ThreadView {
                     24.
                 }
             };
-            keep = (old_mid.end..old.len()).find_map(|ix| {
-                let b = self.list.bounds_for_item(ix)?;
-                let at = ix - old_mid.end + new_mid.end;
-                let moved = px(pad(&old, ix) - pad(new, at));
-                Some((at, b.top() - viewport.top() + moved))
-            });
+            // The first row after the change, if it's on screen: one below it (rows put in below what's on screen, a
+            // card in front of the working row at the end while the thread is scrolled up) is left alone, as the
+            // list's place by its top row doesn't move. Put back, it was scrolled to as the top row (as far as the
+            // end allowed) and then that far up again, which took the thread up by the screen each time.
+            keep = (old_mid.end..old.len())
+                .find_map(|ix| self.list.bounds_for_item(ix).map(|b| (ix, b)))
+                .filter(|(_, b)| b.top() < viewport.bottom())
+                .map(|(ix, b)| {
+                    let at = ix - old_mid.end + new_mid.end;
+                    let moved = px(pad(&old, ix) - pad(new, at));
+                    (at, b.top() - viewport.top() + moved)
+                });
         }
+        // A quiz card that waits for an answer, new (the agent asked, or gave a hint): the list follows its end again, so
+        // the card is drawn. The React thread has the card in the page wherever it's scrolled; a row this list doesn't
+        // draw isn't in the page's mirror with its fields and buttons (only its group and pill), so the card, asked
+        // after the user scrolled up to answer the one before, couldn't be found below.
+        let open_quiz = |entries: &[Entry]| -> HashSet<String> {
+            entries
+                .iter()
+                .filter_map(|e| match e {
+                    Entry::Row(key, row) => match &**row {
+                        Row::Quiz { request, .. }
+                            if request
+                                .get("resolution")
+                                .is_none_or(serde_json::Value::is_null) =>
+                        {
+                            Some(key.clone())
+                        }
+                        _ => None,
+                    },
+                    _ => None,
+                })
+                .collect()
+        };
+        let asked = !open_quiz(new).is_subset(&open_quiz(&old));
         if old_mid != new_mid || !old_mid.is_empty() {
             self.list.splice(old_mid, new_mid.len());
+        }
+        if asked && !self.list.is_following_tail() && keep.is_none() {
+            self.list.set_follow_mode(FollowMode::Tail);
         }
         if let Some((ix, y)) = keep {
             self.list.scroll_to(gpui::ListOffset {
