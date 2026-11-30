@@ -29,6 +29,8 @@
 //   HUNTAWAY_FAKE_CLAUDE_SESSIONS  "1" keeps the sessions each config folder (CLAUDE_CONFIG_DIR) has, in a file
 //                                beside the log, and fails a --resume of one the folder hasn't, as Claude Code does
 //   HUNTAWAY_FAKE_CLAUDE_STREAM_SLEEP  seconds between streamed deltas (default 0.02)
+//   HUNTAWAY_FAKE_CLAUDE_STREAM_HOLD   a path: a streamed reply stops halfway until it exists, and is sent whole (the
+//                                saved reply) only once <path>.done does, so a check sees each part however slow its page
 //
 // Messages steered into a run (stream-json lines on stdin after the prompt, while it sleeps) are echoed back as Claude
 // Code does (`isReplay`), and answered in its reply. A run started with `--permission-prompt-tool stdio` asks for
@@ -88,7 +90,7 @@
 //   refuse  it doesn't merge, and replies so (the board then says it finished without merging)
 // Without it, a merge request is answered like any other prompt.
 import { spawn, spawnSync } from "node:child_process"
-import { appendFileSync, readFileSync, writeFileSync } from "node:fs"
+import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs"
 import { dirname, join, resolve } from "node:path"
 import { randomUUID } from "node:crypto"
 import { fakeA2uiDone, fakeA2uiReply } from "./fake-a2ui.ts"
@@ -922,7 +924,13 @@ const turn = async (text: string) => {
       parent_tool_use_id: null,
       event: { type: "content_block_start", index: 0, content_block: { type: "text", text: "" } },
     })
+    const hold = env.HUNTAWAY_FAKE_CLAUDE_STREAM_HOLD
+    const until = async (file: string) => {
+      while (!existsSync(file)) await sleep(0.05)
+    }
+    const half = Math.floor(reply.length / 16) * 8
     for (let i = 0; i < reply.length; i += 8) {
+      if (hold && i === half) await until(hold)
       emit({
         type: "stream_event",
         session_id: session,
@@ -931,6 +939,7 @@ const turn = async (text: string) => {
       })
       await sleep(Number(env.HUNTAWAY_FAKE_CLAUDE_STREAM_SLEEP ?? "0.02"))
     }
+    if (hold) await until(`${hold}.done`)
   }
   emit({
     type: "assistant",
