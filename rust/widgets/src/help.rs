@@ -1,11 +1,12 @@
 //! Help.tsx: a ? beside a label, for what would otherwise be a line of text under the field. Its help shows while
 //! the pointer is on it (or on the help), and a click keeps it open until a press outside it or Escape, which is how it
-//! opens on a touch screen. The help is placed under the ? (or above it, when there's no room under), 10px to its
-//! left and kept 8px inside the window.
+//! opens on a touch screen. Escape closes it wherever the keyboard is, ahead of anything else (a dialog it's in stays
+//! open), as useDismiss's listener on the document does. The help is placed under the ? (or above it, when there's no
+//! room under), 10px to its left and kept 8px inside the window.
 
 use gpui::{
-    Anchor, AnyElement, App, ElementId, IntoElement, KeyDownEvent, ParentElement, RenderOnce,
-    SharedString, Window, div, prelude::*, px,
+    Anchor, AnyElement, App, ElementId, IntoElement, ParentElement, RenderOnce, SharedString,
+    Window, div, prelude::*, px,
 };
 use smallvec::SmallVec;
 
@@ -26,8 +27,10 @@ pub enum Shown {
 
 pub struct HelpState {
     pub shown: Shown,
-    /// Its ?'s focus, which a click gives it, so Escape reaches it.
+    /// Its ?'s focus, which a click gives it.
     focus: gpui::FocusHandle,
+    /// Escape while it's open, before the focused element's keys (see the module).
+    _escape: gpui::Subscription,
     on_button: bool,
     on_help: bool,
     button: Measured,
@@ -109,12 +112,29 @@ pub fn code(text: impl Into<SharedString>) -> gpui::Div {
 impl RenderOnce for Help {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let pinned = self.pinned;
-        let state = window.use_keyed_state(self.id.clone(), cx, move |_, cx| HelpState {
-            shown: if pinned { Shown::Pinned } else { Shown::No },
-            focus: cx.focus_handle(),
-            on_button: false,
-            on_help: false,
-            button: Measured::default(),
+        let state = window.use_keyed_state(self.id.clone(), cx, move |window, cx| {
+            let me = cx.entity().downgrade();
+            let own = window.window_handle();
+            let escape = cx.intercept_keystrokes(move |e, window, cx| {
+                if e.keystroke.key != "escape" || window.window_handle() != own {
+                    return;
+                }
+                let _ = me.update(cx, |s: &mut HelpState, cx| {
+                    if s.shown != Shown::No {
+                        s.shown = Shown::No;
+                        cx.stop_propagation();
+                        cx.notify();
+                    }
+                });
+            });
+            HelpState {
+                shown: if pinned { Shown::Pinned } else { Shown::No },
+                focus: cx.focus_handle(),
+                _escape: escape,
+                on_button: false,
+                on_help: false,
+                button: Measured::default(),
+            }
         });
         let s = state.read(cx);
         let open = s.shown != Shown::No;
@@ -171,18 +191,6 @@ impl RenderOnce for Help {
                         };
                         cx.notify();
                     })
-                }
-            })
-            .on_key_down({
-                let state = state.clone();
-                move |e: &KeyDownEvent, _, cx| {
-                    if e.keystroke.key == "escape" && state.read(cx).shown != Shown::No {
-                        cx.stop_propagation();
-                        state.update(cx, |s, cx| {
-                            s.shown = Shown::No;
-                            cx.notify();
-                        })
-                    }
                 }
             })
             .when_some(target.filter(|_| open), |d, target| {
