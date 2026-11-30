@@ -4,7 +4,7 @@
 //! window in the app that runs.
 //!
 //! Built with `--features screenshot`, `huntaway-desktop --screenshot <out.png> [--page progress|error|board]
-//! [--size 1440x900] [--scale 1] [--state <json>] [--server <url> --token <token>]` draws a window offscreen with
+//! [--size 1440x900] [--scale 1] [--state <json>] [--server <url> --token <token>] [--path <page>]` draws a window offscreen with
 //! GPUI's headless renderer and saves it, without opening a window: the progress page in `--state`
 //! (`{"heading","step","detail","share","log"}`), the error page, or the board of `--server` (else of the server it
 //! finds or starts, as the app would, which it stops after).
@@ -38,6 +38,7 @@ fn main() -> anyhow::Result<()> {
             "--state" => shot.state = Some(value()?),
             "--server" => shot.server = Some(value()?),
             "--token" => shot.token = Some(value()?),
+            "--path" => shot.path = value()?,
             "--version" => {
                 let exe = std::env::current_exe().ok();
                 let dir = exe.as_deref().and_then(std::path::Path::parent);
@@ -205,6 +206,8 @@ struct Shot {
     state: Option<String>,
     server: Option<String>,
     token: Option<String>,
+    /// The board's page to draw (`--path`, "/" by default).
+    path: String,
 }
 
 impl Default for Shot {
@@ -217,6 +220,7 @@ impl Default for Shot {
             state: None,
             server: None,
             token: None,
+            path: "/".into(),
         }
     }
 }
@@ -299,17 +303,27 @@ fn screenshot(
         _ => {
             // The app's own window and its path to the board: in remote mode with --server, else the server it
             // finds or starts. The page's storage is memory only: a screenshot keeps nothing.
+            // The app's own update too, for Settings → Server's notice.
             let s = cx.update(|cx| {
-                huntaway_desktop::app::start(
+                let s = huntaway_desktop::app::start(
                     desktop.clone(),
                     Some(huntaway_client::storage::Store::memory()),
                     cx,
-                )
+                );
+                let updater = huntaway_desktop::update::shell::DesktopUpdater::new(
+                    s.clone(),
+                    std::env::current_exe().ok(),
+                    vec![],
+                    std::rc::Rc::new(|| {}),
+                    cx.to_async(),
+                );
+                huntaway_ui::settings::set_shell_updater(cx, updater);
+                s
             });
-            let s2 = s.clone();
+            let (s2, path) = (s.clone(), shot.path.clone());
             let handle = cx.open_window(at, move |window, cx| {
                 cx.new(|cx| {
-                    let mut w = huntaway_desktop::app::DesktopWindow::new(s2, "/".into());
+                    let mut w = huntaway_desktop::app::DesktopWindow::new(s2, path);
                     w.load(window, cx);
                     w
                 })

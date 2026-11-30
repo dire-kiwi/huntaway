@@ -524,7 +524,10 @@ impl SettingsPage {
                     .justify_between()
                     .gap(px(12.))
                     .child(
+                        // It wraps beside the button, as the React page's flex item shrinks.
                         div()
+                            .flex_1()
+                            .min_w_0()
                             .child(div().medium().text_color(theme::fg()).child(text(format!(
                                 "The desktop app {}has an update",
                                 if remote { "on this host " } else { "" }
