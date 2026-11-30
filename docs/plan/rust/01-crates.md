@@ -1897,7 +1897,10 @@ Where the Rust differs from Effect, on purpose:
 - **Strings** with a lone UTF-16 surrogate can't be held by a Rust `String` and don't decode. What the TS host wrote
   to the database (`JSON.stringify` of a string cut in UTF-16 units, a cut emoji) is read by `huntaway_store::json_text`
   with the half as U+FFFD, and is sent so: the wire differs from the TS host's there (wire-diff reads a lone surrogate
-  as U+FFFD on both sides).
+  as U+FFFD on both sides). The agents' output and their CLIs' and RPC answers (Claude Code's, Codex's and ACP agents'
+  lines, transcripts, `--output-format json`) are read the same way in huntaway-agents and huntaway-runs, as the TS
+  host's `JSON.parse` reads them; a Codex or ACP JSON-RPC answer that still doesn't read fails the request it answers
+  (its id read off the text), where the TS host drops it and the request waits for ever.
 - **Key order**: JavaScript puts an object's integer keys (`"0"`, `"7"`) first. What Rust reads and writes back keeps
   the order it came in; a struct with named and rest keys (`McpServerConfig`) puts integer rest keys first; a map Rust
   builds itself is written in the order it was filled.

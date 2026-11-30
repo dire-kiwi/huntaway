@@ -168,7 +168,9 @@ pub fn parse_ended(text: Option<&str>) -> Option<BackgroundEnded> {
 
 /// `background-calls`, in the file's order.
 pub fn parse_calls(text: Option<&str>) -> Vec<(String, BackgroundCall)> {
-    let Some(Value::Object(m)) = text.and_then(|t| huntaway_store::json_text::from_str::<Value>(t).ok()) else {
+    let Some(Value::Object(m)) =
+        text.and_then(|t| huntaway_store::json_text::from_str::<Value>(t).ok())
+    else {
         return vec![];
     };
     m.iter()

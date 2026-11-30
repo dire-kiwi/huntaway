@@ -249,13 +249,22 @@ async fn lines_with_a_cut_emoji_read_as_json_parse_reads_them() {
             r#""description":"Look around""#,
             r#""description":"Look around\ud83d""#,
         )
-        .replace(r##""content":"# Readme""##, r##""content":"# Readme\ud83d""##)
+        .replace(
+            r##""content":"# Readme""##,
+            r##""content":"# Readme\ud83d""##,
+        )
         .replace(
             r#""content":"It has a README.""#,
             r#""content":"It has a README.\ud83d""#,
         )
-        .replace(r#""text":"Fake reply to:"#, r#""text":"\ud83dFake reply to:"#)
-        .replace(r#""result":"Fake reply to:"#, r#""result":"\ud83dFake reply to:"#);
+        .replace(
+            r#""text":"Fake reply to:"#,
+            r#""text":"\ud83dFake reply to:"#,
+        )
+        .replace(
+            r#""result":"Fake reply to:"#,
+            r#""result":"\ud83dFake reply to:"#,
+        );
     let refused = cut
         .lines()
         .filter(|l| serde_json::from_str::<Value>(l).is_err())

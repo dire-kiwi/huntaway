@@ -1465,7 +1465,12 @@ async fn a_prompt_whose_input_has_a_cut_emoji_is_asked() {
         (request["type"].clone(), request["tool_call_id"].clone()),
         (json!("permission"), json!("toolu_r1"))
     );
-    let [p] = t.permissions.pending(Some(&task), None).unwrap().try_into().unwrap();
+    let [p] = t
+        .permissions
+        .pending(Some(&task), None)
+        .unwrap()
+        .try_into()
+        .unwrap();
     assert_eq!(p.input, json!({ "command": "echo \u{FFFD}" }));
 }
 

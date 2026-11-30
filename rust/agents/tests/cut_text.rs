@@ -118,13 +118,15 @@ fn acp_messages_and_the_adapters_input_read_and_an_unreadable_answer_fails() {
         panic!("not a failed response");
     };
     assert_eq!((id, result), (4.0, Value::Null));
-    assert!(reason.starts_with("its answer didn't read as JSON"), "{reason}");
+    assert!(
+        reason.starts_with("its answer didn't read as JSON"),
+        "{reason}"
+    );
     assert_eq!(message_of(r#"{"method":"x","id":5,"params":{,}}"#), None);
     assert_eq!(message_of("plain text"), None);
 
-    let user = refused(
-        r#"{"type":"user","uuid":"u1","message":{"role":"user","content":"hi \ud83d"}}"#,
-    );
+    let user =
+        refused(r#"{"type":"user","uuid":"u1","message":{"role":"user","content":"hi \ud83d"}}"#);
     assert_eq!(
         input_of(user),
         Some(Input::User {
@@ -247,6 +249,9 @@ async fn an_acp_agents_answers_read_and_one_that_doesnt_fails_its_request() {
         panic!("not a failed response");
     };
     assert_eq!(id, second as f64);
-    assert!(reason.starts_with("its answer didn't read as JSON"), "{reason}");
+    assert!(
+        reason.starts_with("its answer didn't read as JSON"),
+        "{reason}"
+    );
     agent.close().await;
 }
