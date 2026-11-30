@@ -606,6 +606,22 @@ export function make_mirror(pull, request, draw) {
     if (json) update(json)
   }
   for (const type of ["pointerup", "keydown", "input", "wheel", "contextmenu"]) doc.addEventListener(type, settle)
+  // The pointer coming over the mirror (a script's click moves there before it presses) has GPUI's latest frame in the
+  // mirror first, once a frame at most: a check's click tests what's at its point when it presses (Playwright's hit
+  // target check, which runs before the mirror's listeners), and has to find there what GPUI draws there, as on the
+  // React page. A card that moved since the mirror last took a frame (its run ended, and it went to a column under
+  // the side panel) is then a press Playwright holds back and tries again, rather than one on what's drawn over it now.
+  let ticks = 0
+  let movedAt = -1
+  doc.addEventListener(
+    "pointermove",
+    (e) => {
+      if (!e.isTrusted || e.buttons || movedAt === ticks || !(root.contains(e.target) || over.contains(e.target))) return
+      movedAt = ticks
+      settle()
+    },
+    true,
+  )
 
   // A scroller scrolled from the page (a script's scrollTo or scrollTop, scrollIntoView): GPUI scrolls it there. Its
   // own syncing to GPUI isn't, until it has got where it was going (or ended elsewhere: a swipe took over).
@@ -657,6 +673,7 @@ export function make_mirror(pull, request, draw) {
   )
 
   function tick() {
+    ticks++
     while (pending.length) {
       const [r, args] = pending[0]
       const at = request(...args)
@@ -695,6 +712,19 @@ export function make_mirror(pull, request, draw) {
   let shift = null
   // The element a press is on, and where it was, while the press lasts.
   let pressed_at = null
+  // How far what `find` finds moved from `before`, for event `e` to follow it: null where it's gone, or where it went
+  // isn't what's at the point it would be pressed at now (a card that went to a column under the side panel, whose
+  // press there would be the panel's). A press that can't follow lands where it was aimed, on what's there now, as a
+  // user's would.
+  const follow = (e, find, before) => {
+    const el = find()
+    const after = el?.getBoundingClientRect()
+    if (!after) return null
+    const d = [after.left - before.left, after.top - before.top]
+    if (!d[0] && !d[1]) return d
+    const hit = doc.elementFromPoint(e.clientX + d[0], e.clientY + d[1])
+    return hit && el.contains(hit) ? d : null
+  }
   const send = (e) => {
     const c = canvas()
     if (!c) return true
@@ -716,16 +746,14 @@ export function make_mirror(pull, request, draw) {
       }
       const find = () => (card?.isConnected ? card : task ? root.querySelector(`[data-task="${CSS.escape(task)}"]`) : r?.el.isConnected ? r.el : moved())
       settle()
-      const after = find()?.getBoundingClientRect()
-      shift = before && after ? [after.left - before.left, after.top - before.top] : null
+      shift = before ? follow(e, find, before) : null
       pressed_at = before ? { find, before } : null
     } else if (e.type === "pointerup" && pressed_at) {
       // What came meanwhile (a pill in front of the tabs as a run starts) moves it again: the release follows it, so
       // GPUI's click has its press and release on the same thing.
       const { find, before } = pressed_at
       settle()
-      const after = find()?.getBoundingClientRect()
-      if (after) shift = [after.left - before.left, after.top - before.top]
+      shift = follow(e, find, before) ?? shift
     }
     if (e.type === "pointerup" || e.type === "pointercancel") pressed_at = null
     const [dx, dy] = shift ?? [0, 0]
