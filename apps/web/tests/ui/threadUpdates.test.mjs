@@ -11,11 +11,14 @@
 // subagent's items (the fake agent has no subagents).
 import assert from "node:assert/strict"
 import { afterAll, beforeAll, test } from "vite-plus/test"
-import { eventually, seedAgentBoard, startServer, withBrowser } from "./harness.mjs"
+import { UI, eventually, seedAgentBoard, startServer, withBrowser } from "./harness.mjs"
 
 let server, board
 beforeAll(async () => {
-  process.env.HUNTAWAY_FAKE_CLAUDE_SLEEP = "3"
+  // The steer check sends its second message within the first run's sleep. The GPUI page in software (SwiftShader,
+  // a CI runner) takes a frame or more for each of Working…, the click and the send: from Enter to the second send
+  // took 2.5 to 3.5 s there under load, all of the React page's 3 s, so it has 6.
+  process.env.HUNTAWAY_FAKE_CLAUDE_SLEEP = UI === "gpui" ? "6" : "3"
   server = startServer("--fake-claude")
   delete process.env.HUNTAWAY_FAKE_CLAUDE_SLEEP
   board = await seedAgentBoard(server)
