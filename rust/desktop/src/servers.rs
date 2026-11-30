@@ -755,6 +755,11 @@ impl Servers {
         true
     }
 
+    /// The app goes on after all (an update's new app didn't start): a server is started again as before [`Self::quit`].
+    pub fn resume(&self) {
+        self.state().stopping = false;
+    }
+
     /// The pid of the launcher started here, if one runs.
     pub fn pid(&self) -> Option<u32> {
         self.state().server.as_ref().map(|s| s.pid)

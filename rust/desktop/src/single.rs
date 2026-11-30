@@ -18,6 +18,11 @@ pub fn ask_running(config_dir: &Path) -> bool {
     s.write_all(b"open\n").is_ok()
 }
 
+/// Whether an app is running for `config_dir` (something answers on its socket), without asking it for a window.
+pub fn is_running(config_dir: &Path) -> bool {
+    UnixStream::connect(socket(config_dir)).is_ok()
+}
+
 /// Listens for later starts: `on_open` for each that asks for a window. None when the socket can't be made (the app
 /// then runs without the lock).
 pub fn listen(config_dir: &Path, on_open: impl Fn() + Send + 'static) -> Option<()> {

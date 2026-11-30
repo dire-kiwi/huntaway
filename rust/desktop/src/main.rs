@@ -8,10 +8,17 @@
 //! GPUI's headless renderer and saves it, without opening a window: the progress page in `--state`
 //! (`{"heading","step","detail","share","log"}`), the error page, or the board of `--server` (else of the server it
 //! finds or starts, as the app would, which it stops after).
+//!
+//! `huntaway-desktop --update [--server <url> --token <token>]` installs the latest release's app package in place of
+//! this one, as Settings → Server's Update app button does (the board's server says which release: the one on the
+//! port, else `--server`'s), and starts it, putting this one back if it doesn't start. Not while the app is running.
 
 fn main() -> anyhow::Result<()> {
-    let mut args = std::env::args().skip(1);
+    huntaway_desktop::update::relaunch::take_ready_env();
+    let given: Vec<String> = std::env::args().skip(1).collect();
+    let mut args = given.clone().into_iter();
     let mut shot = Shot::default();
+    let mut update = false;
     while let Some(arg) = args.next() {
         let mut value = || {
             args.next()
@@ -32,15 +39,24 @@ fn main() -> anyhow::Result<()> {
             "--server" => shot.server = Some(value()?),
             "--token" => shot.token = Some(value()?),
             "--version" => {
-                println!("huntaway-desktop {}", env!("CARGO_PKG_VERSION"));
+                let exe = std::env::current_exe().ok();
+                let dir = exe.as_deref().and_then(std::path::Path::parent);
+                println!(
+                    "huntaway-desktop {}",
+                    huntaway_desktop::update::app_version(dir)
+                );
                 return Ok(());
             }
+            "--update" => update = true,
             other => anyhow::bail!("unknown argument {other}"),
         }
     }
     let exe = std::env::current_exe().ok();
     let mut desktop =
         huntaway_desktop::config::Desktop::read(|k| std::env::var(k).ok(), exe.as_deref());
+    if update {
+        return update_from_cli(&desktop, exe, &shot);
+    }
     if let Some(url) = shot.server.clone() {
         desktop.file.server_url = Some(url);
         desktop.file.token = shot.token.clone();
@@ -52,22 +68,43 @@ fn main() -> anyhow::Result<()> {
         println!("huntaway-desktop is running already: it opens another window");
         return Ok(());
     }
-    run(desktop);
+    run(desktop, exe, given);
     Ok(())
 }
 
-fn run(desktop: huntaway_desktop::config::Desktop) {
+fn run(
+    desktop: huntaway_desktop::config::Desktop,
+    exe: Option<std::path::PathBuf>,
+    args: Vec<String>,
+) {
     use futures::StreamExt as _;
     gpui_platform::application()
         .with_assets(huntaway_desktop::Assets)
         .run(move |cx| {
             huntaway_desktop::init(cx);
             let (open_tx, mut open_rx) = futures::channel::mpsc::unbounded::<()>();
-            huntaway_desktop::single::listen(&desktop.config_dir, move || {
-                let _ = open_tx.unbounded_send(());
+            let config_dir = desktop.config_dir.clone();
+            let listen = std::rc::Rc::new(move || {
+                let tx = open_tx.clone();
+                huntaway_desktop::single::listen(&config_dir, move || {
+                    let _ = tx.unbounded_send(());
+                });
             });
+            listen();
             let shared = huntaway_desktop::app::start(desktop, None, cx);
+            let updater = huntaway_desktop::update::shell::DesktopUpdater::new(
+                shared.clone(),
+                exe,
+                args,
+                listen,
+                cx.to_async(),
+            );
+            huntaway_ui::settings::set_shell_updater(cx, updater);
             huntaway_desktop::app::open_window(&shared, "/".into(), cx);
+            // Started by an update: its window is open, so the app that started it can quit.
+            if !shared.windows.borrow().is_empty() {
+                huntaway_desktop::update::relaunch::confirm_started();
+            }
             let s = shared.clone();
             cx.spawn(async move |cx| {
                 while open_rx.next().await.is_some() {
@@ -85,6 +122,77 @@ fn run(desktop: huntaway_desktop::config::Desktop) {
             })
             .detach();
         });
+}
+
+/// `--update`: the app's own update from the command line, then the new app started (see the module).
+fn update_from_cli(
+    desktop: &huntaway_desktop::config::Desktop,
+    exe: Option<std::path::PathBuf>,
+    shot: &Shot,
+) -> anyhow::Result<()> {
+    use huntaway_desktop::update::{self, Install, Options, Progress, relaunch};
+    let var = |k: &str| std::env::var(k).ok();
+    if update::updates_off(desktop, var) {
+        anyhow::bail!(
+            "This app doesn't update itself: it's a build in a checkout, a remote board's app, or HUNTAWAY_RELEASE_UPDATES is blank."
+        );
+    }
+    let Some(install) = exe.as_deref().and_then(Install::of) else {
+        anyhow::bail!("This app isn't from a release package, so it can't update itself.");
+    };
+    install.writable().map_err(anyhow::Error::msg)?;
+    if huntaway_desktop::single::is_running(&desktop.config_dir) {
+        anyhow::bail!("Huntaway is running: update it from Settings → Server, or quit it first.");
+    }
+    let (base, token) = match &shot.server {
+        Some(url) => (url.clone(), shot.token.clone().unwrap_or_default()),
+        None if huntaway_desktop::health::probe(desktop.port)
+            == huntaway_desktop::health::Probe::Up =>
+        {
+            (
+                format!("http://127.0.0.1:{}", desktop.port),
+                huntaway_desktop::servers::token_of(&desktop.data_dir).unwrap_or_default(),
+            )
+        }
+        None => anyhow::bail!(
+            "No server answers on port {}, and the update asks the board's server which release is the latest: start it, or give --server and --token.",
+            desktop.port
+        ),
+    };
+    let current = update::app_version(exe.as_deref().and_then(std::path::Path::parent));
+    let options = Options::from_env(var, base, token, current.clone());
+    let mut said = None;
+    let installed = update::install(&install, &options, &mut |p| {
+        let line = match &p {
+            Progress::Checking => "Looking up the latest release…".to_owned(),
+            Progress::Downloading { version, total, .. } => {
+                format!("Downloading v{version} ({} bytes)…", total)
+            }
+            Progress::Restarting { .. } => return,
+        };
+        if said.as_ref() != Some(&line) {
+            eprintln!("{line}");
+            said = Some(line);
+        }
+    })
+    .map_err(anyhow::Error::msg)?;
+    let v = &installed.version;
+    eprintln!("Installed v{v} in {}; starting it…", install.root.display());
+    let r = relaunch::Relaunch::new(install.exe_path(), vec![], &desktop.config_dir);
+    match relaunch::relaunch(&r) {
+        Ok(pid) => {
+            let _ = std::fs::remove_dir_all(&installed.backup);
+            println!("updated huntaway-desktop to v{v}, which runs (pid {pid})");
+            Ok(())
+        }
+        Err(why) => {
+            let back = update::roll_back(&install, &installed.backup);
+            match back {
+                Ok(()) => anyhow::bail!("v{v} didn't start ({why}), so the app went back to v{current}."),
+                Err(e) => anyhow::bail!("v{v} didn't start ({why}). {e}"),
+            }
+        }
+    }
 }
 
 struct Shot {

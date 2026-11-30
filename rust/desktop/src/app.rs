@@ -7,7 +7,8 @@
 //! What the Electron app does that this one doesn't (docs/plan/rust/02-ui.md, The desktop app): the `<webview>`
 //! browser pane (a task's browser is the host's stream, as on every other client), frames (plugin pages, HTML pages
 //! and documents offer to open in the system browser, as natively everywhere: `huntaway_ui::frames::available` is
-//! false), the tray and menu, the dock badge, notifications, deep links, and updating its own package.
+//! false), the tray and menu, the dock badge, notifications and deep links. Its own package's update is
+//! [`crate::update`]'s: [`show_updating`] and [`show_restored`] are its windows' part.
 
 use std::cell::RefCell;
 use std::path::PathBuf;
@@ -390,6 +391,21 @@ pub fn quit(shared: &Rc<Shared>, cx: &mut App) {
         cx.update(|cx| cx.quit());
     })
     .detach();
+}
+
+/// An update installed: every window shows the progress page under `heading` while the server started here stops and
+/// the new app starts (as quitting does; the windows' boards go).
+pub fn show_updating(shared: &Rc<Shared>, heading: &str, cx: &mut App) {
+    shared.quitting.replace(true);
+    *shared.heading.borrow_mut() = heading.to_owned();
+    shared.each(cx, |w, _, cx| w.show_progress(cx));
+}
+
+/// The new app didn't start and this one goes on: every window loads its board again (the server is started again).
+pub fn show_restored(shared: &Rc<Shared>, cx: &mut App) {
+    shared.quitting.replace(false);
+    *shared.heading.borrow_mut() = "Starting Huntaway".into();
+    shared.each(cx, |w, window, cx| w.load(window, cx));
 }
 
 /// What the servers' threads tell the windows, on GPUI's foreground.
