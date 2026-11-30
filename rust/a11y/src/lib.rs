@@ -256,6 +256,8 @@ pub struct Node {
     pub scroll: Option<Scroll>,
     /// It scrolls as this GPUI scroll handle has it, read once the frame is laid out ([`Node::scroll_handle`]).
     pub scroll_handle: Option<gpui::ScrollHandle>,
+    /// It's this GPUI list's scroller ([`list_scroller`]): its [`Node::scroll`] is read again once the list is laid out.
+    pub list: Option<gpui::ListState>,
     /// A run of text inside its parent's (a span of a paragraph): its mirror flows inline in its parent's, unplaced,
     /// so the parent's `innerText` reads as the text does.
     pub inline: bool,
@@ -442,31 +444,36 @@ pub fn button(text: impl Into<SharedString>) -> Node {
     Node::new(Role::Button).text(text)
 }
 
+/// What `state`'s list shows of its rows: its scroll and their summed height, as its last layout left them.
+fn list_scroll(state: &gpui::ListState) -> Scroll {
+    let viewport = state.viewport_bounds().size;
+    Scroll {
+        x: 0.,
+        y: -f32::from(state.scroll_px_offset_for_scrollbar().y),
+        width: f32::from(viewport.width),
+        height: f32::from(viewport.height) + f32::from(state.max_offset_for_scrollbar().y),
+        smooth: false,
+    }
+}
+
 /// A box scrolled by GPUI's `list` with `state`, as the page sees it (see [`Node::scroller`]): scrolled from the page,
 /// it scrolls the list, and `then` runs (what the list's own scroll handler would do on a wheel, which this doesn't
-/// call).
+/// call). Its scroll is read again once the list is laid out in the frame (see [`Node::list`]).
 pub fn list_scroller(
     state: &gpui::ListState,
     then: impl Fn(&mut Window, &mut App) + 'static,
 ) -> Node {
-    let top = -f32::from(state.scroll_px_offset_for_scrollbar().y);
-    let max = f32::from(state.max_offset_for_scrollbar().y);
-    let viewport = state.viewport_bounds().size;
+    let mut node = Node::new(Role::Generic);
+    node.scroll = Some(list_scroll(state));
+    node.list = Some(state.clone());
     let state = state.clone();
-    Node::new(Role::Generic)
-        .scroller(
-            0.,
-            top,
-            f32::from(viewport.width),
-            f32::from(viewport.height) + max,
-        )
-        .handler(move |request, window, cx| {
-            if let Request::Scroll { y, .. } = request {
-                state.set_offset_from_scrollbar(gpui::point(gpui::px(0.), gpui::px(-y)));
-                then(window, cx);
-                window.refresh();
-            }
-        })
+    node.handler(move |request, window, cx| {
+        if let Request::Scroll { y, .. } = request {
+            state.set_offset_from_scrollbar(gpui::point(gpui::px(0.), gpui::px(-y)));
+            then(window, cx);
+            window.refresh();
+        }
+    })
 }
 
 /// A box scrolled with a `ScrollHandle` (`overflow_y_scroll().track_scroll(handle)`), as the page sees it (see
@@ -1070,6 +1077,18 @@ impl Element for Semantic {
         });
         child.prepaint(window, cx);
         if let Some(at) = at {
+            // A list's scroller: its rows were placed as the list's layout (in its prepaint, just now) scrolled them,
+            // which can be past where it was before (following its tail as rows came in, or rows measured taller), so
+            // its scroll is read again. Read before, the mirror placed the rows that far off, and took the last of them
+            // for scrolled out of it while the frame was the last drawn.
+            TREE.with(|t| {
+                let mut t = t.borrow_mut();
+                if let Some(placed) = t.nodes.get_mut(at)
+                    && let Some(list) = &placed.node.list
+                {
+                    placed.node.scroll = Some(list_scroll(list));
+                }
+            });
             pop_to(at);
         }
     }

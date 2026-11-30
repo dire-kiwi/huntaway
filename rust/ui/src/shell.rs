@@ -59,6 +59,10 @@ pub struct Shell {
     focus: FocusHandle,
     /// Called once it has drawn a board (the web build marks the page for scripts/ui-compare.mjs).
     on_drawn: Option<Box<dyn FnOnce()>>,
+    /// HE-64: the profile and page this tab kept as its place last, which it keeps again only once either moves (as
+    /// the React app's effect does): kept on every draw, two tabs on different pages of a profile wrote theirs over
+    /// each other's for good, each woken by the other's `storage` event.
+    kept_place: Option<(String, String)>,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -107,6 +111,7 @@ impl Shell {
             panel_drawn: None,
             focus,
             on_drawn: None,
+            kept_place: None,
             _subscriptions: subs,
         }
     }
@@ -849,7 +854,13 @@ impl Render for Shell {
             && huntaway_client::page::is_place(&app.board, &route, &active)
         {
             let url = route::without_modal(&app.router.location.with(route::Location::url));
-            huntaway_client::page::save_place(&app.store, &active, &url);
+            let place = (active, url);
+            if self.kept_place.as_ref() != Some(&place) {
+                huntaway_client::page::save_place(&app.store, &place.0, &place.1);
+                self.kept_place = Some(place);
+            }
+        } else {
+            self.kept_place = None;
         }
         let board = app.board.clone();
         let error = app.error.clone();

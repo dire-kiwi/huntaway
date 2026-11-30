@@ -141,17 +141,24 @@ export function make_mirror(pull, request, draw) {
     }
     return null
   }
+  // What it asked was taken once GPUI's frame `at` was laid out (`request`'s answer; -1 while GPUI is busy): only a
+  // later frame shows it. That can be past the last frame the mirror read (GPUI draws after the mirror's tick in the
+  // same animation frame), and that frame, read next, would otherwise count as the one after: a field's focus asked
+  // just then was given back to the IME textarea, and a fill's text went to the field GPUI's focus was still on.
+  const taken = (r, at) => {
+    r.asked = Math.max(frame, at)
+  }
   const ask = (r, kind, text = "", start = 0, end = 0) => {
     r.asked = frame
-    const done = request(r.path, kind, text, start, end)
+    const at = request(r.path, kind, text, start, end)
     // `window.huntawayA11yDebug = true` logs what the mirror asks of GPUI.
-    if (window.huntawayA11yDebug) console.log("a11y", kind, r.path, JSON.stringify(text), done)
+    if (window.huntawayA11yDebug) console.log("a11y", kind, r.path, JSON.stringify(text), start, end, at)
     // Not taken yet: the frames GPUI draws meanwhile don't count against it (a field's focus asked during an event
     // GPUI was still handling would be given back to the IME textarea before GPUI had it).
-    if (!done) {
+    if (at < 0) {
       r.asked = Infinity
       pending.push([r, [r.path, kind, text, start, end]])
-    }
+    } else taken(r, at)
   }
 
   // A run of text marked `data-a11y-inline` (a paragraph's text between its links) is a bare text node in its
@@ -652,8 +659,9 @@ export function make_mirror(pull, request, draw) {
   function tick() {
     while (pending.length) {
       const [r, args] = pending[0]
-      if (!request(...args)) break
-      r.asked = frame
+      const at = request(...args)
+      if (at < 0) break
+      taken(r, at)
       pending.shift()
     }
     const json = pull(frame)

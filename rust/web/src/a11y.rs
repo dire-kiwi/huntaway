@@ -15,7 +15,7 @@ use wasm_bindgen::prelude::*;
 extern "C" {
     fn make_mirror(
         pull: &Closure<dyn FnMut(f64) -> JsValue>,
-        request: &Closure<dyn FnMut(String, String, String, u32, u32) -> bool>,
+        request: &Closure<dyn FnMut(String, String, String, u32, u32) -> f64>,
         draw: &Closure<dyn FnMut() -> bool>,
     );
 }
@@ -248,7 +248,7 @@ pub fn install(cx: &mut App) {
                 .is_ok()
         }
     });
-    let request = Closure::<dyn FnMut(String, String, String, u32, u32) -> bool>::new(
+    let request = Closure::<dyn FnMut(String, String, String, u32, u32) -> f64>::new(
         move |path: String, kind: String, text: String, start: u32, end: u32| {
             let request = match kind.as_str() {
                 "focus" => Request::Focus,
@@ -272,7 +272,13 @@ pub fn install(cx: &mut App) {
                     selection: start as usize..end as usize,
                 },
             };
-            deliver(&app, window, &path, &request)
+            // Taken: the last frame laid out so far, which a11y.js may not have read yet (GPUI can draw after the
+            // mirror's tick in the same animation frame). Only a frame after it shows what the request did.
+            if deliver(&app, window, &path, &request) {
+                huntaway_a11y::with_tree(|t| t.frame) as f64
+            } else {
+                -1.
+            }
         },
     );
     make_mirror(&pull, &request, &draw);
