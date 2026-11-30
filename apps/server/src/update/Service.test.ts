@@ -94,6 +94,8 @@ describe("the unit", () => {
       ["HUNTAWAY_DESKTOP_SHELL", "1"],
       ["HUNTAWAY_SKIP_DB_BACKUP_ONCE", "1"],
       ["HUNTAWAY_EXE", "/x/huntaway"],
+      ["HUNTAWAY_PLUGIN_HOST", "/x/plugin-host/src/main.js"],
+      ["HUNTAWAY_NODE", "/x/node/bin/node"],
       ["PATH", "/bin"],
     ]
     assert.deepStrictEqual(keptEnv(env), [

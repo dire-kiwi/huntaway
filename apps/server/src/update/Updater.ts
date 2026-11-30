@@ -198,7 +198,7 @@ export class Updater extends Context.Service<Updater, UpdaterShape>()("huntaway-
       /** Run a build step in `dir`, its output into the restart log. */
       const step = (dir: string, program: string, args: ReadonlyArray<string>, path: string) =>
         Effect.gen(function* () {
-          const command = `${program} ${args.join(" ")}`
+          const command = [program, ...args].join(" ")
           yield* restarts.log(`$ ${command}`)
           const failed = (e: { readonly message: string }) => new JobFailed({ reason: `failed to run ${program}: ${e.message}` })
           const handle = yield* spawner
@@ -229,6 +229,12 @@ export class Updater extends Context.Service<Updater, UpdaterShape>()("huntaway-
             // checkout with uncommitted changes, so that would stop the next one.
             yield* step(src, pnpm, [...pre, "install", "--frozen-lockfile", "--filter", "huntaway-server...", "--filter", "huntaway-web..."], path)
             yield* step(src, pnpm, [...pre, "--filter", "huntaway-web", "run", "build"], path)
+            // G6.3: the GPUI web build, which the server serves at / (rust/web/dist), when the checkout has one. A
+            // checkout without it serves the React app there, and isn't made to need cargo and wasm-bindgen.
+            if (!(yield* fs.exists(`${src}/rust/web/dist`).pipe(Effect.orElseSucceed(() => false))))
+              yield* restarts.log("no rust/web/dist: the GPUI web build isn't rebuilt (rust/web/build.sh makes it; without it the React app is served at /)")
+            else if (yield* onPath(path, "cargo")) yield* step(src, `${src}/rust/web/build.sh`, [], path)
+            else yield* restarts.log("no cargo on PATH: rust/web/dist isn't rebuilt")
             yield* restarts.phase("building_server")
             // The server runs from its sources: what's left to build is the ia-shim its agents run under.
             const server = `${src}/apps/server`
