@@ -51,7 +51,8 @@
 // Code runs as a `local_agent` subagent), whose child's Bash call is asked for as above before it goes on. A prompt
 // containing "fake-until-interrupted" keeps its turn going until an `interrupt` (which the
 // sleep before a reply doesn't heed), then ends it as Claude Code does: "[Request interrupted by user]" and an
-// error_during_execution result. A prompt containing "fake-dev-server" starts a dev server as Claude Code's Bash tool does
+// error_during_execution result. A prompt containing "fake-until-steered" starts its sleep once a message is steered
+// in. A prompt containing "fake-dev-server" starts a dev server as Claude Code's Bash tool does
 // with run_in_background (a `pnpm dev` call, `background_tasks_changed` and `task_started`): a Node server listening on a
 // free port on 127.0.0.1, in a session of its own, which outlives the fake if it's killed outright. As Claude Code does,
 // the fake doesn't exit while it has one, even once its input ends; a `stop_task` stops one, and a SIGTERM stops them
@@ -178,6 +179,11 @@ class Input {
     return this.lines.shift() ?? ""
   }
 
+  /** Waits until a line that `is` is among those here (it stays to be read), or the input ends. */
+  async until(is: (line: string) => boolean): Promise<void> {
+    while (!this.lines.some(is) && !this.ended) await this.waitForData(null)
+  }
+
   /** The lines already here, without waiting for more. */
   async waiting(): Promise<Array<string>> {
     await new Promise<void>((done) => setImmediate(done))
@@ -296,6 +302,9 @@ if (env.HUNTAWAY_FAKE_CLAUDE_SESSIONS === "1") {
 }
 
 emit({ type: "system", subtype: "init", session_id: session, model, cwd: process.cwd(), tools: [] })
+// "fake-until-steered": the sleep starts once a message is steered into the run rather than with it, so a check sees
+// the message waiting for the whole sleep however long its own send took (a slow page).
+if (streamInput && prompt.includes("fake-until-steered")) await stdin.until((l) => field(parse(l), "type") === "user")
 await sleep(Number(env.HUNTAWAY_FAKE_CLAUDE_SLEEP ?? "0"))
 
 let steered: Array<string> = []

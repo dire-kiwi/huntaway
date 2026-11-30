@@ -38,11 +38,12 @@ test("a message sent from the composer starts the agent, and its reply shows", a
 })
 
 // It checks a message sent while the agent works is steered into its run (shown above the composer until the agent
-// reads it, then in the thread) and answered in the same run.
+// reads it, then in the thread) and answered in the same run. The fake agent's sleep starts once the message is in
+// (fake-until-steered), so a slow page's send doesn't use it up.
 test("a message sent while the agent works is steered into its run", async () => {
   const task = await newTask("Updates: steer")
   await withBrowser(server, {}, async (ui) => {
-    await ui.run([`goto /p/${board.project.id}?task=${task.id}`, "click css=textarea", "type First message", "press Enter", "wait Working…"])
+    await ui.run([`goto /p/${board.project.id}?task=${task.id}`, "click css=textarea", "type First message fake-until-steered", "press Enter", "wait Working…"])
     await ui.run(["click css=textarea", "type Also this", "press Enter"])
     await ui.run(["wait the agent reads it once it finishes its current step", "wait css=[data-thread] >> text=Also this", "wait Fake reply to:"])
     await ui.run(["gone the agent reads it once it finishes its current step", "gone Working…"])
