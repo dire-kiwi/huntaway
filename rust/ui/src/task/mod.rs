@@ -229,6 +229,56 @@ pub fn composer_view(
     crate::composer::composer_view(client, host, task, placeholder, window, cx)
 }
 
+/// A thread with its composer under it, as Thread.tsx's `[data-thread]` has them (the subagent's bar, the scroller, the
+/// composer), without the rest of the task's view: rust/web's `?page=thread&composer=1`, for comparing a thread whose
+/// screen takes in the composer (ui-cases.json's `thread.subagent.own`). The composer comes once the thread has its task.
+pub struct ThreadWithComposer {
+    pub thread: Entity<crate::thread::ThreadView>,
+    client: Client,
+    composer: Option<AnyView>,
+}
+
+impl ThreadWithComposer {
+    pub fn new(
+        client: Client,
+        thread: Entity<crate::thread::ThreadView>,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        cx.observe(&thread, |_, _, cx| cx.notify()).detach();
+        Self {
+            thread,
+            client,
+            composer: None,
+        }
+    }
+}
+
+impl Render for ThreadWithComposer {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if self.composer.is_none() {
+            let thread = self.thread.read(cx);
+            if let Some(task) = thread.task().cloned() {
+                let host = thread.host().to_owned();
+                self.composer = Some(composer_view(
+                    &self.client,
+                    &host,
+                    &task,
+                    composer_placeholder(&task),
+                    window,
+                    cx,
+                ));
+            }
+        }
+        huntaway_widgets::text::page(div())
+            .size_full()
+            .flex()
+            .flex_col()
+            .bg(theme::bg())
+            .child(div().min_h_0().flex_1().child(self.thread.clone()))
+            .children(self.composer.clone())
+    }
+}
+
 /// The composer's placeholder for a kind of thread (TabContent.tsx's `placeholder`).
 fn composer_placeholder(task: &Task) -> Option<&'static str> {
     if model::is_assistant(task) {

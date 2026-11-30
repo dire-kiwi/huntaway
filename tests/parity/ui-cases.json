@@ -501,12 +501,13 @@
         "page": "thread",
         "task": "TES-2",
         "still": "1",
-        "scrollbars": "0"
+        "scrollbars": "0",
+        "composer": "1"
       },
       "clip": "[data-thread]",
-      "threshold": 2,
-      "outside": 0.7,
-      "why": "scripts/thread-seed.sh's threads: the React task page's thread pane ([data-autoscroll]) against ?page=thread. The subagent's own thread in place of the main one, with its bar (the whole [data-thread] less the composer: B has none, so its bottom is the page's). Measured 1.54%, 0.54% outside (the bar's text) (HE-141, G3.2, SwiftShader's WebGPU); the plan's 3%, lower where it measured lower",
+      "threshold": 1.5,
+      "outside": 0.32,
+      "why": "scripts/thread-seed.sh's threads: the React task page's whole thread ([data-thread]: the subagent's bar, the scroller and the composer) against ?page=thread&composer=1. The subagent's own thread in place of the main one. Measured 1.14%, 0.21% outside (the tool group's second row, a pixel taller) (HE-141, G3.2, SwiftShader's WebGPU); the plan's 3%, lower where it measured lower",
       "replay": ["click Open subagent thread"]
     },
     {

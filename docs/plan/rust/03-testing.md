@@ -516,7 +516,7 @@ request_user_input and an HTML page (`html_render`, both in-process MCP calls, `
 | `thread.tools` (scrolled to the end) | 3.14 % | 3.3 % | 0.89 % | 1 % |
 | `thread.tools.open` (the earlier calls shown, a failed command and the todo list opened) | 2.16–2.32 % | 2.5 % | 0.00–0.02 % | 0.1 % |
 | `thread.subagent` (its row opened) | 1.82–1.96 % | 2.2 % | 0.20–0.22 % | 0.3 % |
-| `thread.subagent.own` (its own thread, with the bar) | 1.54 % | 2 % | 0.54 % | 0.7 % |
+| `thread.subagent.own` (its own thread, with the bar and the composer) | 1.14 % | 1.5 % | 0.21 % | 0.32 % |
 | `thread.running` | 1.02–1.15 % | 1.5 % | 0.00–0.02 % | 0.1 % |
 | `thread.streaming` | 1.47 % | 2 % | 0.02 % | 0.1 % |
 | `thread.long` (the end) | 2.02–2.08 % | 2.5 % | 0.00 % | 0.1 % |
@@ -533,7 +533,10 @@ What's left is text drawn by two rasterizers, but for `thread.tools`, over the p
 the Markdown reply's blocks is a 64th of a pixel higher than huntaway-markdown puts it (and than Chromium puts it on the
 crate's own dev page, where the crate matches to the 64th), 0.11px over the reply, which takes the thread's end over a
 half pixel, and everything above it is a pixel off. The `[data-thread]` clip of `thread.subagent.own` takes in the React
-composer too, which the GPUI page doesn't draw.
+composer too, so its GPUI page is `?page=thread&composer=1` (huntaway-ui's `task::ThreadWithComposer`: the thread with the
+task's composer under it); without it the case measured 0.82 % outside text, over its 0.7 %. What's left outside text
+there is the tool group's second row, a pixel taller than Chromium's (the subagent's own column isn't settled as the
+main thread's rows are).
 
 ### The composer
 

@@ -183,9 +183,18 @@ pub fn start() {
             let task = param("task").unwrap_or_default();
             let still = param("still").is_some();
             let scrollbar = param("scrollbars").as_deref() != Some("0");
+            let with_composer = param("composer").is_some();
             gpui_platform::application_with_web_backend(backend)
                 .with_assets(Assets)
-                .run(move |cx| thread_page(cx, server, token, store, task, still, scrollbar));
+                .run(move |cx| {
+                    let page = ThreadPage {
+                        task,
+                        still,
+                        scrollbar,
+                        with_composer,
+                    };
+                    thread_page(cx, server, token, store, page)
+                });
             return;
         }
         Some("token") => {
@@ -421,20 +430,27 @@ fn markdown_page(backend: gpui_platform::WebBackendPreference, doc: String) {
 /// `?server=`, to compare with the thread pane of the React task page (`/t/<key>`, its `[data-autoscroll]`). `still`:
 /// the spinner and the running dot stand still, as the React page's animations do in a screenshot; `scrollbar`: the
 /// thin scrollbar drawn (headless Chromium hides the React page's).
+/// `?page=thread`'s switches: the task (`task`), `still`, `scrollbars=0`, and `composer` (the composer under it, as
+/// Thread.tsx's `[data-thread]` has it).
+struct ThreadPage {
+    task: String,
+    still: bool,
+    scrollbar: bool,
+    with_composer: bool,
+}
+
 fn thread_page(
     cx: &mut gpui::App,
     server: Option<String>,
     token: Option<String>,
     store: Store,
-    task: String,
-    still: bool,
-    scrollbar: bool,
+    page: ThreadPage,
 ) {
     if let Err(e) = huntaway_markdown::load_fonts(cx) {
         log::error!("failed to load the fonts: {e:#}");
     }
     huntaway_markdown::init(cx);
-    huntaway_widgets::set_reduced_motion(still);
+    huntaway_widgets::set_reduced_motion(page.still);
     install_frames(cx);
     let Some(url) = server else {
         web_sys::console::error_1(&"?page=thread needs ?server=".into());
@@ -442,12 +458,25 @@ fn thread_page(
     };
     let client = huntaway_ui::live::connect(cx, url, token);
     auth::start(&client, &store);
-    huntaway_ui::open_window(cx, move |_, cx| {
-        let mut view = huntaway_ui::ThreadView::new(client, &task, cx);
+    let thread = move |client, cx: &mut gpui::Context<huntaway_ui::ThreadView>| {
+        let mut view = huntaway_ui::ThreadView::new(client, &page.task, cx);
         view.on_drawn(mark_drawn);
-        view.scrollbar = scrollbar;
+        view.scrollbar = page.scrollbar;
         view
-    });
+    };
+    if page.with_composer {
+        // The composer's fonts are the board's (the thread's are Markdown's).
+        if let Err(e) = huntaway_ui::load_fonts(cx) {
+            log::error!("failed to load the fonts: {e:#}");
+        }
+        composer::start(&store, cx); // G3.4 hook
+        huntaway_ui::open_window(cx, move |_, cx| {
+            let view = cx.new(|cx| thread(client.clone(), cx));
+            huntaway_ui::task::ThreadWithComposer::new(client, view, cx)
+        });
+    } else {
+        huntaway_ui::open_window(cx, move |_, cx| thread(client, cx));
+    }
     a11y::install(cx);
 }
 
