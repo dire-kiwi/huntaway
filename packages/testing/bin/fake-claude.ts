@@ -185,7 +185,6 @@ class Input {
   async until(is: (line: string) => boolean): Promise<void> {
     while (!this.lines.some(is) && !this.ended) await this.waitForData(null)
   }
-
   /** The lines already here, without waiting for more. */
   async waiting(): Promise<Array<string>> {
     await new Promise<void>((done) => setImmediate(done))
@@ -304,8 +303,6 @@ if (env.HUNTAWAY_FAKE_CLAUDE_SESSIONS === "1") {
 }
 
 emit({ type: "system", subtype: "init", session_id: session, model, cwd: process.cwd(), tools: [] })
-// "fake-until-steered": the sleep starts once a message is steered into the run rather than with it, so a check sees
-// the message waiting for the whole sleep however long its own send took (a slow page).
 if (streamInput && prompt.includes("fake-until-steered")) await stdin.until((l) => field(parse(l), "type") === "user")
 await sleep(Number(env.HUNTAWAY_FAKE_CLAUDE_SLEEP ?? "0"))
 
