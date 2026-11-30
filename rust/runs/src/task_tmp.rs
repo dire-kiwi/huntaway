@@ -110,6 +110,40 @@ impl TaskTmp {
         format!("{}/{}", self.root, tmp_folder(owner))
     }
 
+    /// `TaskTmp.ensure`: make task `owner`'s folder (readable only by this user) and return it. None, with a warning
+    /// logged, if it can't be: the agent then uses the system's temp folder. (A launch makes it with
+    /// [`crate::launch::LaunchFacts::task_tmp`], under the same lock.)
+    pub fn ensure(&self, owner: &str) -> Option<String> {
+        use std::os::unix::fs::DirBuilderExt;
+        let d = self.dir(owner);
+        let _held = LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let made = (|| -> Result<(), String> {
+            std::fs::DirBuilder::new()
+                .recursive(true)
+                .mode(0o700)
+                .create(&self.root)
+                .map_err(|e| e.to_string())?;
+            if let Some(problem) = self.root_problem() {
+                return Err(problem);
+            }
+            std::fs::DirBuilder::new()
+                .recursive(true)
+                .mode(0o700)
+                .create(&d)
+                .map_err(|e| e.to_string())
+        })();
+        match made {
+            Ok(()) => Some(d),
+            Err(reason) => {
+                tracing::warn!(
+                    module = "task-tmp",
+                    "task {owner}: couldn't set up the task's temp folder {d}: {reason}"
+                );
+                None
+            }
+        }
+    }
+
     /// In a temp folder others can write to, the root must be a folder of this user's, not a link someone left there
     /// (to make us write to or empty another folder), and no one else may write to it.
     fn root_problem(&self) -> Option<String> {
