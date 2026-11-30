@@ -289,7 +289,7 @@ dialog (`new_project.rs`), the Asana picker (`asana.rs`), New task's harnesses, 
 the merge-work marks and merges-into badges (`board/merge_badges.rs`, `board/reads.rs`) and sections
 (`task/merges.rs`), a project's own reviewers and summarizers (`settings/reviewers.rs`) and the worktree setup page
 (`worktree_setup.rs`). `githubClone` passes but for its last test, which runs the React app's Vite dev server (its
-StrictMode) and so has no GPUI counterpart: it stays out of the GPUI pairings.
+StrictMode) and so has no GPUI counterpart (skipped on the GPUI page since, below).
 Each screen's task adds its nodes ([02-ui.md](02-ui.md#as-built-the-accessibility-mirror-g03)) and its files to the
 pairing.
 
@@ -313,13 +313,15 @@ the keyboard), hosts (the page's socket to a host that went away logged an error
 frames are dropped until its close event comes) and forkedSkills (a subagent's view kept the thread's keyboard handle
 out of the page, so Escape reached nothing).
 
-notifications fails on both GPUI pairings in its first test's two-tab part: in the second tab, "Move to" in a card's
-menu is never "stable" for Playwright though its box doesn't move in the page's own frames, and a screenshot of the
-first tab times out. Bisected: it happens only after the first tab's notification was clicked (which opens the task in
-the page, `push.rs`'s click handler) and the page reloaded, under `context.clock.install()`; the same steps with the
-task opened by navigating instead pass, and so does the second tab without the notification click. The cause past that
-(Playwright's rAF-driven stability check and screenshots waiting on frames the browser no longer makes for the tabs)
-isn't found yet.
+notifications failed on both GPUI pairings in its first test's two-tab part: in the second tab, "Move to" in a card's
+menu was never "stable" for Playwright, and a screenshot of the first tab timed out; the browser had stopped making
+frames for the tabs (the native `requestAnimationFrame` Playwright's checks use didn't fire for seconds). The cause:
+the shell kept the profile's place (`ia.profilePlaces`, HE-64) on every draw, and two tabs of a profile on different
+pages (the first on its task, `?task=`, the second on the board) wrote theirs over each other's for good, each drawing
+again on the other's `storage` event. Under `context.clock.install()` the page's `requestAnimationFrame` is the fake
+clock's, which doesn't wait for the browser, so both tabs drew a GPUI frame every 16 ms of fake time and flooded
+SwiftShader. The shell now keeps a place only when this tab's profile or page moves, as the React app's effect does
+(`Shell::kept_place`). It passes on both GPUI pairings since (HE-141 leftovers).
 
 The assistant's, learning's, the docs', automations', workflows' and the task panes' pass (HE-141) added 23 files to
 both GPUI pairings: assistant, assistantHost, automations, brief, browser, checkIns, desktop, docLinks, docsEditor,
@@ -336,9 +338,39 @@ render) and the first to time out on a loaded machine.
 learning passes on GPUI + TypeScript since (HE-141 leftovers), and on GPUI + Rust about half the time: a list's
 summed height short of the scroll GPUI showed clamped the page's scroller, so its rows sat lower than drawn (the
 "I don't know" press missed); and a quiz card that moved as the agent streamed left the press's release on the bare
-canvas (the release now follows the press, a11y.js). On the Rust host it still fails now and then at Q2's code box (the
-scroller takes the press) or after an answer (the thread scrolled to its top, the open card undrawn): the thread list's
-scroll as the Rust host's events come, not yet found.
+canvas (the release now follows the press, a11y.js). On the Rust host it still failed about half the time at Q2's code
+box (the scroller took the press) or after an answer (the open card undrawn in the mirror). The cause: a list
+scroller's node (`a11y::list_scroller`) read the list's scroll and summed height as the view rendered, before the
+list's layout in that frame, which scrolls it on to its end when it follows its tail as rows come in. The rows were
+placed by their drawn boxes, so the mirror put them off by that much and took the last ones (the open card) for
+scrolled out of the list; when that frame was the last drawn for a while (as the Rust host's events came, mostly) it
+stayed so, and Playwright's scrolling of it moved GPUI's list wrongly. The node's scroll is read again once the list is
+laid out (`Node::list`). That made it pass on GPUI + Rust, but with three GPUI pages at a time both pairings still
+failed now and then waiting for the next open card, two more causes in the thread view (`thread/mod.rs`): Playwright
+scrolls the thread up to press a card's Answer (the agent's reply is below it), which stops the list following its end,
+and (1) each row put in below the screen then (the next card, in front of the working row) moved the thread up by
+about a screen (the "keep what's on screen" step for an older page took the working row below the screen for the row
+to keep, scrolled to it as the top row, as far as the end allowed, and then that far up again), until it was at its
+top; (2) the next card came in below the screen, where a row the list doesn't draw is only its group and pill in the
+mirror, without the fields and buttons the React page has in its DOM wherever it's scrolled. Now the keeping only
+takes a row on screen, and a new quiz card waiting for an answer has the list follow its end again, so it's drawn (a
+difference from the React thread, which leaves the scroll where the user put it). learning passes on both GPUI
+pairings since: 5 of 5 runs in a row on each, two at a time, and 12 of 12 with three at a time.
+
+A rarer failure of the same file: the New subject dialog's second `fill` went into its first field. A request a11y.js
+makes of GPUI (a field's focus) counted as seen by the next frame it read; GPUI can draw a frame after the mirror's
+tick in the same animation frame, before the request, and that frame (still with the first field focused) gave the
+keyboard back to the IME textarea, which Playwright's typing then reached. `request` now answers the number of the
+last frame laid out when GPUI took it, and only a later frame counts.
+
+githubClone's first test released the held `projects.clone` as soon as the dialog showed Cloning… and closed; the
+React page sends it in the click, but the GPUI page a moment after (its spawned task), so the release found nothing
+held and the clone waited for good. The test now lets it go once it's held (`eventually(held === 1)`). Its last test
+runs the React app's Vite dev server (its StrictMode), which has no GPUI counterpart: it's skipped where
+`HUNTAWAY_TEST_UI=gpui` (harness.mjs's `UI`). The file passes on both GPUI pairings.
+
+With those, `tests/parity/pairings.json` lists all 120 files for GPUI + TypeScript and GPUI + Rust: notifications,
+learning and githubClone each passed 5 of 5 runs in a row on each GPUI pairing, two files at a time.
 
 #### The task, thread and composer files
 

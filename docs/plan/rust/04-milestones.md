@@ -611,9 +611,11 @@ header naming the builds the host has; the GPUI page takes its own origin as its
 any route; Settings → Experiments → *Use the new UI* in both UIs sets the cookie and reloads; both release packages
 ship `web/` (the release workflow's TypeScript job now builds it); `test-server.sh --ui react|gpui`; `ui-check.mjs`
 (so `apps/web/tests/ui`) and `ui-compare.mjs`'s React page set `huntaway_ui=react`, and CI's `ui` jobs run with
-rust-ui's GPUI build in place. **Not met**: its "done when" (the GPUI+Rust pairing passes 112 of the 120 files,
-[03-testing.md](03-testing.md#as-built-the-pairings-g03)), so the default stays React: flipping it is the one-line
-`default_from`/`defaultUi` change once it does; and the React build's removal, a release after the switch.
+rust-ui's GPUI build in place. The GPUI+Rust and GPUI+TypeScript pairings pass all 120 files of `apps/web/tests/ui`
+since HE-141's leftovers ([03-testing.md](03-testing.md#as-built-the-pairings-g03); githubClone's dev-server test,
+React's own, is skipped on the GPUI page). **Not met**: the rest of its "done when" (every screen under its
+`ui-compare` threshold), so the default stays React: flipping it is the one-line `default_from`/`defaultUi` change once
+it is; and the React build's removal, a release after the switch.
 
 ## Order at a glance
 
