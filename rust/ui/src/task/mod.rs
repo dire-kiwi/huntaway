@@ -1005,6 +1005,10 @@ impl TaskView {
         // The boxes are the last frame's layout: measured at another width (the view still settling, a dialog opening),
         // their shortfall isn't this width's, and taken it would keep the controls in a row of their own for good.
         let laid_width = self.laid_width.replace(f.width.unwrap_or(-1.));
+        if laid_width != f.width.or(Some(-1.)) {
+            // Laid out at this width in this frame: measured in the next (nothing else may draw one, e.g. a resize).
+            window.request_animation_frame();
+        }
         if fits(&self.controls_need)
             && self.title_edit.is_none()
             && let (Some(w), Some(title_box)) = (f.width, self.title_box.get())
