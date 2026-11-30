@@ -7,13 +7,17 @@ import { defineConfig } from "vite-plus"
 // (file names, comma-separated) runs those files only, exactly (a name on the command line is a filter, which also
 // takes the files it's the end of: sets.test.mjs takes workflowPresets.test.mjs), as a pairing's CI job does with
 // tests/parity/pairings.json's list.
+const slower = Math.max(1, (Number(process.env["HUNTAWAY_UI_STEP_TIMEOUT"]) || 5000) / 5000)
+
 export default defineConfig({
   test: {
     root: import.meta.dirname,
     include: process.env["HUNTAWAY_UI_TEST_FILES"]?.split(",").filter(Boolean) ?? ["*.test.mjs"],
     pool: "forks",
     maxWorkers: Number(process.env["HUNTAWAY_UI_TEST_JOBS"]) || Math.max(8, Math.floor(availableParallelism() / 2)),
-    testTimeout: 120_000,
-    hookTimeout: 120_000,
+    // Two minutes at 5s a step (scripts/ui-check.mjs's), longer as HUNTAWAY_UI_STEP_TIMEOUT makes each step (CI's GPUI
+    // pairings, where the page renders WebGPU in software).
+    testTimeout: 120_000 * slower,
+    hookTimeout: 120_000 * slower,
   },
 })

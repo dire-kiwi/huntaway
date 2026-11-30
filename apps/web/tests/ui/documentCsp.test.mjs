@@ -390,7 +390,11 @@ async function leakyPlan(ui) {
     [],
     "the frame opened nothing itself",
   )
-  assert.deepEqual(await peek(`iaCheck.opens.filter((o) => o.at > ${quiet})`), [], "the board opened nothing without the user's input")
+  assert.deepEqual(
+    await peek(`iaCheck.opens.filter((o) => o.at > ${quiet})`),
+    [],
+    `the board opened nothing without the user's input (quiet at ${quiet}; what it saw: ${JSON.stringify(await peek("iaCheck"))})`,
+  )
   assert.equal(await peek(`document.body.innerText.includes("opens a link")`), false, "nor asked")
   // The middle of the plan's composer, in the board.
   const composer = await peek(`(() => {
@@ -434,14 +438,25 @@ test("a plan still can't open a link once the keys typed for the board outlast t
   await withBrowser(server, { allowErrors: [/allow-popups/] }, async (ui) => {
     const { page } = ui
     const { opened, quiet, peek, until, composer } = await leakyPlan(ui)
+    // When the page's activation is seen to have lapsed (sampled every 50ms, read through CDP like the rest).
+    await peek(`(iaCheck.lapses = [], setInterval(() => navigator.userActivation.isActive || iaCheck.lapses.push(performance.now()), 50), 0)`)
     await page.mouse.click(composer.x, composer.y)
-    // 8s of keys, most of them into the frame once it has the focus. Close enough together that the activation can't lapse
-    // between two even on a page that's busy for seconds at a time (CI's GPUI one): a key after a lapse is the frame's.
+    // 8s of keys, most of them into the frame once it has the focus.
     await page.keyboard.type("hello, and some more", { delay: 400 })
     const input = await peek("iaCheck.input")
     assert.ok(input > quiet, "the click reached the board")
     await until(`iaCheck.asks.filter((a) => a.at > ${input} + 5500 && a.active).length >= 1`, "the frame's asks, still active, after the board's window")
-    assert.deepEqual(await peek(`iaCheck.opens.filter((o) => o.at > ${quiet})`), [], "nothing opened without a click in the frame")
+    // The rule: a link opens on its own only once the activation has lapsed since the board's input, so what activates
+    // the page after that is input in the frame. The keys are close enough that it doesn't lapse where the page keeps
+    // up with them; on one busy for seconds at a time (CI's GPUI page, WebGPU in software) it can, and the key after the
+    // lapse is then the frame's.
+    const opens = await peek(`iaCheck.opens.filter((o) => o.at > ${quiet})`)
+    const lapses = await peek("iaCheck.lapses")
+    for (const o of opens)
+      assert.ok(
+        lapses.some((l) => l > input && l < o.at),
+        `${o.url} opened at ${o.at} with no lapse since the board's input at ${input}: ${JSON.stringify(lapses)}`,
+      )
     await until(`document.body.innerText.includes("opens a link")`, "the board to ask")
     assert.deepEqual(
       opened.filter((u) => !u.includes("/later")),

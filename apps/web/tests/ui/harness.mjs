@@ -240,7 +240,11 @@ export async function withBrowser(server, { fullBrowser = false, ...opts }, fn) 
  * the server saves after a click, which a check would otherwise sleep for and then read. Returns what `check` returned,
  * or throws its last error.
  */
-export async function eventually(check, ms = 5000) {
+// How long a check waits by default: a step's time (scripts/ui-check.mjs), which HUNTAWAY_UI_STEP_TIMEOUT raises where
+// the page is slow (CI's GPUI pairings, WebGPU in software): a change another tab draws takes as long to show there.
+const WAIT = Number(process.env["HUNTAWAY_UI_STEP_TIMEOUT"]) || 5000
+
+export async function eventually(check, ms = WAIT) {
   for (const end = Date.now() + ms; ; await new Promise((r) => setTimeout(r, 25))) {
     try {
       return await check()
