@@ -60,6 +60,10 @@ pub const DETACH_FOR: Duration = Duration::from_secs(120);
 /// The request id prefix of a `stop_task` the board sends.
 pub const BACKGROUND_STOP: &str = "bgstop-";
 
+/// Messages written to runs' input (`write_steers`), and a turn's end closing one with no message waiting
+/// (`turn_ended`): one at a time.
+static WRITING: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 /// The kinds of timer a run has (`settled`'s names).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Timer {
@@ -227,7 +231,6 @@ impl RunInput {
         // One writer at a time: a send and a run's start each write what isn't written yet, and two at once both read
         // a steer as unwritten and wrote it twice (the agent took the message in twice, `runs.test.ts` under
         // HUNTAWAY_IMPL=rust, now and then).
-        static WRITING: std::sync::Mutex<()> = std::sync::Mutex::new(());
         let _one = WRITING.lock().unwrap_or_else(|e| e.into_inner());
         let mut wrote = false;
         for steer in self.steers(task, None) {
@@ -447,7 +450,21 @@ impl RunInput {
                 return;
             }
         }
-        self.close_input(&run.id);
+        // A message sent as the turn ended, since the look above, is either seen here (its row is added before it is
+        // written), and gets its grace, or finds the input closed and is queued again at the run's end. Written between
+        // the look and the close, the agent would take it in and start a turn with no input to answer its tool calls on
+        // (as the TS server's RunInput.turnEnded).
+        let sent = {
+            let _one = WRITING.lock().unwrap_or_else(|e| e.into_inner());
+            let now = self.steers(&run.task_id, Some(&run.id));
+            if now.is_empty() {
+                self.close_input(&run.id);
+            }
+            now
+        };
+        if !sent.is_empty() {
+            self.close_unless_taken_in(run, sent.into_iter().map(|s| s.id).collect());
+        }
     }
 
     /// Whether the run is between turns with only dev servers left that it doesn't wait on, and nothing sent to it.
