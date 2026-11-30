@@ -164,8 +164,11 @@ impl TaskView {
             }
         };
         let fits = |need: &(String, f32)| need.0 != thread.id || width >= need.1;
+        // Only a shortfall measured at this width (the task's header does the same, `laid_width`).
+        let laid_width = self.laid_width.replace(width);
         if fits(&self.controls_need)
             && let Some(title_box) = self.title_box.get()
+            && laid_width.is_some_and(|laid| (laid - width).abs() < 0.5)
         {
             let title_w = f32::from(text_width(
                 window,
