@@ -54,6 +54,17 @@ test("tasks that need you notify once, with their key, title and reason, and the
       await context.clock.runFor(ms)
       await sleep(200)
     }
+    // Stops the page's clock, a moment on from where it is (and again if the page's clock passed that meanwhile).
+    const pause = async () => {
+      for (let i = 0; ; i++) {
+        const at = (await page.evaluate(() => Date.now())) + 100
+        try {
+          return await context.clock.pauseAt(at)
+        } catch (e) {
+          if (i === 2 || !String(e?.message).includes("past")) throw e
+        }
+      }
+    }
 
     // Picking notifications, with the permission granted already.
     await ui.run(["goto /settings/notifications", "click role=radio[name='Notifications']", "wait This browser shows the board's notifications"])
@@ -90,11 +101,15 @@ test("tasks that need you notify once, with their key, title and reason, and the
     await settle(500)
     assert.equal((await notes(page)).length, 1)
 
-    // Ready to review, once it has stayed so for a moment.
+    // Ready to review, once it has stayed so for a moment. The page's clock stands still meanwhile, so the moment is the
+    // one the check runs, not that plus the time the page takes to take the change in and draw it (which, for the GPUI
+    // page drawing in software on a loaded runner, was seconds: the grace ran out before the check).
+    await pause()
     await updateTask(server, stopped, { status: "in_review" })
     await settle(1000)
     assert.equal((await notes(page)).length, 1)
     await context.clock.runFor(4000)
+    await context.clock.resume()
     await page.waitForFunction(() => window.notes.length === 2, null, { timeout: 8000 })
     assert.equal((await notes(page))[1], `${key(stopped)} ${(await server.rpc("tasks.get", { id: stopped.id })).title} | Ready to review`)
 
