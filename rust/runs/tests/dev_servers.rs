@@ -257,7 +257,14 @@ async fn start(task: &str, how: How, hosts: &[&str]) -> Server {
     let script = format!(
         "/* dev-server */ const net = require('node:net'); const hosts = [{list}];
 process.stdin.resume(); process.stdin.on('end', () => process.exit(0));
-const next = (i, port) => i === hosts.length ? console.log('port ' + port) : net.createServer().listen(port, hosts[i], function () {{ next(i + 1, this.address().port) }});
+let open = [];
+// The first host's free port can be taken on the next (another test's server): then start again on a new one.
+const next = (i, port) => {{
+  if (i === hosts.length) return console.log('port ' + port);
+  const srv = net.createServer();
+  srv.once('error', () => {{ for (const o of open.splice(0)) o.close(); srv.close(); next(0, 0) }});
+  srv.listen(port, hosts[i], function () {{ open.push(srv); next(i + 1, this.address().port) }});
+}};
 next(0, 0)"
     ).replace("console.log('port ' + port)", "console.log('port ' + port + ' ' + process.pid)");
     let mut cmd = if how == How::Orphan {
