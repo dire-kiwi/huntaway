@@ -410,6 +410,25 @@ Escape pressed, closed the dialog 12 times of 12 before and none after. Each thi
 machine two at a time: gpui-ts 12, 14 and 14 minutes, gpui-rust 11, 14 and 11 (the job's 30 have room for a slower
 runner and the build).
 
+Two more, rare on the runner (CI run 46360190225), both found again this way (with more busy loops):
+
+- **agentTools**' fast clicks ended with a skill still off (`["beta"]`, `["alpha"]` here). The Skills and MCP tab
+  dropped what was clicked once its last save came back, and showed the read from before that save until the list had
+  been read again; a switch clicked then built on that read and sent the earlier clicks undone. As the React page's
+  `ProjectAgentTools` does, the clicks now show (and later ones build on them) until the read after the saves has come
+  (`ToolsTab::wanted`). The file's second check holds those reads to click in that moment: before, `[alpha, beta]`
+  each time; after, `[beta]`.
+- **notifications**' Ready to review came before its check ("2 !== 1", on GPUI + Rust). The page's clock
+  (`context.clock.install()`) also moves with real time, and the 5 s grace was counted from the task's change reaching
+  the page: on SwiftShader under load, taking the change in and drawing it was one task of 1 to 4 s on the page's main
+  thread, counted unless it fell inside `runFor` (and with the Rust host answering fast, the change mostly came before
+  `runFor`). One run showed the note at 7.85 s of the page's time after the change, 1 s of it `runFor`. The check now
+  stops the page's clock (`pauseAt`) from the change to its first look, and resumes it after the other 4 s.
+
+Runs (two files at a time on four CPUs, five or six busy loops on them, four such runs side by side): before, agentTools
+failed 2 of 34 and notifications 1 of about 60 on GPUI + Rust (notifications 0 of 15 on GPUI + TypeScript); after,
+agentTools 0 of 33 and notifications 0 of 53 on GPUI + Rust, and 0 of 19 each on GPUI + TypeScript.
+
 #### The task, thread and composer files
 
 Of the 26 files of a task and its thread (`a2ui`, `completeMenu`, `confirmErrors`, `connectionCard`,
