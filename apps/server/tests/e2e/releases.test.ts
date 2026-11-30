@@ -17,10 +17,27 @@ import { launcherUrl, launchServer } from "./supervised.ts"
 // launcher's restart file (the same process); the new version settles as current. A release that fails its smoke
 // test is refused at staging. A release that passes it but never comes up exits; started again (as a service manager
 // would), the server marks it bad and runs the good one. Roll back goes back to the server the host was installed as.
+//
+// Each release has both packages, the TypeScript server's and the Rust server's (HE-141). A host takes its own kind's
+// only, into its own folder: the TypeScript server huntaway-server-… into app/, the Rust one (HUNTAWAY_IMPL=rust)
+// huntaway-rs-server-… into app-rs/. The other kind's package is one that never comes up, so a host that took it fails.
 
 const launcher = launcherUrl
 const entry = new URL("../../src/entry.ts", import.meta.url)
 const PLATFORM = `${process.platform === "darwin" ? "mac" : process.platform}-${process.arch}`
+
+type Package = "huntaway-server" | "huntaway-rs-server"
+/** Whether the host under test is the Rust server (`HUNTAWAY_IMPL=rust`, as the launcher reads it). */
+const rust = process.env["HUNTAWAY_IMPL"] === "rust"
+/** The package this host updates from, the other kind's, and the folder of the data folder it keeps releases in. */
+const PACKAGE: Package = rust ? "huntaway-rs-server" : "huntaway-server"
+const OTHER: Package = rust ? "huntaway-server" : "huntaway-rs-server"
+const APP = rust ? "app-rs" : "app"
+const OTHER_APP = rust ? "app" : "app-rs"
+/** The Rust server a Rust release of this checkout runs: the launcher's choice from a checkout. */
+const rsBin =
+  process.env["HUNTAWAY_RS_BIN"] ??
+  `${process.env["CARGO_TARGET_DIR"] ?? new URL("../../../../target", import.meta.url).pathname}/debug/huntaway-rs`
 
 /**
  * A release's server: this checkout's, with the release's build.json; or one that never comes up; or a wrong
@@ -29,30 +46,61 @@ const PLATFORM = `${process.platform === "darwin" ? "mac" : process.platform}-${
  */
 type Kind = "good" | "never_up" | "wrong_version" | "dies_after_recovery"
 
-/** A server tarball for `version` in the release layout: one top folder with `huntaway`, `ia-shim`, `ui/`, `build.json`. */
-const tarball = (version: string, kind: Kind): Buffer => {
+/** The Rust package's launcher (scripts/package-rust.sh's preamble): it runs the huntaway-rs beside it. */
+const rustLauncher = () =>
+  readFileSync(launcher, "utf8").replace(
+    /^here=\$\(dirname "\$self"\)$/m,
+    (line) => `${line}\nHUNTAWAY_IMPL=rust\nexport HUNTAWAY_IMPL\nunset HUNTAWAY_RS_BIN`,
+  )
+
+/** For the shell: single-quoted. */
+const shq = (s: string) => `'${s.replaceAll("'", `'\\''`)}'`
+
+/** A Rust package's `huntaway-rs` of `kind`: this checkout's Rust server, or a stand-in. */
+const rustServer = (version: string, kind: Kind) =>
+  kind === "good"
+    ? `#!/bin/sh\nexec ${shq(rsBin)} "$@"\n`
+    : kind === "dies_after_recovery"
+      ? `#!/bin/sh\nif [ "$1" != --version ]; then\n  for a; do shift; [ "$a" = 127.0.0.1 ] && a=192.0.2.1; set -- "$@" "$a"; done\nfi\nexec ${shq(rsBin)} "$@"\n`
+      : kind === "never_up"
+        ? `#!/bin/sh\n[ "$1" = --version ] && { echo "huntaway ${version}"; exit 0; }\necho "this release never comes up" >&2\nexit 1\n`
+        : `#!/bin/sh\necho "huntaway 0.0.1"\n`
+
+/**
+ * A server tarball of `pkg` for `version` in the release layout: one top folder with `huntaway`, `ia-shim`, `ui/`,
+ * `build.json`, and the server: `server/` for the TypeScript one, `huntaway-rs` for the Rust one.
+ */
+const tarball = (version: string, kind: Kind, pkg: Package = PACKAGE): Buffer => {
   const dir = mkdtempSync(`${tmpdir()}/huntaway-release-`)
   try {
-    const top = `huntaway-server-${version}-${PLATFORM}`
+    const top = `${pkg}-${version}-${PLATFORM}`
     const root = `${dir}/${top}`
-    mkdirSync(`${root}/server/src`, { recursive: true })
-    mkdirSync(`${root}/ui`)
-    // The launcher as a release has it; it runs server/src/entry.ts with the Node it finds.
-    copyFileSync(launcher, `${root}/huntaway`)
-    chmodSync(`${root}/huntaway`, 0o755)
+    mkdirSync(`${root}/ui`, { recursive: true })
     writeFileSync(`${root}/ia-shim`, "not run: the test servers run no agents\n")
     writeFileSync(`${root}/ui/index.html`, `<html>release ${version}</html>\n`)
-    writeFileSync(`${root}/build.json`, `{ "version": "${version}", "commit": "${commitOf(version)}" }\n`)
-    writeFileSync(
-      `${root}/server/src/entry.ts`,
-      kind === "good"
-        ? `import "${entry.href}"\n`
-        : kind === "dies_after_recovery"
-          ? `if (process.argv[2] !== "--version") process.argv = process.argv.map((a) => (a === "127.0.0.1" ? "192.0.2.1" : a))\nawait import("${entry.href}")\n`
-          : kind === "never_up"
-            ? `if (process.argv[2] === "--version") console.log("huntaway ${version}")\nelse { console.error("this release never comes up"); process.exit(1) }\n`
-            : `console.log("huntaway 0.0.1")\n`,
-    )
+    if (pkg === "huntaway-rs-server") {
+      writeFileSync(`${root}/huntaway`, rustLauncher())
+      writeFileSync(`${root}/huntaway-rs`, rustServer(version, kind))
+      chmodSync(`${root}/huntaway`, 0o755)
+      chmodSync(`${root}/huntaway-rs`, 0o755)
+      writeFileSync(`${root}/build.json`, `{ "version": "${version}", "commit": "${commitOf(version)}", "server": "rust" }\n`)
+    } else {
+      mkdirSync(`${root}/server/src`, { recursive: true })
+      // The launcher as a release has it; it runs server/src/entry.ts with the Node it finds.
+      copyFileSync(launcher, `${root}/huntaway`)
+      chmodSync(`${root}/huntaway`, 0o755)
+      writeFileSync(`${root}/build.json`, `{ "version": "${version}", "commit": "${commitOf(version)}" }\n`)
+      writeFileSync(
+        `${root}/server/src/entry.ts`,
+        kind === "good"
+          ? `import "${entry.href}"\n`
+          : kind === "dies_after_recovery"
+            ? `if (process.argv[2] !== "--version") process.argv = process.argv.map((a) => (a === "127.0.0.1" ? "192.0.2.1" : a))\nawait import("${entry.href}")\n`
+            : kind === "never_up"
+              ? `if (process.argv[2] === "--version") console.log("huntaway ${version}")\nelse { console.error("this release never comes up"); process.exit(1) }\n`
+              : `console.log("huntaway 0.0.1")\n`,
+      )
+    }
     execFileSync("tar", ["-czf", `${dir}/out.tar.gz`, top], { cwd: dir })
     return readFileSync(`${dir}/out.tar.gz`)
   } finally {
@@ -63,11 +111,18 @@ const tarball = (version: string, kind: Kind): Buffer => {
 /** The commit a test release says it was built from. */
 const commitOf = (version: string) => version.replaceAll(".", "").padEnd(40, "c")
 
-/** A release as GitHub's API lists it, with its server tarball (plain values, so written as JSON by hand). */
-const releaseJson = (url: string, version: string, name: string, bytes: Buffer) =>
+/** A release as GitHub's API lists it, with its server tarballs (plain values, so written as JSON by hand). */
+const releaseJson = (url: string, version: string, assets: ReadonlyArray<readonly [string, Buffer]>) =>
   `{"tag_name":"v${version}","draft":false,"prerelease":false,"published_at":"2026-11-12T00:00:00Z","body":"notes for ${version}",` +
-  `"html_url":"https://github.com/o/r/releases/tag/v${version}","assets":[{"name":"${name}","browser_download_url":"${url}/download/${name}",` +
-  `"size":${bytes.length},"digest":"sha256:${createHash("sha256").update(bytes).digest("hex")}"}]}`
+  `"html_url":"https://github.com/o/r/releases/tag/v${version}","assets":[` +
+  assets
+    .map(
+      ([name, bytes]) =>
+        `{"name":"${name}","browser_download_url":"${url}/download/${name}",` +
+        `"size":${bytes.length},"digest":"sha256:${createHash("sha256").update(bytes).digest("hex")}"}`,
+    )
+    .join(",") +
+  `]}`
 
 /** A fake GitHub on a free port: its releases API and the downloads, for the scope. */
 const fakeGithub = Effect.acquireRelease(
@@ -90,11 +145,14 @@ const fakeGithub = Effect.acquireRelease(
       resume(
         Effect.succeed({
           url,
+          // This host's package of `kind`, and the other kind's, which never comes up.
           publish: (version, kind) => {
-            const bytes = tarball(version, kind)
-            const name = `huntaway-server-${version}-${PLATFORM}.tar.gz`
-            files.set(name, bytes)
-            releases.unshift(releaseJson(url, version, name, bytes))
+            const assets = [
+              [`${PACKAGE}-${version}-${PLATFORM}.tar.gz`, tarball(version, kind)],
+              [`${OTHER}-${version}-${PLATFORM}.tar.gz`, tarball(version, "never_up", OTHER)],
+            ] as const
+            for (const [name, bytes] of assets) files.set(name, bytes)
+            releases.unshift(releaseJson(url, version, assets))
           },
           close: () => {
             server.closeAllConnections()
@@ -157,7 +215,7 @@ const installed = (dataDir: string) =>
           bad: Schema.Array(Schema.String),
         }),
       ),
-    )(yield* fs.readFileString(`${dataDir}/app/state.json`))
+    )(yield* fs.readFileString(`${dataDir}/${APP}/state.json`))
   })
 
 describe("release updates, through the launcher", () => {
@@ -179,7 +237,11 @@ describe("release updates, through the launcher", () => {
         const before = yield* rpc(first.port, first.token, (c) => c["admin.status"]())
         assert.strictEqual(before.version, "0.1.0")
         assert.deepStrictEqual([before.release?.latest?.version, before.release?.staged, before.release?.rollback_to], ["0.2.0", "0.2.0", null])
-        assert.deepStrictEqual((yield* fs.readDirectory(`${dataDir}/app`)).toSorted(), ["0.2.0", "state.json"])
+        assert.deepStrictEqual((yield* fs.readDirectory(`${dataDir}/${APP}`)).toSorted(), ["0.2.0", "state.json"])
+        // Its own kind's package, and nothing in the other kind's folder.
+        assert.strictEqual(before.release?.latest?.asset.name, `${PACKAGE}-0.2.0-${PLATFORM}.tar.gz`)
+        assert.isTrue(yield* fs.exists(`${dataDir}/${APP}/0.2.0/${rust ? "huntaway-rs" : "server"}`))
+        assert.isFalse(yield* fs.exists(`${dataDir}/${OTHER_APP}`))
 
         // Update: the launcher execs 0.2.0 in the same process, which settles as current.
         yield* rpc(first.port, first.token, (c) => c["admin.updateRelease"]({ version: "0.2.0" }))
@@ -187,7 +249,7 @@ describe("release updates, through the launcher", () => {
         const updated = yield* rpc(second.port, second.token, (c) => c["admin.status"]())
         assert.strictEqual(updated.version, "0.2.0")
         assert.notStrictEqual(updated.boot_id, before.boot_id)
-        assert.strictEqual(updated.release?.exe, `${dataDir}/app/0.2.0/huntaway`)
+        assert.strictEqual(updated.release?.exe, `${dataDir}/${APP}/0.2.0/huntaway`)
         // Roll back would go to the server the host was installed as, which the Update passed on.
         assert.deepStrictEqual([updated.release?.bundled_server, updated.release?.rollback_to], [installedAs, "bundled"])
         const health = yield* rpc(second.port, second.token, (c) => c["public.health"]())
@@ -198,7 +260,7 @@ describe("release updates, through the launcher", () => {
         github.publish("0.3.0", "wrong_version")
         const refused = yield* checkAndWait(second.port, second.token)
         assert.include(refused?.error ?? "", 'printed "huntaway 0.0.1", not 0.3.0')
-        assert.deepStrictEqual((yield* fs.readDirectory(`${dataDir}/app`)).toSorted(), ["0.2.0", "state.json"])
+        assert.deepStrictEqual((yield* fs.readDirectory(`${dataDir}/${APP}`)).toSorted(), ["0.2.0", "state.json"])
 
         // A release that passes its smoke test but never comes up: the Update execs it, it exits, and so does the
         // process (nothing restarts a server that never said it was up).
