@@ -1,4 +1,5 @@
 import { FRAME_CSP } from "@huntaway/shared"
+import { after } from "../../state/timers"
 
 declare global {
   interface Window {
@@ -118,7 +119,29 @@ export function noWebRtc() {
  */
 let boardInput = -Infinity
 let tracking = false
-const note = (e: Event) => e.isTrusted && (boardInput = performance.now())
+/**
+ * Whether the page's activation has been seen to lapse since the board's last input: until it has, an activation may
+ * still be the board's own, carried on by keys the user typed for the board into a frame that took the focus (which the
+ * board doesn't see), however long ago the board's input was.
+ */
+let lapsed = true
+let watching = false
+/** Looks, `wait` ms from now and each second after that, for the page's activation to have lapsed (once at a time). */
+const watchLapse = (wait: number) => {
+  if (watching && wait >= ACTIVATION_MS) return
+  watching = true
+  after(wait, () => {
+    if (navigator.userActivation?.isActive) return watchLapse(1000)
+    lapsed = true
+    watching = false
+  })
+}
+const note = (e: Event) => {
+  if (!e.isTrusted) return
+  boardInput = performance.now()
+  lapsed = false
+  watchLapse(ACTIVATION_MS)
+}
 /** Starts keeping `boardInput` (once). */
 export function trackBoardInput() {
   if (tracking) return
@@ -133,11 +156,12 @@ const ACTIVATION_MS = 5500
  * Whether the board has the user's activation from their own click or key press in `frame` (or a frame in it). Their
  * input activates the frames above the one it's in, the board's included, and focus is in that frame. But the board's
  * own input activates it too, and a frame can take the focus after it (Chromium lets it), so it's only the frame's when
- * the board has had none for as long as an activation lasts. When it isn't, the board asks before it opens a link (as
+ * the board has had none for as long as an activation lasts, and the activation has lapsed since (keys typed for the
+ * board into a frame that took the focus carry the board's on). When it isn't, the board asks before it opens a link (as
  * Electron, the desktop app, has no popup blocker, a page could otherwise send its contents out in a link of its own).
  */
 export const followsFrameInput = (frame: HTMLIFrameElement | null) =>
-  !!frame && navigator.userActivation?.isActive && document.activeElement === frame && performance.now() - boardInput > ACTIVATION_MS
+  !!frame && navigator.userActivation?.isActive && document.activeElement === frame && lapsed && performance.now() - boardInput > ACTIVATION_MS
 
 /** Whether `url` is one a document may open: a web or mail link. */
 export const openable = (url: string) => /^(https?|mailto):/i.test(url)

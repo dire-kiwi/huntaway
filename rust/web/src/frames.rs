@@ -50,6 +50,12 @@ pub struct WebFrames {
     inner: RefCell<Inner>,
     /// When the user last used the board itself (a pointer or key in its document), `performance.now()`.
     board_input: Cell<f64>,
+    /// Whether the page's user activation has been seen to lapse since the board's last input: until it has, an
+    /// activation may still be the board's own, carried on by keys the user typed for the board into a frame that took
+    /// the focus (which the board doesn't see), however long ago the board's input was.
+    lapsed: Cell<bool>,
+    /// Whether a check for the lapse is waiting.
+    watching: Cell<bool>,
 }
 
 fn document() -> Option<web_sys::Document> {
@@ -82,6 +88,7 @@ impl WebFrames {
     pub fn install() -> Rc<WebFrames> {
         let frames = Rc::new(WebFrames {
             board_input: Cell::new(f64::NEG_INFINITY),
+            lapsed: Cell::new(true),
             ..Default::default()
         });
         let Some(window) = web_sys::window() else {
@@ -106,6 +113,8 @@ impl WebFrames {
                     && let Some(f) = weak.upgrade()
                 {
                     f.board_input.set(now());
+                    f.lapsed.set(false);
+                    WebFrames::watch_lapse(&f, ACTIVATION_MS);
                 }
             });
             let _ = window.add_event_listener_with_callback_and_bool(
@@ -330,7 +339,33 @@ impl WebFrames {
         (at.origin() == origin).then(|| format!("{}{}{}", at.pathname(), at.search(), at.hash()))
     }
 
-    /// Whether the board has the user's activation from their own click or key in the frame (`followsFrameInput`).
+    /// Looks, `after` ms from now and each second after that, for the page's activation to have lapsed (once at a time).
+    fn watch_lapse(frames: &Rc<WebFrames>, after: f64) {
+        if frames.watching.replace(true) && after >= ACTIVATION_MS {
+            return;
+        }
+        let weak = Rc::downgrade(frames);
+        let check = Closure::once_into_js(move || {
+            let Some(f) = weak.upgrade() else {
+                return;
+            };
+            if user_active() {
+                WebFrames::watch_lapse(&f, 1000.);
+            } else {
+                f.lapsed.set(true);
+                f.watching.set(false);
+            }
+        });
+        if let Some(w) = web_sys::window() {
+            let _ = w.set_timeout_with_callback_and_timeout_and_arguments_0(
+                check.unchecked_ref(),
+                after as i32,
+            );
+        }
+    }
+
+    /// Whether the board has the user's activation from their own click or key in the frame (`followsFrameInput`),
+    /// and, unlike htmlFrame.ts, only once the activation has lapsed since the board's last input (`lapsed`).
     fn follows_frame_input(&self, scope: u64, id: &SharedString) -> bool {
         let inner = self.inner.borrow();
         let Some(f) = inner.scopes.get(&scope).and_then(|s| s.frames.get(id)) else {
@@ -339,7 +374,7 @@ impl WebFrames {
         let focused = document()
             .and_then(|d| d.active_element())
             .is_some_and(|a| js_sys::Object::is(&a, &f.iframe));
-        focused && now() - self.board_input.get() > ACTIVATION_MS
+        focused && self.lapsed.get() && now() - self.board_input.get() > ACTIVATION_MS
     }
 
     /// The wheel turned over a frame: the same wheel on the canvas, where the pointer is.
