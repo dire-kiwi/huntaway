@@ -33,7 +33,8 @@ use super::tools::describe;
 pub struct ToolsTab {
     pub project: String,
     pub open: [bool; 2],
-    /// The disabled lists as clicked (skills, servers), while saves are queued or running.
+    /// The disabled lists as clicked (skills, servers), while saves are queued or running and until the list read
+    /// after them has come.
     pub wanted: Option<(Vec<String>, Vec<String>)>,
     /// The lists' keys to save, in order.
     pub queue: Vec<usize>,
@@ -86,6 +87,13 @@ impl SettingsPage {
                 .into_iter()
                 .collect();
         };
+        // The switches show as clicked while their saves are on their way and the list is read again after them, as
+        // the React page's do: the read from before the last save came back would undo the clicks, and a click
+        // building on it would send them undone.
+        let tab = &mut self.local.tools_tab;
+        if !tab.saving && tab.queue.is_empty() && !read.waiting {
+            tab.wanted = None;
+        }
         if let Some((skills, servers)) = &self.local.tools_tab.wanted {
             tools["disabled_skills"] = json!(skills);
             tools["disabled_mcp_servers"] = json!(servers);
@@ -203,9 +211,8 @@ impl SettingsPage {
             return;
         }
         if tab.queue.is_empty() {
-            // All saved: the list is read again, and shows as read.
-            tab.wanted = None;
-            self.refresh(&host, "agentTools.project");
+            // All saved: the list is being read again (a change's answer comes after its group is asked for again),
+            // and shows as clicked until that read has come.
             cx.notify();
             return;
         }
