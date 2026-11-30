@@ -166,10 +166,11 @@ pub struct Install {
 }
 
 impl Install {
-    /// The package `exe` (this binary) runs from: one with `build.json` beside it. None for a build in a checkout.
+    /// The package `exe` (this binary) runs from: one with `build.json` and the server's `huntaway` beside it, as a
+    /// release's has (so no folder that merely holds the binary is ever replaced). None for a build in a checkout.
     pub fn of(exe: &Path) -> Option<Install> {
         let dir = exe.parent()?;
-        if !dir.join("build.json").is_file() {
+        if !PACKAGE_FILES.iter().all(|f| dir.join(f).is_file()) {
             return None;
         }
         let name = PathBuf::from(exe.file_name()?);
@@ -232,6 +233,9 @@ impl Install {
         }
     }
 }
+
+/// What a package has beside the app's binary.
+const PACKAGE_FILES: [&str; 2] = ["build.json", "huntaway"];
 
 const YOURSELF: &str =
     "Download the new version from the release's page and put it in place yourself.";
@@ -708,12 +712,12 @@ pub fn unpack(
     let root = into.join(&top);
     no_links(&root)?;
     let exe = root.join(&install.exe);
-    if !exe.is_file() {
-        return Err(format!(
-            "The package has no {}/{}.",
-            top,
-            install.exe.display()
-        ));
+    let beside = install.exe.parent().unwrap_or(Path::new(""));
+    let missing = std::iter::once(install.exe.clone())
+        .chain(PACKAGE_FILES.iter().map(|f| beside.join(f)))
+        .find(|f| !root.join(f).is_file());
+    if let Some(f) = missing {
+        return Err(format!("The package has no {top}/{}.", f.display()));
     }
     let want = format!("{EXE} {version}");
     match version_of(&exe) {

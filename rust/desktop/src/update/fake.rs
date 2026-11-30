@@ -154,13 +154,14 @@ fn answer(fake: &Fake, base: &str, method: &str, path: &str) -> Answer {
     json_answer("404 Not Found", json!({"message": "Not Found"}))
 }
 
-/// A release package made in `work`: a tarball of one folder `top` with `exe` at `exe_rel` and `build.json` beside
-/// it saying `version`. Its bytes.
+/// A release package made in `work`: a tarball of one folder `top` with `exe` at `exe_rel` and `build.json` (saying
+/// `version`) and a stand-in `huntaway` beside it. Its bytes.
 pub fn package(work: &Path, top: &str, exe_rel: &Path, exe: &Path, version: &str) -> Vec<u8> {
     let dir = work.join(top);
     let at = dir.join(exe_rel);
     std::fs::create_dir_all(at.parent().unwrap()).unwrap();
     std::fs::copy(exe, &at).unwrap();
+    std::fs::write(at.parent().unwrap().join("huntaway"), "#!/bin/sh\n").unwrap();
     std::fs::write(
         at.parent().unwrap().join("build.json"),
         format!("{{ \"version\": \"{version}\", \"commit\": \"test\", \"server\": \"rust\" }}\n"),

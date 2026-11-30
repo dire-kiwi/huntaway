@@ -39,6 +39,7 @@ const STARTS: &str = "echo up > \"$HUNTAWAY_DESKTOP_UPDATE_READY\"";
 fn installed(dir: &Path, version: &str) -> Install {
     let root = dir.join("huntaway");
     let exe = stand_in(&root, version, STARTS);
+    std::fs::write(root.join("huntaway"), "#!/bin/sh\n").unwrap();
     std::fs::write(
         root.join("build.json"),
         format!("{{\"version\": \"{version}\"}}"),
@@ -155,6 +156,9 @@ fn an_install_is_the_package_the_binary_runs_from() {
     let macos = dir.path().join("Applications/Huntaway.app/Contents/MacOS");
     let exe = stand_in(&macos, "1.0.0", "");
     std::fs::write(macos.join("build.json"), "{\"version\": \"1.0.0\"}").unwrap();
+    // Not without the server beside it: a folder that only holds the binary is never replaced.
+    assert_eq!(Install::of(&exe), None);
+    std::fs::write(macos.join("huntaway"), "").unwrap();
     let i = Install::of(&exe).unwrap();
     assert_eq!(i.kind, Kind::MacApp);
     assert_eq!(i.root, dir.path().join("Applications/Huntaway.app"));

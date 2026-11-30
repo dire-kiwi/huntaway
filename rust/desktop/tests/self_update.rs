@@ -52,6 +52,7 @@ impl World {
         let root = self.path("apps/huntaway-desktop");
         std::fs::create_dir_all(&root).unwrap();
         std::fs::copy(BIN, root.join(EXE)).unwrap();
+        std::fs::write(root.join("huntaway"), "#!/bin/sh\n").unwrap();
         std::fs::write(
             root.join("build.json"),
             "{ \"version\": \"1.0.0\", \"commit\": \"test\", \"server\": \"rust\" }\n",
