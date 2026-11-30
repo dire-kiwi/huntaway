@@ -841,13 +841,18 @@ Approvals.ts`, `mcp/Wait.ts` and `mcp/wait/`, file for file: `reach` (resolve an
   rules' `decide` for Bash, `PrWatch::request`/`poll`/`watch`/`delivered`/`last`, `Gh::shell_env` for the task's
   account, `RunInput::queued_for_turn_end` and `LaunchFacts::task_tmp` (`RunsArea.facts`). The runs are reached as
   `server.runs()`, set after the MCP area is built. Still missing: `Reviews.submit` (R5.4: `submit_review` says it
-  isn't available), the workflows' runs (R7.4), `BackgroundWork.sync` (not ported), and `RunWaits` (a turn's end, a
-  subagent's end, R3.4's line handlers: `Wait::over` ends a wait on another board call meanwhile).
+  isn't available), the workflows' runs (R7.4) and `BackgroundWork.sync` (not ported). `RunWaits` is
+  `huntaway_runs::waits`, below: the run's output and end write the stored wait, and `Wait::over` ends a wait on
+  another board call meanwhile.
 - **`Wait`** (`board/waits.rs`): a wait per run (a new one of the run supersedes the last, which returns `resumed`),
   subscribed to the board's events before it reads, checking on every event of its tasks and every 5 s; its clock is
   tokio's (paused in tests) over the wall time at start. Its command runs under `bash -c LAUNCH` in a process group of
   its own with the stdin watchdog, killed with its group when it exits or the wait ends; the last 4000 bytes kept.
-  `RunWaits.over` is `Wait::over` until R3.4's `RunWaits` comes. The approvals' `projectsDeleted` (expiring a deleted
+  What a run's output does to the stored wait is `huntaway_runs::waits` (`RunWaits.ts`): a Claude line in its
+  transaction (its own thread's other tool calls and a turn's end clear it; a subagent's terminal status records
+  `subagent_finished`, the first only, when the call it's about is an `Agent` or `Task` call, read through the
+  transaction); a Codex line's `Working` and turn end in its transaction, its `SubagentEnded` after the commit; a run's
+  end (`RunEnds`, after the lock). Each publishes the task, which wakes the wait. The approvals' `projectsDeleted` (expiring a deleted
   project's approvals) is the permissions' (R4.2).
 - **Not ported**: (a new `repo_path` for a project is `Relocation.check`ed before asking and `Relocation.update`d
   once approved since R7.14; tasks and tracked items on other hosts are looked for there since R8.2);
@@ -932,14 +937,16 @@ TypeScript's fallback).
   checkpointed (`Checkpoints::before_run`), the task's temp folder (`TaskTmp.ensure`, its root and folder names the
   TypeScript's), where it works, its model, effort and mode, the start prompt and system prompt (huntaway-agents'
   **`prompts::Prompts`**, `Prompts.ts`: the `PromptContext` gathered from the rows), `claude_launch`, the run's
-  `config_dir` and effort recorded. A Codex or an ACP config has its own half (R6.1, R6.2, below). Not ported: the assistant's
-  workspace and routines' reports (6.7: it works in its profile's scratch folder), a set's lead's followers' worktrees
-  (HE-118), telemetry's environment, the project's agent tools (R7.2), restacks and
-  relocations settling first. The approval rules are `LaunchRules`: the server's reads R4.5's
+  `config_dir` and effort recorded (a thread with no conversation yet takes its config's folder). A Codex or an ACP
+  config has its own half (R6.1, R6.2, below). As the TypeScript's since: a set's lead sets up its followers'
+  worktrees with its own and is granted those waiting in To do, under each one's task lock (HE-118, `set_locks`;
+  `--add-dir`s, a Codex run's writable roots with their repositories' git directories, none for an ACP agent), and
+  `Prompts::system` tells it of the set (`setFor`); a stack's own thread gets its open levels' worktrees (HE-105,
+  `stack_dirs`); every agent's launch waits for its project's relocation (`set_relocation`) and its task's restack.
+  The approval rules are `LaunchRules`: the server's reads R4.5's
   `ApprovalRules::for_task` (the assistant's and its threads'; none for the others). R7.6 added a learning subject's
   builder (`builder_of`). The hooks' launcher is
-  `HUNTAWAY_EXE`, else the server's own binary (`huntaway-rs approval-hook`). The prompts leave the stack facts, a set's brief and workflows out (as the TypeScript does with those
-  areas off).
+  `HUNTAWAY_EXE`, else the server's own binary (`huntaway-rs approval-hook`). The prompts leave the stack facts out (`stackLevelFor`, a stack thread's brief).
 - **`service::Runs`** (`Runs.ts`): `send` (with `/output-style`, `/new`, `/plan`), `send_queued`, `stop`, `abort`,
   `drop_queued`, `created`, `new_session`, `compact`, `reattach` (Recovery's adopt, then `AgentRequests::resume`
   before following, the task's `steerable`, `RunInput::rearm`, and the tasks running with no run: "Interrupted by server
@@ -1065,8 +1072,8 @@ session's dynamic tools (`runs.board_tools`) and a rewind's `before_turn`, and r
 `board_tools`. `Threads::append_from_run` writes a line's items in the line's transaction (a Codex line that isn't a
 turn's end takes no write number). `configs.models` (rpc/profiles.rs) lists an ACP config's from `AcpQueries`, a Codex
 config's from `CodexQueries`, none for a Claude config; `Usages::provide_codex` reads a Codex config's plan and limits
-through `CodexQueries`. Not here: the wait a turn's or a subagent's end settles (`RunWaits`' run side, which the
-Claude path doesn't call either).
+through `CodexQueries`. The wait a turn's or a subagent's end settles is `huntaway_runs::waits` (`RunWaits`), as the
+Claude path's.
 
 Checked: `rust/agents/scripts/record-codex.mjs` runs the TypeScript tests themselves (fixtures.test.ts's 20 recorded
 sessions, translate.test.ts, launch.test.ts, requests.test.ts, servers.test.ts, spec.test.ts, acp/map.test.ts) under a
@@ -1658,8 +1665,8 @@ TypeScript plugins in a Node process of their own, so the docs plugin (`@dire-ki
   folder as `Invalid`, as `Projects.update` does. Its rows are `huntaway-store::rows::relocation`. `GitArea.relocation`
   serves `projects.update`; `Board::record_fingerprint` is now async (`Worktrees.setup` awaits it); the Claude launch
   waits on `settled` (`LaunchFacts::set_relocation`); the agents' `update_project` checks and relocates
-  (`huntaway_mcp::board::Board.relocation`); `main.rs` records fingerprints at start and hourly. Not here: Codex's and
-  ACP's launches' wait (R6), and `Projects.gitSweeper`.
+  (`huntaway_mcp::board::Board.relocation`); `main.rs` records fingerprints at start and hourly; Codex's and ACP's
+  launches wait too. Not here: `Projects.gitSweeper`.
 - **Checked**: the cases of `Asana.test.ts` (and the profile's), `ConfigArchives.test.ts` (with the fake `security`),
   `GithubRepos.test.ts`' clone and create cases (the lists were R5.3's), `Fanout.test.ts` and `Relocation.test.ts`, on
   the fake gh and real repositories (`rust/board/tests/archives.rs`, `rust/git/tests/{github_clone,fanout,

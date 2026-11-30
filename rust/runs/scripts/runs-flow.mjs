@@ -36,6 +36,10 @@
 //   TES-11 (R7.4, `WorkflowFacts`): a workflow's In progress column that waits for `finish_work` (`done_when:
 //         "finish"`) holds the task: its first prompt is the column's, the run that doesn't call it ends in Needs
 //         attention, and the next, which does, is taken on by the workflow to Backlog.
+//   TES-12 (HE-118) a set led from TES with WEB-1 in a second project ("Web", WEB, a fresh repository): the lead's launch
+//         sets up WEB-1's worktree and is given it; its run ends in In review, and WEB-1, unchanged, closed as not done.
+// The report also has what the fake claude's agent runs were started with (its log): their config folders
+// (`CLAUDE_CONFIG_DIR`; runs-flow.sh gives the seed an empty one of its own) and the lead's `--add-dir`s.
 // It prints (or writes to --out) each task (`tasks.get`), its context (`tasks.context`, the meter's breakdown) and its
 // thread (`threads.page`), normalized. `--compare` exits
 // 1 with the differences when two such files differ.
@@ -278,6 +282,24 @@ if (agent === "claude") {
   await until("TES-11", "taken on by its workflow", (t) => !t.running && t.status === "backlog" && settledRuns(t))
   workflowRuns.push({ runs: rpc("workflows.runsOfTask", { task_id: eleven }), threads: [] })
   keys.push("TES-11")
+
+  // TES-12 (HE-118): a set across repositories, led from TES with WEB-1 in a second project's repository. The lead's
+  // launch sets up WEB-1's worktree with its own and is given it (`--add-dir`, the run's grant); its run ends with its
+  // work finished, and WEB-1, with no changes, is closed as not done.
+  rpc("projects.update", { id: project, patch: { use_workflows: false } })
+  const webRepo = join(dataDir, "repo-web")
+  const git = (...a) => execFileSync("git", ["-C", webRepo, ...a], { encoding: "utf8" })
+  execFileSync("git", ["init", "-q", "-b", "main", webRepo])
+  writeFileSync(join(webRepo, "README.md"), "# Web\n")
+  git("add", "README.md")
+  git("-c", "user.name=test", "-c", "user.email=test@example.invalid", "commit", "-qm", "Initial commit")
+  const web = rpc("projects.create", { project: { profile_id: env.HUNTAWAY_TEST_PROFILE, name: "Web", key: "WEB", repo_path: webRepo } })
+  rpc("projects.update", { id: web.id, patch: { auto_review: false } })
+  const lead = rpc("tasks.create", { task: { project_id: project, title: "Across", description: "Reply hi", also_in: [web.id], start: true } }).id
+  pin(lead)
+  await until("TES-12", "ran", (t) => !t.running && items(t).some((i) => i.type === "turn_result"))
+  await until("WEB-1", "closed by its lead's end", (t) => t.status !== "todo")
+  keys.push("TES-12", "WEB-1")
 } else {
   // TES-6 (Codex and ACP agents): a call of the board's tools (a dynamic tool's for Codex, the board's MCP server's
   // through `mcp-stdio` for the ACP agent), one both hosts serve (`a2ui_rules`).
@@ -318,7 +340,28 @@ const normal = (v) =>
       return x
     }),
   )
+// What the fake claude's agent runs (not the servers' side calls: titles and the like) were started with: the config
+// folders (`CLAUDE_CONFIG_DIR`), and the folders TES-12's lead was given besides its temp folder.
+const started = (() => {
+  let text = ""
+  try {
+    text = readFileSync(join(dataDir, "fake-claude.log"), "utf8")
+  } catch {
+    return null
+  }
+  const runs = text
+    .split("\n")
+    .filter((l) => l !== "")
+    .map((l) => JSON.parse(l))
+    .filter((e) => e.args.includes("--input-format"))
+  const addDirs = (e) => e.args.flatMap((a, i) => (e.args[i - 1] === "--add-dir" && a !== e.tmpdir ? [a] : []))
+  return normal({
+    config_dirs: [...new Set(runs.map((e) => e.config_dir))].sort(),
+    lead_dirs: runs.filter((e) => String(e.prompt).includes("TES-12: Across")).map(addDirs),
+  })
+})()
 const report = {
+  started,
   dropped: normal({ queued_message: dropped.queued_message }),
   stopped,
   waited: waited === null ? null : normal({ waiting: waited.waiting, status: waited.status, limit_reset_at: waited.limit_reset_at }),

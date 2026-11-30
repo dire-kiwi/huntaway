@@ -171,7 +171,7 @@ R3.4 and R3.5 are done in HE-141 for Claude runs ([01-crates.md](01-crates.md#as
 Prompts service in huntaway-agents. Checked: the pure cases (26), 35 of `Runs.test.ts`/`RunEnds.test.ts`, the same
 tasks and threads as the TypeScript host for a scripted flow (`rust/runs/scripts/runs-flow.mjs`) and for a run across the
 switch both ways (`tests/parity/runs-swap.sh`), wire cases, and the React app against the Rust host by hand (start,
-thread, composer, steer, Stop). Not done: `RunWaits` (R4.4), `AssistantLaunch` (6.7), the e2e suites in `e2e-rust` (`restart.test.ts`, `runs.test.ts`: `HUNTAWAY_IMPL=rust`
+thread, composer, steer, Stop). `RunWaits` came later (`huntaway_runs::waits`). Not done: `AssistantLaunch` (6.7), the e2e suites in `e2e-rust` (`restart.test.ts`, `runs.test.ts`: `HUNTAWAY_IMPL=rust`
 isn't wired), the thread and composer checks of `apps/web/tests/ui` run against the Rust host (their harness starts
 the TypeScript server only), and what each area left out says in 01-crates.md.
 
@@ -226,7 +226,8 @@ has every tool of the board's server but the automations' (R7.3), workflows' (R7
 which stay stubs (the HTML previews are the browser area's, R7.7); `resolve.ts`; the approvals; `Wait`. What the runs,
 prompts and pull requests give is the `Links` trait, which `huntaway-server`'s `board_links::ServerLinks` implements
 over `Runs`, `Permissions`, `Questions`, the approval rules, `PrWatch` and `Gh`. Still missing: `Reviews.submit`
-(R5.4), the workflows' runs (R7.4), `BackgroundWork.sync` and `RunWaits` (a turn's end and a subagent's ending a wait).
+(R5.4), the workflows' runs (R7.4) and `BackgroundWork.sync`. `RunWaits` (a turn's end and a subagent's ending a
+wait) came later, in huntaway-runs.
 mcp-diff: 195 requests the same, 2 known. `permissions.approvals` and `permissions.answer` are R4.2's RPCs.
 
 ## R5: git, GitHub, review, merge
@@ -275,8 +276,8 @@ Codex requests' glue, and `configs.models`. Checked: the TypeScript tests' own c
 and `acp` (the same tasks and threads, their context included), `runs-swap.sh --agent codex` (the same all four ways)
 and `wire-cases-models.json` (21 the same). After R3.6 came: the context meter takes a Codex run's token usage,
 compactions and turns, and `CodexQueries::title` writes a Codex config's titles and starts its usage window. Not done:
-the e2e files themselves (`codex.test.ts`, `acp.test.ts` in `e2e-rust`, which come with R9's pairing); the wait a
-subagent's end settles (`RunWaits`' run side, R4.4); a Codex run's skills in the composer (R7.2).
+the e2e files themselves (`codex.test.ts`, `acp.test.ts` in `e2e-rust`, which come with R9's pairing); a Codex run's
+skills in the composer (R7.2). The wait a subagent's end settles came later (`huntaway_runs::waits`).
 
 ## R7: the rest of one host
 
