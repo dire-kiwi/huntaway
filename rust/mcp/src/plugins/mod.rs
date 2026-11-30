@@ -133,10 +133,12 @@ impl Started {
     }
 }
 
-/// A route a request matched.
+/// A route a request matched: the plugin host runs this route and no other ([`Plugins::route`]).
 #[derive(Debug, Clone, PartialEq)]
 pub struct Matched {
     pub plugin: String,
+    /// Its place in the plugin's routes.
+    pub index: usize,
     pub route: RouteDef,
 }
 
@@ -395,22 +397,27 @@ impl Plugins {
             let prefix = format!("/plugins/{}", s.info.id);
             s.routes
                 .iter()
-                .find(|r| {
+                .enumerate()
+                .find(|(_, r)| {
                     (r.method == "*" || r.method.eq_ignore_ascii_case(method))
                         && path_matches(&format!("{prefix}{}", r.path), path)
                 })
-                .map(|r| Matched {
+                .map(|(index, r)| Matched {
                     plugin: s.info.id.clone(),
+                    index,
                     route: r.clone(),
                 })
         })
     }
 
-    /// A request to a plugin's route, answered by the plugin: `url` whole, `body` its bytes.
+    /// A request to the route `matched`, answered by its plugin: `path` with its query, `body` its bytes. The plugin
+    /// host runs that route alone (one whose pattern the URL doesn't match is a 404, never another route), and the URL
+    /// it's given is on `127.0.0.1`, never the client's `Host` (a header like the others).
     pub async fn route(
         &self,
+        matched: &Matched,
         method: &str,
-        url: &str,
+        path: &str,
         headers: Vec<(String, String)>,
         body: &[u8],
     ) -> Result<RouteReply, Failure> {
@@ -422,7 +429,9 @@ impl Plugins {
             .ask(
                 "route",
                 json!({
-                    "url": url,
+                    "plugin": matched.plugin,
+                    "route": matched.index,
+                    "url": format!("http://127.0.0.1{path}"),
                     "method": method,
                     "headers": headers,
                     "body": base64::engine::general_purpose::STANDARD.encode(body),

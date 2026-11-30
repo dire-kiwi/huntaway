@@ -576,18 +576,78 @@ async fn a_plugins_route_answers_as_the_plugin_does() {
     assert!(b.plugins.route_for("GET", "/plugins/notes/nope").is_none());
     let reply = b
         .plugins
-        .route(
-            "GET",
-            "http://127.0.0.1:7999/plugins/notes/count",
-            vec![],
-            &[],
-        )
+        .route(&matched, "GET", "/plugins/notes/count", vec![], &[])
         .await
         .unwrap();
     assert_eq!(reply.status, 200);
     assert_eq!(
         serde_json::from_slice::<Value>(&reply.body).unwrap(),
         json!({ "notes": 0 })
+    );
+}
+
+/// Asks for `path` as the route `matched`, with `headers`: its status and body.
+async fn gate_reply(
+    b: &Board,
+    matched: &huntaway_mcp::plugins::Matched,
+    path: &str,
+    headers: &[(&str, &str)],
+) -> (u16, String) {
+    let headers = headers
+        .iter()
+        .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
+        .collect();
+    let reply = b
+        .plugins
+        .route(matched, "POST", path, headers, &[])
+        .await
+        .unwrap();
+    (reply.status, String::from_utf8(reply.body).unwrap())
+}
+
+#[tokio::test]
+async fn a_request_runs_the_route_it_matched_and_no_other() {
+    let Some(b) = board("gateOnly").await else {
+        return;
+    };
+    let open = b.plugins.route_for("POST", "/plugins/gate/open/x").unwrap();
+    assert_eq!((open.index, open.route.auth.as_str()), (0, "public"));
+    let secret = b.plugins.route_for("POST", "/plugins/gate/secret").unwrap();
+    assert_eq!((secret.index, secret.route.auth.as_str()), (2, "board"));
+    assert_eq!(
+        gate_reply(&b, &open, "/plugins/gate/open/x?a=1", &[]).await,
+        (200, "open x".into())
+    );
+    // The reviewer's request: a public route's path with a Host that names a board-only route. The URL the plugin host
+    // routes is the path on 127.0.0.1, so the Host is only a header.
+    let host = [("host", "127.0.0.1:7999/plugins/gate/secret#")];
+    assert_eq!(
+        gate_reply(&b, &open, "/plugins/gate/open/x", &host).await,
+        (200, "open x".into())
+    );
+    // A path matched to the public wildcard that the plugin host's URL parsing makes the board-only route's (`..`, an
+    // escaped `.`): that route alone may answer, and it doesn't match, so it's a 404, never the board-only one.
+    for path in [
+        "/plugins/gate/files/../secret",
+        "/plugins/gate/files/%2e%2e/secret",
+        "/plugins/gate/files/%2E%2E/secret",
+    ] {
+        let files = b.plugins.route_for("POST", path).unwrap();
+        assert_eq!((files.index, files.route.auth.as_str()), (1, "public"));
+        assert_eq!(gate_reply(&b, &files, path, &[]).await.0, 404, "{path}");
+    }
+    // A route the plugin host doesn't have, and one asked for by a path it doesn't match.
+    let mut none = open.clone();
+    none.index = 9;
+    let refused = b
+        .plugins
+        .route(&none, "POST", "/plugins/gate/open/x", vec![], &[])
+        .await
+        .unwrap_err();
+    assert_eq!(refused.reason, "not_found");
+    assert_eq!(
+        gate_reply(&b, &open, "/plugins/gate/secret", &[]).await.0,
+        404
     );
 }
 

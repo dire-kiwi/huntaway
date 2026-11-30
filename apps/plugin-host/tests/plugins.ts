@@ -1,5 +1,6 @@
 import { Effect, Option, Redacted, Schema } from "effect"
 import { Tool } from "effect/ai"
+import { HttpRouter, HttpServerResponse } from "effect/http"
 import { SqlClient } from "effect/sql"
 import { definePlugin, Page, PluginError, PluginHost, PluginImport, pluginTool } from "@huntaway/plugin"
 import notes from "@huntaway/plugin/example/notes"
@@ -90,6 +91,29 @@ const dying = definePlugin({
   make: Effect.succeed({ pages: { render: () => Effect.die(new Error("a bug")) } }),
 })
 
+/**
+ * Public routes beside a board-only one, for the server's check that a request it matched to a public route runs that
+ * route and no other (whatever its `Host` header or a path the plugin host's router reads differently says).
+ */
+const gate = definePlugin({
+  id: "gate",
+  name: "Gate",
+  version: "1",
+  make: Effect.succeed({
+    routes: [
+      {
+        method: "POST",
+        path: "/open/:name",
+        auth: "public",
+        handle: () => Effect.map(HttpRouter.params, (p) => HttpServerResponse.text(`open ${p["name"] ?? ""}`)),
+      },
+      { method: "*", path: "/files/*", auth: "public", handle: () => Effect.succeed(HttpServerResponse.text("files")) },
+      { method: "POST", path: "/secret", handle: () => Effect.succeed(HttpServerResponse.text("secret")) },
+    ],
+  }),
+})
+
+export const gateOnly = [gate]
 export const dyingOnly = [dying]
 export const notesOnly = [notes]
 export const pickyOnly = [picky]
