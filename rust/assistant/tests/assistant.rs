@@ -1258,3 +1258,35 @@ async fn a_card_is_put_up_skipped_or_settled_once_google_is_connected() {
             .is_empty()
     );
 }
+
+// A save whose request goes away (the client's interrupt, its socket closing) aborts its task: git cut off there left
+// index.lock behind, and every later write to the workspace failed on it (CI, assistant.test.mjs on the Rust host: a
+// page closed while its restore committed). A write is cut off at each of a run of points; the next one always goes
+// through, and no lock is left. (A cut has to land inside git's own lock to leave one, so this guards more than it
+// reproduces.)
+#[tokio::test(flavor = "multi_thread")]
+async fn a_save_cut_off_leaves_no_lock_for_the_next() {
+    let b = Board::new();
+    let dir = b.ws("a");
+    b.memory.ensure(&dir).await.unwrap();
+    for i in 0..24 {
+        let (memory, d) = (b.memory.clone(), dir.clone());
+        let cut = tokio::spawn(async move {
+            let _ = memory
+                .write(&d, "USER.md", &format!("cut {i}\n"), None, true)
+                .await;
+        });
+        for _ in 0..i * 4 {
+            tokio::task::yield_now().await;
+        }
+        cut.abort();
+        let _ = cut.await;
+        let w = b
+            .memory
+            .write(&dir, "USER.md", &format!("kept {i}\n"), None, true)
+            .await;
+        assert!(w.is_ok(), "the write after cut {i}: {w:?}");
+    }
+    assert_eq!(read(&format!("{dir}/USER.md")), "kept 23\n");
+    assert!(!std::path::Path::new(&format!("{dir}.git/index.lock")).exists());
+}

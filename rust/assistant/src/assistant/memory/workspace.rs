@@ -3,10 +3,12 @@
 //! through one could lead out of the workspace, or to another assistant's. The functions run with the workspace's
 //! lock held where they say (`Memory` holds it).
 
+use std::collections::HashMap;
 use std::fs::{File, Metadata, OpenOptions};
 use std::io::{Read, Write};
 use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
 use std::path::Path;
+use std::sync::Arc;
 use std::time::Duration;
 
 use huntaway_board::Fail;
@@ -256,6 +258,8 @@ pub fn write_file(dir: &str, path: &str, rel: &str, content: &str) -> Result<(),
 #[derive(Clone, Default)]
 pub struct Git {
     proc: Proc,
+    /// Per repository (by its real path): held by each git process while it runs, in a task of its own.
+    gates: Arc<std::sync::Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>>,
 }
 
 impl Git {
@@ -291,12 +295,17 @@ impl Git {
         ] {
             env.push((k.to_owned(), Some(v.to_owned())));
         }
-        let mut all: Vec<&str> = vec!["-C", dir];
-        all.extend(FIXED);
-        all.extend(args);
-        let out = self
-            .proc
-            .run(
+        let mut all: Vec<String> = vec!["-C".to_owned(), dir.to_owned()];
+        all.extend(FIXED.iter().map(|a| a.to_string()));
+        all.extend(args.iter().map(|a| a.to_string()));
+        // git runs to its end in a task of its own, holding the repository's gate: a request that goes away (the
+        // client's interrupt, its socket closing) drops the caller, and git killed mid-write would leave index.lock
+        // behind for every later write to fail on. The next git there waits for it instead.
+        let (proc, gate) = (self.proc.clone(), self.gate(dir));
+        let out = tokio::spawn(async move {
+            let _gate = gate.lock_owned().await;
+            let all: Vec<&str> = all.iter().map(String::as_str).collect();
+            proc.run(
                 "git",
                 &all,
                 RunOptions {
@@ -307,12 +316,28 @@ impl Git {
                 },
             )
             .await
-            .map_err(|e| unavailable("git", format!("running git: {}", e.reason)))?;
+        })
+        .await
+        .map_err(|e| unavailable("git", format!("running git: {e}")))?
+        .map_err(|e| unavailable("git", format!("running git: {}", e.reason)))?;
         Ok(GitOut {
             ok: out.code == 0,
             stdout: out.stdout,
             stderr: out.stderr,
         })
+    }
+
+    /// The gate of the repository of workspace `dir`.
+    fn gate(&self, dir: &str) -> Arc<tokio::sync::Mutex<()>> {
+        let real = std::fs::canonicalize(dir)
+            .map(|p| p.to_string_lossy().into_owned())
+            .unwrap_or_else(|_| dir.to_owned());
+        self.gates
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .entry(real)
+            .or_default()
+            .clone()
     }
 
     pub async fn ok(
