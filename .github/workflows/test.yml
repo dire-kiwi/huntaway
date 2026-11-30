@@ -181,10 +181,13 @@ jobs:
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: huntaway-web-${{ github.run_id }}-${{ github.run_attempt }}
+          # One per run, not per attempt: a re-run of a failed job that downloads it finds the first attempt's (rust-ui
+          # passed, so it isn't run again), and a re-run of rust-ui itself replaces it.
+          name: huntaway-web-${{ github.run_id }}
           path: rust/web/dist
           if-no-files-found: error
           retention-days: 1
+          overwrite: true
 
   # `pnpm check`: format, lint, type check and Effect's rules over the whole workspace, with the lockfile checked
   # against the manifests (pnpm install in CI won't change it).
@@ -312,7 +315,7 @@ jobs:
 
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: huntaway-web-${{ github.run_id }}-${{ github.run_attempt }}
+          name: huntaway-web-${{ github.run_id }}
           path: rust/web/dist
 
       - name: pnpm test:ui
@@ -390,7 +393,7 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         if: startsWith(matrix.pairing, 'gpui-')
         with:
-          name: huntaway-web-${{ github.run_id }}-${{ github.run_attempt }}
+          name: huntaway-web-${{ github.run_id }}
           path: rust/web/dist
 
       # The React app's build for react-rust; the Rust host, and the ia-shim every pairing's agents run under (the test
@@ -520,7 +523,7 @@ jobs:
 
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: huntaway-web-${{ github.run_id }}-${{ github.run_attempt }}
+          name: huntaway-web-${{ github.run_id }}
           path: rust/web/dist
 
       # The React app the TypeScript servers serve, and the ia-shim the fake agent runs under (built once here rather
