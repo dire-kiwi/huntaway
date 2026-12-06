@@ -960,6 +960,8 @@ its name, and what it does behind the ? beside that (HE-39). All are off at firs
 - **Claude Code's Code Mode** (`code_mode`, HE-107): new Claude conversations ask Claude Code for its Code Mode; a
   conversation keeps the mode it started in, so switching it on or off applies to new conversations. Claude Code
   decides whether a conversation gets it, and the thread says when it doesn't. See [07-agents.md](07-agents.md#code-mode).
+- **Claude in Chrome** (`claude_chrome`, HE-145): Claude Code runs start with `--chrome`, so the agent has Claude
+  Code's own tools for the user's Chrome. See [07-agents.md](07-agents.md#claude-in-chrome).
 
 ### Interactive replies (HE-77)<a id="interactive-replies"></a>
 

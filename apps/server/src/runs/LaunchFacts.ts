@@ -422,6 +422,7 @@ export class LaunchFacts extends Context.Service<LaunchFacts, LaunchFactsShape>(
           // HE-134: a learning thread whose subject builds on a model of its own has the builder on it.
           builder: buildModel === null ? null : { model: buildModel, inProject: project !== null },
           codeMode: host.experiments?.includes("code_mode") === true,
+          chrome: host.experiments?.includes("claude_chrome") === true,
           sessionCodeMode: task.session_id !== null && (yield* runs.sessionCodeMode(task.id, task.session_id)),
           rules: yield* rules.forTask(task),
           tools: yield* agentTools.forRun(task),
