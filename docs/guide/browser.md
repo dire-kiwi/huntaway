@@ -44,6 +44,15 @@ and waits for you to press **Retry**; a download that failed isn't tried again f
 
 Its cookies and storage are in `<data dir>/browser/profile`, shared by every task on the host.
 
+## Your own Chrome
+
+A task's browser is a page of its own, without your sign-ins. To let Claude Code agents work in your real Chrome
+instead (your tabs, the sites you're signed in to), switch on **Claude in Chrome** in Settings → _Experiments_: Claude
+Code runs then start with its Chrome tools (`claude --chrome`). It needs Claude's extension installed in Chrome on the
+host the task runs on, signed in to the same Claude account as the task's profile; without it the tools find no
+browser. Each use asks first, as any tool does (nothing asks in Bypass), and the extension has its own permissions for
+sites. Reviews don't get the tools, and a project turns them off with `mcp__claude-in-chrome` in the tools it disallows.
+
 ## Not yet
 
 Copying text out of the streamed page to your clipboard, uploading and downloading files through it, scrolling it by

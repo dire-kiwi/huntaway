@@ -20,6 +20,7 @@ import {
   ghAllowed,
   REVIEW_ALLOWED,
   REVIEW_DISALLOWED,
+  CHROME_SERVER,
   SPACES_SERVER,
   spacesAllowed,
   spacesDisallowed,
@@ -138,6 +139,12 @@ export interface ClaudeLaunchInput {
    * asked for it, and tells a session that isn't, every run, that it goes on without. Left out: it doesn't.
    */
   readonly sessionCodeMode?: boolean | undefined
+  /**
+   * HE-145: the `claude_chrome` experiment is on, so the run starts with Claude in Chrome (`--chrome`): Claude Code's
+   * own tools for the user's Chrome, through its extension. Not a review's or a compaction's, nor a run's whose project
+   * turns the `claude-in-chrome` server off or has one of its own by that name. Left out: off.
+   */
+  readonly chrome?: boolean | undefined
   /**
    * HE-134: for a learning thread whose subject has a `build_model`, that model: the run is given the
    * `learning-builder` subagent on it (`--agents`), which builds the guide and prepares the questions. `inProject`: the
@@ -316,6 +323,9 @@ export const claudeLaunch = (input: ClaudeLaunchInput): Effect.Effect<LaunchSpec
     }
     if (input.model !== null) args.push("--model", input.model)
     if (input.effort !== null) args.push("--effort", claudeEffort(input.effort))
+    // HE-145: Claude in Chrome, whose tools act in the user's own browser: not a reviewer's, and a compaction calls none.
+    // Off, nothing is said, so Claude Code's own setting for it stands.
+    if (takesInput && !review && usesServer(tools, CHROME_SERVER, input.chrome === true)) args.push("--chrome")
     // HE-134: a learning subject's builder, on the model its guide and questions are built on.
     const builder = input.builder ?? null
     if (builder !== null) args.push("--agents", yield* builderAgents(builder.model, builder.inProject))

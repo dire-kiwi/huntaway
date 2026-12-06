@@ -211,6 +211,24 @@ describe("claudeLaunch", () => {
     }),
   )
 
+  // HE-145
+  it.effect("a run starts with Claude in Chrome when asked, but a review, a compaction and a project that turns it off", () =>
+    Effect.gen(function* () {
+      const chrome = (name: string, own: Partial<ClaudeLaunchInput>) =>
+        Effect.map(claudeLaunch(inputOf(goldenOf(name), { ...cases[name], ...own })), (spec) => spec.args.includes("--chrome"))
+      assert.isTrue(yield* chrome("a task's first run", { chrome: true }))
+      assert.isTrue(yield* chrome("a resumed session with a model and effort", { chrome: true }))
+      // Off or left out, nothing is said (nor `--no-chrome`).
+      assert.isFalse(yield* chrome("a task's first run", { chrome: false }))
+      const unasked = yield* claudeLaunch(inputOf(goldenOf("a task's first run"), {}))
+      assert.isFalse(unasked.args.some((a) => a === "--chrome" || a === "--no-chrome"))
+      assert.isFalse(yield* chrome("a review thread", { chrome: true }))
+      assert.isFalse(yield* chrome("a compaction", { chrome: true }))
+      const off = { ...noRunTools, disallowed: ["mcp__claude-in-chrome"] }
+      assert.isFalse(yield* chrome("a task's first run", { chrome: true, tools: off }))
+    }),
+  )
+
   // HE-34
   it.effect("a run gets the plugins' servers, a pre-approved one's tools allowed, but one its project turns off", () =>
     Effect.gen(function* () {

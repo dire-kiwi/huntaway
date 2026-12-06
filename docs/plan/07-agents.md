@@ -1576,6 +1576,30 @@ conversations.
   started), `translate.test.ts` (the notice; `init` with `REPL`), `RunRepo.test.ts` (`sessionCodeMode`),
   `runs/claude/output.test.ts` (the run's `code_mode`; a refused resume clears the session and warns).
 
+### Claude in Chrome (HE-145)<a id="claude-in-chrome"></a>
+
+Claude Code can drive the user's own Chrome (their tabs and sign-ins) through its browser extension: `--chrome` gives a
+run Claude Code's `claude-in-chrome` server (`mcp__claude-in-chrome__navigate`, `read_page`, `computer`…), which talks
+to the extension through the native messaging host Claude Code installs. It is not the task's own browser (HE-62,
+[06-server.md](06-server.md)), which is a page of the board's headless Chrome: this one is the user's.
+
+- **Decided: an experiment** (`claude_chrome`, Settings → Experiments), not a setting of its own. It is one switch for
+  the board, read from the host's `experiments` at each launch as `code_mode` is, with nothing to store but its row;
+  a project that doesn't want it turns the server off in its tools (`mcp__claude-in-chrome`), as any other server.
+  A switch for each project or task can come if one board-wide proves too coarse.
+- **`claudeLaunch`** adds `--chrome` when asked (`chrome`), except for a review (its tools act in the user's browser,
+  and a reviewer only reads), a compaction (it calls no tools), and a run whose project turns the server off or has
+  one of its own by that name (`usesServer`, `CHROME_SERVER`). Off, it says nothing (not `--no-chrome`), so Claude
+  Code's own setting ("enabled by default", `/chrome`) stands. It works in a `-p` run: its `init` lists the server as
+  connected and its tools (checked on Claude Code 2.1.337). Codex and ACP runs have no such thing.
+- **Nothing is approved for it.** Its tools aren't in `--allowedTools`, so each asks as the permission mode says (the
+  board's prompt), and the approval rules apply to `mcp__claude-in-chrome__*` as to any tool; the extension keeps its
+  own permissions for sites besides.
+- **Without the extension** (not installed in Chrome on the run's host, or signed in to another account) the tools are
+  there and answer that no browser is connected. The board doesn't check for it.
+- **Checks.** `launch.test.ts` (the flag when asked; none for a review, a compaction, a project that turns it off, or
+  when off).
+
 ### As built in 4.8 (HE-5): stack titles
 
 - **`agents/StackTitles.ts`** (the old `agent/stack_title.ts`, HA-387) writes a stack's title and description with the
