@@ -4,7 +4,7 @@ import { TaskId } from "@huntaway/contracts"
 import type { PermissionMode } from "@huntaway/contracts"
 import type { Rules } from "@huntaway/shared"
 import { defaultRuleSet } from "../rules.ts"
-import { noRunTools } from "./access.ts"
+import { noRunTools, toolPrefix } from "./access.ts"
 import { launchGoldens } from "./fixtures/launchSpecs.ts"
 import type { LaunchGolden } from "./fixtures/launchSpecs.ts"
 import { claudeLaunch, initializeLine, recordedEffort } from "./launch.ts"
@@ -224,7 +224,8 @@ describe("claudeLaunch", () => {
       assert.isFalse(unasked.args.some((a) => a === "--chrome" || a === "--no-chrome"))
       assert.isFalse(yield* chrome("a review thread", { chrome: true }))
       assert.isFalse(yield* chrome("a compaction", { chrome: true }))
-      const off = { ...noRunTools, disallowed: ["mcp__claude-in-chrome"] }
+      // As a project that turns the server `claude-in-chrome` off gives it (`AgentTools`: its name, prefixed).
+      const off = { ...noRunTools, disallowed: [toolPrefix("claude-in-chrome")] }
       assert.isFalse(yield* chrome("a task's first run", { chrome: true, tools: off }))
     }),
   )

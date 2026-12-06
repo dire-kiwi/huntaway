@@ -1585,16 +1585,22 @@ to the extension through the native messaging host Claude Code installs. It is n
 
 - **Decided: an experiment** (`claude_chrome`, Settings → Experiments), not a setting of its own. It is one switch for
   the board, read from the host's `experiments` at each launch as `code_mode` is, with nothing to store but its row;
-  a project that doesn't want it turns the server off in its tools (`mcp__claude-in-chrome`), as any other server.
+  a project that doesn't want it turns the server off by its name, `claude-in-chrome`, in its MCP servers
+  (`disabled_mcp_servers`, which `AgentTools` gives the run as `mcp__claude-in-chrome`), as any other server.
   A switch for each project or task can come if one board-wide proves too coarse.
 - **`claudeLaunch`** adds `--chrome` when asked (`chrome`), except for a review (its tools act in the user's browser,
   and a reviewer only reads), a compaction (it calls no tools), and a run whose project turns the server off or has
   one of its own by that name (`usesServer`, `CHROME_SERVER`). Off, it says nothing (not `--no-chrome`), so Claude
   Code's own setting ("enabled by default", `/chrome`) stands. It works in a `-p` run: its `init` lists the server as
   connected and its tools (checked on Claude Code 2.1.337). Codex and ACP runs have no such thing.
-- **Nothing is approved for it.** Its tools aren't in `--allowedTools`, so each asks as the permission mode says (the
-  board's prompt), and the approval rules apply to `mcp__claude-in-chrome__*` as to any tool; the extension keeps its
-  own permissions for sites besides.
+- **Claude Code decides what asks.** The board approves nothing for it (its tools aren't in `--allowedTools`), but
+  Claude Code has its own permission logic for this server (seen on 2.1.337, in default mode with the board's prompt
+  tool): `navigate` and `tabs_create_mcp` send a `can_use_tool` (navigate's is about the site), while
+  `tabs_context_mcp`, `list_connected_browsers`, `tabs_close_mcp` and `resize_window` run without one. In
+  `bypassPermissions` nothing asks, and Claude Code's `--chrome` setup gives the extension
+  `skip_all_permission_checks` as its mode (read from its code, not seen with an extension), so the extension's own
+  site permissions don't hold there either. The switch's help and the guide say so. Making every one of them ask
+  would take an approval rule or hook of the board's for `mcp__claude-in-chrome__*`: not done.
 - **Without the extension** (not installed in Chrome on the run's host, or signed in to another account) the tools are
   there and answer that no browser is connected. The board doesn't check for it.
 - **Checks.** `launch.test.ts` (the flag when asked; none for a review, a compaction, a project that turns it off, or

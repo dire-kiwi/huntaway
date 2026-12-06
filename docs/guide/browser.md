@@ -50,8 +50,15 @@ A task's browser is a page of its own, without your sign-ins. To let Claude Code
 instead (your tabs, the sites you're signed in to), switch on **Claude in Chrome** in Settings → _Experiments_: Claude
 Code runs then start with its Chrome tools (`claude --chrome`). It needs Claude's extension installed in Chrome on the
 host the task runs on, signed in to the same Claude account as the task's profile; without it the tools find no
-browser. Each use asks first, as any tool does (nothing asks in Bypass), and the extension has its own permissions for
-sites. Reviews don't get the tools, and a project turns them off with `mcp__claude-in-chrome` in the tools it disallows.
+browser.
+
+Claude Code decides what asks, not the board. Opening a site and acting on it ask first ("Allow Claude in Chrome to
+navigate on example.com?"); some tab and window tools (listing your tabs, closing one, resizing the window) don't. In
+Bypass nothing asks, and Claude Code tells the extension to skip its own checks for sites too: a Bypass task can go
+anywhere your Chrome is signed in.
+
+Reviews don't get the tools. To keep a project out of your Chrome, turn the server off by its name, `claude-in-chrome`
+(without `mcp__`), under MCP servers in the project's settings (_Turn off another by name_).
 
 ## Not yet
 

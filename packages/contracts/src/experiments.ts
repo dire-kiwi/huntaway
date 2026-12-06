@@ -41,7 +41,7 @@ export const EXPERIMENTS = [
     id: "claude_chrome",
     name: "Claude in Chrome",
     description:
-      "Claude Code runs start with Claude in Chrome on (its --chrome): the agent gets Claude Code's own tools for your real Chrome, with your tabs and sign-ins, beside the task's own browser. It needs the Claude extension installed in Chrome on the host the task runs on, signed in to the same Claude account; without it the tools are there but find no browser. The tools ask before each use as any other tool does (nothing asks in Bypass), and the extension keeps its own permissions for sites. Reviews don't get them. Applies from a thread's next run.",
+      "Claude Code runs start with Claude in Chrome on (its --chrome): the agent gets Claude Code's own tools for your real Chrome, with your tabs and sign-ins, beside the task's own browser. It needs the Claude extension installed in Chrome on the host the task runs on, signed in to the same Claude account; without it the tools are there but find no browser. Claude Code decides what asks: opening a site and acting on it ask first, but some tab and window tools (listing your tabs, closing one, resizing the window) don't. In Bypass nothing asks, and the extension is told to skip its own checks for sites too, so a Bypass task can go anywhere your Chrome is signed in. Reviews don't get the tools, and a project is kept out by turning off the server claude-in-chrome, by that name, under MCP servers in its settings. Applies from a thread's next run.",
   },
   {
     id: "learning",
