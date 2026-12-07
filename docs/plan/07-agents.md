@@ -1643,10 +1643,14 @@ to the task that generated it.
   `GEMINI_HOME` says, so both are looked in): never from a path in the reply, which is the model's text. Its kind is told
   by its bytes. The folder isn't an interface Antigravity promises: if it moves, the tool says no image was made, with
   the reply.
-- **Tools** (`images/tools.ts`): `generate_image {prompt, title, aspect_ratio?, attach?}`, `list_images`, `get_image` and
-  `attach_image`, all within the caller's project, and refused to reviews (and workflow steps, which are review threads)
-  and threads in no project. An answer shows the agent the image (up to 5 MB of base64) and names a copy in the task's
-  temp folder. They run without asking: they write the gallery and that folder only. `generate_image` isn't `Rerunnable`.
+- **Tools** (`images/tools.ts`): `generate_image {prompt, title, aspect_ratio?, attach?}`, `edit_image {id? | path?, prompt, title, aspect_ratio?, attach?}`
+  (HE-153), `list_images`, `get_image` and `attach_image`, all within the caller's project, and refused to reviews (and
+  workflow steps, which are review threads) and threads in no project. `edit_image` accepts either a gallery image `id`
+  in the caller's project or a `path` resolved within the task's workspace, temp folder, documents folder or task
+  attachments; the source bytes are staged in the Antigravity turn's temporary working directory and passed to
+  Antigravity's `image-generator` subagent, saving the edited image as a new gallery entry. An answer shows the agent
+  the image (up to 5 MB of base64) and names a copy in the task's temp folder. They run without asking: they write the
+  gallery and that folder only. `generate_image` and `edit_image` aren't `Rerunnable`.
 - **Kept** as an attachment, and a row of `project_images` with the attachment's id: `project_id` (deleted with it),
   `task_id` (null once the task is deleted: the gallery outlives its tasks), `attached`, the title, prompt, aspect ratio,
   name and size. `Attachments.referenced` counts the gallery, so the pruner and a task's deletion leave its files.
@@ -1654,7 +1658,7 @@ to the task that generated it.
   `images.remove {id}` (operate), and the board event `images {project_id}`. A host that has them says `images` in its
   capabilities, which the web asks before showing any of it.
 - **The web**: [09-frontend.md](09-frontend.md#generated-images). The phone app shows the call as any tool's.
-- **Not done**: editing an image or giving one as a reference, and generating one from the gallery without an agent.
+- **Not done**: multi-image references in a single call, and generating or editing one from the gallery without an agent.
 - **Checks.** `images/antigravity.test.ts`, `images/Images.test.ts` (the whole board, with a stand-in for `acp-run`),
   `apps/web/tests/ui/images.test.mjs`, and one real image through a run's `images` server on a test server (61 seconds).
 

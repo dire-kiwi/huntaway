@@ -11,7 +11,7 @@ import { AgentConfigRepo } from "../profiles/AgentConfigRepo.ts"
 import type { AgentConfigRow } from "../profiles/AgentConfigRepo.ts"
 import { MAX_BYTES } from "../tasks/Attachments.ts"
 import { TaskRepo } from "../tasks/TaskRepo.ts"
-import { imageExtension, imagePrompt, pickImage, readTurn, sessionFolders } from "./antigravity.ts"
+import { editPrompt, imageExtension, imagePrompt, pickImage, readTurn, sessionFolders } from "./antigravity.ts"
 
 // HE-148: images from an Antigravity account, whatever agent the task asking runs on (docs/plan/07-agents.md, Generated
 // images). One turn of Antigravity through the board's ACP adapter (`huntaway acp-run`, as `AcpQueriesLive` asks for its
@@ -40,6 +40,12 @@ export interface GeneratedFile {
   readonly extension: string
 }
 
+/** An image staged in the Antigravity turn's working directory to be edited (HE-153). */
+export interface SourceImage {
+  readonly bytes: Uint8Array
+  readonly extension: "png" | "jpg" | "webp" | "gif"
+}
+
 export interface ImageModelShape {
   /**
    * Whether `task` can have images made: its project or profile has an Antigravity config, or this host has the CLI.
@@ -49,6 +55,7 @@ export interface ImageModelShape {
   /** Whether any task here might: what decides if runs get the server at all. */
   readonly installed: Effect.Effect<boolean>
   readonly generate: (task: Task, prompt: string, aspect: AspectRatio | null) => Effect.Effect<GeneratedFile, ImageFailed>
+  readonly edit: (task: Task, source: SourceImage, prompt: string, aspect: AspectRatio | null) => Effect.Effect<GeneratedFile, ImageFailed>
 }
 
 export class ImageModel extends Context.Service<ImageModel, ImageModelShape>()("huntaway-server/images/ImageModel") {
@@ -75,9 +82,17 @@ export class ImageModel extends Context.Service<ImageModel, ImageModelShape>()("
         return (yield* hostHasCli) ? Option.some<Account>(null) : Option.none<Account>()
       })
 
-      /** One turn of Antigravity: what it printed. */
-      const ask = Effect.fnUntraced(function* (exe: string, account: Account, text: string) {
+      /** One turn of Antigravity: what it printed. With `source`, the image is staged in the turn's temp dir first. */
+      const ask = Effect.fnUntraced(function* (exe: string, account: Account, prompt: string, aspect: AspectRatio | null, source: SourceImage | null) {
         const dir = yield* fs.makeTempDirectoryScoped({ directory: config.tmpDir, prefix: "huntaway-image-" })
+        let text: string
+        if (source === null) {
+          text = imagePrompt(prompt, aspect)
+        } else {
+          const sourcePath = `${dir}/source.${source.extension}`
+          yield* fs.writeFile(sourcePath, source.bytes)
+          text = editPrompt(sourcePath, prompt, aspect)
+        }
         const { program, args } = account === null ? { program: config.antigravityBin, args: DEFAULT_ACP_ARGS } : commandLine(account.command)
         const spec: AcpSpec = {
           cwd: dir,
@@ -123,12 +138,12 @@ export class ImageModel extends Context.Service<ImageModel, ImageModelShape>()("
         return found.flat()
       })
 
-      const generate = Effect.fn("ImageModel.generate")(function* (task: Task, prompt: string, aspect: AspectRatio | null) {
+      const run = Effect.fn("ImageModel.run")(function* (task: Task, prompt: string, aspect: AspectRatio | null, source: SourceImage | null) {
         const account = yield* accountOf(task)
         if (config.exe === null || config.noAgents || Option.isNone(account))
           return yield* failed("This host has no Antigravity CLI (agy) to generate images with.")
         const row = account.value
-        const out = yield* Effect.scoped(ask(config.exe, row, imagePrompt(prompt, aspect))).pipe(
+        const out = yield* Effect.scoped(ask(config.exe, row, prompt, aspect, source)).pipe(
           Effect.mapError((e) => failed(`Antigravity couldn't be asked: ${e._tag === "ProcFailed" ? e.reason : e.message}`)),
         )
         if (out.code === SIGNED_OUT) return yield* failed(`${signInReason(row?.command ?? null)} on the board's host.`)
@@ -152,7 +167,8 @@ export class ImageModel extends Context.Service<ImageModel, ImageModelShape>()("
         installed: runsAgents
           ? Effect.flatMap(hostHasCli, (cli) => (cli ? Effect.succeed(true) : Effect.map(configs.list, (all) => all.some(isAntigravity))))
           : Effect.succeed(false),
-        generate: (task, prompt, aspect) => Semaphore.withPermits(slots, 1)(generate(task, prompt, aspect)),
+        generate: (task, prompt, aspect) => Semaphore.withPermits(slots, 1)(run(task, prompt, aspect, null)),
+        edit: (task, source, prompt, aspect) => Semaphore.withPermits(slots, 1)(run(task, prompt, aspect, source)),
       })
     }),
   )
