@@ -1264,7 +1264,9 @@ was the reference for the protocol and Antigravity's dialect.
   `BROWSER` is `true`, so a sign-in never opens one.
 - **Robustness** (after review): the agent runs as `sh -c LAUNCH <program> <args>` (`agents/acp/rpc.ts`) in its own
   process group, with a watchdog on a pipe the adapter holds, so the group dies with the adapter however it ends; at
-  the end its input closes and it has 3 s to exit before the group is stopped. Setup calls time out (60 s; resume and
+  the end its input closes and it has 3 s to exit before the group is stopped. `agy acp` listens on two localhost ports
+  of its own (HTTP and HTTPS): `DevServers` takes the adapter's child for the run's agent, so it's neither listed as a
+  dev server nor signalled when one it started is stopped (HE-149). Setup calls time out (60 s; resume and
   load 120 s, then a fresh session). Antigravity's MCP calls (`Run wait?`, `_meta.is_mcp_tool_call`, the server and
   tool in `rawInput`) are named by `rawInput`, and a bare tool name of the board's (`BOARD_TOOLS`, now in
   `packages/shared`) is the board's server's. Text after a turn's end is still written; a cancel the agent answers
