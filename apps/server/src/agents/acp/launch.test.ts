@@ -1,9 +1,10 @@
 import { assert, describe, it } from "@effect/vitest"
 import { Effect } from "effect"
 import { TaskId } from "@huntaway/contracts"
-import { noRunTools } from "../claude/access.ts"
+import { DESKTOP_READS, GH_READ_ONLY, noRunTools, SPACES_ASKS_ITSELF, SPACES_READS } from "../claude/access.ts"
 import { acpLaunch, acpServers } from "./launch.ts"
 import type { AcpLaunchInput } from "./launch.ts"
+import { isApprovedMcp } from "./spec.ts"
 
 // How an ACP agent's run is launched (HE-69): the adapter on acp.json, the board's servers over HTTP (its own among
 // them: no dynamic tools), the agent's home in GEMINI_HOME, and no compaction.
@@ -59,6 +60,10 @@ describe("an ACP agent's run's launch", () => {
           { type: "http", name: "huntaway", url: "http://127.0.0.1:1/api/mcp/r1/huntaway", headers: bearer },
           { type: "http", name: "gh", url: "http://127.0.0.1:1/api/mcp/r1/gh", headers: bearer },
         ],
+        approved_mcp: {
+          huntaway: "all",
+          gh: GH_READ_ONLY,
+        },
       })
       assert.deepStrictEqual(
         { ...spec, mcpServers: Object.keys(spec.mcpServers ?? {}) },
@@ -127,6 +132,50 @@ describe("an ACP agent's run's launch", () => {
         { name: "gh", command: "my-gh", args: ["serve"], env: [{ name: "TOKEN", value: "t" }] },
         { type: "http", name: "sentry", url: "https://mcp.sentry.dev", headers: [{ name: "Authorization", value: "k" }] },
       ])
+    }),
+  )
+
+  it.effect("pre-approves inbuilt MCP servers' safe tools, pre-approved plugins, and project-allowed MCP tools", () =>
+    Effect.gen(function* () {
+      const { acp } = yield* launch({
+        task: { id: TaskId.make("t1"), kind: "task", session_id: null, merging: true },
+        served: {
+          gh: true,
+          desktop: true,
+          spaces: true,
+          browser: true,
+          plugins: [
+            { name: "docs", preApproved: true },
+            { name: "custom", preApproved: false },
+          ],
+        },
+        tools: {
+          ...noRunTools,
+          mcp_servers: {
+            sentry: { type: "http", url: "https://mcp.sentry.dev" },
+            linear: { type: "http", url: "https://mcp.linear.app" },
+          },
+          allowed: ["mcp__sentry", "mcp__linear__get_issue"],
+        },
+      })
+      assert.deepStrictEqual(acp.approved_mcp, {
+        huntaway: "all",
+        browser: "all",
+        docs: "all",
+        gh: [...GH_READ_ONLY, "pr_merge"],
+        desktop: DESKTOP_READS,
+        spaces: [...SPACES_READS, ...SPACES_ASKS_ITSELF],
+        sentry: "all",
+        linear: ["get_issue"],
+      })
+      assert.isTrue(isApprovedMcp(acp.approved_mcp, "docs", "list_documents"))
+      assert.isTrue(isApprovedMcp(acp.approved_mcp, "gh", "pr_view"))
+      assert.isTrue(isApprovedMcp(acp.approved_mcp, "gh", "pr_merge"))
+      assert.isFalse(isApprovedMcp(acp.approved_mcp, "gh", "pr_create"))
+      assert.isFalse(isApprovedMcp(acp.approved_mcp, "desktop", "act"))
+      assert.isFalse(isApprovedMcp(acp.approved_mcp, "custom", "anything"))
+      assert.isTrue(isApprovedMcp(acp.approved_mcp, "linear", "get_issue"))
+      assert.isFalse(isApprovedMcp(acp.approved_mcp, "linear", "create_issue"))
     }),
   )
 

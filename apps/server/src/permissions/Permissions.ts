@@ -33,7 +33,9 @@ import { threadKindOf } from "@huntaway/contracts"
 import { blockedReason } from "@huntaway/shared"
 import type { Rule } from "@huntaway/shared"
 import { ApprovalRules } from "../agents/ApprovalRules.ts"
+import { isApprovedMcp } from "../agents/acp/spec.ts"
 import { requestForPrompt } from "../agents/claude/requests.ts"
+import { field, strField } from "../agents/codex/items.ts"
 import { promptAnswer, requestId as codexRequestId } from "../agents/codex/requests.ts"
 import type { Classified, CodexAsk, CodexRequest } from "../agents/codex/requests.ts"
 import { emptyState, stateFromItems } from "../agents/claude/state.ts"
@@ -123,6 +125,8 @@ export interface ToolUse {
   readonly codex?: CodexAsk | undefined
   /** An ACP agent's request (HE-69), which comes as Codex's: the card says the agent asks, not Codex. */
   readonly acp?: boolean | undefined
+  /** A pre-approved inbuilt/project MCP tool call for an ACP run: allowed unless an approval rule says otherwise. */
+  readonly preApproved?: boolean | undefined
 }
 
 /** Who asks: a call (`call_id`) of a run. A `can_use_tool` prompt also has its control request (`control_id`). */
@@ -572,8 +576,8 @@ export class Permissions extends Context.Service<Permissions, PermissionsShape>(
             return { decision: deny(DONT_ASK_DENIAL), id: null }
           }
         } else {
-          // A labelled task's agent writes its documents in its own folder.
-          if (!question && (task.auto_allow.includes(use.tool_name) || (yield* writesOwnFolder(task, use.tool_name, input)))) {
+          // A labelled task's agent writes its documents in its own folder; an ACP run's pre-approved MCP tools run unasked.
+          if (!question && (use.preApproved === true || task.auto_allow.includes(use.tool_name) || (yield* writesOwnFolder(task, use.tool_name, input)))) {
             return { decision: allow(input), id: null }
           }
           // The run was started under an older mode; honour the one selected now.
@@ -868,13 +872,21 @@ export class Permissions extends Context.Service<Permissions, PermissionsShape>(
       })
 
       /** Codex's approval or question on `run`'s output (5.2): asked as its prompt, answered as Codex takes it. Safe to read again. */
-      const onCodex = Effect.fn("Permissions.onCodex")(function* (run: Run, _request: CodexRequest, prompt: CodexPrompt) {
+      const onCodex = Effect.fn("Permissions.onCodex")(function* (run: Run, request: CodexRequest, prompt: CodexPrompt) {
+        const acp = yield* dirs.isAcp(run.id)
+        const spec = acp ? yield* dirs.acpSpec(run.id) : null
+        const preApproved =
+          spec !== null &&
+          request.method === "acp/requestPermission" &&
+          field(request.params, "server_named") === true &&
+          isApprovedMcp(spec.approved_mcp, strField(request.params, "server"), strField(request.params, "server_tool"))
         yield* answerControl(run, yield* codexRequestId(prompt.ask.id), {
           tool_name: prompt.tool_name,
           input: prompt.input,
           tool_use_id: prompt.tool_use_id,
           codex: prompt.ask,
-          acp: yield* dirs.isAcp(run.id),
+          acp,
+          ...(preApproved ? { preApproved: true } : {}),
         })
       })
 

@@ -8,6 +8,7 @@ import { fakeAgent, TestBoard } from "@huntaway/testing"
 import type { FakeAgent } from "@huntaway/testing"
 import { TaskDocuments } from "../../docs/TaskDocuments.ts"
 import { Permissions } from "../../permissions/Permissions.ts"
+import { toJson } from "../../platform/columns.ts"
 import { Db } from "../../platform/Db.ts"
 import { TaskRepo } from "../../tasks/TaskRepo.ts"
 import { ThreadReaders } from "../../threads/ThreadReaders.ts"
@@ -286,6 +287,111 @@ describe("an ACP agent's run's output", () => {
         assert.strictEqual((yield* (yield* TaskRepo).get(agent.run.task_id))?.session_id, "th1")
         assert.strictEqual(yield* (yield* ThreadReaders).lastAssistantText(agent.run.task_id), "Couldn't fetch it.")
         assert.isTrue(yield* agent.inputClosed)
+      }),
+    ),
+  )
+
+  it.effect("auto-approves pre-approved inbuilt MCP tools in acp.json while still asking for non-approved or unnamed ones", () =>
+    run(
+      Effect.gen(function* () {
+        const permissions = yield* Permissions
+        const agent = yield* fakeAgent()
+        const fs = yield* FileSystem.FileSystem
+        yield* fs
+          .writeFileString(
+            `${agent.dir}/acp.json`,
+            yield* toJson({
+              cwd: "/",
+              program: "agy",
+              args: ["acp"],
+              session_id: null,
+              model: null,
+              effort: null,
+              mode: "auto",
+              system_prompt: "",
+              input: true,
+              requests_on_output: true,
+              mcp_servers: [],
+              approved_mcp: { docs: "all", gh: ["pr_view"] },
+            }),
+          )
+          .pipe(Effect.orDie)
+        yield* feed(agent, [
+          { method: "thread/started", params: { thread: { id: "th1" } } },
+          { method: "turn/started", params: { ...t, turn: { id: "turn1" } } },
+          // Pre-approved docs tool: accepted without asking.
+          {
+            id: 1,
+            method: "acp/requestPermission",
+            params: {
+              ...t,
+              itemId: "tc1",
+              tool: "mcp__docs__list_documents",
+              title: "Run mcp_docs_list_documents",
+              input: {},
+              server: "docs",
+              server_tool: "list_documents",
+              server_named: true,
+            },
+          },
+          // Pre-approved gh read-only tool: accepted without asking.
+          {
+            id: 2,
+            method: "acp/requestPermission",
+            params: {
+              ...t,
+              itemId: "tc2",
+              tool: "mcp__gh__pr_view",
+              title: "Run mcp_gh_pr_view",
+              input: { pr: "1" },
+              server: "gh",
+              server_tool: "pr_view",
+              server_named: true,
+            },
+          },
+          // Non-approved gh write tool: still asks the user.
+          {
+            id: 3,
+            method: "acp/requestPermission",
+            params: {
+              ...t,
+              itemId: "tc3",
+              tool: "mcp__gh__pr_create",
+              title: "Run mcp_gh_pr_create",
+              input: {},
+              server: "gh",
+              server_tool: "pr_create",
+              server_named: true,
+            },
+          },
+          // Unnamed server: still asks the user even if server/tool match.
+          {
+            id: 4,
+            method: "acp/requestPermission",
+            params: {
+              ...t,
+              itemId: "tc4",
+              tool: "mcp__gh__pr_view",
+              title: "Run pr_view",
+              input: {},
+              server: "gh",
+              server_tool: "pr_view",
+              server_named: false,
+            },
+          },
+        ])
+        yield* permissions.settled(`stdio:${agent.run.id}:codex:1`)
+        yield* permissions.settled(`stdio:${agent.run.id}:codex:2`)
+        const id3 = yield* permissions.asking(`stdio:${agent.run.id}:codex:3`)
+        const id4 = yield* permissions.asking(`stdio:${agent.run.id}:codex:4`)
+        assert.deepStrictEqual(yield* agent.input, [
+          { type: "codex_response", id: 1, result: { decision: "accept" } },
+          { type: "codex_response", id: 2, result: { decision: "accept" } },
+        ])
+        yield* permissions.answer(id3, { decision: "deny" }, "user")
+        yield* permissions.answer(id4, { decision: "deny" }, "user")
+        yield* permissions.settled(`stdio:${agent.run.id}:codex:3`)
+        yield* permissions.settled(`stdio:${agent.run.id}:codex:4`)
       }),
     ),
   )

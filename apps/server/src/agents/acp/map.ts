@@ -64,6 +64,8 @@ export interface AcpState {
   readonly seed: string
   /** The ACP session: the Codex thread. */
   readonly threadId: string
+  /** The MCP server names given to the session, to split Antigravity's `mcp_<server>_<tool>` names. */
+  readonly servers: ReadonlyArray<string>
   readonly turnId: string | null
   readonly turns: number
   /** Text items so far, for their ids. */
@@ -84,9 +86,10 @@ export interface Step {
   readonly lines: ReadonlyArray<Line>
 }
 
-export const initialState = (seed: string, threadId: string): AcpState => ({
+export const initialState = (seed: string, threadId: string, servers: ReadonlyArray<string> = []): AcpState => ({
   seed,
   threadId,
+  servers,
   turnId: null,
   turns: 0,
   texts: 0,
@@ -218,14 +221,51 @@ interface Mcp {
   readonly named: boolean
 }
 
+const sanitizeServer = (name: string): string => name.replaceAll(/[^A-Za-z0-9_]/gu, "_")
+
 /**
- * An MCP server's tool call: its server, tool and arguments, if it is one. Antigravity marks them
- * `_meta.is_mcp_tool_call`, titles them `Running <tool>` (`Run <tool>?` when it asks), and has
- * `rawInput: {server, tool, arguments}`; other agents title them `mcp__<server>__<tool>`. A call of one of the board's
- * tools on a server it doesn't name is the board's.
+ * Split Antigravity's single-underscore `mcp_<server>_<tool>` name against the session's known MCP servers (longest
+ * prefix first, exact before sanitized). When `fromName` is true (the call's explicit `name` field, not a free-text
+ * title) and no known server matches (e.g. a user's global MCP server), falls back to the first `_` with `named: false`.
  */
-const mcpOf = (f: ToolCallFields): Mcp | null => {
+const singleUnderscoreMcp = (
+  candidate: string,
+  servers: ReadonlyArray<string>,
+  raw: Readonly<Record<string, unknown>> | undefined,
+  fromName: boolean,
+): Mcp | null => {
+  if (!candidate.startsWith("mcp_") || candidate.startsWith("mcp__")) return null
+  const rest = candidate.slice(4)
+  if (servers.length > 0) {
+    const exact = servers.filter((s) => s !== "" && rest.startsWith(`${s}_`) && rest.length > s.length + 1).toSorted((a, b) => b.length - a.length)
+    const hit = exact[0]
+    if (hit !== undefined) return { server: hit, tool: rest.slice(hit.length + 1), args: raw ?? {}, named: true }
+    const sanitized = servers
+      .map((s) => ({ server: s, san: sanitizeServer(s) }))
+      .filter((x) => x.san !== x.server && x.san !== "" && rest.startsWith(`${x.san}_`) && rest.length > x.san.length + 1)
+      .toSorted((a, b) => b.san.length - a.san.length)
+    const first = sanitized[0]
+    if (first !== undefined) {
+      const same = sanitized.filter((x) => x.san === first.san)
+      return { server: first.server, tool: rest.slice(first.san.length + 1), args: raw ?? {}, named: same.length === 1 }
+    }
+  }
+  if (!fromName) return null
+  const split = /^([A-Za-z0-9-]+)_([A-Za-z0-9_-]+)$/u.exec(rest)
+  if (split === null) return null
+  const [server = "", tool = ""] = [split[1], split[2]]
+  return { server, tool, args: raw ?? {}, named: false }
+}
+
+/**
+ * An MCP server's tool call: its server, tool and arguments, if it is one. Antigravity 1.5.25 names them
+ * `mcp_<server>_<tool>` (with `title: "Run mcp_<server>_<tool>"` and the call's arguments directly in `rawInput`);
+ * earlier/other agents mark them `_meta.is_mcp_tool_call` with `rawInput: {server, tool, arguments}` or title them
+ * `mcp__<server>__<tool>`. A call of one of the board's tools on a server it doesn't name is the board's.
+ */
+const mcpOf = (f: ToolCallFields, servers: ReadonlyArray<string>): Mcp | null => {
   const raw = isRecord(f.rawInput) ? f.rawInput : undefined
+  const name = (f.name ?? "").trim()
   const title = (f.title ?? "")
     .trim()
     .replace(/^(?:Running|Run|Calling|Call)\s+/u, "")
@@ -233,11 +273,19 @@ const mcpOf = (f: ToolCallFields): Mcp | null => {
     .trim()
   // Only a bare `mcp__<server>__<tool>` names an MCP call: a title can be a command's text. It names the server only
   // when it splits one way (one `__` after `mcp__`): `mcp__huntaway__x__run` may be server `huntaway__x`'s `run`.
-  const prefixed = /^mcp__([\w-]+?)__([\w-]+)$/u.exec(title)
-  if (prefixed !== null) {
-    const [server = "", tool = ""] = [prefixed[1], prefixed[2]]
-    return { server, tool, args: raw ?? {}, named: !tool.includes("__") }
+  for (const candidate of [name, title]) {
+    if (candidate === "") continue
+    const prefixed = /^mcp__([\w-]+?)__([\w-]+)$/u.exec(candidate)
+    if (prefixed !== null) {
+      const [server = "", tool = ""] = [prefixed[1], prefixed[2]]
+      return { server, tool, args: raw ?? {}, named: !tool.includes("__") }
+    }
   }
+  // Antigravity's `mcp_<server>_<tool>` (single underscore): `name` first, else stripped `title` against known servers.
+  const fromName = name === "" ? null : singleUnderscoreMcp(name, servers, raw, true)
+  if (fromName !== null) return fromName
+  const fromTitle = title === "" ? null : singleUnderscoreMcp(title, servers, raw, false)
+  if (fromTitle !== null) return fromTitle
   const m = meta(f)
   if (!isRecord(m) || m["is_mcp_tool_call"] !== true) return null
   const rawServer = firstStr(raw, ["server", "server_name", "serverName"])
@@ -258,10 +306,10 @@ const mcpOf = (f: ToolCallFields): Mcp | null => {
 const mcpFields = (mcp: Mcp | null) => (mcp === null ? { server_named: false } : { server: mcp.server, server_tool: mcp.tool, server_named: mcp.named })
 
 /** What a call is. A command or an edit by its kind (or content) first, whatever its title says. */
-const typeOf = (f: ToolCallFields): ItemType => {
+const typeOf = (f: ToolCallFields, servers: ReadonlyArray<string>): ItemType => {
   if (f.kind === "execute") return "commandExecution"
   if ((f.content ?? []).some((c) => isRecord(c) && c["type"] === "diff") || ["edit", "delete", "move"].includes(f.kind ?? "")) return "fileChange"
-  if (mcpOf(f) !== null) return "mcpToolCall"
+  if (mcpOf(f, servers) !== null) return "mcpToolCall"
   if ((f.kind === undefined || f.kind === null) && commandOf(f, false) !== null) return "commandExecution"
   return "dynamicToolCall"
 }
@@ -307,9 +355,9 @@ const argumentsOf = (f: ToolCallFields): Readonly<Record<string, unknown>> => {
 }
 
 /** The Codex item a tool call is, as far as it has gone. */
-const codexItem = (tool: Tool): Readonly<Record<string, unknown>> => {
+const codexItem = (tool: Tool, servers: ReadonlyArray<string>): Readonly<Record<string, unknown>> => {
   const f = tool.fields
-  const type = tool.type ?? typeOf(f)
+  const type = tool.type ?? typeOf(f, servers)
   const status = statusOf(tool)
   const finished = status !== "inProgress"
   const base = { id: tool.itemId, status }
@@ -325,7 +373,7 @@ const codexItem = (tool: Tool): Readonly<Record<string, unknown>> => {
   }
   if (type === "fileChange") return { type, ...base, changes: changesOf(f) }
   if (type === "mcpToolCall") {
-    const mcp = mcpOf(f) ?? { server: "mcp", tool: "tool", args: {}, named: false }
+    const mcp = mcpOf(f, servers) ?? { server: "mcp", tool: "tool", args: {}, named: false }
     const text = outputOf(f)
     return {
       type,
@@ -376,13 +424,13 @@ const onTool = (state: AcpState, fields: ToolCallFields, force: boolean): Step =
     was === undefined
       ? { itemId: `${s.seed}:tool:${fields.toolCallId}`, fields: f, type: null, started: false, done: false, rejected: false }
       : { ...was, fields: f }
-  if (!tool.started && (force || finished || ready(f, typeOf(f)))) {
-    tool = { ...tool, type: typeOf(f), started: true }
-    lines.push(itemLine(s, "item/started", codexItem(tool)))
+  if (!tool.started && (force || finished || ready(f, typeOf(f, s.servers)))) {
+    tool = { ...tool, type: typeOf(f, s.servers), started: true }
+    lines.push(itemLine(s, "item/started", codexItem(tool, s.servers)))
   }
   if (finished && tool.started) {
     tool = { ...tool, done: true }
-    lines.push(itemLine(s, "item/completed", codexItem(tool)))
+    lines.push(itemLine(s, "item/completed", codexItem(tool, s.servers)))
   }
   s = { ...s, tools: new Map([...s.tools, [fields.toolCallId, tool]]) }
   return { state: s, lines }
@@ -483,7 +531,7 @@ export const endTurn = (state: AcpState, end: TurnEnd): Step => {
   let s = closed.state
   const lines: Array<Line> = [...closed.lines]
   for (const tool of s.tools.values()) {
-    if (tool.rejected && tool.started && !tool.done) lines.push(itemLine(s, "item/completed", codexItem({ ...tool, done: true })))
+    if (tool.rejected && tool.started && !tool.done) lines.push(itemLine(s, "item/completed", codexItem({ ...tool, done: true }, s.servers)))
   }
   if (end._tag === "Stopped" && end.usage !== null) {
     const turn = turnTokens(end.usage)
@@ -539,7 +587,7 @@ export const askPermission = (state: AcpState, acpId: unknown, req: PermissionRe
   const step = onTool({ ...state, requests: id }, call, true)
   const tool = step.state.tools.get(call.toolCallId)
   if (tool === undefined) return { ...step, pending }
-  const item = codexItem(tool)
+  const item = codexItem(tool, step.state.servers)
   const title = (tool.fields.title ?? "").trim()
   let line: Line
   switch (tool.type) {
@@ -579,8 +627,8 @@ export const askPermission = (state: AcpState, acpId: unknown, req: PermissionRe
           title: title === "" ? (use?.[0] ?? "tool") : title,
           input: use?.[1] ?? {},
           // The MCP server and tool it calls, each on its own, and whether the agent itself named the server (the board
-          // allows its own server's tools at once).
-          ...mcpFields(tool.type === "mcpToolCall" ? mcpOf(tool.fields) : null),
+          // allows its own server's tools and its pre-approved inbuilt MCP tools at once).
+          ...mcpFields(tool.type === "mcpToolCall" ? mcpOf(tool.fields, step.state.servers) : null),
         }),
         item,
       }
