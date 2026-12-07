@@ -153,7 +153,11 @@ export const runAdapter = (
     const mcp = agentServers(spec.mcp_servers, init.agentCapabilities?.mcpCapabilities?.http === true, io.exe)
     const opened = yield* openSession(agent, init, spec, mcp.servers)
     const sessionId = opened.sessionId
-    let state: AcpState = initialState(yield* makeSeed, sessionId)
+    let state: AcpState = initialState(
+      yield* makeSeed,
+      sessionId,
+      spec.mcp_servers.map((s) => s.name),
+    )
     yield* emit([threadStarted(state), ...opened.warnings, ...mcp.warnings.map(warning)])
     const settings = yield* applySettings(agent, opened, spec)
     yield* emit([...settings.warnings, modelLine(state, currentModel(settings.session) ?? spec.model ?? "")])

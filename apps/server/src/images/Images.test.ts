@@ -89,7 +89,9 @@ describe("images", () => {
         const fs = yield* FileSystem.FileSystem
         const c = yield* caller("ivan", "Board")
         const project = yield* projectOf(c)
-        assert.deepStrictEqual(yield* (yield* McpServers).defined, [{ name: "images", preApproved: true }])
+        assert.deepStrictEqual(yield* (yield* McpServers).defined, [
+          { name: "images", preApproved: true, tools: ["generate_image", "list_images", "get_image", "attach_image"] },
+        ])
         const events = yield* since
         const said = yield* call(c, "generate_image", { ...BARN, aspect_ratio: "16:9" })
         assert.isFalse(said.error, said.text)

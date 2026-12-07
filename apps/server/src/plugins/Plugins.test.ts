@@ -87,7 +87,7 @@ describe("a plugin's server", () => {
           [{ type: "plugin", plugin: "notes", topic: "notes", profile_id: c.profile.id, data: { id: 1 }, reload: true }],
         )
         const servers = yield* McpServers
-        assert.deepStrictEqual(yield* servers.defined, [{ name: "notes", preApproved: true }])
+        assert.deepStrictEqual(yield* servers.defined, [{ name: "notes", preApproved: true, tools: ["add_note", "list_notes"] }])
         assert.isTrue(yield* servers.known("notes"))
         assert.isFalse(yield* servers.known("nope"))
         // A wrong argument is the dispatcher's to refuse, as for any server.
