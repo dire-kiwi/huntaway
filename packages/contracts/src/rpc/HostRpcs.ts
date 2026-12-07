@@ -49,6 +49,8 @@ import { SpeechRpcs } from "./speech.ts"
 import { LearningRpcs } from "./learning.ts"
 // HE-137: a subject's guide.
 import { GuideRpcs } from "./learningGuide.ts"
+// HE-148: the images agents generated.
+import { ImageRpcs } from "./images.ts"
 
 /** Every group a host serves about itself (docs/plan/05-protocol.md, The contract package). */
 export const HostRpcs = HostRpcGroup.merge(
@@ -103,6 +105,8 @@ export const HostRpcs = HostRpcGroup.merge(
   LearningRpcs,
   // HE-137
   GuideRpcs,
+  // HE-148
+  ImageRpcs,
 )
 export type HostRpcs = typeof HostRpcs
 

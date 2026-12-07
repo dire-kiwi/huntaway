@@ -17,6 +17,8 @@ export type Route =
    * page of one of those (HE-137: with `guide`, as a project's subject's).
    */
   | { name: "profileLearn"; profile: string; subject?: string; guide?: string }
+  /** HE-148: a project's generated images. */
+  | { name: "images"; projectId: string }
   | { name: "group"; hostId: string; group: string }
   /** `tab` is the section of the settings open, the first one when it's missing. */
   | { name: "projectSettings"; projectId: string; tab?: string }
@@ -90,6 +92,7 @@ export function parse(path: string): Route {
       if (!second) break
       if (third === "settings") return { name: "projectSettings", projectId: second, ...(fourth && { tab: decode(fourth) }) }
       if (third === "learn") return { name: "learn", projectId: second, ...(fourth && { subject: decode(fourth) }), ...guideOf(parts, fourth) }
+      if (third === "images") return { name: "images", projectId: second }
       return { name: "board", projectId: second }
     case undefined:
       break
@@ -110,6 +113,8 @@ export function href(r: Route): string {
       return `/profile/${encodeURIComponent(r.profile)}/learn${r.subject ? `/${encodeURIComponent(r.subject)}` : ""}${guideHref(r)}`
     case "learn":
       return `/p/${r.projectId}/learn${r.subject ? `/${encodeURIComponent(r.subject)}` : ""}${guideHref(r)}`
+    case "images":
+      return `/p/${r.projectId}/images`
     case "assistant":
       return `/assistant/${encodeURIComponent(r.profile)}`
     case "settings":

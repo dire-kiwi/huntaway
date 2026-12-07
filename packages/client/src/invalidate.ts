@@ -108,6 +108,12 @@ export const triggers: { readonly [M in keyof Methods]?: BoardTrigger<M> } = {
   "learning.subject": (board, p) => board.learning.get(p.id) ?? 0,
   // HE-137: a subject's guide, on each `learning` event about the subject (published again, a question asked or answered).
   "learning.guide": (board, p) => board.learning.get(p.id) ?? 0,
+  // HE-148: a project's generated images, and a task's, on each `images` event about the project.
+  "images.list": (board, p) => board.images.get(p.project_id) ?? 0,
+  "images.ofTask": (board, p) => {
+    const project = board.tasks.get(p.task_id)?.project_id
+    return project ? (board.images.get(project) ?? 0) : 0
+  },
 }
 
 /** The key a host's group is invalidated by. */
