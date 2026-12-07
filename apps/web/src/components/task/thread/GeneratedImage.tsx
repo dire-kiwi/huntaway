@@ -11,9 +11,17 @@ export function GeneratedImageRow({ call, running, hostId, cwd }: { call: Call; 
   if (file === null) return <ToolGroup calls={[call]} running={running} cwd={cwd} />
   const input = fieldsOf(call.input)
   const title = stringOf(input.title) ?? "Generated image"
+  // Its height is the same before the image is read, so the thread doesn't move under its reader.
   return (
     <figure data-generated-image className="w-fit max-w-full">
-      <GeneratedImage hostId={hostId} file={file} title={title} prompt={stringOf(input.prompt)} fit="natural" className="max-w-full" />
+      <GeneratedImage
+        hostId={hostId}
+        file={file}
+        title={title}
+        prompt={stringOf(input.prompt)}
+        fit="natural"
+        className="h-80 min-w-40 max-w-full narrow:h-52"
+      />
       <figcaption className="mt-1 text-[12px] text-muted">{title}</figcaption>
     </figure>
   )

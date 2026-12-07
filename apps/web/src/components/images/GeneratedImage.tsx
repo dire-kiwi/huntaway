@@ -21,7 +21,7 @@ export function GeneratedImage({
   title: string
   prompt?: string | undefined
   className?: string | undefined
-  /** `cover` fills the box (a thumbnail); `natural` is the image's own shape. */
+  /** `cover` fills the box (a thumbnail); `natural` is as wide as the image is at the box's height. */
   fit?: "cover" | "natural" | undefined
 }) {
   const result = useAtomValue(attachmentUrlAtom(hostId, file))
@@ -46,7 +46,7 @@ export function GeneratedImage({
         className={clsx("block overflow-hidden rounded-md border border-line bg-panel hover:border-line-strong", className)}
       >
         {url ? (
-          <img src={url} alt={title} className={fit === "cover" ? "h-full w-full object-cover" : "max-h-[420px] max-w-full"} />
+          <img src={url} alt={title} className={fit === "cover" ? "h-full w-full object-cover" : "h-full max-w-full object-contain"} />
         ) : (
           <Loader2 size={13} className="m-auto animate-spin text-faint" />
         )}

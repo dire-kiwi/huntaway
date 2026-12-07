@@ -19,6 +19,8 @@ import { AttachImage, GenerateImage, GetImage, IMAGES_INSTRUCTIONS, ListImages }
 
 /** The most images `list_images` lists. */
 const LISTED = 50
+/** The largest image an answer shows its agent, in base64: models refuse a larger one, and its whole thread with it. */
+const MAX_SHOWN = 5 * 1024 * 1024
 
 const refuse = (message: string) => Effect.fail(ToolError.other(message))
 
@@ -35,10 +37,10 @@ const projectOf = (task: Task) =>
     ? refuse("The images tools are for a project's tasks, not a review or a thread in no project.")
     : Effect.succeed(task.project_id)
 
-/** An image as a tool's answer: the agent sees it, with what's said of it. */
+/** An image as a tool's answer: the agent sees it (unless it's too large to), with what's said of it. */
 const shown = (image: ProjectImage, data: string, said: ReadonlyArray<string | null>) => ({
   content: [
-    { type: "image", data, mimeType: mime(image.name) },
+    ...(data.length > MAX_SHOWN ? [] : [{ type: "image", data, mimeType: mime(image.name) }]),
     { type: "text", text: said.filter((s) => s !== null).join("\n") },
   ],
 })
