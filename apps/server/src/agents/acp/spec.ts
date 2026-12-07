@@ -42,6 +42,20 @@ export const AcpMcpServer = Schema.Union([
 ])
 export type AcpMcpServer = typeof AcpMcpServer.Type
 
+/**
+ * Pre-approved MCP tools for an ACP run: each server name maps to `"all"` (every tool of that server) or the list
+ * of tool names that run without asking.
+ */
+export const ApprovedMcp = Schema.Record(Schema.String, Schema.Union([Schema.Literal("all"), Schema.Array(Schema.String)]))
+export type ApprovedMcp = typeof ApprovedMcp.Type
+
+/** Whether `server`'s `tool` is pre-approved for the run (`approved_mcp` in `acp.json`). */
+export const isApprovedMcp = (approved: ApprovedMcp | undefined, server: string | null, tool: string | null): boolean => {
+  if (approved === undefined || server === null || tool === null || !Object.hasOwn(approved, server)) return false
+  const entry = approved[server]
+  return entry === "all" || (Array.isArray(entry) && entry.includes(tool))
+}
+
 /** `acp.json`. */
 export const AcpSpec = Schema.Struct({
   /** The session's working directory (`session/new`'s `cwd`). */
@@ -71,6 +85,11 @@ export const AcpSpec = Schema.Struct({
    * (`mcpCapabilities.http`), and otherwise through `huntaway mcp-stdio` (the launcher in `HUNTAWAY_EXE`).
    */
   mcp_servers: Schema.Array(AcpMcpServer),
+  /**
+   * MCP servers and tools the run may call without asking: the board's own server, browser, pre-approved plugins
+   * (docs), read-only gh/desktop/spaces tools (plus `gh.pr_merge` while merging), and project-allowed MCP tools.
+   */
+  approved_mcp: Schema.optionalKey(ApprovedMcp),
 })
 export interface AcpSpec extends Schema.Schema.Type<typeof AcpSpec> {}
 

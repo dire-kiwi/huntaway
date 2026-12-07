@@ -1,13 +1,26 @@
 import { Effect, Option, Schema } from "effect"
 import type { PermissionMode, Task } from "@huntaway/contracts"
 import type { LaunchSpec } from "../AgentDriver.ts"
-import { BROWSER_SERVER, DESKTOP_SERVER, GH_SERVER, SPACES_SERVER, usesServer } from "../claude/access.ts"
+import {
+  BOARD_SERVER,
+  BROWSER_SERVER,
+  BROWSER_TOOLS,
+  DESKTOP_READS,
+  DESKTOP_SERVER,
+  GH_SERVER,
+  ghAllowed,
+  SPACES_ASKS_ITSELF,
+  SPACES_READS,
+  SPACES_SERVER,
+  toolPrefix,
+  usesServer,
+} from "../claude/access.ts"
 import type { RunTools } from "../claude/access.ts"
 import { boardServers, mcpRun, pluginServers, TASK_ENV, userInput } from "../claude/launch.ts"
 import type { BoardManifest, ServedServers } from "../claude/launch.ts"
 import { LaunchRefused } from "../codex/launch.ts"
 import { commandLine } from "./spec.ts"
-import type { AcpMcpServer, AcpSpec } from "./spec.ts"
+import type { AcpMcpServer, AcpSpec, ApprovedMcp } from "./spec.ts"
 
 // How an ACP agent's run is started (HE-69; docs/plan/07-agents.md, ACP agents): `huntaway acp-run <run dir>/acp.json`
 // under ia-shim, as a Codex run is `codex-run codex.json`, with the spec the adapter reads (`acp.json`: the agent's
@@ -21,7 +34,7 @@ export interface AcpLaunchInput {
   readonly runDir: string
   /** ACP has no compaction: a `compact` run is refused. */
   readonly kind: "prompt" | "compact" | "review"
-  readonly task: Pick<Task, "id" | "kind" | "session_id"> & { readonly task_type?: Task["task_type"] }
+  readonly task: Pick<Task, "id" | "kind" | "session_id"> & { readonly merging?: Task["merging"]; readonly task_type?: Task["task_type"] }
   readonly cwd: string
   /** This server's launcher (`huntaway`), which runs the adapter (`huntaway acp-run`); null if it has none. */
   readonly exe: string | null
@@ -79,6 +92,33 @@ export const acpServers = (servers: Readonly<Record<string, unknown>>): Readonly
     return [{ name, command: found.command, args: found.args ?? [], env: pairs(found.env) }]
   })
 
+/**
+ * The MCP servers and tools an ACP run may call without asking, matching Claude Code's `--allowedTools` and Codex's
+ * server approvals. `huntaway` is omitted here because `requests.ts` already allows genuine `BOARD_TOOLS` and routes
+ * anything else to `Prompt`. Built-in servers (`browser`, `gh`, `desktop`, `spaces`) and pre-approved plugins (`docs`)
+ * list their explicit tool names rather than `"all"`, so a global MCP server sharing a prefix (e.g. `browser-use`,
+ * `docs-admin`) cannot match them via single-underscore splitting.
+ */
+const approvedMcp = (servers: ServedServers, tools: RunTools, task: Pick<Task, "kind"> & { readonly merging?: Task["merging"] }): ApprovedMcp => {
+  const out: Record<string, "all" | ReadonlyArray<string>> = {}
+  if (servers.browser === true) out[BROWSER_SERVER] = BROWSER_TOOLS
+  for (const p of servers.plugins ?? []) if (p.preApproved && p.tools !== undefined && p.tools.length > 0) out[p.name] = p.tools
+  if (servers.gh && !Object.hasOwn(tools.mcp_servers, GH_SERVER)) out[GH_SERVER] = ghAllowed({ kind: task.kind, merging: task.merging === true })
+  if (servers.desktop) out[DESKTOP_SERVER] = DESKTOP_READS
+  if (servers.spaces === true) out[SPACES_SERVER] = [...SPACES_READS, ...SPACES_ASKS_ITSELF]
+  for (const name of Object.keys(tools.mcp_servers)) {
+    if (name === BOARD_SERVER) continue
+    const prefix = toolPrefix(name)
+    if (tools.allowed.includes(prefix)) {
+      out[name] = "all"
+      continue
+    }
+    const allowedTools = tools.allowed.filter((t) => t.startsWith(`${prefix}__`)).map((t) => t.slice(prefix.length + 2))
+    if (allowedTools.length > 0) out[name] = allowedTools
+  }
+  return out
+}
+
 /** What to run for an ACP agent's run, and what goes in its folder. */
 export const acpLaunch = (input: AcpLaunchInput): Effect.Effect<AcpLaunch, LaunchRefused> =>
   Effect.gen(function* () {
@@ -109,6 +149,7 @@ export const acpLaunch = (input: AcpLaunchInput): Effect.Effect<AcpLaunch, Launc
       input: true,
       requests_on_output: true,
       mcp_servers: acpServers(mcpServers),
+      approved_mcp: approvedMcp(servers, tools, task),
     }
     const configDir = input.configDir !== null && input.configDir.trim() !== "" ? input.configDir : null
     const env: Array<readonly [string, string]> = [

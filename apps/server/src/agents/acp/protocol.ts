@@ -78,6 +78,7 @@ export type PromptResponse = typeof PromptResponse.Type
 /** A tool call's fields, in `tool_call`, `tool_call_update` and a permission request's `toolCall` (all but the id optional). */
 export const ToolCallFields = Schema.Struct({
   toolCallId: Schema.String,
+  name: Opt(Schema.String),
   title: Opt(Schema.String),
   kind: Opt(Schema.String),
   status: Opt(Schema.String),

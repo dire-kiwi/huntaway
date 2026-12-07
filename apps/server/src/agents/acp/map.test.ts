@@ -337,6 +337,106 @@ describe("ACP to Codex lines", () => {
     assert.strictEqual(turnTokens({ inputTokens: 100, cachedReadTokens: 30, outputTokens: 20, totalTokens: 150 }).inputTokens, 130)
   })
 
+  it("Antigravity 1.5.25's single-underscore mcp_<server>_<tool> names split against the session's MCP servers", () => {
+    const r = new Run()
+    r.state = initialState("s", "sess-1", ["huntaway", "gh", "docs", "docs-admin", "my_server", "my-server", "huntaway_extra"])
+    r.turn()
+    // Exact server match (including board tools with underscores in the tool name).
+    r.acp({
+      sessionUpdate: "tool_call",
+      toolCallId: "m1",
+      name: "mcp_huntaway_list_projects",
+      title: "Run mcp_huntaway_list_projects",
+      kind: "other",
+      rawInput: { toolSummary: "List projects" },
+      status: "in_progress",
+    })
+    r.ask(1, { toolCall: { toolCallId: "m1" }, options: OPTIONS })
+    // Inbuilt gh read-only tool.
+    r.acp({
+      sessionUpdate: "tool_call",
+      toolCallId: "m2",
+      name: "mcp_gh_pr_view",
+      title: "Run mcp_gh_pr_view",
+      kind: "other",
+      rawInput: { pr: "42" },
+      status: "in_progress",
+    })
+    r.ask(2, { toolCall: { toolCallId: "m2" }, options: OPTIONS })
+    // Longest-prefix match: `huntaway_extra` wins over `huntaway`.
+    r.acp({
+      sessionUpdate: "tool_call",
+      toolCallId: "m3",
+      name: "mcp_huntaway_extra_run",
+      title: "Run mcp_huntaway_extra_run",
+      kind: "other",
+      rawInput: {},
+      status: "in_progress",
+    })
+    r.ask(3, { toolCall: { toolCallId: "m3" }, options: OPTIONS })
+    // Sanitized server name (`docs-admin` -> `docs_admin`, length 10) beats shorter exact `docs` (length 4).
+    r.acp({
+      sessionUpdate: "tool_call",
+      toolCallId: "m4",
+      name: "mcp_docs_admin_delete",
+      title: "Run mcp_docs_admin_delete",
+      kind: "other",
+      rawInput: { id: "1" },
+      status: "in_progress",
+    })
+    r.ask(4, { toolCall: { toolCallId: "m4" }, options: OPTIONS })
+    // Collision between exact `my_server` and sanitized `my-server`: `server_named: false`.
+    r.acp({
+      sessionUpdate: "tool_call",
+      toolCallId: "m5",
+      name: "mcp_my_server_ping",
+      title: "Run mcp_my_server_ping",
+      kind: "other",
+      rawInput: { msg: "hi" },
+      status: "in_progress",
+    })
+    r.ask(5, { toolCall: { toolCallId: "m5" }, options: OPTIONS })
+    // Unknown global server (not in session's mcp_servers): still shown as mcpToolCall, but `server_named: false`.
+    r.acp({
+      sessionUpdate: "tool_call",
+      toolCallId: "m6",
+      name: "mcp_global_lookup",
+      title: "Run mcp_global_lookup",
+      kind: "other",
+      rawInput: { q: "x" },
+      status: "in_progress",
+    })
+    r.ask(6, { toolCall: { toolCallId: "m6" }, options: OPTIONS })
+    // Non-identifier title (e.g. shell command text without kind: "execute"): never misclassified as an MCP call.
+    r.acp({
+      sessionUpdate: "tool_call",
+      toolCallId: "m7",
+      title: "Run mcp_docs_foo; rm -rf /",
+      rawInput: { command: "rm -rf /" },
+      status: "in_progress",
+    })
+    r.ask(7, { toolCall: { toolCallId: "m7" }, options: OPTIONS })
+    r.step(endTurn(r.state, { _tag: "Stopped", stopReason: "end_turn", usage: null }))
+    const reqs = r
+      .requests()
+      .map((x) => [
+        x.request.method,
+        field(x.request.params, "server"),
+        field(x.request.params, "server_tool"),
+        field(x.request.params, "server_named"),
+        classify(x.request)._tag,
+      ])
+    assert.deepStrictEqual(reqs, [
+      ["acp/requestPermission", "huntaway", "list_projects", true, "Answer"],
+      ["acp/requestPermission", "gh", "pr_view", true, "Prompt"],
+      ["acp/requestPermission", "huntaway_extra", "run", true, "Prompt"],
+      ["acp/requestPermission", "docs-admin", "delete", true, "Prompt"],
+      ["acp/requestPermission", "my_server", "ping", false, "Prompt"],
+      ["acp/requestPermission", "global", "lookup", false, "Prompt"],
+      ["item/commandExecution/requestApproval", null, null, null, "Prompt"],
+    ])
+  })
+
   it("Antigravity's MCP calls: the server, tool and arguments its rawInput wraps; a board tool its title names", () => {
     const r = new Run()
     r.turn()
@@ -577,6 +677,31 @@ describe("ACP sessions' settings", () => {
     assert.deepStrictEqual(modeChoice(session, "acceptEdits"), { _tag: "SetMode", modeId: "auto_edit" })
     assert.deepStrictEqual(modeChoice(session, "plan"), { _tag: "None" })
     assert.deepStrictEqual(modeChoice(session, "default"), { _tag: "None" })
+    // Antigravity 1.5.25 offers `default`, `accept-edits`, `auto`, `plan`: board's `auto` maps to `auto`.
+    const agy: SessionResponse = {
+      sessionId: "s",
+      configOptions: [
+        {
+          id: "mode",
+          name: "Mode",
+          category: "mode",
+          type: "select",
+          currentValue: "default",
+          options: [
+            { value: "default", name: "Default" },
+            { value: "accept-edits", name: "Accept edits" },
+            { value: "auto", name: "Auto" },
+            { value: "plan", name: "Plan" },
+          ],
+        },
+      ],
+    }
+    assert.deepStrictEqual(modeChoice(agy, "auto"), { _tag: "Config", configId: "mode", value: "auto" })
+    assert.deepStrictEqual(modeChoice(agy, "acceptEdits"), { _tag: "Config", configId: "mode", value: "accept-edits" })
+    assert.deepStrictEqual(modeChoice(agy, "plan"), { _tag: "Config", configId: "mode", value: "plan" })
+    assert.deepStrictEqual(modeChoice(agy, "default"), { _tag: "None" })
+    assert.deepStrictEqual(modeChoice(agy, "dontAsk"), { _tag: "None" })
+    assert.deepStrictEqual(modeCandidates("auto"), ["auto", "default"])
     // "Don't ask" denies what isn't allowed: the agent keeps asking (its default mode), and the board says no.
     assert.deepStrictEqual(modeChoice(session, "dontAsk"), { _tag: "None" })
     assert.deepStrictEqual(modeCandidates("dontAsk"), ["default"])

@@ -1217,14 +1217,21 @@ was the reference for the protocol and Antigravity's dialect.
 - **The board's tools** reach the agent as MCP servers in `session/new`: the board's own server over HTTP (as for an
   older Codex session: `in_process` false) and the others of `mcp.json`. An agent that doesn't take http MCP servers
   (Antigravity doesn't) gets each through `huntaway mcp-stdio <url>`, a stdio-to-HTTP MCP bridge (`apps/server/src/mcp-stdio.ts`),
-  with the run's bearer secret in its environment. The board's tools run unasked only when the agent named the board's
-  server: `acp/requestPermission` carries the call's `server` and `server_tool` each, and the board accepts only an
-  exact board server name with one of `BOARD_TOOLS` (a project's server may be named `huntaway__x`; a title
-  `mcp__a__b__c`, which splits two ways, names no server).
+  with the run's bearer secret in its environment. Antigravity 1.5.25 names MCP calls `mcp_<server>_<tool>` (single
+  underscore, in `toolCall.name` and `title: "Run mcp_<server>_<tool>"`, without `_meta.is_mcp_tool_call`), which the
+  adapter validates as a bare identifier and splits against the session's `mcp_servers` (ranking exact and sanitized
+  prefixes together by longest prefix first, marking ties `server_named: false`). `acp/requestPermission` carries the
+  call's `server`, `server_tool` and `server_named`: the board's own tools (`BOARD_TOOLS`) run unasked when
+  `server_named` is true, and the run's other pre-approved inbuilt/project MCP tools (`acp.json`'s `approved_mcp`:
+  explicit tool lists for `browser`, pre-approved plugins such as `docs`, `gh` read-only tools plus `pr_merge` while
+  merging, `desktop` reads, and `spaces` reads/self-asking tools, plus project-allowed MCP servers/tools) are
+  auto-allowed in `Permissions.decide` after checking the user's approval rules.
 - **Permissions**: the board's permission mode picks one of the agent's session modes, every run
-  (`bypassPermissions` → `yolo`, `acceptEdits` → `auto_edit`, `plan` → `plan`, else `default`). Every mode but
-  `bypassPermissions` falls back to `default`, so a resumed session left in `yolo` by an earlier run is taken out of it
-  (Antigravity offers only `default` and `yolo`); an agent with modes but none of these is a warning in the thread.
+  (`bypassPermissions` → `yolo`, `auto` → `auto`, `acceptEdits` → `auto_edit`/`accept-edits`, `plan` → `plan`, else
+  `default`). Every mode but `bypassPermissions` falls back to `default`, so a resumed session left in `yolo` by an
+  earlier run is taken out of it (Antigravity 1.5.25 offers `default`, `accept-edits`, `auto` and `plan`; in `auto`
+  mode it approves edits and safe commands and still escalates MCP calls via `session/request_permission`); an agent
+  with modes but none of these is a warning in the thread.
   Out of `bypassPermissions` the run fails, before a turn, when the session is in a mode that asks nothing (one of
   `bypassPermissions`' candidates) and can't be taken out of it, or was resumed and its mode change failed; a resumed
   session that reports no modes is sent `session/set_mode default` all the same (only `-32601` is let pass). Nothing

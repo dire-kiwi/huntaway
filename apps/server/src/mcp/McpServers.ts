@@ -167,7 +167,7 @@ export interface McpServersShape {
   /** HE-34: a server of a plugin's, before its tools are added. A name already defined is replaced. */
   readonly define: (server: ServerName, definition: DefinedServer) => Effect.Effect<void>
   /** The servers defined (`define`) that have tools and whose gate (`serveWhen`), if any, says so, in the order they were defined: what launches add to runs. */
-  readonly defined: Effect.Effect<ReadonlyArray<{ readonly name: ServerName; readonly preApproved: boolean }>>
+  readonly defined: Effect.Effect<ReadonlyArray<{ readonly name: ServerName; readonly preApproved: boolean; readonly tools: ReadonlyArray<string> }>>
   /** Whether the board serves `server`: one of its own, or one defined. */
   readonly known: (server: ServerName) => Effect.Effect<boolean>
   /** A defined server's largest request, in bytes (null for the board's own: the transport's own limit). */
@@ -254,7 +254,7 @@ export class McpServers extends Context.Service<McpServers, McpServersShape>()("
             ([name]) => open[name] ?? Effect.succeed(true),
             { concurrency: 1 },
           )
-          return served.map(([name, d]) => ({ name, preApproved: d.preApproved }))
+          return served.map(([name, d]) => ({ name, preApproved: d.preApproved, tools: (all[name] ?? []).map((r) => r.tool.name) }))
         }),
         known: (server) => (isBuiltInServer(server) ? Effect.succeed(true) : Effect.map(Ref.get(definitions), (all) => all.has(server))),
         maxRequestBytes: (server) => Effect.map(Ref.get(definitions), (all) => all.get(server)?.maxRequestBytes ?? null),

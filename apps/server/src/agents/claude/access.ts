@@ -48,6 +48,8 @@ export const SPACES_WRITES: ReadonlyArray<string> = [
 ]
 /** Those that ask the user themselves, whatever the mode, so the agent doesn't ask first too. */
 export const SPACES_ASKS_ITSELF: ReadonlyArray<string> = ["delete_space", "space_sign_in", "space_request_sign_ins"]
+/** The browser server's tools (HE-62: the task's own sandboxed web browser), all pre-approved. */
+export const BROWSER_TOOLS: ReadonlyArray<string> = ["navigate", "snapshot", "click", "type", "press", "hover", "scroll", "evaluate", "screenshot", "close"]
 
 /** What a reviewer may use without asking (huntaway's review.ts `ALLOWED_TOOLS`): reading, and git and gh that only read. */
 export const REVIEW_ALLOWED: ReadonlyArray<string> = [

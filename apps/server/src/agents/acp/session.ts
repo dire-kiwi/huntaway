@@ -81,6 +81,8 @@ export const modeCandidates = (mode: string): ReadonlyArray<string> => {
     // sandbox to make a mode that asks nothing safe, as Codex's workspace-write sandbox does.
     case "bypassPermissions":
       return ["yolo", "bypassPermissions", "full-access", "full_access"]
+    case "auto":
+      return ["auto", "default"]
     case "acceptEdits":
       return ["auto_edit", "acceptEdits", "accept-edits", "default"]
     case "plan":
