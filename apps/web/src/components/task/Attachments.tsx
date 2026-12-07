@@ -217,8 +217,8 @@ function Thumb({ hostId, file }: { hostId: string; file: AttachmentRef }) {
   )
 }
 
-/** An image at full size over everything else. */
-function Lightbox({ url, name, onClose }: { url: string; name: string; onClose: () => void }) {
+/** An image at full size over everything else, with a `note` under it (a generated image's prompt). */
+export function Lightbox({ url, name, note, onClose }: { url: string; name: string; note?: string | undefined; onClose: () => void }) {
   useEffect(() => {
     // Ahead of (and instead of) a dialog's or the task view's own Escape.
     const onKey = (e: KeyboardEvent) => {
@@ -237,7 +237,12 @@ function Lightbox({ url, name, onClose }: { url: string; name: string; onClose: 
         onClose()
       }}
     >
-      <img src={url} alt={name} className="max-h-[90vh] max-w-[90vw] rounded-md object-contain shadow-2xl" />
+      <img src={url} alt={name} className={clsx("max-w-[90vw] rounded-md object-contain shadow-2xl", note ? "max-h-[76vh]" : "max-h-[90vh]")} />
+      {note && (
+        <p onMouseDown={(e) => e.stopPropagation()} className="max-h-[12vh] max-w-2xl overflow-y-auto text-center text-[12.5px] whitespace-pre-wrap text-muted">
+          {note}
+        </p>
+      )}
       <a href={url} download={name} onMouseDown={(e) => e.stopPropagation()} className="text-[12px] text-muted hover:text-fg">
         {name} · Download
       </a>

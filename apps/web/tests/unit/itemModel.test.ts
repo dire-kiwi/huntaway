@@ -89,6 +89,11 @@ describe("buildItemModel", () => {
     ])
   })
 
+  it("a generate_image call on the images server is an image of its own; another server's isn't (HE-148)", () => {
+    const model = buildItemModel(whole([call("a", "list_images", "images"), call("b", "generate_image", "images"), call("c", "generate_image", "mine")]), false)
+    expect(model.items.map((row) => row.type)).toEqual(["tools", "image", "tools"])
+  })
+
   it("requests from before the board's metadata (converter 2) still draw as prompts", () => {
     const m = buildItemModel(
       {

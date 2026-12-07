@@ -119,7 +119,7 @@ export interface AttachmentsShape {
    * thread's items hold the messages sent to it.
    */
   readonly ofTask: (task: TaskId) => Effect.Effect<ReadonlySet<string>>
-  /** The ids any task refers to. */
+  /** The ids any task, or a project's gallery of images (HE-148), refers to. */
   readonly referenced: Effect.Effect<ReadonlySet<string>>
   /**
    * The attachment folders a task's agent may read without asking (`--add-dir`): those its thread refers to and those
@@ -166,6 +166,8 @@ export class Attachments extends Context.Service<Attachments, AttachmentsShape>(
               texts(sql`SELECT text FROM task_steers WHERE instr(text, 'attachments') > 0`),
               texts(sql`SELECT data AS text FROM thread_items WHERE instr(data, 'attachments') > 0`),
               texts(sql`SELECT data AS text FROM thread_requests WHERE instr(data, 'attachments') > 0`),
+              // HE-148: the projects' galleries, whose images outlive the threads that generated them.
+              texts(sql`SELECT 'attachments/' || id || '/' || name AS text FROM project_images`),
             ],
             { concurrency: 1 },
           ),

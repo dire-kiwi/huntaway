@@ -23,6 +23,7 @@ import {
   SpeechRpcs,
   LearningRpcs,
   GuideRpcs,
+  ImageRpcs,
   FanoutRpcs,
   GithubRepoRpcs,
   GitRpcs,
@@ -163,6 +164,10 @@ import { HostHandlers } from "./rpc/host.ts"
 import { PenHandlers } from "./rpc/pens.ts"
 import { LearningHandlers } from "./rpc/learning.ts"
 import { ReadOnlyGuideHandlers } from "./rpc/learningGuide.ts"
+import { ImageHandlers } from "./rpc/images.ts"
+import { ImageModel } from "./images/ImageModel.ts"
+import { ImageRepo } from "./images/ImageRepo.ts"
+import { Images } from "./images/Images.ts"
 import { Learning } from "./learning/Learning.ts"
 import { LearningRepo } from "./learning/LearningRepo.ts"
 import { PermissionHandlers } from "./rpc/permissions.ts"
@@ -339,6 +344,8 @@ export const ReadOnlyAreas = Layer.mergeAll(Board.layer, LinkRepo.layer).pipe(
   Layer.provideMerge(TaskDocuments.layer.pipe(Layer.provideMerge(TaskDocumentRepo.layer))),
   // HE-127: learning subjects, whose reads it serves.
   Layer.provideMerge(Learning.layer.pipe(Layer.provideMerge(LearningRepo.layer))),
+  // HE-148: the projects' generated images, whose lists it serves (nothing generates one: that's the `images` server's).
+  Layer.provideMerge(Images.layer.pipe(Layer.provideMerge(Layer.mergeAll(ImageModel.layer, ImageRepo.layer)))),
   Layer.provideMerge(ActingAreas),
   Layer.provideMerge(ReadOnlyPlatform),
 )
@@ -385,6 +392,8 @@ export const ReadOnlyServed = PublicRpcs.merge(
   LearningRpcs,
   // HE-137: its guide's reads are unavailable, as the subjects' are.
   GuideRpcs,
+  // HE-148: generated images.
+  ImageRpcs,
 )
 
 /**
@@ -423,6 +432,7 @@ export const ReadOnlyRpcHandlers = Layer.mergeAll(
   ReadOnlySpeechHandlers,
   LearningHandlers,
   ReadOnlyGuideHandlers,
+  ImageHandlers,
   refuseChanges(ReadOnlyServed),
 )
 

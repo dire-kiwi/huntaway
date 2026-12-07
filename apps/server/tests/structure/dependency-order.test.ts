@@ -48,6 +48,8 @@ const order: ReadonlyArray<ReadonlyArray<string>> = [
   ["spaces"],
   // HE-62: each task's web browser, with its MCP server's tools.
   ["browser"],
+  // HE-148: generated images, with their MCP server's tools.
+  ["images"],
   // HE-89: dictation, its models and its speech engine.
   ["speech"],
   ["update"],

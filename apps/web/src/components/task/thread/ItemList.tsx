@@ -8,6 +8,7 @@ import { openTaskModal } from "../../../state/route"
 import { AttachmentList } from "../Attachments"
 import { lineage, ThreadCtx, usePendingFocus } from "./context"
 import { CompactLine, ConnectionRow, EventLine, FoldedTurnRow, PromptCard, QuestionRow, QuizRow, ResultLine, Thinking } from "./items"
+import { GeneratedImageRow } from "./GeneratedImage"
 import { HtmlPageRow } from "./htmlPage"
 import { Markdown } from "./Markdown"
 import { clicksOf } from "@huntaway/a2ui"
@@ -129,6 +130,8 @@ const Row = memo(function Row({ it, running, hostId, cwd }: { it: Item; running:
       return <ToolGroup calls={it.calls} running={running} cwd={cwd} />
     case "html":
       return <HtmlPageRow call={it.call} running={running} hostId={hostId} cwd={cwd} />
+    case "image":
+      return <GeneratedImageRow call={it.call} running={running} hostId={hostId} cwd={cwd} />
     case "event":
       return <EventLine level={it.level} text={it.text} detail={it.detail} />
     case "permission":

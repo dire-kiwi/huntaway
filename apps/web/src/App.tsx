@@ -37,6 +37,8 @@ const PluginPage = lazy(() => import("./components/plugins/PluginPage").then((m)
 const ProjectLearnPage = lazy(() => import("./components/learning/LearnPage").then((m) => ({ default: m.ProjectLearnPage })))
 const ProfileLearnPage = lazy(() => import("./components/learning/LearnPage").then((m) => ({ default: m.ProfileLearnPage })))
 const SubjectPage = lazy(() => import("./components/learning/SubjectPage").then((m) => ({ default: m.SubjectPage })))
+// HE-148: a project's generated images.
+const GalleryPage = lazy(() => import("./components/images/GalleryPage").then((m) => ({ default: m.GalleryPage })))
 // What opening a task needs (its views, the Markdown renderer) is fetched as the app starts, beside the board's
 // snapshot, so a task opens at once and its text is drawn as Markdown straight away: only the pages wait to be opened.
 // Atoms rather than `React.lazy`, so once loaded they are drawn in the same render, without a fallback in between.
@@ -161,6 +163,7 @@ export function App() {
                 {route.name === "guide" && <Guide page={route.page} />}
                 {route.name === "host" && <HostPage key={route.hostId} hostId={route.hostId} />}
                 {route.name === "plugin" && <PluginPage key={route.plugin} route={route} />}
+                {route.name === "images" && <GalleryPage key={route.projectId} projectId={route.projectId} />}
                 {route.name === "learn" &&
                   (route.subject === undefined ? (
                     <ProjectLearnPage key={route.projectId} projectId={route.projectId} />
