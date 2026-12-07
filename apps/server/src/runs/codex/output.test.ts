@@ -312,7 +312,7 @@ describe("an ACP agent's run's output", () => {
               input: true,
               requests_on_output: true,
               mcp_servers: [],
-              approved_mcp: { docs: "all", gh: ["pr_view"] },
+              approved_mcp: { docs: ["list_documents"], gh: ["pr_view"] },
             }),
           )
           .pipe(Effect.orDie)

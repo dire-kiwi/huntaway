@@ -4,6 +4,7 @@ import type { LaunchSpec } from "../AgentDriver.ts"
 import {
   BOARD_SERVER,
   BROWSER_SERVER,
+  BROWSER_TOOLS,
   DESKTOP_READS,
   DESKTOP_SERVER,
   GH_SERVER,
@@ -91,11 +92,17 @@ export const acpServers = (servers: Readonly<Record<string, unknown>>): Readonly
     return [{ name, command: found.command, args: found.args ?? [], env: pairs(found.env) }]
   })
 
-/** The MCP servers and tools an ACP run may call without asking, matching Claude Code's `--allowedTools` and Codex's server approvals. */
+/**
+ * The MCP servers and tools an ACP run may call without asking, matching Claude Code's `--allowedTools` and Codex's
+ * server approvals. `huntaway` is omitted here because `requests.ts` already allows genuine `BOARD_TOOLS` and routes
+ * anything else to `Prompt`. Built-in servers (`browser`, `gh`, `desktop`, `spaces`) and pre-approved plugins (`docs`)
+ * list their explicit tool names rather than `"all"`, so a global MCP server sharing a prefix (e.g. `browser-use`,
+ * `docs-admin`) cannot match them via single-underscore splitting.
+ */
 const approvedMcp = (servers: ServedServers, tools: RunTools, task: Pick<Task, "kind"> & { readonly merging?: Task["merging"] }): ApprovedMcp => {
-  const out: Record<string, "all" | ReadonlyArray<string>> = { [BOARD_SERVER]: "all" }
-  if (servers.browser === true) out[BROWSER_SERVER] = "all"
-  for (const p of servers.plugins ?? []) if (p.preApproved) out[p.name] = "all"
+  const out: Record<string, "all" | ReadonlyArray<string>> = {}
+  if (servers.browser === true) out[BROWSER_SERVER] = BROWSER_TOOLS
+  for (const p of servers.plugins ?? []) if (p.preApproved && p.tools !== undefined && p.tools.length > 0) out[p.name] = p.tools
   if (servers.gh && !Object.hasOwn(tools.mcp_servers, GH_SERVER)) out[GH_SERVER] = ghAllowed({ kind: task.kind, merging: task.merging === true })
   if (servers.desktop) out[DESKTOP_SERVER] = DESKTOP_READS
   if (servers.spaces === true) out[SPACES_SERVER] = [...SPACES_READS, ...SPACES_ASKS_ITSELF]

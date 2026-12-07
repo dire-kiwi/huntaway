@@ -224,9 +224,11 @@ interface Mcp {
 const sanitizeServer = (name: string): string => name.replaceAll(/[^A-Za-z0-9_]/gu, "_")
 
 /**
- * Split Antigravity's single-underscore `mcp_<server>_<tool>` name against the session's known MCP servers (longest
- * prefix first, exact before sanitized). When `fromName` is true (the call's explicit `name` field, not a free-text
- * title) and no known server matches (e.g. a user's global MCP server), falls back to the first `_` with `named: false`.
+ * Split Antigravity's single-underscore `mcp_<server>_<tool>` name against the session's known MCP servers.
+ * Validates `candidate` as a bare identifier first so free-text titles never match. Exact and sanitized server prefixes
+ * are ranked together by longest prefix first; if more than one configured server matches the winning prefix (including
+ * exact vs sanitized ties), `named` is false. When `fromName` is true (the call's explicit `name` field, not a title)
+ * and no known server matches (e.g. a user's global MCP server), falls back to the first `_` with `named: false`.
  */
 const singleUnderscoreMcp = (
   candidate: string,
@@ -234,20 +236,23 @@ const singleUnderscoreMcp = (
   raw: Readonly<Record<string, unknown>> | undefined,
   fromName: boolean,
 ): Mcp | null => {
-  if (!candidate.startsWith("mcp_") || candidate.startsWith("mcp__")) return null
+  if (!/^mcp_[A-Za-z0-9_-]+$/u.test(candidate) || candidate.startsWith("mcp__")) return null
   const rest = candidate.slice(4)
   if (servers.length > 0) {
-    const exact = servers.filter((s) => s !== "" && rest.startsWith(`${s}_`) && rest.length > s.length + 1).toSorted((a, b) => b.length - a.length)
-    const hit = exact[0]
-    if (hit !== undefined) return { server: hit, tool: rest.slice(hit.length + 1), args: raw ?? {}, named: true }
-    const sanitized = servers
-      .map((s) => ({ server: s, san: sanitizeServer(s) }))
-      .filter((x) => x.san !== x.server && x.san !== "" && rest.startsWith(`${x.san}_`) && rest.length > x.san.length + 1)
-      .toSorted((a, b) => b.san.length - a.san.length)
-    const first = sanitized[0]
+    const matches = servers
+      .flatMap((server) => {
+        if (server === "") return []
+        const prefixes = [server]
+        const san = sanitizeServer(server)
+        if (san !== server && san !== "") prefixes.push(san)
+        return prefixes.filter((p) => rest.startsWith(`${p}_`) && rest.length > p.length + 1).map((prefix) => ({ server, prefix }))
+      })
+      .toSorted((a, b) => b.prefix.length - a.prefix.length)
+    const first = matches[0]
     if (first !== undefined) {
-      const same = sanitized.filter((x) => x.san === first.san)
-      return { server: first.server, tool: rest.slice(first.san.length + 1), args: raw ?? {}, named: same.length === 1 }
+      const top = matches.filter((m) => m.prefix.length === first.prefix.length)
+      const distinct = new Set(top.map((m) => m.server))
+      return { server: first.server, tool: rest.slice(first.prefix.length + 1), args: raw ?? {}, named: distinct.size === 1 }
     }
   }
   if (!fromName) return null

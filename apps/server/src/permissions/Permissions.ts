@@ -29,7 +29,6 @@ import type {
   ThreadMetadata,
   ThreadRequest,
 } from "@huntaway/contracts"
-import { threadKindOf } from "@huntaway/contracts"
 import { blockedReason } from "@huntaway/shared"
 import type { Rule } from "@huntaway/shared"
 import { ApprovalRules } from "../agents/ApprovalRules.ts"
@@ -66,6 +65,7 @@ import { Threads } from "../threads/Threads.ts"
 import { ThreadStore } from "../threads/ThreadStore.ts"
 import { PermissionRepo } from "./PermissionRepo.ts"
 import type { ExpireScope, PromptRow, PromptStatus } from "./PermissionRepo.ts"
+import { writesOwnFolder } from "./ownFolder.ts"
 import {
   EDIT_REFUSED,
   onlyTheUser,
@@ -215,10 +215,6 @@ const decodeCodexAsk = Schema.decodeUnknownOption(
 const Json = Schema.fromJsonString(Schema.Unknown)
 /** A stored input: its JSON, or the text itself when it isn't JSON (a row an old board wrote). */
 const parsed = (text: string): unknown => Option.getOrElse(Schema.decodeOption(Json)(text), () => text)
-
-/** The kinds whose agent writes its own folder (`<data dir>/documents/<task id>`) without asking. HE-127: a learning thread's. */
-const OWN_FOLDER: ReadonlySet<string> = new Set(["Scratch", "Assistant", "PensRoot", "Pen", "Learning", "Document"])
-const WRITES: ReadonlySet<string> = new Set(["Write", "Edit", "MultiEdit", "NotebookEdit"])
 
 /** A waiter per request id, with the task it is for. */
 type Waiters = ReadonlyMap<RequestId, { readonly task: TaskId; readonly call: string | null; readonly waiting: ReadonlyArray<Deferred.Deferred<void>> }>
@@ -517,45 +513,6 @@ export class Permissions extends Context.Service<Permissions, PermissionsShape>(
 
       // ---- deciding ----
 
-      /** Whether the call writes the thread's own folder (a labelled task's, a scratch or document thread's, the assistant's workspace). */
-      const writesOwnFolder = Effect.fnUntraced(function* (task: Task, tool: string, input: unknown) {
-        const kind = threadKindOf(task)
-        if (task.kind !== "task" || !(task.labels.length > 0 || OWN_FOLDER.has(kind._tag)) || !WRITES.has(tool)) return false
-        const file = Predicate.isObject(input) ? (input["file_path"] ?? input["notebook_path"]) : undefined
-        // A `..`, or a symlink in the folder, could lead back out of it.
-        if (typeof file !== "string" || !file.startsWith("/") || file.split("/").includes("..")) return false
-        const f = yield* resolved(file)
-        if (f === null) return false
-        // 6.7: the assistant's workspace is its own too, and its routine threads' (their `work_dir`, in the data folder).
-        const workspace =
-          (task.task_type === "assistant" || task.task_type === "routine") && task.work_dir !== null
-            ? task.work_dir.startsWith("/")
-              ? task.work_dir
-              : `${dataDir.root}/${task.work_dir}`
-            : null
-        for (const own of [dataDir.documents(task.id), ...(workspace === null ? [] : [workspace])]) {
-          const d = yield* resolved(own)
-          if (d !== null && (f === d || f.startsWith(d.endsWith("/") ? d : `${d}/`))) return true
-        }
-        return false
-      })
-
-      /** A path with its symlinks resolved as far as it exists; null for a symlink that leads nowhere, or an error on the way. */
-      const resolved = Effect.fnUntraced(function* (path: string) {
-        const rest: Array<string> = []
-        let existing = path.length > 1 ? path.replace(/\/+$/, "") : path
-        while (true) {
-          const real = yield* Effect.result(fs.realPath(existing))
-          if (Result.isSuccess(real)) return [real.success, ...rest.toReversed()].join("/").replace(/\/+/g, "/")
-          // A dangling symlink: writing through it would create its target, wherever that is.
-          if (Result.isSuccess(yield* Effect.result(fs.readLink(existing)))) return null
-          const cut = existing.lastIndexOf("/")
-          if (cut <= 0 || existing === "/") return null
-          rest.push(existing.slice(cut + 1))
-          existing = existing.slice(0, cut)
-        }
-      })
-
       const decide = Effect.fnUntraced(function* (asker: Asker, use: ToolUse) {
         const task = yield* tasks.get(asker.run.task_id)
         if (task === null) return { decision: deny(EXPIRED), id: null }
@@ -577,7 +534,10 @@ export class Permissions extends Context.Service<Permissions, PermissionsShape>(
           }
         } else {
           // A labelled task's agent writes its documents in its own folder; an ACP run's pre-approved MCP tools run unasked.
-          if (!question && (use.preApproved === true || task.auto_allow.includes(use.tool_name) || (yield* writesOwnFolder(task, use.tool_name, input)))) {
+          if (
+            !question &&
+            (use.preApproved === true || task.auto_allow.includes(use.tool_name) || (yield* writesOwnFolder(fs, dataDir, task, use.tool_name, input)))
+          ) {
             return { decision: allow(input), id: null }
           }
           // The run was started under an older mode; honour the one selected now.

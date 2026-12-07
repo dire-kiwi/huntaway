@@ -90,6 +90,8 @@ export interface PluginServer {
   readonly name: string
   /** Its tools are called without asking (`--allowedTools mcp__<name>`, Codex's approved servers). */
   readonly preApproved: boolean
+  /** Its registered tool names, for ACP's explicit `approved_mcp` allowlist. */
+  readonly tools?: ReadonlyArray<string> | undefined
 }
 
 /** The plugins' servers a run gets: those its project neither turns off nor has a server of its own by the name of. */

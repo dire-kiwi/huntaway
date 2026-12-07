@@ -1219,12 +1219,13 @@ was the reference for the protocol and Antigravity's dialect.
   (Antigravity doesn't) gets each through `huntaway mcp-stdio <url>`, a stdio-to-HTTP MCP bridge (`apps/server/src/mcp-stdio.ts`),
   with the run's bearer secret in its environment. Antigravity 1.5.25 names MCP calls `mcp_<server>_<tool>` (single
   underscore, in `toolCall.name` and `title: "Run mcp_<server>_<tool>"`, without `_meta.is_mcp_tool_call`), which the
-  adapter splits against the session's `mcp_servers` (longest prefix first, exact before sanitized). `acp/requestPermission`
-  carries the call's `server`, `server_tool` and `server_named`: the board's own tools (`BOARD_TOOLS`) run unasked when
+  adapter validates as a bare identifier and splits against the session's `mcp_servers` (ranking exact and sanitized
+  prefixes together by longest prefix first, marking ties `server_named: false`). `acp/requestPermission` carries the
+  call's `server`, `server_tool` and `server_named`: the board's own tools (`BOARD_TOOLS`) run unasked when
   `server_named` is true, and the run's other pre-approved inbuilt/project MCP tools (`acp.json`'s `approved_mcp`:
-  `browser`, pre-approved plugins such as `docs`, `gh` read-only tools plus `pr_merge` while merging, `desktop` reads,
-  `spaces` reads and self-asking tools, and project-allowed MCP tools) are auto-allowed in `Permissions.decide` after
-  checking the user's approval rules.
+  explicit tool lists for `browser`, pre-approved plugins such as `docs`, `gh` read-only tools plus `pr_merge` while
+  merging, `desktop` reads, and `spaces` reads/self-asking tools, plus project-allowed MCP servers/tools) are
+  auto-allowed in `Permissions.decide` after checking the user's approval rules.
 - **Permissions**: the board's permission mode picks one of the agent's session modes, every run
   (`bypassPermissions` → `yolo`, `auto` → `auto`, `acceptEdits` → `auto_edit`/`accept-edits`, `plan` → `plan`, else
   `default`). Every mode but `bypassPermissions` falls back to `default`, so a resumed session left in `yolo` by an

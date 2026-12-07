@@ -1,7 +1,7 @@
 import { assert, describe, it } from "@effect/vitest"
 import { Effect } from "effect"
 import { TaskId } from "@huntaway/contracts"
-import { DESKTOP_READS, GH_READ_ONLY, noRunTools, SPACES_ASKS_ITSELF, SPACES_READS } from "../claude/access.ts"
+import { BROWSER_TOOLS, DESKTOP_READS, GH_READ_ONLY, noRunTools, SPACES_ASKS_ITSELF, SPACES_READS } from "../claude/access.ts"
 import { acpLaunch, acpServers } from "./launch.ts"
 import type { AcpLaunchInput } from "./launch.ts"
 import { isApprovedMcp } from "./spec.ts"
@@ -61,7 +61,6 @@ describe("an ACP agent's run's launch", () => {
           { type: "http", name: "gh", url: "http://127.0.0.1:1/api/mcp/r1/gh", headers: bearer },
         ],
         approved_mcp: {
-          huntaway: "all",
           gh: GH_READ_ONLY,
         },
       })
@@ -145,8 +144,8 @@ describe("an ACP agent's run's launch", () => {
           spaces: true,
           browser: true,
           plugins: [
-            { name: "docs", preApproved: true },
-            { name: "custom", preApproved: false },
+            { name: "docs", preApproved: true, tools: ["list_documents", "get_document"] },
+            { name: "custom", preApproved: false, tools: ["anything"] },
           ],
         },
         tools: {
@@ -159,16 +158,19 @@ describe("an ACP agent's run's launch", () => {
         },
       })
       assert.deepStrictEqual(acp.approved_mcp, {
-        huntaway: "all",
-        browser: "all",
-        docs: "all",
+        browser: BROWSER_TOOLS,
+        docs: ["list_documents", "get_document"],
         gh: [...GH_READ_ONLY, "pr_merge"],
         desktop: DESKTOP_READS,
         spaces: [...SPACES_READS, ...SPACES_ASKS_ITSELF],
         sentry: "all",
         linear: ["get_issue"],
       })
+      assert.isFalse(isApprovedMcp(acp.approved_mcp, "huntaway", "spoofed_tool"))
+      assert.isTrue(isApprovedMcp(acp.approved_mcp, "browser", "navigate"))
+      assert.isFalse(isApprovedMcp(acp.approved_mcp, "browser", "use_navigate"))
       assert.isTrue(isApprovedMcp(acp.approved_mcp, "docs", "list_documents"))
+      assert.isFalse(isApprovedMcp(acp.approved_mcp, "docs", "admin_delete"))
       assert.isTrue(isApprovedMcp(acp.approved_mcp, "gh", "pr_view"))
       assert.isTrue(isApprovedMcp(acp.approved_mcp, "gh", "pr_merge"))
       assert.isFalse(isApprovedMcp(acp.approved_mcp, "gh", "pr_create"))

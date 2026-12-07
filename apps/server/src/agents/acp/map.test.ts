@@ -339,7 +339,7 @@ describe("ACP to Codex lines", () => {
 
   it("Antigravity 1.5.25's single-underscore mcp_<server>_<tool> names split against the session's MCP servers", () => {
     const r = new Run()
-    r.state = initialState("s", "sess-1", ["huntaway", "gh", "docs", "my-server", "huntaway_extra"])
+    r.state = initialState("s", "sess-1", ["huntaway", "gh", "docs", "docs-admin", "my_server", "my-server", "huntaway_extra"])
     r.turn()
     // Exact server match (including board tools with underscores in the tool name).
     r.acp({
@@ -374,43 +374,66 @@ describe("ACP to Codex lines", () => {
       status: "in_progress",
     })
     r.ask(3, { toolCall: { toolCallId: "m3" }, options: OPTIONS })
-    // Sanitized server name (`my-server` -> `my_server`).
+    // Sanitized server name (`docs-admin` -> `docs_admin`, length 10) beats shorter exact `docs` (length 4).
     r.acp({
       sessionUpdate: "tool_call",
       toolCallId: "m4",
+      name: "mcp_docs_admin_delete",
+      title: "Run mcp_docs_admin_delete",
+      kind: "other",
+      rawInput: { id: "1" },
+      status: "in_progress",
+    })
+    r.ask(4, { toolCall: { toolCallId: "m4" }, options: OPTIONS })
+    // Collision between exact `my_server` and sanitized `my-server`: `server_named: false`.
+    r.acp({
+      sessionUpdate: "tool_call",
+      toolCallId: "m5",
       name: "mcp_my_server_ping",
       title: "Run mcp_my_server_ping",
       kind: "other",
       rawInput: { msg: "hi" },
       status: "in_progress",
     })
-    r.ask(4, { toolCall: { toolCallId: "m4" }, options: OPTIONS })
+    r.ask(5, { toolCall: { toolCallId: "m5" }, options: OPTIONS })
     // Unknown global server (not in session's mcp_servers): still shown as mcpToolCall, but `server_named: false`.
     r.acp({
       sessionUpdate: "tool_call",
-      toolCallId: "m5",
+      toolCallId: "m6",
       name: "mcp_global_lookup",
       title: "Run mcp_global_lookup",
       kind: "other",
       rawInput: { q: "x" },
       status: "in_progress",
     })
-    r.ask(5, { toolCall: { toolCallId: "m5" }, options: OPTIONS })
+    r.ask(6, { toolCall: { toolCallId: "m6" }, options: OPTIONS })
+    // Non-identifier title (e.g. shell command text without kind: "execute"): never misclassified as an MCP call.
+    r.acp({
+      sessionUpdate: "tool_call",
+      toolCallId: "m7",
+      title: "Run mcp_docs_foo; rm -rf /",
+      rawInput: { command: "rm -rf /" },
+      status: "in_progress",
+    })
+    r.ask(7, { toolCall: { toolCallId: "m7" }, options: OPTIONS })
     r.step(endTurn(r.state, { _tag: "Stopped", stopReason: "end_turn", usage: null }))
     const reqs = r
       .requests()
       .map((x) => [
+        x.request.method,
         field(x.request.params, "server"),
         field(x.request.params, "server_tool"),
         field(x.request.params, "server_named"),
         classify(x.request)._tag,
       ])
     assert.deepStrictEqual(reqs, [
-      ["huntaway", "list_projects", true, "Answer"],
-      ["gh", "pr_view", true, "Prompt"],
-      ["huntaway_extra", "run", true, "Prompt"],
-      ["my-server", "ping", true, "Prompt"],
-      ["global", "lookup", false, "Prompt"],
+      ["acp/requestPermission", "huntaway", "list_projects", true, "Answer"],
+      ["acp/requestPermission", "gh", "pr_view", true, "Prompt"],
+      ["acp/requestPermission", "huntaway_extra", "run", true, "Prompt"],
+      ["acp/requestPermission", "docs-admin", "delete", true, "Prompt"],
+      ["acp/requestPermission", "my_server", "ping", false, "Prompt"],
+      ["acp/requestPermission", "global", "lookup", false, "Prompt"],
+      ["item/commandExecution/requestApproval", null, null, null, "Prompt"],
     ])
   })
 
