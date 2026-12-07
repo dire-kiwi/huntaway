@@ -11,6 +11,7 @@ import {
   type HostAgentConfig as ClaudeConfig,
 } from "@huntaway/client"
 import { HostId, type Agent, type AgentConfig, type AgentConfigPatch } from "@huntaway/contracts"
+import { isAntigravity } from "@huntaway/shared"
 import { clsx } from "clsx"
 import { Exit } from "effect"
 import { Copy, Loader2, Plus, Trash2, TriangleAlert } from "lucide-react"
@@ -106,9 +107,9 @@ function ConfigRow({
   onCopy: () => void
 }) {
   const usedBy = useUsedBy(config)
-  // An ACP agent's plan limits aren't read, and its login isn't copied.
+  // An ACP agent's login isn't copied, and of their plan limits only Antigravity's can be read.
   const acp = agentOf(config) === "acp"
-  const canShowUsage = !acp
+  const canShowUsage = !acp || isAntigravity(config)
   // Through a proxy, which picks the account, there's no one window to restart.
   const canRestart = !acp && !configProxy(config)
   // Usage that's been fetched and has no session limit: a plan without the 5-hour window.

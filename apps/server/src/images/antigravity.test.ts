@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest"
-import { imageExtension, imagePrompt, isAntigravity, pickImage, readTurn, sessionFolders } from "./antigravity.ts"
+import { imageExtension, imagePrompt, pickImage, readTurn, sessionFolders } from "./antigravity.ts"
 
 // HE-148: the parts of asking Antigravity for an image that need no Antigravity.
 
@@ -7,13 +7,6 @@ import { imageExtension, imagePrompt, isAntigravity, pickImage, readTurn, sessio
 const kindOf = (text: string) => imageExtension(Uint8Array.from(text, (c) => c.charCodeAt(0)))
 
 describe("antigravity", () => {
-  it("knows an Antigravity config by its program", () => {
-    for (const command of [null, "agy acp", "/opt/google/agy acp --verbose", "antigravity acp"])
-      assert.isTrue(isAntigravity({ agent: "acp", command }), `${command}`)
-    assert.isFalse(isAntigravity({ agent: "acp", command: "my-agent --acp" }))
-    assert.isFalse(isAntigravity({ agent: "claude", command: null }))
-  })
-
   it("asks for one image, its description set apart, with the aspect ratio if there is one", () => {
     const asked = imagePrompt("a red barn", "16:9")
     assert.include(asked, "<image_description>\na red barn\n</image_description>")

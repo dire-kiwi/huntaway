@@ -89,7 +89,7 @@ import { Tracked } from "./assistant/Tracked.ts"
 import { AssistantHandlers } from "./rpc/assistant.ts"
 import { AssistantLaunch } from "./runs/AssistantLaunch.ts"
 import { AcpQueriesLive } from "./agents/acp/AcpQueriesLive.ts"
-import type { AcpQueries } from "./agents/AcpQueries.ts"
+import { AcpQueries } from "./agents/AcpQueries.ts"
 import { CodexQueriesLive } from "./agents/codex/CodexQueriesLive.ts"
 import { CodexQueries } from "./agents/CodexQueries.ts"
 import { ContextMeter } from "./agents/ContextMeter.ts"
@@ -455,14 +455,23 @@ export interface ModelCalls<T, E1, R1, E2, R2, C = never, E3 = never, R3 = never
   readonly window: Layer.Layer<WindowPrompt, E2, R2>
   /** `CodexQueries`: a config's models, skills, rate limits and titles from a short-lived `codex app-server` (5.3). */
   readonly codex: Layer.Layer<CodexQueries | C, E3, R3>
-  /** HE-69: `AcpQueries`: an ACP config's models, from `acp-run --list-models`. */
+  /** HE-69: `AcpQueries`: an ACP config's models, from `acp-run --list-models`, and Antigravity's limits (HE-150). */
   readonly acp: Layer.Layer<AcpQueries | A, E4, R4>
 }
 /** The agents area over what is above it. */
 const agentsLayer = <T, E1, R1, E2, R2, C, E3, R3, A, E4, R4>(models: ModelCalls<T, E1, R1, E2, R2, C, E3, R3, A, E4, R4>) =>
   Layer.mergeAll(UsageWindow.loop, AgentTools.catchingUp).pipe(
     Layer.provideMerge(
-      Layer.mergeAll(ApprovalRules.layer, Prompts.layer, Tokens.layer, ContextMeter.layer, Titles.layer, UsageWindow.layer, CodexQueries.registered),
+      Layer.mergeAll(
+        ApprovalRules.layer,
+        Prompts.layer,
+        Tokens.layer,
+        ContextMeter.layer,
+        Titles.layer,
+        UsageWindow.layer,
+        CodexQueries.registered,
+        AcpQueries.registered,
+      ),
     ),
     // 4.8: stack titles, over the same model as task titles.
     Layer.provideMerge(StackTitles.layer),

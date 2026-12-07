@@ -2,6 +2,7 @@ import { Clock, Context, Effect, Equal, FileSystem, Layer, Option, Path, Redacte
 import { HttpClient, HttpClientRequest } from "effect/http"
 import type { HttpClientResponse } from "effect/http"
 import type { AgentConfigId, Timestamp, Usage as UsageData, UsageAccount, UsageLimit } from "@huntaway/contracts"
+import { isAntigravity } from "@huntaway/shared"
 import { Events } from "../platform/Events.ts"
 import { ServerConfig } from "../platform/ServerConfig.ts"
 import { nowTimestamp } from "../platform/columns.ts"
@@ -35,7 +36,8 @@ import { codexOutUntil, field, mergeLimits, parseLimits, parseTime, poolLimits, 
 //
 // Kept in memory and lost on a restart, by design: a task waiting for a reset keeps it on its row (`limit_reset_at`).
 // Codex configs' plan and limits are read from `codex app-server` (`account/rateLimits/read`), by the reader the agents
-// area registers (`provideCodex`, 5.3), and from its runs' `account/rateLimits/updated` (`setLimits`).
+// area registers (`provideLimits`, 5.3), and from its runs' `account/rateLimits/updated` (`setLimits`). Antigravity
+// configs' limits are `agy usage --json`'s, read the same way (HE-150); its runs report none.
 
 const USAGE_URL = "https://api.anthropic.com/api/oauth/usage"
 const BETA = "oauth-2025-04-20"
@@ -85,8 +87,9 @@ const empty = (config: AgentConfigId): UsageData => ({
   accounts: null,
 })
 
-/** Its usage is fetched and listed: it has `show_usage` on, and isn't an ACP agent's (whose limits aren't known: HE-69). */
-const usageShown = (row: AgentConfigRow) => row.show_usage && row.agent !== "acp"
+/** Its usage is fetched and listed: it has `show_usage` on, and isn't an ACP agent's other than Antigravity (whose limits aren't known: HE-69). */
+const usageShown = (row: AgentConfigRow) => row.show_usage && limitsKnown(row)
+const limitsKnown = (row: AgentConfigRow) => row.agent !== "acp" || isAntigravity(row)
 
 export interface UsageShape {
   /**
@@ -117,14 +120,14 @@ export interface UsageShape {
   /** The usage kept for `config`, if any. */
   readonly get: (config: AgentConfigId) => Effect.Effect<UsageData | null>
   /**
-   * How a Codex config's plan and limits are read (`account/rateLimits/read`, 5.3): the agents area, below this one,
-   * registers it as its layer is built. Until then a Codex config's fetch fails.
+   * How a Codex config's plan and limits are read (`account/rateLimits/read`, 5.3), or an Antigravity one's (HE-150): the
+   * agents area, below this one, registers them as its layers are built. Until then such a config's fetch fails.
    */
-  readonly provideCodex: (read: CodexLimitsReader) => Effect.Effect<void>
+  readonly provideLimits: (agent: "codex" | "acp", read: LimitsReader) => Effect.Effect<void>
 }
 
-/** Reads a Codex config's plan and limits, or why it can't. */
-export type CodexLimitsReader = (
+/** Reads a config's plan and limits by asking its agent, or why it can't. */
+export type LimitsReader = (
   config: AgentConfigRow,
 ) => Effect.Effect<{ readonly plan: string | null; readonly limits: ReadonlyArray<UsageLimit> }, { readonly reason: string }>
 
@@ -140,7 +143,7 @@ export class Usage extends Context.Service<Usage, UsageShape>()("huntaway-server
       const client = yield* HttpClient.HttpClient
       const logins = yield* makeClaudeLogins
       const state = yield* Ref.make<ReadonlyMap<string, Entry>>(new Map())
-      const codexReader = yield* Ref.make<CodexLimitsReader | null>(null)
+      const readers = yield* Ref.make<ReadonlyMap<string, LimitsReader>>(new Map())
 
       const entryOf = (config: AgentConfigId) => Effect.map(Ref.get(state), (m) => m.get(config) ?? null)
       /** Change `config`'s entry (made if there's none); emits `usage` when `change` says it changed something the board shows. */
@@ -282,22 +285,23 @@ export class Usage extends Context.Service<Usage, UsageShape>()("huntaway-server
         return { plan: `${accounts.length} account${accounts.length === 1 ? "" : "s"}`, limits: poolLimits(accounts), accounts }
       })
 
-      /** A Codex config's plan and limits, from a short-lived `codex app-server` (the agents area's reader). */
-      const fetchCodex = (row: AgentConfigRow): Effect.Effect<Fetched, FetchFailed> =>
-        Effect.flatMap(Ref.get(codexReader), (read) =>
-          read === null
-            ? Effect.fail(new FetchFailed({ reason: "Codex's usage can't be read here" }))
+      /** A Codex or Antigravity config's plan and limits, asked of its CLI (the agents area's readers). */
+      const fetchAsked = (row: AgentConfigRow): Effect.Effect<Fetched, FetchFailed> =>
+        Effect.flatMap(Ref.get(readers), (all) => {
+          const read = all.get(row.agent)
+          return read === undefined
+            ? Effect.fail(new FetchFailed({ reason: `${row.agent === "codex" ? "Codex" : "Antigravity"}'s usage can't be read here` }))
             : read(row).pipe(
                 Effect.map((got): Fetched => ({ plan: got.plan, limits: got.limits, accounts: null })),
                 Effect.mapError((e) => new FetchFailed({ reason: e.reason })),
-              ),
-        )
+              )
+        })
 
       const refreshRow = Effect.fnUntraced(function* (row: AgentConfigRow) {
-        // HE-69: an ACP agent's limits aren't known to the board.
-        if (row.agent === "acp") return false
+        // HE-69: an ACP agent's limits aren't known to the board, but for Antigravity's.
+        if (!limitsKnown(row)) return false
         const url = yield* proxyOf(row)
-        const fetch: Effect.Effect<Fetched, FetchFailed> = url !== null ? fetchProxy(row, url) : row.agent === "codex" ? fetchCodex(row) : fetchClaude(row)
+        const fetch: Effect.Effect<Fetched, FetchFailed> = url !== null ? fetchProxy(row, url) : row.agent === "claude" ? fetchClaude(row) : fetchAsked(row)
         const result = yield* Effect.result(fetch)
         const now = yield* Clock.currentTimeMillis
         const at = yield* nowTimestamp
@@ -308,7 +312,8 @@ export class Usage extends Context.Service<Usage, UsageShape>()("huntaway-server
                 // A fresh fetch is the whole picture: limits it no longer reports go.
                 usage: {
                   ...usage,
-                  limits: mergeLimits([], result.success.limits),
+                  // Antigravity's are in order, by their groups.
+                  limits: row.agent === "acp" ? result.success.limits : mergeLimits([], result.success.limits),
                   plan: result.success.plan,
                   accounts: result.success.accounts,
                   updated_at: at,
@@ -418,7 +423,7 @@ export class Usage extends Context.Service<Usage, UsageShape>()("huntaway-server
         sessionReset,
         proxy,
         get,
-        provideCodex: (read) => Ref.set(codexReader, read),
+        provideLimits: (agent, read) => Ref.update(readers, (all) => new Map([...all, [agent, read]])),
       })
     }),
   )

@@ -1,17 +1,11 @@
 import { Option, Schema } from "effect"
 import type { AspectRatio } from "@huntaway/contracts"
-import { commandLine } from "../agents/acp/spec.ts"
 import { field, strField } from "../agents/codex/items.ts"
-import type { AgentConfigRow } from "../profiles/AgentConfigRepo.ts"
 
 // HE-148: what asking Antigravity for an image is made of, without the asking (`ImageModel.ts`). Seen with `agy` 1.5.25:
 // its agent hands the request to its `image-generator` subagent, which calls `generate_image` (up to three tries), and
 // the file is kept in the conversation's folder, `<home>/antigravity-cli/brain/<session id>/<name>_<time>.jpg`, whose
 // link ends the reply. No permission is asked for it.
-
-/** Whether a config runs Antigravity (another ACP agent may have no image model). */
-export const isAntigravity = (config: Pick<AgentConfigRow, "agent" | "command">): boolean =>
-  config.agent === "acp" && ["agy", "antigravity"].includes(commandLine(config.command).program.split("/").at(-1) ?? "")
 
 /** What Antigravity is asked: one image, and nothing the description says besides what to draw. */
 export const imagePrompt = (prompt: string, aspect: AspectRatio | null): string =>

@@ -55,6 +55,8 @@ test("an ACP config is added with its command, and taking the command away runs 
       `wait ${card("Gemini")} >> text=gemini --experimental-acp`,
       `wait ${card("Gemini")} >> text=ACP`,
     ])
+    // HE-150: of the ACP agents, only Antigravity's plan limits can be read.
+    assert.equal(await ui.page.locator(card("Gemini")).getByText("Show usage").count(), 0)
   })
   const made = calls.find((c) => c.tag === "configs.create")?.payload.config
   assert.deepEqual([made?.agent, made?.command, made?.config_dir], ["acp", "gemini --experimental-acp", ""])
@@ -72,6 +74,7 @@ test("an ACP config is added with its command, and taking the command away runs 
       "click Save",
       "gone Edit config",
       `wait ${card("Gemini")} >> text=agy acp`,
+      `wait ${card("Gemini")} >> text=Show usage`,
     ])
   })
   assert.equal((await saved("Gemini")).command, null)

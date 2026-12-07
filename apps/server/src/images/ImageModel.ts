@@ -1,8 +1,9 @@
 import { Context, Effect, FileSystem, Layer, Option, Schema, Semaphore } from "effect"
 import type { AspectRatio, Task } from "@huntaway/contracts"
+import { commandLine, DEFAULT_ACP_ARGS, isAntigravity } from "@huntaway/shared"
 import { signInReason } from "../agents/AcpQueries.ts"
 import { acpHomeEnv, configDir } from "../agents/configEnv.ts"
-import { AcpSpec, commandLine, DEFAULT_ACP_ARGS } from "../agents/acp/spec.ts"
+import { AcpSpec } from "../agents/acp/spec.ts"
 import { onPath } from "../platform/onPath.ts"
 import { Proc } from "../platform/Proc.ts"
 import { ServerConfig } from "../platform/ServerConfig.ts"
@@ -10,7 +11,7 @@ import { AgentConfigRepo } from "../profiles/AgentConfigRepo.ts"
 import type { AgentConfigRow } from "../profiles/AgentConfigRepo.ts"
 import { MAX_BYTES } from "../tasks/Attachments.ts"
 import { TaskRepo } from "../tasks/TaskRepo.ts"
-import { imageExtension, imagePrompt, isAntigravity, pickImage, readTurn, sessionFolders } from "./antigravity.ts"
+import { imageExtension, imagePrompt, pickImage, readTurn, sessionFolders } from "./antigravity.ts"
 
 // HE-148: images from an Antigravity account, whatever agent the task asking runs on (docs/plan/07-agents.md, Generated
 // images). One turn of Antigravity through the board's ACP adapter (`huntaway acp-run`, as `AcpQueriesLive` asks for its
