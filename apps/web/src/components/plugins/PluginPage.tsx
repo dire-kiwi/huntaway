@@ -29,6 +29,7 @@ function backLabel(b: Board, to: string): string | null {
     case "board":
     case "projectSettings":
     case "learn":
+    case "images":
       return b.projects.find((p) => p.id === r.projectId)?.name ?? null
     case "group":
       return r.group

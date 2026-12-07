@@ -1271,7 +1271,9 @@ was the reference for the protocol and Antigravity's dialect.
   `BROWSER` is `true`, so a sign-in never opens one.
 - **Robustness** (after review): the agent runs as `sh -c LAUNCH <program> <args>` (`agents/acp/rpc.ts`) in its own
   process group, with a watchdog on a pipe the adapter holds, so the group dies with the adapter however it ends; at
-  the end its input closes and it has 3 s to exit before the group is stopped. Setup calls time out (60 s; resume and
+  the end its input closes and it has 3 s to exit before the group is stopped. `agy acp` listens on two localhost ports
+  of its own (HTTP and HTTPS): `DevServers` takes the adapter's child for the run's agent, so it's neither listed as a
+  dev server nor signalled when one it started is stopped (HE-149). Setup calls time out (60 s; resume and
   load 120 s, then a fresh session). Antigravity's MCP calls (`Run wait?`, `_meta.is_mcp_tool_call`, the server and
   tool in `rawInput`) are named by `rawInput`, and a bare tool name of the board's (`BOARD_TOOLS`, now in
   `packages/shared`) is the board's server's. Text after a turn's end is still written; a cancel the agent answers
@@ -1612,6 +1614,40 @@ to the extension through the native messaging host Claude Code installs. It is n
   there and answer that no browser is connected. The board doesn't check for it.
 - **Checks.** `launch.test.ts` (the flag when asked; none for a review, a compaction, a project that turns it off, or
   when off).
+
+### Generated images (HE-148)<a id="generated-images"></a>
+
+Agents generate images with the user's Antigravity account, each project has a gallery of them, and an image is attached
+to the task that generated it.
+
+- **Decided: any agent's run, not only Antigravity's.** The `images` server is the board's, so a Claude, Codex or ACP run
+  has it alike. It is defined as a plugin's is (`McpServers.define`, `serveWhen`), so no launch knows of it, and a project
+  turns it off by its name; `McpServers.defined` now leaves out a server whose gate is closed. The one thing a launch
+  adds is Codex's `tool_timeout_sec` (900: its default is a minute, and an image takes about that).
+- **The account** (`ImageModel`): the first config of the project's, else the profile's, that runs Antigravity
+  (`isAntigravity`: an ACP config whose program is `agy` or `antigravity`); else the host's own CLI
+  (`HUNTAWAY_ANTIGRAVITY_BIN`, default `agy`). With neither, the server isn't offered.
+- **One image is one turn of Antigravity** through `huntaway acp-run` in a temp folder of its own, with no MCP servers and
+  `input: false`, so the adapter declines what it asks permission for (it asks nothing to generate an image). Five minutes
+  at most, three at a time on a host. The file is read from the session's folder,
+  `<home>/antigravity-cli/brain/<session id>/` (seen on `agy` 1.5.25, which writes there under `~/.gemini` whatever
+  `GEMINI_HOME` says, so both are looked in): never from a path in the reply, which is the model's text. Its kind is told
+  by its bytes. The folder isn't an interface Antigravity promises: if it moves, the tool says no image was made, with
+  the reply.
+- **Tools** (`images/tools.ts`): `generate_image {prompt, title, aspect_ratio?, attach?}`, `list_images`, `get_image` and
+  `attach_image`, all within the caller's project, and refused to reviews (and workflow steps, which are review threads)
+  and threads in no project. An answer shows the agent the image (up to 5 MB of base64) and names a copy in the task's
+  temp folder. They run without asking: they write the gallery and that folder only. `generate_image` isn't `Rerunnable`.
+- **Kept** as an attachment, and a row of `project_images` with the attachment's id: `project_id` (deleted with it),
+  `task_id` (null once the task is deleted: the gallery outlives its tasks), `attached`, the title, prompt, aspect ratio,
+  name and size. `Attachments.referenced` counts the gallery, so the pruner and a task's deletion leave its files.
+- **RPCs**: `images.list {project_id}`, `images.ofTask {task_id}` (read), `images.attach {id, attached}`,
+  `images.remove {id}` (operate), and the board event `images {project_id}`. A host that has them says `images` in its
+  capabilities, which the web asks before showing any of it.
+- **The web**: [09-frontend.md](09-frontend.md#generated-images). The phone app shows the call as any tool's.
+- **Not done**: editing an image or giving one as a reference, and generating one from the gallery without an agent.
+- **Checks.** `images/antigravity.test.ts`, `images/Images.test.ts` (the whole board, with a stand-in for `acp-run`),
+  `apps/web/tests/ui/images.test.mjs`, and one real image through a run's `images` server on a test server (61 seconds).
 
 ### As built in 4.8 (HE-5): stack titles
 

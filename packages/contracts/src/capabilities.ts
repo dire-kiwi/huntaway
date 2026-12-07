@@ -19,5 +19,7 @@ export const Capability = {
   mesh: "mesh",
   /** A phone pairs with it by a PIN (`public.pair`, HE-91) and gets a device token of its own. */
   devicePairing: "device_pairing",
+  /** It keeps a gallery of generated images for each project (`images.*`, HE-148). */
+  images: "images",
 } as const
 export type Capability = (typeof Capability)[keyof typeof Capability]

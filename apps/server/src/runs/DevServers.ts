@@ -182,13 +182,18 @@ export class DevServers extends Context.Service<DevServers, DevServersShape>()("
         return byTask
       })
 
-      /** The pids of the task's live runs' agents and shims, which are never stopped. */
+      /**
+       * The pids of the task's live runs' agents and shims, which are never listed or stopped. An ACP run's recorded agent
+       * is the board's adapter: the agent itself (`agy acp`, which listens on two ports of its own) is its child (HE-149).
+       */
       const runPids = Effect.fnUntraced(function* (task: TaskId) {
         const out: Array<number> = []
         for (const run of yield* runs.active) {
           if (run.task_id !== task) continue
           const p = yield* dirs.pids(run.id)
           for (const pid of [p.agent, p.shim]) if (pid !== null && pid > 1) out.push(pid)
+          if (p.agent === null || p.agent <= 1 || !(yield* dirs.isAcp(run.id))) continue
+          for (const pid of yield* pids) if ((yield* stat(pid))?.ppid === p.agent) out.push(pid)
         }
         return out
       })

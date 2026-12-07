@@ -32,6 +32,9 @@ export * from "./learning.ts"
 export * from "./learningGuide.ts"
 export * from "./rpc/learningGuide.ts"
 export * from "./rpc/learning.ts"
+// HE-148: the images agents generated.
+export * from "./image.ts"
+export * from "./rpc/images.ts"
 export * from "./pen.ts"
 // HE-34: plugins.
 export * from "./plugin.ts"

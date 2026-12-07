@@ -12,6 +12,8 @@ import { ActivityTime, BranchIcon, cost, PrIcon, PreviewDot, ResolutionBadge, Ru
 import { FailedChecks } from "./FailedChecks"
 // HE-34
 import { PluginSections } from "./PluginSections"
+// HE-148
+import { ImagesSection } from "./ImagesSection"
 import { Section } from "./Section"
 import { StatusNotes } from "./StatusSection"
 import { SubagentsSection } from "./SubagentsSection"
@@ -92,6 +94,8 @@ export function KeyItems({ task, className, onReveal }: { task: Task; className:
 
       {/* A plugin's panel is there to be seen with the task: here, as in its Details. */}
       <PluginSections task={task} />
+
+      <ImagesSection task={task} />
 
       {task.fanout_id && <FanoutSection task={task} />}
 
