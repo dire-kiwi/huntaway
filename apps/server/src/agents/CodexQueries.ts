@@ -62,7 +62,7 @@ export class CodexQueries extends Context.Service<CodexQueries, CodexQueriesShap
     Effect.gen(function* () {
       const queries = yield* CodexQueries
       const usage = yield* Usage
-      yield* usage.provideCodex(queries.rateLimits)
+      yield* usage.provideLimits("codex", queries.rateLimits)
     }),
   )
 

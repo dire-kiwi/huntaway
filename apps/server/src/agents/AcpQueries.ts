@@ -1,13 +1,14 @@
 import { Context, Effect, Layer, Option, Ref, Result, Schema } from "effect"
-import type { AgentConfigId, AgentModel } from "@huntaway/contracts"
+import type { AgentConfigId, AgentModel, UsageLimit } from "@huntaway/contracts"
+import { commandLine, DEFAULT_ACP_PROGRAM } from "@huntaway/shared"
 import { AgentConfigRepo } from "../profiles/AgentConfigRepo.ts"
 import type { AgentConfigRow } from "../profiles/AgentConfigRepo.ts"
 import { AgentConfigNotFound } from "../profiles/AgentConfigs.ts"
-import { commandLine, DEFAULT_ACP_PROGRAM } from "./acp/spec.ts"
+import { Usage } from "../profiles/Usage.ts"
 
 // What an ACP agent's config offers (HE-69; docs/plan/07-agents.md, ACP agents): its models and efforts, which
 // `huntaway acp-run --list-models <spec.json>` asks the agent for (a session in a fresh temp folder) and prints as one
-// JSON line. Replaceable, so tests never start an agent (`AcpQueries.layerTest`). The live layer is
+// JSON line; and an Antigravity config's plan limits, from `agy usage --json` (HE-150). Replaceable, so tests never start an agent (`AcpQueries.layerTest`). The live layer is
 // `agents/acp/AcpQueriesLive.ts`.
 
 /** The agent couldn't be asked: it isn't installed, isn't signed in, didn't start, or didn't answer in time. */
@@ -57,6 +58,8 @@ export interface AcpQueriesShape {
   readonly models: (config: AgentConfigRow) => Effect.Effect<ReadonlyArray<AgentModel>, AcpUnavailable>
   /** `configs.models` for config `id` if it is an ACP agent's; null for another agent's (whose models are Codex's to list, or none). */
   readonly configModels: (id: AgentConfigId) => Effect.Effect<ReadonlyArray<AgentModel> | null, AgentConfigNotFound | AcpUnavailable>
+  /** HE-150: the plan limits of the account an Antigravity config's agents use. Another ACP agent's can't be read. */
+  readonly limits: (config: AgentConfigRow) => Effect.Effect<ReadonlyArray<UsageLimit>, AcpUnavailable>
 }
 
 /** `configModels` over a layer's `models`. */
@@ -84,22 +87,35 @@ export class AcpModelsScript extends Context.Service<
 const noAgent = () => Effect.fail(new AcpUnavailable({ reason: "a read-only server starts no agent" }))
 
 export class AcpQueries extends Context.Service<AcpQueries, AcpQueriesShape>()("huntaway-server/agents/AcpQueries") {
+  /** `Usage` (in `profiles/`, above this area) reads an Antigravity config's limits through these. */
+  static readonly registered = Layer.effectDiscard(
+    Effect.gen(function* () {
+      const queries = yield* AcpQueries
+      const usage = yield* Usage
+      yield* usage.provideLimits("acp", (config) => Effect.map(queries.limits(config), (limits) => ({ plan: null, limits })))
+    }),
+  )
+
   /** A read-only server's: no agent is started, so an ACP config's models are unavailable. */
   static readonly readOnly = Layer.effect(
     AcpQueries,
     Effect.gen(function* () {
       const repo = yield* AgentConfigRepo
-      return AcpQueries.of({ models: noAgent, configModels: acpConfigModelsWith(repo, noAgent) })
+      return AcpQueries.of({ models: noAgent, configModels: acpConfigModelsWith(repo, noAgent), limits: noAgent })
     }),
   )
 
-  /** For tests: the models `AcpModelsScript` sets (none at first). */
+  /** For tests: the models `AcpModelsScript` sets (none at first), no limits. */
   static readonly layerTest = Layer.effect(
     AcpQueries,
     Effect.gen(function* () {
       const script = yield* AcpModelsScript
       const repo = yield* AgentConfigRepo
-      return AcpQueries.of({ models: () => script.get, configModels: acpConfigModelsWith(repo, () => script.get) })
+      return AcpQueries.of({
+        models: () => script.get,
+        configModels: acpConfigModelsWith(repo, () => script.get),
+        limits: () => Effect.fail(new AcpUnavailable({ reason: "no ACP agent in tests" })),
+      })
     }),
   ).pipe(
     Layer.provideMerge(

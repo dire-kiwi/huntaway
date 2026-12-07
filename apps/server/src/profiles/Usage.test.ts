@@ -103,6 +103,7 @@ const config = (columns: {
   readonly config_dir?: string
   readonly show_usage?: boolean
   readonly agent?: "claude" | "acp"
+  readonly command?: string
   readonly api_url?: string | null
   readonly api_key?: string | null
   readonly management_key?: string | null
@@ -116,6 +117,7 @@ const config = (columns: {
       config_dir: columns.config_dir ?? "",
       created_at: "2026-01-01T00:00:00.000Z",
       agent: columns.agent ?? "claude",
+      command: columns.command ?? null,
       show_usage: columns.show_usage === true ? 1 : 0,
       api_url: columns.api_url ?? null,
       api_key: columns.api_key ?? null,
@@ -210,8 +212,8 @@ describe("Usage", () => {
         const dir = `${yield* tempDir}/claude`
         const off = yield* config({ config_dir: dir })
         const on = yield* config({ config_dir: dir, show_usage: true })
-        // HE-69: an ACP agent's limits aren't known: it isn't listed, nor fetched.
-        const acp = yield* config({ config_dir: dir, show_usage: true, agent: "acp" })
+        // HE-69: an ACP agent's limits aren't known (but for Antigravity's): it isn't listed, nor fetched.
+        const acp = yield* config({ config_dir: dir, show_usage: true, agent: "acp", command: "my-agent --acp" })
         const events = yield* Events
         const seq = yield* events.seq
         const listed = yield* usage.list(false)
@@ -233,6 +235,26 @@ describe("Usage", () => {
           (yield* usage.snapshot).map((u) => u.config_id),
           [on],
         )
+      }),
+    ),
+  )
+
+  it.effect("HE-150: asks the agents area's reader for an Antigravity config's limits, and keeps its order", () =>
+    test(() =>
+      Effect.gen(function* () {
+        const usage = yield* Usage
+        const agy = yield* config({ show_usage: true, agent: "acp" })
+        assert.strictEqual((yield* usage.list(false))[0]?.error, "Antigravity's usage can't be read here")
+        const limits = [lim("gemini-5h", 5.6, null), lim("gemini-weekly", 1.4, null), lim("3p-5h", 0, null)]
+        yield* usage.provideLimits("acp", () => Effect.succeed({ plan: null, limits }))
+        assert.isTrue(yield* usage.refresh(agy))
+        const first = yield* usage.get(agy)
+        assert.deepStrictEqual([first?.limits, first?.error], [limits, null])
+        // A read that fails keeps the last numbers, with why.
+        yield* usage.provideLimits("acp", () => Effect.fail({ reason: "signed out" }))
+        assert.isFalse(yield* usage.refresh(agy))
+        const after = yield* usage.get(agy)
+        assert.deepStrictEqual([after?.limits, after?.error], [limits, "signed out"])
       }),
     ),
   )

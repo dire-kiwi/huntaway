@@ -8,6 +8,7 @@ import type { AgentConfigRow } from "../../profiles/AgentConfigRepo.ts"
 import { AgentConfigs } from "../../profiles/AgentConfigs.ts"
 import { AcpModelsScript, AcpQueries, AcpUnavailable, ModelListing, modelsFromListing, signInReason } from "../AcpQueries.ts"
 import { AcpQueriesLive } from "./AcpQueriesLive.ts"
+import { antigravityLimits } from "./usage.ts"
 
 // An ACP config's models (HE-69): what `acp-run --list-models` prints read as the board's models, the live layer
 // against a stand-in launcher (a shell script that records what it was given and prints the listing), and the test
@@ -64,6 +65,43 @@ const reason = (exe: string | null) =>
     const e = yield* Effect.flip((yield* AcpQueries).models(config()))
     return e.reason
   }).pipe(Effect.provide(live(exe, "/home/me")))
+
+/** What `agy usage --json` (1.5.25) printed, without its descriptions. */
+const USAGE =
+  '{"conversation_id":"","status":"SUCCESS","num_turns":0,"command":{"name":"usage","data":{"groups":[' +
+  '{"name":"Gemini Models","buckets":[{"id":"gemini-weekly","name":"Weekly Limit Remaining","window":"weekly","remaining_fraction":0.9860857725143433,"reset_time":"2026-12-14T03:03:12Z"},' +
+  '{"id":"gemini-5h","name":"Five Hour Limit Remaining","window":"5h","remaining_fraction":0.9443432688713074,"reset_time":"2026-12-07T08:03:12Z"}]},' +
+  '{"name":"Claude and GPT models","buckets":[{"id":"3p-weekly","name":"Weekly Limit Remaining","window":"weekly","remaining_fraction":1,"reset_time":"1970-01-01T00:00:00Z"},' +
+  '{"id":"3p-5h","name":"Five Hour Limit Remaining","window":"5h","remaining_fraction":1,"reset_time":"1970-01-01T00:00:00Z"}]}]}}}'
+
+const LIMITS = [
+  { id: "gemini-5h", label: "Gemini · 5-hour", group: "Gemini", percent: 5.6, resets_at: Timestamp.make("2026-12-07T08:03:12Z") },
+  { id: "gemini-weekly", label: "Gemini · Weekly", group: "Gemini", percent: 1.4, resets_at: Timestamp.make("2026-12-14T03:03:12Z") },
+  { id: "3p-5h", label: "Claude and GPT · 5-hour", group: "Claude and GPT", percent: 0, resets_at: null },
+  { id: "3p-weekly", label: "Claude and GPT · Weekly", group: "Claude and GPT", percent: 0, resets_at: null },
+]
+
+/** An `agy` in `<dir>` that records its arguments, its HOME and the sign-in it finds there in `<dir>/seen`. */
+const withAgy = (out: string, err = "", code = 0) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem
+    const dir = yield* tempDir
+    const script = `#!/bin/sh
+{ echo "$*"; echo "$HOME"; cat "$HOME/.gemini/antigravity-cli/antigravity-oauth-token" 2>/dev/null || echo none; } > ${dir}/seen
+printf '%s\\n' '${out}'
+printf '%s\\n' '${err}' >&2
+exit ${code}
+`
+    yield* fs.writeFileString(`${dir}/agy`, script).pipe(Effect.orDie)
+    yield* fs.chmod(`${dir}/agy`, 0o755).pipe(Effect.orDie)
+    return dir
+  })
+
+/** Why the limits of a config that runs `command` can't be read. */
+const why = (command: string) =>
+  Effect.gen(function* () {
+    return (yield* Effect.flip((yield* AcpQueries).limits(config({ command })))).reason
+  }).pipe(Effect.provide(live(null, "/home/me")))
 
 describe("AcpQueries", () => {
   it("reads acp-run --list-models' line as the config's models, the current one the default", () => {
@@ -122,6 +160,52 @@ describe("AcpQueries", () => {
       assert.strictEqual(yield* reason(`${yield* withLauncher("", 1)}/huntaway`), "stderr says why")
       assert.strictEqual(yield* reason(`${yield* withLauncher("nope")}/huntaway`), "the agent's models didn't read")
       assert.include(yield* reason(null), "launcher")
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+  )
+
+  it("reads agy usage --json's groups, each one's 5-hour limit first, with no reset for an untouched one", () => {
+    assert.deepStrictEqual(antigravityLimits(`${USAGE}\n`), LIMITS)
+    assert.isNull(antigravityLimits('{"status":"SUCCESS","command":{"data":{"groups":[]}}}'))
+    assert.isNull(antigravityLimits('{"status":"ERROR"}'))
+    assert.isNull(antigravityLimits("nope"))
+  })
+
+  it.live("asks agy usage about the account of the config's folder, in a home that goes with its copy of the sign-in", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem
+      const dir = yield* withAgy(USAGE)
+      const ask = (config_dir: string) =>
+        Effect.gen(function* () {
+          const limits = yield* (yield* AcpQueries).limits(config({ command: `${dir}/agy acp --verbose`, config_dir }))
+          assert.deepStrictEqual(limits, LIMITS)
+          const [args, home, token] = (yield* fs.readFileString(`${dir}/seen`)).split("\n")
+          assert.strictEqual(args, "usage --json")
+          return { home: home ?? "", token }
+        }).pipe(Effect.provide(live(null, dir)))
+      yield* fs.makeDirectory(`${dir}/work/antigravity-acp`, { recursive: true })
+      yield* fs.writeFileString(`${dir}/work/antigravity-acp/antigravity-oauth-token`, "work-token\n")
+      const work = yield* ask("~/work")
+      assert.strictEqual(work.token, "work-token")
+      assert.isFalse(yield* fs.exists(work.home), "the copy goes")
+      // A folder that isn't signed in is never asked about with the user's own sign-in.
+      yield* fs.makeDirectory(`${dir}/.gemini/antigravity-cli`, { recursive: true })
+      yield* fs.writeFileString(`${dir}/.gemini/antigravity-cli/antigravity-oauth-token`, "own-token\n")
+      assert.strictEqual((yield* ask("~/other")).token, "none")
+      // The agent's own folder is the user's: its home isn't changed.
+      const environment = yield* ask("")
+      assert.strictEqual((yield* ask("~/.gemini/")).home, environment.home)
+      assert.isFalse(environment.home.includes("huntaway-agy-"))
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+  )
+
+  it.live("says why an account's limits can't be read", () =>
+    Effect.gen(function* () {
+      const signedOut = yield* withAgy("", "Error: Please sign in to view account usage. Launch the CLI without arguments to sign in.", 1)
+      assert.include(yield* why(`${signedOut}/agy acp`), "isn't signed in")
+      assert.include(yield* why(`${yield* withAgy("", 'Error: unexpected argument "usage".', 2)}/agy acp`), "1.5.22")
+      assert.strictEqual(yield* why(`${yield* withAgy("", "Error: no network", 1)}/agy acp`), "Error: no network")
+      assert.strictEqual(yield* why(`${yield* withAgy("{}")}/agy acp`), "Antigravity's limits didn't read")
+      assert.strictEqual(yield* why("my-agent --acp"), "Only Antigravity's limits can be read")
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
   )
 

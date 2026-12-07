@@ -1,5 +1,6 @@
 import { Effect, Option, Schema } from "effect"
 import type { PermissionMode, Task } from "@huntaway/contracts"
+import { commandLine } from "@huntaway/shared"
 import type { LaunchSpec } from "../AgentDriver.ts"
 import {
   BOARD_SERVER,
@@ -19,7 +20,6 @@ import type { RunTools } from "../claude/access.ts"
 import { boardServers, mcpRun, pluginServers, TASK_ENV, userInput } from "../claude/launch.ts"
 import type { BoardManifest, ServedServers } from "../claude/launch.ts"
 import { LaunchRefused } from "../codex/launch.ts"
-import { commandLine } from "./spec.ts"
 import type { AcpMcpServer, AcpSpec, ApprovedMcp } from "./spec.ts"
 
 // How an ACP agent's run is started (HE-69; docs/plan/07-agents.md, ACP agents): `huntaway acp-run <run dir>/acp.json`

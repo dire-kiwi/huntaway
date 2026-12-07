@@ -1179,7 +1179,7 @@ reviewers; `html_preview` is rerunnable, `html_render` not (a second page would 
   minute; `rateLimits`; `title`; `configModels`), live in `agents/codex/CodexQueriesLive.ts` on short-lived app-servers
   (20 s, 60 s for a title), `CodexQueries.layerTest` in tests (models from `CodexModelsScript`, nothing else). It is
   `ModelCalls.codex` in `Main.ts`. `TitleModel` asks it for a Codex config's titles; `Usage` reads a Codex config's plan
-  and limits through it (`Usage.provideCodex`, registered by `CodexQueries.registered`, since `profiles/` is above
+  and limits through it (`Usage.provideLimits`, registered by `CodexQueries.registered`, since `profiles/` is above
   `agents/`). `configs.models { id } → AgentModel[]` (new: `NotFound`, `Unavailable`) lists a config's models (none for
   a Claude config); the web's model pickers (the thread's, the new task's) read them through the client's
   `configModelsAtom`. `host.info`'s `agent_clis` lists `codex` when its program is there.
@@ -1295,14 +1295,23 @@ was the reference for the protocol and Antigravity's dialect.
   title names an MCP call.
 - **Elsewhere**: an ACP run's tokens are `countAcp` (Codex's counting, runtime `acp`, no rollout file, each run on its
   own: the adapter's totals start at zero every run, a resumed session's too); it never reviews
-  its own waits; its titles are written by Claude Code as when there's no config; no usage limits or window restarts;
+  its own waits; its titles are written by Claude Code as when there's no config; no window restarts, and no usage limits but Antigravity's (below);
   no Claude skills (`AgentTools.taskSkills` gives none); its prompts are the non-Claude texts (`codex: true` and `acp`:
   no Codex `wait` or apps notes); `host.info`'s `agent_clis` has `acp` when `agy` is on the PATH.
+- **Antigravity's plan limits** (HE-150): `AcpQueries.limits` runs `agy usage --json` (1.5.22 and later) for a config with
+  _Show usage_ on, registered with `Usage` as Codex's reader is (`provideLimits`). **Decided: never Google's internal quota
+  API**, which t3code dropped (pingdotgg/t3code#43026) after Google said calling it can get an account flagged. `agy`
+  keeps one sign-in in the OS's keyring for every home, and a file in its home only without one (or over SSH). `agy usage`
+  ignores `GEMINI_HOME`, so a config with a folder of its own is asked about with a temporary `HOME` holding a copy of the
+  folder's `antigravity-oauth-token`, if it has one. The limits are in groups metered apart (`UsageLimit.group`), which the
+  sidebar heads. Whether a config is Antigravity's is `isAntigravity` (`packages/shared/src/acp.ts`, with the command
+  line's parsing). A refused run doesn't mark the config out. The file sign-in is as t3code has it; only the keyring's was
+  run for real.
 - **Web**: `AGENTS` has `acp` ("ACP agent (Antigravity)", short "ACP", `~/.gemini`, `GEMINI_HOME`); helpers
   `listsModels`, `agentSuffix`, `askerName`, `modelPlaceholder`. The effort pickers (`effortOptions`) offer the
   model's `thought_level` values that are `Effort`s, in its order (a task carries no other, so "none" or "extra-high"
   is left out), and only the default effort when none are. The config form has a Command field for ACP (help
-  behind its `?`), the list an ACP badge with the command; usage, the 5-hour window, copying the login and `/compact`
+  behind its `?`), the list an ACP badge with the command; usage (but for Antigravity's), the 5-hour window, copying the login and `/compact`
   are hidden for ACP; its skills are `/` commands. Its mark (`ui/AgentIcon.tsx`) is the board's own drawing of two
   four-pointed sparkles.
 - **Left out**: approval rules and a reviewer's restrictions (Codex's read-only sandbox and gh's write tools turned

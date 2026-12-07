@@ -6,9 +6,11 @@ import { Timestamp } from "./time.ts"
 
 /** One of a plan's limits. */
 export const UsageLimit = Schema.Struct({
-  /** `session`, `weekly`, or `weekly:<model>`. */
+  /** `session`, `weekly`, or `weekly:<model>`; Antigravity's own (`gemini-5h`). */
   id: Schema.String,
   label: Schema.String,
+  /** The models it is for, where a plan meters groups of models apart (HE-150: Antigravity's). Other plans have none. */
+  group: Schema.optional(Schema.String),
   /** 0 to 100: how much of the limit is used. */
   percent: Schema.Finite,
   resets_at: Schema.NullOr(Timestamp),

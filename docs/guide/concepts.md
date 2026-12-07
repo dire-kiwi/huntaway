@@ -75,7 +75,10 @@
   limit is per account, and every copy of a login (PR previews, test servers) would otherwise
   ask too. Each host reads the config's login (`<config dir>/.credentials.json`, or the keychain on a Mac) and asks
   Anthropic's usage endpoint every few minutes (for Codex configs it asks `codex app-server`),
-  and agent runs update it live. The login is never refreshed by the board. An expired login
+  and agent runs update it live. For an Antigravity config it runs `agy usage --json` (Antigravity 1.5.22 or later, signed
+  in with Google), which gives a 5-hour and a weekly limit for Gemini and another pair for Claude and GPT models; other
+  ACP agents' limits can't be read. Where the system has a keyring, Antigravity keeps one sign-in for all its folders, so
+  every Antigravity config shows that account, which is also the one its agents use. The login is never refreshed by the board. An expired login
   shows its last numbers until the config's next agent run renews it. Each limit shows when it
   resets (a countdown, or a day and time further out). A limit at 80% or more is marked in amber,
   and one that's used up in red, in the sidebar and where a config is picked (a task's _Config_
