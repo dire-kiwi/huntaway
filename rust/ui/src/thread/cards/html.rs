@@ -18,6 +18,7 @@ use huntaway_shared::html_render::{
 use huntaway_widgets::controls::{IconButton, open_link_bar};
 use huntaway_widgets::loading::spinner;
 use huntaway_widgets::theme::{self, alpha, black};
+use huntaway_widgets::tooltip::Titled as _;
 use huntaway_widgets::{Icon, icon};
 use serde_json::json;
 
@@ -498,8 +499,9 @@ impl ThreadView {
                     .hover(|s| s.text_color(theme::fg()))
                     .on_click(cx.listener(set_zoom(1.)))
                     .child(huntaway_a11y::text(format!("{}%", (zoom * 100.).round())))
-                    .a11y(
-                        huntaway_a11y::Node::new(huntaway_a11y::Role::Button).title("Actual size"),
+                    .titled(
+                        huntaway_a11y::Node::new(huntaway_a11y::Role::Button),
+                        "Actual size",
                     ),
             )
             .child(

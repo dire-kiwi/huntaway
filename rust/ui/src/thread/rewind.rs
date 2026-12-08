@@ -14,6 +14,7 @@ use huntaway_client::query::QueryOptions;
 use huntaway_protocol::rpc::checkpoints::{Turn, Turns};
 use huntaway_widgets::text::TextStyles;
 use huntaway_widgets::theme::{self, white};
+use huntaway_widgets::tooltip::Titled as _;
 use huntaway_widgets::{Icon, icon};
 use serde_json::json;
 
@@ -82,9 +83,6 @@ impl ThreadView {
                     .self_center()
                     .text_px(11.)
                     .text_color(theme::faint())
-                    .tooltip(huntaway_widgets::tooltip::text(
-                        "A rewind went back to before this message",
-                    ))
                     // As wide as Chromium makes it, so the bubble's margin starts where it does.
                     .child(huntaway_widgets::text::sized_text(
                         window,
@@ -93,6 +91,10 @@ impl ThreadView {
                         11.,
                         gpui::FontWeight::NORMAL,
                     ))
+                    .titled(
+                        huntaway_a11y::Node::new(huntaway_a11y::Role::Generic),
+                        "A rewind went back to before this message",
+                    )
                     .into_any_element(),
             );
         }
@@ -113,15 +115,16 @@ impl ThreadView {
                 .opacity(0.)
                 .group_hover("user-row", |s| s.opacity(1.))
                 .hover(|s| s.bg(white(0.05)))
-                .tooltip(huntaway_widgets::tooltip::text(
-                    "Rewind to here: put the files back to how they were before this message",
-                ))
                 .on_click(move |_, _, cx| {
                     let flow = crate::review::rewind::rewind_of(&client, &host, &task, cx);
                     let turn = turn.clone();
                     flow.update(cx, |f, cx| f.open_dialog(turn, cx));
                 })
                 .child(icon(Icon::History, 13., theme::faint()))
+                .titled(
+                    huntaway_a11y::Node::new(huntaway_a11y::Role::Button),
+                    "Rewind to here: put the files back to how they were before this message",
+                )
                 .into_any_element()
         })
     }

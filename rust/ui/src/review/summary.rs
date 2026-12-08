@@ -18,6 +18,7 @@ use huntaway_widgets::controls::Button;
 use huntaway_widgets::loading::spinner;
 use huntaway_widgets::text::TextStyles;
 use huntaway_widgets::theme::{self, alpha};
+use huntaway_widgets::tooltip::Titled as _;
 use huntaway_widgets::{Icon, icon};
 use serde_json::json;
 
@@ -179,15 +180,20 @@ impl SummaryBar {
                 .gap(px(4.))
                 .text_px(11.)
                 .text_color(theme::faint());
-            for k in skills {
+            for (i, k) in skills.into_iter().enumerate() {
                 chips = chips.child(
                     div()
+                        .id(("skill", i))
                         .rounded(px(4.))
                         .bg(theme::panel())
                         .px(px(6.))
                         .py(px(2.))
                         .mono()
-                        .child(huntaway_a11y::text(k)),
+                        .child(huntaway_a11y::text(k))
+                        .titled(
+                            huntaway_a11y::Node::new(huntaway_a11y::Role::Generic),
+                            "A skill this summarizer was asked to use",
+                        ),
                 );
             }
             if s.custom_prompt == Some(true) {

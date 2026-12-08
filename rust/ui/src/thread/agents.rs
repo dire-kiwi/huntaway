@@ -270,6 +270,9 @@ impl gpui::Render for AgentsPill {
             )
             .child(icon(Icon::ChevronDown, 11., theme::faint()))
             .on_click(cx.listener(move |p, _, _, cx| p.set_open(!open, cx)))
+            .when(!open, |d| {
+                d.tooltip(huntaway_widgets::tooltip::text("Subagents in this thread"))
+            })
             .a11y(
                 Node::new(Role::Button)
                     .title("Subagents in this thread")

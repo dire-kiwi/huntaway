@@ -23,6 +23,7 @@ use huntaway_widgets::modal::{ConfirmModal, error_box};
 use huntaway_widgets::select::{Select, SelectOption};
 use huntaway_widgets::text::TextStyles;
 use huntaway_widgets::theme::{self, alpha, tw, white};
+use huntaway_widgets::tooltip::Titled as _;
 use huntaway_widgets::{Icon, icon};
 use serde_json::json;
 
@@ -891,7 +892,17 @@ impl SubjectAside {
                     )
                     .child(huntaway_a11y::text(format!("· {}", kind_label(q.kind))))
                     .when(q.hinted, |d| d.child(huntaway_a11y::text("· hinted")))
-                    .when(counts, |d| d.child(huntaway_a11y::text("· counts")))
+                    .when(counts, |d| {
+                        d.child(
+                            div()
+                                .id("counts")
+                                .child(huntaway_a11y::text("· counts"))
+                                .titled(
+                                    huntaway_a11y::Node::new(huntaway_a11y::Role::Generic),
+                                    "It counts towards the objective's level",
+                                ),
+                        )
+                    })
                     .map(|d| match mark {
                         Some(m) => d.child(m),
                         None => d.child(div().ml_auto().child(huntaway_a11y::text(
@@ -990,6 +1001,10 @@ impl Render for SubjectAside {
                 .on_click(move |_, _, cx| app.update(cx, |a, cx| a.go(&r, cx)))
                 .child(icon(Icon::BookOpen, 12., theme::faint()))
                 .child(huntaway_a11y::text("Docs"))
+                .titled(
+                    huntaway_a11y::Node::new(huntaway_a11y::Role::Button),
+                    "The Docs document it refers to",
+                )
         });
         let summary = s.summary.clone().map(|t| {
             let md = self.mds.get("summary", &t, false, cx);
@@ -1092,6 +1107,7 @@ impl Render for SubjectAside {
                             .gap(px(8.))
                             .child(
                                 div()
+                                    .id("subject-name")
                                     .min_w_0()
                                     .flex_1()
                                     .truncate()
@@ -1099,7 +1115,11 @@ impl Render for SubjectAside {
                                     .line_height(px(21.))
                                     .semibold()
                                     .text_color(theme::fg())
-                                    .child(huntaway_a11y::text(s.name.clone())),
+                                    .child(huntaway_a11y::text(s.name.clone()))
+                                    .titled(
+                                        huntaway_a11y::Node::new(huntaway_a11y::Role::Generic),
+                                        s.name.clone(),
+                                    ),
                             )
                             .child(pill(status, sbg, sfg)),
                     )

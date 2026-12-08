@@ -38,6 +38,7 @@ use huntaway_widgets::controls::Button;
 use huntaway_widgets::loading::spinner;
 use huntaway_widgets::text::TextStyles;
 use huntaway_widgets::theme::{self, alpha, tw, white};
+use huntaway_widgets::tooltip::Titled as _;
 use huntaway_widgets::{Icon, icon};
 use serde_json::json;
 
@@ -377,11 +378,21 @@ impl ReviewView {
             })
             .child(
                 div()
+                    .id("part-label")
                     .min_w_0()
                     .truncate()
                     .medium()
                     .text_color(theme::fg())
-                    .child(huntaway_a11y::text(label)),
+                    .child(huntaway_a11y::text(label))
+                    .map(|d| match part.label.as_str() {
+                        "" => d.into_any_element(),
+                        l => d
+                            .titled(
+                                huntaway_a11y::Node::new(huntaway_a11y::Role::Generic),
+                                l.to_owned(),
+                            )
+                            .into_any_element(),
+                    }),
             )
             .child(
                 div()
@@ -397,13 +408,14 @@ impl ReviewView {
                         .flex_none()
                         .text_color(theme::faint())
                         .hover(|s| s.text_color(theme::fg()))
-                        .tooltip(huntaway_widgets::tooltip::text(
-                            "Open this reviewer's thread",
-                        ))
                         .on_click(move |_, _, cx| {
                             let _ = this.update(cx, |v, _| v.open_task(&id));
                         })
-                        .child(icon(Icon::MessageSquareText, 12., theme::faint())),
+                        .child(icon(Icon::MessageSquareText, 12., theme::faint()))
+                        .titled(
+                            huntaway_a11y::Node::new(huntaway_a11y::Role::Button),
+                            "Open this reviewer's thread",
+                        ),
                 )
             });
         let key = format!("part:{}", part.thread_id);

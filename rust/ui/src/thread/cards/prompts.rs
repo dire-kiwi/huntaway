@@ -11,6 +11,7 @@ use huntaway_widgets::controls::{Button, Checkbox};
 use huntaway_widgets::select::{Select, SelectOption};
 use huntaway_widgets::text::TextStyles;
 use huntaway_widgets::theme::{self, alpha, tw, white};
+use huntaway_widgets::tooltip::Titled as _;
 use huntaway_widgets::{Icon, icon};
 use serde_json::{Value, json};
 
@@ -250,6 +251,10 @@ impl ThreadView {
                     div()
                         .truncate()
                         .child(huntaway_a11y::text(format!("from {}", sub.title()))),
+                )
+                .titled(
+                    huntaway_a11y::Node::new(huntaway_a11y::Role::Button),
+                    "Open the subagent's thread",
                 )
                 .into_any_element(),
         )

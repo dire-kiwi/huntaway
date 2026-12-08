@@ -34,6 +34,7 @@ use huntaway_widgets::controls::{Button, MenuButton};
 use huntaway_widgets::help::Help;
 use huntaway_widgets::text::TextStyles;
 use huntaway_widgets::theme::{self, alpha, tw, white};
+use huntaway_widgets::tooltip::Titled as _;
 use huntaway_widgets::window_controls;
 use huntaway_widgets::{Icon, icon};
 use serde_json::{Value, json};
@@ -632,9 +633,9 @@ impl LearnPage {
                             .on_click(move |_, _, cx| app.update(cx, |a, cx| a.go(&r, cx)))
                             .child(icon(Icon::FileText, 12., theme::faint()))
                             .child("Docs")
-                            .a11y(
-                                huntaway_a11y::button("Docs")
-                                    .title("The Docs document it refers to"),
+                            .titled(
+                                huntaway_a11y::button("Docs"),
+                                "The Docs document it refers to",
                             )
                     })),
             )

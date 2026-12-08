@@ -30,6 +30,7 @@ use huntaway_widgets::loading::spinner;
 use huntaway_widgets::modal::{Modal, error_box};
 use huntaway_widgets::text::TextStyles;
 use huntaway_widgets::theme::{self, alpha, tw, white};
+use huntaway_widgets::tooltip::Titled as _;
 use huntaway_widgets::{Icon, icon};
 use serde_json::json;
 
@@ -244,13 +245,14 @@ impl RewindFlow {
                         .flex_none()
                         .text_color(theme::faint())
                         .hover(|s| s.text_color(theme::fg()))
-                        .tooltip(huntaway_widgets::tooltip::text(
-                            "Keep the whole conversation: only the files were rewound",
-                        ))
                         .on_click(move |_, _, cx| {
                             let _ = this.update(cx, |f, cx| f.keep_conversation(cx));
                         })
-                        .child(huntaway_a11y::text("Keep the conversation")),
+                        .child(huntaway_a11y::text("Keep the conversation"))
+                        .titled(
+                            huntaway_a11y::Node::new(huntaway_a11y::Role::Button),
+                            "Keep the whole conversation: only the files were rewound",
+                        ),
                 )
                 .into_any_element(),
         )

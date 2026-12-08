@@ -9,6 +9,7 @@ use huntaway_a11y::A11yExt as _;
 use huntaway_widgets::controls::{Button, Variant};
 use huntaway_widgets::text::TextStyles;
 use huntaway_widgets::theme::{self, white};
+use huntaway_widgets::tooltip::Titled as _;
 use huntaway_widgets::{Icon, icon};
 use serde_json::{Value, json};
 
@@ -282,10 +283,25 @@ impl ThreadView {
                 .gap(px(8.))
                 .child(
                     t(12., 18.)
+                        .id(id(format!("{card}/open")))
                         .flex_none()
                         .mono()
                         .text_color(theme::faint())
-                        .child(shown(field(row, "key"))),
+                        .hover(|s| s.text_color(theme::fg()).underline())
+                        .cursor_pointer()
+                        .on_click({
+                            let (router, task_id) = (self.router.clone(), task_id.clone());
+                            move |_, _, _| {
+                                if let Some(r) = &router {
+                                    r.open_task_modal(&task_id);
+                                }
+                            }
+                        })
+                        .child(huntaway_a11y::text(shown(field(row, "key"))))
+                        .titled(
+                            huntaway_a11y::Node::new(huntaway_a11y::Role::Button),
+                            "Open the task",
+                        ),
                 )
                 .child(
                     div()
@@ -296,10 +312,10 @@ impl ThreadView {
                         } else {
                             theme::fg()
                         })
-                        .child(
-                            task.as_ref()
-                                .map_or_else(|| shown(field(row, "title")), |t| t.title.clone()),
-                        ),
+                        .child(huntaway_a11y::text(task.as_ref().map_or_else(
+                            || shown(field(row, "title")),
+                            |t| t.title.clone(),
+                        ))),
                 )
                 .when_some(status, |d, s| {
                     d.child(

@@ -32,6 +32,7 @@ use huntaway_widgets::modal::error_box;
 use huntaway_widgets::select::{Select, SelectOption};
 use huntaway_widgets::text::TextStyles;
 use huntaway_widgets::theme::{self, alpha, tw, white};
+use huntaway_widgets::tooltip::Titled as _;
 use huntaway_widgets::{Icon, icon};
 use serde_json::json;
 
@@ -402,11 +403,16 @@ impl GuideView {
                     .when(waiting.get(&p.path).copied().unwrap_or(0) > 0, |d| {
                         d.child(
                             div()
+                                .id("waits")
                                 .mt(px(6.))
                                 .size(px(6.))
                                 .flex_none()
                                 .rounded_full()
-                                .bg(theme::accent()),
+                                .bg(theme::accent())
+                                .titled(
+                                    Node::new(Role::Generic),
+                                    "A question here waits for its answer",
+                                ),
                         )
                     })
                     .a11y({
@@ -1083,6 +1089,10 @@ impl Render for GuideView {
                     .on_click(move |_, _, cx| app.update(cx, |a, cx| a.go(&r, cx)))
                     .child(icon(Icon::BookOpen, 12., theme::faint()))
                     .child(huntaway_a11y::text(format!("Docs: {slug}")))
+                    .titled(
+                        Node::new(Role::Button),
+                        "The Docs document this subject refers to",
+                    )
             });
             crate::task::section::scroll_column(
                 "guide-pages",

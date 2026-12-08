@@ -27,6 +27,7 @@ use huntaway_widgets::controls::{Button, Checkbox, Variant};
 use huntaway_widgets::loading::spinner;
 use huntaway_widgets::text::TextStyles;
 use huntaway_widgets::theme::{self, alpha, tw};
+use huntaway_widgets::tooltip::Titled as _;
 use huntaway_widgets::{Icon, icon};
 use serde_json::{Map, Value, json};
 
@@ -1457,9 +1458,9 @@ impl ThreadView {
                             }))
                             .child(icon(Icon::MousePointerClick, 13., theme::faint()))
                             .child(huntaway_a11y::text(said))
-                            .a11y(
-                                huntaway_a11y::Node::new(huntaway_a11y::Role::Button)
-                                    .title("What it sent the agent"),
+                            .titled(
+                                huntaway_a11y::Node::new(huntaway_a11y::Role::Button),
+                                "What it sent the agent",
                             ),
                     )
                     .children(detail)

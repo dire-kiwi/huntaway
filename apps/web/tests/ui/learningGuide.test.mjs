@@ -85,7 +85,7 @@ test("a guide read on the subject's page: its pages, an editor with its language
     // The exercise's starter, in an editor with the language server for its language.
     const editor = page.locator('[data-editor="work:exercises/first.ts"]')
     await editor.locator(".monaco-editor").first().waitFor()
-    await editor.getByText("TypeScript").waitFor()
+    await editor.getByTitle(/^TypeScript.* is running on the host: hover a name/).waitFor()
     await eventually(async () => assert.match(await shown(editor), /make this return 42/))
     // The lines the guide is about are marked.
     assert.ok((await editor.locator(".guide-lines").count()) > 0)

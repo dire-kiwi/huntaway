@@ -65,6 +65,14 @@ test("/rewind picks a message to go back to before, and puts it in the composer 
     await dialog.getByRole("button", { name: "Cancel" }).click()
     await ui.run(["wait role=dialog[name='Rewind's]"])
 
+    // A message's own mark in the thread asks the same of it.
+    await ui.run(["press Escape", "gone role=dialog"])
+    const marks = page.getByTitle("Rewind to here: put the files back to how they were before this message")
+    assert.equal(await marks.count(), 2)
+    await marks.first().hover()
+    await marks.first().click()
+    await ui.run(["wait role=dialog[name='Rewind to before turn 1']"])
+
     // Typed out in full, `/rewind` opens it too; Escape leaves the composer empty.
     await ui.run(["press Escape", "gone role=dialog"])
     await composer.fill("/rewind")
@@ -76,6 +84,9 @@ test("/rewind picks a message to go back to before, and puts it in the composer 
     await ui.run(["gone role=dialog", "wait The agent's next run carries on from before turn 2"])
     await eventually(async () => assert.equal(await composer.inputValue(), "Add a footer with the date"))
     assert.notEqual((await server.rpc("tasks.get", { id: task.id })).rewind, null)
+    // The message it went back to before says so, and the conversation can be kept after all.
+    await page.getByTitle("A rewind went back to before this message").getByText("rewound").waitFor()
+    await page.getByTitle("Keep the whole conversation: only the files were rewound").waitFor()
 
     // Reworded and sent, it goes to the conversation as it was before the message.
     await composer.fill("Add a footer with the date, in ISO format")

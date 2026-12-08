@@ -23,6 +23,7 @@ use huntaway_protocol::contracts::{GUIDE_QUOTE_MAX, GuideFile, GuideRoot};
 use huntaway_protocol::domain::learning_guide::{EDITOR_LINES, EditorBlock as Spec, file_ref_text};
 use huntaway_widgets::text::TextStyles;
 use huntaway_widgets::theme::{self, alpha, tw, white};
+use huntaway_widgets::tooltip::Titled as _;
 use huntaway_widgets::{Icon, icon};
 use serde_json::json;
 
@@ -705,7 +706,8 @@ impl EditorBlock {
     fn status(&self, cx: &App) -> Option<AnyElement> {
         let s = self.session.as_ref()?.read(cx).status.clone();
         let small = |d: gpui::Div| {
-            d.text_px(10.5)
+            d.id("lsp-status")
+                .text_px(10.5)
                 .line_height(huntaway_widgets::text::line(1.7))
                 .text_color(theme::faint())
         };
@@ -715,7 +717,11 @@ impl EditorBlock {
                 .items_center()
                 .gap(px(4.))
                 .child(div().size(px(6.)).rounded_full().bg(tw::emerald_400()))
-                .child(huntaway_a11y::text(name))
+                .child(huntaway_a11y::text(name.clone()))
+                .titled(
+                    huntaway_a11y::Node::new(huntaway_a11y::Role::Generic),
+                    format!("{name} is running on the host: hover a name, or Ctrl+click it for its definition"),
+                )
                 .into_any_element(),
             Status::Connecting => small(div())
                 .flex()
@@ -723,9 +729,11 @@ impl EditorBlock {
                 .gap(px(4.))
                 .child(icon(Icon::Loader2, 10., theme::faint()))
                 .child(huntaway_a11y::text("language server"))
+                .titled(huntaway_a11y::Node::new(huntaway_a11y::Role::Generic), "Starting the language server on the host")
                 .into_any_element(),
-            Status::None(_) => small(div())
+            Status::None(why) => small(div())
                 .child(huntaway_a11y::text("no language server"))
+                .titled(huntaway_a11y::Node::new(huntaway_a11y::Role::Generic), why)
                 .into_any_element(),
             Status::Closed(why) => {
                 let session = self.session.clone();
@@ -735,15 +743,13 @@ impl EditorBlock {
                     .text_color(tw::amber_300())
                     .hover(|s| s.underline())
                     .cursor_pointer()
-                    .tooltip(huntaway_widgets::tooltip::text(format!(
-                        "{why}. Click to start it again."
-                    )))
                     .on_click(move |_, _, cx| {
                         if let Some(s) = &session {
                             s.update(cx, |s, cx| s.again(cx));
                         }
                     })
                     .child(huntaway_a11y::text("language server stopped"))
+                    .titled(huntaway_a11y::Node::new(huntaway_a11y::Role::Button), format!("{why}. Click to start it again."))
                     .into_any_element()
             }
         })
@@ -808,22 +814,26 @@ fn frame(
                 .child(icon(Icon::FileCode2, 13., theme::faint()))
                 .child(
                     div()
+                        .id("name")
                         .min_w_0()
                         .truncate()
                         .font_family(theme::MONO)
                         .text_px(11.5)
                         .text_color(theme::fg())
-                        .child(huntaway_a11y::text(spec.title.clone().filter(|_| shown.is_none()).unwrap_or_else(|| name.clone()))),
+                        .child(huntaway_a11y::text(spec.title.clone().filter(|_| shown.is_none()).unwrap_or_else(|| name.clone())))
+                        .titled(huntaway_a11y::Node::new(huntaway_a11y::Role::Generic), name.clone()),
                 )
                 .when(spec.title.is_some() && shown.is_none(), |d| {
                     d.child(
                         div()
+                            .id("path")
                             .min_w_0()
                             .truncate()
                             .font_family(theme::MONO)
                             .text_px(11.)
                             .text_color(theme::faint())
-                            .child(huntaway_a11y::text(name.clone())),
+                            .child(huntaway_a11y::text(name.clone()))
+                            .titled(huntaway_a11y::Node::new(huntaway_a11y::Role::Generic), name.clone()),
                     )
                 })
                 .when(shown.is_none(), |d| {

@@ -3,6 +3,8 @@
 
 use gpui::{AnyView, App, Context, IntoElement, Render, SharedString, Window, div, prelude::*, px};
 
+use huntaway_a11y::{A11yExt as _, Node, Semantic};
+
 use crate::text::TextStyles;
 use crate::theme;
 
@@ -35,3 +37,14 @@ pub fn text(text: impl Into<SharedString>) -> impl Fn(&mut Window, &mut App) -> 
     let text = text.into();
     move |_, cx| cx.new(|_| Tooltip(text.clone())).into()
 }
+
+/// An element with a `title`: shown as the pointer rests on it, and its element's in the accessibility mirror. Call it
+/// last, as [`huntaway_a11y::A11yExt::a11y`].
+pub trait Titled: StatefulInteractiveElement + IntoElement + Sized {
+    fn titled(self, node: Node, title: impl Into<SharedString>) -> Semantic {
+        let title = title.into();
+        self.tooltip(text(title.clone())).a11y(node.title(title))
+    }
+}
+
+impl<E: StatefulInteractiveElement + IntoElement> Titled for E {}

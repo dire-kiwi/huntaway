@@ -34,6 +34,7 @@ use huntaway_widgets::modal::{Modal, error_box};
 use huntaway_widgets::status::{running_dot, status_icon};
 use huntaway_widgets::text::{TextStyles, sized_text, text_width};
 use huntaway_widgets::theme::{self, alpha, tw, white};
+use huntaway_widgets::tooltip::Titled as _;
 use huntaway_widgets::window_controls;
 use huntaway_widgets::{Icon, icon};
 use serde_json::json;
@@ -1706,6 +1707,14 @@ fn review_verdict(this: &gpui::WeakEntity<CompareView>, t: &T, board: &Board) ->
             }
             out
         };
+    let title = {
+        let parts = crate::review::model::review_parts(r);
+        let threads: Vec<_> = parts
+            .iter()
+            .map(|p| board.tasks.get(&p.thread_id).map(|t| &*t.item))
+            .collect();
+        crate::review::model::describe_review(r, &threads).title
+    };
     let w = this.clone();
     let color = d.tone.color();
     let mut out = div().flex().flex_col().gap(px(6.)).child(
@@ -1726,7 +1735,11 @@ fn review_verdict(this: &gpui::WeakEntity<CompareView>, t: &T, board: &Board) ->
             } else {
                 icon(Icon::ScanSearch, 12., color).into_any_element()
             })
-            .child(huntaway_a11y::text(d.headline)),
+            .child(huntaway_a11y::text(d.headline))
+            .titled(
+                huntaway_a11y::Node::new(huntaway_a11y::Role::Button),
+                format!("{title}\n\nClick to open the review thread."),
+            ),
     );
     if parts.len() > 1 {
         for (i, (thread, label, state, summary, issues)) in parts.iter().enumerate() {
@@ -1770,9 +1783,6 @@ fn review_verdict(this: &gpui::WeakEntity<CompareView>, t: &T, board: &Board) ->
                                     .id(("reviewer-thread", i))
                                     .ml_auto()
                                     .flex_none()
-                                    .tooltip(huntaway_widgets::tooltip::text(
-                                        "Open this reviewer's thread",
-                                    ))
                                     .on_click(move |_, _, cx| {
                                         let thread = thread.clone();
                                         w.update(cx, |v, _| {
@@ -1780,7 +1790,11 @@ fn review_verdict(this: &gpui::WeakEntity<CompareView>, t: &T, board: &Board) ->
                                         })
                                         .ok();
                                     })
-                                    .child(icon(Icon::MessageSquareText, 12., theme::faint())),
+                                    .child(icon(Icon::MessageSquareText, 12., theme::faint()))
+                                    .titled(
+                                        huntaway_a11y::Node::new(huntaway_a11y::Role::Button),
+                                        "Open this reviewer's thread",
+                                    ),
                             ),
                     )
                     .children(findings(summary, issues, *state == ReviewState::Running)),

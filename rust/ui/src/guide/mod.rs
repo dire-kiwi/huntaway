@@ -20,6 +20,7 @@ use huntaway_widgets::controls::MenuButton;
 use huntaway_widgets::select::{Select, SelectOption};
 use huntaway_widgets::text::{TextStyles, sized_text};
 use huntaway_widgets::theme;
+use huntaway_widgets::tooltip::Titled as _;
 use huntaway_widgets::window_controls;
 use huntaway_widgets::{Icon, icon};
 
@@ -364,11 +365,11 @@ fn nav_rows(
                             .hover(|s| s.text_color(theme::fg()))
                             .on_click(move |_, _, cx| open(p, Some(id.clone()), cx))
                             .child(text.clone())
-                            .a11y(
+                            .titled(
                                 Node::new(Role::Link)
                                     .text(text.clone())
-                                    .title(text.clone())
                                     .attr("href", format!("/guide/{p}#{id_attr}")),
+                                text.clone(),
                             ),
                     )
                     .into_any_element(),
@@ -608,7 +609,10 @@ impl Render for GuidePage {
                     .text_color(theme::muted())
                     .cursor_pointer()
                     .hover(|s| s.text_color(theme::fg()))
-                    .on_click(move |_, _, cx| huntaway_widgets::links::open_url(cx, &github))
+                    .on_click({
+                        let github = github.clone();
+                        move |_, _, cx| huntaway_widgets::links::open_url(cx, &github)
+                    })
                     .when(!narrow, |d| {
                         d.child(sized_text(
                             window,
@@ -626,7 +630,13 @@ impl Render for GuidePage {
                         ))
                     })
                     .child(icon(Icon::ExternalLink, 12., theme::muted()))
-                    .child(window_controls::no_drag()),
+                    .child(window_controls::no_drag())
+                    .titled(
+                        Node::new(Role::Link)
+                            .attr("href", github)
+                            .attr("target", "_blank"),
+                        "This page on GitHub",
+                    ),
             )
             .children(window_controls::bar_end(20.));
         let sections = source(&page).map(headings).unwrap_or_default();

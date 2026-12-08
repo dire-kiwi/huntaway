@@ -16,6 +16,7 @@ use huntaway_widgets::loading::spinner;
 use huntaway_widgets::status::running_dot;
 use huntaway_widgets::text::TextStyles;
 use huntaway_widgets::theme::{self, alpha, tw, white};
+use huntaway_widgets::tooltip::Titled as _;
 use huntaway_widgets::{Icon, Status, icon, tooltip};
 
 use super::ThreadView;
@@ -445,10 +446,10 @@ impl ThreadView {
                                         }
                                     })
                                     .child(k.clone())
-                                    .a11y(
+                                    .titled(
                                         huntaway_a11y::Node::new(huntaway_a11y::Role::Button)
-                                            .text(k)
-                                            .title("Open its thread"),
+                                            .text(k),
+                                        "Open its thread",
                                     ),
                             )
                         },

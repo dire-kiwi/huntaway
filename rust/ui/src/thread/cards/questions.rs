@@ -13,6 +13,7 @@ use huntaway_editor::{InputStyle, TextArea, TextInput};
 use huntaway_widgets::controls::Button;
 use huntaway_widgets::text::TextStyles;
 use huntaway_widgets::theme::{self, alpha, tw};
+use huntaway_widgets::tooltip::Titled as _;
 use huntaway_widgets::{Icon, icon};
 use serde_json::{Value, json};
 
@@ -1088,10 +1089,18 @@ impl ThreadView {
                             .child(huntaway_a11y::text("Final task")),
                     )
                 } else if !objectives.is_empty() {
-                    d.child(huntaway_a11y::text(format!(
-                        "\u{b7} {}",
-                        objectives.join(", ")
-                    )))
+                    d.child(
+                        div()
+                            .id(id(format!("{key}:objectives")))
+                            .child(huntaway_a11y::text(format!(
+                                "\u{b7} {}",
+                                objectives.join(", ")
+                            )))
+                            .titled(
+                                huntaway_a11y::Node::new(huntaway_a11y::Role::Generic),
+                                "The objectives it tests",
+                            ),
+                    )
                 } else {
                     d
                 }
@@ -1266,6 +1275,10 @@ impl ThreadView {
                                 .disabled(!can_answer)
                                 .icon(Icon::Send, 12.)
                                 .label("Answer")
+                                .title(format!(
+                                    "Send your answer ({})",
+                                    huntaway_widgets::controls::submit_keys()
+                                ))
                                 .on_click(
                                     cx.listener(move |v, _, _, cx| {
                                         v.quiz_answer(&k1, id_, &r1, cx)
