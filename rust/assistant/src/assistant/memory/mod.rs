@@ -23,7 +23,7 @@ use std::sync::{Arc, Mutex};
 
 use huntaway_board::Fail;
 use huntaway_platform::db::Db;
-use huntaway_platform::keyed_lock::{KeyedLock, LockKey};
+use huntaway_platform::keyed_lock::{KeyedGuard, KeyedLock, LockKey};
 use huntaway_prompts::texts::memory::{
     MEMORY_CAP, MEMORY_CAP_BYTES, MEMORY_FILE, MemoryChange, MemoryFacts, MemoryFile, MemoryLog,
     Note, NoteLoaded, USER_FILE, memory as memory_prompt, memory_not_loaded, memory_update,
@@ -175,7 +175,17 @@ fn rev(r: &str) -> Result<String, Fail> {
     check_rev(r).map_err(|reason| invalid("rev", reason))
 }
 
-/// The time now, in epoch milliseconds (a test gives its own).
+/// Steps that belong together, run to their end in a task of their own: a request that goes away (the page left, its
+/// socket closed) drops the caller, and steps cut between two of them would leave a repository without its first commit
+/// (seen in CI: the assistant opened and left at once), or a user's edit for the next commit to take as the assistant's.
+async fn to_its_end<T: Send + 'static>(
+    steps: impl Future<Output = Result<T, Fail>> + Send + 'static,
+) -> Result<T, Fail> {
+    tokio::spawn(steps)
+        .await
+        .map_err(|e| unavailable("assistant memory", e.to_string()))?
+}
+
 /// The lock of a workspace's git work: by its folder's real path, so two spellings of one folder share it.
 fn workspace_key(dir: &str) -> LockKey {
     let real = std::fs::canonicalize(dir)
@@ -184,6 +194,7 @@ fn workspace_key(dir: &str) -> LockKey {
     LockKey::Workspace(real)
 }
 
+/// The time now, in epoch milliseconds (a test gives its own).
 pub type Clock = Arc<dyn Fn() -> i64 + Send + Sync>;
 
 pub fn system_clock() -> Clock {
@@ -303,17 +314,39 @@ impl Memory {
                 format!("{dir}.git isn't a folder of its own, so the workspace has no history"),
             ));
         }
-        let _held = self.locks.lock(workspace_key(dir)).await;
+        let held = self.locks.lock(workspace_key(dir)).await;
         if workspace::is_repo(dir) {
             return Ok(());
         }
-        self.git
-            .ok(dir, Who::Assistant, &["init", "-q"], None)
-            .await?;
-        self.git
-            .commit_all_locked(dir, Who::Assistant, Some("Start the assistant's memory"))
-            .await?;
-        Ok(())
+        let (git, dir) = (self.git.clone(), dir.to_owned());
+        to_its_end(async move {
+            let _held = held;
+            git.ok(&dir, Who::Assistant, &["init", "-q"], None).await?;
+            git.commit_all_locked(&dir, Who::Assistant, Some("Start the assistant's memory"))
+                .await?;
+            Ok(())
+        })
+        .await
+    }
+
+    /// Writes `content` to `rel` and commits it as the user's, with the workspace's lock `held` until it's done.
+    async fn save(
+        &self,
+        held: KeyedGuard,
+        (dir, path, rel): (&str, &str, &str),
+        content: &str,
+        message: &str,
+    ) -> Result<Option<String>, Fail> {
+        let git = self.git.clone();
+        let [dir, path, rel, content, message] =
+            [dir, path, rel, content, message].map(str::to_owned);
+        to_its_end(async move {
+            let _held = held;
+            workspace::write_file(&dir, &path, &rel, &content)?;
+            git.commit_file_locked(&dir, Who::User, &rel, &message)
+                .await
+        })
+        .await
     }
 
     fn last_compaction(&self, task: &str) -> Option<i64> {
@@ -587,7 +620,7 @@ impl Memory {
         force: bool,
         message: &str,
     ) -> Result<Option<String>, Fail> {
-        let _held = self.locks.lock(workspace_key(dir)).await;
+        let held = self.locks.lock(workspace_key(dir)).await;
         let now = match workspace::lstat(path) {
             Some(_) => Some(workspace::read_text(path, rel)?),
             None => None,
@@ -608,10 +641,7 @@ impl Memory {
                 )));
             }
         }
-        workspace::write_file(dir, path, rel, content)?;
-        self.git
-            .commit_file_locked(dir, Who::User, rel, message)
-            .await
+        self.save(held, (dir, path, rel), content, message).await
     }
 
     pub async fn write(
@@ -721,7 +751,7 @@ impl Memory {
         edit: impl FnOnce(&str) -> String,
     ) -> Result<(String, Option<String>), Fail> {
         let path = workspace::resolve(dir, rel)?;
-        let _held = self.locks.lock(workspace_key(dir)).await;
+        let held = self.locks.lock(workspace_key(dir)).await;
         let now = match workspace::lstat(&path) {
             Some(_) => Some(workspace::read_text(&path, rel)?),
             None => None,
@@ -732,10 +762,8 @@ impl Memory {
                 .await?;
         }
         let content = edit(now.as_deref().unwrap_or(""));
-        workspace::write_file(dir, &path, rel, &content)?;
         let commit = self
-            .git
-            .commit_file_locked(dir, Who::User, rel, message)
+            .save(held, (dir, &path, rel), &content, message)
             .await?;
         Ok((content, commit))
     }

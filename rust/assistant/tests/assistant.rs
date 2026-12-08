@@ -1290,3 +1290,34 @@ async fn a_save_cut_off_leaves_no_lock_for_the_next() {
     assert_eq!(read(&format!("{dir}/USER.md")), "kept 23\n");
     assert!(!std::path::Path::new(&format!("{dir}.git/index.lock")).exists());
 }
+
+// A request that goes away while the workspace is set up (the assistant opened, and its page left at once) leaves a
+// repository with its first commit all the same, so the files can be restored as they started.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_setup_cut_off_still_makes_the_first_commit() {
+    let b = Board::new();
+    for i in 0..24 {
+        let dir = b.ws(&format!("cut-{i}"));
+        let (memory, d) = (b.memory.clone(), dir.clone());
+        let cut = tokio::spawn(async move {
+            let _ = memory.ensure(&d).await;
+        });
+        // Cut as soon as `git init` has made the repository.
+        while !std::path::Path::new(&format!("{dir}.git/HEAD")).exists() && !cut.is_finished() {
+            tokio::task::yield_now().await;
+        }
+        cut.abort();
+        let _ = cut.await;
+        b.memory
+            .write(&dir, "USER.md", "mine\n", None, true)
+            .await
+            .unwrap();
+        let log = b.memory.history(&dir, None).await.unwrap();
+        let messages: Vec<&str> = log.iter().map(|c| c.message.as_str()).collect();
+        assert_eq!(
+            messages,
+            ["Edit USER.md", "Start the assistant's memory"],
+            "cut {i}"
+        );
+    }
+}
