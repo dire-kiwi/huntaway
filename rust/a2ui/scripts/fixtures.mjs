@@ -374,4 +374,80 @@ writeJson(
   corpus.THREADS.map(([text, before]) => ({ text, before, check: a2ui.check(text, boardCatalogs, before, a2ui.boardTransform()) })),
 )
 
+// The basic catalog's formatting functions and `formatString`'s expressions (src/functions.rs), as a drawn surface works
+// them out: null for one that fails (or gives nothing).
+const { DataContext } = await import(require.resolve("@a2ui/web_core/resolution"))
+const { DataModel } = await import(require.resolve("@a2ui/web_core/state"))
+const data = { n: 1234.5, text: "42", words: "a b", when: "2026-01-06T14:05:09Z", none: null, on: true, list: [1, 2], o: { a: 1 }, item: { name: "Tea" } }
+const context = new DataContext(
+  {
+    dataModel: new DataModel(plain(data)),
+    defaultCatalog: a2ui.basicCatalog(),
+    protocolVersion: a2ui.PROTOCOL_VERSION ?? "v1.0",
+    dispatchError: () => {},
+    dispatchWarning: () => {},
+  },
+  "/",
+)
+const numbers = [0, 1, -1, 2.5, 0.5, 1.005, -0.4, 999.9996, 1234.5, 1234567.891, -1234567.891, 1e21, 1e-7, 123456789012345680000]
+const calls = []
+const call = (name, args) => calls.push({ name, args })
+for (const value of numbers) {
+  for (const more of [{}, { decimals: 0 }, { decimals: 2 }, { grouping: false }, { decimals: 4, grouping: true }]) call("formatNumber", { value, ...more })
+  for (const more of [{ currency: "USD" }, { currency: "eur", decimals: 0 }, { currency: "JPY", grouping: false }]) call("formatCurrency", { value, ...more })
+  call("pluralize", { value, one: "item", other: "items" })
+  call("pluralize", { value, zero: "none", two: "a pair", other: "many" })
+}
+for (const value of ["12", "x", "", null, true, [], {}]) {
+  call("formatNumber", { value })
+  call("formatCurrency", { value, currency: "USD" })
+  call("pluralize", { value, one: "item", other: "items" })
+}
+call("formatNumber", { value: 1.5, decimals: -1 })
+call("formatNumber", { value: 1.256, decimals: 1.9 })
+call("formatNumber", {})
+call("formatNumber", { value: 1.5, decimals: null })
+call("formatNumber", { value: 1.5, decimals: "1" })
+call("formatCurrency", { value: 1.5, currency: null })
+call("formatCurrency", { value: 1.5 })
+call("formatNumber", { value: { "@path": "/n" }, decimals: { "@path": "/missing" } })
+call("formatNumber", { value: { "@path": "/missing" } })
+call("formatCurrency", { value: { "@path": "/n" }, currency: { "@path": "/missing" } })
+call("formatDate", { value: { "@path": "/missing" }, format: "yyyy" })
+for (const currency of [...Intl.supportedValuesOf("currency"), "XYZ", "dollars", "", "U$"]) call("formatCurrency", { value: -5.5, currency })
+const times = ["2026-01-06T14:05:09Z", "2026-01-06T14:05:09.250+13:00", "2026-12-31T00:30:00-0800", "2026-07-04", "2026-07-04T09:30", "2026-07-04 09:30:15"]
+for (const value of times)
+  for (const format of ["yyyy-MM-dd", "MMM dd, yyyy", "EEEE, d MMMM yy", "h:mm a", "hh:mm:ss a", "HH:mm", "H M E", "ISO", "", "'at' QQQ"]) call("formatDate", { value, format })
+for (const value of ["", null, "soon", "2026-02-30", "2026-13-01", "2026-01-06T24:00:00Z", "2026-01-06T14Z", 1767225600000, "Jan 6, 2026", true]) call("formatDate", { value, format: "yyyy-MM-dd HH:mm" })
+call("formatDate", { value: times[0] })
+const templates = [
+  "",
+  "plain",
+  "Hi ${/item/name}!",
+  "${n} and ${ /n }",
+  "\\${n} is ${n}",
+  "${none}|${missing}|${on}|${list}|${o}",
+  "Due ${formatDate(value: ${/when}, format: 'MMM d, yyyy')}",
+  "${formatCurrency(value: /n, currency: 'USD')} for ${pluralize(value: 1, one: \"one\", other: 'many')}",
+  "${formatNumber(value: n, decimals: 1, grouping: false)}",
+  "${formatString(value: 'a ${n} b')}",
+  "${'it\\'s } here'}${\"\\n\"}${12}${-1.50}${.5}${1e3}${true}${null}",
+  "${}${ }",
+  "${n",
+  "${formatNumber(n)}",
+  "${formatNumber(value: n}",
+  "${unknown(value: n)}",
+  "${n n}",
+  "${1.2.3}",
+  "${'open}",
+  "${@nope}",
+  "${words} ${text}",
+  "${truely}${item.name}",
+]
+for (const value of templates) call("formatString", { value })
+writeJson("functions.json", {
+  data,
+  calls: calls.map(({ name, args }) => ({ name, args, gives: context.resolveDynamicValue({ "@call": name, args }) ?? null })),
+})
+
 console.log("wrote huntaway-a2ui's generated sources and fixtures")

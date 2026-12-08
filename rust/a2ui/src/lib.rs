@@ -3,7 +3,7 @@
 //! and A2UI's macros and v1.0 builder, ported from A2UI's Python agent SDK by way of the TypeScript ([`macros`],
 //! [`builder`]), A2UI Express (`@a2ui/agent`'s parser and compiler, and the part of `@a2ui/web_core`'s message
 //! processor a block goes through: [`express`]), and a thread's surfaces and the check of a reply, what `a2ui_check`
-//! answers ([`thread`]). No I/O: it builds for wasm32 too.
+//! answers ([`thread`]), and the functions a drawn surface formats its values with ([`functions`]). No I/O: it builds for wasm32 too.
 //!
 //! What the compiler and the processor know of the catalogs (their schema helper's answers, their Zod schemas, their
 //! child references) is recorded from the TypeScript for the board's catalogs (`scripts/catalog-facts.mjs`), so Express
@@ -14,6 +14,7 @@ pub mod builder;
 pub mod catalog;
 pub mod error;
 pub mod express;
+pub mod functions;
 pub mod macros;
 pub mod message;
 pub mod rules;
