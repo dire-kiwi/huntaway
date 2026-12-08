@@ -281,16 +281,19 @@ impl SettingsPage {
     /// mode without notifications gets them.
     fn enable_notifications(&mut self, host: Rc<dyn PushHost>, cx: &mut Context<Self>) {
         let asked = host.request_permission();
+        let store = self.store.clone();
         cx.spawn(async move |this, cx| {
-            let answer = asked.await;
-            let _ = this.update(cx, |p, cx| {
-                let mode = p.notify_prefs().mode;
-                if answer == Permission::Granted && !shows_notifications(&mode) {
-                    let next = if mode == "sound" { "both" } else { "notify" };
-                    p.save_prefs(|s| s.mode = next.into(), cx);
+            // The browser's question can be answered with Settings left.
+            if asked.await == Permission::Granted
+                && let Some(store) = store
+            {
+                let mut p = Prefs::parse(store.raw(KEY).as_deref());
+                if !shows_notifications(&p.mode) {
+                    p.mode = if p.mode == "sound" { "both" } else { "notify" }.into();
+                    store.set_raw(KEY, Some(&p.to_json()));
                 }
-                cx.notify();
-            });
+            }
+            let _ = this.update(cx, |_, cx| cx.notify());
         })
         .detach();
     }

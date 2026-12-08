@@ -3,7 +3,7 @@
 // (settings/Server.tsx's `ReloadButton`, uiVersion.ts), and a rehearsal's strip (layout/RehearsalBanner.tsx).
 import assert from "node:assert/strict"
 import { afterAll, beforeAll, test } from "vite-plus/test"
-import { eventually, failure, seedBoard, startServer, withBrowser } from "./harness.mjs"
+import { eventually, failure, gate, goWithin, seedBoard, startServer, withBrowser } from "./harness.mjs"
 import { routeSockets } from "./servers.mjs"
 
 let server, project
@@ -117,5 +117,20 @@ test("the board's own workflow that couldn't take its place says why", async () 
       "wait Its tasks are running",
     ])
     assert.equal((await server.rpc("workflows.list", { project_id: project.id })).length, 1)
+  })
+})
+
+// On the GPUI page the project stayed on the board's steps.
+test("the board's own workflow takes its place with its editor closed meanwhile", async () => {
+  for (const w of await server.rpc("workflows.list", { project_id: project.id })) await server.rpc("workflows.delete", { id: w.id })
+  await withBrowser(server, {}, async (ui) => {
+    const creates = gate()
+    await routeSockets(ui.page, { handle: (r) => (r.tag === "workflows.create" ? creates.hold() : undefined) })
+    await ui.run([`goto /p/${project.id}/settings/workflows`, `click role=button[name="Board's default"]`, "click Create workflow"])
+    await eventually(() => assert.equal(creates.held(), 1))
+    await goWithin(ui.page, `/p/${project.id}`)
+    await ui.run(["gone [role=dialog]", "wait First task"])
+    creates.release()
+    await eventually(async () => assert.equal((await server.rpc("projects.get", { id: project.id })).use_workflows, true))
   })
 })

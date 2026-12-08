@@ -694,7 +694,7 @@ fn review_of(host: &str, task_id: &str) -> Review {
 }
 
 /// Changes a task's review in the page's storage (none kept once it's empty).
-fn edit_review(key: &str, f: impl FnOnce(&mut Review)) {
+pub(crate) fn edit_review(key: &str, f: impl FnOnce(&mut Review)) {
     let store = store();
     let mut review: Review = store
         .raw(key)

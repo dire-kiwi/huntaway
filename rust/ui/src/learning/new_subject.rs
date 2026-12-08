@@ -136,7 +136,6 @@ pub struct NewSubject {
     busy: bool,
     error: Option<String>,
     on_close: Rc<dyn Fn(&mut App)>,
-    _task: Option<Task<()>>,
 }
 
 impl NewSubject {
@@ -226,7 +225,6 @@ impl NewSubject {
             busy: false,
             error: None,
             on_close,
-            _task: None,
         }
     }
 
@@ -276,22 +274,22 @@ impl NewSubject {
             "learning.create",
             json!({ "subject": subject }),
         );
-        self._task = Some(cx.spawn(async move |this, cx| {
+        let app = self.app.clone();
+        // Detached: it's made with the dialog closed too.
+        cx.spawn(async move |this, cx| {
             let r = run.await;
+            let route = r.as_ref().ok().map(|v| {
+                subject_route(
+                    place.project.as_ref().map(|p| p.id.as_str()),
+                    place.profile.as_ref().map(|p| p.name.as_str()),
+                    v["id"].as_str().unwrap_or_default(),
+                    None,
+                )
+            });
             let _ = this.update(cx, |this, cx| {
                 this.busy = false;
                 match r {
-                    Ok(v) => {
-                        let id = v["id"].as_str().unwrap_or_default().to_owned();
-                        let route = subject_route(
-                            place.project.as_ref().map(|p| p.id.as_str()),
-                            place.profile.as_ref().map(|p| p.name.as_str()),
-                            &id,
-                            None,
-                        );
-                        (this.on_close)(cx);
-                        this.app.update(cx, |a, cx| a.go(&route, cx));
-                    }
+                    Ok(_) => (this.on_close)(cx),
                     Err(e) => {
                         this.error = Some(if e.contains("duplicate") || e.contains("already") {
                             match &place.project {
@@ -305,7 +303,11 @@ impl NewSubject {
                 }
                 cx.notify();
             });
-        }));
+            if let Some(route) = route {
+                app.update(cx, |a, cx| a.go(&route, cx));
+            }
+        })
+        .detach();
     }
 }
 

@@ -37,7 +37,8 @@ use super::text::{kind_style, node_title};
 
 type Callback = Rc<dyn Fn(&mut App)>;
 /// Once it's saved: whether the project's board is to follow its workflows now.
-type OnSaved = Rc<dyn Fn(bool, &mut App)>;
+/// Told once it's saved, and again with why if the project then couldn't be switched to its workflows.
+type OnSaved = Rc<dyn Fn(Option<String>, &mut App)>;
 
 /// A field's look, and what its accessibility node has besides its text (`type="number"`, an `aria-label`).
 pub struct FieldStyle {
@@ -522,19 +523,30 @@ impl WorkflowEditor {
             && self.opened.workflow.is_none()
             && self.enabled
             && !self.project.use_workflows;
+        let (id, on_saved) = (self.project.id.clone(), self.on_saved.clone());
         cx.spawn(async move |this, cx| {
             let r = client.mutate(&host, method, payload).await;
+            let saved = r.is_ok();
             let _ = this.update(cx, |e, cx| {
                 e.busy = false;
                 match r {
-                    Ok(_) => {
-                        (e.on_saved)(switch, cx);
-                        (e.on_close)(cx);
-                    }
+                    Ok(_) => (e.on_close)(cx),
                     Err(err) => e.err = Some(err.to_string()),
                 }
                 cx.notify();
             });
+            if !saved {
+                return;
+            }
+            cx.update(|cx| on_saved(None, cx));
+            // The first workflow of the board's own steps takes its place (`switchToWorkflows`), with the editor and
+            // Settings closed too.
+            if switch {
+                let patch = json!({"id": id, "patch": {"use_workflows": true}});
+                if let Err(e) = client.mutate(&host, "projects.update", patch).await {
+                    cx.update(|cx| on_saved(Some(e.to_string()), cx));
+                }
+            }
         })
         .detach();
     }

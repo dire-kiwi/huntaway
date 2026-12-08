@@ -6,7 +6,7 @@ use std::rc::Rc;
 
 use gpui::{
     AnyElement, App, AppContext, ClickEvent, Context, Entity, IntoElement, ParentElement, Render,
-    SharedString, Styled, Task, WeakEntity, Window, div, prelude::*, px,
+    SharedString, Styled, WeakEntity, Window, div, prelude::*, px,
 };
 use huntaway_a11y::A11yExt as _;
 use huntaway_client::Client;
@@ -181,7 +181,6 @@ pub struct AskBox {
     input: Entity<TextInput>,
     busy: bool,
     error: Option<String>,
-    _task: Option<Task<()>>,
 }
 
 impl AskBox {
@@ -223,7 +222,6 @@ impl AskBox {
             input,
             busy: false,
             error: None,
-            _task: None,
         }
     }
 
@@ -258,7 +256,8 @@ impl AskBox {
             "learning.ask",
             json!({ "id": self.subject, "question": { "page": self.page, "quote": d.quote, "anchor": anchor, "text": text } }),
         );
-        self._task = Some(cx.spawn(async move |this, cx| {
+        // Detached: it goes on with the guide left.
+        cx.spawn(async move |this, cx| {
             let r = run.await;
             let _ = this.update(cx, |b, cx| {
                 b.busy = false;
@@ -276,7 +275,8 @@ impl AskBox {
                 }
                 cx.notify();
             });
-        }));
+        })
+        .detach();
         cx.notify();
     }
 }
@@ -346,7 +346,6 @@ pub struct CommentThread {
     mds: Mds,
     /// Where it is, as last drawn.
     pub bounds: huntaway_widgets::popover::Measured,
-    _task: Option<Task<()>>,
 }
 
 impl CommentThread {
@@ -372,7 +371,6 @@ impl CommentThread {
             now,
             mds: Mds::default(),
             bounds: Default::default(),
-            _task: None,
         }
     }
 
@@ -401,7 +399,8 @@ impl CommentThread {
         self.error = None;
         self.busy = true;
         let run = super::mutate(&self.client, &self.host, method, payload);
-        self._task = Some(cx.spawn(async move |this, cx| {
+        // Detached: it goes on with the guide left.
+        cx.spawn(async move |this, cx| {
             let r = run.await;
             let _ = this.update(cx, |t, cx| {
                 t.busy = false;
@@ -417,7 +416,8 @@ impl CommentThread {
                 }
                 cx.notify();
             });
-        }));
+        })
+        .detach();
         cx.notify();
     }
 

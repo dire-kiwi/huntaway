@@ -310,6 +310,13 @@ export async function changeTasks(page, change) {
   })
 }
 
+/** Goes to `path` within the page, as a link of its own does: what it has under way goes on (`goto` loads it again). */
+export const goWithin = (page, path) =>
+  page.evaluate((to) => {
+    history.pushState(null, "", to)
+    dispatchEvent(new PopStateEvent("popstate"))
+  }, path)
+
 /** A gate for `routeRpc`: `hold()` is a promise the handler returns, which `release()` lets through. */
 export function gate() {
   const waiting = []

@@ -747,11 +747,15 @@ impl ChangesView {
             let r = client
                 .mutate(&host, "tasks.send", json!({ "id": id, "text": text }))
                 .await;
+            let ids: Vec<String> = comments.iter().map(|c| c.id.clone()).collect();
+            // Sent, so no longer the review's, whether or not the changes still show: the composer would send them again.
+            if r.is_ok() {
+                crate::composer::edit_review(&review_key(&host, &id), |r| r.remove_comments(&ids));
+            }
             this.update(cx, |v, cx| {
                 v.sending = false;
                 match r {
                     Ok(_) => {
-                        let ids: Vec<String> = comments.iter().map(|c| c.id.clone()).collect();
                         v.edit_review(cx, |r| r.remove_comments(&ids));
                         v.review_open = false;
                     }

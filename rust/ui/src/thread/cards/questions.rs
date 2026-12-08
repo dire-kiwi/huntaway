@@ -52,6 +52,11 @@ fn write_draft(store: Option<&Store>, question: &str, draft: Option<&str>) {
     }
 }
 
+/// `threads.answerQuestion`'s payload for question `id` of `task`.
+fn answer_payload(task: &str, id: i64, choices: Vec<String>, text: Option<String>) -> Value {
+    json!({ "task_id": task, "request_id": format!("legacy:{id}"), "choices": choices, "text": text })
+}
+
 /// A quiz card the thread's list doesn't draw, as the mirror has it (see `ThreadView::quiz_summary`).
 pub(in crate::thread) struct QuizSummary {
     /// Waiting for its answer.
@@ -222,7 +227,7 @@ impl ThreadView {
         let Some(task) = self.task.as_ref().map(|t| t.id.clone()) else {
             return;
         };
-        let payload = json!({ "task_id": task, "request_id": format!("legacy:{id}"), "choices": choices, "text": text });
+        let payload = answer_payload(&task, id, choices, text);
         self.act(
             card,
             what,
@@ -766,16 +771,32 @@ impl ThreadView {
             .and_then(|c| str_of(c, "starter"))
             .unwrap_or("")
             .to_owned();
-        self.answer_question(key, "answer", id_, choices, text, cx, move |v, cx| {
+        let Some(task) = self.task.as_ref().map(|t| t.id.clone()) else {
+            return;
+        };
+        let payload = answer_payload(&task, id_, choices, text);
+        let kept = move |cx: &mut App| {
             if !hint {
-                v.cards.picks.remove(&k);
                 write_draft(crate::app::page_store(cx).as_ref(), &question, None);
-                v.cards.drafted.insert(format!("{k}/quiz"), starter.clone());
-                if let Some(input) = v.cards.inputs.get(&format!("{k}/quiz")).cloned() {
-                    input.update(cx, |i, cx| i.set_text(&starter, cx));
-                }
             }
-        });
+        };
+        self.act_then(
+            key,
+            "answer",
+            "threads.answerQuestion",
+            payload,
+            cx,
+            kept,
+            move |v, _, cx| {
+                if !hint {
+                    v.cards.picks.remove(&k);
+                    v.cards.drafted.insert(format!("{k}/quiz"), starter.clone());
+                    if let Some(input) = v.cards.inputs.get(&format!("{k}/quiz")).cloned() {
+                        input.update(cx, |i, cx| i.set_text(&starter, cx));
+                    }
+                }
+            },
+        );
     }
 
     fn quiz_answer(&mut self, key: &str, id_: i64, request: &Value, cx: &mut Context<Self>) {

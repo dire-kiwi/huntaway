@@ -7,6 +7,9 @@
 //! The switches of the ones from elsewhere save the whole list, so each click builds on the ones before it (not on what
 //! was last read) and the saves go one at a time; while they save, they show as clicked (IA-63).
 
+use std::cell::RefCell;
+use std::collections::{HashMap, VecDeque};
+
 use gpui::{
     AnyElement, Context, IntoElement, ParentElement, SharedString, Styled, Window, div, prelude::*,
     px,
@@ -27,18 +30,56 @@ use super::parts::{error_line, help_text};
 use super::tool_editors::ToolDialog;
 use super::tools::describe;
 
-/// What the tab keeps while it shows: which "from elsewhere" lists are open, the names typed to turn off, and the
-/// switches clicked while their saves are on their way.
+/// What the tab keeps while it shows: which "from elsewhere" lists are open.
 #[derive(Default)]
 pub struct ToolsTab {
     pub project: String,
     pub open: [bool; 2],
+}
+
+/// The switches of a project's skills and servers clicked while their saves are on their way: kept for the page's life,
+/// as the saves go on with the tab (or Settings) left, each project's on its own.
+#[derive(Default)]
+struct Saves {
     /// The disabled lists as clicked (skills, servers), while saves are queued or running and until the list read
     /// after them has come.
-    pub wanted: Option<(Vec<String>, Vec<String>)>,
-    /// The lists' keys to save, in order.
-    pub queue: Vec<usize>,
-    pub saving: bool,
+    wanted: Option<(Vec<String>, Vec<String>)>,
+    /// How many switches aren't saved yet: the lists go one at a time, in the order they were clicked.
+    queue: VecDeque<Click>,
+    saving: bool,
+}
+
+/// A switch clicked: which list it's in, its name, and what it was switched to.
+struct Click {
+    which: usize,
+    name: String,
+    on: bool,
+}
+
+impl Saves {
+    fn set(&mut self, c: &Click, on: bool) {
+        let Some((skills, servers)) = &mut self.wanted else {
+            return;
+        };
+        let list = if c.which == 0 { skills } else { servers };
+        list.retain(|n| *n != c.name);
+        if !on {
+            list.push(c.name.clone());
+        }
+    }
+}
+
+thread_local! {
+    /// By the project's host and id.
+    static SAVES: RefCell<HashMap<String, Saves>> = RefCell::default();
+}
+
+fn saves<R>(host: &str, project: &str, f: impl FnOnce(&mut Saves) -> R) -> R {
+    SAVES.with(|s| {
+        f(s.borrow_mut()
+            .entry(format!("{host}\n{project}"))
+            .or_default())
+    })
 }
 
 const KEYS: [&str; 2] = ["disabled_skills", "disabled_mcp_servers"];
@@ -90,11 +131,13 @@ impl SettingsPage {
         // The switches show as clicked while their saves are on their way and the list is read again after them, as
         // the React page's do: the read from before the last save came back would undo the clicks, and a click
         // building on it would send them undone.
-        let tab = &mut self.local.tools_tab;
-        if !tab.saving && tab.queue.is_empty() && !read.waiting {
-            tab.wanted = None;
-        }
-        if let Some((skills, servers)) = &self.local.tools_tab.wanted {
+        let wanted = saves(host, project_id, |s| {
+            if !s.saving && s.queue.is_empty() && !read.waiting {
+                s.wanted = None;
+            }
+            s.wanted.clone()
+        });
+        if let Some((skills, servers)) = wanted {
             tools["disabled_skills"] = json!(skills);
             tools["disabled_mcp_servers"] = json!(servers);
         }
@@ -184,57 +227,60 @@ impl SettingsPage {
         read: &Value,
         cx: &mut Context<Self>,
     ) {
-        let tab = &mut self.local.tools_tab;
-        let (mut skills, mut servers) = tab.wanted.clone().unwrap_or_else(|| {
-            (
-                strings(&read["disabled_skills"]),
-                strings(&read["disabled_mcp_servers"]),
-            )
-        });
-        let list = if which == 0 {
-            &mut skills
-        } else {
-            &mut servers
+        let click = Click {
+            which,
+            name: name.to_string(),
+            on,
         };
-        list.retain(|n| n != name);
-        if !on {
-            list.push(name.to_string());
-        }
-        tab.wanted = Some((skills, servers));
-        tab.queue.push(which);
-        self.next_tools_save(host.to_string(), project.to_string(), cx);
-    }
-
-    fn next_tools_save(&mut self, host: String, project: String, cx: &mut Context<Self>) {
-        let tab = &mut self.local.tools_tab;
-        if tab.saving {
+        let idle = saves(host, project, |s| {
+            s.wanted.get_or_insert_with(|| {
+                (
+                    strings(&read["disabled_skills"]),
+                    strings(&read["disabled_mcp_servers"]),
+                )
+            });
+            s.set(&click, on);
+            s.queue.push_back(click);
+            !std::mem::replace(&mut s.saving, true)
+        });
+        cx.notify();
+        if !idle {
             return;
         }
-        if tab.queue.is_empty() {
-            // All saved: the list is being read again (a change's answer comes after its group is asked for again),
-            // and shows as clicked until that read has come.
-            cx.notify();
-            return;
-        }
-        let which = tab.queue.remove(0);
-        let list = tab
-            .wanted
-            .as_ref()
-            .map(|(a, b)| if which == 0 { a.clone() } else { b.clone() })
-            .unwrap_or_default();
-        tab.saving = true;
-        let payload = json!({"project_id": project, "patch": {KEYS[which]: list}});
-        self.mutate(
-            "project-tools",
-            &host.clone(),
-            "agentTools.updateProject",
-            payload,
-            move |p, _, cx| {
-                p.local.tools_tab.saving = false;
-                p.next_tools_save(host, project, cx);
-            },
-            cx,
-        );
+        let (client, host, project) = (self.client.clone(), host.to_string(), project.to_string());
+        cx.spawn(async move |this, cx| {
+            let next = || {
+                saves(&host, &project, |s| {
+                    let Some(c) = s.queue.pop_front() else {
+                        // All saved: the list is being read again (a change's answer comes after its group is asked
+                        // for again), and shows as clicked until that read has come.
+                        s.saving = false;
+                        return None;
+                    };
+                    let (skills, servers) = s.wanted.clone().unwrap_or_default();
+                    Some((if c.which == 0 { skills } else { servers }, c))
+                })
+            };
+            while let Some((list, click)) = next() {
+                let payload = json!({"project_id": project, "patch": {KEYS[click.which]: list}});
+                let r = client
+                    .mutate(&host, "agentTools.updateProject", payload)
+                    .await;
+                // One that couldn't be saved goes back, and isn't in those after it.
+                if r.is_err() {
+                    saves(&host, &project, |s| s.set(&click, !click.on));
+                }
+                let _ = this.update(cx, |p, cx| {
+                    if p.local.tools_tab.project == project {
+                        p.actions.entry("project-tools".into()).or_default().error =
+                            r.err().map(|e| e.to_string());
+                    }
+                    cx.notify();
+                });
+            }
+            let _ = this.update(cx, |_, cx| cx.notify());
+        })
+        .detach();
     }
 
     #[allow(clippy::too_many_arguments)]

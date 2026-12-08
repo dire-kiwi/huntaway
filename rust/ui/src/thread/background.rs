@@ -247,16 +247,15 @@ impl BackgroundBanner {
                 }
                 Err(e) => Err(e.unwrap_or_else(|| "no answer".into())),
             };
+            // Its page opens with the thread left too.
+            if let Some(url) = shared.as_ref().ok().and_then(|s| s.local.as_ref()) {
+                cx.update(|cx| huntaway_widgets::links::open_url(cx, url));
+            }
             let _ = this.update(cx, |v, cx| {
                 let row = v.rows.entry(key).or_default();
                 row.forwarding = false;
                 match shared {
-                    Ok(shared) => {
-                        if let Some(url) = &shared.local {
-                            huntaway_widgets::links::open_url(cx, url);
-                        }
-                        row.shared = Some(shared);
-                    }
+                    Ok(shared) => row.shared = Some(shared),
                     Err(e) => v.err = Some(format!("Couldn't forward the port: {e}")),
                 }
                 cx.notify();

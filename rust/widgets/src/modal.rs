@@ -388,7 +388,6 @@ pub struct ConfirmModal {
     on_close: Handler,
     busy: bool,
     error: Option<String>,
-    task: Option<Task<()>>,
     _open: Open,
 }
 
@@ -412,7 +411,6 @@ impl ConfirmModal {
             on_close: Rc::new(on_close),
             busy: false,
             error: None,
-            task: None,
             _open: Open::new(),
         }
     }
@@ -452,7 +450,9 @@ impl ConfirmModal {
         self.busy = true;
         self.error = None;
         let run = (self.on_confirm)(window, cx);
-        self.task = Some(cx.spawn_in(window, async move |this, cx| {
+        // Detached: what was confirmed goes on with the dialog closed. A call let go of is stopped on its host, wherever
+        // it has got to.
+        cx.spawn_in(window, async move |this, cx| {
             let result = run.await;
             this.update_in(cx, |this, window, cx| {
                 this.busy = false;
@@ -463,7 +463,8 @@ impl ConfirmModal {
                 cx.notify();
             })
             .ok();
-        }));
+        })
+        .detach();
         cx.notify();
     }
 }
@@ -549,6 +550,8 @@ impl Render for ConfirmModal {
 
 #[cfg(test)]
 mod tests {
+    use std::time::Duration;
+
     use gpui::{Context, FocusHandle, Modifiers, Render, TestAppContext, VisualTestContext};
 
     use super::*;
@@ -643,5 +646,40 @@ mod tests {
         cx.simulate_keystrokes("ctrl-enter");
         cx.simulate_keystrokes("escape");
         assert_eq!(counts(cx), (1, 3, 1));
+    }
+
+    /// Closed while what it confirmed is on its way (Escape, or the page left): that goes on to its end.
+    #[gpui::test]
+    fn what_was_confirmed_goes_on_with_the_dialog_gone(cx: &mut TestAppContext) {
+        let done = Rc::new(Cell::new(false));
+        let took = Duration::from_secs(1);
+        let window = cx.add_empty_window();
+        let modal = window.update(|_, cx| {
+            let done = done.clone();
+            cx.new(|_| {
+                ConfirmModal::new(
+                    "Delete task",
+                    vec![],
+                    "Delete",
+                    move |_, cx| {
+                        let done = done.clone();
+                        cx.spawn(async move |cx| {
+                            cx.background_executor().timer(took).await;
+                            done.set(true);
+                            Ok(())
+                        })
+                    },
+                    |_, _| panic!("it's closed already"),
+                )
+            })
+        });
+        window.update(|w, cx| modal.update(cx, |m, cx| m.confirm(w, cx)));
+        let gone = modal.downgrade();
+        drop(modal);
+        window.run_until_parked();
+        assert!(gone.upgrade().is_none() && !done.get());
+        window.executor().advance_clock(took);
+        window.run_until_parked();
+        assert!(done.get());
     }
 }

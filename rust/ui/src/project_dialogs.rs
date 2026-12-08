@@ -79,14 +79,17 @@ impl ArchiveDialog {
                     json!({"id": id, "patch": {"archived": true}}),
                 )
                 .await;
-            let _ = this.update_in(cx, |d, window, cx| match r {
-                Err(e) => {
+            if let Err(e) = r {
+                let _ = this.update(cx, |d, cx| {
                     d.busy = false;
                     d.error = Some(failed(&e));
                     cx.notify();
-                }
-                Ok(_) => {
-                    // Off the page that showed it (its board, or one of its tasks): home.
+                });
+                return;
+            }
+            let _ = this.update_in(cx, |_, window, cx| close(window, cx));
+            let _ = cx.update(|_, cx| {
+                    // Off the page that showed it (its board, or one of its tasks): home, with the dialog closed too.
                     let a = app.read(cx);
                     let route = a.route();
                     let task = match &route {
@@ -99,12 +102,10 @@ impl ArchiveDialog {
                                 == Some(id.as_str())
                         });
                     let router = a.router.clone();
-                    close(window, cx);
                     if here {
                         router.navigate(&route::href(&Route::Home), true);
                         app.update(cx, |_, cx| cx.notify());
                     }
-                }
             });
         })
         .detach();
@@ -244,13 +245,17 @@ impl GroupNameDialog {
                     err.get_or_insert(failed(&e));
                 }
             }
-            let _ = this.update_in(cx, |d, window, cx| {
-                if let Some(e) = err {
+            if let Some(e) = err {
+                let _ = this.update(cx, |d, cx| {
                     d.busy = false;
                     d.error = Some(e);
                     cx.notify();
-                    return;
-                }
+                });
+                return;
+            }
+            let _ = this.update_in(cx, |_, window, cx| close(window, cx));
+            // With the dialog closed too.
+            let _ = cx.update(|_, cx| {
                 if !initial.is_empty() {
                     let a = app.read(cx);
                     // Off the board of the group as it was named, to the renamed one's; a renamed group stays
@@ -279,7 +284,6 @@ impl GroupNameDialog {
                     }
                     app.update(cx, |_, cx| cx.notify());
                 }
-                close(window, cx);
             });
         })
         .detach();

@@ -6,11 +6,13 @@
 //! sent, booted again (another `boot_id`), or, its boot unread before, answers with no restart under way; or when its
 //! restart failed.
 
+use std::cell::RefCell;
+use std::collections::HashMap;
 use std::time::Duration;
 
 use futures::FutureExt;
 use gpui::{
-    AnyElement, Context, IntoElement, ParentElement, SharedString, Styled, div, prelude::*, px,
+    AnyElement, App, Context, IntoElement, ParentElement, SharedString, Styled, div, prelude::*, px,
 };
 use huntaway_a11y::{A11yExt as _, Node, Role};
 use huntaway_client::board::Board;
@@ -30,6 +32,22 @@ pub struct UpdateState {
     pub phase: Option<String>,
     pub error: Option<String>,
     pub up_to_date: bool,
+}
+
+thread_local! {
+    /// Each host's Update, by host id, for as long as the page is open (`hostUpdateAtom`): it goes on with Settings left.
+    static UPDATES: RefCell<HashMap<String, UpdateState>> = RefCell::default();
+}
+
+fn update_of(host: &str) -> UpdateState {
+    UPDATES.with(|u| u.borrow().get(host).cloned().unwrap_or_default())
+}
+
+fn set_update(host: &str, state: UpdateState, cx: &mut App) {
+    if update_of(host) != state {
+        UPDATES.with(|u| u.borrow_mut().insert(host.to_owned(), state));
+        cx.refresh_windows();
+    }
 }
 
 /// What Update would take a host to (`UpdateOffer`): whether it's offered, and the release or commit it sends.
@@ -141,12 +159,7 @@ impl SettingsPage {
         let local: Option<Host> = board.hosts.iter().find(|h| h.local).map(|h| (**h).clone());
         let all: Vec<Host> = board.hosts.iter().map(|h| (**h).clone()).collect();
         let target = self.update_commit(board, cx);
-        let state = self
-            .local
-            .host_updates
-            .get(&host.id)
-            .cloned()
-            .unwrap_or_default();
+        let state = update_of(&host.id);
         let behind = !host.local
             && host.commit.is_some()
             && local.as_ref().and_then(|l| l.commit.as_ref()).is_some()
@@ -279,11 +292,6 @@ impl SettingsPage {
         )
     }
 
-    fn set_update(&mut self, host: &str, state: UpdateState, cx: &mut Context<Self>) {
-        self.local.host_updates.insert(host.to_string(), state);
-        cx.notify();
-    }
-
     /// Updates each of `hosts` but those already updating (`updateHosts`), then follows each to its end.
     pub fn update_hosts(
         &mut self,
@@ -293,16 +301,11 @@ impl SettingsPage {
         cx: &mut Context<Self>,
     ) {
         for host in hosts {
-            if self
-                .local
-                .host_updates
-                .get(&host.id)
-                .is_some_and(|s| s.phase.is_some())
-            {
+            if update_of(&host.id).phase.is_some() {
                 continue;
             }
             let offer = offer_of(&host, local.as_ref(), target.as_deref());
-            self.set_update(
+            set_update(
                 &host.id,
                 UpdateState {
                     phase: Some("starting".into()),
@@ -311,7 +314,7 @@ impl SettingsPage {
                 cx,
             );
             let client = self.client.clone();
-            cx.spawn(async move |this, cx| {
+            cx.spawn(async move |_, cx| {
                 // Its status, None when it doesn't answer in time.
                 let bg = cx.background_executor().clone();
                 let status = async |client: &huntaway_client::Client, id: &str| {
@@ -337,9 +340,7 @@ impl SettingsPage {
                     .await;
                 client.invalidate(&host.id, &["admin"]);
                 let set = |state: UpdateState, cx: &mut gpui::AsyncApp| {
-                    let id = host.id.clone();
-                    this.update(cx, |p, cx| p.set_update(&id, state, cx))
-                        .is_ok()
+                    cx.update(|cx| set_update(&host.id, state, cx));
                 };
                 match sent {
                     Err(e) => {
@@ -368,23 +369,15 @@ impl SettingsPage {
                 let mut polls: u32 = 0;
                 let mut phase = "starting".to_string();
                 loop {
-                    let listed = this
-                        .update(cx, |p, _| {
-                            p.client
-                                .board()
-                                .get()
-                                .hosts
-                                .iter()
-                                .find(|h| h.id == host.id)
-                                .cloned()
-                        })
-                        .ok()
-                        .flatten();
-                    let back = listed.is_some_and(|l| match &offer.to {
-                        Some(to) if offer.release => l.version.as_deref() == Some(to),
-                        Some(to) => l.commit.as_deref() == Some(to),
-                        None => false,
-                    });
+                    let board = client.board().get();
+                    let back =
+                        board.hosts.iter().find(|h| h.id == host.id).is_some_and(
+                            |l| match &offer.to {
+                                Some(to) if offer.release => l.version.as_deref() == Some(to),
+                                Some(to) => l.commit.as_deref() == Some(to),
+                                None => false,
+                            },
+                        );
                     if back {
                         set(UpdateState::default(), cx);
                         return;
@@ -425,15 +418,13 @@ impl SettingsPage {
                             }
                         }
                     }
-                    if !set(
+                    set(
                         UpdateState {
                             phase: Some(phase.clone()),
                             ..Default::default()
                         },
                         cx,
-                    ) {
-                        return;
-                    }
+                    );
                     polls += 1;
                     if POLL * polls > GIVE_UP {
                         set(

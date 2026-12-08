@@ -483,6 +483,21 @@ impl ThreadView {
         cx: &mut Context<Self>,
         done: impl FnOnce(&mut Self, Value, &mut Context<Self>) + 'static,
     ) {
+        self.act_then(card, what, method, payload, cx, |_| {}, done);
+    }
+
+    /// [`Self::act`], with `kept` run once it's done whether or not the thread still shows: for what the page keeps.
+    #[allow(clippy::too_many_arguments)]
+    fn act_then(
+        &mut self,
+        card: &str,
+        what: &str,
+        method: &'static str,
+        payload: Value,
+        cx: &mut Context<Self>,
+        kept: impl FnOnce(&mut App) + 'static,
+        done: impl FnOnce(&mut Self, Value, &mut Context<Self>) + 'static,
+    ) {
         if self.cards.busy.contains_key(card) {
             return;
         }
@@ -492,6 +507,9 @@ impl ThreadView {
         let (client, host) = (self.client.clone(), self.host.clone());
         cx.spawn(async move |this: gpui::WeakEntity<Self>, cx| {
             let result = client.mutate(&host, method, payload).await;
+            if result.is_ok() {
+                cx.update(kept);
+            }
             let _ = this.update(cx, |v, cx| {
                 v.cards.busy.remove(&card);
                 match result {

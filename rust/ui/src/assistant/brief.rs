@@ -457,8 +457,8 @@ impl BriefView {
     /// A rating: kept here at once, and taken back if it isn't saved. Pressing a pressed one takes it back.
     fn rate(&mut self, item: &BriefItem, pressed: &'static str, cx: &mut Context<Self>) {
         let key = item_key(item.kind, &item.topic);
-        let before = self.rated.clone();
-        let rating = if before.get(&key).map(String::as_str) == Some(pressed) {
+        let before = self.rated.get(&key).cloned();
+        let rating = if before.as_deref() == Some(pressed) {
             "clear"
         } else {
             pressed
@@ -466,7 +466,7 @@ impl BriefView {
         if rating == "clear" {
             self.rated.remove(&key);
         } else {
-            self.rated.insert(key, rating.to_owned());
+            self.rated.insert(key.clone(), rating.to_owned());
         }
         self.save_rated();
         let payload = json!({
@@ -476,22 +476,35 @@ impl BriefView {
             "topic": item.topic,
             "text": item.title,
         });
-        let host = self.host.clone();
-        mutate(
-            &self.client,
-            &host,
-            "assistant.briefFeedback",
-            payload,
-            cx,
-            move |v, r, _| match r {
-                Ok(_) => v.err = None,
-                Err(why) => {
-                    v.err = why.map(|w| format!("That rating wasn't saved: {w}"));
-                    v.rated = before;
-                    v.save_rated();
-                }
-            },
-        );
+        let (client, host, store) = (self.client.clone(), self.host.clone(), self.store.clone());
+        let kept = store_key(&host, &self.task_id);
+        cx.spawn(async move |this, cx| {
+            let r = client
+                .mutate(&host, "assistant.briefFeedback", payload)
+                .await;
+            let back = |rated: &mut BTreeMap<String, String>| match &before {
+                Some(b) => rated.insert(key.clone(), b.clone()),
+                None => rated.remove(&key),
+            };
+            // Taken back where it's kept too, whether or not the tab is still there.
+            if r.is_err()
+                && let Some(s) = store
+            {
+                let mut rated = parse_rated(s.raw(&kept).as_deref());
+                back(&mut rated);
+                let v = serde_json::to_string(&rated).unwrap_or_default();
+                s.set_raw(&kept, Some(&v));
+            }
+            let _ = this.update(cx, |v, cx| {
+                v.err = r.err().and_then(|e| {
+                    back(&mut v.rated);
+                    let why = crate::task::model::error_text(&e)?;
+                    Some(format!("That rating wasn't saved: {why}"))
+                });
+                cx.notify();
+            });
+        })
+        .detach();
         cx.notify();
     }
 

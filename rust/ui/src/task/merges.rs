@@ -521,21 +521,19 @@ impl TaskView {
                         k.busy = true;
                         k.err = None;
                     });
-                    let id = first.clone();
-                    view.mutate(
-                        &host,
-                        "tasks.mergeTarget",
-                        json!({ "id": first, "to": to }),
-                        cx,
-                        move |_, r, _| {
-                            kept(&id, |k| {
-                                k.busy = false;
-                                if let Err(Some(why)) = r {
-                                    k.err = Some(why);
-                                }
-                            });
-                        },
-                    );
+                    let client = view.client.clone();
+                    cx.spawn(async move |this, cx| {
+                        let payload = json!({ "id": first, "to": to });
+                        let r = client.mutate(&host, "tasks.mergeTarget", payload).await;
+                        // Kept for the page's life, so settled with the task closed too.
+                        kept(&first, |k| {
+                            k.busy = false;
+                            k.err = r.err().and_then(|e| super::model::error_text(&e));
+                        });
+                        this.update(cx, |_, cx| cx.notify()).ok();
+                    })
+                    .detach();
+                    cx.notify();
                 })
                 .ok();
             }
