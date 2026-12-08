@@ -1,5 +1,6 @@
 //! The files a text lists as attached to it (task/Attachments.tsx' `AttachmentList`), as a task's description, a
-//! message in the thread and one on its way there show them, and the message being written: a picture's thumbnail, which opens it at full size, another file's chip, which downloads it.
+//! message in the thread and one on its way there show them, and the message being written: a picture's thumbnail,
+//! which opens it at full size, another file's chip, which downloads it.
 
 use std::cell::RefCell;
 use std::collections::VecDeque;
@@ -153,7 +154,7 @@ impl RenderOnce for Thumb {
                         .on_click(move |_, _, cx| {
                             let mime = "application/octet-stream";
                             if !crate::frames::download_bytes(cx, &name, mime, &bytes) {
-                                log::warn!("{name} wasn't saved: there's nowhere to");
+                                lightbox::save_as(&name, bytes.to_vec(), cx);
                             }
                         })
                         .a11y(

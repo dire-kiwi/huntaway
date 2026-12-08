@@ -63,6 +63,13 @@ impl History for BrowserHistory {
             web_sys::console::warn_1(&e);
         }
     }
+
+    /// The router takes the entry gone back to from its `popstate` ([`router`]).
+    fn back(&self) {
+        if let Ok(history) = window().history() {
+            let _ = history.back();
+        }
+    }
 }
 
 /// The page's router, following the back and forward buttons.

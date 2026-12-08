@@ -7,7 +7,7 @@
 //! (panels.rs), the worktree (worktree.rs) and the agent (agent.rs); the column beside the other tabs is key_items.rs.
 
 use gpui::{
-    AnyElement, App, AppContext, Context, Entity, IntoElement, ParentElement, SharedString, Styled,
+    AnyElement, AppContext, Context, Entity, IntoElement, ParentElement, SharedString, Styled,
     Window, div, prelude::*, px,
 };
 use huntaway_a11y::A11yExt as _;
@@ -35,7 +35,7 @@ pub(super) const COLLAPSED_KEY: &str = "ia.details.collapsed";
 
 /// What the details keep between frames.
 pub struct DetailsState {
-    /// The task marked seen in In review (once per task).
+    /// The task last marked seen in In review, while it's still unread there and shown.
     pub marked_seen: Option<String>,
     /// The Title section's field while it's edited, and why its save failed.
     pub(super) title: Option<Entity<TextInput>>,
@@ -736,26 +736,4 @@ pub(crate) fn todos_section(task: &Task) -> Option<AnyElement> {
         .child(huntaway_a11y::text(format!("{done}/{}", task.todos.len())))
         .into_any_element();
     Some(section("Todo list", Some(right), Some(list.into_any_element())).into_any_element())
-}
-
-impl TaskView {
-    /// Whether a field of its details holds something unsaved (React's `data-draft`): the title or the description
-    /// being edited, changed.
-    pub(crate) fn has_draft(&self, cx: &App) -> bool {
-        let task = self.client.board().with(|b| {
-            model::find_task(b, &self.task_id).map(|t| (t.title.clone(), t.description.clone()))
-        });
-        let Some((title, description)) = task else {
-            return false;
-        };
-        self.details
-            .title
-            .as_ref()
-            .is_some_and(|i| i.read(cx).text() != title)
-            || self
-                .details
-                .desc
-                .as_ref()
-                .is_some_and(|(i, _)| i.read(cx).text() != description)
-    }
 }

@@ -81,6 +81,17 @@ pub fn draft_of(host: &str, task_id: &str, store: &Store, cx: &mut App) -> Entit
     draft
 }
 
+/// Whether the task's draft, shown in a composer, has something in it: text, or a file (the composer's `data-draft`).
+pub fn held(host: &str, task_id: &str, cx: &App) -> bool {
+    let key = composer_draft(host, task_id).key;
+    DRAFTS
+        .with(|m| m.borrow().get(&key).cloned())
+        .is_some_and(|d| {
+            let d = d.read(cx);
+            !d.text.trim().is_empty() || d.has_files()
+        })
+}
+
 /// A picture of an attachment on `host`, if this page uploaded it.
 pub fn image(host: &str, id: &str) -> Option<Arc<Image>> {
     IMAGES.with(|m| m.borrow().get(&(host.into(), id.into())).cloned())
@@ -179,7 +190,6 @@ impl Draft {
             });
             let data = base64::engine::general_purpose::STANDARD.encode(&file.data);
             let (client, host) = (client.clone(), self.host.clone());
-            let bytes = file.data;
             cx.spawn(async move |this, cx| {
                 let r = client
                     .mutate(
@@ -196,7 +206,6 @@ impl Draft {
                     d.pending.remove(at);
                     match r.map(serde_json::from_value::<AttachmentRef>) {
                         Ok(Ok(a)) => {
-                            keep_image(&d.host, &a.id, &a.name, bytes);
                             d.files.push(a);
                             d.save();
                         }

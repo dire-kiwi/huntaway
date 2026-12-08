@@ -201,8 +201,7 @@ impl TaskView {
                         project_id: id.clone(),
                     });
                 } else {
-                    // `history.back()`: what the view was opened over.
-                    r.close_task(false);
+                    r.back();
                 }
             })
         };

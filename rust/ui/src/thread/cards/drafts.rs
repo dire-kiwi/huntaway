@@ -59,6 +59,13 @@ pub(super) struct EventDraft {
     changes: Vec<&'static str>,
 }
 
+impl EventDraft {
+    /// Whether the card has the event itself: a new one, or a change's new values.
+    pub(super) fn shown(&self) -> bool {
+        self.create || !self.changes.is_empty()
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub(super) enum Draft {
     Mail(MailDraft),
@@ -1156,9 +1163,7 @@ impl ThreadView {
                             .child(huntaway_a11y::text(format!("{changes}{of}{end}"))),
                     )
                 })
-                .when(create || !event.changes.is_empty(), |d| {
-                    d.child(Self::event_view(event))
-                })
+                .when(event.shown(), |d| d.child(Self::event_view(event)))
                 .into_any_element()
         };
         let body: AnyElement = if pending {

@@ -20,25 +20,21 @@
 //! `/rewind` (and picking it from the `/` menu) opens the task's rewinding (G3.5, [`crate::review::rewind`]), which the
 //! composer draws, with the note over the box while the agent's next run takes its conversation back; a rewind that
 //! took the conversation back puts the message rewound to in front of the draft ([`rewound`]).
-//!
-//! Not here (other tasks'): the Changes tab's line comments that go with a
-//! message (G4.1), a Codex or ACP config's own models (`configs.models`; Claude's aliases are offered), Settings →
-//! Voice from the microphone's "Set up dictation" (its title says where), and downloading a file attached.
 
+mod dictation;
 pub mod draft;
 pub mod model;
+mod model_effort;
 pub(crate) mod parts;
 
 use std::cell::RefCell;
 use std::rc::Rc;
-use std::time::Duration;
 
-use base64::Engine as _;
 use futures::future::LocalBoxFuture;
 use gpui::{
     AnyElement, AnyView, App, AppContext as _, Context, Entity, InteractiveElement, IntoElement,
-    KeyDownEvent, KeyUpEvent, ParentElement, Pixels, Point, Render, ScrollHandle,
-    StatefulInteractiveElement, Styled, Subscription, WeakEntity, Window, div, prelude::*, px,
+    ParentElement, Pixels, Point, Render, ScrollHandle, StatefulInteractiveElement, Styled,
+    Subscription, WeakEntity, Window, div, prelude::*, px,
 };
 use huntaway_a11y::A11yExt as _;
 use huntaway_client::Client;
@@ -200,16 +196,21 @@ pub fn drag_over(at: Option<Point<Pixels>>, cx: &mut App) {
 
 // ---- the view --------------------------------------------------------------------------------------------------------
 
+/// What a composer calls as a message starts to go: a tab other than the thread shows the thread (HA-334).
+pub type OnSend = Rc<dyn Fn(&mut App)>;
+
 /// The composer of `task` on `host`; `placeholder` is the field's own for a kind of thread (the assistant's…).
 pub fn composer_view(
     client: &Client,
     host: &str,
     task: &Task,
     placeholder: Option<&'static str>,
+    on_send: Option<OnSend>,
     window: &mut Window,
     cx: &mut App,
 ) -> AnyView {
-    let view = cx.new(|cx| Composer::new(client.clone(), host, task, placeholder, window, cx));
+    let view =
+        cx.new(|cx| Composer::new(client.clone(), host, task, placeholder, on_send, window, cx));
     COMPOSERS.with(|c| c.borrow_mut().push(view.downgrade()));
     view.into()
 }
@@ -272,6 +273,8 @@ pub struct Composer {
     pub(crate) mode_focus: gpui::FocusHandle,
     /// The model typed in "Specific model…", while it is.
     custom_model: Option<Entity<TextInput>>,
+    /// The models the thread's config lists, if it lists its own.
+    listed: Option<model_effort::Listed>,
     /// Why a stop failed, or a change of the mode (shown over the box); of the model or effort (in the row).
     err: Option<String>,
     mode_err: Option<String>,
@@ -291,6 +294,7 @@ pub struct Composer {
     synced: String,
     shown_placeholder: String,
     pub(crate) me: WeakEntity<Composer>,
+    on_send: Option<OnSend>,
     /// The task's rewinding (`/rewind`, a thread's marks), drawn here.
     rewind: Entity<crate::review::rewind::RewindFlow>,
     _subs: Vec<Subscription>,
@@ -303,6 +307,7 @@ impl Composer {
         host: &str,
         task: &Task,
         placeholder: Option<&'static str>,
+        on_send: Option<OnSend>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
@@ -384,6 +389,7 @@ impl Composer {
             box_focus: cx.focus_handle(),
             mode_focus: cx.focus_handle(),
             custom_model: None,
+            listed: None,
             err: None,
             mode_err: None,
             change_err: None,
@@ -400,6 +406,7 @@ impl Composer {
             synced: text,
             shown_placeholder: String::new(),
             me: cx.entity().downgrade(),
+            on_send,
             rewind,
             _subs: subs,
             _tasks: vec![follow, watch_store],
@@ -690,15 +697,15 @@ impl Composer {
         };
         self.draft
             .update(cx, |d, cx| d.send(&client, out, on_sent, cx));
+        // After this update: what it shows may draw this composer.
+        if let Some(on_send) = self.on_send.clone() {
+            cx.defer(move |cx| on_send(cx));
+        }
     }
 
     /// The task's comments on its diff (the Changes tab's, kept in the page's storage), which go with the next message.
     fn comments(&self) -> Vec<Comment> {
-        store()
-            .raw(&review_key(&self.host, &self.task_id))
-            .and_then(|t| serde_json::from_str::<Review>(&t).ok())
-            .map(|r| r.comments)
-            .unwrap_or_default()
+        review_of(&self.host, &self.task_id).comments
     }
 
     fn remove_comment(&mut self, id: String, cx: &mut Context<Self>) {
@@ -767,177 +774,22 @@ impl Composer {
         let mode = model::mode_control(&self.board.borrow(), &self.host, &task).mode;
         self.set_mode(Some(model::next_mode(mode)), cx);
     }
+}
 
-    // Dictation.
+/// Whether a comment on a line of the task's changes is being written (DiffLines.tsx's `data-draft`).
+pub(crate) fn commenting(host: &str, task_id: &str) -> bool {
+    review_of(host, task_id)
+        .drafts
+        .iter()
+        .any(|d| !d.note.trim().is_empty())
+}
 
-    fn start_dictation(&mut self, cx: &mut Context<Self>) {
-        let ready = self.speech_status().is_some_and(|s| !s["active"].is_null())
-            && cannot_record().is_none();
-        if !ready || self.phase != Phase::Idle {
-            return;
-        }
-        let Some(start) = RECORDER.with(|r| r.borrow().as_ref().map(|r| r.start.clone())) else {
-            return;
-        };
-        self.dictation_err = None;
-        self.phase = Phase::Starting;
-        cx.notify();
-        let starting = start();
-        cx.spawn(async move |this, cx| {
-            let r = starting.await;
-            let _ = this.update(cx, |c, cx| {
-                match r {
-                    Err(e) => {
-                        c.phase = Phase::Idle;
-                        c.dictation_err = Some(e);
-                    }
-                    // Cancelled while the browser asked for the microphone.
-                    Ok(rec) if c.phase != Phase::Starting => rec.cancel(),
-                    Ok(rec) => {
-                        c.recording = Some(rec);
-                        c.started_at = Some(Instant::now());
-                        c.phase = Phase::Recording;
-                        c.watch_recording(cx);
-                    }
-                }
-                cx.notify();
-            });
-        })
-        .detach();
-    }
-
-    /// The level a few times a second, the clock, and the five-minute limit, while it records.
-    fn watch_recording(&mut self, cx: &mut Context<Self>) {
-        self._tasks.push(cx.spawn(async move |this, cx| {
-            loop {
-                cx.background_executor()
-                    .timer(Duration::from_millis(80))
-                    .await;
-                let Ok(go) = this.update(cx, |c, cx| {
-                    if c.phase != Phase::Recording {
-                        c.level = 0.;
-                        return false;
-                    }
-                    c.level = c.recording.as_ref().map_or(0., |r| r.level());
-                    if c.started_at.is_some_and(|s| {
-                        s.elapsed() >= Duration::from_secs(model::SPEECH_MAX_SECONDS)
-                    }) {
-                        c.finish_dictation(cx);
-                    }
-                    cx.notify();
-                    true
-                }) else {
-                    return;
-                };
-                if !go {
-                    return;
-                }
-            }
-        }));
-    }
-
-    fn cancel_dictation(&mut self, cx: &mut Context<Self>) {
-        self.phase = Phase::Idle;
-        if let Some(r) = self.recording.take() {
-            r.cancel();
-        }
-        cx.notify();
-    }
-
-    fn finish_dictation(&mut self, cx: &mut Context<Self>) {
-        let Some(r) = self.recording.take() else {
-            return;
-        };
-        let Some(local) = self.board.borrow().local_host_id.clone() else {
-            return;
-        };
-        self.phase = Phase::Transcribing;
-        cx.notify();
-        let finished = r.finish();
-        let client = self.client.clone();
-        cx.spawn(async move |this, cx| {
-            let r: Result<String, String> = async {
-                let pcm = finished.await?;
-                // A tap of the button, with nothing said, is nothing to transcribe.
-                if (pcm.len() as f64)
-                    < model::SPEECH_SAMPLE_RATE as f64 * model::SPEECH_MIN_SECONDS * 2.
-                {
-                    return Ok(String::new());
-                }
-                let audio = base64::engine::general_purpose::STANDARD.encode(pcm);
-                let v = client
-                    .mutate(&local, "speech.transcribe", json!({ "audio": audio }))
-                    .await
-                    .map_err(|e| error_text(&e).unwrap_or_else(|| "it stopped".into()))?;
-                Ok(v["text"].as_str().unwrap_or_default().to_string())
-            }
-            .await;
-            let _ = this.update(cx, |c, cx| {
-                c.phase = Phase::Idle;
-                match r {
-                    Ok(heard) => {
-                        c.dictation_err = None;
-                        c.input.update(cx, |i, cx| {
-                            let text = i.text();
-                            let sel = i.selection().range();
-                            let (next, caret) =
-                                model::insert_dictation(&text, sel.start, sel.end, &heard);
-                            if next != text {
-                                i.set_text(&next, cx);
-                                i.select(Selection::caret(caret), cx);
-                            }
-                        });
-                        if let Some(w) = cx.windows().first().copied() {
-                            let input = c.input.clone();
-                            let _ = w.update(cx, |_, window, cx| {
-                                input.update(cx, |i, cx| i.focus(window, cx))
-                            });
-                        }
-                    }
-                    Err(e) => c.dictation_err = Some(format!("Couldn't transcribe it: {e}")),
-                }
-                cx.notify();
-            });
-        })
-        .detach();
-    }
-
-    /// Ctrl+Shift+D (⌘⇧D) in the field starts and finishes dictation, or held, records until it's let go.
-    fn on_key_down(&mut self, e: &KeyDownEvent, _: &mut Window, cx: &mut Context<Self>) {
-        let m = &e.keystroke.modifiers;
-        let mac = cfg!(target_os = "macos");
-        let shortcut = (if mac { m.platform } else { m.control })
-            && m.shift
-            && !m.alt
-            && e.keystroke.key.eq_ignore_ascii_case("d");
-        if !shortcut {
-            return;
-        }
-        cx.stop_propagation();
-        if e.is_held {
-            return;
-        }
-        match self.phase {
-            Phase::Idle => {
-                self.pressed_at = Some(Instant::now());
-                self.start_dictation(cx);
-            }
-            Phase::Recording => self.finish_dictation(cx),
-            _ => {}
-        }
-    }
-
-    fn on_key_up(&mut self, e: &KeyUpEvent, _: &mut Window, cx: &mut Context<Self>) {
-        if !e.keystroke.key.eq_ignore_ascii_case("d") {
-            return;
-        }
-        let Some(at) = self.pressed_at.take() else {
-            return;
-        };
-        if at.elapsed() >= Duration::from_millis(300) && self.phase == Phase::Recording {
-            self.finish_dictation(cx);
-        }
-    }
+/// The task's review as the Changes tab keeps it in the page's storage.
+fn review_of(host: &str, task_id: &str) -> Review {
+    store()
+        .raw(&review_key(host, task_id))
+        .and_then(|t| serde_json::from_str(&t).ok())
+        .unwrap_or_default()
 }
 
 /// Changes a task's review in the page's storage (none kept once it's empty).
@@ -1189,44 +1041,6 @@ impl Render for Composer {
 }
 
 impl Composer {
-    /// "Specific model…": the model typed in a field in the picker's place, saved once with the whole id on blur or
-    /// Enter (ModelPicker's `commitOnBlur`).
-    fn edit_model(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let task = self.task();
-        let value = task.model.clone().unwrap_or_default();
-        let field = cx.new(|cx| {
-            let mut style = InputStyle::field();
-            style.font_family = theme::MONO.into();
-            style.font_size = px(12.);
-            style.height = Some(px(28.));
-            TextInput::new(window, cx)
-                .with_style(style)
-                .with_text(&value)
-                .with_placeholder("model id, e.g. claude-opus-5-5")
-        });
-        field.update(cx, |f, cx| f.focus(window, cx));
-        let commit = move |this: &mut Self, field: &Entity<TextInput>, cx: &mut Context<Self>| {
-            let v = field.read(cx).text().trim().to_string();
-            this.custom_model = None;
-            if v != value {
-                let m = (!v.is_empty()).then_some(v);
-                this.update_task(json!({ "model": m }), Some("model"), cx);
-            }
-            cx.notify();
-        };
-        self._subs.push(
-            cx.subscribe(&field, move |this, field, e: &InputEvent, cx| {
-                if matches!(e, InputEvent::Blurred | InputEvent::Submit(_))
-                    && this.custom_model.is_some()
-                {
-                    commit(this, &field, cx);
-                }
-            }),
-        );
-        self.custom_model = Some(field);
-        cx.notify();
-    }
-
     #[allow(clippy::too_many_arguments)]
     fn bottom_row(
         &mut self,
@@ -1244,16 +1058,24 @@ impl Composer {
     ) -> AnyElement {
         let control = model::mode_control(&self.board.borrow(), &self.host, task);
         let mode = parts::mode_select(self, &control, task.running, window, cx);
-        let model_effort = parts::model_effort(self, task, window, cx);
+        let model_effort = model_effort::model_effort(self, task, window, cx);
         let session = (!narrow).then(|| {
+            let id = task.session_id.clone();
+            let mut node = huntaway_a11y::Node::new(huntaway_a11y::Role::Generic);
+            if let Some(id) = &id {
+                node = node.title(id.clone());
+            }
             div()
+                .id("composer-session")
                 .min_w_0()
                 .truncate()
                 .text_px(11.)
                 .text_color(theme::faint())
-                .child(model::session_label(task))
+                .when_some(id, |d, id| d.tooltip(huntaway_widgets::tooltip::text(id)))
+                .child(huntaway_a11y::text(model::session_label(task)))
+                .a11y(node)
         });
-        let dictation = parts::dictation(self, round, cx);
+        let dictation = dictation::dictation(self, round, cx);
         let attach = parts::plain_button("composer-attach", Icon::Paperclip, 14., 28.)
             .tooltip(huntaway_widgets::tooltip::text(
                 "Attach files (or paste or drop them)",
