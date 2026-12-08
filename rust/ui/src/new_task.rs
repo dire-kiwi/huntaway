@@ -1725,23 +1725,8 @@ impl NewTask {
         for (id, r) in &self.model_reads {
             match &*r.borrow() {
                 Some(Ok(v)) => {
-                    let models = v
-                        .as_array()
-                        .into_iter()
-                        .flatten()
-                        .map(|m| crate::harnesses::AgentModel {
-                            id: m["id"].as_str().unwrap_or_default().into(),
-                            name: m["name"].as_str().unwrap_or_default().into(),
-                            is_default: m["is_default"].as_bool() == Some(true),
-                            efforts: m["efforts"]
-                                .as_array()
-                                .into_iter()
-                                .flatten()
-                                .filter_map(|e| e.as_str().map(str::to_owned))
-                                .collect(),
-                        })
-                        .collect();
-                    out.models.insert(id.clone(), models);
+                    out.models
+                        .insert(id.clone(), crate::harnesses::AgentModel::list(v));
                 }
                 Some(Err(e)) => out.failed.push((id.clone(), e.clone())),
                 None => {}
@@ -2963,54 +2948,13 @@ impl Render for NewTask {
                                 .child(huntaway_a11y::text("Also in")),
                         )
                         .children(set_projects.iter().map(|p| {
-                            let on = also_in.contains(&p.id);
-                            let off = !on && full;
-                            let title = if off {
-                                format!("A set takes {ALSO_IN_MAX} other projects at most")
-                            } else {
-                                p.repo_path.clone()
-                            };
                             let (this, id) = (this.clone(), p.id.clone());
-                            div()
-                                .id(SharedString::from(format!("also-{}", p.id)))
-                                .child(huntaway_a11y::open(
-                                    huntaway_a11y::Node::new(huntaway_a11y::Role::Button)
-                                        .pressed(on)
-                                        .disabled(off)
-                                        .title(title.clone()),
-                                ))
-                                .tooltip(huntaway_widgets::tooltip::text(title))
-                                .flex()
-                                .items_center()
-                                .gap(px(4.))
-                                .h(px(24.))
-                                .max_w(px(224.))
-                                .px(px(6.))
-                                .rounded(px(6.))
-                                .border_1()
-                                .text_px(12.)
-                                .map(|d| {
-                                    if on {
-                                        d.border_color(theme::alpha(theme::accent(), 0.5))
-                                            .bg(theme::alpha(theme::accent(), 0.15))
-                                            .text_color(theme::fg())
-                                    } else {
-                                        d.border_color(theme::line()).text_color(theme::muted())
-                                    }
-                                })
-                                .when(off, |d| d.opacity(0.4))
-                                .when(!off, |d| d.cursor_pointer())
-                                .when(on, |d| d.child(icon(Icon::Check, 11., theme::accent())))
-                                .child(
-                                    div()
-                                        .flex_none()
-                                        .font_family(theme::MONO)
-                                        .text_px(11.)
-                                        .text_color(theme::faint())
-                                        .child(huntaway_a11y::text(p.key.clone())),
-                                )
-                                .child(div().truncate().child(huntaway_a11y::text(p.name.clone())))
-                                .on_click(move |_, _, cx| {
+                            crate::project_chip::project_chip(
+                                "also",
+                                p,
+                                also_in.contains(&p.id),
+                                full.then(|| format!("A set takes {ALSO_IN_MAX} other projects at most")),
+                                move |_, _, cx| {
                                     let id = id.clone();
                                     let _ = this.update(cx, |d, cx| {
                                         if let Some(i) = d.also_in.iter().position(|x| *x == id) {
@@ -3020,7 +2964,8 @@ impl Render for NewTask {
                                         }
                                         cx.notify();
                                     });
-                                })
+                                },
+                            )
                         })),
                 )
                 .when(!picked.is_empty(), |d| {

@@ -4,8 +4,7 @@
 //! place) with its code editors ([`editor::EditorBlock`], huntaway-editor's `CodeEditor` in place of Monaco) and their
 //! language servers ([`lsp`]). Everything is behind the `learning` experiment, as on the React page.
 //!
-//! What isn't done: New subject's two model pickers (the thread's and the guide's: the subject takes the defaults), the
-//! subject's "Guide and questions" model picker, an editor's diagnostics in a hover over the line number, Mermaid
+//! What isn't done: an editor's diagnostics in a hover over the line number, Mermaid
 //! natively (the web build draws it with mermaid.js, see [`set_mermaid`]).
 
 pub mod editor;

@@ -55,6 +55,7 @@ pub mod notifier;
 pub mod parts;
 pub mod pens;
 pub mod plugins;
+pub mod project_chip;
 pub mod project_dialogs;
 pub mod push;
 pub mod restart;
