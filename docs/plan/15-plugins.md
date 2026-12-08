@@ -83,10 +83,9 @@ board's theme as its own CSS variables (`--color-*`, `--font-*`), and `window.hu
   or with `everyHost` those of every host `hosts()` lists (HE-139);
 - `huntaway.context`: `{ host, plugin, slot, path, task_id }`.
 
-HE-139 is for the docs plugin's Docs page, which lists the documents of one host's profile: with these it can list
-those of the profile of the same name on every host the board shows, each opening on its own host (`/docs/<that
-host's profile id>/d/<slug>/`, below). The plugin's side is the docs project's (a call that lists a profile's
-documents, and its home merging the hosts' lists).
+HE-139 is for the docs plugin's Docs page, which with these lists the documents of the profile of the same name on
+every host the board shows, each opening on its own host (`/docs/<that host's profile id>/d/<slug>/`, below), since
+its 0.6.0 (HE-157, [The docs plugin](#the-docs-plugin-he-42)).
 
 Links in the page follow the documents' rules: the board's own paths open in the board (after a click), others in a
 new tab. A `settings` or `task` frame is as tall as its page. A plugin page's links that name a path are best absolute
@@ -236,12 +235,20 @@ still wins and a page is light or dark as the board is) and its markup, a docume
 the page shown, and the site's fonts, loaded from cdn.jsdelivr.net, which `FRAME_CSP`'s `font-src` already allows. It
 no longer maps the board's `--color-*` variables (`READER_VARS` is gone), so only the colour scheme reaches its pages.
 
+At 0.6.0 (HE-157; DOC-29, on the same renderer) its home lists every connected host's documents. The page comes with
+its own host's; its script then finds each other host's profile of the same name in `huntaway.hosts()`, calls `doc.list`
+there and swaps in its own host's `home.render` of them all, in one tree of folders or labels. It does so again on
+`onHosts` and on another host's `documents` event. Another host's document has a chip with that host's name; a folder's
+**Rename** moves only the page's own host's documents; and a host whose call fails (one whose plugin is older than 0.6.0
+has no `doc.list`) is named in a line under the list (`apps/web/tests/ui/docsOnLinkedHost.test.mjs`).
+
 Updating it is a new release in dire-kiwi/docs (`render-v…` first if it needs a new renderer, then `huntaway-v…`) and
 the tarball URL bumped in `apps/server/package.json`. pnpm records no `integrity` for a tarball that is only a
 dependency's (the renderer is the plugin's), and `pnpm deploy` (`scripts/package-server.sh`) refuses one without: put
 the renderer's in `pnpm-lock.yaml` by hand, `sha512-` and the base64 of its tarball's SHA-512 (`openssl dgst -sha512
 -binary <tgz> | base64 -w0`), which later installs keep. (pnpm 10.34 recorded the 0.6.0, 0.7.0 and 0.8.0
-renderers' itself, HE-63, HE-114 and HE-136: check that the lockfile has it, and that it matches.)
+renderers' itself, HE-63, HE-114 and HE-136, but dropped 0.8.0's when only the plugin was bumped, HE-157: check that the
+lockfile has it, and that it matches.)
 
 ## What's next
 
