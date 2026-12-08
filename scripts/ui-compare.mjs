@@ -259,18 +259,20 @@ async function deploy(page, name) {
   })
 }
 
+/** The messages of an RPC socket's frame, one a line. */
+const messages = (frame) => String(frame).split("\n").filter(Boolean)
+
 /** Puts `answers[method]`'s fields over what the server answers to `method`, on every RPC socket of the context's pages. */
 async function overAnswers(context, answers) {
   await context.routeWebSocket(/\/api\/rpc$/, (ws) => {
     const server = ws.connectToServer()
     const asked = new Map()
-    const lines = (message) => String(message).split("\n").filter(Boolean)
     ws.onMessage((message) => {
-      for (const r of lines(message).map((l) => JSON.parse(l))) if (r._tag === "Request" && answers[r.tag]) asked.set(r.id, answers[r.tag])
+      for (const r of messages(message).map((l) => JSON.parse(l))) if (r._tag === "Request" && answers[r.tag]) asked.set(r.id, answers[r.tag])
       server.send(message)
     })
     server.onMessage((message) => {
-      const out = lines(message).map((line) => {
+      const out = messages(message).map((line) => {
         const m = JSON.parse(line)
         const over = m._tag === "Exit" && m.exit?._tag === "Success" ? asked.get(m.requestId) : undefined
         return over ? JSON.stringify({ ...m, exit: { ...m.exit, value: { ...m.exit.value, ...over } } }) : line

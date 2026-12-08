@@ -85,8 +85,9 @@ test("the settings show the tabs that have something to show", async () => {
   })
 })
 
+/** What became of a task's worktree, as `projects.removeMergedWorktrees` answers. */
+const result = (number, title, removed, detail) => ({ task_id: `t${number}`, number, title, removed, detail })
 test("Remove merged worktrees says which it kept, and why", async () => {
-  const result = (number, title, removed, detail) => ({ task_id: `t${number}`, number, title, removed, detail })
   await withBrowser(server, {}, async (ui) => {
     const { page } = ui
     let answer = []

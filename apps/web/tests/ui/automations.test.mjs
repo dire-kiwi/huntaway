@@ -18,6 +18,8 @@ afterAll(() => server?.stop())
 
 const create = (automation) => server.rpc("automations.create", { project_id: project.id, automation })
 const get = (id) => server.rpc("automations.get", { id })
+/** A model as `configs.models` lists it. */
+const model = (id, name, efforts, is_default = false) => ({ id, name, description: null, is_default, efforts, default_effort: null })
 
 describe("automations", () => {
   // HA-12: closing the editor of a webhook it had just made blanked the page (an effect returned scrollIntoView's promise).
@@ -120,7 +122,6 @@ describe("automations", () => {
     const claude = await config("Claude", "claude")
     const codex = await config("Codex", "codex")
     await server.rpc("profiles.update", { id: project.profile_id, patch: { claude_config_ids: [claude.id, codex.id], default_model: "sonnet" } })
-    const model = (id, name, efforts, is_default = false) => ({ id, name, description: null, is_default, efforts, default_effort: null })
     const models = [model("gpt-6.1-sol", "GPT-6.1 Sol", ["low", "high"], true), model("gpt-6.1-luna", "GPT-6.1 Luna", ["medium"])]
     await withBrowser(server, {}, async (ui) => {
       const { page } = ui

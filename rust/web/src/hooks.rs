@@ -116,7 +116,7 @@ pub fn follow_build(app: &Entity<AppState>, cx: &mut App) {
             let _ = tx.unbounded_send(());
         }
     });
-    let shown = crate::page::visible();
+    let shown = app.read(cx).visible.clone();
     cx.spawn(async move |_| {
         let mut changes = shown.changes();
         while changes.next().await.is_some() {

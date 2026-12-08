@@ -48,6 +48,7 @@ pub mod notifications;
 pub mod parts;
 mod plugins;
 mod profile_form;
+mod profile_pickers;
 mod profiles;
 mod releases;
 pub use releases::{ShellUpdater, set_shell_updater};

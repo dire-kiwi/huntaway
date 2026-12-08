@@ -551,12 +551,8 @@ impl Analytics {
             day_key(range.to - 1)
         );
         let csv = model::to_csv(&v.data, &v.events, &v.spans, &v.runs);
-        if crate::frames::download(cx, &name, "text/csv", &csv) {
-            return;
-        }
         // The native app has no browser to save it: it asks where.
-        #[cfg(not(target_family = "wasm"))]
-        {
+        if !crate::frames::download(cx, &name, "text/csv", &csv) {
             let home = std::env::home_dir().unwrap_or_default();
             let path = cx.prompt_for_new_path(&home, Some(&name));
             cx.background_spawn(async move {

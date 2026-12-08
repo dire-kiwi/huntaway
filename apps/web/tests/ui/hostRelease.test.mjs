@@ -196,12 +196,7 @@ test("a host that isn't a service is installed as one, and followed until it run
     assert.equal(calls.service, 2)
     // Back, as the service, without lingering.
     s = { boot_id: "b2", service: { ...off, installed: true, enabled: true, running: true } }
-    await ui.run([
-      "wait started when u logs in.",
-      "wait sudo loginctl enable-linger u",
-      "gone Install service",
-      "gone Restarting under huntaway.service…",
-    ])
+    await ui.run(["wait started when u logs in.", "wait sudo loginctl enable-linger u", "gone Install service", "gone Restarting under huntaway.service…"])
     s = { service: { ...off, other: "board.service (system)" } }
     await ui.run([`goto /hosts/${hostId}`, "wait Runs as the systemd service board.service (system), which keeps it running.", "gone Install service"])
     s = { service: { ...off, installed: true } }
