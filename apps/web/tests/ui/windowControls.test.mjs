@@ -33,13 +33,13 @@ const WIDTH = 1440
 
 /** Whether the window can be moved by each of `points`. */
 const moves = (page, points) =>
-  page.evaluate((points) => {
-    const on = points.map(() => false)
+  page.evaluate((ps) => {
+    const on = ps.map(() => false)
     for (const el of document.querySelectorAll("body *")) {
       const region = getComputedStyle(el).getPropertyValue("-webkit-app-region")
       if (region !== "drag" && region !== "no-drag") continue
       const r = el.getBoundingClientRect()
-      for (const [i, [x, y]] of points.entries()) if (x >= r.left && x < r.right && y >= r.top && y < r.bottom) on[i] = region === "drag"
+      for (const [i, [x, y]] of ps.entries()) if (x >= r.left && x < r.right && y >= r.top && y < r.bottom) on[i] = region === "drag"
     }
     return on
   }, points)
@@ -67,11 +67,26 @@ test("the board's top bar keeps room for the buttons on the right, and moves the
     const b = await box(add)
     const settings = await box(ui.page.locator(`button[title="Project settings"]`))
     await eventually(async () =>
-      assert.deepEqual(await moves(ui.page, [[300, 24], [20, 40], middle(b), middle(settings), [700, 200], [120, 200]]), [true, true, false, false, false, false]),
+      assert.deepEqual(await moves(ui.page, [[300, 24], [20, 40], middle(b), middle(settings), [700, 200], [120, 200]]), [
+        true,
+        true,
+        false,
+        false,
+        false,
+        false,
+      ]),
     )
     // Its controls are pressed as ever, and a dialog over the bar takes it.
     await ui.run(["click New task", "wait [role=dialog]"])
-    await eventually(async () => assert.deepEqual(await moves(ui.page, [[300, 24], [20, 40]]), [false, false]))
+    await eventually(async () =>
+      assert.deepEqual(
+        await moves(ui.page, [
+          [300, 24],
+          [20, 40],
+        ]),
+        [false, false],
+      ),
+    )
     await ui.run(["press Escape", "gone [role=dialog]"])
     await eventually(async () => assert.deepEqual(await moves(ui.page, [[300, 24]]), [true]))
   })
@@ -98,8 +113,8 @@ test("the buttons' room goes with them, as in full screen", async () => {
     }
     await eventually(async () => assert.equal(await right(), 108))
     const show = (visible) =>
-      ui.page.evaluate((visible) => {
-        navigator.windowControlsOverlay.visible = visible
+      ui.page.evaluate((v) => {
+        navigator.windowControlsOverlay.visible = v
         navigator.windowControlsOverlay.dispatchEvent(new Event("geometrychange"))
       }, visible)
     await show(false)
@@ -199,7 +214,13 @@ test("a task as a dialog is under the buttons, and its backdrop doesn't move the
       const panel = await box(ui.page.locator(".fixed.inset-3").first())
       assert.equal(Math.round(panel.y), 48)
       assert.equal(Math.round(panel.y + panel.height), 900 - 32)
-      assert.deepEqual(await moves(ui.page, [[300, 24], [20, 40]]), [false, false])
+      assert.deepEqual(
+        await moves(ui.page, [
+          [300, 24],
+          [20, 40],
+        ]),
+        [false, false],
+      )
     })
   })
 })
@@ -209,7 +230,15 @@ test("the token screen has a strip that moves the window", async () => {
     LINUX,
     async (ui) => {
       await ui.run(["goto /", "wait Access token required"])
-      await eventually(async () => assert.deepEqual(await moves(ui.page, [[700, 24], [700, 450]]), [true, false]))
+      await eventually(async () =>
+        assert.deepEqual(
+          await moves(ui.page, [
+            [700, 24],
+            [700, 450],
+          ]),
+          [true, false],
+        ),
+      )
     },
     { token: "", allowErrors: [/401|token|Unauthorized/i] },
   )
