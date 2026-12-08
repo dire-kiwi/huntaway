@@ -58,9 +58,14 @@ test("Back on a task that is a page of its own goes to where it is, or back", as
     const at = (path) => page.waitForURL((u) => u.pathname === path)
     const back = "click role=button[name='Back']"
     // A routine's thread is in no project: back to the page before it.
-    await ui.run(["goto /settings/voice", `goto /t/${run.task_id}`, "wait Anything new?", "wait [title^=\"A routine's run\"]", back])
+    await ui.run(["goto /settings/voice", `goto /t/${run.task_id}`, "wait Anything new?", 'wait [title^="A routine\'s run"]', back])
     await at("/settings/voice")
-    await ui.run([`goto /p/${board.project.id}/learn/${subject.id}`, "wait Remove subject", `wait [title="A learning subject's thread: back to the project's Learn page"]`, back])
+    await ui.run([
+      `goto /p/${board.project.id}/learn/${subject.id}`,
+      "wait Remove subject",
+      `wait [title="A learning subject's thread: back to the project's Learn page"]`,
+      back,
+    ])
     await at(`/p/${board.project.id}/learn`)
   })
 })

@@ -66,7 +66,7 @@ test("$ lists a Codex task's skills", async () => {
   })
 })
 
-const options = async (page, combobox) => {
+const optionsOf = async (page, combobox) => {
   await combobox.click()
   const list = page.locator(`[role=listbox][id="${await combobox.getAttribute("aria-controls")}"]`)
   const texts = await list.getByRole("option").allInnerTexts()
@@ -74,14 +74,19 @@ const options = async (page, combobox) => {
   return texts.map((t) => t.trim())
 }
 
+/** A model as `configs.models` lists it. */
+const agentModel = (id, name, is_default, efforts) => ({ id, name, description: null, is_default, efforts, default_effort: null })
+
 test("the model and effort offered are the ones the thread's Codex or ACP config lists", async () => {
   const make = (config) => server.rpc("configs.create", { config: { config_dir: "", ...config } })
   const codex = await make({ name: "Codex lists", agent: "codex" })
   const acp = await make({ name: "Gemini", agent: "acp" })
-  const listed = (id, name, is_default, efforts) => ({ id, name, description: null, is_default, efforts, default_effort: null })
   const models = {
-    [codex.id]: [listed("gpt-6.1-sol", "GPT-6.1 Sol", true, ["low", "high", "ultra"]), listed("gpt-6.1-luna", "GPT-6.1 Luna", false, ["minimal", "low"])],
-    [acp.id]: [listed("gemini-3-pro", "Gemini 3 Pro", true, []), listed("gemini-3-flash", "Gemini 3 Flash", false, [])],
+    [codex.id]: [
+      agentModel("gpt-6.1-sol", "GPT-6.1 Sol", true, ["low", "high", "ultra"]),
+      agentModel("gpt-6.1-luna", "GPT-6.1 Luna", false, ["minimal", "low"]),
+    ],
+    [acp.id]: [agentModel("gemini-3-pro", "Gemini 3 Pro", true, []), agentModel("gemini-3-flash", "Gemini 3 Flash", false, [])],
   }
   await server.rpc("profiles.update", { id: board.profile.id, patch: { claude_config_ids: [codex.id, acp.id] } })
   const task = await makeTask(server, board.project, { title: "On Codex", status: "in_review", claude_config_id: codex.id })
@@ -92,19 +97,19 @@ test("the model and effort offered are the ones the thread's Codex or ACP config
     const model = page.locator('[role=combobox][title="Model"]')
     const effort = page.locator('[role=combobox][title="Effort"]')
     await ui.run([`goto /t/${task.id}`, "click thread", "wait Default model (gpt-6.1-sol)"])
-    assert.deepEqual(await options(page, model), ["Default model (gpt-6.1-sol)", "GPT-6.1 Sol", "GPT-6.1 Luna", "Specific model…"])
-    assert.deepEqual(await options(page, effort), ["Default effort", "low effort", "high effort", "ultra effort"])
+    assert.deepEqual(await optionsOf(page, model), ["Default model (gpt-6.1-sol)", "GPT-6.1 Sol", "GPT-6.1 Luna", "Specific model…"])
+    assert.deepEqual(await optionsOf(page, effort), ["Default effort", "low effort", "high effort", "ultra effort"])
     // The efforts are the picked model's.
     await pick(model, "gpt-6.1-luna")
     await page.waitForFunction(() => document.querySelector('[role=combobox][title="Model"]')?.getAttribute("data-value") === "gpt-6.1-luna")
-    assert.deepEqual(await options(page, effort), ["Default effort", "minimal effort", "low effort"])
+    assert.deepEqual(await optionsOf(page, effort), ["Default effort", "minimal effort", "low effort"])
     assert.equal((await server.rpc("tasks.get", { id: task.id })).model, "gpt-6.1-luna")
     await pick(model, { label: "Specific model…" })
     await ui.run(["wait [placeholder='model id, e.g. gpt-6.1-sol']"])
 
     await ui.run([`goto /t/${other.id}`, "click thread", "wait Default model (gemini-3-pro)"])
     assert.equal(await pickedValue(model), "")
-    assert.deepEqual(await options(page, model), ["Default model (gemini-3-pro)", "Gemini 3 Pro", "Gemini 3 Flash", "Specific model…"])
+    assert.deepEqual(await optionsOf(page, model), ["Default model (gemini-3-pro)", "Gemini 3 Pro", "Gemini 3 Flash", "Specific model…"])
   })
 })
 
@@ -157,7 +162,10 @@ test("a file attached is downloaded from its chip, and taken off", async () => {
   await withBrowser(server, {}, async (ui) => {
     const { page } = ui
     const key = `ia.composer.draft.${(await server.rpc("host.info")).host_id}:${notes.id}`
-    await page.addInitScript(([k, v]) => localStorage.getItem(k) === null && localStorage.setItem(k, v), [key, JSON.stringify({ text: "", files: [file, gone] })])
+    await page.addInitScript(
+      ([k, v]) => localStorage.getItem(k) === null && localStorage.setItem(k, v),
+      [key, JSON.stringify({ text: "", files: [file, gone] })],
+    )
     await ui.run([`goto /t/${notes.id}`, "click thread", `wait [title="Download notes.txt"]`, "wait gone.txt (unavailable)"])
     const [download] = await Promise.all([page.waitForEvent("download"), page.locator(`[title="Download notes.txt"]`).click()])
     assert.equal(download.suggestedFilename(), "notes.txt")
