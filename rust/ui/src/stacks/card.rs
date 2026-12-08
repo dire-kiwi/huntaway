@@ -622,7 +622,6 @@ fn drawn_card(
                 .tooltip(tooltip::text(card_title))
                 .on_click(on_open)
                 .on_mouse_down(gpui::MouseButton::Right, on_menu)
-                .child(pressed)
                 .when(draggable, |d| {
                     let places = places.clone();
                     let anchor = anchor.id.clone();
@@ -835,7 +834,9 @@ fn drawn_card(
                             })),
                     )
                 })
-                .child(stack_bar(s, parts, &app)),
+                .child(stack_bar(s, parts, &app))
+                // Over its buttons, whose tooltips a long press would show.
+                .child(pressed),
         )
         .into_any_element()
 }

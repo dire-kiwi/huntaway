@@ -261,7 +261,7 @@ fn on_wheel(
     e: &ScrollEvent,
     board: &ScrollHandle,
     lists: &[ScrollHandle],
-    window: &mut Window,
+    view: gpui::EntityId,
     cx: &mut App,
 ) {
     let delta = e.delta.pixel_delta(px(16.));
@@ -292,7 +292,7 @@ fn on_wheel(
     let mut at = board.offset();
     at.x = (at.x + delta.y).clamp(-board.max_offset().x, px(0.));
     board.set_offset(at);
-    cx.notify(window.current_view());
+    cx.notify(view);
 }
 
 /// The kanban board: a column for each status shown but Ready for merge (`Kanban`).
@@ -448,7 +448,7 @@ pub fn kanban(
         .filter(|(_, strip)| !**strip)
         .map(|(s, _)| b.column_scroll(*s))
         .collect();
-    let board = b.kanban_scroll.clone();
+    let (board, view) = (b.kanban_scroll.clone(), cx.entity_id());
     div()
         .id("kanban")
         .child(huntaway_a11y::open(
@@ -462,7 +462,7 @@ pub fn kanban(
         // Sideways by what's scrolled sideways alone: a wheel's up and down is `on_wheel`'s.
         .restrict_scroll_to_axis()
         .track_scroll(&b.kanban_scroll)
-        .on_scroll(move |e, window, cx| on_wheel(e, &board, &lists, window, cx))
+        .on_scroll(move |e, _, cx| on_wheel(e, &board, &lists, view, cx))
         .on_mouse_up(
             gpui::MouseButton::Left,
             cx.listener(|b, _, _, cx| {

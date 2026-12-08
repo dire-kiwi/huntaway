@@ -13,7 +13,8 @@ use futures::channel::{mpsc, oneshot};
 use futures::future::LocalBoxFuture;
 use gpui::{App, point, px};
 use huntaway_client::storage::Store;
-use huntaway_ui::composer::{self, Recording};
+use huntaway_ui::composer;
+use huntaway_ui::dictation::{self, Recording};
 use huntaway_ui::new_task::PickedFile;
 use wasm_bindgen::JsCast as _;
 use wasm_bindgen::prelude::*;
@@ -74,7 +75,7 @@ pub fn start(store: &Store, cx: &mut App) {
             .and_then(|w| w.match_media("(pointer: coarse)").ok().flatten())
             .is_some_and(|m| m.matches()),
     );
-    composer::set_recorder(cannot_record(), || start_recording().boxed_local());
+    dictation::set_recorder(cannot_record(), || start_recording().boxed_local());
     let Some(document) = web_sys::window().and_then(|w| w.document()) else {
         return;
     };

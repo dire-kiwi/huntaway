@@ -1,13 +1,16 @@
 //! Dictation (task/Dictation.tsx, HE-89): the microphone button beside a field, and while it records, a pill with the
 //! time, the level, cancel and finish. Ctrl+Shift+D (⌘⇧D) in the field starts and finishes it, or held down, records
 //! until it is let go; Escape cancels. What was said is transcribed by the page's own host (`speech.*`) and put in at the
-//! field's caret. The microphone is the platform's ([`crate::composer::set_recorder`]).
+//! field's caret. The microphone is the platform's ([`set_recorder`]).
 //!
 //! The field's view draws the [`Dictation`] where the button goes and wraps the field with [`keys`].
 
+use std::cell::RefCell;
+use std::rc::Rc;
 use std::time::Duration;
 
 use base64::Engine as _;
+use futures::future::LocalBoxFuture;
 use gpui::{
     AnyElement, App, Context, Entity, IntoElement, KeyDownEvent, KeyUpEvent, ParentElement, Render,
     Stateful, Styled, Window, div, prelude::*, px,
@@ -22,8 +25,56 @@ use huntaway_widgets::{Icon, icon, tooltip};
 use serde_json::{Value, json};
 use web_time::Instant;
 
-use crate::composer::{Recording, model, recorder};
+use crate::composer::model;
+use crate::settings::voice::dictation_keys;
 use crate::task::model::error_text;
+
+/// A recording going (speech/recorder.ts's `Recording`).
+pub trait Recording {
+    /// How loud it is now, from 0 to 1.
+    fn level(&self) -> f32;
+    /// Stops, and gives what was recorded as 16 kHz mono 16-bit little-endian PCM.
+    fn finish(self: Box<Self>) -> LocalBoxFuture<'static, Result<Vec<u8>, String>>;
+    /// Stops and keeps nothing.
+    fn cancel(self: Box<Self>);
+}
+
+type StartRecording = Rc<dyn Fn() -> LocalBoxFuture<'static, Result<Box<dyn Recording>, String>>>;
+
+/// The platform's microphone: why it can't record (None when it can), and how to start.
+struct Recorder {
+    cannot: Option<String>,
+    start: StartRecording,
+}
+
+thread_local! {
+    static RECORDER: RefCell<Option<Recorder>> = const { RefCell::new(None) };
+}
+
+/// The platform's microphone: `cannot` says why it can't record (no microphone API outside a secure context), else
+/// `start` asks for it and starts recording.
+pub fn set_recorder(
+    cannot: Option<String>,
+    start: impl Fn() -> LocalBoxFuture<'static, Result<Box<dyn Recording>, String>> + 'static,
+) {
+    RECORDER.with(|r| {
+        *r.borrow_mut() = Some(Recorder {
+            cannot,
+            start: Rc::new(start),
+        })
+    });
+}
+
+/// How to start recording, or why this page can't.
+fn recorder() -> Result<StartRecording, String> {
+    RECORDER.with(|r| match &*r.borrow() {
+        Some(Recorder {
+            cannot: Some(why), ..
+        }) => Err(why.clone()),
+        Some(r) => Ok(r.start.clone()),
+        None => Err("Dictation isn't in this app yet".into()),
+    })
+}
 
 /// A press of the shortcut held longer than this records until it is let go.
 const HOLD: Duration = Duration::from_millis(300);
@@ -36,15 +87,6 @@ enum Phase {
     Starting,
     Recording,
     Transcribing,
-}
-
-/// The shortcut, as Settings → Keyboard shortcuts lists it.
-fn shortcut_keys() -> &'static str {
-    if cfg!(target_os = "macos") {
-        "⌘⇧D"
-    } else {
-        "Ctrl+Shift+D"
-    }
 }
 
 pub struct Dictation {
@@ -247,9 +289,18 @@ impl Dictation {
         }
     }
 
+    /// Escape cancels a recording: whether there was one.
+    pub fn escape(&mut self, cx: &mut Context<Self>) -> bool {
+        let on = matches!(self.phase, Phase::Recording | Phase::Starting);
+        if on {
+            self.cancel(cx);
+        }
+        on
+    }
+
     fn key_down(&mut self, e: &KeyDownEvent, cx: &mut Context<Self>) {
         let m = &e.keystroke.modifiers;
-        let held = if cfg!(target_os = "macos") {
+        let held = if huntaway_widgets::mac() {
             m.platform
         } else {
             m.control
@@ -320,7 +371,7 @@ impl Dictation {
         .on_click(cx.listener(|d, _, _, cx| d.cancel(cx)));
         let finish = round(
             "dictation-finish",
-            format!("Finish and transcribe ({})", shortcut_keys()),
+            format!("Finish and transcribe ({})", dictation_keys()),
             "Finish dictation",
             on,
         )
@@ -387,23 +438,25 @@ impl Drop for Dictation {
     }
 }
 
-/// `field`'s element with dictation's keys: the shortcut, and Escape while it records, before the field (or the dialog
-/// it's in) takes it.
-pub fn keys(field: Stateful<gpui::Div>, dictation: &Entity<Dictation>) -> Stateful<gpui::Div> {
-    let (down, up, escape) = (dictation.clone(), dictation.clone(), dictation.clone());
+/// `field`'s element with dictation's shortcut.
+pub fn shortcut(field: Stateful<gpui::Div>, dictation: &Entity<Dictation>) -> Stateful<gpui::Div> {
+    let (down, up) = (dictation.clone(), dictation.clone());
     field
         .on_key_down(move |e, _, cx| down.update(cx, |d, cx| d.key_down(e, cx)))
         .on_key_up(move |e, _, cx| up.update(cx, |d, cx| d.key_up(e, cx)))
-        .capture_action(
-            move |_: &huntaway_editor::Escape, _: &mut Window, cx: &mut App| {
-                escape.update(cx, |d, cx| {
-                    if matches!(d.phase, Phase::Recording | Phase::Starting) {
-                        cx.stop_propagation();
-                        d.cancel(cx);
-                    }
-                })
-            },
-        )
+}
+
+/// `field`'s element with dictation's keys: the shortcut, and Escape while it records, before the field (or the dialog
+/// it's in) takes it.
+pub fn keys(field: Stateful<gpui::Div>, dictation: &Entity<Dictation>) -> Stateful<gpui::Div> {
+    let escape = dictation.clone();
+    shortcut(field, dictation).capture_action(
+        move |_: &huntaway_editor::Escape, _: &mut Window, cx: &mut App| {
+            if escape.update(cx, |d, cx| d.escape(cx)) {
+                cx.stop_propagation();
+            }
+        },
+    )
 }
 
 impl Render for Dictation {
@@ -433,7 +486,7 @@ impl Render for Dictation {
         } else {
             format!(
                 "Dictate ({}, or hold it down while you speak)",
-                shortcut_keys()
+                dictation_keys()
             )
         };
         let node = Node::new(Role::Button)
@@ -464,7 +517,7 @@ impl Render for Dictation {
                         if active {
                             d.start(cx)
                         } else {
-                            crate::app::navigate(SETTINGS, cx)
+                            crate::app::page_navigate(SETTINGS, cx)
                         }
                     }))
             })

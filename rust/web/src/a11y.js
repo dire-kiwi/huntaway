@@ -144,7 +144,7 @@ export function make_mirror(pull, request, draw) {
       tabbed = r.el
       tabbed.setAttribute("data-tabbed", "")
     }
-    ask(r, "focus")
+    ask(r, focusable(r) ? "focus" : "blur")
     settle()
   })
   // gpui_web takes the keyboard back for its IME textarea in a timeout after GPUI's focus moves, which can land between

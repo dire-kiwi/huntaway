@@ -527,9 +527,6 @@ impl Sidebar {
             .on_mouse_down(gpui::MouseButton::Right, move |e, window, cx| {
                 menu(e.position, window, cx)
             })
-            .child(Places::long_press(move |at, window, cx| {
-                pressed(at, window, cx)
-            }))
             .flex()
             .h(px(if narrow { 40. } else { 32. }))
             .items_center()
@@ -619,7 +616,11 @@ impl Sidebar {
                             cx,
                         )
                     })),
-            );
+            )
+            // Over its buttons, whose tooltips a long press would show.
+            .child(Places::long_press(move |at, window, cx| {
+                pressed(at, window, cx)
+            }));
         host_rows.push(row.into_any_element());
         if open && !empty {
             let inner: Vec<AnyElement> = projects
