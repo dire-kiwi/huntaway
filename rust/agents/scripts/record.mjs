@@ -922,6 +922,18 @@ const launches = [
       telemetryEnv: [["OTEL_EXPORTER", "x"]],
     }),
   ],
+  // HE-145: Claude in Chrome, but for a review, a compaction and a project that turns it off or has its own.
+  ["Claude in Chrome", firstInput({ chrome: true })],
+  ["Claude in Chrome, the experiment off", firstInput({ chrome: false })],
+  ["Claude in Chrome with a learning builder", firstInput({ chrome: true, builder: { model: "haiku", inProject: true } })],
+  ["a resumed session with Claude in Chrome", resumed({ chrome: true, model: null, effort: null })],
+  ["a review with Claude in Chrome on", inputOf(launchGoldens["a review thread"], { chrome: true })],
+  ["a compaction with Claude in Chrome on", inputOf(launchGoldens["a compaction"], { kind: "compact", chrome: true })],
+  ["a project that turns Claude in Chrome off", firstInput({ chrome: true, tools: { ...noRunTools, disallowed: ["mcp__claude-in-chrome"] } })],
+  [
+    "a project with a claude-in-chrome server of its own",
+    firstInput({ chrome: true, tools: { ...noRunTools, mcp_servers: { "claude-in-chrome": { command: "mine" } } } }),
+  ],
   ["a compaction in plan mode with rules", firstInput({ kind: "compact", permissionMode: "plan", rules: defaultRuleSet() })],
 ]
 const launchCases = []

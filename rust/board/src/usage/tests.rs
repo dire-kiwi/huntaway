@@ -273,6 +273,49 @@ fn merge_keeps_unmentioned_limits() {
     );
 }
 
+/// HE-150.
+#[tokio::test]
+async fn asks_the_agents_areas_reader_for_an_antigravity_configs_limits_and_keeps_its_order() {
+    let t = test(no_network);
+    let agy = config(&t, |r| {
+        r.show_usage = true;
+        r.agent = Agent::Acp;
+    });
+    let listed = t.usage.list(false).await;
+    assert_eq!(
+        listed[0].error.as_deref(),
+        Some("Antigravity's usage can't be read here")
+    );
+    let limits = vec![
+        lim("gemini-5h", 5.6, None),
+        lim("gemini-weekly", 1.4, None),
+        lim("3p-5h", 0.0, None),
+    ];
+    let read = limits.clone();
+    t.usage.provide_limits(
+        Agent::Acp,
+        Arc::new(move |_| {
+            let read = read.clone();
+            Box::pin(async move { Ok((None, read)) })
+        }),
+    );
+    assert!(t.usage.refresh(&agy).await);
+    let first = t.got(&agy);
+    assert_eq!((&first.limits, &first.error), (&limits, &None));
+    // A read that fails keeps the last numbers, with why.
+    t.usage.provide_limits(
+        Agent::Acp,
+        Arc::new(|_| Box::pin(async { Err("signed out".to_owned()) })),
+    );
+    assert!(!t.usage.refresh(&agy).await);
+    let after = t.got(&agy);
+    assert_eq!(
+        (&after.limits, after.error.as_deref()),
+        (&limits, Some("signed out"))
+    );
+    assert!(t.seen().is_empty());
+}
+
 #[tokio::test]
 async fn lists_only_configs_that_show_their_usage() {
     let t = test(no_network);
@@ -283,11 +326,12 @@ async fn lists_only_configs_that_show_their_usage() {
         r.config_dir = dir.clone();
         r.show_usage = true;
     });
-    // HE-69: an ACP agent's limits aren't known: it isn't listed, nor fetched.
+    // HE-69: an ACP agent's limits aren't known (but for Antigravity's): it isn't listed, nor fetched.
     let acp = config(&t, |r| {
         r.config_dir = dir.clone();
         r.show_usage = true;
         r.agent = Agent::Acp;
+        r.command = Some("my-agent --acp".into());
     });
     let seq = t.seq();
     let listed = t.usage.list(false).await;

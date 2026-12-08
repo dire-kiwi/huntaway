@@ -371,6 +371,31 @@ async fn a_codex_lead_is_given_the_waiting_followers_worktrees_as_writable_roots
     );
 }
 
+// ---- Claude in Chrome (HE-145) ----
+
+#[tokio::test]
+async fn a_claude_run_starts_with_claude_in_chrome_while_its_experiment_is_on() {
+    let t = t();
+    t.task("a", None, 1, "");
+    let chrome = async |t: &T| {
+        let p = t.launch(&t.run("a", RunKind::Prompt)).await;
+        p.spec.args.iter().any(|a| a == "--chrome")
+    };
+    assert!(!chrome(&t).await);
+    let turn_on = |t: &T, experiment: &str| {
+        t.sql(&format!(
+            "INSERT INTO settings (key, value) VALUES ('experiment_{experiment}', 'true');"
+        ))
+    };
+    turn_on(&t, "code_mode");
+    assert!(!chrome(&t).await);
+    turn_on(&t, "claude_chrome");
+    assert!(chrome(&t).await);
+    // A compaction calls no tools.
+    let p = t.launch(&t.run("a", RunKind::Compact)).await;
+    assert!(!p.spec.args.iter().any(|a| a == "--chrome"));
+}
+
 // ---- a project's folder moving (`Relocation.settled`, 6.11) ----
 
 #[tokio::test]

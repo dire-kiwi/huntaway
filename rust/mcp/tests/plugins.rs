@@ -18,6 +18,7 @@ use huntaway_board::Fail;
 use huntaway_mcp::Run;
 use huntaway_mcp::calls::CallInput;
 use huntaway_mcp::plugins::{BoardLinks, Failure, HostCommand, HostFacts, Plugins, Services};
+use huntaway_mcp::servers::Defined;
 use huntaway_mcp::tool::{Audience, ToolResult};
 use huntaway_platform::events::Events;
 use huntaway_protocol::contracts::{PluginPage, PluginPageRequest, PluginSlot};
@@ -290,7 +291,12 @@ async fn a_plugins_server_is_called_through_the_boards_dispatcher_as_the_runs_ag
         serde_json::to_value(&event).unwrap(),
         json!({ "type": "plugin", "plugin": "notes", "topic": "notes", "profile_id": profile, "data": { "id": 1 }, "reload": true, "seq": 1 })
     );
-    assert_eq!(b.t.servers.defined(), vec![("notes".to_owned(), true)]);
+    let defined = Defined {
+        name: "notes".to_owned(),
+        pre_approved: true,
+        tools: vec!["add_note".to_owned(), "list_notes".to_owned()],
+    };
+    assert_eq!(b.t.servers.defined(), vec![defined]);
     assert!(b.t.servers.known("notes"));
     assert!(!b.t.servers.known("nope"));
     // A wrong argument is the dispatcher's to refuse, as for any server.

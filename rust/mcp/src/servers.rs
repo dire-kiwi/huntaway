@@ -149,6 +149,15 @@ pub trait DefinedServer: Send + Sync {
     fn max_request_bytes(&self) -> usize;
 }
 
+/// A defined server as launches give it to runs.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Defined {
+    pub name: String,
+    pub pre_approved: bool,
+    /// Its tools' names, in the order `tools/list` has them (HE-147: an ACP run is pre-approved each by name).
+    pub tools: Vec<String>,
+}
+
 /// The board's servers and their tools.
 pub struct McpServers {
     /// The version `initialize` says the server is.
@@ -192,16 +201,22 @@ impl McpServers {
             .map(|(_, d)| d.clone())
     }
 
-    /// The defined servers that have tools, in the order they were defined, with whether they're pre-approved: what
-    /// launches add to runs.
-    pub fn defined(&self) -> Vec<(String, bool)> {
+    /// The defined servers that have tools, in the order they were defined, with whether they're pre-approved and their
+    /// tools: what launches add to runs.
+    pub fn defined(&self) -> Vec<Defined> {
         let registry = self.registry.read().unwrap_or_else(|e| e.into_inner());
         self.definitions
             .read()
             .unwrap_or_else(|e| e.into_inner())
             .iter()
-            .filter(|(name, _)| registry.get(name).is_some_and(|t| !t.is_empty()))
-            .map(|(name, d)| (name.clone(), d.pre_approved()))
+            .filter_map(|(name, d)| {
+                let tools = registry.get(name).filter(|t| !t.is_empty())?;
+                Some(Defined {
+                    name: name.clone(),
+                    pre_approved: d.pre_approved(),
+                    tools: tools.iter().map(|t| t.name().to_owned()).collect(),
+                })
+            })
             .collect()
     }
 

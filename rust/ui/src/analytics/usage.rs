@@ -277,6 +277,14 @@ fn limit_row(l: &UsageLimit, now: i64) -> Div {
         )
 }
 
+/// The heading over limit `i`: its group, where a plan meters groups of models apart and the limit above isn't of the
+/// same one (HE-150: Antigravity's).
+fn group_heading(limits: &[UsageLimit], i: usize) -> Option<&str> {
+    let group = limits[i].group.as_deref()?;
+    let above = i.checked_sub(1).and_then(|i| limits[i].group.as_deref());
+    (above != Some(group)).then_some(group)
+}
+
 /// One of a proxy's accounts, on one line: what's left of its session and weekly limits (`AccountRow`).
 fn account_row(a: &UsageAccount) -> Div {
     let shown: Vec<&UsageLimit> = a
@@ -554,7 +562,17 @@ impl Render for UsagePanel {
                             .flex()
                             .flex_col()
                             .gap(px(4.))
-                            .children(u.limits.iter().map(|l| limit_row(l, now)))
+                            .children(u.limits.iter().enumerate().flat_map(|(i, l)| {
+                                let heading = group_heading(&u.limits, i).map(|g| {
+                                    div()
+                                        .truncate()
+                                        .text_size(px(10.5))
+                                        .line_height(px(15.75))
+                                        .text_color(theme::muted())
+                                        .child(huntaway_a11y::text(g.to_owned()))
+                                });
+                                heading.into_iter().chain([limit_row(l, now)])
+                            }))
                             .when(!accounts.is_empty(), |d| {
                                 d.child(
                                     div()
@@ -692,5 +710,25 @@ mod tests {
         assert_eq!(usage_alert(&u, NOW), None);
         u.accounts = Some(vec![acct(95.), acct(90.)]);
         assert_eq!(usage_alert(&u, NOW).unwrap().text, "Session 90% used");
+    }
+
+    #[test]
+    fn heads_each_group_of_limits_once() {
+        let of = |groups: &[Option<&str>]| -> Vec<Option<String>> {
+            let limits: Vec<UsageLimit> = groups
+                .iter()
+                .map(|g| UsageLimit {
+                    group: g.map(str::to_owned),
+                    ..limit("x", 0., None)
+                })
+                .collect();
+            (0..limits.len())
+                .map(|i| group_heading(&limits, i).map(str::to_owned))
+                .collect()
+        };
+        let (g, c) = (Some("Gemini"), Some("Claude and GPT"));
+        let said = |v: &[Option<&str>]| v.iter().map(|s| s.map(str::to_owned)).collect::<Vec<_>>();
+        assert_eq!(of(&[g, g, c, c]), said(&[g, None, c, None]));
+        assert_eq!(of(&[None, g, None, g]), said(&[None, g, None, g]));
     }
 }

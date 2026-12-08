@@ -6,6 +6,7 @@
 //! (Google's Antigravity, `agy acp`, by default) and is, to the rest of the board, a Codex run: it reads the run's
 //! stream-json input as `codex-run` does and writes Codex-shaped lines (the mapping is [`super::map`]'s).
 
+use indexmap::IndexMap;
 use serde::Serialize;
 use serde_json::Value;
 
@@ -66,6 +67,42 @@ impl AcpMcpServer {
     }
 }
 
+/// The tools of one MCP server an ACP run may call without asking (HE-147).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(untagged)]
+pub enum ApprovedTools {
+    /// Every tool of the server (`"all"`).
+    All(AllTools),
+    /// These, by name.
+    Tools(Vec<String>),
+}
+
+/// The literal `"all"`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub enum AllTools {
+    #[serde(rename = "all")]
+    All,
+}
+
+/// Pre-approved MCP tools for an ACP run, by server name.
+pub type ApprovedMcp = IndexMap<String, ApprovedTools>;
+
+/// Whether `server`'s `tool` is pre-approved for the run (`approved_mcp` in `acp.json`): both named exactly.
+pub fn is_approved_mcp(
+    approved: Option<&ApprovedMcp>,
+    server: Option<&str>,
+    tool: Option<&str>,
+) -> bool {
+    let (Some(approved), Some(server), Some(tool)) = (approved, server, tool) else {
+        return false;
+    };
+    match approved.get(server) {
+        None => false,
+        Some(ApprovedTools::All(_)) => true,
+        Some(ApprovedTools::Tools(tools)) => tools.iter().any(|t| t == tool),
+    }
+}
+
 /// `acp.json` (its keys in this order, as the TypeScript writes them).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct AcpSpec {
@@ -92,6 +129,11 @@ pub struct AcpSpec {
     /// The board's MCP servers and the project's: an http one is given as it is to an agent that takes http MCP
     /// servers, otherwise through `huntaway mcp-stdio`.
     pub mcp_servers: Vec<AcpMcpServer>,
+    /// MCP servers and tools the run may call without asking: browser, pre-approved plugins (docs), gh (only its
+    /// read-only tools for a reviewer or in plan mode), read-only desktop/spaces tools, and project-allowed MCP tools.
+    /// None for a spec written before HE-147, or one that isn't a run's.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub approved_mcp: Option<ApprovedMcp>,
 }
 
 impl AcpSpec {
@@ -155,6 +197,20 @@ pub fn server_from_json(v: &Value) -> Option<AcpMcpServer> {
     })
 }
 
+/// `approved_mcp` read back: None for one that isn't a record of `"all"`s and lists of names.
+fn approved_from_json(v: &Value) -> Option<ApprovedMcp> {
+    v.as_object()?
+        .iter()
+        .map(|(server, tools)| {
+            let tools = match tools {
+                Value::String(s) if s == "all" => ApprovedTools::All(AllTools::All),
+                list => ApprovedTools::Tools(strings(Some(list))?),
+            };
+            Some((server.clone(), tools))
+        })
+        .collect()
+}
+
 /// An `acp.json` read back, or None if it isn't one.
 pub fn spec_from_json(v: &Value) -> Option<AcpSpec> {
     let o = v.as_object()?;
@@ -177,5 +233,9 @@ pub fn spec_from_json(v: &Value) -> Option<AcpSpec> {
             .iter()
             .map(server_from_json)
             .collect::<Option<_>>()?,
+        approved_mcp: match o.get("approved_mcp") {
+            None => None,
+            Some(v) => Some(approved_from_json(v)?),
+        },
     })
 }

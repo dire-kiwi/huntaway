@@ -231,18 +231,30 @@ impl DevServers {
             .unwrap_or_default()
     }
 
-    /// The pids of the task's live runs' agents and shims, which are never stopped: each run's agent, then its shim.
+    /// The pids of the task's live runs' agents and shims, which are never listed or stopped: each run's agent, then its
+    /// shim. An ACP run's recorded agent is the board's adapter: the agent itself (`agy acp`, which listens on two ports
+    /// of its own) is its child (HE-149).
     fn run_pids(&self, task: &str) -> Vec<i32> {
         let mut out = vec![];
         for run in self.active_runs() {
             if run.task_id != task {
                 continue;
             }
-            let (shim, agent) = self.dir.folder(&run.id).pids();
+            let folder = self.dir.folder(&run.id);
+            let (shim, agent) = folder.pids();
             for pid in [agent, shim].into_iter().flatten() {
                 if pid > 1 {
                     out.push(pid);
                 }
+            }
+            if let Some(adapter) = agent.filter(|a| *a > 1)
+                && folder.is_acp()
+            {
+                out.extend(
+                    pids()
+                        .into_iter()
+                        .filter(|p| stat(*p).is_some_and(|s| s.ppid == adapter)),
+                );
             }
         }
         out

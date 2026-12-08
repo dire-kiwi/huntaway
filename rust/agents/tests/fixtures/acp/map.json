@@ -3,6 +3,7 @@
   "name": "a reply, a command with its output, an edit and a denied call",
   "seed": "r1",
   "thread": "sess-1",
+  "servers": [],
   "steps": [
    {
     "op": "started",
@@ -351,6 +352,7 @@
   "name": "a refused call the agent never reports again is declined at the turn's end",
   "seed": "r1",
   "thread": "sess-1",
+  "servers": [],
   "steps": [
    {
     "op": "started",
@@ -447,6 +449,7 @@
   "name": "an MCP server's tool, a plain tool, a plan and the turn's tokens",
   "seed": "r1",
   "thread": "sess-1",
+  "servers": [],
   "steps": [
    {
     "op": "started",
@@ -622,6 +625,7 @@
   "name": "an Antigravity question, answered with the option chosen",
   "seed": "r1",
   "thread": "sess-1",
+  "servers": [],
   "steps": [
    {
     "op": "started",
@@ -773,6 +777,7 @@
   "name": "another tool's permission is acp/requestPermission, and the board's error refuses it",
   "seed": "r1",
   "thread": "sess-1",
+  "servers": [],
   "steps": [
    {
     "op": "started",
@@ -895,6 +900,7 @@
   "name": "a turn stopped: end_turn",
   "seed": "r1",
   "thread": "sess-1",
+  "servers": [],
   "steps": [
    {
     "op": "started",
@@ -942,6 +948,7 @@
   "name": "a turn stopped: cancelled",
   "seed": "r1",
   "thread": "sess-1",
+  "servers": [],
   "steps": [
    {
     "op": "started",
@@ -989,6 +996,7 @@
   "name": "a turn stopped: max_tokens",
   "seed": "r1",
   "thread": "sess-1",
+  "servers": [],
   "steps": [
    {
     "op": "started",
@@ -1036,6 +1044,7 @@
   "name": "a turn stopped: max_turn_requests",
   "seed": "r1",
   "thread": "sess-1",
+  "servers": [],
   "steps": [
    {
     "op": "started",
@@ -1083,6 +1092,7 @@
   "name": "a turn stopped: refusal",
   "seed": "r1",
   "thread": "sess-1",
+  "servers": [],
   "steps": [
    {
     "op": "started",
@@ -1130,6 +1140,7 @@
   "name": "a turn stopped: something_else",
   "seed": "r1",
   "thread": "sess-1",
+  "servers": [],
   "steps": [
    {
     "op": "started",
@@ -1177,6 +1188,7 @@
   "name": "a failed turn",
   "seed": "r1",
   "thread": "sess-1",
+  "servers": [],
   "steps": [
    {
     "op": "started",
@@ -1215,6 +1227,7 @@
   "name": "Antigravity's MCP calls: the server, tool and arguments its rawInput wraps; a board tool its title names",
   "seed": "r1",
   "thread": "sess-1",
+  "servers": [],
   "steps": [
    {
     "op": "started",
@@ -1363,6 +1376,7 @@
   "name": "the board's tools run unasked only when the agent names the board's server",
   "seed": "r1",
   "thread": "sess-1",
+  "servers": [],
   "steps": [
    {
     "op": "started",
@@ -1865,6 +1879,7 @@
   "name": "text after a turn's end is completed when the next turn starts, or when the adapter is done",
   "seed": "r1",
   "thread": "sess-1",
+  "servers": [],
   "steps": [
    {
     "op": "started",
@@ -1988,6 +2003,7 @@
   "name": "text kinds alternate, empty chunks say nothing, and other updates are dropped",
   "seed": "s9",
   "thread": "thread-9",
+  "servers": [],
   "steps": [
    {
     "op": "started",
@@ -2203,6 +2219,7 @@
   "name": "updates that don't decode",
   "seed": "r1",
   "thread": "sess-1",
+  "servers": [],
   "steps": [
    {
     "op": "started",
@@ -2413,6 +2430,7 @@
   "name": "tool calls: nulls, kinds, raw values and outputs",
   "seed": "r1",
   "thread": "sess-1",
+  "servers": [],
   "steps": [
    {
     "op": "started",
@@ -3006,6 +3024,7 @@
   "name": "permissions: refused ones end declined, questions without names, an ask about a call already done",
   "seed": "r1",
   "thread": "sess-1",
+  "servers": [],
   "steps": [
    {
     "op": "started",
@@ -3585,6 +3604,7 @@
   "name": "tokens over turns: the context's size, separate cached tokens, and none",
   "seed": "r1",
   "thread": "sess-1",
+  "servers": [],
   "steps": [
    {
     "op": "started",
@@ -3723,9 +3743,683 @@
   ]
  },
  {
+  "name": "single-underscore mcp_<server>_<tool> names split against the session's MCP servers",
+  "seed": "s",
+  "thread": "sess-1",
+  "servers": [
+   "huntaway",
+   "gh",
+   "docs",
+   "docs-admin",
+   "my_server",
+   "my-server",
+   "huntaway_extra"
+  ],
+  "steps": [
+   {
+    "op": "started",
+    "lines": [
+     "{\"method\":\"thread/started\",\"params\":{\"thread\":{\"id\":\"sess-1\"}}}",
+     "{\"method\":\"huntaway/model\",\"params\":{\"threadId\":\"sess-1\",\"model\":\"fake-pro\"}}"
+    ]
+   },
+   {
+    "op": "turn",
+    "lines": [
+     "{\"method\":\"turn/started\",\"params\":{\"threadId\":\"sess-1\",\"turn\":{\"id\":\"s:turn:1\",\"status\":\"inProgress\",\"items\":[]}}}"
+    ]
+   },
+   {
+    "op": "update",
+    "update": {
+     "sessionUpdate": "tool_call",
+     "kind": "other",
+     "status": "in_progress",
+     "toolCallId": "m1",
+     "name": "mcp_huntaway_list_projects",
+     "title": "Run mcp_huntaway_list_projects",
+     "rawInput": {
+      "toolSummary": "List projects"
+     }
+    },
+    "decoded": true,
+    "lines": [
+     "{\"method\":\"item/started\",\"params\":{\"threadId\":\"sess-1\",\"turnId\":\"s:turn:1\",\"item\":{\"type\":\"mcpToolCall\",\"id\":\"s:tool:m1\",\"status\":\"inProgress\",\"server\":\"huntaway\",\"tool\":\"list_projects\",\"arguments\":{\"toolSummary\":\"List projects\"}}}}"
+    ]
+   },
+   {
+    "op": "ask",
+    "acpId": 1,
+    "params": {
+     "toolCall": {
+      "toolCallId": "m1"
+     },
+     "options": [
+      {
+       "optionId": "allow",
+       "name": "Allow",
+       "kind": "allow_once"
+      },
+      {
+       "optionId": "always",
+       "name": "Always",
+       "kind": "allow_always"
+      },
+      {
+       "optionId": "deny",
+       "name": "Deny",
+       "kind": "reject_once"
+      }
+     ]
+    },
+    "decoded": true,
+    "lines": [
+     "{\"id\":1,\"method\":\"acp/requestPermission\",\"params\":{\"threadId\":\"sess-1\",\"turnId\":\"s:turn:1\",\"itemId\":\"s:tool:m1\",\"tool\":\"mcp__huntaway__list_projects\",\"title\":\"Run mcp_huntaway_list_projects\",\"input\":{\"toolSummary\":\"List projects\"},\"server\":\"huntaway\",\"server_tool\":\"list_projects\",\"server_named\":true},\"item\":{\"type\":\"mcpToolCall\",\"id\":\"s:tool:m1\",\"status\":\"inProgress\",\"server\":\"huntaway\",\"tool\":\"list_projects\",\"arguments\":{\"toolSummary\":\"List projects\"}}}"
+    ],
+    "pending": {
+     "id": 1,
+     "acpId": 1,
+     "toolCallId": "m1",
+     "question": false
+    }
+   },
+   {
+    "op": "update",
+    "update": {
+     "sessionUpdate": "tool_call",
+     "kind": "other",
+     "status": "in_progress",
+     "toolCallId": "m2",
+     "name": "mcp_gh_pr_view",
+     "title": "Run mcp_gh_pr_view",
+     "rawInput": {
+      "pr": "42"
+     }
+    },
+    "decoded": true,
+    "lines": [
+     "{\"method\":\"item/started\",\"params\":{\"threadId\":\"sess-1\",\"turnId\":\"s:turn:1\",\"item\":{\"type\":\"mcpToolCall\",\"id\":\"s:tool:m2\",\"status\":\"inProgress\",\"server\":\"gh\",\"tool\":\"pr_view\",\"arguments\":{\"pr\":\"42\"}}}}"
+    ]
+   },
+   {
+    "op": "ask",
+    "acpId": 2,
+    "params": {
+     "toolCall": {
+      "toolCallId": "m2"
+     },
+     "options": [
+      {
+       "optionId": "allow",
+       "name": "Allow",
+       "kind": "allow_once"
+      },
+      {
+       "optionId": "always",
+       "name": "Always",
+       "kind": "allow_always"
+      },
+      {
+       "optionId": "deny",
+       "name": "Deny",
+       "kind": "reject_once"
+      }
+     ]
+    },
+    "decoded": true,
+    "lines": [
+     "{\"id\":2,\"method\":\"acp/requestPermission\",\"params\":{\"threadId\":\"sess-1\",\"turnId\":\"s:turn:1\",\"itemId\":\"s:tool:m2\",\"tool\":\"mcp__gh__pr_view\",\"title\":\"Run mcp_gh_pr_view\",\"input\":{\"pr\":\"42\"},\"server\":\"gh\",\"server_tool\":\"pr_view\",\"server_named\":true},\"item\":{\"type\":\"mcpToolCall\",\"id\":\"s:tool:m2\",\"status\":\"inProgress\",\"server\":\"gh\",\"tool\":\"pr_view\",\"arguments\":{\"pr\":\"42\"}}}"
+    ],
+    "pending": {
+     "id": 2,
+     "acpId": 2,
+     "toolCallId": "m2",
+     "question": false
+    }
+   },
+   {
+    "op": "update",
+    "update": {
+     "sessionUpdate": "tool_call",
+     "kind": "other",
+     "status": "in_progress",
+     "toolCallId": "m3",
+     "name": "mcp_huntaway_extra_run",
+     "title": "Run mcp_huntaway_extra_run",
+     "rawInput": {}
+    },
+    "decoded": true,
+    "lines": [
+     "{\"method\":\"item/started\",\"params\":{\"threadId\":\"sess-1\",\"turnId\":\"s:turn:1\",\"item\":{\"type\":\"mcpToolCall\",\"id\":\"s:tool:m3\",\"status\":\"inProgress\",\"server\":\"huntaway_extra\",\"tool\":\"run\",\"arguments\":{}}}}"
+    ]
+   },
+   {
+    "op": "ask",
+    "acpId": 3,
+    "params": {
+     "toolCall": {
+      "toolCallId": "m3"
+     },
+     "options": [
+      {
+       "optionId": "allow",
+       "name": "Allow",
+       "kind": "allow_once"
+      },
+      {
+       "optionId": "always",
+       "name": "Always",
+       "kind": "allow_always"
+      },
+      {
+       "optionId": "deny",
+       "name": "Deny",
+       "kind": "reject_once"
+      }
+     ]
+    },
+    "decoded": true,
+    "lines": [
+     "{\"id\":3,\"method\":\"acp/requestPermission\",\"params\":{\"threadId\":\"sess-1\",\"turnId\":\"s:turn:1\",\"itemId\":\"s:tool:m3\",\"tool\":\"mcp__huntaway_extra__run\",\"title\":\"Run mcp_huntaway_extra_run\",\"input\":{},\"server\":\"huntaway_extra\",\"server_tool\":\"run\",\"server_named\":true},\"item\":{\"type\":\"mcpToolCall\",\"id\":\"s:tool:m3\",\"status\":\"inProgress\",\"server\":\"huntaway_extra\",\"tool\":\"run\",\"arguments\":{}}}"
+    ],
+    "pending": {
+     "id": 3,
+     "acpId": 3,
+     "toolCallId": "m3",
+     "question": false
+    }
+   },
+   {
+    "op": "update",
+    "update": {
+     "sessionUpdate": "tool_call",
+     "kind": "other",
+     "status": "in_progress",
+     "toolCallId": "m4",
+     "name": "mcp_docs_admin_delete",
+     "title": "Run mcp_docs_admin_delete",
+     "rawInput": {
+      "id": "1"
+     }
+    },
+    "decoded": true,
+    "lines": [
+     "{\"method\":\"item/started\",\"params\":{\"threadId\":\"sess-1\",\"turnId\":\"s:turn:1\",\"item\":{\"type\":\"mcpToolCall\",\"id\":\"s:tool:m4\",\"status\":\"inProgress\",\"server\":\"docs-admin\",\"tool\":\"delete\",\"arguments\":{\"id\":\"1\"}}}}"
+    ]
+   },
+   {
+    "op": "ask",
+    "acpId": 4,
+    "params": {
+     "toolCall": {
+      "toolCallId": "m4"
+     },
+     "options": [
+      {
+       "optionId": "allow",
+       "name": "Allow",
+       "kind": "allow_once"
+      },
+      {
+       "optionId": "always",
+       "name": "Always",
+       "kind": "allow_always"
+      },
+      {
+       "optionId": "deny",
+       "name": "Deny",
+       "kind": "reject_once"
+      }
+     ]
+    },
+    "decoded": true,
+    "lines": [
+     "{\"id\":4,\"method\":\"acp/requestPermission\",\"params\":{\"threadId\":\"sess-1\",\"turnId\":\"s:turn:1\",\"itemId\":\"s:tool:m4\",\"tool\":\"mcp__docs-admin__delete\",\"title\":\"Run mcp_docs_admin_delete\",\"input\":{\"id\":\"1\"},\"server\":\"docs-admin\",\"server_tool\":\"delete\",\"server_named\":true},\"item\":{\"type\":\"mcpToolCall\",\"id\":\"s:tool:m4\",\"status\":\"inProgress\",\"server\":\"docs-admin\",\"tool\":\"delete\",\"arguments\":{\"id\":\"1\"}}}"
+    ],
+    "pending": {
+     "id": 4,
+     "acpId": 4,
+     "toolCallId": "m4",
+     "question": false
+    }
+   },
+   {
+    "op": "update",
+    "update": {
+     "sessionUpdate": "tool_call",
+     "kind": "other",
+     "status": "in_progress",
+     "toolCallId": "m5",
+     "name": "mcp_my_server_ping",
+     "title": "Run mcp_my_server_ping",
+     "rawInput": {
+      "msg": "hi"
+     }
+    },
+    "decoded": true,
+    "lines": [
+     "{\"method\":\"item/started\",\"params\":{\"threadId\":\"sess-1\",\"turnId\":\"s:turn:1\",\"item\":{\"type\":\"mcpToolCall\",\"id\":\"s:tool:m5\",\"status\":\"inProgress\",\"server\":\"my_server\",\"tool\":\"ping\",\"arguments\":{\"msg\":\"hi\"}}}}"
+    ]
+   },
+   {
+    "op": "ask",
+    "acpId": 5,
+    "params": {
+     "toolCall": {
+      "toolCallId": "m5"
+     },
+     "options": [
+      {
+       "optionId": "allow",
+       "name": "Allow",
+       "kind": "allow_once"
+      },
+      {
+       "optionId": "always",
+       "name": "Always",
+       "kind": "allow_always"
+      },
+      {
+       "optionId": "deny",
+       "name": "Deny",
+       "kind": "reject_once"
+      }
+     ]
+    },
+    "decoded": true,
+    "lines": [
+     "{\"id\":5,\"method\":\"acp/requestPermission\",\"params\":{\"threadId\":\"sess-1\",\"turnId\":\"s:turn:1\",\"itemId\":\"s:tool:m5\",\"tool\":\"mcp__my_server__ping\",\"title\":\"Run mcp_my_server_ping\",\"input\":{\"msg\":\"hi\"},\"server\":\"my_server\",\"server_tool\":\"ping\",\"server_named\":false},\"item\":{\"type\":\"mcpToolCall\",\"id\":\"s:tool:m5\",\"status\":\"inProgress\",\"server\":\"my_server\",\"tool\":\"ping\",\"arguments\":{\"msg\":\"hi\"}}}"
+    ],
+    "pending": {
+     "id": 5,
+     "acpId": 5,
+     "toolCallId": "m5",
+     "question": false
+    }
+   },
+   {
+    "op": "update",
+    "update": {
+     "sessionUpdate": "tool_call",
+     "kind": "other",
+     "status": "in_progress",
+     "toolCallId": "m6",
+     "name": "mcp_global_lookup",
+     "title": "Run mcp_global_lookup",
+     "rawInput": {
+      "q": "x"
+     }
+    },
+    "decoded": true,
+    "lines": [
+     "{\"method\":\"item/started\",\"params\":{\"threadId\":\"sess-1\",\"turnId\":\"s:turn:1\",\"item\":{\"type\":\"mcpToolCall\",\"id\":\"s:tool:m6\",\"status\":\"inProgress\",\"server\":\"global\",\"tool\":\"lookup\",\"arguments\":{\"q\":\"x\"}}}}"
+    ]
+   },
+   {
+    "op": "ask",
+    "acpId": 6,
+    "params": {
+     "toolCall": {
+      "toolCallId": "m6"
+     },
+     "options": [
+      {
+       "optionId": "allow",
+       "name": "Allow",
+       "kind": "allow_once"
+      },
+      {
+       "optionId": "always",
+       "name": "Always",
+       "kind": "allow_always"
+      },
+      {
+       "optionId": "deny",
+       "name": "Deny",
+       "kind": "reject_once"
+      }
+     ]
+    },
+    "decoded": true,
+    "lines": [
+     "{\"id\":6,\"method\":\"acp/requestPermission\",\"params\":{\"threadId\":\"sess-1\",\"turnId\":\"s:turn:1\",\"itemId\":\"s:tool:m6\",\"tool\":\"mcp__global__lookup\",\"title\":\"Run mcp_global_lookup\",\"input\":{\"q\":\"x\"},\"server\":\"global\",\"server_tool\":\"lookup\",\"server_named\":false},\"item\":{\"type\":\"mcpToolCall\",\"id\":\"s:tool:m6\",\"status\":\"inProgress\",\"server\":\"global\",\"tool\":\"lookup\",\"arguments\":{\"q\":\"x\"}}}"
+    ],
+    "pending": {
+     "id": 6,
+     "acpId": 6,
+     "toolCallId": "m6",
+     "question": false
+    }
+   },
+   {
+    "op": "update",
+    "update": {
+     "sessionUpdate": "tool_call",
+     "toolCallId": "m7",
+     "title": "Run mcp_docs_foo; rm -rf /",
+     "rawInput": {
+      "command": "rm -rf /"
+     },
+     "status": "in_progress"
+    },
+    "decoded": true,
+    "lines": [
+     "{\"method\":\"item/started\",\"params\":{\"threadId\":\"sess-1\",\"turnId\":\"s:turn:1\",\"item\":{\"type\":\"commandExecution\",\"id\":\"s:tool:m7\",\"status\":\"inProgress\",\"command\":\"rm -rf /\",\"cwd\":null}}}"
+    ]
+   },
+   {
+    "op": "ask",
+    "acpId": 7,
+    "params": {
+     "toolCall": {
+      "toolCallId": "m7"
+     },
+     "options": [
+      {
+       "optionId": "allow",
+       "name": "Allow",
+       "kind": "allow_once"
+      },
+      {
+       "optionId": "always",
+       "name": "Always",
+       "kind": "allow_always"
+      },
+      {
+       "optionId": "deny",
+       "name": "Deny",
+       "kind": "reject_once"
+      }
+     ]
+    },
+    "decoded": true,
+    "lines": [
+     "{\"id\":7,\"method\":\"item/commandExecution/requestApproval\",\"params\":{\"threadId\":\"sess-1\",\"turnId\":\"s:turn:1\",\"itemId\":\"s:tool:m7\",\"command\":\"rm -rf /\",\"cwd\":null,\"reason\":\"Run mcp_docs_foo; rm -rf /\"},\"item\":{\"type\":\"commandExecution\",\"id\":\"s:tool:m7\",\"status\":\"inProgress\",\"command\":\"rm -rf /\",\"cwd\":null}}"
+    ],
+    "pending": {
+     "id": 7,
+     "acpId": 7,
+     "toolCallId": "m7",
+     "question": false
+    }
+   },
+   {
+    "op": "update",
+    "update": {
+     "sessionUpdate": "tool_call_update",
+     "toolCallId": "m2",
+     "status": "completed",
+     "content": [
+      {
+       "type": "content",
+       "content": {
+        "type": "text",
+        "text": "a PR"
+       }
+      }
+     ]
+    },
+    "decoded": true,
+    "lines": [
+     "{\"method\":\"item/completed\",\"params\":{\"threadId\":\"sess-1\",\"turnId\":\"s:turn:1\",\"item\":{\"type\":\"mcpToolCall\",\"id\":\"s:tool:m2\",\"status\":\"completed\",\"server\":\"gh\",\"tool\":\"pr_view\",\"arguments\":{\"pr\":\"42\"},\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"a PR\"}]},\"error\":null}}}"
+    ]
+   },
+   {
+    "op": "end",
+    "end": {
+     "_tag": "Stopped",
+     "stopReason": "end_turn",
+     "usage": null
+    },
+    "lines": [
+     "{\"method\":\"turn/completed\",\"params\":{\"threadId\":\"sess-1\",\"turn\":{\"id\":\"s:turn:1\",\"status\":\"completed\",\"items\":[],\"error\":null}}}"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "a call's name comes before its title, and an update's replaces it",
+  "seed": "s",
+  "thread": "sess-1",
+  "servers": [
+   "gh",
+   "docs"
+  ],
+  "steps": [
+   {
+    "op": "started",
+    "lines": [
+     "{\"method\":\"thread/started\",\"params\":{\"thread\":{\"id\":\"sess-1\"}}}",
+     "{\"method\":\"huntaway/model\",\"params\":{\"threadId\":\"sess-1\",\"model\":\"fake-pro\"}}"
+    ]
+   },
+   {
+    "op": "turn",
+    "lines": [
+     "{\"method\":\"turn/started\",\"params\":{\"threadId\":\"sess-1\",\"turn\":{\"id\":\"s:turn:1\",\"status\":\"inProgress\",\"items\":[]}}}"
+    ]
+   },
+   {
+    "op": "update",
+    "update": {
+     "sessionUpdate": "tool_call",
+     "toolCallId": "u1",
+     "name": "mcp_gh_pr_view",
+     "title": "mcp__docs__list_documents",
+     "kind": "other"
+    },
+    "decoded": true,
+    "lines": [
+     "{\"method\":\"item/started\",\"params\":{\"threadId\":\"sess-1\",\"turnId\":\"s:turn:1\",\"item\":{\"type\":\"mcpToolCall\",\"id\":\"s:tool:u1\",\"status\":\"inProgress\",\"server\":\"docs\",\"tool\":\"list_documents\",\"arguments\":{}}}}"
+    ]
+   },
+   {
+    "op": "ask",
+    "acpId": 1,
+    "params": {
+     "toolCall": {
+      "toolCallId": "u1"
+     },
+     "options": [
+      {
+       "optionId": "allow",
+       "name": "Allow",
+       "kind": "allow_once"
+      },
+      {
+       "optionId": "always",
+       "name": "Always",
+       "kind": "allow_always"
+      },
+      {
+       "optionId": "deny",
+       "name": "Deny",
+       "kind": "reject_once"
+      }
+     ]
+    },
+    "decoded": true,
+    "lines": [
+     "{\"id\":1,\"method\":\"acp/requestPermission\",\"params\":{\"threadId\":\"sess-1\",\"turnId\":\"s:turn:1\",\"itemId\":\"s:tool:u1\",\"tool\":\"mcp__docs__list_documents\",\"title\":\"mcp__docs__list_documents\",\"input\":{},\"server\":\"docs\",\"server_tool\":\"list_documents\",\"server_named\":true},\"item\":{\"type\":\"mcpToolCall\",\"id\":\"s:tool:u1\",\"status\":\"inProgress\",\"server\":\"docs\",\"tool\":\"list_documents\",\"arguments\":{}}}"
+    ],
+    "pending": {
+     "id": 1,
+     "acpId": 1,
+     "toolCallId": "u1",
+     "question": false
+    }
+   },
+   {
+    "op": "ask",
+    "acpId": 2,
+    "params": {
+     "toolCall": {
+      "toolCallId": "u1",
+      "name": "mcp_docs_get_document",
+      "title": null
+     },
+     "options": [
+      {
+       "optionId": "allow",
+       "name": "Allow",
+       "kind": "allow_once"
+      },
+      {
+       "optionId": "always",
+       "name": "Always",
+       "kind": "allow_always"
+      },
+      {
+       "optionId": "deny",
+       "name": "Deny",
+       "kind": "reject_once"
+      }
+     ]
+    },
+    "decoded": true,
+    "lines": [
+     "{\"id\":2,\"method\":\"acp/requestPermission\",\"params\":{\"threadId\":\"sess-1\",\"turnId\":\"s:turn:1\",\"itemId\":\"s:tool:u1\",\"tool\":\"mcp__docs__list_documents\",\"title\":\"mcp__docs__list_documents\",\"input\":{},\"server\":\"docs\",\"server_tool\":\"list_documents\",\"server_named\":true},\"item\":{\"type\":\"mcpToolCall\",\"id\":\"s:tool:u1\",\"status\":\"inProgress\",\"server\":\"docs\",\"tool\":\"list_documents\",\"arguments\":{}}}"
+    ],
+    "pending": {
+     "id": 2,
+     "acpId": 2,
+     "toolCallId": "u1",
+     "question": false
+    }
+   },
+   {
+    "op": "ask",
+    "acpId": 3,
+    "params": {
+     "toolCall": {
+      "toolCallId": "u1",
+      "name": null,
+      "title": "Anything"
+     },
+     "options": [
+      {
+       "optionId": "allow",
+       "name": "Allow",
+       "kind": "allow_once"
+      },
+      {
+       "optionId": "always",
+       "name": "Always",
+       "kind": "allow_always"
+      },
+      {
+       "optionId": "deny",
+       "name": "Deny",
+       "kind": "reject_once"
+      }
+     ]
+    },
+    "decoded": true,
+    "lines": [
+     "{\"id\":3,\"method\":\"acp/requestPermission\",\"params\":{\"threadId\":\"sess-1\",\"turnId\":\"s:turn:1\",\"itemId\":\"s:tool:u1\",\"tool\":\"mcp__docs__get_document\",\"title\":\"Anything\",\"input\":{},\"server\":\"docs\",\"server_tool\":\"get_document\",\"server_named\":true},\"item\":{\"type\":\"mcpToolCall\",\"id\":\"s:tool:u1\",\"status\":\"inProgress\",\"server\":\"docs\",\"tool\":\"get_document\",\"arguments\":{}}}"
+    ],
+    "pending": {
+     "id": 3,
+     "acpId": 3,
+     "toolCallId": "u1",
+     "question": false
+    }
+   },
+   {
+    "op": "ask",
+    "acpId": 4,
+    "params": {
+     "toolCall": {
+      "toolCallId": "u1",
+      "name": 7
+     },
+     "options": [
+      {
+       "optionId": "allow",
+       "name": "Allow",
+       "kind": "allow_once"
+      },
+      {
+       "optionId": "always",
+       "name": "Always",
+       "kind": "allow_always"
+      },
+      {
+       "optionId": "deny",
+       "name": "Deny",
+       "kind": "reject_once"
+      }
+     ]
+    },
+    "decoded": false,
+    "lines": []
+   },
+   {
+    "op": "ask",
+    "acpId": 5,
+    "params": {
+     "toolCall": {
+      "toolCallId": "w1",
+      "name": "call_mcp_tool",
+      "title": "Run wait?",
+      "kind": "other",
+      "rawInput": {
+       "server": "huntaway",
+       "tool": "wait",
+       "arguments": {}
+      },
+      "_meta": {
+       "is_mcp_tool_call": true
+      }
+     },
+     "options": [
+      {
+       "optionId": "allow",
+       "name": "Allow",
+       "kind": "allow_once"
+      },
+      {
+       "optionId": "always",
+       "name": "Always",
+       "kind": "allow_always"
+      },
+      {
+       "optionId": "deny",
+       "name": "Deny",
+       "kind": "reject_once"
+      }
+     ]
+    },
+    "decoded": true,
+    "lines": [
+     "{\"method\":\"item/started\",\"params\":{\"threadId\":\"sess-1\",\"turnId\":\"s:turn:1\",\"item\":{\"type\":\"mcpToolCall\",\"id\":\"s:tool:w1\",\"status\":\"inProgress\",\"server\":\"huntaway\",\"tool\":\"wait\",\"arguments\":{}}}}",
+     "{\"id\":4,\"method\":\"acp/requestPermission\",\"params\":{\"threadId\":\"sess-1\",\"turnId\":\"s:turn:1\",\"itemId\":\"s:tool:w1\",\"tool\":\"mcp__huntaway__wait\",\"title\":\"Run wait?\",\"input\":{},\"server\":\"huntaway\",\"server_tool\":\"wait\",\"server_named\":true},\"item\":{\"type\":\"mcpToolCall\",\"id\":\"s:tool:w1\",\"status\":\"inProgress\",\"server\":\"huntaway\",\"tool\":\"wait\",\"arguments\":{}}}"
+    ],
+    "pending": {
+     "id": 4,
+     "acpId": 5,
+     "toolCallId": "w1",
+     "question": false
+    }
+   },
+   {
+    "op": "end",
+    "end": {
+     "_tag": "Stopped",
+     "stopReason": "end_turn",
+     "usage": null
+    },
+    "lines": [
+     "{\"method\":\"turn/completed\",\"params\":{\"threadId\":\"sess-1\",\"turn\":{\"id\":\"s:turn:1\",\"status\":\"completed\",\"items\":[],\"error\":null}}}"
+    ]
+   }
+  ]
+ },
+ {
   "name": "ids carry the run's seed and thread",
   "seed": "zz9",
   "thread": "a/b",
+  "servers": [],
   "steps": [
    {
     "op": "started",

@@ -5,12 +5,14 @@
 //! can't slip in between; a call delivered again (after a restart) finds the same row and waits again.
 
 use std::collections::{HashMap, HashSet};
-use std::path::Path;
 use std::sync::{Arc, Mutex, RwLock};
 
 use chrono::{DateTime, Utc};
+use huntaway_agents::acp::spec::is_approved_mcp;
 use huntaway_agents::claude::translate::state_from_items;
 use huntaway_agents::claude::{Prompt, TranslatorState, request_for_prompt};
+use huntaway_agents::codex::items::{field, str_field};
+use huntaway_agents::codex::requests::{CodexRequest, request_id};
 use huntaway_board::Fail;
 use huntaway_board::tasks::TaskColumns;
 use huntaway_board::tasks::decide::derive_columns;
@@ -19,9 +21,8 @@ use huntaway_platform::changes::{Actor, Change, Changes};
 use huntaway_platform::db::{Db, Tx};
 use huntaway_protocol::contracts::{
     Approval, PendingPermission, PermissionAnswer, PermissionDecision, PermissionMode, Status,
-    Task, TaskKind, TaskType,
+    Task, TaskKind,
 };
-use huntaway_protocol::domain::thread_kind::{ThreadKind, ThreadKindFields, thread_kind_of};
 use huntaway_protocol::errors::RpcError;
 use huntaway_protocol::thread::{
     RequestResolution, RequestResolutionOutcome, ThreadMetadata, ThreadRequest,
@@ -38,6 +39,7 @@ use serde_json::{Value, json};
 use tokio::sync::{Notify, watch};
 
 use super::js::{object, parsed, stringify};
+use super::own_folder::writes_own_folder;
 use super::prompts::*;
 use super::rules::{ASKS_ITSELF, ApprovalRules, BOARD_SERVER, Entry, Recorded, Ruled, board_rule};
 use super::{NoRuns, RunLink};
@@ -47,20 +49,6 @@ use crate::Run;
 pub fn prompt_call_id(run: &str, request: &str) -> String {
     format!("stdio:{run}:{request}")
 }
-
-/// The kinds whose agent writes its own folder (`<data dir>/documents/<task id>`) without asking.
-fn own_folder(kind: &ThreadKind) -> bool {
-    matches!(
-        kind,
-        ThreadKind::Scratch { .. }
-            | ThreadKind::Assistant
-            | ThreadKind::PensRoot
-            | ThreadKind::Pen { .. }
-            | ThreadKind::Learning { .. }
-            | ThreadKind::Document { .. }
-    )
-}
-const WRITES: &[&str] = &["Write", "Edit", "MultiEdit", "NotebookEdit"];
 
 /// A tool call an agent asks about: Claude Code's `can_use_tool`.
 #[derive(Debug, Clone, PartialEq)]
@@ -74,6 +62,9 @@ pub struct ToolUse {
     pub codex: Option<Value>,
     /// An ACP agent's request, which comes as Codex's: the card says the agent asks, not Codex.
     pub acp: bool,
+    /// A pre-approved inbuilt or project MCP tool call of an ACP run (HE-147): allowed unless an approval rule says
+    /// otherwise.
+    pub pre_approved: bool,
 }
 
 impl ToolUse {
@@ -84,6 +75,7 @@ impl ToolUse {
             tool_use_id: None,
             codex: None,
             acp: false,
+            pre_approved: false,
         }
     }
 }
@@ -778,57 +770,6 @@ impl Permissions {
 
     // ---- deciding ----
 
-    /// Whether the call writes the thread's own folder (a labelled task's, a scratch or document thread's, the
-    /// assistant's workspace).
-    fn writes_own_folder(&self, task: &Task, tool: &str, input: &Value) -> bool {
-        let kind = thread_kind_of(&ThreadKindFields::from(task));
-        if task.kind != TaskKind::Task
-            || !(!task.labels.is_empty() || own_folder(&kind))
-            || !WRITES.contains(&tool)
-        {
-            return false;
-        }
-        let file = object(input).and_then(|o| match o.get("file_path") {
-            None | Some(Value::Null) => o.get("notebook_path"),
-            found => found,
-        });
-        let Some(file) = file.and_then(Value::as_str) else {
-            return false;
-        };
-        // A `..`, or a symlink in the folder, could lead back out of it.
-        if !file.starts_with('/') || file.split('/').any(|p| p == "..") {
-            return false;
-        }
-        let Some(f) = resolved(file) else {
-            return false;
-        };
-        // 6.7: the assistant's workspace is its own too, and its routine threads' (their `work_dir`).
-        let workspace = match (&task.task_type, &task.work_dir) {
-            (Some(TaskType::Assistant | TaskType::Routine), Some(w)) => {
-                Some(if w.starts_with('/') {
-                    w.clone()
-                } else {
-                    format!("{}/{w}", self.data.root.display())
-                })
-            }
-            _ => None,
-        };
-        let documents = self.data.documents(&task.id).display().to_string();
-        for own in std::iter::once(documents).chain(workspace) {
-            if let Some(d) = resolved(&own) {
-                let prefix = if d.ends_with('/') {
-                    d.clone()
-                } else {
-                    format!("{d}/")
-                };
-                if f == d || f.starts_with(&prefix) {
-                    return true;
-                }
-            }
-        }
-        false
-    }
-
     async fn decide(&self, asker: &Asker, u: &ToolUse) -> Result<(Decision, Option<String>), Fail> {
         let Some(task) = self.task(&asker.run.task_id)? else {
             return Ok((deny(EXPIRED), None));
@@ -875,10 +816,12 @@ impl Permissions {
                 }
             }
             None => {
-                // A labelled task's agent writes its documents in its own folder.
+                // A labelled task's agent writes its documents in its own folder; an ACP run's pre-approved MCP tools run
+                // unasked.
                 if !question
-                    && (task.auto_allow.iter().any(|t| t == tool)
-                        || self.writes_own_folder(&task, tool, input))
+                    && (u.pre_approved
+                        || task.auto_allow.iter().any(|t| t == tool)
+                        || writes_own_folder(&self.data, &task, tool, input))
                 {
                     return Ok((allow(input.clone()), None));
                 }
@@ -1619,6 +1562,7 @@ impl Permissions {
             tool_use_id: request["tool_use_id"].as_str().map(str::to_owned),
             codex: None,
             acp: false,
+            pre_approved: false,
         };
         self.answer_control(run, request_id, &u).await
     }
@@ -1637,11 +1581,29 @@ impl Permissions {
         });
     }
 
-    /// A Codex approval or question on `run`'s output (R6.1), as `on_control`: `request_id` is its id as text, `u` its
-    /// prompt with `codex` set.
-    pub async fn on_codex(&self, run: &Run, request_id: &str, mut u: ToolUse) -> Result<(), Fail> {
-        u.acp = self.link().is_acp(run);
-        self.answer_control(run, request_id, &u).await
+    /// A Codex approval or question on `run`'s output (R6.1), as `on_control`: `u` is request `request`'s prompt with
+    /// `codex` set. An ACP run's call of an MCP tool its launch pre-approved (`acp.json`'s `approved_mcp`, HE-147) is
+    /// allowed unasked, if the agent itself named the server.
+    pub async fn on_codex(
+        &self,
+        run: &Run,
+        request: &CodexRequest,
+        mut u: ToolUse,
+    ) -> Result<(), Fail> {
+        let link = self.link();
+        u.acp = link.is_acp(run);
+        let p = &request.params;
+        u.pre_approved = u.acp
+            && request.method == "acp/requestPermission"
+            && field(p, "server_named") == &Value::Bool(true)
+            && link.acp_spec(run).is_some_and(|spec| {
+                is_approved_mcp(
+                    spec.approved_mcp.as_ref(),
+                    str_field(p, "server"),
+                    str_field(p, "server_tool"),
+                )
+            });
+        self.answer_control(run, &request_id(&request.id), &u).await
     }
 
     /// The agent no longer wants control request `request_id` answered: its prompt expires, and it isn't answered.
@@ -1708,6 +1670,7 @@ impl Permissions {
                 tool_use_id: tool_use,
                 codex: codex.cloned(),
                 acp: false,
+                pre_approved: false,
             };
             let me = self.clone();
             let run = run.clone();
@@ -1820,40 +1783,5 @@ fn request_metadata_ref(r: &ThreadRequest) -> Option<&ThreadMetadata> {
         ThreadRequest::Permission(p) => p.metadata.as_ref(),
         ThreadRequest::Question(q) => q.metadata.as_ref(),
         ThreadRequest::Plan(p) => p.metadata.as_ref(),
-    }
-}
-
-/// A path with its symlinks resolved as far as it exists; None for a symlink that leads nowhere, or an error on the
-/// way.
-fn resolved(path: &str) -> Option<String> {
-    let mut rest: Vec<String> = vec![];
-    let mut existing = if path.len() > 1 {
-        path.trim_end_matches('/').to_owned()
-    } else {
-        path.to_owned()
-    };
-    loop {
-        if let Ok(real) = std::fs::canonicalize(Path::new(&existing)) {
-            let mut parts = vec![real.display().to_string()];
-            parts.extend(rest.iter().rev().cloned());
-            let joined = parts.join("/");
-            let mut out = String::with_capacity(joined.len());
-            for c in joined.chars() {
-                if !(c == '/' && out.ends_with('/')) {
-                    out.push(c);
-                }
-            }
-            return Some(out);
-        }
-        // A dangling symlink: writing through it would create its target, wherever that is.
-        if std::fs::read_link(Path::new(&existing)).is_ok() {
-            return None;
-        }
-        let cut = existing.rfind('/')?;
-        if cut == 0 || existing == "/" {
-            return None;
-        }
-        rest.push(existing[cut + 1..].to_owned());
-        existing.truncate(cut);
     }
 }

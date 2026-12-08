@@ -13,6 +13,7 @@ mod common;
 use std::sync::Arc;
 
 use common::{AT, BOOT, TestRuns};
+use huntaway_agents::acp::spec::{AcpSpec, spec_from_json};
 use huntaway_agents::claude::lines::ControlRequestLine;
 use huntaway_agents::context_meter::ContextMeter;
 use huntaway_agents::prompts::Prompts;
@@ -39,6 +40,9 @@ use serde_json::{Value, json};
 /// What permissions write on a run's input, as the runs area's link does: Codex's answers through `AgentRequests`.
 struct Link {
     requests: Arc<AgentRequests>,
+    dir: Arc<huntaway_runs::dir::RunDir>,
+    /// How many of Codex's answers are written.
+    answered: tokio::sync::watch::Sender<usize>,
 }
 
 impl RunLink for Link {
@@ -54,8 +58,18 @@ impl RunLink for Link {
     ) -> BoxFuture<'a, bool> {
         Box::pin(async move {
             let (id, answer) = codex_answer(ask, decision);
-            self.requests.respond_codex(&run.id, &id, &answer)
+            let written = self.requests.respond_codex(&run.id, &id, &answer);
+            self.answered.send_modify(|n| *n += 1);
+            written
         })
+    }
+
+    fn is_acp(&self, run: &Run) -> bool {
+        self.dir.folder(&run.id).is_acp()
+    }
+
+    fn acp_spec(&self, run: &Run) -> Option<AcpSpec> {
+        spec_from_json(&self.dir.folder(&run.id).acp()?)
     }
 
     fn send<'a>(&'a self, _: &'a str, _: &'a str, _: bool) -> BoxFuture<'a, Result<Task, Fail>> {
@@ -89,6 +103,7 @@ struct Board {
     threads: Arc<Threads>,
     permissions: Arc<Permissions>,
     output: AgentOutput,
+    answered: tokio::sync::watch::Receiver<usize>,
 }
 
 impl Board {
@@ -117,8 +132,11 @@ impl Board {
             Arc::new(ApprovalRules::new(db.clone())),
             data,
         ));
+        let (answers, answered) = tokio::sync::watch::channel(0);
         permissions.register(Arc::new(Link {
             requests: requests.clone(),
+            dir: t.dir.clone(),
+            answered: answers,
         }));
         requests.set_permissions(Arc::new(Cancels {
             permissions: permissions.clone(),
@@ -163,6 +181,7 @@ impl Board {
             threads,
             permissions,
             output,
+            answered,
         }
     }
 
@@ -655,4 +674,97 @@ async fn its_own_threads_work_and_its_turns_end_end_its_wait() {
     )
     .await;
     assert_eq!(b.wait_of(&run), None);
+}
+
+/// HE-147: an ACP run whose launch pre-approved some MCP tools (`acp.json`'s `approved_mcp`).
+fn acp_agent(b: &Board, approved: Value) -> Run {
+    let run = b.codex_agent();
+    let folder = b.t.dir.folder(&run.id);
+    std::fs::remove_file(folder.file("codex.json")).unwrap();
+    let spec = json!({
+        "cwd": "/", "program": "agy", "args": ["acp"], "session_id": null, "model": null, "effort": null, "mode": "auto",
+        "system_prompt": "", "input": true, "requests_on_output": true, "mcp_servers": [], "approved_mcp": approved,
+    });
+    std::fs::write(folder.file("acp.json"), spec.to_string()).unwrap();
+    run
+}
+
+/// `acp/requestPermission` number `id` for `server`'s `tool`, which the agent named itself or not.
+fn acp_ask(id: i64, server: &str, tool: &str, named: Value) -> Value {
+    json!({ "id": id, "method": "acp/requestPermission", "params": {
+        "threadId": "th1", "turnId": "turn1", "itemId": format!("tc{id}"), "tool": format!("mcp__{server}__{tool}"),
+        "title": format!("Run mcp_{server}_{tool}"), "input": {}, "server": server, "server_tool": tool, "server_named": named,
+    } })
+}
+
+#[tokio::test]
+async fn an_acp_runs_pre_approved_mcp_tools_run_unasked_and_the_others_and_unnamed_ones_still_ask()
+{
+    let b = Board::new();
+    let run = acp_agent(
+        &b,
+        json!({ "docs": ["list_documents"], "gh": ["pr_view"], "sentry": "all" }),
+    );
+    let call = |n: i64| format!("stdio:{}:codex:{n}", run.id);
+    b.feed(
+        &run,
+        &[
+            started(),
+            json!({ "method": "turn/started", "params": { "threadId": "th1", "turn": { "id": "turn1" } } }),
+            acp_ask(1, "docs", "list_documents", json!(true)),
+            acp_ask(2, "gh", "pr_view", json!(true)),
+            acp_ask(3, "sentry", "anything", json!(true)),
+        ],
+    )
+    .await;
+    b.answered.clone().wait_for(|n| *n == 3).await.unwrap();
+    let mut answered = b.input(&run);
+    answered.sort_by_key(|a| a["id"].as_i64());
+    let accept =
+        |n: i64| json!({ "type": "codex_response", "id": n, "result": { "decision": "accept" } });
+    assert_eq!(answered, [accept(1), accept(2), accept(3)]);
+    // A tool that isn't pre-approved, a server the agent didn't name itself, one that isn't listed or only looks alike,
+    // and another kind of request all ask the user.
+    let mut command = acp_ask(9, "gh", "pr_view", json!(true));
+    command["method"] = json!("item/commandExecution/requestApproval");
+    b.feed(
+        &run,
+        &[
+            acp_ask(4, "gh", "pr_create", json!(true)),
+            acp_ask(5, "gh", "pr_view", json!(false)),
+            acp_ask(6, "gh", "pr_view", json!("true")),
+            acp_ask(7, "docs-admin", "list_documents", json!(true)),
+            acp_ask(8, "GH", "pr_view", json!(true)),
+            command,
+        ],
+    )
+    .await;
+    for n in 4..=9 {
+        let id = b.permissions.asking(&call(n)).await;
+        b.answer(&id, json!({ "decision": "deny" })).await;
+        b.permissions.settled(&call(n)).await;
+    }
+    let refused: Vec<Value> = b.input(&run)[3..]
+        .iter()
+        .map(|a| json!([a["id"], a["result"]["decision"]]))
+        .collect();
+    let decline: Vec<Value> = (4..=9).map(|n| json!([n, "decline"])).collect();
+    assert_eq!(refused, decline);
+}
+
+#[tokio::test]
+async fn a_codex_run_and_an_acp_run_without_a_list_have_no_pre_approved_mcp_tools() {
+    let b = Board::new();
+    let codex = b.codex_agent();
+    let unreadable = acp_agent(&b, json!({ "gh": "some" }));
+    let before = acp_agent(&b, json!({}));
+    for run in [codex, unreadable, before] {
+        b.feed(&run, &[started(), acp_ask(1, "gh", "pr_view", json!(true))])
+            .await;
+        let call = format!("stdio:{}:codex:1", run.id);
+        let id = b.permissions.asking(&call).await;
+        b.answer(&id, json!({ "decision": "deny" })).await;
+        b.permissions.settled(&call).await;
+        assert_eq!(b.input(&run)[0]["result"]["decision"], "decline");
+    }
 }

@@ -1632,6 +1632,8 @@ impl LaunchFacts {
             permission_mode,
             output_style,
             code_mode: Some(host.experiments.iter().any(|e| e == "code_mode")),
+            // HE-145: Claude in Chrome, while its experiment is on.
+            chrome: Some(host.experiments.iter().any(|e| e == "claude_chrome")),
             session_code_mode: Some(task.session_id.is_some() && session_code_mode),
             // HE-134: a learning thread whose subject builds on a model of its own has the builder on it.
             builder: self.builder_of(&task, project.is_some()),

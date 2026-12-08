@@ -11,8 +11,8 @@ use serde::Deserialize;
 use serde_json::{Map, Value, json};
 
 use super::access::{
-    BOARD_SERVER, BROWSER_SERVER, DESKTOP_SERVER, GH_SERVER, GH_WRITES, REVIEW_ALLOWED,
-    REVIEW_DISALLOWED, RunTools, SPACES_SERVER, board_tools_allowed, claude_effort,
+    BOARD_SERVER, BROWSER_SERVER, CHROME_SERVER, DESKTOP_SERVER, GH_SERVER, GH_WRITES,
+    REVIEW_ALLOWED, REVIEW_DISALLOWED, RunTools, SPACES_SERVER, board_tools_allowed, claude_effort,
     desktop_allowed, desktop_disallowed, gh_allowed, spaces_allowed, spaces_disallowed,
     uses_server,
 };
@@ -64,6 +64,9 @@ pub struct PluginServer {
     pub name: String,
     /// Its tools are called without asking.
     pub pre_approved: bool,
+    /// Its registered tool names, for ACP's explicit `approved_mcp` allowlist (HE-147).
+    #[serde(default)]
+    pub tools: Vec<String>,
 }
 
 /// The plugins' servers a run gets: those its project neither turns off nor has a server of its own by the name of.
@@ -134,6 +137,11 @@ pub struct ClaudeLaunchInput {
     pub code_mode: Option<bool>,
     #[serde(default)]
     pub session_code_mode: Option<bool>,
+    /// HE-145: the `claude_chrome` experiment is on, so the run starts with Claude in Chrome (`--chrome`): Claude Code's
+    /// own tools for the user's Chrome, through its extension. Not a review's or a compaction's, nor a run's whose
+    /// project turns the `claude-in-chrome` server off or has one of its own by that name.
+    #[serde(default)]
+    pub chrome: Option<bool>,
     #[serde(default)]
     pub builder: Option<Builder>,
     pub rules: Option<Rules>,
@@ -505,6 +513,11 @@ pub fn claude_launch(input: &ClaudeLaunchInput) -> LaunchSpec {
     if let Some(effort) = &input.effort {
         args.push("--effort".into());
         args.push(claude_effort(effort).into());
+    }
+    // HE-145: Claude in Chrome, whose tools act in the user's own browser: not a reviewer's, and a compaction calls
+    // none. Off, nothing is said, so Claude Code's own setting for it stands.
+    if takes_input && !review && uses_server(tools, CHROME_SERVER, input.chrome == Some(true)) {
+        args.push("--chrome".into());
     }
     if let Some(b) = &input.builder {
         args.push("--agents".into());

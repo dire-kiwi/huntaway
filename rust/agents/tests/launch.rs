@@ -12,7 +12,7 @@ use serde_json::Value;
 fn every_launch_is_the_typescripts() {
     let cases = fixture("launch.json");
     let cases = cases.as_array().unwrap();
-    assert_eq!(cases.len(), 30);
+    assert_eq!(cases.len(), 38);
     for case in cases {
         let name = case["name"].as_str().unwrap();
         let input: ClaudeLaunchInput = serde_json::from_value(case["input"].clone())

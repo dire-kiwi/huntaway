@@ -21,6 +21,7 @@
 
 pub mod codex;
 pub mod js;
+mod own_folder;
 pub mod prompts;
 pub mod questions;
 pub mod rules;
@@ -31,6 +32,7 @@ pub use huntaway_store::rows::permission::{ExpireScope, PromptRow, PromptStatus}
 pub use prompts::{DONT_ASK_DENIAL, Decision, EXPIRED, EXPIRED_UNANSWERED, PromptKind, SKIPPED};
 pub use service::{AnswerError, Asker, Permissions, ToolUse, prompt_call_id};
 
+use huntaway_agents::acp::spec::AcpSpec;
 use huntaway_board::Fail;
 use huntaway_protocol::contracts::Task;
 use serde_json::Value;
@@ -38,7 +40,8 @@ use serde_json::Value;
 use crate::Run;
 use crate::output::BoxFuture;
 
-/// What permissions need of the runs area (`AgentRequests.respond`, `respondCodex`, `Runs.send`, `RunDir.isAcp`),
+/// What permissions need of the runs area (`AgentRequests.respond`, `respondCodex`, `Runs.send`, `RunDir.isAcp`,
+/// `RunDir.acpSpec`),
 /// which the runs area implements and registers ([`Permissions::register`]).
 pub trait RunLink: Send + Sync {
     /// Writes Claude's control response to `run`'s input: `response` is `{subtype: "success", request_id, response:
@@ -69,6 +72,11 @@ pub trait RunLink: Send + Sync {
     /// Whether `run` is an ACP agent's (its prompts come as Codex's, but the card names the agent).
     fn is_acp(&self, _run: &Run) -> bool {
         false
+    }
+
+    /// An ACP agent's run's `acp.json` as it was launched; None for another's, or one that doesn't read.
+    fn acp_spec(&self, _run: &Run) -> Option<AcpSpec> {
+        None
     }
 }
 

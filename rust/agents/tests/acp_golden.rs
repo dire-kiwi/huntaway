@@ -26,7 +26,10 @@ use huntaway_agents::acp::session::{
     with_value,
 };
 use huntaway_agents::acp::setup::{Redactor, agent_servers};
-use huntaway_agents::acp::spec::{command_line, command_words, server_from_json, spec_from_json};
+use huntaway_agents::acp::spec::{
+    command_line, command_words, is_approved_mcp, server_from_json, spec_from_json,
+};
+use huntaway_agents::acp::usage::antigravity_limits;
 use huntaway_agents::claude::launch::mcp_run_json;
 use serde_json::{Value, json};
 
@@ -73,17 +76,22 @@ fn decision(s: &str) -> Decision {
     }
 }
 
+fn names(v: &Value) -> Vec<String> {
+    serde_json::from_value(v.clone()).unwrap()
+}
+
 #[test]
 fn every_run_of_the_mapping_is_the_typescripts() {
     let runs = fixture("acp/map.json");
     let runs = runs.as_array().unwrap();
-    assert_eq!(runs.len(), 21);
+    assert_eq!(runs.len(), 23);
     let mut steps = 0;
     for run in runs {
         let name = run["name"].as_str().unwrap();
         let mut state: AcpState = initial_state(
             run["seed"].as_str().unwrap(),
             run["thread"].as_str().unwrap(),
+            names(&run["servers"]),
         );
         let mut pendings: Vec<Pending> = vec![];
         for (n, step) in run["steps"].as_array().unwrap().iter().enumerate() {
@@ -163,7 +171,7 @@ fn every_run_of_the_mapping_is_the_typescripts() {
             }
         }
     }
-    assert_eq!(steps, 242);
+    assert_eq!(steps, 269);
 }
 
 fn facts(s: &huntaway_agents::acp::protocol::SessionResponse) -> Value {
@@ -180,7 +188,7 @@ fn facts(s: &huntaway_agents::acp::protocol::SessionResponse) -> Value {
 fn every_session_setting_is_the_typescripts() {
     let all = fixture("acp/session.json");
     let cases = all["sessions"].as_array().unwrap();
-    assert_eq!(cases.len(), 17);
+    assert_eq!(cases.len(), 19);
     for (n, case) in cases.iter().enumerate() {
         let what = format!("session {n}: {}", case["raw"]);
         let decoded = decode_session(&case["raw"]);
@@ -338,11 +346,70 @@ fn every_helper_is_the_typescripts() {
     }
 }
 
+/// HE-147: what a call by each name is asked about as, by the session's MCP servers: the split decides what runs unasked.
+#[test]
+fn every_mcp_name_splits_as_the_typescripts() {
+    let t = fixture("acp/tables.json");
+    let mut seen = 0;
+    for set in t["mcpNames"].as_array().unwrap() {
+        for c in set["cases"].as_array().unwrap() {
+            seen += 1;
+            let mut state = initial_state("s", "t", names(&set["servers"]));
+            let req = decode_permission(&json!({"toolCall": c[0], "options": []})).unwrap();
+            let (lines, _) = ask_permission(&mut state, json!(1), &req);
+            let line = lines.last().unwrap();
+            let p = &line["params"];
+            let ours = json!([
+                line["method"],
+                line["item"]["type"],
+                p["tool"],
+                p["server"],
+                p["server_tool"],
+                p["server_named"]
+            ]);
+            assert_eq!(ours, c[1], "{} with {}", c[0], set["servers"]);
+        }
+    }
+    assert_eq!(seen, 864);
+}
+
+/// HE-147: which MCP tools `acp.json`'s `approved_mcp` pre-approves.
+#[test]
+fn every_approval_is_the_typescripts() {
+    let t = fixture("acp/tables.json");
+    let cases = t["approvals"].as_array().unwrap();
+    assert_eq!(cases.len(), 324);
+    let spec = |approved: &Value| {
+        let mut v = t["specs"][0][0].clone();
+        if !approved.is_null() {
+            v["approved_mcp"] = approved.clone();
+        }
+        spec_from_json(&v).unwrap().approved_mcp
+    };
+    for c in cases {
+        let ours = is_approved_mcp(spec(&c[0]).as_ref(), c[1].as_str(), c[2].as_str());
+        assert_eq!(json!(ours), c[3], "{c}");
+    }
+}
+
+/// HE-150: `agy usage --json`'s output read as limits.
+#[test]
+fn every_antigravity_limit_is_the_typescripts() {
+    let t = fixture("acp/tables.json");
+    for c in t["usageOutputs"].as_array().unwrap() {
+        same(
+            &antigravity_limits(c[0].as_str().unwrap()),
+            &c[1],
+            &c[0].to_string(),
+        );
+    }
+}
+
 #[test]
 fn every_launch_is_the_typescripts() {
     let cases = fixture("acp/launch.json");
     let cases = cases.as_array().unwrap();
-    assert_eq!(cases.len(), 13);
+    assert_eq!(cases.len(), 19);
     for case in cases {
         let name = case["name"].as_str().unwrap();
         let input: AcpLaunchInput = serde_json::from_value(case["input"].clone())

@@ -3,16 +3,18 @@
 //!
 //! - [`spec`]: `acp.json`, what the adapter is started with; [`launch`]: `acp_launch`, the run's launch.
 //! - [`protocol`]: what the adapter reads of ACP, leniently; [`map`]: its messages as Codex-shaped output lines, pure;
+//!   [`mcp`]: the MCP server and tool a call is of;
 //!   [`session`]: the model, effort and mode a session is set to; [`diff`]: a file change's unified diff.
 //! - [`rpc`]: the agent's process and JSON-RPC; [`setup`]: a session's start; [`run`]: the adapter (`huntaway-rs
 //!   acp-run <run dir>/acp.json`); [`models`]: `acp-run --list-models`.
-//! - [`queries`]: `AcpQueries`, a config's models for `configs.models`.
+//! - [`queries`]: `AcpQueries`, a config's models for `configs.models`, and an Antigravity config's plan limits ([`usage`]).
 //! - [`js`]: JSON as `JSON.stringify` writes it, for the adapter's lines.
 
 pub mod diff;
 pub mod js;
 pub mod launch;
 pub mod map;
+pub mod mcp;
 pub mod models;
 pub mod protocol;
 pub mod queries;
@@ -21,6 +23,7 @@ pub mod run;
 pub mod session;
 pub mod setup;
 pub mod spec;
+pub mod usage;
 
 use std::sync::Arc;
 
