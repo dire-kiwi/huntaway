@@ -105,7 +105,7 @@ fn items(
                                 .child(huntaway_a11y::text(meta.join(" \u{b7} "))),
                         ),
                 )
-                .child(super::rows::status_badge(s, true))
+                .child(super::subagents::status_badge(s, true))
                 .a11y(Node::new(Role::Button).key(format!("subagent:{}", s.id)))
                 .into_any_element()
         })

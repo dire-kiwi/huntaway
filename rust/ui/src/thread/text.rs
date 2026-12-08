@@ -117,8 +117,18 @@ impl Drift {
                 .sum::<f32>()
     }
 
-    fn set(&self, i: usize, d: f32) {
-        self.cells.borrow()[i].set(d);
+    /// The whole pixels a text `height` tall gets as part `i`, which is then what they leave out (nothing for one its
+    /// box scrolls past `most`).
+    fn fit(&self, i: usize, height: f32, most: f32) -> f32 {
+        let before = self.before(i);
+        let (h, left) = if height > most {
+            (height.round(), 0.)
+        } else {
+            let h = snap(before + height) - snap(before);
+            (h, height - h)
+        };
+        self.cells.borrow()[i].set(left);
+        h
     }
 
     /// Adds a part known without laying anything out, after what's drawn so far.
@@ -178,9 +188,13 @@ pub struct FracText {
 }
 
 impl FracText {
-    /// Tells `drift` what its box leaves out of its height.
+    /// Tells `drift` what its box leaves out of its height: as if none of its lines wrapped until it's laid out, as
+    /// the rows under it are given their heights before that. After [`Self::at_most`].
     pub fn drift(mut self, drift: &Drift) -> Self {
-        self.drift = Some((drift.clone(), drift.cell()));
+        let i = drift.cell();
+        let height: f32 = self.state.paras.iter().map(|p| p.line_height).sum();
+        drift.fit(i, height, self.most);
+        self.drift = Some((drift.clone(), i));
         self
     }
 
@@ -290,16 +304,7 @@ impl Element for FracText {
                 // above it in its row, where its bottom is nearest Chromium's once theirs are counted (a column of
                 // code blocks 35.4px tall is 35, 36, 35… as Chromium snaps them).
                 let h = match &drift {
-                    Some((d, i)) if height > most => {
-                        d.set(*i, 0.);
-                        height.round()
-                    }
-                    Some((d, i)) => {
-                        let before = d.before(*i);
-                        let h = snap(before + height) - snap(before);
-                        d.set(*i, height - h);
-                        h
-                    }
+                    Some((d, i)) => d.fit(*i, height, most),
                     None => height.round(),
                 };
                 size(px(w), px(h))
@@ -362,6 +367,20 @@ impl Element for FracText {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // The rows under a code block are given their heights before it's laid out.
+    #[test]
+    fn a_text_counts_in_the_drift_before_its_laid_out() {
+        let look = Look::new("x", 12., 17.4, gpui::black());
+        let d = Drift::default();
+        let _one = frac_text("a", look.clone()).drift(&d);
+        assert!((d.now() - 0.4).abs() < 0.001, "{}", d.now());
+        let _two = frac_text("a\nb", look.clone()).drift(&d);
+        assert!((d.now() - 0.2).abs() < 0.001, "{}", d.now());
+        // One its box scrolls takes no part.
+        let _long = frac_text("a\nb\nc", look).at_most(30.).drift(&d);
+        assert!((d.now() - 0.2).abs() < 0.001, "{}", d.now());
+    }
 
     #[test]
     fn a_text_is_its_lines_with_their_spaces_or_one_collapsed() {

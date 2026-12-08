@@ -88,6 +88,21 @@ pub fn board_doc_link(link: &str, origin: &str) -> Option<DocPath> {
     Some(DocPath { path, ..doc })
 }
 
+/// The board's own path for the version a `publish_document` call's result (JSON) names (its `version_url`, else its
+/// `url`): those start with the host's address, which another device can't open, or a public one that may have a path
+/// of its own before the board's.
+pub fn published_doc_path(content: &str) -> Option<DocPath> {
+    let out: serde_json::Value = serde_json::from_str(content).ok()?;
+    let text = |k: &str| out.get(k).and_then(serde_json::Value::as_str);
+    let url = text("version_url").or_else(|| text("url"))?;
+    let base = url::Url::parse("http://board").ok()?;
+    let doc = doc_path_in(base.join(url).ok()?.path())?;
+    let version = doc
+        .version
+        .or_else(|| out.get("version").and_then(serde_json::Value::as_u64));
+    Some(DocPath { version, ..doc })
+}
+
 /// Whether a link's text is its URL (what an autolink shows), which a document's link replaces with its slug.
 pub fn shows_url(text: &str) -> bool {
     let t = text.trim();
@@ -100,6 +115,44 @@ pub fn shows_url(text: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // docLinks.test.ts: "a published document links to the board's own page, not the host's address".
+    #[test]
+    fn a_published_document_is_the_boards() {
+        let path = |v: serde_json::Value| published_doc_path(&v.to_string());
+        let url = "http://127.0.0.1:7878/docs/p1/d/the-plan/";
+        let doc = |path: &str, version| {
+            Some(DocPath {
+                path: path.into(),
+                slug: "the-plan".into(),
+                version: Some(version),
+            })
+        };
+        assert_eq!(
+            path(
+                serde_json::json!({ "version": 3, "url": url, "version_url": format!("{url}-/v/3/") })
+            ),
+            doc("/docs/p1/d/the-plan/-/v/3/", 3)
+        );
+        assert_eq!(
+            path(serde_json::json!({ "version": 3, "url": url })),
+            doc("/docs/p1/d/the-plan/", 3)
+        );
+        for prefix in ["/board", "/docs", "/a/docs/b"] {
+            let url = format!("https://example.com{prefix}/docs/p1/d/the-plan/-/v/2/");
+            assert_eq!(
+                path(serde_json::json!({ "version_url": url })),
+                doc("/docs/p1/d/the-plan/-/v/2/", 2),
+                "{prefix}"
+            );
+        }
+        assert_eq!(
+            path(serde_json::json!({ "url": "https://docs.example.com/d/plan/" })),
+            None
+        );
+        assert_eq!(published_doc_path("no document"), None);
+        assert_eq!(published_doc_path("null"), None);
+    }
 
     // docLinks.test.ts: "a message's link to a document is the board's when it's at the board's address or the host's
     // own".

@@ -10,14 +10,15 @@ import { success } from "./harness.mjs"
  * or an answer (`success(…)`, `failure(…)`) to give instead. `rewrite(tag, value, via)` may change what the server
  * answers to a request of `tag` (each of a stream's values), returning the value to give. Every request is recorded in
  * `calls` (`{ tag, payload, via }`). `push(event)` sends the page an event on its own board stream (`board.watch`):
- * give it a `seq` past the board's (1_000_000 and up), after which the server's own events are behind it and dropped.
+ * give it a `seq` past the board's (1_000_000 and up), after which the server's own events are behind it and dropped;
+ * `push(event, tag)` on another of its streams (`threads.watch`).
  * Call it before the page opens.
  */
 export async function routeSockets(page, { handle = () => undefined, rewrite = (_tag, value, _via) => value } = {}) {
   const calls = []
   const sockets = []
   const route = (via) => (ws) => {
-    const at = { ws, watch: null, acks: 0, tags: new Map() }
+    const at = { ws, streams: new Map(), acks: new Map(), tags: new Map() }
     if (via === "rpc") sockets.push(at)
     const upstream = ws.connectToServer()
     upstream.onMessage((message) => {
@@ -38,8 +39,9 @@ export async function routeSockets(page, { handle = () => undefined, rewrite = (
       for (const line of String(message).split("\n").filter(Boolean)) {
         const r = JSON.parse(line)
         // The page's acknowledgement of a chunk this gave it, which its server never sent.
-        if (r._tag === "Ack" && r.requestId === at.watch && at.acks > 0) {
-          at.acks--
+        const acks = at.acks.get(r.requestId) ?? 0
+        if (r._tag === "Ack" && acks > 0) {
+          at.acks.set(r.requestId, acks - 1)
           continue
         }
         if (r._tag !== "Request") {
@@ -47,7 +49,7 @@ export async function routeSockets(page, { handle = () => undefined, rewrite = (
           continue
         }
         at.tags.set(r.id, r.tag)
-        if (r.tag === "board.watch") at.watch = r.id
+        at.streams.set(r.tag, r.id)
         calls.push({ tag: r.tag, payload: r.payload, via })
         void Promise.resolve(handle(r, via)).then((exit) => {
           if (exit === undefined) upstream.send(`${line}\n`)
@@ -58,10 +60,11 @@ export async function routeSockets(page, { handle = () => undefined, rewrite = (
   }
   await page.routeWebSocket(/\/api\/rpc$/, route("rpc"))
   await page.routeWebSocket(/\/api\/relay\//, route("relay"))
-  const push = (event) => {
-    const at = sockets.findLast((s) => s.watch !== null)
-    at.acks++
-    at.ws.send(`${JSON.stringify({ _tag: "Chunk", requestId: at.watch, values: [event] })}\n`)
+  const push = (event, tag = "board.watch") => {
+    const at = sockets.findLast((s) => s.streams.has(tag))
+    const requestId = at.streams.get(tag)
+    at.acks.set(requestId, (at.acks.get(requestId) ?? 0) + 1)
+    at.ws.send(`${JSON.stringify({ _tag: "Chunk", requestId, values: [event] })}\n`)
   }
   return { calls, push }
 }

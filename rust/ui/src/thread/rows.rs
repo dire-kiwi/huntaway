@@ -8,21 +8,23 @@ use gpui::{
     Transformation, Window, div, percentage, prelude::*, px, rgb,
 };
 use huntaway_a11y::{A11yExt as _, Node as A11yNode, Role as A11yRole};
+use huntaway_markdown::LinkTarget;
 use huntaway_markdown::inline::Breaks;
+use huntaway_markdown::links::published_doc_path;
 use huntaway_markdown::select::{Area, Blocks};
 use huntaway_widgets::loading::spinner;
 use huntaway_widgets::status::running_dot;
 use huntaway_widgets::text::TextStyles;
 use huntaway_widgets::theme::{self, alpha, tw, white};
-use huntaway_widgets::{Icon, Status, icon};
+use huntaway_widgets::{Icon, Status, icon, tooltip};
 
 use super::ThreadView;
-use super::model::{self, Call, FoldedTurn, Row, Subagent, SubagentStatus, ToolResult};
+use super::model::{self, Call, FoldedTurn, Row};
 use super::text::{Look, frac_text};
 use super::tools::{code_block, is_edit_tool, snap, tool_input, tool_meta};
 
 /// The height GPUI gives a line of `line` px: the nearest whole pixel, a half towards zero.
-fn gpui_line(line: f32) -> f32 {
+pub(super) fn gpui_line(line: f32) -> f32 {
     if line.fract() == 0.5 {
         line.floor()
     } else {
@@ -36,16 +38,16 @@ const LIMIT: usize = 6;
 const TOOL_ROW: f32 = 26.75;
 
 /// Text of `size` px on a line of `line` px.
-fn t(size: f32, line: f32) -> Div {
+pub(super) fn t(size: f32, line: f32) -> Div {
     div().text_size(px(size)).line_height(px(line))
 }
 
-fn id(s: impl Into<SharedString>) -> ElementId {
+pub(super) fn id(s: impl Into<SharedString>) -> ElementId {
     ElementId::Name(s.into())
 }
 
 /// Lucide's `ChevronRight`, turned down when `open` (`rotate-90`).
-fn chevron(size: f32, color: impl Into<Hsla>, open: bool) -> AnyElement {
+pub(super) fn chevron(size: f32, color: impl Into<Hsla>, open: bool) -> AnyElement {
     let svg = icon(Icon::ChevronRight, size, color);
     if open {
         svg.with_transformation(Transformation::rotate(percentage(0.25)))
@@ -56,7 +58,7 @@ fn chevron(size: f32, color: impl Into<Hsla>, open: bool) -> AnyElement {
 }
 
 /// `text-[#b9b9c8]`: a tool row's summary.
-fn summary_color() -> Hsla {
+pub(super) fn summary_color() -> Hsla {
     rgb(0xb9b9c8).into()
 }
 
@@ -178,7 +180,7 @@ impl ThreadView {
     }
 
     /// A label that opens to show `text` (items.tsx's `Collapsible`): thinking, a subagent's prompt.
-    fn collapsible(
+    pub(super) fn collapsible(
         &mut self,
         what: String,
         ico: Icon,
@@ -531,6 +533,7 @@ impl ThreadView {
         let pending = call.result.is_none();
         let error = call.result.as_ref().is_some_and(|r| r.is_error);
         let w = what.clone();
+        let published = self.published_doc(call);
         div()
             .child(
                 div()
@@ -577,6 +580,7 @@ impl ThreadView {
                     }))
                     .a11y(A11yNode::new(A11yRole::Button).expanded(open)),
             )
+            .children(published)
             .when(open, |d| {
                 let result = call
                     .result
@@ -606,351 +610,50 @@ impl ThreadView {
             .into_any_element()
     }
 
-    /// A subagent's call among the tool calls (subagents.tsx's `SubagentRow`): opened, what it did under it.
-    fn subagent_row(
-        &mut self,
-        call: &Rc<Call>,
-        sub: &Rc<Subagent>,
-        height: f32,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> AnyElement {
-        let what = format!("sub:{}", sub.id);
-        let open = self.open.contains(&what);
-        let (w, show) = (what.clone(), sub.id.clone());
-        // "Show in thread" scrolls to this row once it's drawn.
-        let reveal = self
-            .reveal
-            .as_ref()
-            .filter(|(id, _)| *id == sub.id)
-            .map(|(_, at)| at.clone());
-        div()
-            .rounded(px(4.))
-            .relative()
-            .children(reveal.map(|at| {
-                gpui::canvas(move |bounds, _, _| at.set(Some(bounds)), |_, _, _, _| {})
-                    .absolute()
-                    .inset_0()
-            }))
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .h(px(height))
-                    .rounded(px(4.))
-                    .hover(|s| s.bg(white(0.03)))
-                    .child(
-                        div()
-                            .id(id(what))
-                            .flex()
-                            .min_w_0()
-                            .flex_1()
-                            .h_full()
-                            .items_center()
-                            .gap(px(8.))
-                            .px(px(8.))
-                            .text_size(px(12.5))
-                            .line_height(px(18.75))
-                            .on_click(cx.listener(move |v, _, _, cx| v.toggle(w.clone(), cx)))
-                            .child(chevron(12., theme::faint(), open))
-                            .child(icon(Icon::Bot, 13., theme::muted()))
-                            .child(
-                                div()
-                                    .flex_none()
-                                    .text_color(theme::muted())
-                                    .child(huntaway_a11y::text(sub.kind().to_owned())),
-                            )
-                            .child(
-                                div()
-                                    .min_w_0()
-                                    .truncate()
-                                    .text_color(summary_color())
-                                    .child(huntaway_a11y::text(sub.title())),
-                            )
-                            .child(div().ml_auto().child(status_badge(sub, false)))
-                            .a11y(A11yNode::new(A11yRole::Button).expanded(open)),
-                    )
-                    .child(
-                        div()
-                            .id(id(format!("open:{}", sub.id)))
-                            .mr(px(4.))
-                            .flex_none()
-                            .rounded(px(4.))
-                            .p(px(4.))
-                            .hover(|s| s.bg(white(0.05)))
-                            .on_click(cx.listener(move |v, _, _, cx| {
-                                v.show_subagent(Some(show.clone()), cx)
-                            }))
-                            .child(icon(Icon::Maximize2, 12., theme::faint()))
-                            .a11y(
-                                A11yNode::new(A11yRole::Button)
-                                    .name("Open subagent thread")
-                                    .title("Open subagent thread"),
-                            ),
-                    ),
-            )
-            .when(open, |d| d.child(self.subagent_body(call, sub, window, cx)))
-            .a11y(A11yNode::new(A11yRole::Generic).attr("data-tool-row", ""))
-            .into_any_element()
-    }
-
-    /// A subagent's conversation inline, under its row (`SubagentBody`).
-    fn subagent_body(
-        &mut self,
-        call: &Rc<Call>,
-        sub: &Rc<Subagent>,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> AnyElement {
-        let meta: Vec<String> = sub
-            .model
-            .iter()
-            .cloned()
-            .chain(sub.tool_uses_text())
-            .collect();
-        let mut kids: Vec<AnyElement> = vec![];
-        if !meta.is_empty() {
-            self.drift.add(17.25 - gpui_line(17.25));
-            kids.push(
-                t(11.5, 17.25)
-                    .text_color(theme::faint())
-                    .child(meta.join(" \u{b7} "))
-                    .into_any_element(),
-            );
+    /// The link to the document a `publish_document` call published, which opens in the board (`PublishedDoc`).
+    fn published_doc(&self, call: &Call) -> Option<AnyElement> {
+        if call.name != "mcp__docs__publish_document" {
+            return None;
         }
-        if !sub.prompt.is_empty() {
-            kids.push(self.collapsible(
-                format!("prompt:{}", sub.id),
-                Icon::FileText,
-                "Prompt",
-                &sub.prompt,
-                cx,
-            ));
-        }
-        kids.extend(self.subagent_items(sub, call.result.as_ref(), false, window, cx));
-        div()
-            .mt(px(4.))
-            .mb(px(8.))
-            .ml(px(13.))
-            .border_l_1()
-            .border_color(theme::line())
-            .pr(px(8.))
-            .pl(px(16.))
+        let result = call.result.as_ref().filter(|r| !r.is_error)?;
+        let doc = published_doc_path(&result.content)?;
+        let title = call.input.get("title").and_then(|t| t.as_str());
+        let version = doc.version.map_or_else(String::new, |v| format!(" (v{v})"));
+        let says = format!(
+            "Open \u{201c}{}\u{201d}{version} in Docs",
+            title.unwrap_or(&doc.slug)
+        );
+        let path: SharedString = doc.path.clone().into();
+        let at = self.drift.now();
+        let h = snap(at + 22.75) - snap(at);
+        self.drift.add(22.75 - h);
+        let (target, middle) = (LinkTarget::Doc(doc), path.clone());
+        let link = t(12.5, 18.75)
+            .id(id(format!("doc:{}", call.id)))
+            .group("doc")
             .flex()
-            .flex_col()
-            .gap(px(12.))
-            .children(kids)
-            .into_any_element()
-    }
-
-    /// What a subagent did, and its report (`SubagentItems`). Its permission prompts are answered in the main thread,
-    /// so they're left out inline and shown in its own thread (`with_prompts`).
-    fn subagent_items(
-        &mut self,
-        sub: &Rc<Subagent>,
-        result: Option<&ToolResult>,
-        with_prompts: bool,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> Vec<AnyElement> {
-        let own: Vec<Rc<Row>> = self
-            .model
-            .child_items
-            .get(&sub.id)
-            .map(|rows| {
-                rows.iter()
-                    .filter(|r| with_prompts || !matches!(&***r, Row::Permission { .. }))
-                    .cloned()
-                    .collect()
-            })
-            .unwrap_or_default();
-        let running = self.running() && sub.status == SubagentStatus::Running;
-        let has_text = own.iter().any(|r| matches!(&**r, Row::Text { .. }));
-        let report = model::report_text(sub, result);
-        let mut out: Vec<AnyElement> = own
-            .iter()
-            .map(|r| self.render_row(r.key(), r, running, window, cx))
-            .collect();
-        if sub.status == SubagentStatus::Running {
-            out.push(
-                t(12., 18.)
-                    .flex()
-                    .items_center()
-                    .gap(px(8.))
-                    .text_color(theme::muted())
-                    .child(running_dot())
-                    .child(
-                        sub.activity
-                            .clone()
-                            .unwrap_or_else(|| "Working\u{2026}".into()),
-                    )
-                    .into_any_element(),
-            );
-        }
-        match result {
-            Some(r) if sub.status == SubagentStatus::Failed && r.is_error => {
-                out.push(code_block(
-                    format!("{}-failed", sub.id),
-                    &r.content,
-                    320.,
-                    true,
-                    Some(&self.drift),
-                ));
-            }
-            _ => {
-                if !has_text && let Some(report) = &report {
-                    out.push(
-                        self.markdown(&format!("report:{}", sub.id), report, cx)
-                            .into_any_element(),
-                    );
-                }
-            }
-        }
-        if sub.status == SubagentStatus::Stopped && report.is_none() {
-            out.push(
-                t(12., 18.)
-                    .text_color(theme::faint())
-                    .child(huntaway_a11y::text("Stopped before it finished."))
-                    .into_any_element(),
-            );
-        }
-        out
-    }
-
-    /// A subagent's own thread, in place of the main one (`SubagentThread`): its prompt, what it did and its report.
-    pub(super) fn render_subagent_own(
-        &mut self,
-        sub: &Rc<Subagent>,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> AnyElement {
-        let result = self.model.results.get(&sub.id).cloned();
-        let meta: Vec<String> = std::iter::once(sub.kind().to_owned())
-            .chain(sub.model.iter().cloned())
-            .chain(sub.tool_uses_text())
-            .collect();
-        self.drift.add(17.25 - gpui_line(17.25));
-        let mut kids = vec![
-            t(11.5, 17.25)
-                .text_color(theme::faint())
-                .child(meta.join(" \u{b7} "))
-                .into_any_element(),
-        ];
-        if !sub.prompt.is_empty() {
-            let said = Said {
-                text: &sub.prompt,
-                ..Said::default()
-            };
-            kids.push(user_message(&sub.id, said, &self.drift));
-        }
-        kids.extend(self.subagent_items(sub, result.as_ref(), true, window, cx));
-        div()
-            .flex()
-            .flex_col()
-            .gap(px(16.))
-            .children(kids)
-            .into_any_element()
-    }
-
-    /// Over a subagent's own thread: the way back, and to its row in the main one (`SubagentBar`).
-    pub(super) fn render_subagent_bar(
-        &mut self,
-        sub: &Rc<Subagent>,
-        cx: &mut Context<Self>,
-    ) -> AnyElement {
-        let outer: Vec<Rc<Subagent>> = model::lineage(&self.model.subagents, &sub.id)
-            .into_iter()
-            .skip(1)
-            .rev()
-            .filter_map(|id| self.model.subagents.get(&id).cloned())
-            .collect();
-        let back = sub.parent.clone();
-        let me = sub.id.clone();
-        let mut bar = div()
-            .flex()
-            .h(px(40.))
-            .flex_none()
+            .min_w_0()
+            .h(px(h))
             .items_center()
             .gap(px(6.))
-            .border_b_1()
-            .border_color(theme::line())
-            .px(px(12.))
-            .text_size(px(12.5))
-            .line_height(px(18.75))
-            .child(
-                div()
-                    .id("subagent-back")
-                    .flex_none()
-                    .rounded(px(4.))
-                    .p(px(4.))
-                    .hover(|s| s.bg(white(0.05)))
-                    .on_click(cx.listener(move |v, _, _, cx| v.show_subagent(back.clone(), cx)))
-                    .child(icon(Icon::ArrowLeft, 14., theme::muted()))
-                    .a11y(
-                        A11yNode::new(A11yRole::Button)
-                            .name("Back")
-                            .title("Back (Esc)"),
-                    ),
-            )
-            .child(
-                div()
-                    .id("subagent-main")
-                    .flex_none()
-                    .text_color(theme::muted())
-                    .hover(|s| s.text_color(theme::fg()))
-                    .on_click(cx.listener(|v, _, _, cx| v.show_subagent(None, cx)))
-                    .child(huntaway_a11y::text("Main thread"))
-                    .a11y(A11yNode::new(A11yRole::Button)),
-            );
-        for o in outer {
-            let to = o.id.clone();
-            bar = bar.child(chevron(12., theme::faint(), false)).child(
-                div()
-                    .id(id(format!("crumb:{}", o.id)))
-                    .min_w_0()
-                    .truncate()
-                    .text_color(theme::muted())
-                    .on_click(cx.listener(move |v, _, _, cx| v.show_subagent(Some(to.clone()), cx)))
-                    .child(huntaway_a11y::text(o.title()))
-                    .a11y(A11yNode::new(A11yRole::Button)),
-            );
-        }
-        bar.child(chevron(12., theme::faint(), false))
-            .child(icon(Icon::Bot, 13., theme::muted()))
+            .rounded(px(4.))
+            .px(px(8.))
+            .text_color(theme::accent())
+            .cursor_pointer()
+            .hover(|s| s.bg(white(0.03)))
+            .on_click(move |_, window, cx| crate::markdown::open(&target, window, cx))
+            .on_mouse_up(gpui::MouseButton::Middle, move |_, _, cx| {
+                crate::markdown::open_address(&middle, cx)
+            })
+            .child(icon(Icon::BookOpen, 12., theme::accent()))
             .child(
                 div()
                     .min_w_0()
-                    .truncate()
-                    .text_color(theme::fg())
-                    .child(huntaway_a11y::text(sub.title())),
+                    .group_hover("doc", |s| s.underline())
+                    .child(huntaway_a11y::text(says)),
             )
-            .child(
-                div()
-                    .ml_auto()
-                    .flex()
-                    .flex_none()
-                    .items_center()
-                    .gap(px(8.))
-                    .pl(px(8.))
-                    .child(status_badge(sub, true))
-                    .child(
-                        t(12., 18.)
-                            .id("subagent-reveal")
-                            .flex()
-                            .items_center()
-                            .gap(px(4.))
-                            .rounded(px(4.))
-                            .px(px(6.))
-                            .py(px(2.))
-                            .text_color(theme::muted())
-                            .hover(|s| s.bg(white(0.05)).text_color(theme::fg()))
-                            .on_click(cx.listener(move |v, _, _, cx| v.reveal_subagent(&me, cx)))
-                            .child(icon(Icon::LocateFixed, 12., theme::muted()))
-                            .child(huntaway_a11y::text("Show in thread"))
-                            .a11y(A11yNode::new(A11yRole::Button)),
-                    ),
-            )
-            .into_any_element()
+            .a11y(A11yNode::new(A11yRole::Link).attr("href", path));
+        Some(div().flex().pl(px(28.)).child(link).into_any_element())
     }
 
     /// A finished turn folded into one row (items.tsx's `FoldedTurnRow`).
@@ -961,27 +664,27 @@ impl ThreadView {
     ) -> AnyElement {
         let what = format!("turn:{}", turn.at);
         let open = self.open.contains(&what);
-        let result = turn.result.as_ref();
-        let worked = result.and_then(model::worked_ms);
-        let steps = turn.calls.len();
-        let error =
-            result.is_some_and(|r| !r.interrupted && (r.is_error || r.subtype != "success"));
-        let mut bits = vec![match (result, worked) {
-            (None, _) if self.running() => "Working".to_owned(),
-            (_, Some(ms)) => format!("Worked for {}", duration(ms)),
-            _ => "Worked".to_owned(),
-        }];
-        bits.push(format!("{steps} step{}", if steps == 1 { "" } else { "s" }));
-        if let Some(c) = result.and_then(|r| r.total_cost_usd) {
-            bits.push(format!("${c:.3}"));
-        }
+        let (says, ended) = folded_says(turn, self.running());
+        let interrupted = turn.result.as_ref().is_some_and(|r| r.interrupted);
         let w = what.clone();
         let dot = |c: Hsla, what: &'static str, title: &'static str| {
-            div().flex_none().size(px(6.)).rounded_full().bg(c).a11y(
-                A11yNode::new(A11yRole::Text)
-                    .attr("data-dot", what)
-                    .title(title),
-            )
+            div()
+                .id(what)
+                .flex_none()
+                .size(px(6.))
+                .rounded_full()
+                .bg(c)
+                .tooltip(tooltip::text(title))
+                .a11y(
+                    A11yNode::new(A11yRole::Text)
+                        .attr("data-dot", what)
+                        .title(title),
+                )
+        };
+        let title = if open {
+            "Fold the steps"
+        } else {
+            "Show the steps"
         };
         self.drift.add(18.75 - gpui_line(18.75));
         t(12.5, 18.75)
@@ -998,6 +701,7 @@ impl ThreadView {
             .py(px(4.))
             .text_color(theme::muted())
             .hover(|s| s.text_color(theme::fg()))
+            .tooltip(tooltip::text(title))
             .on_click(cx.listener(move |v, _, _, cx| v.toggle(w.clone(), cx)))
             .when(turn.waited, |d| {
                 d.child(dot(
@@ -1017,36 +721,19 @@ impl ThreadView {
                 div()
                     .min_w_0()
                     .truncate()
-                    .child(huntaway_a11y::text(bits.join(" \u{b7} ")))
-                    .map(|d| {
-                        if result.is_some_and(|r| r.interrupted) {
-                            d.child(huntaway_a11y::text(" \u{b7} Interrupted"))
-                        } else if error {
-                            d.child(div().text_color(tw::red_400()).child(huntaway_a11y::text(
-                                format!(
-                                    " \u{b7} Ended: {}",
-                                    result.map_or("error", |r| if r.subtype.is_empty() {
-                                        "error"
-                                    } else {
-                                        &r.subtype
-                                    })
-                                ),
-                            )))
-                        } else {
-                            d
-                        }
-                    }),
+                    .child(huntaway_a11y::text(says))
+                    .children(ended.map(|e| {
+                        div()
+                            .when(!interrupted, |d| d.text_color(tw::red_400()))
+                            .child(huntaway_a11y::text(e))
+                    })),
             )
             .child(chevron(12., theme::faint(), open))
             .a11y(
                 A11yNode::new(A11yRole::Button)
                     .attr("data-folded-turn", "")
                     .expanded(open)
-                    .title(if open {
-                        "Fold the steps"
-                    } else {
-                        "Show the steps"
-                    }),
+                    .title(title),
             )
             .into_any_element()
     }
@@ -1090,12 +777,40 @@ impl ThreadView {
         match self.task.as_ref().and_then(|t| t.agent_wait.as_ref()) {
             Some(wait) => {
                 let reason = wait.reason.as_deref().filter(|r| !r.is_empty());
+                let pr = wait.pull_request.as_ref();
                 let text = match reason {
                     Some(r) => format!("Waiting: {r}"),
+                    None if pr.is_some() => "Waiting".to_owned(),
                     None => "Waiting\u{2026}".to_owned(),
                 };
+                let title = crate::model::wait_title(wait);
+                // `WaitReason`: the pull request it watches, linked, after the reason.
+                let watching = pr.map(|pr| {
+                    huntaway_widgets::links::link("watching", pr.url.clone().into())
+                        .group("watching")
+                        .flex()
+                        .flex_none()
+                        .items_center()
+                        .gap(px(3.5))
+                        .hover(|s| s.text_color(theme::fg()))
+                        .child(icon(Icon::GitPullRequest, 11., theme::muted()))
+                        .child(huntaway_a11y::text(format!("watching #{}", pr.number)))
+                });
                 row.child(icon(Icon::Hourglass, 12., theme::muted()))
-                    .child(huntaway_a11y::text(text))
+                    .child(
+                        div()
+                            .id("waiting")
+                            .flex()
+                            .flex_wrap()
+                            .min_w_0()
+                            .tooltip(tooltip::text(title.clone()))
+                            .child(div().min_w_0().child(huntaway_a11y::text(text)))
+                            .when_some(watching, |d, link| {
+                                d.child(huntaway_a11y::text("\u{a0}\u{b7}\u{a0}"))
+                                    .child(link)
+                            })
+                            .a11y(A11yNode::new(A11yRole::Generic).title(title)),
+                    )
                     .into_any_element()
             }
             None => row
@@ -1203,24 +918,54 @@ fn split_paragraphs(text: &str) -> Vec<String> {
     out
 }
 
+/// What a folded turn's row says (`FoldedTurnRow`), and how it ended, if not well.
+pub(super) fn folded_says(turn: &FoldedTurn, running: bool) -> (String, Option<String>) {
+    let result = turn.result.as_ref();
+    let steps = turn.calls.len();
+    let mut bits = vec![match (result, result.and_then(model::worked_ms)) {
+        (None, _) if running => "Working".to_owned(),
+        (_, Some(ms)) => format!("Worked for {}", duration(ms)),
+        _ => "Worked".to_owned(),
+    }];
+    bits.push(format!("{steps} step{}", if steps == 1 { "" } else { "s" }));
+    if let Some(c) = result.and_then(|r| r.total_cost_usd) {
+        bits.push(format!("${c:.3}"));
+    }
+    let ended = result.and_then(|r| {
+        if r.interrupted {
+            Some(" \u{b7} Interrupted".to_owned())
+        } else if r.is_error || !matches!(r.subtype.as_str(), "" | "success") {
+            let why = if r.subtype.is_empty() {
+                "error"
+            } else {
+                &r.subtype
+            };
+            Some(format!(" \u{b7} Ended: {why}"))
+        } else {
+            None
+        }
+    });
+    (bits.join(" \u{b7} "), ended)
+}
+
 /// What a user's message holds (ItemList.tsx's `UserMessage`).
 #[derive(Default)]
-struct Said<'a> {
+pub(super) struct Said<'a> {
     /// The clicks on interactive replies in it (HE-77), over its text.
-    clicks: Option<AnyElement>,
-    text: &'a str,
+    pub clicks: Option<AnyElement>,
+    pub text: &'a str,
     /// The files attached to it, under its text.
-    files: Option<gpui::Div>,
+    pub files: Option<gpui::Div>,
     /// Sent by the board, not the user: muted, in italics.
-    auto: bool,
+    pub auto: bool,
     /// Sent while the agent was working.
-    steered: bool,
+    pub steered: bool,
     /// Beside it: rewinding to before it.
-    mark: Option<AnyElement>,
+    pub mark: Option<AnyElement>,
 }
 
 /// A user's message (ItemList.tsx's `user` row): a bubble on the right.
-fn user_message(key: &str, said: Said, drift: &super::text::Drift) -> AnyElement {
+pub(super) fn user_message(key: &str, said: Said, drift: &super::text::Drift) -> AnyElement {
     let Said {
         clicks,
         text,
@@ -1324,76 +1069,6 @@ fn result_line(data: &model::ResultData) -> AnyElement {
         )))
         .child(div().h(px(1.)).flex_1().bg(theme::line()))
         .into_any_element()
-}
-
-/// A subagent's state (`SubagentStatusBadge`): running (with what it's doing), its time and a tick, failed, stopped.
-pub(super) fn status_badge(s: &Subagent, compact: bool) -> AnyElement {
-    let mut row = t(11.5, 17.25).flex().flex_none().items_center().gap(px(6.));
-    if s.background {
-        row = row.child(
-            t(10.5, 15.75)
-                .rounded(px(4.))
-                .bg(white(0.05))
-                .px(px(4.))
-                .py(px(1.))
-                .text_color(theme::faint())
-                .child(huntaway_a11y::text("background")),
-        );
-    }
-    let row = match s.status {
-        SubagentStatus::Running if s.awaiting_approval => row.child(
-            div()
-                .flex()
-                .items_center()
-                .gap(px(4.))
-                .text_color(theme::status(Status::NeedsAttention))
-                .child(huntaway_a11y::text("needs approval"))
-                .child(icon(
-                    Icon::ShieldQuestion,
-                    12.,
-                    theme::status(Status::NeedsAttention),
-                )),
-        ),
-        SubagentStatus::Running => row
-            .when_some(s.activity.clone().filter(|_| !compact), |d, a| {
-                d.child(
-                    div()
-                        .max_w(px(256.))
-                        .truncate()
-                        .text_color(theme::faint())
-                        .child(huntaway_a11y::text(a)),
-                )
-            })
-            .child(spinner(12., theme::status(Status::InProgress))),
-        SubagentStatus::Completed => row
-            .when_some(s.duration(), |d, took| {
-                d.child(
-                    div()
-                        .text_color(theme::faint())
-                        .child(huntaway_a11y::text(took)),
-                )
-            })
-            .child(icon(Icon::Check, 12., tw::emerald_400())),
-        SubagentStatus::Failed => row.child(
-            div()
-                .flex()
-                .items_center()
-                .gap(px(4.))
-                .text_color(tw::red_400())
-                .child(huntaway_a11y::text("failed"))
-                .child(icon(Icon::X, 12., tw::red_400())),
-        ),
-        SubagentStatus::Stopped => row.child(
-            div()
-                .flex()
-                .items_center()
-                .gap(px(4.))
-                .text_color(theme::faint())
-                .child(huntaway_a11y::text("stopped"))
-                .child(icon(Icon::Square, 9., theme::faint())),
-        ),
-    };
-    row.into_any_element()
 }
 
 #[cfg(test)]

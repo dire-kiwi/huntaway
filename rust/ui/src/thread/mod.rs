@@ -19,8 +19,7 @@
 //! showing a subagent's own thread here; "Show in thread" reveals its row. Folding finished turns follows Settings →
 //! Experiments' `fold_turns`. In the web build the rows the list doesn't draw are in the accessibility mirror too
 //! ([`ThreadView::undrawn_rows`]).
-//! Not done: a published document's link under its call, selecting text across rows
-//! (each Markdown row selects its own).
+//! Text is selected within a row (crate `huntaway_markdown::select`), not from one into the next.
 
 pub mod agents;
 pub(crate) mod background;
@@ -28,8 +27,10 @@ mod cards;
 pub mod model;
 mod rewind;
 mod rows;
+mod subagents;
 pub(crate) mod text;
 pub mod tools;
+mod undrawn;
 
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
@@ -51,6 +52,9 @@ use text::Drift;
 
 /// The key [`ThreadView::settle`] keeps the last row's bottom's move under.
 const TAIL: &str = "\u{0}tail";
+
+/// How long the row "Show in thread" goes to is marked.
+const FLASH: std::time::Duration = std::time::Duration::from_millis(1500);
 
 /// Thread.tsx's thread column: `max-w-3xl` (768px).
 pub const COLUMN: f32 = 768.;
@@ -169,6 +173,8 @@ pub struct ThreadView {
     heights: Rc<RefCell<HashMap<String, f32>>>,
     /// The subagent "Show in thread" went to, and where its row was drawn, to scroll to once it is.
     reveal: Option<(String, DrawnAt)>,
+    /// The subagent whose row "Show in thread" has just gone to, marked for a moment.
+    flash: Option<(String, gpui::Task<()>)>,
     /// How far below the top of the screen the row the list was scrolled to by an older page should be, once the
     /// rows above it are measured (see [`Self::set_entries`]).
     keep_at: Option<gpui::Pixels>,
@@ -258,6 +264,7 @@ impl ThreadView {
             heights: Default::default(),
             shown: false,
             reveal: None,
+            flash: None,
             keep_at: None,
             grown: None,
             keys: cx.focus_handle(),
@@ -397,122 +404,9 @@ impl ThreadView {
             );
         }
         self.sync_surfaces();
+        self.follow_subagent();
         let entries = self.entries_now();
         self.set_entries(entries, cx);
-    }
-
-    /// The mirror's nodes of the rows the list doesn't draw (scrolled far out of view), each at its place in the
-    /// scrolled column with its text, as the React page has every loaded row in its DOM: a check finds them, and
-    /// scrolls to one before a click. Those below the screen are where the list measured them; those above, spread
-    /// over the height above it by the heights they had when drawn.
-    fn undrawn_rows(
-        &self,
-        state: &ListState,
-        quizzes: HashMap<String, cards::QuizSummary>,
-    ) -> huntaway_a11y::Hook {
-        let state = state.clone();
-        let entries = self.entries.clone();
-        let cwd = self.cwd.clone();
-        let heights = self.heights.clone();
-        let older = if self.thread.loading {
-            "Loading earlier messages\u{2026}"
-        } else if self.older_failed {
-            "Couldn't load earlier messages. Try again"
-        } else {
-            "Load earlier messages"
-        };
-        let why = self.thread.failed.clone().unwrap_or_default();
-        huntaway_a11y::hook(move |window, _cx| {
-            let viewport = state.viewport_bounds();
-            if viewport.size.height <= px(0.) {
-                return;
-            }
-            let drawn = huntaway_a11y::recorded_keys();
-            let first = state.logical_scroll_top();
-            let mut heights = heights.borrow_mut();
-            let mut at: Vec<Option<gpui::Bounds<gpui::Pixels>>> = vec![None; entries.len()];
-            for (ix, e) in entries.iter().enumerate().skip(first.item_ix) {
-                if let Some(b) = state.bounds_for_item(ix) {
-                    heights.insert(e.key().to_owned(), f32::from(b.size.height));
-                    at[ix] = Some(b);
-                }
-            }
-            // Above the screen, from the top of the row it's scrolled into up, at the heights they had when drawn
-            // (scaled to the height the list has above it).
-            let above = (-f32::from(state.scroll_px_offset_for_scrollbar().y)
-                - f32::from(first.offset_in_item))
-            .max(0.);
-            let guess: Vec<f32> = entries
-                .iter()
-                .take(first.item_ix)
-                .map(|e| heights.get(e.key()).copied().unwrap_or(40.))
-                .collect();
-            let sum: f32 = guess.iter().sum();
-            let scale = if sum > 0. { above / sum } else { 0. };
-            let mut y = f32::from(viewport.top()) - f32::from(first.offset_in_item);
-            for (ix, h) in guess.iter().enumerate().rev() {
-                let h = h * scale;
-                y -= h;
-                at[ix] = Some(gpui::Bounds::new(
-                    gpui::point(viewport.left(), px(y)),
-                    gpui::size(viewport.size.width, px(h.max(1.))),
-                ));
-            }
-            // The column's rows first (after those drawn, so in the same column), then the loader and the notice.
-            let mut order: Vec<usize> = (0..entries.len()).collect();
-            order.sort_by_key(|&ix| !entries[ix].in_column());
-            for ix in order {
-                let (e, Some(b)) = (&entries[ix], at[ix]) else {
-                    continue;
-                };
-                // A quiz card is its group (`Question N`) with its pill's words, its hint and its mark's feedback
-                // (`quiz-hint`, `quiz-marked`).
-                let quiz = quizzes.get(e.key());
-                let texts = |parts: Vec<String>| -> Vec<Node> {
-                    parts
-                        .into_iter()
-                        .filter(|p| !p.is_empty())
-                        .map(huntaway_a11y::text_node)
-                        .collect()
-                };
-                let (key, parts) = match e {
-                    Entry::Older => ("older".to_owned(), texts(vec![older.to_owned()])),
-                    Entry::Notice(_) => ("notice".to_owned(), texts(vec![why.clone()])),
-                    _ => match quiz {
-                        Some(q) => {
-                            let marker = |id: &str, text: &str| {
-                                Node::new(Role::Generic)
-                                    .attr("data-testid", id.to_owned())
-                                    .text(text.to_owned())
-                            };
-                            let mut parts = texts(q.said.iter().cloned().collect());
-                            parts.extend(q.hint.as_deref().map(|h| marker("quiz-hint", h)));
-                            parts.extend(q.feedback.as_deref().map(|f| marker("quiz-marked", f)));
-                            (format!("row:{}", e.key()), parts)
-                        }
-                        None => (
-                            format!("row:{}", e.key()),
-                            texts(entry_text(e, cwd.as_deref())),
-                        ),
-                    },
-                };
-                if parts.is_empty() || drawn.contains(key.as_str()) {
-                    continue;
-                }
-                let mut node = Node::new(Role::Generic).key(key);
-                if let Some(q) = quiz {
-                    node = Node::new(Role::Group)
-                        .name(q.label.clone())
-                        .key(node.key.clone().unwrap_or_default());
-                }
-                // In the column the drawn rows are in (recorded just before these), which puts its rows in the order
-                // they're shown: the thread's, as React's one column has them (a check's first card is the first).
-                if e.in_column() {
-                    node = node.in_group(column_node());
-                }
-                huntaway_a11y::leaf_with(node, b, parts, window);
-            }
-        })
     }
 
     /// Whether it's loaded and has nothing to show (Thread.tsx's `empty`: the task view shows its notice).
@@ -680,34 +574,8 @@ impl ThreadView {
                     (at, b.top() - viewport.top() + moved)
                 });
         }
-        // A quiz card that waits for an answer, new (the agent asked, or gave a hint): the list follows its end again, so
-        // the card is drawn. The React thread has the card in the page wherever it's scrolled; a row this list doesn't
-        // draw isn't in the page's mirror with its fields and buttons (only its group and pill), so the card, asked
-        // after the user scrolled up to answer the one before, couldn't be found below.
-        let open_quiz = |entries: &[Entry]| -> HashSet<String> {
-            entries
-                .iter()
-                .filter_map(|e| match e {
-                    Entry::Row(key, row) => match &**row {
-                        Row::Quiz { request, .. }
-                            if request
-                                .get("resolution")
-                                .is_none_or(serde_json::Value::is_null) =>
-                        {
-                            Some(key.clone())
-                        }
-                        _ => None,
-                    },
-                    _ => None,
-                })
-                .collect()
-        };
-        let asked = !open_quiz(new).is_subset(&open_quiz(&old));
         if old_mid != new_mid || !old_mid.is_empty() {
             self.list.splice(old_mid, new_mid.len());
-        }
-        if asked && !self.list.is_following_tail() && keep.is_none() {
-            self.list.set_follow_mode(FollowMode::Tail);
         }
         if let Some((ix, y)) = keep {
             self.list.scroll_to(gpui::ListOffset {
@@ -784,97 +652,6 @@ impl ThreadView {
     pub fn set_open(&mut self, what: impl Into<String>, cx: &mut Context<Self>) {
         self.open.insert(what.into());
         cx.notify();
-    }
-
-    /// Shows subagent `id`'s own thread in place of the main one, or the main one again.
-    pub fn show_subagent(&mut self, id: Option<String>, cx: &mut Context<Self>) {
-        self.viewing = id;
-        self.sub_scroll = gpui::ScrollHandle::new();
-        // Escape goes back from it (`back_from_subagent`).
-        VIEWING.with(|v| *v.borrow_mut() = self.viewing.is_some().then(|| self.entity.clone()));
-        self.older_failed = false;
-        self.load_back_to_viewed(cx);
-        cx.notify();
-    }
-
-    /// The subagent whose own thread is shown, if one is.
-    pub fn viewing(&self) -> Option<&str> {
-        self.viewing.as_deref()
-    }
-
-    /// The thread's subagents, newest first with the running ones on top (AgentsPill.tsx's `useSubagentList`).
-    pub fn subagent_list(&self) -> Vec<Rc<model::Subagent>> {
-        let mut list: Vec<Rc<model::Subagent>> = self
-            .model
-            .subagent_order
-            .iter()
-            .rev()
-            .filter_map(|id| self.model.subagents.get(id).cloned())
-            .collect();
-        list.sort_by_key(|s| s.status != model::SubagentStatus::Running);
-        list
-    }
-
-    /// Back from a subagent's own thread to the one that started it (or the main one): Escape's, before the task
-    /// panel's. False when no subagent's thread is shown.
-    pub fn back(&mut self, cx: &mut Context<Self>) -> bool {
-        let Some(id) = self.viewing.clone() else {
-            return false;
-        };
-        let parent = self.model.subagents.get(&id).and_then(|s| s.parent.clone());
-        self.show_subagent(parent, cx);
-        true
-    }
-
-    /// The main thread again, at subagent `id`'s row, opened (and the rows round it that hid it: the subagents that
-    /// started it, the group's earlier calls): the subagent bar's "Show in thread".
-    pub fn reveal_subagent(&mut self, id: &str, cx: &mut Context<Self>) {
-        let line = model::lineage(&self.model.subagents, id);
-        for sub in &line {
-            self.open.insert(format!("sub:{sub}"));
-        }
-        // The outermost: the row in the main conversation.
-        let top = line.last().cloned().unwrap_or_else(|| id.to_owned());
-        let at = self.entries.iter().position(|e| match e {
-            Entry::Row(_, row) => match &**row {
-                Row::Tools { calls, .. } => calls.iter().any(|c| c.id == top),
-                _ => false,
-            },
-            _ => false,
-        });
-        if let Some(Entry::Row(key, _)) = at.and_then(|ix| self.entries.get(ix)) {
-            self.open.insert(format!("group:{key}"));
-        }
-        self.show_subagent(None, cx);
-        // Its rows change height: the list measures them again, then it's scrolled to the row. A list following its
-        // end would go back there as it's laid out: it stops, until it's scrolled to the end again.
-        self.list.pause_following_tail();
-        self.list.remeasure();
-        if let Some(ix) = at {
-            self.list.scroll_to_reveal_item(ix);
-        }
-        self.reveal = Some((id.to_owned(), Rc::new(std::cell::Cell::new(None))));
-        cx.notify();
-    }
-
-    /// Whether subagent `id` started before what's loaded: its call is one of the window's context items, from
-    /// before its start (Thread.tsx's `paging.before`), so its own items can be too.
-    fn started_before(&self, id: &str) -> bool {
-        self.thread.snap.as_ref().is_some_and(|s| {
-            let context = s.context.as_ref().map_or(0, Vec::len);
-            s.items
-                .iter()
-                .take(context)
-                .any(|i| i.get("id").and_then(|v| v.as_str()) == Some(id))
-        })
-    }
-
-    /// A subagent shown that started before what's loaded: the pages before, until its start is in.
-    fn load_back_to_viewed(&mut self, cx: &mut Context<Self>) {
-        let Some(id) = &self.viewing else { return };
-        if self.started_before(id) && self.more() && !self.thread.loading && !self.older_failed {
-            self.load_older(cx);
-        }
     }
 
     /// The Markdown view of row `key`, made once and given the text it has now; its height counts in the row's drift.
@@ -1030,9 +807,18 @@ impl ThreadView {
             cx.notify();
         }
         // "Show in thread": once the row is drawn, it's put near the top of the screen.
-        if let Some((_, at)) = &self.reveal
+        if let Some((id, at)) = &self.reveal
             && let Some(b) = at.get()
         {
+            let after = cx.spawn(async move |this, cx| {
+                cx.background_executor().timer(FLASH).await;
+                let _ = this.update(cx, |v, cx| {
+                    v.flash = None;
+                    cx.notify();
+                });
+            });
+            self.flash = Some((id.clone(), after));
+            cx.notify();
             let viewport = self.list.viewport_bounds();
             let by = b.top() - viewport.top() - px(16.);
             self.reveal = None;
@@ -1079,54 +865,6 @@ impl ThreadView {
             cx.notify();
         }
     }
-
-    fn render_subagent_thread(
-        &mut self,
-        id: &str,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> AnyElement {
-        let Some(sub) = self.model.subagents.get(id).cloned() else {
-            return div().into_any_element();
-        };
-        // Thread.tsx: the loader shows over a subagent's thread while it loads back to its start.
-        let older = (self.more() && (self.thread.loading || self.started_before(id))).then(|| {
-            self.render_older(cx)
-                .a11y(Node::new(Role::Generic).key("older"))
-                .into_any_element()
-        });
-        // Its column is one row starting on a whole pixel (under the 40px bar), counted afresh each frame: not what the
-        // main thread's last entry left (whose cells would pile up frame by frame).
-        self.drift = Drift::default();
-        let (beside, over) = pads(self.narrow);
-        div()
-            .flex()
-            .flex_col()
-            .size_full()
-            .child(self.render_subagent_bar(&sub, cx))
-            .child(
-                div()
-                    .id("subagent-thread")
-                    .flex_1()
-                    .min_h_0()
-                    .overflow_y_scroll()
-                    .track_scroll(&self.sub_scroll)
-                    .children(older)
-                    .child(column(
-                        self.render_subagent_own(&sub, window, cx),
-                        beside,
-                        over,
-                        over,
-                    ))
-                    .a11y(
-                        huntaway_a11y::handle_scroller(&self.sub_scroll)
-                            .key("scroller")
-                            .attr("data-autoscroll", "")
-                            .attr("class", "min-h-0 flex-1 overflow-y-auto"),
-                    ),
-            )
-            .into_any_element()
-    }
 }
 
 /// Where an element was drawn, once it is.
@@ -1163,36 +901,6 @@ pub fn leave_subagent(cx: &mut App) {
     {
         // Later: the panel is being drawn.
         cx.defer(move |cx| view.update(cx, |v, cx| v.show_subagent(None, cx)));
-    }
-}
-
-/// What a row the list doesn't draw says, as the runs of text the drawn row's nodes have (so a check reads the same
-/// text either way), for its node in the mirror ([`ThreadView::undrawn_rows`]).
-fn entry_text(entry: &Entry, cwd: Option<&str>) -> Vec<String> {
-    match entry {
-        Entry::Row(_, row) => match &**row {
-            // Its text, and the names of the files attached to it (a picture's thumbnail has none).
-            Row::User { text, .. } => {
-                let (body, files) = crate::composer::model::split_attachments(text);
-                let names = files.into_iter().map(|f| f.name);
-                std::iter::once(body)
-                    .chain(names.filter(|n| !crate::composer::model::is_image(n)))
-                    .collect()
-            }
-            Row::Text { text, .. } | Row::Event { text, .. } => {
-                vec![text.clone()]
-            }
-            Row::Tools { calls, .. } => calls
-                .iter()
-                .flat_map(|c| {
-                    let m = tools::tool_meta(&c.name, &c.input, cwd);
-                    let summary = m.summary.split_whitespace().collect::<Vec<_>>().join(" ");
-                    [m.label, summary]
-                })
-                .collect(),
-            _ => vec![],
-        },
-        _ => vec![],
     }
 }
 
@@ -1380,6 +1088,6 @@ impl Render for ThreadView {
     }
 }
 
+use gpui::InteractiveElement as _;
 use gpui::prelude::FluentBuilder as _;
-use gpui::{InteractiveElement as _, StatefulInteractiveElement as _};
 use huntaway_a11y::{A11yExt as _, Node, Role};

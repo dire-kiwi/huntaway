@@ -204,7 +204,7 @@ pub fn open(target: &LinkTarget, window: &mut Window, cx: &mut App) {
 
 /// Opens `url` in a new tab: one without a scheme (`/t/…`, `#user-content-fn-1`) is of the page's address, which the
 /// browser adds itself and the desktop app takes from its server's.
-fn open_address(url: &str, cx: &mut App) {
+pub fn open_address(url: &str, cx: &mut App) {
     let whole = if cfg!(target_family = "wasm") {
         None
     } else {
