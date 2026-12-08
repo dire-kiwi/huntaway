@@ -533,17 +533,10 @@ fn a11y_text(
             LaidKind::Text(l),
         ) => {
             let select = on_select.map(|f| (f.clone(), *index));
-            // Its marked passages, as the page's CSS highlights: `name:start-end` in UTF-16, `;` between.
-            let utf16 = |b: usize| para.text[..b.min(para.text.len())].encode_utf16().count();
-            let hl: Vec<String> = marks
-                .iter()
-                .filter(|m| m.block == *index)
-                .map(|m| format!("{}:{}-{}", m.name, utf16(m.range.start), utf16(m.range.end)))
-                .collect();
             let extras = ParaA11y {
                 links,
                 select,
-                highlights: (!hl.is_empty()).then(|| hl.join(";")),
+                highlights: highlights(para, *index, marks),
             };
             let whole = Bounds::new(
                 point(px(origin.x), px(origin.y)),
@@ -572,7 +565,7 @@ fn a11y_text(
         (Node::Table { rows, .. }, LaidKind::Table { rows: laid_rows }) => {
             for (row, laid_row) in rows.iter().zip(laid_rows) {
                 for (cell, laid_cell) in row.cells.iter().zip(&laid_row.cells) {
-                    if let Some((para, _)) = &cell.text {
+                    if let Some((para, index)) = &cell.text {
                         let at = point(origin.x + laid_cell.x, origin.y + laid_row.top);
                         let size = (laid_cell.width, laid_row.height);
                         let l = laid_cell.text.as_deref();
@@ -583,7 +576,7 @@ fn a11y_text(
                         let extras = ParaA11y {
                             links,
                             select: None,
-                            highlights: None,
+                            highlights: highlights(para, *index, marks),
                         };
                         a11y_para(para, l, &TextRole::Paragraph, whole, extras, window);
                     }
@@ -594,7 +587,17 @@ fn a11y_text(
     }
 }
 
-/// [`a11y_text`]'s node for one paragraph, laid out as `layout` at `at`.
+/// A paragraph's marked passages, as the page's CSS highlights: `name:start-end` in UTF-16, `;` between.
+fn highlights(para: &Paragraph, index: usize, marks: &[PassageMark]) -> Option<String> {
+    let utf16 = |b: usize| para.text[..b.min(para.text.len())].encode_utf16().count();
+    let found: Vec<String> = marks
+        .iter()
+        .filter(|m| m.block == index)
+        .map(|m| format!("{}:{}-{}", m.name, utf16(m.range.start), utf16(m.range.end)))
+        .collect();
+    (!found.is_empty()).then(|| found.join(";"))
+}
+
 /// What a paragraph's node has besides its text: its links' attributes, what a selection in it does (with its block),
 /// and its marked passages (`data-highlight`).
 struct ParaA11y<'a> {
@@ -603,6 +606,7 @@ struct ParaA11y<'a> {
     highlights: Option<String>,
 }
 
+/// [`a11y_text`]'s node for one paragraph, laid out as `layout` at `at`.
 fn a11y_para(
     para: &Paragraph,
     layout: Option<&inline::Layout>,

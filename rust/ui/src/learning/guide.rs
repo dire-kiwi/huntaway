@@ -6,16 +6,16 @@
 //!
 //! The page is cut at its top-level blocks ([`huntaway_markdown::parse::top_blocks`]): a run of ordinary blocks is one
 //! [`Markdown`] view (in `.guide-prose`'s sizes), each special fence and each block's questions an element between
-//! them, with the margins between them collapsed as a browser collapses them. Not done: the passages asked about aren't
-//! marked in the text (the CSS Custom Highlight API's `::highlight(guide-asked)`), and clicking one doesn't point at its
-//! question.
+//! them, with the margins between them collapsed as a browser collapses them. The passages asked about are marked in the
+//! text, and lead to their questions ([`passages`]).
 
 use std::collections::HashMap;
 use std::rc::Rc;
 
 use gpui::{
     AnyElement, App, AppContext, Context, Entity, ImageSource, IntoElement, ParentElement, Pixels,
-    Point, Render, SharedString, Styled, Task, Window, div, img, prelude::*, px, relative,
+    Point, Render, ScrollHandle, SharedString, Styled, Task, Window, div, img, prelude::*, px,
+    relative,
 };
 use huntaway_a11y::{A11yExt as _, Node, Role};
 use huntaway_client::Client;
@@ -36,6 +36,7 @@ use huntaway_widgets::{Icon, icon};
 use serde_json::json;
 
 use super::editor::EditorBlock;
+use super::passages::{self, Asked};
 use super::text::{Block, docs_route, place};
 use super::thread::{AskBox, CommentThread, Draft};
 use crate::app::{AppState, error_text};
@@ -131,6 +132,9 @@ pub struct GuideView {
     pick: Option<Pick>,
     /// The open page's top-level blocks, as last drawn (for a selection made from the accessibility mirror).
     blocks: Vec<Block>,
+    /// The passages of the open page asked about, as last drawn.
+    asked: Vec<Asked>,
+    scroll: ScrollHandle,
     /// The Markdown views of the page's runs, by page and source.
     mds: HashMap<String, Entity<Markdown>>,
     editors: HashMap<String, Entity<EditorBlock>>,
@@ -183,6 +187,8 @@ impl GuideView {
             active: None,
             pick: None,
             blocks: Vec::new(),
+            asked: Vec::new(),
+            scroll: ScrollHandle::new(),
             mds: HashMap::new(),
             editors: HashMap::new(),
             threads: HashMap::new(),
@@ -201,6 +207,9 @@ impl GuideView {
             self.page = page;
             self.draft = None;
             self.pick = None;
+            self.active = None;
+            // A page is read from its top.
+            self.scroll.set_offset(gpui::Point::default());
             cx.notify();
         }
     }
@@ -324,6 +333,20 @@ impl GuideView {
             })
         });
         cx.notify();
+    }
+
+    /// A click on a passage that was asked about shows its question.
+    fn point_at(&mut self, at: Point<Pixels>, cx: &mut Context<Self>) {
+        if huntaway_markdown::select::selected_text().is_some() {
+            return;
+        }
+        let Some(id) = passages::at(&self.asked, at, cx) else {
+            return;
+        };
+        if let Some(b) = self.threads.get(&id).and_then(|t| t.read(cx).bounds.get()) {
+            passages::show(&self.scroll, b);
+        }
+        self.set_active(Some(id), cx);
     }
 
     fn pages_list(
@@ -705,6 +728,7 @@ impl GuideView {
         let mut prev_mb: Option<f32> = None;
         let can_ask = self.can_ask();
         let mut used_editors = Vec::new();
+        let mut asked = Vec::new();
         for seg in segs {
             let (mt, mb, el): (f32, f32, AnyElement) = match seg {
                 Seg::Md { source, blocks: r } => {
@@ -715,31 +739,14 @@ impl GuideView {
                     let mb = margins_of(&page.content[last.range.clone()], last.fence.is_some()).1;
                     let key = format!("{}:{}:{source}", page.path, r.start);
                     let md = self.md(key, &source, cx);
-                    // The passages its open questions are about, the pointed-at one stronger (`useAskedMarks`).
-                    let active = self.active.clone();
-                    md.update(cx, |m, cx| {
-                        let marks = comments
-                            .iter()
-                            .filter(|c| !c.resolved && c.anchor.file.is_none())
-                            .filter_map(|c| {
-                                let (block, range) =
-                                    m.find_passage(&c.quote, c.anchor.before.as_deref())?;
-                                let on = active.as_deref() == Some(c.id.as_str());
-                                Some(huntaway_markdown::block::PassageMark {
-                                    block,
-                                    range,
-                                    color: alpha(theme::accent(), if on { 0.48 } else { 0.24 }),
-                                    name: if on {
-                                        "guide-asked-active"
-                                    } else {
-                                        "guide-asked"
-                                    }
-                                    .into(),
-                                })
-                            })
-                            .collect();
-                        m.set_marks(marks, cx);
-                    });
+                    asked.extend(passages::mark(
+                        &md,
+                        &blocks,
+                        r,
+                        comments,
+                        self.active.as_deref(),
+                        cx,
+                    ));
                     (mt, mb, md.into_any_element())
                 }
                 Seg::Editor { block, meta } => match parse_editor_fence(&meta) {
@@ -839,6 +846,7 @@ impl GuideView {
         }
         let tops_blocks = blocks.clone();
         self.blocks = blocks.clone();
+        self.asked = asked;
         let now = self.app.read(cx).now();
         let written = crate::model::parse_time(&page.updated_at)
             .map(|t| huntaway_widgets::time::time_ago(t, now))
@@ -930,6 +938,7 @@ impl GuideView {
                 gpui::MouseButton::Left,
                 cx.listener(move |g, e: &gpui::MouseUpEvent, _, cx| {
                     g.read_selection(e.position, &tops_blocks, cx);
+                    g.point_at(e.position, cx);
                 }),
             )
             .child(col)
@@ -1159,10 +1168,9 @@ impl Render for GuideView {
         };
         let on_page = self.on_page.clone();
         let page_el = self.page_view(&current, &comments, window, cx);
-        let main = crate::task::section::scroll_column(
+        let main = crate::task::section::scroll_column_by(
             "guide-page",
-            window,
-            cx,
+            &self.scroll,
             div()
                 .w_full()
                 .max_w(px(880.))

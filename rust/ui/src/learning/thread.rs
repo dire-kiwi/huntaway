@@ -344,6 +344,8 @@ pub struct CommentThread {
     error: Option<String>,
     now: Rc<dyn Fn(&App) -> i64>,
     mds: Mds,
+    /// Where it is, as last drawn.
+    pub bounds: huntaway_widgets::popover::Measured,
     _task: Option<Task<()>>,
 }
 
@@ -369,6 +371,7 @@ impl CommentThread {
             error: None,
             now,
             mds: Mds::default(),
+            bounds: Default::default(),
             _task: None,
         }
     }
@@ -663,6 +666,8 @@ impl Render for CommentThread {
         let cid = c.id.clone();
         div()
             .id(SharedString::from(format!("comment-{}", c.id)))
+            .relative()
+            .child(self.bounds.measure_bordered(1.))
             .rounded(px(8.))
             .border_1()
             .border_color(if self.active {
@@ -719,7 +724,8 @@ impl Render for CommentThread {
             .children(reply)
             .a11y(
                 huntaway_a11y::Node::new(huntaway_a11y::Role::Generic)
-                    .name(format!("Question C{}", c.number)),
+                    .name(format!("Question C{}", c.number))
+                    .attr("data-comment", c.id.clone()),
             )
             .into_any_element()
     }

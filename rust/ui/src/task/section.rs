@@ -208,6 +208,15 @@ pub fn scroll_column(
         )
         .read(cx)
         .clone();
+    scroll_column_by(id, &handle, content)
+}
+
+/// [`scroll_column`] with its owner's handle, for one who scrolls it.
+pub fn scroll_column_by(
+    id: &'static str,
+    handle: &gpui::ScrollHandle,
+    content: impl IntoElement,
+) -> gpui::Stateful<Div> {
     let bounds = handle.bounds();
     let viewport = f32::from(bounds.size.height);
     let max = f32::from(handle.max_offset().y);
@@ -226,11 +235,11 @@ pub fn scroll_column(
                 .child(huntaway_a11y::open(
                     huntaway_a11y::Node::new(huntaway_a11y::Role::Generic)
                         .attr("class", "overflow-y-auto")
-                        .scroll_handle(&handle),
+                        .scroll_handle(handle),
                 ))
                 .size_full()
                 .overflow_y_scroll()
-                .track_scroll(&handle)
+                .track_scroll(handle)
                 // As wide as the column, whatever the content's own width (a paragraph's on one line).
                 .child(div().w_full().min_w_0().child(content))
                 .child(huntaway_a11y::close_scroller()),

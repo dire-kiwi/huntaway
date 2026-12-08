@@ -230,35 +230,9 @@ impl Markdown {
         }
     }
 
-    /// Where `quote` is in the text: the block and its bytes, the one after `before` first (a guide's question's
-    /// passage, `rangeOf`).
-    pub fn find_passage(
-        &mut self,
-        quote: &str,
-        before: Option<&str>,
-    ) -> Option<(usize, Range<usize>)> {
-        let quote = quote.trim();
-        if quote.is_empty() {
-            return None;
-        }
-        self.built();
-        let blocks = self.blocks();
-        let find = |with: Option<&str>| {
-            blocks.iter().enumerate().find_map(|(i, b)| {
-                let at = match with {
-                    Some(before) => b
-                        .text
-                        .find(&format!("{before}{quote}"))
-                        .map(|a| a + before.len()),
-                    None => b.text.find(quote),
-                }?;
-                Some((i, at..at + quote.len()))
-            })
-        };
-        before
-            .filter(|b| !b.is_empty())
-            .and_then(|b| find(Some(b)))
-            .or_else(|| find(None))
+    /// The text of each of its blocks, as [`Markdown::block`] counts them.
+    pub fn texts(&mut self) -> Vec<String> {
+        self.built().blocks.iter().map(|b| b.text.clone()).collect()
     }
 
     /// Called after text is selected from the accessibility mirror (a selection the page made), as a mouse's

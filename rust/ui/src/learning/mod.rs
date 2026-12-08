@@ -11,6 +11,7 @@ pub mod editor;
 pub mod guide;
 pub mod lsp;
 pub mod new_subject;
+pub mod passages;
 pub mod subject;
 pub mod text;
 pub mod thread;

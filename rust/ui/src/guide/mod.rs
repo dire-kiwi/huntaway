@@ -5,9 +5,7 @@
 //! GitHub. Inline code that names a page (`hosts.md`) is a link to it.
 //!
 //! The pages are the repository's own files, built in (`include_str!`), where the React app loads each as a chunk of its
-//! own. Not done: a heading's place isn't kept in the address bar's hash on the first load (the page opens at the top
-//! of `/guide/<page>#<heading>` typed in; links within the app do scroll to their heading), and Back between two
-//! headings of one page doesn't scroll (`popstate`).
+//! own.
 
 use gpui::{
     App, Context, Entity, FontWeight, IntoElement, ParentElement, Render, ScrollHandle,
@@ -420,6 +418,7 @@ impl GuidePage {
         }
         self.page = page.clone();
         self.scroll.set_offset(point(px(0.), px(0.)));
+        self.seen_hash = None;
         self.md = source(&page).map(|text| {
             let me = cx.entity().downgrade();
             let from = page.clone();

@@ -127,8 +127,32 @@ test("a guide read on the subject's page: its pages, an editor with its language
     const question = page.locator('[aria-label="Question C1"]')
     await question.getByText("Why the first?").waitFor()
     await question.getByTestId("guide-answer").getByText("fake answer for C1").waitFor({ timeout: TURN })
-    // Its passage is marked on the page.
-    assert.ok(await page.evaluate(() => (CSS.highlights.get("guide-asked")?.size ?? 0) + (CSS.highlights.get("guide-asked-active")?.size ?? 0) > 0))
+    // Its passage is marked on the page, and stronger while its question is pointed at.
+    const marked = (name) => page.evaluate((n) => [...(CSS.highlights.get(n) ?? [])].map(String), name)
+    await question.hover()
+    await eventually(async () => assert.deepEqual([await marked("guide-asked"), await marked("guide-asked-active")], [[], ["its first state"]]))
+    await page.mouse.move(5, 5)
+    await eventually(async () => assert.deepEqual([await marked("guide-asked"), await marked("guide-asked-active")], [["its first state"], []]))
+    // A click on the passage points at its question, and scrolls it in where it's out of sight; one beside it doesn't.
+    const size = page.viewportSize()
+    await page.setViewportSize({ width: size.width, height: 300 })
+    const passage = guide.getByText("A chart runs from its first state")
+    await passage.scrollIntoViewIfNeeded()
+    const below = async () => {
+      const b = await question.boundingBox()
+      return b.y + b.height - 300
+    }
+    await eventually(async () => assert.ok((await below()) > 0))
+    const line = await passage.boundingBox()
+    await page.mouse.click(line.x + 20, line.y + line.height / 2)
+    assert.deepEqual(await marked("guide-asked-active"), [])
+    assert.ok((await below()) > 0)
+    await page.mouse.click(line.x + 150, line.y + line.height / 2)
+    await eventually(async () => {
+      assert.deepEqual(await marked("guide-asked-active"), ["its first state"])
+      assert.ok((await below()) <= 1)
+    })
+    await page.setViewportSize(size)
     // It's under the paragraph it's about, before the next heading.
     assert.ok(
       await page.evaluate(() => {
