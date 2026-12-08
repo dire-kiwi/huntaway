@@ -372,6 +372,10 @@ runs the React app's Vite dev server (its StrictMode), which has no GPUI counter
 With those, `tests/parity/pairings.json` lists all 120 files for GPUI + TypeScript and GPUI + Rust: notifications,
 learning and githubClone each passed 5 of 5 runs in a row on each GPUI pairing, two files at a time.
 
+Files added since are in all four lists too: `windowControls.test.mjs` (HE-140: the desktop app's window buttons,
+emulated with Chromium's overlay) and `backgroundBanner.test.mjs` (the banner over the composer and Forward port, with a
+listener of the test's own and `--fake-tailcat`).
+
 #### On a CI runner
 
 All 120 files on one runner took gpui-ts 34 minutes and gpui-rust past the job's 40, so `ui-pairing` runs each GPUI
@@ -642,9 +646,12 @@ by `actions` (a click in the field and typing: the GPUI field is a real one), bu
 | `composer.skills` (the `/` menu) | 2.23 % | 2.9 % | 0.18 % | 0.3 % |
 | `composer.attachment` | 1.20 % | 1.5 % | 0.22 % | 0.33 % |
 | `composer.phone` (390×844) | 2.86 % | 3.5 % | 0.76 % | 1.1 % |
+| `task.background` (the background banner) | 1.07 % | 1.4 % | 0.15 % | 0.3 % |
+| `task.background.phone` (390×844) | 1.46 % | 1.8 % | 0.26 % | 0.4 % |
 
 The three over 1.5 % are rows of text over the 1.19 % page (and the phone's thread and header, `task.phone`'s);
-outside text they are under 0.2 % but the phone's. **Recording** isn't in the cases file: the React page shows the
+outside text they are under 0.2 % but the phone's. The banner's two are on a `--demo --no-agents` server of their own
+with `tests/parity/ui-seed-background.sh` run on it. **Recording** isn't in the cases file: the React page shows the
 microphone only when the host has a speech model, and records only from a microphone, which CI's plain `--demo` server
 and browser haven't. By hand, with an empty file at `<data dir>/speech/models/parakeet-unified-en-0.6b-Q8_0.gguf` (it
 reads as installed) and `UI_COMPARE_ARGS` with ui-compare's flags and `--use-fake-ui-for-media-stream
@@ -801,7 +808,7 @@ settings' pass) and `worktreeSetup.test.mjs` (`projects.setupThread`, the change
 
 | Tool | Change |
 | --- | --- |
-| `scripts/test-server.sh` | `--rust` starts `huntaway-rs` (built with Cranelift) in place of the TypeScript server, with the same flags, data folder and printed variables; `--ui react\|gpui` (G6.3) sets `HUNTAWAY_UI`, the build a page without the `huntaway_ui` cookie gets at `/` (by default the GPUI one where `rust/web/dist` is built, else React; it builds nothing). `restart` and `stop` as now |
+| `scripts/test-server.sh` | `--rust` starts `huntaway-rs` (built with Cranelift) in place of the TypeScript server, with the same flags, data folder and printed variables; `--ui react\|gpui` (G6.3) sets `HUNTAWAY_UI`, the build a page without the `huntaway_ui` cookie gets at `/` (by default the GPUI one where `rust/web/dist` is built, else React; it builds nothing). `restart` and `stop` as now. With `--no-agents` or `--fake-claude` it never runs this machine's `claude` or `codex`, which titles, models and skills would (`--claude-bin`, `--codex-bin` give it a fake). A server it starts never runs this machine's `tailcat` or `agy`: `--fake-tailcat` is a stand-in that shares nothing, `HUNTAWAY_ANTIGRAVITY_BIN` is passed on if given, and otherwise each is a path with nothing there |
 | `huntaway rpc` | Unchanged: it speaks the protocol, so it works against either server. `huntaway-rs rpc` is the same command in Rust (R9.3) |
 | `scripts/ui-check.mjs` | `--ui react\|gpui`: the `huntaway_ui` cookie it opens pages with (G6.3), `react` by default; with `gpui`, WebGPU on SwiftShader and a wait for the mirror after a navigation (built, G0.3) |
 | `scripts/ui-compare.mjs` | New: above. A screen's `touch` (or `--touch`) is a phone's touch screen (G6.1). `node scripts/ui-compare.mjs --env $TMPDIR/server-env --cases tests/parity/ui-cases.json --out $TMPDIR/compare` (`--only <regex>` for some screens), or one screen with `--size`, `--scale`, `--path` |

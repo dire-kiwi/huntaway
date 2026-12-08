@@ -7,8 +7,8 @@
 //! ```
 //!
 //! [`ThreadView`] is the scrolled list of the thread (Thread.tsx's scroller, and the subagent bar over it when a
-//! subagent's own thread is shown); the composer, the background banner and the summaries above it are the task view's
-//! (G3.1, G3.4). The rows are a virtual list (GPUI's `list`, heights measured): it starts at the end, stays there while
+//! subagent's own thread is shown); the composer, the background banner ([`background`]) and the summaries above it are
+//! the task view's (G3.1, G3.4). The rows are a virtual list (GPUI's `list`, heights measured): it starts at the end, stays there while
 //! the thread grows, and keeps what's on screen where it was as older pages come in above it. Scrolled near the top, it
 //! loads the page before.
 //!
@@ -23,6 +23,7 @@
 //! (each Markdown row selects its own).
 
 pub mod agents;
+pub(crate) mod background;
 mod cards;
 pub mod model;
 mod rewind;

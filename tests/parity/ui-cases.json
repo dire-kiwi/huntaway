@@ -165,6 +165,35 @@
       "why": "G3.1: a task in progress opens on the Thread tab, its key items beside it (its status and the agent's todo list). The thread is G3.2's placeholder (the empty thread's notice over the composer's look) until its ThreadView. Measured 1.16%, 0.22% outside"
     },
     {
+      "name": "task.background",
+      "path": "/profile/Default?task=DEMO-3",
+      "steps": ["wait npm test -- --watch"],
+      "query": {
+        "page": "task",
+        "task": "DEMO-3"
+      },
+      "size": "1600x900",
+      "seed": "tests/parity/ui-seed-background.sh",
+      "threshold": 1.4,
+      "outside": 0.3,
+      "why": "G3.4: the background banner over the composer, on ui-seed-background.sh's board: the line saying the agent's turn has ended, a shell running for days and one it waits on, each with its Stop. The servers' rows are backgroundBanner.test.mjs's (they need a real listener). Measured 1.07%, 0.15% outside, as task.thread: the blurred board behind the dialog"
+    },
+    {
+      "name": "task.background.phone",
+      "path": "/profile/Default?task=DEMO-3",
+      "steps": ["wait npm test -- --watch"],
+      "query": {
+        "page": "task",
+        "task": "DEMO-3"
+      },
+      "size": "390x844",
+      "touch": true,
+      "seed": "tests/parity/ui-seed-background.sh",
+      "threshold": 1.8,
+      "outside": 0.4,
+      "why": "The same on a phone: the banner 8px from each edge, the line wrapped. Measured 1.46%, 0.26% outside"
+    },
+    {
       "name": "task.side",
       "path": "/profile/Default?task=DEMO-2&side",
       "query": {

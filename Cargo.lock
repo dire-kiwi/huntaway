@@ -3079,6 +3079,7 @@ dependencies = [
  "huntaway-a11y",
  "huntaway-client",
  "huntaway-markdown",
+ "huntaway-platform",
  "huntaway-protocol",
  "huntaway-ui",
  "huntaway-widgets",

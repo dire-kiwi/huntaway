@@ -113,6 +113,12 @@ pub fn thread_view(
             cx,
         )
     });
+    let background = thread.as_ref().map(|thread| {
+        let (client, host) = (client.clone(), host.to_owned());
+        cx.new(|cx| {
+            crate::thread::background::BackgroundBanner::new(client, host, thread.clone(), cx)
+        })
+    });
     cx.new(|cx| {
         if let Some(thread) = &thread {
             cx.observe(thread, |_, _, cx| cx.notify()).detach();
@@ -123,6 +129,7 @@ pub fn thread_view(
             thread,
             summaries,
             reviews: false,
+            background,
         }
     })
     .into()

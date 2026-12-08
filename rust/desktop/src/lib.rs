@@ -10,12 +10,14 @@
 //! - [`servers`]: finding, starting, restarting and stopping the server.
 //! - [`pages`]: the progress and error pages.
 //! - [`app`]: the windows.
+//! - [`forwards`]: a task's dev server forwarded here with tailcat.
 //! - [`title_bar`]: what stands in for the windows' title bars, which they don't have.
 //! - [`single`]: one app per folder; starting it again opens a window in the one that runs.
 //! - [`update`]: updating the app's own package from a release, and starting the new one.
 
 pub mod app;
 pub mod config;
+pub mod forwards;
 pub mod health;
 pub mod pages;
 pub mod progress;

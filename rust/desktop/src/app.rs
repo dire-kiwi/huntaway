@@ -2,7 +2,8 @@
 //! starts, the progress page while it waits for one (at once when this app is starting it, else after 300 ms), and the
 //! error page when there is none, keeping where it was for when it loads the board again. A server that comes back
 //! (or Retry) loads the board again in every window on the progress or error page. Closing the last window quits the
-//! app, stopping the server started here first (the progress page says so meanwhile).
+//! app, stopping the server started here first (the progress page says so meanwhile). Its windows have no title
+//! bar of the system's: [`crate::title_bar`] frames them (HE-140).
 //!
 //! What the Electron app does that this one doesn't (docs/plan/rust/02-ui.md, The desktop app): the `<webview>`
 //! browser pane (a task's browser is the host's stream, as on every other client), frames (plugin pages, HTML pages

@@ -45,6 +45,7 @@ const GROUPS = [
     ["automations", "tests/parity/automations-seed.sh"],
     ["assistant", "tests/parity/assistant-seed.sh"],
     ["workflows", "tests/parity/workflows-seed.sh"],
+    ["background", "tests/parity/ui-seed-background.sh"],
   ].map(([name, seed]) => ({ name, match: (s) => s.seed === seed, start: demo, seed })),
   ...[
     ["code", "tests/parity/ui-seed-code.sh"],

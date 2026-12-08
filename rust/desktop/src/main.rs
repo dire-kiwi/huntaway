@@ -81,6 +81,7 @@ fn run(
     args: Vec<String>,
 ) {
     use futures::StreamExt as _;
+    use huntaway_desktop::forwards::{Forwarder, Forwards, Setup};
     gpui_platform::application()
         .with_assets(huntaway_desktop::Assets)
         .run(move |cx| {
@@ -103,6 +104,12 @@ fn run(
                 cx.to_async(),
             );
             huntaway_ui::settings::set_shell_updater(cx, updater);
+            let forwards =
+                std::sync::Arc::new(Forwards::new(Setup::read(shared.servers.desktop(), |k| {
+                    std::env::var(k).ok()
+                })));
+            let forwarder = Forwarder::new(shared.servers.desktop(), forwards.clone());
+            huntaway_ui::forward_port::set_forwarder(cx, std::rc::Rc::new(forwarder));
             huntaway_desktop::app::open_window(&shared, "/".into(), cx);
             // Started by an update: its window is open, so the app that started it can quit.
             if !shared.windows.borrow().is_empty() {
@@ -118,8 +125,9 @@ fn run(
             // Stopped from outside (the app quits some other way): the server started here goes with it.
             let s = shared.clone();
             cx.on_app_quit(move |_| {
-                let servers = s.servers.clone();
+                let (servers, forwards) = (s.servers.clone(), forwards.clone());
                 async move {
+                    forwards.stop();
                     servers.quit();
                 }
             })

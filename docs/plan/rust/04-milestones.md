@@ -540,13 +540,13 @@ reload, OSC 8 links and an input method's marked text in the terminal, and the b
 
 G3.2, as built in HE-141 ([02-ui.md](02-ui.md#as-built-the-thread-g32)): `huntaway_ui::ThreadView`, compared on nine
 screens ([03-testing.md](03-testing.md#the-thread); `thread.tools` at 3.14 %, over the 3 %, and why). Left of its row:
-`Background` (the banner over the composer, which the task view draws with the composer, G3.4), a published document's
+a published document's
 link under its call, task keys and document links that open something, and the thread's `tests/ui` files (its cases
 are the model's unit tests and the screens so far).
 
 G3.4, as built in HE-141 ([02-ui.md](02-ui.md#as-built-the-composer-g34)): `huntaway_ui::composer`, compared on six
 screens ([03-testing.md](03-testing.md#the-composer): the `@` list, the `/` menu and the phone over 1.5 %, and why;
-recording by hand). Left of its row: `/rewind` (G3.5), the background banner and summaries over the composer, a Codex
+recording by hand), and the background banner over it. Left of its row: `/rewind` (G3.5), summaries over the composer, a Codex
 or ACP config's own models, and the composer's `tests/ui` files.
 G3.5, as built in HE-141 ([02-ui.md](02-ui.md#as-built-the-review-rewinding-and-the-context-g35)): `huntaway_ui::review`,
 the Review tab, the summaries over the composer, the context pill, rewinding from the thread and `/rewind` (the documents
@@ -616,7 +616,8 @@ G6.2 is built in HE-141 ([02-ui.md](02-ui.md#as-built-the-desktop-app-g62)): the
 `Servers`' cases, and a window on a `huntaway-rs` it started; and its own package's updates (Settings → Server's Update
 app, `huntaway-desktop --update`: the release's `huntaway-desktop-<v>-<os>-<arch>.tar.gz`, checked by its digest,
 swapped in place of the app's folder or `.app`, started, and rolled back if its window doesn't open; the release
-workflow's `desktop-rust` job publishes it). Not yet the tray, menu, badge, notifications or deep links.
+workflow's `desktop-rust` job publishes it). Its windows have no title bar of the system's (HE-140) and it forwards
+ports itself (HE-154; [02-ui.md](02-ui.md#as-built-the-windows-title-bar-and-forward-port-he-140-he-154)). Not yet the tray, menu, badge, notifications or deep links.
 | G6.3 | The UI switch | The GPUI build at `/` on both servers; React behind the cookie for one release, then removed with the TypeScript server | — | G6.1, R9.5 | all | **The GPUI+Rust pairing passes the whole suite and every screen is under threshold** |
 
 G6.1, as built in HE-141 ([02-ui.md](02-ui.md#as-built-the-phone-layout-g61)): touch, the swipe between columns and a

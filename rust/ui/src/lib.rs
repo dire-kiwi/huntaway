@@ -40,6 +40,7 @@ pub mod documents;
 pub mod extras;
 // G3.3: iframes over the canvas (rust/web hosts them).
 pub mod clipboard;
+pub mod forward_port;
 pub mod frames;
 pub mod graph;
 pub mod guide;

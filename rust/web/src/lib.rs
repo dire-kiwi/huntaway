@@ -544,6 +544,7 @@ fn install_frames(cx: &mut gpui::App) {
     // G4.3: Mermaid by the page's mermaid.js, wherever frames are (a guide's and a document's diagrams).
     mermaid::install();
     huntaway_ui::webview::set_host(cx, panes::WebPanes::install());
+    huntaway_ui::forward_port::set_forwarder(cx, std::rc::Rc::new(panes::AppForwarder));
     window::install(cx);
     // What the React page asks with `window.confirm` (the assistant's Defaults), the browser's own.
     huntaway_ui::assistant::rules::set_confirm(|q| {
