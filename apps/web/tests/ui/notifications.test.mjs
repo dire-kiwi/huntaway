@@ -14,6 +14,12 @@ beforeAll(async () => {
 })
 afterAll(() => server?.stop())
 
+/**
+ * A smaller window: the GPUI page is drawn in software here, and a draw of the usual one can hold the page for seconds
+ * where CPUs are few (a loaded CI runner), twice that with two tabs, before it takes the next change in and notifies.
+ */
+const SMALL = "1500x500"
+
 /** Keeps the notifications a page shows in `window.notes`, with the object for clicking one. */
 function recordNotifications() {
   const Real = window.Notification
@@ -43,7 +49,7 @@ test("tasks that need you notify once, with their key, title and reason, and the
   const shared = await create("Notify: two tabs", "in_progress")
   const moved = await create("Notify: moved here", "in_review")
 
-  await withBrowser(server, { fullBrowser: true }, async (ui) => {
+  await withBrowser(server, { fullBrowser: true, size: SMALL }, async (ui) => {
     const { page } = ui
     const context = page.context()
     await context.grantPermissions(["notifications"], { origin: server.url })
