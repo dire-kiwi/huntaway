@@ -7,7 +7,7 @@
 import assert from "node:assert/strict"
 import { existsSync, readFileSync } from "node:fs"
 import { afterAll, beforeAll, test } from "vite-plus/test"
-import { eventually, pick, pickedValue, seedAgentBoard, seedThread, startServer, withBrowser } from "./harness.mjs"
+import { eventually, makeProject, pick, pickedValue, seedAgentBoard, seedThread, startServer, withBrowser } from "./harness.mjs"
 
 let server, board
 beforeAll(async () => {
@@ -358,5 +358,54 @@ test("a subject's two models: its thread's own, and the one its guide and questi
     await eventually(async () => assert.equal(await pickedValue(built), "haiku"))
     await pick(built, { label: "Same as the thread" })
     await eventually(async () => assert.equal((await server.rpc("learning.subject", { id })).subject.build_model, null))
+  })
+})
+
+// HE-138: New subject sets its thread's effort, and may give it other projects of the profile to read (none to start
+// with). Its thread runs on that effort, with those projects' repositories.
+test("a new subject's effort and the other projects it reads", async () => {
+  await server.rpc("host.updateSettings", { patch: { experiments: ["learning"] } })
+  const shop = await makeProject(server, board.profile, "Shop", "SHP")
+  const launches = () => {
+    const log = `${server.dataDir}/fake-claude.log`
+    return existsSync(log)
+      ? readFileSync(log, "utf8")
+          .split("\n")
+          .filter(Boolean)
+          .map((line) => JSON.parse(line))
+      : []
+  }
+  await withBrowser(server, { timeout: TURN }, async (ui) => {
+    const { page } = ui
+    await ui.run(["goto /profile/Default/learn", "click role=button[name='New subject'] >> nth=0", "wait role=dialog[name='New subject']"])
+    const dialog = page.getByRole("dialog", { name: "New subject" })
+    const reads = dialog.getByRole("group", { name: "Projects to read" })
+    // Of no project, it may read any of the profile's; none is picked to start with.
+    assert.deepEqual(await reads.getByRole("button").allInnerTexts(), ["DEM\nDemo", "SHP\nShop"])
+    assert.equal(await reads.locator("[aria-pressed=true]").count(), 0)
+    // In a project, the others.
+    await pick(dialog.getByRole("combobox", { name: "Project" }), { label: "Demo" })
+    assert.deepEqual(await reads.getByRole("button").allInnerTexts(), ["SHP\nShop"])
+    await pick(dialog.getByRole("combobox", { name: "Project" }), { label: "No project" })
+    await reads.getByRole("button", { name: /Shop/ }).click()
+    assert.equal(await reads.getByRole("button", { name: /Shop/ }).getAttribute("aria-pressed"), "true")
+    const effort = dialog.getByRole("combobox", { name: "Thread's effort" })
+    assert.equal(await pickedValue(effort), "")
+    await pick(effort, "high")
+    await dialog.getByRole("textbox", { name: "Name" }).fill("Effect in the shop")
+    await dialog.getByRole("textbox", { name: "What it should cover, and what for" }).fill("fake-quiz: effect")
+    await dialog.getByRole("button", { name: "Start learning" }).click()
+    await page.waitForURL(/\/profile\/Default\/learn\/[^/]+$/)
+    const id = new URL(page.url()).pathname.split("/").pop()
+    const made = await server.rpc("learning.subject", { id })
+    assert.deepEqual(made.subject.projects, [shop.id])
+    assert.equal((await server.rpc("tasks.get", { id: made.subject.task_id })).effort, "high")
+    const launch = await eventually(() => {
+      const found = launches().find((l) => String(l.prompt).includes("Effect in the shop"))
+      assert.ok(found, "the thread's agent was launched")
+      return found
+    }, TURN)
+    assert.equal(launch.args[launch.args.indexOf("--effort") + 1], "high")
+    assert.ok(launch.args.includes(shop.repo_path), "it reads the shop's repository")
   })
 })
