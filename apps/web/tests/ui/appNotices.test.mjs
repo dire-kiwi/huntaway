@@ -77,6 +77,8 @@ test("a host that serves a new build offers a reload", async () => {
     await Promise.all([page.waitForEvent("load"), reload.click()])
     await ui.run(["wait First task"])
     assert.equal(await reload.count(), 0)
+    // The page as loaded again asks too: answered before its context goes.
+    await page.unrouteAll({ behavior: "wait" })
   })
 })
 
