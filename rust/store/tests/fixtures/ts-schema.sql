@@ -25,6 +25,8 @@
 -- migration 2026-12-02-learning-build-model
 -- migration 2026-12-02-learning-prepared
 -- migration 2026-12-03-learning-guide
+-- migration 2026-12-04-learning-projects
+-- migration 2026-12-07-project-images
 -- index agent_mcp_servers_name on agent_mcp_servers
 CREATE UNIQUE INDEX agent_mcp_servers_name ON agent_mcp_servers(ifnull(project_id, ''), name);
 
@@ -116,6 +118,12 @@ CREATE INDEX permission_requests_run ON permission_requests(run_id) WHERE run_id
 
 -- index permission_requests_task on permission_requests
 CREATE INDEX permission_requests_task ON permission_requests(task_id, status);
+
+-- index project_images_project on project_images
+CREATE INDEX project_images_project ON project_images (project_id, created_at);
+
+-- index project_images_task on project_images
+CREATE INDEX project_images_task ON project_images (task_id);
 
 -- index push_answer_tokens_request on push_answer_tokens
 CREATE INDEX push_answer_tokens_request ON push_answer_tokens(request_id, host_id);
@@ -268,6 +276,9 @@ CREATE INDEX space_teleports_space ON space_teleports (space_id);
 -- (made by SQLite)
 
 -- index sqlite_autoindex_project_agent_tools_1 on project_agent_tools
+-- (made by SQLite)
+
+-- index sqlite_autoindex_project_images_1 on project_images
 -- (made by SQLite)
 
 -- index sqlite_autoindex_projects_1 on projects
@@ -796,7 +807,7 @@ CREATE TABLE "learning_subjects" (
       created_at TEXT NOT NULL,
       updated_at TEXT NOT NULL,
       summary TEXT
-    , build_model TEXT, guide_at TEXT, guide_comment_seq INTEGER NOT NULL DEFAULT 0) STRICT;
+    , build_model TEXT, guide_at TEXT, guide_comment_seq INTEGER NOT NULL DEFAULT 0, projects TEXT NOT NULL DEFAULT '[]') STRICT;
 
 -- table links on links
 CREATE TABLE links (
@@ -915,6 +926,20 @@ CREATE TABLE project_agent_tools (
     disabled_mcp_servers TEXT NOT NULL DEFAULT '[]',
     seen TEXT NOT NULL DEFAULT '{}'
   ) STRICT;
+
+-- table project_images on project_images
+CREATE TABLE project_images (
+      id TEXT PRIMARY KEY,
+      project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+      task_id TEXT REFERENCES tasks(id) ON DELETE SET NULL,
+      attached INTEGER NOT NULL,
+      title TEXT NOT NULL,
+      prompt TEXT NOT NULL,
+      aspect_ratio TEXT,
+      name TEXT NOT NULL,
+      size INTEGER NOT NULL,
+      created_at TEXT NOT NULL
+    ) STRICT;
 
 -- table projects on projects
 CREATE TABLE projects (

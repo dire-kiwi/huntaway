@@ -186,6 +186,14 @@ pub fn trigger(method: &str, board: &HostBoard, payload: &Value) -> Option<Strin
             counted(&board.learning, key)
         }
         "learning.subject" | "learning.guide" => counted(&board.learning, id),
+        // HE-148: a project's generated images, and a task's, on each `images` event about the project.
+        "images.list" => counted(&board.images, text(payload.get("project_id"))),
+        "images.ofTask" => {
+            let project = task(text(payload.get("task_id")))
+                .and_then(|t| t.project_id.clone())
+                .unwrap_or_default();
+            counted(&board.images, &project)
+        }
         // The latest `automations_changed` about the owner (a project, or a profile's routines), or the automation.
         "automations.list" => {
             let key = payload

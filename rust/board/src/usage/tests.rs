@@ -161,6 +161,7 @@ fn set_key(t: &T, id: &str, key: &str) {
 
 fn lim(id: &str, percent: f64, resets: Option<&str>) -> UsageLimit {
     UsageLimit {
+        group: None,
         id: id.into(),
         label: id.into(),
         percent,
@@ -474,6 +475,7 @@ async fn a_proxied_runs_rate_limits_only_mark_it_out() {
     t.usage.set_limits(
         &p,
         &[UsageLimit {
+            group: None,
             id: "session".into(),
             label: "Session".into(),
             percent: 20.0,

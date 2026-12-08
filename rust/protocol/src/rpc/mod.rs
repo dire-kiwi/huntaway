@@ -103,6 +103,7 @@ pub mod git;
 pub mod github_repos;
 pub mod host;
 pub mod hub;
+pub mod images;
 pub mod learning;
 pub mod learning_guide;
 pub mod link;

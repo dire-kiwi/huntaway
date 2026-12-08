@@ -3,7 +3,7 @@
 
 use super::MethodInfo;
 
-/// The 248 methods.
+/// The 252 methods.
 pub const METHODS: &[&[MethodInfo]] = &[
     super::admin::METHODS,
     super::agent_tools::METHODS,
@@ -24,6 +24,7 @@ pub const METHODS: &[&[MethodInfo]] = &[
     super::github_repos::METHODS,
     super::host::METHODS,
     super::hub::METHODS,
+    super::images::METHODS,
     super::learning::METHODS,
     super::learning_guide::METHODS,
     super::link::METHODS,
@@ -68,6 +69,7 @@ pub const MODULES: &[&str] = &[
     "github_repos",
     "host",
     "hub",
+    "images",
     "learning",
     "learning_guide",
     "link",

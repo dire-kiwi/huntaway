@@ -22,18 +22,21 @@ pub enum ExperimentId {
     A2ui,
     #[serde(rename = "code_mode")]
     CodeMode,
+    #[serde(rename = "claude_chrome")]
+    ClaudeChrome,
     #[serde(rename = "learning")]
     Learning,
 }
 
 impl ExperimentId {
     /// Every value, in the contract's order.
-    pub const ALL: [ExperimentId; 6] = [
+    pub const ALL: [ExperimentId; 7] = [
         ExperimentId::FoldTurns,
         ExperimentId::DraftCards,
         ExperimentId::CheckIns,
         ExperimentId::A2ui,
         ExperimentId::CodeMode,
+        ExperimentId::ClaudeChrome,
         ExperimentId::Learning,
     ];
 
@@ -44,6 +47,7 @@ impl ExperimentId {
             ExperimentId::CheckIns => "check_ins",
             ExperimentId::A2ui => "a2ui",
             ExperimentId::CodeMode => "code_mode",
+            ExperimentId::ClaudeChrome => "claude_chrome",
             ExperimentId::Learning => "learning",
         }
     }
@@ -55,6 +59,7 @@ impl ExperimentId {
             "check_ins" => Some(ExperimentId::CheckIns),
             "a2ui" => Some(ExperimentId::A2ui),
             "code_mode" => Some(ExperimentId::CodeMode),
+            "claude_chrome" => Some(ExperimentId::ClaudeChrome),
             "learning" => Some(ExperimentId::Learning),
             _ => None,
         }

@@ -690,6 +690,11 @@
   "export": "LearningChanged"
  },
  {
+  "name": "events.ImagesChanged",
+  "module": "events",
+  "export": "ImagesChanged"
+ },
+ {
   "name": "events.BoardEvent",
   "module": "events",
   "export": "BoardEvent"
@@ -853,6 +858,16 @@
   "name": "ids.GuideCommentId",
   "module": "ids",
   "export": "GuideCommentId"
+ },
+ {
+  "name": "image.AspectRatio",
+  "module": "image",
+  "export": "AspectRatio"
+ },
+ {
+  "name": "image.ProjectImage",
+  "module": "image",
+  "export": "ProjectImage"
  },
  {
   "name": "learning.QuestionKind",
@@ -3843,6 +3858,55 @@
   "module": "rpc/hub",
   "rpc": "hub.hosts.openRelay",
   "side": "success"
+ },
+ {
+  "name": "images.list#payload",
+  "module": "rpc/images",
+  "rpc": "images.list",
+  "side": "payload"
+ },
+ {
+  "name": "images.list#success",
+  "module": "rpc/images",
+  "rpc": "images.list",
+  "side": "success"
+ },
+ {
+  "name": "images.ofTask#payload",
+  "module": "rpc/images",
+  "rpc": "images.ofTask",
+  "side": "payload"
+ },
+ {
+  "name": "images.ofTask#success",
+  "module": "rpc/images",
+  "rpc": "images.ofTask",
+  "side": "success"
+ },
+ {
+  "name": "images.attach#payload",
+  "module": "rpc/images",
+  "rpc": "images.attach",
+  "side": "payload"
+ },
+ {
+  "name": "images.attach#success",
+  "module": "rpc/images",
+  "rpc": "images.attach",
+  "side": "success"
+ },
+ {
+  "name": "images.remove#payload",
+  "module": "rpc/images",
+  "rpc": "images.remove",
+  "side": "payload"
+ },
+ {
+  "name": "images.remove#success",
+  "module": "rpc/images",
+  "rpc": "images.remove",
+  "side": "success",
+  "void": true
  },
  {
   "name": "learning.subjects#payload",

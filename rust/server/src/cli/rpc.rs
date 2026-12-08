@@ -41,6 +41,7 @@ pub const VOID_SUCCESS: &[&str] = &[
     "hub.hosts.update",
     "hub.push.test",
     "hub.push.unsubscribe",
+    "images.remove",
     "learning.remove",
     "learning.removeComment",
     "link.upcallResult",

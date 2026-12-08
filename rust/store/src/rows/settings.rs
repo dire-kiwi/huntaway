@@ -75,6 +75,7 @@ pub const EXPERIMENTS: &[&str] = &[
     "check_ins",
     "a2ui",
     "code_mode",
+    "claude_chrome",
     "learning",
 ];
 

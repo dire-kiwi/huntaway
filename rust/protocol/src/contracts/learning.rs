@@ -264,6 +264,10 @@ pub struct LearningSubject {
         deserialize_with = "crate::json::nullable::deserialize"
     )]
     pub build_model: Option<Option<String>>,
+    /// HE-138: other projects of its profile whose repositories its thread reads too (a subject of no project's examples,
+    /// say), in the order they were given; none by default. Absent from older servers.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub projects: Option<Vec<String>>,
     pub created_at: String,
     pub updated_at: String,
     /// Worked out: its objectives' levels, and when its last question was asked.
@@ -361,6 +365,9 @@ pub struct LearningSubjectDetail {
     pub r#final: Option<String>,
 }
 
+/// HE-138: the most other projects a subject's thread reads.
+pub const SUBJECT_PROJECTS_MAX: i64 = 8;
+
 /// What `learning.create` takes: the subject, which its thread starts on. Of a project (`project_id`), or of no project
 /// (HE-135): then `profile_id` says whose it is.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -399,6 +406,17 @@ pub struct NewSubject {
         deserialize_with = "crate::json::nullable::deserialize"
     )]
     pub build_model: Option<Option<String>>,
+    /// HE-138: its thread's effort; unset or null is the host's default.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::json::nullable::deserialize"
+    )]
+    pub effort: Option<Option<Effort>>,
+    /// HE-138: other projects of its profile its thread reads (`LearningSubject.projects`): not archived, and not its own
+    /// project. Optional; at most `SUBJECT_PROJECTS_MAX`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub projects: Option<Vec<String>>,
 }
 
 /// What `learning.update` takes: each field optional. `known` only when the rule says it is.

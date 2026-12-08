@@ -120,6 +120,7 @@ fn limit(
     resets: Option<&Value>,
 ) -> UsageLimit {
     UsageLimit {
+        group: None,
         id: id.into(),
         label: label.into(),
         percent,
@@ -257,6 +258,7 @@ pub fn read_rate_limit(v: &Value) -> (OutNews, Vec<UsageLimit>) {
             continue;
         };
         limits.push(UsageLimit {
+            group: None,
             id: id.into(),
             label: label.into(),
             percent: js_round(util * 1000.) / 10.,

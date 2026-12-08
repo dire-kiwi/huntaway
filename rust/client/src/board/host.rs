@@ -67,6 +67,8 @@ pub struct HostBoard {
     pub plugins: Arc<HashMap<String, PluginEventState>>,
     /// By subject, project and profile: the latest `learning` event about it.
     pub learning: Arc<HashMap<String, i64>>,
+    /// HE-148: by project, the latest `images` event about it, which its generated images are read again on.
+    pub images: Arc<HashMap<String, i64>>,
 }
 
 /// A host's settings before its first snapshot.
@@ -111,6 +113,7 @@ impl HostBoard {
             workflow_runs: Default::default(),
             plugins: Default::default(),
             learning: Default::default(),
+            images: Default::default(),
         }
     }
 
@@ -507,6 +510,10 @@ fn apply_event(board: &HostBoard, kind: &str, m: &Value) -> Option<HostBoard> {
                 .filter_map(|k| str_of(m, k))
                 .collect();
             next.learning = counted(&board.learning, &keys, seq);
+        }
+        "images" => {
+            let keys: Vec<&str> = str_of(m, "project_id").into_iter().collect();
+            next.images = counted(&board.images, &keys, seq);
         }
         // What a release check found is read where Settings shows it; documents follow the docs plugin's events now;
         // replies and reports are for push. A kind this version doesn't know (a newer host's) takes its number.

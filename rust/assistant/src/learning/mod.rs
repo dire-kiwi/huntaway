@@ -330,6 +330,7 @@ pub(crate) fn subject_wire(
     last_asked_at: Option<String>,
 ) -> LearningSubject {
     LearningSubject {
+        projects: None,
         id: s.id.clone(),
         profile_id: s.profile_id.clone(),
         project_id: s.project_id.clone(),

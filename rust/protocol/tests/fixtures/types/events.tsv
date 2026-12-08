@@ -169,14 +169,21 @@ events.LearningChanged	{"type":"learning","profile_id":"B#Y","project_id":"","su
 events.LearningChanged	{"type":"learning","profile_id":"\u0000","project_id":null,"subject_id":" ","removed":true,"seq":-12}
 events.LearningChanged	{"type":"learning","profile_id":"","project_id":null,"subject_id":"prototype","removed":true,"seq":45}
 events.LearningChanged	{"type":"learning","profile_id":"O!WpaYVjFRq&","project_id":"","subject_id":"i","removed":true,"seq":56}
+events.ImagesChanged	{"type":"images","project_id":"","seq":-1}
+events.ImagesChanged	{"type":"images","project_id":"","seq":1}
+events.ImagesChanged	{"type":"images","project_id":"😀","seq":9}
+events.ImagesChanged	{"type":"images","project_id":"","seq":15}
+events.ImagesChanged	{"type":"images","project_id":"1K$8SZ9CjE]\\","seq":38}
+events.ImagesChanged	{"type":"images","project_id":"\t","seq":-143}
+events.ImagesChanged	{"type":"images","project_id":"toString","seq":-98}
 events.BoardEvent	{"type":"task","task":{"id":"","profile_id":"","project_id":"","kind":"review","parent_id":null,"task_type":null,"labels":[],"group_name":"","number":0,"key":"","pen_id":null,"fanout_id":null,"created_by":"","position":6.074291121905751e-71,"work_dir":"","title":"","title_pinned":true,"description":"","status":"in_progress","resolution":null,"done_at":"","attention_reason":"","starred":true,"remind_at":null,"reminder":null,"preview_url":"","pr_url":null,"pr_checks":null,"external_links":[],"todos":[],"tracked":[],"context":null,"document_at":"","cost_usd":-2.587809067159643e-71,"last_activity_at":"","created_at":"","updated_at":"","use_worktree":true,"worktree_path":"","worktree_state":"none","worktree_error":"","branch":"","base_branch":null,"start_from":{"type":"task","task_id":""},"merges_into":"","carries":{"key":"","commit":""},"restack":"due","github_stack":-1,"stack_title":null,"stack_description":null,"stack_pinned":true,"stack_run":"","merging":false,"remerge":true,"merge_approval":"approved","depends_on":[],"waiting":false,"session_id":null,"running":true,"run_started_at":"","steerable":false,"limit_reset_at":null,"agent_wait":{"reason":null,"since":"","until":"","tasks":[],"call_id":"","run_id":""},"background_work":null,"servers":[],"queued_message":"","steering":[],"model":"","effort":"max","permission_mode":null,"claude_config_id":null,"auto_allow":[],"review":{"thread_id":"","state":"running","head":null,"summary":null,"issues":[],"fixes":0,"extra_rounds":1,"updated_at":"","reviewers":[]},"summaries":[],"rewind":{"turn":0,"message_id":1,"session":""}},"seq":1}
 events.BoardEvent	{"type":"task_deleted","id":"","project_id":"","seq":0}
-events.BoardEvent	{"type":"assistant_reply","task_id":"","profile_id":"&,<","seq":-11}
-events.BoardEvent	{"type":"doc_comments","profile_id":"V","slug":"","seq":-4}
-events.BoardEvent	{"type":"workflow_runs_changed","task_id":">>]?","seq":-139}
-events.BoardEvent	{"type":"assistant_reply","task_id":"\n","profile_id":"__proto__","seq":-5}
+events.BoardEvent	{"type":"routine_report","id":"","task_id":"&,<","automation":"","outcome":"failed","text":"QoTS","seq":10}
+events.BoardEvent	{"type":"docs_site","profile_id":"V","seq":-10}
+events.BoardEvent	{"type":"plugin","plugin":">>]?","topic":"😀","profile_id":null,"data":false,"reload":false,"seq":-1}
+events.BoardEvent	{"type":"routine_report","id":"\n","task_id":"__proto__","automation":"constructor","outcome":"reported","text":"e\\{?P\\$","seq":-35}
 events.BoardSnapshot	{"type":"snapshot","seq":1,"profiles":[],"configs":[],"projects":[],"archived_projects":[],"tasks":[],"pens":[],"settings":{"default_model":"","default_effort":"xhigh","default_permission_mode":"bypassPermissions","scratch_host":null,"terminal_tools":[],"public_url":"","release_prereleases":false,"settings_sync":true},"usage":[],"approvals":[]}
 events.BoardSnapshot	{"type":"snapshot","seq":0,"profiles":[],"configs":[],"projects":[],"archived_projects":[],"tasks":[],"pens":[],"settings":{"default_model":null,"default_effort":"medium","default_permission_mode":null,"scratch_host":"","terminal_tools":[],"public_url":"","release_prereleases":true,"settings_sync":false},"usage":[],"approvals":[]}
 events.BoardMessage	{"type":"snapshot","seq":0,"profiles":[],"configs":[],"projects":[],"archived_projects":[],"tasks":[],"pens":[],"settings":{"default_model":"","default_effort":"xhigh","default_permission_mode":null,"scratch_host":"","terminal_tools":[],"public_url":null,"release_prereleases":false,"settings_sync":false},"usage":[],"approvals":[]}
 events.BoardMessage	{"type":"snapshot","seq":0,"profiles":[],"configs":[],"projects":[],"archived_projects":[],"tasks":[],"pens":[],"settings":{"default_model":null,"default_effort":"max","default_permission_mode":"auto","scratch_host":null,"terminal_tools":[],"public_url":null,"release_prereleases":false,"settings_sync":true},"usage":[],"approvals":[]}
-events.BoardMessage	{"type":"profiles_changed","profiles":[],"configs":[],"seq":1}
+events.BoardMessage	{"type":"approval_log","profile_id":"😀","task_id":"0","action":{"id":"ARs{px3#NR:i","task_id":"5wG:@64I;x3Y","request_id":"4294967295","tool_name":"","summary":"-1","rule":"\u0000","decision":"ask","outcome":"pending","answered_by":null,"created_at":"","decided_at":"constructor"},"seq":-4}

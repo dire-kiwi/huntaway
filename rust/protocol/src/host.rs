@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 pub const PROTOCOL: i64 = 1;
 
 /// The named capabilities of a board's own server (contracts' `Capability`; `About.ts`).
-pub const CAPABILITIES: &[&str] = &["settings_sync", "mesh", "device_pairing"];
+pub const CAPABILITIES: &[&str] = &["settings_sync", "mesh", "device_pairing", "images"];
 
 /// `public.health`. `GET /api/health` gives the same fields, `name` third (the route writes the object as it was
 /// built, not through the schema).
@@ -160,11 +160,11 @@ mod tests {
         // The TS server's `public.health` and `GET /api/health` (ids shortened).
         assert_eq!(
             serde_json::to_string(&health()).unwrap(),
-            r#"{"ok":true,"host_id":"79e2","version":"0.1.0","protocol":1,"capabilities":["settings_sync","mesh","device_pairing"],"commit":"b24b","name":"test"}"#
+            r#"{"ok":true,"host_id":"79e2","version":"0.1.0","protocol":1,"capabilities":["settings_sync","mesh","device_pairing","images"],"commit":"b24b","name":"test"}"#
         );
         assert_eq!(
             serde_json::to_string(&health().route()).unwrap(),
-            r#"{"ok":true,"host_id":"79e2","name":"test","version":"0.1.0","protocol":1,"capabilities":["settings_sync","mesh","device_pairing"],"commit":"b24b"}"#
+            r#"{"ok":true,"host_id":"79e2","name":"test","version":"0.1.0","protocol":1,"capabilities":["settings_sync","mesh","device_pairing","images"],"commit":"b24b"}"#
         );
     }
 }

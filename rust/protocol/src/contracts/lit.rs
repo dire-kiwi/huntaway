@@ -41,6 +41,7 @@ crate::literal!(WorkflowsChanged, str, "workflows_changed");
 crate::literal!(WorkflowRunsChanged, str, "workflow_runs_changed");
 crate::literal!(Plugin, str, "plugin");
 crate::literal!(Learning, str, "learning");
+crate::literal!(Images, str, "images");
 crate::literal!(Snapshot, str, "snapshot");
 crate::literal!(True, bool, true);
 crate::literal!(False, bool, false);

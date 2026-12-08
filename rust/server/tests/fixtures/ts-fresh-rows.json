@@ -183,6 +183,18 @@
       ],
       [
         "index",
+        "project_images_project",
+        "project_images",
+        "CREATE INDEX project_images_project ON project_images (project_id, created_at)"
+      ],
+      [
+        "index",
+        "project_images_task",
+        "project_images",
+        "CREATE INDEX project_images_task ON project_images (task_id)"
+      ],
+      [
+        "index",
         "push_answer_tokens_request",
         "push_answer_tokens",
         "CREATE INDEX push_answer_tokens_request ON push_answer_tokens(request_id, host_id)"
@@ -485,6 +497,12 @@
         "index",
         "sqlite_autoindex_project_agent_tools_1",
         "project_agent_tools",
+        null
+      ],
+      [
+        "index",
+        "sqlite_autoindex_project_images_1",
+        "project_images",
         null
       ],
       [
@@ -887,7 +905,7 @@
         "table",
         "learning_subjects",
         "learning_subjects",
-        "CREATE TABLE \"learning_subjects\" (\n      id TEXT PRIMARY KEY,\n      profile_id TEXT NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,\n      project_id TEXT REFERENCES projects(id) ON DELETE CASCADE,\n      name TEXT NOT NULL,\n      scope TEXT NOT NULL DEFAULT '',\n      guide TEXT,\n      task_id TEXT,\n      commit_sha TEXT,\n      status TEXT NOT NULL DEFAULT 'learning',\n      known_at TEXT,\n      created_at TEXT NOT NULL,\n      updated_at TEXT NOT NULL,\n      summary TEXT\n    , build_model TEXT, guide_at TEXT, guide_comment_seq INTEGER NOT NULL DEFAULT 0) STRICT"
+        "CREATE TABLE \"learning_subjects\" (\n      id TEXT PRIMARY KEY,\n      profile_id TEXT NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,\n      project_id TEXT REFERENCES projects(id) ON DELETE CASCADE,\n      name TEXT NOT NULL,\n      scope TEXT NOT NULL DEFAULT '',\n      guide TEXT,\n      task_id TEXT,\n      commit_sha TEXT,\n      status TEXT NOT NULL DEFAULT 'learning',\n      known_at TEXT,\n      created_at TEXT NOT NULL,\n      updated_at TEXT NOT NULL,\n      summary TEXT\n    , build_model TEXT, guide_at TEXT, guide_comment_seq INTEGER NOT NULL DEFAULT 0, projects TEXT NOT NULL DEFAULT '[]') STRICT"
       ],
       [
         "table",
@@ -948,6 +966,12 @@
         "project_agent_tools",
         "project_agent_tools",
         "CREATE TABLE project_agent_tools (\n    project_id TEXT PRIMARY KEY REFERENCES projects(id) ON DELETE CASCADE,\n    disabled_skills TEXT NOT NULL DEFAULT '[]',\n    disabled_mcp_servers TEXT NOT NULL DEFAULT '[]',\n    seen TEXT NOT NULL DEFAULT '{}'\n  ) STRICT"
+      ],
+      [
+        "table",
+        "project_images",
+        "project_images",
+        "CREATE TABLE project_images (\n      id TEXT PRIMARY KEY,\n      project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,\n      task_id TEXT REFERENCES tasks(id) ON DELETE SET NULL,\n      attached INTEGER NOT NULL,\n      title TEXT NOT NULL,\n      prompt TEXT NOT NULL,\n      aspect_ratio TEXT,\n      name TEXT NOT NULL,\n      size INTEGER NOT NULL,\n      created_at TEXT NOT NULL\n    ) STRICT"
       ],
       [
         "table",
@@ -1201,6 +1225,14 @@
       },
       {
         "name": "2026-12-03-learning-guide",
+        "applied_at": "<time>"
+      },
+      {
+        "name": "2026-12-04-learning-projects",
+        "applied_at": "<time>"
+      },
+      {
+        "name": "2026-12-07-project-images",
         "applied_at": "<time>"
       }
     ]

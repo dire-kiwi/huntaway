@@ -41,12 +41,12 @@ learning.QuizQuestion	{"id":"","subject_id":"","number":0,"objectives":[],"kind"
 learning.LearningSubjectDetail	{"subject":{"id":"","profile_id":"","project_id":null,"name":"","scope":"","guide":null,"task_id":null,"commit":"","status":"paused","known_at":null,"summary":"","created_at":"","updated_at":"","levels":{"new":0,"shaky":1,"solid":0},"last_asked_at":""},"objectives":[],"questions":[],"known":false,"final":""}
 learning.LearningSubjectDetail	{"subject":{"id":"","profile_id":"","project_id":null,"name":"","scope":"","guide":"","task_id":null,"commit":"","status":"learning","known_at":"","summary":"","created_at":"","updated_at":"","levels":{"new":1,"shaky":0,"solid":-1},"last_asked_at":null},"objectives":[],"questions":[],"known":true,"final":""}
 learning.NewSubject	{"name":""}
-learning.NewSubject	{"name":" "}
-learning.NewSubject	{"profile_id":"\n","name":"0"}
+learning.NewSubject	{"profile_id":" ","name":"Ve6v"}
+learning.NewSubject	{"name":"<~-:","model":null,"projects":["","KY$Q","😀","x&6"]}
 learning.NewSubject	{"name":"x@<r"}
-learning.NewSubject	{"name":"4{V,U2N)4z","guide":"__proto__","model":" "}
+learning.NewSubject	{"name":"V,U2N)4z)=3)","scope":"0"}
 learning.NewSubject	{"name":"I_Y"}
-learning.NewSubject	{"project_id":null,"name":" ","scope":"N^jn K;,o.7"}
+learning.NewSubject	{"name":"constructor"}
 learning.SubjectPatch	{}
 learning.SubjectPatch	{"name":".?~ ","scope":"\t"}
 learning.SubjectPatch	{"guide":"-1"}

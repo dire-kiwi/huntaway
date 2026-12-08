@@ -126,6 +126,7 @@ impl T {
 
     fn session(&self, id: &str, resets_at: Option<i64>) {
         let l = UsageLimit {
+            group: None,
             id: "session".into(),
             label: "Session".into(),
             percent: 40.0,
@@ -216,6 +217,7 @@ async fn a_plan_without_the_window_is_sent_nothing() {
     let t = T::new();
     let c = t.config();
     let weekly = UsageLimit {
+        group: None,
         id: "weekly".into(),
         label: "Weekly".into(),
         percent: 30.0,

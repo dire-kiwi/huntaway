@@ -130,6 +130,13 @@ pub static MIGRATIONS: &[Migration] = &[
         foreign_keys: true,
         run: |tx| each(tx, M_2026_12_03_LEARNING_GUIDE),
     },
+    Migration {
+        name: "2026-12-04-learning-projects",
+        after: &["2026-12-01-learning-without-project"],
+        foreign_keys: true,
+        run: |tx| each(tx, M_2026_12_04_LEARNING_PROJECTS),
+    },
+    plain!("2026-12-07-project-images", M_2026_12_07_PROJECT_IMAGES),
 ];
 
 fn column_names(conn: &Connection, table: &str) -> rusqlite::Result<Vec<String>> {

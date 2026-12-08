@@ -248,3 +248,25 @@ pub(super) const M_2026_12_03_LEARNING_GUIDE: &[&str] = &[
       UNIQUE (subject_id, number)
     ) STRICT"#,
 ];
+
+/// `2026-12-04-learning-projects`.
+pub(super) const M_2026_12_04_LEARNING_PROJECTS: &[&str] =
+    &[r#"ALTER TABLE learning_subjects ADD COLUMN projects TEXT NOT NULL DEFAULT '[]'"#];
+
+/// `2026-12-07-project-images`.
+pub(super) const M_2026_12_07_PROJECT_IMAGES: &[&str] = &[
+    r#"CREATE TABLE project_images (
+      id TEXT PRIMARY KEY,
+      project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+      task_id TEXT REFERENCES tasks(id) ON DELETE SET NULL,
+      attached INTEGER NOT NULL,
+      title TEXT NOT NULL,
+      prompt TEXT NOT NULL,
+      aspect_ratio TEXT,
+      name TEXT NOT NULL,
+      size INTEGER NOT NULL,
+      created_at TEXT NOT NULL
+    ) STRICT"#,
+    r#"CREATE INDEX project_images_project ON project_images (project_id, created_at)"#,
+    r#"CREATE INDEX project_images_task ON project_images (task_id)"#,
+];

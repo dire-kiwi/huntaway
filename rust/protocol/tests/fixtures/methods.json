@@ -1282,6 +1282,42 @@
   "auth": true
  },
  {
+  "tag": "images.list",
+  "group": "ImageRpcs",
+  "scope": "read",
+  "stream": false,
+  "errors": [],
+  "auth": true
+ },
+ {
+  "tag": "images.ofTask",
+  "group": "ImageRpcs",
+  "scope": "read",
+  "stream": false,
+  "errors": [],
+  "auth": true
+ },
+ {
+  "tag": "images.attach",
+  "group": "ImageRpcs",
+  "scope": "operate",
+  "stream": false,
+  "errors": [
+   "NotFound"
+  ],
+  "auth": true
+ },
+ {
+  "tag": "images.remove",
+  "group": "ImageRpcs",
+  "scope": "operate",
+  "stream": false,
+  "errors": [
+   "NotFound"
+  ],
+  "auth": true
+ },
+ {
   "tag": "learning.subjects",
   "group": "LearningRpcs",
   "scope": "read",

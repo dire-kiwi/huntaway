@@ -120,6 +120,7 @@ pub fn rate_limits(rl: &Value) -> Vec<UsageLimit> {
             continue;
         }
         out.push(UsageLimit {
+            group: None,
             id,
             label,
             percent: used,

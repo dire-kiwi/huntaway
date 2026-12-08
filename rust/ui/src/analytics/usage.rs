@@ -615,6 +615,7 @@ mod tests {
 
     fn limit(id: &str, percent: f64, resets_at: Option<&str>) -> UsageLimit {
         UsageLimit {
+            group: None,
             id: id.into(),
             label: if id == "session" { "Session" } else { "Weekly" }.into(),
             percent,

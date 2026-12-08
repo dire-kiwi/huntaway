@@ -5,6 +5,7 @@
 //! function; lengths that limit something (a name's 200, a line's 1000) are counted in UTF-16 code units as the
 //! TypeScript counts them. JavaScript's whitespace (`\s`, `trim`) is matched exactly (see `js`).
 
+pub mod acp;
 pub mod approval_rules;
 pub mod board_tools;
 pub mod browser_url;
@@ -12,6 +13,7 @@ pub mod frame_csp;
 pub mod gh;
 pub mod gh_targets;
 pub mod html_render;
+pub mod images;
 pub mod keys;
 pub mod output_styles;
 pub mod pane_parts;

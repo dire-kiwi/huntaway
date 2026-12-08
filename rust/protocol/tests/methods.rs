@@ -65,7 +65,7 @@ fn every_typescript_method_has_a_rust_one() {
         problems.push("the methods are in another order".into());
     }
     assert!(problems.is_empty(), "{}", problems.join("\n"));
-    assert_eq!(ts.len(), 248);
+    assert_eq!(ts.len(), 252);
 }
 
 #[test]

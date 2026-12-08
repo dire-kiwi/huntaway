@@ -313,6 +313,7 @@ pub fn round_trip(name: &str, json: &str) -> Option<Result<String, String>> {
         "events.LearningChanged" => {
             rt::<huntaway_protocol::contracts::events::LearningChanged>(json)
         }
+        "events.ImagesChanged" => rt::<huntaway_protocol::contracts::events::ImagesChanged>(json),
         "events.BoardEvent" => rt::<huntaway_protocol::contracts::events::BoardEvent>(json),
         "events.BoardSnapshot" => rt::<huntaway_protocol::contracts::events::BoardSnapshot>(json),
         "events.BoardMessage" => rt::<huntaway_protocol::contracts::events::BoardMessage>(json),
@@ -350,6 +351,8 @@ pub fn round_trip(name: &str, json: &str) -> Option<Result<String, String>> {
         "ids.ObjectiveId" => rt::<huntaway_protocol::contracts::ids::ObjectiveId>(json),
         "ids.QuestionId" => rt::<huntaway_protocol::contracts::ids::QuestionId>(json),
         "ids.GuideCommentId" => rt::<huntaway_protocol::contracts::ids::GuideCommentId>(json),
+        "image.AspectRatio" => rt::<huntaway_protocol::contracts::image::AspectRatio>(json),
+        "image.ProjectImage" => rt::<huntaway_protocol::contracts::image::ProjectImage>(json),
         "learning.QuestionKind" => rt::<huntaway_protocol::contracts::learning::QuestionKind>(json),
         "learning.Level" => rt::<huntaway_protocol::contracts::learning::Level>(json),
         "learning.SubjectStatus" => {
@@ -1281,6 +1284,14 @@ pub fn round_trip(name: &str, json: &str) -> Option<Result<String, String>> {
         "hub.hosts.openRelay#success" => {
             rt::<huntaway_protocol::rpc::hub::HostsOpenRelaySuccess>(json)
         }
+        "images.list#payload" => rt::<huntaway_protocol::rpc::images::ListPayload>(json),
+        "images.list#success" => rt::<Vec<huntaway_protocol::contracts::ProjectImage>>(json),
+        "images.ofTask#payload" => rt::<huntaway_protocol::rpc::images::OfTaskPayload>(json),
+        "images.ofTask#success" => rt::<Vec<huntaway_protocol::contracts::ProjectImage>>(json),
+        "images.attach#payload" => rt::<huntaway_protocol::rpc::images::AttachPayload>(json),
+        "images.attach#success" => rt::<huntaway_protocol::contracts::ProjectImage>(json),
+        "images.remove#payload" => rt::<huntaway_protocol::rpc::images::RemovePayload>(json),
+        "images.remove#success" => rt::<()>(json),
         "learning.subjects#payload" => {
             rt::<huntaway_protocol::rpc::learning::SubjectsPayload>(json)
         }
@@ -1818,6 +1829,7 @@ pub const NAMES: &[&str] = &[
     "events.WorkflowRunsChanged",
     "events.PluginEventChanged",
     "events.LearningChanged",
+    "events.ImagesChanged",
     "events.BoardEvent",
     "events.BoardSnapshot",
     "events.BoardMessage",
@@ -1851,6 +1863,8 @@ pub const NAMES: &[&str] = &[
     "ids.ObjectiveId",
     "ids.QuestionId",
     "ids.GuideCommentId",
+    "image.AspectRatio",
+    "image.ProjectImage",
     "learning.QuestionKind",
     "learning.Level",
     "learning.SubjectStatus",
@@ -2394,6 +2408,14 @@ pub const NAMES: &[&str] = &[
     "hub.hosts.pushUpdate#success",
     "hub.hosts.openRelay#payload",
     "hub.hosts.openRelay#success",
+    "images.list#payload",
+    "images.list#success",
+    "images.ofTask#payload",
+    "images.ofTask#success",
+    "images.attach#payload",
+    "images.attach#success",
+    "images.remove#payload",
+    "images.remove#success",
     "learning.subjects#payload",
     "learning.subjects#success",
     "learning.subject#payload",

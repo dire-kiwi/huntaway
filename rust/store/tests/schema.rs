@@ -155,9 +155,7 @@ fn a_typescript_board_missing_a_migration_is_backed_up_and_migrated() {
     let mut conn = huntaway_store::open(&path).unwrap();
     // As if made by a build before the last migration.
     conn.execute_batch(
-        "DROP TABLE learning_guide_comments; DROP TABLE learning_guide_pages;
-         ALTER TABLE learning_subjects DROP COLUMN guide_comment_seq; ALTER TABLE learning_subjects DROP COLUMN guide_at;
-         DELETE FROM migrations WHERE name = '2026-12-03-learning-guide';",
+        "DROP TABLE project_images; DELETE FROM migrations WHERE name = '2026-12-07-project-images';",
     )
     .unwrap();
     let backups = dir.path().join("backups");
@@ -179,7 +177,7 @@ fn a_typescript_board_missing_a_migration_is_backed_up_and_migrated() {
         .collect();
     assert_eq!(made.len(), 1);
     assert!(
-        made[0].starts_with("board-2026-12-02-learning-prepared-to-2026-12-03-learning-guide-")
+        made[0].starts_with("board-2026-12-04-learning-projects-to-2026-12-07-project-images-")
             && made[0].ends_with("Z.db"),
         "{made:?}"
     );

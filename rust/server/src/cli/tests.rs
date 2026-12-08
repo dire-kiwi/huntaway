@@ -181,7 +181,7 @@ fn the_void_successes_are_the_contracts() {
 #[test]
 fn the_rpc_list_is_the_cli_rpcs() {
     let m = rpc::methods();
-    assert_eq!(m.len(), 243);
+    assert_eq!(m.len(), 247);
     assert!(m.windows(2).all(|w| w[0] < w[1]));
     assert!(!m.iter().any(|t| t.starts_with("link.")));
 }

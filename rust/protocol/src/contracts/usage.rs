@@ -33,9 +33,12 @@ pub struct Usage {
 /// One of a plan's limits.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct UsageLimit {
-    /// `session`, `weekly`, or `weekly:<model>`.
+    /// `session`, `weekly`, or `weekly:<model>`; Antigravity's own (`gemini-5h`).
     pub id: String,
     pub label: String,
+    /// The models it is for, where a plan meters groups of models apart (HE-150: Antigravity's). Other plans have none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub group: Option<String>,
     /// 0 to 100: how much of the limit is used.
     #[serde(with = "crate::json::js_number")]
     pub percent: f64,

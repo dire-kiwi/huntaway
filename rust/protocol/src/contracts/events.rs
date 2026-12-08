@@ -326,6 +326,14 @@ pub struct LearningChanged {
     pub seq: i64,
 }
 
+/// HE-148: a project's generated images changed (one made, attached or removed): they are read again (`images.*`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ImagesChanged {
+    pub r#type: lit::Images,
+    pub project_id: String,
+    pub seq: i64,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(untagged)]
 pub enum BoardEvent {
@@ -358,6 +366,7 @@ pub enum BoardEvent {
     WorkflowRunsChanged(WorkflowRunsChanged),
     Plugin(PluginEventChanged),
     Learning(LearningChanged),
+    Images(ImagesChanged),
 }
 
 impl<'de> Deserialize<'de> for BoardEvent {
@@ -414,6 +423,7 @@ impl<'de> Deserialize<'de> for BoardEvent {
             }
             Some("plugin") => serde_json::from_value(value).map(BoardEvent::Plugin),
             Some("learning") => serde_json::from_value(value).map(BoardEvent::Learning),
+            Some("images") => serde_json::from_value(value).map(BoardEvent::Images),
             Some(other) => {
                 return Err(serde::de::Error::unknown_variant(
                     other,
@@ -447,6 +457,7 @@ impl<'de> Deserialize<'de> for BoardEvent {
                         "workflow_runs_changed",
                         "plugin",
                         "learning",
+                        "images",
                     ],
                 ));
             }
@@ -517,7 +528,8 @@ impl<'de> Deserialize<'de> for BoardMessage {
                 | "workflows_changed"
                 | "workflow_runs_changed"
                 | "plugin"
-                | "learning",
+                | "learning"
+                | "images",
             ) => serde_json::from_value(value).map(BoardMessage::BoardEvent),
             Some(other) => {
                 return Err(serde::de::Error::unknown_variant(
@@ -553,6 +565,7 @@ impl<'de> Deserialize<'de> for BoardMessage {
                         "workflow_runs_changed",
                         "plugin",
                         "learning",
+                        "images",
                     ],
                 ));
             }
