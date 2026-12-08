@@ -1,5 +1,6 @@
 //! The files a text lists as attached to it (task/Attachments.tsx' `AttachmentList`), as a task's description shows
-//! them: a picture's thumbnail, which opens it at full size, another file's chip, which downloads it.
+//! them, and those attached in the composer: a picture's thumbnail, which opens it at full size, another file's chip,
+//! which downloads it.
 
 use std::sync::Arc;
 
@@ -26,11 +27,16 @@ pub fn list(client: &Client, host: &str, files: &[AttachmentRef]) -> gpui::Div {
         .flex()
         .flex_wrap()
         .gap(px(8.))
-        .children(files.iter().map(|f| Thumb {
-            client: client.clone(),
-            host: host.to_owned().into(),
-            file: f.clone(),
-        }))
+        .children(files.iter().map(|f| thumb(client, host, f)))
+}
+
+/// A file attached on `host`: a picture's thumbnail, another's chip (`Thumb`).
+pub fn thumb(client: &Client, host: &str, file: &AttachmentRef) -> impl IntoElement + use<> {
+    Thumb {
+        client: client.clone(),
+        host: host.to_owned().into(),
+        file: file.clone(),
+    }
 }
 
 /// A file of [`list`] (`Thumb`).
@@ -102,7 +108,7 @@ impl RenderOnce for Thumb {
                         .on_click(move |_, _, cx| {
                             let mime = "application/octet-stream";
                             if !crate::frames::download_bytes(cx, &name, mime, &bytes) {
-                                log::warn!("{name} wasn't saved: there's nowhere to");
+                                lightbox::save_as(&name, bytes.to_vec(), cx);
                             }
                         })
                         .a11y(Node::new(Role::Link).title(title))

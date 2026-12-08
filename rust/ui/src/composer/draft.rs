@@ -81,6 +81,17 @@ pub fn draft_of(host: &str, task_id: &str, store: &Store, cx: &mut App) -> Entit
     draft
 }
 
+/// Whether the task's draft, shown in a composer, has something in it: text, or a file (the composer's `data-draft`).
+pub fn held(host: &str, task_id: &str, cx: &App) -> bool {
+    let key = composer_draft(host, task_id).key;
+    DRAFTS
+        .with(|m| m.borrow().get(&key).cloned())
+        .is_some_and(|d| {
+            let d = d.read(cx);
+            !d.text.trim().is_empty() || d.has_files()
+        })
+}
+
 /// A picture of an attachment on `host`, if this page has it.
 pub fn image(host: &str, id: &str) -> Option<Arc<Image>> {
     IMAGES.with(|m| m.borrow().get(&(host.into(), id.into())).cloned())
@@ -104,37 +115,6 @@ pub fn keep_image(host: &str, id: &str, name: &str, bytes: Vec<u8>) {
         let img = Arc::new(Image::from_bytes(format, bytes));
         IMAGES.with(|m| m.borrow_mut().insert((host.into(), id.into()), img));
     }
-}
-
-/// Fetches a picture attached on `host` (`attachments.get`) unless this page has it; `done` once it's in.
-pub fn fetch_image(
-    client: &Client,
-    host: &str,
-    file: &AttachmentRef,
-    cx: &mut App,
-    done: impl FnOnce(&mut App) + 'static,
-) {
-    if image(host, &file.id).is_some() {
-        return;
-    }
-    let call = client.call(
-        host,
-        "attachments.get",
-        json!({ "id": file.id, "name": file.name }),
-    );
-    let (host, file) = (host.to_string(), file.clone());
-    cx.spawn(async move |cx| {
-        let Ok(a) = call.await else { return };
-        let Some(bytes) = a["data"]
-            .as_str()
-            .and_then(|d| base64::engine::general_purpose::STANDARD.decode(d).ok())
-        else {
-            return;
-        };
-        keep_image(&host, &file.id, &file.name, bytes);
-        cx.update(done);
-    })
-    .detach();
 }
 
 impl Draft {
@@ -210,7 +190,6 @@ impl Draft {
             });
             let data = base64::engine::general_purpose::STANDARD.encode(&file.data);
             let (client, host) = (client.clone(), self.host.clone());
-            let bytes = file.data;
             cx.spawn(async move |this, cx| {
                 let r = client
                     .mutate(
@@ -227,7 +206,6 @@ impl Draft {
                     d.pending.remove(at);
                     match r.map(serde_json::from_value::<AttachmentRef>) {
                         Ok(Ok(a)) => {
-                            keep_image(&d.host, &a.id, &a.name, bytes);
                             d.files.push(a);
                             d.save();
                         }

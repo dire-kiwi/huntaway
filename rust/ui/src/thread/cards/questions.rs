@@ -27,7 +27,7 @@ use super::{
 const QUIZ_HINT: &str = "Hint";
 const QUIZ_DONT_KNOW: &str = "I don't know";
 
-fn meta(r: &Value) -> &Value {
+pub(super) fn meta(r: &Value) -> &Value {
     field(r, "metadata").unwrap_or(&Value::Null)
 }
 

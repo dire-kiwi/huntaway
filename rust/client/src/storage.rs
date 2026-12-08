@@ -419,6 +419,22 @@ pub const NEW_TASK_MODEL: BareKey = bare("ia.newTask.model.", &[], None);
 pub const NEW_TASK_EFFORT: BareKey = bare("ia.newTask.effort.", &[], None);
 pub const NEW_TASK_CONFIG: BareKey = bare("ia.newTask.claudeConfig.", &[], None);
 
+// ---- terminalTools.ts -----------------------------------------------------------------------------------------------
+
+/// A terminal tool a page has open for a task.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OpenTool {
+    pub host_id: String,
+    pub task_id: String,
+    pub tool_id: String,
+}
+
+/// The terminal tools the browser's tab has open: in its `sessionStorage`.
+pub fn open_tools() -> Json<Vec<OpenTool>> {
+    json("ia.openTools", Vec::new)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
