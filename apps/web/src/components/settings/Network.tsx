@@ -7,7 +7,7 @@ import { useState } from "react"
 import { useBoard } from "../../state/board"
 import { useNow } from "../../state/clock"
 import { useMutation } from "../../state/mutation"
-import { Button, Field, Input, Loading, resultValue, timeAgo } from "../ui"
+import { Button, copyText, Field, Input, Loading, resultValue, timeAgo } from "../ui"
 import { Group, PanelHeading } from "./parts"
 import { useHostInfo } from "./Server"
 
@@ -44,7 +44,7 @@ export function NetworkPanel() {
             <Button size="sm" onClick={() => setShowToken(!showToken)}>
               {showToken ? "Hide" : "Reveal"}
             </Button>
-            <Button size="sm" onClick={() => void navigator.clipboard.writeText(networkUrl)}>
+            <Button size="sm" onClick={() => copyText(networkUrl)}>
               Copy
             </Button>
           </div>

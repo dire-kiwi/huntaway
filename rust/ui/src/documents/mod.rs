@@ -18,8 +18,8 @@ use std::rc::Rc;
 
 use futures::future::LocalBoxFuture;
 use gpui::{
-    AnyElement, AnyView, App, Bounds, ClipboardItem, Context, IntoElement, ParentElement, Pixels,
-    Render, SharedString, Styled, Window, div, linear_color_stop, linear_gradient, prelude::*, px,
+    AnyElement, AnyView, App, Bounds, Context, IntoElement, ParentElement, Pixels, Render,
+    SharedString, Styled, Window, div, linear_color_stop, linear_gradient, prelude::*, px,
 };
 use huntaway_a11y::A11yExt as _;
 use huntaway_widgets::controls::{Button, open_link_bar};
@@ -761,9 +761,7 @@ impl DocumentView {
                     .child(
                         IconButton::new("doc-copy", Icon::Copy, 13.)
                             .title("Copy the source")
-                            .on_click(move |_, _, cx| {
-                                cx.write_to_clipboard(ClipboardItem::new_string(copy.clone()))
-                            }),
+                            .on_click(move |_, _, cx| crate::clipboard::copy_text(cx, &copy)),
                     )
                     .child({
                         let this = this.clone();

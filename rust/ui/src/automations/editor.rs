@@ -960,7 +960,7 @@ impl AutomationEditor {
                         )
                         .title("Copy the URL")
                         .on_click(move |_, _, cx| {
-                            cx.write_to_clipboard(gpui::ClipboardItem::new_string(url.clone()));
+                            crate::clipboard::copy_text(cx, &url);
                             let _ = copy.update(cx, |e, cx| {
                                 e.copied = true;
                                 cx.notify();

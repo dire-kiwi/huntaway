@@ -131,10 +131,10 @@ let noShell = false
  * Launch a browser (`chromium` as for launchOptions), for `open` to share between several pages with its `browser` option.
  * With `shell`, Playwright's headless shell where it's installed (`pnpm exec playwright-core install chromium-headless-shell`
  * in apps/web), else as without: it has no notifications or push, but it's lighter than the full Chromium, which took
- * the browser checks half as long again on a runner with 2 CPUs.
+ * the browser checks half as long again on a runner with 2 CPUs. `args`: more of the browser's switches.
  */
-export async function launch(chromium = defaultChromium(), { shell = false, ui = "react" } = {}) {
-  const args = ui === "gpui" ? GPUI_ARGS : []
+export async function launch(chromium = defaultChromium(), { shell = false, ui = "react", args: more = [] } = {}) {
+  const args = [...(ui === "gpui" ? GPUI_ARGS : []), ...more]
   if (shell && !noShell) {
     try {
       return await playwright().chromium.launch({ env: launchOptions(chromium).env, args })

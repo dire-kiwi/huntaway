@@ -22,10 +22,10 @@ use std::ops::Range;
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, App, Bounds, ClipboardItem, CursorStyle, DispatchPhase, Element, ElementId,
-    GlobalElementId, Hitbox, HitboxBehavior, InspectorElementId, IntoElement, LayoutId,
-    MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, PlatformInput, Point,
-    ScrollDelta, ScrollEvent, SharedString, StyledText, TextLayout, Window, fill, point, px, size,
+    AnyElement, App, Bounds, CursorStyle, DispatchPhase, Element, ElementId, GlobalElementId,
+    Hitbox, HitboxBehavior, InspectorElementId, IntoElement, LayoutId, MouseButton, MouseDownEvent,
+    MouseMoveEvent, MouseUpEvent, Pixels, PlatformInput, Point, ScrollDelta, ScrollEvent,
+    SharedString, StyledText, TextLayout, Window, fill, point, px, size,
 };
 
 mod area;
@@ -142,16 +142,8 @@ impl Current {
 
 thread_local! {
     static CURRENT: RefCell<Option<Current>> = const { RefCell::new(None) };
-    static COPIER: RefCell<Option<Copier>> = const { RefCell::new(None) };
     /// Whether the page is being scrolled by a drag past an area's edge.
     static SCROLLING: Cell<bool> = const { Cell::new(false) };
-}
-
-type Copier = Rc<dyn Fn(&str, &mut App)>;
-
-/// How text is put on the clipboard (the page's own way); else GPUI's.
-pub fn set_copier(f: impl Fn(&str, &mut App) + 'static) {
-    COPIER.with(|c| *c.borrow_mut() = Some(Rc::new(f)));
 }
 
 /// The word round `at` (letters, digits and `_`), or the run of other characters there.
@@ -466,10 +458,7 @@ pub fn copy_selected(cx: &mut App) -> bool {
     let Some(text) = selected_text() else {
         return false;
     };
-    match COPIER.with(|c| c.borrow().clone()) {
-        Some(copy) => copy(&text, cx),
-        None => cx.write_to_clipboard(ClipboardItem::new_string(text)),
-    }
+    huntaway_a11y::clipboard::copy_text(cx, &text);
     true
 }
 

@@ -1026,7 +1026,7 @@ impl TextInput {
     fn copy(&mut self, _: &Copy, _: &mut Window, cx: &mut Context<Self>) {
         let sel = self.buffer.selection();
         if !sel.is_empty() && !self.password {
-            cx.write_to_clipboard(ClipboardItem::new_string(self.buffer.selected_text()));
+            huntaway_a11y::clipboard::copy_text(cx, &self.buffer.selected_text());
         }
     }
     fn cut(&mut self, _: &Cut, _: &mut Window, cx: &mut Context<Self>) {
@@ -1034,7 +1034,7 @@ impl TextInput {
         if sel.is_empty() || self.password || !self.editable() {
             return;
         }
-        cx.write_to_clipboard(ClipboardItem::new_string(self.buffer.selected_text()));
+        huntaway_a11y::clipboard::copy_text(cx, &self.buffer.selected_text());
         self.edit(|b| b.replace_range(sel.range(), "").is_some(), cx);
     }
     /// Natively, reads the clipboard; on the web the key isn't bound (crate::bind_keys), so the browser's own paste

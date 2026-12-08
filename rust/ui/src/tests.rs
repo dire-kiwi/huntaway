@@ -213,3 +213,36 @@ fn the_lasso_picks_what_it_goes_round_and_escape_lets_them_go(cx: &mut TestAppCo
     let picked = shell.read_with(cx, |s, cx| s.app.read(cx).picked.len());
     assert_eq!(picked, 0);
 }
+
+/// Every crate's views copy with `huntaway_a11y::clipboard`: GPUI's own stops the page on plain HTTP (clippy.toml says
+/// so too, but CI runs no clippy). Tests call GPUI's to look at the clipboard or fill it.
+#[test]
+fn nothing_copies_with_gpuis_own() {
+    fn sources(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
+        for entry in std::fs::read_dir(dir).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                sources(&path, out);
+            } else if path.extension().is_some_and(|e| e == "rs") && !path.ends_with("tests.rs") {
+                out.push(path);
+            }
+        }
+    }
+    let rust = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+    let mut files = Vec::new();
+    for entry in std::fs::read_dir(rust).unwrap() {
+        let src = entry.unwrap().path().join("src");
+        if src.is_dir() {
+            sources(&src, &mut files);
+        }
+    }
+    let calls: Vec<_> = files
+        .into_iter()
+        .filter(|f| {
+            let text = std::fs::read_to_string(f).unwrap();
+            text.contains(".write_to_clipboard(")
+        })
+        .collect();
+    assert_eq!(calls.len(), 1, "{calls:?}");
+    assert!(calls[0].ends_with("a11y/src/clipboard.rs"), "{calls:?}");
+}

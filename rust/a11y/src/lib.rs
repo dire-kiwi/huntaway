@@ -10,6 +10,7 @@
 //!
 //! Recording is off until [`set_enabled`] (the web build turns it on); natively it costs nothing.
 
+pub mod clipboard;
 pub mod drafts;
 
 use std::cell::{Cell, RefCell};

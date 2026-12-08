@@ -41,7 +41,6 @@ pub mod dictation;
 pub mod documents;
 pub mod extras;
 // G3.3: iframes over the canvas (rust/web hosts them).
-pub mod clipboard;
 pub mod forward_port;
 pub mod frames;
 pub mod graph;
@@ -95,7 +94,7 @@ pub mod webview;
 mod tests;
 
 pub use app::AppState;
-pub use huntaway_a11y as a11y;
+pub use huntaway_a11y::{self as a11y, clipboard};
 pub use huntaway_widgets::theme;
 pub use shell::Shell;
 pub use thread::ThreadView;
@@ -145,7 +144,6 @@ pub fn markdown_ready(cx: &mut App) {
         return;
     }
     huntaway_markdown::init(cx);
-    huntaway_markdown::select::set_copier(|text, cx| clipboard::copy_text(cx, text));
     if let Err(e) = huntaway_markdown::load_fonts(cx) {
         log::error!("failed to load Markdown's fonts: {e:#}");
     }

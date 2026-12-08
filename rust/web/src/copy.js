@@ -11,7 +11,8 @@ export function copy_text(text) {
   ta.style.position = "fixed"
   ta.style.opacity = "0"
   const focused = document.activeElement instanceof HTMLElement ? document.activeElement : null
-  document.body.appendChild(ta)
+  // Not in the body, whose own textareas (gpui_web's IME one) a11y.js gives no size: the browser copies nothing from those.
+  document.documentElement.appendChild(ta)
   ta.select()
   try {
     document.execCommand("copy")

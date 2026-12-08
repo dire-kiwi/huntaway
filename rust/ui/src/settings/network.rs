@@ -133,7 +133,7 @@ impl SettingsPage {
                                     )
                                     .child(Button::new("copy-url").small().label("Copy").on_click(
                                         move |_, _, cx| {
-                                            cx.write_to_clipboard(gpui::ClipboardItem::new_string(copy.clone()))
+                                            crate::clipboard::copy_text(cx, &copy)
                                         },
                                     )),
                             ),

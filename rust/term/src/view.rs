@@ -154,7 +154,7 @@ impl TerminalView {
         }
         // Copying in tmux (its mouse selection, copy mode) arrives as OSC 52.
         if let Some(text) = self.term.take_clipboard() {
-            cx.write_to_clipboard(ClipboardItem::new_string(text));
+            huntaway_a11y::clipboard::copy_text(cx, &text);
         }
         self.blink_on = true;
         cx.notify();
@@ -216,7 +216,7 @@ impl TerminalView {
         let Some(text) = self.term.selection_text() else {
             return false;
         };
-        cx.write_to_clipboard(ClipboardItem::new_string(text));
+        huntaway_a11y::clipboard::copy_text(cx, &text);
         self.term.clear_selection();
         cx.notify();
         true

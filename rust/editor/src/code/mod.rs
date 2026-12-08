@@ -1226,7 +1226,7 @@ impl CodeEditor {
         } else {
             self.buffer.selected_text()
         };
-        cx.write_to_clipboard(ClipboardItem::new_string(text));
+        huntaway_a11y::clipboard::copy_text(cx, &text);
     }
     fn cut(&mut self, _: &Cut, _: &mut Window, cx: &mut Context<Self>) {
         if !self.editable() {
@@ -1240,13 +1240,13 @@ impl CodeEditor {
             sel.range()
         };
         let text = self.buffer.slice(range.clone());
-        cx.write_to_clipboard(ClipboardItem::new_string(
-            if sel.is_empty() && !text.ends_with('\n') {
-                format!("{text}\n")
-            } else {
-                text
-            },
-        ));
+        let whole_line = sel.is_empty() && !text.ends_with('\n');
+        let text = if whole_line {
+            format!("{text}\n")
+        } else {
+            text
+        };
+        huntaway_a11y::clipboard::copy_text(cx, &text);
         self.edit_with(|b| b.replace_range(range, "").is_some(), cx);
     }
     fn paste(&mut self, _: &Paste, _: &mut Window, cx: &mut Context<Self>) {

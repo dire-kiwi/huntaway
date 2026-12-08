@@ -12,7 +12,7 @@ import { levelsTitle, stackedBelowId, stackedOnTitle, useLevels } from "../../..
 import { LevelsSection, StackedOnSection } from "../../../board/stackSections"
 // HE-51
 import { marksMergeWork, MergeWorkLine } from "../../../board/MergeWork"
-import { Button, PrIcon, PreviewDot, showsPreview, Toggle } from "../../../ui"
+import { Button, copyText, PrIcon, PreviewDot, showsPreview, Toggle } from "../../../ui"
 import { LinkedTasks, usesAsana } from "../../ExternalLinks"
 import { TitleSection } from "../Title"
 import { MoveTaskModal } from "../../../layout/MoveTaskModal"
@@ -323,11 +323,7 @@ function DetailsRest({ task, mode }: { task: Task; mode: Mode }) {
                 <Row label="Path">
                   <span className="group flex items-start gap-1 font-mono text-[11px]">
                     <span className="break-all">{task.worktree_path}</span>
-                    <button
-                      className="shrink-0 text-faint hover:text-fg"
-                      onClick={() => void navigator.clipboard?.writeText(task.worktree_path ?? "")}
-                      title="Copy path"
-                    >
+                    <button className="shrink-0 text-faint hover:text-fg" onClick={() => copyText(task.worktree_path ?? "")} title="Copy path">
                       <Copy size={11} />
                     </button>
                   </span>

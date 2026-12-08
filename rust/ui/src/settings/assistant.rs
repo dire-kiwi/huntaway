@@ -114,9 +114,7 @@ fn command(id: &str, text: String) -> gpui::Div {
             div().size(px(20.)).flex_none().child(
                 IconButton::new(SharedString::from(format!("copy-{id}")), Icon::Copy, 11.)
                     .title("Copy")
-                    .on_click(move |_, _, cx| {
-                        cx.write_to_clipboard(gpui::ClipboardItem::new_string(copy.clone()))
-                    }),
+                    .on_click(move |_, _, cx| crate::clipboard::copy_text(cx, &copy)),
             ),
         )
 }

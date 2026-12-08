@@ -26,9 +26,9 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use gpui::{
-    AnyElement, App, ClipboardItem, Context, Entity, FocusHandle, Focusable, IntoElement,
-    KeyDownEvent, ListAlignment, ListState, MouseButton, ParentElement, Render, Styled, Window,
-    div, prelude::*, px,
+    AnyElement, App, Context, Entity, FocusHandle, Focusable, IntoElement, KeyDownEvent,
+    ListAlignment, ListState, MouseButton, ParentElement, Render, Styled, Window, div, prelude::*,
+    px,
 };
 use huntaway_a11y::A11yExt as _;
 use huntaway_client::Client;
@@ -980,9 +980,7 @@ impl Render for ChangesView {
                     .child(
                         IconButton::new("copy-path", Icon::Copy, 13.)
                             .title("Copy the path")
-                            .on_click(move |_, _, cx| {
-                                cx.write_to_clipboard(ClipboardItem::new_string(copy.clone()))
-                            }),
+                            .on_click(move |_, _, cx| crate::clipboard::copy_text(cx, &copy)),
                     )
                     .when(
                         file.as_ref().is_none_or(|f| f.new_path.is_some()),

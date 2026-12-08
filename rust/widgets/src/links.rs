@@ -10,10 +10,7 @@
 use std::rc::Rc;
 use std::time::Duration;
 
-use gpui::{
-    App, ClipboardItem, ElementId, IntoElement, RenderOnce, SharedString, Window, div, prelude::*,
-    px,
-};
+use gpui::{App, ElementId, IntoElement, RenderOnce, SharedString, Window, div, prelude::*, px};
 
 use crate::a11y::A11yExt as _;
 use crate::theme::{self, tw};
@@ -216,7 +213,7 @@ impl RenderOnce for BranchIcon {
             .tooltip(crate::tooltip::text(title))
             .on_click(move |_, _, cx| {
                 cx.stop_propagation();
-                cx.write_to_clipboard(ClipboardItem::new_string(branch.to_string()));
+                huntaway_a11y::clipboard::copy_text(cx, &branch);
                 copied.update(cx, |c, cx| {
                     *c = true;
                     cx.notify();

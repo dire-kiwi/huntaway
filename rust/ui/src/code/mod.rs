@@ -20,9 +20,8 @@ pub mod tree;
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, App, ClipboardItem, Context, Entity, FocusHandle, Focusable, IntoElement,
-    KeyDownEvent, MouseButton, ParentElement, Render, SharedString, Styled, Window, div,
-    prelude::*, px,
+    AnyElement, App, Context, Entity, FocusHandle, Focusable, IntoElement, KeyDownEvent,
+    MouseButton, ParentElement, Render, SharedString, Styled, Window, div, prelude::*, px,
 };
 use huntaway_a11y::A11yExt as _;
 use huntaway_client::Client;
@@ -633,9 +632,7 @@ impl Render for CodeView {
                 .child(
                     IconButton::new("copy-path", Icon::Copy, 13.)
                         .title("Copy the path")
-                        .on_click(move |_, _, cx| {
-                            cx.write_to_clipboard(ClipboardItem::new_string(a.path.clone()))
-                        }),
+                        .on_click(move |_, _, cx| crate::clipboard::copy_text(cx, &a.path)),
                 )
                 .child(
                     IconButton::new("outline", Icon::ListTree, 14.)

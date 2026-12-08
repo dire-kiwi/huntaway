@@ -11,8 +11,8 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 
 use gpui::{
-    AnyElement, App, AppContext, ClipboardItem, Context, Entity, Hsla, IntoElement, ParentElement,
-    Render, SharedString, Styled, Subscription, Window, div, prelude::*, px,
+    AnyElement, App, AppContext, Context, Entity, Hsla, IntoElement, ParentElement, Render,
+    SharedString, Styled, Subscription, Window, div, prelude::*, px,
 };
 use huntaway_client::Client;
 use huntaway_client::board::HostItem;
@@ -1439,7 +1439,7 @@ impl Render for ImportDialog {
                                             .on_click({
                                                 let this = this.clone();
                                                 move |_, _, cx| {
-                                                    cx.write_to_clipboard(ClipboardItem::new_string(prompt.clone()));
+                                                    crate::clipboard::copy_text(cx, &prompt);
                                                     this.update(cx, |d, cx| {
                                                         d.copied = true;
                                                         cx.notify();

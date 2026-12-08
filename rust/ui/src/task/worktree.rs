@@ -233,11 +233,7 @@ impl TaskView {
                                 .hover(|s| s.text_color(theme::fg()))
                                 .tooltip(huntaway_widgets::tooltip::text("Copy path"))
                                 .child(icon(Icon::Copy, 11., theme::faint()))
-                                .on_click(move |_, _, cx| {
-                                    cx.write_to_clipboard(gpui::ClipboardItem::new_string(
-                                        path.clone(),
-                                    ))
-                                })
+                                .on_click(move |_, _, cx| crate::clipboard::copy_text(cx, &path))
                                 .a11y(Node::new(Role::Button).title("Copy path")),
                         ),
                 ));
