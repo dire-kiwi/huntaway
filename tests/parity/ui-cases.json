@@ -2454,6 +2454,26 @@
       "threshold": 2.2,
       "outside": 0.5,
       "why": "That task's thread, with the key items beside it: the level landing after it, its branch and what there is to merge. Measured 1.49%, 0.31% outside. On a `--seed --demo --no-agents` server with scripts/details-seed.mjs run on it."
+    },
+    {
+      "name": "details.done.unmerged",
+      "path": "/p/${HUNTAWAY_TEST_PROJECT}",
+      "size": "1600x900",
+      "seed": "scripts/details-seed.mjs",
+      "steps": ["wait Dark colours"],
+      "actions": [{ "rclick": [1047, 382] }, { "click": [1100, 430] }, { "click": [1290, 628] }, { "wait": 1500 }, { "move": [5, 890] }],
+      "threshold": 1.8,
+      "outside": 0.5,
+      "why": "What a card's menu asks before Done (ConfirmDone's UnmergedModal) over the board: work that isn't merged, and the task merging into it. Measured 1.25%, 0.30% outside: the board behind without the backdrop's blur, and the dialog's lines of 19.5px, whole pixels in GPUI. On a `--seed --demo --no-agents` server with scripts/details-seed.mjs run on it."
+    },
+    {
+      "name": "details.thread.files",
+      "path": "/p/${HUNTAWAY_TEST_PROJECT}?task=${HUNTAWAY_TEST_PHOTOS}",
+      "size": "1600x900",
+      "seed": "scripts/details-seed.mjs",
+      "threshold": 1.3,
+      "outside": 0.4,
+      "why": "Messages with files attached (AttachmentList): text with a picture and a file, and a picture alone. Measured 0.87%, 0.23% outside: the board behind without the backdrop's blur. On a `--seed --demo --no-agents` server with scripts/details-seed.mjs run on it."
     }
   ]
 }

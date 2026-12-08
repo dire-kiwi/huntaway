@@ -325,3 +325,17 @@ export const threadScroller = (page) => page.locator("[data-thread] [data-autosc
 /** A kanban column (or list section) by its label, and the titles of its cards top to bottom. */
 export const column = (page, label) => page.locator("section", { has: page.locator(`span:text-is("${label}")`) })
 export const titles = (page, label) => column(page, label).locator("[data-task] > div:nth-child(2)").allTextContents()
+
+/** Whether the card with `text` is on screen (not in a column scrolled off to the side, say), and on a phone its column
+ * has finished scrolling into place. Runs in the page. */
+export function cardOnScreen(text) {
+  const el = [...document.querySelectorAll("[data-task]")].find((e) => e.textContent.includes(text))
+  if (!el) return false
+  const r = el.getBoundingClientRect()
+  if (!(r.width > 0 && r.left >= 0 && r.right <= innerWidth && r.top < innerHeight)) return false
+  const panel = el.closest("[role=tabpanel]")
+  return !panel || Math.abs(panel.getBoundingClientRect().left - panel.parentElement.getBoundingClientRect().left) < 1
+}
+
+/** Waits for the card with `text` to be on screen, as a column scrolls to it. */
+export const untilOnScreen = (page, text) => page.waitForFunction(cardOnScreen, text, { timeout: WAIT })
