@@ -52,6 +52,8 @@ fn write_draft(store: Option<&Store>, question: &str, draft: Option<&str>) {
 
 /// A quiz card the thread's list doesn't draw, as the mirror has it (see `ThreadView::quiz_summary`).
 pub(in crate::thread) struct QuizSummary {
+    /// Waiting for its answer.
+    pub(in crate::thread) open: bool,
     /// Its group's name, `Question N`.
     pub label: String,
     /// What its pill says.
@@ -957,6 +959,7 @@ impl ThreadView {
             },
         };
         QuizSummary {
+            open: s.marked.is_none() && s.status == "pending" && !s.moved_on,
             label: format!("Question {number}"),
             said,
             hint: str_of(&card, "hint").map(str::to_owned),

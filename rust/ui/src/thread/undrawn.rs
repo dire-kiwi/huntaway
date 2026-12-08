@@ -13,7 +13,8 @@ impl ThreadView {
     /// The mirror's nodes of the rows the list doesn't draw (scrolled far out of view), each at its place in the
     /// scrolled column with its text, as the React page has every loaded row in its DOM: a check finds them, and
     /// scrolls to one before a click. Those below the screen are where the list measured them; those above, spread
-    /// over the height above it by the heights they had when drawn.
+    /// over the height above it by the heights they had when drawn. (A question asked while the thread is scrolled up
+    /// stays below the screen, as in React's.)
     pub(super) fn undrawn_rows(
         &self,
         state: &ListState,
@@ -32,7 +33,8 @@ impl ThreadView {
         };
         let why = self.thread.failed.clone().unwrap_or_default();
         let (running, open) = (self.running(), self.open.clone());
-        huntaway_a11y::hook(move |window, _cx| {
+        let this = self.entity.clone();
+        huntaway_a11y::hook(move |window, cx| {
             let viewport = state.viewport_bounds();
             if viewport.size.height <= px(0.) {
                 return;
@@ -129,6 +131,21 @@ impl ThreadView {
                     },
                 };
                 if (parts.is_empty() && quiz.is_none()) || drawn.contains(key.as_str()) {
+                    continue;
+                }
+                // A question waiting for its answer has its fields and buttons wherever the thread is scrolled: it's
+                // laid out as the list would, at its place.
+                if quiz.is_some_and(|q| q.open) {
+                    let card = this.update(cx, |v, cx| v.render_entry(ix, window, cx));
+                    if let Ok(mut card) = card {
+                        let mask = gpui::ContentMask { bounds: viewport };
+                        window.with_content_mask(Some(mask), |window| {
+                            let width = gpui::AvailableSpace::Definite(viewport.size.width);
+                            let size = gpui::size(width, gpui::AvailableSpace::MinContent);
+                            card.layout_as_root(size, window, cx);
+                            card.prepaint_at(b.origin, window, cx);
+                        });
+                    }
                     continue;
                 }
                 let mut node = Node::new(Role::Generic).key(key);

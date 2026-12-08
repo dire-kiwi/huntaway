@@ -139,6 +139,12 @@ test("a question asked while the thread is scrolled up leaves it there", async (
     const after = await scrolledAt(page)
     assert.equal(after.top, before)
     assert.ok(after.gap > 500, JSON.stringify(after))
+    // Its box is there, and typing in it goes to it.
+    const box = page.getByRole("textbox", { name: "Your answer" })
+    await box.click()
+    await page.keyboard.type("A number")
+    assert.equal(await box.inputValue(), "A number")
+    await eventually(async () => assert.ok((await scrolledAt(page)).gap < 80))
   })
 })
 
