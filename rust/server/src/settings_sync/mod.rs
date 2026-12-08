@@ -398,6 +398,8 @@ impl ServerFields {
 
 impl Fields for ServerFields {
     fn fields(&self, c: &Connection, known: &[String]) -> Result<Vec<Field>, SyncError> {
+        // Asked once, as a pass starts in its transaction: what one that was rolled back noted never happened.
+        *self.folders.lock().unwrap_or_else(|e| e.into_inner()) = Folders::default();
         let mut out: Vec<Field> = vec![];
         for (key, check) in global() {
             let (read_key, write_key) = (key.clone(), key.clone());
@@ -480,8 +482,15 @@ impl Fields for ServerFields {
                 ],
             );
             // Its folders: made for a profile sync made, removed for one it removed (as `Profiles.delete` does).
-            let folders =
+            let mut folders =
                 std::mem::take(&mut *self.folders.lock().unwrap_or_else(|e| e.into_inner()));
+            // Only the rows say who has gone: a folder is never removed under a profile that's here.
+            let here: Vec<String> = profile::list(tx)
+                .map_err(defect)?
+                .into_iter()
+                .map(|p| p.id)
+                .collect();
+            folders.gone.retain(|id| !here.contains(id));
             let used = profile::used_paths(tx).map_err(defect)?;
             let data = self.data.clone();
             tx.after_commit(move || {

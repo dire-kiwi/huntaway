@@ -784,6 +784,45 @@ async fn a_profile_removed_on_one_host_is_removed_on_the_others_but_never_where_
 }
 
 #[tokio::test]
+async fn a_removal_that_was_rolled_back_takes_no_folder() {
+    let t = T::of(On::default());
+    let pa = t.a.profile(json!({ "name": "side" }));
+    let other = t.a.profile(json!({ "name": "other" }));
+    t.settle_all().await;
+    let on_b = t.b.by_name("side").expect("made on b");
+    let notes = DataDir::at(t.b.data.path())
+        .profile_dir(&on_b.id)
+        .join("scratch/notes.md");
+    std::fs::write(&notes, "mine").unwrap();
+    // Removed on a, it waits on b for its task to go.
+    t.b.task(&on_b.id);
+    t.a.profiles()
+        .delete(&pa.id)
+        .unwrap_or_else(|_| panic!("delete"));
+    t.a.observe();
+    t.settle_all().await;
+    assert!(t.b.by_name("side").is_some());
+
+    // The task gone, a resolve removes the profile and then fails, which undoes that; and it's given work again.
+    t.b.db
+        .tx(|tx| tx.execute("DELETE FROM tasks WHERE profile_id = ?1", [&on_b.id]))
+        .unwrap();
+    assert!(t.b.sync.resolve("no such setting", None).is_err());
+    assert!(t.b.by_name("side").is_some());
+    t.b.task(&on_b.id);
+
+    // The next pass that changes a profile leaves it alone.
+    t.a.patch(&other.id, json!({ "tint": "#336699" }));
+    t.settle_all().await;
+    assert_eq!(
+        t.b.by_name("other").unwrap().tint.as_deref(),
+        Some("#336699")
+    );
+    assert!(t.b.by_name("side").is_some());
+    assert_eq!(std::fs::read_to_string(&notes).unwrap(), "mine");
+}
+
+#[tokio::test]
 async fn a_change_the_server_makes_itself_is_a_change_and_a_value_a_host_cant_take_stays_out() {
     let t = T::of(On::default());
     t.settle_all().await;
