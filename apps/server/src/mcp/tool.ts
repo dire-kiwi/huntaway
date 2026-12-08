@@ -25,6 +25,13 @@ export type ServerName = typeof ServerName.Type
 
 export const isBuiltInServer = Schema.is(BuiltInServer)
 
+/**
+ * The empty string, for an argument of fixed choices that it clears: `Schema.Union([Choices, Blank])`. Shown to the agent
+ * as a string of no length and not as one of an `enum`'s values, since Gemini refuses a whole request whose tools have an
+ * empty one (`enum[2]: cannot be empty`, HE-156).
+ */
+export const Blank = Schema.String.pipe(Schema.refine((s): s is "" => s === "", { expected: "an empty string", toJsonSchema: () => ({ maxLength: 0 }) }))
+
 /** The board's own server. */
 export const BOARD_SERVER: ServerName = "huntaway"
 
