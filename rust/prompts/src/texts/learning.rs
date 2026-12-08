@@ -1,10 +1,10 @@
-//! What a learning subject's thread is told (HE-129, HE-134, HE-135): learning.ts.
+//! What a learning subject's thread is told (HE-129, HE-134, HE-135, HE-138): learning.ts.
 
 use serde::Deserialize;
 
 use super::common::BOARD_TOOLS;
 
-/// The project a learning subject is a part of.
+/// The project a learning subject is a part of, or (HE-138) another its thread reads.
 #[derive(Clone, Debug, Deserialize)]
 pub struct LearningProject {
     pub name: String,
@@ -29,6 +29,9 @@ pub struct LearningFacts {
     /// subagent for it.
     #[serde(default)]
     pub builder: Option<String>,
+    /// HE-138: other projects of the board the user gave the subject, whose repositories the thread reads too.
+    #[serde(default)]
+    pub reads: Vec<LearningProject>,
 }
 
 /// HE-134: the subagent a learning thread on Claude Code has while its subject has a `build_model`.
@@ -166,6 +169,43 @@ pub const BUILDER_KEPT_FROM: [&str; 6] = [
     "request_user_input",
 ];
 
+/// HE-138: what a thread is told of the other projects its subject reads; nothing when there are none.
+fn other_projects(reads: &[LearningProject], has_builder: bool) -> String {
+    if reads.is_empty() {
+        return String::new();
+    }
+    let list: Vec<String> = reads
+        .iter()
+        .map(|p| {
+            format!(
+                "- {} (key {}, id {}, repository {}, which you can read)",
+                p.name, p.key, p.id, p.repo_path
+            )
+        })
+        .collect();
+    format!(
+        concat!(
+            "The user gave the subject {projects} of the board to read as well, for where it is ",
+            "used or for examples of it:\n{list}\n",
+            "Read them as you would the subject's own sources, and name the files you draw on. Don't change them: no edits, ",
+            "commits, pushes or worktrees in their repositories. A guide's editor can't open their files in place, so copy what a ",
+            "page shows into your folder and put the copy in the editor.",
+            "{builder}\n\n"
+        ),
+        projects = if reads.len() == 1 {
+            "another project"
+        } else {
+            "other projects"
+        },
+        list = list.join("\n"),
+        builder = if has_builder {
+            " Tell the builder of them when you hand it work."
+        } else {
+            ""
+        },
+    )
+}
+
 /// What a learning subject's thread is told (learning.ts `learningThread`).
 pub fn learning_thread(t: &LearningFacts) -> String {
     let none = t.project.is_none();
@@ -202,6 +242,7 @@ pub fn learning_thread(t: &LearningFacts) -> String {
             );
         }
     }
+    s += &other_projects(&t.reads, builder.is_some());
     s += &format!(
         concat!(
             "The board keeps the subject's record outside this conversation: its objectives, every question with its answer and ",

@@ -8,8 +8,8 @@ use huntaway_board::tasks::repo as task_repo;
 use huntaway_board::{Fail, new_id, now};
 use huntaway_platform::changes::Actor;
 use huntaway_protocol::contracts::{
-    ConflictReason, LearningSubject, LearningSubjectDetail, NewSubject, Status, SubjectPatch,
-    SubjectStatus, Task, TaskType,
+    ConflictReason, LearningSubject, LearningSubjectDetail, NewSubject, SUBJECT_PROJECTS_MAX,
+    Status, SubjectPatch, SubjectStatus, Task, TaskType,
 };
 use huntaway_protocol::errors::RpcError;
 use huntaway_store::rows::learning::{
@@ -137,8 +137,39 @@ impl Learning {
         }
     }
 
+    /// HE-138: refuses other projects for a subject of `profile` to read: too many, one that isn't there, another
+    /// profile's, or an archived one.
+    fn check_reads(&self, profile: &str, projects: &[String]) -> Result<(), Fail> {
+        if projects.len() as i64 > SUBJECT_PROJECTS_MAX {
+            return Err(RpcError::invalid(
+                "projects",
+                format!("a subject reads {SUBJECT_PROJECTS_MAX} other projects at most"),
+            )
+            .into());
+        }
+        for p in projects {
+            let other = self
+                .db
+                .read(|c| task_repo::project(c, p))?
+                .ok_or_else(|| Fail::Error(RpcError::not_found("project", p)))?;
+            let why = if other.profile_id != profile {
+                "is another profile's"
+            } else if other.archived {
+                "is archived"
+            } else {
+                continue;
+            };
+            return Err(RpcError::invalid(
+                "projects",
+                format!("the project \"{}\" {why}", other.name),
+            )
+            .into());
+        }
+        Ok(())
+    }
+
     /// Makes a subject and its thread in one transaction (`task` and `learning` events), then starts the thread on the
-    /// subject. A thread that can't start is left in To do: the subject is made all the same.
+    /// subject. HE-138: the thread runs with `effort` and reads `projects` too. A thread that can't start is left in To do: the subject is made all the same.
     pub async fn create(&self, input: &NewSubject) -> Result<LearningSubject, Fail> {
         self.on()?;
         let name = check_name(&input.name)?;
@@ -195,6 +226,14 @@ impl Learning {
         // HE-134: its thread's own model, which talks with the user, and the one its guide and questions are built on.
         let model = none_if_blank(input.model.clone().flatten().as_deref());
         let build_model = none_if_blank(input.build_model.clone().flatten().as_deref());
+        // HE-138: the other projects its thread reads, each its profile's and not archived; its own is its already.
+        let mut projects: Vec<String> = vec![];
+        for p in input.projects.iter().flatten() {
+            if Some(p) != project_id.as_ref() && !projects.contains(p) {
+                projects.push(p.clone());
+            }
+        }
+        self.check_reads(&profile_id, &projects)?;
         let at = now();
         let made = self.db.tx(|tx| {
             if rows::by_name(tx, &profile_id, project_id.as_deref(), &name)?.is_some() {
@@ -222,6 +261,7 @@ impl Learning {
                     use_worktree: Some(false),
                     claude_config_id: Some(configs.first().cloned()),
                     model: Some(model.clone()),
+                    effort: Some(input.effort.flatten()),
                     ..Default::default()
                 },
             };
@@ -237,6 +277,7 @@ impl Learning {
                     guide: guide.clone(),
                     task_id: thread_id.clone(),
                     build_model: build_model.clone(),
+                    projects: projects.clone(),
                 },
                 &at,
             )?;
