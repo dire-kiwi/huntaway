@@ -37,6 +37,7 @@ use huntaway_widgets::controls::{Button, IconButton};
 use huntaway_widgets::popover::Measured;
 use huntaway_widgets::text::{TextStyles, sized_text, text_width};
 use huntaway_widgets::theme::{self, alpha, white};
+use huntaway_widgets::window_controls;
 use huntaway_widgets::{Icon, icon};
 use serde_json::{Value, json};
 
@@ -1054,6 +1055,7 @@ impl TaskView {
                         }
                     })
                     .child(self.title_box.measure())
+                    .child(window_controls::no_drag())
                     .child(huntaway_a11y::text(SharedString::from(task.title.clone())))
                     .a11y(
                         huntaway_a11y::Node::new(huntaway_a11y::Role::Heading(1))
@@ -1086,6 +1088,7 @@ impl TaskView {
                     })
                 })
                 .child(icon(Icon::Pin, 12., theme::faint()))
+                .child(window_controls::no_drag())
         });
         let star = {
             let t = task.clone();
@@ -1182,6 +1185,7 @@ impl TaskView {
                 div()
                     .relative()
                     .child(self.controls_box.measure())
+                    .child(window_controls::no_drag())
                     .ml_auto()
                     .flex()
                     .flex_none()
@@ -1192,10 +1196,14 @@ impl TaskView {
                     .when(self.mode != Mode::Page && !narrow, |d| {
                         d.child(self.panel_buttons(cx))
                     }),
-            );
+            )
+            .when(page, |d| {
+                d.child(window_controls::space(window_controls::Side::Right, 12.))
+            });
         let second = (!in_row).then(|| {
             let mut row = div()
                 .relative()
+                .child(window_controls::no_drag())
                 .flex()
                 .items_center()
                 .gap(px(8.))
@@ -1228,6 +1236,7 @@ impl TaskView {
                 .text_px(11.5)
                 .line_height(px(17.25))
                 .text_color(theme::tw::red_400())
+                .child(window_controls::no_drag())
                 .child(div().min_w_0().flex_1().child(huntaway_a11y::text(e)))
                 .child(
                     IconButton::new("dismiss", Icon::X, 12.)
@@ -1250,6 +1259,7 @@ impl TaskView {
             )
             .children(second)
             .children(err)
+            .when(page, |d| d.child(window_controls::bar()))
             .a11y(huntaway_a11y::Node::new(huntaway_a11y::Role::Banner))
             .into_any_element()
     }

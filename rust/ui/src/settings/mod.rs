@@ -28,6 +28,7 @@ use huntaway_widgets::controls::MenuButton;
 use huntaway_widgets::modal::ConfirmModal;
 use huntaway_widgets::text::{TextStyles, sized_text};
 use huntaway_widgets::theme::{self, white};
+use huntaway_widgets::window_controls;
 use huntaway_widgets::{Icon, icon};
 use serde_json::Value;
 
@@ -683,7 +684,8 @@ impl SettingsPage {
                 div().text_px(14.).semibold().child("Settings").a11y(
                     huntaway_a11y::Node::new(huntaway_a11y::Role::Heading(1)).text("Settings"),
                 ),
-            ),
+            )
+            .children(window_controls::bar_end(20.)),
             div()
                 .id("settings-scroll")
                 .flex_1()
@@ -767,7 +769,8 @@ pub fn error_text_line(text: String) -> gpui::Div {
     parts::error_line(text)
 }
 
-/// A page's header bar (`h-12 border-b px-5`), with the narrow layout's menu button first.
+/// A page's header bar (`h-12 border-b px-5`), with the narrow layout's menu button first. A page ends it with
+/// `window_controls::bar_end` (HE-140).
 pub fn header(window: &Window, title: impl IntoElement) -> gpui::Div {
     let narrow = huntaway_widgets::narrow(window);
     div()

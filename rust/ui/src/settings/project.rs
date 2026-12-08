@@ -23,6 +23,7 @@ use huntaway_widgets::help::Help;
 use huntaway_widgets::select::{Select, SelectOption};
 use huntaway_widgets::text::{TextStyles, sized_text};
 use huntaway_widgets::theme::{self, tw, white};
+use huntaway_widgets::window_controls;
 use huntaway_widgets::{Icon, icon};
 use serde_json::{Map, Value, json};
 
@@ -630,31 +631,35 @@ impl SettingsPage {
                         }
                     });
                 })
+                .child(window_controls::no_drag())
         };
         huntaway_widgets::text::page(div())
             .flex()
             .flex_col()
             .size_full()
             .bg(theme::bg())
-            .child(header(
-                window,
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(px(12.))
-                    .child(board_link)
-                    .child(
-                        div()
-                            .text_color(theme::faint())
-                            .child(huntaway_a11y::text("/")),
-                    )
-                    .child(
-                        div()
-                            .text_px(14.)
-                            .semibold()
-                            .child(huntaway_a11y::text("Settings")),
-                    ),
-            ))
+            .child(
+                header(
+                    window,
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(12.))
+                        .child(board_link)
+                        .child(
+                            div()
+                                .text_color(theme::faint())
+                                .child(huntaway_a11y::text("/")),
+                        )
+                        .child(
+                            div()
+                                .text_px(14.)
+                                .semibold()
+                                .child(huntaway_a11y::text("Settings")),
+                        ),
+                )
+                .children(window_controls::bar_end(20.)),
+            )
             .child(
                 div()
                     .id("project-scroll")

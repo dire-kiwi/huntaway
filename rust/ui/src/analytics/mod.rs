@@ -37,6 +37,7 @@ use huntaway_widgets::Icon;
 use huntaway_widgets::controls::{Button, IconButton};
 use huntaway_widgets::select::{Select, SelectOption};
 use huntaway_widgets::theme;
+use huntaway_widgets::window_controls;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
@@ -581,18 +582,21 @@ impl Analytics {
                         huntaway_a11y::Node::new(huntaway_a11y::Role::Heading(1)).text("Analytics"),
                     ),
             )
-            .child(segmented(
-                "analytics-tab",
-                TABS.iter()
-                    .map(|(t, l)| (*t, SharedString::from(*l)))
-                    .collect(),
-                &self.tab,
-                (10., 4.),
-                move |t, _, cx| {
-                    let t = *t;
-                    let _ = this.update(cx, |p, cx| p.set_tab(t, cx));
-                },
-            ))
+            .child(
+                segmented(
+                    "analytics-tab",
+                    TABS.iter()
+                        .map(|(t, l)| (*t, SharedString::from(*l)))
+                        .collect(),
+                    &self.tab,
+                    (10., 4.),
+                    move |t, _, cx| {
+                        let t = *t;
+                        let _ = this.update(cx, |p, cx| p.set_tab(t, cx));
+                    },
+                )
+                .child(window_controls::no_drag()),
+            )
             .when(self.loading() && self.tab != Tab::Disk, |d| {
                 d.child(
                     text(11.5, 17.25)
@@ -600,6 +604,7 @@ impl Analytics {
                         .child(huntaway_a11y::text("Loading…")),
                 )
             })
+            .children(window_controls::bar_end(20.))
     }
 
     fn profile_tabs(&self, names: &[String], window: &Window) -> Option<Div> {

@@ -186,7 +186,7 @@ pub fn open_window<V: Render + 'static>(
             |window, cx| {
                 let inner = cx.new(|cx| build(window, cx));
                 view = Some(inner.clone());
-                cx.new(|_| A11yRoot(inner.into()))
+                cx.new(|_| WindowRoot(inner.into()))
             },
         )
         .expect("failed to open the window");
@@ -195,12 +195,22 @@ pub fn open_window<V: Render + 'static>(
     view.expect("the window was just opened")
 }
 
-/// A window's root: its view, in the accessibility tree's root.
-struct A11yRoot(gpui::AnyView);
+/// A window's root: its view, in the accessibility tree's root, with what moves the window (HE-140).
+struct WindowRoot(gpui::AnyView);
 
-impl Render for A11yRoot {
+impl Render for WindowRoot {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl gpui::IntoElement {
-        use gpui::{ParentElement as _, Styled as _};
-        huntaway_a11y::root(gpui::div().size_full().child(self.0.clone()))
+        window_root(self.0.clone())
     }
+}
+
+/// What a window's root draws: `view`, in the accessibility tree's root, after `window_controls`' start of a frame.
+pub fn window_root(view: impl gpui::IntoElement) -> impl gpui::IntoElement {
+    use gpui::{ParentElement as _, Styled as _};
+    huntaway_a11y::root(
+        gpui::div()
+            .size_full()
+            .child(huntaway_widgets::window_controls::surface())
+            .child(view),
+    )
 }

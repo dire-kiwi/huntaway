@@ -47,6 +47,7 @@ mod panes; // HE-62: the desktop app's own browser panes
 mod push; // R7.11: notifications and Web Push
 mod router;
 mod storage;
+mod window; // HE-140: the desktop app's window, which the top bars move
 
 use std::rc::Rc;
 
@@ -535,13 +536,15 @@ fn open_link(url: &str) {
     }
 }
 
-/// The frames layer (G3.3): huntaway-ui's frames are iframes over the canvas; and how the UI's links open.
+/// The frames layer (G3.3): huntaway-ui's frames are iframes over the canvas; the desktop app's panes and its window's
+/// bars; and how the UI's links open.
 fn install_frames(cx: &mut gpui::App) {
     huntaway_widgets::links::set_url_opener(cx, open_link);
     huntaway_ui::frames::set_host(cx, frames::WebFrames::install());
     // G4.3: Mermaid by the page's mermaid.js, wherever frames are (a guide's and a document's diagrams).
     mermaid::install();
     huntaway_ui::webview::set_host(cx, panes::WebPanes::install());
+    window::install(cx);
     // What the React page asks with `window.confirm` (the assistant's Defaults), the browser's own.
     huntaway_ui::assistant::rules::set_confirm(|q| {
         web_sys::window()

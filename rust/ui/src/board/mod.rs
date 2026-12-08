@@ -37,6 +37,7 @@ use huntaway_widgets::menu::{ContextMenu, MenuClosed, MenuItem};
 use huntaway_widgets::modal::ConfirmModal;
 use huntaway_widgets::popover::Measured;
 use huntaway_widgets::theme::{self, alpha, tw};
+use huntaway_widgets::window_controls;
 use serde_json::json;
 
 use crate::app::AppState;
@@ -1382,6 +1383,7 @@ impl TaskBoard {
                     .flex()
                     .items_center()
                     .gap(px(6.))
+                    .child(window_controls::no_drag())
                     .children(controls)
                     .when_some(project_settings, |d, id| {
                         let app = app_entity.clone();
@@ -1407,6 +1409,7 @@ impl TaskBoard {
                         ))
                     }),
             )
+            .children(window_controls::bar_end(20.))
     }
 }
 

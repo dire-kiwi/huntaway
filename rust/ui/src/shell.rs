@@ -10,6 +10,7 @@ use huntaway_client::route::{self, Route};
 use huntaway_widgets::controls::IconButton;
 use huntaway_widgets::text::page;
 use huntaway_widgets::theme::{self, black};
+use huntaway_widgets::window_controls;
 use huntaway_widgets::{Icon, icon};
 
 use crate::app::AppState;
@@ -737,7 +738,8 @@ fn stub_page(route: &Route, board: &huntaway_client::board::Board) -> impl IntoE
                 .px(px(20.))
                 .border_b_1()
                 .border_color(theme::line())
-                .child(text(14., 21.).semibold().child(huntaway_a11y::text(title))),
+                .child(text(14., 21.).semibold().child(huntaway_a11y::text(title)))
+                .children(window_controls::bar_end(20.)),
         )
         .child(
             div()
@@ -913,6 +915,7 @@ impl Render for Shell {
                     d.child(icon(Icon::Loader2, 14., theme::accent()))
                 })
                 .child(error.unwrap_or_else(|| "Loading the board…".into()))
+                .child(window_controls::strip())
                 .into_any_element();
         }
         let settings_route = (crate::settings::View::of(&route).is_some()
@@ -977,7 +980,10 @@ impl Render for Shell {
                     p
                 }
             };
-            return root.child(page).into_any_element();
+            return root
+                .child(page)
+                .child(window_controls::strip())
+                .into_any_element();
         }
         self.onboarding = None;
         let page_el = self.page(&route, window, cx);
@@ -1023,7 +1029,8 @@ impl Render for Shell {
                                         a.drawer_open = false;
                                         cx.notify();
                                     })
-                                }),
+                                })
+                                .child(window_controls::no_drag()),
                         )
                         .child(
                             div()
