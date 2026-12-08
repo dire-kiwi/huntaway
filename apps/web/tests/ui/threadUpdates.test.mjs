@@ -25,13 +25,22 @@ afterAll(() => server?.stop())
 const newTask = (title, fields = {}) => server.rpc("tasks.create", { task: { project_id: board.project.id, title, status: "in_review", ...fields } })
 
 // It checks a message sent from the composer shows in the thread, the agent's reply after it, and the task's state
-// with them (working, then done), and that the draft is gone once it's sent.
+// with them (working, then done), and that the draft is gone once it's sent. The agent works until it's steered: a slow
+// page could otherwise show it working only once it had replied, and so never.
 test("a message sent from the composer starts the agent, and its reply shows", async () => {
   const task = await newTask("Updates: send")
   await withBrowser(server, {}, async (ui) => {
     const { page } = ui
-    await ui.run([`goto /p/${board.project.id}?task=${task.id}`, "wait No agent has worked on this yet", "click css=textarea", "type Say hello", "press Enter"])
-    await ui.run(["wait css=[data-thread] >> text=Say hello", "wait Working…", "wait Fake reply to:", "gone Working…"])
+    await ui.run([
+      `goto /p/${board.project.id}?task=${task.id}`,
+      "wait No agent has worked on this yet",
+      "click css=textarea",
+      "type Say hello fake-until-steered",
+      "press Enter",
+    ])
+    await ui.run(["wait css=[data-thread] >> text=Say hello", "wait Working…"])
+    await server.rpc("tasks.send", { id: task.id, text: "Go on" })
+    await ui.run(["wait Fake reply to:", "gone Working…"])
     assert.equal(await page.locator("textarea").inputValue(), "")
     await eventually(async () => assert.equal((await server.rpc("tasks.get", { id: task.id })).running, false))
   })
@@ -96,13 +105,20 @@ test("a message sent while its composer is gone doesn't come back as a draft", a
 })
 
 // It checks the thread of a task closed while its agent replied has the reply when it's opened again (kept subscribed
-// for ten seconds after it's closed, then subscribed again).
+// for ten seconds after it's closed, then subscribed again). It replies once it's steered, after the task is closed.
 test("a thread opened again has what came while it was closed", async () => {
   const task = await newTask("Updates: reopened")
   await withBrowser(server, {}, async (ui) => {
     const { page } = ui
-    await ui.run([`goto /p/${board.project.id}?task=${task.id}`, "click css=textarea", "type Reply while I'm away", "press Enter", "wait Working…"])
+    await ui.run([
+      `goto /p/${board.project.id}?task=${task.id}`,
+      "click css=textarea",
+      "type Reply while I'm away fake-until-steered",
+      "press Enter",
+      "wait Working…",
+    ])
     await ui.run(["click Close (Esc)", "gone Working…"])
+    await server.rpc("tasks.send", { id: task.id, text: "Go on" })
     await eventually(async () => assert.equal((await server.rpc("tasks.get", { id: task.id })).running, false), 15_000)
     await page.locator(`[data-task="${task.id}"]`).click()
     await ui.run(["wait Fake reply to:"])
