@@ -30,7 +30,7 @@ use huntaway_widgets::text::TextStyles;
 use huntaway_widgets::theme::{self, tw, white};
 use serde_json::{Value, json};
 
-use crate::browser::{OnClose, address_style, no_page};
+use crate::browser::{OnClose, address_field, address_style, no_page};
 
 /// What a pane's page and its debugger said.
 #[derive(Clone, Debug, PartialEq)]
@@ -560,13 +560,7 @@ impl BrowserWebview {
                     })
                 }),
             )
-            .child(
-                div()
-                    .mx(px(4.))
-                    .min_w_0()
-                    .flex_1()
-                    .child(self.address.clone()),
-            )
+            .child(address_field(&self.address, self.bad, &self.title, cx))
             .child(
                 div()
                     .id("webview-relay")
