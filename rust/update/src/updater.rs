@@ -120,10 +120,17 @@ async fn branch_of(dir: &Path) -> Option<String> {
     line(dir, &["symbolic-ref", "--short", "HEAD"]).await
 }
 
+/// Without git's optional locks: `status` would take the checkout's `index.lock` to write the index back, and a server
+/// stopped meanwhile would leave it there, refusing the user's own commits.
 async fn dirty(dir: &Path) -> bool {
     !git(
         dir,
-        &["status", "--porcelain", "--untracked-files=no"],
+        &[
+            "--no-optional-locks",
+            "status",
+            "--porcelain",
+            "--untracked-files=no",
+        ],
         MINUTE,
     )
     .await
