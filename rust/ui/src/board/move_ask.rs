@@ -1,6 +1,7 @@
 //! What a move asks before it's made (board/ConfirmDone.tsx's `UnmergedModal` and `ClosingModal`, ConfirmTodos.tsx's
 //! `UnfinishedModal`): Done with work that isn't merged, closing a task others merge into or land after, and leaving
-//! In progress with the agent's todo list unfinished. The assistant's suggestions and a task's details ask them.
+//! In progress with the agent's todo list unfinished. A board's moves ([`super::moves`]), the assistant's suggestions and
+//! a task's details ask them.
 
 use std::rc::Rc;
 

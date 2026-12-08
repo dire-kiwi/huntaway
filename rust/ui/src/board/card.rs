@@ -1137,12 +1137,14 @@ fn ring(color: Hsla, width: f32) -> Div {
         .border_color(color)
 }
 
-/// On a phone, the button that opens a card's menu to move it (`MoveButton`).
 /// The button that moves a card on a phone or a touch screen (`MoveButton`), `h-8 w-8` with `-my-<my> -mr-<mr>`.
 fn move_button(t: &HTask, env: &CardEnv, my: f32, mr: f32) -> impl IntoElement {
     let (view, id) = (env.view.clone(), t.id.clone());
+    let (places, place) = (env.places.clone(), format!("move:{}", t.id));
     div()
         .id(SharedString::from(format!("move-{}", t.id)))
+        .relative()
+        .child(places.measure(place.clone()))
         .child(huntaway_a11y::open(
             huntaway_a11y::Node::new(huntaway_a11y::Role::Button)
                 .name(format!("Move {} to…", t.title))
@@ -1161,7 +1163,10 @@ fn move_button(t: &HTask, env: &CardEnv, my: f32, mr: f32) -> impl IntoElement {
         .child(icon("ellipsis", 16., theme::faint()))
         .on_click(move |e, window, cx| {
             cx.stop_propagation();
-            let at = e.position();
+            // Under the button, from its right edge (`onMenu`).
+            let at = places.get(&place).map_or(e.position(), |b| {
+                gpui::point(b.right(), b.bottom() + px(4.))
+            });
             view.update(cx, |b, cx| b.open_card_menu(&id, at, window, cx));
         })
 }
