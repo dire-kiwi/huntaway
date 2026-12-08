@@ -281,6 +281,93 @@
       }
     },
     {
+      "name": "the images server on a host that runs no agents: initialize",
+      "runs": ["thread", "review", "assistant"],
+      "servers": ["images"],
+      "body": {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "initialize",
+        "params": { "protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": { "name": "mcp-diff", "version": "1" } }
+      }
+    },
+    {
+      "name": "the images server on a host that runs no agents: tools/list",
+      "runs": ["thread", "review"],
+      "servers": ["images"],
+      "body": { "jsonrpc": "2.0", "id": 1, "method": "tools/list" }
+    },
+    {
+      "name": "the images server: resources, none",
+      "runs": ["thread"],
+      "servers": ["images"],
+      "body": { "jsonrpc": "2.0", "id": 1, "method": "resources/list" }
+    },
+    { "name": "the images server: prompts, none", "runs": ["thread"], "servers": ["images"], "body": { "jsonrpc": "2.0", "id": 1, "method": "prompts/list" } },
+    {
+      "name": "the images server: no secret",
+      "runs": ["thread"],
+      "servers": ["images"],
+      "auths": ["none", "board", "other"],
+      "body": { "jsonrpc": "2.0", "id": 1, "method": "tools/list" }
+    },
+    {
+      "name": "the images server: a thread in no project, and a review",
+      "runs": ["thread", "review", "assistant"],
+      "servers": ["images"],
+      "call": { "name": "generate_image", "arguments": { "title": "Barn", "prompt": "a barn" } }
+    },
+    {
+      "name": "the images server: an edit in no project",
+      "runs": ["thread"],
+      "servers": ["images"],
+      "call": { "name": "edit_image", "arguments": { "title": "Barn", "prompt": "a barn", "id": "0123456789abcdef0123456789abcdef" } }
+    },
+    { "name": "the images server: a list in no project", "runs": ["thread"], "servers": ["images"], "call": { "name": "list_images", "arguments": {} } },
+    {
+      "name": "the images server: an image in no project",
+      "runs": ["thread"],
+      "servers": ["images"],
+      "call": { "name": "get_image", "arguments": { "id": "0123456789abcdef0123456789abcdef" } }
+    },
+    {
+      "name": "the images server: attaching in no project",
+      "runs": ["thread"],
+      "servers": ["images"],
+      "call": { "name": "attach_image", "arguments": { "id": "0123456789abcdef0123456789abcdef" } }
+    },
+    {
+      "name": "the images server: plan mode",
+      "runs": ["plan"],
+      "servers": ["images"],
+      "call": { "name": "generate_image", "arguments": { "title": "Barn", "prompt": "a barn" } }
+    },
+    {
+      "name": "the images server: an aspect ratio it hasn't",
+      "runs": ["thread"],
+      "servers": ["images"],
+      "call": { "name": "generate_image", "arguments": { "title": "Barn", "prompt": "a barn", "aspect_ratio": "2:1" } }
+    },
+    {
+      "name": "the images server: no prompt",
+      "runs": ["thread"],
+      "servers": ["images"],
+      "call": { "name": "generate_image", "arguments": { "title": "Barn" } }
+    },
+    {
+      "name": "the images server: an empty title",
+      "runs": ["thread"],
+      "servers": ["images"],
+      "call": { "name": "generate_image", "arguments": { "title": "", "prompt": "a barn" } }
+    },
+    {
+      "name": "the images server: a guessed argument",
+      "runs": ["thread"],
+      "servers": ["images"],
+      "call": { "name": "generate_image", "arguments": { "name": "Barn", "prompt": "a barn" } }
+    },
+    { "name": "the images server: an unknown tool", "runs": ["thread"], "servers": ["images"], "call": { "name": "draw", "arguments": {} } },
+    {
       "name": "a run whose launch recorded no servers",
       "runs": ["bare"],
       "servers": ["huntaway", "gh"],

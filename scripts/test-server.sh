@@ -28,6 +28,10 @@
 #                  key installed anywhere), reading its far end from <data-dir>/fake-ssh/env (FAKE_SSH_HOST, _PORT,
 #                  _DATA_DIR lines, written by the test) and logging its calls to <data-dir>/fake-ssh/log. Without it a
 #                  test server's SSH links run the machine's ssh
+#   --fake-agy     make images (HE-148) with packages/testing/bin/fake-agy as the host's Antigravity CLI
+#                  (<data-dir>/fake-agy/agy), and a home of the server's own, <data-dir>/home, where the fake keeps them
+#                  (.gemini). Without it a test server
+#                  has no Antigravity CLI at all: never this machine's, whose images come from the user's account
 #   --from=<dir>   start from a copy of another data folder (a stopped test server's, say) rather than an empty one:
 #                  its database, ids and tokens and files, but not its log, pid or env (HE-141: one board's data
 #                  served by the TS server and by the Rust one)
@@ -91,11 +95,13 @@ data_dir() {
 # and $token.
 launch() {
   local dir=$1
-  local bin serve desktop_env=() docker_env=() ssh_env=() ui_env=()
+  local bin serve desktop_env=() docker_env=() ssh_env=() ui_env=() agy_env=()
   # shellcheck disable=SC1091
   . "$dir/launch"
   # Spaces' Docker is the fake one --fake-docker gives, else none: never this machine's.
   [[ ${#docker_env[@]} -gt 0 ]] || docker_env=(HUNTAWAY_DOCKER="$dir/no-docker-on-test-servers")
+  # Images are the fake's that --fake-agy gives, else there are none: never this machine's `agy`.
+  [[ ${#agy_env[@]} -gt 0 ]] || agy_env=(HUNTAWAY_ANTIGRAVITY_BIN="$dir/no-antigravity-on-test-servers")
   # Nothing from an agent's or a live server's environment (hubs, tokens, profiles, its restart file) carries over:
   # every HUNTAWAY_* variable but Node's. Its temp folder goes with the data dir.
   local unset=() v
@@ -113,7 +119,7 @@ launch() {
   local chrome=${CHROMIUM:-/usr/bin/chromium} chrome_env=()
   if [[ -x $chrome ]]; then chrome_env=(HUNTAWAY_CHROME="$chrome" HUNTAWAY_CHROME_SANDBOX=0)
   else chrome_env=(HUNTAWAY_CHROME_RELEASE='{"version":"none","url":"http://127.0.0.1:9/no-chrome-downloads-on-test-servers","bytes":1,"sha256":"0","program":"none"}'); fi
-  TMPDIR="$dir/tmp" env "${unset[@]}" HUNTAWAY_ASANA_URL="$asana" HUNTAWAY_RELEASE_API="$release_api" "${desktop_env[@]}" "${docker_env[@]}" "${chrome_env[@]}" "${ssh_env[@]}" "${ui_env[@]}" \
+  TMPDIR="$dir/tmp" env "${unset[@]}" HUNTAWAY_ASANA_URL="$asana" HUNTAWAY_RELEASE_API="$release_api" "${desktop_env[@]}" "${docker_env[@]}" "${chrome_env[@]}" "${ssh_env[@]}" "${ui_env[@]}" "${agy_env[@]}" \
     setsid "$bin" serve --host 127.0.0.1 --port "$2" --data-dir "$dir" --name test --no-discovery "${serve[@]}" \
     > "$dir/server.log" 2>&1 < /dev/null &
   pid=$!
@@ -227,7 +233,7 @@ build_shim() {
 
 start() {
   local bin=${HUNTAWAY_TEST_BIN:-} do_seed="" agents=1 fake="" fake_gh="" serve=() desktop_env=() docker_env=() fake_docker="" from="" rust=""
-  local fake_ssh="" ssh_env=() ui="" ui_env=() next=""
+  local fake_ssh="" ssh_env=() ui="" ui_env=() next="" fake_agy="" agy_env=()
   for a in "$@"; do
     if [[ $next == ui ]]; then a=--ui=$a; next=""; fi
     case $a in
@@ -244,6 +250,7 @@ start() {
       --fake-desktop) desktop_env=(HUNTAWAY_CUA_DRIVER="$root/packages/testing/bin/fake-cua-driver" HUNTAWAY_DESKTOP_LOCKED=0) ;;
       --fake-docker) fake_docker=1 ;;
       --fake-ssh) fake_ssh=1 ;;
+      --fake-agy) fake_agy=1 ;;
       --no-agents) agents="" ;;
       *) serve+=("$a") ;;
     esac
@@ -325,9 +332,15 @@ start() {
     chmod +x "$dir/fake-ssh/ssh"
     ssh_env=(HUNTAWAY_SSH_BIN="$dir/fake-ssh/ssh")
   fi
+  if [[ -n $fake_agy ]]; then
+    # By the name an agent config's command is known as Antigravity's by.
+    mkdir -p "$dir/home" "$dir/fake-agy"
+    ln -sfn "$root/packages/testing/bin/fake-agy" "$dir/fake-agy/agy"
+    agy_env=(HUNTAWAY_ANTIGRAVITY_BIN="$dir/fake-agy/agy" HOME="$dir/home")
+  fi
   # What `restart` needs to start the same server again, the fake claude's knobs too.
   {
-    declare -p bin serve desktop_env docker_env ssh_env ui_env
+    declare -p bin serve desktop_env docker_env ssh_env ui_env agy_env
     for v in $(compgen -e HUNTAWAY_FAKE_CLAUDE_ || true); do
       printf 'export %s=%q\n' "$v" "${!v}"
     done

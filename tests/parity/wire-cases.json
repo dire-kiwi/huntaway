@@ -1,5 +1,10 @@
 {
   "ignore": ["boot", "boot_id", "started_at", "fiberId"],
+  "sql": [
+    "INSERT INTO project_images (id, project_id, task_id, attached, title, prompt, aspect_ratio, name, size, created_at) SELECT 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb', t.project_id, t.id, 0, 'Gate', 'a gate, \"OPEN\" on it', NULL, 'gate.png', 70, '2026-11-01T09:00:00.000Z' FROM tasks t JOIN projects p ON p.id = t.project_id WHERE p.key = 'DEMO' AND t.number = 1",
+    "INSERT INTO project_images (id, project_id, task_id, attached, title, prompt, aspect_ratio, name, size, created_at) SELECT 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', t.project_id, t.id, 1, 'Barn', 'a red barn', '16:9', 'barn.jpg', 1234, '2026-11-01T09:00:00.000Z' FROM tasks t JOIN projects p ON p.id = t.project_id WHERE p.key = 'DEMO' AND t.number = 1",
+    "INSERT INTO project_images (id, project_id, task_id, attached, title, prompt, aspect_ratio, name, size, created_at) SELECT 'cccccccccccccccccccccccccccccccc', id, NULL, 1, 'Paddock', 'a paddock', '1:1', 'paddock.webp', 5, '2026-10-01T09:00:00.000Z' FROM projects WHERE key = 'DEMO'"
+  ],
   "cases": [
     {
       "name": "public.health",
@@ -1101,6 +1106,54 @@
         "task_id": "nope"
       }
     },
+    { "name": "images: profiles.list", "method": "profiles.list", "as": "imagesProfiles", "transports": ["http"] },
+    {
+      "name": "images: projects.list",
+      "method": "projects.list",
+      "payload": { "profile_id": "$imagesProfiles[0].id" },
+      "as": "imagesProjects",
+      "transports": ["http"]
+    },
+    { "name": "images: images.list", "method": "images.list", "payload": { "project_id": "$imagesProjects[key=DEMO].id" }, "as": "images" },
+    { "name": "images: images.list, no such project", "method": "images.list", "payload": { "project_id": "none" } },
+    { "name": "images: images.list, no payload", "method": "images.list" },
+    { "name": "images: images.list, no token", "method": "images.list", "payload": { "project_id": "none" }, "token": "none" },
+    { "name": "images: images.ofTask, the attached ones", "method": "images.ofTask", "payload": { "task_id": "$images[0].task_id" } },
+    { "name": "images: images.ofTask, no such task", "method": "images.ofTask", "payload": { "task_id": "none" } },
+    {
+      "name": "images: images.attach",
+      "method": "images.attach",
+      "payload": { "id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "attached": true },
+      "events": 1,
+      "transports": ["http"]
+    },
+    { "name": "images: images.attach, attached already", "method": "images.attach", "payload": { "id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "attached": true } },
+    {
+      "name": "images: images.attach, one whose task is gone",
+      "method": "images.attach",
+      "payload": { "id": "cccccccccccccccccccccccccccccccc", "attached": false },
+      "events": 1,
+      "transports": ["ws"]
+    },
+    { "name": "images: images.attach, no such image", "method": "images.attach", "payload": { "id": "nope", "attached": true } },
+    { "name": "images: images.attach, not a boolean", "method": "images.attach", "payload": { "id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "attached": "yes" } },
+    {
+      "name": "images: images.attach, no token",
+      "method": "images.attach",
+      "payload": { "id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "attached": true },
+      "token": "none"
+    },
+    { "name": "images: images.ofTask, both", "method": "images.ofTask", "payload": { "task_id": "$images[0].task_id" } },
+    {
+      "name": "images: images.remove",
+      "method": "images.remove",
+      "payload": { "id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb" },
+      "events": 1,
+      "transports": ["http"]
+    },
+    { "name": "images: images.remove, gone already", "method": "images.remove", "payload": { "id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb" } },
+    { "name": "images: images.remove, a wrong token", "method": "images.remove", "payload": { "id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" }, "token": "bad" },
+    { "name": "images: images.list, after", "method": "images.list", "payload": { "project_id": "$imagesProjects[key=DEMO].id" } },
     {
       "name": "agent tools: profiles.list",
       "method": "profiles.list",

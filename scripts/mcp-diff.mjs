@@ -39,6 +39,16 @@
 // own) and one fake spacesd for both (scripts/fake-spacesd.mjs), never this machine's Docker (R7.9); its `mask`
 // ([regex…]) has each match in a body's strings read as "<masked>" on both sides (a Space's id, a time, a ticket).
 //
+// Its `fake_agy: true` runs both hosts with agents on (the fake claude, which nothing starts) and --fake-agy, so images
+// are made by packages/testing's fake Antigravity through each host's own `acp-run` (HE-148). A run's `task` may then be
+// "in_project", "in_project_too" (tasks of the project `project_key` names) or "project_review" (a review of the first): "<project>",
+// "<profile>" and "<task>" are the ids of that project, its profile and the first task, whose workspace has the files `setup.workspace` gives in base64.
+//
+// A case may take what differs between the hosts from its answer and use it later: `keep` ({name: regex}) has each
+// host's first group under that name, and "<name>" in a later case's `call` or `rpc` is it. `rpc` ([method, payload])
+// is an RPC with the board token instead of an MCP request (no `runs` or `servers`). `events` ({type, count}) compares
+// the board events of that type the case published.
+//
 // A cases file may have a `setup` (R7.6's learning cases): `experiments` switched on on both hosts
 // (`host.updateSettings`), `subjects` (by a run's task name: a learning subject of no project whose thread that task
 // is, `{ name, scope }`), and `files` (by a run's task name: files written in that task's own folder, documents/<task
@@ -144,10 +154,11 @@ const mcpRun = (given) => {
 
 /**
  * The cases' tasks and runs, on the board of the (running) server at `dir`: a task of each kind of the demo profile,
- * a live run of each case's run, and its folder.
+ * a live run of each case's run, and its folder. Answers what the cases' "<project>", "<profile>" and "<task>" are.
  */
-function addRuns(dir, runs, setup = {}) {
+function addRuns(dir, runs, setup = {}, projectKey = null) {
   const db = new DatabaseSync(path.join(dir, "board.db"), { timeout: 5000 })
+  let kept = {}
   try {
     const profile = db.prepare("SELECT id FROM profiles ORDER BY created_at LIMIT 1").get()?.id
     if (!profile) throw new Error(`no profile in ${dir}`)
@@ -177,6 +188,17 @@ function addRuns(dir, runs, setup = {}) {
       learning: insertTask(runId("task learning"), { task_type: "learning" }),
       plan: insertTask(runId("task plan"), { permission_mode: "plan" }),
       assistant,
+    }
+    if (projectKey !== null) {
+      const project = db.prepare("SELECT id, profile_id FROM projects WHERE key = ?").get(projectKey) ?? usage("no project has the file's project_key")
+      const inProject = (name, number) =>
+        insertTask(runId(`task ${name}`), { profile_id: project.profile_id, project_id: project.id, number, worktree_path: path.join(dir, "workspace") })
+      tasks.in_project = inProject("in_project", 901)
+      tasks.in_project_too = inProject("in_project_too", 902)
+      tasks.project_review = insertTask(runId("task project_review"), { project_id: project.id, kind: "review", parent_id: tasks.in_project })
+      fs.mkdirSync(path.join(dir, "workspace"), { recursive: true })
+      kept = { project: project.id, profile: project.profile_id, task: tasks.in_project }
+      for (const [rel, data] of Object.entries(setup.workspace ?? {})) fs.writeFileSync(path.join(dir, "workspace", rel), Buffer.from(data, "base64"))
     }
     for (const [name, r] of Object.entries(runs)) {
       const id = runId(name)
@@ -210,6 +232,7 @@ function addRuns(dir, runs, setup = {}) {
       }
     }
     db.exec("PRAGMA wal_checkpoint(TRUNCATE)")
+    return kept
   } finally {
     db.close()
   }
@@ -229,11 +252,18 @@ async function serveSite(pages) {
   return { url: `http://127.0.0.1:${server.address().port}`, close: () => server.close() }
 }
 
-/** `v` with "<site>" in its strings as the site's address. */
-const withSite = (v, site) => (v === undefined || site === null ? v : JSON.parse(JSON.stringify(v).replaceAll("<site>", site)))
+/** `v` with "<site>" in its strings as the site's address, "<data-dir>" as the host's folder, and what cases kept by its name. */
+function filled(v, host) {
+  if (v === undefined) return v
+  let text = JSON.stringify(v)
+  for (const [name, value] of Object.entries({ site: host.site, "data-dir": host.dataDir, ...host.kept }))
+    if (value !== null) text = text.replaceAll(`<${name}>`, value)
+  return JSON.parse(text)
+}
 
 /** Every request of a case: one for each run, server and auth. */
 function expand(c) {
+  if (c.rpc !== undefined) return [{ ...c, label: `${c.name} [${c.rpc[0]}]` }]
   const out = []
   for (const run of c.runs)
     for (const server of c.servers)
@@ -241,16 +271,62 @@ function expand(c) {
   return out
 }
 
-/** Calls an RPC over HTTP with the board token, failing on anything but a success. */
-async function rpc(host, tag, payload) {
+/** Calls an RPC over HTTP with the board token: its answer's text. */
+async function ask(host, tag, payload) {
   const response = await fetch(`${host.url}/api/rpc`, {
     method: "POST",
     headers: { "content-type": "application/ndjson", authorization: `Bearer ${host.token}` },
     body: `${JSON.stringify({ _tag: "Request", id: "1", tag, payload, headers: [] })}\n`,
     signal: AbortSignal.timeout(PATIENCE),
   })
-  const text = await response.text()
+  return response.text()
+}
+
+/** Calls an RPC, failing on anything but a success. */
+async function rpc(host, tag, payload) {
+  const text = await ask(host, tag, payload)
   if (!text.includes('"_tag":"Success"')) throw new Error(`${tag} on ${host.url}: ${text}`)
+}
+
+/** The host's board events of `type`, from a `board.watch` with `events_only`: `take(n)` is the next n, waited for. */
+async function watchEvents(host, type) {
+  const socket = new WebSocket(`${host.url.replace(/^http/, "ws")}/api/rpc`)
+  const seen = []
+  let wake = null
+  const ready = new Promise((resolve, reject) => {
+    socket.addEventListener("error", () => reject(new Error(`couldn't open a websocket to ${host.url}`)))
+    socket.addEventListener("message", (e) => {
+      for (const line of String(e.data)
+        .split("\n")
+        .filter((l) => l.trim())) {
+        const m = JSON.parse(line)
+        if (m._tag !== "Chunk") continue
+        for (const v of m.values) {
+          if (v.type === "hello") resolve()
+          else if (v.type === type) seen.push(v)
+        }
+        socket.send(`${JSON.stringify({ _tag: "Ack", requestId: m.requestId })}\n`)
+        wake?.()
+      }
+    })
+  })
+  await new Promise((resolve) => socket.addEventListener("open", resolve, { once: true }))
+  const headers = [["authorization", `Bearer ${host.token}`]]
+  socket.send(`${JSON.stringify({ _tag: "Request", id: "1", tag: "board.watch", payload: { events_only: true }, headers })}\n`)
+  await ready
+  return {
+    take: async (n) => {
+      const deadline = Date.now() + 5000
+      while (seen.length < n && Date.now() < deadline)
+        await new Promise((resolve) => {
+          wake = resolve
+          setTimeout(resolve, Math.max(0, deadline - Date.now()))
+        })
+      // All there are: one more than a case says is a difference too.
+      return seen.splice(0).map((event) => Object.fromEntries(Object.entries(event).filter(([key]) => key !== "seq")))
+    },
+    close: () => socket.close(),
+  }
 }
 
 /** The cases file's `mask_times`. */
@@ -258,14 +334,29 @@ let maskTimes = false
 
 const TIME = /\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?Z/g
 
+/** Takes what a case `keep`s from an answer's text. */
+function keep(host, r, text) {
+  for (const [name, pattern] of Object.entries(r.keep ?? {})) {
+    const found = new RegExp(pattern).exec(text)?.[1]
+    if (found === undefined) throw new Error(`${r.label}: no ${name} (${pattern}) in ${host.url}'s answer: ${text}`)
+    host.kept[name] = found
+  }
+}
+
 async function send(host, r) {
+  if (r.rpc !== undefined) {
+    const answer = await ask(host, r.rpc[0], filled(r.rpc[1] ?? null, host))
+    keep(host, r, answer)
+    const said = ignored(answer, r.ignore ?? [], host)
+    return { body: json(maskTimes ? said.replace(TIME, "<time>") : said) }
+  }
   const run = runId(r.run)
   const headers = { accept: r.accept ?? "application/json" }
   const secret =
     r.auth === "run" ? runSecret(host.token, run) : r.auth === "board" ? host.token : r.auth === "other" ? runSecret(host.token, runId("plan")) : null
   if (secret !== null) headers.authorization = `Bearer ${secret}`
   if (r.lastEventId !== undefined) headers["last-event-id"] = r.lastEventId
-  const body = withSite(r.call !== undefined ? { jsonrpc: "2.0", id: 7, method: "tools/call", params: r.call } : r.body, host.site)
+  const body = filled(r.call !== undefined ? { jsonrpc: "2.0", id: 7, method: "tools/call", params: r.call } : r.body, host)
   const method = r.method ?? "POST"
   const text = r.raw ?? (body === undefined ? undefined : JSON.stringify(body))
   if (text !== undefined) headers["content-type"] = "application/json"
@@ -276,7 +367,9 @@ async function send(host, r) {
     signal: AbortSignal.timeout(PATIENCE),
   })
   const type = response.headers.get("content-type")
-  const raw = ignored(await response.text(), r.ignore ?? [], host)
+  const answer = await response.text()
+  keep(host, r, answer)
+  const raw = ignored(answer, r.ignore ?? [], host)
   const got = maskTimes ? raw.replace(TIME, "<time>") : raw
   return {
     status: response.status,
@@ -395,6 +488,7 @@ async function main() {
   const requests = file.cases.filter((c) => !o.only || o.only.test(c.name)).flatMap(expand)
   maskTimes = file.mask_times === true
   const started = []
+  const watches = []
   const site = file.site === undefined ? null : await serveSite(file.site)
   const spacesd = file.fake_docker === true ? await startSpacesd() : null
   const masks = (file.mask ?? []).map((m) => new RegExp(m, "gu"))
@@ -409,25 +503,37 @@ async function main() {
       if (spacesd !== null) gh.HUNTAWAY_FAKE_SPACESD_PORT = String(spacesd.port)
       if (file.fake_desktop === true)
         gh.HUNTAWAY_CUA_DRIVER_RELEASE = JSON.stringify({ version: "0.0.0-none", url: "http://127.0.0.1:1/no-downloads", bytes: 1, sha256: "0".repeat(64) })
-      ts = startServer(["--no-agents", "--fake-gh", ...desktop, `--from=${source.dataDir}`], gh)
+      const agents = file.fake_agy === true ? ["--fake-claude", "--fake-agy"] : ["--no-agents"]
+      ts = startServer([...agents, "--fake-gh", ...desktop, `--from=${source.dataDir}`], gh)
       started.push(ts)
-      rust = startServer(["--rust", "--no-agents", "--fake-gh", ...desktop, `--from=${source.dataDir}`], gh)
+      rust = startServer(["--rust", ...agents, "--fake-gh", ...desktop, `--from=${source.dataDir}`], gh)
       started.push(rust)
     } finally {
       stopServer(source)
     }
     // Once they run: a run a starting server finds with no agent behind it, it ends.
-    addRuns(ts.dataDir, file.runs, file.setup)
-    addRuns(rust.dataDir, file.runs, file.setup)
+    for (const h of [ts, rust]) {
+      h.kept = addRuns(h.dataDir, file.runs, file.setup, file.project_key ?? null)
+    }
     for (const [method, payload] of file.calls ?? []) for (const h of [ts, rust]) await rpc(h, method, payload)
     ts.site = rust.site = site?.url ?? null
     const experiments = file.setup?.experiments ?? []
     if (experiments.length > 0) for (const h of [ts, rust]) await rpc(h, "host.updateSettings", { patch: { experiments } })
     if (!o.quiet) console.log(`TypeScript host ${ts.url} (${ts.dataDir}), Rust host ${rust.url} (${rust.dataDir})`)
     const t = { same: 0, differs: 0, known: 0, fixed: 0 }
+    const eventType = requests.find((r) => r.events)?.events.type
+    if (eventType !== undefined)
+      for (const h of [ts, rust]) {
+        h.events = await watchEvents(h, eventType)
+        watches.push(h.events)
+      }
+    const answered = async (h, r) => {
+      const got = await send(h, r)
+      return masked(r.events ? { ...got, events: await h.events.take(r.events.count) } : got, masks)
+    }
     for (const r of requests) {
-      const a = masked(await send(ts, r), masks)
-      const b = masked(await send(rust, r), masks)
+      const a = await answered(ts, r)
+      const b = await answered(rust, r)
       const diff = differences(a, b)
       if (o.show?.test(r.name)) {
         const text = b.body?.result?.content?.[0]?.text
@@ -457,6 +563,7 @@ async function main() {
     process.exitCode = t.differs || t.fixed ? 1 : 0
   } finally {
     site?.close()
+    for (const w of watches) w.close()
     spacesd?.child.kill()
     if (o.keep) for (const h of started) console.log(`kept ${h.url}: . ${h.env}; stop: scripts/test-server.sh stop ${h.dataDir}`)
     else for (const h of started) stopServer(h)

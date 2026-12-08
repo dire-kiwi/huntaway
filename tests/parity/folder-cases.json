@@ -26,6 +26,8 @@
       "payload": { "task_id": "$tsTasks[key=TS-1].id", "limit": 100 },
       "stream": 1
     },
+    { "name": "images.list, the renamed project", "method": "images.list", "payload": { "project_id": "$projects[key=TS].id" } },
+    { "name": "images.ofTask, the first task's", "method": "images.ofTask", "payload": { "task_id": "$tsTasks[key=TS-1].id" } },
     { "name": "board.watch, the snapshot", "method": "board.watch", "payload": {}, "stream": 1 }
   ]
 }
