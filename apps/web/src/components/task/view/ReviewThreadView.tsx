@@ -16,6 +16,7 @@ import { Button, cost, IconButton } from "../../ui"
 import { PanelButtons, useControlsFit, useWide, type Mode } from "./layout"
 import { Row, Section } from "./details/Section"
 import { SubagentsSection } from "./details/SubagentsSection"
+import { WindowControlsSpace } from "../../layout/WindowControls"
 
 const NO_REVIEW = <div className="rounded-xl border border-dashed border-line p-6 text-center text-[13px] text-muted">No review has run yet.</div>
 const NO_STEP = <div className="rounded-xl border border-dashed border-line p-6 text-center text-[13px] text-muted">This step hasn't run yet.</div>
@@ -96,6 +97,7 @@ export function ReviewThreadView({ thread, mode }: { thread: Task; mode: Mode })
             {controlsInRow && controls}
             {mode !== "page" && <PanelButtons mode={mode} />}
           </div>
+          {mode === "page" && <WindowControlsSpace side="right" className="-mr-3" />}
         </div>
         {!controlsInRow && <div className="no-drag flex flex-wrap items-center gap-2 px-3 pb-2">{controls}</div>}
       </header>

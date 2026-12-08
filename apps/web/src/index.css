@@ -85,11 +85,15 @@ body {
   scrollbar-color: #2c2c38 transparent;
 }
 
-/* Electron: let the title area drag the window */
+/* Electron: the top bars drag the desktop app's window, which has no title bar (HE-140), but not what is on them or
+   over them: the controls on a bar, a menu or a dialog's backdrop. A drag area takes the clicks even under another
+   element, unless that one is no-drag. */
 .drag {
   -webkit-app-region: drag;
 }
-.no-drag {
+.no-drag,
+.drag :is(button, a, input, select, textarea, label, summary, [role="button"], [contenteditable], [tabindex]),
+.fixed:not(.drag) {
   -webkit-app-region: no-drag;
 }
 

@@ -59,6 +59,7 @@ import { BrowserButton, BrowserPane, useBrowserShare } from "./Browser"
 import { useSoughtTask } from "./view/useSoughtTask"
 // 6.6: a workflow's tabs and runs.
 import { isWorkflowTab, useWorkflowRuns, workflowRunning, workflowTab, workflowTabs } from "./Workflows"
+import { WindowControlsSpace } from "../layout/WindowControls"
 
 // Step 1 (docs/plan/09-frontend.md, "Step 1 as done for task/"): what the task view has that needs a later milestone is
 // left out here, each with a note: none of the browser pane any more (HE-62, which brought its splitter; the desktop view,
@@ -134,7 +135,7 @@ export function TaskPanel({ panel }: { panel: Panel }) {
           narrow
             ? "animate-slide-in-right absolute inset-0 z-30"
             : panel.expanded
-              ? "fixed inset-3 z-40 mx-auto max-w-[1400px] overflow-hidden rounded-xl border border-line shadow-2xl shadow-black/50 md:inset-x-10 md:inset-y-8"
+              ? "fixed inset-3 z-40 mx-auto max-w-[1400px] overflow-hidden rounded-xl border border-line shadow-2xl shadow-black/50 md:inset-x-10 md:top-[max(2rem,env(titlebar-area-height,0px))] md:bottom-8"
               : // At least 480 wide where half would be less (a tablet, a small window), leaving a strip of the board.
                 "animate-slide-in-right absolute top-12 right-0 bottom-0 z-30 w-1/2 min-w-[min(100%-3rem,480px)] border-l border-line shadow-2xl shadow-black/50",
         )}
@@ -170,7 +171,7 @@ export function TaskModal({ taskId }: { taskId: string }) {
         role="dialog"
         aria-modal="true"
         aria-label="Task"
-        className="fixed inset-3 mx-auto max-w-[1400px] overflow-hidden rounded-xl border border-line bg-bg shadow-2xl shadow-black/50 narrow:inset-0 narrow:rounded-none narrow:border-0 md:inset-x-10 md:inset-y-8"
+        className="fixed inset-3 mx-auto max-w-[1400px] overflow-hidden rounded-xl border border-line bg-bg shadow-2xl shadow-black/50 narrow:inset-0 narrow:rounded-none narrow:border-0 md:inset-x-10 md:top-[max(2rem,env(titlebar-area-height,0px))] md:bottom-8"
       >
         <TaskView taskId={taskId} mode="modal" />
       </div>
@@ -560,6 +561,7 @@ export function TaskView({ taskId, mode = "page", aside, extra }: { taskId: stri
             {narrow && run}
             {mode !== "page" && <PanelButtons mode={mode} />}
           </div>
+          {mode === "page" && <WindowControlsSpace side="right" className="-mr-3" />}
         </div>
         {/* A phone's row scrolls sideways, with the tabs first (and Start or Stop in the row above), fading out at the edge. */}
         {!controlsInRow && (

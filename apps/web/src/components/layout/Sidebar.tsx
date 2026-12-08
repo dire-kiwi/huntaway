@@ -30,6 +30,7 @@ import { useProjectMenus } from "./sidebar/useProjectMenus"
 import { usePageShortcuts } from "./usePageShortcuts"
 import { useSidebarStats } from "./sidebar/useSidebarStats"
 import { useBoard } from "../../state/board"
+import { WindowControlsSpace } from "./WindowControls"
 
 /** `drawer`: in the narrow layout's drawer, which it fills. */
 export function Sidebar({ route, drawer }: { route: Route; drawer?: boolean | undefined }) {
@@ -68,6 +69,7 @@ export function Sidebar({ route, drawer }: { route: Route; drawer?: boolean | un
   return (
     <aside className={clsx("flex h-full shrink-0 flex-col border-r border-line bg-panel", drawer ? "w-full" : "w-60")}>
       <div className="drag flex h-12 items-center gap-2 px-4">
+        {!drawer && <WindowControlsSpace side="left" className="-ml-4" />}
         <img src="/icon.svg" className="h-5 w-5" alt="" />
         <span className="text-[13.5px] font-semibold tracking-tight">Huntaway</span>
         <span

@@ -12,6 +12,7 @@ import { ChunkBoundary, ChunkError } from "./components/layout/ChunkError"
 import { Sidebar } from "./components/layout/Sidebar"
 import { RehearsalBanner } from "./components/layout/RehearsalBanner"
 import { UnhandledErrors } from "./components/layout/UnhandledErrors"
+import { DragStrip } from "./components/layout/WindowControls"
 import { TokenScreen } from "./components/settings/TokenScreen"
 // 6.1
 import { startToolKeepalive } from "./components/task/terminalTools"
@@ -113,15 +114,34 @@ export function App() {
     return () => window.removeEventListener("keydown", onKey)
   }, [drawerOpen])
 
-  if (authed === false) return <TokenScreen />
-  if (authed === null) return <BoardLoading />
+  // These pages have no top bar to move the desktop app's window by: a strip over their top does.
+  if (authed === false)
+    return (
+      <>
+        <DragStrip />
+        <TokenScreen />
+      </>
+    )
+  if (authed === null)
+    return (
+      <>
+        <DragStrip />
+        <BoardLoading />
+      </>
+    )
   // A board with none of its own can still link hosts that have some (Settings → Hosts, M7).
   if (profiles.length === 0) {
-    if (!loaded) return <BoardLoading />
     return (
-      <ChunkBoundary resetKey={route.name}>
-        <Suspense fallback={<PageLoading />}>{route.name === "settings" ? <Settings tab={route.tab} /> : <Onboarding />}</Suspense>
-      </ChunkBoundary>
+      <>
+        {route.name !== "settings" && <DragStrip />}
+        {!loaded ? (
+          <BoardLoading />
+        ) : (
+          <ChunkBoundary resetKey={route.name}>
+            <Suspense fallback={<PageLoading />}>{route.name === "settings" ? <Settings tab={route.tab} /> : <Onboarding />}</Suspense>
+          </ChunkBoundary>
+        )}
+      </>
     )
   }
 
