@@ -7,7 +7,10 @@ use serde_json::Value;
 #[test]
 fn every_server_lists_its_tools_in_order() {
     let names: Vec<&str> = servers().iter().map(|s| s.server.as_str()).collect();
-    assert_eq!(names, ["huntaway", "gh", "desktop", "spaces", "browser"]);
+    assert_eq!(
+        names,
+        ["huntaway", "gh", "desktop", "spaces", "browser", "images"]
+    );
     let board: Vec<&str> = server_tools("huntaway")
         .expect("the board's")
         .iter()

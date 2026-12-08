@@ -58,7 +58,8 @@ into its answer as `as` reads it) labels each host's value, and from then on it 
 that case's answers and later ones'; a new row's time is left out with the case's `ignore` (`created_at`). A case's
 `events: n` takes the n board events the call published from a `board.watch` with `events_only` the run keeps open on
 each host, and compares them with its answer; an event no case asked for is reported with the next case, or at the
-end. A write case runs over HTTP only (`transports`), so it writes once. `--record` writes those events too. Every
+end. A write case runs over HTTP only (`transports`), so it writes once. A cases file's `sql` adds rows no RPC makes to
+the board both hosts get copies of (the gallery's images, HE-148). `--record` writes those events too. Every
 case that publishes events says how many, so none is left to land on a later case as a stray, which would depend on
 when it arrived; the watch waits for events as long as its socket is open (a quiet stretch of reads doesn't end it).
 
@@ -174,6 +175,14 @@ The gh server's tools (R5.3) are called for real, on the fake GitHub (`--fake-gh
 on both hosts): views, lists, checks pending, comments, issues, runs and their logs, the API, merges (a stacked level
 with merge-async, one below an unmerged level), an account gh isn't signed in to, and the refusals.
 
+The images server's tools (HE-148, HE-153) make images on both hosts in `tests/parity/mcp-cases-images.json`
+(`fake_agy: true`: agents on, and `test-server.sh --fake-agy`, packages/testing's `fake-agy` as the host's Antigravity
+CLI, in a home of the server's own): whom the server is offered to, images made, edited from the gallery and from files,
+attached and removed, a profile's own account, and every refusal. Each case compares the answer, with `events` the board
+events it published, and `rpc` cases the rows (`images.list`); `keep` has each host's image id for later cases. A test
+server without `--fake-agy` has no Antigravity CLI, so none reaches the user's account. `tests/parity/runs-flow.sh` runs
+both hosts with it too, so the runs' launches include the server.
+
 Below it, `rust/mcp/tests/decode.rs` holds the arguments' check to Effect's own messages for thousands of arguments
 `rust/mcp/scripts/fixtures.mjs` made from every tool's schema, and `rust/mcp/tests/servers.rs` holds `tools/list` to
 the recorded listings, without Node.
@@ -209,6 +218,9 @@ The folder is the format that matters most, because no importer stands between t
    claude sleeping 3 s before each reply, `--fake-gh` too), the second re-attaches the reviewer's run, takes its
    `submit_review` and its end, and acts on the review; the task, its thread and the reviewer's are the same all four
    ways.
+
+The generated images (HE-148) are rows no RPC makes: step 1 adds two to the database, the Rust host takes one off its
+task and removes the other, and all the hosts list them.
 
 Further families of rows (threads, runs, reviews, workflows, automations, documents, attachments, learning, links)
 join step 1 and the cases file as the Rust host reads them.

@@ -202,7 +202,7 @@ fn agy(dir: &Path, out: &str, err: &str, code: i32) -> String {
     let script = format!(
         "#!/bin/sh\n{{ echo \"$*\"; echo \"$HOME\"; cat \"$HOME/.gemini/antigravity-cli/antigravity-oauth-token\" 2>/dev/null || echo none; stat -c %a \"$(pwd)\"; echo \"$AGY_CLI_DISABLE_AUTO_UPDATE\"; }} > {d}/seen\nprintf '%s\\n' '{out}'\nprintf '%s\\n' '{err}' >&2\nexit {code}\n"
     );
-    huntaway_platform::proc::write_executable(&dir.join("agy"), script).unwrap();
+    huntaway_platform::proc::write_executable(dir.join("agy"), script).unwrap();
     format!("{d}/agy acp --verbose")
 }
 

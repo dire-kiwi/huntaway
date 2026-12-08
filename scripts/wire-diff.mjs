@@ -27,7 +27,9 @@
 //   --keep               leave the servers this started running
 //   --quiet              print only what differs or is missing, and the totals
 //
-// A cases file is {"ignore": [keys], "cases": [case...]}. A case is:
+// A cases file is {"ignore": [keys], "cases": [case...]}, and may have "sql": statements run on the demo board both
+// hosts get copies of, for rows no RPC makes (HE-148: an image is made by an agent's call); with --ts and --rust they
+// aren't run. A case is:
 //   name        what it's called in the report (default: the method)
 //   method      the RPC's tag; payload its payload (default null)
 //   token       "board" (default), "none" (no authorization) or "bad" (a wrong token)
@@ -68,6 +70,7 @@
 import { execFileSync, spawn } from "node:child_process"
 import fs from "node:fs"
 import path from "node:path"
+import { DatabaseSync } from "node:sqlite"
 import { fileURLToPath } from "node:url"
 import { isDeepStrictEqual } from "node:util"
 
@@ -161,6 +164,17 @@ function startServer(args, env = process.env) {
   const dir = out.match(/^export HUNTAWAY_TEST_DATA_DIR=(.*)$/m)?.[1]
   if (!dir) throw new Error(`test-server.sh ${args.join(" ")} printed no data folder:\n${out}`)
   return readEnv(dir)
+}
+
+/** Runs a cases file's `sql` on the board of the (running) server at `dir`. */
+function addRows(dir, sql) {
+  const db = new DatabaseSync(path.join(dir, "board.db"), { timeout: 5000 })
+  try {
+    for (const statement of sql) if (db.prepare(statement).run().changes === 0) throw new Error(`no row came of ${statement}`)
+    db.exec("PRAGMA wal_checkpoint(TRUNCATE)")
+  } finally {
+    db.close()
+  }
 }
 
 function stopServer(host) {
@@ -515,7 +529,7 @@ function loadCases(o) {
       .flatMap((c) => JSON.stringify(c.payload ?? null).match(/"\$\w+/g) ?? [])
       .map((r) => r.slice(2)),
   )
-  return { ignore: file.ignore ?? [], cases: cases.filter((c) => wanted(c) || needed.has(c.as)) }
+  return { sql: file.sql ?? [], ignore: file.ignore ?? [], cases: cases.filter((c) => wanted(c) || needed.has(c.as)) }
 }
 
 /** Compares the TypeScript side's answers (`a`) with the Rust side's (`b`): prints the report, answers the totals. */
@@ -584,7 +598,7 @@ function recorded({ name, transport, sent, got, messages }) {
 
 async function main() {
   const o = parseArgs(process.argv.slice(2))
-  const { ignore, cases } = loadCases(o)
+  const { sql, ignore, cases } = loadCases(o)
   const transports = o.transport === "both" ? ["http", "ws"] : [o.transport]
 
   if (o.host) {
@@ -622,6 +636,7 @@ async function main() {
       // start again at each boot, and the server that made the demo board has numbered its rows' events.
       const source = startServer(["--demo", "--no-agents", ...(o.seed ? ["--seed"] : [])])
       try {
+        if (sql.length > 0) addRows(source.dataDir, sql)
         // gh is the fake GitHub on both (each its own copy of tests/parity/mcp-github.json), never the machine's.
         const gh = { ...process.env, HUNTAWAY_FAKE_GH_SEED: path.join(root, "tests/parity/mcp-github.json") }
         if (o.fakeDesktop) gh.HUNTAWAY_CUA_DRIVER_RELEASE = FAKE_CUA_RELEASE

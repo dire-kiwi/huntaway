@@ -14,8 +14,8 @@ if [ -d "$env" ]; then dir=$env; else dir=$(sed -n 's/^export HUNTAWAY_TEST_DATA
 rpc() { "$root/apps/server/bin/huntaway" rpc --env "$env" "$@"; }
 field() { node -e 'let v=JSON.parse(require("fs").readFileSync(0,"utf8"));for(const k of process.argv[1].split("."))v=v[k];console.log(v)' "$1"; }
 
-mkdir -p "$dir/fake-agy/home"
-cat > "$dir/fake-agy/agy" << 'EOF'
+mkdir -p "$dir/stand-in-agy/home"
+cat > "$dir/stand-in-agy/agy" << 'EOF'
 #!/bin/sh
 [ "$*" = "usage --json" ] || { echo "a stand-in agy: $*" >&2; exit 9; }
 cat << 'JSON'
@@ -28,9 +28,9 @@ cat << 'JSON'
     {"id":"3p-5h","name":"Five Hour Limit Remaining","window":"5h","remaining_fraction":0.05,"reset_time":"1970-01-01T00:00:00Z"}]}]}}}
 JSON
 EOF
-chmod +x "$dir/fake-agy/agy"
+chmod +x "$dir/stand-in-agy/agy"
 claude=$(rpc configs.list | field 0.id)
-agy=$(rpc configs.create "{\"config\":{\"name\":\"Antigravity\",\"agent\":\"acp\",\"command\":\"$dir/fake-agy/agy acp\",\"config_dir\":\"$dir/fake-agy/home\"}}" | field id)
+agy=$(rpc configs.create "{\"config\":{\"name\":\"Antigravity\",\"agent\":\"acp\",\"command\":\"$dir/stand-in-agy/agy acp\",\"config_dir\":\"$dir/stand-in-agy/home\"}}" | field id)
 # Another ACP agent, which has no Show usage.
 rpc configs.create "{\"config\":{\"name\":\"Other ACP\",\"agent\":\"acp\",\"command\":\"my-agent --acp\",\"config_dir\":\"\"}}" > /dev/null
 profile=$(rpc profiles.list | field 0.id)

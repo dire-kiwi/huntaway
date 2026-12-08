@@ -41,11 +41,14 @@
 //   TES-13 "fake-ask-permission fake-cut-emoji": as TES-4, every line of the agent's with half an emoji in it.
 // The report also has what the fake claude's agent runs were started with (its log): their config folders
 // (`CLAUDE_CONFIG_DIR`; runs-flow.sh gives the seed an empty one of its own) and the lead's `--add-dir`s.
+// For `--agent acp` the report has each run's `acp.json` too, in the order they were written: its MCP servers and the
+// tools it may call without asking (`approved_mcp`, HE-147; the images server's with --fake-agy), the board's address
+// and secrets left out.
 // It prints (or writes to --out) each task (`tasks.get`), its context (`tasks.context`, the meter's breakdown) and its
 // thread (`threads.page`), normalized. `--compare` exits
 // 1 with the differences when two such files differ.
 import { execFileSync } from "node:child_process"
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs"
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
 
@@ -339,6 +342,8 @@ const normal = (v) =>
             .replace(/\bcall_[0-9a-f]{12}\b/gu, "call_<id>")
             // When a fake limit resets: the fake says so from its clock.
             .replace(/resets \d{1,2}:\d\d(am|pm)/gu, "resets <clock>")
+            // A task's temp folder, named for its data folder and task.
+            .replace(/\/ha-[0-9a-f]{8}\/[0-9a-f]{12}\b/gu, "/<temp>")
             // Commits: each host's run makes its own.
             .replace(/\b[0-9a-f]{40}\b/gu, "<sha>")
             .replace(/\b[0-9a-f]{10}\b/gu, "<sha>")
@@ -370,8 +375,30 @@ const started = (() => {
     lead_dirs: runs.filter((e) => String(e.prompt).includes("TES-12: Across")).map(addDirs),
   })
 })()
+// Each ACP run's spec. What differs by host or run is left out: the program that bridges the board's tools, the port,
+// and the values of headers and variables, which are secrets.
+const specs = () => {
+  const runs = join(dataDir, "runs")
+  const files = readdirSync(runs)
+    .map((id) => join(runs, id, "acp.json"))
+    .filter((f) => existsSync(f))
+    .sort((a, b) => statSync(a).mtimeMs - statSync(b).mtimeMs)
+  const unnamed = (list) => list?.map((x) => ({ ...x, value: "<value>" }))
+  return files.map((f) => {
+    const spec = JSON.parse(readFileSync(f, "utf8"))
+    const servers = spec.mcp_servers.map((m) => ({
+      ...m,
+      ...(m.command === undefined ? {} : { command: "<huntaway>" }),
+      ...(m.url === undefined ? {} : { url: m.url.replace(/127\.0\.0\.1:\d+/u, "<host>") }),
+      ...(m.headers === undefined ? {} : { headers: unnamed(m.headers) }),
+      ...(m.env === undefined ? {} : { env: unnamed(m.env) }),
+    }))
+    return normal({ ...spec, mcp_servers: servers })
+  })
+}
 const report = {
   started,
+  specs: agent === "acp" ? specs() : null,
   dropped: normal({ queued_message: dropped.queued_message }),
   stopped,
   waited: waited === null ? null : normal({ waiting: waited.waiting, status: waited.status, limit_reset_at: waited.limit_reset_at }),

@@ -8,7 +8,8 @@
 #    depending on another, in a pen, labelled, starred, moved), a project's and a profile's changes, a config, the
 #    host's settings; a link's title is a string cut in an emoji, which JSON.stringify writes as a lone surrogate. It
 #    stops, and its first task's thread gets items as the TypeScript host writes them (JSON.stringify): a message cut
-#    in an emoji and a tool call whose input nests 300 deep, deeper than serde_json reads by default. Then it starts
+#    in an emoji and a tool call whose input nests 300 deep, deeper than serde_json reads by default, and two generated
+#    images (HE-148). Then it starts
 #    again, so its reads are a first boot's as the others' are, and wire-diff.mjs saves its answers to the cases
 #    (default tests/parity/folder-cases.json; wire-diff reads a lone surrogate as U+FFFD, as the Rust host does).
 # 2. It stops (its folder kept), and a Rust server starts on a copy of that folder: its answers must be the same. Before
@@ -16,7 +17,7 @@
 #    plugin host copies them into the plugin's database (R7.13), which step 4 reads (folder-cases-rust.json).
 # 3. The Rust server makes rows through its RPCs (R2.2 to R2.4): a project from a new folder, renamed (a former key),
 #    tasks in it (one depending on another, in a pen, labelled, one merging into another and then deleted), a scratch
-#    task, a pen, a change to a task the TypeScript host made. It restarts, and wire-diff.mjs saves its answers to both
+#    task, a pen, a change to a task the TypeScript host made, one of its images taken off the task and one removed. It restarts, and wire-diff.mjs saves its answers to both
 #    cases files (the second, tests/parity/folder-cases-rust.json, reads what it made).
 # 4. It stops, and a TypeScript server starts on a copy of the folder the Rust one wrote: its answers must be the Rust
 #    host's, to both files.
@@ -125,6 +126,11 @@ node -e '
   items.forEach((item, pos) =>
     db.prepare("INSERT INTO thread_items (task_id, id, pos, type, data, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)")
       .run(task, item.id, pos, item.type, JSON.stringify(item), at, at))
+  // HE-148: images its agent generated (no RPC makes one).
+  for (const [id, title, aspect] of [["a", "Barn", "16:9"], ["b", "Gate", null]])
+    db.prepare(`INSERT INTO project_images (id, project_id, task_id, attached, title, prompt, aspect_ratio, name, size, created_at)
+      SELECT ?, project_id, id, 1, ?, ?, ?, ?, 70, ? FROM tasks WHERE id = ?`)
+      .run(id.repeat(32), title, `Draw a ${title}`, aspect, `${title}.png`, at, task)
 ' "$(var ts HUNTAWAY_TEST_DATA_DIR)/board.db" "$first"
 # A first boot's reads, as the others' will be.
 "$test_server" restart "$(var ts HUNTAWAY_TEST_DATA_DIR)" > "$work/ts-env"
@@ -175,6 +181,8 @@ rpc rust tasks.update "{\"id\":\"$after\",\"patch\":{\"position\":0.25,\"reminde
 rpc rust tasks.update "{\"id\":\"$first\",\"patch\":{\"status\":\"todo\",\"title\":\"Made by the TypeScript host, renamed by the Rust one\",\"pen\":\"Rust pen\"}}" > /dev/null
 rpc rust tasks.delete "{\"id\":\"$into\"}" > /dev/null
 rpc rust pens.create "{\"pen\":{\"profile_id\":\"$profile\",\"name\":\"Rust tab\",\"color\":\"teal\",\"active\":false}}" > /dev/null
+rpc rust images.attach "{\"id\":\"$(printf 'a%.0s' {1..32})\",\"attached\":false}" > /dev/null
+rpc rust images.remove "{\"id\":\"$(printf 'b%.0s' {1..32})\"}" > /dev/null
 rpc rust projects.update "{\"id\":\"$shop\",\"patch\":{\"name\":\"Rust shop, renamed\",\"key\":\"RSX\"}}" > /dev/null
 "$test_server" restart "$(var rust HUNTAWAY_TEST_DATA_DIR)" > "$work/rust-env"
 compare rust --save "$work/rust.json"

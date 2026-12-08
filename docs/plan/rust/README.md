@@ -89,8 +89,8 @@ Every milestone of [04-milestones.md](04-milestones.md) is built, R0 to R9 and G
 notes and what it leaves. The checks, each run against the TypeScript host or the React app as the reference
 ([03-testing.md](03-testing.md#the-switch-r95-and-g63)):
 
-- **The host.** `node scripts/wire-diff.mjs --fail-missing`: about 1,070 RPC cases the same on both hosts, none
-  different or missing, 6 known differences with their reasons. `mcp-diff` (276 same), `folder-swap.sh` (each host
+- **The host.** `node scripts/wire-diff.mjs --fail-missing`: about 1,140 RPC cases the same on both hosts, none
+  different or missing, 6 known differences with their reasons. `mcp-diff` (299 same), `folder-swap.sh` (each host
   reads what the other wrote, both ways), `cli-diff` (89 same; `import-legacy`, `--wizard` and `--completions` not
   ported), `runs-flow` and `runs-swap` (a Claude, Codex and ACP run each, and a run that goes on across a switch of
   hosts), `hosts-pairs` (linked hosts in every pairing). `pnpm test:e2e` with `HUNTAWAY_IMPL=rust`: 48 of 50, the two

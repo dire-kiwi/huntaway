@@ -130,7 +130,7 @@ pub fn of_task(c: &Connection, task: &str) -> Result<BTreeSet<String>, Fail> {
     )
 }
 
-/// The ids any task refers to.
+/// The ids any task, or a project's gallery of images (HE-148), refers to.
 pub fn referenced(c: &Connection) -> Result<BTreeSet<String>, Fail> {
     collect(
         c,
@@ -153,6 +153,11 @@ pub fn referenced(c: &Connection) -> Result<BTreeSet<String>, Fail> {
             ),
             (
                 "SELECT data AS text FROM thread_requests WHERE instr(data, 'attachments') > 0",
+                None,
+            ),
+            // HE-148: the projects' galleries, whose images outlive the threads that generated them.
+            (
+                "SELECT 'attachments/' || id || '/' || name AS text FROM project_images",
                 None,
             ),
         ],

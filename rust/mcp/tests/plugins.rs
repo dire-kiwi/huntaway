@@ -291,12 +291,14 @@ async fn a_plugins_server_is_called_through_the_boards_dispatcher_as_the_runs_ag
         serde_json::to_value(&event).unwrap(),
         json!({ "type": "plugin", "plugin": "notes", "topic": "notes", "profile_id": profile, "data": { "id": 1 }, "reload": true, "seq": 1 })
     );
-    let defined = Defined {
-        name: "notes".to_owned(),
-        pre_approved: true,
-        tools: vec!["add_note".to_owned(), "list_notes".to_owned()],
-    };
-    assert_eq!(b.t.servers.defined(), vec![defined]);
+    assert_eq!(
+        b.t.servers.defined().await,
+        vec![Defined {
+            name: "notes".into(),
+            pre_approved: true,
+            tools: vec!["add_note".into(), "list_notes".into()],
+        }]
+    );
     assert!(b.t.servers.known("notes"));
     assert!(!b.t.servers.known("nope"));
     // A wrong argument is the dispatcher's to refuse, as for any server.

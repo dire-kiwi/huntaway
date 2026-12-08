@@ -63,6 +63,17 @@ pub const BROWSER_INSTRUCTIONS: &str = concat!(
     "you make, or to read a page the user points you to."
 );
 
+/// HE-148, HE-153: the images server's (images/tools.ts), which isn't a built-in one: a run is told them where it can
+/// have images made.
+pub const IMAGES_INSTRUCTIONS: &str = concat!(
+    "`images` generates and edits images (illustrations, icons, textures, backgrounds, concept art) with the user's Antigravity account, ",
+    "whatever agent you are. Each image goes in your project's gallery on the board, where the user sees every task's, and is attached to your ",
+    "task. `generate_image` makes one from a description, `edit_image` edits an existing gallery image (by `id`) or a file in your workspace, ",
+    "temp folder or task attachments (by `path`) into a new gallery image; both show you the result and put a copy in your temp folder, which ",
+    "you can copy into the repository if the work needs it there. `list_images` and `get_image` find and fetch images the project already has. ",
+    "Not for charts, diagrams or screenshots, which code draws exactly."
+);
+
 /// A built-in server's `serverInfo.name` and `instructions`, by its name (`huntaway`, `gh`, `desktop`, `spaces`,
 /// `browser`); gh's are the ones without an account.
 pub fn server_info(server: &str) -> Option<(&'static str, &'static str)> {

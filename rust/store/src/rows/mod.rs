@@ -16,6 +16,7 @@ pub mod checkpoint;
 pub mod desktop_op;
 pub mod document;
 pub mod fanout;
+pub mod image;
 pub mod json;
 pub mod learning;
 pub mod link;

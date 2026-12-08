@@ -3,6 +3,7 @@
 
 use std::path::Path;
 
+use huntaway_platform::files::error_tag;
 use huntaway_protocol::domain::{DirEntry, DirListing};
 use huntaway_protocol::errors::RpcError;
 
@@ -37,21 +38,6 @@ pub fn parent_of(path: &str) -> Option<String> {
             let p = trimmed[..at].trim_end_matches('/');
             Some(if p.is_empty() { "/".into() } else { p.into() })
         }
-    }
-}
-
-/// How the TS server's file system names an error (`PlatformError`'s tags, from the errno).
-fn error_tag(e: &std::io::Error) -> &'static str {
-    match e.raw_os_error() {
-        Some(libc_errno) => match libc_errno {
-            2 => "NotFound",
-            1 | 13 => "PermissionDenied",
-            17 => "AlreadyExists",
-            20 | 21 | 40 => "BadResource",
-            16 => "Busy",
-            _ => "Unknown",
-        },
-        None => "Unknown",
     }
 }
 

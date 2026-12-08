@@ -1,20 +1,43 @@
-//! The built-in servers as the Rust host registers them: `tools/list` the TypeScript's recorded listings, byte for
+//! The built-in servers, and `images` (HE-148), as the Rust host registers them: `tools/list` the TypeScript's recorded listings, byte for
 //! byte, in their order, for each caller's audience; `initialize` with each server's name and instructions.
 
+use std::path::Path;
 use std::sync::Arc;
 
+use huntaway_board::Areas;
 use huntaway_mcp::builtin;
+use huntaway_mcp::images::model::{ImageModel, ModelConfig};
+use huntaway_mcp::images::{Images, tools};
 use huntaway_mcp::servers::McpServers;
 use huntaway_mcp::tool::Audience;
 use huntaway_platform::db::Db;
 use huntaway_platform::events::Events;
 use huntaway_prompts::texts::server_info;
 use huntaway_prompts::tools::{TOOLS_JSON, servers};
+use huntaway_runs::task_tmp::TaskTmp;
+use huntaway_store::datadir::DataDir;
 use serde_json::{Value, json};
 
 fn registered() -> McpServers {
     let s = McpServers::new("9.9.9");
-    builtin::register(&s, Arc::new(Db::memory(Arc::new(Events::new()))));
+    let db = Arc::new(Db::memory(Arc::new(Events::new())));
+    builtin::register(&s, db.clone());
+    let none = Path::new("/nowhere");
+    let areas = Areas::new(db.clone(), DataDir::at(none), none.into(), true);
+    let model = ImageModel::new(
+        ModelConfig {
+            exe: None,
+            no_agents: true,
+            antigravity_bin: "/nowhere/agy".into(),
+            path: String::new(),
+            home: none.into(),
+            tmp_dir: none.into(),
+            agent_env: vec![],
+        },
+        db.clone(),
+    );
+    let tmp = TaskTmp::new(db, none, None, none);
+    tools::register(&s, &Arc::new(Images::new(Arc::new(areas), model, tmp)));
     s
 }
 

@@ -26,7 +26,7 @@ rust/
   runs/          huntaway-runs           runs, permissions
   flow/          huntaway-flow           review, merge, workflows, automations
   assistant/     huntaway-assistant      docs (task documents), assistant, lsp, learning
-  mcp/           huntaway-mcp            mcp (the dispatcher and the board tools), plugins
+  mcp/           huntaway-mcp            mcp (the dispatcher and the board tools), plugins, images
   hosts/         huntaway-hosts          push (R7.11), hosts
   machine/       huntaway-machine        terminal, desktop, spaces, browser, speech
   update/        huntaway-update         update, analytics
@@ -61,7 +61,7 @@ agents
 runs             runs · permissions
 flow             review · merge · workflows · automations
 assistant        docs · assistant · lsp · learning
-mcp              mcp · plugins
+mcp              mcp · plugins · images
 hosts            push · hosts
 machine          terminal · desktop · spaces · browser · speech
 update           update · analytics
@@ -797,7 +797,7 @@ subcommand (the ACP adapter's, R3.x/R9.3).
   (…))` does, with Effect's message (`Expected string\n  at ["task_id"]`): a struct's keys in order then its index
   signature's, a union's members picked by the input's runtime type and a literal's value, a `Number`'s JSON names
   (`"Infinity"`… for a number with no `isFinite`/`isInt`), the first failing check. It checks, it doesn't transform:
-  handlers read the arguments as given. `tests/decode.rs` holds it to Effect on 7,124 arguments the script made from
+  handlers read the arguments as given. `tests/decode.rs` holds it to Effect on 7,273 arguments the script made from
   every schema (one thing wrong at a time, at every depth). A filter Effect has no representation of must pass
   everything (the script fails otherwise), like `wait`'s `shownBounds`.
 - **Registration**: `builtin::register` puts every tool of the five servers on `McpServers` in the TypeScript's order,
@@ -1666,6 +1666,26 @@ TypeScript plugins in a Node process of their own, so the docs plugin (`@dire-ki
   instructions for three kinds of run, `resources/list`, `prompts/list`, calls and their refusals); folder-swap with a
   board's legacy documents copied by the Rust host's plugin host and read by the TS host.
 
+#### As built for HE-148 and HE-153: generated images
+
+- **`huntaway-mcp::images`** is `apps/server/src/images/`, the service and the tools in one crate: what it needs (the
+  board's attachments, the tasks' temp folders of `huntaway-runs`, the ACP adapter's spec of `huntaway-agents`) is below
+  mcp, and nothing between them needs it. `antigravity` is `antigravity.ts`, `model` is `ImageModel.ts` (the task's
+  account, else the host's `agy`; one turn of `<launcher> acp-run` in a 0700 temp folder, at most 3 at a time and 5
+  minutes each), `Images` is `Images.ts` and `tools` is `ImageTools.ts`. The rows are `huntaway-store::rows::image`.
+- **The `images` server** is defined as a plugin's is (`McpServers::define`, with a `serve_when` gate), not one of the
+  built-in servers: `builtin::register` gives it no stubs, though its tools' definitions are recorded with the others'
+  (`ToolDef::built_in("images", …)`). `McpServers::defined` now leaves out a server whose gate is closed, and gives each
+  one's tools. `main.rs` registers it after the plugins, as `Main.ts` does, and before recovery.
+- **The server**: `Server.images`, `rpc/images.rs` (`images.*`, read on a read-only host too). `host.info` says its
+  `agent_clis`, which it had left empty.
+- **`huntaway-platform`**: `config.antigravity_bin` (`HUNTAWAY_ANTIGRAVITY_BIN`), and `files` (`on_path`; a file's error
+  worded as Effect's `PlatformError`, which agents are told; Node's `path.resolve`).
+- **Checked**: the cases of `antigravity.test.ts` in the module and of `Images.test.ts` in `rust/mcp/tests/images.rs`
+  (a stand-in launcher in `acp-run`'s place); on the wire, the `images: …` cases of `wire-cases.json`, the gallery in
+  folder-swap, and `tests/parity/mcp-cases-images.json`: images made and edited on both hosts by one fake `agy`
+  ([03-testing.md](03-testing.md#mcp)).
+
 #### As built in R7.14: repos, archives, Asana, fan-outs, relocation
 
 - **`huntaway-board::asana`** is `profiles/Asana.ts` (`me`, `task`, `search`, `task_gid`, `asana_label`, the 15 s
@@ -1826,6 +1846,7 @@ from the TypeScript server unless said.
 | `learning/` | 2,515 | `huntaway-assistant::learning` | — |
 | `mcp/` | 6,644 | `huntaway-mcp` (`tool_calls`, `transport`, `tools`, `wait`) | Hand-written JSON-RPC, as now; tool input schemas written out as JSON and checked against the TypeScript server's `tools/list` (not `rmcp`, for the reasons Effect's `McpServer` was not used: [14-dropped-and-open.md](../14-dropped-and-open.md#decisions-taken-in-this-plan)) |
 | `plugins/` | 432 | `huntaway-mcp::plugins` | The plugin host: a Node process, `apps/plugin-host` ([as built in R7.13](#as-built-in-r713-the-plugin-host)) |
+| `images/` | 744 | `huntaway-mcp::images` | An Antigravity turn through `acp-run`; `agy` ([as built for HE-148](#as-built-for-he-148-and-he-153-generated-images)) |
 | `push/` | 1,028 | `huntaway-hosts::push` | `p256` (ECDH, ECDSA for VAPID), `hkdf`, `aes-gcm`, `sha2`: RFC 8291 and 8292 as `push/crypto.ts` |
 | `hosts/` | 5,258 | `huntaway-hosts::hosts` | `tokio-tungstenite` for dialled links, `ssh` (the CLI), `socket2` for mDNS's multicast interface, `if-addrs`; DNS messages by hand as `discovery/dns.ts` |
 | `terminal/` | 655 | `huntaway-machine::terminal` | `tmux` (on the data folder's own socket, as now); libc's `openpty`, which **replaces the Python helper** (`python3` stops being needed; as built in R7.1, above) |

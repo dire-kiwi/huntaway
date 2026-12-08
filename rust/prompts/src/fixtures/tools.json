@@ -5476,5 +5476,218 @@
     }
    }
   ]
+ },
+ {
+  "server": "images",
+  "tools": [
+   {
+    "listed": {
+     "name": "generate_image",
+     "description": "Generate one image from a description. It takes about half a minute, up to a few minutes, and uses the user's Antigravity quota, so make what the task needs. The user sees the image in your thread in place of this call. To edit an existing image, use edit_image.",
+     "inputSchema": {
+      "type": "object",
+      "properties": {
+       "prompt": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 8000,
+        "description": "What the image shows: the subject, its setting, the style, colours, composition, and any text in it (in quotes)."
+       },
+       "title": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 100,
+        "description": "A short name for it in the gallery, which also names its file."
+       },
+       "aspect_ratio": {
+        "type": "string",
+        "enum": [
+         "1:1",
+         "16:9",
+         "9:16",
+         "4:3",
+         "3:4"
+        ],
+        "description": "Width to height. Left out, the image model picks."
+       },
+       "attach": {
+        "type": "boolean",
+        "description": "Whether it's attached to your task (default true). False keeps it in the gallery only: a draft, or one of several tries."
+       }
+      },
+      "required": [
+       "prompt",
+       "title"
+      ],
+      "additionalProperties": true
+     },
+     "annotations": {
+      "readOnlyHint": false
+     }
+    },
+    "meta": {
+     "rerunnable": false,
+     "for_reviewers": false,
+     "reviewers_only": false,
+     "learning_only": false,
+     "for_planning": false,
+     "approval_kind": null,
+     "read_only": false
+    }
+   },
+   {
+    "listed": {
+     "name": "edit_image",
+     "description": "Edit an existing image according to a description, saving the result as a new image in the project's gallery (the original stays as it was). Give either id (an image in the project's gallery, from generate_image, edit_image or list_images) or path (an image file in your workspace, temp folder or task attachments). It takes about half a minute, up to a few minutes, and uses the user's Antigravity quota. The user sees the edited image in your thread in place of this call.",
+     "inputSchema": {
+      "type": "object",
+      "properties": {
+       "id": {
+        "type": "string",
+        "description": "The id of an image in the project's gallery to edit. Give either id or path."
+       },
+       "path": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 1000,
+        "description": "Path to an image file to edit (absolute, or relative to your workspace). Give either id or path."
+       },
+       "prompt": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 8000,
+        "description": "What to change in the image: what to add, remove, restyle or adjust, and what to keep."
+       },
+       "title": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 100,
+        "description": "A short name for the edited image in the gallery, which also names its file."
+       },
+       "aspect_ratio": {
+        "type": "string",
+        "enum": [
+         "1:1",
+         "16:9",
+         "9:16",
+         "4:3",
+         "3:4"
+        ],
+        "description": "Width to height. Left out, the image model keeps or picks one."
+       },
+       "attach": {
+        "type": "boolean",
+        "description": "Whether it's attached to your task (default true). False keeps it in the gallery only: a draft, or one of several tries."
+       }
+      },
+      "required": [
+       "prompt",
+       "title"
+      ],
+      "additionalProperties": true
+     },
+     "annotations": {
+      "readOnlyHint": false
+     }
+    },
+    "meta": {
+     "rerunnable": false,
+     "for_reviewers": false,
+     "reviewers_only": false,
+     "learning_only": false,
+     "for_planning": false,
+     "approval_kind": null,
+     "read_only": false
+    }
+   },
+   {
+    "listed": {
+     "name": "list_images",
+     "description": "The images in your project's gallery, the newest first: each one's id, title, prompt, and the task that generated it.",
+     "inputSchema": {
+      "type": "object",
+      "properties": {}
+     },
+     "annotations": {
+      "readOnlyHint": true
+     }
+    },
+    "meta": {
+     "rerunnable": true,
+     "for_reviewers": false,
+     "reviewers_only": false,
+     "learning_only": false,
+     "for_planning": false,
+     "approval_kind": null,
+     "read_only": true
+    }
+   },
+   {
+    "listed": {
+     "name": "get_image",
+     "description": "Look at an image in your project's gallery, and get a copy of its file in your temp folder.",
+     "inputSchema": {
+      "type": "object",
+      "properties": {
+       "id": {
+        "type": "string",
+        "description": "The image's id, from generate_image, edit_image or list_images."
+       }
+      },
+      "required": [
+       "id"
+      ],
+      "additionalProperties": true
+     },
+     "annotations": {
+      "readOnlyHint": true
+     }
+    },
+    "meta": {
+     "rerunnable": true,
+     "for_reviewers": false,
+     "reviewers_only": false,
+     "learning_only": false,
+     "for_planning": false,
+     "approval_kind": null,
+     "read_only": true
+    }
+   },
+   {
+    "listed": {
+     "name": "attach_image",
+     "description": "Attach an image your task generated to the task, or take it off the task (it stays in the gallery).",
+     "inputSchema": {
+      "type": "object",
+      "properties": {
+       "id": {
+        "type": "string",
+        "description": "The image's id, from generate_image, edit_image or list_images."
+       },
+       "attached": {
+        "type": "boolean",
+        "description": "False takes it off. Default true."
+       }
+      },
+      "required": [
+       "id"
+      ],
+      "additionalProperties": true
+     },
+     "annotations": {
+      "readOnlyHint": false
+     }
+    },
+    "meta": {
+     "rerunnable": true,
+     "for_reviewers": false,
+     "reviewers_only": false,
+     "learning_only": false,
+     "for_planning": false,
+     "approval_kind": null,
+     "read_only": false
+    }
+   }
+  ]
  }
 ]

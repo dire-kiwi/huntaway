@@ -135,7 +135,7 @@ impl RegisteredTool {
 /// Whether a run is served a server now (the desktop's: computer use is on and there is a driver).
 pub type Gate = Arc<dyn Fn() -> BoxFuture<'static, bool> + Send + Sync>;
 
-/// HE-34: a server that isn't one of the board's own (a plugin's): what it says of itself, and what it offers each run.
+/// HE-34: a server that isn't one of the board's own (a plugin's, or HE-148's `images`): what it says of itself, and what it offers each run.
 pub trait DefinedServer: Send + Sync {
     /// `serverInfo.name` in `initialize`.
     fn title(&self) -> &str;
@@ -149,12 +149,13 @@ pub trait DefinedServer: Send + Sync {
     fn max_request_bytes(&self) -> usize;
 }
 
-/// A defined server as launches give it to runs.
+/// A defined server as launches are told of it ([`McpServers::defined`]).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Defined {
     pub name: String,
+    /// Its tools are called without asking.
     pub pre_approved: bool,
-    /// Its tools' names, in the order `tools/list` has them (HE-147: an ACP run is pre-approved each by name).
+    /// Its tools' names, in `tools/list`'s order (HE-147: an ACP run is pre-approved each by name).
     pub tools: Vec<String>,
 }
 
@@ -201,23 +202,32 @@ impl McpServers {
             .map(|(_, d)| d.clone())
     }
 
-    /// The defined servers that have tools, in the order they were defined, with whether they're pre-approved and their
-    /// tools: what launches add to runs.
-    pub fn defined(&self) -> Vec<Defined> {
-        let registry = self.registry.read().unwrap_or_else(|e| e.into_inner());
-        self.definitions
-            .read()
-            .unwrap_or_else(|e| e.into_inner())
-            .iter()
-            .filter_map(|(name, d)| {
-                let tools = registry.get(name).filter(|t| !t.is_empty())?;
-                Some(Defined {
-                    name: name.clone(),
-                    pre_approved: d.pre_approved(),
-                    tools: tools.iter().map(|t| t.name().to_owned()).collect(),
+    /// The defined servers that have tools and whose gate ([`McpServers::serve_when`]), if any, says so, in the order
+    /// they were defined: what launches add to runs.
+    pub async fn defined(&self) -> Vec<Defined> {
+        let all: Vec<Defined> = {
+            let registry = self.registry.read().unwrap_or_else(|e| e.into_inner());
+            self.definitions
+                .read()
+                .unwrap_or_else(|e| e.into_inner())
+                .iter()
+                .filter_map(|(name, d)| {
+                    let tools = registry.get(name).filter(|t| !t.is_empty())?;
+                    Some(Defined {
+                        name: name.clone(),
+                        pre_approved: d.pre_approved(),
+                        tools: tools.iter().map(|t| t.name().to_owned()).collect(),
+                    })
                 })
-            })
-            .collect()
+                .collect()
+        };
+        let mut served = Vec::new();
+        for d in all {
+            if self.serves(&d.name).await {
+                served.push(d);
+            }
+        }
+        served
     }
 
     /// Whether the board serves `server`: one of its own, or one defined.
