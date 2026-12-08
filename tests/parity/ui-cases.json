@@ -161,6 +161,19 @@
       "why": "G2.4: the `@` list of projects and tasks open. Measured 2.83%, 0.51% outside, when its rows were 27px where Chromium's are 26.75; G3.4 put them on Chromium's pixels and the codes at Chromium's widths: 1.67%, 0.17% outside (on the plain demo board). The board behind the dialog differs as the board screen does, and the React page blurs it (backdrop-blur), which GPUI can't: about 1.4% of the page's mismatch is the board behind"
     },
     {
+      "name": "new-task.mentions",
+      "path": "/",
+      "steps": ["click New task", "type See DEMO-1 and DEMO #DEMO-2 then", "wait css=[aria-label=Mentions]"],
+      "query": {
+        "new": "todo",
+        "text": "See DEMO-1 and DEMO #DEMO-2 then"
+      },
+      "seed": "tests/parity/ui-seed.sh",
+      "threshold": 2.5,
+      "outside": 0.6,
+      "why": "HE-141: the keys the description names marked as its tokens are, and listed under it. Measured 2.11%, 0.34% outside. The board behind the dialog differs as the board screen does, and the React page blurs it (backdrop-blur), which GPUI can't: about 1.4% of the page's mismatch is the board behind"
+    },
+    {
       "name": "new-task.phone",
       "path": "/",
       "size": "390x844",

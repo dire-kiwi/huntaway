@@ -8,7 +8,8 @@
 //! What the Electron app does that this one doesn't (docs/plan/rust/02-ui.md, The desktop app): the `<webview>`
 //! browser pane (a task's browser is the host's stream, as on every other client), frames (plugin pages, HTML pages
 //! and documents offer to open in the system browser, as natively everywhere: `huntaway_ui::frames::available` is
-//! false), the tray and menu, the dock badge, notifications and deep links. Its own package's update is
+//! false), the tray and menu, the dock badge, notifications, deep links and "Open in new window" (the UI keeps the
+//! page's state once for the process: The window's title bar, there). Its own package's update is
 //! [`crate::update`]'s: [`show_updating`] and [`show_restored`] are its windows' part.
 
 use std::cell::RefCell;
