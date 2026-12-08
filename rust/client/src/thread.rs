@@ -9,11 +9,11 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
-use std::time::Duration;
 
 use futures::StreamExt;
 use serde_json::{Map, Value, json};
 
+use crate::board::watch::{FIRST_BACKOFF, MOST_BACKOFF};
 use crate::observable::Observable;
 use crate::runtime::{TaskGuard, spawn};
 use crate::session::Session;
@@ -557,7 +557,7 @@ async fn watch_thread(
     preview: Observable<Option<Preview>>,
 ) {
     let rt = session.runtime().clone();
-    let mut backoff = Duration::from_secs(1);
+    let mut backoff = FIRST_BACKOFF;
     loop {
         let since = view.with(|v| v.snap.as_ref().map(|s| s.seq));
         let mut payload = json!({"task_id": task_id, "limit": WINDOW_ITEMS});
@@ -582,7 +582,7 @@ async fn watch_thread(
             }
         };
         drop(stream);
-        if let Some(e) = failed {
+        if let Some(e) = &failed {
             let last = if e.is_tagged("NotFound") {
                 Some("This task isn't on its host any more.")
             } else if e.is_tagged("Unauthorized") || e.is_tagged("Forbidden") {
@@ -598,14 +598,23 @@ async fn watch_thread(
                 return;
             }
         }
-        // Again once connected; not at once when this one never got going, and each time longer (1 s, doubling to
-        // 30 s, as the board's), so a snapshot this end can't read is not asked for in a loop.
+        // Again once connected; not at once when nothing came, so a host that keeps ending it is not asked in a loop. One
+        // answered with an error (a snapshot this end can't read, a defect) waits longer each time, to 30 s as the
+        // board's. A drop is no such answer: resuming a thread that missed nothing brings no message however long it
+        // was open.
         session.wait_connected().await;
-        if heard {
-            backoff = Duration::from_secs(1);
-        } else {
+        let refused = matches!(
+            failed,
+            Some(CallError::Failed(_) | CallError::Died(_) | CallError::Decode(_))
+        );
+        if heard || !refused {
+            backoff = FIRST_BACKOFF;
+        }
+        if !heard {
             rt.sleep(backoff).await;
-            backoff = (backoff * 2).min(crate::board::watch::MOST_BACKOFF);
+            if refused {
+                backoff = (backoff * 2).min(MOST_BACKOFF);
+            }
         }
     }
 }
@@ -614,6 +623,81 @@ async fn watch_thread(
 mod tests {
     // The cases of packages/client/test/thread.test.ts that are the reducer's and the window's.
     use super::*;
+    use crate::session::{Endpoint, SessionOptions};
+    use crate::testing::{FakeHost, TestRuntime};
+
+    /// `task-1`'s thread, watched on `a` from a window it has.
+    fn watched(rt: &Rc<TestRuntime>, a: &FakeHost) -> (Session, Observable<ThreadView>, TaskGuard) {
+        let session = Session::new(
+            rt.clone(),
+            Rc::new(a.clone()),
+            Endpoint::Url("ws://host-a/api/rpc".into()),
+            SessionOptions::new(Some("t".into())),
+        );
+        let view = Observable::new(ThreadView {
+            snap: Some(ThreadWindow::from_snapshot(&snapshot(
+                json!([msg("i1", "Hi")]),
+                3,
+            ))),
+            ..ThreadView::default()
+        });
+        let guard = watching(&session, "task-1", &view, &Observable::new(None));
+        rt.run();
+        (session, view, guard)
+    }
+
+    fn subscriptions(a: &FakeHost) -> usize {
+        a.calls()
+            .iter()
+            .filter(|(m, _)| m == "threads.watch")
+            .count()
+    }
+
+    #[test]
+    fn a_quiet_thread_subscribes_again_as_soon_each_time_it_drops() {
+        let rt = TestRuntime::new();
+        let a = FakeHost::new(&rt, "host-a");
+        // Nothing missed: the host sends nothing.
+        a.on("threads.watch", |_| Box::pin(futures::future::pending()));
+        let (_s, _view, _g) = watched(&rt, &a);
+        assert_eq!(subscriptions(&a), 1);
+        for n in 2..=9 {
+            rt.advance(3_600_000);
+            a.drop_connection();
+            rt.run();
+            a.reconnect();
+            // The session's own reconnect delay (0.5 s), then 1 s.
+            rt.advance(1500);
+            assert_eq!(subscriptions(&a), n);
+            assert_eq!(a.calls().last().unwrap().1["since"], 3);
+        }
+    }
+
+    #[test]
+    fn subscribes_again_later_and_later_while_the_thread_cant_be_read() {
+        let rt = TestRuntime::new();
+        let a = FakeHost::new(&rt, "host-a");
+        a.answer("threads.watch", |_| {
+            Err(json!({"__die": "the thread couldn't be read"}))
+        });
+        let (_s, _view, _g) = watched(&rt, &a);
+        for wait in [1000, 2000, 4000, 8000, 16000, 30000, 30000] {
+            let before = subscriptions(&a);
+            rt.advance(wait - 500);
+            assert_eq!(subscriptions(&a), before, "not before {wait} ms");
+            rt.advance(500);
+            assert_eq!(subscriptions(&a), before + 1, "after {wait} ms");
+        }
+        // A drop starts the waits again.
+        a.on("threads.watch", |_| Box::pin(futures::future::pending()));
+        rt.advance(30000);
+        let before = subscriptions(&a);
+        a.drop_connection();
+        rt.run();
+        a.reconnect();
+        rt.advance(1500);
+        assert_eq!(subscriptions(&a), before + 1);
+    }
 
     fn thread() -> Value {
         json!({"id": "th-1", "task_id": "task-1"})
