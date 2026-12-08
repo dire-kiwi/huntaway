@@ -287,3 +287,38 @@ test("the assistant's tracked work opens the tasks it follows in a dialog", asyn
     }
   })
 })
+
+test("an item of the assistant's tracked work has a menu: its task, its link, and taking it off the list", async () => {
+  const assistant = await server.rpc("assistant.get", { profile_id: profile.id })
+  const project = await makeProject(server, profile, "Menu", "MEN")
+  const followed = await makeTask(server, project, { title: "Followed from a menu" })
+  seedTracked(assistant, [
+    { id: "a", title: "Both of them", task_id: followed.id, task_key: followed.key, url: "https://example.com/issue/1" },
+    { id: "b", title: "Neither", status: "waiting_user" },
+  ])
+  await withBrowser(server, {}, async (ui) => {
+    const { page } = ui
+    const list = page.getByRole("group", { name: "Tracked work" })
+    const items = page.locator("[role=menu] [role^=menuitem]")
+    const menuOf = async (title) => {
+      await list.getByText(title, { exact: true }).click({ button: "right" })
+      await items.first().waitFor()
+      return (await items.allInnerTexts()).map((t) => t.trim())
+    }
+    await ui.run(["goto /assistant/Default", "wait Both of them", "wait 1 waiting on you"])
+    assert.deepEqual(await list.locator("[data-status]").evaluateAll((els) => els.map((e) => e.getAttribute("data-status"))), ["working", "waiting_user"])
+    assert.deepEqual(await menuOf("Both of them"), [`Open ${followed.key}`, "Open link", "Remove from the list"])
+    await items.getByText(`Open ${followed.key}`, { exact: true }).click()
+    await page.getByRole("dialog", { name: "Task" }).getByText(followed.title, { exact: true }).first().waitFor()
+    assert.equal(new URL(page.url()).searchParams.get("modal"), followed.id)
+    await ui.run(["press Escape", "gone role=dialog[name='Task']"])
+    assert.deepEqual(await menuOf("Neither"), ["Remove from the list"])
+    await items.getByText("Remove from the list", { exact: true }).click()
+    await ui.run(["gone Neither", "wait Both of them"])
+    const left = (await server.rpc("tasks.get", { id: assistant.id })).tracked
+    assert.deepEqual(
+      left.map((i) => i.id),
+      ["a"],
+    )
+  })
+})

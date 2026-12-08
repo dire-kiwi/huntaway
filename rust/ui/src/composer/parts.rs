@@ -617,7 +617,10 @@ pub fn draft_attachments(c: &Composer, d: &Draft) -> impl IntoElement {
                                     draft.update(cx, |d, cx| d.remove(&id, cx));
                                 })
                                 .a11y(
-                                    huntaway_a11y::button(format!("Remove {name}")).title("Remove"),
+                                    huntaway_a11y::button(format!("Remove {name}"))
+                                        .title("Remove")
+                                        // Over the file's chip, a link (which the mirror has over what's round it).
+                                        .attr("style", "z-index:1"),
                                 ),
                         )
                     })),
