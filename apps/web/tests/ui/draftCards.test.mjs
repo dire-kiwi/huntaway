@@ -143,7 +143,7 @@ test("an HTML mail is drawn in a frame that runs nothing and loads nothing; a Co
   })
 })
 
-// HE-141: the GPUI page cut a long mail off, and its cards' text couldn't be selected.
+// HE-141: the GPUI page cut a long mail off, its cards' text couldn't be selected, and a prompt's expiry was in UTC.
 test("a long mail scrolls in its card to its end, and its lines can be selected and copied", async () => {
   await server.rpc("host.updateSettings", { patch: { experiments: ["draft_cards"] } })
   const task = await makeTask(server, board.project, { title: "A long mail", status: "in_review" })
@@ -165,6 +165,7 @@ test("a long mail scrolls in its card to its end, and its lines can be selected 
           tool_name: "mcp__google__send_gmail_message",
           request_id: "prompt-long",
           status: "pending",
+          expires_at: "2026-11-01T10:05:00.000Z",
           codex: { id: 4, method: "mcpServer/elicitation/request" },
         },
         created_at: at,
@@ -174,7 +175,11 @@ test("a long mail scrolls in its card to its end, and its lines can be selected 
   await withBrowser(server, {}, async (ui) => {
     const { page } = ui
     await page.context().grantPermissions(["clipboard-read", "clipboard-write"])
+    const cdp = await page.context().newCDPSession(page)
+    await cdp.send("Emulation.setTimezoneOverride", { timezoneId: "America/New_York" })
     await ui.run([`goto /t/${task.id}`, "wait Sixty lines"])
+    // The time where the page is, not UTC's.
+    await page.getByText("denied at 5:05 AM if nobody answers").waitFor()
     /** The line of the mail at `y` under its subject, as a triple-click and Ctrl+C copy it. */
     const lineAt = async (y) => {
       const subject = await page.getByText("Sixty lines").last().boundingBox()

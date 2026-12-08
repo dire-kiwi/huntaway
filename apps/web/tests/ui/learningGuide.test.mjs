@@ -128,7 +128,7 @@ test("a guide read on the subject's page: its pages, an editor with its language
     await question.getByText("Why the first?").waitFor()
     await question.getByTestId("guide-answer").getByText("fake answer for C1").waitFor({ timeout: TURN })
     // Its passage is marked on the page, and stronger while its question is pointed at.
-    const marked = (name) => page.evaluate((n) => [...(CSS.highlights.get(n) ?? [])].map(String), name)
+    const marked = (which) => page.evaluate((n) => [...(CSS.highlights.get(n) ?? [])].map(String), which)
     await question.hover()
     await eventually(async () => assert.deepEqual([await marked("guide-asked"), await marked("guide-asked-active")], [[], ["its first state"]]))
     await page.mouse.move(5, 5)

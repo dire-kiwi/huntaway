@@ -18,7 +18,7 @@ answers, files and pixels with the reference directly.
 | Recorded sessions | `packages/testing/fixtures/threads/` | `cargo test` | The 42 recorded Claude and Codex sessions produce the same items through the Rust translators |
 | Prompts | `rust/prompts/tests/` | `cargo test`, fixtures from Node | Every prompt, filled with the same inputs, is the same text, byte for byte |
 | Whole server | `apps/server/tests/e2e/` (25 test files), unchanged | Vitest, with `HUNTAWAY_IMPL=rust`, which has `bin/huntaway` exec `huntaway-rs` in place of Node | The TypeScript e2e suite passes against the Rust host, through the launcher |
-| Whole app | `apps/web/tests/ui/` (134 files) | Playwright, four pairings (below) | Behaviour, found by text and role |
+| Whole app | `apps/web/tests/ui/` (136 files) | Playwright, four pairings (below) | Behaviour, found by text and role |
 | Screens | `scripts/ui-compare.mjs`, `tests/parity/ui-cases.json` | Playwright, one server, two pages | The GPUI page looks like the React page: mismatch under each screen's threshold, boxes in place |
 | Shim | `rust/shim/tests/` | `cargo test` | As now |
 
@@ -242,7 +242,7 @@ remote, a fake agent for service tests, and the fake GitHub's state. As built (R
 
 ## The UI checks on the GPUI page
 
-The 134 files of `apps/web/tests/ui` find things by visible text and role and act through Playwright. On the GPUI page
+The 136 files of `apps/web/tests/ui` find things by visible text and role and act through Playwright. On the GPUI page
 they act through the accessibility mirror ([02-ui.md](02-ui.md#the-gaps-and-how-each-is-closed)): a mirror node has
 the role, name, placeholder and title of its element, its box is the element's box, and pointer events on it reach
 the canvas at the same point, so a click passes Playwright's actionability checks and lands where a user's would.
@@ -365,8 +365,8 @@ about a screen (the "keep what's on screen" step for an older page took the work
 to keep, scrolled to it as the top row, as far as the end allowed, and then that far up again), until it was at its
 top; (2) the next card came in below the screen, where a row the list doesn't draw is only its group and pill in the
 mirror, without the fields and buttons the React page has in its DOM wherever it's scrolled. Now the keeping only
-takes a row on screen, and a new quiz card waiting for an answer has the list follow its end again, so it's drawn (a
-difference from the React thread, which leaves the scroll where the user put it). learning passes on both GPUI
+takes a row on screen, and an open quiz card the list doesn't draw is laid out for the mirror where it would be, with
+its fields and buttons (`thread/undrawn.rs`; the thread stays where the user scrolled it, as React's does). learning passes on both GPUI
 pairings since: 5 of 5 runs in a row on each, two at a time, and 12 of 12 with three at a time.
 
 A rarer failure of the same file: the New subject dialog's second `fill` went into its first field. A request a11y.js
@@ -386,7 +386,8 @@ learning and githubClone each passed 5 of 5 runs in a row on each GPUI pairing, 
 
 Files added since are in all four lists too: `windowControls.test.mjs` (HE-140: the desktop app's window buttons,
 emulated with Chromium's overlay) and `backgroundBanner.test.mjs` (the banner over the composer and Forward port, with a
-listener of the test's own and `--fake-tailcat`).
+listener of the test's own and `--fake-tailcat`), and `selectText.test.mjs` (text selected and copied: a message, a tool's output, a diff, a file)
+and `threadFollow.test.mjs` (where a thread is scrolled as it grows, and a subagent's row shown in it).
 
 #### On a CI runner
 

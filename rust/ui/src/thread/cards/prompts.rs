@@ -1725,7 +1725,9 @@ pub(super) fn prompt_rule(data: &PromptData, pending: bool) -> Option<AnyElement
     if data.rule.is_none() && expires.is_none() {
         return None;
     }
-    let at = expires.map(clock_time).unwrap_or_default();
+    let at = expires
+        .map(crate::automations::text::clock_time)
+        .unwrap_or_default();
     Some(
         t(11.5, 17.25)
             .mt(px(8.))
@@ -1759,24 +1761,6 @@ pub(super) fn prompt_rule(data: &PromptData, pending: bool) -> Option<AnyElement
             })
             .into_any_element(),
     )
-}
-
-/// A time as `localeTimeString(…, {hour: "numeric", minute: "2-digit"})` writes it in English: `3:05 PM`. The page's
-/// time zone isn't known here, so it's the time as the host wrote it (UTC).
-fn clock_time(iso: &str) -> String {
-    let hm = iso.split('T').nth(1).unwrap_or("");
-    let (h, m) = (
-        hm.get(0..2).and_then(|h| h.parse::<u32>().ok()),
-        hm.get(3..5),
-    );
-    match (h, m) {
-        (Some(h), Some(m)) => format!(
-            "{}:{m} {}",
-            if h % 12 == 0 { 12 } else { h % 12 },
-            if h < 12 { "AM" } else { "PM" }
-        ),
-        _ => iso.to_owned(),
-    }
 }
 
 // ---------- approvalDetails.tsx ----------

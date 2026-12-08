@@ -412,8 +412,10 @@ call("formatDate", { value: { "@path": "/missing" }, format: "yyyy" })
 for (const currency of [...Intl.supportedValuesOf("currency"), "XYZ", "dollars", "", "U$"]) call("formatCurrency", { value: -5.5, currency })
 const times = ["2026-01-06T14:05:09Z", "2026-01-06T14:05:09.250+13:00", "2026-12-31T00:30:00-0800", "2026-07-04", "2026-07-04T09:30", "2026-07-04 09:30:15"]
 for (const value of times)
-  for (const format of ["yyyy-MM-dd", "MMM dd, yyyy", "EEEE, d MMMM yy", "h:mm a", "hh:mm:ss a", "HH:mm", "H M E", "ISO", "", "'at' QQQ"]) call("formatDate", { value, format })
-for (const value of ["", null, "soon", "2026-02-30", "2026-13-01", "2026-01-06T24:00:00Z", "2026-01-06T14Z", 1767225600000, "Jan 6, 2026", true]) call("formatDate", { value, format: "yyyy-MM-dd HH:mm" })
+  for (const format of ["yyyy-MM-dd", "MMM dd, yyyy", "EEEE, d MMMM yy", "h:mm a", "hh:mm:ss a", "HH:mm", "H M E", "ISO", "", "'at' QQQ"])
+    call("formatDate", { value, format })
+for (const value of ["", null, "soon", "2026-02-30", "2026-13-01", "2026-01-06T24:00:00Z", "2026-01-06T14Z", 1767225600000, "Jan 6, 2026", true])
+  call("formatDate", { value, format: "yyyy-MM-dd HH:mm" })
 call("formatDate", { value: times[0] })
 const templates = [
   "",

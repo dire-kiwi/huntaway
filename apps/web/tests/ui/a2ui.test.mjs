@@ -89,7 +89,7 @@ test("numbers, money and dates are formatted, and a date field's day can be type
     '$/at = "2026-03-14T09:30:00Z"',
     "n = Text(formatNumber($/cost, decimals=2))",
     'c = Text(formatCurrency($/cost, "EUR"))',
-    "d = Text(formatDate($/day, \"EEEE, d MMMM yyyy\"))",
+    'd = Text(formatDate($/day, "EEEE, d MMMM yyyy"))',
     'h = Text(formatDate($/at, "h:mm a"))',
     's = Text(formatString("At ${/at} for ${/cost}"))',
     'day = DateTimeInput($/day, label="Day", min="2026-03-05T00:00:00Z")',

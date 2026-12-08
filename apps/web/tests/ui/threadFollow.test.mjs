@@ -40,16 +40,18 @@ const subagent = (id, description, status = "completed") => ({
 /** A thread's last seq, for the events pushed after it. */
 const seqOf = (items, requests = []) => items.length + requests.length
 
+/** A message of the subagent A1's. */
+const found = (n) => ({ id: `legacy:${200 + n}:0`, type: "assistant_message", text: `Found ${n}`, parent_id: "A1" })
+
 test("a subagent's own thread opens at its latest, follows it, and leaves the main one where it was", async () => {
   const task = await newTask("Follow the subagent")
-  const said = (n) => ({ id: `legacy:${200 + n}:0`, type: "assistant_message", text: `Found ${n}`, parent_id: "A1" })
-  const items = [...replies(40), subagent("A1", "Read it all", "running"), ...Array.from({ length: 60 }, (_, i) => said(i)), ...replies(40, 40)]
+  const items = [...replies(40), subagent("A1", "Read it all", "running"), ...Array.from({ length: 60 }, (_, i) => found(i)), ...replies(40, 40)]
   seedThread(server, task, items)
   await withBrowser(server, {}, async (ui) => {
     const { page } = ui
     const { push } = await routeSockets(page)
     let seq = seqOf(items)
-    const say = (n) => push({ type: "item.added", thread_id: task.id, seq: ++seq, item: said(n) }, "threads.watch")
+    const say = (n) => push({ type: "item.added", thread_id: task.id, seq: ++seq, item: found(n) }, "threads.watch")
     await ui.run([`goto /p/${board.project.id}?task=${task.id}`, "wait Reply 79"])
     const open = page.locator("[aria-label='Open subagent thread']")
     await scrollTo(page, 900)
@@ -130,7 +132,9 @@ test("a question asked while the thread is scrolled up leaves it there", async (
     const request = {
       id: "legacy:900",
       type: "question",
-      questions: [{ id: "q", question: "What does it return?", options: [{ label: "Hint" }, { label: "I don't know" }], multi_select: false, allow_other: true }],
+      questions: [
+        { id: "q", question: "What does it return?", options: [{ label: "Hint" }, { label: "I don't know" }], multi_select: false, allow_other: true },
+      ],
       metadata: { call_id: "call-1", quiz: card },
       created_at: "2026-11-29T09:00:01.000Z",
     }
@@ -148,10 +152,19 @@ test("a question asked while the thread is scrolled up leaves it there", async (
   })
 })
 
+const publish = (id, input, content, status = "completed") => ({
+  id,
+  type: "tool_call",
+  name: "mcp__docs__publish_document",
+  kind: "mcp",
+  input,
+  status,
+  result: { content },
+})
+
 test("a published document is linked under its call, and opens in the board", async () => {
   const task = await newTask("Publishes a document")
   const doc = "/docs/p1/d/the-plan/-/v/3/"
-  const publish = (id, input, content, status = "completed") => ({ id, type: "tool_call", name: "mcp__docs__publish_document", kind: "mcp", input, status, result: { content } })
   const result = JSON.stringify({ slug: "the-plan", version: 3, url: "http://127.0.0.1:1/docs/p1/d/the-plan/", version_url: `http://127.0.0.1:1${doc}` })
   seedThread(server, task, [
     publish("d1", { title: "The plan" }, result),

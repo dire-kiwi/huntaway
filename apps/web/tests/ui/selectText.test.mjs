@@ -11,11 +11,12 @@ const SAID = "Keep  two spaces here\n\nand this last line"
 const OUTPUT = "alpha beta\n\tgamma\ndelta"
 const CODE = "export const port = 1\nexport const host = port\n"
 
+const git = (dir, ...args) => execFileSync("git", ["-C", dir, ...args], { encoding: "utf8" })
+
 let server, task
 beforeAll(async () => {
   server = startServer()
   const repo = `${server.dataDir}/shop`
-  const git = (dir, ...args) => execFileSync("git", ["-C", dir, ...args], { encoding: "utf8" })
   mkdirSync(repo, { recursive: true })
   git(repo, "init", "-q")
   git(repo, "config", "user.name", "t")
@@ -31,7 +32,16 @@ beforeAll(async () => {
   writeFileSync(`${task.worktree_path}/app.ts`, CODE.replace("port = 1", "port = 2"))
   seedThread(server, task, [
     { id: "legacy:101", type: "user_message", text: SAID },
-    { id: "toolu_1", type: "tool_call", name: "Bash", kind: "shell", input: { command: "echo names" }, command: "echo names", status: "completed", result: { content: OUTPUT } },
+    {
+      id: "toolu_1",
+      type: "tool_call",
+      name: "Bash",
+      kind: "shell",
+      input: { command: "echo names" },
+      command: "echo names",
+      status: "completed",
+      result: { content: OUTPUT },
+    },
     {
       id: "toolu_2",
       type: "tool_call",

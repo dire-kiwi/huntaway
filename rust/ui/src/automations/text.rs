@@ -187,6 +187,11 @@ pub fn local_time(iso: &str) -> String {
     })
 }
 
+/// "3:26 AM" (`localeTimeString` with a numeric hour and two-digit minutes, en-US).
+pub fn clock_time(iso: &str) -> String {
+    local(iso).map_or_else(String::new, |t| t.format("%-I:%M %p").to_string())
+}
+
 /// "12/1/2026, 3:26:00 AM" (`localeString` with no options, en-US).
 pub fn locale_string(iso: &str) -> String {
     local(iso).map_or_else(String::new, |t| {
