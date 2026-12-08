@@ -8,8 +8,9 @@ import {
   BROWSER_TOOLS,
   DESKTOP_READS,
   DESKTOP_SERVER,
+  GH_READ_ONLY,
   GH_SERVER,
-  ghAllowed,
+  GH_WRITES,
   SPACES_ASKS_ITSELF,
   SPACES_READS,
   SPACES_SERVER,
@@ -34,7 +35,7 @@ export interface AcpLaunchInput {
   readonly runDir: string
   /** ACP has no compaction: a `compact` run is refused. */
   readonly kind: "prompt" | "compact" | "review"
-  readonly task: Pick<Task, "id" | "kind" | "session_id"> & { readonly merging?: Task["merging"]; readonly task_type?: Task["task_type"] }
+  readonly task: Pick<Task, "id" | "kind" | "session_id"> & { readonly task_type?: Task["task_type"] }
   readonly cwd: string
   /** This server's launcher (`huntaway`), which runs the adapter (`huntaway acp-run`); null if it has none. */
   readonly exe: string | null
@@ -93,17 +94,25 @@ export const acpServers = (servers: Readonly<Record<string, unknown>>): Readonly
   })
 
 /**
- * The MCP servers and tools an ACP run may call without asking, matching Claude Code's `--allowedTools` and Codex's
- * server approvals. `huntaway` is omitted here because `requests.ts` already allows genuine `BOARD_TOOLS` and routes
- * anything else to `Prompt`. Built-in servers (`browser`, `gh`, `desktop`, `spaces`) and pre-approved plugins (`docs`)
- * list their explicit tool names rather than `"all"`, so a global MCP server sharing a prefix (e.g. `browser-use`,
- * `docs-admin`) cannot match them via single-underscore splitting.
+ * The gh server's tools an ACP run may call without asking: all of them (HE-155), as an ACP agent has no classifier to
+ * review its writes as Claude's auto mode does, so each one would ask the user. A reviewer, and a run that only plans,
+ * has the read-only ones: the gh server doesn't check who calls.
  */
-const approvedMcp = (servers: ServedServers, tools: RunTools, task: Pick<Task, "kind"> & { readonly merging?: Task["merging"] }): ApprovedMcp => {
+const ghApproved = (kind: Task["kind"], mode: PermissionMode): ReadonlyArray<string> =>
+  kind === "review" || mode === "plan" ? GH_READ_ONLY : [...GH_READ_ONLY, ...GH_WRITES]
+
+/**
+ * The MCP servers and tools an ACP run may call without asking, matching Claude Code's `--allowedTools` and Codex's
+ * server approvals but for gh's (`ghApproved`). `huntaway` is omitted here because `requests.ts` already allows genuine
+ * `BOARD_TOOLS` and routes anything else to `Prompt`. Built-in servers (`browser`, `gh`, `desktop`, `spaces`) and
+ * pre-approved plugins (`docs`) list their explicit tool names rather than `"all"`, so a global MCP server sharing a
+ * prefix (e.g. `browser-use`, `docs-admin`) cannot match them via single-underscore splitting.
+ */
+const approvedMcp = (servers: ServedServers, tools: RunTools, kind: Task["kind"], mode: PermissionMode): ApprovedMcp => {
   const out: Record<string, "all" | ReadonlyArray<string>> = {}
   if (servers.browser === true) out[BROWSER_SERVER] = BROWSER_TOOLS
   for (const p of servers.plugins ?? []) if (p.preApproved && p.tools !== undefined && p.tools.length > 0) out[p.name] = p.tools
-  if (servers.gh && !Object.hasOwn(tools.mcp_servers, GH_SERVER)) out[GH_SERVER] = ghAllowed({ kind: task.kind, merging: task.merging === true })
+  if (servers.gh && !Object.hasOwn(tools.mcp_servers, GH_SERVER)) out[GH_SERVER] = ghApproved(kind, mode)
   if (servers.desktop) out[DESKTOP_SERVER] = DESKTOP_READS
   if (servers.spaces === true) out[SPACES_SERVER] = [...SPACES_READS, ...SPACES_ASKS_ITSELF]
   for (const name of Object.keys(tools.mcp_servers)) {
@@ -149,7 +158,7 @@ export const acpLaunch = (input: AcpLaunchInput): Effect.Effect<AcpLaunch, Launc
       input: true,
       requests_on_output: true,
       mcp_servers: acpServers(mcpServers),
-      approved_mcp: approvedMcp(servers, tools, task),
+      approved_mcp: approvedMcp(servers, tools, task.kind, input.permissionMode),
     }
     const configDir = input.configDir !== null && input.configDir.trim() !== "" ? input.configDir : null
     const env: Array<readonly [string, string]> = [
