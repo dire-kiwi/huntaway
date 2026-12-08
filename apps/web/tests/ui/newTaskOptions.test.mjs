@@ -182,8 +182,8 @@ test("the microphone dictates the description, at its caret", async () => {
     await pill.waitFor({ state: "detached" })
     assert.equal(await page.locator("[data-modal]").count(), 1)
     await page.locator("[data-modal] button[aria-label=Dictate]").click()
-    // A second of it: less than 0.3 s is a tap, with nothing said.
-    await pill.getByText("0:01").waitFor()
+    // A second of it, or more on a slow machine: less than 0.3 s is a tap, with nothing said.
+    await pill.getByText(/^0:(0[1-9]|[1-5]\d)$/).waitFor()
     await page.locator("[data-modal] button[aria-label='Finish dictation']").click()
     await eventually(async () => assert.equal(await page.evaluate(value), "Label it with the new prices please"))
     assert.equal(calls.filter((c) => c.tag === "speech.transcribe").length, 1)
