@@ -19,6 +19,7 @@ use super::Composer;
 use super::draft::Draft;
 use super::model::{self, ModeControl, RefItem, SkillItem};
 use crate::changes::comments::{Comment, line_range};
+use crate::images::attachments;
 use crate::task::model::widget_status;
 
 /// `mb-2 text-xs text-red-400`.
@@ -93,13 +94,7 @@ fn queued_message(c: &Composer, text: &str) -> Div {
             )
         })
         .when(!files.is_empty(), |d| {
-            d.child(
-                div().mt(px(4.)).flex().flex_wrap().gap(px(8.)).children(
-                    files
-                        .iter()
-                        .map(|f| crate::images::attachments::thumb(&c.client, &c.host, f)),
-                ),
-            )
+            d.child(attachments::list(&c.client, &c.host, &files).mt(px(4.)))
         })
 }
 
@@ -171,7 +166,10 @@ pub fn queued_row(
                 .hover(|s| s.bg(white(0.05)))
                 .tooltip(tooltip::text("Unqueue and edit"))
                 .child(icon(Icon::X, 13., theme::faint()))
-                .on_click(on_unqueue),
+                .on_click(on_unqueue)
+                .a11y(
+                    huntaway_a11y::Node::new(huntaway_a11y::Role::Button).title("Unqueue and edit"),
+                ),
         )
 }
 
@@ -565,7 +563,7 @@ pub fn chip(name: &str, pending: bool) -> Div {
 /// The files attached so far, each removable (`DraftAttachments`): `px-4 pt-1 pb-2`.
 pub fn draft_attachments(c: &Composer, d: &Draft) -> impl IntoElement {
     let uploaded = d.files.iter().map(|f| {
-        let shown = crate::images::attachments::thumb(&c.client, &c.host, f);
+        let shown = attachments::thumb(&c.client, &c.host, f);
         (f.id.clone(), f.name.clone(), shown.into_any_element())
     });
     let pending = d.pending.iter().map(|p| {
@@ -596,6 +594,8 @@ pub fn draft_attachments(c: &Composer, d: &Draft) -> impl IntoElement {
                         div().group(group.clone()).relative().child(shown).child(
                             div()
                                 .id(SharedString::from(format!("remove-{id}")))
+                                // Not the file under it: a press would open or download it too.
+                                .occlude()
                                 .absolute()
                                 .top(px(-6.))
                                 .right(px(-6.))
@@ -609,7 +609,7 @@ pub fn draft_attachments(c: &Composer, d: &Draft) -> impl IntoElement {
                                 .bg(theme::panel_2())
                                 // Shown on hover; always on a touch screen (`touch:opacity-100`).
                                 .when(!huntaway_widgets::touch(), |d| {
-                                    d.invisible().group_hover(group, |s| s.visible())
+                                    d.opacity(0.).group_hover(group, |s| s.opacity(1.))
                                 })
                                 .tooltip(tooltip::text("Remove"))
                                 .child(icon(Icon::X, 10., theme::muted()))
@@ -766,7 +766,8 @@ pub fn mode_select(
                     d.cursor_pointer()
                         .hover(|s| s.bg(white(0.05)))
                         .on_click(cx.listener(|this, _, _, cx| this.set_mode(None, cx)))
-                });
+                })
+                .a11y(huntaway_a11y::Node::new(huntaway_a11y::Role::Button).disabled(!overridden));
             let panel = div()
                 .id("mode-menu")
                 .w(px(320.))

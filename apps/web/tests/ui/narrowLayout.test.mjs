@@ -11,7 +11,7 @@
 // before it (its click found the card in the column it had left the page on).
 import assert from "node:assert/strict"
 import { afterAll, beforeAll, test } from "vite-plus/test"
-import { DEMO_TASKS, makeTask, seedAgentBoard, startServer, tasksByTitle, updateTask, withBrowser } from "./harness.mjs"
+import { cardOnScreen, DEMO_TASKS, makeTask, seedAgentBoard, startServer, tasksByTitle, untilOnScreen, updateTask, withBrowser } from "./harness.mjs"
 
 const PHONE = { size: "390x844", touch: true }
 const TODO = "Edit this task's title and description"
@@ -33,19 +33,7 @@ beforeAll(async () => {
 })
 afterAll(() => server?.stop())
 
-/** Whether the card with `text` is on screen (not in a column scrolled off to the side, say), and on a phone its column
- * has finished scrolling into place. Runs in the page. */
-function cardOnScreen(text) {
-  const el = [...document.querySelectorAll("[data-task]")].find((e) => e.textContent.includes(text))
-  if (!el) return false
-  const r = el.getBoundingClientRect()
-  if (!(r.width > 0 && r.left >= 0 && r.right <= innerWidth && r.top < innerHeight)) return false
-  const column = el.closest("[role=tabpanel]")
-  return !column || Math.abs(column.getBoundingClientRect().left - column.parentElement.getBoundingClientRect().left) < 1
-}
 const onScreen = (page, text) => page.evaluate(cardOnScreen, text)
-/** Waits for the card with `text` to be on screen, as a column scrolls to it. */
-const untilOnScreen = (page, text) => page.waitForFunction(cardOnScreen, text, { timeout: 5000 })
 
 // HA-13: on a phone the sidebar is a drawer, opened from the page's header and closed once it's taken you somewhere.
 test("on a phone the sidebar is a drawer", async () => {

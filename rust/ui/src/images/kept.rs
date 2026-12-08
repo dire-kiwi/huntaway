@@ -91,6 +91,12 @@ impl Kept {
         if let Some(kept) = KEPT.with(|k| k.borrow().get(&key).and_then(WeakEntity::upgrade)) {
             return kept;
         }
+        // One this page uploaded needs no reading.
+        if let Some(image) = crate::composer::draft::image(host, id) {
+            let kept = Self::of_image(image, cx);
+            Self::share(key, &kept);
+            return kept;
+        }
         let call = client.call(host, "attachments.get", json!({ "id": id, "name": name }));
         let format = crate::composer::draft::image_format(name);
         let kept = cx.new(|cx| {
@@ -107,12 +113,16 @@ impl Kept {
             .detach();
             Self::new(cx)
         });
+        Self::share(key, &kept);
+        kept
+    }
+
+    fn share(key: (String, String), kept: &Entity<Self>) {
         KEPT.with(|k| {
             let mut k = k.borrow_mut();
             k.retain(|_, w| w.upgrade().is_some());
             k.insert(key, kept.downgrade());
         });
-        kept
     }
 
     /// A picture this page has already.

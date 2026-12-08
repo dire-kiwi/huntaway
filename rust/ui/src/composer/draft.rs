@@ -19,7 +19,7 @@ use crate::task::model::error_text;
 
 thread_local! {
     static DRAFTS: RefCell<HashMap<String, Entity<Draft>>> = RefCell::default();
-    /// Pictures this page has uploaded or fetched, by host and attachment id (an attachment never changes).
+    /// Pictures this page has uploaded, by host and attachment id (an attachment never changes).
     static IMAGES: RefCell<HashMap<(String, String), Arc<Image>>> = RefCell::default();
 }
 
@@ -92,7 +92,7 @@ pub fn held(host: &str, task_id: &str, cx: &App) -> bool {
         })
 }
 
-/// A picture of an attachment on `host`, if this page has it.
+/// A picture of an attachment on `host`, if this page uploaded it.
 pub fn image(host: &str, id: &str) -> Option<Arc<Image>> {
     IMAGES.with(|m| m.borrow().get(&(host.into(), id.into())).cloned())
 }

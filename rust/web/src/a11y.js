@@ -25,6 +25,8 @@ const STYLE = `
 #huntaway-a11y img { opacity: 0; }
 /* A link over the text round it (a paragraph's spans have the paragraph's box): a press there is the link's. */
 #huntaway-a11y a { z-index: 1; }
+/* And a button drawn over a link (a file's Remove) over it. */
+#huntaway-a11y a + button { z-index: 1; }
 #huntaway-a11y [data-a11y-scroll]::after { content: ""; position: absolute; left: 0; top: 0; width: var(--sw); height: var(--sh);
   pointer-events: none; }
 #huntaway-a11y ::placeholder { color: transparent; }

@@ -1,12 +1,14 @@
-//! The files a text lists as attached to it (task/Attachments.tsx' `AttachmentList`), as a task's description shows
-//! them, and those attached in the composer: a picture's thumbnail, which opens it at full size, another file's chip,
-//! which downloads it.
+//! The files a text lists as attached to it (task/Attachments.tsx' `AttachmentList`), as a task's description, a
+//! message in the thread and one on its way there show them, and the message being written: a picture's thumbnail,
+//! which opens it at full size, another file's chip, which downloads it.
 
+use std::cell::RefCell;
+use std::collections::VecDeque;
 use std::sync::Arc;
 
 use base64::Engine as _;
 use gpui::{
-    App, Context, IntoElement, ObjectFit, ParentElement, RenderOnce, SharedString, Styled,
+    App, Context, Entity, IntoElement, ObjectFit, ParentElement, RenderOnce, SharedString, Styled,
     Subscription, Window, div, prelude::*, px,
 };
 use huntaway_a11y::{A11yExt as _, Node, Role};
@@ -30,13 +32,21 @@ pub fn list(client: &Client, host: &str, files: &[AttachmentRef]) -> gpui::Div {
         .children(files.iter().map(|f| thumb(client, host, f)))
 }
 
-/// A file attached on `host`: a picture's thumbnail, another's chip (`Thumb`).
+/// One file of `host`'s attachments.
 pub fn thumb(client: &Client, host: &str, file: &AttachmentRef) -> impl IntoElement + use<> {
     Thumb {
         client: client.clone(),
         host: host.to_owned().into(),
         file: file.clone(),
     }
+}
+
+/// How many files nothing shows any more are kept: a message scrolled away and back doesn't read its files again.
+const LINGERING: usize = 8;
+
+thread_local! {
+    /// The last files shown, by host and attachment.
+    static FILES: RefCell<VecDeque<(SharedString, Entity<Bytes>)>> = const { RefCell::new(VecDeque::new()) };
 }
 
 /// A file of [`list`] (`Thumb`).
@@ -53,10 +63,40 @@ struct Shown {
     _changes: Subscription,
 }
 
+/// The file a chip holds while it's drawn.
+struct ShownFile {
+    bytes: Entity<Bytes>,
+    _changes: Subscription,
+}
+
 /// A file that isn't a picture: none while it's read, why not if it couldn't be.
 struct Bytes(Option<Result<Arc<Vec<u8>>, ()>>);
 
 impl Bytes {
+    /// The file this page has (under `key`), else read now. One that couldn't be read is asked for again.
+    fn of(
+        key: &SharedString,
+        client: &Client,
+        host: &str,
+        file: &AttachmentRef,
+        cx: &mut App,
+    ) -> Entity<Self> {
+        let had = FILES.with(|f| f.borrow().iter().find(|(k, _)| k == key).cloned());
+        if let Some((_, b)) = had.filter(|(_, b)| !matches!(b.read(cx).0, Some(Err(())))) {
+            return b;
+        }
+        let read = cx.new(|cx| Self::new(client, host, file, cx));
+        FILES.with(|f| {
+            let mut f = f.borrow_mut();
+            f.retain(|(k, _)| k != key);
+            f.push_back((key.clone(), read.clone()));
+            if f.len() > LINGERING {
+                f.pop_front();
+            }
+        });
+        read
+    }
+
     fn new(client: &Client, host: &str, file: &AttachmentRef, cx: &mut Context<Self>) -> Self {
         let payload = json!({ "id": file.id, "name": file.name });
         let call = client.call(host, "attachments.get", payload);
@@ -89,8 +129,14 @@ impl RenderOnce for Thumb {
         };
         if !is_image(&name) {
             let (client, host, file) = (&self.client, &self.host, &self.file);
-            let read =
-                window.use_keyed_state(key.clone(), cx, |_, cx| Bytes::new(client, host, file, cx));
+            let shown = window.use_keyed_state(key.clone(), cx, |_, cx| {
+                let bytes = Bytes::of(&key, client, host, file, cx);
+                ShownFile {
+                    _changes: cx.observe(&bytes, |_, _, cx| cx.notify()),
+                    bytes,
+                }
+            });
+            let read = shown.read(cx).bytes.clone();
             return match read.read(cx).0.clone() {
                 Some(Err(())) => unavailable(),
                 None => chip(&name, false)
@@ -111,7 +157,11 @@ impl RenderOnce for Thumb {
                                 lightbox::save_as(&name, bytes.to_vec(), cx);
                             }
                         })
-                        .a11y(Node::new(Role::Link).title(title))
+                        .a11y(
+                            Node::new(Role::Link)
+                                .title(title)
+                                .attr("download", self.file.name.clone()),
+                        )
                         .into_any_element()
                 }
             };
