@@ -1,5 +1,5 @@
 // The sidebar's rows (HE-141): what each says when it's hovered, and on a touch screen, the menu a long press opens on a
-// project, a group, a starred task and one with a reminder, as on a task of the graph.
+// project, a group, a starred task and one with a reminder, as on a task of the graph and a pen's tab.
 import assert from "node:assert/strict"
 import { afterAll, beforeAll, test } from "vite-plus/test"
 import { makeProfile, makeProject, makeTask, startServer, UI, updateTask, withBrowser } from "./harness.mjs"
@@ -13,6 +13,7 @@ beforeAll(async () => {
   const shed = await makeProject(server, profile, "Shed", "SHE")
   await server.rpc("projects.update", { id: shed.id, patch: { group_name: "Yard" } })
   starred = await makeTask(server, barn, { title: "Oil the hinges", status: "todo" })
+  await server.rpc("pens.create", { pen: { profile_id: profile.id, name: "Today" } })
   reminded = await makeTask(server, barn, { title: "Order the hay", status: "todo" })
   await updateTask(server, starred, { starred: true })
   await updateTask(server, reminded, { remind_at: "2030-05-06T07:08:00Z", reminder: "Before the rain" })
@@ -43,7 +44,7 @@ test("the starred tasks and the reminders say what they are", async () => {
   })
 })
 
-test("a long press opens the menu of a project, a group, a starred task, a reminder and a task of the graph", async () => {
+test("a long press opens the menu of a project, a group, a starred task, a reminder, a task of the graph and a pen", async () => {
   await withBrowser(server, { size: "1280x900", touch: true }, async (ui) => {
     const { page } = ui
     const cdp = await page.context().newCDPSession(page)
@@ -67,5 +68,7 @@ test("a long press opens the menu of a project, a group, a starred task, a remin
     await hold(section(page, "Reminders").getByRole("button", { name: /Order the hay/ }), "Set title…")
     await hold(page.locator(`[data-task="${starred.id}"]`), "Set title…")
     assert.equal(page.url(), url)
+    await ui.run(["goto /profile/Default"])
+    await hold(page.getByRole("tab", { name: /^Today/ }), "Rename…")
   })
 })

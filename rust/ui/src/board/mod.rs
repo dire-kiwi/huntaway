@@ -17,6 +17,7 @@ pub mod card;
 mod clock;
 pub mod column;
 pub mod dialogs;
+mod header;
 pub mod lasso;
 pub mod list;
 pub mod merge_badges;
@@ -41,14 +42,13 @@ use huntaway_widgets::menu::{ContextMenu, MenuClosed, MenuItem};
 use huntaway_widgets::modal::ConfirmModal;
 use huntaway_widgets::popover::Measured;
 use huntaway_widgets::theme::{self, alpha, tw};
-use huntaway_widgets::window_controls;
 use serde_json::json;
 
 use crate::app::AppState;
 use crate::model::{
     self, BoardKind, BoardQuery, BoardTasks, HTask, SortKey, View, WIDE_BOARD, WIDE_VIEWS,
 };
-use crate::parts::{Places, Weight, icon, profile_avatar, text};
+use crate::parts::{Places, icon, text};
 use crate::stacks::entries::{BoardStacks, Shown};
 use card::CardEnv;
 
@@ -1022,205 +1022,6 @@ impl TaskBoard {
             w - crate::sidebar::WIDTH
         }
     }
-
-    fn header(
-        &self,
-        tasks: &BoardTasks,
-        controls: Vec<AnyElement>,
-        narrow: bool,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> impl IntoElement {
-        let app = self.app.read(cx);
-        let board = &app.board;
-        let many_hosts = board.hosts.len() > 1;
-        let (lead, name, note): (Option<AnyElement>, String, AnyElement) = match &self.kind {
-            BoardKind::Profile { name, .. } => {
-                let hosts = if many_hosts {
-                    let on: Vec<String> = board
-                        .hosts
-                        .iter()
-                        .filter(|h| {
-                            board
-                                .profiles
-                                .iter()
-                                .any(|p| p.host_id == h.id.as_str().into() && &p.name == name)
-                        })
-                        .map(|h| h.name.clone())
-                        .collect();
-                    format!("{} · ", on.join(", "))
-                } else {
-                    String::new()
-                };
-                let n = tasks.projects.len();
-                (
-                    Some(profile_avatar(name, false, 18., 10.).into_any_element()),
-                    name.clone(),
-                    text(11.5, 17.25)
-                        .min_w_0()
-                        .truncate()
-                        .text_color(theme::faint())
-                        .child(huntaway_a11y::text(if n == 0 {
-                            format!("{hosts}No projects yet")
-                        } else {
-                            format!("{hosts}{n} project{}", if n == 1 { "" } else { "s" })
-                        }))
-                        .into_any_element(),
-                )
-            }
-            BoardKind::Project { .. } => {
-                let p = tasks.projects.first();
-                (
-                    (!narrow).then(|| icon("folder-git-2", 16., theme::muted()).into_any_element()),
-                    p.map_or_else(String::new, |p| p.name.clone()),
-                    text(11.5, 17.25)
-                        .min_w_0()
-                        .truncate()
-                        .font_family(theme::MONO)
-                        .text_color(theme::faint())
-                        .child(p.map_or_else(String::new, |p| p.repo_path.clone()))
-                        .into_any_element(),
-                )
-            }
-            BoardKind::Group { name, .. } => (
-                (!narrow).then(|| icon("folder", 16., theme::muted()).into_any_element()),
-                name.clone(),
-                text(11.5, 17.25)
-                    .min_w_0()
-                    .truncate()
-                    .text_color(theme::faint())
-                    .child(
-                        tasks
-                            .projects
-                            .iter()
-                            .map(|p| p.name.clone())
-                            .collect::<Vec<_>>()
-                            .join(", "),
-                    )
-                    .into_any_element(),
-            ),
-        };
-        let app_entity = self.app.clone();
-        let project_settings = match &self.kind {
-            BoardKind::Project { project_id, .. } => Some(project_id.clone()),
-            _ => None,
-        };
-        // HE-148
-        let images = tasks
-            .projects
-            .first()
-            .filter(|_| project_settings.is_some())
-            .filter(|p| board.host_has(&p.host_id, crate::images::CAPABILITY))
-            .map(|p| crate::images::gallery_button(&self.app, &p.id));
-        // A profile's board takes scratch tasks only where a host of the profile runs agents (`scratchHost`).
-        let can_add = !tasks.projects.is_empty()
-            || matches!(&self.kind, BoardKind::Profile { name, .. }
-                if crate::new_task::scratch_profile(&self.app.read(cx).board, name).is_some());
-        div()
-            .child(huntaway_a11y::open(huntaway_a11y::Node::new(
-                huntaway_a11y::Role::Banner,
-            )))
-            .flex()
-            .flex_none()
-            .items_center()
-            .gap(px(if narrow { 8. } else { 12. }))
-            .h(px(48.))
-            .px(px(if narrow { 12. } else { 20. }))
-            .border_b_1()
-            .border_color(theme::line())
-            .when(narrow, |d| {
-                let app = app_entity.clone();
-                d.child(
-                    div().ml(px(-6.)).flex_none().child(
-                        IconButton::new("menu-button", Icon::Menu, 18.)
-                            .title("Menu")
-                            .on_click(move |_, _, cx| {
-                                app.update(cx, |a, cx| {
-                                    a.drawer_open = true;
-                                    cx.notify();
-                                })
-                            }),
-                    ),
-                )
-            })
-            .children(lead)
-            .child(
-                div()
-                    .flex()
-                    .min_w_0()
-                    .items_baseline()
-                    .gap(px(8.))
-                    .child(
-                        text(14., 21.)
-                            .flex_none()
-                            .when(narrow, |d| d.flex_shrink(1.).min_w_0().truncate())
-                            .semibold()
-                            .child(huntaway_a11y::text(name)),
-                    )
-                    .when(!narrow, |d| d.child(note)),
-            )
-            .child(
-                div()
-                    .ml_auto()
-                    .flex()
-                    .items_center()
-                    .gap(px(6.))
-                    .child(window_controls::no_drag())
-                    .children(controls)
-                    .children(images)
-                    .when_some(project_settings, |d, id| {
-                        let app = app_entity.clone();
-                        d.child(
-                            IconButton::new("project-settings", Icon::Settings2, 15.)
-                                .title("Project settings")
-                                .on_click(move |_, _, cx| {
-                                    app.update(cx, |a, cx| {
-                                        a.go(
-                                            &huntaway_client::route::Route::ProjectSettings {
-                                                project_id: id.clone(),
-                                                tab: None,
-                                            },
-                                            cx,
-                                        )
-                                    })
-                                }),
-                        )
-                    })
-                    .when(can_add, |d| {
-                        d.child(new_task_button(narrow, window).on_click(
-                            cx.listener(|b, _, window, cx| b.new_task_in(Status::Todo, window, cx)),
-                        ))
-                    }),
-            )
-            .children(window_controls::bar_end(20.))
-    }
-}
-
-/// A board's New task button (`NewTaskButton`): just its + in the narrow layout. HOOK(G2.4): it opens New task's
-/// dialog.
-fn new_task_button(narrow: bool, window: &Window) -> gpui::Stateful<gpui::Div> {
-    div()
-        .child(huntaway_a11y::open(
-            huntaway_a11y::Node::new(huntaway_a11y::Role::Button).name("New task"),
-        ))
-        .id("new-task")
-        .flex()
-        .flex_none()
-        .items_center()
-        .justify_center()
-        .gap(px(6.))
-        .h(px(if narrow { 36. } else { 28. }))
-        .when(narrow, |d| d.w(px(36.)))
-        .when(!narrow, |d| d.px(px(10.)))
-        .rounded(px(6.))
-        .bg(theme::accent_strong())
-        .hover(|s| s.bg(theme::accent()))
-        .cursor_pointer()
-        .text_color(gpui::white())
-        .text_size(px(12.))
-        .line_height(px(16.))
-        .child(icon("plus", 14., gpui::white()))
-        .when(!narrow, |d| d.child(toolbar::label(window, "New task")))
 }
 
 /// The pens' tabs under a profile board's header (board/Pens.tsx's `PenTabs`): All with its count, the + that makes a
@@ -1417,6 +1218,7 @@ impl Render for TaskBoard {
                 cx.listener(|b, _: &gpui::MouseUpEvent, _, cx| b.lasso_up(cx)),
             )
             .child(header)
+            .children(self.notice(&tasks, narrow))
             .children(pen_bar)
             // G2.3 hook: why a change of pens failed.
             .children(

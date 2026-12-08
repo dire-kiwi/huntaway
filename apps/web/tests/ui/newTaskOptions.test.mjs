@@ -117,6 +117,39 @@ test("a group's dialog offers its projects and the group task, and starts with t
   })
 })
 
+test("a group's header opens its projects' boards, and says when only its group tasks are left", async () => {
+  for (const p of [shop, depot]) await server.rpc("projects.update", { id: p.id, patch: { group_name: "Market" } })
+  await withBrowser(server, {}, async (ui) => {
+    const { page } = ui
+    const { id: host } = (await server.rpc("hub.hosts.list")).find((h) => h.local)
+    await ui.run([`goto /g/${host}/Market`, "wait role=heading[name='Market']"])
+    await page.getByTitle("Open the Depot board").waitFor()
+    await page.getByTitle("Open the Shop board").click()
+    await ui.run(["wait role=heading[name='Shop']"])
+    assert.equal(new URL(page.url()).pathname, `/p/${shop.id}`)
+
+    await ui.run([
+      `goto /g/${host}/Market`,
+      "click New task",
+      "wait [data-modal]",
+      "type in:gr",
+      "press Tab",
+      "wait New group task for Market",
+      "type Count the stalls",
+      "click Create group task",
+      "gone [data-modal]",
+    ])
+    const note = page.getByText("Market has no projects any more, so only its group tasks are left.")
+    assert.equal(await note.count(), 0)
+    for (const p of [shop, depot]) await server.rpc("projects.update", { id: p.id, patch: { group_name: null } })
+    await note.waitFor()
+    // The group task is the one left, once the fake agent has named it.
+    await ui.run(["wait Fake title"])
+    assert.equal(await page.getByRole("button", { name: "New task", exact: true }).count(), 0)
+    await ui.run([`goto /g/${host}/Nowhere`, "wait Group not found."])
+  })
+})
+
 /** A page whose microphone is a tone, and whose host hears `words` in it. */
 async function withSpeech(page, words, active = "base.en") {
   await page.addInitScript(() => {

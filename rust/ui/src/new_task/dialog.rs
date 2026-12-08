@@ -746,7 +746,7 @@ impl NewTask {
                             item: std::sync::Arc::new(t),
                         })
                         .collect();
-                    e.update(cx, |e, cx| e.move_to_pen(tasks, Some(pen), cx));
+                    e.update(cx, |e, cx| e.made_on_tab(tasks, pen, cx));
                 }
                 if let Some(err) = failed {
                     if made.is_empty() {
