@@ -74,7 +74,8 @@ enum Entry {
     /// A row of the main conversation, with the key it keeps (a tool group keeps its first one).
     Row(String, Rc<Row>),
     /// A finished turn folded into one row (the "Fold finished turns" experiment).
-    Folded(Rc<FoldedTurn>),
+    /// Its key (`turn:<at>`: not its first tool group's, which is under it when it's open), and it.
+    Folded(String, Rc<FoldedTurn>),
     /// The reply being written.
     Streaming,
     /// "Working…", or what the agent waits on.
@@ -87,7 +88,7 @@ impl Entry {
             Entry::Notice(_) => "notice",
             Entry::Older => "older",
             Entry::Row(key, _) => key,
-            Entry::Folded(t) => &t.at,
+            Entry::Folded(key, _) => key,
             Entry::Streaming => "streaming",
             Entry::Working => "working",
         }
@@ -98,7 +99,7 @@ impl Entry {
     fn same(&self, other: &Entry) -> bool {
         match (self, other) {
             (Entry::Row(a, x), Entry::Row(b, y)) => a == b && Rc::ptr_eq(x, y),
-            (Entry::Folded(a), Entry::Folded(b)) => a == b,
+            (Entry::Folded(_, a), Entry::Folded(_, b)) => a == b,
             (Entry::Notice(a), Entry::Notice(b)) => a == b,
             (Entry::Older, Entry::Older)
             | (Entry::Streaming, Entry::Streaming)
@@ -454,7 +455,7 @@ impl ThreadView {
         let rows: Vec<Rc<Row>> = self.model.items.clone();
         for row in rows {
             if let Some(t) = turns.iter().find(|t| t.at == row.key()) {
-                out.push(Entry::Folded(t.clone()));
+                out.push(Entry::Folded(format!("turn:{}", t.at), t.clone()));
             }
             if hidden.contains(&row.key().to_owned()) {
                 continue;
@@ -716,7 +717,7 @@ impl ThreadView {
             Entry::Notice(why) => self.render_notice(why, cx),
             Entry::Older => self.render_older(cx),
             Entry::Row(key, row) => self.render_row(key, row, self.running(), window, cx),
-            Entry::Folded(turn) => self.render_folded(turn, cx),
+            Entry::Folded(_, turn) => self.render_folded(turn, cx),
             Entry::Streaming => self.render_streaming(),
             Entry::Working => self.render_working(),
         };

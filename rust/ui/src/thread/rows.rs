@@ -1037,7 +1037,8 @@ fn result_line(data: &model::ResultData) -> AnyElement {
     if let Some(c) = data.total_cost_usd {
         bits.push(format!("${c:.3}"));
     }
-    let error = !data.interrupted && (data.is_error || data.subtype != "success");
+    let error =
+        !data.interrupted && (data.is_error || !matches!(data.subtype.as_str(), "" | "success"));
     let said = if data.interrupted {
         "Interrupted".to_owned()
     } else if error {

@@ -76,7 +76,7 @@ impl ThreadView {
             self.open.insert(format!("sub:{sub}"));
         }
         let folded = self.entries.iter().find_map(|e| match e {
-            Entry::Folded(t) if t.calls.iter().any(|c| line.contains(c)) => Some(t.at.clone()),
+            Entry::Folded(_, t) if t.calls.iter().any(|c| line.contains(c)) => Some(t.at.clone()),
             _ => None,
         });
         if folded.is_some_and(|at| self.open.insert(format!("turn:{at}"))) {

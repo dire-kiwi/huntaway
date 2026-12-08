@@ -101,9 +101,9 @@ impl ThreadView {
                 let (key, parts) = match e {
                     Entry::Older => ("older".to_owned(), texts(vec![older.to_owned()])),
                     Entry::Notice(_) => ("notice".to_owned(), texts(vec![why.clone()])),
-                    Entry::Folded(t) => {
+                    Entry::Folded(what, t) => {
                         let (says, ended) = folded_says(t, running);
-                        let opened = open.contains(&format!("turn:{}", t.at));
+                        let opened = open.contains(what);
                         let button = Node::new(Role::Button)
                             .attr("data-folded-turn", "")
                             .expanded(opened)
@@ -128,7 +128,7 @@ impl ThreadView {
                         ),
                     },
                 };
-                if parts.is_empty() || drawn.contains(key.as_str()) {
+                if (parts.is_empty() && quiz.is_none()) || drawn.contains(key.as_str()) {
                     continue;
                 }
                 let mut node = Node::new(Role::Generic).key(key);
