@@ -41,7 +41,7 @@
 //
 // A cases file may have a `setup` (R7.6's learning cases): `experiments` switched on on both hosts
 // (`host.updateSettings`), `subjects` (by a run's task name: a learning subject of no project whose thread that task
-// is, `{ name, scope }`), and `files` (by a run's task name: files written in that task's own folder, documents/<task
+// is, `{ name, scope, projects }`, `projects` the keys of the other projects it reads, HE-138), and `files` (by a run's task name: files written in that task's own folder, documents/<task
 // id>, by their paths in it). `mask_times` reads every time (`2026-…T…Z`) in an answer as "<time>", so the answers of
 // calls that record when they were made compare.
 // Exits 1 on a difference or a known one gone, 2 on bad arguments.
@@ -196,9 +196,10 @@ function addRuns(dir, runs, setup = {}) {
     for (const [name, subject] of Object.entries(setup.subjects ?? {})) {
       const task = tasks[name] ?? usage(`setup subject ${name}'s task isn't one of ${Object.keys(tasks).join(", ")}`)
       const id = runId(`subject ${name}`)
+      const projects = (subject.projects ?? []).map((key) => db.prepare("SELECT id FROM projects WHERE profile_id = ? AND key = ?").get(profile, key).id)
       db.prepare(
-        "INSERT INTO learning_subjects (id, profile_id, project_id, name, scope, task_id, created_at, updated_at) VALUES (?, ?, NULL, ?, ?, ?, ?, ?)",
-      ).run(id, profile, subject.name, subject.scope ?? "", task, AT, AT)
+        "INSERT INTO learning_subjects (id, profile_id, project_id, name, scope, task_id, projects, created_at, updated_at) VALUES (?, ?, NULL, ?, ?, ?, ?, ?, ?)",
+      ).run(id, profile, subject.name, subject.scope ?? "", task, JSON.stringify(projects), AT, AT)
       db.prepare("UPDATE tasks SET learning_subject_id = ? WHERE id = ?").run(id, task)
     }
     for (const [name, files] of Object.entries(setup.files ?? {})) {

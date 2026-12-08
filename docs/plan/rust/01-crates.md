@@ -330,7 +330,7 @@ writes, their statuses, kinds and marks as stored text).
 - **Checked**: the cases of `decide.test.ts`, `guideText.test.ts` and `framing.test.ts` beside the code; those of
   `Learning.test.ts`, `Guide.test.ts` and `mcp/tools/learning.test.ts` on the area in `rust/assistant/tests/learning.rs`
   (without runs); `tests/parity/wire-cases-learning.json` (every `learning.*` method and its refusals, with their
-  events: 77 the same); `tests/parity/mcp-cases-learning.json` (`node scripts/mcp-diff.mjs --cases …`, whose new
+  events, and HE-138's effort and other projects: 96 the same); `tests/parity/mcp-cases-learning.json` (`node scripts/mcp-diff.mjs --cases …`, whose new
   `setup` switches Learning on, makes the learning run's task a subject's thread and writes its guide's files: every
   tool and its refusals, 45 the same, the cards in the thread the same but for the threads crate's key order in
   `thread_events`); `scripts/lsp-relay.mjs` (a ticket, the socket, `initialize`, a hover, `shutdown`, how it
