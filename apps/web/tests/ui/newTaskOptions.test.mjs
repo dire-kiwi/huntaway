@@ -91,17 +91,17 @@ test("a group's dialog offers its projects and the group task, and starts with t
     await ui.run([
       `goto /g/${host}/Retail`,
       "click New task",
-      "wait New task in Shop",
+      "wait New task in Depot",
       "type in:",
       "wait role=option[name=/in:group Group task \\(Retail\\)/]",
-      "wait role=option[name=/in:DEP/]",
+      "wait role=option[name=/in:SHOP/]",
     ])
     assert.equal(await page.getByRole("option", { name: "Elsewhere" }).count(), 0, `${outside.name} isn't in the group`)
     await ui.run([
       "type gr",
       "press Tab",
       "wait New group task for Retail",
-      "wait In no project: it shows on this group's board, and its agent breaks the work into tasks in Shop, Depot and follows them.",
+      "wait In no project: it shows on this group's board, and its agent breaks the work into tasks in Depot, Shop and follows them.",
       "type Plan the sale",
       "click Create group task",
       "gone [data-modal]",
@@ -113,7 +113,7 @@ test("a group's dialog offers its projects and the group task, and starts with t
     })
     assert.deepEqual([made.project_id, made.group_name], [null, "Retail"])
     // Opened again, it starts as a group task; with a type that isn't one, in the project.
-    await ui.run(["click New task", "wait New group task for Retail", "type /scratch", "press Space", "wait New scratch task in Shop"])
+    await ui.run(["click New task", "wait New group task for Retail", "type /scratch", "press Space", "wait New scratch task in Depot"])
   })
 })
 
