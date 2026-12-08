@@ -128,7 +128,8 @@ export class Updater extends Context.Service<Updater, UpdaterShape>()("huntaway-
       const branchOf = (dir: string) => line(dir, ["symbolic-ref", "--short", "HEAD"])
       // Without git's optional locks: `status` would take the checkout's `index.lock` to write the index back, and a server
       // stopped meanwhile would leave it there, refusing the user's own commits.
-      const dirty = (dir: string) => Effect.map(git(dir, ["--no-optional-locks", "status", "--porcelain", "--untracked-files=no"]), (o) => o.stdout.trim() !== "")
+      const dirty = (dir: string) =>
+        Effect.map(git(dir, ["--no-optional-locks", "status", "--porcelain", "--untracked-files=no"]), (o) => o.stdout.trim() !== "")
       const hasCommit = (dir: string, commit: string) => Effect.map(git(dir, ["cat-file", "-e", `${commit}^{commit}`]), (o) => o.ok)
       const isAncestor = (dir: string, a: string, b: string) => Effect.map(git(dir, ["merge-base", "--is-ancestor", a, b]), (o) => o.ok)
 
