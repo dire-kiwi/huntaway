@@ -258,7 +258,9 @@
     {
       "name": "learning.create, with an effort and other projects, one twice",
       "method": "learning.create",
-      "payload": { "subject": {"profile_id": "$profiles[name=Default].id", "name": "Effect", "effort": "high", "projects": ["$old.id", "$shop.id", "$old.id"]} },
+      "payload": {
+        "subject": { "profile_id": "$profiles[name=Default].id", "name": "Effect", "effort": "high", "projects": ["$old.id", "$shop.id", "$old.id"] }
+      },
       "transports": ["http"],
       "as": "effect",
       "made": { "effect": "id", "effect thread": "task_id" },
@@ -267,7 +269,9 @@
     {
       "name": "learning.create, its own project among the others",
       "method": "learning.create",
-      "payload": { "subject": {"project_id": "$projects[key=DEMO].id", "name": "The language", "effort": null, "projects": ["$projects[key=DEMO].id", "$shop.id"]} },
+      "payload": {
+        "subject": { "project_id": "$projects[key=DEMO].id", "name": "The language", "effort": null, "projects": ["$projects[key=DEMO].id", "$shop.id"] }
+      },
       "transports": ["http"],
       "as": "language",
       "made": { "language": "id", "language thread": "task_id" },
@@ -287,25 +291,25 @@
     {
       "name": "learning.create, another profile's project to read",
       "method": "learning.create",
-      "payload": { "subject": {"profile_id": "$profiles[name=Default].id", "name": "A", "projects": ["$shop.id", "$theirs.id"]} },
+      "payload": { "subject": { "profile_id": "$profiles[name=Default].id", "name": "A", "projects": ["$shop.id", "$theirs.id"] } },
       "transports": ["http"]
     },
     {
       "name": "learning.create, an archived project to read",
       "method": "learning.create",
-      "payload": { "subject": {"profile_id": "$profiles[name=Default].id", "name": "A", "projects": ["$old.id"]} },
+      "payload": { "subject": { "profile_id": "$profiles[name=Default].id", "name": "A", "projects": ["$old.id"] } },
       "transports": ["http"]
     },
     {
       "name": "learning.create, a project that isn't there to read",
       "method": "learning.create",
-      "payload": { "subject": {"profile_id": "$profiles[name=Default].id", "name": "A", "projects": ["gone"]} },
+      "payload": { "subject": { "profile_id": "$profiles[name=Default].id", "name": "A", "projects": ["gone"] } },
       "transports": ["http"]
     },
     {
       "name": "learning.create, nine projects to read",
       "method": "learning.create",
-      "payload": { "subject": {"profile_id": "$profiles[name=Default].id", "name": "A", "projects": ["p0", "p1", "p2", "p3", "p4", "p5", "p6", "p7", "p8"]} },
+      "payload": { "subject": { "profile_id": "$profiles[name=Default].id", "name": "A", "projects": ["p0", "p1", "p2", "p3", "p4", "p5", "p6", "p7", "p8"] } },
       "transports": ["http"]
     },
     { "name": "learning.remove, one with other projects", "method": "learning.remove", "payload": { "id": "$effect.id" }, "transports": ["http"], "events": 2 },

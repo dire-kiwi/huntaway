@@ -719,7 +719,8 @@ GPUI's whole-pixel lines (13px text on 19px lines where Chromium has 19.5) and t
 G4.3's screens, on a `--seed --fake-claude` server of their own (its agent config an empty folder) with
 `tests/parity/ui-seed-learning.sh` run on it, which writes `src/add.c`, switches Learning on, makes a subject whose
 fake quiz publishes a guide of two pages (an exercise's editor; an editor on `repo:src/add.c` at lines 4-6) and asks,
-puts in a third page with a Mermaid diagram, and writes the subject's id to the env file as `HUNTAWAY_TEST_SUBJECT`.
+puts in a third page with a Mermaid diagram, makes two more projects (Shop and Notes) for a new subject to read, and
+writes the subject's id to the env file as `HUNTAWAY_TEST_SUBJECT`.
 ui-compare.mjs puts `${NAME}` in a screen's path from the env file (`--only '^learn\.'`).
 
 | Screen | Measured | Threshold | Outside text, measured | Threshold |
@@ -731,7 +732,9 @@ ui-compare.mjs puts `${NAME}` in a screen's path from the env file (`--only '^le
 | `learn.guide.editor` (an editor on a repository file at its lines, clangd's status) | 0.84–0.86 % | 1.5 % | 0.10 % | 0.3 % |
 | `learn.guide.hover` (clangd's hover open; needs clangd) | 1.07–1.09 % | 2.0 % | 0.13 % | 0.4 % |
 | `learn.guide.diagram` (a Mermaid diagram by the page's mermaid.js) | 1.18–1.20 % | 2.0 % | 0.39 % | 0.6 % |
-| `learn.new` (New subject) | 0.50–0.53 % | 1.0 % | 0.08 % | 0.2 % |
+| `learn.new` (New subject) | 0.59 % | 1.0 % | 0.07 % | 0.2 % |
+| `learn.new.reads` (two projects to read picked) | 0.61 % | 1.0 % | 0.10 % | 0.2 % |
+| `learn.new.reads.phone` (the same on a phone) | 1.58 % | 2.0 % | 0.23 % | 0.3 % |
 
 Behaviour: `node rust/editor/parity/code-editor.mjs --env <that env>` types the same keys into the `src/add.c` editor
 on both pages (Enter, an `if` with its brackets and braces, a call with a string, a comment at Home, Shift+Tab, a pair

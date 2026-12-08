@@ -1620,7 +1620,25 @@
       "replay": ["click New subject"],
       "threshold": 1,
       "outside": 0.2,
-      "why": "G4.3: the profile's New subject dialog (no project first, the two model pickers). Measured 0.50%, 0.08% outside. On a `--seed --fake-claude` server of their own with tests/parity/ui-seed-learning.sh run on it (`--only '^learn\\.'`)."
+      "why": "G4.3: the profile's New subject dialog (no project first, the two model pickers, the effort's and the projects to read, HE-138). Measured 0.59%, 0.07% outside. On a `--seed --fake-claude` server of their own with tests/parity/ui-seed-learning.sh run on it (`--only '^learn\\.'`)."
+    },
+    {
+      "name": "learn.new.reads",
+      "path": "/profile/test/learn",
+      "actions": [{ "click": [1528, 23] }, { "click": [669, 670] }, { "click": [735, 670] }, { "click": [800, 257] }, { "move": [800, 800] }],
+      "threshold": 1,
+      "outside": 0.2,
+      "why": "HE-138: New subject with two projects to read picked, then Name pressed (a press on a button leaves the focus in the field on GPUI). Measured 0.61%, 0.10% outside. On a `--seed --fake-claude` server of their own with tests/parity/ui-seed-learning.sh run on it (`--only '^learn\\.'`)."
+    },
+    {
+      "name": "learn.new.reads.phone",
+      "path": "/profile/test/learn",
+      "size": "390x844",
+      "touch": true,
+      "actions": [{ "click": [327, 20] }, { "click": [129, 658] }, { "click": [210, 658] }, { "click": [195, 179] }],
+      "threshold": 2,
+      "outside": 0.3,
+      "why": "HE-138: the same on a phone: its fields in one column. Measured 1.58%, 0.23% outside (the lines 13px text is on)."
     },
     {
       "name": "spaces.section",

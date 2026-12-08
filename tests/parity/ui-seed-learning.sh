@@ -10,7 +10,8 @@
 # The seeded project's repository gets `src/add.c`; Learning is switched on; a subject "Adding numbers" is made whose
 # scope has the fake quiz write and publish its guide (packages/testing/bin/fake-quiz.ts: two pages, an exercise's
 # editor on `work:exercises/first.ts`, and on the second page an editor on `repo:src/add.c` at lines 4-6), set two
-# objectives and ask its first question; a third page with a Mermaid diagram is put in. Its id is written to the env
+# objectives and ask its first question; two more projects, Shop and Notes, are there for a new subject to read
+# (HE-138); a third page with a Mermaid diagram is put in. Its id is written to the env
 # file as HUNTAWAY_TEST_SUBJECT, which the cases' paths name. The hover screen needs clangd on the machine.
 set -euo pipefail
 
@@ -39,6 +40,9 @@ int main(void) {
 EOF
 
 rpc host.updateSettings '{"patch":{"experiments":["learning"]}}' > /dev/null
+for p in Shop:SHP Notes:NTS; do
+  rpc projects.create "{\"project\":{\"profile_id\":\"$HUNTAWAY_TEST_PROFILE\",\"name\":\"${p%:*}\",\"key\":\"${p#*:}\",\"repo_path\":\"$HUNTAWAY_TEST_DATA_DIR/${p%:*}\"}}" > /dev/null
+done
 subject=$(rpc learning.create "{\"subject\":{\"project_id\":\"$project\",\"name\":\"Adding numbers\",\"scope\":\"fake-quiz fake-guide repo:src/add.c repo-lines=4-6\"}}" | field id)
 
 # The fake quiz publishes the guide and asks in its first turn.

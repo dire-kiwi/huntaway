@@ -315,7 +315,8 @@ writes, their statuses, kinds and marks as stored text).
   `QuizAnswers`, registered by `runs_area.rs`) says what a quiz card's answer sends the agent and records it once sent;
   the launch (`LaunchFacts::builder_of`) and the prompt (`Prompts`' `builder`) read a learning thread's
   `build_model` (`rows::learning::build_model_of_thread`, `TaskRepo.learningBuildModel`), so HE-134's `--agents`
-  builder and its paragraph are given.
+  builder and its paragraph are given, and the other projects it reads (`projects_of_thread`,
+  `TaskRepo.learningProjects`, HE-138), so their repositories are folders it may read and its prompt names them.
 - **The tools** are `huntaway-mcp::tools::learning` (`mcp/tools/learning.ts`), added in their stubs' places with
   `McpServers::add` in `main.rs`: their definitions stay huntaway-prompts' `tools.json`. `quiz_ask`, `quiz_hint` and
   `guide_answer`'s reopened card set the run's `attention`.
