@@ -26,6 +26,7 @@ pub mod analytics;
 pub mod app;
 // HE-141: Asana links' picker.
 pub mod asana;
+pub mod asana_account;
 // G3.7: the profile's assistant (its page, its Memory, Brief, Routines and Actions tabs, its tracked work).
 pub mod assistant;
 pub mod board;
@@ -55,6 +56,7 @@ pub mod live;
 pub mod model;
 pub mod new_project;
 pub mod new_task;
+pub mod notices;
 pub mod notifier;
 pub mod parts;
 pub mod pens;
@@ -78,6 +80,8 @@ pub mod shell;
 pub mod sidebar;
 pub mod spaces;
 pub mod stacks;
+// HE-141: the profile's tint, and picking it.
+pub mod tint;
 // G3.1: a task, open (its view, frame and slots for the thread and composer).
 pub mod task;
 pub mod thread;

@@ -44,6 +44,7 @@ impl Tab {
             return;
         }
         self.drawn.set(Some(n));
+        crate::push::set_badge_count(n); // the desktop app's
         if self.icon.borrow().is_none() {
             let Some(link) = document()
                 .and_then(|d| d.query_selector("link[rel=\"icon\"]").ok().flatten())

@@ -66,6 +66,8 @@ pub struct Shell {
     /// the React app's effect does): kept on every draw, two tabs on different pages of a profile wrote theirs over
     /// each other's for good, each woken by the other's `storage` event.
     kept_place: Option<(String, String)>,
+    /// The active profile's tint, as the board shows it, once it's known.
+    tint: Option<Option<String>>,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -78,6 +80,7 @@ impl Focusable for Shell {
 impl Shell {
     pub fn new(app: Entity<AppState>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         crate::app::set_page(&app, cx);
+        crate::tint::set_up(&app.read(cx).store.clone(), cx);
         crate::markdown_ready(cx);
         let sidebar = cx.new(|cx| Sidebar::new(app.clone(), false, cx));
         let drawer = cx.new(|cx| Sidebar::new(app.clone(), true, cx));
@@ -116,6 +119,7 @@ impl Shell {
             focus,
             on_drawn: None,
             kept_place: None,
+            tint: None,
             _subscriptions: subs,
         }
     }
@@ -902,6 +906,17 @@ impl Render for Shell {
         self.settle_route(&route, cx);
         let route = self.app.read(cx).route();
         let app = self.app.read(cx);
+        // The board takes on the active profile's tint (HA-397), once this frame is drawn: it draws every window again.
+        let tint = huntaway_client::page::active_for(&app.board, &app.store, &route)
+            .and_then(|name| crate::tint::profile_tint(&app.board, &name));
+        if let Some(t) = tint
+            && self.tint.as_ref() != Some(&t)
+        {
+            self.tint = Some(t.clone());
+            let store = app.store.clone();
+            cx.defer(move |cx| crate::tint::show_profile(t, &store, cx));
+        }
+        let app = self.app.read(cx);
         // HE-64: the page open is where the active profile was last, once it's known whose it is.
         if let Some(active) = huntaway_client::page::active_for(&app.board, &app.store, &route)
             && huntaway_client::page::is_place(&app.board, &route, &active)
@@ -1043,8 +1058,17 @@ impl Render for Shell {
         // G3.1 hook: the task view over the page; a fixture's board, with no client, has a placeholder.
         let task_panel = self.task_panel(narrow, cx).filter(|_| compare.is_none());
         let panel = panel.filter(|_| task_panel.is_none() && compare.is_none());
+        // A rehearsal (a read-only copy of an imported board) says so above everything.
+        let rehearsal = {
+            let app = self.app.read(cx);
+            app.client.as_ref().and_then(|c| {
+                let session = c.session_view(app.board.local_host_id.as_deref()?);
+                crate::notices::rehearsal_banner(&session)
+            })
+        };
         root.flex()
             .flex_col()
+            .children(rehearsal)
             .child(
                 div()
                     .relative()
@@ -1102,6 +1126,8 @@ impl Render for Shell {
             .children(crate::asana::picker())
             // A picture at full size (task/Attachments.tsx's Lightbox), over everything.
             .children(crate::images::lightbox::shown())
+            // A request that failed with nobody to catch it (layout/UnhandledErrors.tsx), over the dialogs.
+            .children(crate::notices::unhandled_errors(cx))
             .into_any_element()
     }
 }

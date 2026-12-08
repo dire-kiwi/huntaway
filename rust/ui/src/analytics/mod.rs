@@ -20,6 +20,7 @@ pub mod usage;
 
 mod calendar;
 mod context;
+mod date_field;
 mod report;
 mod timeline;
 
@@ -46,6 +47,7 @@ use crate::app::{AppState, error_text};
 use crate::parts::{Weight, text};
 use chart::Tip;
 use context_data::ContextData;
+use date_field::DateField;
 use model::{
     Activity, Answered, Custom, Range, Rules, SCRATCH, Target, View, add_days, add_months, day_key,
     hm, iso_of, padded_from, preset_range, start_of_day, start_of_month, start_of_week,
@@ -190,6 +192,7 @@ pub struct Analytics {
     tab: Tab,
     preset: String,
     custom: Custom,
+    dates: Option<[Entity<DateField>; 2]>,
     rules: Rules,
     cal_mode: CalMode,
     project: String,
@@ -244,6 +247,7 @@ impl Analytics {
             tab,
             preset,
             custom,
+            dates: None,
             rules,
             cal_mode,
             project: "all".into(),
@@ -538,13 +542,55 @@ impl Analytics {
         self.app.update(cx, |a, cx| a.go(&route, cx));
     }
 
-    fn export_csv(&self) {
-        // shortcut: the browser's download (`download()`) isn't reachable from huntaway-ui yet; the CSV is made but
-        // not saved. G6's web glue adds the download.
-        if let Some(v) = self.view() {
-            let csv = model::to_csv(&v.data, &v.events, &v.spans, &v.runs);
-            log::info!("prompt activity CSV: {} bytes", csv.len());
+    fn export_csv(&self, cx: &mut Context<Self>) {
+        let Some(v) = self.view() else { return };
+        let range = self.range(cx);
+        let name = format!(
+            "prompt-activity-{}-to-{}.csv",
+            day_key(range.from),
+            day_key(range.to - 1)
+        );
+        let csv = model::to_csv(&v.data, &v.events, &v.spans, &v.runs);
+        // The native app has no browser to save it: it asks where.
+        if !crate::frames::download(cx, &name, "text/csv", &csv) {
+            let home = std::env::home_dir().unwrap_or_default();
+            let path = cx.prompt_for_new_path(&home, Some(&name));
+            cx.background_spawn(async move {
+                if let Ok(Ok(Some(path))) = path.await
+                    && let Err(e) = std::fs::write(&path, csv)
+                {
+                    log::warn!("couldn't save {}: {e}", path.display());
+                }
+            })
+            .detach();
         }
+    }
+
+    /// The custom range's two fields, made as it's first shown.
+    fn dates(&mut self, window: &mut Window, cx: &mut Context<Self>) -> [Entity<DateField>; 2] {
+        if let Some(d) = &self.dates {
+            return d.clone();
+        }
+        let (from, to) = (self.custom.from.clone(), self.custom.to.clone());
+        let fields = [
+            cx.new(|cx| DateField::new("From", from, window, cx)),
+            cx.new(|cx| DateField::new("To", to, window, cx)),
+        ];
+        for (i, f) in fields.iter().enumerate() {
+            cx.subscribe(f, move |p, _, e: &date_field::Picked, cx| {
+                let day = e.0.clone();
+                if i == 0 {
+                    p.custom.from = day;
+                } else {
+                    p.custom.to = day;
+                }
+                keep(p.app.read(cx), "ia.analytics.custom", &p.custom);
+                cx.notify();
+            })
+            .detach();
+        }
+        self.dates = Some(fields.clone());
+        fields
     }
 
     fn header(&self, window: &Window, cx: &mut Context<Self>) -> Div {
@@ -641,7 +687,7 @@ impl Analytics {
         )
     }
 
-    fn filters(&self, range: Range, cx: &mut Context<Self>) -> Div {
+    fn filters(&mut self, range: Range, window: &mut Window, cx: &mut Context<Self>) -> Div {
         let this = cx.entity().downgrade();
         let ranged = matches!(self.tab, Tab::Report | Tab::Context | Tab::Tokens);
         let mut row = div()
@@ -675,26 +721,7 @@ impl Analytics {
                 }),
             ));
             if self.preset == "custom" {
-                // shortcut: `<input type="date">` is drawn as Chromium shows it, not edited (no date picker yet).
-                let date = |s: &str| {
-                    let d = model::parse_day(s);
-                    let p = model::parts_of(d);
-                    div()
-                        .h(px(28.))
-                        .flex()
-                        .items_center()
-                        .rounded(px(6.))
-                        .border_1()
-                        .border_color(theme::line())
-                        .bg(theme::panel())
-                        .px(px(6.))
-                        .text_size(px(12.5))
-                        .text_color(theme::fg())
-                        .child(huntaway_a11y::text(format!(
-                            "{:02}/{:02}/{}",
-                            p.month, p.day, p.year
-                        )))
-                };
+                let [from, to] = self.dates(window, cx);
                 row = row.child(
                     div()
                         .flex()
@@ -702,9 +729,9 @@ impl Analytics {
                         .gap(px(6.))
                         .text_size(px(12.))
                         .text_color(theme::faint())
-                        .child(date(&self.custom.from))
+                        .child(from)
                         .child(huntaway_a11y::text("to"))
-                        .child(date(&self.custom.to)),
+                        .child(to),
                 );
             } else {
                 row = row.child(
@@ -870,7 +897,7 @@ impl Analytics {
                     .disabled(self.activity.data.is_none())
                     .title("Prompts, active and agent hours per day and task")
                     .on_click(move |_, _, cx| {
-                        let _ = t.update(cx, |p, _| p.export_csv());
+                        let _ = t.update(cx, |p, cx| p.export_csv(cx));
                     }),
             );
         }
@@ -1023,7 +1050,7 @@ impl Render for Analytics {
             root.child(div().flex_1().min_h_0().child(disk))
         } else {
             let body = self.body(range, window, cx);
-            root.child(self.filters(range, cx)).child(
+            root.child(self.filters(range, window, cx)).child(
                 div()
                     .id("analytics-body")
                     .flex_1()

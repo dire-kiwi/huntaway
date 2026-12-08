@@ -37,7 +37,7 @@ use gpui::{
 use crate::buffer::{Buffer, EditKind, Selection};
 use crate::completion::CompletionItem;
 use crate::input::*;
-use crate::style::{InputStyle, MONO, MenuColors, SANS};
+use crate::style::{InputStyle, MONO, MenuColors, SANS, colors};
 use crate::{InputEvent, Keys, TextInput};
 
 pub use edit::Indent;
@@ -209,9 +209,28 @@ pub struct CodeStyle {
     pub find_current: Hsla,
 }
 
+impl CodeStyle {
+    /// Its colours, those of palette `from` changed to `to`'s.
+    fn repaint(&mut self, from: &colors::Palette, to: &colors::Palette) {
+        for c in [
+            &mut self.background,
+            &mut self.text,
+            &mut self.number,
+            &mut self.number_active,
+            &mut self.caret,
+            &mut self.selection,
+            &mut self.selection_inactive,
+            &mut self.indent_guide,
+            &mut self.widget,
+            &mut self.widget_border,
+        ] {
+            *c = colors::moved(*c, from, to);
+        }
+    }
+}
+
 impl Default for CodeStyle {
     fn default() -> Self {
-        let accent = 0x7c7cf8u32;
         CodeStyle {
             font_family: MONO.into(),
             font_size: px(12.5),
@@ -219,17 +238,17 @@ impl Default for CodeStyle {
             padding: px(6.),
             number_chars: 3,
             decorations: px(10.),
-            background: rgb(0x0b0b0e).into(),
-            text: rgb(0xe6e6ec).into(),
-            number: rgb(0x6b6b7b).into(),
-            number_active: rgb(0x9a9aab).into(),
+            background: colors::bg().into(),
+            text: colors::fg().into(),
+            number: colors::faint().into(),
+            number_active: colors::muted().into(),
             current_line: rgba(0xffffff08).into(),
-            caret: rgb(accent).into(),
-            selection: rgba(accent << 8 | 0x55).into(),
-            selection_inactive: rgba(accent << 8 | 0x33).into(),
-            indent_guide: rgb(0x24242e).into(),
-            widget: rgb(0x16161d).into(),
-            widget_border: rgb(0x33333f).into(),
+            caret: colors::accent().into(),
+            selection: colors::alpha(colors::accent(), 0x55 as f32 / 255.),
+            selection_inactive: colors::alpha(colors::accent(), 0x33 as f32 / 255.),
+            indent_guide: colors::line().into(),
+            widget: colors::panel_2().into(),
+            widget_border: colors::line_strong().into(),
             find_match: rgba(0xea5c0055).into(),
             find_current: rgb(0x515c6a).into(),
         }
@@ -283,6 +302,8 @@ pub struct CodeEditor {
     indent: Indent,
     read_only: bool,
     style: CodeStyle,
+    /// The palette `style`'s colours are of.
+    palette: colors::Palette,
     highlight: Option<Highlight>,
     /// The highlighter's runs, for `version`.
     highlighted: Option<(u64, Rc<Vec<Vec<StyledRun>>>)>,
@@ -346,6 +367,7 @@ impl CodeEditor {
             indent: edit::detect_indent(text),
             read_only: false,
             style: CodeStyle::default(),
+            palette: colors::palette(),
             highlight: None,
             highlighted: None,
             version: 0,
@@ -379,6 +401,7 @@ impl CodeEditor {
     }
     pub fn with_style(mut self, style: CodeStyle) -> Self {
         self.style = style;
+        self.palette = colors::palette();
         self
     }
     pub fn with_read_only(mut self, read_only: bool) -> Self {
@@ -1584,7 +1607,7 @@ impl CodeEditor {
                                     .child(huntaway_a11y::text(d.message.clone())),
                             )
                             .when(!source.is_empty(), |el| {
-                                el.child(div().text_color(rgb(0x6b6b7b)).child(source))
+                                el.child(div().text_color(colors::faint()).child(source))
                             }),
                     ),
             );
@@ -1663,7 +1686,7 @@ impl CodeEditor {
                                 .truncate()
                                 .font_family(SANS)
                                 .text_size(px(12.))
-                                .text_color(rgb(0x9a9aab))
+                                .text_color(colors::muted())
                                 .child(detail),
                         )
                     })
@@ -1820,6 +1843,11 @@ impl Render for CodeEditor {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let focused = self.focus.is_focused(window);
         self.focus_changed(focused, window, cx);
+        let palette = colors::palette();
+        if palette != self.palette {
+            self.style.repaint(&self.palette, &palette);
+            self.palette = palette;
+        }
         let find = self.render_find(cx);
         let hover = self.render_hover(window);
         let menu = self.render_menu(window, cx);

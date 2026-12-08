@@ -31,7 +31,10 @@ dist=$here/dist
 rm -rf "$dist"
 mkdir -p "$dist"
 wasm-bindgen --target web --no-typescript --out-dir "$dist" "$root/target/wasm32-unknown-unknown/$profile/huntaway_web.wasm"
-cp "$here/index.html" "$dist/"
+# The page names its build (index.html's huntaway-build), as the React page's hashed scripts do.
+build=$(cat "$here/index.html" "$dist"/huntaway_web.js "$dist"/huntaway_web_bg.wasm | sha256sum | cut -c1-16)
+sed "s/name=\"huntaway-build\" content=\"\"/name=\"huntaway-build\" content=\"$build\"/" "$here/index.html" > "$dist/index.html"
+grep -q "content=\"$build\"" "$dist/index.html" || { echo "build.sh: index.html has no huntaway-build to fill in" >&2; exit 1; }
 cp "$root/rust/widgets/assets/logo.svg" "$dist/icon.svg"
 # G4.3: the page's Mermaid (rust/web/src/mermaid.rs loads it when a guide's diagram asks), apps/web's own copy.
 mermaid=$(ls -d "$root"/node_modules/.pnpm/mermaid@*/node_modules/mermaid/dist/mermaid.min.js 2> /dev/null | head -1 || true)

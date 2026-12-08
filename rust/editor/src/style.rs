@@ -3,36 +3,78 @@
 
 use gpui::{Edges, Hsla, Pixels, Rgba, SharedString, px, rgb};
 
-/// apps/web/src/index.css's `@theme` colours (huntaway-ui's theme.rs has the same; this crate sits under it).
+/// apps/web/src/index.css's `@theme` colours as the board has them now: huntaway-ui's theme.rs has the same, with the
+/// active profile's tint, and gives them to this crate, which sits under it ([`set_palette`](colors::set_palette)).
 pub mod colors {
+    use std::cell::Cell;
+
     use gpui::{Hsla, Rgba, rgb};
 
+    /// index.css's colours, in its order: bg, panel, panel-2, raised, line, line-strong, fg, muted, faint, accent.
+    pub type Palette = [Rgba; 10];
+
+    thread_local! {
+        static PALETTE: Cell<Option<Palette>> = const { Cell::new(None) };
+    }
+
+    /// The colours in use: the stock ones until [`set_palette`].
+    pub fn palette() -> Palette {
+        PALETTE.with(Cell::get).unwrap_or_else(|| {
+            [
+                0x0b0b0e, 0x111116, 0x16161d, 0x1c1c25, 0x24242e, 0x33333f, 0xe6e6ec, 0x9a9aab,
+                0x6b6b7b, 0x7c7cf8,
+            ]
+            .map(rgb)
+        })
+    }
+
+    /// Uses `palette` from now on. Fields made before take it as they're next drawn.
+    pub fn set_palette(palette: Palette) {
+        PALETTE.with(|p| p.set(Some(palette)));
+    }
+
+    /// `color`, if it's one of `from`'s (at any alpha), as `to` has it.
+    pub fn moved(color: Hsla, from: &Palette, to: &Palette) -> Hsla {
+        from.iter()
+            .position(|c| {
+                let c: Hsla = (*c).into();
+                (c.h, c.s, c.l) == (color.h, color.s, color.l)
+            })
+            .map_or(color, |i| Hsla {
+                a: color.a,
+                ..to[i].into()
+            })
+    }
+
+    pub fn bg() -> Rgba {
+        palette()[0]
+    }
     pub fn panel() -> Rgba {
-        rgb(0x111116)
+        palette()[1]
     }
     pub fn panel_2() -> Rgba {
-        rgb(0x16161d)
+        palette()[2]
     }
     pub fn raised() -> Rgba {
-        rgb(0x1c1c25)
+        palette()[3]
     }
     pub fn line() -> Rgba {
-        rgb(0x24242e)
+        palette()[4]
     }
     pub fn line_strong() -> Rgba {
-        rgb(0x33333f)
+        palette()[5]
     }
     pub fn fg() -> Rgba {
-        rgb(0xe6e6ec)
+        palette()[6]
     }
     pub fn muted() -> Rgba {
-        rgb(0x9a9aab)
+        palette()[7]
     }
     pub fn faint() -> Rgba {
-        rgb(0x6b6b7b)
+        palette()[8]
     }
     pub fn accent() -> Rgba {
-        rgb(0x7c7cf8)
+        palette()[9]
     }
 
     /// `color` at `alpha` (Tailwind's `color/alpha`).
@@ -198,6 +240,26 @@ impl InputStyle {
         }
     }
 
+    /// Its colours, those of palette `from` changed to `to`'s.
+    pub fn repaint(&mut self, from: &colors::Palette, to: &colors::Palette) {
+        for c in [
+            Some(&mut self.text),
+            Some(&mut self.placeholder),
+            Some(&mut self.selection),
+            Some(&mut self.caret),
+            self.background.as_mut(),
+            self.border.as_mut(),
+            self.focus_border.as_mut(),
+            self.filled_border.as_mut(),
+            self.ring.as_mut().map(|(_, c)| c),
+        ]
+        .into_iter()
+        .flatten()
+        {
+            *c = colors::moved(*c, from, to);
+        }
+    }
+
     /// The box's border width: 1px when it has a border.
     pub fn border_width(&self) -> Pixels {
         if self.border.is_some() {
@@ -236,5 +298,26 @@ impl MenuColors {
     }
     pub fn shadow() -> Hsla {
         alpha(rgb(0x000000), 0.5)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_field_takes_another_palette() {
+        let stock = colors::palette();
+        let mut green = stock;
+        green[1] = rgb(0x0f1511);
+        green[9] = rgb(0x22c55e);
+        let mut s = InputStyle::field();
+        s.text = rgb(0xff0000).into();
+        s.repaint(&stock, &green);
+        assert_eq!(s.background, Some(rgb(0x0f1511).into()));
+        assert_eq!(s.focus_border, Some(alpha(rgb(0x22c55e), 0.6)));
+        assert_eq!(s.text, rgb(0xff0000).into(), "one of its own stays");
+        s.repaint(&green, &stock);
+        assert_eq!(s.focus_border, InputStyle::field().focus_border);
     }
 }

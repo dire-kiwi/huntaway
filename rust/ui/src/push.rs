@@ -166,6 +166,26 @@ pub trait PushHost {
     fn focused(&self) -> bool {
         true
     }
+    /// Lets the page play sound (`unlockSound`): browsers only let it once the user has clicked or typed on it, so it's
+    /// called from a click or a key.
+    fn unlock_sound(&self) {}
+    /// Two notes (`chime`), `falling` for attention and rising otherwise. Several at once play once.
+    fn chime(&self, _falling: bool) {}
+    /// Calls `f` with what happens to the page that the notifier follows, as it happens, for the page's life.
+    fn on_page_event(&self, _f: Box<dyn Fn(PageEvent)>) {}
+}
+
+/// What the notifier follows of the page (notifier.ts's `startNotifications`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum PageEvent {
+    /// The window got or lost the focus, or was shown or hidden.
+    Focus,
+    /// The page goes away (`pagehide`).
+    Gone,
+    /// The user clicked or typed on it.
+    Gesture,
+    /// Another tab changed this key of the browser's storage.
+    Stored(String),
 }
 
 struct Host(Rc<dyn PushHost>);

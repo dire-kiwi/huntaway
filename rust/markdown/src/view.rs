@@ -127,6 +127,8 @@ struct Built {
     /// The links' attributes, for the accessibility tree.
     link_attrs: LinkAttrs,
     cache: LayoutCache,
+    /// The colours it was built with.
+    palette: style::Palette,
 }
 
 pub struct Markdown {
@@ -239,7 +241,11 @@ impl Markdown {
     }
 
     fn built(&mut self) -> &Built {
-        if self.built.is_none() {
+        if self
+            .built
+            .as_ref()
+            .is_none_or(|b| b.palette != style::palette())
+        {
             let (body, lh) = if self.options.guide {
                 (14.5, (1.7_f64 * 14.5) as f32)
             } else {
@@ -280,6 +286,7 @@ impl Markdown {
                 links: b.links,
                 link_attrs,
                 cache: LayoutCache::default(),
+                palette: style::palette(),
             });
         }
         self.built.as_ref().unwrap()

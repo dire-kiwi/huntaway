@@ -430,6 +430,7 @@ impl Render for Sidebar {
 
         let project_rows = self.projects(&rows, cx);
         let update = self.update_button(cx);
+        let restarting = board.restart.is_some();
 
         let projects_heading = div()
             .flex()
@@ -540,6 +541,7 @@ impl Render for Sidebar {
                     .border_color(theme::line())
                     .p(px(8.))
                     .children(update)
+                    .children(crate::notices::reload_button(restarting, cx))
                     .children(self.restart.clone())
                     .child(
                         nav_item(

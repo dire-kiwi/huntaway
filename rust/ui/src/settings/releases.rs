@@ -723,36 +723,15 @@ impl SettingsPage {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let _ = window;
         let watching = self.local.remote_watching.get(host).cloned();
         let downloading = self.local.remote_downloading.contains(host);
-        let every = if watching.is_some() {
-            2
-        } else if downloading {
-            3
-        } else {
-            10
+        let every = match (&watching, downloading) {
+            (Some(_), _) => 1_500,
+            (None, true) => 3_000,
+            (None, false) => 10_000,
         };
-        let read = self.query(
-            host,
-            "admin.status",
-            Value::Null,
-            huntaway_client::query::QueryOptions {
-                refresh: Some(std::time::Duration::from_millis(if watching.is_some() {
-                    1500
-                } else {
-                    every * 1000
-                })),
-                focus: false,
-            },
-            cx,
-        );
-        let current = read.value.clone().and_then(Result::ok);
-        if let Some(s) = &current {
-            self.local.remote_last.insert(host.to_string(), s.clone());
-        }
-        let status = current.or_else(|| self.local.remote_last.get(host).cloned());
-        let down = read.value.as_ref().is_some_and(|r| r.is_err());
+        let (status, down) =
+            self.followed_status(host, std::time::Duration::from_millis(every), cx);
         let now_downloading = status.as_ref().is_some_and(|s| {
             s["release"]["download"].is_object()
                 && s["release"]["download"]["phase"].as_str() != Some("failed")
@@ -763,12 +742,14 @@ impl SettingsPage {
             } else {
                 self.local.remote_downloading.remove(host);
             }
+            self.draw_again(cx);
         }
         if let (Some(w), Some(s)) = (&watching, &status)
             && (s["boot_id"].as_str() != Some(w.as_str())
                 || s["restart"]["phase"].as_str() == Some("failed"))
         {
             self.local.remote_watching.remove(host);
+            self.draw_again(cx);
         }
         let busy = self.local.remote_watching.contains_key(host);
         let (muted, fg) = (theme::muted(), theme::fg());
@@ -879,20 +860,27 @@ impl SettingsPage {
                     .into_any_element(),
             );
         }
-        if let Some(j) = &job
-            && j["phase"].as_str() == Some("failed")
-        {
-            lines.push(
-                div()
-                    .rounded(px(4.))
-                    .bg(theme::alpha(tw::red_500(), 0.1))
-                    .p(px(8.))
-                    .mono()
-                    .text_px(11.5)
-                    .text_color(tw::red_300())
-                    .child(text(j["error"].as_str().unwrap_or_default().to_string()))
+        if let Some(j) = &job {
+            let failed = j["phase"].as_str() == Some("failed");
+            if failed {
+                let why = j["error"].as_str().unwrap_or_default().to_string();
+                lines.push(super::host_service::failure_box(why).into_any_element());
+            }
+            if (busy || failed)
+                && let Some(log) = j["log"].as_str().filter(|l| !l.is_empty())
+            {
+                lines.push(
+                    super::host_service::log_box(
+                        format!("remote-log-{host}"),
+                        log.to_string(),
+                        11.,
+                        window,
+                        cx,
+                    )
+                    .h(px(192.))
                     .into_any_element(),
-            );
+                );
+            }
         }
         let mut out = super::host_page::section_box()
             .child(

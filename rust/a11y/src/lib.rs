@@ -42,6 +42,9 @@ pub enum Role {
     TextArea,
     /// `<input type="file">`: files given to it are handed to its handler ([`Request::File`]).
     FileInput,
+    /// `<input type="color">`: its value `#rrggbb`, the browser's own colour picker over it, and what's picked there (or
+    /// put into it) a [`Request::SetValue`].
+    ColorInput,
     Checkbox,
     Switch,
     Radio,
@@ -129,6 +132,7 @@ impl Role {
             TextBox => ("input", None),
             TextArea => ("textarea", None),
             FileInput => ("input", None),
+            ColorInput => ("input", None),
             Checkbox => ("input", None),
             Radio => ("input", None),
             Switch => ("button", Some("switch")),

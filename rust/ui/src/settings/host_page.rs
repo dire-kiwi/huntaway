@@ -1,10 +1,8 @@
 //! A host's page (HostPage.tsx, `/hosts/<id>`): its version and what it can do, its agent defaults
 //! (hosts/AgentDefaults.tsx), settings sync (hosts/SettingsSync.tsx), agent configs and profiles on it, terminal tools
-//! (hosts/TerminalTools.tsx), SOCKS proxy (hosts/SocksProxy.tsx), this host's server, and taking a linked host off the
-//! board.
-//!
-//! Not ported yet: a linked host's server and the systemd service
-//! (server/RemoteServer.tsx) and computer use (HostDesktop.tsx). Spaces (HostSpaces.tsx) are G5.5's `crate::spaces`.
+//! (hosts/TerminalTools.tsx), SOCKS proxy (hosts/SocksProxy.tsx), this host's server or a linked one's (releases.rs), its
+//! systemd service and computer use (host_service.rs), its Spaces (HostSpaces.tsx: `crate::spaces`), and taking a linked
+//! host off the board.
 
 use gpui::{
     AnyElement, Context, IntoElement, ParentElement, SharedString, Styled, Window, div, prelude::*,
@@ -301,6 +299,10 @@ impl SettingsPage {
                 sections.push(self.render_server(&board, true, window, cx));
             } else {
                 sections.push(self.remote_server(&host.id, window, cx));
+            }
+            sections.extend(self.host_service(&host.id, cx));
+            if agents {
+                sections.extend(self.host_desktop(&host.id, window, cx));
             }
             // G5.5: the host's Spaces (HostSpaces.tsx), last.
             sections.extend(self.host_spaces(&host, window, cx));

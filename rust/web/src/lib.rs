@@ -41,6 +41,7 @@ mod a11y; // G0.3: the accessibility mirror
 mod composer; // G3.4 hook
 mod extras;
 mod frames; // G3.3: iframes over the canvas
+mod hooks; // HE-141: what the page does for the app beyond its canvas
 mod mermaid; // G4.3: Mermaid diagrams by the page's mermaid.js
 mod page;
 mod panes; // HE-62: the desktop app's own browser panes
@@ -293,6 +294,7 @@ pub fn start() {
         .with_assets(Assets)
         .run(move |cx| {
             install_frames(cx);
+            hooks::install(cx);
             huntaway_ui::push::set_host(cx, push::host(&store)); // R7.11 hook
             huntaway_ui::restart::set_reload(cx, || {
                 if let Some(w) = web_sys::window() {
@@ -395,6 +397,7 @@ pub fn start() {
                 let c = client.clone();
                 page::on_focus(move || c.window_focused());
             }
+            hooks::follow_build(&app, cx);
             let mut updates = 0u64;
             let root_handle = root.downgrade();
             let async_cx = cx.to_async();

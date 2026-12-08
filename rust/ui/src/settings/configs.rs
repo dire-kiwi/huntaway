@@ -589,7 +589,11 @@ pub struct ConfigForm {
     management_key: Entity<TextInput>,
     busy: bool,
     error: Option<String>,
+    /// Over a profile's form: told as it closes, with the id of the config it made.
+    over: Option<OnDone>,
 }
+
+type OnDone = std::rc::Rc<dyn Fn(Option<String>, &mut App)>;
 
 fn field_input(
     window: &mut Window,
@@ -613,8 +617,14 @@ fn field_input(
 }
 
 impl ConfigForm {
+    /// Opened over a profile's form (`ConfigPicker`'s New config…), which `on_done` is told on.
+    pub(super) fn over(mut self, on_done: impl Fn(Option<String>, &mut App) + 'static) -> Self {
+        self.over = Some(std::rc::Rc::new(on_done));
+        self
+    }
+
     #[allow(clippy::too_many_arguments)]
-    fn new(
+    pub(super) fn new(
         board: &Board,
         client: huntaway_client::Client,
         page: WeakEntity<SettingsPage>,
@@ -675,6 +685,7 @@ impl ConfigForm {
             initial,
             busy: false,
             error: None,
+            over: None,
         };
         form.api_url.update(cx, |i, cx| {
             i.set_placeholder("http://192.168.1.10:8317", cx)
@@ -699,6 +710,14 @@ impl ConfigForm {
     }
 
     fn close(&self, cx: &mut App) {
+        self.done(None, cx);
+    }
+
+    fn done(&self, made: Option<String>, cx: &mut App) {
+        if let Some(over) = self.over.clone() {
+            // After what it closes from: the form under it can be drawing this one.
+            return cx.defer(move |cx| over(made, cx));
+        }
         let _ = self.page.update(cx, |p, cx| {
             p.dialog = None;
             cx.notify();
@@ -783,7 +802,7 @@ impl ConfigForm {
             let _ = this.update(cx, |f, cx| {
                 f.busy = false;
                 match r {
-                    Ok(_) => f.close(cx),
+                    Ok(c) => f.done(c["id"].as_str().map(str::to_owned), cx),
                     Err(e) => f.error = Some(e.to_string()),
                 }
                 cx.notify();

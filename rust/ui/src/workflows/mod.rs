@@ -117,16 +117,30 @@ impl SettingsPage {
             Rc::new(move |opened: Opened, window: &mut Window, cx: &mut App| {
                 let weak = state.downgrade();
                 let page = this.clone();
+                let (host, id) = (project.host_id.to_string(), project.id.clone());
                 let project = project.clone();
                 let editor = cx.new(|cx| {
                     WorkflowEditor::new(
                         client.clone(),
                         project,
                         opened,
-                        Rc::new(move |cx: &mut App| {
+                        Rc::new(move |switch, cx: &mut App| {
                             let _ = page.update(cx, |p, cx| {
                                 if let Some(a) = p.actions.get_mut(CHANGE) {
                                     a.error = None;
+                                }
+                                // The first workflow of the board's own steps takes its place (`switchToWorkflows`),
+                                // and the tab says why if it couldn't.
+                                if switch {
+                                    let patch = json!({"id": id, "patch": {"use_workflows": true}});
+                                    p.mutate(
+                                        CHANGE,
+                                        &host,
+                                        "projects.update",
+                                        patch,
+                                        |_, _, _| {},
+                                        cx,
+                                    );
                                 }
                                 cx.notify();
                             });

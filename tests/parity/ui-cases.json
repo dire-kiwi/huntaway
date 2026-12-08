@@ -897,6 +897,30 @@
       "why": "G5.4: a day's bar of the Report's chart hovered: its tooltip (the day, each project's time, the total). Measured 2.31%, 0.82% outside"
     },
     {
+      "name": "board.notices",
+      "path": "/",
+      "answers": {
+        "host.info": { "read_only": true, "rehearsal": { "from": "/home/me/.local/share/old-board", "imported_at": "2026-03-02T10:20:30.000Z" } }
+      },
+      "actions": [{ "deploy": "next" }, { "reject": { "_tag": "Conflict", "message": "The task has changed since: open it again to see what it says now." } }],
+      "threshold": 2.3,
+      "outside": 0.4,
+      "why": "HE-141: what the board says over its pages: a rehearsal's strip (`host.info` says it's read-only), New version · Reload (the page's host serves another build) and the bar of a failure nobody caught. Measured 1.86%, 0.27% outside, as the stock board's"
+    },
+    {
+      "name": "analytics.report.custom",
+      "path": "/analytics",
+      "storage": {
+        "ia.analytics.tab": "{\"value\":\"report\"}",
+        "ia.analytics.preset": "{\"value\":\"custom\"}",
+        "ia.analytics.custom": "{\"value\":{\"from\":\"2026-03-02\",\"to\":\"2026-03-05\"}}"
+      },
+      "seed": "tests/parity/analytics-seed.sh",
+      "threshold": 1.7,
+      "outside": 0.25,
+      "why": "HE-141: a custom range's two date fields in the filters, over days with nothing in them. Measured 1.26%, 0.10% outside: glyph edges; Chromium spaces a date input's fields a pixel apart and has its own calendar icon"
+    },
+    {
       "name": "analytics.report.day",
       "path": "/analytics",
       "storage": {
@@ -1151,6 +1175,19 @@
       "why": "R7.11: Settings → Notifications with notifications on: the browser's permission (the test server hands out an open token, so both pages say it's a preview), Try it, Turn on push for this device and the board's other devices (two from push-seed.sh, one with its last error), each with its events. On a `--demo` server of its own (the seed changes the plain settings.notifications screen). Measured 2.01%, 0.48% outside text and icons: the rest is a pixel the permission's note puts under it (Chromium's box starts on a half pixel). B is the GPUI shell at the same path"
     },
     {
+      "name": "settings.host.desktop",
+      "path": "/settings/hosts",
+      "size": "1600x2100",
+      "replay": ["click Configure"],
+      "setup": [
+        ["desktop.setEnabled", { "enabled": true }],
+        ["desktop.check", null]
+      ],
+      "threshold": 2.7,
+      "outside": 0.55,
+      "why": "HE-141: a host's page, whole, on a host whose agents run and whose Cua Driver is the fake one (--fake-claude --fake-desktop), with computer use on and the driver started: its Computer use section under Server. Measured 2.18%, 0.35% outside text and icons: the paragraphs' glyph edges, and the driver's path, which Chromium breaks anywhere (break-all)"
+    },
+    {
       "name": "settings.host.telemetry",
       "path": "/settings/hosts",
       "size": "1600x1500",
@@ -1286,6 +1323,54 @@
       "threshold": 1.1,
       "outside": 0.1,
       "why": "G5.1/G5.2: The Default profile's form (Edit, replayed on both pages), its foot sticky as ModalFooter's. On a `--demo --fake-claude` server of their own (`--only '^agents\\.'`), where the host can run agents. Measured 0.72%, 0.05% outside text and icons. B is the GPUI shell at the same path"
+    },
+    {
+      "name": "tint.profile-form",
+      "path": "/settings/profiles",
+      "size": "1600x2200",
+      "replay": ["click Edit", "click Instructions and skills"],
+      "setup": [
+        [
+          "profiles.update",
+          {
+            "id": "<Default profile's id>",
+            "patch": {
+              "tint": "#22c55e",
+              "reviewers": [
+                { "claude_config_id": null, "model": "opus", "effort": null, "skills": ["security-review"] },
+                { "claude_config_id": null, "model": null, "effort": "high" }
+              ],
+              "summarizers": [{ "claude_config_id": null, "model": "haiku", "effort": null, "name": "Short", "prompt": "Two lines." }]
+            }
+          }
+        ]
+      ],
+      "threshold": 1.7,
+      "outside": 0.55,
+      "why": "HE-141: a profile's form, nearly whole, on a board in its tint (#22c55e): the tint, the Asana account, two reviewers (one's instructions and skills open) and a summarizer with a prompt. On a `--demo --fake-claude` server of their own (`--only '^tint\\.'`). Measured 1.27%, 0.35% outside: glyph edges, and a pixel or two further down as Chromium's fractional heights round the other way; the instructions wrap a word sooner, and Chromium's text areas have a resize grip"
+    },
+    {
+      "name": "tint.board",
+      "path": "/",
+      "setup": [
+        [
+          "profiles.update",
+          {
+            "id": "<Default profile's id>",
+            "patch": {
+              "tint": "#22c55e",
+              "reviewers": [
+                { "claude_config_id": null, "model": "opus", "effort": null, "skills": ["security-review"] },
+                { "claude_config_id": null, "model": null, "effort": "high" }
+              ],
+              "summarizers": [{ "claude_config_id": null, "model": "haiku", "effort": null, "name": "Short", "prompt": "Two lines." }]
+            }
+          }
+        ]
+      ],
+      "threshold": 2,
+      "outside": 0.4,
+      "why": "HE-141: the board in its profile's tint (#22c55e): its surfaces, lines, text and accents take the hue, its statuses keep theirs. Measured 1.56%, 0.27% outside, as the stock board's"
     },
     {
       "name": "agents.config-form",

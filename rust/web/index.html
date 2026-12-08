@@ -8,6 +8,9 @@
          build itself and points it at a test server. -->
     <meta http-equiv="Content-Security-Policy" content="frame-src 'self'" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <!-- Which build this is: build.sh writes a hash of its files here. An open page compares its own with the one its host
+         serves now, and offers a reload once they differ (rust/ui's notices). -->
+    <meta name="huntaway-build" content="" />
     <title>Huntaway</title>
     <link rel="icon" type="image/svg+xml" href="/icon.svg" />
     <link rel="manifest" href="/manifest.webmanifest" />

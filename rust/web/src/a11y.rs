@@ -75,6 +75,7 @@ fn input_type(role: Role, password: bool) -> Option<&'static str> {
         Role::Checkbox => Some("checkbox"),
         Role::Radio => Some("radio"),
         Role::FileInput => Some("file"),
+        Role::ColorInput => Some("color"),
         _ => None,
     }
 }
@@ -152,6 +153,9 @@ fn frame_json(tree: &Tree) -> String {
             }
             if n.role.is_text_field() {
                 set("fd", true.into());
+                set("v", n.value.as_deref().unwrap_or("").into());
+            }
+            if n.role == Role::ColorInput {
                 set("v", n.value.as_deref().unwrap_or("").into());
             }
             if let Some(s) = &n.name {
