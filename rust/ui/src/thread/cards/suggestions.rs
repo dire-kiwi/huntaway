@@ -153,6 +153,7 @@ impl ThreadView {
                 let client = self.client.clone();
                 let (host, id_) = (task.host_id.to_string(), task.id.clone());
                 let waiting = ask(Asking::Unmerged { incoming, levels });
+                let thread_host = self.host.clone();
                 cx.spawn(async move |this, cx| {
                     let unmerged = client
                         .call(&host, "tasks.unmerged", json!({ "id": id_ }))
@@ -160,7 +161,16 @@ impl ThreadView {
                         .ok()
                         .and_then(|v| v.get("unmerged").and_then(Value::as_bool))
                         .unwrap_or(false);
-                    let _ = this.update(cx, |v, cx| {
+                    let Some(thread) = this.upgrade() else {
+                        // Its thread was left: the pick is sent all the same, unless there's something to ask.
+                        if !unmerged && move_ask::held_todos(&waiting.task, waiting.to).is_empty() {
+                            let _ = client
+                                .mutate(&thread_host, "threads.actOnSuggestion", waiting.payload)
+                                .await;
+                        }
+                        return;
+                    };
+                    thread.update(cx, |v, cx| {
                         if unmerged {
                             v.cards.move_ask = Some(waiting);
                             cx.notify();

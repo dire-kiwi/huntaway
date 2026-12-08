@@ -543,9 +543,13 @@ impl State {
         }
         self.cols = cols;
         self.rows = rows;
-        self.cursor.y = self.cursor.y.min(rows - 1);
-        self.cursor.x = self.cursor.x.min(cols - 1);
-        self.cursor.wrap_next = false;
+        // The cursors saved too: a program on the alternate screen gives back the shell's as it goes.
+        let saved = [&mut self.normal.saved, &mut self.alt.saved];
+        for c in saved.into_iter().flatten().chain([&mut self.cursor]) {
+            c.y = c.y.min(rows - 1);
+            c.x = c.x.min(cols - 1);
+            c.wrap_next = false;
+        }
         self.top = 0;
         self.bottom = rows;
         self.tabs = tab_stops(cols);
@@ -1646,6 +1650,24 @@ mod tests {
         let p = t.point_at(1, 0);
         t.select_start(p, SelectKind::Chars);
         assert_eq!(t.selection_text(), None);
+    }
+
+    /// A program on the alternate screen (vim, less) gives the shell its cursor back as it goes.
+    #[test]
+    fn a_saved_cursor_stays_on_a_screen_made_smaller() {
+        let mut t = term(80, 24, "\x1b[24;80H\x1b[?1049h");
+        t.resize(40, 10);
+        t.advance(b"\x1b[?1049lx");
+        assert_eq!(screen(&t)[9], format!("{}x", " ".repeat(39)));
+        // Saved with its line full, then made wider: what's next goes after it, not on the next line.
+        let mut t = term(3, 2, "abc\x1b[?1049h");
+        t.resize(6, 2);
+        t.advance(b"\x1b[?1049lx");
+        assert_eq!(screen(&t), ["abx", ""]);
+        // As a cursor the shell saved itself.
+        let mut t = term(80, 24, "\x1b[24;80H\x1b7");
+        t.resize(2, 1);
+        t.advance(b"\x1b8xy");
     }
 
     #[test]

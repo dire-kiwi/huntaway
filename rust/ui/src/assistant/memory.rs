@@ -31,7 +31,7 @@ use huntaway_widgets::theme::{self, alpha, tw, white};
 use huntaway_widgets::{Icon, icon};
 use serde_json::{Value, json};
 
-use super::{Reads, decoded, mutate, thousands};
+use super::{Reads, decoded, thousands};
 use huntaway_a11y::A11yExt as _;
 
 /// An edit not saved yet: what's typed, over `base` (what the editor opened; None for a file that wasn't there).
@@ -62,6 +62,44 @@ fn file_state(key: &str) -> FileState {
 
 fn update_file(key: &str, f: impl FnOnce(&mut FileState)) {
     FILES.with(|files| f(files.borrow_mut().entry(key.to_owned()).or_default()));
+}
+
+/// A save's answer: what it wrote is the new base; a refusal because the assistant changed the file (not forced) shows as
+/// the conflict, and why any other failed is given back.
+fn saved(
+    key: &str,
+    r: Result<Value, huntaway_client::wire::CallError>,
+    force: bool,
+    over: Option<Value>,
+) -> Option<String> {
+    match r {
+        Ok(written) => {
+            let written = written["content"].as_str().unwrap_or_default().to_owned();
+            update_file(key, |s| {
+                s.saving = false;
+                s.draft = s
+                    .draft
+                    .take()
+                    .filter(|d| d.content != written)
+                    .map(|d| Draft {
+                        content: d.content,
+                        base: Some(written.clone()),
+                    });
+                s.written = Some((written, over));
+            });
+            None
+        }
+        Err(e) => {
+            let conflict = !force && e.is_tagged("Conflict");
+            update_file(key, |s| {
+                s.saving = false;
+                s.conflict = conflict;
+            });
+            (!conflict)
+                .then(|| crate::task::model::error_text(&e))
+                .flatten()
+        }
+    }
 }
 
 /// Files a run is told: USER.md and MEMORY.md (and today's and yesterday's logs).
@@ -253,57 +291,12 @@ impl MemoryView {
             let r = client
                 .mutate(&host, "assistant.writeMemoryFile", payload)
                 .await;
-            this.update(cx, |v, cx| {
-                v.saved(&key, r, force, over);
-                cx.notify();
-            })
-            .ok();
+            // The tab may have been left meanwhile, and opened again: the file's state is every editor's.
+            let error = saved(&key, r, force, over);
+            let _ = this.update(cx, |v, _| v.error = error);
+            cx.update(|cx| cx.refresh_windows());
         })
         .detach();
-    }
-
-    /// A save's answer: what it wrote is the new base; a refusal because the assistant changed the file (not forced)
-    /// shows as the conflict, any other failure under the header.
-    fn saved(
-        &mut self,
-        key: &str,
-        r: Result<Value, huntaway_client::wire::CallError>,
-        force: bool,
-        over: Option<Value>,
-    ) {
-        {
-            match r {
-                Ok(written) => {
-                    let written = written
-                        .get("content")
-                        .and_then(Value::as_str)
-                        .unwrap_or_default()
-                        .to_owned();
-                    update_file(key, |s| {
-                        s.saving = false;
-                        s.draft = s
-                            .draft
-                            .take()
-                            .filter(|d| d.content != written)
-                            .map(|d| Draft {
-                                content: d.content,
-                                base: Some(written.clone()),
-                            });
-                        s.written = Some((written, over));
-                    });
-                }
-                Err(e) => {
-                    let conflict = !force && e.is_tagged("Conflict");
-                    update_file(key, |s| {
-                        s.saving = false;
-                        s.conflict = conflict;
-                    });
-                    if !conflict {
-                        self.error = crate::task::model::error_text(&e);
-                    }
-                }
-            }
-        }
     }
 
     /// Drops the edit and reads the file again (`discard`).
@@ -474,31 +467,29 @@ impl MemoryView {
         let host = self.host.clone();
         let exists = self.exists(cx);
         let over = self.shown(exists, cx).3;
-        mutate(
-            &self.client,
-            &host,
-            "assistant.restoreMemory",
-            payload,
-            cx,
-            move |v, r, _| {
+        let client = self.client.clone();
+        cx.spawn(async move |this, cx| {
+            let r = client
+                .mutate(&host, "assistant.restoreMemory", payload)
+                .await;
+            // As a save's: the file's state whether or not the tab is still there.
+            if let Ok(c) = &r {
+                let content = c["content"].as_str().unwrap_or_default().to_owned();
+                update_file(&key, |s| {
+                    s.draft = None;
+                    s.written = Some((content, over));
+                });
+            }
+            let _ = this.update(cx, |v, _| {
                 v.restoring = false;
                 match r {
-                    Ok(c) => {
-                        let content = c
-                            .get("content")
-                            .and_then(Value::as_str)
-                            .unwrap_or_default()
-                            .to_owned();
-                        update_file(&key, |s| {
-                            s.draft = None;
-                            s.written = Some((content, over));
-                        });
-                        v.viewing = None;
-                    }
-                    Err(why) => v.restore_error = why,
+                    Ok(_) => v.viewing = None,
+                    Err(e) => v.restore_error = crate::task::model::error_text(&e),
                 }
-            },
-        );
+            });
+            cx.update(|cx| cx.refresh_windows());
+        })
+        .detach();
     }
 
     fn open_import(&mut self, prompt: String, window: &mut Window, cx: &mut Context<Self>) {

@@ -163,6 +163,35 @@ test("an edit made while the Memory tab saves stays", async () => {
   })
 })
 
+// HE-141: on the GPUI page, Save stayed off for a file whose save was answered with the tab left.
+test("a memory file's save is settled with the Memory tab left meanwhile", async () => {
+  await writeFile("MEMORY.md", "# Memory\n")
+  await withBrowser(server, {}, async (ui) => {
+    const { page } = ui
+    const saves = gate()
+    let holding = true
+    await routeRpc(page, (r) => (r.tag === "assistant.writeMemoryFile" && holding ? saves.hold() : undefined))
+    const openFile = ["click memory", "click MEMORY.md"]
+    await ui.run(["goto /assistant/Default", "wait Message your assistant", ...openFile])
+    await waitValue(page, "# Memory\n")
+    const field = page.getByRole("textbox", { name: "Edit MEMORY.md" })
+    await field.press("Control+End")
+    await page.keyboard.type("- first")
+    await page.keyboard.press("Control+s")
+    await eventually(() => assert.equal(saves.held(), 1))
+    await ui.run(["click thread", "wait Message your assistant"])
+    holding = false
+    saves.release()
+    await eventually(async () => assert.equal(await readFile("MEMORY.md"), "# Memory\n- first"))
+    await ui.run(openFile)
+    await waitValue(page, "# Memory\n- first")
+    await field.press("Control+End")
+    await page.keyboard.type(", second")
+    await page.getByRole("button", { name: "Save", exact: true }).click()
+    await eventually(async () => assert.equal(await readFile("MEMORY.md"), "# Memory\n- first, second"))
+  })
+})
+
 // HA-123: the assistant's approval rules are edited in its Details tab (HE-31; collapsed until opened, HA-326), and its
 // Actions tab lists what they asked about.
 test("the assistant's rules can be changed, and a draft isn't saved until it's saved", async () => {

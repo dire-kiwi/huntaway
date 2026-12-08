@@ -696,22 +696,8 @@ impl CodeEditor {
         if f(&mut self.buffer) {
             // Where the text changed, to keep the closers in place.
             let after = self.buffer.text();
-            let start = before
-                .bytes()
-                .zip(after.bytes())
-                .take_while(|(a, b)| a == b)
-                .count();
-            let tail = before[start..]
-                .bytes()
-                .rev()
-                .zip(after[start..].bytes().rev())
-                .take_while(|(a, b)| a == b)
-                .count();
-            self.shift_over(
-                start,
-                before.len() - start - tail,
-                after.len() - start - tail,
-            );
+            let (start, removed, inserted) = edit::changed(&before, &after);
+            self.shift_over(start, removed, inserted);
             self.bump(true, cx);
         }
     }

@@ -5,9 +5,12 @@
 //! (`learning.saveFile`: never the file itself), and Reset drops it. A definition in another file is shown in the same
 //! box, read-only, with a way back. Its toolbar asks about the file (or the lines selected) under the block.
 
+use std::cell::RefCell;
+use std::collections::HashMap;
 use std::rc::Rc;
 use std::time::Duration;
 
+use futures::future::LocalBoxFuture;
 use gpui::{
     AnyElement, AnyView, App, AppContext, Context, Entity, IntoElement, ParentElement, Render,
     SharedString, Styled, Subscription, Task, WeakEntity, Window, div, prelude::*, px,
@@ -356,6 +359,11 @@ fn hover_width(md: &str) -> f32 {
     (longest as f32 * 8.2 + 8.).clamp(120., 484.)
 }
 
+thread_local! {
+    /// What was typed in a guide's files and isn't known to be kept yet (monaco.ts's `waiting`), by [`EditorBlock::key`].
+    static WAITING: RefCell<HashMap<String, String>> = RefCell::default();
+}
+
 /// An `editor` fence: an editor on its file, once it's read.
 pub struct EditorBlock {
     guide: WeakEntity<GuideView>,
@@ -412,6 +420,7 @@ impl EditorBlock {
                 }
             });
         });
+        cx.on_release(|b, cx| b.release(cx)).detach();
         Self {
             guide,
             client,
@@ -490,7 +499,13 @@ impl EditorBlock {
         let lang = file.language.clone().unwrap_or_default();
         let ro = self.read_only();
         let highlight = highlight_for(&file.path);
-        let content = file.content.clone();
+        // What was typed in it before this editor was there (on a page left a moment ago) and isn't known to be kept is
+        // newer than the file as read, and is kept now.
+        let typed = WAITING
+            .with(|w| w.borrow().get(&self.key()).cloned())
+            .filter(|_| !ro);
+        let waits = typed.is_some();
+        let content = typed.unwrap_or_else(|| file.content.clone());
         let editor = cx.new(|cx| {
             let mut e = CodeEditor::new(&content, &lang, window, cx).with_read_only(ro);
             if let Some(h) = highlight {
@@ -510,6 +525,7 @@ impl EditorBlock {
                     }
                     if *typed && !b.read_only() {
                         b.waits = true;
+                        WAITING.with(|w| w.borrow_mut().insert(b.key(), text));
                         b.save = Some(cx.spawn(async move |this, cx| {
                             cx.background_executor().timer(SAVE_AFTER).await;
                             let _ = this.update(cx, |b, cx| b.keep(cx));
@@ -534,6 +550,9 @@ impl EditorBlock {
         }
         self.editor = Some(editor);
         self.mark(cx);
+        if waits {
+            self.keep(cx);
+        }
     }
 
     /// The server's diagnostics for this file, on its editor.
@@ -560,28 +579,49 @@ impl EditorBlock {
         cx.notify();
     }
 
-    /// Keeps what's typed as the user's copy.
-    fn keep(&mut self, cx: &mut Context<Self>) {
+    /// Its file, as [`WAITING`] knows it.
+    fn key(&self) -> String {
+        let f = &self.spec.file;
+        format!("{}\n{}\n{:?}\n{}", self.host, self.subject, f.root, f.path)
+    }
+
+    /// Sends what's typed to be kept as the user's copy, whether or not the editor is there when it's answered; gives
+    /// whether the file is a copy then.
+    fn send(&mut self) -> Option<LocalBoxFuture<'static, Result<bool, String>>> {
         self.save = None;
-        let (Some(e), Some(Ok(f))) = (&self.editor, &self.file) else {
-            return;
-        };
-        let content = e.read(cx).text();
         self.waits = false;
-        self.saving = true;
+        let key = self.key();
+        let content = WAITING.with(|w| w.borrow().get(&key).cloned())?;
         let run = super::call(
             &self.client,
             &self.host,
             "learning.saveFile",
-            json!({ "id": self.subject, "file": { "root": f.root, "path": f.path }, "content": content }),
+            json!({ "id": self.subject, "file": self.spec.file, "content": content }),
         );
+        Some(Box::pin(async move {
+            let v = run.await?;
+            // Kept, unless more was typed since.
+            WAITING.with(|w| {
+                let mut w = w.borrow_mut();
+                if w.get(&key) == Some(&content) {
+                    w.remove(&key);
+                }
+            });
+            Ok(v["edited"].as_bool().unwrap_or(false))
+        }))
+    }
+
+    /// Keeps what's typed as the user's copy.
+    fn keep(&mut self, cx: &mut Context<Self>) {
+        let Some(run) = self.send() else { return };
+        self.saving = true;
         cx.spawn(async move |this, cx| {
             let r = run.await;
             let _ = this.update(cx, |b, cx| {
                 b.saving = false;
                 match r {
-                    Ok(v) => {
-                        b.edited = v["edited"].as_bool().unwrap_or(false);
+                    Ok(edited) => {
+                        b.edited = edited;
                         b.error = None;
                     }
                     Err(e) => {
@@ -614,6 +654,7 @@ impl EditorBlock {
                         let content = v["content"].as_str().unwrap_or_default().to_owned();
                         b.save = None;
                         b.waits = false;
+                        WAITING.with(|w| w.borrow_mut().remove(&b.key()));
                         if let Some(e) = &b.editor {
                             e.update(cx, |e, cx| e.set_text(&content, cx));
                         }
@@ -756,17 +797,17 @@ impl EditorBlock {
     }
 }
 
-impl Drop for EditorBlock {
-    fn drop(&mut self) {
-        // Nothing to do here without a context: the session is released by `release`, called as the block goes.
-    }
-}
-
 impl EditorBlock {
-    /// The block is going: what waits to be kept is kept now, and its language server let go of.
-    pub fn release(&mut self, cx: &mut Context<Self>) {
-        if self.save.take().is_some() || self.waits {
-            self.keep(cx);
+    /// The editor is going (its page, its guide or the subject was left): what waits to be kept is kept now, and its
+    /// language server let go of.
+    pub fn release(&mut self, cx: &mut App) {
+        if (self.save.is_some() || self.waits)
+            && let Some(run) = self.send()
+        {
+            cx.spawn(async move |_| {
+                let _ = run.await;
+            })
+            .detach();
         }
         if let (Some(s), Some(Ok(f))) = (self.session.take(), &self.file) {
             let uri = f.uri.clone();

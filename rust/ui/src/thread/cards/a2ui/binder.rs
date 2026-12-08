@@ -3,6 +3,9 @@
 //! checks, `and`, `or`, `not`, `@index`, and the formatting ones, huntaway-a2ui's [`functions`]), a component's `checks`
 //! (whether it's valid, and the first message) and a template's children (`{componentId, path}`).
 
+use std::iter::Peekable;
+use std::str::Chars;
+
 use huntaway_a2ui::express::processor::Surface;
 use huntaway_a2ui::functions;
 use serde_json::{Map, Value, json};
@@ -124,8 +127,8 @@ impl Scope<'_> {
                 let text = text_of(&arg("value"));
                 // One that can't be read, or that takes more backtracking than fancy_regex allows, gives nothing, as it does
                 // in the library (which refuses those at risk of it outright).
-                fancy_regex::Regex::new(&js_pattern(pattern))
-                    .ok()
+                js_pattern(pattern)
+                    .and_then(|p| fancy_regex::Regex::new(&p).ok())
                     .and_then(|re| re.is_match(&text).ok())
                     .map_or(Value::Null, |ok| {
                         valid(ok, "Value does not match required pattern.")
@@ -328,44 +331,146 @@ fn is_email(s: &str) -> bool {
         && tld.chars().all(|c| c.is_ascii_alphabetic())
 }
 
-/// A JavaScript pattern (without flags) as fancy_regex reads it: `\d`, `\w` and `\b` are ASCII's, `.` stops at every line
-/// ending, and a class has no classes or operators in it.
-fn js_pattern(pattern: &str) -> String {
-    const WORD: &str = "0-9A-Za-z_";
+/// What `\d`, `\w` and `\s` are in JavaScript: ASCII's digits and word characters, and its own white space.
+const DIGIT: &str = "0-9";
+const WORD: &str = "0-9A-Za-z_";
+const SPACE: &str = r"\x{9}-\x{d}\x{20}\x{a0}\x{1680}\x{2000}-\x{200a}\x{2028}\x{2029}\x{202f}\x{205f}\x{3000}\x{feff}";
+
+/// What an escape stands for: one character, or one of the sets above (or all but it).
+enum Escaped {
+    One(char),
+    Set { of: &'static str, not: bool },
+}
+
+/// `c`, as fancy_regex reads it anywhere.
+fn literal(c: char) -> String {
+    format!(r"\x{{{:x}}}", c as u32)
+}
+
+/// What follows a `\`, in a class or out of one; a letter that means nothing is itself.
+fn escaped(chars: &mut Peekable<Chars>) -> Option<Escaped> {
+    let set = |of, not| Some(Escaped::Set { of, not });
+    // `n` hex digits, if they're there; else the escape is its own letter.
+    let hex = |chars: &mut Peekable<Chars>, n: usize| {
+        let digits: String = chars.clone().take(n).collect();
+        let v =
+            (digits.len() == n && digits.chars().all(|c| c.is_ascii_hexdigit())).then(|| {
+                u32::from_str_radix(&digits, 16)
+                    .ok()
+                    .and_then(char::from_u32)
+            })??;
+        chars.nth(n - 1);
+        Some(v)
+    };
+    Some(Escaped::One(match chars.next()? {
+        'd' => return set(DIGIT, false),
+        'D' => return set(DIGIT, true),
+        'w' => return set(WORD, false),
+        'W' => return set(WORD, true),
+        's' => return set(SPACE, false),
+        'S' => return set(SPACE, true),
+        'n' => '\n',
+        'r' => '\r',
+        't' => '\t',
+        'v' => '\x0b',
+        'f' => '\x0c',
+        '0' => '\0',
+        'x' => hex(chars, 2).unwrap_or('x'),
+        'u' => hex(chars, 4).unwrap_or('u'),
+        c => c,
+    }))
+}
+
+/// A class, from after its `[`: each character written so that it's only itself, so a `-` is a range between two single
+/// characters and nowhere else, and there are no classes or operators inside. None for one that isn't closed.
+fn js_class(chars: &mut Peekable<Chars>) -> Option<String> {
+    let not = chars.next_if_eq(&'^').is_some();
+    let atom = |chars: &mut Peekable<Chars>| match chars.next()? {
+        // A backspace, in a class.
+        '\\' if chars.next_if_eq(&'b').is_some() => Some(Escaped::One('\x08')),
+        '\\' => escaped(chars),
+        c => Some(Escaped::One(c)),
+    };
+    let write = |out: &mut String, a: &Escaped| match a {
+        Escaped::One(c) => out.push_str(&literal(*c)),
+        Escaped::Set { of, not: false } => out.push_str(of),
+        Escaped::Set { of, not: true } => out.push_str(&format!("[^{of}]")),
+    };
+    let mut out = String::new();
+    while chars.next_if_eq(&']').is_none() {
+        let from = atom(chars)?;
+        write(&mut out, &from);
+        let mut ahead = chars.clone();
+        if ahead.next() != Some('-') || ahead.peek().is_none_or(|c| *c == ']') {
+            continue;
+        }
+        chars.next();
+        let to = atom(chars)?;
+        match (&from, &to) {
+            (Escaped::One(_), Escaped::One(_)) => out.push('-'),
+            _ => out.push_str(&literal('-')),
+        }
+        write(&mut out, &to);
+    }
+    Some(match (out.is_empty(), not) {
+        (false, false) => format!("[{out}]"),
+        (false, true) => format!("[^{out}]"),
+        // `[]` is nothing, and `[^]` anything.
+        (true, false) => "(?:(?!)a)".into(),
+        (true, true) => r"[\x{0}-\x{10ffff}]".into(),
+    })
+}
+
+/// A JavaScript pattern (without flags) as fancy_regex reads it. None for one that isn't a pattern.
+fn js_pattern(pattern: &str) -> Option<String> {
     let mut out = String::with_capacity(pattern.len());
-    let mut class = false;
-    let mut chars = pattern.chars();
+    let mut chars = pattern.chars().peekable();
     while let Some(c) = chars.next() {
         match c {
-            '\\' => match (chars.next(), class) {
-                (Some('d'), false) => out.push_str("[0-9]"),
-                (Some('d'), true) => out.push_str("0-9"),
-                (Some('D'), _) => out.push_str("[^0-9]"),
-                (Some('w'), false) => out.push_str(&format!("[{WORD}]")),
-                (Some('w'), true) => out.push_str(WORD),
-                (Some('W'), _) => out.push_str(&format!("[^{WORD}]")),
-                (Some('b'), true) => out.push_str("\\x08"),
-                (Some('b'), false) => out.push_str(&format!(
-                    "(?:(?<![{WORD}])(?=[{WORD}])|(?<=[{WORD}])(?![{WORD}]))"
-                )),
-                (Some('B'), false) => out.push_str(&format!(
-                    "(?:(?<![{WORD}])(?![{WORD}])|(?<=[{WORD}])(?=[{WORD}]))"
-                )),
-                (next, _) => {
-                    out.push('\\');
-                    out.extend(next);
+            '\\' => match chars.peek()? {
+                'b' | 'B' => {
+                    let (here, there) = if chars.next() == Some('b') {
+                        ("?=", "?!")
+                    } else {
+                        ("?!", "?=")
+                    };
+                    out.push_str(&format!(
+                        "(?:(?<![{WORD}])({here}[{WORD}])|(?<=[{WORD}])({there}[{WORD}]))"
+                    ));
                 }
+                // A group matched before, by its number or its name.
+                '1'..='9' | 'k' => out.push('\\'),
+                _ => match escaped(&mut chars)? {
+                    Escaped::One(c) => out.push_str(&literal(c)),
+                    Escaped::Set { of, not } => {
+                        out.push_str(&format!("[{}{of}]", if not { "^" } else { "" }))
+                    }
+                },
             },
-            '.' if !class => out.push_str("[^\n\r\u{2028}\u{2029}]"),
-            '[' | '&' | '~' if class => out.extend(['\\', c]),
-            '[' | ']' => {
-                class = c == '[';
+            '[' => out.push_str(&js_class(&mut chars)?),
+            '.' => out.push_str(r"[^\n\r\x{2028}\x{2029}]"),
+            // A brace that counts nothing is itself.
+            '{' if !counts(chars.clone()) => out.push_str(&literal(c)),
+            '{' => {
                 out.push(c);
+                out.extend(chars.by_ref().take_while(|c| *c != '}'));
+                out.push('}');
             }
+            '}' | ']' => out.push_str(&literal(c)),
             _ => out.push(c),
         }
     }
-    out
+    Some(out)
+}
+
+/// Whether what follows a `{` makes it a count: `{2}`, `{2,}`, `{2,4}`.
+fn counts(chars: Peekable<Chars>) -> bool {
+    let inside: String = chars.take_while(|c| *c != '}').collect();
+    let digits = |s: &str| s.chars().all(|c| c.is_ascii_digit());
+    match inside.split_once(',') {
+        None => !inside.is_empty() && digits(&inside),
+        Some((min, max)) => !min.is_empty() && digits(min) && digits(max),
+    }
 }
 
 #[cfg(test)]

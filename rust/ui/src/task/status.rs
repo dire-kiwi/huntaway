@@ -10,7 +10,9 @@ use gpui::{
     px,
 };
 use huntaway_a11y::{A11yExt as _, Node, Role};
+use huntaway_client::Client;
 use huntaway_client::board::{Board, HostItem};
+use huntaway_client::wire::CallError;
 use huntaway_protocol::domain::{Resolution, Status, Task, TaskKind};
 use huntaway_widgets::status::status_icon;
 use huntaway_widgets::text::TextStyles;
@@ -465,11 +467,13 @@ impl TaskView {
                 .ok()
                 .and_then(|v| v.get("unmerged").and_then(serde_json::Value::as_bool))
                 .unwrap_or(false);
+            // The task may be closed by now: it's moved all the same, and only a question needs it open.
+            if !unmerged {
+                let r = moved(client, &t, Status::Done, todos).await;
+                Self::show_moved(&this, r, cx);
+                return;
+            }
             let _ = this.update(cx, |v, cx| {
-                if !unmerged {
-                    v.move_task(&t, Status::Done, todos, cx);
-                    return;
-                }
                 let (incoming, levels) = move_ask::left_behind(&v.client.board().get(), &t);
                 v.details.asking = Some((
                     t,
@@ -510,7 +514,7 @@ impl TaskView {
         ))
     }
 
-    /// Moves it; into In progress starts its agent, if it has none yet.
+    /// Moves it, whether or not it stays open ([`moved`]).
     fn move_task(
         &mut self,
         task: &HostItem<Task>,
@@ -518,37 +522,57 @@ impl TaskView {
         todos_override: bool,
         cx: &mut Context<Self>,
     ) {
-        let board = self.client.board().get();
-        let host = board.hosts.iter().find(|h| h.id == *task.host_id);
-        let agents = host.is_some_and(|h| h.connected && h.agents != Some(false));
-        let starts = status == Status::InProgress
-            && task.status != Status::InProgress
-            && task.session_id.is_none()
-            && !task.running
-            && agents;
-        let t = task.clone();
-        let mut patch = json!({ "status": status.as_str() });
-        if todos_override {
-            patch["todos_override"] = json!(true);
-        }
-        self.update_task(task, patch, cx, move |v, r, cx| match r {
-            Ok(_) if starts => v.mutate(
-                &t.host_id,
-                "tasks.send",
-                json!({ "id": t.id, "text": "" }),
-                cx,
-                |v, r, _| {
-                    if let Err(Some(why)) = r {
-                        v.details.errs.insert("status", why);
-                    }
-                },
-            ),
-            Err(Some(why)) => {
+        let (client, task) = (self.client.clone(), task.clone());
+        cx.spawn(async move |this, cx| {
+            let r = moved(client, &task, status, todos_override).await;
+            Self::show_moved(&this, r, cx);
+        })
+        .detach();
+    }
+
+    /// Why it couldn't be moved or started, where it still shows.
+    fn show_moved(
+        this: &gpui::WeakEntity<Self>,
+        r: Result<(), CallError>,
+        cx: &mut gpui::AsyncApp,
+    ) {
+        let _ = this.update(cx, |v, cx| {
+            if let Some(why) = r.err().and_then(|e| model::error_text(&e)) {
                 v.details.errs.insert("status", why);
             }
-            _ => {}
+            cx.notify();
         });
     }
+}
+
+/// Moves `task`; into In progress starts its agent, if it has none yet.
+async fn moved(
+    client: Client,
+    task: &HostItem<Task>,
+    status: Status,
+    todos_override: bool,
+) -> Result<(), CallError> {
+    let board = client.board().get();
+    let host = board.hosts.iter().find(|h| h.id == *task.host_id);
+    let agents = host.is_some_and(|h| h.connected && h.agents != Some(false));
+    let starts = status == Status::InProgress
+        && task.status != Status::InProgress
+        && task.session_id.is_none()
+        && !task.running
+        && agents;
+    let mut patch = json!({ "status": status.as_str() });
+    if todos_override {
+        patch["todos_override"] = json!(true);
+    }
+    let payload = json!({ "id": task.id, "patch": patch });
+    client
+        .mutate(&task.host_id, "tasks.update", payload)
+        .await?;
+    if starts {
+        let payload = json!({ "id": task.id, "text": "" });
+        client.mutate(&task.host_id, "tasks.send", payload).await?;
+    }
+    Ok(())
 }
 
 #[cfg(test)]

@@ -495,7 +495,7 @@ pub fn toggle_comment(text: &str, sel: (usize, usize), prefix: &str) -> Option<E
     let all = lines
         .iter()
         .filter(|l| !l.trim().is_empty())
-        .all(|l| l.trim_start().starts_with(prefix));
+        .all(|l| l[leading(l).len()..].starts_with(prefix));
     let col = lines
         .iter()
         .filter(|l| !l.trim().is_empty())
@@ -540,6 +540,25 @@ pub fn toggle_comment(text: &str, sel: (usize, usize), prefix: &str) -> Option<E
         text: out,
         selection: (anchor, head),
     })
+}
+
+/// Where `before` became `after`: the offset of the first character that differs, and how many bytes went and came there.
+pub fn changed(before: &str, after: &str) -> (usize, usize, usize) {
+    let start: usize = before
+        .chars()
+        .zip(after.chars())
+        .take_while(|(a, b)| a == b)
+        .map(|(c, _)| c.len_utf8())
+        .sum();
+    let (b, a) = (&before[start..], &after[start..]);
+    let tail: usize = b
+        .chars()
+        .rev()
+        .zip(a.chars().rev())
+        .take_while(|(a, b)| a == b)
+        .map(|(c, _)| c.len_utf8())
+        .sum();
+    (start, b.len() - tail, a.len() - tail)
 }
 
 /// The bracket matching the one at or just before `at`, as the pair's two offsets: Monaco's bracket match.
@@ -747,6 +766,30 @@ mod tests {
         assert_eq!(matching_bracket(t, 12), Some((1, 11)));
         assert_eq!(matching_bracket(t, 3), Some((3, 5)));
         assert_eq!(matching_bracket("abc", 1), None);
+    }
+
+    /// Characters that share their first bytes with those beside them.
+    #[test]
+    fn what_changed_is_whole_characters() {
+        assert_eq!(changed("// 日本", "// 本"), (3, 3, 0));
+        assert_eq!(changed("ив", "в"), (0, 2, 0));
+        assert_eq!(changed("😀😁", "😁"), (0, 4, 0));
+        assert_eq!(changed("aéb", "aèb"), (1, 2, 2));
+        assert_eq!(changed("aa", "a"), (1, 1, 0));
+        assert_eq!(changed("", "é"), (0, 0, 2));
+        assert_eq!(changed("same", "same"), (4, 0, 0));
+    }
+
+    #[test]
+    fn comments_lines_indented_with_other_spaces() {
+        for ws in ["\u{a0}", "\u{3000}", " \u{a0}"] {
+            let line = format!("{ws}# x = 1");
+            let on = toggle_comment(&line, (0, 0), "#").unwrap();
+            let off = toggle_comment(&on.text, (0, 0), "#").unwrap();
+            assert_eq!(off.text, line);
+        }
+        let e = toggle_comment("  # a\n\t# b", (0, 9), "#").unwrap();
+        assert_eq!(e.text, "  a\n\tb");
     }
 
     #[test]
