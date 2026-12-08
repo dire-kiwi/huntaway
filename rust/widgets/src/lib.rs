@@ -14,6 +14,7 @@ mod icons;
 pub mod theme;
 
 pub mod agent;
+pub mod break_all;
 pub mod controls;
 pub mod focus;
 pub mod gallery;

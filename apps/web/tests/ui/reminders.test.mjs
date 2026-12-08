@@ -167,3 +167,45 @@ test("a failed snooze doesn't bring back a reminder cleared meanwhile", async ()
     await ui.run(["gone css=aside >> text=Reminders"])
   })
 })
+
+// The star and the bell in a task's header: the bell says when, and its menu sets, changes and clears it.
+test("stars a task and sets its reminder from its header", async () => {
+  await withBrowser(server, {}, async (ui) => {
+    const { page } = ui
+    const t = await taskNamed("A task waiting on an answer")
+    await update(t, { remind_at: null, starred: false })
+    const now = () => server.rpc("tasks.get", { id: t.id })
+    const button = (name) => page.getByRole("button", { name, exact: true })
+    await ui.run([`goto /p/${board.project.id}?task=${t.id}`, "wait Close (Esc)"])
+
+    await button("Star (lists it in the sidebar)").click()
+    await button("Unstar").waitFor()
+    assert.equal(await button("Unstar").getAttribute("aria-pressed"), "true")
+    await eventually(async () => assert.equal((await now()).starred, true))
+
+    await button("Remind me about this later").click()
+    const bell = await button("Remind me about this later").boundingBox()
+    const menu = await page.getByRole("menu").boundingBox()
+    assert.ok(
+      Math.abs(menu.x - bell.x) < 2 && Math.abs(menu.y - (bell.y + bell.height + 4)) < 2,
+      `the menu opens under the bell: ${JSON.stringify({ bell, menu })}`,
+    )
+    await ui.run(["click [role=menu] >> text=Remind me in 3 hours"])
+    await button("in 3h").waitFor()
+    await eventually(async () => assert.ok((await now()).remind_at))
+
+    await button("in 3h").click()
+    await ui.run(["click [role=menu] >> text=Remind me at…", "wait Remind me about “A task waiting on an answer”"])
+    await page.getByRole("textbox", { name: "What for" }).fill("Ring Sam")
+    await page.getByRole("button", { name: "Set reminder" }).click()
+    await eventually(async () => assert.equal((await now()).reminder, "Ring Sam"))
+
+    // Come round: the bell says so, and its menu clears it.
+    await update(t, { remind_at: new Date(Date.now() - 60_000).toISOString() })
+    await button("due").click()
+    await ui.run(["click [role=menu] >> text=Clear reminder"])
+    await button("Remind me about this later").waitFor()
+    await eventually(async () => assert.equal((await now()).remind_at, null))
+    await update(t, { starred: false })
+  })
+})

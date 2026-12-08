@@ -1547,47 +1547,18 @@ impl TaskBoard {
         let Some(task) = self.app.read(cx).board.tasks.get(id).cloned() else {
             return;
         };
-        let view = cx.entity();
-        let save = |patch: serde_json::Value| {
-            let (view, task) = (view.clone(), task.clone());
-            move |_: &mut Window, cx: &mut gpui::App| {
-                let t = task.clone();
-                view.update(cx, |b, cx| b.save_marks(&t, patch.clone(), cx))
-            }
-        };
-        // "Remind me in 1 hour"…, "Remind me at…", and Clear reminder when it has one (`reminderItems`).
-        let mut items: Vec<huntaway_widgets::menu::MenuItem> = reminder_presets(now)
-            .into_iter()
-            .map(|(label, at)| {
-                let mut words = label.chars();
-                let first = words
-                    .next()
-                    .map(|c| c.to_lowercase().to_string())
-                    .unwrap_or_default();
-                huntaway_widgets::menu::MenuItem::new(format!(
-                    "Remind me {first}{}",
-                    words.as_str()
-                ))
-                .on_select(save(serde_json::json!({"remind_at": model::iso_of(at)})))
-            })
-            .collect();
-        {
-            let (view, task) = (view.clone(), task.clone());
-            items.push(
-                huntaway_widgets::menu::MenuItem::new("Remind me at…").on_select(
-                    move |window, cx| {
-                        let t = task.clone();
-                        view.update(cx, |b, cx| b.pick_reminder(&t, window, cx))
-                    },
-                ),
-            );
-        }
-        if task.remind_at.is_some() {
-            items.push(
-                huntaway_widgets::menu::MenuItem::new("Clear reminder")
-                    .on_select(save(serde_json::json!({"remind_at": null}))),
-            );
-        }
+        let (view, pick_view, t) = (cx.entity(), cx.entity(), task.clone());
+        let items = crate::board::dialogs::reminder_items(
+            &task,
+            now,
+            std::rc::Rc::new(move |patch, cx| {
+                let t = t.clone();
+                view.update(cx, |b, cx| b.save_marks(&t, patch, cx))
+            }),
+            std::rc::Rc::new(move |t, window, cx| {
+                pick_view.update(cx, |b, cx| b.pick_reminder(t, window, cx))
+            }),
+        );
         self.show_menu(at, Some("Remind me about it".into()), items, window, cx);
     }
 }

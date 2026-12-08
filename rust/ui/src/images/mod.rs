@@ -4,6 +4,7 @@
 //! of the call that made it ([`thread_figure`]). Each is an attachment on the project's host ([`kept::Kept`]), shown at
 //! full size with its prompt by a click ([`lightbox`]).
 
+pub mod attachments;
 pub mod gallery;
 pub mod kept;
 pub mod lightbox;

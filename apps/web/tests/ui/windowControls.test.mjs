@@ -150,6 +150,7 @@ test("every page's top bar moves the window, with its controls clear of the butt
       ["/profile/Default", "Read the docs"],
       ["/settings", "Settings"],
       [`/p/${board.project.id}/settings`, "Settings"],
+      [`/p/${board.project.id}/images`, "Images"],
       [`/hosts/${host_id}`, "Settings"],
       ["/analytics", "Analytics"],
       ["/guide", "On GitHub"],

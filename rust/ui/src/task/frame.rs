@@ -236,17 +236,7 @@ impl Render for TaskPanel {
             side_w - 1.
         };
         view.update(cx, |v, _| v.set_frame_width(Some(inner)));
-        // A press in it that no field in it took the keyboard for gives it the keyboard (as a click on a button
-        // focuses it in the page), so Escape closes it.
-        let frame = div()
-            .bg(theme::bg())
-            .min_w_0()
-            .overflow_hidden()
-            .on_any_mouse_down(cx.listener(|this, _, window, cx| {
-                if !this.focus.contains_focused(window, cx) {
-                    window.focus(&this.focus, cx);
-                }
-            }));
+        let frame = self.pressable(cx);
         if narrow {
             root = root.child(
                 frame
@@ -374,6 +364,22 @@ fn dialog(
 }
 
 impl TaskPanel {
+    /// The box of a task's frame. A press in it that nothing in it took the keyboard for gives it the keyboard, as one
+    /// in the page takes it from a field (which is then saved), so Escape closes it. (What's on it is in front of the
+    /// frame's root, whose own listener for that doesn't hear the press.)
+    fn pressable(&self, cx: &mut Context<Self>) -> gpui::Div {
+        div()
+            .bg(theme::bg())
+            .min_w_0()
+            .overflow_hidden()
+            .on_any_mouse_down(cx.listener(|this, e: &gpui::MouseDownEvent, window, cx| {
+                let left = e.button == MouseButton::Left && !window.default_prevented();
+                if left || !this.focus.contains_focused(window, cx) {
+                    window.focus(&this.focus, cx);
+                }
+            }))
+    }
+
     #[allow(clippy::too_many_arguments)]
     fn with_modal(
         &mut self,
@@ -394,7 +400,7 @@ impl TaskPanel {
             v.set_frame_width(Some(if narrow { vw } else { dialog_width(vw) - 2. }))
         });
         let this = cx.entity();
-        let frame = div().bg(theme::bg()).min_w_0().overflow_hidden();
+        let frame = self.pressable(cx);
         let boxed = if narrow {
             frame.id("task-modal").absolute().inset_0()
         } else {

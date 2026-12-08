@@ -27,7 +27,7 @@
 
 pub mod draft;
 pub mod model;
-mod parts;
+pub(crate) mod parts;
 
 use std::cell::RefCell;
 use std::rc::Rc;

@@ -28,6 +28,7 @@ use crate::board::merge_badges::{
     Target, fanout, harness_labels, incoming, is_merged, key_of, reaching, status_word,
     target_state,
 };
+use crate::board::move_ask::key_list;
 use crate::board::reads::{st_attention, st_done};
 
 /// What the sections keep between frames, by task: the one picked to take a closed task's place, a choice being
@@ -47,25 +48,33 @@ fn kept<R>(id: &str, f: impl FnOnce(&mut Kept) -> R) -> R {
     KEPT.with(|k| f(k.borrow_mut().entry(id.to_owned()).or_default()))
 }
 
-/// "SHOP-3", "SHOP-3 and SHOP-4", "SHOP-3, SHOP-4 and SHOP-5" (`keyList`).
-fn key_list(board: &Board, tasks: &[HostItem<Task>]) -> String {
-    let keys: Vec<String> = tasks.iter().map(|t| key_of(board, t)).collect();
-    match keys.as_slice() {
-        [] => String::new(),
-        [one] => one.clone(),
-        [rest @ .., last] => format!("{} and {last}", rest.join(", ")),
-    }
+/// `selectClass`: `h-7 w-full rounded-md border border-line bg-panel px-2 text-[12px] text-muted`.
+pub(super) fn select_frame(s: Select) -> Select {
+    s.h(px(28.))
+        .w_full()
+        .rounded(px(6.))
+        .border_1()
+        .border_color(theme::line())
+        .bg(theme::panel())
+        .px(px(8.))
+        .text_px(12.)
+        .text_color(theme::muted())
 }
 
-/// A task in a list of them that opens it (`LinkedTaskRow`).
-fn linked_row(
+/// A task in a list of them that opens it (`LinkedTaskRow`), with `mark` (a level's icon) before "merged" and `note`
+/// after it.
+pub(super) fn linked_row(
     router: Option<huntaway_client::route::Router>,
     board: &Board,
     t: &HostItem<Task>,
+    mark: Option<Icon>,
+    note: Option<&'static str>,
 ) -> AnyElement {
     let id = t.id.clone();
+    let group = SharedString::from(format!("linked-row-{}", t.id));
     div()
         .id(SharedString::from(format!("linked-{}", t.id)))
+        .group(group.clone())
         .flex()
         .w_full()
         .items_center()
@@ -96,8 +105,10 @@ fn linked_row(
                 .flex_1()
                 .truncate()
                 .text_color(theme::muted())
+                .group_hover(group, |s| s.text_color(theme::fg()))
                 .child(huntaway_a11y::text(t.title.clone())),
         )
+        .children(mark.map(|i| icon(i, 11., theme::faint())))
         .when(is_merged(t), |d| {
             d.child(
                 div()
@@ -107,6 +118,13 @@ fn linked_row(
                     .child(huntaway_a11y::text("merged")),
             )
         })
+        .children(note.map(|n| {
+            div()
+                .flex_none()
+                .text_px(11.)
+                .text_color(theme::faint())
+                .child(huntaway_a11y::text(n))
+        }))
         .a11y(Node::new(Role::Button).title(status_word(t)))
         .into_any_element()
 }
@@ -181,6 +199,7 @@ impl TaskView {
                             .text_color(theme::fg())
                             .child(huntaway_a11y::text(label)),
                     )
+                    .children(super::lists::run_mark(t))
                     .children(crate::model::cost(t.cost_usd).map(|c| {
                         div()
                             .flex_none()
@@ -194,16 +213,22 @@ impl TaskView {
         Some(section("Same prompt", Some(right), Some(list.into_any_element())).into_any_element())
     }
 
-    /// "Merges into" (`MergesIntoSection`) and "Merging into this" (`IncomingSection`), where the task has them.
+    /// "Merges into" (`MergesIntoSection`), "Merging into this" (`IncomingSection`), and a stack level's "Stacked on" and
+    /// the levels on it (task::levels), where the task has them. `set`: only with what it merges into picked (beside
+    /// the thread, where nothing is there to pick it for).
     pub(crate) fn merges_sections(
         &self,
         task: &HostItem<Task>,
         board: &Board,
+        set: bool,
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
         let mut out = vec![];
         let project = model::project_of(board, &task.host_id, task).map(|p| (*p.item).clone());
-        if facts(task).show_merges_into {
+        // A stack level that's merging or done says where it goes under "Stacked on" (or "Lands after") instead.
+        let by_stack = crate::stacks::stacked_below_id(task).is_some()
+            && (task.merging || task.status == Status::Done);
+        if facts(task).show_merges_into && !by_stack && (!set || task.merges_into.is_some()) {
             out.push(
                 section(
                     "Merges into",
@@ -220,25 +245,23 @@ impl TaskView {
             let mut body = div().flex().flex_col().gap(px(8.));
             let mut rows = div().flex().flex_col().gap(px(2.));
             for t in &list {
-                rows = rows.child(linked_row(self.router.clone(), board, t));
+                rows = rows.child(linked_row(self.router.clone(), board, t, None, None));
             }
             body = body.child(rows);
             if !closed && open > 0 {
-                body = body.child(div().text_px(12.).text_color(theme::faint()).child(
-                    huntaway_a11y::text(if task.status == Status::Done {
-                        "They go where this went."
-                    } else {
-                        "They merge into this task's branch, and go where it goes once it's merged."
-                    }),
-                ));
+                body = body.child(small_faint(if task.status == Status::Done {
+                    "They go where this went."
+                } else {
+                    "They merge into this task's branch, and go where it goes once it's merged."
+                }));
             }
             if closed {
                 body = body.children(self.held_choice(
                     &task.host_id,
                     &task.id,
-                    Some(task),
                     board,
                     project.as_ref(),
+                    false,
                     cx,
                 ));
             }
@@ -247,6 +270,8 @@ impl TaskView {
                     .into_any_element(),
             );
         }
+        out.extend(self.stacked_on_section(task, board, project.as_ref(), cx));
+        out.extend(self.levels_section(task, board, project.as_ref(), cx));
         out
     }
 
@@ -266,25 +291,62 @@ impl TaskView {
         let (st, gone_id) = target_state(board, task);
         let mut body = div().flex().flex_col().gap(px(8.));
         if fixed {
-            let text = match (target, &task.merges_into) {
-                (Some(t), _) => format!(
-                    "{}{} {}",
-                    if is_merged(task) {
-                        "Merged into "
-                    } else {
-                        "Merges into "
-                    },
-                    key_of(board, t),
-                    t.title
-                ),
-                (None, Some(_)) => "Merges into a task that's since been deleted.".into(),
-                (None, None) => format!("Merges into the {base}."),
-            };
+            let what: AnyElement =
+                match (target, &task.merges_into) {
+                    (Some(t), _) => {
+                        let (router, id) = (self.router.clone(), t.id.clone());
+                        let group = SharedString::from("merged-into");
+                        div()
+                            .id("merged-into")
+                            .group(group.clone())
+                            .flex()
+                            .items_baseline()
+                            .gap(px(4.))
+                            .cursor_pointer()
+                            .on_click(move |_, _, _| {
+                                if let Some(r) = &router {
+                                    r.open_task(&id, None, false);
+                                }
+                            })
+                            .child(div().flex_none().child(huntaway_a11y::text(
+                                if is_merged(task) {
+                                    "Merged into "
+                                } else {
+                                    "Merges into "
+                                },
+                            )))
+                            .child(
+                                div()
+                                    .flex_none()
+                                    .mono()
+                                    .text_px(11.5)
+                                    .text_color(theme::faint())
+                                    .child(huntaway_a11y::text(format!("{} ", key_of(board, t)))),
+                            )
+                            .child(
+                                div()
+                                    .min_w_0()
+                                    .text_color(theme::fg())
+                                    .group_hover(group, |s| s.underline())
+                                    .child(huntaway_a11y::text(t.title.clone())),
+                            )
+                            .a11y(Node::new(Role::Button))
+                            .into_any_element()
+                    }
+                    (None, Some(_)) => {
+                        huntaway_a11y::text("Merges into a task that's since been deleted.")
+                            .into_any_element()
+                    }
+                    (None, None) => {
+                        huntaway_a11y::text(format!("Merges into the {base}.")).into_any_element()
+                    }
+                };
             body = body.child(
                 div()
                     .text_px(12.5)
+                    .line_height(px(18.75))
                     .text_color(theme::muted())
-                    .child(huntaway_a11y::text(text))
+                    .child(what)
                     .when(task.merging && task.status != Status::Done, |d| {
                         d.child(
                             div()
@@ -319,14 +381,13 @@ impl TaskView {
             let this = cx.entity().downgrade();
             let t = task.clone();
             body = body.child(
-                Select::new(
+                select_frame(Select::new(
                     SharedString::from(format!("merges-into-{}", task.id)),
                     task.merges_into.clone().unwrap_or_default(),
                     options,
-                )
+                ))
                 .aria_label("Merges into")
-                .h(px(28.))
-                .w_full()
+                .title("The task whose branch this task's work merges into: its worktree starts from that branch, its pull request targets it, and Ready for merge merges it there")
                 .on_change(move |v, _, cx| {
                     let to: Value = if v.is_empty() {
                         Value::Null
@@ -353,19 +414,16 @@ impl TaskView {
             && st == Target::Merged
             && let Some(t) = target
         {
-            body = body.child(div().text_px(12.).text_color(theme::faint()).child(
-                huntaway_a11y::text(format!(
-                    "{} is merged, so this goes where that went.",
-                    key_of(board, t)
-                )),
-            ));
+            body = body.child(small_faint(format!(
+                "{} is merged, so this goes where that went.",
+                key_of(board, t)
+            )));
         }
         if matches!(st, Target::Closed | Target::Deleted)
             && task.status != Status::Done
             && let Some(g) = &gone_id
         {
-            let gone = board.tasks.get(g);
-            body = body.children(self.held_choice(&task.host_id, g, gone, board, project, cx));
+            body = body.children(self.held_choice(&task.host_id, g, board, project, false, cx));
         }
         body = body.children(kept(&task.id, |k| k.err.clone()).map(error));
         body.into_any_element()
@@ -382,17 +440,20 @@ impl TaskView {
             return None;
         }
         let (st, gone_id) = target_state(board, task);
-        if !matches!(st, Target::Closed | Target::Deleted) {
-            return None;
-        }
-        let g = gone_id?;
+        // A stack level whose level below was closed or deleted (API 142) is held the same way.
+        let by_target = matches!(st, Target::Closed | Target::Deleted);
+        let gone = if by_target {
+            gone_id?
+        } else {
+            super::levels::held_by(task, board)?
+        };
         let project = model::project_of(board, &task.host_id, task).map(|p| (*p.item).clone());
         let choice = self.held_choice(
             &task.host_id,
-            &g,
-            board.tasks.get(&g),
+            &gone,
             board,
             project.as_ref(),
+            !by_target,
             cx,
         )?;
         Some(
@@ -408,27 +469,40 @@ impl TaskView {
         )
     }
 
-    /// `HeldChoice`: where the open tasks merging into `gone` go now, for all of them at once.
-    fn held_choice(
+    /// `HeldChoice`: where the open tasks merging into `gone_id` (closed without being merged, or deleted) go now, for
+    /// all of them at once; with `stacked`, the open stack levels on it, which the board restacks there without its
+    /// commits.
+    pub(super) fn held_choice(
         &self,
         host: &str,
         gone_id: &str,
-        gone: Option<&HostItem<Task>>,
         board: &Board,
         project: Option<&Project>,
+        stacked: bool,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
-        let siblings = reaching(board, gone_id);
+        let gone = board.tasks.get(gone_id);
+        let siblings: Vec<HostItem<Task>> = if stacked {
+            let levels = crate::stacks::open_levels(board, host, gone_id);
+            levels.into_iter().cloned().collect()
+        } else {
+            reaching(board, gone_id)
+        };
         let first = siblings.first()?.clone();
         let gone_key = gone.map(|g| key_of(board, g));
         let base = project
             .and_then(|p| p.base_branch.clone().filter(|b| !b.is_empty()))
             .unwrap_or_else(|| "the base branch".into());
-        let into = gone
-            .and_then(|g| g.merges_into.as_ref())
-            .and_then(|id| board.tasks.get(id))
-            .filter(|t| t.status != Status::Done);
-        let onward_to = into.map_or(base.clone(), |t| key_of(board, t));
+        // Where it was going: the open level below it, or what it merged into while that's open, else the base branch.
+        let open = |id: Option<&str>| {
+            id.and_then(|id| board.tasks.get(id))
+                .filter(|t| t.status != Status::Done)
+        };
+        let onward_to = gone
+            .filter(|_| stacked)
+            .and_then(|g| open(crate::stacks::stacked_below_id(g)))
+            .or_else(|| gone.and_then(|g| open(g.merges_into.as_deref())))
+            .map_or_else(|| base.clone(), |t| key_of(board, t));
         let one = siblings.len() == 1;
         let them = if one {
             "it".to_string()
@@ -469,7 +543,12 @@ impl TaskView {
         let words = format!(
             "{}, so {}. Choose where {} now.",
             gone_key.as_ref().map_or_else(
-                || "The task they merge into was deleted".to_string(),
+                || {
+                    format!(
+                        "The task they {} was deleted",
+                        if stacked { "land after" } else { "merge into" }
+                    )
+                },
                 |k| format!("{k} was closed without being merged")
             ),
             if one {
@@ -479,6 +558,18 @@ impl TaskView {
             },
             if one { "it goes" } else { "they all go" }
         );
+        let after = if stacked {
+            Some(format!(
+                " The board restacks {} there, without its commits.",
+                if one { "its branch" } else { "their branches" }
+            ))
+        } else {
+            gone_key.as_ref().map(|k| {
+                format!(
+                    " A branch that started from {k}'s may still have its commits: its next merge asks you whether to keep them."
+                )
+            })
+        };
         let c1 = choose.clone();
         let c2 = choose.clone();
         let c3 = choose;
@@ -509,26 +600,34 @@ impl TaskView {
                     .items_center()
                     .gap(px(6.))
                     .child(
-                        Select::new(
+                        select_frame(Select::new(
                             SharedString::from(format!("heir-{gone_id}")),
                             heir.clone(),
                             options,
-                        )
+                        ))
                         .aria_label("The new target")
-                        .h(px(28.))
                         .min_w_0()
                         .flex_1()
-                        .on_change(move |v, _, _| {
+                        .on_change(move |v, window, _| {
                             let v = v.to_string();
                             kept(&heir_for, |k| k.heir = v);
+                            window.refresh();
                         }),
                     )
                     .child(
                         Button::new("held-heir")
                             .small()
                             .disabled(busy || picked.is_none())
-                            .title("It takes the closed task's place: the others merge into it")
-                            .label("Make it the new target")
+                            .title(if stacked {
+                                "It takes the closed task's place: the others land after it"
+                            } else {
+                                "It takes the closed task's place: the others merge into it"
+                            })
+                            .label(if stacked {
+                                "Put the others after it"
+                            } else {
+                                "Make it the new target"
+                            })
                             .on_click(move |_, _, cx| {
                                 if let Some(p) = &picked {
                                     c2(p.clone(), cx)
@@ -563,11 +662,11 @@ impl TaskView {
                 .child(
                     div()
                         .child(huntaway_a11y::text(words))
-                        .when_some(gone_key.clone(), |d, k| {
-                            d.child(div().text_color(alpha(tw::amber_200(), 0.7)).child(huntaway_a11y::text(format!(
-                                " A branch that started from {k}'s may still have its commits: its next merge asks you whether to keep them."
-                            ))))
-                        }),
+                        .children(after.map(|a| {
+                            div()
+                                .text_color(alpha(tw::amber_200(), 0.7))
+                                .child(huntaway_a11y::text(a))
+                        })),
                 )
                 .child(buttons)
                 .children(err.map(error))
@@ -575,6 +674,15 @@ impl TaskView {
                 .into_any_element(),
         )
     }
+}
+
+/// `text-[12px] text-faint`.
+pub(super) fn small_faint(text: impl Into<SharedString>) -> gpui::Div {
+    div()
+        .text_px(12.)
+        .line_height(px(18.))
+        .text_color(theme::faint())
+        .child(huntaway_a11y::text(text))
 }
 
 /// The tasks `task` can merge into (`useTargets`): code tasks in its project with a branch of their own (or a

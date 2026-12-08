@@ -288,7 +288,7 @@ pub fn set_section(
                 })
                 .child(huntaway_widgets::status::status_icon(
                     crate::task::model::widget_status(t.status),
-                    13,
+                    14,
                 ))
                 .child(
                     div()
