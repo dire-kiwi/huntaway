@@ -5,18 +5,24 @@
 //! Chromium draws them inside it. What its box's height leaves out of the text's (a fraction of a pixel) is told to its
 //! row's [`Drift`], so the rows under it can make up for it.
 //!
-//! `white-space: pre-wrap` as the thread uses it: each line of the text a paragraph of its own, an empty one a line's
-//! height; in prose, spaces in a line are collapsed (which pre-wrap wouldn't do); in code (`pre`), they're kept and a
-//! line doesn't wrap.
+//! Its white space is `pre-wrap`'s, as the thread's texts have it: each line of the text is a paragraph of its own, its
+//! spaces kept; or (`Look::normal`) collapsed into one paragraph. A word too long for a line runs past its box, or is
+//! broken where the line ends (`Look::breaks`).
+//!
+//! Its text can be selected ([`FracText::selectable`]) with the rest of the page's (huntaway-markdown's `select`).
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use gpui::{
-    App, Bounds, Element, ElementId, FontStyle, FontWeight, GlobalElementId, Hsla,
-    InspectorElementId, LayoutId, Pixels, SharedString, Style, TextAlign, Window, point, px, size,
+    App, Bounds, CursorStyle, Element, ElementId, FontWeight, GlobalElementId, Hitbox,
+    HitboxBehavior, Hsla, InspectorElementId, LayoutId, Pixels, SharedString, Style, TextAlign,
+    Window, point, px, size,
 };
-use huntaway_markdown::inline::{self, Atom, Layout, Paragraph, RunStyle};
+use huntaway_markdown::inline::{self, Atom, Breaks, Layout, Paragraph, Placed, RunStyle};
+use huntaway_markdown::select::{Area, Selectable, Shape};
+
+use super::tools::snap;
 
 /// How the text looks.
 #[derive(Clone, Debug, PartialEq)]
@@ -27,8 +33,10 @@ pub struct Look {
     pub color: Hsla,
     pub italic: bool,
     pub align: TextAlign,
-    /// Code: spaces kept, lines not wrapped.
-    pub pre: bool,
+    /// `white-space: normal`: line breaks and runs of spaces are a space each.
+    pub normal: bool,
+    /// When a word too long for a line is broken.
+    pub breaks: Breaks,
     /// Struck through (a done todo).
     pub strike: bool,
 }
@@ -42,7 +50,8 @@ impl Look {
             color: color.into(),
             italic: false,
             align: TextAlign::Left,
-            pre: false,
+            normal: false,
+            breaks: Breaks::Never,
             strike: false,
         }
     }
@@ -57,8 +66,13 @@ impl Look {
         self
     }
 
-    pub fn pre(mut self) -> Look {
-        self.pre = true;
+    pub fn normal(mut self) -> Look {
+        self.normal = true;
+        self
+    }
+
+    pub fn breaks(mut self, breaks: Breaks) -> Look {
+        self.breaks = breaks;
         self
     }
 }
@@ -121,12 +135,11 @@ impl Drift {
 /// The paragraphs laid out at a width: each one's top and layout, the height and the widest line.
 type Laid = (Rc<Vec<(f32, Rc<Layout>)>>, f32, f32);
 
-/// The text's paragraphs (None for an empty line) and, once laid out at a width, their layouts.
+/// The text's paragraphs and, once laid out at a width, their layouts.
 struct State {
     /// The text, for the accessibility mirror.
     text: SharedString,
-    paras: Vec<Option<Paragraph>>,
-    line_height: f32,
+    paras: Vec<Paragraph>,
     laid: RefCell<Option<(f32, Laid)>>,
 }
 
@@ -134,7 +147,7 @@ impl State {
     fn laid(&self, width: Option<f32>, window: &Window) -> Laid {
         let w = width.unwrap_or(f32::INFINITY);
         if let Some((at, l)) = self.laid.borrow().as_ref()
-            && (*at - w).abs() < 0.01
+            && (*at - w).abs() < 0.02
         {
             return l.clone();
         }
@@ -142,16 +155,11 @@ impl State {
         let mut widest: f32 = 0.;
         let mut out = vec![];
         for p in &self.paras {
-            match p {
-                Some(p) => {
-                    let l = Rc::new(inline::layout(p, width, window));
-                    widest = widest.max(l.content_width);
-                    let h = l.height;
-                    out.push((y, l));
-                    y += h;
-                }
-                None => y += self.line_height,
-            }
+            let l = Rc::new(inline::layout(p, width, window));
+            widest = widest.max(l.content_width);
+            let h = l.height;
+            out.push((y, l));
+            y += h;
         }
         let laid = (Rc::new(out), y, widest);
         *self.laid.borrow_mut() = Some((w, laid.clone()));
@@ -163,12 +171,41 @@ impl State {
 pub struct FracText {
     state: Rc<State>,
     drift: Option<(Drift, usize)>,
+    /// The height its box scrolls it past, which takes no part in the row's drift.
+    most: f32,
+    /// What it's selected as part of, and its first line's block in it.
+    area: Option<(Area, usize)>,
 }
 
 impl FracText {
     /// Tells `drift` what its box leaves out of its height.
     pub fn drift(mut self, drift: &Drift) -> Self {
         self.drift = Some((drift.clone(), drift.cell()));
+        self
+    }
+
+    /// It's in a box that scrolls it past `most`.
+    pub fn at_most(mut self, most: f32) -> Self {
+        self.most = most;
+        self
+    }
+
+    /// Its text can be selected, as `id` (its own in the page).
+    pub fn selectable(mut self, id: impl Into<SharedString>) -> Selectable {
+        let lines: Vec<SharedString> = self
+            .state
+            .paras
+            .iter()
+            .map(|p| p.text.clone().into())
+            .collect();
+        let area = Area::new(id, Rc::new(lines));
+        self.area = Some((area.clone(), 0));
+        area.wrap(self)
+    }
+
+    /// Its text can be selected as part of `area`'s, its lines the blocks from `first`.
+    pub fn part_of(mut self, area: &Area, first: usize) -> Self {
+        self.area = Some((area.clone(), first));
         self
     }
 }
@@ -187,44 +224,40 @@ pub fn frac_text(text: impl Into<SharedString>, look: Look) -> FracText {
         raise: 0.,
         link: None,
     };
-    let mut font = gpui::font(look.family);
-    if look.italic {
-        font.style = FontStyle::Italic;
-    }
-    let paras = text
-        .split('\n')
-        .map(|line| {
-            let empty = if look.pre {
-                line.is_empty()
-            } else {
-                line.trim().is_empty()
-            };
-            (!empty).then(|| {
-                Paragraph::new(
-                    vec![Atom::Text(line.to_owned(), style.clone())],
-                    font.clone(),
-                    look.size,
-                    look.line_height,
-                    look.align,
-                    look.pre,
-                )
+    let paras = if look.normal {
+        let mut p = Paragraph::new(
+            vec![Atom::Text(text.to_string(), style.clone())],
+            style.font(),
+            look.size,
+            look.line_height,
+            look.align,
+            false,
+        );
+        p.break_words = look.breaks;
+        vec![p]
+    } else {
+        text.split('\n')
+            .map(|line| {
+                let line = line.strip_suffix('\r').unwrap_or(line);
+                Paragraph::pre_wrap(line, &style, look.line_height, look.align, look.breaks)
             })
-        })
-        .collect();
+            .collect()
+    };
     FracText {
         state: Rc::new(State {
             text: text.clone(),
             paras,
-            line_height: look.line_height,
             laid: RefCell::new(None),
         }),
         drift: None,
+        most: f32::INFINITY,
+        area: None,
     }
 }
 
 impl Element for FracText {
     type RequestLayoutState = ();
-    type PrepaintState = ();
+    type PrepaintState = Option<Hitbox>;
 
     fn id(&self) -> Option<ElementId> {
         None
@@ -242,7 +275,7 @@ impl Element for FracText {
         _cx: &mut App,
     ) -> (LayoutId, ()) {
         let state = self.state.clone();
-        let drift = self.drift.clone();
+        let (drift, most) = (self.drift.clone(), self.most);
         let id =
             window.request_measured_layout(Style::default(), move |known, available, window, _| {
                 // Its min-content width is its longest word's: laid out at no width, a word a line.
@@ -257,9 +290,13 @@ impl Element for FracText {
                 // above it in its row, where its bottom is nearest Chromium's once theirs are counted (a column of
                 // code blocks 35.4px tall is 35, 36, 35… as Chromium snaps them).
                 let h = match &drift {
+                    Some((d, i)) if height > most => {
+                        d.set(*i, 0.);
+                        height.round()
+                    }
                     Some((d, i)) => {
                         let before = d.before(*i);
-                        let h = (before + height).round() - before.round();
+                        let h = snap(before + height) - snap(before);
                         d.set(*i, height - h);
                         h
                     }
@@ -278,12 +315,15 @@ impl Element for FracText {
         _: &mut (),
         window: &mut Window,
         _cx: &mut App,
-    ) {
+    ) -> Option<Hitbox> {
         huntaway_a11y::leaf(
             huntaway_a11y::text_node(self.state.text.clone()),
             bounds,
             window,
         );
+        self.area
+            .is_some()
+            .then(|| window.insert_hitbox(bounds, HitboxBehavior::Normal))
     }
 
     fn paint(
@@ -292,16 +332,45 @@ impl Element for FracText {
         _inspector_id: Option<&InspectorElementId>,
         bounds: Bounds<Pixels>,
         _: &mut (),
-        _: &mut (),
+        hitbox: &mut Option<Hitbox>,
         window: &mut Window,
         cx: &mut App,
     ) {
+        if let Some(h) = hitbox {
+            window.set_cursor_style(CursorStyle::IBeam, h);
+        }
         let (laid, _, _) = self
             .state
             .laid(Some(bounds.size.width.as_f32() + 0.01), window);
-        for (top, layout) in laid.iter() {
+        let shown = window.content_mask().bounds;
+        for (i, (top, layout)) in laid.iter().enumerate() {
             let origin = bounds.origin + point(px(0.), px(*top));
-            inline::paint(layout, origin, None, Hsla::transparent_black(), window, cx);
+            let at = Bounds::new(origin, size(bounds.size.width, px(layout.height)));
+            let selected = self.area.as_ref().and_then(|(a, first)| {
+                let layout = layout.clone();
+                a.place(first + i, Shape::Inline(Placed { bounds: at, layout }));
+                a.selected(first + i, self.state.paras[i].text.len())
+            });
+            if at.bottom() >= shown.top() && at.top() <= shown.bottom() {
+                let color = huntaway_markdown::style::selection();
+                inline::paint(layout, origin, selected.as_ref(), color, window, cx);
+            }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_text_is_its_lines_with_their_spaces_or_one_collapsed() {
+        let look = Look::new("x", 14., 20., gpui::black());
+        let texts = |t: &str, look: Look| -> Vec<String> {
+            let f = frac_text(t.to_owned(), look);
+            f.state.paras.iter().map(|p| p.text.clone()).collect()
+        };
+        assert_eq!(texts("a  b\r\n\n\tc", look.clone()), ["a  b", "", "\tc"]);
+        assert_eq!(texts("a  b\n\n c ", look.normal()), ["a b c"]);
     }
 }

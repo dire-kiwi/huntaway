@@ -1,7 +1,14 @@
 //! Tool calls as the thread shows them (apps/web/src/components/task/thread/tools.tsx): what each tool did in a few
 //! words (`tool_meta`), and its input and result when its row is opened (`tool_input`, `code_block`).
 
-use gpui::{AnyElement, Div, Hsla, IntoElement, ParentElement, SharedString, Styled, div, px, rgb};
+use std::rc::Rc;
+
+use gpui::{
+    AnyElement, Div, Hsla, IntoElement, ParentElement, SharedString, Styled, StyledText, div, px,
+    rgb,
+};
+use huntaway_markdown::inline::Breaks;
+use huntaway_markdown::select::{Area, untabbed};
 use huntaway_widgets::Icon;
 use huntaway_widgets::text::TextStyles;
 use huntaway_widgets::theme::{self, alpha, tw};
@@ -285,7 +292,8 @@ fn code_bg() -> Hsla {
 }
 
 /// A `<pre>` of the thread's: the mono at 12px on 1.45, in a bordered box (`CodeBlock`). `max`: its most height
-/// (`max-h-80` is 320px, `max-h-64` 256px), scrolled past that; `error`: in red.
+/// (`max-h-80` is 320px, `max-h-64` 256px), scrolled past that; `error`: in red. Its text can be selected, and wraps
+/// (`whitespace-pre-wrap break-words`).
 pub fn code_block(
     id: impl Into<SharedString>,
     text: &str,
@@ -298,37 +306,24 @@ pub fn code_block(
     } else {
         rgb(0xc9c9d6).into()
     };
-    // Its lines don't wrap, so it's as tall as they are: its box gets the whole pixels Chromium's snaps to where it is.
-    let lines = if text.is_empty() {
-        1
-    } else {
-        text.split('\n').count()
-    };
-    let exact = LINE * lines as f32;
-    let height = match drift {
-        Some(d) if exact + 18. <= max => {
-            let at = d.now() + 9.;
-            let h = snap(at + exact) - snap(at);
-            d.add(exact - h);
-            h
-        }
-        _ => exact.round(),
-    };
+    let id: SharedString = id.into();
     let body: AnyElement = if text.is_empty() {
         div()
             .text_color(theme::faint())
             .child(huntaway_a11y::text("(empty)"))
             .into_any_element()
     } else {
-        frac_text(
-            text.to_owned(),
-            Look::new(theme::MONO, 12., LINE, color).pre(),
-        )
+        let look = Look::new(theme::MONO, 12., LINE, color).breaks(Breaks::Always);
+        let text = frac_text(text.to_owned(), look).at_most(max - 18.);
+        match drift {
+            Some(d) => text.drift(d),
+            None => text,
+        }
+        .selectable(format!("code:{id}"))
         .into_any_element()
     };
-    let body = div().h(px(height)).child(body);
     div()
-        .id(gpui::ElementId::Name(id.into()))
+        .id(gpui::ElementId::Name(id))
         .max_h(px(max))
         .overflow_y_scroll()
         .rounded(px(6.))
@@ -344,7 +339,8 @@ pub fn code_block(
         .into_any_element()
 }
 
-/// A diff's lines, each in its colours: removed and added (`EditDiff`, `PatchDiff`).
+/// A diff's lines, each in its colours: removed and added (`EditDiff`, `PatchDiff`). They don't wrap: it scrolls
+/// sideways.
 fn diff_box(
     lines: Vec<(String, Hsla, Option<Hsla>)>,
     max: Option<f32>,
@@ -361,8 +357,25 @@ fn diff_box(
             h
         })
         .collect();
-    div()
-        .id(gpui::ElementId::Name(id))
+    let texts: Vec<SharedString> = lines.iter().map(|(t, ..)| t.clone().into()).collect();
+    let area = Area::new(format!("diff:{id}"), Rc::new(texts));
+    let rows = lines
+        .into_iter()
+        .zip(heights)
+        .enumerate()
+        .map(|(i, ((text, color, bg), h))| {
+            let text = SharedString::from(untabbed(&text).into_owned());
+            div()
+                .h(px(h))
+                .text_color(color)
+                .when_some(bg, |d, bg| d.bg(bg))
+                .child(area.line(i, StyledText::new(text)))
+        });
+    let rows = div().whitespace_nowrap().children(rows);
+    let mut scroller = div().id(gpui::ElementId::Name(id)).overflow_x_scroll();
+    // The wheel scrolls the thread, not the diff sideways.
+    scroller.style().restrict_scroll_to_axis = Some(true);
+    scroller
         .when_some(max, |d, m| d.max_h(px(m)).overflow_y_scroll())
         .rounded(px(6.))
         .border_1()
@@ -372,22 +385,7 @@ fn diff_box(
         .mono()
         .text_size(px(12.))
         .line_height(px(17.4))
-        .children(
-            lines
-                .into_iter()
-                .zip(heights)
-                .map(|((text, color, bg), h)| {
-                    div()
-                        .h(px(h))
-                        .text_color(color)
-                        .when_some(bg, |d, bg| d.bg(bg))
-                        .child(huntaway_a11y::text(if text.is_empty() {
-                            " ".to_owned()
-                        } else {
-                            text
-                        }))
-                }),
-        )
+        .child(area.wrap(rows))
         .into_any_element()
 }
 
@@ -517,19 +515,19 @@ pub fn tool_input(id: &str, name: &str, input: &Value, drift: &Drift) -> AnyElem
             false,
             Some(drift),
         ),
-        "TodoWrite" => todo_list(i, drift),
+        "TodoWrite" => todo_list(id, i, drift),
         _ => code_block(key("in"), &pretty_json(i), 320., false, Some(drift)),
     }
 }
 
 /// A todo list (TodoWrite's input): ✓ done and struck through, ◐ in progress, ○ to do.
-pub fn todo_list(input: &Value, drift: &Drift) -> AnyElement {
+pub fn todo_list(id: &str, input: &Value, drift: &Drift) -> AnyElement {
     div()
         .flex()
         .flex_col()
         .gap(px(2.))
         .text_size(px(12.5))
-        .children(objects(field(input, "todos")).map(|t| {
+        .children(objects(field(input, "todos")).enumerate().map(|(n, t)| {
             let status = string_of(t, "status").unwrap_or("");
             let done = status == "completed";
             let mark = match status {
@@ -557,9 +555,11 @@ pub fn todo_list(input: &Value, drift: &Drift) -> AnyElement {
                         .child(huntaway_a11y::text(mark)),
                 )
                 .child(
-                    div()
-                        .min_w_0()
-                        .child(frac_text(shown(field(t, "content")), look).drift(drift)),
+                    div().min_w_0().child(
+                        frac_text(shown(field(t, "content")), look.normal())
+                            .drift(drift)
+                            .selectable(format!("todo:{id}:{n}")),
+                    ),
                 )
         }))
         .into_any_element()

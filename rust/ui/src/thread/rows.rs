@@ -8,6 +8,8 @@ use gpui::{
     Transformation, Window, div, percentage, prelude::*, px, rgb,
 };
 use huntaway_a11y::{A11yExt as _, Node as A11yNode, Role as A11yRole};
+use huntaway_markdown::inline::Breaks;
+use huntaway_markdown::select::{Area, Blocks};
 use huntaway_widgets::loading::spinner;
 use huntaway_widgets::status::running_dot;
 use huntaway_widgets::text::TextStyles;
@@ -112,8 +114,10 @@ impl ThreadView {
                 let mark = self.rewind_mark(user_key, window, cx);
                 match self.render_clicks(user_key, text, cx) {
                     // A message that holds clicks on interactive replies (HE-77): the clicks, then any other text.
-                    Some((clicks, rest)) => user_bubble(clicks, &rest, *auto, &self.drift, mark),
-                    None => user_message(text, *auto, *steered, &self.drift, mark),
+                    Some((clicks, rest)) => {
+                        user_bubble(user_key, clicks, &rest, *auto, &self.drift, mark)
+                    }
+                    None => user_message(user_key, text, *auto, *steered, &self.drift, mark),
                 }
             }
             Row::Text { key, text } if !text.contains("<a2ui>") => {
@@ -181,6 +185,7 @@ impl ThreadView {
                 Look::new(theme::SANS, 12.5, 18.75, theme::muted()),
             )
             .drift(&self.drift)
+            .selectable(format!("text:{what}"))
         });
         t(12.5, 18.75)
             .child(
@@ -255,7 +260,7 @@ impl ThreadView {
                         div().min_w_0().child(
                             frac_text(
                                 text.to_owned(),
-                                Look::new(theme::SANS, 12., 18., color).center(),
+                                Look::new(theme::SANS, 12., 18., color).center().normal(),
                             )
                             .drift(&self.drift),
                         ),
@@ -376,7 +381,14 @@ impl ThreadView {
         } else {
             t(13., 19.5)
                 .text_color(theme::muted())
-                .child(data.text.clone().unwrap_or_default())
+                .child(
+                    frac_text(
+                        data.text.clone().unwrap_or_default(),
+                        Look::new(theme::SANS, 13., 19.5, theme::muted()),
+                    )
+                    .drift(&self.drift)
+                    .selectable(format!("report:{key}")),
+                )
                 .into_any_element()
         };
         div()
@@ -815,7 +827,15 @@ impl ThreadView {
                 .into_any_element(),
         ];
         if !sub.prompt.is_empty() {
-            kids.push(user_message(&sub.prompt, false, false, &self.drift, None));
+            let key = format!("prompt:{}", sub.id);
+            kids.push(user_message(
+                &key,
+                &sub.prompt,
+                false,
+                false,
+                &self.drift,
+                None,
+            ));
         }
         kids.extend(self.subagent_items(sub, result.as_ref(), true, window, cx));
         div()
@@ -1029,19 +1049,28 @@ impl ThreadView {
     pub(super) fn render_streaming(&self) -> AnyElement {
         let text = self.preview.clone().unwrap_or_default();
         let paras: Vec<String> = split_paragraphs(&text);
-        div()
+        // Each line a block of its text, a paragraph's first after a blank line.
+        let lines = paras
+            .iter()
+            .flat_map(|p| {
+                p.split('\n')
+                    .enumerate()
+                    .map(|(i, l)| (l.to_owned().into(), if i == 0 { "\n\n" } else { "\n" }))
+            })
+            .collect();
+        let area = Area::new("streaming", Rc::new(Blocks(lines)));
+        let look = Look::new(theme::SANS, 14., 24., theme::fg()).breaks(Breaks::Always);
+        let mut first = 0;
+        let body = div()
             .flex()
             .flex_col()
             .gap(px(16.))
-            .text_size(px(14.))
-            .line_height(px(24.))
-            .text_color(theme::fg())
-            .children(
-                paras
-                    .into_iter()
-                    .map(|p| div().child(huntaway_a11y::text(p))),
-            )
-            .into_any_element()
+            .children(paras.into_iter().map(|p| {
+                let at = first;
+                first += p.split('\n').count();
+                frac_text(p, look.clone()).part_of(&area, at)
+            }));
+        area.wrap(body).into_any_element()
     }
 
     /// "Working…" while the agent works, or what it waits on.
@@ -1170,6 +1199,7 @@ fn split_paragraphs(text: &str) -> Vec<String> {
 
 /// A user's message (ItemList.tsx's `user` row): a bubble on the right; an automatic one muted, in italics.
 fn user_message(
+    key: &str,
     text: &str,
     auto: bool,
     steered: bool,
@@ -1206,9 +1236,11 @@ fn user_message(
                             20.25,
                             if auto { theme::muted() } else { theme::fg() },
                         )
-                        .italic(auto),
+                        .italic(auto)
+                        .breaks(Breaks::Narrow),
                     )
-                    .drift(drift),
+                    .drift(drift)
+                    .selectable(format!("user:{key}")),
                 ),
         )
         .into_any_element()
@@ -1216,6 +1248,7 @@ fn user_message(
 
 /// A user's message whose text is `head` (the clicks on interactive replies in it) and then `rest`.
 fn user_bubble(
+    key: &str,
     head: AnyElement,
     rest: &str,
     auto: bool,
@@ -1249,9 +1282,11 @@ fn user_bubble(
                         div().mt(px(6.)).child(
                             frac_text(
                                 rest.to_owned(),
-                                Look::new(theme::SANS, 13.5, 20.25, theme::fg()),
+                                Look::new(theme::SANS, 13.5, 20.25, theme::fg())
+                                    .breaks(Breaks::Narrow),
                             )
-                            .drift(drift),
+                            .drift(drift)
+                            .selectable(format!("user:{key}")),
                         ),
                     )
                 }),

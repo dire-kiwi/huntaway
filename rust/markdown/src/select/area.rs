@@ -219,12 +219,14 @@ impl Area {
         of_block(range_in(&self.id)?, block, len)
     }
 
-    /// Block `block` drawn as `text`.
+    /// Block `block` drawn as `text` (with its tabs as spaces: [`untabbed`]), and a text node of it.
     pub fn line(&self, block: usize, text: StyledText) -> Line {
+        let source = self.lines.text(block);
         Line {
             area: self.clone(),
             block,
-            tabs: None,
+            tabs: source.contains('\t').then(|| source.into_owned().into()),
+            silent: false,
             layout: text.layout().clone(),
             text,
         }
@@ -257,14 +259,34 @@ pub struct Line {
     area: Area,
     block: usize,
     tabs: Option<SharedString>,
+    silent: bool,
     layout: TextLayout,
     text: StyledText,
 }
 
+/// `text` with its tabs as spaces, to stops of 4 (Tailwind's `tab-size`), as a [`Line`] of it is drawn.
+pub fn untabbed(text: &str) -> Cow<'_, str> {
+    if !text.contains('\t') {
+        return Cow::Borrowed(text);
+    }
+    let mut out = String::with_capacity(text.len() + 8);
+    let mut col = 0;
+    for c in text.chars() {
+        let cols = if c == '\t' { 4 - col % 4 } else { 1 };
+        if c == '\t' {
+            out.extend(std::iter::repeat_n(' ', cols));
+        } else {
+            out.push(c);
+        }
+        col += cols;
+    }
+    Cow::Owned(out)
+}
+
 impl Line {
-    /// The block's own text, where its tabs are drawn as spaces to stops of 4.
-    pub fn tabs(mut self, source: &str) -> Line {
-        self.tabs = source.contains('\t').then(|| source.to_owned().into());
+    /// With no text node of its own: what it's in has one.
+    pub fn silent(mut self) -> Line {
+        self.silent = true;
         self
     }
 }
@@ -303,6 +325,10 @@ impl Element for Line {
     ) -> Hitbox {
         self.text
             .prepaint(id, inspector_id, bounds, &mut (), window, cx);
+        if !self.silent && huntaway_a11y::enabled() {
+            let text = self.area.lines.text(self.block).into_owned();
+            huntaway_a11y::leaf(huntaway_a11y::text_node(text), bounds, window);
+        }
         window.insert_hitbox(bounds, HitboxBehavior::Normal)
     }
 
@@ -388,6 +414,9 @@ impl Element for Selectable {
         cx: &mut App,
     ) {
         self.area.placed.borrow_mut().clear();
+        if range_in(&self.area.id).is_some() {
+            set_lines(&self.area.id, self.area.lines.clone());
+        }
         child.paint(window, cx);
         let pressed = {
             let (area, hitbox) = (self.area.clone(), hitbox.clone());
@@ -598,6 +627,7 @@ mod tests {
     #[test]
     fn tabs_drawn_as_spaces_are_still_one_character() {
         let t = "\ta\tb";
+        assert_eq!(untabbed(t), "    a   b");
         // Drawn: four spaces, `a`, three spaces, `b`.
         let shown: Vec<usize> = (0..=t.len()).map(|i| shown_index(t, i)).collect();
         assert_eq!(shown, [0, 4, 5, 8, 9]);

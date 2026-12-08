@@ -29,7 +29,7 @@ use gpui::{
 
 mod area;
 
-pub use area::{Area, Line, Mouse, OnClick, Selectable, Shape, follow_mouse, pos_at};
+pub use area::{Area, Line, Mouse, OnClick, Selectable, Shape, follow_mouse, pos_at, untabbed};
 
 /// A place in an area's text: a block (its index, in reading order) and a byte in its text.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -42,28 +42,56 @@ pub struct Pos {
 pub trait Lines {
     fn count(&self) -> usize;
     fn text(&self, block: usize) -> Cow<'_, str>;
-    /// What goes between the block and the one before it: a tab between a table row's cells, else line breaks (the most
-    /// either of two blocks asks for, as a browser copies them).
+    /// What goes between the block and the one before it, when both are copied.
     fn sep(&self, _block: usize) -> &'static str {
         "\n"
     }
 }
 
 /// A text as it is, a block a line.
-pub struct Text(pub SharedString);
+pub struct Text {
+    text: SharedString,
+    lines: Vec<Range<usize>>,
+}
 
 impl Text {
     pub fn new(text: impl Into<SharedString>) -> Rc<Text> {
-        Rc::new(Text(text.into()))
+        let text: SharedString = text.into();
+        let mut at = 0;
+        let lines = text
+            .split('\n')
+            .map(|l| {
+                let line = at..at + l.len();
+                at = line.end + 1;
+                line
+            })
+            .collect();
+        Rc::new(Text { text, lines })
     }
 }
 
 impl Lines for Text {
     fn count(&self) -> usize {
-        self.0.split('\n').count()
+        self.lines.len()
     }
     fn text(&self, block: usize) -> Cow<'_, str> {
-        Cow::Borrowed(self.0.split('\n').nth(block).unwrap_or(""))
+        let line = self.lines.get(block).cloned().unwrap_or(0..0);
+        Cow::Borrowed(&self.text[line])
+    }
+}
+
+/// Blocks' texts, each with what goes before it ([`Lines::sep`]).
+pub struct Blocks(pub Vec<(SharedString, &'static str)>);
+
+impl Lines for Blocks {
+    fn count(&self) -> usize {
+        self.0.len()
+    }
+    fn text(&self, block: usize) -> Cow<'_, str> {
+        Cow::Borrowed(self.0.get(block).map_or("", |(t, _)| t.as_ref()))
+    }
+    fn sep(&self, block: usize) -> &'static str {
+        self.0.get(block).map_or("\n", |(_, sep)| sep)
     }
 }
 
@@ -333,6 +361,9 @@ pub fn set_lines(area: &str, lines: Rc<dyn Lines>) {
         let Some(c) = current.as_mut().filter(|c| c.area == area) else {
             return;
         };
+        if Rc::ptr_eq(&c.lines, &lines) {
+            return;
+        }
         let (_, end) = c.range();
         let kept = (0..=end.block).all(|i| {
             let (old, new) = (c.lines.text(i), lines.text(i));
@@ -376,7 +407,6 @@ pub fn of_block(range: (Pos, Pos), block: usize, len: usize) -> Option<Range<usi
 fn text_between(lines: &dyn Lines, s: Pos, e: Pos) -> String {
     let mut out = String::new();
     let last = e.block.min(lines.count().saturating_sub(1));
-    let breaks = |sep: &str| sep.matches('\n').count();
     for i in s.block..=last {
         let t = lines.text(i);
         let from = if i == s.block { floor(&t, s.offset) } else { 0 };
@@ -386,14 +416,7 @@ fn text_between(lines: &dyn Lines, s: Pos, e: Pos) -> String {
             t.len()
         };
         if i > s.block {
-            match lines.sep(i) {
-                "" => {}
-                "\t" => out.push('\t'),
-                sep => {
-                    let n = breaks(sep).max(breaks(lines.sep(i - 1))).max(1);
-                    out.push_str(&"\n".repeat(n));
-                }
-            }
+            out.push_str(lines.sep(i));
         }
         out.push_str(t.get(from..to).unwrap_or(""));
     }

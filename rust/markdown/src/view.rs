@@ -141,8 +141,14 @@ impl Lines for Vec<BlockText> {
     fn text(&self, block: usize) -> Cow<'_, str> {
         Cow::Borrowed(self.get(block).map_or("", |b| &b.text))
     }
+    /// As a browser copies: a tab between a row's cells, else the most line breaks either block asks for (a paragraph
+    /// two, a list item or a table row one).
     fn sep(&self, block: usize) -> &'static str {
-        self[block].sep
+        let before = block.checked_sub(1).map_or("\n", |b| self[b].sep);
+        match self[block].sep {
+            "\n" if before == "\n\n" => before,
+            sep => sep,
+        }
     }
 }
 
