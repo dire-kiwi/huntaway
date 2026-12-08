@@ -185,6 +185,9 @@ pub fn alert_icon(alert: Option<&UsageAlert>, size: f32) -> Option<AnyElement> {
     Some(
         div()
             .flex_none()
+            // Its foot on the name's baseline, as the browser aligns it.
+            .relative()
+            .bottom(px(4.))
             .child(icon(
                 Icon::TriangleAlert,
                 size,

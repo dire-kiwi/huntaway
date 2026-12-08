@@ -234,6 +234,7 @@ impl AcpQueries {
             .insert(key, (Instant::now(), list.clone()));
         Ok(list)
     }
+
     /// The home to ask about `cfg`'s account with: the user's (None), or `dir` with the sign-in of its folder.
     fn usage_home(&self, cfg: &AgentConfigRow, dir: &Path) -> std::io::Result<Option<PathBuf>> {
         let folder = config_dir(cfg, &self.home);

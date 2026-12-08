@@ -63,6 +63,13 @@ const GROUPS = [
     start: [...demo, "--fake-docker"],
     seed: "tests/parity/spaces-seed.sh",
   },
+  // HE-150: an Antigravity config whose command is the seed's stand-in agy.
+  {
+    name: "usage-groups",
+    match: (s) => s.seed === "tests/parity/usage-groups-seed.sh",
+    start: ["--demo", "--fake-claude", ...safe],
+    seed: "tests/parity/usage-groups-seed.sh",
+  },
   { name: "threads", match: (s) => s.name.startsWith("thread."), script: ["scripts/thread-seed.sh", ...safe] },
   {
     name: "learn",

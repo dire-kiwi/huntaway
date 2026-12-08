@@ -148,21 +148,24 @@
     {
       "name": "host.usage",
       "method": "host.usage",
-      "payload": {}
+      "payload": {},
+      "ignore": ["updated_at"]
     },
     {
       "name": "host.usage, kept",
       "method": "host.usage",
       "payload": {
         "refresh": false
-      }
+      },
+      "ignore": ["updated_at"]
     },
     {
       "name": "host.usage, refreshed",
       "method": "host.usage",
       "payload": {
         "refresh": true
-      }
+      },
+      "ignore": ["updated_at"]
     }
   ]
 }
