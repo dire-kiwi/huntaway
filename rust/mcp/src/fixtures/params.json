@@ -8585,5 +8585,297 @@
     }
    }
   ]
+ },
+ {
+  "server": "images",
+  "tools": [
+   {
+    "name": "generate_image",
+    "params": {
+     "type": "object",
+     "expected": "object",
+     "props": [
+      {
+       "name": "prompt",
+       "optional": false,
+       "schema": {
+        "type": "string",
+        "expected": "string",
+        "checks": [
+         {
+          "id": "isMinLength",
+          "payload": {
+           "minLength": 1
+          },
+          "expected": "a value with a length of at least 1"
+         },
+         {
+          "id": "isMaxLength",
+          "payload": {
+           "maxLength": 8000
+          },
+          "expected": "a value with a length of at most 8000"
+         }
+        ]
+       }
+      },
+      {
+       "name": "title",
+       "optional": false,
+       "schema": {
+        "type": "string",
+        "expected": "string",
+        "checks": [
+         {
+          "id": "isMinLength",
+          "payload": {
+           "minLength": 1
+          },
+          "expected": "a value with a length of at least 1"
+         },
+         {
+          "id": "isMaxLength",
+          "payload": {
+           "maxLength": 100
+          },
+          "expected": "a value with a length of at most 100"
+         }
+        ]
+       }
+      },
+      {
+       "name": "aspect_ratio",
+       "optional": true,
+       "schema": {
+        "type": "union",
+        "expected": "\"1:1\" | \"16:9\" | \"9:16\" | \"4:3\" | \"3:4\"",
+        "members": [
+         {
+          "type": "literal",
+          "expected": "\"1:1\"",
+          "value": "1:1"
+         },
+         {
+          "type": "literal",
+          "expected": "\"16:9\"",
+          "value": "16:9"
+         },
+         {
+          "type": "literal",
+          "expected": "\"9:16\"",
+          "value": "9:16"
+         },
+         {
+          "type": "literal",
+          "expected": "\"4:3\"",
+          "value": "4:3"
+         },
+         {
+          "type": "literal",
+          "expected": "\"3:4\"",
+          "value": "3:4"
+         }
+        ]
+       }
+      },
+      {
+       "name": "attach",
+       "optional": true,
+       "schema": {
+        "type": "boolean",
+        "expected": "boolean"
+       }
+      }
+     ],
+     "index": []
+    }
+   },
+   {
+    "name": "edit_image",
+    "params": {
+     "type": "object",
+     "expected": "object",
+     "props": [
+      {
+       "name": "id",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "path",
+       "optional": true,
+       "schema": {
+        "type": "string",
+        "expected": "string",
+        "checks": [
+         {
+          "id": "isMinLength",
+          "payload": {
+           "minLength": 1
+          },
+          "expected": "a value with a length of at least 1"
+         },
+         {
+          "id": "isMaxLength",
+          "payload": {
+           "maxLength": 1000
+          },
+          "expected": "a value with a length of at most 1000"
+         }
+        ]
+       }
+      },
+      {
+       "name": "prompt",
+       "optional": false,
+       "schema": {
+        "type": "string",
+        "expected": "string",
+        "checks": [
+         {
+          "id": "isMinLength",
+          "payload": {
+           "minLength": 1
+          },
+          "expected": "a value with a length of at least 1"
+         },
+         {
+          "id": "isMaxLength",
+          "payload": {
+           "maxLength": 8000
+          },
+          "expected": "a value with a length of at most 8000"
+         }
+        ]
+       }
+      },
+      {
+       "name": "title",
+       "optional": false,
+       "schema": {
+        "type": "string",
+        "expected": "string",
+        "checks": [
+         {
+          "id": "isMinLength",
+          "payload": {
+           "minLength": 1
+          },
+          "expected": "a value with a length of at least 1"
+         },
+         {
+          "id": "isMaxLength",
+          "payload": {
+           "maxLength": 100
+          },
+          "expected": "a value with a length of at most 100"
+         }
+        ]
+       }
+      },
+      {
+       "name": "aspect_ratio",
+       "optional": true,
+       "schema": {
+        "type": "union",
+        "expected": "\"1:1\" | \"16:9\" | \"9:16\" | \"4:3\" | \"3:4\"",
+        "members": [
+         {
+          "type": "literal",
+          "expected": "\"1:1\"",
+          "value": "1:1"
+         },
+         {
+          "type": "literal",
+          "expected": "\"16:9\"",
+          "value": "16:9"
+         },
+         {
+          "type": "literal",
+          "expected": "\"9:16\"",
+          "value": "9:16"
+         },
+         {
+          "type": "literal",
+          "expected": "\"4:3\"",
+          "value": "4:3"
+         },
+         {
+          "type": "literal",
+          "expected": "\"3:4\"",
+          "value": "3:4"
+         }
+        ]
+       }
+      },
+      {
+       "name": "attach",
+       "optional": true,
+       "schema": {
+        "type": "boolean",
+        "expected": "boolean"
+       }
+      }
+     ],
+     "index": []
+    }
+   },
+   {
+    "name": "list_images",
+    "params": {
+     "type": "object",
+     "expected": "object | array",
+     "props": [],
+     "index": []
+    }
+   },
+   {
+    "name": "get_image",
+    "params": {
+     "type": "object",
+     "expected": "object",
+     "props": [
+      {
+       "name": "id",
+       "optional": false,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      }
+     ],
+     "index": []
+    }
+   },
+   {
+    "name": "attach_image",
+    "params": {
+     "type": "object",
+     "expected": "object",
+     "props": [
+      {
+       "name": "id",
+       "optional": false,
+       "schema": {
+        "type": "string",
+        "expected": "string"
+       }
+      },
+      {
+       "name": "attached",
+       "optional": true,
+       "schema": {
+        "type": "boolean",
+        "expected": "boolean"
+       }
+      }
+     ],
+     "index": []
+    }
+   }
+  ]
  }
 ]

@@ -12,6 +12,8 @@
 //! - [`logging`]: `server.log`'s line format. [`progress`]: the `HUNTAWAY_PROGRESS` lines. [`lag`]: how late the
 //!   runtime is.
 //!
+//! [`files`]: whether a program is on `PATH` (`onPath.ts`), and a file system's error as Effect words it.
+//!
 //! [`socks`]: what the host's SOCKS proxy setting may be (`socks.ts`; its client comes with the preview checks).
 //!
 //! [`telemetry`]: rows for the user's ClickHouse (`Telemetry.ts`, `telemetry/`), the agents' OTLP mapping, backfill.
@@ -24,6 +26,7 @@ pub mod changes;
 pub mod config;
 pub mod db;
 pub mod events;
+pub mod files;
 pub mod identity;
 pub mod import_guard;
 pub mod keyed_lock;

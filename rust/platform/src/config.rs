@@ -211,6 +211,9 @@ pub struct ServerConfig {
     /// The SSH config `ssh -G` reads; None for the user's own. Tests give `/dev/null`.
     pub ssh_config: Option<PathBuf>,
     pub codex_bin: String,
+    /// `HUNTAWAY_ANTIGRAVITY_BIN`: the Antigravity CLI (default `agy`) images are generated with where a profile has no
+    /// config of its own (HE-148).
+    pub antigravity_bin: String,
     pub no_agents: bool,
     /// The launcher this server was started by (`HUNTAWAY_EXE`), if any.
     pub exe: Option<PathBuf>,
@@ -558,6 +561,7 @@ impl ServerConfig {
             },
             ssh_config: None,
             codex_bin: bin(&flags.codex_bin, "codex"),
+            antigravity_bin: bin(&env.var("HUNTAWAY_ANTIGRAVITY_BIN"), "agy"),
             no_agents: flags.no_agents,
             exe: exe.clone(),
             tmp_dir: PathBuf::from(tmp_dir),
@@ -665,6 +669,8 @@ impl ServerConfig {
             cache_dir: under("cache"),
             ssh_config: Some(PathBuf::from("/dev/null")),
             codex_bin: text("no-codex-in-tests"),
+            // HE-148: nor an image from this machine's Antigravity account.
+            antigravity_bin: text("no-antigravity-in-tests"),
             no_agents: false,
             exe: None,
             tmp_dir: d.clone(),
@@ -773,6 +779,7 @@ mod tests {
         assert_eq!(c.tmp_dir, Path::new("/t"));
         assert_eq!(c.cache_dir, Path::new("/h/.cache"));
         assert_eq!((c.claude_bin.as_str(), c.gh_bin.as_str()), ("claude", "gh"));
+        assert_eq!(c.antigravity_bin, "agy");
         assert_eq!(c.lag_log_ms, 250.0);
         assert_eq!(c.release_api, "https://api.github.com");
         let d = ServerConfig::from_flags_in(flags(&[]), &env(&[("HOME", "/h")])).unwrap();
@@ -795,7 +802,11 @@ mod tests {
                 "--gh-bin",
                 "~/bin/gh",
             ]),
-            &env(&[("HOME", "/h"), ("HUNTAWAY_LAG_LOG_MS", "-3")]),
+            &env(&[
+                ("HOME", "/h"),
+                ("HUNTAWAY_LAG_LOG_MS", "-3"),
+                ("HUNTAWAY_ANTIGRAVITY_BIN", "~/bin/agy"),
+            ]),
         )
         .unwrap();
         assert_eq!(c.data_dir, Path::new("/h/board"));
@@ -805,6 +816,7 @@ mod tests {
         );
         assert_eq!(c.hubs, ["https://a", "https://b"]);
         assert_eq!(c.gh_bin, "/h/bin/gh");
+        assert_eq!(c.antigravity_bin, "/h/bin/agy");
         assert_eq!(c.lag_log_ms, 250.0);
     }
 

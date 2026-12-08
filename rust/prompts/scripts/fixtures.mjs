@@ -1189,6 +1189,7 @@ constant("GH_INSTRUCTIONS", mcp.GH_INSTRUCTIONS)
 constant("DESKTOP_INSTRUCTIONS", mcp.DESKTOP_INSTRUCTIONS)
 constant("SPACES_INSTRUCTIONS", mcp.SPACES_INSTRUCTIONS)
 constant("BROWSER_INSTRUCTIONS", mcp.BROWSER_INSTRUCTIONS)
+constant("IMAGES_INSTRUCTIONS", (await import(join(src, "images", "tools.ts"))).IMAGES_INSTRUCTIONS)
 for (const account of [null, "octo"]) add("gh_instructions", [account], mcp.ghInstructions(account))
 for (const server of ["huntaway", "gh", "desktop", "spaces", "browser", "other"]) {
   const info = mcp.SERVER_INFO[server]
@@ -1317,6 +1318,9 @@ const { GH_TOOLS } = await import(join(src, "mcp", "tools", "gh.ts"))
 const { DESKTOP_TOOLS } = await import(join(src, "desktop", "tools.ts"))
 const { SPACES_TOOLS } = await import(join(src, "spaces", "tools.ts"))
 const { BROWSER_TOOLS } = await import(join(src, "browser", "tools.ts"))
+// HE-148: the `images` server, defined beside the built-in ones (images/ImageTools.ts), its tools in the order it adds them.
+const imageTools = await import(join(src, "images", "tools.ts"))
+const IMAGE_TOOLS = [imageTools.GenerateImage, imageTools.EditImage, imageTools.ListImages, imageTools.GetImage, imageTools.AttachImage]
 const toolTs = await import(join(src, "mcp", "tool.ts"))
 /** What the dispatcher knows of a tool besides its listing (mcp/tool.ts's annotations), for the MCP crate. */
 const meta = (tool) => ({
@@ -1328,12 +1332,17 @@ const meta = (tool) => ({
   approval_kind: Context.get(tool.annotations, toolTs.ApprovalKind),
   read_only: Context.get(tool.annotations, Tool.Readonly),
 })
-const catalog = Object.entries({ huntaway: ranked, gh: GH_TOOLS, desktop: DESKTOP_TOOLS, spaces: SPACES_TOOLS, browser: BROWSER_TOOLS }).map(
-  ([server, tools]) => ({
-    server,
-    tools: tools.map((t) => ({ listed: listedOn(server, t), meta: meta(t) })),
-  }),
-)
+const catalog = Object.entries({
+  huntaway: ranked,
+  gh: GH_TOOLS,
+  desktop: DESKTOP_TOOLS,
+  spaces: SPACES_TOOLS,
+  browser: BROWSER_TOOLS,
+  images: IMAGE_TOOLS,
+}).map(([server, tools]) => ({
+  server,
+  tools: tools.map((t) => ({ listed: listedOn(server, t), meta: meta(t) })),
+}))
 writeFileSync(join(crate, "src", "fixtures", "tools.json"), `${JSON.stringify(catalog, null, 1)}\n`)
 console.log(`${catalog.map((s) => `${s.tools.length} ${s.server}`).join(", ")} tools written to src/fixtures/tools.json`)
 

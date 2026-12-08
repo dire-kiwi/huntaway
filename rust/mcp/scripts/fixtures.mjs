@@ -55,7 +55,9 @@ const { GH_TOOLS } = await import(join(src, "mcp", "tools", "gh.ts"))
 const { DESKTOP_TOOLS } = await import(join(src, "desktop", "tools.ts"))
 const { SPACES_TOOLS } = await import(join(src, "spaces", "tools.ts"))
 const { BROWSER_TOOLS } = await import(join(src, "browser", "tools.ts"))
-const servers = { huntaway: ranked, gh: GH_TOOLS, desktop: DESKTOP_TOOLS, spaces: SPACES_TOOLS, browser: BROWSER_TOOLS }
+const images = await import(join(src, "images", "tools.ts"))
+const IMAGE_TOOLS = [images.GenerateImage, images.EditImage, images.ListImages, images.GetImage, images.AttachImage]
+const servers = { huntaway: ranked, gh: GH_TOOLS, desktop: DESKTOP_TOOLS, spaces: SPACES_TOOLS, browser: BROWSER_TOOLS, images: IMAGE_TOOLS }
 
 // ---------------------------------------------------------------- the schemas, as the Rust decoder reads them
 

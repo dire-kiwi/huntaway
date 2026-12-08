@@ -63,6 +63,7 @@ const SERVED: &[&str] = &[
     "SpeechRpcs",
     "LearningRpcs",
     "GuideRpcs",
+    "ImageRpcs",
 ];
 
 /// The served groups with no read handler: every one of their RPCs is refused.

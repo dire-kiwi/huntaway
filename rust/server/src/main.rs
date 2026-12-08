@@ -527,6 +527,8 @@ async fn run(mut config: ServerConfig) -> Result<(), StartupError> {
     // R7.13: the plugins, in the Node plugin host, once the port their links name is known; before recovery, so the
     // runs it starts again are served their servers.
     huntaway_server::plugins_area::start(&server, &mcp.servers, runs.port.clone()).await;
+    // HE-148: the images server, defined after the plugins' as the TypeScript's is: launches list them in that order.
+    huntaway_mcp::images::tools::register(&mcp.servers, &server.images);
     // Startup step 5, then the reactor (lifecycle). Recovery's `permissions.expireOrphans` first, as Recovery.ts has
     // it: prompts whose run had ended expire, before runs are re-attached.
     if let Err(e) = server.permissions.expire_orphans() {

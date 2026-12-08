@@ -4,6 +4,7 @@
 //! off), and a never rule on Codex's own tools refuses the run.
 
 use huntaway_shared::approval_rules::{Decision, Rule, Rules, decide, strict};
+use huntaway_shared::images::IMAGES_SERVER;
 use serde_json::{Map, Value, json};
 
 use super::items::tool_prefix;
@@ -94,6 +95,10 @@ pub fn mcp_server_config(
     }
     if name == BROWSER_SERVER {
         // HE-62: its first call on a host downloads Chrome.
+        out.insert("tool_timeout_sec".into(), 900.into());
+    }
+    if name == IMAGES_SERVER {
+        // HE-148: an image takes up to five minutes, and may wait for others being made first.
         out.insert("tool_timeout_sec".into(), 900.into());
     }
     if !disabled.is_empty() {

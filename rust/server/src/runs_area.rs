@@ -238,7 +238,7 @@ impl LaunchRules for RulesOf {
 }
 
 /// What the launch is told of the board's MCP servers: the board server's manifest for the thread, and gh's server
-/// served always, the desktop's, the Spaces' and the browser's while their gates say so (no plugins' yet, R7.13).
+/// served always, the desktop's, the Spaces' and the browser's while their gates say so, and the defined ones.
 struct McpServed {
     control: Arc<McpControl>,
     mcp: Arc<huntaway_mcp::servers::McpServers>,
@@ -257,16 +257,16 @@ impl BoardServers for McpServed {
                 desktop: servers.serves("desktop").await,
                 spaces: servers.serves("spaces").await,
                 browser: servers.serves("browser").await,
-                // R7.13: the plugins' servers that have tools, in the order they were defined.
+                // R7.13: the plugins' servers that have tools (and HE-148's `images` where there is an Antigravity
+                // account to make them with), in the order they were defined.
                 plugins: servers
                     .defined()
+                    .await
                     .into_iter()
-                    .map(
-                        |(name, pre_approved)| huntaway_agents::claude::launch::PluginServer {
-                            name,
-                            pre_approved,
-                        },
-                    )
+                    .map(|d| huntaway_agents::claude::launch::PluginServer {
+                        name: d.name,
+                        pre_approved: d.pre_approved,
+                    })
                     .collect(),
             }
         })

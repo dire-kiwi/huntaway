@@ -57,6 +57,7 @@ pub mod git;
 pub mod github_repos;
 pub mod host;
 pub mod hub;
+pub mod images;
 pub mod learning;
 pub mod learning_guide;
 pub mod link;
@@ -138,6 +139,7 @@ pub fn registry() -> Registry {
     teleport::register(&mut r);
     automations::register(&mut r);
     assistant::register(&mut r);
+    images::register(&mut r);
     learning::register(&mut r);
     learning_guide::register(&mut r);
     agent_tools::register(&mut r);
@@ -202,6 +204,8 @@ pub struct Server {
     pub approval_rules: Arc<huntaway_runs::permissions::rules::ApprovalRules>,
     /// R7.6: learning subjects, their guides and the guides' language servers (`huntaway-assistant`).
     pub learning: Arc<huntaway_assistant::learning::Learning>,
+    /// HE-148: the images agents generate, the projects' galleries (`images.*`, the `images` server).
+    pub images: Arc<huntaway_mcp::images::Images>,
     /// R7.2: skills and MCP servers for agents (`agentTools.*`, `tasks.skills`, a run's tools).
     pub agent_tools: Arc<huntaway_agents::agent_tools::AgentTools>,
     /// R7.2: a task's documents (`tasks.document`).
@@ -557,6 +561,19 @@ impl Server {
                 config.agent_env(),
             )),
         ));
+        let images = Arc::new(huntaway_mcp::images::Images::new(
+            areas.clone(),
+            huntaway_mcp::images::model::ImageModel::new(
+                huntaway_mcp::images::model::ModelConfig::of(&config),
+                db.clone(),
+            ),
+            huntaway_runs::task_tmp::TaskTmp::new(
+                db.clone(),
+                &config.tmp_dir,
+                config.task_tmp_root.as_deref(),
+                &config.data_dir,
+            ),
+        ));
         let agent_tools = Arc::new(huntaway_agents::agent_tools::AgentTools::new(
             db.clone(),
             config.data_dir.clone(),
@@ -615,6 +632,7 @@ impl Server {
             lag,
             telemetry,
             learning,
+            images,
             agent_tools,
             documents,
             permissions,

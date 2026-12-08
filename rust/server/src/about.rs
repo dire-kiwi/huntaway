@@ -5,9 +5,11 @@
 use std::path::Path;
 
 use huntaway_protocol::host::{CAPABILITIES, Health, Host, HostInfo, PROTOCOL, Rehearsal};
+use huntaway_shared::acp::DEFAULT_ACP_PROGRAM;
 use huntaway_store::datadir::files::ImportRecord;
 
 use huntaway_platform::config::ServerConfig;
+use huntaway_platform::files::on_path;
 use huntaway_platform::identity::Identity;
 
 #[derive(Clone)]
@@ -46,6 +48,20 @@ impl About {
             (None, None, Some(_)) => Some("releases".to_owned()),
             _ => None,
         };
+        // It runs agents unless started with --no-agents: Claude Code; Codex where its CLI is installed (5.2), looked for
+        // once, as the server starts; and (HE-69) an ACP agent where Antigravity's is (a config's own command line isn't
+        // looked for).
+        let agents = rehearsal.is_none() && !config.no_agents;
+        let mut agent_clis = vec![];
+        if agents {
+            agent_clis.push("claude".to_owned());
+            if on_path(&config.path, &config.codex_bin) {
+                agent_clis.push("codex".to_owned());
+            }
+            if on_path(&config.path, DEFAULT_ACP_PROGRAM) {
+                agent_clis.push("acp".to_owned());
+            }
+        }
         let health = Health {
             ok: true,
             host_id: identity.host_id.clone(),
@@ -72,8 +88,8 @@ impl About {
             }),
             commit,
             updates_from,
-            agents: rehearsal.is_none() && !config.no_agents,
-            agent_clis: vec![],
+            agents,
+            agent_clis,
             role: Some("projects".into()),
             data_dir: config.data_dir.display().to_string(),
             hostname: identity.host_name.clone(),

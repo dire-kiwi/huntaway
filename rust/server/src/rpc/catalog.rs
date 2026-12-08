@@ -92,6 +92,7 @@ pub fn decode_payload(tag: &str, payload: &Value) -> Result<(), String> {
         github_repos,
         host,
         hub,
+        images,
         learning,
         learning_guide,
         link,

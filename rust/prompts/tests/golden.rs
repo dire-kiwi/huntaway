@@ -119,6 +119,7 @@ fn constant(name: &str) -> Value {
         "DESKTOP_INSTRUCTIONS" => s(DESKTOP_INSTRUCTIONS),
         "SPACES_INSTRUCTIONS" => s(SPACES_INSTRUCTIONS),
         "BROWSER_INSTRUCTIONS" => s(BROWSER_INSTRUCTIONS),
+        "IMAGES_INSTRUCTIONS" => s(IMAGES_INSTRUCTIONS),
         "WINDOW_SYSTEM_PROMPT" => s(WINDOW_SYSTEM_PROMPT),
         "WINDOW_PROMPT" => s(WINDOW_PROMPT),
         other => panic!("no constant {other}"),

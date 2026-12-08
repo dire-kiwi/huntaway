@@ -12,7 +12,7 @@ use huntaway_platform::db::Db;
 use serde_json::Value;
 
 use crate::servers::{McpServers, RegisteredTool, ToolDef};
-use crate::tool::{Caller, ToolError};
+use crate::tool::{Caller, ToolError, is_built_in};
 
 /// What a tool the Rust host doesn't run yet answers.
 pub fn unavailable_message(tool: &str) -> String {
@@ -94,7 +94,10 @@ fn a2ui(server: &str, name: &str, db: Arc<Db>) -> Option<RegisteredTool> {
 
 /// Every built-in server's tools, on `servers`.
 pub fn register(servers: &McpServers, db: Arc<Db>) {
-    for s in huntaway_prompts::tools::servers() {
+    for s in huntaway_prompts::tools::servers()
+        .iter()
+        .filter(|s| is_built_in(&s.server))
+    {
         let tools = s
             .tools
             .iter()
