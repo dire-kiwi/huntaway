@@ -3323,7 +3323,6 @@ impl Render for NewTask {
         Modal::new("new-task", title, close)
             .max_width(576.)
             .footer(footer, 12.)
-            .keep_on_backdrop(has_content)
             .on_submit(submit)
             .child(body)
             .into_any_element()
