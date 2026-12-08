@@ -265,7 +265,7 @@ impl TerminalView {
             }
             return;
         }
-        let mac = cfg!(target_os = "macos");
+        let mac = cx.platform_info().is_mac();
         match input::key(key, mods, self.term.modes.app_cursor, mac) {
             Key::Send(bytes) => {
                 self.typed(bytes, cx);

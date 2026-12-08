@@ -592,13 +592,7 @@ impl BrowserStream {
                 .disabled(!open)
                 .on_click(move |_, _, cx| r.read(cx).go(if loading { "stop" } else { "reload" })),
             )
-            .child(
-                div()
-                    .mx(px(4.))
-                    .min_w_0()
-                    .flex_1()
-                    .child(self.address.clone()),
-            )
+            .child(address_field(&self.address, self.bad, &self.page.title, cx))
             .child(
                 IconButton::new("browser-close", Icon::X, 15.)
                     .title("Close the browser")
@@ -606,6 +600,32 @@ impl BrowserStream {
             )
             .into_any_element()
     }
+}
+
+/// The address field in its place in the bar; hovered, why what's typed isn't an address, else the page's title.
+pub(crate) fn address_field(
+    address: &Entity<TextInput>,
+    bad: bool,
+    title: &str,
+    cx: &mut App,
+) -> impl IntoElement + use<> {
+    let title = if bad {
+        "Not a web address: only http: and https: pages open here"
+    } else {
+        title
+    };
+    let title = (!title.is_empty()).then(|| title.to_owned());
+    address.update(cx, |i, cx| {
+        i.set_a11y_attr("aria-invalid", Some(if bad { "true" } else { "false" }), cx);
+        i.set_a11y_attr("title", title.as_deref(), cx);
+    });
+    div()
+        .id("browser-address")
+        .mx(px(4.))
+        .min_w_0()
+        .flex_1()
+        .when_some(title, |d, t| d.tooltip(huntaway_widgets::tooltip::text(t)))
+        .child(address.clone())
 }
 
 /// The address field: `h-7 rounded-md border bg-panel px-2.5 font-mono text-[12px]`, its placeholder in the sans

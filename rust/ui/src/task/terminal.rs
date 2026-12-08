@@ -28,8 +28,6 @@ use serde_json::{Value, json};
 
 use super::model;
 
-/// How often an open tool's session is renewed (terminalTools.ts's `KEEPALIVE`).
-const KEEPALIVE: Duration = Duration::from_secs(30);
 /// A connection that lasted this long starts its retries over.
 const STABLE: Duration = Duration::from_secs(5);
 const RETRIES: u32 = 6;
@@ -70,7 +68,6 @@ pub struct TerminalPane {
     io: Option<Task<()>>,
     _subscriptions: Vec<gpui::Subscription>,
     _status: Task<()>,
-    _keepalive: Option<Task<()>>,
 }
 
 impl TerminalPane {
@@ -110,26 +107,6 @@ impl TerminalPane {
                 }
             }
         });
-        let keepalive = tool.as_ref().map(|t| {
-            let (client, host, task, tool) = (
-                client.clone(),
-                host.to_owned(),
-                task_id.to_owned(),
-                t.id.clone(),
-            );
-            cx.spawn(async move |_, cx| {
-                loop {
-                    let _ = client
-                        .call(
-                            &host,
-                            "terminal.keepalive",
-                            json!({ "task_id": task, "tool": tool }),
-                        )
-                        .await;
-                    cx.background_executor().timer(KEEPALIVE).await;
-                }
-            })
-        });
         let mut pane = Self {
             client,
             host: host.to_owned(),
@@ -145,7 +122,6 @@ impl TerminalPane {
             io: None,
             _subscriptions: vec![],
             _status: watch,
-            _keepalive: keepalive,
         };
         pane.watch_view(window, cx);
         pane

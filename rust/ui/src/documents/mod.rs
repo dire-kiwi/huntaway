@@ -346,7 +346,7 @@ impl DocumentView {
         cx: &mut Context<Self>,
     ) -> Self {
         let doc = Self::read(&client, &host, &task.id, label, None, cx);
-        let composer = crate::task::composer_view(&client, &host, task, None, window, cx);
+        let composer = crate::task::composer_view(&client, &host, task, None, None, window, cx);
         // The thread's items, for the agent's last reply; and the board, for whether it's running.
         let thread = client.thread(&host, &task.id);
         let mut follow = vec![];

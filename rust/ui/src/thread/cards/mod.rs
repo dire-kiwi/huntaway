@@ -12,6 +12,7 @@
 //! - [`a2ui`]: an interactive reply's `<a2ui>` blocks, drawn from the thread's `ThreadSurfaces` (huntaway-a2ui) with the
 //!   basic catalog's components, a click sent to the agent as the user's message (`tasks.send`).
 //! - [`html`]: an agent's HTML page, in a frame (crate::frames) as tall as the page says it is.
+//! - [`unsaved`]: whether a card holds a draft that closing the task's side panel would lose.
 //!
 //! What each card keeps between frames (what's typed and picked, what's on its way, why it failed) is [`Cards`], the
 //! thread view's.
@@ -22,6 +23,7 @@ mod html;
 mod prompts;
 mod questions;
 mod suggestions;
+mod unsaved;
 
 pub(super) use questions::QuizSummary;
 

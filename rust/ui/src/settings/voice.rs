@@ -20,7 +20,7 @@ use super::parts::{card, panel_heading};
 
 /// The dictation shortcut as the composer's microphone names it (`DICTATION_KEYS`).
 pub fn dictation_keys() -> &'static str {
-    if cfg!(target_os = "macos") {
+    if huntaway_widgets::mac() {
         "⌘⇧D"
     } else {
         "Ctrl+Shift+D"

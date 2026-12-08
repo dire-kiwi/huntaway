@@ -79,6 +79,12 @@ pub fn load_fonts(cx: &App) -> anyhow::Result<()> {
 
 /// Sets up the widgets: the fonts and the keys the primitives bind (Tab round a dialog, a menu's and a list's arrows).
 pub fn init(cx: &mut App) {
+    MAC.with(|m| {
+        m.set(matches!(
+            cx.platform_info().os,
+            gpui::OperatingSystem::Mac | gpui::OperatingSystem::Ios
+        ))
+    });
     if let Err(e) = load_fonts(cx) {
         log::error!("failed to load the fonts: {e:#}");
     }
@@ -119,6 +125,16 @@ pub fn touch() -> bool {
 
 pub fn set_touch(touch: bool) {
     TOUCH.with(|t| t.set(touch));
+}
+
+thread_local! {
+    static MAC: std::cell::Cell<bool> = const { std::cell::Cell::new(cfg!(target_os = "macos")) };
+}
+
+/// Whether the user's machine is a Mac (or an iPhone or iPad), whose shortcuts are on ⌘: in a browser, the machine it
+/// runs on, which the wasm build's `cfg!(target_os)` doesn't know (`IS_MAC`). Set by [`init`].
+pub fn mac() -> bool {
+    MAC.with(std::cell::Cell::get)
 }
 
 thread_local! {

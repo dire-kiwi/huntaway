@@ -13,6 +13,7 @@
 
 mod agent;
 mod checks;
+mod crumbs;
 mod described;
 pub mod details;
 mod fields;
@@ -23,6 +24,7 @@ mod lists;
 mod marks;
 pub mod merges;
 pub mod model;
+pub(crate) mod open_tools;
 pub mod page;
 mod panels;
 mod review_thread;
@@ -30,6 +32,7 @@ pub mod section;
 pub mod slots;
 mod status;
 pub mod terminal;
+mod unsaved;
 mod worktree;
 
 use gpui::{
@@ -70,7 +73,15 @@ pub fn thread_view(
     window: &mut Window,
     cx: &mut App,
 ) -> AnyView {
-    let composer = composer_view(client, host, task, composer_placeholder(task), window, cx);
+    let composer = composer_view(
+        client,
+        host,
+        task,
+        composer_placeholder(task),
+        None,
+        window,
+        cx,
+    );
     let notice = if model::is_assistant(task) {
         vec![(
             false,
@@ -243,10 +254,11 @@ pub fn composer_view(
     host: &str,
     task: &Task,
     placeholder: Option<&'static str>,
+    on_send: Option<crate::composer::OnSend>,
     window: &mut Window,
     cx: &mut App,
 ) -> AnyView {
-    crate::composer::composer_view(client, host, task, placeholder, window, cx)
+    crate::composer::composer_view(client, host, task, placeholder, on_send, window, cx)
 }
 
 /// A thread with its composer under it, as Thread.tsx's `[data-thread]` has them (the subagent's bar, the scroller, the
@@ -284,6 +296,7 @@ impl Render for ThreadWithComposer {
                     &host,
                     &task,
                     composer_placeholder(&task),
+                    None,
                     window,
                     cx,
                 ));
@@ -340,6 +353,8 @@ pub struct TaskView {
     /// The tab picked here, and the task (and whether it was found) it was picked for.
     picked: Tab,
     shown_for: (String, bool),
+    /// The tab drawn last: the one picked, or the thread in place of one the task hasn't got.
+    shown: Tab,
     /// Why a mark, a start or a stop failed: under the header.
     mark_err: Option<String>,
     marks: marks::Marks,
@@ -353,10 +368,9 @@ pub struct TaskView {
     browser: bool,
     desktop: bool,
     /// G3.6: the terminals visited (kept, so switching tabs keeps their connections), by `<host>:<task>:<tab>`; the
-    /// terminal tools opened here, by task and tool; the browser's stream and the desktop view while they're open; the
+    /// browser's stream and the desktop view while they're open; the
     /// host's `desktop.status`; and whether the terminal shown takes the keyboard on the next frame.
     terminals: Vec<(String, Entity<terminal::TerminalPane>)>,
-    open_tools: Vec<(String, String)>,
     browser_stream: Option<(String, Entity<crate::browser::BrowserStream>)>,
     /// HE-62: the desktop app's own browser of a task on its host, by `<host>:<task>`: kept, closed and off-screen,
     /// once it was opened (`keptFor`), so its page stays for the agent.
@@ -376,6 +390,8 @@ pub struct TaskView {
     /// The title row, and the controls at its end (with the panel's buttons), as last laid out: how far they overflow.
     row_box: Measured,
     controls_box: Measured,
+    /// A phone's row of controls, scrolled sideways.
+    controls_scroll: gpui::ScrollHandle,
     /// The width the controls need beside the title, measured when they didn't fit (`useControlsFit`), for this task.
     controls_need: (String, f32),
     /// The task from `tasks.get`, when the board hasn't it (a routine's thread), and whether that is being read.
@@ -391,6 +407,8 @@ pub struct TaskView {
     /// learning subject's objectives), a tab of its own where there's no room for the column (HE-130).
     extra: Option<ExtraTab>,
     aside: Option<AnyView>,
+    /// Whether the page is shown ([`Self::mark_seen`]).
+    visible: huntaway_client::observable::Observable<bool>,
     /// The host's board the view is open on, when the task isn't on it yet.
     _follow: gpui::Task<()>,
 }
@@ -414,9 +432,11 @@ impl TaskView {
         cx: &mut Context<Self>,
     ) -> Self {
         let board = client.board().clone();
+        let visible = crate::app::page_visible(cx);
+        let shown = visible.clone();
         let follow = cx.spawn(async move |this, cx| {
             use futures::StreamExt;
-            let mut changes = board.changes();
+            let mut changes = futures::stream::select(board.changes(), shown.changes());
             while changes.next().await.is_some() {
                 if this
                     .update(cx, |view, cx| {
@@ -451,6 +471,7 @@ impl TaskView {
             shown_for: (task_id.clone(), false),
             task_id,
             mode,
+            shown: opening.clone(),
             picked: opening,
             mark_err: None,
             marks: marks::Marks::default(),
@@ -460,7 +481,6 @@ impl TaskView {
             browser: false,
             desktop: false,
             terminals: vec![],
-            open_tools: vec![],
             browser_stream: None,
             browser_webview: None,
             desktop_pane: None,
@@ -474,6 +494,7 @@ impl TaskView {
             title_box: Measured::default(),
             row_box: Measured::default(),
             controls_box: Measured::default(),
+            controls_scroll: gpui::ScrollHandle::new(),
             controls_need: (String::new(), 0.),
             sought: None,
             seeking: false,
@@ -482,6 +503,7 @@ impl TaskView {
             review_aside: None,
             extra: None,
             aside: None,
+            visible,
             _follow: follow,
         };
         // A page switch (task::page): the tab, the browser or the desktop view it opens with.
@@ -649,83 +671,6 @@ impl TaskView {
         if let Some(r) = &self.router {
             r.set_panel_expanded(expanded);
         }
-    }
-
-    fn close(&self) {
-        let Some(r) = &self.router else { return };
-        // G3.7: the assistant's page goes back to its profile's board (TaskView.tsx's `back`).
-        if self.mode == Mode::Page {
-            let board = self.client.board().get();
-            if let Some(t) = self.task(&board).filter(|t| model::is_assistant(t))
-                && let Some(p) = board
-                    .profiles
-                    .iter()
-                    .find(|p| *p.host_id == *t.host_id && p.id == t.profile_id)
-            {
-                r.go(&huntaway_client::route::Route::Profile {
-                    profile: p.name.clone(),
-                });
-                return;
-            }
-        }
-        match self.mode {
-            Mode::Modal => r.close_task_modal(false),
-            _ => r.close_task(false),
-        }
-    }
-
-    /// The header's crumb (TaskView.tsx' `toProject`): to the task's group, profile, assistant, Learn page or board,
-    /// with the task still open over it where it's in a dialog or the side panel.
-    fn to_project(&self, host: &str, task: &Task) {
-        use huntaway_client::route::{self as r, Route};
-        let Some(router) = &self.router else { return };
-        let board = self.client.board().get();
-        let project = model::project_of(&board, host, task);
-        let profile = board
-            .profiles
-            .iter()
-            .find(|p| *p.host_id == *host && p.id == task.profile_id)
-            .map(|p| p.name.clone());
-        let fx = facts(task);
-        let page = self.mode == Mode::Page;
-        let with_task = |route: Route| {
-            if page {
-                r::href(&route)
-            } else {
-                format!("{}?task={}", r::href(&route), r::encode_component(&task.id))
-            }
-        };
-        let url = if model::is_group_task(task) {
-            with_task(Route::Group {
-                host_id: host.to_owned(),
-                group: task.group_name.clone().unwrap_or_default(),
-            })
-        } else if let (true, Some(p)) = (fx.learning_thread, project) {
-            r::href(&Route::Learn {
-                project_id: p.id.clone(),
-                subject: None,
-                guide: None,
-            })
-        } else if let (true, Some(p)) = (fx.learning_thread, &profile) {
-            r::href(&Route::ProfileLearn {
-                profile: p.clone(),
-                subject: None,
-                guide: None,
-            })
-        } else if let (true, Some(p)) = (fx.scratch && task.project_id.is_none(), &profile) {
-            with_task(Route::Profile { profile: p.clone() })
-        } else if let (true, Some(p)) = (fx.assistant, &profile) {
-            r::href(&Route::Profile { profile: p.clone() })
-        } else if let (true, Some(p)) = (model::is_routine(task), &profile) {
-            r::href(&Route::Assistant { profile: p.clone() })
-        } else if let Some(p) = project {
-            with_task(Route::Board {
-                project_id: p.id.clone(),
-            })
-        } else {
-            return;
-        };
-        router.navigate(&url, false);
     }
 
     // The header's title.
@@ -897,6 +842,7 @@ impl Render for TaskView {
             self.title_box = Measured::default();
             self.row_box = Measured::default();
             self.controls_box = Measured::default();
+            self.controls_scroll.set_offset(gpui::Point::default());
             self.picked = slots::asked_tab().unwrap_or_else(|| model::opening_tab(Some(&task)));
             if let Some(tab) = self.open_tab.take() {
                 self.select_tab(tab, cx);
@@ -920,6 +866,7 @@ impl Render for TaskView {
         if task.kind == huntaway_protocol::domain::TaskKind::Review
             && let Some(w) = width
         {
+            self.shown = "thread".into();
             return self.review_thread(task, board, w, window, cx);
         }
         let wide = width.map_or(!narrow, |w| w >= model::WIDE);
@@ -940,6 +887,7 @@ impl Render for TaskView {
             _ => self.picked.clone(),
         };
         let shown = model::shown_tab(&task, &tabs, &tab);
+        self.shown = shown.clone();
         let f = Frame {
             task,
             board,
@@ -951,6 +899,7 @@ impl Render for TaskView {
             tab,
             workflows,
         };
+        self.end_gone_tools(&f, cx);
         let header = self.header(&f, window, cx);
         let body = self.body(&f, window, cx);
         let moving = self.move_dialog(cx);
@@ -974,46 +923,27 @@ impl Render for TaskView {
 }
 
 impl TaskView {
-    /// Opened (and shown) in In review, the task has been seen there: it isn't marked new on the board any more.
+    /// Opened in In review and shown (the page isn't hidden behind another tab), the task has been seen there (HE-65):
+    /// it isn't marked new on the board any more. Once each time it's unread and shown (`useMarkSeen`); a failed save is
+    /// left be: the mark stays, and opening it again tries again.
     fn mark_seen(&mut self, task: &HostItem<Task>, cx: &mut Context<Self>) {
-        if !model::unread_in_review(task) || self.details.marked_seen.as_deref() == Some(&task.id) {
+        let unread = model::unread_in_review(task) && self.visible.get();
+        let seen = unread.then(|| task.id.clone());
+        if self.details.marked_seen == seen {
             return;
         }
-        self.details.marked_seen = Some(task.id.clone());
-        self.update_task(task, json!({ "review_unread": false }), cx, |_, _, _| {});
+        self.details.marked_seen = seen;
+        if unread {
+            self.update_task(task, json!({ "review_unread": false }), cx, |_, _, _| {});
+        }
     }
 
     fn header(&mut self, f: &Frame, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let task = &f.task;
         let board = &f.board;
         let project = model::project_of(board, &task.host_id, task);
-        let fx = facts(task);
-        let routine = model::is_routine(task);
-        let profile_name = board
-            .profiles
-            .iter()
-            .find(|p| *p.host_id == *task.host_id && p.id == task.profile_id)
-            .map(|p| p.name.clone());
-        let group = model::is_group_task(task).then(|| task.group_name.clone().unwrap_or_default());
-        let profile_scratch = fx.scratch && task.project_id.is_none();
         let key = task_key(task, project.map(|p| &*p.item));
-        let where_label: Option<String> = if let Some(g) = &group {
-            Some(g.clone())
-        } else if profile_scratch || fx.assistant {
-            profile_name.clone()
-        } else if routine {
-            profile_name.as_ref().map(|p| format!("{p}'s assistant"))
-        } else if fx.learning_thread {
-            Some(format!(
-                "{} · Learn",
-                project
-                    .map(|p| p.name.clone())
-                    .or(profile_name.clone())
-                    .unwrap_or_default()
-            ))
-        } else {
-            project.map(|p| p.name.clone())
-        };
+        let crumb = crumbs::crumb(board, task);
         let page = self.mode == Mode::Page;
         let narrow = f.narrow;
 
@@ -1140,32 +1070,8 @@ impl TaskView {
             .px(px(12.))
             .children(back)
             .when(!narrow, |d| {
-                let label = where_label.unwrap_or_default();
-                let (crumb_host, crumb_task) = (task.host_id.to_string(), (**task).clone());
-                let this = this.clone();
-                d.child(
-                    div()
-                        .id("where")
-                        .flex_none()
-                        .when(!page, |d| d.pl(px(4.)))
-                        .text_px(12.5)
-                        .line_height(px(18.75))
-                        .text_color(theme::muted())
-                        .hover(|s| s.text_color(theme::fg()))
-                        .cursor_pointer()
-                        .on_click(move |_, _, cx| {
-                            this.read(cx).to_project(&crumb_host, &crumb_task)
-                        })
-                        .child(sized_text(
-                            window,
-                            label.clone(),
-                            theme::SANS,
-                            12.5,
-                            FontWeight::NORMAL,
-                        ))
-                        .a11y(huntaway_a11y::button(label)),
-                )
-                .child(icon(Icon::ChevronRight, 12., theme::faint()))
+                d.child(self.crumb_button(crumb, task, window, cx))
+                    .child(icon(Icon::ChevronRight, 12., theme::faint()))
             })
             .child(self.agent_icon(board, task))
             .child(
@@ -1184,6 +1090,7 @@ impl TaskView {
                         FontWeight::NORMAL,
                     )),
             )
+            .children(model::is_scratch(task).then(crumbs::scratch_badge))
             .child(title)
             .children(pin)
             .child(star)
@@ -1207,29 +1114,21 @@ impl TaskView {
                 d.child(window_controls::space(window_controls::Side::Right, 12.))
             });
         let second = (!in_row).then(|| {
-            let mut row = div()
+            let controls = controls.into_elements();
+            if narrow {
+                return self.controls_scroller(controls);
+            }
+            div()
                 .relative()
                 .child(window_controls::no_drag())
                 .flex()
+                .flex_wrap()
                 .items_center()
                 .gap(px(8.))
                 .px(px(12.))
                 .pb(px(8.))
-                .when(!narrow, |d| d.flex_wrap())
-                .when(narrow, |d| d.pr(px(16.)).overflow_hidden());
-            row = row.children(controls.into_elements());
-            if narrow {
-                // `mask-image: linear-gradient(to right, black calc(100% - 1.5rem), transparent)`: the row fades out at
-                // its right edge.
-                row = row.child(div().absolute().top_0().bottom_0().right_0().w(px(24.)).bg(
-                    linear_gradient(
-                        90.,
-                        linear_color_stop(alpha(theme::bg(), 0.), 0.),
-                        linear_color_stop(theme::bg(), 1.),
-                    ),
-                ));
-            }
-            row
+                .children(controls)
+                .into_any_element()
         });
         let err = self.mark_err.clone().map(|e| {
             let this = this.clone();
@@ -1267,6 +1166,59 @@ impl TaskView {
             .children(err)
             .when(page, |d| d.child(window_controls::bar()))
             .a11y(huntaway_a11y::Node::new(huntaway_a11y::Role::Banner))
+            .into_any_element()
+    }
+
+    /// A phone's row of the header's controls (`narrow:flex-nowrap narrow:overflow-x-auto`), which scrolls sideways and
+    /// fades out at its right edge.
+    fn controls_scroller(&self, controls: Vec<AnyElement>) -> AnyElement {
+        div()
+            .relative()
+            .child(window_controls::no_drag())
+            .child(
+                div()
+                    .id("controls-scroller")
+                    .child(huntaway_a11y::open(
+                        huntaway_a11y::Node::new(huntaway_a11y::Role::Generic)
+                            .key("controls")
+                            .attr("class", "narrow:overflow-x-auto")
+                            .scroll_handle(&self.controls_scroll),
+                    ))
+                    .w_full()
+                    .overflow_x_scroll()
+                    .track_scroll(&self.controls_scroll)
+                    .child(
+                        div()
+                            .flex()
+                            .flex_none()
+                            .items_center()
+                            .gap(px(8.))
+                            .pl(px(12.))
+                            .pr(px(16.))
+                            .pb(px(8.))
+                            .children(
+                                controls
+                                    .into_iter()
+                                    .map(|c| div().flex().flex_none().child(c)),
+                            ),
+                    )
+                    .flex()
+                    .child(huntaway_a11y::close_scroller()),
+            )
+            // `mask-image: linear-gradient(to right, black calc(100% - 1.5rem), transparent)`.
+            .child(
+                div()
+                    .absolute()
+                    .top_0()
+                    .bottom_0()
+                    .right_0()
+                    .w(px(24.))
+                    .bg(linear_gradient(
+                        90.,
+                        linear_color_stop(alpha(theme::bg(), 0.), 0.),
+                        linear_color_stop(theme::bg(), 1.),
+                    )),
+            )
             .into_any_element()
     }
 
@@ -1666,13 +1618,7 @@ impl TaskView {
         }
         let this = cx.entity();
         let tab = f.tab.clone();
-        let task_key = format!("{}:{}", f.task.host_id, f.task.id);
-        let open: Vec<String> = self
-            .open_tools
-            .iter()
-            .filter(|(k, _)| *k == task_key)
-            .map(|(_, t)| t.clone())
-            .collect();
+        let open = self.tools_open(&f.task, cx);
         Some(Box::new(move || {
             let mut group = div()
                 .id("terminal-tools")
@@ -1744,41 +1690,6 @@ impl TaskView {
             .get(&*f.task.host_id)
             .map(|s| s.terminal_tools.clone())
             .unwrap_or_default()
-    }
-
-    fn show_tool(
-        &mut self,
-        tool: huntaway_protocol::contracts::TerminalTool,
-        cx: &mut Context<Self>,
-    ) {
-        let board = self.client.board().get();
-        if let Some(task) = self.task(&board) {
-            let k = (format!("{}:{}", task.host_id, task.id), tool.id.clone());
-            if !self.open_tools.contains(&k) {
-                self.open_tools.push(k);
-            }
-        }
-        self.select_tab(terminal::tool_tab(&tool.id), cx);
-    }
-
-    /// Ends a tool's session and closes its tab.
-    fn end_tool(&mut self, host: &str, task_id: &str, tool: &str, cx: &mut Context<Self>) {
-        let task_key = format!("{host}:{task_id}");
-        self.open_tools
-            .retain(|(k, t)| !(*k == task_key && t == tool));
-        let tab = terminal::tool_tab(tool);
-        let pane_key = format!("{task_key}:{tab}");
-        self.terminals.retain(|(k, _)| *k != pane_key);
-        if self.picked == tab {
-            self.picked = "thread".into();
-        }
-        let client = self.client.clone();
-        let (host, payload) = (host.to_owned(), json!({ "task_id": task_id, "tool": tool }));
-        cx.spawn(async move |_, _| {
-            let _ = client.mutate(&host, "terminal.kill", payload).await;
-        })
-        .detach();
-        cx.notify();
     }
 
     /// Whether the host lets its agents use its desktop (`useDesktopOn`), read once a host.
@@ -1857,19 +1768,9 @@ impl TaskView {
                     .tab
                     .strip_prefix("tool:")
                     .and_then(|id| self.host_tools(f).into_iter().find(|t| t.id == id));
-                // A tool taken out of the host's settings (TaskView.tsx ends what's left of it).
+                // Closed as it's found gone ([`Self::end_gone_tools`]).
                 if f.tab.starts_with("tool:") && tool.is_none() {
-                    return div()
-                        .size_full()
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .text_px(13.)
-                        .text_color(theme::muted())
-                        .child(huntaway_a11y::text(
-                            "This terminal tool isn't one of the host's any more.",
-                        ))
-                        .into_any_element();
+                    return div().size_full().into_any_element();
                 }
                 let on_close = tool.as_ref().map(|t| {
                     let this = cx.entity().downgrade();
@@ -2075,11 +1976,7 @@ impl TaskView {
                 self.details_side(task, &f.board, window, cx)
             } else if let Some(aside) = self.aside.clone() {
                 // The agent's todo list and subagents first, as the key items have them.
-                let thread = self
-                    .thread
-                    .as_ref()
-                    .and_then(|(_, v)| v.clone().downcast::<slots::ThreadPlaceholder>().ok())
-                    .and_then(|p| p.read(cx).thread.clone());
+                let thread = self.shown_thread(cx);
                 div()
                     .flex()
                     .flex_col()
@@ -2133,6 +2030,11 @@ impl TaskView {
             );
             self.thread = Some((key, v));
         }
+        self.shown_thread(cx)
+    }
+
+    /// The task's thread, once it's been made ([`Self::thread_entity`]).
+    fn shown_thread(&self, cx: &App) -> Option<Entity<crate::thread::ThreadView>> {
         self.thread
             .as_ref()
             .and_then(|(_, v)| v.clone().downcast::<slots::ThreadPlaceholder>().ok())
@@ -2210,11 +2112,17 @@ impl TaskView {
         };
         let key = format!("{}:{}", task.host_id, task.id);
         if self.composer.as_ref().is_none_or(|(k, _)| *k != key) {
+            // Sending goes back to the thread, which has the message and the agent's reply (HA-334).
+            let this = cx.entity().downgrade();
+            let on_send: crate::composer::OnSend = std::rc::Rc::new(move |cx| {
+                let _ = this.update(cx, |v, cx| v.select_tab("thread".into(), cx));
+            });
             let v = composer_view(
                 &self.client,
                 &task.host_id,
                 task,
                 composer_placeholder(task),
+                Some(on_send),
                 window,
                 cx,
             );

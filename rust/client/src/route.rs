@@ -514,6 +514,8 @@ pub trait History {
     fn location(&self) -> Location;
     /// A new entry (or, with `replace`, in place of this one), whose state keeps `from`.
     fn go(&self, url: &str, from: Option<&str>, replace: bool);
+    /// Back one entry, if there is one (`history.back()`; the browser's comes later, as a `popstate`).
+    fn back(&self);
 }
 
 /// A history of its own, for the native app and the tests: a stack with back and forward.
@@ -568,6 +570,10 @@ impl History for MemoryHistory {
             e.0.push(at);
             e.1 = e.0.len() - 1;
         }
+    }
+
+    fn back(&self) {
+        MemoryHistory::back(self);
     }
 }
 
@@ -624,6 +630,12 @@ impl Router {
 
     pub fn go(&self, route: &Route) {
         self.navigate(&href(route), false);
+    }
+
+    /// Back to where the page was before this one (`history.back()`).
+    pub fn back(&self) {
+        self.history.back();
+        self.sync();
     }
 
     /// Opens a task over the current page: in a dialog, or in the side panel if the open task was collapsed into it.
@@ -963,6 +975,9 @@ mod tests {
         assert_eq!(router.location.get().url(), "/p/p1?task=t1&side");
         router.open_task_modal("t2");
         assert_eq!(router.task_modal(), Some("t2".into()));
+        router.back();
+        assert_eq!(router.location.get().url(), "/p/p1?task=t1&side");
+        router.open_task_modal("t2");
         router.close_task_modal(false);
         router.navigate("/docs/x", false);
         assert_eq!(
