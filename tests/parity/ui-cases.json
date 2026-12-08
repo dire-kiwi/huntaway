@@ -1117,6 +1117,16 @@
       "why": "R7.11: Settings → Notifications with notifications on: the browser's permission (the test server hands out an open token, so both pages say it's a preview), Try it, Turn on push for this device and the board's other devices (two from push-seed.sh, one with its last error), each with its events. On a `--demo` server of its own (the seed changes the plain settings.notifications screen). Measured 2.01%, 0.48% outside text and icons: the rest is a pixel the permission's note puts under it (Chromium's box starts on a half pixel). B is the GPUI shell at the same path"
     },
     {
+      "name": "settings.host.desktop",
+      "path": "/settings/hosts",
+      "size": "1600x2100",
+      "replay": ["click Configure"],
+      "setup": [["desktop.setEnabled", { "enabled": true }], ["desktop.check", null]],
+      "threshold": 2.7,
+      "outside": 0.55,
+      "why": "HE-141: a host's page, whole, on a host whose agents run and whose Cua Driver is the fake one (--fake-claude --fake-desktop), with computer use on and the driver started: its Computer use section under Server. Measured 2.18%, 0.35% outside text and icons: the paragraphs' glyph edges, and the driver's path, which Chromium breaks anywhere (break-all)"
+    },
+    {
       "name": "settings.host.telemetry",
       "path": "/settings/hosts",
       "size": "1600x1500",
