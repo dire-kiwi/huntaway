@@ -3,6 +3,7 @@
 //! deletion (task/view/details/Modals.tsx's `DeleteTaskModal`). Each is told what closing it does, so the task's
 //! details open them too.
 
+use std::cell::Cell;
 use std::rc::Rc;
 
 use gpui::{
@@ -10,7 +11,8 @@ use gpui::{
     Styled, Window, div, prelude::*, px,
 };
 use huntaway_client::Client;
-use huntaway_client::board::HostItem;
+use huntaway_client::board::{Board, HostItem};
+use huntaway_client::route::{Route, Router, href};
 use huntaway_client::storage::AttachmentRef;
 use huntaway_editor::TextInput;
 use huntaway_protocol::domain::{Project, Status, Task};
@@ -18,10 +20,9 @@ use huntaway_widgets::controls::Button;
 use huntaway_widgets::modal::{ConfirmModal, Modal, error_box, modal_footer};
 use huntaway_widgets::select::{Select, SelectOption};
 use huntaway_widgets::text::TextStyles as _;
-use huntaway_widgets::theme;
+use huntaway_widgets::theme::{self, alpha, tw};
 use serde_json::{Value, json};
 
-use crate::app::AppState;
 use crate::model::{self, HTask};
 
 type OnClose = Rc<dyn Fn(&mut Window, &mut App)>;
@@ -747,48 +748,93 @@ impl Render for MoveTaskDialog {
 pub enum Leave {
     /// From a card's menu: the dialog or side panel open on it over the board closes, nothing else.
     Board,
+    /// Its own view in a dialog, in the side panel, or as the page.
+    Modal,
+    Panel,
+    Page,
+}
+
+impl Leave {
+    /// Away from the deleted `t`: on a page of its own, to its board, its group or its profile's board.
+    fn go(self, t: &HTask, board: &Board, router: &Router) {
+        match self {
+            Leave::Board => {
+                if router.task_modal().as_deref() == Some(t.id.as_str()) {
+                    router.close_task_modal(true);
+                }
+                if router.panel().is_some_and(|p| p.task_id == t.id) {
+                    router.close_task(true);
+                }
+            }
+            Leave::Modal => router.close_task_modal(true),
+            Leave::Panel => router.close_task(true),
+            Leave::Page => {
+                if let Some(to) = page_after(t, board) {
+                    router.navigate(&href(&to), true);
+                }
+            }
+        }
+    }
+}
+
+/// The page a deleted task's own page goes to.
+fn page_after(t: &HTask, board: &Board) -> Option<Route> {
+    if let Some(project_id) = t.project_id.clone() {
+        return Some(Route::Board { project_id });
+    }
+    if let Some(group) = t.group_name.clone().filter(|_| model::is_group_task(t)) {
+        return Some(Route::Group {
+            host_id: t.host_id.to_string(),
+            group,
+        });
+    }
+    let profile = model::profile_of(board, &t.host_id, &t.profile_id)?;
+    Some(Route::Profile { profile })
+}
+
+/// What a deletion says of the tasks whose work goes to the deleted one, `verb` ("merge" or "land") and where.
+fn waits(keys: &str, count: usize, verb: &str, whither: &str) -> String {
+    let (s, wait, they) = if count == 1 {
+        ("s", "its merge waits", "it goes")
+    } else {
+        ("", "their merges wait", "they go")
+    };
+    format!("{keys} {verb}{s} {whither} it: {wait}, and you'll be asked where {they} now.")
 }
 
 /// Asks before deleting a task, and deletes it (`DeleteTaskModal`): a failure says why and keeps the dialog open.
 pub fn delete_dialog(
     task: &HTask,
-    app: &Entity<AppState>,
+    client: Option<Client>,
+    router: Option<Router>,
     leave: Leave,
     on_close: impl Fn(&mut Window, &mut App) + 'static,
     cx: &mut App,
 ) -> Entity<ConfirmModal> {
     let t = task.clone();
-    let app = app.clone();
+    let delete_branch = Rc::new(Cell::new(false));
+    let (deleted, shown, said) = (delete_branch.clone(), client.clone(), task.clone());
+    let branch = task.branch.clone().filter(|b| !b.is_empty());
     cx.new(|_| {
-        ConfirmModal::new(
+        let modal = ConfirmModal::new(
             "Delete task",
             vec!["This stops any running agent, deletes the thread, and removes its worktree, discarding any uncommitted changes.".into()],
             "Delete",
             move |window, cx| {
-                let client = app.read(cx).client.clone();
-                let (t, app) = (t.clone(), app.clone());
+                let (client, router, t) = (client.clone(), router.clone(), t.clone());
+                let payload = json!({ "id": t.id, "delete_branch": deleted.get() });
                 window.spawn(cx, async move |cx| {
                     let Some(client) = client else {
                         return Err("Not connected to a server".to_string());
                     };
-                    let r = client
-                        .mutate(&t.host_id, "tasks.delete", json!({ "id": t.id, "delete_branch": false }))
-                        .await;
-                    match r {
+                    match client.mutate(&t.host_id, "tasks.delete", payload).await {
+                        // Gone already (deleted from another window, say) is as good as deleted.
                         Err(e) if !e.is_tagged("NotFound") => Err(failed(&e)),
                         _ => {
-                            cx.update(|_, cx| {
-                                let router = app.read(cx).router.clone();
-                                if leave == Leave::Board {
-                                    if router.task_modal().as_deref() == Some(t.id.as_str()) {
-                                        router.close_task_modal(true);
-                                    }
-                                    if router.panel().is_some_and(|p| p.task_id == t.id) {
-                                        router.close_task(true);
-                                    }
-                                }
-                            })
-                            .ok();
+                            if let Some(r) = &router {
+                                let board = client.board().get();
+                                cx.update(|_, _| leave.go(&t, &board, r)).ok();
+                            }
                             Ok(())
                         }
                     }
@@ -796,7 +842,62 @@ pub fn delete_dialog(
             },
             on_close,
         )
+        .paragraphs(move |_| {
+            let Some(client) = &shown else { return vec![] };
+            let board = client.board().get();
+            let (incoming, levels) = super::move_ask::left_behind(&board, &said);
+            // The levels of a merged task go where it went.
+            let stay = said.status == Status::Done && crate::stacks::is_merged(&said);
+            let levels = if stay { vec![] } else { levels };
+            [(incoming, "merge", "into"), (levels, "land", "after")]
+                .into_iter()
+                .filter(|(tasks, ..)| !tasks.is_empty())
+                .map(|(tasks, verb, whither)| {
+                    let keys = super::move_ask::key_list(&board, &tasks);
+                    div()
+                        .text_color(alpha(tw::amber_200(), 0.9))
+                        .child(huntaway_a11y::text(waits(&keys, tasks.len(), verb, whither)))
+                        .into_any_element()
+                })
+                .collect()
+        })
         .danger()
-        .wide(512.)
+        .wide(512.);
+        match branch {
+            Some(b) => modal.toggle(format!("Also delete branch {b}"), delete_branch),
+            None => modal,
+        }
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_deletion_says_what_waits() {
+        assert_eq!(
+            waits("TES-2", 1, "merge", "into"),
+            "TES-2 merges into it: its merge waits, and you'll be asked where it goes now."
+        );
+        assert_eq!(
+            waits("TES-2 and TES-3", 2, "land", "after"),
+            "TES-2 and TES-3 land after it: their merges wait, and you'll be asked where they go now."
+        );
+    }
+
+    #[test]
+    fn a_deleted_tasks_page_goes_to_its_board() {
+        let mut t = crate::extras::tests::task("a", 1, "todo", None);
+        let project_id = t.project_id.clone();
+        assert_eq!(
+            page_after(&t, &Board::default()),
+            project_id.map(|project_id| Route::Board { project_id })
+        );
+        let mut item = (*t.item).clone();
+        item.project_id = None;
+        item.group_name = None;
+        t.item = std::sync::Arc::new(item);
+        assert_eq!(page_after(&t, &Board::default()), None);
+    }
 }

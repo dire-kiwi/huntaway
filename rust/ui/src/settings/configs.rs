@@ -99,15 +99,34 @@ pub fn agent_suffix(c: &AgentConfig) -> String {
 
 /// Marks a config that runs Codex or an ACP agent, or one whose agents go through a proxy (`AgentBadge`).
 pub fn agent_badge(c: &AgentConfig) -> Option<AnyElement> {
-    let label = if config_proxy(c).is_some() {
-        "Proxy"
+    let (label, title) = if let Some(proxy) = config_proxy(c) {
+        let own = c.api_url.as_ref().is_some_and(|u| !u.is_empty());
+        let how = if own {
+            ""
+        } else {
+            " (set in its settings.json)"
+        };
+        ("Proxy", Some(format!("Its agents go through {proxy}{how}")))
     } else if c.agent == Agent::Claude {
         return None;
     } else {
-        agent_info(c.agent).short
+        let runs = acp_command(c).map_or_else(
+            || format!("{ACP_DEFAULT_COMMAND} (Google's Antigravity CLI)"),
+            str::to_owned,
+        );
+        let title = (c.agent == Agent::Acp).then(|| format!("An ACP agent: runs {runs}"));
+        (agent_info(c.agent).short, title)
     };
+    let mut node = huntaway_a11y::Node::new(huntaway_a11y::Role::Text).text(label);
+    if let Some(title) = &title {
+        node = node.title(title.clone());
+    }
     Some(
         div()
+            .id("agent-badge")
+            .when_some(title, |d, title| {
+                d.tooltip(huntaway_widgets::tooltip::text(title))
+            })
             .flex_none()
             .rounded(px(4.))
             .bg(theme::white(0.05))
@@ -116,9 +135,16 @@ pub fn agent_badge(c: &AgentConfig) -> Option<AnyElement> {
             .text_px(10.5)
             .line_height(px(15.75))
             .text_color(theme::muted())
-            .child(huntaway_a11y::text(label))
+            .child(label)
+            .a11y(node)
             .into_any_element(),
     )
+}
+
+/// An ACP config's command, unless it's blank (the default, `agy acp`).
+fn acp_command(c: &AgentConfig) -> Option<&str> {
+    let command = c.command.as_ref()?.as_deref()?.trim();
+    (!command.is_empty()).then_some(command)
 }
 
 impl SettingsPage {
@@ -396,14 +422,7 @@ impl SettingsPage {
         let mut line = Rich::new();
         if acp {
             line = line.mono(
-                &format!(
-                    "{} · ",
-                    c.command
-                        .clone()
-                        .flatten()
-                        .filter(|s| !s.trim().is_empty())
-                        .unwrap_or(ACP_DEFAULT_COMMAND.into())
-                ),
+                &format!("{} · ", acp_command(c).unwrap_or(ACP_DEFAULT_COMMAND)),
                 theme::faint(),
             );
         }
@@ -445,7 +464,8 @@ impl SettingsPage {
                     .gap(px(12.))
                     .child(div().w(px(112.)).flex_none().truncate().text_px(12.5).child(huntaway_a11y::text(label.to_string())))
                     .children(agent_badge(c))
-                    .child(div().min_w_0().flex_1().truncate().text_px(11.5).child(line.build()))
+                    // In the mono font: GPUI measures what to cut off in the element's font, whatever the runs' are.
+                    .child(div().min_w_0().flex_1().truncate().mono().text_px(11.5).child(line.build()))
                     .when(can_show_usage, |d| {
                         d.child(check(
                             format!("{name}-usage"),

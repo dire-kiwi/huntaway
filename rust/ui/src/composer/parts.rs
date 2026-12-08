@@ -541,7 +541,7 @@ pub fn mentions(items: &[RefItem]) -> impl IntoElement {
 }
 
 /// A file's chip (`Chip`): its name, or a spinner while it uploads.
-fn chip(name: &str, pending: bool) -> Div {
+pub fn chip(name: &str, pending: bool) -> Div {
     div()
         .flex()
         .h(px(32.))

@@ -11,15 +11,25 @@
 //! Slots for the parts other tasks build: [`thread_view`] (G3.2's `ThreadView`), [`composer_view`] (G3.4), and the
 //! placeholders of slots.rs for the Changes, Code, Terminal, Review and Browser tabs.
 
+mod agent;
+mod checks;
+mod described;
 pub mod details;
+mod fields;
 pub mod frame;
+mod key_items;
+mod levels;
+mod lists;
 pub mod merges;
 pub mod model;
 pub mod page;
+mod panels;
 mod review_thread;
 pub mod section;
 pub mod slots;
+mod status;
 pub mod terminal;
+mod worktree;
 
 use gpui::{
     AnyElement, AnyView, App, AppContext, Bounds, Context, Entity, FontWeight, IntoElement,
@@ -296,14 +306,6 @@ fn composer_placeholder(task: &Task) -> Option<&'static str> {
     }
 }
 
-/// A field saved when it loses focus (details/Section.tsx's `TextInput`): it follows the task's value while it's
-/// neither focused nor changed.
-pub(crate) struct SavedField {
-    pub input: Entity<TextInput>,
-    /// The value when it was focused; None while it isn't.
-    base: Option<String>,
-}
-
 /// Told a tab was picked: the caller's own (`true`) or another.
 pub type OnPick = std::rc::Rc<dyn Fn(bool, &mut App)>;
 
@@ -333,6 +335,8 @@ pub struct TaskView {
     /// The header's title while it's renamed.
     title_edit: Option<Entity<TextInput>>,
     pub(crate) details: details::DetailsState,
+    /// The plugins' panels it shows (panels.rs).
+    plugin_frames: crate::plugins::PluginFrames,
     thread: Option<(String, AnyView)>,
     composer: Option<(String, AnyView)>,
     browser: bool,
@@ -421,8 +425,15 @@ impl TaskView {
             .map_or(0.5, clamp_share);
         let opening =
             model::opening_tab(model::find_task(&client.board().get(), &task_id).map(|t| &*t.item));
+        let plugin_frames = crate::plugins::PluginFrames::new(
+            client.clone(),
+            router.clone(),
+            |v: &mut Self| &mut v.plugin_frames,
+            cx,
+        );
         let mut view = Self {
             details: details::DetailsState::new(window, cx),
+            plugin_frames,
             client,
             router,
             store,
@@ -930,7 +941,8 @@ impl Render for TaskView {
         };
         let header = self.header(&f, window, cx);
         let body = self.body(&f, window, cx);
-        div()
+        let moving = self.move_dialog(cx);
+        let view = div()
             .relative()
             .size_full()
             .flex()
@@ -943,7 +955,8 @@ impl Render for TaskView {
                 d.child(self.drag_cover(bounds, cx))
             })
             .children(self.details.modals())
-            .into_any_element()
+            .children(moving);
+        self.plugin_frames.wrap(view).into_any_element()
     }
 }
 

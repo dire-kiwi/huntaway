@@ -17,6 +17,7 @@ pub mod dialogs;
 pub mod lasso;
 pub mod list;
 pub mod merge_badges;
+pub mod move_ask;
 pub mod reads;
 pub mod toolbar;
 
@@ -1095,9 +1096,12 @@ impl TaskBoard {
     /// A card menu's Delete…: asked, then deleted, closing what showed it over the board.
     pub fn open_delete(&mut self, task: HTask, cx: &mut Context<Self>) {
         let view = cx.entity();
+        let app = self.app.read(cx);
+        let (client, router) = (app.client.clone(), app.router.clone());
         let modal = dialogs::delete_dialog(
             &task,
-            &self.app,
+            client,
+            Some(router),
             dialogs::Leave::Board,
             move |_, cx| view.update(cx, |b, cx| b.close_confirm(cx)),
             cx,
@@ -1529,6 +1533,7 @@ impl Render for TaskBoard {
             picked: app.picked.clone(),
             progress: model::created_progress(&app.board),
             app: self.app.clone(),
+            client: app.client.clone(),
             view: cx.entity(),
             places: self.places.clone(),
         };
