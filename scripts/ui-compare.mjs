@@ -35,7 +35,10 @@
 // outside (optional: the most mismatch outside text and icons, in percent), why (what the numbers were measured at),
 // storage and session (optional: localStorage and sessionStorage keys set on both pages before they load), actions
 // (optional: what to do on both pages before the shot, by position: [{move: [x, y]}, {click: [x, y]}, {rclick: [x, y]},
-// {drag: [x1, y1, x2, y2]}, {type: "text"}, {press: "Key"}, {wait: ms}])}. B is at the screen's path too.
+// {drag: [x1, y1, x2, y2]}, {type: "text"}, {press: "Key"}, {wait: ms}, {deploy: "new"}, {reject: {_tag…}}])}. B is at the
+// screen's path too. `deploy` has the page's host serve another build of its UI from then, and the page look at it;
+// `reject` is a call's failure in the page that nobody catches.
+// A screen's `answers` ({method: {field: value…}}) is put over what the server answers to a method, on both pages.
 // A screen's `touch: true` opens both pages as a phone's touch screen (hasTouch, isMobile: `pointer: coarse` and `hover:
 // none` match, scrollbars overlay the page) and moves the mouse off the page after each action, as no finger hovers.
 // A screen's `mask` (CSS selectors on A) leaves those elements' boxes out of the comparison altogether, on both shots: what
@@ -232,9 +235,51 @@ async function runActions(page, steps = []) {
     } else if (s.type !== undefined) await page.keyboard.type(s.type)
     else if (s.press) await page.keyboard.press(s.press)
     else if (s.wait) await page.waitForTimeout(s.wait)
+    else if (s.deploy) await deploy(page, s.deploy)
+    else if (s.reject) await page.evaluate((r) => void Promise.reject(r), s.reject)
     else throw new Error(`a step it doesn't know: ${JSON.stringify(s)}`)
     await page.waitForTimeout(150)
   }
+}
+
+/** What the page's host serves at `/` is build `name` from now (either UI's), and the page is looked at again, so it asks. */
+async function deploy(page, name) {
+  await page.route(
+    (url) => url.pathname === "/",
+    async (route) => {
+      const response = await route.fetch()
+      const html = await response.text()
+      const body = html.replace(/(\/assets\/index-)[^"]*(\.js")/, `$1${name}$2`).replace(/(name="huntaway-build" content=")[^"]*/, `$1${name}`)
+      await route.fulfill({ response, body })
+    },
+  )
+  await page.evaluate(() => {
+    window.dispatchEvent(new Event("focus"))
+    document.dispatchEvent(new Event("visibilitychange", { bubbles: true }))
+  })
+}
+
+/** The messages of an RPC socket's frame, one a line. */
+const messages = (frame) => String(frame).split("\n").filter(Boolean)
+
+/** Puts `answers[method]`'s fields over what the server answers to `method`, on every RPC socket of the context's pages. */
+async function overAnswers(context, answers) {
+  await context.routeWebSocket(/\/api\/rpc$/, (ws) => {
+    const server = ws.connectToServer()
+    const asked = new Map()
+    ws.onMessage((message) => {
+      for (const r of messages(message).map((l) => JSON.parse(l))) if (r._tag === "Request" && answers[r.tag]) asked.set(r.id, answers[r.tag])
+      server.send(message)
+    })
+    server.onMessage((message) => {
+      const out = messages(message).map((line) => {
+        const m = JSON.parse(line)
+        const over = m._tag === "Exit" && m.exit?._tag === "Success" ? asked.get(m.requestId) : undefined
+        return over ? JSON.stringify({ ...m, exit: { ...m.exit, value: { ...m.exit.value, ...over } } }) : line
+      })
+      ws.send(`${out.join("\n")}\n`)
+    })
+  })
 }
 
 /**
@@ -485,6 +530,8 @@ async function compareScreen(o, env, served, screen) {
         },
         [screen.storage, screen.session],
       )
+
+    if (screen.answers) await overAnswers(context, screen.answers)
 
     // A screen with `steps` drives the React page with ui-check.mjs's steps (click, type, press…) after opening its path.
     const ui =

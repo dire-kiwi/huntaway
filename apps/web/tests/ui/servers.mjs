@@ -116,12 +116,12 @@ export const serverStatus = (over = {}) => ({
 
 /**
  * Answers `admin.status` (with `state()` over `serverStatus`), `admin.checkRelease`, `admin.updateRelease`,
- * `admin.rollback`, `admin.restart` and `admin.update` on the sockets `via` says (the page's own, "rpc", or the relays
+ * `admin.rollback`, `admin.restart`, `admin.update` and `admin.installService` on the sockets `via` says (the page's own, "rpc", or the relays
  * to linked hosts, "relay"), recording what they were sent, and the `host.updateSettings` patches that go through.
  * `rewrite` is routeSockets'.
  */
 export async function fakeAdmin(page, via, state, { rewrite } = {}) {
-  const calls = { check: 0, update: [], rollback: 0, restart: [], settings: [] }
+  const calls = { check: 0, update: [], rollback: 0, restart: [], service: 0, settings: [] }
   const { push } = await routeSockets(page, {
     rewrite,
     handle: (r, on) => {
@@ -144,6 +144,10 @@ export async function fakeAdmin(page, via, state, { rewrite } = {}) {
         case "admin.update":
           calls.update.push(r.payload)
           return success({ ok: true })
+        // Never the machine's systemd.
+        case "admin.installService":
+          calls.service++
+          return success(null)
         case "host.updateSettings":
           calls.settings.push(r.payload.patch)
           return undefined

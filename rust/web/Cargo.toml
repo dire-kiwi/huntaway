@@ -62,6 +62,10 @@ web-sys = { version = "0.3", features = [
   "DomParser",
   "NodeList",
   "SupportedType",
+  # Which build the host serves (hooks.rs).
+  "RequestCache",
+  "RequestInit",
+  "Response",
   "XmlSerializer",
   "HtmlLinkElement",
   "Location",
@@ -94,6 +98,12 @@ web-sys = { version = "0.3", features = [
   "Navigator",
   "OfflineAudioContext",
   "RecordingState",
+  # The notifier's chime.
+  "AudioContextState",
+  "AudioParam",
+  "GainNode",
+  "OscillatorNode",
+  "OscillatorType",
   # Notifications and Web Push (R7.11): the permission, the service worker and its push subscription.
   "Notification",
   "NotificationOptions",

@@ -18,7 +18,7 @@ answers, files and pixels with the reference directly.
 | Recorded sessions | `packages/testing/fixtures/threads/` | `cargo test` | The 42 recorded Claude and Codex sessions produce the same items through the Rust translators |
 | Prompts | `rust/prompts/tests/` | `cargo test`, fixtures from Node | Every prompt, filled with the same inputs, is the same text, byte for byte |
 | Whole server | `apps/server/tests/e2e/` (25 test files), unchanged | Vitest, with `HUNTAWAY_IMPL=rust`, which has `bin/huntaway` exec `huntaway-rs` in place of Node | The TypeScript e2e suite passes against the Rust host, through the launcher |
-| Whole app | `apps/web/tests/ui/` (130 files) | Playwright, four pairings (below) | Behaviour, found by text and role |
+| Whole app | `apps/web/tests/ui/` (134 files) | Playwright, four pairings (below) | Behaviour, found by text and role |
 | Screens | `scripts/ui-compare.mjs`, `tests/parity/ui-cases.json` | Playwright, one server, two pages | The GPUI page looks like the React page: mismatch under each screen's threshold, boxes in place |
 | Shim | `rust/shim/tests/` | `cargo test` | As now |
 
@@ -242,7 +242,7 @@ remote, a fake agent for service tests, and the fake GitHub's state. As built (R
 
 ## The UI checks on the GPUI page
 
-The 130 files of `apps/web/tests/ui` find things by visible text and role and act through Playwright. On the GPUI page
+The 134 files of `apps/web/tests/ui` find things by visible text and role and act through Playwright. On the GPUI page
 they act through the accessibility mirror ([02-ui.md](02-ui.md#the-gaps-and-how-each-is-closed)): a mirror node has
 the role, name, placeholder and title of its element, its box is the element's box, and pointer events on it reach
 the canvas at the same point, so a click passes Playwright's actionability checks and lands where a user's would.

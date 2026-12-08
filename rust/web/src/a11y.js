@@ -203,6 +203,8 @@ export function make_mirror(pull, request, draw) {
         el.value = ""
       })
     }
+    // A colour input: its click opens the browser's picker (see "click" below), and each colour picked goes to GPUI.
+    if (n.ty === "color") el.addEventListener("input", () => ask(r, "value", el.value))
     if (n.t === "button") el.type = "button"
     if (r.field) {
       el.addEventListener("focus", () => {
@@ -317,6 +319,10 @@ export function make_mirror(pull, request, draw) {
     for (const k of [...r.attrs.keys()]) if (!wanted.has(k)) setAttr(r, k, null)
     for (const [k, v] of wanted) setAttr(r, k, v)
     if (n.t === "input" && (n.ty === "checkbox" || n.ty === "radio")) r.el.checked = !!n.c
+    if (n.ty === "color" && n.v !== r.value) {
+      r.value = n.v
+      if (r.el.value !== n.v) r.el.value = n.v
+    }
     // React renders a text area with the text it mounts with as its content (its default value), which a check's
     // getByText finds: the mirror's does too, as it's made.
     // Its caret at the end, as a value set (below) leaves it, which is where a focus() puts the field's typing.
@@ -869,7 +875,8 @@ export function make_mirror(pull, request, draw) {
   listen("click", (e) => {
     const t = e.target
     const toggles = t instanceof HTMLInputElement && (t.type === "checkbox" || t.type === "radio")
-    if (!toggles) e.preventDefault()
+    const picks = t instanceof HTMLInputElement && t.type === "color"
+    if (!toggles && !picks) e.preventDefault()
     // A click with no pointer (Enter or Space on a focused mirror button, a script's click()): GPUI gets one at the
     // element's centre.
     if (e.detail === 0) {

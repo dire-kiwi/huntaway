@@ -85,7 +85,7 @@ impl SettingsPage {
             .filter(|d| !d.is_null());
         if downloading.is_some() != fast {
             self.local.voice_fast = downloading.is_some();
-            cx.notify();
+            self.draw_again(cx);
         }
         let action = self.action("voice");
         let err = action.error.clone().or(read_err);

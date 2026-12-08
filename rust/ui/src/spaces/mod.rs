@@ -156,10 +156,8 @@ impl SettingsPage {
         let st = st?;
         let preparing = st.spaces.iter().any(|s| s.state == SpaceState::Preparing);
         if preparing != *fast.read(cx) {
-            fast.update(cx, |f, cx| {
-                *f = preparing;
-                cx.notify();
-            });
+            fast.update(cx, |f, _| *f = preparing);
+            self.draw_again(cx);
         }
         let local = state.read(cx);
         let busy = local.doing.clone();

@@ -162,6 +162,8 @@ struct Built {
     /// The links' attributes, for the accessibility tree.
     link_attrs: LinkAttrs,
     cache: LayoutCache,
+    /// The colours it was built with.
+    palette: style::Palette,
 }
 
 pub struct Markdown {
@@ -247,7 +249,11 @@ impl Markdown {
     }
 
     fn built(&mut self) -> &Built {
-        if self.built.is_none() {
+        if self
+            .built
+            .as_ref()
+            .is_none_or(|b| b.palette != style::palette())
+        {
             let made = build::build(&self.doc, &self.options);
             let attrs = self.options.link_attrs.clone();
             let link_attrs = Rc::new(
@@ -268,6 +274,7 @@ impl Markdown {
                 tasks: made.tasks,
                 link_attrs,
                 cache: LayoutCache::default(),
+                palette: style::palette(),
             });
         }
         self.built.as_ref().unwrap()

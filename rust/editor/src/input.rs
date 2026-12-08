@@ -217,6 +217,8 @@ pub struct TextInput {
     focus: FocusHandle,
     buffer: Buffer,
     style: InputStyle,
+    /// The palette `style`'s colours are of.
+    palette: crate::style::colors::Palette,
     placeholder: SharedString,
     /// Its accessible name (`aria-label`), where nothing labels it.
     aria_label: SharedString,
@@ -321,6 +323,7 @@ impl TextInput {
             focus,
             buffer: Buffer::new("", false),
             style: InputStyle::field(),
+            palette: crate::style::colors::palette(),
             placeholder: SharedString::default(),
             aria_label: SharedString::default(),
             title: None,
@@ -400,6 +403,7 @@ impl TextInput {
 
     pub fn with_style(mut self, style: InputStyle) -> Self {
         self.style = style;
+        self.palette = crate::style::colors::palette();
         self
     }
     pub fn with_keys(mut self, keys: Keys) -> Self {
@@ -524,6 +528,7 @@ impl TextInput {
     }
     pub fn set_style(&mut self, style: InputStyle, cx: &mut Context<Self>) {
         self.style = style;
+        self.palette = crate::style::colors::palette();
         cx.notify();
     }
     pub fn set_keys(&mut self, keys: Keys) {
@@ -1574,6 +1579,11 @@ impl Render for TextInput {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let focused = self.is_focused(window);
         self.focus_changed(focused, window, cx);
+        let palette = crate::style::colors::palette();
+        if palette != self.palette {
+            self.style.repaint(&self.palette, &palette);
+            self.palette = palette;
+        }
         let style = &self.style;
         let multiline = self.multiline();
         let border = if focused && style.focus_border.is_some() {

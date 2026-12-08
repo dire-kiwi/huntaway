@@ -39,6 +39,7 @@ mod copy_login;
 mod experiments;
 pub use experiments::offer_old_ui; // G6.3
 mod host_page;
+pub(crate) mod host_service;
 pub(crate) mod host_update;
 mod hosts;
 mod hosts_add;
@@ -46,6 +47,8 @@ mod network;
 pub mod notifications;
 pub mod parts;
 mod plugins;
+mod profile_form;
+mod profile_pickers;
 mod profiles;
 mod releases;
 pub use releases::{ShellUpdater, set_shell_updater};
@@ -215,7 +218,7 @@ struct Held {
 
 /// A dialog open over the page.
 pub enum Dialog {
-    Profile(Entity<profiles::ProfileForm>),
+    Profile(Entity<profile_form::ProfileForm>),
     Config(Entity<configs::ConfigForm>),
     /// R7.2: Skills and MCP's dialogs.
     Skill(Entity<tool_editors::SkillForm>),
@@ -254,7 +257,7 @@ pub struct SettingsPage {
     /// G5.5: the plugins' sections of Settings → Plugins, each a page of the plugin's in a frame.
     pub plugin_frames: crate::plugins::PluginFrames,
     /// The welcome page's profile form, on the host it makes the profile on.
-    pub onboarding: Option<(String, Entity<profiles::ProfileForm>)>,
+    pub onboarding: Option<(String, Entity<profile_form::ProfileForm>)>,
     _follow: Task<()>,
 }
 
@@ -369,6 +372,15 @@ impl SettingsPage {
             self.pending += 1;
         }
         state
+    }
+
+    /// Draws the page again after this frame, from a panel that learnt as it drew that it should have drawn otherwise (a
+    /// read to poll faster from now on): a `notify` while it draws is dropped.
+    pub fn draw_again(&self, cx: &mut Context<Self>) {
+        let this = cx.weak_entity();
+        cx.defer(move |cx| {
+            let _ = this.update(cx, |_, cx| cx.notify());
+        });
     }
 
     /// Reads `method` again (a "Search again" or "Check again").

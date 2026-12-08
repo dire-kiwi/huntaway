@@ -14,8 +14,9 @@ use gpui::{
 use huntaway_client::Client;
 use huntaway_editor::{InputEvent, InputStyle, TextArea, TextInput};
 use huntaway_protocol::contracts::{Automation, FilterOp, HostTimeZone, Trigger, Weekday};
-use huntaway_protocol::domain::{Status, TaskKind};
+use huntaway_protocol::domain::{Agent, Status, TaskKind};
 use huntaway_widgets::controls::{Button, Field, IconButton, Toggle, submit_keys};
+use huntaway_widgets::loading::Loaded;
 use huntaway_widgets::modal::{ConfirmModal, Modal, modal_footer};
 use huntaway_widgets::select::{Select, SelectOption};
 use huntaway_widgets::text::{TextStyles, sized_text};
@@ -29,9 +30,8 @@ use super::draft::{
     time_of_times, time_shown, time_typed, times_of,
 };
 use super::text::{day_label, op_label, value_text};
-/// Claude's model aliases and the board's efforts (`MODEL_ALIASES`, `EFFORTS`).
-const MODEL_ALIASES: [&str; 4] = ["fable", "opus", "sonnet", "haiku"];
-const EFFORTS: [&str; 5] = ["low", "medium", "high", "xhigh", "max"];
+use crate::code::held::Held;
+use crate::harnesses::{self, AgentModel};
 use crate::settings::parts::{Rich, select_style};
 
 type Callback = Rc<dyn Fn(&mut App)>;
@@ -52,6 +52,8 @@ pub struct AutomationEditor {
     next_time: usize,
     /// "Specific model…" picked: the model is typed.
     custom_model: bool,
+    /// The models the Codex or ACP config of this id lists (`useAgentModels`), read while it's the one picked.
+    models: Option<(String, Held<serde_json::Value>)>,
     busy: bool,
     /// Why the form can't be saved as it is, else why the last save failed.
     error: Option<String>,
@@ -204,6 +206,7 @@ impl AutomationEditor {
             d,
             inputs: HashMap::new(),
             custom_model: false,
+            models: None,
             busy: false,
             error: None,
             copied: false,
@@ -1432,29 +1435,58 @@ impl AutomationEditor {
             .chain(board.archived.iter())
             .find(|p| p.id == self.owner.project_id)
             .map(|p| p.item.clone());
-        let configs: Vec<(String, String)> = crate::task::model::available_configs(
+        let configs: Vec<(String, String, Agent)> = crate::task::model::available_configs(
             &board,
             &host,
             &self.owner.profile_id,
             project.as_deref(),
         )
         .into_iter()
-        .map(|c| (c.id.clone(), c.name.clone()))
+        .map(|c| (c.id.clone(), c.name.clone(), c.agent))
         .collect();
+        // The model and effort are offered as the new task dialog offers them: for the config the task runs with.
+        let config = configs
+            .iter()
+            .find(|(id, ..)| *id == self.d.config)
+            .or(configs.first())
+            .cloned();
+        let agent = config.as_ref().map(|c| c.2);
+        match config.filter(|c| harnesses::lists_models(c.2)) {
+            Some((id, ..)) => {
+                if self.models.as_ref().is_none_or(|(of, _)| *of != id) {
+                    let read = Held::new(
+                        &self.client,
+                        &host,
+                        "configs.models",
+                        json!({ "id": id }),
+                        Default::default(),
+                        cx,
+                    );
+                    self.models = Some((id, read));
+                }
+            }
+            None => self.models = None,
+        }
+        let models = self.models.as_ref().and_then(|(_, m)| match m.loaded() {
+            Loaded::Done(v) => Some(AgentModel::list(&v)),
+            _ => None,
+        });
+        let models = models.as_deref();
         let settings = board.host_settings.get(&host).cloned();
         let profile_model = board
             .profiles
             .iter()
             .find(|p| *p.host_id == *host && p.id == self.owner.profile_id)
             .and_then(|p| p.default_model.clone());
-        let inherited = [
-            project.as_ref().and_then(|p| p.model.clone()),
-            profile_model,
-            settings.as_ref().and_then(|s| s.default_model.clone()),
-        ]
-        .into_iter()
-        .flatten()
-        .find(|m| !m.trim().is_empty());
+        let inherited = harnesses::inherited_model(
+            agent,
+            models,
+            &[
+                project.as_ref().and_then(|p| p.model.clone()),
+                profile_model,
+                settings.as_ref().and_then(|s| s.default_model.clone()),
+            ],
+        );
 
         let type_select = {
             let this = this.clone();
@@ -1476,6 +1508,7 @@ impl AutomationEditor {
         };
         let config_field = (configs.len() > 1).then(|| {
             let this = this.clone();
+            let agents: Vec<(String, Agent)> = configs.iter().map(|c| (c.0.clone(), c.2)).collect();
             let mut options = vec![SelectOption::new(
                 "",
                 format!("Project default ({})", configs[0].1),
@@ -1483,14 +1516,25 @@ impl AutomationEditor {
             options.extend(
                 configs
                     .iter()
-                    .map(|(id, name)| SelectOption::new(id.clone(), name.clone())),
+                    .map(|(id, name, _)| SelectOption::new(id.clone(), name.clone())),
             );
             Field::new("Agent config").child(
                 Select::new("automation-config", self.d.config.clone(), options)
                     .map(select_style)
                     .on_change(move |v, _, cx| {
+                        // Models and efforts are the agent's own, so picking another agent starts them over.
+                        let picked = agents
+                            .iter()
+                            .find(|(id, _)| **id == **v)
+                            .or(agents.first())
+                            .map(|(_, a)| *a);
                         let _ = this.update(cx, |e, cx| {
                             e.d.config = v.to_string();
+                            if picked != agent {
+                                e.d.model.clear();
+                                e.d.effort.clear();
+                                e.custom_model = false;
+                            }
                             cx.notify();
                         });
                     }),
@@ -1504,7 +1548,11 @@ impl AutomationEditor {
             let input = self.input(
                 "model",
                 &self.d.model.clone(),
-                "model id, e.g. claude-opus-5-5",
+                match agent {
+                    Some(Agent::Codex) => "model id, e.g. gpt-6.1-sol",
+                    Some(Agent::Acp) => "model id, as the agent lists it",
+                    _ => "model id, e.g. claude-opus-5-5",
+                },
                 style,
                 false,
                 |e, t| e.d.model = t.trim().to_string(),
@@ -1521,11 +1569,11 @@ impl AutomationEditor {
                     None => "Default model".into(),
                 },
             )];
-            options.extend(MODEL_ALIASES.iter().map(|m| {
-                let mut l = m.to_string();
-                l[..1].make_ascii_uppercase();
-                SelectOption::new(*m, l)
-            }));
+            options.extend(
+                harnesses::model_options(agent.unwrap_or(Agent::Claude), models)
+                    .into_iter()
+                    .map(|(id, label)| SelectOption::new(id, label)),
+            );
             if !self.d.model.is_empty() && !options.iter().any(|o| o.value == self.d.model.as_str())
             {
                 options.push(SelectOption::new(
@@ -1535,6 +1583,7 @@ impl AutomationEditor {
             }
             options.push(SelectOption::new("__custom", "Specific model…"));
             Select::new("automation-model", self.d.model.clone(), options)
+                .title("Model")
                 .map(select_style)
                 .on_change(move |v, window, cx| {
                     let _ = this.update(cx, |e, cx| {
@@ -1545,9 +1594,17 @@ impl AutomationEditor {
                             let me = cx.entity().downgrade();
                             window.defer(cx, move |window, cx| {
                                 let _ = me.update(cx, |e, cx| {
-                                    if let Some(i) = e.inputs.get("model") {
-                                        i.update(cx, |i, cx| i.focus(window, cx));
-                                    }
+                                    let Some(i) = e.inputs.get("model").cloned() else {
+                                        return;
+                                    };
+                                    i.update(cx, |i, cx| i.focus(window, cx));
+                                    // Typed in until it's left.
+                                    let focus = gpui::Focusable::focus_handle(i.read(cx), cx);
+                                    cx.on_blur(&focus, window, |e, _, cx| {
+                                        e.custom_model = false;
+                                        cx.notify();
+                                    })
+                                    .detach();
                                 });
                             });
                         } else {
@@ -1571,7 +1628,7 @@ impl AutomationEditor {
                     None => "Default effort".into(),
                 },
             )];
-            let mut efforts: Vec<String> = EFFORTS.iter().map(|e| e.to_string()).collect();
+            let mut efforts = harnesses::effort_options(agent, models, &self.d.model);
             if !self.d.effort.is_empty() && !efforts.contains(&self.d.effort) {
                 efforts.push(self.d.effort.clone());
             }
@@ -1581,6 +1638,7 @@ impl AutomationEditor {
                     .map(|e| SelectOption::new(e.clone(), format!("{e} effort"))),
             );
             Select::new("automation-effort", self.d.effort.clone(), options)
+                .title("Effort")
                 .map(select_style)
                 .on_change(move |v, _, cx| {
                     let _ = this.update(cx, |e, cx| {

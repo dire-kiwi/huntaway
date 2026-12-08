@@ -36,6 +36,8 @@ use super::same_graph;
 use super::text::{kind_style, node_title};
 
 type Callback = Rc<dyn Fn(&mut App)>;
+/// Once it's saved: whether the project's board is to follow its workflows now.
+type OnSaved = Rc<dyn Fn(bool, &mut App)>;
 
 /// A field's look, and what its accessibility node has besides its text (`type="number"`, an `aria-label`).
 pub struct FieldStyle {
@@ -122,7 +124,7 @@ pub struct WorkflowEditor {
     _tools_watch: gpui::Task<()>,
     /// The `{{…}}` values the selected node's templates complete (set as it renders).
     pub(super) template_values: Rc<std::cell::RefCell<Vec<(String, String)>>>,
-    on_saved: Callback,
+    on_saved: OnSaved,
     on_close: Callback,
 }
 
@@ -131,7 +133,7 @@ impl WorkflowEditor {
         client: Client,
         project: HostItem<Project>,
         opened: Opened,
-        on_saved: Callback,
+        on_saved: OnSaved,
         on_close: Callback,
         _window: &mut Window,
         cx: &mut Context<Self>,
@@ -520,24 +522,13 @@ impl WorkflowEditor {
             && self.opened.workflow.is_none()
             && self.enabled
             && !self.project.use_workflows;
-        let project_id = self.project.id.clone();
         cx.spawn(async move |this, cx| {
             let r = client.mutate(&host, method, payload).await;
-            let ok = r.is_ok();
-            if ok && switch {
-                let _ = client
-                    .mutate(
-                        &host,
-                        "projects.update",
-                        json!({"id": project_id, "patch": {"use_workflows": true}}),
-                    )
-                    .await;
-            }
             let _ = this.update(cx, |e, cx| {
                 e.busy = false;
                 match r {
                     Ok(_) => {
-                        (e.on_saved)(cx);
+                        (e.on_saved)(switch, cx);
                         (e.on_close)(cx);
                     }
                     Err(err) => e.err = Some(err.to_string()),

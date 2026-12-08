@@ -1,6 +1,8 @@
 //! The look: `.prose-chat` (apps/web/src/index.css: Tailwind Typography's `prose prose-invert prose-sm` with the board's
 //! colours) and HighlightedCode's classes, in CSS pixels at the 14px body size.
 
+use std::cell::Cell;
+
 use gpui::{Hsla, Rgba, rgb};
 
 /// The bundled sans (the web asks for Inter, which it doesn't ship; Chromium falls back to this) and mono.
@@ -17,9 +19,39 @@ fn with_alpha(c: Rgba, a: f32) -> Hsla {
     h
 }
 
+/// The board's colours a document takes (index.css's `--color-*`): the stock theme's until the board gives its own, with
+/// the active profile's tint ([`set_palette`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Palette {
+    pub fg: Rgba,
+    pub accent: Rgba,
+    pub faint: Rgba,
+    pub line: Rgba,
+    pub line_strong: Rgba,
+}
+
+thread_local! {
+    static PALETTE: Cell<Option<Palette>> = const { Cell::new(None) };
+}
+
+pub fn palette() -> Palette {
+    PALETTE.with(Cell::get).unwrap_or_else(|| Palette {
+        fg: rgb(0xe6e6ec),
+        accent: rgb(0x7c7cf8),
+        faint: rgb(0x6b6b7b),
+        line: rgb(0x24242e),
+        line_strong: rgb(0x33333f),
+    })
+}
+
+/// Uses `palette` from now on: a document drawn before is built again with it as it's next drawn.
+pub fn set_palette(palette: Palette) {
+    PALETTE.with(|p| p.set(Some(palette)));
+}
+
 /// `--tw-prose-body`: the board's text colour.
 pub fn body() -> Hsla {
-    hex(0xe6e6ec)
+    palette().fg.into()
 }
 pub fn headings() -> Hsla {
     hex(0xf4f4f8)
@@ -29,7 +61,7 @@ pub fn bold() -> Hsla {
     hex(0xffffff)
 }
 pub fn links() -> Hsla {
-    hex(0x7c7cf8)
+    palette().accent.into()
 }
 pub fn code() -> Hsla {
     hex(0xe9e3ff)
@@ -46,15 +78,15 @@ pub fn pre_code() -> Hsla {
 }
 /// Bullets and numbers: the board's faint text.
 pub fn markers() -> Hsla {
-    hex(0x6b6b7b)
+    palette().faint.into()
 }
 /// `--color-line`: rules, table rows, code blocks' borders.
 pub fn line() -> Hsla {
-    hex(0x24242e)
+    palette().line.into()
 }
 /// `--color-line-strong`: quotes' and table heads' borders.
 pub fn line_strong() -> Hsla {
-    hex(0x33333f)
+    palette().line_strong.into()
 }
 /// `--tw-prose-invert-quotes`: Tailwind's gray-100.
 pub fn quotes() -> Hsla {
@@ -66,7 +98,7 @@ pub fn code_block_bg() -> Hsla {
 }
 /// Selected text's background: the accent at 40%.
 pub fn selection() -> Hsla {
-    with_alpha(rgb(0x7c7cf8), 0.4)
+    with_alpha(palette().accent, 0.4)
 }
 
 /// The body: 14px, a line height of 1.6.

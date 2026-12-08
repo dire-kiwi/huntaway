@@ -413,6 +413,9 @@ impl SettingsPage {
                     .on_click(move |_, _, cx| {
                         let _ = this.update(cx, |p, cx| {
                             p.save_prefs(|s| s.mode = id.to_string(), cx);
+                            if let Some(h) = host.as_ref().filter(|_| plays_sound(id)) {
+                                h.unlock_sound();
+                            }
                             if let Some(h) = &host
                                 && shows_notifications(id)
                                 && h.permission() == Permission::Default
@@ -430,10 +433,11 @@ impl SettingsPage {
                 .label("Try it")
                 .disabled(!plays_sound(&prefs.mode) && permission != Permission::Granted)
                 .on_click(move |_, _, _| {
-                    // shortcut: the chime (notifier.ts' `chime`) isn't played: the web build has no sound yet.
-                    if shows_notifications(&mode)
-                        && let Some(h) = &host
-                    {
+                    let Some(h) = &host else { return };
+                    if plays_sound(&mode) {
+                        h.chime(true);
+                    }
+                    if shows_notifications(&mode) {
                         h.show_notification(
                             "Huntaway",
                             "Notifications are on. Tasks that need you will show like this.",

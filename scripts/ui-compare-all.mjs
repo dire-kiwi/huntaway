@@ -80,6 +80,10 @@ const GROUPS = [
     start: ["--seed", "--fake-claude", ...safe],
     seed: "tests/parity/ui-seed-learning.sh",
   },
+  // HE-141: a host's page whose agents run and whose Cua Driver is the fake one.
+  { name: "host-desktop", match: (s) => s.name === "settings.host.desktop", start: ["--demo", "--fake-claude", "--fake-desktop", ...safe] },
+  // HE-141: a profile with a tint, which the whole board takes on.
+  { name: "tint", match: (s) => s.name.startsWith("tint."), start: ["--demo", "--fake-claude", ...safe] },
   // R7.2's dialogs, replayed from their buttons on a server whose agents are the fake one.
   { name: "agents", match: (s) => s.name.startsWith("agents."), start: ["--demo", "--fake-claude", ...safe] },
   // The screens with a `setup` (its RPCs change the demo board: a task's links, computer use with the fake driver).
@@ -154,12 +158,17 @@ const run = (cmd, args, opts = {}) => execFileSync(cmd, args, { cwd: root, env, 
 const readEnv = (file) =>
   Object.fromEntries([...fs.readFileSync(file, "utf8").matchAll(/^(?:export )?(\w+)=(.*)$/gm)].map((m) => [m[1], m[2].replace(/^'(.*)'$/, "$1")]))
 
-/** A screen's `setup`: each [method, payload] called on the server, `<KEY's id>` in it put in as that task's id. */
+/**
+ * A screen's `setup`: each [method, payload] called on the server, `<KEY's id>` in it put in as that task's id, and
+ * `<Name profile's id>` as that profile's.
+ */
 function setUp(screen, envFile) {
   for (const [method, payload] of screen.setup ?? []) {
     let json = JSON.stringify(payload)
+    const rpc = (m, p) => JSON.parse(run(huntaway, ["rpc", "--env", envFile, m, JSON.stringify(p)]))
+    for (const [whole, name] of json.matchAll(/<([^<>]+) profile's id>/g))
+      json = json.replaceAll(whole, rpc("profiles.list", null).find((p) => p.name === name).id)
     for (const [, key] of json.matchAll(/<([A-Z]+-\d+)'s id>/g)) {
-      const rpc = (m, p) => JSON.parse(run(huntaway, ["rpc", "--env", envFile, m, JSON.stringify(p)]))
       const project = rpc("profiles.list", null)
         .flatMap((profile) => rpc("projects.list", { profile_id: profile.id }))
         .find((p) => key.startsWith(`${p.key}-`))

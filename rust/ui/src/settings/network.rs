@@ -167,7 +167,7 @@ impl SettingsPage {
             let showing = !l["pairing"].is_null();
             if showing != self.local.pairing_shown {
                 self.local.pairing_shown = showing;
-                cx.notify();
+                self.draw_again(cx);
             }
         }
         let (start, stop, revoke) = (
