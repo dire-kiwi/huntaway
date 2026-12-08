@@ -13,7 +13,7 @@
 //! A review thread's own view (view/ReviewThreadView.tsx) is the task view's (`task::review_thread`), with
 //! [`ReviewView::beside`] and `SummaryBar::beside` (`ChangeSummaryView`'s `threadId`) in the column beside it.
 //!
-//! Not here: `ReviewVerdict` (the fan-out compare view's).
+//! `ReviewVerdict` is the fan-out compare view's (`changes::compare`).
 
 pub mod context;
 pub mod model;
@@ -648,7 +648,7 @@ impl Snap {
 }
 
 /// The number takes no height (an outside marker): on the first line of the Markdown's 22.4px lines.
-fn list_item(n: usize, body: AnyElement) -> AnyElement {
+pub(crate) fn list_item(n: usize, body: AnyElement) -> AnyElement {
     div()
         .relative()
         .pl(px(16.))

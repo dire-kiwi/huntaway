@@ -60,15 +60,6 @@ fn line(children: Vec<AnyElement>) -> gpui::Div {
     div().flex().flex_wrap().items_baseline().children(children)
 }
 
-/// A time of day as `localeTimeString(…, { hour: "numeric", minute: "2-digit" })` says it in English (UTC: the page has
-/// no time zone of its own here).
-fn clock_time(ms: i64) -> String {
-    let mins = ms.div_euclid(60_000);
-    let (h, m) = (mins.div_euclid(60).rem_euclid(24), mins.rem_euclid(60));
-    let h12 = if h % 12 == 0 { 12 } else { h % 12 };
-    format!("{h12}:{m:02} {}", if h < 12 { "AM" } else { "PM" })
-}
-
 fn text(t: impl Into<SharedString>) -> AnyElement {
     huntaway_a11y::text(t.into()).into_any_element()
 }
@@ -253,9 +244,7 @@ impl SettingsPage {
                     .text_color(tw::red_300())
                     .child(text(e.to_string()))
                     .children(release["rate_limit_reset"].as_str().map(|r| {
-                        let at = crate::data::parse_time(r)
-                            .map(clock_time)
-                            .unwrap_or_default();
+                        let at = crate::automations::text::clock_time(r);
                         div()
                             .text_color(theme::muted())
                             .child(text(format!("GitHub's rate limit resets at {at}.")))

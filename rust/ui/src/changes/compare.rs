@@ -22,7 +22,8 @@ use huntaway_client::Client;
 use huntaway_client::board::{Board, HostItem};
 use huntaway_client::route::Router;
 use huntaway_client::storage::Store;
-use huntaway_protocol::domain::{Resolution, ReviewState, Status, Task};
+use huntaway_markdown::Markdown;
+use huntaway_protocol::domain::{Resolution, ReviewState, ReviewerRun, Status, Task};
 use huntaway_protocol::rpc::fanout::{
     FanoutFacts, PickOutcome, PickOutcomeBranch, PickOutcomePr, PickOutcomePushedBranch,
     PickOutcomeWorktree,
@@ -219,6 +220,8 @@ pub struct CompareView {
     facts_at: Option<(Rc<Vec<FanoutFacts>>, i64)>,
     /// Each one's diff, by task id.
     diffs: HashMap<String, Entity<ChangesView>>,
+    /// What the reviews found, as Markdown, by [`finding_key`].
+    findings: HashMap<String, Entity<Markdown>>,
     shown: Option<String>,
     /// The overview of files opened or folded by hand.
     overview: Option<bool>,
@@ -260,6 +263,7 @@ impl CompareView {
             facts: None,
             facts_at: None,
             diffs: HashMap::new(),
+            findings: HashMap::new(),
             shown: None,
             overview: None,
             picking: None,
@@ -461,6 +465,24 @@ impl CompareView {
                 .find(|c| c.id == id)
                 .map(|c| (c.id.clone(), c.name.clone(), c.agent))
         })
+    }
+
+    /// A Markdown view of everything `t`'s review found, with the text it has now.
+    fn keep_findings(&mut self, t: &T, cx: &mut Context<Self>) {
+        let Some(r) = &t.review else { return };
+        for p in crate::review::model::review_parts(r) {
+            let issues = p.issues.iter().enumerate().map(|(i, s)| (Some(i), s));
+            for (i, text) in p.summary.iter().map(|s| (None, s)).chain(issues) {
+                crate::review::kept_markdown(
+                    &mut self.findings,
+                    &finding_key(&p.thread_id, i),
+                    text,
+                    &self.client,
+                    &t.id,
+                    cx,
+                );
+            }
+        }
     }
 
     /// The bare diff view of `t`, made once.
@@ -724,6 +746,10 @@ impl Render for CompareView {
                 .and_then(|i| labels.get(i).cloned())
                 .unwrap_or_default()
         };
+        for t in &tasks {
+            self.keep_findings(t, cx);
+        }
+        let findings = self.findings.clone();
         let summary = |t: &T, wide: bool, window: &Window| -> AnyElement {
             let picked = !not_done(t) && tasks.iter().all(|o| o.id == t.id || not_done(o));
             summary_view(
@@ -738,6 +764,7 @@ impl Render for CompareView {
                 wide,
                 &host,
                 &board,
+                &findings,
                 window,
             )
         };
@@ -1407,6 +1434,7 @@ fn summary_view(
     wide: bool,
     host: &str,
     board: &Board,
+    findings: &HashMap<String, Entity<Markdown>>,
     window: &Window,
 ) -> AnyElement {
     let secs = facts.map(|f| {
@@ -1589,7 +1617,7 @@ fn summary_view(
                         .text_color(theme::faint())
                         .child(huntaway_a11y::text("REVIEW")),
                 )
-                .child(review_verdict(this, t, board)),
+                .child(review_verdict(this, t, board, findings)),
         )
         .child(
             div()
@@ -1627,12 +1655,14 @@ fn summary_view(
         .into_any_element()
 }
 
-/// A reviewer's part: its thread, label, state, summary and issues.
-type Part = (String, String, ReviewState, Option<String>, Vec<String>);
-
-/// A task's review: its headline, which opens its thread, and what it found (`ReviewVerdict`). Findings are plain text
-/// here, where the React view draws them as Markdown.
-fn review_verdict(this: &gpui::WeakEntity<CompareView>, t: &T, board: &Board) -> AnyElement {
+/// A task's review: its headline, which opens its thread, and what it found (`ReviewVerdict`), in the Markdown views
+/// [`CompareView::keep_findings`] made.
+fn review_verdict(
+    this: &gpui::WeakEntity<CompareView>,
+    t: &T,
+    board: &Board,
+    findings: &HashMap<String, Entity<Markdown>>,
+) -> AnyElement {
     let Some(r) = &t.review else {
         return div()
             .text_color(theme::faint())
@@ -1640,28 +1670,7 @@ fn review_verdict(this: &gpui::WeakEntity<CompareView>, t: &T, board: &Board) ->
             .into_any_element();
     };
     // Each reviewer's part: a review from before there could be several has just its own.
-    let parts: Vec<Part> = if r.reviewers.is_empty() {
-        vec![(
-            r.thread_id.clone(),
-            String::new(),
-            r.state,
-            r.summary.clone(),
-            r.issues.clone(),
-        )]
-    } else {
-        r.reviewers
-            .iter()
-            .map(|p| {
-                (
-                    p.thread_id.clone(),
-                    p.label.clone(),
-                    p.state,
-                    p.summary.clone(),
-                    p.issues.clone(),
-                )
-            })
-            .collect()
-    };
+    let parts = crate::review::model::review_parts(r);
     let waiting = |id: &str| {
         board
             .tasks
@@ -1670,45 +1679,47 @@ fn review_verdict(this: &gpui::WeakEntity<CompareView>, t: &T, board: &Board) ->
     };
     let running_waiting = parts
         .iter()
-        .any(|p| p.2 == ReviewState::Running && waiting(&p.0));
-    let done = parts.iter().filter(|p| p.2 != ReviewState::Running).count();
+        .any(|p| p.state == ReviewState::Running && waiting(&p.thread_id));
+    let done = parts
+        .iter()
+        .filter(|p| p.state != ReviewState::Running)
+        .count();
     let d = describe(r.state, r.issues.len(), running_waiting, done, parts.len());
     // The thread a click opens: the first reviewer that found issues, else one still at it.
     let open = parts
         .iter()
-        .find(|p| p.2 == ReviewState::Issues)
-        .or_else(|| parts.iter().find(|p| p.2 == ReviewState::Running))
+        .find(|p| p.state == ReviewState::Issues)
+        .or_else(|| parts.iter().find(|p| p.state == ReviewState::Running))
         .or(parts.first())
-        .map_or(r.thread_id.clone(), |p| p.0.clone());
-    let findings =
-        |summary: &Option<String>, issues: &[String], running: bool| -> Vec<AnyElement> {
-            let mut out = Vec::new();
-            if let Some(s) = summary.as_ref().filter(|_| !running) {
-                out.push(
-                    div()
-                        .text_color(theme::muted())
-                        .child(huntaway_a11y::text(s.clone()))
-                        .into_any_element(),
-                );
-            }
-            if !issues.is_empty() {
-                out.push(
-                    div()
-                        .flex()
-                        .flex_col()
-                        .gap(px(6.))
-                        .pl(px(16.))
-                        .text_color(theme::muted())
-                        .children(issues.iter().enumerate().map(|(i, s)| {
-                            div().child(huntaway_a11y::text(format!("{}. {s}", i + 1)))
-                        }))
-                        .into_any_element(),
-                );
-            }
-            out
-        };
+        .map_or(r.thread_id.clone(), |p| p.thread_id.clone());
+    let findings = |p: &ReviewerRun| -> Vec<AnyElement> {
+        let mut out = Vec::new();
+        if let Some(md) = findings.get(&finding_key(&p.thread_id, None))
+            && p.state != ReviewState::Running
+            && p.summary.as_deref().is_some_and(|s| !s.is_empty())
+        {
+            out.push(md.clone().into_any_element());
+        }
+        if !p.issues.is_empty() {
+            out.push(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(px(6.))
+                    .text_color(theme::muted())
+                    .children((0..p.issues.len()).filter_map(|i| {
+                        let md = findings.get(&finding_key(&p.thread_id, Some(i)))?;
+                        Some(crate::review::list_item(
+                            i + 1,
+                            md.clone().into_any_element(),
+                        ))
+                    }))
+                    .into_any_element(),
+            );
+        }
+        out
+    };
     let title = {
-        let parts = crate::review::model::review_parts(r);
         let threads: Vec<_> = parts
             .iter()
             .map(|p| board.tasks.get(&p.thread_id).map(|t| &*t.item))
@@ -1742,10 +1753,10 @@ fn review_verdict(this: &gpui::WeakEntity<CompareView>, t: &T, board: &Board) ->
             ),
     );
     if parts.len() > 1 {
-        for (i, (thread, label, state, summary, issues)) in parts.iter().enumerate() {
-            let pd = describe(*state, issues.len(), waiting(thread), 0, 1);
+        for (i, p) in parts.iter().enumerate() {
+            let pd = describe(p.state, p.issues.len(), waiting(&p.thread_id), 0, 1);
             let c = pd.tone.color();
-            let (w, thread) = (this.clone(), thread.clone());
+            let (w, thread) = (this.clone(), p.thread_id.clone());
             out = out.child(
                 div()
                     .flex()
@@ -1760,16 +1771,16 @@ fn review_verdict(this: &gpui::WeakEntity<CompareView>, t: &T, board: &Board) ->
                             .flex()
                             .items_center()
                             .gap(px(6.))
-                            .child(if *state == ReviewState::Running {
+                            .child(if p.state == ReviewState::Running {
                                 spinner(11., theme::status(huntaway_widgets::Status::InReview))
                             } else {
                                 icon(pd.tone.icon(), 11., c).into_any_element()
                             })
                             .child(div().min_w_0().truncate().text_color(theme::fg()).child(
-                                if label.is_empty() {
+                                if p.label.is_empty() {
                                     "Reviewer".to_string()
                                 } else {
-                                    label.clone()
+                                    p.label.clone()
                                 },
                             ))
                             .child(
@@ -1797,17 +1808,21 @@ fn review_verdict(this: &gpui::WeakEntity<CompareView>, t: &T, board: &Board) ->
                                     ),
                             ),
                     )
-                    .children(findings(summary, issues, *state == ReviewState::Running)),
+                    .children(findings(p)),
             );
         }
     } else {
-        out = out.children(findings(
-            &r.summary,
-            &r.issues,
-            r.state == ReviewState::Running,
-        ));
+        out = out.children(parts.first().map(findings).into_iter().flatten());
     }
     out.into_any_element()
+}
+
+/// What one of a reviewer's findings is kept by: its summary, or an issue.
+fn finding_key(thread: &str, issue: Option<usize>) -> String {
+    match issue {
+        None => format!("{thread}:summary"),
+        Some(i) => format!("{thread}:issue:{i}"),
+    }
 }
 
 /// A tick box with its label and what it does under it (`Check`).

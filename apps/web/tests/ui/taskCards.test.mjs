@@ -171,6 +171,30 @@ test("task cards keep their status bar on one line, and show words once there's 
   })
 })
 
+test("a waiting agent's card and row link the pull request it watches", async () => {
+  const t = await server.rpc("tasks.create", { task: { project_id: project.id, title: "Card: watches a pull request", status: "in_progress" } })
+  const pull_request = { url: "https://github.com/o/r/pull/12", repo: "o/r", number: 12, events: ["checks_failed"] }
+  const agent_wait = { reason: "CI on the branch", since: ago(600), until: later(1800), tasks: [], call_id: "call", run_id: "run", pull_request }
+  const dress = (x) => (x.id === t.id ? { ...x, running: true, run_started_at: ago(900), agent_wait } : x)
+  await withBrowser(server, {}, async (ui) => {
+    const { page } = ui
+    await routeSockets(page, {
+      rewrite: (tag, value) => (tag === "board.watch" && value.type === "snapshot" ? { ...value, tasks: value.tasks.map(dress) } : value),
+    })
+    await ui.run([`goto /p/${project.id}`])
+    for (const view of ["Board view", "List view"]) {
+      await ui.run([`click ${view}`])
+      const card = page.locator(`[data-task="${t.id}"]`)
+      const link = card.locator("a", { hasText: "watching #12" })
+      await link.waitFor()
+      assert.equal(await link.getAttribute("href"), pull_request.url)
+      assert.match((await card.innerText()).replace(/\s+/g, " "), /CI on the branch · watching #12/)
+      assert.ok(await card.locator("[title*='or until o/r#12 has failed checks']").count())
+    }
+    await ui.run(["click Board view"])
+  })
+})
+
 // HA-316: a card lists its agent's todo list, the first five items and how many more; the demo's task at work has seven.
 test("a card lists its agent's todos, five of them and how many more", async () => {
   await withBrowser(server, {}, async (ui) => {

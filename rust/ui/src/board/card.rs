@@ -21,6 +21,7 @@ use crate::app::AppState;
 use crate::model::{self, HTask, Progress, ws};
 use crate::parts::{Places, icon, text};
 use huntaway_a11y::{A11yExt as _, Node, Role};
+use huntaway_widgets::tooltip::Titled as _;
 
 /// What every card is drawn with besides its task.
 #[derive(Clone)]
@@ -288,19 +289,61 @@ fn card_todos(t: &HTask) -> Div {
         })
 }
 
-/// What a waiting agent said it waits for (`WaitReason`).
-fn wait_reason(t: &HTask) -> Option<String> {
+/// What a waiting agent said it waits for, and the pull request it watches, linked (`WaitReason`): on up to two lines, or
+/// on one in the list (`line`).
+fn wait_reason(t: &HTask, leading: f32, line: bool) -> Option<AnyElement> {
     let w = model::agent_waiting(t)?;
-    let pr = w
-        .pull_request
-        .as_ref()
-        .map(|p| format!("watching #{}", p.number));
-    match (w.reason.as_deref().filter(|r| !r.is_empty()), pr) {
-        (None, None) => None,
-        (Some(r), None) => Some(r.to_owned()),
-        (None, Some(p)) => Some(p),
-        (Some(r), Some(p)) => Some(format!("{r} · {p}")),
+    let reason = w.reason.as_deref().filter(|r| !r.is_empty());
+    let pr = w.pull_request.as_ref();
+    if reason.is_none() && pr.is_none() {
+        return None;
     }
+    let el = div()
+        .text_size(px(12.))
+        .line_height(px(leading))
+        .text_color(theme::muted());
+    let title = model::wait_title(w);
+    let node = Node::new(Role::Generic);
+    let Some(pr) = pr else {
+        return reason.map(|r| {
+            el.id("wait-reason")
+                .map(|d| if line { d.truncate() } else { d.line_clamp(2) })
+                .child(huntaway_a11y::text(r.to_owned()))
+                .titled(node, title)
+                .into_any_element()
+        });
+    };
+    let link = huntaway_widgets::links::link("watching", pr.url.clone().into())
+        .flex()
+        .flex_none()
+        .items_center()
+        .gap(px(3.5))
+        .hover(|s| s.text_color(theme::fg()))
+        .child(huntaway_widgets::icon(
+            huntaway_widgets::Icon::GitPullRequest,
+            11.,
+            theme::muted(),
+        ))
+        .child(huntaway_a11y::text(format!("watching #{}", pr.number)));
+    Some(
+        el.id("wait-reason")
+            .flex()
+            .min_w_0()
+            .overflow_hidden()
+            .when(!line, |d| d.flex_wrap().max_h(px(2. * leading)))
+            .when_some(reason, |d, r| {
+                d.child(
+                    div()
+                        .min_w_0()
+                        .when(line, |d| d.truncate())
+                        .child(huntaway_a11y::text(r.to_owned())),
+                )
+                .child(huntaway_a11y::text("\u{a0}\u{b7}\u{a0}"))
+            })
+            .child(link)
+            .titled(node, title)
+            .into_any_element(),
+    )
 }
 
 /// The links row: preview, branch, pull request, checks, external links and cost.
@@ -574,16 +617,8 @@ fn card(
                 )
             },
         )
-        .when_some(wait_reason(t), |d, w| {
-            d.child(
-                div()
-                    .mt(px(4.))
-                    .line_clamp(2)
-                    .text_size(px(12.))
-                    .line_height(px(16.5))
-                    .text_color(theme::muted())
-                    .child(huntaway_a11y::text(w)),
-            )
+        .when_some(wait_reason(t, 16.5, false), |d, w| {
+            d.child(div().mt(px(4.)).child(w))
         })
         .when(!t.todos.is_empty(), |d| {
             d.child(card_todos(t).a11y(Node::new(Role::List).name("Todo list")))
@@ -814,16 +849,8 @@ fn row(t: &HTask, env: &CardEnv, focus: &FocusHandle, window: &Window) -> impl I
                 )
             },
         )
-        .when_some(wait_reason(t), |d, w| {
-            d.child(
-                div()
-                    .mt(px(2.))
-                    .truncate()
-                    .text_size(px(12.))
-                    .line_height(px(18.))
-                    .text_color(theme::muted())
-                    .child(huntaway_a11y::text(w)),
-            )
+        .when_some(wait_reason(t, 18., true), |d, w| {
+            d.child(div().mt(px(2.)).child(w))
         });
     let meta_el = div()
         .flex()
