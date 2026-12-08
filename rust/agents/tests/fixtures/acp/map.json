@@ -4392,8 +4392,8 @@
     },
     "decoded": true,
     "lines": [
-     "{\"method\":\"item/started\",\"params\":{\"threadId\":\"sess-1\",\"turnId\":\"s:turn:1\",\"item\":{\"type\":\"mcpToolCall\",\"id\":\"s:tool:w1\",\"status\":\"inProgress\",\"server\":\"huntaway\",\"tool\":\"wait\",\"arguments\":{}}}}",
-     "{\"id\":4,\"method\":\"acp/requestPermission\",\"params\":{\"threadId\":\"sess-1\",\"turnId\":\"s:turn:1\",\"itemId\":\"s:tool:w1\",\"tool\":\"mcp__huntaway__wait\",\"title\":\"Run wait?\",\"input\":{},\"server\":\"huntaway\",\"server_tool\":\"wait\",\"server_named\":true},\"item\":{\"type\":\"mcpToolCall\",\"id\":\"s:tool:w1\",\"status\":\"inProgress\",\"server\":\"huntaway\",\"tool\":\"wait\",\"arguments\":{}}}"
+     "{\"method\":\"item/started\",\"params\":{\"threadId\":\"sess-1\",\"turnId\":\"s:turn:1\",\"item\":{\"type\":\"mcpToolCall\",\"id\":\"s:tool:w1\",\"status\":\"inProgress\",\"server\":\"mcp\",\"tool\":\"tool\",\"arguments\":{}}}}",
+     "{\"id\":4,\"method\":\"acp/requestPermission\",\"params\":{\"threadId\":\"sess-1\",\"turnId\":\"s:turn:1\",\"itemId\":\"s:tool:w1\",\"tool\":\"mcp__mcp__tool\",\"title\":\"Run wait?\",\"input\":{},\"server_named\":false},\"item\":{\"type\":\"mcpToolCall\",\"id\":\"s:tool:w1\",\"status\":\"inProgress\",\"server\":\"mcp\",\"tool\":\"tool\",\"arguments\":{}}}"
     ],
     "pending": {
      "id": 4,
@@ -4401,6 +4401,405 @@
      "toolCallId": "w1",
      "question": false
     }
+   },
+   {
+    "op": "end",
+    "end": {
+     "_tag": "Stopped",
+     "stopReason": "end_turn",
+     "usage": null
+    },
+    "lines": [
+     "{\"method\":\"turn/completed\",\"params\":{\"threadId\":\"sess-1\",\"turn\":{\"id\":\"s:turn:1\",\"status\":\"completed\",\"items\":[],\"error\":null}}}"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "call_mcp_tool is the call of the server's tool it names, not a command",
+  "seed": "s",
+  "thread": "sess-1",
+  "servers": [
+   "huntaway",
+   "gh"
+  ],
+  "steps": [
+   {
+    "op": "started",
+    "lines": [
+     "{\"method\":\"thread/started\",\"params\":{\"thread\":{\"id\":\"sess-1\"}}}",
+     "{\"method\":\"huntaway/model\",\"params\":{\"threadId\":\"sess-1\",\"model\":\"fake-pro\"}}"
+    ]
+   },
+   {
+    "op": "turn",
+    "lines": [
+     "{\"method\":\"turn/started\",\"params\":{\"threadId\":\"sess-1\",\"turn\":{\"id\":\"s:turn:1\",\"status\":\"inProgress\",\"items\":[]}}}"
+    ]
+   },
+   {
+    "op": "update",
+    "update": {
+     "sessionUpdate": "tool_call",
+     "toolCallId": "u1",
+     "name": "call_mcp_tool",
+     "kind": "execute",
+     "title": "MCP Tool update_task",
+     "rawInput": {
+      "Arguments": {
+       "task_id": "TES-1",
+       "title": "Renamed"
+      },
+      "ServerName": "huntaway",
+      "ToolName": "update_task"
+     },
+     "status": "in_progress"
+    },
+    "decoded": true,
+    "lines": [
+     "{\"method\":\"item/started\",\"params\":{\"threadId\":\"sess-1\",\"turnId\":\"s:turn:1\",\"item\":{\"type\":\"mcpToolCall\",\"id\":\"s:tool:u1\",\"status\":\"inProgress\",\"server\":\"huntaway\",\"tool\":\"update_task\",\"arguments\":{\"task_id\":\"TES-1\",\"title\":\"Renamed\"}}}}"
+    ]
+   },
+   {
+    "op": "ask",
+    "acpId": 1,
+    "params": {
+     "toolCall": {
+      "toolCallId": "u1",
+      "name": "call_mcp_tool",
+      "kind": "execute",
+      "title": "MCP Tool update_task",
+      "rawInput": {
+       "Arguments": {
+        "task_id": "TES-1",
+        "title": "Renamed"
+       },
+       "ServerName": "huntaway",
+       "ToolName": "update_task"
+      },
+      "status": "pending"
+     },
+     "options": [
+      {
+       "optionId": "allow",
+       "name": "Allow",
+       "kind": "allow_once"
+      },
+      {
+       "optionId": "always",
+       "name": "Always",
+       "kind": "allow_always"
+      },
+      {
+       "optionId": "deny",
+       "name": "Deny",
+       "kind": "reject_once"
+      }
+     ]
+    },
+    "decoded": true,
+    "lines": [
+     "{\"id\":1,\"method\":\"acp/requestPermission\",\"params\":{\"threadId\":\"sess-1\",\"turnId\":\"s:turn:1\",\"itemId\":\"s:tool:u1\",\"tool\":\"mcp__huntaway__update_task\",\"title\":\"MCP Tool update_task\",\"input\":{\"task_id\":\"TES-1\",\"title\":\"Renamed\"},\"server\":\"huntaway\",\"server_tool\":\"update_task\",\"server_named\":true},\"item\":{\"type\":\"mcpToolCall\",\"id\":\"s:tool:u1\",\"status\":\"inProgress\",\"server\":\"huntaway\",\"tool\":\"update_task\",\"arguments\":{\"task_id\":\"TES-1\",\"title\":\"Renamed\"}}}"
+    ],
+    "pending": {
+     "id": 1,
+     "acpId": 1,
+     "toolCallId": "u1",
+     "question": false
+    }
+   },
+   {
+    "op": "update",
+    "update": {
+     "sessionUpdate": "tool_call_update",
+     "toolCallId": "u1",
+     "name": "call_mcp_tool",
+     "kind": "execute",
+     "title": "MCP Tool update_task",
+     "rawInput": {
+      "Arguments": {
+       "task_id": "TES-1",
+       "title": "Renamed"
+      },
+      "ServerName": "huntaway",
+      "ToolName": "update_task"
+     },
+     "status": "completed",
+     "rawOutput": "renamed"
+    },
+    "decoded": true,
+    "lines": [
+     "{\"method\":\"item/completed\",\"params\":{\"threadId\":\"sess-1\",\"turnId\":\"s:turn:1\",\"item\":{\"type\":\"mcpToolCall\",\"id\":\"s:tool:u1\",\"status\":\"completed\",\"server\":\"huntaway\",\"tool\":\"update_task\",\"arguments\":{\"task_id\":\"TES-1\",\"title\":\"Renamed\"},\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"renamed\"}]},\"error\":null}}}"
+    ]
+   },
+   {
+    "op": "ask",
+    "acpId": 2,
+    "params": {
+     "toolCall": {
+      "toolCallId": "g1",
+      "name": "call_mcp_tool",
+      "kind": "execute",
+      "title": "MCP Tool pr_merge",
+      "rawInput": {
+       "Arguments": {
+        "pr": "42"
+       },
+       "ServerName": "gh",
+       "ToolName": "pr_merge"
+      }
+     },
+     "options": [
+      {
+       "optionId": "allow",
+       "name": "Allow",
+       "kind": "allow_once"
+      },
+      {
+       "optionId": "always",
+       "name": "Always",
+       "kind": "allow_always"
+      },
+      {
+       "optionId": "deny",
+       "name": "Deny",
+       "kind": "reject_once"
+      }
+     ]
+    },
+    "decoded": true,
+    "lines": [
+     "{\"method\":\"item/started\",\"params\":{\"threadId\":\"sess-1\",\"turnId\":\"s:turn:1\",\"item\":{\"type\":\"mcpToolCall\",\"id\":\"s:tool:g1\",\"status\":\"inProgress\",\"server\":\"gh\",\"tool\":\"pr_merge\",\"arguments\":{\"pr\":\"42\"}}}}",
+     "{\"id\":2,\"method\":\"acp/requestPermission\",\"params\":{\"threadId\":\"sess-1\",\"turnId\":\"s:turn:1\",\"itemId\":\"s:tool:g1\",\"tool\":\"mcp__gh__pr_merge\",\"title\":\"MCP Tool pr_merge\",\"input\":{\"pr\":\"42\"},\"server\":\"gh\",\"server_tool\":\"pr_merge\",\"server_named\":true},\"item\":{\"type\":\"mcpToolCall\",\"id\":\"s:tool:g1\",\"status\":\"inProgress\",\"server\":\"gh\",\"tool\":\"pr_merge\",\"arguments\":{\"pr\":\"42\"}}}"
+    ],
+    "pending": {
+     "id": 2,
+     "acpId": 2,
+     "toolCallId": "g1",
+     "question": false
+    }
+   },
+   {
+    "op": "ask",
+    "acpId": 3,
+    "params": {
+     "toolCall": {
+      "toolCallId": "o1",
+      "name": "call_mcp_tool",
+      "kind": "execute",
+      "title": "MCP Tool lookup",
+      "rawInput": {
+       "Arguments": "x",
+       "ServerName": "global",
+       "ToolName": "lookup"
+      }
+     },
+     "options": [
+      {
+       "optionId": "allow",
+       "name": "Allow",
+       "kind": "allow_once"
+      },
+      {
+       "optionId": "always",
+       "name": "Always",
+       "kind": "allow_always"
+      },
+      {
+       "optionId": "deny",
+       "name": "Deny",
+       "kind": "reject_once"
+      }
+     ]
+    },
+    "decoded": true,
+    "lines": [
+     "{\"method\":\"item/started\",\"params\":{\"threadId\":\"sess-1\",\"turnId\":\"s:turn:1\",\"item\":{\"type\":\"mcpToolCall\",\"id\":\"s:tool:o1\",\"status\":\"inProgress\",\"server\":\"global\",\"tool\":\"lookup\",\"arguments\":{\"input\":\"x\"}}}}",
+     "{\"id\":3,\"method\":\"acp/requestPermission\",\"params\":{\"threadId\":\"sess-1\",\"turnId\":\"s:turn:1\",\"itemId\":\"s:tool:o1\",\"tool\":\"mcp__global__lookup\",\"title\":\"MCP Tool lookup\",\"input\":{\"input\":\"x\"},\"server\":\"global\",\"server_tool\":\"lookup\",\"server_named\":false},\"item\":{\"type\":\"mcpToolCall\",\"id\":\"s:tool:o1\",\"status\":\"inProgress\",\"server\":\"global\",\"tool\":\"lookup\",\"arguments\":{\"input\":\"x\"}}}"
+    ],
+    "pending": {
+     "id": 3,
+     "acpId": 3,
+     "toolCallId": "o1",
+     "question": false
+    }
+   },
+   {
+    "op": "update",
+    "update": {
+     "sessionUpdate": "tool_call",
+     "toolCallId": "l1",
+     "name": "call_mcp_tool",
+     "kind": "execute",
+     "title": "MCP Tool",
+     "status": "pending"
+    },
+    "decoded": true,
+    "lines": []
+   },
+   {
+    "op": "update",
+    "update": {
+     "sessionUpdate": "tool_call_update",
+     "toolCallId": "l1",
+     "name": "call_mcp_tool",
+     "kind": "execute",
+     "title": "MCP Tool get_task",
+     "rawInput": {
+      "Arguments": {},
+      "ServerName": "huntaway",
+      "ToolName": "get_task"
+     },
+     "status": "in_progress"
+    },
+    "decoded": true,
+    "lines": [
+     "{\"method\":\"item/started\",\"params\":{\"threadId\":\"sess-1\",\"turnId\":\"s:turn:1\",\"item\":{\"type\":\"mcpToolCall\",\"id\":\"s:tool:l1\",\"status\":\"inProgress\",\"server\":\"huntaway\",\"tool\":\"get_task\",\"arguments\":{}}}}"
+    ]
+   },
+   {
+    "op": "ask",
+    "acpId": 4,
+    "params": {
+     "toolCall": {
+      "toolCallId": "n1",
+      "name": "call_mcp_tool",
+      "kind": "execute",
+      "title": "MCP Tool"
+     },
+     "options": [
+      {
+       "optionId": "allow",
+       "name": "Allow",
+       "kind": "allow_once"
+      },
+      {
+       "optionId": "always",
+       "name": "Always",
+       "kind": "allow_always"
+      },
+      {
+       "optionId": "deny",
+       "name": "Deny",
+       "kind": "reject_once"
+      }
+     ]
+    },
+    "decoded": true,
+    "lines": [
+     "{\"method\":\"item/started\",\"params\":{\"threadId\":\"sess-1\",\"turnId\":\"s:turn:1\",\"item\":{\"type\":\"mcpToolCall\",\"id\":\"s:tool:n1\",\"status\":\"inProgress\",\"server\":\"mcp\",\"tool\":\"tool\",\"arguments\":{}}}}",
+     "{\"id\":4,\"method\":\"acp/requestPermission\",\"params\":{\"threadId\":\"sess-1\",\"turnId\":\"s:turn:1\",\"itemId\":\"s:tool:n1\",\"tool\":\"mcp__mcp__tool\",\"title\":\"MCP Tool\",\"input\":{},\"server_named\":false},\"item\":{\"type\":\"mcpToolCall\",\"id\":\"s:tool:n1\",\"status\":\"inProgress\",\"server\":\"mcp\",\"tool\":\"tool\",\"arguments\":{}}}"
+    ],
+    "pending": {
+     "id": 4,
+     "acpId": 4,
+     "toolCallId": "n1",
+     "question": false
+    }
+   },
+   {
+    "op": "ask",
+    "acpId": 5,
+    "params": {
+     "toolCall": {
+      "toolCallId": "c1",
+      "name": "run_command",
+      "kind": "execute",
+      "title": "call_mcp_tool",
+      "rawInput": {
+       "Arguments": {},
+       "ServerName": "huntaway",
+       "ToolName": "get_task"
+      }
+     },
+     "options": [
+      {
+       "optionId": "allow",
+       "name": "Allow",
+       "kind": "allow_once"
+      },
+      {
+       "optionId": "always",
+       "name": "Always",
+       "kind": "allow_always"
+      },
+      {
+       "optionId": "deny",
+       "name": "Deny",
+       "kind": "reject_once"
+      }
+     ]
+    },
+    "decoded": true,
+    "lines": [
+     "{\"method\":\"item/started\",\"params\":{\"threadId\":\"sess-1\",\"turnId\":\"s:turn:1\",\"item\":{\"type\":\"commandExecution\",\"id\":\"s:tool:c1\",\"status\":\"inProgress\",\"command\":\"call_mcp_tool\",\"cwd\":null}}}",
+     "{\"id\":5,\"method\":\"item/commandExecution/requestApproval\",\"params\":{\"threadId\":\"sess-1\",\"turnId\":\"s:turn:1\",\"itemId\":\"s:tool:c1\",\"command\":\"call_mcp_tool\",\"cwd\":null},\"item\":{\"type\":\"commandExecution\",\"id\":\"s:tool:c1\",\"status\":\"inProgress\",\"command\":\"call_mcp_tool\",\"cwd\":null}}"
+    ],
+    "pending": {
+     "id": 5,
+     "acpId": 5,
+     "toolCallId": "c1",
+     "question": false
+    }
+   },
+   {
+    "op": "update",
+    "update": {
+     "sessionUpdate": "tool_call",
+     "toolCallId": "e1",
+     "name": "call_mcp_tool",
+     "kind": "execute",
+     "title": "MCP Tool",
+     "status": "pending"
+    },
+    "decoded": true,
+    "lines": []
+   },
+   {
+    "op": "update",
+    "update": {
+     "sessionUpdate": "tool_call_update",
+     "toolCallId": "e1",
+     "status": "failed",
+     "rawOutput": "no such tool"
+    },
+    "decoded": true,
+    "lines": [
+     "{\"method\":\"item/started\",\"params\":{\"threadId\":\"sess-1\",\"turnId\":\"s:turn:1\",\"item\":{\"type\":\"mcpToolCall\",\"id\":\"s:tool:e1\",\"status\":\"failed\",\"server\":\"mcp\",\"tool\":\"tool\",\"arguments\":{},\"result\":null,\"error\":{\"message\":\"no such tool\"}}}}",
+     "{\"method\":\"item/completed\",\"params\":{\"threadId\":\"sess-1\",\"turnId\":\"s:turn:1\",\"item\":{\"type\":\"mcpToolCall\",\"id\":\"s:tool:e1\",\"status\":\"failed\",\"server\":\"mcp\",\"tool\":\"tool\",\"arguments\":{},\"result\":null,\"error\":{\"message\":\"no such tool\"}}}}"
+    ]
+   },
+   {
+    "op": "update",
+    "update": {
+     "sessionUpdate": "tool_call",
+     "toolCallId": "f1",
+     "kind": "execute",
+     "status": "pending"
+    },
+    "decoded": true,
+    "lines": []
+   },
+   {
+    "op": "update",
+    "update": {
+     "sessionUpdate": "tool_call_update",
+     "toolCallId": "f1",
+     "name": "call_mcp_tool",
+     "kind": "execute",
+     "title": "MCP Tool pr_view",
+     "rawInput": {
+      "Arguments": null,
+      "ServerName": "gh",
+      "ToolName": "pr_view"
+     },
+     "status": "completed"
+    },
+    "decoded": true,
+    "lines": [
+     "{\"method\":\"item/started\",\"params\":{\"threadId\":\"sess-1\",\"turnId\":\"s:turn:1\",\"item\":{\"type\":\"mcpToolCall\",\"id\":\"s:tool:f1\",\"status\":\"completed\",\"server\":\"gh\",\"tool\":\"pr_view\",\"arguments\":{},\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"\"}]},\"error\":null}}}",
+     "{\"method\":\"item/completed\",\"params\":{\"threadId\":\"sess-1\",\"turnId\":\"s:turn:1\",\"item\":{\"type\":\"mcpToolCall\",\"id\":\"s:tool:f1\",\"status\":\"completed\",\"server\":\"gh\",\"tool\":\"pr_view\",\"arguments\":{},\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"\"}]},\"error\":null}}}"
+    ]
    },
    {
     "op": "end",

@@ -84,7 +84,7 @@ fn names(v: &Value) -> Vec<String> {
 fn every_run_of_the_mapping_is_the_typescripts() {
     let runs = fixture("acp/map.json");
     let runs = runs.as_array().unwrap();
-    assert_eq!(runs.len(), 23);
+    assert_eq!(runs.len(), 24);
     let mut steps = 0;
     for run in runs {
         let name = run["name"].as_str().unwrap();
@@ -171,7 +171,7 @@ fn every_run_of_the_mapping_is_the_typescripts() {
             }
         }
     }
-    assert_eq!(steps, 269);
+    assert_eq!(steps, 285);
 }
 
 fn facts(s: &huntaway_agents::acp::protocol::SessionResponse) -> Value {
@@ -370,7 +370,48 @@ fn every_mcp_name_splits_as_the_typescripts() {
             assert_eq!(ours, c[1], "{} with {}", c[0], set["servers"]);
         }
     }
-    assert_eq!(seen, 864);
+    assert_eq!(seen, 888);
+}
+
+/// HE-156: what Antigravity 1.5.26's `call_mcp_tool` is asked about as and shown as, and what only looks like one.
+#[test]
+fn every_called_mcp_tool_is_the_typescripts() {
+    let t = fixture("acp/tables.json");
+    let mut seen = 0;
+    for set in t["calledTools"].as_array().unwrap() {
+        for c in set["cases"].as_array().unwrap() {
+            seen += 1;
+            let state = || {
+                let mut s = initial_state("s", "t", names(&set["servers"]));
+                start_turn(&mut s);
+                s
+            };
+            let req = decode_permission(&json!({"toolCall": c[0], "options": []})).unwrap();
+            let (lines, _) = ask_permission(&mut state(), json!(1), &req);
+            let line = lines.last().unwrap();
+            let p = &line["params"];
+            let asked = json!([
+                line["method"],
+                line["item"]["type"],
+                p["tool"],
+                p["server"],
+                p["server_tool"],
+                p["server_named"],
+                p.get("input").map(stringify),
+            ]);
+            assert_eq!(asked, c[1], "{} with {}", c[0], set["servers"]);
+            let mut u = c[0].clone();
+            u["sessionUpdate"] = json!("tool_call");
+            u["status"] = json!("pending");
+            let shown: Vec<Value> = update(&mut state(), &session_update(&u).unwrap())
+                .iter()
+                .map(|l| &l["params"]["item"])
+                .map(|i| json!([i["type"], i["server"], i["tool"]]))
+                .collect();
+            assert_eq!(json!(shown), c[2], "{} with {}", c[0], set["servers"]);
+        }
+    }
+    assert_eq!(seen, 688);
 }
 
 /// HE-147: which MCP tools `acp.json`'s `approved_mcp` pre-approves.

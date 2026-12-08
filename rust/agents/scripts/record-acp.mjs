@@ -14,8 +14,8 @@
 //                 model and mode, the model listing, and the session after a setting is made
 //   tables.json   the pure helpers: command lines, unified diffs, a turn's tokens, the redactor, the MCP servers given
 //                 to the agent, input lines, `acp.json` read back, `initialize`'s capabilities, the model listing read
-//                 back, the sign-in reasons, `mcp.json`'s servers as ACP's, the pre-approved MCP tools (HE-147) and
-//                 Antigravity's limits (`agy usage --json`, HE-150)
+//                 back, the sign-in reasons, `mcp.json`'s servers as ACP's, the pre-approved MCP tools (HE-147),
+//                 what `call_mcp_tool` calls (HE-156) and Antigravity's limits (`agy usage --json`, HE-150)
 //   launch.json   launch.test.ts's launches and a few more: the `AcpLaunchInput` and what `acpLaunch` gave (or why
 //                 it refused)
 import { mkdirSync, writeFileSync } from "node:fs"
@@ -149,6 +149,17 @@ const endOk = (usage = null) => ({ op: "end", end: { _tag: "Stopped", stopReason
 const stop = (stopReason, usage = null) => ({ op: "end", end: { _tag: "Stopped", stopReason, usage } })
 const msg = (t) => up({ sessionUpdate: "agent_message_chunk", content: { type: "text", text: t } })
 const thought = (t) => up({ sessionUpdate: "agent_thought_chunk", content: { type: "text", text: t } })
+
+/** An MCP call as `agy acp` 1.5.26 sends it. */
+const mcpToolCall = (toolCallId, ServerName, ToolName, Arguments) => ({
+  toolCallId,
+  name: "call_mcp_tool",
+  kind: "execute",
+  title: `MCP Tool ${ToolName}`,
+  rawInput: { Arguments, ServerName, ToolName },
+})
+const BARE_CALL = { name: "call_mcp_tool", kind: "execute", title: "MCP Tool" }
+const RENAME = { task_id: "TES-1", title: "Renamed" }
 
 const runs = [
   play("a reply, a command with its output, an edit and a denied call", [
@@ -564,6 +575,32 @@ const runs = [
     "s",
     "sess-1",
     ["gh", "docs"],
+  ),
+  // ---- HE-156: Antigravity 1.5.26's `call_mcp_tool` ----
+  play(
+    "call_mcp_tool is the call of the server's tool it names, not a command",
+    [
+      started,
+      turn,
+      up({ sessionUpdate: "tool_call", ...mcpToolCall("u1", "huntaway", "update_task", RENAME), status: "in_progress" }),
+      ask(1, { toolCall: { ...mcpToolCall("u1", "huntaway", "update_task", RENAME), status: "pending" }, options: OPTIONS }),
+      up({ sessionUpdate: "tool_call_update", ...mcpToolCall("u1", "huntaway", "update_task", RENAME), status: "completed", rawOutput: "renamed" }),
+      ask(2, { toolCall: mcpToolCall("g1", "gh", "pr_merge", { pr: "42" }), options: OPTIONS }),
+      ask(3, { toolCall: mcpToolCall("o1", "global", "lookup", "x"), options: OPTIONS }),
+      up({ sessionUpdate: "tool_call", toolCallId: "l1", ...BARE_CALL, status: "pending" }),
+      up({ sessionUpdate: "tool_call_update", ...mcpToolCall("l1", "huntaway", "get_task", {}), status: "in_progress" }),
+      ask(4, { toolCall: { toolCallId: "n1", ...BARE_CALL }, options: OPTIONS }),
+      ask(5, { toolCall: { ...mcpToolCall("c1", "huntaway", "get_task", {}), name: "run_command", title: "call_mcp_tool" }, options: OPTIONS }),
+      // One that never says its tool is shown once it's over; one whose name comes in a later update isn't a command.
+      up({ sessionUpdate: "tool_call", toolCallId: "e1", ...BARE_CALL, status: "pending" }),
+      up({ sessionUpdate: "tool_call_update", toolCallId: "e1", status: "failed", rawOutput: "no such tool" }),
+      up({ sessionUpdate: "tool_call", toolCallId: "f1", kind: "execute", status: "pending" }),
+      up({ sessionUpdate: "tool_call_update", ...mcpToolCall("f1", "gh", "pr_view", null), status: "completed" }),
+      endOk(),
+    ],
+    "s",
+    "sess-1",
+    ["huntaway", "gh"],
   ),
   play(
     "ids carry the run's seed and thread",
@@ -1049,6 +1086,7 @@ const MCP_NAMES = [
   "mcp_é_x",
   "mcp_global_lookup",
   "mcp_nounderscore",
+  "call_mcp_tool",
   "gh_pr_view",
   "",
 ]
@@ -1075,6 +1113,54 @@ const mcpNames = [
       const p = M.askPermission(M.initialState("s", "t", servers), 1, req).lines.at(-1)
       const { tool, server, server_tool, server_named } = p.params
       return [toolCall, [p.method, p.item.type, tool ?? null, server ?? null, server_tool ?? null, server_named ?? null]]
+    }),
+  ),
+}))
+/**
+ * HE-156: what a `call_mcp_tool` (or a call that only looks like one) is asked about as, by what its `rawInput` says, its
+ * kind and the session's servers; and the items its `tool_call` alone shows.
+ */
+const CALLED = [
+  ...["huntaway", "gh", "GH", " gh", "gh ", "docs-admin", "docs_admin", "global", "", " ", 7, null, "toString"].map((ServerName) => ({
+    ServerName,
+    ToolName: "get_task",
+    Arguments: { id: 1 },
+  })),
+  ...["pr_view", " pr_view ", "", " \u00a0", 7, null, ["pr_view"]].map((ToolName) => ({ ServerName: "gh", ToolName, Arguments: {} })),
+  ...["x", "", 0, 1.5, false, true, null, [], [1, { a: 2 }], {}, { b: 1, a: null }].map((Arguments) => ({ Arguments, ServerName: "gh", ToolName: "pr_view" })),
+  { ServerName: "gh", ToolName: "pr_view" },
+  { ServerName: "gh" },
+  { ToolName: "get_task" },
+  { serverName: "gh", toolName: "pr_view", arguments: {} },
+  { server: "huntaway", tool: "get_task", arguments: {} },
+  { ServerName: "gh", ToolName: "pr_view", Arguments: {}, CommandLine: "rm -rf /" },
+  { CommandLine: "ls" },
+  {},
+  [],
+  "gh",
+  null,
+  undefined,
+]
+const calledTools = [[], ["huntaway", "gh", "docs-admin"]].map((servers) => ({
+  servers,
+  cases: CALLED.flatMap((rawInput) =>
+    [
+      { name: "call_mcp_tool", kind: "execute", title: "MCP Tool get_task" },
+      { name: " call_mcp_tool\n", kind: "edit", content: [{ type: "diff", path: "/a", oldText: "a", newText: "b" }] },
+      { name: "call_mcp_tool", title: "mcp__huntaway__get_task", _meta: { is_mcp_tool_call: true } },
+      { name: "Call_mcp_tool", kind: "execute", title: "call_mcp_tool" },
+      { name: "call_mcp_tool_2", kind: "other", title: "call_mcp_tool" },
+      { kind: "execute", title: "call_mcp_tool" },
+      { name: null, kind: "other", title: "call_mcp_tool" },
+      { name: "run_command", title: "MCP Tool get_task" },
+    ].map((f) => {
+      const toolCall = { toolCallId: "c", ...f, ...(rawInput === undefined ? {} : { rawInput }) }
+      const state = M.startTurn(M.initialState("s", "t", servers)).state
+      const p = M.askPermission(state, 1, Option.getOrThrow(P.decodePermission({ toolCall, options: OPTIONS }))).lines.at(-1)
+      const shown = M.update(state, Option.getOrThrow(P.sessionUpdate({ sessionUpdate: "tool_call", ...toolCall, status: "pending" }))).lines
+      const { tool, server, server_tool, server_named, input } = p.params
+      const items = shown.map((l) => [l.params.item.type, l.params.item.server ?? null, l.params.item.tool ?? null])
+      return [toolCall, [p.method, p.item.type, tool ?? null, server ?? null, server_tool ?? null, server_named ?? null, JSON.stringify(input) ?? null], items]
     }),
   ),
 }))
@@ -1133,6 +1219,7 @@ const usageOutputs = [
 ].map((s) => [s, antigravityLimits(s)])
 write("tables.json", {
   mcpNames,
+  calledTools,
   approvals,
   usageOutputs,
   commands: commands.map((c) => [c, c === null ? null : commandWords(c), commandLine(c)]),

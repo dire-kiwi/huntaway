@@ -1246,47 +1246,62 @@
        "optional": true,
        "schema": {
         "type": "union",
-        "expected": "\"minimal\" | \"low\" | \"medium\" | \"high\" | \"xhigh\" | \"max\" | \"ultra\" | \"\"",
+        "expected": "\"minimal\" | \"low\" | \"medium\" | \"high\" | \"xhigh\" | \"max\" | \"ultra\" | string",
         "members": [
          {
-          "type": "literal",
-          "expected": "\"minimal\"",
-          "value": "minimal"
+          "type": "union",
+          "expected": "\"minimal\" | \"low\" | \"medium\" | \"high\" | \"xhigh\" | \"max\" | \"ultra\"",
+          "members": [
+           {
+            "type": "literal",
+            "expected": "\"minimal\"",
+            "value": "minimal"
+           },
+           {
+            "type": "literal",
+            "expected": "\"low\"",
+            "value": "low"
+           },
+           {
+            "type": "literal",
+            "expected": "\"medium\"",
+            "value": "medium"
+           },
+           {
+            "type": "literal",
+            "expected": "\"high\"",
+            "value": "high"
+           },
+           {
+            "type": "literal",
+            "expected": "\"xhigh\"",
+            "value": "xhigh"
+           },
+           {
+            "type": "literal",
+            "expected": "\"max\"",
+            "value": "max"
+           },
+           {
+            "type": "literal",
+            "expected": "\"ultra\"",
+            "value": "ultra"
+           }
+          ]
          },
          {
-          "type": "literal",
-          "expected": "\"low\"",
-          "value": "low"
-         },
-         {
-          "type": "literal",
-          "expected": "\"medium\"",
-          "value": "medium"
-         },
-         {
-          "type": "literal",
-          "expected": "\"high\"",
-          "value": "high"
-         },
-         {
-          "type": "literal",
-          "expected": "\"xhigh\"",
-          "value": "xhigh"
-         },
-         {
-          "type": "literal",
-          "expected": "\"max\"",
-          "value": "max"
-         },
-         {
-          "type": "literal",
-          "expected": "\"ultra\"",
-          "value": "ultra"
-         },
-         {
-          "type": "literal",
-          "expected": "\"\"",
-          "value": ""
+          "type": "string",
+          "expected": "string",
+          "checks": [
+           {
+            "id": "isMaxLength",
+            "payload": {
+             "maxLength": 0
+            },
+            "expected": "an empty string",
+            "aborted": true
+           }
+          ]
          }
         ]
        }
@@ -2118,42 +2133,57 @@
        "optional": true,
        "schema": {
         "type": "union",
-        "expected": "\"default\" | \"acceptEdits\" | \"auto\" | \"plan\" | \"dontAsk\" | \"bypassPermissions\" | \"\"",
+        "expected": "\"default\" | \"acceptEdits\" | \"auto\" | \"plan\" | \"dontAsk\" | \"bypassPermissions\" | string",
         "members": [
          {
-          "type": "literal",
-          "expected": "\"default\"",
-          "value": "default"
+          "type": "union",
+          "expected": "\"default\" | \"acceptEdits\" | \"auto\" | \"plan\" | \"dontAsk\" | \"bypassPermissions\"",
+          "members": [
+           {
+            "type": "literal",
+            "expected": "\"default\"",
+            "value": "default"
+           },
+           {
+            "type": "literal",
+            "expected": "\"acceptEdits\"",
+            "value": "acceptEdits"
+           },
+           {
+            "type": "literal",
+            "expected": "\"auto\"",
+            "value": "auto"
+           },
+           {
+            "type": "literal",
+            "expected": "\"plan\"",
+            "value": "plan"
+           },
+           {
+            "type": "literal",
+            "expected": "\"dontAsk\"",
+            "value": "dontAsk"
+           },
+           {
+            "type": "literal",
+            "expected": "\"bypassPermissions\"",
+            "value": "bypassPermissions"
+           }
+          ]
          },
          {
-          "type": "literal",
-          "expected": "\"acceptEdits\"",
-          "value": "acceptEdits"
-         },
-         {
-          "type": "literal",
-          "expected": "\"auto\"",
-          "value": "auto"
-         },
-         {
-          "type": "literal",
-          "expected": "\"plan\"",
-          "value": "plan"
-         },
-         {
-          "type": "literal",
-          "expected": "\"dontAsk\"",
-          "value": "dontAsk"
-         },
-         {
-          "type": "literal",
-          "expected": "\"bypassPermissions\"",
-          "value": "bypassPermissions"
-         },
-         {
-          "type": "literal",
-          "expected": "\"\"",
-          "value": ""
+          "type": "string",
+          "expected": "string",
+          "checks": [
+           {
+            "id": "isMaxLength",
+            "payload": {
+             "maxLength": 0
+            },
+            "expected": "an empty string",
+            "aborted": true
+           }
+          ]
          }
         ]
        }

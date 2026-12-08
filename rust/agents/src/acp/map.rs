@@ -23,7 +23,7 @@ use serde_json::{Map, Value, json};
 
 use super::diff::unified_diff;
 use super::js::stringify;
-use super::mcp::{Mcp, mcp_fields, mcp_of};
+use super::mcp::{Mcp, called_mcp_tool, calls_mcp_tool, mcp_fields, mcp_of};
 use super::protocol::{
     PermissionOption, PermissionRequest, PromptUsage, SessionUpdate, ToolCallFields, block_text,
 };
@@ -363,8 +363,12 @@ fn changes_of(f: &ToolCallFields) -> Vec<Value> {
         .collect()
 }
 
-/// What a call is. A command or an edit by its kind (or content) first, whatever its title says.
+/// What a call is. `call_mcp_tool` by its name (the agent's own, not text the model wrote); else a command or an edit by
+/// its kind (or content) first, whatever its title says.
 pub fn type_of(f: &ToolCallFields, servers: &[String]) -> ItemType {
+    if calls_mcp_tool(f) {
+        return ItemType::McpToolCall;
+    }
     let kind = f.kind.as_deref();
     if kind == Some("execute") {
         return ItemType::CommandExecution;
@@ -386,12 +390,12 @@ pub fn type_of(f: &ToolCallFields, servers: &[String]) -> ItemType {
     ItemType::DynamicToolCall
 }
 
-/// Whether a call says enough to be shown: a command its command, an edit its changes.
+/// Whether a call says enough to be shown: a command its command, an edit its changes, a `call_mcp_tool` its tool.
 fn ready(f: &ToolCallFields, kind: ItemType) -> bool {
     match kind {
         ItemType::CommandExecution => command_of(f, true).is_some(),
         ItemType::FileChange => !changes_of(f).is_empty(),
-        _ => true,
+        _ => !calls_mcp_tool(f) || called_mcp_tool(f, &[]).is_some(),
     }
 }
 

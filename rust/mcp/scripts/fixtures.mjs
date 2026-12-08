@@ -66,6 +66,12 @@ const check = (filter, where) => {
   assert.equal(filter._tag, "Filter", `${where}: a ${filter._tag}`)
   const representation = filter.annotations?.representation
   const expected = filter.annotations?.expected
+  // `Blank` (mcp/tool.ts, HE-156): only the empty string, a string of no length to the Rust decoder.
+  if (representation === undefined && expected === "an empty string") {
+    const takes = (v) => [true, undefined].includes(filter.run(v, undefined, {}))
+    assert.ok(takes("") && !["x", " ", "\0", "😀"].some(takes), `${where}: not only the empty string`)
+    return { id: "isMaxLength", payload: { maxLength: 0 }, expected, ...(filter.aborted ? { aborted: true } : {}) }
+  }
   if (representation === undefined) {
     // A filter only for the JSON Schema (wait's `shownBounds`): it must pass anything.
     for (const v of [0, -1, 1e9, 1.5, "", "x", true, null, [], {}])

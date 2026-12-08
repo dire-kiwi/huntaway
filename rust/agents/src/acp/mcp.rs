@@ -1,5 +1,5 @@
 //! Which MCP server's tool an ACP agent's call is of, and whether the agent said so (`mcpOf` in
-//! apps/server/src/agents/acp/map.ts; HE-147): what the board's approvals of a server's tools go by.
+//! apps/server/src/agents/acp/map.ts; HE-147, HE-156): what the board's approvals of a server's tools go by.
 
 use std::sync::LazyLock;
 
@@ -106,11 +106,39 @@ fn single_underscore_mcp(
     })
 }
 
-/// An MCP server's tool call: its server, tool and arguments, if it is one. Antigravity 1.5.25 names them
-/// `mcp_<server>_<tool>` (with the title `Run mcp_<server>_<tool>` and the call's arguments directly in `rawInput`);
+/// Whether a call is `call_mcp_tool`'s, by the agent's own name for it: Antigravity's tool for calling an MCP tool it
+/// loads on demand, as it does all of a session's from 1.5.26 (HE-156). The call's kind is `execute` and its title `MCP
+/// Tool <tool>`; the server, tool and arguments are in `rawInput`.
+pub(super) fn calls_mcp_tool(f: &ToolCallFields) -> bool {
+    js_trim(f.name.as_deref().unwrap_or_default()) == "call_mcp_tool"
+}
+
+/// What a `call_mcp_tool` calls, once it says; `named` only for one of the session's servers, not a user's global one.
+pub(super) fn called_mcp_tool(f: &ToolCallFields, servers: &[String]) -> Option<Mcp> {
+    let raw = f.raw_input.as_ref();
+    let server = first_str(raw, &["ServerName"])?;
+    let tool = first_str(raw, &["ToolName"])?;
+    let args = match raw.and_then(|r| r.get("Arguments")) {
+        None | Some(Value::Null) => json!({}),
+        Some(given) if is_record(given) => given.clone(),
+        Some(given) => json!({ "input": given }),
+    };
+    Some(Mcp {
+        server: server.to_owned(),
+        tool: tool.to_owned(),
+        args,
+        named: servers.iter().any(|s| s == server),
+    })
+}
+
+/// An MCP server's tool call: its server, tool and arguments, if it is one. Antigravity calls them with `call_mcp_tool`
+/// (1.5.26, [`called_mcp_tool`]); one it was given up front, and every one in 1.5.25, it names `mcp_<server>_<tool>` (with the title `Run mcp_<server>_<tool>` and the call's arguments directly in `rawInput`);
 /// earlier and other agents mark them `_meta.is_mcp_tool_call` with `rawInput: {server, tool, arguments}`, or title them
 /// `mcp__<server>__<tool>`. A call of one of the board's tools on a server it doesn't name is the board's.
 pub fn mcp_of(f: &ToolCallFields, servers: &[String]) -> Option<Mcp> {
+    if calls_mcp_tool(f) {
+        return called_mcp_tool(f, servers);
+    }
     let raw = f.raw_input.as_ref().filter(|r| is_record(r));
     let name = js_trim(f.name.as_deref().unwrap_or_default());
     let title = js_trim(f.title.as_deref().unwrap_or_default());
