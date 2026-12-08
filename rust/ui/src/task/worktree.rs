@@ -12,6 +12,7 @@ use gpui::{
 use huntaway_a11y::{A11yExt as _, Node, Role};
 use huntaway_client::board::{Board, HostItem};
 use huntaway_protocol::domain::{Project, StartFrom, Task, WorktreeState};
+use huntaway_widgets::break_all::break_all;
 use huntaway_widgets::controls::{Button, Toggle};
 use huntaway_widgets::modal::ConfirmModal;
 use huntaway_widgets::text::TextStyles;
@@ -94,7 +95,7 @@ impl TaskView {
             StartRow::Fixed => text.map(|t| {
                 row(
                     "Started from",
-                    div().mono().text_px(11.5).child(huntaway_a11y::text(t)),
+                    div().mono().text_px(11.5).child(break_all(t, 0.)),
                 )
                 .into_any_element()
             }),
@@ -179,13 +180,16 @@ impl TaskView {
                 col = col.child(row(
                     "Branch",
                     div()
-                        .flex()
-                        .items_center()
-                        .gap(px(4.))
+                        .relative()
                         .mono()
                         .text_px(11.5)
-                        .child(icon(Icon::GitBranch, 11., theme::muted()))
-                        .child(div().min_w_0().child(huntaway_a11y::text(b.clone()))),
+                        // `inline mr-1`: a long branch's next lines start under it.
+                        .child(div().absolute().top(px(4.)).left_0().child(icon(
+                            Icon::GitBranch,
+                            11.,
+                            theme::muted(),
+                        )))
+                        .child(break_all(b.clone(), 15.)),
                 ));
             }
             // HE-51: what there is to merge, while it's in review.
@@ -219,7 +223,8 @@ impl TaskView {
                         .gap(px(4.))
                         .mono()
                         .text_px(11.)
-                        .child(div().min_w_0().child(huntaway_a11y::text(p.clone())))
+                        .line_height(px(16.5))
+                        .child(div().min_w_0().child(break_all(p.clone(), 0.)))
                         .child(
                             div()
                                 .id("copy-path")

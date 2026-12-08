@@ -103,7 +103,10 @@ test("a description's attached files are shown rather than listed", async () => 
   const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="
   const image = await server.rpc("attachments.upload", { name: "shot.png", data: png })
   const notes = await server.rpc("attachments.upload", { name: "notes.txt", data: Buffer.from("Some notes").toString("base64") })
-  const task = await makeTask(server, board.project, { title: "With files", description: ["See these.", "", "Attached files:", `- ${image.path}`, `- ${notes.path}`].join("\n") })
+  const task = await makeTask(server, board.project, {
+    title: "With files",
+    description: ["See these.", "", "Attached files:", `- ${image.path}`, `- ${notes.path}`].join("\n"),
+  })
   await withBrowser(server, {}, async (ui) => {
     const { page } = ui
     await ui.run([...open(task), "wait css=[data-details] >> text=See these."])

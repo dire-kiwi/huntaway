@@ -267,7 +267,10 @@ impl TaskView {
                 .children(task.work_dir.clone().map(|w| {
                     row(
                         "Folder",
-                        div().mono().text_px(11.).child(huntaway_a11y::text(w)),
+                        div()
+                            .mono()
+                            .text_px(11.)
+                            .child(huntaway_widgets::break_all::break_all(w, 0.)),
                     )
                 }));
             out.push(section("Scratch", None, Some(body.into_any_element())).into_any_element());

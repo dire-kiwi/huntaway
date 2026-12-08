@@ -51,6 +51,7 @@ const GROUPS = [
     ["code", "tests/parity/ui-seed-code.sh"],
     ["compare", "tests/parity/ui-seed-compare.sh"],
     ["images", "scripts/images-seed.mjs"],
+    ["details", "scripts/details-seed.mjs"],
   ].map(([name, seed]) => ({ name, match: (s) => s.seed === seed, start: ["--seed", ...demo], seed })),
   {
     name: "review",

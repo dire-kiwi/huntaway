@@ -20,6 +20,7 @@ pub mod frame;
 mod key_items;
 mod levels;
 mod lists;
+mod marks;
 pub mod merges;
 pub mod model;
 pub mod page;
@@ -340,6 +341,7 @@ pub struct TaskView {
     shown_for: (String, bool),
     /// Why a mark, a start or a stop failed: under the header.
     mark_err: Option<String>,
+    marks: marks::Marks,
     /// The header's title while it's renamed.
     title_edit: Option<Entity<TextInput>>,
     pub(crate) details: details::DetailsState,
@@ -450,6 +452,7 @@ impl TaskView {
             mode,
             picked: opening,
             mark_err: None,
+            marks: marks::Marks::default(),
             title_edit: None,
             thread: None,
             composer: None,
@@ -963,7 +966,8 @@ impl Render for TaskView {
                 d.child(self.drag_cover(bounds, cx))
             })
             .children(self.details.modals())
-            .children(moving);
+            .children(moving)
+            .children(self.mark_layers(cx));
         self.plugin_frames.wrap(view).into_any_element()
     }
 }
@@ -1110,29 +1114,10 @@ impl TaskView {
                 .child(icon(Icon::Pin, 12., theme::faint()))
                 .child(window_controls::no_drag())
         });
-        let star = {
-            let t = task.clone();
-            let this = this.clone();
-            let starred = task.starred;
-            div().flex_none().ml(px(-4.)).child(
-                IconButton::new("star", Icon::Star, 14.)
-                    .title(if starred {
-                        "Unstar"
-                    } else {
-                        "Star (lists it in the sidebar)"
-                    })
-                    .active(false)
-                    .on_click(move |_, _, cx| {
-                        this.update(cx, |v, cx| {
-                            v.update_task(&t, json!({ "starred": !starred }), cx, |v, r, _| {
-                                if let Err(Some(why)) = r {
-                                    v.mark_err = Some(why);
-                                }
-                            })
-                        })
-                    }),
-            )
-        };
+        let star = div()
+            .flex_none()
+            .ml(px(-4.))
+            .child(self.star_button(task, cx));
         let back = (page || narrow).then(|| {
             let this = this.clone();
             div().flex_none().when(narrow, |d| d.ml(px(-6.))).child(
@@ -1442,19 +1427,7 @@ impl TaskView {
                 });
             }
         }
-        // The reminder's bell (Reminders.tsx's ReminderButton): its menu is G2's.
-        let remind = f.task.remind_at.clone();
-        out.push(move || match &remind {
-            Some(at) => Button::new("reminder")
-                .small()
-                .title(format!("Reminder: {at}"))
-                .child(icon(Icon::Bell, 12., theme::fg()))
-                .label("Reminder")
-                .into_any_element(),
-            None => IconButton::new("reminder", Icon::Bell, 14.)
-                .title("Remind me about this later")
-                .into_any_element(),
-        });
+        out.push(self.bell_button(&f.task, cx));
         // HE-112: the subagents, where the key items' column (which lists them) isn't shown.
         let pane = self.browser || self.desktop;
         let doc_shown = model::LABELS.iter().any(|l| model::label_id(*l) == f.shown);

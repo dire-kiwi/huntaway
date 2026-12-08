@@ -994,7 +994,7 @@
       "seed": "tests/parity/usage-groups-seed.sh",
       "threshold": 1.5,
       "outside": 0.6,
-      "why": "HE-150: Settings → Agent configs with two ACP configs: Antigravity's has Show usage, the other's doesn't. On sidebar.usageGroups' server. Measured 1.30%, 0.47% outside: the Antigravity command, a long path, is cut without an ellipsis here"
+      "why": "HE-150: Settings → Agent configs with two ACP configs: Antigravity's has Show usage, the other's doesn't. On sidebar.usageGroups' server. The Antigravity command, a long path, is cut with an ellipsis. Measured 1.29%, 0.47% outside"
     },
     {
       "name": "settings.hosts",
@@ -2424,8 +2424,36 @@
       "size": "1600x1500",
       "seed": "scripts/images-seed.mjs",
       "threshold": 2.5,
-      "outside": 1,
-      "why": "HE-148/HE-153: the Images section in the Details tab. Measured 1.95%, 0.69% outside: the column drifting a pixel a section (G3.1), and under the images the worktree's Starts from field, which the GPUI column doesn't have. On a `--seed --demo --no-agents` server with scripts/images-seed.mjs run on it."
+      "outside": 0.9,
+      "why": "HE-148/HE-153: the Images section in the Details tab. Measured 1.89%, 0.60% outside: the column drifting a pixel a section (G3.1). On a `--seed --demo --no-agents` server with scripts/images-seed.mjs run on it."
+    },
+    {
+      "name": "details.worktree.new",
+      "path": "/p/${HUNTAWAY_TEST_PROJECT}?task=${HUNTAWAY_TEST_NEXT}",
+      "size": "1600x1800",
+      "seed": "scripts/details-seed.mjs",
+      "threshold": 2.8,
+      "outside": 0.95,
+      "why": "The whole Details column of a task whose worktree isn't made yet: what it merges into, the task merging into it, the one it lands after, and the worktree's Starts from field; a picture and a file attached to its description. Measured 2.00%, 0.67% outside: the column drifting a pixel a section (G3.1), seven at its end, and the board behind without the backdrop's blur. On a `--seed --demo --no-agents` server with scripts/details-seed.mjs run on it."
+    },
+    {
+      "name": "details.worktree.made",
+      "path": "/p/${HUNTAWAY_TEST_PROJECT}?task=${HUNTAWAY_TEST_MADE}",
+      "replay": ["click Details"],
+      "size": "1600x1800",
+      "seed": "scripts/details-seed.mjs",
+      "threshold": 2.8,
+      "outside": 0.9,
+      "why": "The same of a task in review with a worktree: its branch, what there is to merge, its base, what it started from and its path, broken as `break-all` breaks it; the level landing after it. Measured 1.94%, 0.58% outside: the column's drift. On a `--seed --demo --no-agents` server with scripts/details-seed.mjs run on it."
+    },
+    {
+      "name": "details.beside.thread",
+      "path": "/p/${HUNTAWAY_TEST_PROJECT}?task=${HUNTAWAY_TEST_MADE}",
+      "size": "1600x900",
+      "seed": "scripts/details-seed.mjs",
+      "threshold": 2.2,
+      "outside": 0.5,
+      "why": "That task's thread, with the key items beside it: the level landing after it, its branch and what there is to merge. Measured 1.49%, 0.31% outside. On a `--seed --demo --no-agents` server with scripts/details-seed.mjs run on it."
     }
   ]
 }

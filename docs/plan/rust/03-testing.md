@@ -18,7 +18,7 @@ answers, files and pixels with the reference directly.
 | Recorded sessions | `packages/testing/fixtures/threads/` | `cargo test` | The 42 recorded Claude and Codex sessions produce the same items through the Rust translators |
 | Prompts | `rust/prompts/tests/` | `cargo test`, fixtures from Node | Every prompt, filled with the same inputs, is the same text, byte for byte |
 | Whole server | `apps/server/tests/e2e/` (25 test files), unchanged | Vitest, with `HUNTAWAY_IMPL=rust`, which has `bin/huntaway` exec `huntaway-rs` in place of Node | The TypeScript e2e suite passes against the Rust host, through the launcher |
-| Whole app | `apps/web/tests/ui/` (124 files) | Playwright, four pairings (below) | Behaviour, found by text and role |
+| Whole app | `apps/web/tests/ui/` (127 files) | Playwright, four pairings (below) | Behaviour, found by text and role |
 | Screens | `scripts/ui-compare.mjs`, `tests/parity/ui-cases.json` | Playwright, one server, two pages | The GPUI page looks like the React page: mismatch under each screen's threshold, boxes in place |
 | Shim | `rust/shim/tests/` | `cargo test` | As now |
 
@@ -242,7 +242,7 @@ remote, a fake agent for service tests, and the fake GitHub's state. As built (R
 
 ## The UI checks on the GPUI page
 
-The 124 files of `apps/web/tests/ui` find things by visible text and role and act through Playwright. On the GPUI page
+The 127 files of `apps/web/tests/ui` find things by visible text and role and act through Playwright. On the GPUI page
 they act through the accessibility mirror ([02-ui.md](02-ui.md#the-gaps-and-how-each-is-closed)): a mirror node has
 the role, name, placeholder and title of its element, its box is the element's box, and pointer events on it reach
 the canvas at the same point, so a click passes Playwright's actionability checks and lands where a user's would.
@@ -752,11 +752,23 @@ down); no image model runs. `thread.image`, a call that failed and one still run
 | `images.gallery.remove` (the question) | 1.00 % | 1.5 % | 0.10 % | 0.15 % |
 | `images.task` (the thread's images, the Images section) | 0.72 % | 1.1 % | 0.17 % | 0.3 % |
 | `images.task.phone` | 1.63 % | 2.4 % | 0.83 % | 1.25 % |
-| `images.task.details` (the section in Details) | 2.00 % | 2.5 % | 0.70 % | 1.0 % |
+| `images.task.details` (the section in Details) | 1.89 % | 2.5 % | 0.60 % | 0.9 % |
 | `thread.image` | 1.02 % | 1.5 % | 0.00 % | 0.1 % |
 
-`images.task.details` also shows two differences of the Details column that aren't the images': it has no *Starts from*
-field in its Worktree section, and *Merges into*'s select has no frame.
+### A task's details with a worktree
+
+On a `--seed --demo --no-agents` server with `scripts/details-seed.mjs` run on it: a task in review with a worktree that
+started from a branch, with a commit to merge and a file that isn't committed; one not started, which starts from the
+first, has a picture and a file attached to its description, and another task merging into it. The column is whole
+(1600 by 1800).
+
+| Screen | Mismatch | Threshold | Outside text | Threshold |
+| --- | ---: | ---: | ---: | ---: |
+| `details.worktree.new` (not made yet: Starts from) | 2.00 % | 2.8 % | 0.67 % | 0.95 % |
+| `details.worktree.made` (Started from, To merge, the path) | 1.94 % | 2.8 % | 0.58 % | 0.9 % |
+| `details.beside.thread` (the key items) | 1.49 % | 2.2 % | 0.31 % | 0.5 % |
+
+What's left is the column drifting a pixel every section or so (G3.1) and the board behind without the backdrop's blur.
 
 ### Learning and the code editor
 

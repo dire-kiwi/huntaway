@@ -110,6 +110,35 @@ pub fn reminder_menu(
         .submenu(items)
 }
 
+/// The same as items of their own, each saying what it does (`reminderItems`): "Remind me in 1 hour", "Remind me at…",
+/// Clear reminder. For the Reminders bin and the task's bell.
+pub fn reminder_items(
+    task: &HTask,
+    now: i64,
+    save: SaveMarks,
+    pick: PickReminder,
+) -> Vec<huntaway_widgets::menu::MenuItem> {
+    use huntaway_widgets::menu::MenuItem;
+    let mut items: Vec<MenuItem> = crate::board::toolbar::reminder_presets(now)
+        .into_iter()
+        .map(|(label, at)| {
+            let save = save.clone();
+            let label = format!("Remind me {}{}", label[..1].to_lowercase(), &label[1..]);
+            MenuItem::new(label)
+                .on_select(move |_, cx| save(json!({ "remind_at": model::iso_of(at) }), cx))
+        })
+        .collect();
+    let t = task.clone();
+    items.push(MenuItem::new("Remind me at…").on_select(move |window, cx| pick(&t, window, cx)));
+    if task.remind_at.is_some() {
+        items.push(
+            MenuItem::new("Clear reminder")
+                .on_select(move |_, cx| save(json!({ "remind_at": null }), cx)),
+        );
+    }
+    items
+}
+
 // ---- Remind me at… ----------------------------------------------------------------------------------------------
 
 /// Sets a task's reminder to a time picked, with a note on what it's for (`ReminderModal`).
@@ -243,7 +272,7 @@ impl Render for ReminderDialog {
                                 .text_color(theme::tw::red_400())
                                 .child(huntaway_a11y::text(e))
                         }))
-                        .child(buttons(close, "Save", disabled, save)),
+                        .child(buttons(close, "Set reminder", disabled, save)),
                 ),
         )
     }

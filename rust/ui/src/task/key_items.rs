@@ -6,6 +6,7 @@ use gpui::{AnyElement, Context, IntoElement, ParentElement, Styled, Window, div,
 use huntaway_a11y::{A11yExt as _, Node, Role};
 use huntaway_client::board::{Board, HostItem};
 use huntaway_protocol::domain::{DocumentLabel, Resolution, Status, Task, TaskKind, WorktreeState};
+use huntaway_widgets::break_all::break_all;
 use huntaway_widgets::status::{resolution_badge, status_icon};
 use huntaway_widgets::text::TextStyles;
 use huntaway_widgets::theme::{self, tw};
@@ -218,7 +219,7 @@ impl TaskView {
                             .child(div().mt(px(2.)).child(
                                 huntaway_widgets::links::BranchIcon::new(b.clone(), theme::faint()),
                             ))
-                            .child(div().min_w_0().child(huntaway_a11y::text(b)))
+                            .child(div().min_w_0().child(break_all(b, 0.)))
                     }))
                     // HE-51: what there is to merge, while it's in review.
                     .when(marks_merge_work(task), |d| {
