@@ -39,6 +39,7 @@ mod copy_login;
 mod experiments;
 pub use experiments::offer_old_ui; // G6.3
 mod host_page;
+pub(crate) mod host_service;
 pub(crate) mod host_update;
 mod hosts;
 mod hosts_add;
@@ -369,6 +370,15 @@ impl SettingsPage {
             self.pending += 1;
         }
         state
+    }
+
+    /// Draws the page again after this frame, from a panel that learnt as it drew that it should have drawn otherwise (a
+    /// read to poll faster from now on): a `notify` while it draws is dropped.
+    pub fn draw_again(&self, cx: &mut Context<Self>) {
+        let this = cx.weak_entity();
+        cx.defer(move |cx| {
+            let _ = this.update(cx, |_, cx| cx.notify());
+        });
     }
 
     /// Reads `method` again (a "Search again" or "Check again").

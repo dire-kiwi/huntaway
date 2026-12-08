@@ -48,6 +48,14 @@ pub struct Local {
     pub remote_watching: std::collections::HashMap<String, String>,
     pub remote_downloading: std::collections::HashSet<String>,
     pub remote_last: std::collections::HashMap<String, serde_json::Value>,
+    /// A host's service (HostService): the boot a switch to it started from, by host.
+    pub service_watching: std::collections::HashMap<String, String>,
+    /// Computer use (HostDesktop): each host's last status and what its last Check said, the hosts installing Cua
+    /// Driver, and which change runs.
+    pub desktop_last: std::collections::HashMap<String, serde_json::Value>,
+    pub desktop_check: std::collections::HashMap<String, String>,
+    pub desktop_installing: std::collections::HashSet<String>,
+    pub desktop_doing: Option<&'static str>,
     /// Releases: which of Check now and the prereleases switch ran last (its failure shows), by host; the switch's
     /// value until the host's status has it.
     pub release_last: std::collections::HashMap<String, &'static str>,
@@ -298,6 +306,7 @@ pub fn error_line(text: impl Into<SharedString>) -> Div {
 pub struct Rich {
     text: String,
     runs: Vec<TextRun>,
+    links: Vec<(std::ops::Range<usize>, SharedString)>,
 }
 
 impl Rich {
@@ -327,6 +336,14 @@ impl Rich {
 
     pub fn mono(self, text: &str, color: impl Into<Hsla>) -> Self {
         self.push(text, theme::MONO, color.into())
+    }
+
+    /// Words that open `url` in a new tab (`<a className="text-accent">`), where the text is a [`Para`].
+    pub fn link(mut self, text: &str, url: &str) -> Self {
+        let at = self.text.len();
+        self.links
+            .push((at..at + text.len(), url.to_string().into()));
+        self.sans(text, theme::accent())
     }
 
     pub fn build(self) -> huntaway_a11y::Semantic {
@@ -432,6 +449,7 @@ pub fn stack_gaps(offset: f32, items: Vec<(f32, f32, AnyElement)>) -> Div {
 pub struct Para {
     text: SharedString,
     runs: Vec<TextRun>,
+    links: Vec<(std::ops::Range<usize>, SharedString)>,
     size: gpui::Pixels,
     line: gpui::Pixels,
 }
@@ -453,6 +471,7 @@ impl Rich {
         Para {
             text: self.text.into(),
             runs: self.runs,
+            links: self.links,
             size: px(size),
             line: px(line),
         }
@@ -472,9 +491,46 @@ fn wrap(
         .unwrap_or_default()
 }
 
+impl Para {
+    /// Where the text at `range` is drawn, a box for each line it's on.
+    fn boxes(
+        &self,
+        lines: &[gpui::WrappedLine],
+        range: &std::ops::Range<usize>,
+        bounds: gpui::Bounds<gpui::Pixels>,
+    ) -> Vec<gpui::Bounds<gpui::Pixels>> {
+        let (Some(l), true) = (lines.first(), lines.len() == 1) else {
+            return vec![];
+        };
+        let at = |i| l.position_for_index(i, self.line).unwrap_or_default();
+        let mut out: Vec<gpui::Bounds<gpui::Pixels>> = vec![];
+        // Word by word, so that a link broken over two lines has both.
+        let text = &self.text[range.clone()];
+        let mut from = range.start;
+        for word in text.split_inclusive(' ') {
+            let end = from + word.trim_end().len();
+            let (a, b) = (at(from), at(end));
+            let top = if a.y == b.y { a } else { gpui::point(px(0.), b.y) };
+            let word_box = gpui::Bounds::from_corners(
+                bounds.origin + top,
+                bounds.origin + gpui::point(b.x, b.y + self.line),
+            );
+            match out.last_mut().filter(|o| o.top() == word_box.top()) {
+                Some(o) => *o = o.union(&word_box),
+                None => out.push(word_box),
+            }
+            from += word.len();
+        }
+        out
+    }
+}
+
 impl gpui::Element for Para {
     type RequestLayoutState = ();
-    type PrepaintState = Vec<gpui::WrappedLine>;
+    type PrepaintState = (
+        Vec<gpui::WrappedLine>,
+        Vec<(gpui::Hitbox, SharedString)>,
+    );
 
     fn id(&self) -> Option<gpui::ElementId> {
         None
@@ -523,16 +579,50 @@ impl gpui::Element for Para {
         window: &mut gpui::Window,
         _: &mut gpui::App,
     ) -> Self::PrepaintState {
-        huntaway_a11y::leaf(
-            huntaway_a11y::Node::new(huntaway_a11y::Role::Paragraph).text(self.text.clone()),
-            bounds,
-            window,
-        );
-        wrap(
+        let lines = wrap(
             window,
             (&self.text, &self.runs, self.size),
             Some(bounds.size.width),
-        )
+        );
+        if self.links.is_empty() {
+            huntaway_a11y::leaf(
+                huntaway_a11y::Node::new(huntaway_a11y::Role::Paragraph).text(self.text.clone()),
+                bounds,
+                window,
+            );
+            return (lines, vec![]);
+        }
+        // A paragraph with links is its runs of text and its links, as the page's `<p>` is.
+        let node = |role, text: &str| huntaway_a11y::Node::new(role).text(text.to_string());
+        let open = huntaway_a11y::begin(
+            huntaway_a11y::Node::new(huntaway_a11y::Role::Paragraph),
+            bounds,
+            window,
+        );
+        let mut boxes = vec![];
+        let mut at = 0;
+        for (range, url) in &self.links {
+            let before = node(huntaway_a11y::Role::Text, &self.text[at..range.start]);
+            huntaway_a11y::leaf(before, bounds, window);
+            let parts = self.boxes(&lines, range, bounds);
+            if let Some(first) = parts.first() {
+                let link = node(huntaway_a11y::Role::Link, &self.text[range.clone()])
+                    .attr("href", url.clone())
+                    .attr("target", "_blank");
+                huntaway_a11y::leaf(link, *first, window);
+            }
+            boxes.extend(parts.into_iter().map(|b| {
+                (
+                    window.insert_hitbox(b, gpui::HitboxBehavior::Normal),
+                    url.clone(),
+                )
+            }));
+            at = range.end;
+        }
+        let rest = node(huntaway_a11y::Role::Text, &self.text[at..]);
+        huntaway_a11y::leaf(rest, bounds, window);
+        huntaway_a11y::end(open);
+        (lines, boxes)
     }
 
     fn paint(
@@ -541,10 +631,20 @@ impl gpui::Element for Para {
         _: Option<&gpui::InspectorElementId>,
         bounds: gpui::Bounds<gpui::Pixels>,
         _: &mut (),
-        lines: &mut Self::PrepaintState,
+        (lines, links): &mut Self::PrepaintState,
         window: &mut gpui::Window,
         cx: &mut gpui::App,
     ) {
+        for (hitbox, url) in links.drain(..) {
+            window.set_cursor_style(gpui::CursorStyle::PointingHand, &hitbox);
+            window.on_mouse_event(move |e: &gpui::MouseUpEvent, phase, window, cx| {
+                if phase.bubble() && e.button == gpui::MouseButton::Left && hitbox.is_hovered(window)
+                {
+                    cx.stop_propagation();
+                    huntaway_widgets::links::open_url(cx, &url);
+                }
+            });
+        }
         let mut origin = bounds.origin;
         for l in lines.iter() {
             let _ = l.paint(origin, self.line, gpui::TextAlign::Left, None, window, cx);

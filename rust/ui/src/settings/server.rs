@@ -332,7 +332,21 @@ impl SettingsPage {
                     } else {
                         r.sans(", not checked yet", muted)
                     };
-                    lines.push(div().child(r.para(12.5, 18.75)).into_any_element());
+                    lines.push(
+                        div()
+                            .child(r.para(12.5, 18.75))
+                            .children(deployed["error"].as_str().filter(|e| !e.is_empty()).map(
+                                |e| {
+                                    div()
+                                        .mt(px(4.))
+                                        .mono()
+                                        .text_px(11.5)
+                                        .text_color(huntaway_widgets::theme::tw::red_300())
+                                        .child(huntaway_a11y::text(e.to_string()))
+                                },
+                            ))
+                            .into_any_element(),
+                    );
                 }
             }
         }

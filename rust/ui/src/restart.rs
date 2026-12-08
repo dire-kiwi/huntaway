@@ -611,7 +611,7 @@ fn notes(text: &str) -> gpui::AnyElement {
 }
 
 impl Render for RestartDialog {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let current = self.current();
         if current.as_ref().is_some_and(|c| c.phase != "failed") && !self.watched {
             self.watched = true;
@@ -973,18 +973,15 @@ impl Render for RestartDialog {
             }
             if !j.log.is_empty() {
                 col = col.child(
-                    div()
-                        .max_h(px(288.))
-                        .overflow_hidden()
-                        .rounded(px(6.))
-                        .border_1()
-                        .border_color(theme::line())
-                        .bg(gpui::rgb(0x0c0c10))
-                        .p(px(8.))
-                        .mono()
-                        .text_px(11.5)
-                        .text_color(gpui::rgb(0xb9b9c8))
-                        .child(huntaway_a11y::text(j.log.join("\n"))),
+                    crate::settings::host_service::log_box(
+                        "restart-log",
+                        j.log.join("\n"),
+                        11.5,
+                        window,
+                        cx,
+                    )
+                    .max_h(px(288.))
+                    .line_height(px(11.5 * 1.45)),
                 );
             }
             if j.phase == "failed" {
