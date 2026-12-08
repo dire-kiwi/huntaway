@@ -398,6 +398,7 @@ async fn a_wait_carries_on_over_a_restart() {
     assert_eq!(responses(&t, &agent).len(), 1);
 }
 
+/// The calls given up on, and (`over:`) those of them that are over.
 struct Seen(Mutex<Vec<String>>);
 
 impl McpHooks for Seen {
@@ -419,6 +420,55 @@ impl McpHooks for Seen {
         self.0.lock().unwrap().push(call.to_owned());
         Box::pin(async {})
     }
+
+    fn cancelled_call_ended(&self, call: &str) {
+        self.0.lock().unwrap().push(format!("over:{call}"));
+    }
+}
+
+/// Claude Code gives up on a call on the line after it, before the call has begun: by its JSON-RPC id, by its control
+/// request, and Codex by its request.
+#[tokio::test]
+async fn a_board_call_cancelled_before_it_begins_is_found() {
+    let seen = Arc::new(Seen(Mutex::new(vec![])));
+    let t = TestMcp::with(seen.clone(), Arc::new(NoRules));
+    let agent = t.fake_agent();
+    let args = json!({"key": "w"});
+    let first = t
+        .control
+        .handle(&agent, tool_call("w1", 3, "wait", args.clone()));
+    t.control.handle(&agent, cancelled("n1", json!(3))).await;
+    let second = t
+        .control
+        .handle(&agent, tool_call("w2", 4, "wait", args.clone()));
+    t.control.cancel(&agent, "w2").await;
+    let third = huntaway_mcp::transport::codex::handle(
+        &t.calls,
+        &agent.id,
+        &json!(9),
+        "wait",
+        args.clone(),
+    );
+    t.control.cancel(&agent, "codex:9").await;
+    let calls = ["w1", "w2", "codex:9"].map(|r| control_call_id(&agent.id, r));
+    assert_eq!(*seen.0.lock().unwrap(), calls);
+    // None is answered, and each is let go once it is over.
+    t.tools.release("w");
+    first.await;
+    second.await;
+    third.await;
+    settled(&t, &agent, "w1", 3, "wait", args.clone()).await;
+    settled(&t, &agent, "w2", 4, "wait", args).await;
+    let answered: Vec<Value> = responses(&t, &agent)
+        .iter()
+        .map(|r| r["request_id"].clone())
+        .collect();
+    assert_eq!(answered, [json!("n1")]);
+    let mut over = seen.0.lock().unwrap().split_off(3);
+    over.sort();
+    let mut all = calls.map(|c| format!("over:{c}"));
+    all.sort();
+    assert_eq!(over, all);
 }
 
 #[tokio::test]

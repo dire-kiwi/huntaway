@@ -16,8 +16,8 @@ use serde_json::{Value, json};
 use crate::Run;
 use crate::calls::{CallInput, ControlAnswer, ToolCalls, control_call_id};
 use crate::jsonrpc::{
-    Incoming, METHOD_NOT_FOUND, SavedControlCall, call_params, cancelled_id, mcp_response_line,
-    read_message, rpc_error, rpc_result,
+    Incoming, METHOD_NOT_FOUND, call_params, cancelled_id, mcp_response_line, read_message,
+    rpc_error, rpc_result,
 };
 use crate::tool::{Audience, BOARD_SERVER};
 
@@ -36,6 +36,7 @@ pub struct McpMessage {
     pub message: Value,
 }
 
+#[derive(Clone)]
 pub struct McpControl {
     calls: Arc<ToolCalls>,
 }
@@ -75,21 +76,50 @@ impl McpControl {
     /// Claude Code gave up on the board call it sent with JSON-RPC id `id`: found by the id its answer would go back
     /// with.
     async fn cancelled(&self, run: &Run, id: &Value) {
-        for open in self.calls.repo().open_on_output(Some(&run.id)) {
-            if let Some(saved) = SavedControlCall::parse(&open.args)
-                && &saved.rpc_id == id
-                && saved.codex.is_none()
-            {
-                self.calls.cancel(&run.id, &open.id).await;
+        for call in self.calls.sent_as(&run.id, id) {
+            self.calls.cancel(&run.id, &call).await;
+        }
+    }
+
+    /// An `mcp_message` request on the run's output. A call runs in the dispatcher's own task, from when this returns
+    /// (so that a cancellation on the next line finds it), and is answered on the input when it is done; everything
+    /// else is answered by what this returns.
+    pub fn handle(
+        &self,
+        run: &Run,
+        request: McpMessage,
+    ) -> impl Future<Output = ()> + Send + use<> {
+        let message = read_message(&request.message);
+        let here = request.server_name == Value::String(BOARD_SERVER.into());
+        let rest = match message {
+            Incoming::Request { id, method, params } if here && method == "tools/call" => {
+                let p = call_params(&params);
+                self.calls.deliver(CallInput {
+                    call_id: control_call_id(&run.id, &request.request_id),
+                    run: run.id.clone(),
+                    server: BOARD_SERVER.into(),
+                    tool: p.name,
+                    args: p.args,
+                    answer: Some(ControlAnswer {
+                        request_id: request.request_id.clone(),
+                        rpc_id: id,
+                        codex: false,
+                    }),
+                });
+                None
+            }
+            message => Some((self.clone(), run.clone(), message)),
+        };
+        async move {
+            if let Some((control, run, message)) = rest {
+                control.answer_now(&run, &request, here, message).await;
             }
         }
     }
 
-    /// An `mcp_message` request on the run's output. A call runs in the dispatcher's own task, and is answered on the
-    /// input when it is done; everything else is answered now.
-    pub async fn handle(&self, run: &Run, request: McpMessage) {
-        let message = read_message(&request.message);
-        if request.server_name != Value::String(BOARD_SERVER.into()) {
+    /// A message other than a call of the board's tools.
+    async fn answer_now(&self, run: &Run, request: &McpMessage, here: bool, message: Incoming) {
+        if !here {
             let name = crate::js::stringify(&request.server_name);
             let id = match &message {
                 Incoming::Request { id, .. } => id.clone(),
@@ -114,25 +144,6 @@ impl McpControl {
             }
             Incoming::Invalid => {
                 self.answer(run, &request.request_id, rpc_result(&json!(0), json!({})))
-            }
-            Incoming::Request { id, method, params } if method == "tools/call" => {
-                let p = call_params(&params);
-                let input = CallInput {
-                    call_id: control_call_id(&run.id, &request.request_id),
-                    run: run.id.clone(),
-                    server: BOARD_SERVER.into(),
-                    tool: p.name,
-                    args: p.args,
-                    answer: Some(ControlAnswer {
-                        request_id: request.request_id.clone(),
-                        rpc_id: id,
-                        codex: false,
-                    }),
-                };
-                let calls = self.calls.clone();
-                tokio::spawn(async move {
-                    calls.call(input).await;
-                });
             }
             // The handshake, and pings: they call nothing.
             Incoming::Request { id, method, params } => {

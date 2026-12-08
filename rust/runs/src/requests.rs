@@ -34,7 +34,8 @@ fn done() -> BoxFuture {
 pub trait AgentRequestHandler: Send + Sync + 'static {
     /// A request on `run`'s output, run in the background: it may wait as long as it needs, and answers on the run's
     /// input itself ([`AgentRequests::respond`]). It may be read again after a restart, and must then find what it did
-    /// the first time.
+    /// the first time. Called in the output's order: what a `cancel` on the next line must find is in place when this
+    /// returns, not once its future has begun.
     fn handle(&self, run: Run, request: ControlRequestLine) -> BoxFuture;
     /// A `control_cancel_request`: every handler hears of it.
     fn cancel(&self, run: Run, request_id: String) -> BoxFuture;
@@ -50,7 +51,7 @@ pub trait AgentRequestHandler: Send + Sync + 'static {
 
 /// An area's answerer for one kind of Codex request (R6.1: `CodexRequestHandler`): approvals and questions
 /// ([`CodexKind::Prompt`], the permissions area's), the board's tools ([`CodexKind::Tool`], the MCP area's). In the
-/// background, as [`AgentRequestHandler::handle`]: it answers on the run's input itself ([`AgentRequests::respond_codex`]).
+/// background, and in order, as [`AgentRequestHandler::handle`]: it answers on the run's input itself ([`AgentRequests::respond_codex`]).
 pub trait CodexRequestHandler: Send + Sync + 'static {
     fn handle(&self, run: Run, request: CodexRequest, classified: Classified) -> BoxFuture;
 }

@@ -25,8 +25,11 @@ pub trait McpHooks: Send + Sync {
         input: &'a Value,
         rule: Option<&'a Rule>,
     ) -> BoxFuture<'a, Result<Value, ToolError>>;
-    /// The agent gave up on call `call` of `run`: the prompt it raised expires and its wait ends.
+    /// The agent gave up on call `call` of `run`: the prompt it raised expires (it raises none from now on) and its
+    /// wait ends.
     fn cancelled<'a>(&'a self, run: &'a Run, call: &'a str) -> BoxFuture<'a, ()>;
+    /// A call given up on is over.
+    fn cancelled_call_ended(&self, _call: &str) {}
 }
 
 /// An ask rule's call refused (closed rather than open), with the reason, while the board can't ask the user
@@ -114,18 +117,17 @@ impl McpHooks for PermissionHooks {
 
     fn cancelled<'a>(&'a self, _run: &'a Run, call: &'a str) -> BoxFuture<'a, ()> {
         Box::pin(async move {
-            if let Err(e) =
-                self.permissions
-                    .expire_for(&huntaway_runs::permissions::ExpireScope::Call(
-                        call.to_owned(),
-                    ))
-            {
+            if let Err(e) = self.permissions.give_up(call) {
                 tracing::error!(
                     module = "mcp",
                     "expiring call {call}'s prompt failed: {e:?}"
                 );
             }
         })
+    }
+
+    fn cancelled_call_ended(&self, call: &str) {
+        self.permissions.call_ended(call);
     }
 }
 

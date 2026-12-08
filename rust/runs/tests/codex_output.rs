@@ -524,6 +524,36 @@ async fn a_request_codex_stops_waiting_for_expires_its_prompt_unanswered() {
 }
 
 #[tokio::test]
+async fn a_request_codex_stops_waiting_for_on_the_next_line_is_never_asked() {
+    let b = Board::new();
+    let run = b.codex_agent();
+    b.feed(
+        &run,
+        &[
+            started(),
+            json!({ "id": 11, "method": "item/fileChange/requestApproval", "params": { "threadId": "th1", "itemId": "f1" } }),
+            json!({ "method": "serverRequest/resolved", "params": { "threadId": "th1", "requestId": 11 } }),
+        ],
+    )
+    .await;
+    // What was put in the background begins when this yields, on the test's one thread.
+    tokio::task::yield_now().await;
+    let call = format!("stdio:{}:codex:11", run.id);
+    tokio::select! {
+        biased;
+        id = b.permissions.asking(&call) => panic!("it asks the user: {id}"),
+        () = b.permissions.settled(&call) => {}
+    }
+    assert!(
+        b.permissions
+            .pending(Some(&run.task_id), None)
+            .unwrap()
+            .is_empty()
+    );
+    assert!(b.input(&run).is_empty());
+}
+
+#[tokio::test]
 async fn another_namespaces_tool_is_answered_at_once_there_is_no_such_tool() {
     let b = Board::new();
     let run = b.codex_agent();

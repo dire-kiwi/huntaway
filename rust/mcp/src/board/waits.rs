@@ -818,6 +818,10 @@ impl McpHooks for WaitHooks {
             self.inner.cancelled(run, call).await;
         })
     }
+
+    fn cancelled_call_ended(&self, call: &str) {
+        self.inner.cancelled_call_ended(call);
+    }
 }
 
 /// A watched task as the wait starts from it (`watchedTasks`' first part).

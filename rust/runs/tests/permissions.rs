@@ -27,7 +27,7 @@ use huntaway_runs::permissions::{
     AnswerError, Asker, DONT_ASK_DENIAL, Decision, EXPIRED, EXPIRED_UNANSWERED, ExpireScope,
     Permissions, PromptKind, RunLink, SKIPPED, ToolUse, prompt_call_id,
 };
-use huntaway_runs::{RunColumns, RunKind, RunPhase};
+use huntaway_runs::{NewRun, RunColumns, RunKind, RunPhase};
 use huntaway_shared::approval_rules::blocked_reason;
 use huntaway_store::datadir::DataDir;
 use huntaway_threads::NoTaskEvents;
@@ -95,8 +95,12 @@ struct T {
     link: Arc<FakeRuns>,
     data: DataDir,
     now: Arc<Mutex<DateTime<Utc>>>,
+    /// Done once, when the permissions next look at the clock: as a prompt is raised, once it was found that it can be.
+    meanwhile: Arc<Mutex<Option<Meanwhile>>>,
     tasks: Mutex<usize>,
 }
+
+type Meanwhile = Box<dyn FnOnce() + Send>;
 
 impl T {
     fn new() -> T {
@@ -110,6 +114,8 @@ impl T {
         // The test clock starts at 0.
         let now = Arc::new(Mutex::new(DateTime::<Utc>::UNIX_EPOCH));
         let clock = now.clone();
+        let meanwhile: Arc<Mutex<Option<Meanwhile>>> = Arc::default();
+        let then = meanwhile.clone();
         let permissions = Arc::new(
             Permissions::new(
                 db.clone(),
@@ -118,7 +124,13 @@ impl T {
                 rules.clone(),
                 data.clone(),
             )
-            .with_clock(Arc::new(move || *clock.lock().unwrap())),
+            .with_clock(Arc::new(move || {
+                let first = then.lock().unwrap().take();
+                if let Some(f) = first {
+                    f();
+                }
+                *clock.lock().unwrap()
+            })),
         );
         let link = Arc::new(FakeRuns::default());
         *link.threads.lock().unwrap() = Some(threads.clone());
@@ -133,6 +145,7 @@ impl T {
             link,
             data,
             now,
+            meanwhile,
             tasks: Mutex::new(0),
         }
     }
@@ -343,6 +356,36 @@ impl T {
         self.permissions
             .settled(&prompt_call_id(&run.id, request))
             .await
+    }
+
+    /// The request on the run's output is done with, without the user having been asked. (What was put in the
+    /// background begins when this yields, on the test's one thread.)
+    async fn done_unasked(&self, run: &Run, request: &str) {
+        tokio::task::yield_now().await;
+        tokio::select! {
+            biased;
+            id = self.waiting_on(run, request) => panic!("{request} asks the user: {id}"),
+            () = self.answered_on(run, request) => {}
+        }
+    }
+
+    fn meanwhile(&self, f: impl FnOnce() + Send + 'static) {
+        *self.meanwhile.lock().unwrap() = Some(Box::new(f));
+    }
+
+    /// No prompt was raised, and the task is as it was.
+    fn unasked(&self, task: &str) {
+        let rows: i64 = self
+            .db
+            .read(|c| c.query_row("SELECT COUNT(*) FROM permission_requests", [], |r| r.get(0)))
+            .unwrap();
+        assert_eq!(rows, 0);
+        assert!(self.threads.stored(task).unwrap().requests.is_empty());
+        let row = self.task(task);
+        assert_eq!(
+            (status(&row), row.attention_reason),
+            ("in_progress".into(), None)
+        );
     }
 
     fn pending(&self) -> usize {
@@ -1530,6 +1573,119 @@ async fn a_prompt_claude_cancels_expires_unanswered() {
         (status(&row), row.attention_reason),
         ("in_progress".into(), None)
     );
+}
+
+#[tokio::test]
+async fn a_prompt_claude_cancels_before_it_is_raised_is_never_asked() {
+    for (tool, input) in [
+        ("Bash", json!({ "command": "ls" })),
+        ("AskUserQuestion", two_questions()),
+        ("ExitPlanMode", json!({ "plan": "Do it" })),
+    ] {
+        let t = T::new();
+        let (task, run) = t.running_task(None, None);
+        // Cancelled on the next line, before the request in the background has begun.
+        t.output(&run, can_use_tool("r1", tool, input.clone(), None))
+            .await;
+        t.permissions.on_cancel(&run, "r1").unwrap();
+        t.done_unasked(&run, "r1").await;
+        t.unasked(&task);
+        // And as its prompt is made.
+        let (permissions, of) = (t.permissions.clone(), run.clone());
+        t.meanwhile(move || permissions.on_cancel(&of, "r2").unwrap());
+        t.output(&run, can_use_tool("r2", tool, input.clone(), None))
+            .await;
+        t.done_unasked(&run, "r2").await;
+        t.unasked(&task);
+        assert!(t.responses(&run).is_empty());
+        // Nothing of either is left: the same request is asked when it comes again.
+        t.output(&run, can_use_tool("r2", tool, input, None)).await;
+        let id = t.waiting_on(&run, "r2").await;
+        assert_eq!(t.row(&id).status.as_str(), "pending");
+    }
+}
+
+#[tokio::test]
+async fn a_prompt_whose_run_ends_as_it_is_raised_is_never_asked() {
+    // Its thread idle, or with a later run.
+    for later in [false, true] {
+        let t = T::new();
+        let (task, run) = t.running_task(None, None);
+        let (permissions, db, of) = (t.permissions.clone(), t.db.clone(), run.clone());
+        let next = later.then(|| NewRun {
+            id: "later".into(),
+            task_id: task.clone(),
+            kind: RunKind::Prompt,
+            hops: 0,
+            created_at: AT.into(),
+        });
+        let repo = t.runs.repo.clone();
+        t.meanwhile(move || {
+            db.tx(|tx| tx.execute("UPDATE runs SET status = 'exited' WHERE id = ?1", [&of.id]))
+                .unwrap();
+            if let Some(n) = next {
+                repo.insert(&n).unwrap();
+            }
+            permissions.ended(&of, !later).unwrap();
+        });
+        t.output(
+            &run,
+            can_use_tool("r1", "Bash", json!({ "command": "ls" }), None),
+        )
+        .await;
+        t.done_unasked(&run, "r1").await;
+        t.unasked(&task);
+        // Told so, on an input still open (an ended run's takes nothing).
+        assert_eq!(
+            t.responses(&run)[0]["response"],
+            deny("this call's run has ended on the board").json()
+        );
+    }
+}
+
+#[tokio::test]
+async fn a_board_call_given_up_on_asks_nothing_more_until_it_is_over() {
+    let t = T::new();
+    let (task, run) = t.running_task(None, None);
+    let input = json!({ "project": null, "task": { "id": task, "key": null, "title": "A task" }, "delete": { "id": "t-9" }, "delete_branch": false, "reason": "Done" });
+    let asker = Asker::new(run.clone(), "d");
+    let approve = async || {
+        tokio::select! {
+            biased;
+            told = t.permissions.approve(&asker, PromptKind::DeleteTask, "delete_task", &input) => told.unwrap(),
+            id = t.permissions.asking("d") => panic!("it asks the user: {id}"),
+        }
+    };
+    // As its approval, or an approval rule's question, is made.
+    let permissions = t.permissions.clone();
+    t.meanwhile(move || permissions.give_up("d").unwrap());
+    assert_eq!(approve().await, Err(EXPIRED.to_owned()));
+    t.unasked(&task);
+    // Before it.
+    assert_eq!(approve().await, Err(EXPIRED.to_owned()));
+    assert_eq!(
+        t.permissions
+            .ask_rule(&asker, "mcp__huntaway__delete_task", &input, None)
+            .await
+            .unwrap(),
+        deny(EXPIRED)
+    );
+    t.unasked(&task);
+    t.permissions.call_ended("d");
+    // After it: its prompt expires.
+    let (permissions, given) = (t.permissions.clone(), asker.clone());
+    let asked = input.clone();
+    let told = tokio::spawn(async move {
+        permissions
+            .approve(&given, PromptKind::DeleteTask, "delete_task", &asked)
+            .await
+            .unwrap()
+    });
+    let id = t.permissions.asking("d").await;
+    t.permissions.give_up("d").unwrap();
+    assert_eq!(told.await.unwrap(), Err(EXPIRED.to_owned()));
+    assert_eq!(t.row(&id).status.as_str(), "expired");
+    assert_eq!(t.pending(), 0);
 }
 
 #[tokio::test]

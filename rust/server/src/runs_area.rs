@@ -68,21 +68,17 @@ struct McpRequests {
 
 impl AgentRequestHandler for McpRequests {
     fn handle(&self, run: Run, request: ControlRequestLine) -> BoxFuture {
-        let control = self.control.clone();
-        Box::pin(async move {
-            if let ControlRequest::McpMessage(m) = request.request {
-                control
-                    .handle(
-                        &run,
-                        McpMessage {
-                            request_id: request.request_id,
-                            server_name: Value::String(m.server_name),
-                            message: m.message,
-                        },
-                    )
-                    .await;
-            }
-        })
+        let ControlRequest::McpMessage(m) = request.request else {
+            return Box::pin(async {});
+        };
+        Box::pin(self.control.handle(
+            &run,
+            McpMessage {
+                request_id: request.request_id,
+                server_name: Value::String(m.server_name),
+                message: m.message,
+            },
+        ))
     }
 
     fn cancel(&self, run: Run, request_id: String) -> BoxFuture {
@@ -141,13 +137,16 @@ struct CodexTools {
 
 impl CodexRequestHandler for CodexTools {
     fn handle(&self, run: Run, request: CodexRequest, classified: Classified) -> BoxFuture {
-        let calls = self.calls.clone();
-        Box::pin(async move {
-            if let Classified::Tool { tool, args } = classified {
-                huntaway_mcp::transport::codex::handle(&calls, &run.id, &request.id, &tool, args)
-                    .await;
-            }
-        })
+        let Classified::Tool { tool, args } = classified else {
+            return Box::pin(async {});
+        };
+        Box::pin(huntaway_mcp::transport::codex::handle(
+            &self.calls,
+            &run.id,
+            &request.id,
+            &tool,
+            args,
+        ))
     }
 }
 

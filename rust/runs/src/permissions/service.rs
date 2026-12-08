@@ -186,8 +186,9 @@ struct Waiter {
 #[derive(Default)]
 struct State {
     waiters: HashMap<String, Waiter>,
-    /// The `can_use_tool` calls being asked here, and those the agent gave up on.
+    /// The `can_use_tool` calls being asked here.
     inflight: HashSet<String>,
+    /// The calls (those, and the board's tools') their agent gave up on, while they go on here: they ask nothing more.
     cancelled: HashSet<String>,
 }
 
@@ -244,13 +245,13 @@ impl Drop for Registered<'_> {
     }
 }
 
-/// Takes a `can_use_tool` call off those being asked when dropped.
-struct Asking<'a> {
-    permissions: &'a Permissions,
+/// A `can_use_tool` call being asked here, taken off when dropped.
+struct Asking {
+    permissions: Arc<Permissions>,
     call: String,
 }
 
-impl Drop for Asking<'_> {
+impl Drop for Asking {
     fn drop(&mut self) {
         self.permissions.edit(|s| {
             s.inflight.remove(&self.call);
@@ -613,8 +614,21 @@ impl Permissions {
         state_from_items(&items, &stored.requests, |id| metas.get(id).cloned())
     }
 
+    /// Why the call can't ask (any more): its agent gave up on it, or its run is no longer the one the board follows
+    /// for the task.
+    fn refused(&self, c: &rusqlite::Connection, r: &Raise<'_>) -> Result<Option<String>, Fail> {
+        if self.given_up(&r.asker.call_id) {
+            return Ok(Some(EXPIRED.to_owned()));
+        }
+        let run = &r.asker.run;
+        let latest = huntaway_store::rows::run::latest(c, &r.task.id, None).map_err(store_fail)?;
+        let followed = run.is_live() && latest.is_some_and(|l| l.id == run.id && l.is_live());
+        Ok((!followed).then(|| "this call's run has ended on the board".to_owned()))
+    }
+
     /// The prompt for the call, raised if it is new (its row, the thread's request and the task's attention in one
-    /// transaction). Refused when the call's run is no longer the one the board follows for the task.
+    /// transaction), or why it can't ask. That is looked at again in the transaction: the agent may have given up, or
+    /// its run ended, while the prompt was made, and whoever expires its prompts then has found none.
     fn raise(&self, r: &Raise<'_>) -> Result<Result<String, String>, Fail> {
         if let Some(existing) = self
             .db
@@ -623,12 +637,8 @@ impl Permissions {
         {
             return Ok(Ok(existing.id));
         }
-        let latest = self
-            .db
-            .read(|c| huntaway_store::rows::run::latest(c, &r.task.id, None))
-            .map_err(store_fail)?;
-        if !r.asker.run.is_live() || latest.is_none_or(|l| l.id != r.asker.run.id || !l.is_live()) {
-            return Ok(Err("this call's run has ended on the board".to_owned()));
+        if let Some(why) = self.db.read(|c| self.refused(c, r))? {
+            return Ok(Err(why));
         }
         let id = uuid::Uuid::new_v4().to_string();
         let expires = self.expiry(r.task, &r.asker.run)?;
@@ -664,90 +674,99 @@ impl Permissions {
             control_id: r.asker.control_id.clone(),
             answered: false,
         };
-        let made = self.db.tx(|tx| -> Result<Option<Change>, Fail> {
-            if !huntaway_store::rows::thread::task_exists(tx, &r.task.id).map_err(store_fail)? {
-                return Err(Fail::Error(RpcError::not_found("task", &r.task.id)));
-            }
-            let (write_no, _) = self
-                .threads
-                .write_from_run(tx, &r.task.id, |n| {
-                    let mut shown = request.clone().unwrap_or_else(|| {
-                        ThreadRequest::Permission(huntaway_protocol::thread::PermissionRequest {
-                            id: id.clone(),
-                            tool_call_id: None,
-                            parent_id: None,
-                            resolution: None,
-                            created_at: Some(created.clone()),
-                            metadata: None,
-                            r#type: Default::default(),
-                            name: r.tool.to_owned(),
-                            kind: huntaway_protocol::thread::ToolKind::Other,
-                            server: None,
-                            input: if r.input.is_null() {
-                                json!({})
-                            } else {
-                                r.input.clone()
-                            },
-                            title: None,
-                        })
-                    });
-                    let permission = matches!(shown, ThreadRequest::Permission(_));
-                    let numbered = PromptRow {
-                        write_no: n,
-                        ..row.clone()
-                    };
-                    let mut m = metadata_of(&numbered, permission, r.input);
-                    m.insert("tool_use_id".into(), json!(r.tool_use_id));
-                    if let Some(c) = r.codex {
-                        m.insert("codex".into(), c.clone());
-                    }
-                    if r.acp {
-                        m.insert("agent".into(), json!("acp"));
-                    }
-                    *request_metadata(&mut shown) = Some(m);
-                    AgentWrite {
-                        events: vec![NewEvent::opened(shown)],
-                        metas: ItemMetas::new(),
-                    }
-                })
-                .map_err(thread_fail)?;
-            row.write_no = write_no;
-            rows::insert(tx, &row).map_err(store_fail)?;
-            if let Some(rule) = &r.rule {
-                self.rules.record_in(
-                    tx,
-                    &Entry {
-                        task: Ruled::from(r.task),
-                        tool: &r.logged,
-                        input: r.input,
-                        rule: &rule.tool,
-                        decision: RuleDecision::Ask,
-                        result: Recorded::Asked {
-                            request: id.clone(),
-                        },
-                    },
-                )?;
-            }
-            Self::approval_changed(tx, &row, true);
-            let attention = r.attention.clone();
-            Self::write_task(
-                tx,
-                &r.task.id,
-                |t| {
-                    Some(TaskColumns {
-                        attention_reason: Some(Some(attention)),
-                        status: (t.kind == TaskKind::Task).then_some(Status::NeedsAttention),
-                        ..Default::default()
+        let made = self
+            .db
+            .tx(|tx| -> Result<Result<Option<Change>, String>, Fail> {
+                if !huntaway_store::rows::thread::task_exists(tx, &r.task.id).map_err(store_fail)? {
+                    return Err(Fail::Error(RpcError::not_found("task", &r.task.id)));
+                }
+                if let Some(why) = self.refused(tx, r)? {
+                    return Ok(Err(why));
+                }
+                let (write_no, _) = self
+                    .threads
+                    .write_from_run(tx, &r.task.id, |n| {
+                        let mut shown = request.clone().unwrap_or_else(|| {
+                            ThreadRequest::Permission(
+                                huntaway_protocol::thread::PermissionRequest {
+                                    id: id.clone(),
+                                    tool_call_id: None,
+                                    parent_id: None,
+                                    resolution: None,
+                                    created_at: Some(created.clone()),
+                                    metadata: None,
+                                    r#type: Default::default(),
+                                    name: r.tool.to_owned(),
+                                    kind: huntaway_protocol::thread::ToolKind::Other,
+                                    server: None,
+                                    input: if r.input.is_null() {
+                                        json!({})
+                                    } else {
+                                        r.input.clone()
+                                    },
+                                    title: None,
+                                },
+                            )
+                        });
+                        let permission = matches!(shown, ThreadRequest::Permission(_));
+                        let numbered = PromptRow {
+                            write_no: n,
+                            ..row.clone()
+                        };
+                        let mut m = metadata_of(&numbered, permission, r.input);
+                        m.insert("tool_use_id".into(), json!(r.tool_use_id));
+                        if let Some(c) = r.codex {
+                            m.insert("codex".into(), c.clone());
+                        }
+                        if r.acp {
+                            m.insert("agent".into(), json!("acp"));
+                        }
+                        *request_metadata(&mut shown) = Some(m);
+                        AgentWrite {
+                            events: vec![NewEvent::opened(shown)],
+                            metas: ItemMetas::new(),
+                        }
                     })
-                },
-                Actor::Board,
-            )
-        });
+                    .map_err(thread_fail)?;
+                row.write_no = write_no;
+                rows::insert(tx, &row).map_err(store_fail)?;
+                if let Some(rule) = &r.rule {
+                    self.rules.record_in(
+                        tx,
+                        &Entry {
+                            task: Ruled::from(r.task),
+                            tool: &r.logged,
+                            input: r.input,
+                            rule: &rule.tool,
+                            decision: RuleDecision::Ask,
+                            result: Recorded::Asked {
+                                request: id.clone(),
+                            },
+                        },
+                    )?;
+                }
+                Self::approval_changed(tx, &row, true);
+                let attention = r.attention.clone();
+                Self::write_task(
+                    tx,
+                    &r.task.id,
+                    |t| {
+                        Some(TaskColumns {
+                            attention_reason: Some(Some(attention)),
+                            status: (t.kind == TaskKind::Task).then_some(Status::NeedsAttention),
+                            ..Default::default()
+                        })
+                    },
+                    Actor::Board,
+                )
+                .map(Ok)
+            });
         match made {
-            Ok(change) => {
+            Ok(Ok(change)) => {
                 self.offer([change]);
                 Ok(Ok(id))
             }
+            Ok(Err(why)) => Ok(Err(why)),
             // Gone with its thread.
             Err(Fail::Error(RpcError::NotFound { .. })) => Ok(Err(EXPIRED.to_owned())),
             Err(e) => Err(e),
@@ -1003,9 +1022,10 @@ impl Permissions {
 
     /// Expires the pending prompts of `scope`, unanswered ("Request expired").
     pub fn expire_for(&self, scope: &ExpireScope) -> Result<(), Fail> {
+        // In the writer's turn: a prompt being raised is there by then, or finds what ended it ([`Self::raise`]).
         let found = self
             .db
-            .read(|c| rows::pending_in(c, scope))
+            .tx(|tx| rows::pending_in(tx, scope))
             .map_err(store_fail)?;
         for row in &found {
             self.expire_one(row, EXPIRED, "ended", false)?;
@@ -1485,19 +1505,36 @@ impl Permissions {
 
     // ---- Claude's can_use_tool, on the run's files ----
 
+    /// Whether the agent gave up on call `call`.
+    fn given_up(&self, call: &str) -> bool {
+        self.state
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .cancelled
+            .contains(call)
+    }
+
+    /// `run`'s control request `request_id` is being asked here from now on, so that its cancellation finds it: None
+    /// if another delivery of it is (that one answers). Taken before its answering is put in the background.
+    fn take(self: &Arc<Self>, run: &Run, request_id: &str) -> Option<Asking> {
+        let call = prompt_call_id(&run.id, request_id);
+        self.edit(|s| s.inflight.insert(call.clone()))
+            .then(|| Asking {
+                permissions: self.clone(),
+                call,
+            })
+    }
+
     /// Asks prompt `u` of `run`'s control request `request_id` and answers it on the run's input, unless it was given
     /// up on.
-    async fn answer_control(&self, run: &Run, request_id: &str, u: &ToolUse) -> Result<(), Fail> {
-        let call = prompt_call_id(&run.id, request_id);
-        let taken = self.edit(|s| s.inflight.insert(call.clone()));
-        // Another delivery of the same request is being asked: it answers.
-        if !taken {
-            return Ok(());
-        }
-        let _asking = Asking {
-            permissions: self,
-            call: call.clone(),
-        };
+    async fn answer_control(
+        &self,
+        asking: Asking,
+        run: &Run,
+        request_id: &str,
+        u: &ToolUse,
+    ) -> Result<(), Fail> {
+        let call = asking.call.clone();
         let before = self
             .db
             .read(|c| rows::by_call(c, &call, &u.tool_name))
@@ -1512,13 +1549,7 @@ impl Permissions {
             control_id: Some(request_id.to_owned()),
         };
         let (decision, id) = self.decide(&asker, u).await?;
-        if self
-            .state
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .cancelled
-            .contains(&call)
-        {
+        if self.given_up(&call) {
             return Ok(());
         }
         // Codex's request is answered as Codex takes it (R6.1), Claude's with a control response.
@@ -1542,36 +1573,45 @@ impl Permissions {
     }
 
     /// A `can_use_tool` control request on `run`'s output (`{type: "control_request", request_id, request: {subtype:
-    /// "can_use_tool", tool_name, input, tool_use_id}}`): asked, and answered on its input once decided. It waits
-    /// for the user: [`Permissions::spawn_control`] runs it in the background. Safe to read again: a second delivery
+    /// "can_use_tool", tool_name, input, tool_use_id}}`): asked, and answered on its input once decided. What it gives
+    /// waits for the user: [`Permissions::spawn_control`] runs it in the background. The request can be cancelled
+    /// ([`Permissions::on_cancel`]) once this returns, before that has begun. Safe to read again: a second delivery
     /// while the first is asked does nothing, and one after it was answered isn't answered again.
-    pub async fn on_control(&self, run: &Run, line: &Value) -> Result<(), Fail> {
+    pub fn on_control(
+        self: &Arc<Self>,
+        run: &Run,
+        line: &Value,
+    ) -> impl Future<Output = Result<(), Fail>> + Send + use<> {
         let request = &line["request"];
-        if request["subtype"] != "can_use_tool" {
-            return Ok(());
+        let asked = (request["subtype"] == "can_use_tool")
+            .then(|| {
+                let request_id = line["request_id"].as_str()?;
+                let u = ToolUse {
+                    tool_use_id: request["tool_use_id"].as_str().map(str::to_owned),
+                    ..ToolUse::new(
+                        request["tool_name"].as_str()?,
+                        request.get("input").cloned().unwrap_or(Value::Null),
+                    )
+                };
+                Some((self.take(run, request_id)?, request_id.to_owned(), u))
+            })
+            .flatten();
+        let (me, run) = (self.clone(), run.clone());
+        async move {
+            match asked {
+                Some((asking, request_id, u)) => {
+                    me.answer_control(asking, &run, &request_id, &u).await
+                }
+                None => Ok(()),
+            }
         }
-        let Some(tool) = request["tool_name"].as_str() else {
-            return Ok(());
-        };
-        let Some(request_id) = line["request_id"].as_str() else {
-            return Ok(());
-        };
-        let u = ToolUse {
-            tool_name: tool.to_owned(),
-            input: request.get("input").cloned().unwrap_or(Value::Null),
-            tool_use_id: request["tool_use_id"].as_str().map(str::to_owned),
-            codex: None,
-            acp: false,
-            pre_approved: false,
-        };
-        self.answer_control(run, request_id, &u).await
     }
 
     /// [`Permissions::on_control`] in the background.
     pub fn spawn_control(self: &Arc<Self>, run: Run, line: Value) {
-        let me = self.clone();
+        let asked = self.on_control(&run, &line);
         tokio::spawn(async move {
-            if let Err(e) = me.on_control(&run, &line).await {
+            if let Err(e) = asked.await {
                 tracing::error!(
                     module = "permissions",
                     "run={} a permission prompt failed: {e:?}",
@@ -1584,26 +1624,34 @@ impl Permissions {
     /// A Codex approval or question on `run`'s output (R6.1), as `on_control`: `u` is request `request`'s prompt with
     /// `codex` set. An ACP run's call of an MCP tool its launch pre-approved (`acp.json`'s `approved_mcp`, HE-147) is
     /// allowed unasked, if the agent itself named the server.
-    pub async fn on_codex(
-        &self,
+    pub fn on_codex(
+        self: &Arc<Self>,
         run: &Run,
         request: &CodexRequest,
         mut u: ToolUse,
-    ) -> Result<(), Fail> {
-        let link = self.link();
-        u.acp = link.is_acp(run);
-        let p = &request.params;
-        u.pre_approved = u.acp
-            && request.method == "acp/requestPermission"
-            && field(p, "server_named") == &Value::Bool(true)
-            && link.acp_spec(run).is_some_and(|spec| {
-                is_approved_mcp(
-                    spec.approved_mcp.as_ref(),
-                    str_field(p, "server"),
-                    str_field(p, "server_tool"),
-                )
-            });
-        self.answer_control(run, &request_id(&request.id), &u).await
+    ) -> impl Future<Output = Result<(), Fail>> + Send + use<> {
+        let id = request_id(&request.id);
+        let asking = self.take(run, &id);
+        let (me, run, request) = (self.clone(), run.clone(), request.clone());
+        async move {
+            let Some(asking) = asking else {
+                return Ok(());
+            };
+            let link = me.link();
+            u.acp = link.is_acp(&run);
+            let p = &request.params;
+            u.pre_approved = u.acp
+                && request.method == "acp/requestPermission"
+                && field(p, "server_named") == &Value::Bool(true)
+                && link.acp_spec(&run).is_some_and(|spec| {
+                    is_approved_mcp(
+                        spec.approved_mcp.as_ref(),
+                        str_field(p, "server"),
+                        str_field(p, "server_tool"),
+                    )
+                });
+            me.answer_control(asking, &run, &id, &u).await
+        }
     }
 
     /// The agent no longer wants control request `request_id` answered: its prompt expires, and it isn't answered.
@@ -1623,6 +1671,18 @@ impl Permissions {
         self.expire_for(&ExpireScope::Call(call))
     }
 
+    /// The agent gave up on the board's tool call `call`, which is still running: the prompt it raised expires, and it
+    /// raises none from now on, until [`Permissions::call_ended`].
+    pub fn give_up(&self, call: &str) -> Result<(), Fail> {
+        self.edit(|s| s.cancelled.insert(call.to_owned()));
+        self.expire_for(&ExpireScope::Call(call.to_owned()))
+    }
+
+    /// The call given up on is over.
+    pub fn call_ended(&self, call: &str) {
+        self.edit(|s| s.cancelled.remove(call));
+    }
+
     /// For Recovery, before runs are re-attached: expires the prompts whose run had already exited (or is gone).
     pub fn expire_orphans(&self) -> Result<(), Fail> {
         for row in self.db.read(rows::orphans).map_err(store_fail)? {
@@ -1640,6 +1700,9 @@ impl Permissions {
             .map_err(store_fail)?
         {
             let Some(control) = row.control_id.clone() else {
+                continue;
+            };
+            let Some(asking) = self.take(run, &control) else {
                 continue;
             };
             tracing::info!(
@@ -1675,7 +1738,7 @@ impl Permissions {
             let me = self.clone();
             let run = run.clone();
             tokio::spawn(async move {
-                if let Err(e) = me.answer_control(&run, &control, &u).await {
+                if let Err(e) = me.answer_control(asking, &run, &control, &u).await {
                     tracing::error!(
                         module = "permissions",
                         "run={} a permission prompt failed: {e:?}",

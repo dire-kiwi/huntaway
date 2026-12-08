@@ -189,12 +189,28 @@ pub struct Parts {
     pub host_name: String,
 }
 
+/// A call running here.
+struct Running {
+    run: String,
+    /// The JSON-RPC id Claude Code sent it with on the run's output, which is how it gives up on it.
+    rpc_id: Option<Value>,
+    /// What its other deliveries wait on.
+    result: watch::Receiver<Option<ToolResult>>,
+}
+
+impl Running {
+    /// Whether it still is (one cut short left its place).
+    fn goes_on(&self) -> bool {
+        self.result.has_changed().is_ok()
+    }
+}
+
 struct Inner {
     parts: Parts,
     repo: McpCallRepo,
     runs: RunRepo,
-    /// The calls running here, each with what its other deliveries wait on; the ones the agent gave up on.
-    running: Mutex<HashMap<String, watch::Receiver<Option<ToolResult>>>>,
+    /// The calls running here, by their id; the ones the agent gave up on.
+    running: Mutex<HashMap<String, Running>>,
     cancelled: Mutex<HashSet<String>>,
     /// Calls across hosts, over the other hosts once the hosts area gives them.
     across: Arc<Across>,
@@ -332,15 +348,26 @@ impl ToolCalls {
             .abort_all();
     }
 
-    /// The call running, or started now: what its result comes on.
-    fn delivered(&self, input: CallInput) -> watch::Receiver<Option<ToolResult>> {
+    /// The call running, or started now (from when this returns it can be cancelled): what its result comes on.
+    pub fn deliver(&self, input: CallInput) -> watch::Receiver<Option<ToolResult>> {
         let mut running = self.inner.running.lock().unwrap_or_else(|e| e.into_inner());
         match running.get(&input.call_id) {
             // A duplicate delivery while the first runs waits for its result.
-            Some(rx) if rx.has_changed().is_ok() => rx.clone(),
+            Some(r) if r.goes_on() => r.result.clone(),
             _ => {
                 let (tx, rx) = watch::channel(None);
-                running.insert(input.call_id.clone(), rx.clone());
+                running.insert(
+                    input.call_id.clone(),
+                    Running {
+                        run: input.run.clone(),
+                        rpc_id: input
+                            .answer
+                            .as_ref()
+                            .filter(|a| !a.codex)
+                            .map(|a| a.rpc_id.clone()),
+                        result: rx.clone(),
+                    },
+                );
                 let inner = self.inner.clone();
                 self.spawn(async move { inner.execute(input, tx).await });
                 rx
@@ -350,11 +377,23 @@ impl ToolCalls {
 
     /// Runs a call at most once per call id, whoever delivers it and however often; its result.
     pub async fn call(&self, input: CallInput) -> ToolResult {
-        let mut rx = self.delivered(input);
+        let mut rx = self.deliver(input);
         match rx.wait_for(Option::is_some).await {
             Ok(r) => r.clone().unwrap_or_else(|| ToolResult::err("interrupted")),
             Err(_) => ToolResult::err("This call was interrupted: the board's server is stopping."),
         }
+    }
+
+    /// The calls of `run` running here that Claude Code sent with JSON-RPC id `id`.
+    pub fn sent_as(&self, run: &str, id: &Value) -> Vec<String> {
+        self.inner
+            .running
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .iter()
+            .filter(|(_, r)| r.run == run && r.rpc_id.as_ref() == Some(id))
+            .map(|(call, _)| call.clone())
+            .collect()
     }
 
     /// The agent no longer wants call `call` of run `run` answered: if it is running, it is not answered, the prompt
@@ -371,6 +410,10 @@ impl ToolCalls {
         if let Ok(Some(row)) = self.inner.runs.get(run) {
             self.inner.parts.hooks.cancelled(&row, call).await;
         }
+        // It ended meanwhile, and may have done so before the hooks heard.
+        if !self.is_running(call) {
+            self.inner.cancelled_call_ended(call);
+        }
     }
 
     /// Whether a call is running here now.
@@ -380,14 +423,14 @@ impl ToolCalls {
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .get(call)
-            .is_some_and(|rx| rx.has_changed().is_ok())
+            .is_some_and(Running::goes_on)
     }
 
     /// For recovery: the calls that came on the output of runs that have not exited and were executing when the server
     /// stopped are taken up again in the background (run again if safe, else answered that they were interrupted), and
     /// answered on their runs' input. Calls made over HTTP are taken up when their client reconnects.
     pub fn resume(&self) {
-        for open in self.inner.repo.open_on_output(None) {
+        for open in self.inner.repo.open_on_output() {
             let Some(saved) = SavedControlCall::parse(&open.args) else {
                 tracing::warn!(
                     "call {} can't be taken up again: its saved request doesn't read",
@@ -407,7 +450,7 @@ impl ToolCalls {
                     codex: saved.codex.is_some(),
                 }),
             };
-            self.delivered(input);
+            self.deliver(input);
         }
     }
 
@@ -752,11 +795,20 @@ impl Inner {
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .remove(&input.call_id);
-        self.cancelled
+        self.cancelled_call_ended(&input.call_id);
+        let _ = done.send(Some(result));
+    }
+
+    /// Forgets that the agent gave up on `call`, if it did: the call is over.
+    fn cancelled_call_ended(&self, call: &str) {
+        let given_up = self
+            .cancelled
             .lock()
             .unwrap_or_else(|e| e.into_inner())
-            .remove(&input.call_id);
-        let _ = done.send(Some(result));
+            .remove(call);
+        if given_up {
+            self.parts.hooks.cancelled_call_ended(call);
+        }
     }
 
     async fn execute_once(&self, input: &CallInput) -> ToolResult {

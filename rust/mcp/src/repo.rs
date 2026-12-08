@@ -115,16 +115,15 @@ impl McpCallRepo {
         self.write(call, "done", result, error)
     }
 
-    /// Calls that came on the output of a run that has not exited and are recorded `executing`, of one run or of all.
-    pub fn open_on_output(&self, run: Option<&str>) -> Vec<OpenCall> {
+    /// Calls that came on the output of a run that has not exited and are recorded `executing`.
+    pub fn open_on_output(&self) -> Vec<OpenCall> {
         let found = self.db.read(|c| {
             let mut s = c.prepare(
                 "SELECT m.id, m.run_id, m.tool, m.args FROM mcp_calls m JOIN runs r ON r.id = m.run_id
                  WHERE m.status = 'executing' AND substr(m.id, 1, ?1) = ?2 AND r.status != 'exited'
-                   AND (?3 IS NULL OR m.run_id = ?3)
                  ORDER BY m.created_at, m.id",
             )?;
-            let rows = s.query_map(params![CONTROL_PREFIX.len() as i64, CONTROL_PREFIX, run], |r| {
+            let rows = s.query_map(params![CONTROL_PREFIX.len() as i64, CONTROL_PREFIX], |r| {
                 Ok(OpenCall {
                     id: r.get(0)?,
                     run_id: r.get(1)?,

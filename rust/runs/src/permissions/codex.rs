@@ -19,26 +19,27 @@ pub struct CodexPrompts {
 
 impl CodexRequestHandler for CodexPrompts {
     fn handle(&self, run: Run, request: CodexRequest, classified: Classified) -> BoxFuture {
-        let permissions = self.permissions.clone();
+        let Classified::Prompt {
+            tool_name,
+            input,
+            tool_use_id,
+            ask,
+        } = classified
+        else {
+            return Box::pin(async {});
+        };
+        let u = ToolUse {
+            tool_name,
+            input,
+            tool_use_id,
+            codex: Some(ask),
+            acp: false,
+            pre_approved: false,
+        };
+        // Taken now, so that a cancellation on the next line finds it.
+        let asked = self.permissions.on_codex(&run, &request, u);
         Box::pin(async move {
-            let Classified::Prompt {
-                tool_name,
-                input,
-                tool_use_id,
-                ask,
-            } = classified
-            else {
-                return;
-            };
-            let u = ToolUse {
-                tool_name,
-                input,
-                tool_use_id,
-                codex: Some(ask),
-                acp: false,
-                pre_approved: false,
-            };
-            if let Err(e) = permissions.on_codex(&run, &request, u).await {
+            if let Err(e) = asked.await {
                 tracing::error!(
                     module = "permissions",
                     "run={} a Codex prompt failed: {e:?}",
