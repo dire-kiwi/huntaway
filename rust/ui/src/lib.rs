@@ -55,6 +55,7 @@ pub mod live;
 pub mod model;
 pub mod new_project;
 pub mod new_task;
+pub mod notices;
 pub mod notifier;
 pub mod parts;
 pub mod pens;

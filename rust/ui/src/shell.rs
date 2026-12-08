@@ -1048,8 +1048,17 @@ impl Render for Shell {
         // G3.1 hook: the task view over the page; a fixture's board, with no client, has a placeholder.
         let task_panel = self.task_panel(narrow, cx).filter(|_| compare.is_none());
         let panel = panel.filter(|_| task_panel.is_none() && compare.is_none());
+        // A rehearsal (a read-only copy of an imported board) says so above everything.
+        let rehearsal = {
+            let app = self.app.read(cx);
+            app.client.as_ref().and_then(|c| {
+                let session = c.session_view(app.board.local_host_id.as_deref()?);
+                crate::notices::rehearsal_banner(&session)
+            })
+        };
         root.flex()
             .flex_col()
+            .children(rehearsal)
             .child(
                 div()
                     .relative()
@@ -1107,6 +1116,8 @@ impl Render for Shell {
             .children(crate::asana::picker())
             // A picture at full size (task/Attachments.tsx's Lightbox), over everything.
             .children(crate::images::lightbox::shown())
+            // A request that failed with nobody to catch it (layout/UnhandledErrors.tsx), over the dialogs.
+            .children(crate::notices::unhandled_errors(cx))
             .into_any_element()
     }
 }

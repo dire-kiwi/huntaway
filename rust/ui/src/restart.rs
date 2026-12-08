@@ -36,7 +36,7 @@ pub fn set_reload(cx: &mut App, f: impl Fn() + 'static) {
     cx.set_global(Reload(Rc::new(f)));
 }
 
-fn reload(cx: &App) {
+pub(crate) fn reload(cx: &App) {
     if let Some(r) = cx.try_global::<Reload>() {
         (r.0)();
     }

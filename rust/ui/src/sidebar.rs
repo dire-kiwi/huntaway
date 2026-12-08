@@ -1871,6 +1871,7 @@ impl Render for Sidebar {
                     .border_color(theme::line())
                     .p(px(8.))
                     .children(update)
+                    .children(crate::notices::reload_button(restart.is_some(), cx))
                     .children(self.restart.clone())
                     .child(
                         nav_item(

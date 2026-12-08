@@ -863,6 +863,17 @@
       "why": "G5.4: a day's bar of the Report's chart hovered: its tooltip (the day, each project's time, the total). Measured 2.31%, 0.82% outside"
     },
     {
+      "name": "board.notices",
+      "path": "/",
+      "answers": {
+        "host.info": { "read_only": true, "rehearsal": { "from": "/home/me/.local/share/old-board", "imported_at": "2026-03-02T10:20:30.000Z" } }
+      },
+      "actions": [{ "deploy": "next" }, { "reject": { "_tag": "Conflict", "message": "The task has changed since: open it again to see what it says now." } }],
+      "threshold": 2.3,
+      "outside": 0.4,
+      "why": "HE-141: what the board says over its pages: a rehearsal's strip (`host.info` says it's read-only), New version · Reload (the page's host serves another build) and the bar of a failure nobody caught. Measured 1.86%, 0.27% outside, as the stock board's"
+    },
+    {
       "name": "analytics.report.custom",
       "path": "/analytics",
       "storage": {
@@ -873,7 +884,7 @@
       "seed": "tests/parity/analytics-seed.sh",
       "threshold": 1.7,
       "outside": 0.25,
-      "why": "HE-141: a custom range's two date fields in the filters, over days with nothing in them. Measured 1.30%, 0.12% outside: glyph edges; Chromium spaces a date input's fields a pixel apart and has its own calendar icon"
+      "why": "HE-141: a custom range's two date fields in the filters, over days with nothing in them. Measured 1.26%, 0.10% outside: glyph edges; Chromium spaces a date input's fields a pixel apart and has its own calendar icon"
     },
     {
       "name": "analytics.report.day",
@@ -1134,7 +1145,10 @@
       "path": "/settings/hosts",
       "size": "1600x2100",
       "replay": ["click Configure"],
-      "setup": [["desktop.setEnabled", { "enabled": true }], ["desktop.check", null]],
+      "setup": [
+        ["desktop.setEnabled", { "enabled": true }],
+        ["desktop.check", null]
+      ],
       "threshold": 2.7,
       "outside": 0.55,
       "why": "HE-141: a host's page, whole, on a host whose agents run and whose Cua Driver is the fake one (--fake-claude --fake-desktop), with computer use on and the driver started: its Computer use section under Server. Measured 2.18%, 0.35% outside text and icons: the paragraphs' glyph edges, and the driver's path, which Chromium breaks anywhere (break-all)"

@@ -12,8 +12,8 @@
 //!
 //! - [`text`]: what a row says (`text.ts`); [`draft`]: the editor's form and what saving sends (`draft.ts`).
 //!
-//! Not ported: the assistant's routines (task/Routines.tsx, G3.7's), which share the row and the editor; their
-//! `message_assistant` action and the profile owner are kept in [`draft`] for them.
+//! The assistant's routines ([`crate::assistant`]'s `routines`, task/Routines.tsx) share the editor, and [`draft`] has
+//! their `message_assistant` action and profile owner.
 
 pub mod delivery;
 pub mod draft;

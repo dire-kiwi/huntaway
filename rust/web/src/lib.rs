@@ -396,6 +396,7 @@ pub fn start() {
                 let c = client.clone();
                 page::on_focus(move || c.window_focused());
             }
+            hooks::follow_build(&app, cx);
             // Followed for the page's life: what polls asks it (none on the board screen yet).
             std::mem::forget(page::visible());
             let mut updates = 0u64;
