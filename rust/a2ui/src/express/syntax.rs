@@ -1064,6 +1064,18 @@ struct Parser {
     seen: usize,
     /// The statement being parsed failed in the visitor (a number out of range), which drops it silently.
     dropped: bool,
+    /// How many expressions the one being parsed is in.
+    depth: usize,
+}
+
+/// The most levels an expression nests, as written or through its variables. The TypeScript compiler has no limit of
+/// its own: JavaScript's stack runs out and the block fails. Here that would end the process. A2UI's processor takes
+/// 50 levels, so nothing it would draw is refused.
+pub const MAX_DEPTH: usize = 100;
+
+/// Why a block nested deeper than [`MAX_DEPTH`] fails.
+pub fn too_deep() -> String {
+    format!("nested more than {MAX_DEPTH} levels deep")
 }
 
 type Parsed<T> = Result<T, SyntaxError>;
@@ -1215,6 +1227,18 @@ impl Parser {
     }
 
     fn expression(&mut self) -> Parsed<Node> {
+        if self.depth > MAX_DEPTH {
+            let t = self.token(1).clone();
+            return Err(self.error(&t, too_deep()));
+        }
+        // An error ends the parse, so the depth needn't be put back after one.
+        self.depth += 1;
+        let out = self.expression_within()?;
+        self.depth -= 1;
+        Ok(out)
+    }
+
+    fn expression_within(&mut self) -> Parsed<Node> {
         self.sync_entry(EXPR_FIRST)?;
         match self.la(1) {
             Tok::LBracket => self.array(),
@@ -1402,6 +1426,7 @@ pub fn parse(source: &str) -> Result<Vec<Statement>, SyntaxError> {
         p: 0,
         seen: 0,
         dropped: false,
+        depth: 0,
     };
     let statements = parser.program()?;
     parser.expect(Tok::Eof, &[])?;

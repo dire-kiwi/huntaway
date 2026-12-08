@@ -209,3 +209,80 @@ fn code_wider_than_its_box_scrolls_sideways() {
     send(&mut cx, window, scroll(10_000.));
     assert_eq!(left(&mut cx), before);
 }
+
+/// Hebrew in a line that runs left to right: its words, and the letters of each, from right to left.
+const HEBREW: &str = "One \u{5e9}\u{5dc}\u{5d5}\u{5dd} \u{5e2}\u{5d5}\u{5dc}\u{5dd}, two.";
+
+#[test]
+fn hebrew_is_laid_out_and_selected_from_right_to_left() {
+    let (mut cx, window, md) = open();
+    cx.update(|cx| md.update(cx, |md, cx| md.set_source(HEBREW, cx)));
+    draw(&mut cx, window);
+    let (first, second) = (
+        HEBREW.find('\u{5e9}').unwrap(),
+        HEBREW.find('\u{5e2}').unwrap(),
+    );
+    let after = HEBREW.find(',').unwrap();
+    // What's under the mouse from the line's left to its right.
+    let mut seen: Vec<usize> = vec![];
+    for x in 0..300 {
+        let p = at(&mut cx, &md, 0, x as f32);
+        let hit = cx.update(|cx| md.read(cx).pos_at(p)).unwrap().offset;
+        assert!(HEBREW.is_char_boundary(hit));
+        if seen.last() != Some(&hit) {
+            seen.push(hit);
+        }
+    }
+    let place = |i: usize| seen.iter().position(|s| *s == i);
+    // "One", then the second word and the first, then ", two.".
+    assert!(place(1) < place(second + 2), "{seen:?}");
+    assert!(place(second + 2) < place(second), "{seen:?}");
+    assert!(place(second) < place(first + 2), "{seen:?}");
+    assert!(place(first + 2) < place(after + 1), "{seen:?}");
+    assert_eq!(seen.last(), Some(&HEBREW.len()));
+
+    // A double click takes the word under it.
+    let over = (0..300)
+        .find_map(|x| {
+            let p = at(&mut cx, &md, 0, x as f32);
+            let hit = cx.update(|cx| md.read(cx).pos_at(p)).unwrap().offset;
+            (hit == first + 4).then_some(p)
+        })
+        .expect("a point over the first word");
+    send(&mut cx, window, down(over, 1));
+    send(&mut cx, window, up(over, 1));
+    send(&mut cx, window, down(over, 2));
+    send(&mut cx, window, up(over, 2));
+    assert_eq!(
+        copied(&mut cx, window).as_deref(),
+        Some(&HEBREW[first..second - 1])
+    );
+}
+
+/// Text of each kind that runs from right to left, wrapped in each place text is, under the mouse everywhere.
+#[test]
+fn text_from_right_to_left_wraps() {
+    let (mut cx, window, md) = open();
+    let hebrew = "\u{5e9}\u{5dc}\u{5d5}\u{5dd} \u{5e2}\u{5d5}\u{5dc}\u{5dd} (abc 12) ".repeat(12);
+    let arabic =
+        "\u{645}\u{631}\u{62d}\u{628}\u{627} \u{628}\u{627}\u{644}\u{639}\u{627}\u{644}\u{645} "
+            .repeat(12);
+    let long = "\u{5e9}\u{5dc}\u{5d5}\u{5dd}".repeat(60);
+    for t in [&hebrew, &arabic, &long] {
+        let t = t.trim();
+        let source = format!(
+            "{t}\n\n# {t}\n\n- a **{t}** `{t}` [{t}](https://example.com)\n\n```\n{t}\n\t{t}\n```\n\n| a | {t} |\n|---|---|\n| {t} | b |\n"
+        );
+        cx.update(|cx| md.update(cx, |md, cx| md.set_source(source, cx)));
+        draw(&mut cx, window);
+        let from = at(&mut cx, &md, 0, 4.);
+        send(&mut cx, window, down(from, 1));
+        for y in (0..400).step_by(9) {
+            for x in (0..600).step_by(97) {
+                send(&mut cx, window, drag_to(point(px(x as f32), px(y as f32))));
+            }
+        }
+        send(&mut cx, window, up(point(px(500.), px(390.)), 1));
+        assert!(copied(&mut cx, window).is_some());
+    }
+}

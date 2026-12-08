@@ -15,6 +15,8 @@ use gpui::{
     ShapedLine, SharedString, TextAlign, TextRun, Window, fill, point, px, size,
 };
 
+use unicode_bidi::Level;
+
 mod placed;
 
 pub use placed::{Geometry, Placed, link_boxes, paint, paint_range};
@@ -287,6 +289,8 @@ pub struct Frag {
     pub width: f32,
     /// Its part of the paragraph's text.
     pub range: Range<usize>,
+    /// Its text runs from right to left.
+    pub rtl: bool,
     pub kind: FragKind,
 }
 
@@ -334,14 +338,59 @@ pub struct Layout {
 }
 
 /// A paragraph's text shaped once per run, and the pieces its lines are cut from.
-struct Shaped {
+struct Shaped<'a> {
+    window: &'a Window,
     /// Per atom: its shaped text (text atoms only).
     lines: Vec<Option<ShapedLine>>,
+    /// Per atom: it has text that runs right to left (Hebrew, Arabic), so a piece of it isn't a stretch of its line.
+    reordered: Vec<bool>,
 }
 
-fn shape(p: &Paragraph, window: &Window) -> Shaped {
-    let ts = window.text_system();
-    let lines = p
+impl Shaped<'_> {
+    /// The text `range` of the atom `atom`, on its own.
+    fn part(&self, p: &Paragraph, atom: usize, range: &Range<usize>) -> Option<ShapedLine> {
+        let line = self.lines[atom].as_ref()?;
+        if !self.reordered[atom] {
+            let (_, rest) = line.split_at(range.start);
+            return Some(rest.split_at(range.len()).0);
+        }
+        let Atom::Text(_, style) = &p.atoms[atom] else {
+            return None;
+        };
+        Some(shape_text(
+            line.text[range.clone()].to_owned(),
+            style,
+            self.window,
+        ))
+    }
+
+    /// How wide the text `range` of the atom `atom` is.
+    fn width(&self, p: &Paragraph, atom: usize, range: Range<usize>) -> f32 {
+        match &self.lines[atom] {
+            Some(line) if !self.reordered[atom] => {
+                f(line.x_for_index(range.end)) - f(line.x_for_index(range.start))
+            }
+            _ => self.part(p, atom, &range).map_or(0., |l| f(l.width)),
+        }
+    }
+}
+
+fn shape_text(text: String, style: &RunStyle, window: &Window) -> ShapedLine {
+    let run = TextRun {
+        len: text.len(),
+        font: style.font(),
+        color: style.color,
+        background_color: None,
+        underline: None,
+        strikethrough: None,
+    };
+    window
+        .text_system()
+        .shape_line(text.into(), px(style.size), &[run], None)
+}
+
+fn shape<'a>(p: &Paragraph, levels: Option<&[Level]>, window: &'a Window) -> Shaped<'a> {
+    let lines: Vec<Option<ShapedLine>> = p
         .atoms
         .iter()
         .map(|a| match a {
@@ -351,20 +400,80 @@ fn shape(p: &Paragraph, window: &Window) -> Shaped {
                     .chars()
                     .map(|c| if matches!(c, '\t' | '\n') { ' ' } else { c })
                     .collect();
-                let run = TextRun {
-                    len: shown.len(),
-                    font: style.font(),
-                    color: style.color,
-                    background_color: None,
-                    underline: None,
-                    strikethrough: None,
-                };
-                Some(ts.shape_line(shown.into(), px(style.size), &[run], None))
+                Some(shape_text(shown, style, window))
             }
             _ => None,
         })
         .collect();
-    Shaped { lines }
+    let turns = |r: &Range<usize>| {
+        let l = levels.and_then(|l| l.get(r.clone()));
+        l.is_some_and(|l| l.iter().any(|l| *l != Level::ltr()))
+    };
+    let reordered = p.spans.iter().map(turns).collect();
+    Shaped {
+        window,
+        lines,
+        reordered,
+    }
+}
+
+/// The text's bidi levels, by byte, in a paragraph that runs left to right as all of the app's do (odd ones run right to
+/// left). None for text with nothing in it that runs right to left: nearly all of it.
+fn levels(text: &str) -> Option<Vec<Level>> {
+    use unicode_bidi::BidiClass::{AL, AN, R, RLE, RLI, RLO};
+    let rtl = |c: char| {
+        c >= '\u{590}' && matches!(unicode_bidi::bidi_class(c), R | AL | AN | RLE | RLI | RLO)
+    };
+    text.chars()
+        .any(rtl)
+        .then(|| unicode_bidi::BidiInfo::new(text, Some(Level::ltr())).levels)
+}
+
+/// The pieces of a row in the order they're drawn, from the left, with inline code's padding at the ends it has there.
+fn drawn_order(p: &Paragraph, row: &[usize], pieces: &mut [Piece], levels: &[Level]) -> Vec<usize> {
+    let mut of_row: Vec<Level> = row
+        .iter()
+        .map(|&k| {
+            let piece = &pieces[k];
+            let at = p.spans[piece.atom].start + piece.range.start;
+            match levels.get(at) {
+                Some(l) if !piece.range.is_empty() => *l,
+                _ => Level::ltr(),
+            }
+        })
+        .collect();
+    // Spaces at a line's end are at its end.
+    for (l, &k) in of_row.iter_mut().zip(row).rev() {
+        if !pieces[k].space {
+            break;
+        }
+        *l = Level::ltr();
+    }
+    let order: Vec<usize> = unicode_bidi::BidiInfo::reorder_visual(&of_row)
+        .into_iter()
+        .map(|i| row[i])
+        .collect();
+    let mut atoms: Vec<usize> = order.iter().map(|&k| pieces[k].atom).collect();
+    atoms.dedup();
+    for atom in atoms {
+        let of = |k: &&usize| pieces[**k].atom == atom;
+        let (Some(&first), Some(&last)) = (order.iter().find(of), order.iter().rev().find(of))
+        else {
+            continue;
+        };
+        let (mut before, mut after) = (0., 0.);
+        for &k in order
+            .iter()
+            .filter(|k| pieces[**k].atom == atom)
+            .collect::<Vec<_>>()
+        {
+            before += std::mem::take(&mut pieces[k].pad_before);
+            after += std::mem::take(&mut pieces[k].pad_after);
+        }
+        pieces[first].pad_before = before;
+        pieces[last].pad_after = after;
+    }
+    order
 }
 
 fn f(p: Pixels) -> f32 {
@@ -388,15 +497,25 @@ struct Piece {
     pad_after: f32,
 }
 
-fn pieces(p: &Paragraph, shaped: &Shaped, space_width: f32) -> Vec<Piece> {
+fn pieces(
+    p: &Paragraph,
+    shaped: &Shaped,
+    space_width: f32,
+    levels: Option<&[Level]>,
+) -> Vec<Piece> {
     let mut out = Vec::new();
     for (i, atom) in p.atoms.iter().enumerate() {
         match atom {
             Atom::Text(t, style) => {
-                let Some(line) = &shaped.lines[i] else {
+                if shaped.lines[i].is_none() {
                     continue;
+                }
+                let width = |r: Range<usize>| shaped.width(p, i, r);
+                // Where the text turns the other way: a piece runs one way.
+                let turns = |j: usize| {
+                    let at = p.spans[i].start + j;
+                    levels.is_some_and(|l| l.get(at - 1) != l.get(at))
                 };
-                let x = |ix: usize| f(line.x_for_index(ix));
                 let pad = if style.code.is_some() { CODE_PAD_X } else { 0. };
                 let wraps = !p.pre || p.wrap;
                 let bytes = t.as_bytes();
@@ -405,9 +524,13 @@ fn pieces(p: &Paragraph, shaped: &Shaped, space_width: f32) -> Vec<Piece> {
                 let mut j = 0;
                 while j < bytes.len() {
                     let c = bytes[j];
+                    if j > start && turns(j) {
+                        out.push(text_piece(i, start..j, width(start..j), false));
+                        start = j;
+                    }
                     if p.pre && (c == b'\n' || c == b'\t') {
                         if j > start {
-                            out.push(text_piece(i, start..j, x(j) - x(start), false));
+                            out.push(text_piece(i, start..j, width(start..j), false));
                         }
                         if c == b'\n' {
                             out.push(Piece {
@@ -447,12 +570,12 @@ fn pieces(p: &Paragraph, shaped: &Shaped, space_width: f32) -> Vec<Piece> {
                     }
                     if wraps && c == b' ' {
                         if j > start {
-                            out.push(text_piece(i, start..j, x(j) - x(start), false));
+                            out.push(text_piece(i, start..j, width(start..j), false));
                         }
                         let prev = t[..j].chars().next_back();
                         let next = t[j + 1..].chars().next();
                         let kern = space_kerning(style, prev, next);
-                        let mut piece = text_piece(i, j..j + 1, x(j + 1) - x(j) + kern, true);
+                        let mut piece = text_piece(i, j..j + 1, width(j..j + 1) + kern, true);
                         piece.space = true;
                         out.push(piece);
                         j += 1;
@@ -467,7 +590,7 @@ fn pieces(p: &Paragraph, shaped: &Shaped, space_width: f32) -> Vec<Piece> {
                         && bytes[j - 1].is_ascii_alphanumeric()
                         && bytes.get(j + 1).is_some_and(|b| b.is_ascii_alphanumeric())
                     {
-                        out.push(text_piece(i, start..j + 1, x(j + 1) - x(start), true));
+                        out.push(text_piece(i, start..j + 1, width(start..j + 1), true));
                         j += 1;
                         start = j;
                         continue;
@@ -478,7 +601,7 @@ fn pieces(p: &Paragraph, shaped: &Shaped, space_width: f32) -> Vec<Piece> {
                     out.push(text_piece(
                         i,
                         start..bytes.len(),
-                        x(bytes.len()) - x(start),
+                        width(start..bytes.len()),
                         false,
                     ));
                 }
@@ -600,7 +723,7 @@ fn text_piece(atom: usize, range: Range<usize>, width: f32, break_after: bool) -
 }
 
 /// `piece` in parts that fit: the first in `left`, the rest in `w` each, a character at least.
-fn broken(piece: &Piece, left: f32, w: f32, shaped: &Shaped) -> Vec<Piece> {
+fn broken(p: &Paragraph, piece: &Piece, left: f32, w: f32, shaped: &Shaped) -> Vec<Piece> {
     let whole = |range: Range<usize>, width| Piece {
         atom: piece.atom,
         range,
@@ -619,7 +742,7 @@ fn broken(piece: &Piece, left: f32, w: f32, shaped: &Shaped) -> Vec<Piece> {
         (one.pad_before, one.pad_after) = (piece.pad_before, piece.pad_after);
         return vec![one];
     };
-    let x = |i: usize| f(line.x_for_index(i));
+    let wide = |r: Range<usize>| shaped.width(p, piece.atom, r);
     let mut out: Vec<Piece> = vec![];
     let mut start = piece.range.start;
     let mut room = left - piece.pad_before;
@@ -634,14 +757,14 @@ fn broken(piece: &Piece, left: f32, w: f32, shaped: &Shaped) -> Vec<Piece> {
         .collect();
     let mut last = start;
     for end in ends {
-        if x(end) - x(start) > room + 0.01 && last > start {
-            out.push(whole(start..last, x(last) - x(start)));
+        if wide(start..end) > room + 0.01 && last > start {
+            out.push(whole(start..last, wide(start..last)));
             start = last;
             room = w;
         }
         last = end;
     }
-    out.push(whole(start..piece.range.end, x(piece.range.end) - x(start)));
+    out.push(whole(start..piece.range.end, wide(start..piece.range.end)));
     out[0].pad_before = piece.pad_before;
     out.last_mut().unwrap().pad_after = piece.pad_after;
     out
@@ -649,7 +772,8 @@ fn broken(piece: &Piece, left: f32, w: f32, shaped: &Shaped) -> Vec<Piece> {
 
 /// Lays `p` out at `width` (`None`: on one line per hard break, as wide as it is).
 pub fn layout(p: &Paragraph, width: Option<f32>, window: &Window) -> Layout {
-    let shaped = shape(p, window);
+    let levels = levels(&p.text);
+    let shaped = shape(p, levels.as_deref(), window);
     let ts = window.text_system();
     let font_id = ts.resolve_font(&p.font);
     let ascent = f(ts.ascent(font_id, px(p.size)));
@@ -670,7 +794,7 @@ pub fn layout(p: &Paragraph, width: Option<f32>, window: &Window) -> Layout {
         );
         f(l.width)
     };
-    let mut pieces = pieces(p, &shaped, space_width);
+    let mut pieces = pieces(p, &shaped, space_width, levels.as_deref());
     let wrap = if p.pre && !p.wrap { None } else { width };
     let breaks = match p.break_words {
         Breaks::Never => false,
@@ -719,7 +843,7 @@ pub fn layout(p: &Paragraph, width: Option<f32>, window: &Window) -> Layout {
                 if pieces[k].hard {
                     continue;
                 }
-                for part in broken(&pieces[k], w - row_width, w, &shaped) {
+                for part in broken(p, &pieces[k], w - row_width, w, &shaped) {
                     let width = part.width + part.pad_before + part.pad_after;
                     let row = rows.last_mut().unwrap();
                     if !row.is_empty() && !part.space && row_width + width > w + 0.01 {
@@ -777,7 +901,8 @@ pub fn layout(p: &Paragraph, width: Option<f32>, window: &Window) -> Layout {
         let mut code_start: Option<(f32, Hsla, f32, f32)> = code_open.take();
         // Where the line's ink ends: spaces at its end hang past it.
         let mut end = 0.;
-        for &k in row {
+        let drawn = levels.as_ref().map(|l| drawn_order(p, row, &mut pieces, l));
+        for &k in drawn.as_ref().unwrap_or(row) {
             let piece = &pieces[k];
             let at = p.spans[piece.atom].start;
             if piece.hard {
@@ -792,7 +917,11 @@ pub fn layout(p: &Paragraph, width: Option<f32>, window: &Window) -> Layout {
                         code_start = Some((x, style.code.unwrap_or_default(), a, d));
                         x += piece.pad_before;
                     }
-                    let line = shaped.lines[piece.atom].as_ref().unwrap();
+                    let rtl = !piece.space
+                        && levels
+                            .as_ref()
+                            .and_then(|l| l.get(at + piece.range.start))
+                            .is_some_and(Level::is_rtl);
                     let is_tab = p.pre
                         && p.atoms_text(piece.atom).as_bytes()[piece.range.start] == b'\t'
                         && piece.range.len() == 1;
@@ -801,17 +930,17 @@ pub fn layout(p: &Paragraph, width: Option<f32>, window: &Window) -> Layout {
                             x,
                             width: piece.width,
                             range: at + piece.range.start..at + piece.range.end,
+                            rtl,
                             kind: FragKind::Space,
                         });
-                    } else {
-                        let (_, rest) = line.split_at(piece.range.start);
-                        let (part, _) = rest.split_at(piece.range.len());
+                    } else if let Some(part) = shaped.part(p, piece.atom, &piece.range) {
                         let a = f(part.ascent);
                         let d = f(part.descent);
                         frags.push(Frag {
                             x,
                             width: piece.width,
                             range: at + piece.range.start..at + piece.range.end,
+                            rtl,
                             kind: FragKind::Text {
                                 line: Box::new(part),
                                 style: style.clone(),
@@ -836,6 +965,7 @@ pub fn layout(p: &Paragraph, width: Option<f32>, window: &Window) -> Layout {
                         x,
                         width: 13.,
                         range: at..at,
+                        rtl: false,
                         kind: FragKind::Checkbox(*done),
                     });
                     x += 13.;
@@ -852,6 +982,7 @@ pub fn layout(p: &Paragraph, width: Option<f32>, window: &Window) -> Layout {
                         x,
                         width: *size,
                         range: at..at,
+                        rtl: false,
                         kind: FragKind::Icon {
                             path: path.clone(),
                             size: *size,
@@ -871,8 +1002,9 @@ pub fn layout(p: &Paragraph, width: Option<f32>, window: &Window) -> Layout {
             code_open = Some((0., color, a, d));
         }
         content_width = content_width.max(end);
-        let range = match (frags.first(), frags.last()) {
-            (Some(a), Some(b)) => a.range.start..b.range.end,
+        let first = frags.iter().map(|f: &Frag| f.range.start).min();
+        let range = match (first, frags.iter().map(|f| f.range.end).max()) {
+            (Some(a), Some(b)) => a..b,
             _ => {
                 let at = row.first().map_or(p.text.len(), |&k| {
                     p.spans[pieces[k].atom].start + pieces[k].range.start

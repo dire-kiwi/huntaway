@@ -2,6 +2,66 @@
 
 use super::*;
 
+/// A shaped text's glyphs from the left: where each is, and its byte of the text. The shaper gives those of text that runs
+/// right to left in either order.
+fn from_left(line: &ShapedLine) -> Vec<(f32, usize)> {
+    let glyphs = line.runs.iter().flat_map(|r| &r.glyphs);
+    let mut out: Vec<_> = glyphs.map(|g| (f(g.position.x), g.index)).collect();
+    out.sort_by(|a, b| a.0.total_cmp(&b.0));
+    out
+}
+
+/// The index in a fragment's text nearest to `x` in it.
+fn index_in(line: &ShapedLine, rtl: bool, x: f32) -> usize {
+    if !rtl {
+        return line.closest_index_for_x(px(x));
+    }
+    // A glyph's right is where its character starts, and its left where the next one does.
+    let glyphs = from_left(line);
+    let mut left = line.len();
+    for (n, &(from, index)) in glyphs.iter().enumerate() {
+        let to = glyphs.get(n + 1).map_or(f(line.width), |g| g.0);
+        if x < (from + to) / 2. {
+            return left;
+        }
+        left = index;
+    }
+    left
+}
+
+/// The x of `index` in a fragment, from its left.
+fn x_in(fr: &Frag, index: usize) -> f32 {
+    let index = index.clamp(fr.range.start, fr.range.end) - fr.range.start;
+    match &fr.kind {
+        // The left of what comes before it.
+        FragKind::Text { line, .. } if fr.rtl => from_left(line)
+            .into_iter()
+            .find(|g| g.1 < index)
+            .map_or(f(line.width), |g| g.0),
+        FragKind::Text { line, .. } => f(line.x_for_index(index)),
+        _ if index > 0 => fr.width,
+        _ => 0.,
+    }
+}
+
+/// Where `range` of the text is on `line`: from and to, for each part of it that's apart from the others.
+fn spans(line: &Line, range: &Range<usize>) -> Vec<(f32, f32)> {
+    let mut out: Vec<(f32, f32)> = vec![];
+    for fr in &line.frags {
+        let (s, e) = (range.start.max(fr.range.start), range.end.min(fr.range.end));
+        if s >= e {
+            continue;
+        }
+        let (a, b) = (fr.x + x_in(fr, s), fr.x + x_in(fr, e));
+        let (from, to) = (a.min(b), a.max(b));
+        match out.last_mut() {
+            Some(last) if from - last.1 < 1. => last.1 = to,
+            _ => out.push((from, to)),
+        }
+    }
+    out
+}
+
 /// A painted paragraph's place on the screen, for hit-testing.
 #[derive(Clone)]
 pub struct Placed {
@@ -28,11 +88,11 @@ impl Placed {
         for fr in &line.frags {
             if x < fr.x + fr.width {
                 if x <= fr.x {
-                    return fr.range.start;
+                    return if fr.rtl { fr.range.end } else { fr.range.start };
                 }
                 return match &fr.kind {
                     FragKind::Text { line: shaped, .. } => {
-                        fr.range.start + shaped.closest_index_for_x(px(x - fr.x))
+                        fr.range.start + index_in(shaped, fr.rtl, x - fr.x)
                     }
                     _ => {
                         if x - fr.x < fr.width / 2. {
@@ -52,12 +112,7 @@ impl Placed {
         for (n, line) in self.layout.lines.iter().enumerate() {
             for fr in &line.frags {
                 if index >= fr.range.start && index <= fr.range.end {
-                    let dx = match &fr.kind {
-                        FragKind::Text { line, .. } => f(line.x_for_index(index - fr.range.start)),
-                        _ if index > fr.range.start => fr.width,
-                        _ => 0.,
-                    };
-                    return Some((n, fr.x + dx));
+                    return Some((n, fr.x + x_in(fr, index)));
                 }
             }
             if index <= line.range.end && line.frags.is_empty() {
@@ -110,6 +165,16 @@ pub fn paint_range(
         if s >= e {
             continue;
         }
+        if line.frags.iter().any(|f| f.rtl) {
+            for (x0, x1) in spans(line, range) {
+                let b = Bounds::new(
+                    origin + point(px(x0), px(line.top)),
+                    size(px(x1 - x0), px(layout.line_height)),
+                );
+                window.paint_quad(fill(b, color));
+            }
+            continue;
+        }
         let x = |o: usize| placed.x_for(o).filter(|(m, _)| *m == n).map(|(_, x)| x);
         let x0 = x(s).unwrap_or(0.);
         let x1 = x(e).unwrap_or(x0);
@@ -154,6 +219,20 @@ pub fn paint(
             let last = n + 1 == layout.lines.len();
             let through = sel.end > line.range.end && (!last || sel.end > len);
             if s > e || (s == e && !through) {
+                continue;
+            }
+            if line.frags.iter().any(|f| f.rtl) {
+                let mut parts = spans(line, sel);
+                if through {
+                    parts.push((line.width, line.width + layout.line_height / 4.));
+                }
+                for (x0, x1) in parts {
+                    let b = Bounds::new(
+                        origin + point(px(x0), px(line.top)),
+                        size(px(x1 - x0), px(layout.line_height)),
+                    );
+                    window.paint_quad(fill(b, selection_color));
+                }
                 continue;
             }
             let x0 = placed

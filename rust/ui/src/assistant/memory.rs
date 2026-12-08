@@ -118,7 +118,7 @@ fn title(k: MemoryFileKind) -> &'static str {
 
 /// The day before `memory/YYYY-MM-DD.md`, as a log's path (`yesterday`).
 pub fn yesterday(today: &str) -> String {
-    let re = regex::Regex::new(r"(\d{4})-(\d{2})-(\d{2})").expect("a valid pattern");
+    let re = regex::Regex::new(r"([0-9]{4})-([0-9]{2})-([0-9]{2})").expect("a valid pattern");
     let Some(c) = re.captures(today) else {
         return String::new();
     };

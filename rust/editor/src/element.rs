@@ -224,15 +224,17 @@ fn lay_out(
         let mut row_start = (start, px(0.));
         for b in wrapped.wrap_boundaries() {
             let glyph = &layout.runs[b.run_ix].glyphs[b.glyph_ix];
+            // Glyphs of text that runs right to left go back through it; rows don't.
+            let end = (start + glyph.index).max(row_start.0);
             rows.push(Row {
                 line: ix,
                 start: row_start.0,
-                end: start + glyph.index,
+                end,
                 x0: row_start.1,
                 y,
             });
             y += line_height;
-            row_start = (start + glyph.index, glyph.position.x);
+            row_start = (end, glyph.position.x);
         }
         rows.push(Row {
             line: ix,

@@ -7,7 +7,7 @@ use std::collections::{HashMap, HashSet};
 use serde_json::{Map, Value as Json, json};
 
 use super::facts::{FACTS, Helper, Slot};
-use super::syntax::{Node, Statement, SyntaxError, js_insert, parse};
+use super::syntax::{MAX_DEPTH, Node, Statement, SyntaxError, js_insert, parse, too_deep};
 use crate::macros::definition::is_valid_uax31_identifier;
 
 /// A compile error: the message `check()` shows.
@@ -173,6 +173,8 @@ struct Ctx {
     call_counter: usize,
     active_bound_paths: Vec<(String, Json)>,
     resolving: HashSet<String>,
+    /// How many values the one being compiled is in.
+    depth: usize,
 }
 
 #[derive(Clone, Copy)]
@@ -663,17 +665,23 @@ impl Compiler {
         node: &Node,
         scope: &Scope,
         subject: &str,
-        seen: &HashSet<String>,
+        depth: usize,
     ) -> R<()> {
-        let mut s = seen.clone();
-        let resolved = self.resolve_ast_var(node, scope, &mut s)?;
+        // Also where a variable that holds itself (`a = {x: a}`) ends.
+        if depth > MAX_DEPTH {
+            return Err(validation(format!(
+                "extensions on {subject} are {}.",
+                too_deep()
+            )));
+        }
+        let resolved = self.resolve_ast_var(node, scope, &mut HashSet::new())?;
         match resolved {
             Node::Map(entries) => entries
                 .iter()
-                .try_for_each(|(_, v)| self.check_extensions_ast(v, scope, subject, seen)),
+                .try_for_each(|(_, v)| self.check_extensions_ast(v, scope, subject, depth + 1)),
             Node::Array(items) => items
                 .iter()
-                .try_for_each(|v| self.check_extensions_ast(v, scope, subject, seen)),
+                .try_for_each(|v| self.check_extensions_ast(v, scope, subject, depth + 1)),
             Node::Call { name, args, kwargs } => {
                 let cat = kwarg(kwargs, "catalogId");
                 if self.defines_component(name, cat) {
@@ -692,10 +700,10 @@ impl Compiler {
                     )));
                 }
                 args.iter()
-                    .try_for_each(|v| self.check_extensions_ast(v, scope, subject, seen))?;
+                    .try_for_each(|v| self.check_extensions_ast(v, scope, subject, depth + 1))?;
                 kwargs
                     .iter()
-                    .try_for_each(|(_, v)| self.check_extensions_ast(v, scope, subject, seen))
+                    .try_for_each(|(_, v)| self.check_extensions_ast(v, scope, subject, depth + 1))
             }
             _ => Ok(()),
         }
@@ -715,7 +723,7 @@ impl Compiler {
                 "extensions on {subject} must be a map."
             )));
         }
-        self.check_extensions_ast(top, scope, subject, &HashSet::new())?;
+        self.check_extensions_ast(top, scope, subject, 0)?;
         let compiled =
             self.compile_value(raw, scope, comp_ids, ctx, false, None, false, false, None)?;
         let Json::Object(record) = &compiled else {
@@ -1237,6 +1245,39 @@ impl Compiler {
         allow_list_refs: bool,
         slot: Option<&Slot>,
     ) -> R<Json> {
+        if ctx.depth > MAX_DEPTH {
+            return Err(validation(format!("The value is {}.", too_deep())));
+        }
+        // An error ends the compile, so the depth needn't be put back after one.
+        ctx.depth += 1;
+        let out = self.compile_value_within(
+            val,
+            scope,
+            comp_ids,
+            ctx,
+            is_action,
+            inline,
+            allow_ref,
+            allow_list_refs,
+            slot,
+        )?;
+        ctx.depth -= 1;
+        Ok(out)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn compile_value_within(
+        &self,
+        val: &Node,
+        scope: &Scope,
+        comp_ids: &HashMap<String, String>,
+        ctx: &mut Ctx,
+        is_action: bool,
+        inline: Option<Inline>,
+        allow_ref: bool,
+        allow_list_refs: bool,
+        slot: Option<&Slot>,
+    ) -> R<Json> {
         match val {
             Node::Array(items) => {
                 let item_slot = slot.and_then(Slot::item);
@@ -1639,6 +1680,9 @@ fn set_nested_path(root: &mut Json, path: &str, value: Json) -> R<()> {
         return Ok(());
     }
     let keys: Vec<&str> = clean.split('/').collect();
+    if keys.len() > MAX_DEPTH {
+        return Err(format!("Cannot set a path {}.", too_deep()));
+    }
     let mut current = root;
     for i in 0..keys.len() - 1 {
         let (segment, next) = (keys[i], keys[i + 1]);

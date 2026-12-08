@@ -26,6 +26,8 @@ log = "0.4"
 # The grammars are kept deflated (grammars/*.json.deflate).
 miniz_oxide = "0.8"
 serde_json = "1"
+# Lines with Hebrew or Arabic in them, in the order a browser draws them.
+unicode-bidi = "0.3"
 url = "2"
 
 [target.'cfg(not(target_family = "wasm"))'.dev-dependencies]

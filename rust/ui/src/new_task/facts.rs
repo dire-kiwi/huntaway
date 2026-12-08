@@ -104,6 +104,15 @@ pub struct Facts {
     pub profile_id: String,
 }
 
+/// Whether `word` is the key of a task of the project `key`, in any case (`HE-12`).
+fn is_task_key(word: &str, key: &str) -> bool {
+    word.get(..key.len())
+        .is_some_and(|k| k.eq_ignore_ascii_case(key))
+        && word[key.len()..]
+            .strip_prefix('-')
+            .is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
+}
+
 fn str_of<S: serde::Serialize>(v: &S) -> String {
     serde_json::to_value(v)
         .ok()
@@ -393,11 +402,7 @@ impl Facts {
             .filter(|t| t.status != WireStatus::Done)
             .cloned()
             .collect();
-        let key_like = |w: &str| {
-            w.to_lowercase()
-                .starts_with(&format!("{}-", dep_key.to_lowercase()))
-                && w[dep_key.len() + 1..].chars().all(|c| c.is_ascii_digit())
-        };
+        let key_like = |w: &str| is_task_key(w, &dep_key);
         let from_words: Vec<String> = if deps {
             from_tasks
                 .iter()
@@ -900,5 +905,31 @@ impl Facts {
     pub fn harness_of(&self, word: Option<&str>) -> Option<&crate::harnesses::Harness> {
         let w = word?;
         self.vocab.iter().find(|x| x.word == w).map(|x| &x.harness)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_task_key;
+
+    #[test]
+    fn a_task_key_is_the_projects_key_and_a_number() {
+        assert!(is_task_key("HE-12", "HE"));
+        assert!(is_task_key("ké-1", "Ké"));
+        for not in [
+            "he-",
+            "he",
+            "h",
+            "he-1a",
+            "main",
+            "",
+            // The Kelvin sign, which is a `k` in lower case and three bytes long.
+            "\u{212a}E-1",
+            "\u{212a}",
+            "hé-1",
+        ] {
+            assert!(!is_task_key(not, "HE"), "{not}");
+            assert!(!is_task_key(not, "KE"), "{not}");
+        }
     }
 }

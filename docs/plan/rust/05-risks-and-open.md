@@ -93,6 +93,9 @@ refused); and the launcher tests that stand a fake program in for node (`HUNTAWA
     this port would meet again (agents' speed in Rust, compile times, a library), it changes the plan.
 11. **One track or two.** Proposed: the host and the UI in parallel, each checked against the TypeScript side. The
     other way is the host first, which gets a Rust board in daily use sooner and the GPUI UI later.
+12. **Fonts for other scripts on the web page.** Chinese, Japanese, Korean, Thai and Arabic are drawn as boxes: the page
+    draws its own text and the browser doesn't give it the system's fonts. Proposed: Noto's faces for them on the host
+    (several MB for Chinese, Japanese and Korean), fetched the first time a page has a character of one. Not built.
 
 Settings screens over their kind's 1.5 % (HE-141, G5.1 and G5.2, `tests/parity/ui-cases.json`): `settings.plugins`
 (1.65 % since G5.5 drew the plugins' frames), `settings.host` and `agents.host` (2.38 % and 2.54 %, 0.12 % and 0.55 %

@@ -397,3 +397,73 @@ fn check_fails_a_reply_whose_a2ui_the_board_shows_as_text() {
         not
     );
 }
+
+/// Blocks no one writes on purpose, which an agent's check or reply must not end the process with.
+#[test]
+fn a_block_nested_too_deep_fails_instead_of_running_out_of_stack() {
+    let failed = |source: &str, says: &str| match board_check(source, &[]) {
+        CheckResult::Failed { error, .. } => {
+            assert!(error.contains(says), "{error}");
+        }
+        ok => panic!("{ok:?}"),
+    };
+    let deep = "nested more than 100 levels deep";
+    for (open, close) in [
+        ("[", "]"),
+        ("{a: ", "}"),
+        ("Column(", ")"),
+        ("?a(", ")"),
+        ("f(x=", ")"),
+    ] {
+        let n = 6000;
+        failed(
+            &format!("root = {}1{}", open.repeat(n), close.repeat(n)),
+            deep,
+        );
+        // Not closed either.
+        failed(&format!("root = {}", open.repeat(n)), deep);
+    }
+    // Through its variables.
+    let mut chain = String::from("root = Text(\"x\")\n$/a = v0\n");
+    for i in 0..6000 {
+        chain.push_str(&format!("v{i} = [v{}]\n", i + 1));
+    }
+    chain.push_str("v6000 = 1\n");
+    failed(&chain, deep);
+    // Extensions that hold themselves.
+    failed(
+        "surface(\"s\", extensions=a)\na = {x: a}\nroot = Text(\"x\")",
+        deep,
+    );
+    // A data path.
+    let path = "/a".repeat(6000);
+    failed(&format!("root = Text(\"x\")\n${path} = 1"), deep);
+    failed(
+        &format!("surface(\"s\")\nroot = Text(\"x\")\nsurface(\"s\", update=true)\n${path} = 1"),
+        deep,
+    );
+    // Components one in another, each its own statement: the processor's own limit.
+    let mut rows = String::from("root = Column([c0])\n");
+    for i in 0..3000 {
+        rows.push_str(&format!("c{i} = Column([c{}])\n", i + 1));
+    }
+    rows.push_str("c3000 = Text(\"x\")\n");
+    failed(&rows, "recursion limit");
+}
+
+/// Data may nest 50 levels, as A2UI's own processor says: the compiler's limit is past that.
+#[test]
+fn a_block_nested_as_deep_as_a2ui_takes_is_drawn() {
+    let check = |n: usize| {
+        let (open, close) = ("[".repeat(n), "]".repeat(n));
+        board_check(&format!("root = Text(\"x\")\n$/a = {open}1{close}"), &[])
+    };
+    let got = check(40);
+    assert!(matches!(got, CheckResult::Ok { .. }), "{got:?}");
+    match check(99) {
+        CheckResult::Failed { error, .. } => {
+            assert_eq!(error, "Global recursion limit exceeded: Depth > 50");
+        }
+        ok => panic!("{ok:?}"),
+    }
+}

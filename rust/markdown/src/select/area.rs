@@ -22,10 +22,15 @@ fn rows(layout: &TextLayout) -> Vec<(Pixels, Range<usize>, Pixels, usize, bool)>
     let mut out = vec![];
     let (mut y, mut start) = (layout.bounds().top(), 0);
     for (n, line) in layout.line_layouts().iter().enumerate() {
+        // Glyphs of text that runs right to left go back through it; rows don't.
         let cuts: Vec<usize> = line
             .wrap_boundaries()
             .iter()
             .map(|b| line.runs()[b.run_ix].glyphs[b.glyph_ix].index)
+            .scan(0, |last, i| {
+                *last = i.max(*last);
+                Some(*last)
+            })
             .collect();
         for i in 0..=cuts.len() {
             let from = if i == 0 { 0 } else { cuts[i - 1] };
@@ -567,6 +572,10 @@ fn scroll_past_edge(
     } else {
         mask
     };
+    // Nothing of it to scroll over.
+    if seen.size.width < px(2.) || seen.size.height < px(2.) {
+        return;
+    }
     let Some(at) = CURRENT.with(|c| c.borrow().as_ref().map(|c| c.at)) else {
         return;
     };

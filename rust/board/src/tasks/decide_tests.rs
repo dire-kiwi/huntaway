@@ -2409,6 +2409,9 @@ fn reads_rfc_3339_times_into_utc() {
         ("2026-01-01", None),
         ("yesterday", None),
         ("2026-01-01T24:00:00Z", None),
+        // Digits of other scripts.
+        ("2026-01-01T13:00:00+\u{660}\u{663}:\u{660}\u{660}", None),
+        ("\u{662}\u{660}\u{662}\u{666}-01-01T00:00:00Z", None),
     ];
     for (given, want) in cases {
         assert_eq!(rfc3339_utc(given).as_deref(), want, "{given}");

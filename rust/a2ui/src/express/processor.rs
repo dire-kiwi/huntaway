@@ -9,6 +9,7 @@ use indexmap::IndexMap;
 use serde_json::{Map, Value as Json};
 
 use super::facts::{CatalogFacts, FACTS, RefFields};
+use super::syntax::{MAX_DEPTH, too_deep};
 use super::zod::{format_issues, safe_parse};
 use crate::macros::definition::is_valid_uax31_identifier;
 
@@ -240,6 +241,9 @@ fn get_data<'a>(data: &'a Json, segments: &[String]) -> Option<&'a Json> {
 /// `DataModel.set` (`None` removes; so does null).
 fn set_data(data: &mut Json, path: &str, value: Option<Json>) -> Result<(), Error> {
     let mut segments = parse_path(path)?;
+    if segments.len() > MAX_DEPTH {
+        return Err(format!("Cannot set a path {}.", too_deep()));
+    }
     let Some(last) = segments.pop() else {
         *data = match value {
             None | Some(Json::Null) => Json::Object(Map::new()),

@@ -1098,7 +1098,8 @@ impl Handler for State {
             6 => {
                 let (x, y) = (
                     self.cursor.x.min(self.cols - 1),
-                    self.cursor.y - self.origin_top(),
+                    // Origin mode with the cursor restored above the region.
+                    self.cursor.y.saturating_sub(self.origin_top()),
                 );
                 self.reply(&format!("\x1b[{};{}R", y + 1, x + 1));
             }
@@ -1668,6 +1669,13 @@ mod tests {
         let mut t = term(80, 24, "\x1b[24;80H\x1b7");
         t.resize(2, 1);
         t.advance(b"\x1b8xy");
+    }
+
+    /// A cursor saved above a region set since, in origin mode: at the region's top, as places are counted from it.
+    #[test]
+    fn the_cursors_place_is_told_above_its_region() {
+        let mut t = term(10, 6, "\x1b7\x1b[4;6r\x1b[?6h\x1b8\x1b[6n");
+        assert_eq!(t.take_replies(), b"\x1b[1;1R");
     }
 
     #[test]

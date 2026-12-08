@@ -111,8 +111,12 @@ fn from_tokens(text: &str) -> Vec<(&'static str, usize, usize, usize)> {
 
 /// `/output-style`, spaces or tabs and a style's name, bare or in double quotes (STYLE): `(start, value start, end)`.
 fn style_tokens(text: &str) -> Vec<(usize, usize, usize)> {
-    let mut out = Vec::new();
+    let mut out: Vec<(usize, usize, usize)> = Vec::new();
     for (i, _) in text.match_indices("/output-style") {
+        // Not one inside the last one's quotes: a regular expression goes on from a match's end.
+        if out.last().is_some_and(|&(_, _, end)| i < end) {
+            continue;
+        }
         if let Some(t) = style_at(text, i) {
             out.push(t);
         }
@@ -410,9 +414,15 @@ pub fn remove_tokens(text: &str, tokens: &[Token]) -> String {
             .collect();
         mine.sort_by_key(|t| std::cmp::Reverse(t.start));
         let mut out = line.to_string();
+        // The start of the one after, already gone: one that reaches into it is left.
+        let mut next = usize::MAX;
         for t in &mine {
             let mut s = t.start - at;
             let mut e = t.end - at;
+            if e > next {
+                continue;
+            }
+            next = s;
             if e < out.len() && matches!(out.as_bytes()[e], b' ' | b'\t') {
                 e += 1;
             } else {
@@ -672,6 +682,22 @@ mod tests {
         );
         assert_eq!(style_text("Code Review"), "\"Code Review\"");
         assert_eq!(style_text("my-plugin:Pirate"), "my-plugin:Pirate");
+    }
+
+    #[test]
+    fn a_style_in_another_ones_quotes_is_part_of_its_name() {
+        let text = "Do /output-style \"my /output-style Explanatory one\" now";
+        let t = find_tokens(text);
+        assert_eq!(t.len(), 1, "{t:?}");
+        assert_eq!(t[0].word, "my /output-style Explanatory one");
+        assert_eq!(remove_tokens(text, &t), "Do now");
+        // Tokens that overlap, however they were made.
+        let token = |start, end| Token {
+            start,
+            end,
+            ..t[0].clone()
+        };
+        remove_tokens("one two three four", &[token(0, 13), token(4, 18)]);
     }
 
     #[test]

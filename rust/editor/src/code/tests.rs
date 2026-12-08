@@ -211,3 +211,25 @@ fn completions_narrow_as_typed_and_pick(cx: &mut TestAppContext) {
     });
     assert_eq!(e.read_with(cx, |e, _| e.diagnostics().len()), 1);
 }
+
+/// The mouse moves over a line changed since it was painted, before it's painted again.
+#[gpui::test]
+fn the_text_under_the_mouse_is_the_text_there_now(cx: &mut TestAppContext) {
+    let (e, cx, _) = open(cx, "a long line of text\n", "c");
+    e.update(cx, |e, cx| {
+        let layout = e.layout.as_ref().expect("painted");
+        let x = layout.bounds.left() + layout.text_left + layout.char_width * 15.5;
+        let p = gpui::point(
+            x,
+            layout.bounds.top() + layout.padding + layout.line_height / 2.,
+        );
+        assert_eq!(layout.text_offset_at(&e.buffer, p), Some(15));
+        e.set_text("é\n", cx);
+        let layout = e.layout.as_ref().expect("painted");
+        assert_eq!(layout.text_offset_at(&e.buffer, p), None);
+        e.set_text("日本語の文章です\n", cx);
+        let layout = e.layout.as_ref().expect("painted");
+        let at = layout.text_offset_at(&e.buffer, p).expect("over it");
+        assert!(e.text().is_char_boundary(at));
+    });
+}

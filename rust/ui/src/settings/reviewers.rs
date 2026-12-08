@@ -119,8 +119,9 @@ fn skill_source(skills: Vec<String>) -> huntaway_editor::completion::CompletionS
     Box::new(move |text, caret| {
         let before = text.get(..caret)?;
         let start = before
-            .rfind(|c: char| c.is_whitespace() || c == ',')
-            .map_or(0, |i| i + 1);
+            .char_indices()
+            .rfind(|(_, c)| c.is_whitespace() || *c == ',')
+            .map_or(0, |(i, c)| i + c.len_utf8());
         let typed = before[start..].trim_start_matches(['/', '$']);
         let listed = parse_skills(text);
         let items: Vec<huntaway_editor::completion::CompletionItem> = skills
@@ -1062,5 +1063,16 @@ mod tests {
         );
         assert_eq!(parse_skills("a, "), ["a"]);
         assert_eq!(parse_skills(" $x  x,y"), ["x", "y"]);
+    }
+
+    #[test]
+    fn a_skill_is_offered_after_any_space() {
+        let source = skill_source(vec!["audit".into(), "review".into()]);
+        // A space wider than a byte: an ideographic one, and one that doesn't break.
+        for text in ["review,au", "review\u{3000}au", "review\u{a0}/au"] {
+            let found = source(text, text.len()).expect("the skill");
+            assert_eq!(found.items.len(), 1, "{text}");
+            assert!(text[found.range.clone()].ends_with("au"), "{text}");
+        }
     }
 }

@@ -63,8 +63,10 @@ fn iso(t: DateTime<Utc>) -> String {
 /// (`chrono::Local` on a host). Blank is `""`, which clears the reminder. None if it's none of those.
 pub fn reminder_time<Tz: TimeZone>(given: &str, now: DateTime<Utc>, zone: &Tz) -> Option<String> {
     static LOCAL: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
-        regex::Regex::new(r"^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2}))?)?$")
-            .expect("a regex")
+        regex::Regex::new(
+            r"^([0-9]{4})-([0-9]{2})-([0-9]{2})(?:[T ]([0-9]{2}):([0-9]{2})(?::([0-9]{2}))?)?$",
+        )
+        .expect("a regex")
     });
     let v = given.trim();
     if v.is_empty() {

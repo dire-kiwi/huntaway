@@ -125,12 +125,14 @@ impl CodeLayout {
             return None;
         }
         let x = p.x - self.bounds.left() - self.text_left + self.scroll.x;
-        let (_, s, shaped) = self.lines.iter().find(|(l, _, _)| *l == line)?;
+        let (_, _, shaped) = self.lines.iter().find(|(l, _, _)| *l == line)?;
         if x < px(0.) || x >= shaped.width {
             return None;
         }
         let at = shaped.index_for_x(x)?;
-        let i = s.map.iter().position(|&m| m >= at)?;
+        // Of the line as it is now: it may have changed since it was painted.
+        let now = shown(&buffer.line(line), self.tab);
+        let i = now.map.iter().position(|&m| m >= at)?;
         Some(buffer.line_start(line) + i)
     }
 

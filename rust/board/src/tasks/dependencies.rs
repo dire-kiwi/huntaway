@@ -19,7 +19,7 @@ pub const RESET_GRACE_MS: i64 = 60_000;
 /// An RFC 3339 time in milliseconds since the epoch (`parseTime`), if it is one.
 fn parse_time(t: &str) -> Option<i64> {
     let re = regex::Regex::new(
-        r"^\d{4}-\d{2}-\d{2}[Tt ]\d{2}:\d{2}:\d{2}(\.\d+)?([Zz]|[+-]\d{2}:\d{2})$",
+        r"^[0-9]{4}-[0-9]{2}-[0-9]{2}[Tt ][0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]+)?([Zz]|[+-][0-9]{2}:[0-9]{2})$",
     )
     .expect("a valid pattern");
     if !re.is_match(t) {

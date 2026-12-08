@@ -120,6 +120,7 @@ pub fn parse(text: &str, task_refs: bool) -> Doc {
         notes: HashMap::new(),
         order: Vec::new(),
         refs: HashMap::new(),
+        depth: 0,
     };
     // Footnote definitions first, by name, so references number them as they come.
     for node in root.descendants() {
@@ -166,11 +167,23 @@ struct Cx<'a> {
     order: Vec<String>,
     /// How many times each footnote is referred to.
     refs: HashMap<String, usize>,
+    /// How many blocks and inlines the one being read is in.
+    depth: usize,
 }
+
+/// The most levels blocks and inlines nest: what's deeper is its text, with no more structure. Every walk of a [`Doc`]
+/// recurses, its drawing most of all, and a stack that runs out ends the app.
+const MAX_DEPTH: usize = 50;
 
 impl<'a> Cx<'a> {
     fn blocks(&mut self, parent: &'a AstNode<'a>) -> Vec<Block> {
-        parent.children().filter_map(|n| self.block(n)).collect()
+        if self.depth >= MAX_DEPTH {
+            return vec![Block::Paragraph(vec![Inline::Text(plain_text(parent))])];
+        }
+        self.depth += 1;
+        let out = parent.children().filter_map(|n| self.block(n)).collect();
+        self.depth -= 1;
+        out
     }
 
     fn block(&mut self, node: &'a AstNode<'a>) -> Option<Block> {
@@ -265,8 +278,14 @@ impl<'a> Cx<'a> {
     /// A block's inlines, with adjacent text merged (as mdast has it) and task keys marked.
     fn inlines(&mut self, parent: &'a AstNode<'a>) -> Vec<Inline> {
         let mut out = Vec::new();
-        for node in parent.children() {
-            self.inline(node, &mut out);
+        if self.depth >= MAX_DEPTH {
+            out.push(Inline::Text(plain_text(parent)));
+        } else {
+            self.depth += 1;
+            for node in parent.children() {
+                self.inline(node, &mut out);
+            }
+            self.depth -= 1;
         }
         let out = merge_text(out);
         if self.task_refs && !matches!(parent.data().value, NodeValue::Link(_)) {
@@ -593,6 +612,7 @@ pub fn top_blocks(text: &str) -> Vec<TopBlock> {
         notes: HashMap::new(),
         order: Vec::new(),
         refs: HashMap::new(),
+        depth: 0,
     };
     let mut out = Vec::new();
     for node in root.children() {
@@ -989,5 +1009,57 @@ mod tests {
                 );
             }
         }
+    }
+
+    /// How many levels a document's blocks and inlines nest.
+    fn depth(blocks: &[Block]) -> usize {
+        fn inlines(i: &[Inline]) -> usize {
+            let within = |i: &Inline| match i {
+                Inline::Emph(c) | Inline::Strong(c) | Inline::Strike(c) => inlines(c),
+                Inline::Link { children, .. } => inlines(children),
+                _ => 0,
+            };
+            1 + i.iter().map(within).max().unwrap_or(0)
+        }
+        let within = |b: &Block| match b {
+            Block::Paragraph(i) => inlines(i),
+            Block::Quote(b) => depth(b),
+            Block::List(l) => l.items.iter().map(|i| depth(&i.blocks)).max().unwrap_or(0),
+            _ => 0,
+        };
+        1 + blocks.iter().map(within).max().unwrap_or(0)
+    }
+
+    #[test]
+    fn what_nests_too_deep_is_its_text() {
+        for n in [30, 200, 5_000] {
+            for (md, says) in [
+                (format!("{} a", ">".repeat(n)), "a"),
+                (format!("{}a", "- ".repeat(n)), "a"),
+                (
+                    format!("{}a{}", "*b **c ".repeat(n), "** *".repeat(n)),
+                    "b c",
+                ),
+                (format!("{}a{}", "![".repeat(n), "](x)".repeat(n)), "a"),
+                (format!("{}a{}", "*".repeat(n), "*".repeat(n)), "a"),
+            ] {
+                let doc = parse(&md, true);
+                // The last blocks read, and the text in place of what was in them.
+                assert!(depth(&doc.blocks) <= MAX_DEPTH + 2);
+                assert!(
+                    doc.blocks
+                        .iter()
+                        .map(block_text)
+                        .collect::<String>()
+                        .contains(says)
+                );
+                assert!(top_blocks(&md)[0].text.contains(says));
+            }
+        }
+        // As deep as anyone writes is as it was.
+        let Block::Quote(b) = &parse("> > > > *a **b***", true).blocks[0] else {
+            panic!("a quote");
+        };
+        assert_eq!(depth(b), 7);
     }
 }
