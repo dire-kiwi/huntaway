@@ -2229,6 +2229,71 @@
       "ignore": ["<uuid>"]
     },
     {
+      "name": "update_task with an effort",
+      "runs": ["thread"],
+      "servers": ["huntaway"],
+      "call": {
+        "name": "update_task",
+        "arguments": {
+          "task_id": "DEMO-1",
+          "effort": "high"
+        }
+      },
+      "ignore": ["<uuid>"]
+    },
+    {
+      "name": "update_task clearing the effort",
+      "runs": ["thread"],
+      "servers": ["huntaway"],
+      "call": {
+        "name": "update_task",
+        "arguments": {
+          "task_id": "DEMO-1",
+          "effort": ""
+        }
+      },
+      "ignore": ["<uuid>"]
+    },
+    {
+      "name": "update_task with a blank effort that isn't empty",
+      "runs": ["thread"],
+      "servers": ["huntaway"],
+      "call": {
+        "name": "update_task",
+        "arguments": {
+          "task_id": "DEMO-1",
+          "effort": " "
+        }
+      },
+      "ignore": ["<uuid>"]
+    },
+    {
+      "name": "update_task with an effort that isn't text",
+      "runs": ["thread"],
+      "servers": ["huntaway"],
+      "call": {
+        "name": "update_task",
+        "arguments": {
+          "task_id": "DEMO-1",
+          "effort": 5
+        }
+      },
+      "ignore": ["<uuid>"]
+    },
+    {
+      "name": "update_project with a permission mode that isn't one",
+      "runs": ["thread"],
+      "servers": ["huntaway"],
+      "call": {
+        "name": "update_project",
+        "arguments": {
+          "project_id": "DEMO",
+          "permission_mode": "yolo"
+        }
+      },
+      "ignore": ["<uuid>"]
+    },
+    {
       "name": "update_task to in_progress on a host with no agents",
       "runs": ["thread"],
       "servers": ["huntaway"],

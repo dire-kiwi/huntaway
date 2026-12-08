@@ -51,6 +51,27 @@ fn every_server_lists_its_tools_in_order() {
     }
 }
 
+/// HE-156: Gemini refuses every request with a tool that has an empty string among an enum's values.
+#[test]
+fn no_tools_enum_has_an_empty_string() {
+    fn check(v: &Value, tool: &str) {
+        if let Some(values) = v.get("enum").and_then(Value::as_array) {
+            assert!(!values.iter().any(|x| x == ""), "{tool}: {values:?}");
+        }
+        match v {
+            Value::Object(o) => o.values().for_each(|x| check(x, tool)),
+            Value::Array(a) => a.iter().for_each(|x| check(x, tool)),
+            _ => {}
+        }
+    }
+    for t in servers().iter().flat_map(|s| &s.tools) {
+        check(
+            &serde_json::to_value(t.input_schema()).expect("JSON"),
+            t.name(),
+        );
+    }
+}
+
 #[test]
 fn a_tool_is_listed_as_the_typescript_listed_it() {
     let recorded: Value = serde_json::from_str(TOOLS_JSON).expect("the catalog");

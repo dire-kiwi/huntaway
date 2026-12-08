@@ -1,12 +1,16 @@
 //! The ACP adapter splits Antigravity 1.5.25's `mcp_<server>_<tool>` names against the servers of its `acp.json`
 //! (HE-147): a stand-in agent (a shell script) asks to call two MCP tools, and the requests on the output name the
-//! server, and say the agent did only for one of the run's own.
+//! server, and say the agent did only for one of the run's own. And 1.5.26's `call_mcp_tool` (HE-156), with what the
+//! board makes of each request: answered at once, or asked of the user.
 
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use huntaway_agents::acp::acp_run;
+use huntaway_agents::acp::map::{AcpState, ask_permission, initial_state, start_turn, update};
+use huntaway_agents::acp::protocol::{decode_permission, session_update};
 use huntaway_agents::acp::run::AdapterIo;
+use huntaway_agents::codex::requests::{Classified, CodexRequest, classify};
 use serde_json::{Value, json};
 
 const AGENT: &str = r#"#!/bin/sh
@@ -88,5 +92,150 @@ async fn the_adapter_names_the_server_of_a_call_from_its_runs_servers() {
             json!(["mcp__docs-admin__list_all", "docs-admin", "list_all", true]),
             json!(["mcp__global__lookup", "global", "lookup", false]),
         ]
+    );
+}
+
+/// An MCP call as `agy acp` 1.5.26 sends it.
+fn mcp_tool_call(id: &str, server: &str, tool: &str, arguments: Value) -> Value {
+    json!({
+        "toolCallId": id, "name": "call_mcp_tool", "kind": "execute", "title": format!("MCP Tool {tool}"),
+        "rawInput": {"Arguments": arguments, "ServerName": server, "ToolName": tool},
+    })
+}
+
+fn with(mut call: Value, fields: Value) -> Value {
+    let fields = fields.as_object().unwrap().clone();
+    call.as_object_mut().unwrap().extend(fields);
+    call
+}
+
+/// map.test.ts: "Antigravity 1.5.26's call_mcp_tool is the call of the server's tool it names, not a command (HE-156)".
+#[test]
+fn call_mcp_tool_is_the_call_of_the_servers_tool_it_names_not_a_command() {
+    let mut state = initial_state("s", "sess-1", vec!["huntaway".into(), "gh".into()]);
+    start_turn(&mut state);
+    let acp = |state: &mut AcpState, kind: &str, call: &Value, fields: Value| {
+        let u = with(with(call.clone(), json!({"sessionUpdate": kind})), fields);
+        update(state, &session_update(&u).unwrap())
+    };
+    // The request a call makes, and what the board makes of it.
+    let ask = |state: &mut AcpState, id: i64, call: &Value| {
+        let options = json!([{"optionId": "allow", "name": "Allow", "kind": "allow_once"}]);
+        let req = decode_permission(&json!({"toolCall": call, "options": options})).unwrap();
+        let (lines, _) = ask_permission(state, json!(id), &req);
+        let q = lines.last().unwrap();
+        let p = &q["params"];
+        let verdict = match classify(&CodexRequest {
+            id: q["id"].clone(),
+            method: q["method"].as_str().unwrap().into(),
+            params: p.clone(),
+            item: q.get("item").cloned(),
+        }) {
+            Classified::Answer(_) => "Answer",
+            Classified::Prompt { .. } => "Prompt",
+            Classified::Tool { .. } => "Tool",
+        };
+        let (method, named) = (&q["method"], &p["server_named"]);
+        json!([
+            method,
+            p["server"],
+            p["server_tool"],
+            named,
+            p["input"],
+            verdict
+        ])
+    };
+    let mcp = "acp/requestPermission";
+    let args = json!({"task_id": "TES-1", "title": "Renamed"});
+    let rename = mcp_tool_call("u1", "huntaway", "update_task", args.clone());
+    acp(
+        &mut state,
+        "tool_call",
+        &rename,
+        json!({"status": "in_progress"}),
+    );
+    assert_eq!(
+        ask(
+            &mut state,
+            1,
+            &with(rename.clone(), json!({"status": "pending"}))
+        ),
+        json!([mcp, "huntaway", "update_task", true, args, "Answer"])
+    );
+    let done = json!({"status": "completed", "rawOutput": "renamed"});
+    let lines = acp(&mut state, "tool_call_update", &rename, done);
+    let item = &lines.last().unwrap()["params"]["item"];
+    assert_eq!(
+        json!([
+            item["type"],
+            item["server"],
+            item["tool"],
+            item["arguments"],
+            item["status"]
+        ]),
+        json!(["mcpToolCall", "huntaway", "update_task", args, "completed"])
+    );
+    assert_eq!(
+        ask(
+            &mut state,
+            2,
+            &mcp_tool_call("g1", "gh", "pr_merge", json!({"pr": "42"}))
+        ),
+        json!([mcp, "gh", "pr_merge", true, {"pr": "42"}, "Prompt"])
+    );
+    // A server that isn't one of the session's (a user's global one), and arguments that aren't an object, are asked
+    // about.
+    assert_eq!(
+        ask(
+            &mut state,
+            3,
+            &mcp_tool_call("o1", "global", "lookup", json!("x"))
+        ),
+        json!([mcp, "global", "lookup", false, {"input": "x"}, "Prompt"])
+    );
+    // One that doesn't say its tool yet isn't shown until it does; asked about before that, it's nobody's.
+    let bare = |id: &str| json!({"toolCallId": id, "name": "call_mcp_tool", "kind": "execute", "title": "MCP Tool"});
+    let pending = json!({"status": "pending"});
+    assert!(acp(&mut state, "tool_call", &bare("l1"), pending).is_empty());
+    let said = mcp_tool_call("l1", "huntaway", "get_task", json!({}));
+    let lines = acp(
+        &mut state,
+        "tool_call_update",
+        &said,
+        json!({"status": "in_progress"}),
+    );
+    let item = &lines.last().unwrap()["params"]["item"];
+    assert_eq!(
+        json!([item["server"], item["tool"]]),
+        json!(["huntaway", "get_task"])
+    );
+    assert_eq!(
+        ask(&mut state, 4, &bare("n1")),
+        json!([mcp, null, null, false, {}, "Prompt"])
+    );
+    // Only the call's name says so: a command's title or input doesn't.
+    let command = with(
+        mcp_tool_call("c1", "huntaway", "get_task", json!({})),
+        json!({"name": "run_command", "title": "call_mcp_tool"}),
+    );
+    assert_eq!(
+        ask(&mut state, 5, &command),
+        json!([
+            "item/commandExecution/requestApproval",
+            null,
+            null,
+            null,
+            null,
+            "Prompt"
+        ])
+    );
+    // A global server with one of the board's tools isn't the board.
+    assert_eq!(
+        ask(
+            &mut state,
+            6,
+            &mcp_tool_call("x1", "Huntaway", "get_task", json!({}))
+        ),
+        json!([mcp, "Huntaway", "get_task", false, {}, "Prompt"])
     );
 }

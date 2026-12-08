@@ -1128,7 +1128,7 @@ over `tokio::select!`: agent messages, input lines, the 10 s cancel grace), `mod
 (`AcpQueries`: `acp-run --list-models` in a fresh temp folder, 30 s, cached 10 minutes per config; HE-150: `limits`, an
 Antigravity config's plan limits from `agy usage --json`, read by `usage`, with its own sign-in copied into a 0700 home
 that goes). HE-147: `mcp` names the MCP server and tool a call is of (Antigravity 1.5.25's `mcp_<server>_<tool>` split
-against the run's servers), and `acp.json`'s `approved_mcp` lists the tools a run may call unasked: `Permissions::on_codex`
+against the run's servers, and 1.5.26's `call_mcp_tool` by the server and tool in its `rawInput`, HE-156), and `acp.json`'s `approved_mcp` lists the tools a run may call unasked: `Permissions::on_codex`
 allows one only for a server the agent named itself, as a pre-approved use, still under the never and ask rules. The entry is
 `acp::main` (`huntaway-rs acp-run`, handed over by `run_adapter` before the server's flags); `acp_run(args, AdapterIo)`
 is the same in-process, which is how the tests drive it (`AdapterIo.cancel_grace` and `agent_env` are the tests'
@@ -1138,8 +1138,8 @@ of the conversation. To the rest of the board an ACP run is a Codex run (`AgentO
 the card's `agent: "acp"`, `ToolCalls`).
 
 Checked against what the TypeScript makes, as JSON text (`node rust/agents/scripts/record-acp.mjs` records
-tests/fixtures/acp/): 23 runs of the mapping (269 steps: map.test.ts's and more), session.ts over 19 sessions, the
-helpers' tables, 864 MCP call names, 324 approvals and 19 launches; map.test.ts's lines through the Codex translator (record-codex.mjs' `acp-map`);
+tests/fixtures/acp/): 24 runs of the mapping (285 steps: map.test.ts's and more), session.ts over 19 sessions, the
+helpers' tables, 888 MCP call names, 688 `call_mcp_tool`s and their lookalikes, 324 approvals and 19 launches; map.test.ts's lines through the Codex translator (record-codex.mjs' `acp-map`);
 adapter.test.ts's cases against fake-acp (`tests/acp_adapter.rs`, skipped without node); AcpQueriesLive.test.ts's
 against a stand-in launcher; by hand, `huntaway-rs acp-run` against `node acp-run.ts` on seven specs, the same stdout
 (ids aside) and stderr; and `tests/parity/runs-flow.sh acp` (the fake ACP agent; its board call through `huntaway-rs
