@@ -11,6 +11,7 @@ use chrono::{Datelike, NaiveDate};
 use gpui::{AnyElement, Context, IntoElement, ParentElement, Styled, Window, div, prelude::*, px};
 use huntaway_a11y::{A11yExt as _, Node, Role};
 use huntaway_editor::{InputStyle, TextArea, TextInput};
+use huntaway_markdown::select::text as selectable;
 use huntaway_widgets::controls::Button;
 use huntaway_widgets::text::TextStyles;
 use huntaway_widgets::theme;
@@ -648,21 +649,21 @@ impl ThreadView {
                     }))
                     .into_any_element()
             } else {
-                huntaway_a11y::text(mail.to.clone()).into_any_element()
+                selectable("to", mail.to.clone()).into_any_element()
             };
             head = head.child(row(huntaway_a11y::text("To"), true, to));
             if !mail.cc.is_empty() {
                 head = head.child(row(
                     huntaway_a11y::text("Cc"),
                     true,
-                    huntaway_a11y::text(mail.cc.clone()),
+                    selectable("cc", mail.cc.clone()),
                 ));
             }
             if !mail.bcc.is_empty() {
                 head = head.child(row(
                     huntaway_a11y::text("Bcc"),
                     true,
-                    huntaway_a11y::text(mail.bcc.clone()),
+                    selectable("bcc", mail.bcc.clone()),
                 ));
             }
             let subject: AnyElement = if mail.subject.is_empty() {
@@ -678,7 +679,7 @@ impl ThreadView {
                 div()
                     .semibold()
                     .text_color(theme::fg())
-                    .child(huntaway_a11y::text(mail.subject.clone()))
+                    .child(selectable("subject", mail.subject.clone()))
                     .into_any_element()
             };
             head = head.child(row(huntaway_a11y::text("Subject"), true, subject));
@@ -730,7 +731,9 @@ impl ThreadView {
             mail_frame(format!("mail:{key}"), &mail.body)
         } else {
             div()
+                .id("body")
                 .max_h(px(448.))
+                .overflow_y_scroll()
                 .px(px(12.))
                 .py(px(8.))
                 .text_color(theme::fg())
@@ -740,15 +743,7 @@ impl ThreadView {
                         .child(huntaway_a11y::text("(no body)"))
                         .into_any_element()
                 } else {
-                    div()
-                        .flex()
-                        .flex_col()
-                        .children(mail.body.split('\n').map(|l| {
-                            div()
-                                .min_h(px(19.5))
-                                .child(huntaway_a11y::text(l.to_owned()))
-                        }))
-                        .into_any_element()
+                    selectable("text", mail.body.clone()).into_any_element()
                 })
                 .into_any_element()
         };
@@ -1031,7 +1026,7 @@ impl ThreadView {
                         .mb(px(4.))
                         .semibold()
                         .text_color(theme::fg())
-                        .child(huntaway_a11y::text(event.title.clone())),
+                        .child(selectable("title", event.title.clone())),
                 )
             })
             .when(!when.is_empty(), |d| {
@@ -1040,21 +1035,21 @@ impl ThreadView {
                     false,
                     div()
                         .text_color(theme::fg())
-                        .child(huntaway_a11y::text(when.clone())),
+                        .child(selectable("when", when.clone())),
                 ))
             })
             .when(!event.attendees.is_empty(), |d| {
                 d.child(row(
                     labelled(Icon::Users, "Attendees"),
                     false,
-                    huntaway_a11y::text(event.attendees.join(", ")),
+                    selectable("attendees", event.attendees.join(", ")),
                 ))
             })
             .when(!event.location.is_empty(), |d| {
                 d.child(row(
                     labelled(Icon::MapPin, "Where"),
                     false,
-                    huntaway_a11y::text(event.location.clone()),
+                    selectable("where", event.location.clone()),
                 ))
             })
             .when(event.meet, |d| {
@@ -1076,16 +1071,15 @@ impl ThreadView {
             .when(!event.description.is_empty(), |d| {
                 d.child(
                     div()
+                        .id("description")
+                        .max_h(px(240.))
+                        .overflow_y_scroll()
                         .mt(px(6.))
                         .border_t_1()
                         .border_color(theme::line())
                         .pt(px(6.))
                         .text_color(theme::muted())
-                        .children(event.description.split('\n').map(|l| {
-                            div()
-                                .min_h(px(19.5))
-                                .child(huntaway_a11y::text(l.to_owned()))
-                        })),
+                        .child(selectable("text", event.description.clone())),
                 )
             })
             .a11y(Node::new(Role::Generic).attr("data-draft", "event"))

@@ -5,7 +5,8 @@
 //! What can be selected is an area: a text of blocks (a message's lines, a file's), each a line of text drawn by an
 //! element that tells where it is ([`Shape`]). A Markdown document is one ([`crate::Markdown`] drives the functions here
 //! itself); any other text is an [`Area`]: [`Area::wrap`] round its element, its lines drawn with [`Area::line`]
-//! (GPUI's own text) or placed by an element that lays its own out ([`Area::place`]).
+//! (GPUI's own text) or placed by an element that lays its own out ([`Area::place`]). [`text`] is one of a text in the
+//! style round it.
 //!
 //! ```ignore
 //! let area = Area::new("tool:1-out", Text::new(output));
@@ -28,8 +29,10 @@ use gpui::{
 };
 
 mod area;
+mod plain;
 
 pub use area::{Area, Line, Mouse, OnClick, Selectable, Shape, follow_mouse, pos_at, untabbed};
+pub use plain::{Plain, text};
 
 /// A place in an area's text: a block (its index, in reading order) and a byte in its text.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]

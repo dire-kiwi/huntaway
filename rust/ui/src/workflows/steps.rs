@@ -41,18 +41,20 @@ pub fn summary(change: &WorkflowChange) -> Option<String> {
 
 /// A box of text that scrolls past 160px (`max-h-40 overflow-auto rounded bg-white/[0.03] px-2 py-1
 /// whitespace-pre-wrap`).
-fn text_box(text: &str) -> gpui::Div {
+fn text_box(node: &str, text: &str) -> AnyElement {
     div()
+        .id(gpui::ElementId::Name(format!("text:{node}").into()))
         .mt(px(4.))
         .max_h(px(160.))
-        .overflow_hidden()
+        .overflow_y_scroll()
         .rounded(px(4.))
         .bg(theme::white(0.03))
         .px(px(8.))
         .py(px(4.))
         .text_px(12.)
         .text_color(theme::muted())
-        .child(huntaway_a11y::text(text.to_string()))
+        .child(huntaway_markdown::select::text("text", text.to_string()))
+        .into_any_element()
 }
 
 /// A workflow's steps (`WorkflowSteps`), muted for how it is now (`from`).
@@ -171,14 +173,14 @@ fn workflow_steps(w: &WorkflowView, from: bool) -> AnyElement {
                         .text_color(theme::muted())
                         .child(div().child(huntaway_a11y::text(line)))
                         .when(!trim(&a.prompt).is_empty(), |d| {
-                            d.child(text_box(&a.prompt))
+                            d.child(text_box(n.id(), &a.prompt))
                         }),
                 );
             }
             if let WorkflowNode::SendToTask(s) = n
                 && !trim(&s.message).is_empty()
             {
-                item = item.child(text_box(&s.message));
+                item = item.child(text_box(n.id(), &s.message));
             }
             if !outs.is_empty() {
                 item = item.child(
@@ -222,7 +224,7 @@ pub fn change_detail(change: &WorkflowChange) -> AnyElement {
                 .px(px(12.))
                 .py(px(8.))
                 .text_color(theme::muted())
-                .child(huntaway_a11y::text(r.clone())),
+                .child(huntaway_markdown::select::text("reason", r.clone())),
         );
     }
     if update && let Some(before) = &change.before {

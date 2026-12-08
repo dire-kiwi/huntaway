@@ -6,6 +6,7 @@
 
 use gpui::{AnyElement, Context, IntoElement, ParentElement, Styled, div, prelude::*, px};
 use huntaway_a11y::A11yExt as _;
+use huntaway_markdown::select::text as selectable;
 use huntaway_widgets::controls::{Button, Variant};
 use huntaway_widgets::text::TextStyles;
 use huntaway_widgets::theme::{self, white};
@@ -401,7 +402,7 @@ impl ThreadView {
                         t(12.5, 18.75)
                             .mt(px(2.))
                             .text_color(theme::muted())
-                            .child(shown(field(row, "reason"))),
+                            .child(selectable(("reason", index), shown(field(row, "reason")))),
                     )
                     .when_some(
                         str_of(row, "message")
@@ -415,7 +416,7 @@ impl ThreadView {
                                     .border_color(theme::line())
                                     .pl(px(8.))
                                     .text_color(theme::faint())
-                                    .child(huntaway_a11y::text(m)),
+                                    .child(selectable(("message", index), m)),
                             )
                         },
                     )

@@ -10,6 +10,7 @@ use gpui::{
 use huntaway_a11y::{A11yExt as _, Node, Role};
 use huntaway_client::storage::Store;
 use huntaway_editor::{InputStyle, TextArea, TextInput};
+use huntaway_markdown::select::text as selectable;
 use huntaway_widgets::controls::Button;
 use huntaway_widgets::text::TextStyles;
 use huntaway_widgets::theme::{self, alpha, tw};
@@ -380,7 +381,7 @@ impl ThreadView {
         let question = t(13.5, 20.25)
             .semibold()
             .text_color(if pending { theme::fg() } else { theme::muted() })
-            .child(huntaway_a11y::text(q.question.clone()));
+            .child(selectable("question", q.question.clone()));
         let list = (!options.is_empty()).then(|| {
             let mut list = div().mt(px(8.)).flex().flex_col().gap(px(6.));
             for (i, o) in options.iter().enumerate() {
@@ -452,7 +453,7 @@ impl ThreadView {
         let answered_text = (!pending)
             .then(|| q.text.clone())
             .flatten()
-            .map(|text| given(text).mt(px(8.)));
+            .map(|text| given("answer", text).mt(px(8.)));
         let hint = pending.then(|| {
             t(11.5, 17.25).mt(px(8.)).text_color(theme::faint()).child(huntaway_a11y::text(if q.merge {
                 "Pick one (keys 1\u{2013}2). To ask the agent about the merge first, reply below: you're asked again once it answers."
@@ -648,7 +649,7 @@ impl ThreadView {
                     .text_color(if pending { theme::fg() } else { theme::muted() })
                     .child(huntaway_a11y::text(format!("Connect {label}"))),
             )
-            .when(!reason.is_empty(), |d| d.child(t(13., 19.5).mt(px(4.)).text_color(theme::muted()).child(huntaway_a11y::text(reason))))
+            .when(!reason.is_empty(), |d| d.child(t(13., 19.5).mt(px(4.)).text_color(theme::muted()).child(selectable("reason", reason))))
             .when(status == "connected", |d| {
                 d.child(
                     t(12.5, 18.75)
@@ -1336,7 +1337,7 @@ impl ThreadView {
                                 .text_color(theme::faint())
                                 .child(huntaway_a11y::text("Your answer")),
                         )
-                        .child(given(g))
+                        .child(given("answer", g))
                         .into_any_element()
                 })
             });

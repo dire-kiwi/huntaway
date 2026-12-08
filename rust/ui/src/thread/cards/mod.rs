@@ -37,6 +37,7 @@ use gpui::{
 };
 use huntaway_a11y::A11yExt as _;
 use huntaway_editor::{InputEvent, InputStyle, TextInput};
+use huntaway_markdown::select::text as selectable;
 use huntaway_widgets::text::TextStyles;
 use huntaway_widgets::theme::{self, alpha, tw, white};
 use huntaway_widgets::{Icon, Status, icon};
@@ -268,7 +269,7 @@ fn header(ico: Icon, lit: bool) -> Div {
 
 /// A muted block of what was answered: `rounded-md border-l-2 border-line-strong bg-white/[0.03] px-3 py-1.5
 /// text-[13px] whitespace-pre-wrap text-muted`.
-fn given(text: impl Into<SharedString>) -> Div {
+fn given(id: impl Into<ElementId>, text: impl Into<SharedString>) -> Div {
     t(13., 19.5)
         .rounded(px(6.))
         .border_l_2()
@@ -277,7 +278,7 @@ fn given(text: impl Into<SharedString>) -> Div {
         .px(px(12.))
         .py(px(6.))
         .text_color(theme::muted())
-        .child(huntaway_a11y::text(text))
+        .child(selectable(id, text))
 }
 
 /// An error under a card's buttons: `text-xs text-red-400`.
@@ -428,7 +429,7 @@ impl ThreadView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
-        Some(match row {
+        let card = match row {
             Row::Permission { data, .. } => self.render_prompt(key, data, window, cx),
             Row::Question { id, request, .. } => {
                 self.render_board_question(key, *id, request, window, cx)
@@ -443,7 +444,10 @@ impl ThreadView {
             }
             Row::Html { call, .. } => self.render_html(key, call, running, window, cx)?,
             _ => return None,
-        })
+        };
+        // Its texts' ids are their own in it.
+        let own = id(format!("card:{key}"));
+        Some(div().id(own).child(card).into_any_element())
     }
 
     /// A line of `line` px in the card, stacked over the next: what GPUI's whole-pixel line leaves out of Chromium's

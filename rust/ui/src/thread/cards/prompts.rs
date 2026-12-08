@@ -7,6 +7,7 @@ use gpui::{AnyElement, App, Context, IntoElement, ParentElement, Styled, Window}
 use gpui::{div, prelude::*, px, rgb};
 use huntaway_a11y::A11yExt as _;
 use huntaway_editor::{InputStyle, Keys, TextArea, TextInput};
+use huntaway_markdown::select::text as selectable;
 use huntaway_widgets::controls::{Button, Checkbox};
 use huntaway_widgets::select::{Select, SelectOption};
 use huntaway_widgets::text::TextStyles;
@@ -322,7 +323,7 @@ impl ThreadView {
                 .truncate()
                 .mono()
                 .text_color(theme::faint())
-                .child(huntaway_a11y::text(m.summary))
+                .child(selectable("summary", m.summary))
                 .into_any_element()
         };
         let buttons = pending.then(|| {
@@ -627,7 +628,7 @@ impl ThreadView {
                     t(13.5, 20.25)
                         .semibold()
                         .text_color(if open { theme::fg() } else { theme::muted() })
-                        .child(huntaway_a11y::text(q.question.clone())),
+                        .child(selectable("question", q.question.clone())),
                 )
                 .when(q.multi && open, |d| {
                     d.child(
@@ -719,9 +720,10 @@ impl ThreadView {
                     .when_some(preview, |d, p| {
                         d.child(
                             t(12., 17.4)
+                                .id("preview")
                                 .mt(px(6.))
                                 .max_h(px(240.))
-                                .overflow_hidden()
+                                .overflow_y_scroll()
                                 .rounded(px(6.))
                                 .border_1()
                                 .border_color(theme::line())
@@ -729,11 +731,13 @@ impl ThreadView {
                                 .p(px(8.))
                                 .mono()
                                 .text_color(rgb(0xc9c9d6))
-                                .child(huntaway_a11y::text(p)),
+                                .child(selectable("text", p)),
                         )
                     })
                     .children(other_field)
-                    .when_some(typed_given, |d, g| d.child(given(g.join(", ")).mt(px(6.))))
+                    .when_some(typed_given, |d, g| {
+                        d.child(given("answer", g.join(", ")).mt(px(6.)))
+                    })
                     .when(none_given, |d| {
                         d.child(
                             t(12., 18.)
@@ -992,7 +996,7 @@ impl ThreadView {
         let feedback_given = (!open)
             .then(|| data.feedback.clone())
             .flatten()
-            .map(|f| given(f).mt(px(8.)));
+            .map(|f| given("feedback", f).mt(px(8.)));
         let set_asking = |v: &mut ThreadView, k: &str, on: bool, cx: &mut Context<ThreadView>| {
             v.cards.plans.entry(k.to_owned()).or_default().asking = on;
             cx.notify();
@@ -1868,15 +1872,16 @@ fn reason(v: Option<&Value>) -> Option<AnyElement> {
             .px(px(12.))
             .py(px(8.))
             .text_color(theme::muted())
-            .child(huntaway_a11y::text(text))
+            .child(selectable("reason", text))
             .into_any_element(),
     )
 }
 
-fn block(text: String, to: bool) -> AnyElement {
+fn block(own: String, text: String, to: bool) -> AnyElement {
     t(12., 17.4)
+        .id(id(own))
         .max_h(px(192.))
-        .overflow_hidden()
+        .overflow_y_scroll()
         .rounded(px(6.))
         .border_1()
         .border_color(if to {
@@ -1893,7 +1898,7 @@ fn block(text: String, to: bool) -> AnyElement {
                 d.text_color(theme::faint())
                     .child(huntaway_a11y::text("(empty)"))
             } else {
-                d.child(huntaway_a11y::text(text))
+                d.child(selectable("text", text))
             }
         })
         .into_any_element()
@@ -1940,8 +1945,8 @@ fn change_detail(i: &Value) -> AnyElement {
                         .flex()
                         .flex_col()
                         .gap(px(6.))
-                        .child(block(from, false))
-                        .child(block(to, true))
+                        .child(block(format!("{f}:from"), from, false))
+                        .child(block(format!("{f}:to"), to, true))
                         .into_any_element()
                 } else {
                     t(12., 18.)
@@ -1955,14 +1960,14 @@ fn change_detail(i: &Value) -> AnyElement {
                                 .truncate()
                                 .text_color(theme::faint())
                                 .line_through()
-                                .child(huntaway_a11y::text(from)),
+                                .child(selectable(id(format!("{f}:from")), from)),
                         )
                         .child(icon(Icon::ArrowRight, 12., theme::faint()))
                         .child(
                             div()
                                 .truncate()
                                 .text_color(theme::fg())
-                                .child(huntaway_a11y::text(to)),
+                                .child(selectable(id(format!("{f}:to")), to)),
                         )
                         .into_any_element()
                 }),
@@ -2007,7 +2012,11 @@ fn creation_detail(i: &Value) -> AnyElement {
     let mode = mode_label(str_of(i, "permission_mode").unwrap_or("")).to_owned();
     let folder =
         div()
-            .child(t(12., 18.).mono().child(shown(field(i, "repo_path"))))
+            .child(
+                t(12., 18.)
+                    .mono()
+                    .child(selectable("folder", shown(field(i, "repo_path")))),
+            )
             .when(!exists, |d| {
                 d.child(t(12., 18.).text_color(alpha(tw::amber_200(), 0.9)).child(
                     huntaway_a11y::text(
@@ -2045,11 +2054,11 @@ fn creation_detail(i: &Value) -> AnyElement {
                     div()
                         .flex()
                         .gap(px(4.))
-                        .child(project.map(|p| shown(field(p, "name"))).unwrap_or_default())
-                        .child(t(12., 18.).mono().text_color(theme::faint()).child(project.map(|p| shown(field(p, "key"))).unwrap_or_default()))
+                        .child(selectable("name", project.map(|p| shown(field(p, "name"))).unwrap_or_default()))
+                        .child(t(12., 18.).mono().text_color(theme::faint()).child(selectable("key", project.map(|p| shown(field(p, "key"))).unwrap_or_default())))
                         .into_any_element(),
                 ))
-                .child(detail_row("Board", div().child(shown(field(i, "board"))).into_any_element()))
+                .child(detail_row("Board", div().child(huntaway_a11y::text(shown(field(i, "board")))).into_any_element()))
                 .child(detail_row("Permission mode", div().child(huntaway_a11y::text(format!("{mode} (the host's default)"))).into_any_element())),
         )
         .child(div().text_color(theme::muted()).child(
