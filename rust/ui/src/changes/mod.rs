@@ -19,6 +19,7 @@ pub mod compare;
 pub mod diffs;
 mod patch;
 mod review_bar;
+mod text;
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::rc::Rc;
@@ -228,6 +229,9 @@ pub struct ChangesView {
     jump: Option<String>,
     list: ListState,
     items: Rc<Vec<Item>>,
+    /// The items' text, for selecting it, and what it's drawn as this frame.
+    text: Option<Rc<text::DiffText>>,
+    area: Option<huntaway_markdown::select::Area>,
     /// Which files (by index in `parsed.files`) the items were made for, and the files' highlighted lines.
     shown: Vec<usize>,
     /// The comments under each row of the files shown, and the diff pane's box.
@@ -408,6 +412,8 @@ impl ChangesView {
             jump: None,
             list: ListState::new(0, ListAlignment::Top, px(300.)),
             items: Rc::new(Vec::new()),
+            text: None,
+            area: None,
             shown: Vec::new(),
             under_rows: HashMap::new(),
             pane: Measured::default(),

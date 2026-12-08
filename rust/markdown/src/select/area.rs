@@ -9,9 +9,10 @@ use crate::inline::Placed;
 pub enum Shape {
     /// Laid out by [`crate::inline`].
     Inline(Placed),
-    /// GPUI's own text. `tabs`: the block's own text where its tabs are drawn as spaces (to stops of 4).
+    /// GPUI's own text, of `len` bytes. `tabs`: the block's own text where its tabs are drawn as spaces (to stops of 4).
     Styled {
         layout: TextLayout,
+        len: usize,
         tabs: Option<SharedString>,
     },
 }
@@ -51,7 +52,7 @@ fn source_index(source: &str, shown: usize) -> usize {
         if at + bytes.div_ceil(2) > shown || at >= shown {
             return i;
         }
-        col += cols;
+        col = if c == '\n' { 0 } else { col + cols };
         at += bytes;
     }
     source.len()
@@ -66,7 +67,7 @@ fn shown_index(source: &str, index: usize) -> usize {
         } else {
             (1, c.len_utf8())
         };
-        col += cols;
+        col = if c == '\n' { 0 } else { col + cols };
         at += bytes;
     }
     // Past its end: its line break, selected too.
@@ -85,7 +86,7 @@ impl Shape {
     pub fn index_at(&self, p: Point<Pixels>) -> usize {
         match self {
             Shape::Inline(placed) => placed.index_at(p),
-            Shape::Styled { layout, tabs } => {
+            Shape::Styled { layout, len, tabs } => {
                 let b = layout.bounds();
                 let rows = rows(layout);
                 if p.y < b.top() {
@@ -105,7 +106,8 @@ impl Shape {
                 let at = at.clamp(range.start, range.end);
                 match tabs {
                     Some(source) => source_index(source, at),
-                    None => at,
+                    // An empty line is drawn as a space.
+                    None => at.min(*len),
                 }
             }
         }
@@ -113,7 +115,7 @@ impl Shape {
 
     /// Paints `range` of GPUI's own text as selected, under it.
     fn paint_selected(&self, range: &Range<usize>, window: &mut Window) {
-        let Shape::Styled { layout, tabs } = self else {
+        let Shape::Styled { layout, tabs, .. } = self else {
             return;
         };
         let range = match tabs {
@@ -225,6 +227,7 @@ impl Area {
         Line {
             area: self.clone(),
             block,
+            len: source.len(),
             tabs: source.contains('\t').then(|| source.into_owned().into()),
             silent: false,
             layout: text.layout().clone(),
@@ -258,6 +261,7 @@ impl Area {
 pub struct Line {
     area: Area,
     block: usize,
+    len: usize,
     tabs: Option<SharedString>,
     silent: bool,
     layout: TextLayout,
@@ -278,7 +282,7 @@ pub fn untabbed(text: &str) -> Cow<'_, str> {
         } else {
             out.push(c);
         }
-        col += cols;
+        col = if c == '\n' { 0 } else { col + cols };
     }
     Cow::Owned(out)
 }
@@ -345,13 +349,10 @@ impl Element for Line {
         window.set_cursor_style(CursorStyle::IBeam, hitbox);
         let shape = Shape::Styled {
             layout: self.layout.clone(),
+            len: self.len,
             tabs: self.tabs.clone(),
         };
-        let len = self
-            .tabs
-            .as_ref()
-            .map_or_else(|| self.layout.len(), |t| t.len());
-        if let Some(range) = self.area.selected(self.block, len) {
+        if let Some(range) = self.area.selected(self.block, self.len) {
             shape.paint_selected(&range, window);
         }
         self.area.place(self.block, shape);
@@ -417,12 +418,12 @@ impl Element for Selectable {
         if range_in(&self.area.id).is_some() {
             set_lines(&self.area.id, self.area.lines.clone());
         }
-        child.paint(window, cx);
         let pressed = {
             let (area, hitbox) = (self.area.clone(), hitbox.clone());
             move |e: &MouseDownEvent, window: &mut Window, _: &mut App| {
                 if !hitbox.is_hovered_at(e.position, window)
                     || window.default_prevented()
+                    || pressing()
                     || !area.beside(e.position)
                 {
                     return false;
@@ -457,6 +458,8 @@ impl Element for Selectable {
             released,
             window,
         );
+        // After its own handlers: a press on what's in it is that's first (a button, a text of its own).
+        child.paint(window, cx);
     }
 }
 

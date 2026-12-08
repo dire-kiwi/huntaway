@@ -13,6 +13,8 @@ use gpui::{
 };
 use huntaway_a11y::{A11yExt as _, Node, Role, text_node};
 use huntaway_markdown::highlight::{self, Run};
+use huntaway_markdown::inline::Breaks;
+use huntaway_markdown::select::{Area, untabbed};
 use huntaway_widgets::controls::Button;
 use huntaway_widgets::text::TextStyles;
 use huntaway_widgets::theme::{self, alpha, tw, white};
@@ -20,8 +22,10 @@ use huntaway_widgets::{Icon, icon};
 
 use super::comments::{Comment, LinePos, comment_lines, is_under, line_range};
 use super::diffs::{FileDiff, highlightable, sides_of};
+use super::text::{DiffText, block_of, raw_lines};
 use super::{ChangesView, FileRuns, Parsed, Sel};
 use crate::code::file_view::{ch, styled_line};
+use crate::thread::text::{Look, frac_text};
 
 /// A row of a file's diff: a hunk's header (`line` None) or one of its lines.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -178,6 +182,19 @@ fn mark_fg(kind: char) -> Hsla {
         '+' => tw::emerald_400().into(),
         '-' => tw::red_400().into(),
         _ => theme::faint().into(),
+    }
+}
+
+/// A line's colour in a diff shown as it is.
+fn raw_color(l: &str) -> Hsla {
+    if l.starts_with("++") || l.starts_with("+ ") || l.starts_with(" +") {
+        tw::emerald_300().into()
+    } else if l.starts_with("--") || l.starts_with("- ") || l.starts_with(" -") {
+        tw::red_300().into()
+    } else if l.starts_with("@@") {
+        theme::accent().into()
+    } else {
+        rgb(0xb4b4c4).into()
     }
 }
 
@@ -567,6 +584,17 @@ impl ChangesView {
         let items = self.build_items(parsed, file_ix, unread_at);
         self.sync_items(items);
         let this = cx.entity().downgrade();
+        let text = match &self.text {
+            Some(t) if t.is_of(&self.items, parsed, &self.shown) => t.clone(),
+            _ => Rc::new(DiffText {
+                items: self.items.clone(),
+                parsed: parsed.clone(),
+                shown: self.shown.clone(),
+            }),
+        };
+        self.text = Some(text.clone());
+        let area = Area::new(format!("changes:{}", cx.entity_id()), text).scroller();
+        self.area = Some(area.clone());
         let ch = ch(window, 12.);
         // Off a jump once its comment is in the list.
         if let Some(j) = self.jump.take() {
@@ -642,6 +670,8 @@ impl ChangesView {
                     .left(px(if self.bare { 8. } else { 0. }))
                     .right(px(if self.bare { 8. } else { 0. }))
                     .top(px(y))
+                    // What's under it isn't selected through it.
+                    .block_mouse_except_scroll()
                     .font_family(theme::MONO)
                     .text_size(px(12.))
                     .line_height(px(ROW_H))
@@ -683,7 +713,7 @@ impl ChangesView {
                     .ok();
                 }
             })
-            .child(body)
+            .child(area.wrap(body))
             .children(head)
             .into_any_element()
     }
@@ -949,11 +979,21 @@ impl ChangesView {
                         .child(huntaway_a11y::text("Binary file"))
                         .into_any_element()
                 } else {
-                    let lines: Vec<String> = if f.combined {
-                        f.raw.clone()
-                    } else {
-                        f.header.iter().skip(1).cloned().collect()
-                    };
+                    // All of it one text, a run a line in its colour.
+                    let lines: Vec<_> = raw_lines(f).iter().map(|l| untabbed(l)).collect();
+                    let runs = lines
+                        .iter()
+                        .enumerate()
+                        .map(|(n, l)| TextRun {
+                            len: l.len() + usize::from(n + 1 < lines.len()),
+                            font: font(theme::MONO),
+                            color: raw_color(l),
+                            background_color: None,
+                            underline: None,
+                            strikethrough: None,
+                        })
+                        .filter(|r| r.len > 0)
+                        .collect();
                     px6(div())
                         .whitespace_nowrap()
                         .when(f.combined, |d| {
@@ -961,20 +1001,7 @@ impl ChangesView {
                                 huntaway_a11y::text("A conflict: resolve it in the file, then stage it from the files panel."),
                             ))
                         })
-                        .children(lines.into_iter().map(|l| {
-                            let color: Hsla = if l.starts_with("++") || l.starts_with("+ ") || l.starts_with(" +") {
-                                tw::emerald_300().into()
-                            } else if l.starts_with("--") || l.starts_with("- ") || l.starts_with(" -") {
-                                tw::red_300().into()
-                            } else if l.starts_with("@@") {
-                                theme::accent().into()
-                            } else {
-                                rgb(0xb4b4c4).into()
-                            };
-                            div()
-                                .text_color(color)
-                                .child(if l.is_empty() { " ".to_string() } else { l })
-                        }))
+                        .child(self.line(block_of(ix, 0), &lines.join("\n"), runs))
                         .into_any_element()
                 }
             }
@@ -1019,8 +1046,10 @@ impl ChangesView {
                         div()
                             .whitespace_nowrap()
                             .when(self.split, |d| d.min_w_0().truncate())
-                            .child(huntaway_a11y::styled(
-                                StyledText::new(format!("{text}{}", h.heading)).with_runs(runs),
+                            .child(self.line(
+                                block_of(ix, 0),
+                                &format!("{text}{}", h.heading),
+                                runs,
                             )),
                     )
                     .a11y(Node::new(Role::Generic).attr("data-i", row.to_string()))
@@ -1031,7 +1060,7 @@ impl ChangesView {
                     return (div().into_any_element(), None);
                 };
                 let want = (!self.runs.contains_key(&i)).then_some(i);
-                let el = self.cell(parsed, *k, i, Some(*row), Nums::Both, ch, this);
+                let el = self.cell(parsed, ix, *k, i, Some(*row), Nums::Both, ch, this);
                 return (
                     div().ml(px(-self.scroll_x)).child(el).into_any_element(),
                     want,
@@ -1048,8 +1077,8 @@ impl ChangesView {
                 return (
                     div()
                         .flex()
-                        .child(self.cell(parsed, *k, i, l, Nums::Old, ch, this))
-                        .child(self.cell(parsed, *k, i, r, Nums::New, ch, this))
+                        .child(self.cell(parsed, ix, *k, i, l, Nums::Old, ch, this))
+                        .child(self.cell(parsed, ix, *k, i, r, Nums::New, ch, this))
                         .a11y(Node::new(Role::Generic).attr("class", "flex"))
                         .into_any_element(),
                     want,
@@ -1070,11 +1099,21 @@ impl ChangesView {
         (el, None)
     }
 
-    /// A line of the diff: the whole row (unified), or its side of one (split).
+    /// The text of block `block` of the diff, that can be selected: `text` as it's drawn (its tabs as spaces).
+    fn line(&self, block: usize, text: &str, runs: Vec<TextRun>) -> AnyElement {
+        let text = StyledText::new(text.to_owned()).with_runs(runs);
+        match &self.area {
+            Some(a) => a.line(block, text).into_any_element(),
+            None => huntaway_a11y::styled(text).into_any_element(),
+        }
+    }
+
+    /// A line of the diff: the whole row (unified), or its side of one (split); item `ix`'s, of the list.
     #[allow(clippy::too_many_arguments)]
     fn cell(
         &self,
         parsed: &Parsed,
+        ix: usize,
         k: usize,
         i: usize,
         row: Option<usize>,
@@ -1127,6 +1166,7 @@ impl ChangesView {
                 .w(px(w as f32 * ch))
                 .pr(px(ch))
                 .text_color(alpha(theme::faint(), 0.7))
+                .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
                 // Lines are picked by their numbers only where they can be commented on.
                 .when(!bare, |d| {
                     d.cursor_pointer()
@@ -1145,12 +1185,13 @@ impl ChangesView {
                 .child(n.map(|n| n.to_string()).unwrap_or_default())
                 .a11y(text_node(n.map(|n| n.to_string()).unwrap_or_default()))
         };
-        let (text, text_runs) = if l.text.is_empty() {
-            (" ".to_string(), None)
+        let text = if l.text.is_empty() {
+            StyledText::new(" ")
         } else {
             let (t, r) = styled_line(&l.text, runs.map(Vec::as_slice), None, plain);
-            (t, Some(r))
+            StyledText::new(t).with_runs(r)
         };
+        let block = block_of(ix, usize::from(nums == Nums::New));
         let commentable = self.hovered == Some((k, row));
         let button_left = match nums {
             Nums::Both => (2 * width + 3) as f32 * ch,
@@ -1165,9 +1206,9 @@ impl ChangesView {
             .relative()
             .text_color(plain)
             .pr(px(12.))
-            .child(match text_runs {
-                Some(r) => StyledText::new(text).with_runs(r).into_any_element(),
-                None => StyledText::new(text).into_any_element(),
+            .child(match &self.area {
+                Some(a) => a.line(block, text).silent().into_any_element(),
+                None => text.into_any_element(),
             })
             .child(spans);
         if split {
@@ -1230,6 +1271,7 @@ impl ChangesView {
                     .flex()
                     .justify_center()
                     .text_color(mark_fg(l.kind))
+                    .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
                     .child(huntaway_a11y::text(l.kind.to_string())),
             )
             .child(
@@ -1433,12 +1475,14 @@ impl ChangesView {
                             ),
                     )
                     .child(
-                        div()
-                            .mt(px(2.))
-                            .text_px(12.5)
-                            .line_height(px(18.75))
-                            .text_color(theme::fg())
-                            .child(huntaway_a11y::text(c.note.clone())),
+                        div().mt(px(2.)).child(
+                            frac_text(
+                                c.note.clone(),
+                                Look::new(theme::SANS, 12.5, 18.75, theme::fg())
+                                    .breaks(Breaks::Always),
+                            )
+                            .selectable(format!("note:{}", c.id)),
+                        ),
                     )
                     .into_any_element()
             }

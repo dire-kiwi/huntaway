@@ -28,7 +28,7 @@ mod cards;
 pub mod model;
 mod rewind;
 mod rows;
-mod text;
+pub(crate) mod text;
 pub mod tools;
 
 use std::cell::RefCell;

@@ -1,8 +1,9 @@
 //! A file of the Code tab (apps/web/src/components/code/FileView.tsx's `CodeLines`): its lines numbered and
 //! highlighted as the Changes tab's diffs are, the symbol looked up marked where it's used. A click on a name looks it
-//! up; a click on a line's number picks the line. The lines are a virtual list (`uniform_list`), 20px each, that
+//! up; a click on a line's number picks the line; its text can be selected (huntaway-markdown's `select`). The lines are a virtual list (`uniform_list`), 20px each, that
 //! scrolls sideways as wide as the longest line, the numbers staying where they are.
 
+use std::borrow::Cow;
 use std::rc::Rc;
 
 use gpui::{
@@ -12,6 +13,7 @@ use gpui::{
 };
 use huntaway_a11y::{A11yExt as _, Node, Role};
 use huntaway_markdown::highlight::{self, Run};
+use huntaway_markdown::select::{Area, Lines};
 use huntaway_widgets::popover::Measured;
 use huntaway_widgets::theme::{self, alpha, tw};
 
@@ -24,11 +26,27 @@ const MAX_FILE_LINES: usize = 20_000;
 type OnLook = Rc<dyn Fn(&str, &mut Window, &mut App)>;
 type OnLine = Rc<dyn Fn(usize, &mut Window, &mut App)>;
 
+/// The file's text, for selecting it.
+struct FileText {
+    text: Rc<str>,
+    lines: Rc<Vec<(usize, usize)>>,
+}
+
+impl Lines for FileText {
+    fn count(&self) -> usize {
+        self.lines.len()
+    }
+    fn text(&self, n: usize) -> Cow<'_, str> {
+        Cow::Borrowed(self.lines.get(n).map_or("", |&(s, e)| &self.text[s..e]))
+    }
+}
+
 pub struct CodeLines {
     path: String,
     text: Rc<str>,
     lines: Rc<Vec<(usize, usize)>>,
     runs: Option<Rc<Vec<Vec<Run>>>>,
+    selectable: Rc<FileText>,
     highlighting: Option<gpui::Task<()>>,
     /// The line shown (from 1) and the symbol marked.
     pub line: Option<usize>,
@@ -56,19 +74,6 @@ pub fn ch(window: &Window, size: f32) -> f32 {
 fn columns(s: &str) -> usize {
     s.chars()
         .fold(0, |c, ch| if ch == '\t' { c + 4 - c % 4 } else { c + 1 })
-}
-
-/// The byte offset of column `col` in `s` (tabs to multiples of 4).
-fn offset_at(s: &str, col: usize) -> usize {
-    let mut c = 0;
-    for (i, ch) in s.char_indices() {
-        let next = if ch == '\t' { c + 4 - c % 4 } else { c + 1 };
-        if col < next {
-            return i;
-        }
-        c = next;
-    }
-    s.len()
 }
 
 pub fn color(c: u32) -> Hsla {
@@ -136,10 +141,15 @@ impl CodeLines {
             .enumerate()
             .max_by_key(|(_, (s, e))| columns(&text[*s..*e]))
             .map_or(0, |(i, _)| i);
+        let lines = Rc::new(lines);
         let mut view = Self {
             path,
+            selectable: Rc::new(FileText {
+                text: text.clone(),
+                lines: lines.clone(),
+            }),
             text,
-            lines: Rc::new(lines),
+            lines,
             runs: None,
             highlighting: None,
             line: None,
@@ -213,6 +223,30 @@ impl Render for CodeLines {
         } else {
             theme::fg().into()
         };
+        // A click (not a selection) on a name looks it up.
+        let area = Area::new(format!("file:{}", cx.entity_id()), self.selectable.clone())
+            .scroller()
+            .on_click({
+                let (bounds, scroll) = (self.bounds.clone(), self.scroll.clone());
+                move |pos, e, window, cx| {
+                    let Some(b) = bounds.get() else { return };
+                    let offset = scroll.0.borrow().base_handle.offset();
+                    let x = f32::from(e.position.x - b.origin.x - offset.x) - num_w;
+                    this.update(cx, |v, cx| {
+                        let line = v.line_text(pos.block);
+                        // On the line's text, or the 24px after it (`pr-6`).
+                        if x < 0. || x > columns(line) as f32 * ch + 24. {
+                            return;
+                        }
+                        let word = huntaway_shared::symbols::word_at(line, pos.offset);
+                        if let (Some(w), Some(f)) = (word, v.on_look.clone()) {
+                            cx.defer_in(window, move |_, window, cx| f(&w.name, window, cx));
+                        }
+                    })
+                    .ok();
+                }
+            });
+        let lines_area = area.clone();
         let list = uniform_list("code-lines", count, move |range, _, _| {
             range
                 .map(|n| {
@@ -246,11 +280,18 @@ impl Render for CodeLines {
                             div().flex_none().pl(px(num_w)).pr(px(24.)).child(
                                 div()
                                     .relative()
-                                    .child(if styled.is_empty() {
-                                        StyledText::new(shown).into_any_element()
-                                    } else {
-                                        StyledText::new(shown).with_runs(styled).into_any_element()
-                                    })
+                                    .child(
+                                        lines_area
+                                            .line(
+                                                n,
+                                                if styled.is_empty() {
+                                                    StyledText::new(shown)
+                                                } else {
+                                                    StyledText::new(shown).with_runs(styled)
+                                                },
+                                            )
+                                            .silent(),
+                                    )
                                     .child(spans)
                                     .a11y(Node::new(Role::Text).attr("data-code", "")),
                             ),
@@ -267,6 +308,9 @@ impl Render for CodeLines {
                                 .flex()
                                 .justify_end()
                                 .cursor_pointer()
+                                .on_mouse_down(MouseButton::Left, |_, window, _| {
+                                    window.prevent_default()
+                                })
                                 .when(on, |d| d.bg(rgb(0x1a1a2e)).text_color(theme::muted()))
                                 .when(!on, |d| {
                                     d.bg(theme::bg())
@@ -301,40 +345,12 @@ impl Render for CodeLines {
         .font_family(theme::MONO)
         .text_size(px(12.5))
         .line_height(px(LINE_H));
-        let bounds = self.bounds.clone();
-        let scroll = self.scroll.clone();
         div()
             .id("code-lines-box")
             .relative()
             .size_full()
             .py(px(4.))
             .child(self.bounds.measure())
-            .on_mouse_down(MouseButton::Left, move |e, window, cx| {
-                // A click on a name looks it up: its line by its height, its column by the mono's width.
-                let Some(b) = bounds.get() else { return };
-                let offset = scroll.0.borrow().base_handle.offset();
-                let y = f32::from(e.position.y - b.origin.y - px(4.) - offset.y);
-                let x = f32::from(e.position.x - b.origin.x - offset.x) - num_w;
-                if x < 0. || y < 0. {
-                    return;
-                }
-                let n = (y / LINE_H) as usize;
-                let col = (x / ch) as usize;
-                this.update(cx, |v, cx| {
-                    let line = v.line_text(n).to_string();
-                    if col >= columns(&line) {
-                        return;
-                    }
-                    let at = offset_at(&line, col);
-                    if let (Some(w), Some(f)) = (
-                        huntaway_shared::symbols::word_at(&line, at),
-                        v.on_look.clone(),
-                    ) {
-                        cx.defer_in(window, move |_, window, cx| f(&w.name, window, cx));
-                    }
-                })
-                .ok();
-            })
-            .child(list)
+            .child(area.wrap(list))
     }
 }

@@ -289,6 +289,11 @@ fn release(area: &SharedString, at: Point<Pixels>) -> bool {
     })
 }
 
+/// Whether a press has started a selection (one in an area inside another is the inner one's).
+fn pressing() -> bool {
+    CURRENT.with(|c| c.borrow().as_ref().is_some_and(|c| c.dragging))
+}
+
 /// Whether the mouse is selecting in `area`.
 pub fn dragging(area: &str) -> bool {
     CURRENT.with(|c| {
