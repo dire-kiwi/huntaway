@@ -4,11 +4,10 @@
 
 use gpui::{
     Anchor, AnyElement, App, ClickEvent, Context, Div, FontWeight, InteractiveElement, IntoElement,
-    ObjectFit, ParentElement, ScrollHandle, SharedString, Stateful, StatefulInteractiveElement,
-    Styled, StyledImage, Window, div, img, prelude::*, px,
+    ParentElement, ScrollHandle, SharedString, Stateful, StatefulInteractiveElement, Styled,
+    Window, div, prelude::*, px,
 };
 use huntaway_a11y::A11yExt as _;
-use huntaway_client::storage::AttachmentRef;
 use huntaway_protocol::domain::{Steer, Task};
 use huntaway_widgets::popover::float;
 use huntaway_widgets::select::{Select, SelectOption};
@@ -19,10 +18,11 @@ use huntaway_widgets::tooltip;
 use huntaway_widgets::{Icon, icon};
 use serde_json::json;
 
-use super::draft::{self, Draft};
+use super::draft::Draft;
 use super::model::{self, ModeControl, RefItem, SkillItem};
 use super::{Composer, Phase};
 use crate::changes::comments::{Comment, line_range};
+use crate::images::attachments;
 use crate::task::model::{project_of, task_config, widget_status};
 
 /// `mb-2 text-xs text-red-400`.
@@ -84,7 +84,7 @@ pub fn round_button(
 }
 
 /// A message's text and files (`QueuedMessage`): the text clamped to four lines.
-fn queued_message(c: &Composer, text: &str, cx: &App) -> Div {
+fn queued_message(c: &Composer, text: &str) -> Div {
     let (body, files) = model::split_attachments(text);
     div()
         .when(!body.is_empty(), |d| {
@@ -93,18 +93,11 @@ fn queued_message(c: &Composer, text: &str, cx: &App) -> Div {
                     .text_px(13.)
                     .text_color(theme::muted())
                     .line_clamp(4)
-                    .child(body),
+                    .child(huntaway_a11y::text(body)),
             )
         })
         .when(!files.is_empty(), |d| {
-            d.child(
-                div()
-                    .mt(px(4.))
-                    .flex()
-                    .flex_wrap()
-                    .gap(px(8.))
-                    .children(files.iter().map(|f| thumb(c, f, cx))),
-            )
+            d.child(attachments::list(&c.client, &c.host, &files).mt(px(4.)))
         })
 }
 
@@ -131,12 +124,12 @@ fn note(text: String) -> Div {
 }
 
 /// A message steering the running agent, which reads it once it finishes its current step.
-pub fn steer_row(c: &Composer, s: &Steer, cx: &App) -> Div {
+pub fn steer_row(c: &Composer, s: &Steer) -> Div {
     flight_row(huntaway_widgets::loading::spinner(12., theme::faint())).child(
         div()
             .min_w_0()
             .flex_1()
-            .child(queued_message(c, &s.text, cx))
+            .child(queued_message(c, &s.text))
             .child(note(format!(
                 "{}the agent reads it once it finishes its current step",
                 if s.from_agent {
@@ -154,14 +147,13 @@ pub fn queued_row(
     q: &str,
     when: &'static str,
     on_unqueue: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
-    cx: &App,
 ) -> Div {
     flight_row(icon(Icon::Clock, 12., theme::faint()).into_any_element())
         .child(
             div()
                 .min_w_0()
                 .flex_1()
-                .child(queued_message(c, q, cx))
+                .child(queued_message(c, q))
                 .child(note(when.into())),
         )
         .child(
@@ -177,7 +169,10 @@ pub fn queued_row(
                 .hover(|s| s.bg(white(0.05)))
                 .tooltip(tooltip::text("Unqueue and edit"))
                 .child(icon(Icon::X, 13., theme::faint()))
-                .on_click(on_unqueue),
+                .on_click(on_unqueue)
+                .a11y(
+                    huntaway_a11y::Node::new(huntaway_a11y::Role::Button).title("Unqueue and edit"),
+                ),
         )
 }
 
@@ -568,54 +563,12 @@ pub fn chip(name: &str, pending: bool) -> Div {
         )
 }
 
-/// A picture's thumbnail, which opens it full size; another file's chip (`Thumb`).
-fn thumb(c: &Composer, f: &AttachmentRef, _cx: &App) -> AnyElement {
-    if !model::is_image(&f.name) {
-        return chip(&f.name, false).into_any_element();
-    }
-    let image = draft::image(&c.host, &f.id);
-    let shown = div()
-        .id(SharedString::from(format!("thumb-{}", f.id)))
-        .flex()
-        .items_center()
-        .justify_center()
-        .size(px(64.))
-        .overflow_hidden()
-        .rounded(px(6.))
-        .border_1()
-        .border_color(theme::line())
-        .bg(theme::panel())
-        .hover(|s| s.border_color(theme::line_strong()))
-        .tooltip(tooltip::text(f.name.clone()));
-    match image {
-        Some(i) => {
-            let (name, open) = (SharedString::from(f.name.clone()), i.clone());
-            shown
-                .child(img(i).size_full().object_fit(ObjectFit::Cover).a11y(
-                    huntaway_a11y::Node::new(huntaway_a11y::Role::Img).attr("alt", name.clone()),
-                ))
-                .on_click({
-                    let name = name.clone();
-                    move |_, window, cx| {
-                        let kept = crate::images::kept::Kept::of_image(open.clone(), cx);
-                        crate::images::lightbox::open(kept, name.clone(), None, window, cx);
-                    }
-                })
-                .a11y(huntaway_a11y::button(name.clone()).title(name))
-                .into_any_element()
-        }
-        None => shown
-            .child(huntaway_widgets::loading::spinner(13., theme::faint()))
-            .into_any_element(),
-    }
-}
-
 /// The files attached so far, each removable (`DraftAttachments`): `px-4 pt-1 pb-2`.
-pub fn draft_attachments(c: &Composer, d: &Draft, cx: &App) -> impl IntoElement {
-    let uploaded = d
-        .files
-        .iter()
-        .map(|f| (f.id.clone(), f.name.clone(), thumb(c, f, cx)));
+pub fn draft_attachments(c: &Composer, d: &Draft) -> impl IntoElement {
+    let uploaded = d.files.iter().map(|f| {
+        let shown = attachments::thumb(&c.client, &c.host, f);
+        (f.id.clone(), f.name.clone(), shown.into_any_element())
+    });
     let pending = d.pending.iter().map(|p| {
         (
             p.key.to_string(),
@@ -640,6 +593,8 @@ pub fn draft_attachments(c: &Composer, d: &Draft, cx: &App) -> impl IntoElement 
                         div().group(group.clone()).relative().child(shown).child(
                             div()
                                 .id(SharedString::from(format!("remove-{id}")))
+                                // Not the file under it: a press would open or download it too.
+                                .occlude()
                                 .absolute()
                                 .top(px(-6.))
                                 .right(px(-6.))
@@ -653,13 +608,18 @@ pub fn draft_attachments(c: &Composer, d: &Draft, cx: &App) -> impl IntoElement 
                                 .bg(theme::panel_2())
                                 // Shown on hover; always on a touch screen (`touch:opacity-100`).
                                 .when(!huntaway_widgets::touch(), |d| {
-                                    d.invisible().group_hover(group, |s| s.visible())
+                                    d.opacity(0.).group_hover(group, |s| s.opacity(1.))
                                 })
-                                .tooltip(tooltip::text(format!("Remove {name}")))
+                                .tooltip(tooltip::text("Remove"))
                                 .child(icon(Icon::X, 10., theme::muted()))
                                 .on_click(move |_, _, cx| {
                                     draft.update(cx, |d, cx| d.remove(&id, cx));
-                                }),
+                                })
+                                .a11y(
+                                    huntaway_a11y::Node::new(huntaway_a11y::Role::Button)
+                                        .name(format!("Remove {name}"))
+                                        .title("Remove"),
+                                ),
                         )
                     })),
             )
@@ -804,7 +764,8 @@ pub fn mode_select(
                     d.cursor_pointer()
                         .hover(|s| s.bg(white(0.05)))
                         .on_click(cx.listener(|this, _, _, cx| this.set_mode(None, cx)))
-                });
+                })
+                .a11y(huntaway_a11y::Node::new(huntaway_a11y::Role::Button).disabled(!overridden));
             let panel = div()
                 .id("mode-menu")
                 .w(px(320.))
@@ -1108,10 +1069,14 @@ pub fn dictation(c: &Composer, round: f32, cx: &mut Context<Composer>) -> Option
                     .tooltip(tooltip::text("Cancel (Esc)"))
                     .child(icon(Icon::X, 13., theme::faint()))
                     .on_mouse_down(gpui::MouseButton::Left, |_, w, _| w.prevent_default())
-                    .on_click(cx.listener(|this, _, _, cx| this.cancel_dictation(cx))),
+                    .on_click(cx.listener(|this, _, _, cx| this.cancel_dictation(cx)))
+                    .a11y(
+                        huntaway_a11y::Node::new(huntaway_a11y::Role::Button).title("Cancel (Esc)"),
+                    ),
             )
             .child({
                 let on = started.is_some();
+                let title = format!("Finish and transcribe ({})", dictation_keys());
                 div()
                     .id("dictation-finish")
                     .flex()
@@ -1125,10 +1090,7 @@ pub fn dictation(c: &Composer, round: f32, cx: &mut Context<Composer>) -> Option
                         white(0.1)
                     })
                     .when(on, |d| d.cursor_pointer().hover(|s| s.bg(theme::accent())))
-                    .tooltip(tooltip::text(format!(
-                        "Finish and transcribe ({})",
-                        dictation_keys()
-                    )))
+                    .tooltip(tooltip::text(title.clone()))
                     .child(icon(
                         Icon::Check,
                         13.,
@@ -1142,6 +1104,11 @@ pub fn dictation(c: &Composer, round: f32, cx: &mut Context<Composer>) -> Option
                     .when(on, |d| {
                         d.on_click(cx.listener(|this, _, _, cx| this.finish_dictation(cx)))
                     })
+                    .a11y(
+                        huntaway_a11y::Node::new(huntaway_a11y::Role::Button)
+                            .title(title)
+                            .disabled(!on),
+                    )
             });
         return Some(pill.into_any_element());
     }
@@ -1173,7 +1140,7 @@ pub fn dictation(c: &Composer, round: f32, cx: &mut Context<Composer>) -> Option
         .when(!disabled, |d| {
             d.cursor_pointer().hover(|s| s.bg(white(0.05)))
         })
-        .tooltip(tooltip::text(title))
+        .tooltip(tooltip::text(title.clone()))
         .child(if transcribing {
             huntaway_widgets::loading::spinner(14., theme::faint())
         } else {
@@ -1183,7 +1150,12 @@ pub fn dictation(c: &Composer, round: f32, cx: &mut Context<Composer>) -> Option
         .on_mouse_down(gpui::MouseButton::Left, |_, w, _| w.prevent_default())
         .when(!disabled && active, |d| {
             d.on_click(cx.listener(|this, _, _, cx| this.start_dictation(cx)))
-        });
+        })
+        .a11y(
+            huntaway_a11y::Node::new(huntaway_a11y::Role::Button)
+                .title(title)
+                .disabled(disabled),
+        );
     Some(
         div()
             .flex()

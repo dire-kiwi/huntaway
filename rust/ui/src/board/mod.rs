@@ -6,6 +6,7 @@
 //! - [`column`]: the kanban board's columns and strips, and the narrow layout's one column at a time.
 //! - [`list`]: the list view.
 //! - [`card`]: a task's card and list row.
+//! - [`moves`]: a task moved by a drop or its menu, and what that asks first ([`move_ask`]).
 //! - [`lasso`]: the lasso and the bar of picked tasks.
 //!
 //! Hooks for the work that comes after G2.2, each marked `HOOK(G2.x)`: stacks gathered into one card and their switch
@@ -18,11 +19,11 @@ pub mod lasso;
 pub mod list;
 pub mod merge_badges;
 pub mod move_ask;
+mod moves;
 pub mod reads;
 pub mod toolbar;
 
 use std::collections::{HashMap, HashSet};
-use std::rc::Rc;
 
 use gpui::{
     AnyElement, App, Context, Entity, FocusHandle, Focusable, IntoElement, MouseButton,
@@ -31,7 +32,7 @@ use gpui::{
 };
 use huntaway_client::storage::{ARCHIVED_SECTION, BACKLOG, BOARD_COLUMN, BOARD_SORT, BOARD_VIEW};
 use huntaway_editor::{InputEvent, InputStyle, Keys, TextInput};
-use huntaway_protocol::domain::{Resolution, Status, TodoStatus};
+use huntaway_protocol::domain::{Resolution, Status};
 use huntaway_widgets::Icon;
 use huntaway_widgets::controls::IconButton;
 use huntaway_widgets::menu::{ContextMenu, MenuClosed, MenuItem};
@@ -118,6 +119,8 @@ pub struct TaskBoard {
     pub drop_err: Option<String>,
     pub lasso: Option<Lasso>,
     pub confirm: Option<Entity<ConfirmModal>>,
+    /// The move being asked about (moves.rs).
+    asking: Option<(moves::Move, move_ask::Asking)>,
     /// A card menu's dialog: a reminder's time, a title, another project (dialogs.rs).
     pub dialog: Option<gpui::AnyView>,
     /// Where each card was drawn (`card:<id>`) and each column (`column:<status>`).
@@ -197,6 +200,7 @@ impl TaskBoard {
             drop_err: None,
             lasso: None,
             confirm: None,
+            asking: None,
             dialog: None,
             places: Places::default(),
             focus: cx.focus_handle(),
@@ -616,211 +620,6 @@ impl TaskBoard {
         cx.notify();
     }
 
-    /// Moves `task` into column `status` before task `before`, or after its last task shown (`dropTask`).
-    pub fn drop_task(
-        &mut self,
-        task: HTask,
-        status: Status,
-        before: Option<String>,
-        cx: &mut Context<Self>,
-    ) {
-        let id = task.id.clone();
-        if before.as_deref() == Some(id.as_str()) {
-            return;
-        }
-        let now = self.app.read(cx).now();
-        let unarchive = status == Status::Done && model::is_archived(&task, now);
-        let sort = self.sort(cx);
-        if sort != SortKey::Manual && task.status == status && !unarchive {
-            return;
-        }
-        let tasks = self.tasks(cx);
-        let col: Vec<(String, f64)> = tasks
-            .column(status)
-            .iter()
-            .filter(|t| t.id != id)
-            .map(|t| (t.id.clone(), t.position))
-            .collect();
-        let last = tasks
-            .shown(status)
-            .iter()
-            .rev()
-            .find(|t| t.id != id)
-            .cloned();
-        let idx = if sort != SortKey::Manual {
-            None
-        } else if let Some(b) = &before {
-            col.iter().position(|(i, _)| i == b)
-        } else {
-            last.and_then(|l| col.iter().position(|(i, _)| *i == l.id).map(|i| i + 1))
-        };
-        let (position, moves) = model::drop_position(&col, idx.unwrap_or(col.len()));
-        if task.status == status && task.position == position && moves.is_empty() && !unarchive {
-            return;
-        }
-        let held: Vec<String> = if task.status == Status::InProgress
-            && !matches!(status, Status::InProgress | Status::NeedsAttention)
-        {
-            task.todos
-                .iter()
-                .filter(|t| t.status != TodoStatus::Completed)
-                .map(|t| t.text.clone())
-                .collect()
-        } else {
-            vec![]
-        };
-        if held.is_empty() {
-            self.commit_move(&task, status, position, &moves, false, unarchive, cx);
-            return;
-        }
-        // Moved anyway from the dialog, once this update is over.
-        let view = cx.entity();
-        let go = move |cx: &mut App| {
-            view.update(cx, |b, cx| {
-                b.commit_move(&task, status, position, &moves, true, unarchive, cx)
-            });
-        };
-        self.ask_todos(&id, status, held, Box::new(go), cx);
-    }
-
-    #[allow(clippy::too_many_arguments)]
-    fn commit_move(
-        &mut self,
-        task: &HTask,
-        status: Status,
-        position: f64,
-        moves: &[(String, f64)],
-        todos_override: bool,
-        unarchive: bool,
-        cx: &mut Context<Self>,
-    ) {
-        let now = self.app.read(cx).now();
-        let done_at = if status != Status::Done {
-            None
-        } else if unarchive || task.status != Status::Done {
-            Some(model::iso_of(now))
-        } else {
-            task.done_at.clone()
-        };
-        let mut patch = json!({"status": status.as_str(), "position": position});
-        if todos_override {
-            patch["todos_override"] = json!(true);
-        }
-        if unarchive && let Some(at) = &done_at {
-            patch["done_at"] = json!(at);
-        }
-        self.drop_err = None;
-        let host = task.host_id.to_string();
-        let mut runs = vec![
-            self.app
-                .update(cx, |a, cx| a.move_task(&host, &task.id, patch, cx)),
-        ];
-        for (id, p) in moves {
-            runs.push(self.app.update(cx, |a, cx| {
-                a.move_task(&host, id, json!({"position": p}), cx)
-            }));
-        }
-        // Moving a fresh task into In progress starts its agent with the empty message.
-        let app = self.app.read(cx);
-        let can_run = app
-            .board
-            .hosts
-            .iter()
-            .find(|h| *h.id == *task.host_id)
-            .is_some_and(|h| h.connected && h.agents != Some(false));
-        let starts = status == Status::InProgress
-            && task.status != Status::InProgress
-            && task.session_id.is_none()
-            && !task.running
-            && can_run
-            && app.client.is_some();
-        let id = task.id.clone();
-        let app = self.app.clone();
-        cx.spawn(async move |this, cx| {
-            let mut failed = None;
-            for r in runs {
-                if let Err(e) = r.await {
-                    failed = Some(e);
-                }
-            }
-            if failed.is_none() && starts {
-                let send = cx.update(|cx| {
-                    app.update(cx, |a, cx| {
-                        a.call(&host, "tasks.send", json!({"id": id, "text": ""}), cx)
-                    })
-                });
-                if let Err(e) = send.await {
-                    failed = Some(e);
-                }
-            }
-            if let Some(e) = failed {
-                let _ = this.update(cx, |b, cx| {
-                    b.drop_err = Some(e);
-                    cx.notify();
-                });
-            }
-        })
-        .detach();
-    }
-
-    /// `ConfirmTodos`: asks before a task whose todo list isn't complete leaves In progress.
-    fn ask_todos(
-        &mut self,
-        id: &str,
-        status: Status,
-        held: Vec<String>,
-        go: Box<dyn Fn(&mut App)>,
-        cx: &mut Context<Self>,
-    ) {
-        let Some(task) = self.task(id, cx) else {
-            return;
-        };
-        let key = card::key_of(&self.app.read(cx).board, &task);
-        let n = held.len();
-        let mut body: Vec<SharedString> = vec![
-            format!(
-                "{key} {} stays In progress until its agent's todo list is complete. {} done:",
-                task.title,
-                if n == 1 {
-                    "This item isn't".to_string()
-                } else {
-                    format!("These {n} items aren't")
-                }
-            )
-            .into(),
-        ];
-        body.extend(held.iter().map(|t| SharedString::from(format!("○ {t}"))));
-        body.push(
-            format!(
-                "Its agent can finish {}. You can move it to {} anyway.",
-                if n == 1 {
-                    "it, or drop it from its list if it no longer applies"
-                } else {
-                    "them, or drop them from its list if they no longer apply"
-                },
-                model::status_label(status)
-            )
-            .into(),
-        );
-        let view = cx.entity();
-        let go: Rc<dyn Fn(&mut App)> = Rc::from(go);
-        let close_view = view.clone();
-        let modal = cx.new(|_| {
-            ConfirmModal::new(
-                "The todo list isn't complete",
-                body,
-                "Move anyway",
-                move |_, cx| {
-                    go(cx);
-                    gpui::Task::ready(Ok(()))
-                },
-                move |_, cx| close_view.update(cx, |b, cx| b.close_confirm(cx)),
-            )
-        });
-        self.confirm = Some(modal);
-        cx.notify();
-    }
-
     pub fn close_confirm(&mut self, cx: &mut Context<Self>) {
         self.confirm = None;
         cx.notify();
@@ -842,53 +641,6 @@ impl TaskBoard {
             if let Err(e) = saving.await {
                 let _ = this.update(cx, |b, cx| {
                     b.drop_err = crate::task::model::error_text(&e);
-                    cx.notify();
-                });
-            }
-        })
-        .detach();
-    }
-
-    /// Moves a task to the end of Done with `resolution` (`complete`).
-    fn complete(&mut self, id: &str, resolution: Resolution, cx: &mut Context<Self>) {
-        let Some(task) = self.task(id, cx) else {
-            return;
-        };
-        let now = self.app.read(cx).now();
-        let unarchive = model::is_archived(&task, now);
-        let stays = task.status == Status::Done && !unarchive;
-        if stays && task.resolution == Some(resolution) {
-            return;
-        }
-        let tasks = self.tasks(cx);
-        let position = if stays {
-            task.position
-        } else {
-            tasks
-                .column(Status::Done)
-                .iter()
-                .rfind(|t| t.id != id)
-                .map_or(0., |t| t.position)
-                + 1.
-        };
-        let done_at = if stays {
-            task.done_at.clone()
-        } else {
-            Some(model::iso_of(now))
-        };
-        let mut patch = json!({"status": "done", "resolution": resolution, "position": position});
-        if unarchive && let Some(at) = done_at {
-            patch["done_at"] = json!(at);
-        }
-        self.drop_err = None;
-        let host = task.host_id.to_string();
-        let run = self
-            .app
-            .update(cx, |a, cx| a.move_task(&host, &task.id, patch, cx));
-        cx.spawn(async move |this, cx| {
-            if let Err(e) = run.await {
-                let _ = this.update(cx, |b, cx| {
-                    b.drop_err = Some(e);
                     cx.notify();
                 });
             }
@@ -1603,6 +1355,7 @@ impl Render for TaskBoard {
         let picked = env.picked.len();
         let menu = self.menu.clone();
         let confirm = self.confirm.clone();
+        let asking = self.move_dialog(cx);
         // G2.3/G2.4 hook: the pens' tab bar, and the dialogs over the board (New task, a pen's name).
         let pen_bar = match (&extras, &self.kind) {
             (Some(e), BoardKind::Profile { .. }) => Some(crate::pens::tab_bar(e, window, cx)),
@@ -1687,6 +1440,7 @@ impl Render for TaskBoard {
                     .map(|m| ContextMenu::overlay(m, cx).into_any_element()),
             )
             .children(confirm)
+            .children(asking)
             .children(self.dialog.clone())
             .children(extra_overlays)
     }
