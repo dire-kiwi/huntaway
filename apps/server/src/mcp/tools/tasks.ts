@@ -12,7 +12,7 @@ import { ProjectRepo } from "../../projects/ProjectRepo.ts"
 import { Approvals } from "../../permissions/Approvals.ts"
 import { Runs } from "../../runs/Runs.ts"
 import { makeReach } from "../resolve.ts"
-import { ApprovalKind, ForPlanning, ForReviewers, Rerunnable, ToolError } from "../tool.ts"
+import { ApprovalKind, Blank, ForPlanning, ForReviewers, Rerunnable, ToolError } from "../tool.ts"
 import type { McpCaller } from "../tool.ts"
 import { asker, boardTool, given, Json, MAX_HOPS, nextHops, ProfileArg, TaskRefArg, told, tooManyHops } from "./common.ts"
 import { BAD_REMIND_AT, reminderTime } from "../../tasks/reminders.ts"
@@ -205,7 +205,7 @@ export const UpdateTask = Tool.make("update_task", {
     labels: Schema.optionalKey(labels),
     model: Schema.optionalKey(taskModel(CLEARS)),
     // The empty string too, where it clears it.
-    effort: Schema.optionalKey(Schema.Literals([...Effort.literals, ""]).annotate({ description: effortDescription(CLEARS) })),
+    effort: Schema.optionalKey(Schema.Union([Effort, Blank]).annotate({ description: effortDescription(CLEARS) })),
     remerge: Schema.optionalKey(
       Schema.Boolean.annotate({
         description:
