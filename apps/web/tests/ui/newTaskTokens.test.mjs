@@ -235,6 +235,75 @@ test("in:none is no project even with a project keyed NONE", async () => {
   assert.deepEqual([task?.project_id, task?.task_type], [null, "scratch"])
 })
 
+// Each option says what it does when pointed at: the types, the labels, the output style, and where `@` goes.
+test("the options say what they do when pointed at", async () => {
+  await withBrowser(server, {}, async (ui) => {
+    const { page } = ui
+    const title = (name) => page.getByRole("option", { name }).first().getAttribute("title")
+    const offers = async (typed, name) => {
+      await ui.run(["press Control+a", `type ${typed}`])
+      await page.getByRole("option", { name }).first().waitFor()
+    }
+    await ui.run(["goto /profile/Default", "wait Checkout rework", "click New task", "wait Reads as"])
+    await offers("/", /^\/plan/)
+    assert.equal(await title(/^\/plan/), "A plan its agent publishes with docs, and you iterate on together")
+    assert.match(await title(/^\/scratch/), /^Its agent works in its own folder, with no worktree/)
+    assert.equal(await title(/^\/output-style/), "How its Claude agent writes its replies")
+    await offers("in:", /No project/)
+    assert.equal(await title(/No project/), "A scratch task, with no repository")
+    await offers("!", /Sonnet/)
+    assert.equal(await title(/Sonnet/), null)
+    await offers("!sonnet !", /Opus/)
+    assert.equal(await title(/Opus/), "Another ! makes another task from this prompt, with that model")
+    await offers("in:SHOP into:SHOP-1", /Checkout rework/)
+    assert.equal(await title(/Checkout rework/), "Its work merges into this task's branch, which its pull request targets")
+    await offers("@SHOP-1", /Checkout rework/)
+    assert.equal(await title(/Checkout rework/), "Checkout rework (Shop)")
+  })
+})
+
+// HA-400: the keys in the text that name a task or project are marked as its tokens are, and listed under it by name.
+test("what the description names is marked, and listed with its name", async () => {
+  await withBrowser(server, {}, async (ui) => {
+    const { page } = ui
+    const marked = () => page.$$eval("[data-modal] [data-mention]", (els) => els.map((e) => [e.dataset.mention, e.textContent]))
+    await ui.run([`goto /p/${project.id}`, "click New task", "wait Reads as", "type See SHOP-1, SHOPF and SHOP-1 but not SHOP-99 #SHOP-3"])
+    await page.keyboard.press("Space")
+    await eventually(async () =>
+      assert.deepEqual(await marked(), [
+        ["SHOP-1", "SHOP-1"],
+        ["SHOPF", "SHOPF"],
+        ["SHOP-1", "SHOP-1"],
+      ]),
+    )
+    const chips = page.locator("[data-modal] [aria-label=Mentions]")
+    assert.match((await chips.innerText()).replaceAll(/\s+/g, " "), /^Mentions SHOP-1 Checkout rework SHOPF Shopfront$/)
+    assert.equal(await chips.getByTitle(/Project Shopfront: its agent reads the key SHOPF/).count(), 1)
+    // In the description's box, under the text.
+    const [box, text] = [await chips.boundingBox(), await page.locator("[data-modal] textarea").boundingBox()]
+    assert.ok(box.y >= text.y + text.height - 1 && box.y < text.y + text.height + 4, "right under the text")
+    await ui.run(["press Control+a", "press Backspace", "gone css=[data-modal] [aria-label=Mentions]"])
+    assert.deepEqual(await marked(), [])
+  })
+})
+
+// HA-303 moved where a task goes from `@SHOPF` to `in:SHOPF`: a draft kept from before then is read so, but not its code.
+test("a draft from before in: goes where its @ says", async () => {
+  await withBrowser(server, {}, async (ui) => {
+    const old = JSON.stringify({ description: "@SHOPF Fix `@SHOP` and @scope/pkg", files: [] })
+    await ui.run(["goto /profile/Default", "wait Checkout rework"])
+    await ui.page.evaluate(
+      ([id, draft]) => {
+        localStorage.setItem("ia.newTask.project", id)
+        localStorage.setItem(`ia.newTask.draft.${id}`, draft)
+      },
+      [project.id, old],
+    )
+    await ui.run(["goto /profile/Default", "wait Checkout rework", "click New task", "wait New task in Shopfront"])
+    assert.equal(await ui.page.evaluate(value), "in:SHOPF Fix `@SHOP` and @scope/pkg")
+  })
+})
+
 // IA-220 review: a draft of nothing but tokens is kept, with the options they pick.
 test("a draft of only tokens is kept", async () => {
   await withBrowser(server, {}, async (ui) => {

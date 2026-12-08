@@ -6,8 +6,9 @@ use huntaway_client::board::Board;
 use huntaway_widgets::Status;
 use serde_json::{Value, json};
 
-use super::offer::{Offer, offer, ref_items};
+use super::offer::{Offer, offer};
 use super::*;
+use crate::composer::model::ref_items;
 use crate::extras::Extras;
 
 fn demo() -> Board {
@@ -86,16 +87,44 @@ fn tokens_set_options_and_leave_the_text() {
 #[test]
 fn offers_the_tokens_values_and_the_at_list() {
     let board = demo();
+    let facts = Facts::new(&board, "Default", None, "/");
     let o = Offer {
-        facts: Some(Rc::new(Facts::new(&board, "Default", None, "/"))),
-        refs: ref_items(&board, "Default"),
+        refs: ref_items(&board, &facts.host_id, &facts.profile_id),
+        facts: Some(Rc::new(facts)),
     };
     assert!(offer(&o, "Fix it /", 8).is_some());
     let c = offer(&o, "/", 1).unwrap();
     assert_eq!(c.title.as_deref(), Some("TYPE, LABEL OR COMMAND"));
     assert_eq!(c.items[0].code.as_ref(), "/task");
     assert_eq!(c.items[0].insert, "/task ");
+    assert_eq!(c.items[0].title.as_deref(), Some(TASK_HINT));
     let at = offer(&o, "see @DEM", 8).unwrap();
     assert_eq!(at.range, 4..8);
     assert!(at.items.iter().any(|i| i.code.as_ref() == "DEMO"));
+}
+
+#[test]
+fn a_draft_from_before_in_says_where_it_goes_with_in() {
+    for (old, new) in [
+        ("@IA Fix it", "in:IA Fix it"),
+        ("Fix it\n@SD and @none", "Fix it\nin:SD and in:none"),
+        ("in @IA.", "in in:IA."),
+        ("@a-b.c", "in:a-b.c"),
+        // Not a path's, a package's, an address's, or one being typed.
+        ("@scope/pkg me@example.com @", "@scope/pkg me@example.com @"),
+        ("@a@b @x#1 @y^ @z[0]", "@a@b @x#1 @y^ @z[0]"),
+        // What's before a point still reads as one.
+        ("@a.@b", "in:a.@b"),
+        ("é @IA é", "é in:IA é"),
+        // Nor in code.
+        (
+            "`@IA` and\n```\n@IA\n```\n@IA",
+            "`@IA` and\n```\n@IA\n```\nin:IA",
+        ),
+    ] {
+        assert_eq!(upgrade_description(old), new, "{old}");
+    }
+    let text = |json: &str| load_draft(json).unwrap().text;
+    assert_eq!(text(r#"{"description":"@IA x"}"#), "in:IA x");
+    assert_eq!(text(r#"{"v":2,"description":"@IA x"}"#), "@IA x");
 }

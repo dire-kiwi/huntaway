@@ -19,6 +19,8 @@ pub struct CompletionItem {
     pub label: SharedString,
     /// A note at the end of the row, fainter (a task's status and project).
     pub detail: Option<SharedString>,
+    /// What it says when pointed at (`title`).
+    pub title: Option<SharedString>,
     /// An icon before the code: an SVG asset's path and its colour.
     pub icon: Option<(SharedString, Hsla)>,
     /// The text put in place of [`Completions::range`] when it's picked.
@@ -35,6 +37,7 @@ impl CompletionItem {
             code: code.into(),
             label: label.into(),
             detail: None,
+            title: None,
             icon: None,
             insert: insert.into(),
         }
@@ -42,6 +45,11 @@ impl CompletionItem {
 
     pub fn detail(mut self, detail: impl Into<SharedString>) -> Self {
         self.detail = Some(detail.into());
+        self
+    }
+
+    pub fn title(mut self, title: impl Into<SharedString>) -> Self {
+        self.title = Some(title.into());
         self
     }
 

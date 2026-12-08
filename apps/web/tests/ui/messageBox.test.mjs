@@ -36,10 +36,16 @@ test("@ in the message box offers the boards that let the profile's agents in, a
     await ui.run([`goto /t/${notes.id}`, "click thread", "click css=textarea", "type See @deplo", "wait role=option[name=/Deploy previews/]"])
     const options = await listed(page)
     assert.ok(!options.some((o) => o.includes("secrets")), `secret's board isn't offered: ${options}`)
+    assert.equal(await page.getByRole("option", { name: /Deploy previews/ }).getAttribute("title"), "Deploy previews (work project)")
     await ui.run(["press Enter"])
     assert.equal(await value(), "See work:WRK-1 ")
     await ui.run(["type and @release", "wait role=option[name=/Release notes/]", "press Tab"])
-    assert.equal(await value(), `See work:WRK-1 and ${board.project.key}-${notes.number} `)
+    const key = `${board.project.key}-${notes.number}`
+    assert.equal(await value(), `See work:WRK-1 and ${key} `)
+    // HA-400: both are listed under the text, and say what their keys are for.
+    const chips = page.locator("[aria-label=Mentions]")
+    await chips.getByTitle(`Release notes (${board.project.name}): its agent reads the key ${key}, and can look the task up on the board`).waitFor()
+    assert.equal((await chips.innerText()).replaceAll(/\s+/g, " ").trim(), `Mentions work:WRK-1 Deploy previews ${key} Release notes`)
   })
 })
 

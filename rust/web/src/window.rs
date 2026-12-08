@@ -14,6 +14,8 @@ extern "C" {
     fn window_area() -> Vec<f32>;
     fn window_follow(changed: &Closure<dyn FnMut()>);
     fn window_areas(boxes: Vec<f32>);
+    fn window_opens() -> bool;
+    fn window_open(path: &str);
 }
 
 struct PageWindow;
@@ -42,6 +44,14 @@ impl WindowHost for PageWindow {
                 .map(f32::from)
                 .collect(),
         );
+    }
+
+    fn opens(&self) -> bool {
+        window_opens()
+    }
+
+    fn open(&self, at: &str) {
+        window_open(at)
     }
 }
 

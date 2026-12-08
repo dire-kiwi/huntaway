@@ -75,3 +75,34 @@ test("a long press opens the menu of a project, a group, a starred task, a remin
     await hold(page.getByRole("tab", { name: /^Today/ }), "Rename…")
   })
 })
+
+// HA-298: the desktop app's bridge opens another window, on a project's board or a profile's. A browser has no such item,
+// nor a menu of a profile's.
+test("in the desktop app, a project and a profile open in a new window", async () => {
+  await withBrowser(server, {}, async (ui) => {
+    const { page } = ui
+    const menu = page.getByRole("menu")
+    const item = menu.getByText("Open in new window")
+    const project = page.getByRole("button", { name: /Barn/ }).first()
+    const profile = page.getByRole("navigation", { name: "Profiles" }).getByRole("button", { name: /Other/ })
+    await ui.run(["goto /profile/Default"])
+    await profile.click({ button: "right" })
+    await project.click({ button: "right" })
+    await menu.getByText("Archive…").waitFor()
+    assert.equal(await menu.count(), 1)
+    assert.equal(await item.count(), 0)
+
+    await page.addInitScript(() => {
+      window.opened = []
+      window.huntawayDesktop = { openWindow: (path) => void window.opened.push(path) }
+    })
+    await ui.run(["goto /profile/Default"])
+    for (const row of [project, profile]) {
+      await row.click({ button: "right" })
+      await item.click()
+      await menu.waitFor({ state: "detached" })
+    }
+    assert.deepEqual(await page.evaluate(() => window.opened), [`/p/${barn.id}`, "/profile/Other"])
+    assert.equal(new URL(page.url()).pathname, "/profile/Default", "this window stays")
+  })
+})

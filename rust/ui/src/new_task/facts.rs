@@ -27,6 +27,8 @@ pub struct Facts {
     pub project: Option<HostItem<Project>>,
     pub place: Option<HostItem<Project>>,
     pub place_names: Vec<String>,
+    /// Each one's host's name, where the board has several.
+    pub place_hosts: Vec<Option<String>>,
     pub projects: Vec<HostItem<Project>>,
     /// A scratch task in no project.
     pub no_project: bool,
@@ -685,6 +687,10 @@ impl Facts {
             pref_id,
             host_name: host.map_or(String::new(), |h| h.name.clone()),
             hosts: board.hosts.len(),
+            place_hosts: projects
+                .iter()
+                .map(|p| (board.hosts.len() > 1).then(|| host_name(&p.host_id)))
+                .collect(),
             place_names,
             projects,
             no_project,

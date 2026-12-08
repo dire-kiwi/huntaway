@@ -276,7 +276,8 @@ impl Render for Sidebar {
                     by.get(&p).copied().unwrap_or(0)
                 });
                 let current = several && Some(name) == active.as_ref();
-                let n = name.clone();
+                let (n, menu_name, pressed_name) = (name.clone(), name.clone(), name.clone());
+                let this = cx.entity();
                 let title = if current {
                     format!("All of {name}'s tasks. The sidebar lists {name}'s projects")
                 } else if several {
@@ -298,6 +299,15 @@ impl Render for Sidebar {
                 .on_click(cx.listener(move |s, _, _, cx| {
                     let n = n.clone();
                     s.app.update(cx, |a, cx| a.switch_profile(&n, cx))
+                }))
+                .on_mouse_down(
+                    gpui::MouseButton::Right,
+                    cx.listener(move |s, e: &gpui::MouseDownEvent, window, cx| {
+                        s.profile_menu(&menu_name, e.position, window, cx)
+                    }),
+                )
+                .child(crate::parts::Places::long_press(move |at, window, cx| {
+                    this.update(cx, |s, cx| s.profile_menu(&pressed_name, at, window, cx))
                 }))
             }))
             .child(

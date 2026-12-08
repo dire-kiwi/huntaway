@@ -3099,6 +3099,7 @@ dependencies = [
  "futures",
  "gpui",
  "huntaway-a11y",
+ "huntaway-widgets",
  "ropey",
  "serde_json",
  "unicode-segmentation",

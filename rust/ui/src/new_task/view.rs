@@ -16,8 +16,10 @@ use huntaway_widgets::theme::{self, white};
 use huntaway_widgets::{Icon, icon};
 
 use super::notes::{Note, notes};
-use super::offer::{offer, ref_items};
+use super::offer::offer;
 use super::{ADD_ANOTHER_KEY, ALSO_IN_MAX, NewTask, files, reads};
+use crate::composer::model::{ref_items, ref_mentions};
+use crate::composer::parts;
 use crate::tokens::find_tokens;
 
 const ATTACH_TITLE: &str = "Attach files (or paste or drop them)";
@@ -44,8 +46,7 @@ impl Render for NewTask {
         let facts = Rc::new(facts);
         {
             let refs = self.extras.upgrade().map_or(vec![], |e| {
-                let e = e.read(cx);
-                e.profile_name().map_or(vec![], |p| ref_items(&e.board, &p))
+                ref_items(&e.read(cx).board, &facts.host_id, &facts.profile_id)
             });
             let mut o = self.offer.borrow_mut();
             let first = o.facts.is_none();
@@ -86,21 +87,31 @@ impl Render for NewTask {
             window.on_next_frame(move |window, cx| input.update(cx, |i, cx| i.focus(window, cx)));
         }
         // The tokens marked behind the text (Editor.tsx's `highlighted`): a known one in the accent, one that isn't
-        // (`in:XYZ`) in amber.
+        // (`in:XYZ`) in amber. The keys that name a project or task (HA-400) are marked as known ones, and listed with
+        // their names under the text.
+        let text = self.input.read(cx).text();
+        let found = find_tokens(&text);
+        let mut mentions = ref_mentions(&text, &self.offer.borrow().refs);
+        mentions.retain(|(at, _)| !found.iter().any(|t| at.start < t.end && t.start < at.end));
         let marks: Vec<huntaway_editor::Mark> = {
-            let text = self.input.read(cx).text();
-            find_tokens(&text)
+            let accent = |range| huntaway_editor::Mark {
+                range,
+                text: Some(gpui::rgb(0xc8c8ff).into()),
+                background: Some(theme::alpha(theme::accent(), 0.2)),
+                ring: Some(theme::alpha(theme::accent(), 0.3)),
+                class: "rounded-[3px] bg-accent/20 text-[#c8c8ff] ring-1 ring-accent/30".into(),
+                attr: None,
+            };
+            let named = mentions.iter().map(|(at, item)| huntaway_editor::Mark {
+                attr: Some(("data-mention", item.value.clone().into())),
+                ..accent(at.clone())
+            });
+            let mut marks: Vec<_> = found
                 .iter()
                 .filter_map(|t| {
                     let known = facts.tokens.iter().find(|k| k.start == t.start)?;
                     Some(if known.value.is_some() {
-                        huntaway_editor::Mark {
-                            range: t.start..t.end,
-                            text: Some(gpui::rgb(0xc8c8ff).into()),
-                            background: Some(theme::alpha(theme::accent(), 0.2)),
-                            ring: Some(theme::alpha(theme::accent(), 0.3)),
-                            class: "rounded-[3px] bg-accent/20 text-[#c8c8ff] ring-1 ring-accent/30".into(),
-                        }
+                        accent(t.start..t.end)
                     } else {
                         huntaway_editor::Mark {
                             range: t.start..t.end,
@@ -108,10 +119,14 @@ impl Render for NewTask {
                             background: Some(theme::alpha(theme::tw::amber_500(), 0.1)),
                             ring: Some(theme::alpha(theme::tw::amber_500(), 0.3)),
                             class: "rounded-[3px] bg-amber-500/10 text-amber-300 ring-1 ring-amber-500/30".into(),
+                            attr: None,
                         }
                     })
                 })
-                .collect()
+                .chain(named)
+                .collect();
+            marks.sort_by_key(|m| m.range.start);
+            marks
         };
         self.input.update(cx, |i, cx| i.set_marks(marks, cx));
         self.save_draft(cx);
@@ -379,8 +394,31 @@ impl Render for NewTask {
         let field = div()
             .id("description")
             .relative()
+            .rounded(px(6.))
+            .border_1()
+            .border_color(theme::line())
+            .bg(theme::panel())
+            .when(self.input.read(cx).is_focused(window), |d| {
+                d.border_color(theme::alpha(theme::accent(), 0.6))
+                    .shadow(vec![gpui::BoxShadow {
+                        color: theme::alpha(theme::accent(), 0.15),
+                        offset: gpui::point(px(0.), px(0.)),
+                        blur_radius: px(0.),
+                        spread_radius: px(2.),
+                        inset: false,
+                    }])
+            })
             .child(self.input.clone())
-            .child(huntaway_editor::marks_a11y(&self.input));
+            .child(huntaway_editor::marks_a11y(&self.input))
+            .when(!mentions.is_empty(), |d| {
+                // `border-t border-line px-2.5 py-1.5`
+                let frame = div()
+                    .border_t_1()
+                    .border_color(theme::line())
+                    .px(px(10.))
+                    .py(px(6.));
+                d.child(parts::mentions(frame, &mentions))
+            });
         let field = match &self.dictation {
             Some(d) => crate::dictation::keys(field, d),
             None => field,

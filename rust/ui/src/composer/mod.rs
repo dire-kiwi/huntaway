@@ -55,6 +55,7 @@ use crate::new_task::PickedFile;
 use crate::task::model::{error_text, widget_status};
 use draft::{Draft, draft_of};
 use model::{RefItem, SkillAsk, SkillItem};
+pub(crate) use model_effort::fallback_title;
 
 // ---- what the platform gives -----------------------------------------------------------------------------------------
 
@@ -261,7 +262,8 @@ impl Composer {
             let board = board.clone();
             let (host, profile) = (host.to_string(), task.profile_id.clone());
             Box::new(move |text: &str, caret: usize| {
-                ref_completions(&board.borrow(), &host, &profile, text, caret)
+                let items = || model::ref_items(&board.borrow(), &host, &profile);
+                ref_completions(items, text, caret)
             })
         };
         let input = cx.new(|cx| {
@@ -712,20 +714,18 @@ fn now_ms() -> i64 {
         .map_or(0, |d| d.as_millis() as i64)
 }
 
-/// The `@` list at the caret: the projects and tasks the task's agent can name.
-fn ref_completions(
-    board: &Board,
-    host: &str,
-    profile: &str,
+/// The `@` list at the caret (`RefMenu`): of `items`, the projects and tasks the task's agent can name, asked for once an
+/// `@` is being typed.
+pub(crate) fn ref_completions(
+    items: impl FnOnce() -> Vec<RefItem>,
     text: &str,
     caret: usize,
 ) -> Option<Completions> {
     let (range, query) = ref_typed(text, caret)?;
-    let items: Vec<CompletionItem> =
-        model::ref_matches(&model::ref_items(board, host, profile), &query)
-            .into_iter()
-            .map(|i| ref_completion(text, &range, &i))
-            .collect();
+    let items: Vec<CompletionItem> = model::ref_matches(&items(), &query)
+        .into_iter()
+        .map(|i| ref_completion(text, &range, &i))
+        .collect();
     (!items.is_empty()).then(|| Completions {
         range,
         items,
@@ -753,7 +753,14 @@ fn ref_completion(text: &str, range: &std::ops::Range<usize>, i: &RefItem) -> Co
         .collect::<Vec<_>>()
         .join(" · ")
     };
-    let item = CompletionItem::new(i.value.clone(), i.title.clone(), insert).detail(detail);
+    let title = match &i.in_project {
+        _ if i.project => format!("Project {}", i.title),
+        Some((_, name)) => format!("{} ({name})", i.title),
+        None => i.title.clone(),
+    };
+    let item = CompletionItem::new(i.value.clone(), i.title.clone(), insert)
+        .detail(detail)
+        .title(title);
     match i.status {
         Some(st) => {
             let w = widget_status(st);
@@ -852,7 +859,9 @@ impl Render for Composer {
         }
         box_ = box_.child(self.input.clone());
         if !mentions.is_empty() {
-            box_ = box_.child(parts::mentions(&mentions));
+            // `px-4 pt-1 pb-2`
+            let frame = div().px(px(16.)).pt(px(4.)).pb(px(8.));
+            box_ = box_.child(parts::mentions(frame, &mentions));
         }
         {
             let d = self.draft.read(cx);
