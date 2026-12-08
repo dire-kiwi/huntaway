@@ -945,8 +945,8 @@ fallback) in one transaction with the offset after it; then the translator state
 and `ClaudeHooks::after_line`. A run followed afresh rebuilds the state from the thread as stored, and takes in what
 others wrote meanwhile from the log. What follows the commit is `ClaudeHooks` (R3.4 to R3.7: closing the input at a
 turn's end, steers taken in, control requests, checkpoints, documents' hooks, background work, the context meter, rate
-limits). Not yet: the tools an `init` lists (R7.2), and `handleChunk` (each line is a transaction of its own, the
-TypeScript's fallback).
+limits, the tools an `init` lists). Not ported: `handleChunk` (each line is a transaction of its own, the TypeScript's
+fallback).
 
 #### As built in R3.4 and R3.5: send, steer, stop, and the end of a run
 
@@ -993,8 +993,8 @@ TypeScript's fallback).
   restart"), `start_waiting`, `start_unblocked` and the 30-second pass. Registering is one transaction; a launch is a
   tokio task per thread that a stop while it prepares gives up (a `watch` it selects on before the shim is asked to
   start, and checks after). Errors are `RunsError` (`SendRefused`'s reasons; `to_rpc` is the RPC's `sendRefused`).
-  The usage gate, titles, `stopBackground` and `waitForReset` came with R3.6 and R3.7 (below). Not ported: the output
-  styles' listing (R7.2: a style is taken as named).
+  The usage gate, titles, `stopBackground` and `waitForReset` came with R3.6 and R3.7 (below), the output
+  styles' listing with R7.2.
 - **`ends::RunEnds`** (`RunEnds.ts`): the reactor's `RunExited`. **Decided**: with no reviews area (`reviews: false`,
   until R5.4), a task its project reviews goes on to In review rather than wait in In progress for a review that never
   starts. Tokens and dev servers came with R3.6 and R3.7, waits with R4.4, `PullRequests.findLater` with

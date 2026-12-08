@@ -1,9 +1,10 @@
-//! What the board's tools need of the areas that aren't in this crate's reach, or aren't ported on its base yet
+//! What the board's tools need of the areas that aren't in this crate's reach
 //! (docs/plan/rust/04-milestones.md, R4.3 and R4.4): the runs (`Runs.send`, `isRunning`, `TaskDeletion`; R3.4,
 //! R3.5), the prompts (`Permissions.approve`, `asked`, `ask`; `Questions.ask`; R4.2), reviews (`Reviews.submit`,
 //! R5.4), pull requests (`PrWatch`, `Gh`; R5.3), workflows (R7.4) and the run's background work (`BackgroundWork`,
-//! R3.4). The composition root implements [`Links`] over those services; [`NoLinks`] is what the Rust host does until
-//! each comes, as the TypeScript's `layerNone`s do, or as a server started with `--no-agents` answers.
+//! R3.4). The composition root implements [`Links`] over those services; [`NoLinks`] stands in
+//! for an area a server is built without, as the TypeScript's `layerNone`s do, or as one started with `--no-agents`
+//! answers.
 
 use futures_util::future::BoxFuture;
 use huntaway_board::{Areas, Fail};
@@ -154,7 +155,7 @@ pub trait Links: Send + Sync {
     ) -> BoxFuture<'a, Result<Vec<(String, String)>, ToolError>>;
 }
 
-/// What `request_user_input`, `submit_review` and the like answer until their areas are ported.
+/// What `request_user_input`, `submit_review` and the like answer on a server built without their areas.
 pub fn not_yet(tool: &str) -> ToolError {
     ToolError::other(crate::builtin::unavailable_message(tool))
 }

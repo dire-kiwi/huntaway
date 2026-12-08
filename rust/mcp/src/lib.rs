@@ -13,7 +13,7 @@
 //! - [`plugins`]: the plugins' servers, pages, calls and routes, run by the Node plugin host (R7.13).
 //! - [`images`]: the images agents generate and edit with Antigravity, the projects' galleries, and the `images` server
 //!   (HE-148, HE-153).
-//! - [`builtin`]: every built-in server's tools, stubs until their areas come. [`automations`]: the automation tools
+//! - [`builtin`]: every built-in server's tools, stubs until the composition root adds their areas'. [`automations`]: the automation tools
 //!   (R7.3) and [`workflows`]: the workflow tools (R7.4), put in their stubs' places by the composition root.
 //!   [`stdio`]: the `mcp-stdio` bridge.
 //!

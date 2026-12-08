@@ -1,6 +1,6 @@
 //! The cases of apps/server/src/projects/Projects.test.ts and rpc/projects.test.ts that need no agent, over a
 //! database in memory, a data folder in a temp folder and the system git. Left out: the folder's move cut in two by
-//! a caller going away (relocation isn't ported), `projects.systemPrompt` (prompts aren't).
+//! a caller going away (huntaway-git's relocation tests), `projects.systemPrompt` (huntaway-agents' prompts).
 
 use std::path::Path;
 use std::process::Command;

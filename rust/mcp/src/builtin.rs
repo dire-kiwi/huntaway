@@ -1,6 +1,6 @@
 //! The built-in servers' tools as the Rust host registers them: every tool the TypeScript's servers have, in their
-//! order (so `tools/list` is the TypeScript's), each with the handler of the area that runs it. Until an area is
-//! ported its tools answer that they aren't available on this host ([`unavailable`]); the ones that need nothing but
+//! order (so `tools/list` is the TypeScript's), each with the handler of the area that runs it. On a server
+//! built without an area its tools answer that they aren't available ([`unavailable`]); the ones that need nothing but
 //! this crate are here: `a2ui_rules` and `a2ui_check` (mcp/tools/a2ui.ts).
 //!
 //! An area that ports its tools adds them with [`crate::servers::McpServers::add`], which puts each in its stub's
