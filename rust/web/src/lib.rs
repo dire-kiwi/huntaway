@@ -226,7 +226,16 @@ pub fn start() {
                     auth::start(&client, &store);
                     composer::start(&store, cx); // G3.4 hook
                     let drawn = composer::switches(attach, mark_drawn, cx); // G3.4 hook
-                    huntaway_ui::task::page::open(cx, client, route, Some(store), drawn);
+                    let shell = huntaway_ui::task::page::open(
+                        cx,
+                        client.clone(),
+                        route,
+                        Some(store),
+                        drawn,
+                    );
+                    // The board behind the task has its pens' tabs, as the whole page's.
+                    let switches = extras::Switches::default();
+                    extras::start(&shell, Some(client), None, now_ms, switches, mark_drawn, cx);
                     a11y::install(cx);
                 });
             return;
