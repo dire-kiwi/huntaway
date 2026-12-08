@@ -924,7 +924,7 @@ and gives a new one), `requests` (`request_for_prompt`), `translate` (`translate
 Effect's optional keys). Patches, metadata and a subagent's state are `serde_json` values built in the TypeScript's
 insertion order (an object spread keeps a key where it was), since they are published as given. Checked against what
 the TypeScript makes, as JSON text: the 22 recorded sessions step by step (events, metas, effects, warnings, and a state
-rebuilt from the store before any step), translate.test.ts's 36 histories, every recorded line (923), and 30 launches;
+rebuilt from the store before any step), translate.test.ts's 36 histories, every recorded line (923), and 38 launches;
 `rust/agents/scripts/record.mjs` records the fixtures from the TypeScript modules (`node rust/agents/scripts/record.mjs`).
 Where it differs: the translator's requests are kept in insertion order where Effect's `HashMap` iterates by hash (it
 shows only when several open requests name one call with no parent), and a `Malformed` line's `issue` is serde's text.
@@ -1028,7 +1028,7 @@ the server half of `agents/rules.ts`):
 - **`RunLink`** (mod.rs) is what it needs of the runs area, which is built over it: `respond(run, {subtype: "success",
   request_id, response})` (written on the input as `{type: "control_response", response}`; false when it no longer
   takes input), `send(task, text, queue)` (`Runs.send` as the user, a `SendRefused` already as the RPC's error),
-  `respond_codex` and `is_acp` (defaults for R6.1). R3.4 registers its own with `Permissions::register` and
+  `respond_codex` and `is_acp` (defaults for R6.1), `acp_spec` (HE-147: the run's `acp.json`). R3.4 registers its own with `Permissions::register` and
   `Questions::register` (`runs_area.rs`, done); without one `NoRuns` writes nothing (a prompt stays unanswered on the input, and `resume` takes
   it up after a restart) and a late answer's message is `Unavailable`. R3.4's `AgentRequests` hands (done) `can_use_tool`
   lines to `spawn_control`, `control_cancel_request` to `on_cancel`, a re-attached run to `resume` and a run's end to
@@ -1097,8 +1097,8 @@ directory and package caches as writable roots, a reviewer's read-only sandbox (
 session's dynamic tools (`runs.board_tools`) and a rewind's `before_turn`, and records `config_dir`, `effort` and
 `board_tools`. `Threads::append_from_run` writes a line's items in the line's transaction (a Codex line that isn't a
 turn's end takes no write number). `configs.models` (rpc/profiles.rs) lists an ACP config's from `AcpQueries`, a Codex
-config's from `CodexQueries`, none for a Claude config; `Usages::provide_codex` reads a Codex config's plan and limits
-through `CodexQueries`. The wait a turn's or a subagent's end settles is `huntaway_runs::waits` (`RunWaits`), as the
+config's from `CodexQueries`, none for a Claude config; `Usages::provide_limits(Agent::Codex, …)` reads a Codex config's
+plan and limits through `CodexQueries`. The wait a turn's or a subagent's end settles is `huntaway_runs::waits` (`RunWaits`), as the
 Claude path's.
 
 Checked: `rust/agents/scripts/record-codex.mjs` runs the TypeScript tests themselves (fixtures.test.ts's 20 recorded
@@ -1125,7 +1125,11 @@ written by `acp::js::stringify`, a copy of `huntaway_mcp::js`), `session` (model
 in order, the stderr tail; `close` ends its input, gives it 3 s, then SIGTERM and SIGKILL), `setup` (initialize,
 new/resume/load, the settings, `Redactor`, `agent_servers` through `huntaway-rs mcp-stdio`), `run` (the adapter's loop
 over `tokio::select!`: agent messages, input lines, the 10 s cancel grace), `models` (`--list-models`) and `queries`
-(`AcpQueries`: `acp-run --list-models` in a fresh temp folder, 30 s, cached 10 minutes per config). The entry is
+(`AcpQueries`: `acp-run --list-models` in a fresh temp folder, 30 s, cached 10 minutes per config; HE-150: `limits`, an
+Antigravity config's plan limits from `agy usage --json`, read by `usage`, with its own sign-in copied into a 0700 home
+that goes). HE-147: `mcp` names the MCP server and tool a call is of (Antigravity 1.5.25's `mcp_<server>_<tool>` split
+against the run's servers), and `acp.json`'s `approved_mcp` lists the tools a run may call unasked: `Permissions::on_codex`
+allows one only for a server the agent named itself, as a pre-approved use, still under the never and ask rules. The entry is
 `acp::main` (`huntaway-rs acp-run`, handed over by `run_adapter` before the server's flags); `acp_run(args, AdapterIo)`
 is the same in-process, which is how the tests drive it (`AdapterIo.cancel_grace` and `agent_env` are the tests'
 knobs). The launcher for `mcp-stdio` is `HUNTAWAY_EXE`, else the adapter's own binary. `LaunchFacts`' ACP half: the
@@ -1134,8 +1138,8 @@ of the conversation. To the rest of the board an ACP run is a Codex run (`AgentO
 the card's `agent: "acp"`, `ToolCalls`).
 
 Checked against what the TypeScript makes, as JSON text (`node rust/agents/scripts/record-acp.mjs` records
-tests/fixtures/acp/): 21 runs of the mapping (242 steps: map.test.ts's and more), session.ts over 17 sessions, the
-helpers' tables, and 13 launches; map.test.ts's lines through the Codex translator (record-codex.mjs' `acp-map`);
+tests/fixtures/acp/): 23 runs of the mapping (269 steps: map.test.ts's and more), session.ts over 19 sessions, the
+helpers' tables, 864 MCP call names, 324 approvals and 19 launches; map.test.ts's lines through the Codex translator (record-codex.mjs' `acp-map`);
 adapter.test.ts's cases against fake-acp (`tests/acp_adapter.rs`, skipped without node); AcpQueriesLive.test.ts's
 against a stand-in launcher; by hand, `huntaway-rs acp-run` against `node acp-run.ts` on seven specs, the same stdout
 (ids aside) and stderr; and `tests/parity/runs-flow.sh acp` (the fake ACP agent; its board call through `huntaway-rs
@@ -1159,13 +1163,13 @@ array, where Effect wants an object.
   `usage::http::Http` (`Network` is reqwest over rustls; tests answer with a fake), the clock a function. The server's
   `Board` holds one (`board.usage`): `host.usage` lists and fetches, the snapshot has what's known. Not ported: macOS's
   keychain (`claudeLogin.ts`: logins are read from the folder's `.credentials.json`, as on Linux), and a Codex config's
-  limits, which the agents area reads from `codex app-server` and registers with `provide_codex` (until then, as in
+  limits, which the agents area reads from `codex app-server` and registers with `provide_limits` (until then, as in
   the TypeScript before its agents area is up, "Codex's usage can't be read here"). A transport failure's words are
   reqwest's, not Effect's `HttpClient`'s.
 - **Checked**: the cases of `Analytics.test.ts`, `Disk.test.ts` and `Usage.test.ts`; on the wire, the plain demo
   board's cases in `wire-cases.json`, and `tests/parity/analytics-wire.sh` (the demo board with
   `tests/parity/analytics-seed.sh`'s twelve days of prompts, runs, tokens, calls, contexts and reviews, and configs
-  whose folders have no usable login): 40 cases over both transports, the same bytes. The disk report was also
+  whose folders have no usable login, and Antigravity ones with stand-in `agy`s): 40 cases over both transports, the same bytes. The disk report was also
   compared on a seeded board with a task's worktree, a stray worktree, a folder that isn't one and a hard link, each
   host on its own copy of the folder (two copies, as the projects' folders are each host's own and the worktrees the
   original's).

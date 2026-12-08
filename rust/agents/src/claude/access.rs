@@ -16,6 +16,9 @@ pub const DOCS_SERVER: &str = "docs";
 pub const DESKTOP_SERVER: &str = "desktop";
 pub const SPACES_SERVER: &str = "spaces";
 pub const BROWSER_SERVER: &str = "browser";
+/// HE-145: Claude Code's own server for Claude in Chrome (`--chrome`), as it names it: the user's Chrome, through its
+/// extension.
+pub const CHROME_SERVER: &str = "claude-in-chrome";
 
 /// The gh server's tools that only read, so they run without asking.
 pub const GH_READ_ONLY: [&str; 8] = [
@@ -68,6 +71,20 @@ pub const SPACES_WRITES: [&str; 7] = [
 /// Those that ask the user themselves, whatever the mode.
 pub const SPACES_ASKS_ITSELF: [&str; 3] =
     ["delete_space", "space_sign_in", "space_request_sign_ins"];
+
+/// The browser server's tools (HE-62: the task's own sandboxed web browser), all pre-approved.
+pub const BROWSER_TOOLS: [&str; 10] = [
+    "navigate",
+    "snapshot",
+    "click",
+    "type",
+    "press",
+    "hover",
+    "scroll",
+    "evaluate",
+    "screenshot",
+    "close",
+];
 
 /// What a reviewer may use without asking: reading, and git and gh that only read.
 pub const REVIEW_ALLOWED: [&str; 16] = [

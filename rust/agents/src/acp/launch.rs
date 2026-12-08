@@ -9,10 +9,14 @@ use huntaway_store::datadir::run::McpRunSettings;
 use serde::Deserialize;
 use serde_json::{Map, Value};
 
-use super::spec::{AcpMcpServer, AcpSpec, NameValue, command_line};
+use super::spec::{
+    AcpMcpServer, AcpSpec, AllTools, ApprovedMcp, ApprovedTools, NameValue, command_line,
+};
 use crate::LaunchRefused;
 use crate::claude::access::{
-    BROWSER_SERVER, DESKTOP_SERVER, GH_SERVER, RunTools, SPACES_SERVER, uses_server,
+    BOARD_SERVER, BROWSER_SERVER, BROWSER_TOOLS, DESKTOP_READS, DESKTOP_SERVER, GH_READ_ONLY,
+    GH_SERVER, GH_WRITES, RunTools, SPACES_ASKS_ITSELF, SPACES_READS, SPACES_SERVER, tool_prefix,
+    uses_server,
 };
 use crate::claude::launch::{
     BoardMcp, LaunchSpec, ServedServers, TASK_ENV, board_servers, mcp_run, plugin_servers,
@@ -126,6 +130,72 @@ pub fn acp_servers(servers: &Map<String, Value>) -> Vec<AcpMcpServer> {
         .collect()
 }
 
+fn names<'a>(tools: impl IntoIterator<Item = &'a &'a str>) -> ApprovedTools {
+    ApprovedTools::Tools(tools.into_iter().map(|t| (*t).to_owned()).collect())
+}
+
+/// The gh server's tools an ACP run may call without asking: all of them (HE-155), as an ACP agent has no classifier to
+/// review its writes as Claude's auto mode does, so each one would ask the user. A reviewer, and a run that only plans,
+/// has the read-only ones: the gh server doesn't check who calls.
+fn gh_approved(review: bool, mode: PermissionMode) -> ApprovedTools {
+    if review || mode == PermissionMode::Plan {
+        names(&GH_READ_ONLY)
+    } else {
+        names(GH_READ_ONLY.iter().chain(&GH_WRITES))
+    }
+}
+
+/// The MCP servers and tools an ACP run may call without asking (HE-147), matching Claude Code's `--allowedTools` and
+/// Codex's server approvals but for gh's ([`gh_approved`]). `huntaway` is omitted here because `codex::requests` already
+/// allows genuine board tools and prompts for anything else. Built-in servers (`browser`, `gh`, `desktop`, `spaces`) and
+/// pre-approved plugins (`docs`) list their explicit tool names rather than `"all"`, so a global MCP server sharing a
+/// prefix (`browser-use`, `docs-admin`) can't match them by single-underscore splitting.
+fn approved_mcp(
+    servers: &ServedServers,
+    tools: &RunTools,
+    review: bool,
+    mode: PermissionMode,
+) -> ApprovedMcp {
+    let mut out = ApprovedMcp::new();
+    if servers.browser {
+        out.insert(BROWSER_SERVER.into(), names(&BROWSER_TOOLS));
+    }
+    for p in &servers.plugins {
+        if p.pre_approved && !p.tools.is_empty() {
+            out.insert(p.name.clone(), ApprovedTools::Tools(p.tools.clone()));
+        }
+    }
+    if servers.gh && !tools.mcp_servers.contains_key(GH_SERVER) {
+        out.insert(GH_SERVER.into(), gh_approved(review, mode));
+    }
+    if servers.desktop {
+        out.insert(DESKTOP_SERVER.into(), names(&DESKTOP_READS));
+    }
+    if servers.spaces {
+        out.insert(
+            SPACES_SERVER.into(),
+            names(SPACES_READS.iter().chain(&SPACES_ASKS_ITSELF)),
+        );
+    }
+    for name in tools.mcp_servers.keys().filter(|n| *n != BOARD_SERVER) {
+        let prefix = tool_prefix(name);
+        if tools.allowed.contains(&prefix) {
+            out.insert(name.clone(), ApprovedTools::All(AllTools::All));
+            continue;
+        }
+        let own = format!("{prefix}__");
+        let allowed: Vec<String> = tools
+            .allowed
+            .iter()
+            .filter_map(|t| t.strip_prefix(&own).map(str::to_owned))
+            .collect();
+        if !allowed.is_empty() {
+            out.insert(name.clone(), ApprovedTools::Tools(allowed));
+        }
+    }
+    out
+}
+
 /// `~` expanded against `home`.
 fn expand(path: &str, home: &str) -> String {
     if path == "~" {
@@ -180,6 +250,7 @@ pub fn acp_launch(input: &AcpLaunchInput) -> Result<LaunchSpec, LaunchRefused> {
         input: true,
         requests_on_output: true,
         mcp_servers: acp_servers(&mcp_servers),
+        approved_mcp: Some(approved_mcp(&servers, tools, review, input.permission_mode)),
     };
     let config_dir = input
         .config_dir

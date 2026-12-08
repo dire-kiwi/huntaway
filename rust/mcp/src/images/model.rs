@@ -261,6 +261,7 @@ impl ImageModel {
             input: false,
             requests_on_output: false,
             mcp_servers: vec![],
+            approved_mcp: None,
         };
         let file = format!("{cwd}/spec.json");
         write(&file, crate::js::stringify(&spec.to_value()).as_bytes())?;

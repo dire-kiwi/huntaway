@@ -152,6 +152,7 @@ pub fn effort_choice(session: &SessionResponse, wanted: Option<&str>) -> Choice 
 pub fn mode_candidates(mode: &str) -> &'static [&'static str] {
     match mode {
         "bypassPermissions" => &["yolo", "bypassPermissions", "full-access", "full_access"],
+        "auto" => &["auto", "default"],
         "acceptEdits" => &["auto_edit", "acceptEdits", "accept-edits", "default"],
         "plan" => &["plan", "default"],
         _ => &["default"],

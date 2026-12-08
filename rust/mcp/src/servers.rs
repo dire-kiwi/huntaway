@@ -155,7 +155,7 @@ pub struct Defined {
     pub name: String,
     /// Its tools are called without asking.
     pub pre_approved: bool,
-    /// Its tools' names, in `tools/list`'s order.
+    /// Its tools' names, in `tools/list`'s order (HE-147: an ACP run is pre-approved each by name).
     pub tools: Vec<String>,
 }
 

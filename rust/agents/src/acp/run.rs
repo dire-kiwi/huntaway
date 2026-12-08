@@ -183,7 +183,7 @@ pub async fn run_adapter(spec_path: &str, io: AdapterIo) -> Result<(), String> {
     // The run's secrets (its MCP servers' `Authorization` headers) taken out of what it writes.
     let redact = Arc::new(Redactor::new(&spec.mcp_servers));
     let mut run = Run {
-        state: initial_state("", ""),
+        state: initial_state("", "", vec![]),
         redact: redact.clone(),
         write_line: io.write_line.clone(),
     };
@@ -318,7 +318,8 @@ impl Run {
         let (servers, server_warnings) = agent_servers(&spec.mcp_servers, http, exe);
         let opened = open_session(agent, &init, spec, &servers).await?;
         let session_id = opened.session_id.clone();
-        self.state = initial_state(&make_seed(), &session_id);
+        let given = spec.mcp_servers.iter().map(|s| s.name().to_owned());
+        self.state = initial_state(&make_seed(), &session_id, given.collect());
         let mut lines = vec![thread_started(&self.state)];
         lines.extend(opened.warnings.iter().cloned());
         lines.extend(server_warnings.iter().map(|w| warning(w)));

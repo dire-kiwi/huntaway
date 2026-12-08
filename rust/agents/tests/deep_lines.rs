@@ -76,7 +76,7 @@ fn an_acp_tool_call_a_thousand_objects_deep_decodes_and_maps_to_codexs_lines() {
         assert_eq!(method, "session/update");
         assert_eq!(depth_of(&params), LEVELS + 2);
         let written = on_stack_for(depth_of(&params), move || {
-            let mut state = initial_state("r1", "sess-1");
+            let mut state = initial_state("r1", "sess-1", vec![]);
             let _ = start_turn(&mut state);
             let u = session_update(&params["update"]).unwrap();
             update(&mut state, &u)

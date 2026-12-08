@@ -14,7 +14,8 @@
 //                 model and mode, the model listing, and the session after a setting is made
 //   tables.json   the pure helpers: command lines, unified diffs, a turn's tokens, the redactor, the MCP servers given
 //                 to the agent, input lines, `acp.json` read back, `initialize`'s capabilities, the model listing read
-//                 back, the sign-in reasons and `mcp.json`'s servers as ACP's
+//                 back, the sign-in reasons, `mcp.json`'s servers as ACP's, the pre-approved MCP tools (HE-147) and
+//                 Antigravity's limits (`agy usage --json`, HE-150)
 //   launch.json   launch.test.ts's launches and a few more: the `AcpLaunchInput` and what `acpLaunch` gave (or why
 //                 it refused)
 import { mkdirSync, writeFileSync } from "node:fs"
@@ -36,6 +37,8 @@ const Setup = await ts("apps/server/src/agents/acp/adapter/setup.ts")
 const { inputOf } = await ts("apps/server/src/agents/acp/adapter/run.ts")
 const { acpLaunch, acpServers } = await ts("apps/server/src/agents/acp/launch.ts")
 const { modelsFromListing, signInReason } = await ts("apps/server/src/agents/AcpQueries.ts")
+const { commandLine, commandWords } = await ts("packages/shared/src/acp.ts")
+const { antigravityLimits } = await ts("apps/server/src/agents/acp/usage.ts")
 const { noRunTools } = await ts("apps/server/src/agents/claude/access.ts")
 
 const write = (name, value) => {
@@ -58,8 +61,8 @@ const ONLY_ALWAYS = [
 ]
 
 /** A run's steps played on the TypeScript's mapping: each step with what it made. */
-const play = (name, steps, seed = "r1", thread = "sess-1") => {
-  let state = M.initialState(seed, thread)
+const play = (name, steps, seed = "r1", thread = "sess-1", servers = undefined) => {
+  let state = M.initialState(seed, thread, servers)
   const pendings = []
   const recorded = []
   for (const step of steps) {
@@ -134,7 +137,7 @@ const play = (name, steps, seed = "r1", thread = "sess-1") => {
     }
     recorded.push(r)
   }
-  return { name, seed, thread, steps: recorded }
+  return { name, seed, thread, servers: servers ?? [], steps: recorded }
 }
 
 const turn = { op: "turn" }
@@ -502,6 +505,66 @@ const runs = [
     stop("cancelled", { inputTokens: 1, outputTokens: 1, totalTokens: 2 }),
     { op: "end", end: { _tag: "Stopped", stopReason: "end_turn", usage: null } },
   ]),
+  // ---- HE-147: Antigravity 1.5.25's `mcp_<server>_<tool>` names ----
+  play(
+    "single-underscore mcp_<server>_<tool> names split against the session's MCP servers",
+    [
+      started,
+      turn,
+      ...[
+        { toolCallId: "m1", name: "mcp_huntaway_list_projects", title: "Run mcp_huntaway_list_projects", rawInput: { toolSummary: "List projects" } },
+        { toolCallId: "m2", name: "mcp_gh_pr_view", title: "Run mcp_gh_pr_view", rawInput: { pr: "42" } },
+        { toolCallId: "m3", name: "mcp_huntaway_extra_run", title: "Run mcp_huntaway_extra_run", rawInput: {} },
+        { toolCallId: "m4", name: "mcp_docs_admin_delete", title: "Run mcp_docs_admin_delete", rawInput: { id: "1" } },
+        { toolCallId: "m5", name: "mcp_my_server_ping", title: "Run mcp_my_server_ping", rawInput: { msg: "hi" } },
+        { toolCallId: "m6", name: "mcp_global_lookup", title: "Run mcp_global_lookup", rawInput: { q: "x" } },
+      ].flatMap((call, i) => [
+        up({ sessionUpdate: "tool_call", kind: "other", status: "in_progress", ...call }),
+        ask(i + 1, { toolCall: { toolCallId: call.toolCallId }, options: OPTIONS }),
+      ]),
+      up({
+        sessionUpdate: "tool_call",
+        toolCallId: "m7",
+        title: "Run mcp_docs_foo; rm -rf /",
+        rawInput: { command: "rm -rf /" },
+        status: "in_progress",
+      }),
+      ask(7, { toolCall: { toolCallId: "m7" }, options: OPTIONS }),
+      up({ sessionUpdate: "tool_call_update", toolCallId: "m2", status: "completed", content: [{ type: "content", content: { type: "text", text: "a PR" } }] }),
+      endOk(),
+    ],
+    "s",
+    "sess-1",
+    ["huntaway", "gh", "docs", "docs-admin", "my_server", "my-server", "huntaway_extra"],
+  ),
+  play(
+    "a call's name comes before its title, and an update's replaces it",
+    [
+      started,
+      turn,
+      up({ sessionUpdate: "tool_call", toolCallId: "u1", name: "mcp_gh_pr_view", title: "mcp__docs__list_documents", kind: "other" }),
+      ask(1, { toolCall: { toolCallId: "u1" }, options: OPTIONS }),
+      ask(2, { toolCall: { toolCallId: "u1", name: "mcp_docs_get_document", title: null }, options: OPTIONS }),
+      ask(3, { toolCall: { toolCallId: "u1", name: null, title: "Anything" }, options: OPTIONS }),
+      ask(4, { toolCall: { toolCallId: "u1", name: 7 }, options: OPTIONS }),
+      // Antigravity's older wrapper, on a call that now has a name.
+      ask(5, {
+        toolCall: {
+          toolCallId: "w1",
+          name: "call_mcp_tool",
+          title: "Run wait?",
+          kind: "other",
+          rawInput: { server: "huntaway", tool: "wait", arguments: {} },
+          _meta: { is_mcp_tool_call: true },
+        },
+        options: OPTIONS,
+      }),
+      endOk(),
+    ],
+    "s",
+    "sess-1",
+    ["gh", "docs"],
+  ),
   play(
     "ids carry the run's seed and thread",
     [started, turn, msg("x"), up({ sessionUpdate: "tool_call", toolCallId: "c", kind: "execute", title: "ls" }), endOk()],
@@ -626,6 +689,26 @@ const sessions = [
       },
     ],
   },
+  // HE-147: Antigravity 1.5.25's modes.
+  {
+    sessionId: "s",
+    configOptions: [
+      {
+        id: "mode",
+        name: "Mode",
+        category: "mode",
+        type: "select",
+        currentValue: "default",
+        options: [
+          { value: "default", name: "Default" },
+          { value: "accept-edits", name: "Accept edits" },
+          { value: "auto", name: "Auto" },
+          { value: "plan", name: "Plan" },
+        ],
+      },
+    ],
+  },
+  { sessionId: "s", modes: { currentModeId: "auto", availableModes: [{ id: "default" }, { id: "auto" }] } },
   // Answers that don't decode: the session is `{}`.
   { modes: { availableModes: [{ name: "no id" }] } },
   { sessionId: 3 },
@@ -868,6 +951,14 @@ const specs = [
   { ...goodSpec, args: ["a", 1] },
   { ...goodSpec, mcp_servers: [{ type: "http", name: "x", url: "u", headers: [{ name: "a" }] }] },
   { ...goodSpec, mcp_servers: [{ type: "sse", name: "x", url: "u", headers: [] }] },
+  { ...goodSpec, approved_mcp: { gh: ["pr_view"], sentry: "all", none: [] } },
+  { ...goodSpec, approved_mcp: {} },
+  { ...goodSpec, approved_mcp: { gh: "some" } },
+  { ...goodSpec, approved_mcp: { gh: ["pr_view", 1] } },
+  { ...goodSpec, approved_mcp: { gh: null } },
+  { ...goodSpec, approved_mcp: ["gh"] },
+  { ...goodSpec, approved_mcp: null },
+  { ...goodSpec, approved_mcp: "all" },
   [],
   null,
 ].map((v) => [v, Spec.specFromJson(v)])
@@ -922,8 +1013,129 @@ const mcpJsons = [
   },
   {},
 ].map((m) => [m, JSON.stringify(acpServers(m))])
+/** Names an agent may give a tool call (HE-147), MCP calls and not. */
+const MCP_NAMES = [
+  "mcp_huntaway_list_projects",
+  "mcp_huntaway_",
+  "mcp_huntaway",
+  "mcp_",
+  "mcp__huntaway__get_task",
+  "mcp__huntaway__x__run",
+  "mcp__huntaway",
+  "mcp_gh_pr_view",
+  "mcp_gh_pr_create",
+  "mcp_gh__pr_view",
+  "mcp_gh_pr_view\n",
+  " mcp_gh_pr_view ",
+  "mcp_gh_pr_view; rm -rf /",
+  "mcp_gh_pr view",
+  "MCP_gh_pr_view",
+  "xmcp_gh_pr_view",
+  "mcp_GH_pr_view",
+  "mcp_browser_navigate",
+  "mcp_browser_use_navigate",
+  "mcp_browser-use_navigate",
+  "mcp_docs_list_documents",
+  "mcp_docs_admin_delete",
+  "mcp_images_generate_image",
+  "mcp_a_b_c_d",
+  "mcp_a_b_c",
+  "mcp_a-b_c",
+  "mcp_a.b_c",
+  "mcp_my_server_ping",
+  "mcp_my server_ping",
+  "mcp___x",
+  "mcp_-_x",
+  "mcp_é_x",
+  "mcp_global_lookup",
+  "mcp_nounderscore",
+  "gh_pr_view",
+  "",
+]
+
+/** What each of them, as a call's name or in its title, is asked about as, by the session's servers. */
+const mcpNames = [
+  [],
+  ["huntaway", "gh", "browser", "docs", "desktop", "spaces", "images"],
+  ["a", "a_b", "a-b", "a.b", "a_b_c", "", "gh", "gh", "gh_pr", "my server", "my_server", "é", "_", "-"],
+  ["a-b", "a_b", "browser-use", "browser", "docs-admin", "docs"],
+].map((servers) => ({
+  servers,
+  cases: MCP_NAMES.flatMap((n) =>
+    [
+      { name: n, kind: "other" },
+      { title: `Run ${n}`, kind: "other" },
+      { title: n, name: "", kind: "read" },
+      { name: "lookup", title: `Calling ${n}?`, kind: "other" },
+      { name: n, title: `Run ${n}` },
+      { name: n, kind: "execute" },
+    ].map((f) => {
+      const toolCall = { toolCallId: "c", rawInput: { command: "ls" }, ...f }
+      const req = Option.getOrThrow(P.decodePermission({ toolCall, options: OPTIONS }))
+      const p = M.askPermission(M.initialState("s", "t", servers), 1, req).lines.at(-1)
+      const { tool, server, server_tool, server_named } = p.params
+      return [toolCall, [p.method, p.item.type, tool ?? null, server ?? null, server_tool ?? null, server_named ?? null]]
+    }),
+  ),
+}))
+const APPROVED = { gh: ["pr_view", "pr_list"], sentry: "all", none: [], "docs-admin": ["x"] }
+const approvals = [undefined, {}, APPROVED].flatMap((approved) =>
+  [null, "", "gh", "GH", "gh ", "sentry", "none", "docs", "docs-admin", "docs_admin", "toString", "constructor"].flatMap((server) =>
+    [null, "", "pr_view", "pr_create", "PR_VIEW", "pr_view ", "x", "length", "all"].map((tool) => [
+      approved ?? null,
+      server,
+      tool,
+      Spec.isApprovedMcp(approved, server, tool),
+    ]),
+  ),
+)
+const bucket = (id, window, remaining_fraction, reset_time, name) => ({ id, name, window, remaining_fraction, reset_time })
+const agyUsage = (groups, status = "SUCCESS") => JSON.stringify({ conversation_id: "", status, num_turns: 0, command: { name: "usage", data: { groups } } })
+const usageOutputs = [
+  agyUsage([
+    {
+      name: "Gemini Models",
+      buckets: [
+        bucket("gemini-weekly", "weekly", 0.9860857725143433, "2026-12-14T03:03:12Z", "Weekly Limit Remaining"),
+        bucket("gemini-5h", "5h", 0.9443432688713074, "2026-12-07T08:03:12Z", "Five Hour Limit Remaining"),
+      ],
+    },
+    {
+      name: "Claude and GPT models",
+      buckets: [
+        bucket("3p-weekly", "weekly", 1, "1970-01-01T00:00:00Z", "Weekly Limit Remaining"),
+        bucket("3p-5h", "5h", 1, "1970-01-01T00:00:00Z", "Five Hour Limit Remaining"),
+      ],
+    },
+  ]),
+  agyUsage([
+    { buckets: [bucket("a", "daily", 0.5, "soon", "Daily"), bucket("b", "monthly", -3), bucket("c", undefined, 7, "2026-12-07"), bucket("d", "5h")] },
+    { name: "  models", buckets: [bucket("e", "weekly", 0.33333, "2026-12-07T08:03:12+02:00"), bucket("f", "5h", 0.0005)] },
+    { name: " MODELS", buckets: [bucket("g", "weekly", 0.99949, "2026-12-07T08:03:12.5Z")] },
+    { name: " Models of  Models ", buckets: [bucket("g", "weekly", 0.99951, "")] },
+    { name: "None yet" },
+  ]),
+  agyUsage([]),
+  agyUsage([{ name: "x", buckets: [bucket("a", "5h")] }]),
+  agyUsage([{ name: "x", buckets: [bucket("a", "5h", 0.5)] }], "ERROR"),
+  agyUsage([{ name: "x", buckets: [bucket("a", "5h", "0.5")] }]),
+  agyUsage([{ name: null, buckets: [bucket("a", "5h", 0.5)] }]),
+  agyUsage([{ name: "x", buckets: [{ ...bucket("a", "5h", 0.5), reset_time: null }] }]),
+  agyUsage([{ name: "x", buckets: [bucket(3, "5h", 0.5)] }]),
+  agyUsage([{ name: "x", buckets: null }]),
+  '{"status":"SUCCESS","command":{"data":{"groups":[{"buckets":[{"id":"a","remaining_fraction":1e999}]}]}}}',
+  '{"status":"SUCCESS","command":{"data":{}}}',
+  '{"status":"ERROR"}',
+  "nope",
+  "",
+  `\n ${agyUsage([{ name: "x", buckets: [bucket("a", "5h", 0.5)] }])} \n`,
+  `a notice\n${agyUsage([{ name: "x", buckets: [bucket("a", "5h", 0.5)] }])}`,
+].map((s) => [s, antigravityLimits(s)])
 write("tables.json", {
-  commands: commands.map((c) => [c, c === null ? null : Spec.commandWords(c), Spec.commandLine(c)]),
+  mcpNames,
+  approvals,
+  usageOutputs,
+  commands: commands.map((c) => [c, c === null ? null : commandWords(c), commandLine(c)]),
   diffs: diffs.map(([a, b]) => [a, b, unifiedDiff(a, b)]),
   tokens: usages.map((u) => [u, M.turnTokens(u)]),
   redaction,
@@ -1016,6 +1228,45 @@ const launches = [
       githubAccount: null,
     }),
   ],
+  // HE-147, HE-155: the MCP tools it may call without asking.
+  [
+    "inbuilt servers, pre-approved plugins and project-allowed MCP tools",
+    input({
+      served: {
+        gh: true,
+        desktop: true,
+        spaces: true,
+        browser: true,
+        plugins: [
+          { name: "docs", preApproved: true, tools: ["list_documents", "get_document"] },
+          { name: "images", preApproved: true, tools: ["generate_image", "edit_image"] },
+          { name: "custom", preApproved: false, tools: ["anything"] },
+          { name: "empty", preApproved: true, tools: [] },
+          { name: "off", preApproved: true, tools: ["x"] },
+          { name: "mine", preApproved: true, tools: ["x"] },
+        ],
+      },
+      tools: {
+        ...noRunTools,
+        mcp_servers: {
+          sentry: { type: "http", url: "https://mcp.sentry.dev" },
+          linear: { type: "http", url: "https://mcp.linear.app" },
+          huntaway: { type: "http", url: "http://elsewhere" },
+          asks: { command: "asks" },
+          mine: { command: "mine" },
+          "with space": { command: "spaced" },
+          lin: { command: "lin" },
+        },
+        allowed: ["mcp__sentry", "mcp__linear__get_issue", "mcp__linear__list__all", "mcp__huntaway", "mcp__with_space__go", "mcp__docs__admin", "Bash(ls:*)"],
+        disallowed: ["mcp__off"],
+      },
+    }),
+  ],
+  ["a reviewer in auto mode", input({ task: { id: "t1", kind: "review", session_id: null }, permissionMode: "auto" })],
+  ["plan mode", input({ permissionMode: "plan" })],
+  ["auto mode", input({ permissionMode: "auto" })],
+  ["a project's own gh", input({ tools: { ...noRunTools, mcp_servers: { gh: { command: "my-gh" } } } })],
+  ["a project's own gh, allowed", input({ tools: { ...noRunTools, mcp_servers: { gh: { command: "my-gh" } }, allowed: ["mcp__gh"] } })],
   ["a prompt with quotes and newlines", input({ prompt: 'Say "hi"\nthen\tgo   ✓', promptId: "p-2", systemPrompt: "" })],
 ]
 const launchCases = launches.map(([name, i]) => {

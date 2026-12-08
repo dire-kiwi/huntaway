@@ -5,7 +5,7 @@
 
 use std::sync::Arc;
 
-use huntaway_agents::codex::requests::{Classified, CodexRequest, prompt_answer, request_id};
+use huntaway_agents::codex::requests::{Classified, CodexRequest, prompt_answer};
 use serde_json::{Map, Value};
 
 use super::{Decision, Permissions, ToolUse};
@@ -36,11 +36,9 @@ impl CodexRequestHandler for CodexPrompts {
                 tool_use_id,
                 codex: Some(ask),
                 acp: false,
+                pre_approved: false,
             };
-            if let Err(e) = permissions
-                .on_codex(&run, &request_id(&request.id), u)
-                .await
-            {
+            if let Err(e) = permissions.on_codex(&run, &request, u).await {
                 tracing::error!(
                     module = "permissions",
                     "run={} a Codex prompt failed: {e:?}",

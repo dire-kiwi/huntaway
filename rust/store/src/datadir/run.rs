@@ -696,6 +696,11 @@ impl RunFolder {
     pub fn is_acp(&self) -> bool {
         self.has("acp.json")
     }
+
+    /// An ACP agent's run's `acp.json` as it was launched (`acp::spec::spec_from_json` reads it); None for another's.
+    pub fn acp(&self) -> Option<Value> {
+        crate::json_text::from_str(&read_text(&self.file("acp.json"))?).ok()
+    }
 }
 
 /// Lines of output as the TypeScript splits them (a `\r` before a newline dropped; bytes that aren't UTF-8 replaced),

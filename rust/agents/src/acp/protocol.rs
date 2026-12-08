@@ -170,6 +170,9 @@ pub struct PromptResponse {
 #[serde(rename_all = "camelCase")]
 pub struct ToolCallFields {
     pub tool_call_id: String,
+    /// The call's own name (HE-147: Antigravity's `mcp_<server>_<tool>`).
+    #[serde(default)]
+    pub name: Option<String>,
     #[serde(default)]
     pub title: Option<String>,
     #[serde(default)]

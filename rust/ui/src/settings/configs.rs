@@ -363,6 +363,12 @@ impl SettingsPage {
             .map(|p| p.name.clone())
             .collect();
         let acp = c.agent == Agent::Acp;
+        // An ACP agent's login isn't copied, and of their plan limits only Antigravity's can be read (HE-150).
+        let can_show_usage = !acp
+            || huntaway_shared::acp::is_antigravity(
+                "acp",
+                c.command.as_ref().and_then(|c| c.as_deref()),
+            );
         let can_restart = !acp && config_proxy(c).is_none();
         let usage_key = huntaway_client::board::merge::usage_key(host, &c.id);
         let no_window = board.usage.get(&usage_key).is_some_and(|u| {
@@ -440,7 +446,7 @@ impl SettingsPage {
                     .child(div().w(px(112.)).flex_none().truncate().text_px(12.5).child(huntaway_a11y::text(label.to_string())))
                     .children(agent_badge(c))
                     .child(div().min_w_0().flex_1().truncate().text_px(11.5).child(line.build()))
-                    .when(!acp, |d| {
+                    .when(can_show_usage, |d| {
                         d.child(check(
                             format!("{name}-usage"),
                             c.show_usage,

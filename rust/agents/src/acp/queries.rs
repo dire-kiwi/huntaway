@@ -3,20 +3,32 @@
 //! directory is a fresh temp folder (gone once it has answered), the config's command line and home, and nothing
 //! else; given up after 30 seconds. It prints one JSON line ([`ModelList`]) and exits 0, or exits 3 when the agent needs
 //! a sign-in. The models are kept 10 minutes per config, in memory.
+//!
+//! HE-150: an Antigravity config's plan limits are `agy usage --json`'s, its official command: Google flags accounts whose
+//! quota is read from its internal API. The account has to be the one the config's runs use. `agy` (seen with 1.5.25)
+//! keeps one sign-in in the OS's keyring, whatever its home, and only without a keyring (or over SSH) a file in its home;
+//! `agy acp` takes that home from `GEMINI_HOME`, but `agy usage` only from `HOME`. So a config with a folder of its own is
+//! asked about with a `HOME` made for the question, holding a copy of the folder's sign-in if it has one: `agy` then
+//! chooses between the keyring and the file as it does for a run. On a Mac the keychain is found through `HOME`, so a
+//! folder without a sign-in file is asked about with the user's own.
 
 use std::collections::HashMap;
+use std::os::unix::fs::DirBuilderExt;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::Duration;
 
-use huntaway_platform::proc::{Proc, RunOptions};
+use huntaway_platform::proc::{Proc, ProcResult, RunOptions};
 use huntaway_protocol::contracts::AgentModel;
+use huntaway_protocol::contracts::usage::UsageLimit;
 use huntaway_store::rows::agent_config::AgentConfigRow;
 use huntaway_store::rows::json::Agent;
 use tokio::time::Instant;
 
 use super::session::ModelList;
-use super::spec::{AcpSpec, DEFAULT_ACP_PROGRAM, command_line};
+use super::spec::{AcpSpec, DEFAULT_ACP_PROGRAM, command_line, is_antigravity};
+use super::usage::antigravity_limits;
+use crate::config_env::config_dir;
 use crate::json::js_trim;
 
 /// How long the models are kept.
@@ -24,6 +36,12 @@ pub const MODELS_FOR: Duration = Duration::from_secs(600);
 pub const QUERY_TIMEOUT: Duration = Duration::from_secs(30);
 /// `acp-run --list-models`' exit code for an agent that isn't signed in.
 pub const SIGNED_OUT: i32 = 3;
+
+/// The sign-in `agy` keeps in its home without a keyring: the ACP server's, and the CLI's (the one `agy usage` reads).
+const TOKENS: [&str; 2] = [
+    "antigravity-acp/antigravity-oauth-token",
+    "antigravity-cli/antigravity-oauth-token",
+];
 
 /// The models in `acp-run --list-models`' output (its first line that reads), each with the agent's efforts; None if
 /// none reads.
@@ -102,11 +120,12 @@ impl Drop for TempDir {
     }
 }
 
-fn temp_dir(parent: &Path) -> std::io::Result<TempDir> {
+/// A new folder `<prefix><random>` in `parent`, which only the user can read (as `mkdtemp` makes one).
+fn temp_dir(parent: &Path, prefix: &str) -> std::io::Result<TempDir> {
     for _ in 0..16 {
-        let name = format!("huntaway-acp-{}", super::run::make_seed());
+        let name = format!("{prefix}{}", super::run::make_seed());
         let dir = parent.join(name);
-        match std::fs::create_dir(&dir) {
+        match std::fs::DirBuilder::new().mode(0o700).create(&dir) {
             Ok(()) => return Ok(TempDir(dir)),
             Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
             Err(e) => return Err(e),
@@ -134,12 +153,8 @@ impl AcpQueries {
     }
 
     /// Asks the agent, in a temp folder that goes once it has answered.
-    async fn ask(
-        &self,
-        cfg: &AgentConfigRow,
-        exe: &str,
-    ) -> Result<huntaway_platform::proc::ProcResult, String> {
-        let dir = temp_dir(&self.tmp_dir).map_err(|e| e.to_string())?;
+    async fn ask(&self, cfg: &AgentConfigRow, exe: &str) -> Result<ProcResult, String> {
+        let dir = temp_dir(&self.tmp_dir, "huntaway-acp-").map_err(|e| e.to_string())?;
         let cwd = dir.0.to_string_lossy().into_owned();
         let (program, args) = command_line(cfg.command.as_deref());
         let spec = AcpSpec {
@@ -154,6 +169,7 @@ impl AcpQueries {
             input: false,
             requests_on_output: false,
             mcp_servers: vec![],
+            approved_mcp: None,
         };
         let file = format!("{cwd}/spec.json");
         std::fs::write(&file, super::js::stringify(&spec.to_value())).map_err(|e| e.to_string())?;
@@ -217,5 +233,74 @@ impl AcpQueries {
             .expect("the cache")
             .insert(key, (Instant::now(), list.clone()));
         Ok(list)
+    }
+
+    /// The home to ask about `cfg`'s account with: the user's (None), or `dir` with the sign-in of its folder.
+    fn usage_home(&self, cfg: &AgentConfigRow, dir: &Path) -> std::io::Result<Option<PathBuf>> {
+        let folder = config_dir(cfg, &self.home);
+        let folder = folder.trim_end_matches('/');
+        if folder == format!("{}/.gemini", self.home.display()) {
+            return Ok(None);
+        }
+        for token in TOKENS {
+            let signed_in = format!("{folder}/{token}");
+            if !Path::new(&signed_in).try_exists()? {
+                continue;
+            }
+            std::fs::create_dir_all(dir.join(".gemini/antigravity-cli"))?;
+            std::fs::copy(signed_in, dir.join(".gemini").join(TOKENS[1]))?;
+            return Ok(Some(dir.to_owned()));
+        }
+        Ok((!cfg!(target_os = "macos")).then(|| dir.to_owned()))
+    }
+
+    /// `agy usage --json` for `cfg`'s account, in a temp folder that goes once it has answered.
+    async fn ask_usage(&self, cfg: &AgentConfigRow) -> Result<ProcResult, String> {
+        let dir = temp_dir(&self.tmp_dir, "huntaway-agy-").map_err(|e| e.to_string())?;
+        let home = self.usage_home(cfg, &dir.0).map_err(|e| e.to_string())?;
+        let mut env = self.agent_env.clone();
+        if let Some(home) = home {
+            env.push(("HOME".into(), Some(home.display().to_string())));
+        }
+        env.push(("AGY_CLI_DISABLE_AUTO_UPDATE".into(), Some("true".into())));
+        let (program, _) = command_line(cfg.command.as_deref());
+        Proc::new()
+            .run(
+                &program,
+                &["usage", "--json"],
+                RunOptions {
+                    cwd: Some(dir.0.clone()),
+                    timeout: Some(QUERY_TIMEOUT),
+                    env,
+                    stdin: None,
+                },
+            )
+            .await
+            .map_err(|e| e.reason)
+    }
+
+    /// HE-150: the plan limits of the account an Antigravity config's agents use, or why they can't be read. Another ACP
+    /// agent's can't be.
+    pub async fn limits(&self, cfg: &AgentConfigRow) -> Result<Vec<UsageLimit>, String> {
+        let command = cfg.command.as_deref();
+        if cfg.agent != Agent::Acp || !is_antigravity("acp", command) {
+            return Err("Only Antigravity's limits can be read".into());
+        }
+        let out = self.ask_usage(cfg).await?;
+        if out.code != 0 {
+            let said = last_line(&out.stderr);
+            return Err(
+                if out.stderr.to_ascii_lowercase().contains("please sign in") {
+                    sign_in_reason(command)
+                } else if out.stderr.contains("unexpected argument \"usage\"") {
+                    "Update Antigravity to 1.5.22 or later to see its limits".into()
+                } else if said.is_empty() {
+                    format!("agy usage exited with {}", out.code)
+                } else {
+                    said
+                },
+            );
+        }
+        antigravity_limits(&out.stdout).ok_or_else(|| "Antigravity's limits didn't read".into())
     }
 }

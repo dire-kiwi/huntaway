@@ -951,6 +951,23 @@
       "why": "G5.4: the sidebar's usage panel (Usage left, the Default config, its fetch's error) over the demo board, after tests/parity/usage-seed.sh (on a fresh --demo server: it points the config at an empty folder before showing its usage, so no real login is read). Measured 1.63%, 0.27% outside: the board's own (2%, G2.2's), the panel matches but for USAGE LEFT's letter spacing (tracking-wide), which GPUI has no style for"
     },
     {
+      "name": "sidebar.usageGroups",
+      "path": "/",
+      "size": "1600x900",
+      "seed": "tests/parity/usage-groups-seed.sh",
+      "threshold": 2,
+      "outside": 0.4,
+      "why": "HE-150: an Antigravity config's limits in the sidebar's usage panel, under the group of models each is for, with the config's running-low icon. On a `--demo --fake-claude` server of its own with tests/parity/usage-groups-seed.sh run on it (a stand-in agy in the server's folder). Measured 1.69%, 0.29% outside: the board's own (2%, G2.2's)"
+    },
+    {
+      "name": "settings.configsAntigravity",
+      "path": "/settings/configs",
+      "seed": "tests/parity/usage-groups-seed.sh",
+      "threshold": 1.5,
+      "outside": 0.6,
+      "why": "HE-150: Settings → Agent configs with two ACP configs: Antigravity's has Show usage, the other's doesn't. On sidebar.usageGroups' server. Measured 1.30%, 0.47% outside: the Antigravity command, a long path, is cut without an ellipsis here"
+    },
+    {
       "name": "settings.hosts",
       "path": "/settings/hosts",
       "threshold": 1.35,

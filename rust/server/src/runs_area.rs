@@ -54,6 +54,7 @@ use huntaway_runs::service::RunsError;
 use huntaway_runs::service::{Runs, RunsParts};
 use huntaway_runs::shim::{Shim, ShimConfig};
 use huntaway_store::datadir::DataDir;
+use huntaway_store::rows::json::Agent;
 use huntaway_store::rows::task::TaskRow;
 use huntaway_threads::readers::ThreadReaders;
 use serde_json::Value;
@@ -183,6 +184,10 @@ impl RunLink for ServerRunLink {
         self.dir.folder(&run.id).is_acp()
     }
 
+    fn acp_spec(&self, run: &Run) -> Option<huntaway_agents::acp::spec::AcpSpec> {
+        huntaway_agents::acp::spec::spec_from_json(&self.dir.folder(&run.id).acp()?)
+    }
+
     fn send<'a>(
         &'a self,
         task: &'a str,
@@ -266,6 +271,7 @@ impl BoardServers for McpServed {
                     .map(|d| huntaway_agents::claude::launch::PluginServer {
                         name: d.name,
                         pre_approved: d.pre_approved,
+                        tools: d.tools,
                     })
                     .collect(),
             }
@@ -461,10 +467,13 @@ impl RunsArea {
             env_remove: config.agent_env().into_iter().map(|(k, _)| k).collect(),
         }));
         let reader = codex_queries.clone();
-        server.board.usage.provide_codex(Arc::new(move |row| {
-            let reader = reader.clone();
-            Box::pin(async move { reader.rate_limits(&row).await })
-        }));
+        server.board.usage.provide_limits(
+            Agent::Codex,
+            Arc::new(move |row| {
+                let reader = reader.clone();
+                Box::pin(async move { reader.rate_limits(&row).await })
+            }),
+        );
         let tokens = Tokens::new(db.clone(), config.data_dir.clone(), home.clone());
         // The board's own model calls: `claude -p` with the server's `claude` (a test server's fake-claude).
         let model: Arc<dyn TitleModel> = Arc::new(
@@ -592,6 +601,15 @@ impl RunsArea {
             config.home.clone(),
             config.agent_env(),
         ));
+        // HE-150: an Antigravity config's plan limits (AcpQueries.registered).
+        let reader = acp_queries.clone();
+        server.board.usage.provide_limits(
+            Agent::Acp,
+            Arc::new(move |row| {
+                let reader = reader.clone();
+                Box::pin(async move { Ok((None, reader.limits(&row).await?)) })
+            }),
+        );
         let facts = Arc::new(
             LaunchFacts::new(
                 db.clone(),

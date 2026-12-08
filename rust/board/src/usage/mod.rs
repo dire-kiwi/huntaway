@@ -3,16 +3,17 @@
 //! Two sources feed it: Anthropic's OAuth usage endpoint (what `/usage` in Claude Code shows), called with the config's
 //! own login, and the `rate_limit_event`s agents print as they run. The login is only read, never refreshed. What
 //! either changes is emitted as a `usage` event, which is how the board gets it; a fetch that only gives what's kept
-//! already emits nothing. Only configs with `show_usage` on (and not an ACP agent's) are fetched and listed.
+//! already emits nothing. Only configs with `show_usage` on (and not an ACP agent's other than Antigravity) are fetched
+//! and listed.
 //!
 //! A config with a proxy (CLIProxyAPI: its own `api_url`, or one its settings.json sets) pools several logins: its
 //! usage is each of the proxy's Claude accounts' (through the proxy's management API, each with its own token) and its
 //! limits are the pool's ([`limits::pool_limits`]). A config is *out* when a run on it was refused for its usage limit,
 //! until that limit resets. Kept in memory and lost on a restart, as the TypeScript's is.
 //!
-//! The network is [`http::Http`] (tests answer it), the clock a function. Not here yet: a Codex config's limits, read
-//! from `codex app-server` by the agents area (until it registers its reader, [`Usages::provide_codex`], a Codex
-//! config's fetch fails as the TypeScript's does before then). A login is read where Claude Code keeps it
+//! The network is [`http::Http`] (tests answer it), the clock a function. A Codex config's limits are read from `codex
+//! app-server`, and an Antigravity one's from `agy usage --json` (HE-150), by the agents area (until it registers its
+//! readers, [`Usages::provide_limits`], such a config's fetch fails as the TypeScript's does before then). A login is read where Claude Code keeps it
 //! ([`crate::claude_login`], a Mac's keychain, R7.14) once the server gives [`Usages::set_logins`], else from the
 //! config folder's `.credentials.json`.
 
@@ -27,6 +28,7 @@ use std::sync::{Arc, Mutex};
 
 use huntaway_platform::db::Db;
 use huntaway_protocol::contracts::usage::{Usage, UsageAccount, UsageLimit};
+use huntaway_shared::acp::is_antigravity;
 use huntaway_store::rows::agent_config::{self, AgentConfigRow};
 use huntaway_store::rows::json::Agent;
 use serde_json::{Value, json};
@@ -64,8 +66,8 @@ struct Fetched {
     accounts: Option<Vec<UsageAccount>>,
 }
 
-/// Reads a Codex config's plan and limits, or why it can't.
-pub type CodexReader = Arc<
+/// Reads a config's plan and limits by asking its agent, or why it can't.
+pub type LimitsReader = Arc<
     dyn Fn(
             AgentConfigRow,
         ) -> Pin<
@@ -74,9 +76,14 @@ pub type CodexReader = Arc<
         + Sync,
 >;
 
-/// Its usage is fetched and listed: `show_usage` on, and not an ACP agent's (whose limits aren't known: HE-69).
+/// Its usage is fetched and listed: `show_usage` on, and not an ACP agent's other than Antigravity (whose limits aren't
+/// known: HE-69).
 fn usage_shown(row: &AgentConfigRow) -> bool {
-    row.show_usage && row.agent != Agent::Acp
+    row.show_usage && limits_known(row)
+}
+
+fn limits_known(row: &AgentConfigRow) -> bool {
+    row.agent != Agent::Acp || is_antigravity("acp", row.command.as_deref())
 }
 
 /// `expandTilde`.
@@ -137,7 +144,8 @@ pub struct Usages {
     http: Arc<dyn Http>,
     clock: Arc<dyn Fn() -> i64 + Send + Sync>,
     state: Mutex<HashMap<String, Entry>>,
-    codex: Mutex<Option<CodexReader>>,
+    /// How a Codex config's limits are read, and an Antigravity one's, once the agents area says.
+    readers: Mutex<Vec<(Agent, LimitsReader)>>,
     /// R7.14: where Claude Code keeps a config's login (a Mac's keychain), once given; else its `.credentials.json`.
     logins: std::sync::OnceLock<crate::claude_login::ClaudeLogins>,
 }
@@ -166,7 +174,7 @@ impl Usages {
             http,
             clock,
             state: Mutex::new(HashMap::new()),
-            codex: Mutex::new(None),
+            readers: Mutex::default(),
             logins: std::sync::OnceLock::new(),
         }
     }
@@ -431,11 +439,22 @@ impl Usages {
         })
     }
 
-    /// A Codex config's plan and limits, from the agents area's reader.
-    async fn fetch_codex(&self, row: &AgentConfigRow) -> Result<Fetched, String> {
-        let read = self.codex.lock().unwrap_or_else(|e| e.into_inner()).clone();
+    /// A Codex or Antigravity config's plan and limits, asked of its CLI (the agents area's readers).
+    async fn fetch_asked(&self, row: &AgentConfigRow) -> Result<Fetched, String> {
+        let read = self
+            .readers
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .iter()
+            .find(|(agent, _)| *agent == row.agent)
+            .map(|(_, read)| read.clone());
         let Some(read) = read else {
-            return Err("Codex's usage can't be read here".into());
+            let name = if row.agent == Agent::Codex {
+                "Codex"
+            } else {
+                "Antigravity"
+            };
+            return Err(format!("{name}'s usage can't be read here"));
         };
         let (plan, limits) = read(row.clone()).await?;
         Ok(Fetched {
@@ -445,20 +464,23 @@ impl Usages {
         })
     }
 
-    /// How a Codex config's plan and limits are read (`account/rateLimits/read`): the agents area registers it.
-    pub fn provide_codex(&self, read: CodexReader) {
-        *self.codex.lock().unwrap_or_else(|e| e.into_inner()) = Some(read);
+    /// How a Codex config's plan and limits are read (`account/rateLimits/read`), or an Antigravity one's (HE-150): the
+    /// agents area registers them.
+    pub fn provide_limits(&self, agent: Agent, read: LimitsReader) {
+        let mut readers = self.readers.lock().unwrap_or_else(|e| e.into_inner());
+        readers.retain(|(a, _)| *a != agent);
+        readers.push((agent, read));
     }
 
     async fn refresh_row(&self, row: &AgentConfigRow) -> bool {
-        // HE-69: an ACP agent's limits aren't known to the board.
-        if row.agent == Agent::Acp {
+        // HE-69: an ACP agent's limits aren't known to the board, but for Antigravity's.
+        if !limits_known(row) {
             return false;
         }
         let result = match self.proxy_of(row) {
             Some(url) => self.fetch_proxy(row, &url).await,
-            None if row.agent == Agent::Codex => self.fetch_codex(row).await,
-            None => self.fetch_claude(row).await,
+            None if row.agent == Agent::Claude => self.fetch_claude(row).await,
+            None => self.fetch_asked(row).await,
         };
         let now = self.now();
         let at = limits::iso(now);
@@ -469,7 +491,12 @@ impl Usages {
                 // A fresh fetch is the whole picture: limits it no longer reports go.
                 Ok(f) => Entry {
                     usage: Usage {
-                        limits: limits::merge_limits(&[], &f.limits),
+                        // Antigravity's are in order, by their groups.
+                        limits: if row.agent == Agent::Acp {
+                            f.limits.clone()
+                        } else {
+                            limits::merge_limits(&[], &f.limits)
+                        },
                         plan: f.plan.clone(),
                         accounts: f.accounts.clone(),
                         updated_at: Some(at.clone()),

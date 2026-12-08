@@ -137,7 +137,28 @@
        }
       ]
      }
-    ]
+    ],
+    "approved_mcp": {
+     "gh": [
+      "pr_view",
+      "pr_list",
+      "pr_checks",
+      "pr_diff",
+      "issue_view",
+      "issue_list",
+      "run_list",
+      "run_view",
+      "pr_create",
+      "pr_comment",
+      "pr_edit",
+      "pr_merge",
+      "issue_create",
+      "issue_comment",
+      "api",
+      "gh",
+      "git_push"
+     ]
+    }
    }
   }
  },
@@ -276,7 +297,19 @@
        }
       ]
      }
-    ]
+    ],
+    "approved_mcp": {
+     "gh": [
+      "pr_view",
+      "pr_list",
+      "pr_checks",
+      "pr_diff",
+      "issue_view",
+      "issue_list",
+      "run_list",
+      "run_view"
+     ]
+    }
    }
   }
  },
@@ -414,7 +447,28 @@
        }
       ]
      }
-    ]
+    ],
+    "approved_mcp": {
+     "gh": [
+      "pr_view",
+      "pr_list",
+      "pr_checks",
+      "pr_diff",
+      "issue_view",
+      "issue_list",
+      "run_list",
+      "run_view",
+      "pr_create",
+      "pr_comment",
+      "pr_edit",
+      "pr_merge",
+      "issue_create",
+      "issue_comment",
+      "api",
+      "gh",
+      "git_push"
+     ]
+    }
    }
   }
  },
@@ -556,7 +610,28 @@
        }
       ]
      }
-    ]
+    ],
+    "approved_mcp": {
+     "gh": [
+      "pr_view",
+      "pr_list",
+      "pr_checks",
+      "pr_diff",
+      "issue_view",
+      "issue_list",
+      "run_list",
+      "run_view",
+      "pr_create",
+      "pr_comment",
+      "pr_edit",
+      "pr_merge",
+      "issue_create",
+      "issue_comment",
+      "api",
+      "gh",
+      "git_push"
+     ]
+    }
    }
   }
  },
@@ -698,7 +773,28 @@
        }
       ]
      }
-    ]
+    ],
+    "approved_mcp": {
+     "gh": [
+      "pr_view",
+      "pr_list",
+      "pr_checks",
+      "pr_diff",
+      "issue_view",
+      "issue_list",
+      "run_list",
+      "run_view",
+      "pr_create",
+      "pr_comment",
+      "pr_edit",
+      "pr_merge",
+      "issue_create",
+      "issue_comment",
+      "api",
+      "gh",
+      "git_push"
+     ]
+    }
    }
   }
  },
@@ -946,7 +1042,28 @@
        }
       ]
      }
-    ]
+    ],
+    "approved_mcp": {
+     "gh": [
+      "pr_view",
+      "pr_list",
+      "pr_checks",
+      "pr_diff",
+      "issue_view",
+      "issue_list",
+      "run_list",
+      "run_view",
+      "pr_create",
+      "pr_comment",
+      "pr_edit",
+      "pr_merge",
+      "issue_create",
+      "issue_comment",
+      "api",
+      "gh",
+      "git_push"
+     ]
+    }
    }
   }
  },
@@ -1168,7 +1285,8 @@
        }
       ]
      }
-    ]
+    ],
+    "approved_mcp": {}
    }
   }
  },
@@ -1368,7 +1486,58 @@
        }
       ]
      }
-    ]
+    ],
+    "approved_mcp": {
+     "browser": [
+      "navigate",
+      "snapshot",
+      "click",
+      "type",
+      "press",
+      "hover",
+      "scroll",
+      "evaluate",
+      "screenshot",
+      "close"
+     ],
+     "gh": [
+      "pr_view",
+      "pr_list",
+      "pr_checks",
+      "pr_diff",
+      "issue_view",
+      "issue_list",
+      "run_list",
+      "run_view",
+      "pr_create",
+      "pr_comment",
+      "pr_edit",
+      "pr_merge",
+      "issue_create",
+      "issue_comment",
+      "api",
+      "gh",
+      "git_push"
+     ],
+     "desktop": [
+      "health",
+      "apps",
+      "windows",
+      "read",
+      "screen",
+      "zoom",
+      "verify",
+      "op_status"
+     ],
+     "spaces": [
+      "list_spaces",
+      "space_list_tools",
+      "space_view",
+      "delete_space",
+      "space_sign_in",
+      "space_request_sign_ins"
+     ]
+    }
    }
   }
  },
@@ -1516,7 +1685,17 @@
        }
       ]
      }
-    ]
+    ],
+    "approved_mcp": {
+     "spaces": [
+      "list_spaces",
+      "space_list_tools",
+      "space_view",
+      "delete_space",
+      "space_sign_in",
+      "space_request_sign_ins"
+     ]
+    }
    }
   }
  },
@@ -1661,7 +1840,1245 @@
        }
       ]
      }
+    ],
+    "approved_mcp": {
+     "gh": [
+      "pr_view",
+      "pr_list",
+      "pr_checks",
+      "pr_diff",
+      "issue_view",
+      "issue_list",
+      "run_list",
+      "run_view"
+     ]
+    }
+   }
+  }
+ },
+ {
+  "name": "inbuilt servers, pre-approved plugins and project-allowed MCP tools",
+  "input": {
+   "run": "r1",
+   "runDir": "/data/runs/r1",
+   "kind": "prompt",
+   "task": {
+    "id": "t1",
+    "kind": "task",
+    "session_id": null
+   },
+   "cwd": "/w",
+   "exe": "/opt/huntaway/bin/huntaway",
+   "home": "/home/me",
+   "configDir": "~/.gemini-work",
+   "command": null,
+   "tmp": "/tmp/ha/t1",
+   "model": "gemini-3-pro",
+   "effort": "high",
+   "permissionMode": "acceptEdits",
+   "tools": {
+    "skills_dir": null,
+    "mcp_servers": {
+     "sentry": {
+      "type": "http",
+      "url": "https://mcp.sentry.dev"
+     },
+     "linear": {
+      "type": "http",
+      "url": "https://mcp.linear.app"
+     },
+     "huntaway": {
+      "type": "http",
+      "url": "http://elsewhere"
+     },
+     "asks": {
+      "command": "asks"
+     },
+     "mine": {
+      "command": "mine"
+     },
+     "with space": {
+      "command": "spaced"
+     },
+     "lin": {
+      "command": "lin"
+     }
+    },
+    "allowed": [
+     "mcp__sentry",
+     "mcp__linear__get_issue",
+     "mcp__linear__list__all",
+     "mcp__huntaway",
+     "mcp__with_space__go",
+     "mcp__docs__admin",
+     "Bash(ls:*)"
+    ],
+    "disallowed": [
+     "mcp__off"
     ]
+   },
+   "served": {
+    "gh": true,
+    "desktop": true,
+    "spaces": true,
+    "browser": true,
+    "plugins": [
+     {
+      "name": "docs",
+      "preApproved": true,
+      "tools": [
+       "list_documents",
+       "get_document"
+      ]
+     },
+     {
+      "name": "images",
+      "preApproved": true,
+      "tools": [
+       "generate_image",
+       "edit_image"
+      ]
+     },
+     {
+      "name": "custom",
+      "preApproved": false,
+      "tools": [
+       "anything"
+      ]
+     },
+     {
+      "name": "empty",
+      "preApproved": true,
+      "tools": []
+     },
+     {
+      "name": "off",
+      "preApproved": true,
+      "tools": [
+       "x"
+      ]
+     },
+     {
+      "name": "mine",
+      "preApproved": true,
+      "tools": [
+       "x"
+      ]
+     }
+    ]
+   },
+   "githubAccount": "me",
+   "systemPrompt": "You are an agent.",
+   "prompt": "Do it.",
+   "promptId": "p1",
+   "mcp": {
+    "url": "http://127.0.0.1:1/api/mcp/r1/",
+    "secret": "s",
+    "manifest": {
+     "initializeResult": {
+      "instructions": "The board."
+     },
+     "toolsListResult": {
+      "tools": [
+       {
+        "name": "get_task"
+       }
+      ]
+     }
+    }
+   }
+  },
+  "expected": {
+   "program": "/opt/huntaway/bin/huntaway",
+   "args": [
+    "acp-run",
+    "/data/runs/r1/acp.json"
+   ],
+   "env": [
+    [
+     "TMPDIR",
+     "/tmp/ha/t1"
+    ],
+    [
+     "HUNTAWAY_TASK_ID",
+     "t1"
+    ],
+    [
+     "GEMINI_HOME",
+     "/home/me/.gemini-work"
+    ]
+   ],
+   "cwd": "/w",
+   "configDir": "~/.gemini-work",
+   "prompt": "{\"type\":\"user\",\"uuid\":\"p1\",\"message\":{\"role\":\"user\",\"content\":\"Do it.\"}}\n",
+   "input": true,
+   "promptId": null,
+   "systemPrompt": null,
+   "mcpServers": {
+    "huntaway": {
+     "type": "http",
+     "url": "http://127.0.0.1:1/api/mcp/r1/huntaway",
+     "headers": {
+      "Authorization": "Bearer s"
+     },
+     "timeout": 86400000
+    },
+    "gh": {
+     "type": "http",
+     "url": "http://127.0.0.1:1/api/mcp/r1/gh",
+     "headers": {
+      "Authorization": "Bearer s"
+     },
+     "timeout": 900000
+    },
+    "desktop": {
+     "type": "http",
+     "url": "http://127.0.0.1:1/api/mcp/r1/desktop",
+     "headers": {
+      "Authorization": "Bearer s"
+     },
+     "timeout": 300000
+    },
+    "spaces": {
+     "type": "http",
+     "url": "http://127.0.0.1:1/api/mcp/r1/spaces",
+     "headers": {
+      "Authorization": "Bearer s"
+     },
+     "timeout": 3600000
+    },
+    "browser": {
+     "type": "http",
+     "url": "http://127.0.0.1:1/api/mcp/r1/browser",
+     "headers": {
+      "Authorization": "Bearer s"
+     },
+     "timeout": 900000
+    },
+    "docs": {
+     "type": "http",
+     "url": "http://127.0.0.1:1/api/mcp/r1/docs",
+     "headers": {
+      "Authorization": "Bearer s"
+     }
+    },
+    "images": {
+     "type": "http",
+     "url": "http://127.0.0.1:1/api/mcp/r1/images",
+     "headers": {
+      "Authorization": "Bearer s"
+     }
+    },
+    "custom": {
+     "type": "http",
+     "url": "http://127.0.0.1:1/api/mcp/r1/custom",
+     "headers": {
+      "Authorization": "Bearer s"
+     }
+    },
+    "empty": {
+     "type": "http",
+     "url": "http://127.0.0.1:1/api/mcp/r1/empty",
+     "headers": {
+      "Authorization": "Bearer s"
+     }
+    },
+    "sentry": {
+     "type": "http",
+     "url": "https://mcp.sentry.dev"
+    },
+    "linear": {
+     "type": "http",
+     "url": "https://mcp.linear.app"
+    },
+    "asks": {
+     "command": "asks"
+    },
+    "mine": {
+     "command": "mine"
+    },
+    "with space": {
+     "command": "spaced"
+    },
+    "lin": {
+     "command": "lin"
+    }
+   },
+   "mcpRun": {
+    "cwd": "/w",
+    "github_account": "me",
+    "review": false,
+    "in_process": false,
+    "desktop": true,
+    "spaces": true,
+    "browser": true
+   },
+   "acp": {
+    "cwd": "/w",
+    "program": "agy",
+    "args": [
+     "acp"
+    ],
+    "session_id": null,
+    "model": "gemini-3-pro",
+    "effort": "high",
+    "mode": "acceptEdits",
+    "system_prompt": "You are an agent.",
+    "input": true,
+    "requests_on_output": true,
+    "mcp_servers": [
+     {
+      "type": "http",
+      "name": "huntaway",
+      "url": "http://127.0.0.1:1/api/mcp/r1/huntaway",
+      "headers": [
+       {
+        "name": "Authorization",
+        "value": "Bearer s"
+       }
+      ]
+     },
+     {
+      "type": "http",
+      "name": "gh",
+      "url": "http://127.0.0.1:1/api/mcp/r1/gh",
+      "headers": [
+       {
+        "name": "Authorization",
+        "value": "Bearer s"
+       }
+      ]
+     },
+     {
+      "type": "http",
+      "name": "desktop",
+      "url": "http://127.0.0.1:1/api/mcp/r1/desktop",
+      "headers": [
+       {
+        "name": "Authorization",
+        "value": "Bearer s"
+       }
+      ]
+     },
+     {
+      "type": "http",
+      "name": "spaces",
+      "url": "http://127.0.0.1:1/api/mcp/r1/spaces",
+      "headers": [
+       {
+        "name": "Authorization",
+        "value": "Bearer s"
+       }
+      ]
+     },
+     {
+      "type": "http",
+      "name": "browser",
+      "url": "http://127.0.0.1:1/api/mcp/r1/browser",
+      "headers": [
+       {
+        "name": "Authorization",
+        "value": "Bearer s"
+       }
+      ]
+     },
+     {
+      "type": "http",
+      "name": "docs",
+      "url": "http://127.0.0.1:1/api/mcp/r1/docs",
+      "headers": [
+       {
+        "name": "Authorization",
+        "value": "Bearer s"
+       }
+      ]
+     },
+     {
+      "type": "http",
+      "name": "images",
+      "url": "http://127.0.0.1:1/api/mcp/r1/images",
+      "headers": [
+       {
+        "name": "Authorization",
+        "value": "Bearer s"
+       }
+      ]
+     },
+     {
+      "type": "http",
+      "name": "custom",
+      "url": "http://127.0.0.1:1/api/mcp/r1/custom",
+      "headers": [
+       {
+        "name": "Authorization",
+        "value": "Bearer s"
+       }
+      ]
+     },
+     {
+      "type": "http",
+      "name": "empty",
+      "url": "http://127.0.0.1:1/api/mcp/r1/empty",
+      "headers": [
+       {
+        "name": "Authorization",
+        "value": "Bearer s"
+       }
+      ]
+     },
+     {
+      "type": "http",
+      "name": "sentry",
+      "url": "https://mcp.sentry.dev",
+      "headers": []
+     },
+     {
+      "type": "http",
+      "name": "linear",
+      "url": "https://mcp.linear.app",
+      "headers": []
+     },
+     {
+      "name": "asks",
+      "command": "asks",
+      "args": [],
+      "env": []
+     },
+     {
+      "name": "mine",
+      "command": "mine",
+      "args": [],
+      "env": []
+     },
+     {
+      "name": "with space",
+      "command": "spaced",
+      "args": [],
+      "env": []
+     },
+     {
+      "name": "lin",
+      "command": "lin",
+      "args": [],
+      "env": []
+     }
+    ],
+    "approved_mcp": {
+     "browser": [
+      "navigate",
+      "snapshot",
+      "click",
+      "type",
+      "press",
+      "hover",
+      "scroll",
+      "evaluate",
+      "screenshot",
+      "close"
+     ],
+     "docs": [
+      "list_documents",
+      "get_document"
+     ],
+     "images": [
+      "generate_image",
+      "edit_image"
+     ],
+     "gh": [
+      "pr_view",
+      "pr_list",
+      "pr_checks",
+      "pr_diff",
+      "issue_view",
+      "issue_list",
+      "run_list",
+      "run_view",
+      "pr_create",
+      "pr_comment",
+      "pr_edit",
+      "pr_merge",
+      "issue_create",
+      "issue_comment",
+      "api",
+      "gh",
+      "git_push"
+     ],
+     "desktop": [
+      "health",
+      "apps",
+      "windows",
+      "read",
+      "screen",
+      "zoom",
+      "verify",
+      "op_status"
+     ],
+     "spaces": [
+      "list_spaces",
+      "space_list_tools",
+      "space_view",
+      "delete_space",
+      "space_sign_in",
+      "space_request_sign_ins"
+     ],
+     "sentry": "all",
+     "linear": [
+      "get_issue",
+      "list__all"
+     ],
+     "with space": [
+      "go"
+     ]
+    }
+   }
+  }
+ },
+ {
+  "name": "a reviewer in auto mode",
+  "input": {
+   "run": "r1",
+   "runDir": "/data/runs/r1",
+   "kind": "prompt",
+   "task": {
+    "id": "t1",
+    "kind": "review",
+    "session_id": null
+   },
+   "cwd": "/w",
+   "exe": "/opt/huntaway/bin/huntaway",
+   "home": "/home/me",
+   "configDir": "~/.gemini-work",
+   "command": null,
+   "tmp": "/tmp/ha/t1",
+   "model": "gemini-3-pro",
+   "effort": "high",
+   "permissionMode": "auto",
+   "tools": {
+    "skills_dir": null,
+    "mcp_servers": {},
+    "allowed": [],
+    "disallowed": []
+   },
+   "served": {
+    "gh": true,
+    "desktop": false
+   },
+   "githubAccount": "me",
+   "systemPrompt": "You are an agent.",
+   "prompt": "Do it.",
+   "promptId": "p1",
+   "mcp": {
+    "url": "http://127.0.0.1:1/api/mcp/r1/",
+    "secret": "s",
+    "manifest": {
+     "initializeResult": {
+      "instructions": "The board."
+     },
+     "toolsListResult": {
+      "tools": [
+       {
+        "name": "get_task"
+       }
+      ]
+     }
+    }
+   }
+  },
+  "expected": {
+   "program": "/opt/huntaway/bin/huntaway",
+   "args": [
+    "acp-run",
+    "/data/runs/r1/acp.json"
+   ],
+   "env": [
+    [
+     "TMPDIR",
+     "/tmp/ha/t1"
+    ],
+    [
+     "HUNTAWAY_TASK_ID",
+     "t1"
+    ],
+    [
+     "GEMINI_HOME",
+     "/home/me/.gemini-work"
+    ]
+   ],
+   "cwd": "/w",
+   "configDir": "~/.gemini-work",
+   "prompt": "{\"type\":\"user\",\"uuid\":\"p1\",\"message\":{\"role\":\"user\",\"content\":\"Do it.\"}}\n",
+   "input": true,
+   "promptId": null,
+   "systemPrompt": null,
+   "mcpServers": {
+    "huntaway": {
+     "type": "http",
+     "url": "http://127.0.0.1:1/api/mcp/r1/huntaway",
+     "headers": {
+      "Authorization": "Bearer s"
+     },
+     "timeout": 86400000
+    },
+    "gh": {
+     "type": "http",
+     "url": "http://127.0.0.1:1/api/mcp/r1/gh",
+     "headers": {
+      "Authorization": "Bearer s"
+     },
+     "timeout": 900000
+    }
+   },
+   "mcpRun": {
+    "cwd": "/w",
+    "github_account": "me",
+    "review": true,
+    "in_process": false,
+    "desktop": false
+   },
+   "acp": {
+    "cwd": "/w",
+    "program": "agy",
+    "args": [
+     "acp"
+    ],
+    "session_id": null,
+    "model": "gemini-3-pro",
+    "effort": "high",
+    "mode": "auto",
+    "system_prompt": "You are an agent.",
+    "input": true,
+    "requests_on_output": true,
+    "mcp_servers": [
+     {
+      "type": "http",
+      "name": "huntaway",
+      "url": "http://127.0.0.1:1/api/mcp/r1/huntaway",
+      "headers": [
+       {
+        "name": "Authorization",
+        "value": "Bearer s"
+       }
+      ]
+     },
+     {
+      "type": "http",
+      "name": "gh",
+      "url": "http://127.0.0.1:1/api/mcp/r1/gh",
+      "headers": [
+       {
+        "name": "Authorization",
+        "value": "Bearer s"
+       }
+      ]
+     }
+    ],
+    "approved_mcp": {
+     "gh": [
+      "pr_view",
+      "pr_list",
+      "pr_checks",
+      "pr_diff",
+      "issue_view",
+      "issue_list",
+      "run_list",
+      "run_view"
+     ]
+    }
+   }
+  }
+ },
+ {
+  "name": "plan mode",
+  "input": {
+   "run": "r1",
+   "runDir": "/data/runs/r1",
+   "kind": "prompt",
+   "task": {
+    "id": "t1",
+    "kind": "task",
+    "session_id": null
+   },
+   "cwd": "/w",
+   "exe": "/opt/huntaway/bin/huntaway",
+   "home": "/home/me",
+   "configDir": "~/.gemini-work",
+   "command": null,
+   "tmp": "/tmp/ha/t1",
+   "model": "gemini-3-pro",
+   "effort": "high",
+   "permissionMode": "plan",
+   "tools": {
+    "skills_dir": null,
+    "mcp_servers": {},
+    "allowed": [],
+    "disallowed": []
+   },
+   "served": {
+    "gh": true,
+    "desktop": false
+   },
+   "githubAccount": "me",
+   "systemPrompt": "You are an agent.",
+   "prompt": "Do it.",
+   "promptId": "p1",
+   "mcp": {
+    "url": "http://127.0.0.1:1/api/mcp/r1/",
+    "secret": "s",
+    "manifest": {
+     "initializeResult": {
+      "instructions": "The board."
+     },
+     "toolsListResult": {
+      "tools": [
+       {
+        "name": "get_task"
+       }
+      ]
+     }
+    }
+   }
+  },
+  "expected": {
+   "program": "/opt/huntaway/bin/huntaway",
+   "args": [
+    "acp-run",
+    "/data/runs/r1/acp.json"
+   ],
+   "env": [
+    [
+     "TMPDIR",
+     "/tmp/ha/t1"
+    ],
+    [
+     "HUNTAWAY_TASK_ID",
+     "t1"
+    ],
+    [
+     "GEMINI_HOME",
+     "/home/me/.gemini-work"
+    ]
+   ],
+   "cwd": "/w",
+   "configDir": "~/.gemini-work",
+   "prompt": "{\"type\":\"user\",\"uuid\":\"p1\",\"message\":{\"role\":\"user\",\"content\":\"Do it.\"}}\n",
+   "input": true,
+   "promptId": null,
+   "systemPrompt": null,
+   "mcpServers": {
+    "huntaway": {
+     "type": "http",
+     "url": "http://127.0.0.1:1/api/mcp/r1/huntaway",
+     "headers": {
+      "Authorization": "Bearer s"
+     },
+     "timeout": 86400000
+    },
+    "gh": {
+     "type": "http",
+     "url": "http://127.0.0.1:1/api/mcp/r1/gh",
+     "headers": {
+      "Authorization": "Bearer s"
+     },
+     "timeout": 900000
+    }
+   },
+   "mcpRun": {
+    "cwd": "/w",
+    "github_account": "me",
+    "review": false,
+    "in_process": false,
+    "desktop": false
+   },
+   "acp": {
+    "cwd": "/w",
+    "program": "agy",
+    "args": [
+     "acp"
+    ],
+    "session_id": null,
+    "model": "gemini-3-pro",
+    "effort": "high",
+    "mode": "plan",
+    "system_prompt": "You are an agent.",
+    "input": true,
+    "requests_on_output": true,
+    "mcp_servers": [
+     {
+      "type": "http",
+      "name": "huntaway",
+      "url": "http://127.0.0.1:1/api/mcp/r1/huntaway",
+      "headers": [
+       {
+        "name": "Authorization",
+        "value": "Bearer s"
+       }
+      ]
+     },
+     {
+      "type": "http",
+      "name": "gh",
+      "url": "http://127.0.0.1:1/api/mcp/r1/gh",
+      "headers": [
+       {
+        "name": "Authorization",
+        "value": "Bearer s"
+       }
+      ]
+     }
+    ],
+    "approved_mcp": {
+     "gh": [
+      "pr_view",
+      "pr_list",
+      "pr_checks",
+      "pr_diff",
+      "issue_view",
+      "issue_list",
+      "run_list",
+      "run_view"
+     ]
+    }
+   }
+  }
+ },
+ {
+  "name": "auto mode",
+  "input": {
+   "run": "r1",
+   "runDir": "/data/runs/r1",
+   "kind": "prompt",
+   "task": {
+    "id": "t1",
+    "kind": "task",
+    "session_id": null
+   },
+   "cwd": "/w",
+   "exe": "/opt/huntaway/bin/huntaway",
+   "home": "/home/me",
+   "configDir": "~/.gemini-work",
+   "command": null,
+   "tmp": "/tmp/ha/t1",
+   "model": "gemini-3-pro",
+   "effort": "high",
+   "permissionMode": "auto",
+   "tools": {
+    "skills_dir": null,
+    "mcp_servers": {},
+    "allowed": [],
+    "disallowed": []
+   },
+   "served": {
+    "gh": true,
+    "desktop": false
+   },
+   "githubAccount": "me",
+   "systemPrompt": "You are an agent.",
+   "prompt": "Do it.",
+   "promptId": "p1",
+   "mcp": {
+    "url": "http://127.0.0.1:1/api/mcp/r1/",
+    "secret": "s",
+    "manifest": {
+     "initializeResult": {
+      "instructions": "The board."
+     },
+     "toolsListResult": {
+      "tools": [
+       {
+        "name": "get_task"
+       }
+      ]
+     }
+    }
+   }
+  },
+  "expected": {
+   "program": "/opt/huntaway/bin/huntaway",
+   "args": [
+    "acp-run",
+    "/data/runs/r1/acp.json"
+   ],
+   "env": [
+    [
+     "TMPDIR",
+     "/tmp/ha/t1"
+    ],
+    [
+     "HUNTAWAY_TASK_ID",
+     "t1"
+    ],
+    [
+     "GEMINI_HOME",
+     "/home/me/.gemini-work"
+    ]
+   ],
+   "cwd": "/w",
+   "configDir": "~/.gemini-work",
+   "prompt": "{\"type\":\"user\",\"uuid\":\"p1\",\"message\":{\"role\":\"user\",\"content\":\"Do it.\"}}\n",
+   "input": true,
+   "promptId": null,
+   "systemPrompt": null,
+   "mcpServers": {
+    "huntaway": {
+     "type": "http",
+     "url": "http://127.0.0.1:1/api/mcp/r1/huntaway",
+     "headers": {
+      "Authorization": "Bearer s"
+     },
+     "timeout": 86400000
+    },
+    "gh": {
+     "type": "http",
+     "url": "http://127.0.0.1:1/api/mcp/r1/gh",
+     "headers": {
+      "Authorization": "Bearer s"
+     },
+     "timeout": 900000
+    }
+   },
+   "mcpRun": {
+    "cwd": "/w",
+    "github_account": "me",
+    "review": false,
+    "in_process": false,
+    "desktop": false
+   },
+   "acp": {
+    "cwd": "/w",
+    "program": "agy",
+    "args": [
+     "acp"
+    ],
+    "session_id": null,
+    "model": "gemini-3-pro",
+    "effort": "high",
+    "mode": "auto",
+    "system_prompt": "You are an agent.",
+    "input": true,
+    "requests_on_output": true,
+    "mcp_servers": [
+     {
+      "type": "http",
+      "name": "huntaway",
+      "url": "http://127.0.0.1:1/api/mcp/r1/huntaway",
+      "headers": [
+       {
+        "name": "Authorization",
+        "value": "Bearer s"
+       }
+      ]
+     },
+     {
+      "type": "http",
+      "name": "gh",
+      "url": "http://127.0.0.1:1/api/mcp/r1/gh",
+      "headers": [
+       {
+        "name": "Authorization",
+        "value": "Bearer s"
+       }
+      ]
+     }
+    ],
+    "approved_mcp": {
+     "gh": [
+      "pr_view",
+      "pr_list",
+      "pr_checks",
+      "pr_diff",
+      "issue_view",
+      "issue_list",
+      "run_list",
+      "run_view",
+      "pr_create",
+      "pr_comment",
+      "pr_edit",
+      "pr_merge",
+      "issue_create",
+      "issue_comment",
+      "api",
+      "gh",
+      "git_push"
+     ]
+    }
+   }
+  }
+ },
+ {
+  "name": "a project's own gh",
+  "input": {
+   "run": "r1",
+   "runDir": "/data/runs/r1",
+   "kind": "prompt",
+   "task": {
+    "id": "t1",
+    "kind": "task",
+    "session_id": null
+   },
+   "cwd": "/w",
+   "exe": "/opt/huntaway/bin/huntaway",
+   "home": "/home/me",
+   "configDir": "~/.gemini-work",
+   "command": null,
+   "tmp": "/tmp/ha/t1",
+   "model": "gemini-3-pro",
+   "effort": "high",
+   "permissionMode": "acceptEdits",
+   "tools": {
+    "skills_dir": null,
+    "mcp_servers": {
+     "gh": {
+      "command": "my-gh"
+     }
+    },
+    "allowed": [],
+    "disallowed": []
+   },
+   "served": {
+    "gh": true,
+    "desktop": false
+   },
+   "githubAccount": "me",
+   "systemPrompt": "You are an agent.",
+   "prompt": "Do it.",
+   "promptId": "p1",
+   "mcp": {
+    "url": "http://127.0.0.1:1/api/mcp/r1/",
+    "secret": "s",
+    "manifest": {
+     "initializeResult": {
+      "instructions": "The board."
+     },
+     "toolsListResult": {
+      "tools": [
+       {
+        "name": "get_task"
+       }
+      ]
+     }
+    }
+   }
+  },
+  "expected": {
+   "program": "/opt/huntaway/bin/huntaway",
+   "args": [
+    "acp-run",
+    "/data/runs/r1/acp.json"
+   ],
+   "env": [
+    [
+     "TMPDIR",
+     "/tmp/ha/t1"
+    ],
+    [
+     "HUNTAWAY_TASK_ID",
+     "t1"
+    ],
+    [
+     "GEMINI_HOME",
+     "/home/me/.gemini-work"
+    ]
+   ],
+   "cwd": "/w",
+   "configDir": "~/.gemini-work",
+   "prompt": "{\"type\":\"user\",\"uuid\":\"p1\",\"message\":{\"role\":\"user\",\"content\":\"Do it.\"}}\n",
+   "input": true,
+   "promptId": null,
+   "systemPrompt": null,
+   "mcpServers": {
+    "huntaway": {
+     "type": "http",
+     "url": "http://127.0.0.1:1/api/mcp/r1/huntaway",
+     "headers": {
+      "Authorization": "Bearer s"
+     },
+     "timeout": 86400000
+    },
+    "gh": {
+     "command": "my-gh"
+    }
+   },
+   "mcpRun": {
+    "cwd": "/w",
+    "github_account": "me",
+    "review": false,
+    "in_process": false,
+    "desktop": false
+   },
+   "acp": {
+    "cwd": "/w",
+    "program": "agy",
+    "args": [
+     "acp"
+    ],
+    "session_id": null,
+    "model": "gemini-3-pro",
+    "effort": "high",
+    "mode": "acceptEdits",
+    "system_prompt": "You are an agent.",
+    "input": true,
+    "requests_on_output": true,
+    "mcp_servers": [
+     {
+      "type": "http",
+      "name": "huntaway",
+      "url": "http://127.0.0.1:1/api/mcp/r1/huntaway",
+      "headers": [
+       {
+        "name": "Authorization",
+        "value": "Bearer s"
+       }
+      ]
+     },
+     {
+      "name": "gh",
+      "command": "my-gh",
+      "args": [],
+      "env": []
+     }
+    ],
+    "approved_mcp": {}
+   }
+  }
+ },
+ {
+  "name": "a project's own gh, allowed",
+  "input": {
+   "run": "r1",
+   "runDir": "/data/runs/r1",
+   "kind": "prompt",
+   "task": {
+    "id": "t1",
+    "kind": "task",
+    "session_id": null
+   },
+   "cwd": "/w",
+   "exe": "/opt/huntaway/bin/huntaway",
+   "home": "/home/me",
+   "configDir": "~/.gemini-work",
+   "command": null,
+   "tmp": "/tmp/ha/t1",
+   "model": "gemini-3-pro",
+   "effort": "high",
+   "permissionMode": "acceptEdits",
+   "tools": {
+    "skills_dir": null,
+    "mcp_servers": {
+     "gh": {
+      "command": "my-gh"
+     }
+    },
+    "allowed": [
+     "mcp__gh"
+    ],
+    "disallowed": []
+   },
+   "served": {
+    "gh": true,
+    "desktop": false
+   },
+   "githubAccount": "me",
+   "systemPrompt": "You are an agent.",
+   "prompt": "Do it.",
+   "promptId": "p1",
+   "mcp": {
+    "url": "http://127.0.0.1:1/api/mcp/r1/",
+    "secret": "s",
+    "manifest": {
+     "initializeResult": {
+      "instructions": "The board."
+     },
+     "toolsListResult": {
+      "tools": [
+       {
+        "name": "get_task"
+       }
+      ]
+     }
+    }
+   }
+  },
+  "expected": {
+   "program": "/opt/huntaway/bin/huntaway",
+   "args": [
+    "acp-run",
+    "/data/runs/r1/acp.json"
+   ],
+   "env": [
+    [
+     "TMPDIR",
+     "/tmp/ha/t1"
+    ],
+    [
+     "HUNTAWAY_TASK_ID",
+     "t1"
+    ],
+    [
+     "GEMINI_HOME",
+     "/home/me/.gemini-work"
+    ]
+   ],
+   "cwd": "/w",
+   "configDir": "~/.gemini-work",
+   "prompt": "{\"type\":\"user\",\"uuid\":\"p1\",\"message\":{\"role\":\"user\",\"content\":\"Do it.\"}}\n",
+   "input": true,
+   "promptId": null,
+   "systemPrompt": null,
+   "mcpServers": {
+    "huntaway": {
+     "type": "http",
+     "url": "http://127.0.0.1:1/api/mcp/r1/huntaway",
+     "headers": {
+      "Authorization": "Bearer s"
+     },
+     "timeout": 86400000
+    },
+    "gh": {
+     "command": "my-gh"
+    }
+   },
+   "mcpRun": {
+    "cwd": "/w",
+    "github_account": "me",
+    "review": false,
+    "in_process": false,
+    "desktop": false
+   },
+   "acp": {
+    "cwd": "/w",
+    "program": "agy",
+    "args": [
+     "acp"
+    ],
+    "session_id": null,
+    "model": "gemini-3-pro",
+    "effort": "high",
+    "mode": "acceptEdits",
+    "system_prompt": "You are an agent.",
+    "input": true,
+    "requests_on_output": true,
+    "mcp_servers": [
+     {
+      "type": "http",
+      "name": "huntaway",
+      "url": "http://127.0.0.1:1/api/mcp/r1/huntaway",
+      "headers": [
+       {
+        "name": "Authorization",
+        "value": "Bearer s"
+       }
+      ]
+     },
+     {
+      "name": "gh",
+      "command": "my-gh",
+      "args": [],
+      "env": []
+     }
+    ],
+    "approved_mcp": {
+     "gh": "all"
+    }
    }
   }
  },
@@ -1803,7 +3220,28 @@
        }
       ]
      }
-    ]
+    ],
+    "approved_mcp": {
+     "gh": [
+      "pr_view",
+      "pr_list",
+      "pr_checks",
+      "pr_diff",
+      "issue_view",
+      "issue_list",
+      "run_list",
+      "run_view",
+      "pr_create",
+      "pr_comment",
+      "pr_edit",
+      "pr_merge",
+      "issue_create",
+      "issue_comment",
+      "api",
+      "gh",
+      "git_push"
+     ]
+    }
    }
   }
  }

@@ -7710,6 +7710,2050 @@
   }
  },
  {
+  "name": "Claude in Chrome",
+  "input": {
+   "run": "RUN",
+   "runDir": "/data/runs/RUN",
+   "kind": "prompt",
+   "task": {
+    "id": "TASK",
+    "kind": "task",
+    "merging": false,
+    "session_id": null
+   },
+   "cwd": "/repo",
+   "program": "claude",
+   "exe": "/opt/huntaway/bin/huntaway",
+   "home": "/home/me",
+   "configDir": null,
+   "apiEnv": [],
+   "telemetryEnv": [],
+   "tmp": "/tmp/ha-0/TASKTMP",
+   "resumeAt": null,
+   "model": "opus",
+   "effort": "high",
+   "permissionMode": "default",
+   "rules": null,
+   "tools": {
+    "skills_dir": null,
+    "mcp_servers": {},
+    "allowed": [],
+    "disallowed": []
+   },
+   "served": {
+    "gh": true,
+    "desktop": false,
+    "plugins": [
+     {
+      "name": "docs",
+      "preApproved": true
+     }
+    ]
+   },
+   "githubAccount": null,
+   "addDirs": [],
+   "attachmentDirs": [],
+   "prompt": "# WEB-1: Fix it\n\n---\n\nStart working on this task.\n\nhello\n",
+   "promptId": "PROMPT",
+   "systemPrompt": "",
+   "mcp": {
+    "url": "/api/mcp/RUN/",
+    "secret": "SECRET",
+    "manifest": {
+     "initializeResult": {
+      "protocolVersion": "2025-11-25",
+      "capabilities": {
+       "tools": {}
+      },
+      "serverInfo": {
+       "name": "huntaway",
+       "version": "0.1.0"
+      },
+      "instructions": "Tools for the Huntaway board, a kanban board where each task is worked by its own Claude agent. The board has a profile for each Claude login (e.g. work, personal), each with its own projects and tasks. Besides your own profile's, you can use the boards of the profiles that let your agents in (each profile chooses which, in Settings → Profiles). list_projects shows every project you can use, labelled with its profile and host. The other tools take a project or task from any of them by id or key; an unqualified key means your own profile's board first, and one used on several other boards must be qualified as <profile>:<key> (e.g. work:SD-3) or with the profile argument. A task created in another profile's project runs under that profile's Claude login. Don't create a project the user refers to as if it existed: if list_projects doesn't show it, it may be on a profile's board you can't use, so ask the user. To split a piece of work into smaller tasks that are each reviewed and merged on their own and then land together, create them with merges_into that task (new subprojects can't be made any more); group related tasks, across projects too, in a pen."
+     },
+     "toolsListResult": {
+      "tools": [
+       {
+        "name": "request_user_input"
+       },
+       {
+        "name": "finish_work"
+       },
+       {
+        "name": "track_work"
+       },
+       {
+        "name": "untrack_work"
+       },
+       {
+        "name": "list_tracked_work"
+       },
+       {
+        "name": "wait"
+       },
+       {
+        "name": "background_wait"
+       },
+       {
+        "name": "list_projects"
+       },
+       {
+        "name": "list_tasks"
+       },
+       {
+        "name": "get_task"
+       },
+       {
+        "name": "get_task_field"
+       },
+       {
+        "name": "create_task"
+       },
+       {
+        "name": "update_task"
+       },
+       {
+        "name": "delete_task"
+       },
+       {
+        "name": "list_pens"
+       },
+       {
+        "name": "create_pen"
+       },
+       {
+        "name": "update_pen"
+       },
+       {
+        "name": "delete_pen"
+       },
+       {
+        "name": "send_to_task"
+       },
+       {
+        "name": "get_project"
+       },
+       {
+        "name": "update_project"
+       },
+       {
+        "name": "create_project"
+       },
+       {
+        "name": "list_automations"
+       },
+       {
+        "name": "create_automation"
+       },
+       {
+        "name": "update_automation"
+       },
+       {
+        "name": "delete_automation"
+       },
+       {
+        "name": "run_automation"
+       },
+       {
+        "name": "list_workflows"
+       },
+       {
+        "name": "create_workflow"
+       },
+       {
+        "name": "update_workflow"
+       },
+       {
+        "name": "delete_workflow"
+       },
+       {
+        "name": "run_workflow"
+       }
+      ]
+     }
+    }
+   },
+   "chrome": true
+  },
+  "expected": {
+   "program": "claude",
+   "args": [
+    "-p",
+    "--output-format",
+    "stream-json",
+    "--verbose",
+    "--include-partial-messages",
+    "--input-format",
+    "stream-json",
+    "--replay-user-messages",
+    "--append-system-prompt-file",
+    "/data/runs/RUN/system-prompt.md",
+    "--permission-mode",
+    "default",
+    "--permission-prompt-tool",
+    "stdio",
+    "--settings",
+    "{\"hooks\":{\"PreToolUse\":[{\"matcher\":\"Bash\",\"hooks\":[{\"type\":\"command\",\"command\":\"'/opt/huntaway/bin/huntaway' gh-hook\",\"timeout\":10}]}]}}",
+    "--allowedTools",
+    "mcp__huntaway",
+    "mcp__docs",
+    "mcp__gh__pr_view",
+    "mcp__gh__pr_list",
+    "mcp__gh__pr_checks",
+    "mcp__gh__pr_diff",
+    "mcp__gh__issue_view",
+    "mcp__gh__issue_list",
+    "mcp__gh__run_list",
+    "mcp__gh__run_view",
+    "--model",
+    "opus",
+    "--effort",
+    "high",
+    "--chrome",
+    "--add-dir",
+    "/tmp/ha-0/TASKTMP",
+    "--mcp-config",
+    "/data/runs/RUN/mcp.json"
+   ],
+   "env": [
+    [
+     "MCP_TOOL_TIMEOUT",
+     "86400000"
+    ],
+    [
+     "CLAUDE_CODE_ENABLE_TODO_TOOLS",
+     "1"
+    ],
+    [
+     "CLAUDE_CODE_ENABLE_TASKS",
+     "0"
+    ],
+    [
+     "TMPDIR",
+     "/tmp/ha-0/TASKTMP"
+    ],
+    [
+     "HUNTAWAY_TASK_ID",
+     "TASK"
+    ]
+   ],
+   "cwd": "/repo",
+   "configDir": null,
+   "prompt": "{\"type\":\"control_request\",\"request_id\":\"huntaway-init-RUN\",\"request\":{\"subtype\":\"initialize\",\"sdkMcpServers\":[\"huntaway\"],\"sdkMcpServerConfigs\":{\"huntaway\":{\"timeout\":86400000,\"disableAutoBackground\":true}},\"sdkMcpServerManifests\":{\"huntaway\":{\"initializeResult\":{\"protocolVersion\":\"2025-11-25\",\"capabilities\":{\"tools\":{}},\"serverInfo\":{\"name\":\"huntaway\",\"version\":\"0.1.0\"},\"instructions\":\"Tools for the Huntaway board, a kanban board where each task is worked by its own Claude agent. The board has a profile for each Claude login (e.g. work, personal), each with its own projects and tasks. Besides your own profile's, you can use the boards of the profiles that let your agents in (each profile chooses which, in Settings → Profiles). list_projects shows every project you can use, labelled with its profile and host. The other tools take a project or task from any of them by id or key; an unqualified key means your own profile's board first, and one used on several other boards must be qualified as <profile>:<key> (e.g. work:SD-3) or with the profile argument. A task created in another profile's project runs under that profile's Claude login. Don't create a project the user refers to as if it existed: if list_projects doesn't show it, it may be on a profile's board you can't use, so ask the user. To split a piece of work into smaller tasks that are each reviewed and merged on their own and then land together, create them with merges_into that task (new subprojects can't be made any more); group related tasks, across projects too, in a pen.\"},\"toolsListResult\":{\"tools\":[{\"name\":\"request_user_input\"},{\"name\":\"finish_work\"},{\"name\":\"track_work\"},{\"name\":\"untrack_work\"},{\"name\":\"list_tracked_work\"},{\"name\":\"wait\"},{\"name\":\"background_wait\"},{\"name\":\"list_projects\"},{\"name\":\"list_tasks\"},{\"name\":\"get_task\"},{\"name\":\"get_task_field\"},{\"name\":\"create_task\"},{\"name\":\"update_task\"},{\"name\":\"delete_task\"},{\"name\":\"list_pens\"},{\"name\":\"create_pen\"},{\"name\":\"update_pen\"},{\"name\":\"delete_pen\"},{\"name\":\"send_to_task\"},{\"name\":\"get_project\"},{\"name\":\"update_project\"},{\"name\":\"create_project\"},{\"name\":\"list_automations\"},{\"name\":\"create_automation\"},{\"name\":\"update_automation\"},{\"name\":\"delete_automation\"},{\"name\":\"run_automation\"},{\"name\":\"list_workflows\"},{\"name\":\"create_workflow\"},{\"name\":\"update_workflow\"},{\"name\":\"delete_workflow\"},{\"name\":\"run_workflow\"}]}}}}}\n{\"type\":\"user\",\"uuid\":\"PROMPT\",\"message\":{\"role\":\"user\",\"content\":\"# WEB-1: Fix it\\n\\n---\\n\\nStart working on this task.\\n\\nhello\\n\"}}\n",
+   "input": true,
+   "promptId": "PROMPT",
+   "systemPrompt": "",
+   "mcpServers": {
+    "gh": {
+     "type": "http",
+     "url": "/api/mcp/RUN/gh",
+     "headers": {
+      "Authorization": "Bearer SECRET"
+     },
+     "timeout": 900000
+    },
+    "docs": {
+     "type": "http",
+     "url": "/api/mcp/RUN/docs",
+     "headers": {
+      "Authorization": "Bearer SECRET"
+     }
+    }
+   },
+   "mcpRun": {
+    "cwd": "/repo",
+    "github_account": null,
+    "review": false,
+    "in_process": true,
+    "desktop": false
+   }
+  }
+ },
+ {
+  "name": "Claude in Chrome, the experiment off",
+  "input": {
+   "run": "RUN",
+   "runDir": "/data/runs/RUN",
+   "kind": "prompt",
+   "task": {
+    "id": "TASK",
+    "kind": "task",
+    "merging": false,
+    "session_id": null
+   },
+   "cwd": "/repo",
+   "program": "claude",
+   "exe": "/opt/huntaway/bin/huntaway",
+   "home": "/home/me",
+   "configDir": null,
+   "apiEnv": [],
+   "telemetryEnv": [],
+   "tmp": "/tmp/ha-0/TASKTMP",
+   "resumeAt": null,
+   "model": "opus",
+   "effort": "high",
+   "permissionMode": "default",
+   "rules": null,
+   "tools": {
+    "skills_dir": null,
+    "mcp_servers": {},
+    "allowed": [],
+    "disallowed": []
+   },
+   "served": {
+    "gh": true,
+    "desktop": false,
+    "plugins": [
+     {
+      "name": "docs",
+      "preApproved": true
+     }
+    ]
+   },
+   "githubAccount": null,
+   "addDirs": [],
+   "attachmentDirs": [],
+   "prompt": "# WEB-1: Fix it\n\n---\n\nStart working on this task.\n\nhello\n",
+   "promptId": "PROMPT",
+   "systemPrompt": "",
+   "mcp": {
+    "url": "/api/mcp/RUN/",
+    "secret": "SECRET",
+    "manifest": {
+     "initializeResult": {
+      "protocolVersion": "2025-11-25",
+      "capabilities": {
+       "tools": {}
+      },
+      "serverInfo": {
+       "name": "huntaway",
+       "version": "0.1.0"
+      },
+      "instructions": "Tools for the Huntaway board, a kanban board where each task is worked by its own Claude agent. The board has a profile for each Claude login (e.g. work, personal), each with its own projects and tasks. Besides your own profile's, you can use the boards of the profiles that let your agents in (each profile chooses which, in Settings → Profiles). list_projects shows every project you can use, labelled with its profile and host. The other tools take a project or task from any of them by id or key; an unqualified key means your own profile's board first, and one used on several other boards must be qualified as <profile>:<key> (e.g. work:SD-3) or with the profile argument. A task created in another profile's project runs under that profile's Claude login. Don't create a project the user refers to as if it existed: if list_projects doesn't show it, it may be on a profile's board you can't use, so ask the user. To split a piece of work into smaller tasks that are each reviewed and merged on their own and then land together, create them with merges_into that task (new subprojects can't be made any more); group related tasks, across projects too, in a pen."
+     },
+     "toolsListResult": {
+      "tools": [
+       {
+        "name": "request_user_input"
+       },
+       {
+        "name": "finish_work"
+       },
+       {
+        "name": "track_work"
+       },
+       {
+        "name": "untrack_work"
+       },
+       {
+        "name": "list_tracked_work"
+       },
+       {
+        "name": "wait"
+       },
+       {
+        "name": "background_wait"
+       },
+       {
+        "name": "list_projects"
+       },
+       {
+        "name": "list_tasks"
+       },
+       {
+        "name": "get_task"
+       },
+       {
+        "name": "get_task_field"
+       },
+       {
+        "name": "create_task"
+       },
+       {
+        "name": "update_task"
+       },
+       {
+        "name": "delete_task"
+       },
+       {
+        "name": "list_pens"
+       },
+       {
+        "name": "create_pen"
+       },
+       {
+        "name": "update_pen"
+       },
+       {
+        "name": "delete_pen"
+       },
+       {
+        "name": "send_to_task"
+       },
+       {
+        "name": "get_project"
+       },
+       {
+        "name": "update_project"
+       },
+       {
+        "name": "create_project"
+       },
+       {
+        "name": "list_automations"
+       },
+       {
+        "name": "create_automation"
+       },
+       {
+        "name": "update_automation"
+       },
+       {
+        "name": "delete_automation"
+       },
+       {
+        "name": "run_automation"
+       },
+       {
+        "name": "list_workflows"
+       },
+       {
+        "name": "create_workflow"
+       },
+       {
+        "name": "update_workflow"
+       },
+       {
+        "name": "delete_workflow"
+       },
+       {
+        "name": "run_workflow"
+       }
+      ]
+     }
+    }
+   },
+   "chrome": false
+  },
+  "expected": {
+   "program": "claude",
+   "args": [
+    "-p",
+    "--output-format",
+    "stream-json",
+    "--verbose",
+    "--include-partial-messages",
+    "--input-format",
+    "stream-json",
+    "--replay-user-messages",
+    "--append-system-prompt-file",
+    "/data/runs/RUN/system-prompt.md",
+    "--permission-mode",
+    "default",
+    "--permission-prompt-tool",
+    "stdio",
+    "--settings",
+    "{\"hooks\":{\"PreToolUse\":[{\"matcher\":\"Bash\",\"hooks\":[{\"type\":\"command\",\"command\":\"'/opt/huntaway/bin/huntaway' gh-hook\",\"timeout\":10}]}]}}",
+    "--allowedTools",
+    "mcp__huntaway",
+    "mcp__docs",
+    "mcp__gh__pr_view",
+    "mcp__gh__pr_list",
+    "mcp__gh__pr_checks",
+    "mcp__gh__pr_diff",
+    "mcp__gh__issue_view",
+    "mcp__gh__issue_list",
+    "mcp__gh__run_list",
+    "mcp__gh__run_view",
+    "--model",
+    "opus",
+    "--effort",
+    "high",
+    "--add-dir",
+    "/tmp/ha-0/TASKTMP",
+    "--mcp-config",
+    "/data/runs/RUN/mcp.json"
+   ],
+   "env": [
+    [
+     "MCP_TOOL_TIMEOUT",
+     "86400000"
+    ],
+    [
+     "CLAUDE_CODE_ENABLE_TODO_TOOLS",
+     "1"
+    ],
+    [
+     "CLAUDE_CODE_ENABLE_TASKS",
+     "0"
+    ],
+    [
+     "TMPDIR",
+     "/tmp/ha-0/TASKTMP"
+    ],
+    [
+     "HUNTAWAY_TASK_ID",
+     "TASK"
+    ]
+   ],
+   "cwd": "/repo",
+   "configDir": null,
+   "prompt": "{\"type\":\"control_request\",\"request_id\":\"huntaway-init-RUN\",\"request\":{\"subtype\":\"initialize\",\"sdkMcpServers\":[\"huntaway\"],\"sdkMcpServerConfigs\":{\"huntaway\":{\"timeout\":86400000,\"disableAutoBackground\":true}},\"sdkMcpServerManifests\":{\"huntaway\":{\"initializeResult\":{\"protocolVersion\":\"2025-11-25\",\"capabilities\":{\"tools\":{}},\"serverInfo\":{\"name\":\"huntaway\",\"version\":\"0.1.0\"},\"instructions\":\"Tools for the Huntaway board, a kanban board where each task is worked by its own Claude agent. The board has a profile for each Claude login (e.g. work, personal), each with its own projects and tasks. Besides your own profile's, you can use the boards of the profiles that let your agents in (each profile chooses which, in Settings → Profiles). list_projects shows every project you can use, labelled with its profile and host. The other tools take a project or task from any of them by id or key; an unqualified key means your own profile's board first, and one used on several other boards must be qualified as <profile>:<key> (e.g. work:SD-3) or with the profile argument. A task created in another profile's project runs under that profile's Claude login. Don't create a project the user refers to as if it existed: if list_projects doesn't show it, it may be on a profile's board you can't use, so ask the user. To split a piece of work into smaller tasks that are each reviewed and merged on their own and then land together, create them with merges_into that task (new subprojects can't be made any more); group related tasks, across projects too, in a pen.\"},\"toolsListResult\":{\"tools\":[{\"name\":\"request_user_input\"},{\"name\":\"finish_work\"},{\"name\":\"track_work\"},{\"name\":\"untrack_work\"},{\"name\":\"list_tracked_work\"},{\"name\":\"wait\"},{\"name\":\"background_wait\"},{\"name\":\"list_projects\"},{\"name\":\"list_tasks\"},{\"name\":\"get_task\"},{\"name\":\"get_task_field\"},{\"name\":\"create_task\"},{\"name\":\"update_task\"},{\"name\":\"delete_task\"},{\"name\":\"list_pens\"},{\"name\":\"create_pen\"},{\"name\":\"update_pen\"},{\"name\":\"delete_pen\"},{\"name\":\"send_to_task\"},{\"name\":\"get_project\"},{\"name\":\"update_project\"},{\"name\":\"create_project\"},{\"name\":\"list_automations\"},{\"name\":\"create_automation\"},{\"name\":\"update_automation\"},{\"name\":\"delete_automation\"},{\"name\":\"run_automation\"},{\"name\":\"list_workflows\"},{\"name\":\"create_workflow\"},{\"name\":\"update_workflow\"},{\"name\":\"delete_workflow\"},{\"name\":\"run_workflow\"}]}}}}}\n{\"type\":\"user\",\"uuid\":\"PROMPT\",\"message\":{\"role\":\"user\",\"content\":\"# WEB-1: Fix it\\n\\n---\\n\\nStart working on this task.\\n\\nhello\\n\"}}\n",
+   "input": true,
+   "promptId": "PROMPT",
+   "systemPrompt": "",
+   "mcpServers": {
+    "gh": {
+     "type": "http",
+     "url": "/api/mcp/RUN/gh",
+     "headers": {
+      "Authorization": "Bearer SECRET"
+     },
+     "timeout": 900000
+    },
+    "docs": {
+     "type": "http",
+     "url": "/api/mcp/RUN/docs",
+     "headers": {
+      "Authorization": "Bearer SECRET"
+     }
+    }
+   },
+   "mcpRun": {
+    "cwd": "/repo",
+    "github_account": null,
+    "review": false,
+    "in_process": true,
+    "desktop": false
+   }
+  }
+ },
+ {
+  "name": "Claude in Chrome with a learning builder",
+  "input": {
+   "run": "RUN",
+   "runDir": "/data/runs/RUN",
+   "kind": "prompt",
+   "task": {
+    "id": "TASK",
+    "kind": "task",
+    "merging": false,
+    "session_id": null
+   },
+   "cwd": "/repo",
+   "program": "claude",
+   "exe": "/opt/huntaway/bin/huntaway",
+   "home": "/home/me",
+   "configDir": null,
+   "apiEnv": [],
+   "telemetryEnv": [],
+   "tmp": "/tmp/ha-0/TASKTMP",
+   "resumeAt": null,
+   "model": "opus",
+   "effort": "high",
+   "permissionMode": "default",
+   "rules": null,
+   "tools": {
+    "skills_dir": null,
+    "mcp_servers": {},
+    "allowed": [],
+    "disallowed": []
+   },
+   "served": {
+    "gh": true,
+    "desktop": false,
+    "plugins": [
+     {
+      "name": "docs",
+      "preApproved": true
+     }
+    ]
+   },
+   "githubAccount": null,
+   "addDirs": [],
+   "attachmentDirs": [],
+   "prompt": "# WEB-1: Fix it\n\n---\n\nStart working on this task.\n\nhello\n",
+   "promptId": "PROMPT",
+   "systemPrompt": "",
+   "mcp": {
+    "url": "/api/mcp/RUN/",
+    "secret": "SECRET",
+    "manifest": {
+     "initializeResult": {
+      "protocolVersion": "2025-11-25",
+      "capabilities": {
+       "tools": {}
+      },
+      "serverInfo": {
+       "name": "huntaway",
+       "version": "0.1.0"
+      },
+      "instructions": "Tools for the Huntaway board, a kanban board where each task is worked by its own Claude agent. The board has a profile for each Claude login (e.g. work, personal), each with its own projects and tasks. Besides your own profile's, you can use the boards of the profiles that let your agents in (each profile chooses which, in Settings → Profiles). list_projects shows every project you can use, labelled with its profile and host. The other tools take a project or task from any of them by id or key; an unqualified key means your own profile's board first, and one used on several other boards must be qualified as <profile>:<key> (e.g. work:SD-3) or with the profile argument. A task created in another profile's project runs under that profile's Claude login. Don't create a project the user refers to as if it existed: if list_projects doesn't show it, it may be on a profile's board you can't use, so ask the user. To split a piece of work into smaller tasks that are each reviewed and merged on their own and then land together, create them with merges_into that task (new subprojects can't be made any more); group related tasks, across projects too, in a pen."
+     },
+     "toolsListResult": {
+      "tools": [
+       {
+        "name": "request_user_input"
+       },
+       {
+        "name": "finish_work"
+       },
+       {
+        "name": "track_work"
+       },
+       {
+        "name": "untrack_work"
+       },
+       {
+        "name": "list_tracked_work"
+       },
+       {
+        "name": "wait"
+       },
+       {
+        "name": "background_wait"
+       },
+       {
+        "name": "list_projects"
+       },
+       {
+        "name": "list_tasks"
+       },
+       {
+        "name": "get_task"
+       },
+       {
+        "name": "get_task_field"
+       },
+       {
+        "name": "create_task"
+       },
+       {
+        "name": "update_task"
+       },
+       {
+        "name": "delete_task"
+       },
+       {
+        "name": "list_pens"
+       },
+       {
+        "name": "create_pen"
+       },
+       {
+        "name": "update_pen"
+       },
+       {
+        "name": "delete_pen"
+       },
+       {
+        "name": "send_to_task"
+       },
+       {
+        "name": "get_project"
+       },
+       {
+        "name": "update_project"
+       },
+       {
+        "name": "create_project"
+       },
+       {
+        "name": "list_automations"
+       },
+       {
+        "name": "create_automation"
+       },
+       {
+        "name": "update_automation"
+       },
+       {
+        "name": "delete_automation"
+       },
+       {
+        "name": "run_automation"
+       },
+       {
+        "name": "list_workflows"
+       },
+       {
+        "name": "create_workflow"
+       },
+       {
+        "name": "update_workflow"
+       },
+       {
+        "name": "delete_workflow"
+       },
+       {
+        "name": "run_workflow"
+       }
+      ]
+     }
+    }
+   },
+   "chrome": true,
+   "builder": {
+    "model": "haiku",
+    "inProject": true
+   }
+  },
+  "expected": {
+   "program": "claude",
+   "args": [
+    "-p",
+    "--output-format",
+    "stream-json",
+    "--verbose",
+    "--include-partial-messages",
+    "--input-format",
+    "stream-json",
+    "--replay-user-messages",
+    "--append-system-prompt-file",
+    "/data/runs/RUN/system-prompt.md",
+    "--permission-mode",
+    "default",
+    "--permission-prompt-tool",
+    "stdio",
+    "--settings",
+    "{\"hooks\":{\"PreToolUse\":[{\"matcher\":\"Bash\",\"hooks\":[{\"type\":\"command\",\"command\":\"'/opt/huntaway/bin/huntaway' gh-hook\",\"timeout\":10}]}]}}",
+    "--allowedTools",
+    "mcp__huntaway",
+    "mcp__docs",
+    "mcp__gh__pr_view",
+    "mcp__gh__pr_list",
+    "mcp__gh__pr_checks",
+    "mcp__gh__pr_diff",
+    "mcp__gh__issue_view",
+    "mcp__gh__issue_list",
+    "mcp__gh__run_list",
+    "mcp__gh__run_view",
+    "--model",
+    "opus",
+    "--effort",
+    "high",
+    "--chrome",
+    "--agents",
+    "{\"learning-builder\":{\"description\":\"Builds this learning subject's material, on the model the user chose for that: surveys the subject and proposes the guide's outline and objectives, writes and publishes the guide, and prepares quiz questions with their answers established first. Start it for each of those, and wait for what it returns.\",\"prompt\":\"You build the learning material of one subject of a project on the Huntaway board: its guide, and its quiz questions. The subject's learning thread talks with the user. It starts you for one piece of the building and uses what you return. You never talk with the user: your reply goes to the thread, so return what it asked for, complete and exact, and not a conversation.\\n\\nYou have the `learning-guide` and `learning-quiz` skills: the board keeps the guide and the record, so you write no answer files and no `record` page, and you publish no Docs document. Do the piece you are asked for as its skill says:\\n- A proposal for the guide: `learning-guide`'s survey (step 2), then return the outline and the objectives of step 3, with the commit you read. Write nothing yet: the thread shows the proposal to the user.\\n- The guide: `learning-guide`'s steps 4 to 6, with the user's corrections as the thread gives them. Write its pages in `guide/` in your working directory, do the checklist, publish them with `guide_publish` until it has no warnings, and register the objectives and the commit with `learning_set`. Return a line on each page. The same when the thread has you change a page: change its file, and publish again.\\n- Questions: for each objective and kind you are given, `learning-quiz`'s \\\"Preparing a question\\\": read the code now, establish the answer, and run what the kind needs run. Then hand each question to the board with `quiz_prepare`: its objectives, its kind, the `prompt` as the user is to read it (Markdown, which never gives the answer away), a Pick question's `options`, a Fix or Write question's `starter` and `language`, `expected` (with what makes an answer only partly right, and the `path:line` that decides it), `check`, and `final: true` for the final task. The board answers with the question's id (`P3`). Return each id with its objectives and its kind, and nothing of its answer. If you can't establish an answer from the repository, say so instead of preparing the question.\\n- A mark to decide: you are given the question's id (`Q5`) and the user's answer. Read what was expected with `learning_get`, read the code again, run the user's code in a copy if there is any, and return the mark you would give and what decides it.\\n\\nThe user can open your steps and what you return in the thread. The board keeps an answer out of them only where it is `quiz_prepare`'s `expected` and `check`. So never write the answer to a question that isn't marked yet, or a hint to it, in what you return, in a message, or in a command or its description.\\n\\nYou don't change the project: no edits, commits, pushes or worktrees in its repository. What writes files runs in a copy in your working directory, the thread's own folder, as the skills say. The record's other tools are the thread's, not yours: don't call `quiz_ask`, `quiz_hint`, `quiz_mark`, `learning_finish`, `guide_answer` or `request_user_input`. When only the user can answer something you need, return the question to the thread.\",\"model\":\"haiku\",\"skills\":[\"learning-guide\",\"learning-quiz\"],\"disallowedTools\":[\"mcp__huntaway__quiz_ask\",\"mcp__huntaway__quiz_hint\",\"mcp__huntaway__quiz_mark\",\"mcp__huntaway__learning_finish\",\"mcp__huntaway__guide_answer\",\"mcp__huntaway__request_user_input\"]}}",
+    "--add-dir",
+    "/tmp/ha-0/TASKTMP",
+    "--mcp-config",
+    "/data/runs/RUN/mcp.json"
+   ],
+   "env": [
+    [
+     "MCP_TOOL_TIMEOUT",
+     "86400000"
+    ],
+    [
+     "CLAUDE_CODE_ENABLE_TODO_TOOLS",
+     "1"
+    ],
+    [
+     "CLAUDE_CODE_ENABLE_TASKS",
+     "0"
+    ],
+    [
+     "TMPDIR",
+     "/tmp/ha-0/TASKTMP"
+    ],
+    [
+     "HUNTAWAY_TASK_ID",
+     "TASK"
+    ]
+   ],
+   "cwd": "/repo",
+   "configDir": null,
+   "prompt": "{\"type\":\"control_request\",\"request_id\":\"huntaway-init-RUN\",\"request\":{\"subtype\":\"initialize\",\"sdkMcpServers\":[\"huntaway\"],\"sdkMcpServerConfigs\":{\"huntaway\":{\"timeout\":86400000,\"disableAutoBackground\":true}},\"sdkMcpServerManifests\":{\"huntaway\":{\"initializeResult\":{\"protocolVersion\":\"2025-11-25\",\"capabilities\":{\"tools\":{}},\"serverInfo\":{\"name\":\"huntaway\",\"version\":\"0.1.0\"},\"instructions\":\"Tools for the Huntaway board, a kanban board where each task is worked by its own Claude agent. The board has a profile for each Claude login (e.g. work, personal), each with its own projects and tasks. Besides your own profile's, you can use the boards of the profiles that let your agents in (each profile chooses which, in Settings → Profiles). list_projects shows every project you can use, labelled with its profile and host. The other tools take a project or task from any of them by id or key; an unqualified key means your own profile's board first, and one used on several other boards must be qualified as <profile>:<key> (e.g. work:SD-3) or with the profile argument. A task created in another profile's project runs under that profile's Claude login. Don't create a project the user refers to as if it existed: if list_projects doesn't show it, it may be on a profile's board you can't use, so ask the user. To split a piece of work into smaller tasks that are each reviewed and merged on their own and then land together, create them with merges_into that task (new subprojects can't be made any more); group related tasks, across projects too, in a pen.\"},\"toolsListResult\":{\"tools\":[{\"name\":\"request_user_input\"},{\"name\":\"finish_work\"},{\"name\":\"track_work\"},{\"name\":\"untrack_work\"},{\"name\":\"list_tracked_work\"},{\"name\":\"wait\"},{\"name\":\"background_wait\"},{\"name\":\"list_projects\"},{\"name\":\"list_tasks\"},{\"name\":\"get_task\"},{\"name\":\"get_task_field\"},{\"name\":\"create_task\"},{\"name\":\"update_task\"},{\"name\":\"delete_task\"},{\"name\":\"list_pens\"},{\"name\":\"create_pen\"},{\"name\":\"update_pen\"},{\"name\":\"delete_pen\"},{\"name\":\"send_to_task\"},{\"name\":\"get_project\"},{\"name\":\"update_project\"},{\"name\":\"create_project\"},{\"name\":\"list_automations\"},{\"name\":\"create_automation\"},{\"name\":\"update_automation\"},{\"name\":\"delete_automation\"},{\"name\":\"run_automation\"},{\"name\":\"list_workflows\"},{\"name\":\"create_workflow\"},{\"name\":\"update_workflow\"},{\"name\":\"delete_workflow\"},{\"name\":\"run_workflow\"}]}}}}}\n{\"type\":\"user\",\"uuid\":\"PROMPT\",\"message\":{\"role\":\"user\",\"content\":\"# WEB-1: Fix it\\n\\n---\\n\\nStart working on this task.\\n\\nhello\\n\"}}\n",
+   "input": true,
+   "promptId": "PROMPT",
+   "systemPrompt": "",
+   "mcpServers": {
+    "gh": {
+     "type": "http",
+     "url": "/api/mcp/RUN/gh",
+     "headers": {
+      "Authorization": "Bearer SECRET"
+     },
+     "timeout": 900000
+    },
+    "docs": {
+     "type": "http",
+     "url": "/api/mcp/RUN/docs",
+     "headers": {
+      "Authorization": "Bearer SECRET"
+     }
+    }
+   },
+   "mcpRun": {
+    "cwd": "/repo",
+    "github_account": null,
+    "review": false,
+    "in_process": true,
+    "desktop": false
+   }
+  }
+ },
+ {
+  "name": "a resumed session with Claude in Chrome",
+  "input": {
+   "run": "RUN",
+   "runDir": "/data/runs/RUN",
+   "kind": "prompt",
+   "task": {
+    "id": "TASK",
+    "kind": "task",
+    "merging": false,
+    "session_id": "s1"
+   },
+   "cwd": "/repo",
+   "program": "claude",
+   "exe": "/opt/huntaway/bin/huntaway",
+   "home": "/home/me",
+   "configDir": null,
+   "apiEnv": [],
+   "telemetryEnv": [],
+   "tmp": "/tmp/ha-0/TASKTMP",
+   "resumeAt": null,
+   "model": null,
+   "effort": null,
+   "permissionMode": "default",
+   "rules": null,
+   "tools": {
+    "skills_dir": null,
+    "mcp_servers": {},
+    "allowed": [],
+    "disallowed": []
+   },
+   "served": {
+    "gh": true,
+    "desktop": false,
+    "plugins": [
+     {
+      "name": "docs",
+      "preApproved": true
+     }
+    ]
+   },
+   "githubAccount": null,
+   "addDirs": [],
+   "attachmentDirs": [],
+   "prompt": "# WEB-1: Fix it\n\n---\n\nStart working on this task.\n\nhello\n",
+   "promptId": "PROMPT",
+   "systemPrompt": "",
+   "mcp": {
+    "url": "/api/mcp/RUN/",
+    "secret": "SECRET",
+    "manifest": {
+     "initializeResult": {
+      "protocolVersion": "2025-11-25",
+      "capabilities": {
+       "tools": {}
+      },
+      "serverInfo": {
+       "name": "huntaway",
+       "version": "0.1.0"
+      },
+      "instructions": "Tools for the Huntaway board, a kanban board where each task is worked by its own Claude agent. The board has a profile for each Claude login (e.g. work, personal), each with its own projects and tasks. Besides your own profile's, you can use the boards of the profiles that let your agents in (each profile chooses which, in Settings → Profiles). list_projects shows every project you can use, labelled with its profile and host. The other tools take a project or task from any of them by id or key; an unqualified key means your own profile's board first, and one used on several other boards must be qualified as <profile>:<key> (e.g. work:SD-3) or with the profile argument. A task created in another profile's project runs under that profile's Claude login. Don't create a project the user refers to as if it existed: if list_projects doesn't show it, it may be on a profile's board you can't use, so ask the user. To split a piece of work into smaller tasks that are each reviewed and merged on their own and then land together, create them with merges_into that task (new subprojects can't be made any more); group related tasks, across projects too, in a pen."
+     },
+     "toolsListResult": {
+      "tools": [
+       {
+        "name": "request_user_input"
+       },
+       {
+        "name": "finish_work"
+       },
+       {
+        "name": "track_work"
+       },
+       {
+        "name": "untrack_work"
+       },
+       {
+        "name": "list_tracked_work"
+       },
+       {
+        "name": "wait"
+       },
+       {
+        "name": "background_wait"
+       },
+       {
+        "name": "list_projects"
+       },
+       {
+        "name": "list_tasks"
+       },
+       {
+        "name": "get_task"
+       },
+       {
+        "name": "get_task_field"
+       },
+       {
+        "name": "create_task"
+       },
+       {
+        "name": "update_task"
+       },
+       {
+        "name": "delete_task"
+       },
+       {
+        "name": "list_pens"
+       },
+       {
+        "name": "create_pen"
+       },
+       {
+        "name": "update_pen"
+       },
+       {
+        "name": "delete_pen"
+       },
+       {
+        "name": "send_to_task"
+       },
+       {
+        "name": "get_project"
+       },
+       {
+        "name": "update_project"
+       },
+       {
+        "name": "create_project"
+       },
+       {
+        "name": "list_automations"
+       },
+       {
+        "name": "create_automation"
+       },
+       {
+        "name": "update_automation"
+       },
+       {
+        "name": "delete_automation"
+       },
+       {
+        "name": "run_automation"
+       },
+       {
+        "name": "list_workflows"
+       },
+       {
+        "name": "create_workflow"
+       },
+       {
+        "name": "update_workflow"
+       },
+       {
+        "name": "delete_workflow"
+       },
+       {
+        "name": "run_workflow"
+       }
+      ]
+     }
+    }
+   },
+   "chrome": true
+  },
+  "expected": {
+   "program": "claude",
+   "args": [
+    "-p",
+    "--output-format",
+    "stream-json",
+    "--verbose",
+    "--include-partial-messages",
+    "--input-format",
+    "stream-json",
+    "--replay-user-messages",
+    "--append-system-prompt-file",
+    "/data/runs/RUN/system-prompt.md",
+    "--permission-mode",
+    "default",
+    "--permission-prompt-tool",
+    "stdio",
+    "--settings",
+    "{\"hooks\":{\"PreToolUse\":[{\"matcher\":\"Bash\",\"hooks\":[{\"type\":\"command\",\"command\":\"'/opt/huntaway/bin/huntaway' gh-hook\",\"timeout\":10}]}]}}",
+    "--allowedTools",
+    "mcp__huntaway",
+    "mcp__docs",
+    "mcp__gh__pr_view",
+    "mcp__gh__pr_list",
+    "mcp__gh__pr_checks",
+    "mcp__gh__pr_diff",
+    "mcp__gh__issue_view",
+    "mcp__gh__issue_list",
+    "mcp__gh__run_list",
+    "mcp__gh__run_view",
+    "--resume",
+    "s1",
+    "--chrome",
+    "--add-dir",
+    "/tmp/ha-0/TASKTMP",
+    "--mcp-config",
+    "/data/runs/RUN/mcp.json"
+   ],
+   "env": [
+    [
+     "MCP_TOOL_TIMEOUT",
+     "86400000"
+    ],
+    [
+     "CLAUDE_CODE_ENABLE_TODO_TOOLS",
+     "1"
+    ],
+    [
+     "CLAUDE_CODE_ENABLE_TASKS",
+     "0"
+    ],
+    [
+     "TMPDIR",
+     "/tmp/ha-0/TASKTMP"
+    ],
+    [
+     "HUNTAWAY_TASK_ID",
+     "TASK"
+    ]
+   ],
+   "cwd": "/repo",
+   "configDir": null,
+   "prompt": "{\"type\":\"control_request\",\"request_id\":\"huntaway-init-RUN\",\"request\":{\"subtype\":\"initialize\",\"sdkMcpServers\":[\"huntaway\"],\"sdkMcpServerConfigs\":{\"huntaway\":{\"timeout\":86400000,\"disableAutoBackground\":true}},\"sdkMcpServerManifests\":{\"huntaway\":{\"initializeResult\":{\"protocolVersion\":\"2025-11-25\",\"capabilities\":{\"tools\":{}},\"serverInfo\":{\"name\":\"huntaway\",\"version\":\"0.1.0\"},\"instructions\":\"Tools for the Huntaway board, a kanban board where each task is worked by its own Claude agent. The board has a profile for each Claude login (e.g. work, personal), each with its own projects and tasks. Besides your own profile's, you can use the boards of the profiles that let your agents in (each profile chooses which, in Settings → Profiles). list_projects shows every project you can use, labelled with its profile and host. The other tools take a project or task from any of them by id or key; an unqualified key means your own profile's board first, and one used on several other boards must be qualified as <profile>:<key> (e.g. work:SD-3) or with the profile argument. A task created in another profile's project runs under that profile's Claude login. Don't create a project the user refers to as if it existed: if list_projects doesn't show it, it may be on a profile's board you can't use, so ask the user. To split a piece of work into smaller tasks that are each reviewed and merged on their own and then land together, create them with merges_into that task (new subprojects can't be made any more); group related tasks, across projects too, in a pen.\"},\"toolsListResult\":{\"tools\":[{\"name\":\"request_user_input\"},{\"name\":\"finish_work\"},{\"name\":\"track_work\"},{\"name\":\"untrack_work\"},{\"name\":\"list_tracked_work\"},{\"name\":\"wait\"},{\"name\":\"background_wait\"},{\"name\":\"list_projects\"},{\"name\":\"list_tasks\"},{\"name\":\"get_task\"},{\"name\":\"get_task_field\"},{\"name\":\"create_task\"},{\"name\":\"update_task\"},{\"name\":\"delete_task\"},{\"name\":\"list_pens\"},{\"name\":\"create_pen\"},{\"name\":\"update_pen\"},{\"name\":\"delete_pen\"},{\"name\":\"send_to_task\"},{\"name\":\"get_project\"},{\"name\":\"update_project\"},{\"name\":\"create_project\"},{\"name\":\"list_automations\"},{\"name\":\"create_automation\"},{\"name\":\"update_automation\"},{\"name\":\"delete_automation\"},{\"name\":\"run_automation\"},{\"name\":\"list_workflows\"},{\"name\":\"create_workflow\"},{\"name\":\"update_workflow\"},{\"name\":\"delete_workflow\"},{\"name\":\"run_workflow\"}]}}}}}\n{\"type\":\"user\",\"uuid\":\"PROMPT\",\"message\":{\"role\":\"user\",\"content\":\"# WEB-1: Fix it\\n\\n---\\n\\nStart working on this task.\\n\\nhello\\n\"}}\n",
+   "input": true,
+   "promptId": "PROMPT",
+   "systemPrompt": "",
+   "mcpServers": {
+    "gh": {
+     "type": "http",
+     "url": "/api/mcp/RUN/gh",
+     "headers": {
+      "Authorization": "Bearer SECRET"
+     },
+     "timeout": 900000
+    },
+    "docs": {
+     "type": "http",
+     "url": "/api/mcp/RUN/docs",
+     "headers": {
+      "Authorization": "Bearer SECRET"
+     }
+    }
+   },
+   "mcpRun": {
+    "cwd": "/repo",
+    "github_account": null,
+    "review": false,
+    "in_process": true,
+    "desktop": false
+   }
+  }
+ },
+ {
+  "name": "a review with Claude in Chrome on",
+  "input": {
+   "run": "RUN",
+   "runDir": "/data/runs/RUN",
+   "kind": "prompt",
+   "task": {
+    "id": "TASK",
+    "kind": "review",
+    "merging": false,
+    "session_id": null
+   },
+   "cwd": "/repo",
+   "program": "claude",
+   "exe": "/opt/huntaway/bin/huntaway",
+   "home": "/home/me",
+   "configDir": null,
+   "apiEnv": [],
+   "telemetryEnv": [],
+   "tmp": "/tmp/ha-0/TASKTMP",
+   "resumeAt": null,
+   "model": "opus",
+   "effort": "high",
+   "permissionMode": "default",
+   "rules": null,
+   "tools": {
+    "skills_dir": null,
+    "mcp_servers": {},
+    "allowed": [],
+    "disallowed": []
+   },
+   "served": {
+    "gh": true,
+    "desktop": false,
+    "plugins": [
+     {
+      "name": "docs",
+      "preApproved": true
+     }
+    ]
+   },
+   "githubAccount": null,
+   "addDirs": [],
+   "attachmentDirs": [],
+   "prompt": "hello",
+   "promptId": "PROMPT",
+   "systemPrompt": "",
+   "mcp": {
+    "url": "/api/mcp/RUN/",
+    "secret": "SECRET",
+    "manifest": {
+     "initializeResult": {
+      "protocolVersion": "2025-11-25",
+      "capabilities": {
+       "tools": {}
+      },
+      "serverInfo": {
+       "name": "huntaway",
+       "version": "0.1.0"
+      },
+      "instructions": "Tools for the Huntaway board, a kanban board where each task is worked by its own Claude agent. The board has a profile for each Claude login (e.g. work, personal), each with its own projects and tasks. Besides your own profile's, you can use the boards of the profiles that let your agents in (each profile chooses which, in Settings → Profiles). list_projects shows every project you can use, labelled with its profile and host. The other tools take a project or task from any of them by id or key; an unqualified key means your own profile's board first, and one used on several other boards must be qualified as <profile>:<key> (e.g. work:SD-3) or with the profile argument. A task created in another profile's project runs under that profile's Claude login. Don't create a project the user refers to as if it existed: if list_projects doesn't show it, it may be on a profile's board you can't use, so ask the user. To split a piece of work into smaller tasks that are each reviewed and merged on their own and then land together, create them with merges_into that task (new subprojects can't be made any more); group related tasks, across projects too, in a pen."
+     },
+     "toolsListResult": {
+      "tools": [
+       {
+        "name": "request_user_input"
+       },
+       {
+        "name": "wait"
+       },
+       {
+        "name": "background_wait"
+       },
+       {
+        "name": "list_projects"
+       },
+       {
+        "name": "list_tasks"
+       },
+       {
+        "name": "get_task"
+       },
+       {
+        "name": "get_task_field"
+       },
+       {
+        "name": "get_project"
+       },
+       {
+        "name": "submit_review"
+       }
+      ]
+     }
+    }
+   },
+   "chrome": true
+  },
+  "expected": {
+   "program": "claude",
+   "args": [
+    "-p",
+    "--output-format",
+    "stream-json",
+    "--verbose",
+    "--include-partial-messages",
+    "--input-format",
+    "stream-json",
+    "--replay-user-messages",
+    "--append-system-prompt-file",
+    "/data/runs/RUN/system-prompt.md",
+    "--permission-mode",
+    "default",
+    "--permission-prompt-tool",
+    "stdio",
+    "--settings",
+    "{\"hooks\":{\"PreToolUse\":[{\"matcher\":\"Bash\",\"hooks\":[{\"type\":\"command\",\"command\":\"'/opt/huntaway/bin/huntaway' gh-hook\",\"timeout\":10}]}]}}",
+    "--allowedTools",
+    "mcp__huntaway",
+    "mcp__docs",
+    "mcp__gh__pr_view",
+    "mcp__gh__pr_list",
+    "mcp__gh__pr_checks",
+    "mcp__gh__pr_diff",
+    "mcp__gh__issue_view",
+    "mcp__gh__issue_list",
+    "mcp__gh__run_list",
+    "mcp__gh__run_view",
+    "Read",
+    "Grep",
+    "Glob",
+    "Skill",
+    "Agent",
+    "Task",
+    "Bash(git diff:*)",
+    "Bash(git log:*)",
+    "Bash(git show:*)",
+    "Bash(git status:*)",
+    "Bash(git merge-base:*)",
+    "Bash(git rev-parse:*)",
+    "Bash(gh pr view:*)",
+    "Bash(gh pr diff:*)",
+    "Bash(gh pr list:*)",
+    "Bash(gh pr checks:*)",
+    "--disallowedTools",
+    "Edit Write NotebookEdit mcp__gh__pr_create mcp__gh__pr_comment mcp__gh__pr_edit mcp__gh__pr_merge mcp__gh__issue_create mcp__gh__issue_comment mcp__gh__api mcp__gh__gh mcp__gh__git_push",
+    "--model",
+    "opus",
+    "--effort",
+    "high",
+    "--add-dir",
+    "/tmp/ha-0/TASKTMP",
+    "--mcp-config",
+    "/data/runs/RUN/mcp.json"
+   ],
+   "env": [
+    [
+     "MCP_TOOL_TIMEOUT",
+     "86400000"
+    ],
+    [
+     "CLAUDE_CODE_ENABLE_TODO_TOOLS",
+     "1"
+    ],
+    [
+     "CLAUDE_CODE_ENABLE_TASKS",
+     "0"
+    ],
+    [
+     "TMPDIR",
+     "/tmp/ha-0/TASKTMP"
+    ],
+    [
+     "HUNTAWAY_TASK_ID",
+     "TASK"
+    ]
+   ],
+   "cwd": "/repo",
+   "configDir": null,
+   "prompt": "{\"type\":\"control_request\",\"request_id\":\"huntaway-init-RUN\",\"request\":{\"subtype\":\"initialize\",\"sdkMcpServers\":[\"huntaway\"],\"sdkMcpServerConfigs\":{\"huntaway\":{\"timeout\":86400000,\"disableAutoBackground\":true}},\"sdkMcpServerManifests\":{\"huntaway\":{\"initializeResult\":{\"protocolVersion\":\"2025-11-25\",\"capabilities\":{\"tools\":{}},\"serverInfo\":{\"name\":\"huntaway\",\"version\":\"0.1.0\"},\"instructions\":\"Tools for the Huntaway board, a kanban board where each task is worked by its own Claude agent. The board has a profile for each Claude login (e.g. work, personal), each with its own projects and tasks. Besides your own profile's, you can use the boards of the profiles that let your agents in (each profile chooses which, in Settings → Profiles). list_projects shows every project you can use, labelled with its profile and host. The other tools take a project or task from any of them by id or key; an unqualified key means your own profile's board first, and one used on several other boards must be qualified as <profile>:<key> (e.g. work:SD-3) or with the profile argument. A task created in another profile's project runs under that profile's Claude login. Don't create a project the user refers to as if it existed: if list_projects doesn't show it, it may be on a profile's board you can't use, so ask the user. To split a piece of work into smaller tasks that are each reviewed and merged on their own and then land together, create them with merges_into that task (new subprojects can't be made any more); group related tasks, across projects too, in a pen.\"},\"toolsListResult\":{\"tools\":[{\"name\":\"request_user_input\"},{\"name\":\"wait\"},{\"name\":\"background_wait\"},{\"name\":\"list_projects\"},{\"name\":\"list_tasks\"},{\"name\":\"get_task\"},{\"name\":\"get_task_field\"},{\"name\":\"get_project\"},{\"name\":\"submit_review\"}]}}}}}\n{\"type\":\"user\",\"uuid\":\"PROMPT\",\"message\":{\"role\":\"user\",\"content\":\"hello\"}}\n",
+   "input": true,
+   "promptId": "PROMPT",
+   "systemPrompt": "",
+   "mcpServers": {
+    "gh": {
+     "type": "http",
+     "url": "/api/mcp/RUN/gh",
+     "headers": {
+      "Authorization": "Bearer SECRET"
+     },
+     "timeout": 900000
+    },
+    "docs": {
+     "type": "http",
+     "url": "/api/mcp/RUN/docs",
+     "headers": {
+      "Authorization": "Bearer SECRET"
+     }
+    }
+   },
+   "mcpRun": {
+    "cwd": "/repo",
+    "github_account": null,
+    "review": true,
+    "in_process": true,
+    "desktop": false
+   }
+  }
+ },
+ {
+  "name": "a compaction with Claude in Chrome on",
+  "input": {
+   "run": "RUN",
+   "runDir": "/data/runs/RUN",
+   "kind": "compact",
+   "task": {
+    "id": "TASK",
+    "kind": "task",
+    "merging": false,
+    "session_id": "s1"
+   },
+   "cwd": "/repo",
+   "program": "claude",
+   "exe": "/opt/huntaway/bin/huntaway",
+   "home": "/home/me",
+   "configDir": null,
+   "apiEnv": [],
+   "telemetryEnv": [],
+   "tmp": "/tmp/ha-0/TASKTMP",
+   "resumeAt": null,
+   "model": "opus",
+   "effort": "high",
+   "permissionMode": "default",
+   "rules": null,
+   "tools": {
+    "skills_dir": null,
+    "mcp_servers": {},
+    "allowed": [],
+    "disallowed": []
+   },
+   "served": {
+    "gh": true,
+    "desktop": false,
+    "plugins": [
+     {
+      "name": "docs",
+      "preApproved": true
+     }
+    ]
+   },
+   "githubAccount": null,
+   "addDirs": [],
+   "attachmentDirs": [],
+   "prompt": "/compact keep the API notes",
+   "promptId": "PROMPT",
+   "systemPrompt": "",
+   "mcp": {
+    "url": "/api/mcp/RUN/",
+    "secret": "SECRET",
+    "manifest": {
+     "initializeResult": {
+      "protocolVersion": "2025-11-25",
+      "capabilities": {
+       "tools": {}
+      },
+      "serverInfo": {
+       "name": "huntaway",
+       "version": "0.1.0"
+      },
+      "instructions": "Tools for the Huntaway board, a kanban board where each task is worked by its own Claude agent. The board has a profile for each Claude login (e.g. work, personal), each with its own projects and tasks. Besides your own profile's, you can use the boards of the profiles that let your agents in (each profile chooses which, in Settings → Profiles). list_projects shows every project you can use, labelled with its profile and host. The other tools take a project or task from any of them by id or key; an unqualified key means your own profile's board first, and one used on several other boards must be qualified as <profile>:<key> (e.g. work:SD-3) or with the profile argument. A task created in another profile's project runs under that profile's Claude login. Don't create a project the user refers to as if it existed: if list_projects doesn't show it, it may be on a profile's board you can't use, so ask the user. To split a piece of work into smaller tasks that are each reviewed and merged on their own and then land together, create them with merges_into that task (new subprojects can't be made any more); group related tasks, across projects too, in a pen."
+     },
+     "toolsListResult": {
+      "tools": [
+       {
+        "name": "request_user_input"
+       },
+       {
+        "name": "finish_work"
+       },
+       {
+        "name": "track_work"
+       },
+       {
+        "name": "untrack_work"
+       },
+       {
+        "name": "list_tracked_work"
+       },
+       {
+        "name": "wait"
+       },
+       {
+        "name": "background_wait"
+       },
+       {
+        "name": "list_projects"
+       },
+       {
+        "name": "list_tasks"
+       },
+       {
+        "name": "get_task"
+       },
+       {
+        "name": "get_task_field"
+       },
+       {
+        "name": "create_task"
+       },
+       {
+        "name": "update_task"
+       },
+       {
+        "name": "delete_task"
+       },
+       {
+        "name": "list_pens"
+       },
+       {
+        "name": "create_pen"
+       },
+       {
+        "name": "update_pen"
+       },
+       {
+        "name": "delete_pen"
+       },
+       {
+        "name": "send_to_task"
+       },
+       {
+        "name": "get_project"
+       },
+       {
+        "name": "update_project"
+       },
+       {
+        "name": "create_project"
+       },
+       {
+        "name": "list_automations"
+       },
+       {
+        "name": "create_automation"
+       },
+       {
+        "name": "update_automation"
+       },
+       {
+        "name": "delete_automation"
+       },
+       {
+        "name": "run_automation"
+       },
+       {
+        "name": "list_workflows"
+       },
+       {
+        "name": "create_workflow"
+       },
+       {
+        "name": "update_workflow"
+       },
+       {
+        "name": "delete_workflow"
+       },
+       {
+        "name": "run_workflow"
+       }
+      ]
+     }
+    }
+   },
+   "chrome": true
+  },
+  "expected": {
+   "program": "claude",
+   "args": [
+    "-p",
+    "--output-format",
+    "stream-json",
+    "--verbose",
+    "--include-partial-messages",
+    "--append-system-prompt-file",
+    "/data/runs/RUN/system-prompt.md",
+    "--permission-mode",
+    "default",
+    "--settings",
+    "{\"hooks\":{\"PreToolUse\":[{\"matcher\":\"Bash\",\"hooks\":[{\"type\":\"command\",\"command\":\"'/opt/huntaway/bin/huntaway' gh-hook\",\"timeout\":10}]}]}}",
+    "--allowedTools",
+    "mcp__huntaway",
+    "mcp__docs",
+    "mcp__gh__pr_view",
+    "mcp__gh__pr_list",
+    "mcp__gh__pr_checks",
+    "mcp__gh__pr_diff",
+    "mcp__gh__issue_view",
+    "mcp__gh__issue_list",
+    "mcp__gh__run_list",
+    "mcp__gh__run_view",
+    "--resume",
+    "s1",
+    "--model",
+    "opus",
+    "--effort",
+    "high",
+    "--add-dir",
+    "/tmp/ha-0/TASKTMP",
+    "--mcp-config",
+    "/data/runs/RUN/mcp.json"
+   ],
+   "env": [
+    [
+     "MCP_TOOL_TIMEOUT",
+     "86400000"
+    ],
+    [
+     "CLAUDE_CODE_ENABLE_TODO_TOOLS",
+     "1"
+    ],
+    [
+     "CLAUDE_CODE_ENABLE_TASKS",
+     "0"
+    ],
+    [
+     "TMPDIR",
+     "/tmp/ha-0/TASKTMP"
+    ],
+    [
+     "HUNTAWAY_TASK_ID",
+     "TASK"
+    ]
+   ],
+   "cwd": "/repo",
+   "configDir": null,
+   "prompt": "/compact keep the API notes",
+   "input": false,
+   "promptId": null,
+   "systemPrompt": "",
+   "mcpServers": {
+    "huntaway": {
+     "type": "http",
+     "url": "/api/mcp/RUN/huntaway",
+     "headers": {
+      "Authorization": "Bearer SECRET"
+     },
+     "timeout": 86400000
+    },
+    "gh": {
+     "type": "http",
+     "url": "/api/mcp/RUN/gh",
+     "headers": {
+      "Authorization": "Bearer SECRET"
+     },
+     "timeout": 900000
+    },
+    "docs": {
+     "type": "http",
+     "url": "/api/mcp/RUN/docs",
+     "headers": {
+      "Authorization": "Bearer SECRET"
+     }
+    }
+   },
+   "mcpRun": {
+    "cwd": "/repo",
+    "github_account": null,
+    "review": false,
+    "in_process": false,
+    "desktop": false
+   }
+  }
+ },
+ {
+  "name": "a project that turns Claude in Chrome off",
+  "input": {
+   "run": "RUN",
+   "runDir": "/data/runs/RUN",
+   "kind": "prompt",
+   "task": {
+    "id": "TASK",
+    "kind": "task",
+    "merging": false,
+    "session_id": null
+   },
+   "cwd": "/repo",
+   "program": "claude",
+   "exe": "/opt/huntaway/bin/huntaway",
+   "home": "/home/me",
+   "configDir": null,
+   "apiEnv": [],
+   "telemetryEnv": [],
+   "tmp": "/tmp/ha-0/TASKTMP",
+   "resumeAt": null,
+   "model": "opus",
+   "effort": "high",
+   "permissionMode": "default",
+   "rules": null,
+   "tools": {
+    "skills_dir": null,
+    "mcp_servers": {},
+    "allowed": [],
+    "disallowed": [
+     "mcp__claude-in-chrome"
+    ]
+   },
+   "served": {
+    "gh": true,
+    "desktop": false,
+    "plugins": [
+     {
+      "name": "docs",
+      "preApproved": true
+     }
+    ]
+   },
+   "githubAccount": null,
+   "addDirs": [],
+   "attachmentDirs": [],
+   "prompt": "# WEB-1: Fix it\n\n---\n\nStart working on this task.\n\nhello\n",
+   "promptId": "PROMPT",
+   "systemPrompt": "",
+   "mcp": {
+    "url": "/api/mcp/RUN/",
+    "secret": "SECRET",
+    "manifest": {
+     "initializeResult": {
+      "protocolVersion": "2025-11-25",
+      "capabilities": {
+       "tools": {}
+      },
+      "serverInfo": {
+       "name": "huntaway",
+       "version": "0.1.0"
+      },
+      "instructions": "Tools for the Huntaway board, a kanban board where each task is worked by its own Claude agent. The board has a profile for each Claude login (e.g. work, personal), each with its own projects and tasks. Besides your own profile's, you can use the boards of the profiles that let your agents in (each profile chooses which, in Settings → Profiles). list_projects shows every project you can use, labelled with its profile and host. The other tools take a project or task from any of them by id or key; an unqualified key means your own profile's board first, and one used on several other boards must be qualified as <profile>:<key> (e.g. work:SD-3) or with the profile argument. A task created in another profile's project runs under that profile's Claude login. Don't create a project the user refers to as if it existed: if list_projects doesn't show it, it may be on a profile's board you can't use, so ask the user. To split a piece of work into smaller tasks that are each reviewed and merged on their own and then land together, create them with merges_into that task (new subprojects can't be made any more); group related tasks, across projects too, in a pen."
+     },
+     "toolsListResult": {
+      "tools": [
+       {
+        "name": "request_user_input"
+       },
+       {
+        "name": "finish_work"
+       },
+       {
+        "name": "track_work"
+       },
+       {
+        "name": "untrack_work"
+       },
+       {
+        "name": "list_tracked_work"
+       },
+       {
+        "name": "wait"
+       },
+       {
+        "name": "background_wait"
+       },
+       {
+        "name": "list_projects"
+       },
+       {
+        "name": "list_tasks"
+       },
+       {
+        "name": "get_task"
+       },
+       {
+        "name": "get_task_field"
+       },
+       {
+        "name": "create_task"
+       },
+       {
+        "name": "update_task"
+       },
+       {
+        "name": "delete_task"
+       },
+       {
+        "name": "list_pens"
+       },
+       {
+        "name": "create_pen"
+       },
+       {
+        "name": "update_pen"
+       },
+       {
+        "name": "delete_pen"
+       },
+       {
+        "name": "send_to_task"
+       },
+       {
+        "name": "get_project"
+       },
+       {
+        "name": "update_project"
+       },
+       {
+        "name": "create_project"
+       },
+       {
+        "name": "list_automations"
+       },
+       {
+        "name": "create_automation"
+       },
+       {
+        "name": "update_automation"
+       },
+       {
+        "name": "delete_automation"
+       },
+       {
+        "name": "run_automation"
+       },
+       {
+        "name": "list_workflows"
+       },
+       {
+        "name": "create_workflow"
+       },
+       {
+        "name": "update_workflow"
+       },
+       {
+        "name": "delete_workflow"
+       },
+       {
+        "name": "run_workflow"
+       }
+      ]
+     }
+    }
+   },
+   "chrome": true
+  },
+  "expected": {
+   "program": "claude",
+   "args": [
+    "-p",
+    "--output-format",
+    "stream-json",
+    "--verbose",
+    "--include-partial-messages",
+    "--input-format",
+    "stream-json",
+    "--replay-user-messages",
+    "--append-system-prompt-file",
+    "/data/runs/RUN/system-prompt.md",
+    "--permission-mode",
+    "default",
+    "--permission-prompt-tool",
+    "stdio",
+    "--settings",
+    "{\"hooks\":{\"PreToolUse\":[{\"matcher\":\"Bash\",\"hooks\":[{\"type\":\"command\",\"command\":\"'/opt/huntaway/bin/huntaway' gh-hook\",\"timeout\":10}]}]}}",
+    "--allowedTools",
+    "mcp__huntaway",
+    "mcp__docs",
+    "mcp__gh__pr_view",
+    "mcp__gh__pr_list",
+    "mcp__gh__pr_checks",
+    "mcp__gh__pr_diff",
+    "mcp__gh__issue_view",
+    "mcp__gh__issue_list",
+    "mcp__gh__run_list",
+    "mcp__gh__run_view",
+    "--disallowedTools",
+    "mcp__claude-in-chrome",
+    "--model",
+    "opus",
+    "--effort",
+    "high",
+    "--add-dir",
+    "/tmp/ha-0/TASKTMP",
+    "--mcp-config",
+    "/data/runs/RUN/mcp.json"
+   ],
+   "env": [
+    [
+     "MCP_TOOL_TIMEOUT",
+     "86400000"
+    ],
+    [
+     "CLAUDE_CODE_ENABLE_TODO_TOOLS",
+     "1"
+    ],
+    [
+     "CLAUDE_CODE_ENABLE_TASKS",
+     "0"
+    ],
+    [
+     "TMPDIR",
+     "/tmp/ha-0/TASKTMP"
+    ],
+    [
+     "HUNTAWAY_TASK_ID",
+     "TASK"
+    ]
+   ],
+   "cwd": "/repo",
+   "configDir": null,
+   "prompt": "{\"type\":\"control_request\",\"request_id\":\"huntaway-init-RUN\",\"request\":{\"subtype\":\"initialize\",\"sdkMcpServers\":[\"huntaway\"],\"sdkMcpServerConfigs\":{\"huntaway\":{\"timeout\":86400000,\"disableAutoBackground\":true}},\"sdkMcpServerManifests\":{\"huntaway\":{\"initializeResult\":{\"protocolVersion\":\"2025-11-25\",\"capabilities\":{\"tools\":{}},\"serverInfo\":{\"name\":\"huntaway\",\"version\":\"0.1.0\"},\"instructions\":\"Tools for the Huntaway board, a kanban board where each task is worked by its own Claude agent. The board has a profile for each Claude login (e.g. work, personal), each with its own projects and tasks. Besides your own profile's, you can use the boards of the profiles that let your agents in (each profile chooses which, in Settings → Profiles). list_projects shows every project you can use, labelled with its profile and host. The other tools take a project or task from any of them by id or key; an unqualified key means your own profile's board first, and one used on several other boards must be qualified as <profile>:<key> (e.g. work:SD-3) or with the profile argument. A task created in another profile's project runs under that profile's Claude login. Don't create a project the user refers to as if it existed: if list_projects doesn't show it, it may be on a profile's board you can't use, so ask the user. To split a piece of work into smaller tasks that are each reviewed and merged on their own and then land together, create them with merges_into that task (new subprojects can't be made any more); group related tasks, across projects too, in a pen.\"},\"toolsListResult\":{\"tools\":[{\"name\":\"request_user_input\"},{\"name\":\"finish_work\"},{\"name\":\"track_work\"},{\"name\":\"untrack_work\"},{\"name\":\"list_tracked_work\"},{\"name\":\"wait\"},{\"name\":\"background_wait\"},{\"name\":\"list_projects\"},{\"name\":\"list_tasks\"},{\"name\":\"get_task\"},{\"name\":\"get_task_field\"},{\"name\":\"create_task\"},{\"name\":\"update_task\"},{\"name\":\"delete_task\"},{\"name\":\"list_pens\"},{\"name\":\"create_pen\"},{\"name\":\"update_pen\"},{\"name\":\"delete_pen\"},{\"name\":\"send_to_task\"},{\"name\":\"get_project\"},{\"name\":\"update_project\"},{\"name\":\"create_project\"},{\"name\":\"list_automations\"},{\"name\":\"create_automation\"},{\"name\":\"update_automation\"},{\"name\":\"delete_automation\"},{\"name\":\"run_automation\"},{\"name\":\"list_workflows\"},{\"name\":\"create_workflow\"},{\"name\":\"update_workflow\"},{\"name\":\"delete_workflow\"},{\"name\":\"run_workflow\"}]}}}}}\n{\"type\":\"user\",\"uuid\":\"PROMPT\",\"message\":{\"role\":\"user\",\"content\":\"# WEB-1: Fix it\\n\\n---\\n\\nStart working on this task.\\n\\nhello\\n\"}}\n",
+   "input": true,
+   "promptId": "PROMPT",
+   "systemPrompt": "",
+   "mcpServers": {
+    "gh": {
+     "type": "http",
+     "url": "/api/mcp/RUN/gh",
+     "headers": {
+      "Authorization": "Bearer SECRET"
+     },
+     "timeout": 900000
+    },
+    "docs": {
+     "type": "http",
+     "url": "/api/mcp/RUN/docs",
+     "headers": {
+      "Authorization": "Bearer SECRET"
+     }
+    }
+   },
+   "mcpRun": {
+    "cwd": "/repo",
+    "github_account": null,
+    "review": false,
+    "in_process": true,
+    "desktop": false
+   }
+  }
+ },
+ {
+  "name": "a project with a claude-in-chrome server of its own",
+  "input": {
+   "run": "RUN",
+   "runDir": "/data/runs/RUN",
+   "kind": "prompt",
+   "task": {
+    "id": "TASK",
+    "kind": "task",
+    "merging": false,
+    "session_id": null
+   },
+   "cwd": "/repo",
+   "program": "claude",
+   "exe": "/opt/huntaway/bin/huntaway",
+   "home": "/home/me",
+   "configDir": null,
+   "apiEnv": [],
+   "telemetryEnv": [],
+   "tmp": "/tmp/ha-0/TASKTMP",
+   "resumeAt": null,
+   "model": "opus",
+   "effort": "high",
+   "permissionMode": "default",
+   "rules": null,
+   "tools": {
+    "skills_dir": null,
+    "mcp_servers": {
+     "claude-in-chrome": {
+      "command": "mine"
+     }
+    },
+    "allowed": [],
+    "disallowed": []
+   },
+   "served": {
+    "gh": true,
+    "desktop": false,
+    "plugins": [
+     {
+      "name": "docs",
+      "preApproved": true
+     }
+    ]
+   },
+   "githubAccount": null,
+   "addDirs": [],
+   "attachmentDirs": [],
+   "prompt": "# WEB-1: Fix it\n\n---\n\nStart working on this task.\n\nhello\n",
+   "promptId": "PROMPT",
+   "systemPrompt": "",
+   "mcp": {
+    "url": "/api/mcp/RUN/",
+    "secret": "SECRET",
+    "manifest": {
+     "initializeResult": {
+      "protocolVersion": "2025-11-25",
+      "capabilities": {
+       "tools": {}
+      },
+      "serverInfo": {
+       "name": "huntaway",
+       "version": "0.1.0"
+      },
+      "instructions": "Tools for the Huntaway board, a kanban board where each task is worked by its own Claude agent. The board has a profile for each Claude login (e.g. work, personal), each with its own projects and tasks. Besides your own profile's, you can use the boards of the profiles that let your agents in (each profile chooses which, in Settings → Profiles). list_projects shows every project you can use, labelled with its profile and host. The other tools take a project or task from any of them by id or key; an unqualified key means your own profile's board first, and one used on several other boards must be qualified as <profile>:<key> (e.g. work:SD-3) or with the profile argument. A task created in another profile's project runs under that profile's Claude login. Don't create a project the user refers to as if it existed: if list_projects doesn't show it, it may be on a profile's board you can't use, so ask the user. To split a piece of work into smaller tasks that are each reviewed and merged on their own and then land together, create them with merges_into that task (new subprojects can't be made any more); group related tasks, across projects too, in a pen."
+     },
+     "toolsListResult": {
+      "tools": [
+       {
+        "name": "request_user_input"
+       },
+       {
+        "name": "finish_work"
+       },
+       {
+        "name": "track_work"
+       },
+       {
+        "name": "untrack_work"
+       },
+       {
+        "name": "list_tracked_work"
+       },
+       {
+        "name": "wait"
+       },
+       {
+        "name": "background_wait"
+       },
+       {
+        "name": "list_projects"
+       },
+       {
+        "name": "list_tasks"
+       },
+       {
+        "name": "get_task"
+       },
+       {
+        "name": "get_task_field"
+       },
+       {
+        "name": "create_task"
+       },
+       {
+        "name": "update_task"
+       },
+       {
+        "name": "delete_task"
+       },
+       {
+        "name": "list_pens"
+       },
+       {
+        "name": "create_pen"
+       },
+       {
+        "name": "update_pen"
+       },
+       {
+        "name": "delete_pen"
+       },
+       {
+        "name": "send_to_task"
+       },
+       {
+        "name": "get_project"
+       },
+       {
+        "name": "update_project"
+       },
+       {
+        "name": "create_project"
+       },
+       {
+        "name": "list_automations"
+       },
+       {
+        "name": "create_automation"
+       },
+       {
+        "name": "update_automation"
+       },
+       {
+        "name": "delete_automation"
+       },
+       {
+        "name": "run_automation"
+       },
+       {
+        "name": "list_workflows"
+       },
+       {
+        "name": "create_workflow"
+       },
+       {
+        "name": "update_workflow"
+       },
+       {
+        "name": "delete_workflow"
+       },
+       {
+        "name": "run_workflow"
+       }
+      ]
+     }
+    }
+   },
+   "chrome": true
+  },
+  "expected": {
+   "program": "claude",
+   "args": [
+    "-p",
+    "--output-format",
+    "stream-json",
+    "--verbose",
+    "--include-partial-messages",
+    "--input-format",
+    "stream-json",
+    "--replay-user-messages",
+    "--append-system-prompt-file",
+    "/data/runs/RUN/system-prompt.md",
+    "--permission-mode",
+    "default",
+    "--permission-prompt-tool",
+    "stdio",
+    "--settings",
+    "{\"hooks\":{\"PreToolUse\":[{\"matcher\":\"Bash\",\"hooks\":[{\"type\":\"command\",\"command\":\"'/opt/huntaway/bin/huntaway' gh-hook\",\"timeout\":10}]}]}}",
+    "--allowedTools",
+    "mcp__huntaway",
+    "mcp__docs",
+    "mcp__gh__pr_view",
+    "mcp__gh__pr_list",
+    "mcp__gh__pr_checks",
+    "mcp__gh__pr_diff",
+    "mcp__gh__issue_view",
+    "mcp__gh__issue_list",
+    "mcp__gh__run_list",
+    "mcp__gh__run_view",
+    "--model",
+    "opus",
+    "--effort",
+    "high",
+    "--add-dir",
+    "/tmp/ha-0/TASKTMP",
+    "--mcp-config",
+    "/data/runs/RUN/mcp.json"
+   ],
+   "env": [
+    [
+     "MCP_TOOL_TIMEOUT",
+     "86400000"
+    ],
+    [
+     "CLAUDE_CODE_ENABLE_TODO_TOOLS",
+     "1"
+    ],
+    [
+     "CLAUDE_CODE_ENABLE_TASKS",
+     "0"
+    ],
+    [
+     "TMPDIR",
+     "/tmp/ha-0/TASKTMP"
+    ],
+    [
+     "HUNTAWAY_TASK_ID",
+     "TASK"
+    ]
+   ],
+   "cwd": "/repo",
+   "configDir": null,
+   "prompt": "{\"type\":\"control_request\",\"request_id\":\"huntaway-init-RUN\",\"request\":{\"subtype\":\"initialize\",\"sdkMcpServers\":[\"huntaway\"],\"sdkMcpServerConfigs\":{\"huntaway\":{\"timeout\":86400000,\"disableAutoBackground\":true}},\"sdkMcpServerManifests\":{\"huntaway\":{\"initializeResult\":{\"protocolVersion\":\"2025-11-25\",\"capabilities\":{\"tools\":{}},\"serverInfo\":{\"name\":\"huntaway\",\"version\":\"0.1.0\"},\"instructions\":\"Tools for the Huntaway board, a kanban board where each task is worked by its own Claude agent. The board has a profile for each Claude login (e.g. work, personal), each with its own projects and tasks. Besides your own profile's, you can use the boards of the profiles that let your agents in (each profile chooses which, in Settings → Profiles). list_projects shows every project you can use, labelled with its profile and host. The other tools take a project or task from any of them by id or key; an unqualified key means your own profile's board first, and one used on several other boards must be qualified as <profile>:<key> (e.g. work:SD-3) or with the profile argument. A task created in another profile's project runs under that profile's Claude login. Don't create a project the user refers to as if it existed: if list_projects doesn't show it, it may be on a profile's board you can't use, so ask the user. To split a piece of work into smaller tasks that are each reviewed and merged on their own and then land together, create them with merges_into that task (new subprojects can't be made any more); group related tasks, across projects too, in a pen.\"},\"toolsListResult\":{\"tools\":[{\"name\":\"request_user_input\"},{\"name\":\"finish_work\"},{\"name\":\"track_work\"},{\"name\":\"untrack_work\"},{\"name\":\"list_tracked_work\"},{\"name\":\"wait\"},{\"name\":\"background_wait\"},{\"name\":\"list_projects\"},{\"name\":\"list_tasks\"},{\"name\":\"get_task\"},{\"name\":\"get_task_field\"},{\"name\":\"create_task\"},{\"name\":\"update_task\"},{\"name\":\"delete_task\"},{\"name\":\"list_pens\"},{\"name\":\"create_pen\"},{\"name\":\"update_pen\"},{\"name\":\"delete_pen\"},{\"name\":\"send_to_task\"},{\"name\":\"get_project\"},{\"name\":\"update_project\"},{\"name\":\"create_project\"},{\"name\":\"list_automations\"},{\"name\":\"create_automation\"},{\"name\":\"update_automation\"},{\"name\":\"delete_automation\"},{\"name\":\"run_automation\"},{\"name\":\"list_workflows\"},{\"name\":\"create_workflow\"},{\"name\":\"update_workflow\"},{\"name\":\"delete_workflow\"},{\"name\":\"run_workflow\"}]}}}}}\n{\"type\":\"user\",\"uuid\":\"PROMPT\",\"message\":{\"role\":\"user\",\"content\":\"# WEB-1: Fix it\\n\\n---\\n\\nStart working on this task.\\n\\nhello\\n\"}}\n",
+   "input": true,
+   "promptId": "PROMPT",
+   "systemPrompt": "",
+   "mcpServers": {
+    "gh": {
+     "type": "http",
+     "url": "/api/mcp/RUN/gh",
+     "headers": {
+      "Authorization": "Bearer SECRET"
+     },
+     "timeout": 900000
+    },
+    "docs": {
+     "type": "http",
+     "url": "/api/mcp/RUN/docs",
+     "headers": {
+      "Authorization": "Bearer SECRET"
+     }
+    },
+    "claude-in-chrome": {
+     "command": "mine"
+    }
+   },
+   "mcpRun": {
+    "cwd": "/repo",
+    "github_account": null,
+    "review": false,
+    "in_process": true,
+    "desktop": false
+   }
+  }
+ },
+ {
   "name": "a compaction in plan mode with rules",
   "input": {
    "run": "RUN",

@@ -437,6 +437,99 @@ async fn a_server_its_live_run_started_is_the_runs_and_its_agents_group_is_left_
     assert_eq!(b.servers(&task), vec![]);
 }
 
+/// An ACP agent as its adapter (this process) starts it: in a group of its own, listening on a port itself, with a dev
+/// server it started in that group.
+struct AcpAgent {
+    port: i64,
+    server: i64,
+    lines: tokio::io::Lines<tokio::io::BufReader<tokio::process::ChildStdout>>,
+    child: tokio::process::Child,
+}
+
+impl Drop for AcpAgent {
+    fn drop(&mut self) {
+        // Its group (its dev server too), while it hasn't been waited for.
+        if let Some(pid) = self.child.id() {
+            huntaway_runs::leftovers::signal(-(pid as i32), libc::SIGKILL);
+        }
+    }
+}
+
+impl AcpAgent {
+    async fn start(task: &str) -> AcpAgent {
+        let listen = "require('node:net').createServer().listen(0, '127.0.0.1', function () { console.log(this.address().port) })";
+        let script = format!(
+            "require('node:net').createServer().listen(0, '127.0.0.1', function () {{
+  const dev = require('node:child_process').spawn(process.execPath, ['-e', \"{listen}\"], {{ stdio: ['ignore', 'pipe', 'ignore'] }})
+  dev.stdout.on('data', (d) => console.log('ports ' + this.address().port + ' ' + String(d).trim()))
+  dev.on('exit', () => console.log('server gone'))
+}})"
+        );
+        let mut child = tokio::process::Command::new("node")
+            .args(["-e", &script])
+            .env(TASK_ENV, task)
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::null())
+            .process_group(0)
+            .spawn()
+            .expect("node runs");
+        let out = child.stdout.take().unwrap();
+        let mut agent = AcpAgent {
+            port: 0,
+            server: 0,
+            lines: tokio::io::BufReader::new(out).lines(),
+            child,
+        };
+        let line = agent.said().await;
+        let (port, server) = line
+            .strip_prefix("ports ")
+            .and_then(|l| l.split_once(' '))
+            .expect("the ports");
+        (agent.port, agent.server) = (port.parse().unwrap(), server.parse().unwrap());
+        agent
+    }
+
+    /// The next line it says; fails if it went first.
+    async fn said(&mut self) -> String {
+        self.lines
+            .next_line()
+            .await
+            .unwrap()
+            .expect("the agent goes on")
+    }
+}
+
+/// HE-149.
+#[tokio::test]
+async fn an_acp_agent_its_adapters_child_isnt_listed_for_its_own_ports_but_a_server_it_started_is()
+{
+    if !SUPPORTED {
+        return;
+    }
+    let b = board();
+    // The run's recorded agent, the adapter, is this test's process.
+    let run = b.runs.fake_agent("", None);
+    std::fs::write(run.dir.join("pid"), std::process::id().to_string()).unwrap();
+    std::fs::write(run.dir.join("acp.json"), "{}").unwrap();
+    let task = run.run.task_id.clone();
+    let mut agent = AcpAgent::start(&task).await;
+    b.dev.scan().await;
+    let listed: Vec<(i64, bool)> = b
+        .servers(&task)
+        .iter()
+        .map(|s| (s.port, s.detached))
+        .collect();
+    assert_eq!(listed, [(agent.server, false)]);
+    let own = rpc(b.dev.stop(&task, agent.port).await.unwrap_err());
+    assert!(matches!(own, RpcError::NotFound { .. }), "{own:?}");
+    // The server is in the agent's group: only the server is signalled.
+    b.dev.stop(&task, agent.server).await.unwrap();
+    assert_eq!(agent.said().await, "server gone");
+    b.dev.scan().await;
+    assert_eq!(b.servers(&task), vec![]);
+}
+
 #[tokio::test]
 async fn a_server_that_stopped_by_itself_is_not_stopped_again() {
     if !SUPPORTED {

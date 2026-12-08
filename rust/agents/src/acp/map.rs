@@ -17,14 +17,13 @@
 
 use std::sync::LazyLock;
 
-use huntaway_shared::approval_rules::BOARD_SERVER_NAMES;
-use huntaway_shared::board_tools::BOARD_TOOLS;
 use indexmap::IndexMap;
 use regex::Regex;
 use serde_json::{Map, Value, json};
 
 use super::diff::unified_diff;
 use super::js::stringify;
+use super::mcp::{Mcp, mcp_fields, mcp_of};
 use super::protocol::{
     PermissionOption, PermissionRequest, PromptUsage, SessionUpdate, ToolCallFields, block_text,
 };
@@ -117,6 +116,8 @@ pub struct AcpState {
     pub seed: String,
     /// The ACP session: the Codex thread.
     pub thread_id: String,
+    /// The MCP server names given to the session, to split Antigravity's `mcp_<server>_<tool>` names (HE-147).
+    pub servers: Vec<String>,
     pub turn_id: Option<String>,
     pub turns: u64,
     /// Text items so far, for their ids.
@@ -132,10 +133,12 @@ pub struct AcpState {
     pub requests: u64,
 }
 
-pub fn initial_state(seed: &str, thread_id: &str) -> AcpState {
+/// `servers`: the names of the MCP servers given to the session.
+pub fn initial_state(seed: &str, thread_id: &str, servers: Vec<String>) -> AcpState {
     AcpState {
         seed: seed.into(),
         thread_id: thread_id.into(),
+        servers,
         turn_id: None,
         turns: 0,
         texts: 0,
@@ -147,7 +150,7 @@ pub fn initial_state(seed: &str, thread_id: &str) -> AcpState {
     }
 }
 
-fn is_record(v: &Value) -> bool {
+pub(super) fn is_record(v: &Value) -> bool {
     v.is_object()
 }
 
@@ -155,7 +158,7 @@ fn str_of<'a>(v: Option<&'a Value>, key: &str) -> Option<&'a str> {
     v?.as_object()?.get(key)?.as_str()
 }
 
-fn first_str<'a>(v: Option<&'a Value>, keys: &[&str]) -> Option<&'a str> {
+pub(super) fn first_str<'a>(v: Option<&'a Value>, keys: &[&str]) -> Option<&'a str> {
     keys.iter()
         .filter_map(|k| str_of(v, k))
         .find(|s| !js_trim(s).is_empty())
@@ -290,7 +293,7 @@ const CWD_KEYS: [&str; 5] = [
 /// JavaScript's `\s` (with the `u` flag) as a regex class.
 const S: &str = r"[\s\x{FEFF}--\x{85}]";
 
-fn re(pattern: &str) -> Regex {
+pub(super) fn re(pattern: &str) -> Regex {
     Regex::new(
         &pattern
             .replace("\\s", S)
@@ -300,12 +303,6 @@ fn re(pattern: &str) -> Regex {
 }
 
 static BACKTICKS: LazyLock<Regex> = LazyLock::new(|| re(r"(?s)^`(.*)`$"));
-static VERB: LazyLock<Regex> = LazyLock::new(|| re(r"^(?:Running|Run|Calling|Call)\s+"));
-static PREFIXED: LazyLock<Regex> =
-    LazyLock::new(|| re(r"^mcp__([A-Za-z0-9_-]+?)__([A-Za-z0-9_-]+)$"));
-static SPLIT: LazyLock<Regex> =
-    LazyLock::new(|| re(r"^([A-Za-z0-9_-]+)\s*[./:]\s*([A-Za-z0-9_-]+)$"));
-static BARE: LazyLock<Regex> = LazyLock::new(|| re(r"(?s)^([A-Za-z0-9_]+)(?::\s*\{.*)?$"));
 pub(crate) static TOKEN: LazyLock<Regex> = LazyLock::new(|| re(r"^\S+\s+(\S+)$"));
 
 /// The command an `execute` call runs: Antigravity's `rawInput` keys, else its title (without the backticks round
@@ -366,110 +363,8 @@ fn changes_of(f: &ToolCallFields) -> Vec<Value> {
         .collect()
 }
 
-/// The board's own MCP server, which a call of one of its tools is on when the agent doesn't say.
-const BOARD: &str = BOARD_SERVER_NAMES[0];
-
-/// An MCP server's tool call.
-#[derive(Debug, Clone, PartialEq)]
-pub struct Mcp {
-    pub server: String,
-    pub tool: String,
-    pub args: Value,
-    /// The agent named its server (`rawInput`, `_meta` or the title). A call of one of the board's tools on a server
-    /// it doesn't name is shown as the board's, but isn't allowed as the board's own without asking.
-    pub named: bool,
-}
-
-/// An MCP server's tool call: its server, tool and arguments, if it is one. Antigravity marks them
-/// `_meta.is_mcp_tool_call`, titles them `Running <tool>` (`Run <tool>?` when it asks), and has
-/// `rawInput: {server, tool, arguments}`; other agents title them `mcp__<server>__<tool>`.
-pub fn mcp_of(f: &ToolCallFields) -> Option<Mcp> {
-    let raw = f.raw_input.as_ref().filter(|r| is_record(r));
-    let title = js_trim(f.title.as_deref().unwrap_or_default());
-    let title = VERB.replace(title, "");
-    let title = title.strip_suffix('?').unwrap_or(&title);
-    let title = js_trim(title);
-    // Only a bare `mcp__<server>__<tool>` names an MCP call: a title can be a command's text. It names the server only
-    // when it splits one way (one `__` after `mcp__`).
-    if let Some(c) = PREFIXED.captures(title) {
-        let tool = c[2].to_owned();
-        return Some(Mcp {
-            server: c[1].to_owned(),
-            named: !tool.contains("__"),
-            tool,
-            args: raw.cloned().unwrap_or_else(|| json!({})),
-        });
-    }
-    let m = f.meta.as_ref().filter(|m| is_record(m))?;
-    if m.get("is_mcp_tool_call") != Some(&Value::Bool(true)) {
-        return None;
-    }
-    let raw_server = first_str(raw, &["server", "server_name", "serverName"]);
-    let raw_tool = first_str(raw, &["tool", "tool_name", "toolName"]);
-    // Antigravity's wrapper: the call's own arguments are inside it.
-    let wrapped = (raw_server.is_some() || raw_tool.is_some()) && raw.is_some();
-    let args = if wrapped {
-        match raw.and_then(|r| r.get("arguments")) {
-            Some(inner) if is_record(inner) => inner.clone(),
-            _ => json!({}),
-        }
-    } else {
-        raw.cloned().unwrap_or_else(|| json!({}))
-    };
-    let split = SPLIT.captures(title);
-    let bare = BARE.captures(title).map(|c| c[1].to_owned());
-    let tool: String = raw_tool
-        .or_else(|| first_str(Some(m), &["tool_name", "toolName", "tool"]))
-        .map(str::to_owned)
-        .or_else(|| split.as_ref().map(|s| s[2].to_owned()))
-        .or(bare)
-        .unwrap_or_else(|| {
-            if title.is_empty() {
-                "tool".into()
-            } else {
-                title.to_owned()
-            }
-        });
-    let named: Option<String> = raw_server
-        .or_else(|| {
-            first_str(
-                Some(m),
-                &["server_name", "serverName", "mcp_server", "server"],
-            )
-        })
-        .map(str::to_owned)
-        .or_else(|| split.as_ref().map(|s| s[1].to_owned()));
-    let server = named.clone().unwrap_or_else(|| {
-        if BOARD_TOOLS.contains(&tool.as_str()) {
-            BOARD.into()
-        } else {
-            "mcp".into()
-        }
-    });
-    Some(Mcp {
-        server: js_trim(&server).to_owned(),
-        tool: js_trim(&tool).to_owned(),
-        args,
-        named: named.is_some(),
-    })
-}
-
-/// `acp/requestPermission`'s fields for an MCP call: its `server` and `server_tool`, and `server_named`.
-fn mcp_fields(mcp: Option<&Mcp>, o: &mut Map<String, Value>) {
-    match mcp {
-        None => {
-            o.insert("server_named".into(), false.into());
-        }
-        Some(m) => {
-            o.insert("server".into(), m.server.clone().into());
-            o.insert("server_tool".into(), m.tool.clone().into());
-            o.insert("server_named".into(), m.named.into());
-        }
-    }
-}
-
 /// What a call is. A command or an edit by its kind (or content) first, whatever its title says.
-pub fn type_of(f: &ToolCallFields) -> ItemType {
+pub fn type_of(f: &ToolCallFields, servers: &[String]) -> ItemType {
     let kind = f.kind.as_deref();
     if kind == Some("execute") {
         return ItemType::CommandExecution;
@@ -482,7 +377,7 @@ pub fn type_of(f: &ToolCallFields) -> ItemType {
     if diff || matches!(kind, Some("edit" | "delete" | "move")) {
         return ItemType::FileChange;
     }
-    if mcp_of(f).is_some() {
+    if mcp_of(f, servers).is_some() {
         return ItemType::McpToolCall;
     }
     if kind.is_none() && command_of(f, false).is_some() {
@@ -571,9 +466,9 @@ fn arguments_of(f: &ToolCallFields) -> Value {
 }
 
 /// The Codex item a tool call is, as far as it has gone.
-pub fn codex_item(tool: &Tool) -> Value {
+pub fn codex_item(tool: &Tool, servers: &[String]) -> Value {
     let f = &tool.fields;
-    let kind = tool.kind.unwrap_or_else(|| type_of(f));
+    let kind = tool.kind.unwrap_or_else(|| type_of(f, servers));
     let status = status_of(tool);
     let finished = status != "inProgress";
     let mut o = Map::new();
@@ -601,7 +496,7 @@ pub fn codex_item(tool: &Tool) -> Value {
             o.insert("changes".into(), Value::Array(changes_of(f)));
         }
         ItemType::McpToolCall => {
-            let mcp = mcp_of(f).unwrap_or(Mcp {
+            let mcp = mcp_of(f, servers).unwrap_or(Mcp {
                 server: "mcp".into(),
                 tool: "tool".into(),
                 args: json!({}),
@@ -660,6 +555,7 @@ pub fn codex_item(tool: &Tool) -> Value {
 fn merged(was: &ToolCallFields, next: &ToolCallFields) -> ToolCallFields {
     ToolCallFields {
         tool_call_id: was.tool_call_id.clone(),
+        name: next.name.clone().or_else(|| was.name.clone()),
         title: next.title.clone().or_else(|| was.title.clone()),
         kind: next.kind.clone().or_else(|| was.kind.clone()),
         status: next.status.clone().or_else(|| was.status.clone()),
@@ -705,14 +601,22 @@ fn on_tool(state: &mut AcpState, fields: &ToolCallFields, force: bool) -> Vec<Li
             ..w.clone()
         },
     };
-    if !tool.started && (force || finished || ready(&f, type_of(&f))) {
-        tool.kind = Some(type_of(&f));
+    if !tool.started && (force || finished || ready(&f, type_of(&f, &state.servers))) {
+        tool.kind = Some(type_of(&f, &state.servers));
         tool.started = true;
-        lines.push(item_line(state, "item/started", codex_item(&tool)));
+        lines.push(item_line(
+            state,
+            "item/started",
+            codex_item(&tool, &state.servers),
+        ));
     }
     if finished && tool.started {
         tool.done = true;
-        lines.push(item_line(state, "item/completed", codex_item(&tool)));
+        lines.push(item_line(
+            state,
+            "item/completed",
+            codex_item(&tool, &state.servers),
+        ));
     }
     state.tools.insert(fields.tool_call_id.clone(), tool);
     lines
@@ -850,7 +754,11 @@ pub fn end_turn(state: &mut AcpState, end: &TurnEnd) -> Vec<Line> {
                 done: true,
                 ..tool.clone()
             };
-            lines.push(item_line(state, "item/completed", codex_item(&done)));
+            lines.push(item_line(
+                state,
+                "item/completed",
+                codex_item(&done, &state.servers),
+            ));
         }
     }
     if let TurnEnd::Stopped {
@@ -961,7 +869,7 @@ pub fn ask_permission(
     let Some(tool) = state.tools.get(&call.tool_call_id) else {
         return (lines, pending);
     };
-    let item = codex_item(tool);
+    let item = codex_item(tool, &state.servers);
     let title = js_trim(tool.fields.title.as_deref().unwrap_or_default()).to_owned();
     let mut rest = Map::new();
     rest.insert("itemId".into(), tool.item_id.clone().into());
@@ -997,9 +905,10 @@ pub fn ask_permission(
                 Some(v) => v,
             };
             rest.insert("input".into(), input);
-            // The MCP server and tool it calls, each on its own, and whether the agent itself named the server.
+            // The MCP server and tool it calls, each on its own, and whether the agent itself named the server (the
+            // board allows its own server's tools and its pre-approved inbuilt MCP tools at once).
             let mcp = if kind == Some(ItemType::McpToolCall) {
-                mcp_of(&tool.fields)
+                mcp_of(&tool.fields, &state.servers)
             } else {
                 None
             };
