@@ -17,6 +17,7 @@ use huntaway_client::Client;
 use huntaway_client::route::Router;
 use huntaway_client::storage::Store;
 use huntaway_widgets::theme::{self, black};
+use huntaway_widgets::window_controls;
 
 use super::{Mode, TaskView};
 
@@ -265,10 +266,11 @@ impl Render for TaskPanel {
                         .bg(black(0.6))
                         .on_mouse_down(MouseButton::Left, move |_, _, cx| {
                             this.read(cx).close(false)
-                        }),
+                        })
+                        .child(window_controls::no_drag()),
                 )
-                .child(dialog(frame, vw, vh).occlude().child(view).a11y(frame_node(
-                    "fixed inset-3 z-40 mx-auto max-w-[1400px] overflow-hidden rounded-xl border border-line shadow-2xl shadow-black/50 md:inset-x-10 md:inset-y-8",
+                .child(dialog(frame, vw, vh, window, cx).occlude().child(view).a11y(frame_node(
+                    "fixed inset-3 z-40 mx-auto max-w-[1400px] overflow-hidden rounded-xl border border-line shadow-2xl shadow-black/50 md:inset-x-10 md:top-[max(2rem,env(titlebar-area-height,0px))] md:bottom-8",
                 )));
         } else {
             // `absolute top-12 right-0 bottom-0 w-1/2 min-w-[min(100%-3rem,480px)]` of the page's content.
@@ -341,17 +343,30 @@ fn dialog_width(vw: f32) -> f32 {
     (vw - 2. * ix).min(1400.)
 }
 
-/// The dialog's box: `fixed inset-3 md:inset-x-10 md:inset-y-8 mx-auto max-w-[1400px] rounded-xl border shadow-2xl`.
-fn dialog(frame: gpui::Div, vw: f32, vh: f32) -> gpui::Stateful<gpui::Div> {
+/// The dialog's box: `fixed inset-3 md:inset-x-10 md:top-[max(2rem,env(titlebar-area-height,0px))] md:bottom-8 mx-auto
+/// max-w-[1400px] rounded-xl border shadow-2xl`.
+fn dialog(
+    frame: gpui::Div,
+    vw: f32,
+    vh: f32,
+    window: &Window,
+    cx: &gpui::App,
+) -> gpui::Stateful<gpui::Div> {
     let iy = if vw >= 768. { 32. } else { 12. };
+    // Under the desktop app's window buttons (HE-140).
+    let top = if vw >= 768. {
+        window_controls::below_buttons(iy, window, cx)
+    } else {
+        iy
+    };
     let w = dialog_width(vw);
     frame
         .id("task-dialog")
         .absolute()
         .left(px(((vw - w) / 2.).round()))
-        .top(px(iy))
+        .top(px(top))
         .w(px(w))
-        .h(px(vh - 2. * iy))
+        .h(px(vh - top - iy))
         .rounded(px(12.))
         .border_1()
         .border_color(theme::line())
@@ -383,7 +398,7 @@ impl TaskPanel {
         let boxed = if narrow {
             frame.id("task-modal").absolute().inset_0()
         } else {
-            dialog(frame, vw, vh)
+            dialog(frame, vw, vh, window, cx)
         };
         // `<div data-task-modal className="fixed inset-0 …">` round the dialog (TaskModal).
         root.child(
@@ -398,12 +413,13 @@ impl TaskPanel {
                         .bg(black(0.6))
                         .on_mouse_down(MouseButton::Left, move |_, _, cx| {
                             this.read(cx).close(true)
-                        }),
+                        })
+                        .child(window_controls::no_drag()),
                 )
                 .child(boxed.occlude().child(view).a11y(
                     Node::new(Role::Dialog).name("Task").attr(
                         "class",
-                        "fixed inset-3 mx-auto max-w-[1400px] overflow-hidden rounded-xl border border-line bg-bg shadow-2xl shadow-black/50 md:inset-x-10 md:inset-y-8",
+                        "fixed inset-3 mx-auto max-w-[1400px] overflow-hidden rounded-xl border border-line bg-bg shadow-2xl shadow-black/50 md:inset-x-10 md:top-[max(2rem,env(titlebar-area-height,0px))] md:bottom-8",
                     ),
                 ))
                 .a11y(

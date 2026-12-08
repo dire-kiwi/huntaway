@@ -13,6 +13,7 @@
       "assistant.test.mjs",
       "assistantHost.test.mjs",
       "automations.test.mjs",
+      "backgroundBanner.test.mjs",
       "backlogColumn.test.mjs",
       "board.test.mjs",
       "boardApprovals.test.mjs",
@@ -124,9 +125,11 @@
       "tokenStats.test.mjs",
       "uiPolish.test.mjs",
       "uiState.test.mjs",
+      "windowControls.test.mjs",
       "workflowPresets.test.mjs",
       "workflowWires.test.mjs",
       "workflows.test.mjs",
+      "worktreeDetails.test.mjs",
       "worktreeSetup.test.mjs"
     ]
   },
@@ -143,6 +146,7 @@
       "assistant.test.mjs",
       "assistantHost.test.mjs",
       "automations.test.mjs",
+      "backgroundBanner.test.mjs",
       "backlogColumn.test.mjs",
       "board.test.mjs",
       "boardApprovals.test.mjs",
@@ -254,9 +258,11 @@
       "tokenStats.test.mjs",
       "uiPolish.test.mjs",
       "uiState.test.mjs",
+      "windowControls.test.mjs",
       "workflowPresets.test.mjs",
       "workflowWires.test.mjs",
       "workflows.test.mjs",
+      "worktreeDetails.test.mjs",
       "worktreeSetup.test.mjs"
     ]
   },
@@ -273,6 +279,7 @@
       "assistant.test.mjs",
       "assistantHost.test.mjs",
       "automations.test.mjs",
+      "backgroundBanner.test.mjs",
       "backlogColumn.test.mjs",
       "board.test.mjs",
       "boardApprovals.test.mjs",
@@ -384,9 +391,11 @@
       "tokenStats.test.mjs",
       "uiPolish.test.mjs",
       "uiState.test.mjs",
+      "windowControls.test.mjs",
       "workflowPresets.test.mjs",
       "workflowWires.test.mjs",
       "workflows.test.mjs",
+      "worktreeDetails.test.mjs",
       "worktreeSetup.test.mjs"
     ]
   },
@@ -403,6 +412,7 @@
       "assistant.test.mjs",
       "assistantHost.test.mjs",
       "automations.test.mjs",
+      "backgroundBanner.test.mjs",
       "backlogColumn.test.mjs",
       "board.test.mjs",
       "boardApprovals.test.mjs",
@@ -514,9 +524,11 @@
       "tokenStats.test.mjs",
       "uiPolish.test.mjs",
       "uiState.test.mjs",
+      "windowControls.test.mjs",
       "workflowPresets.test.mjs",
       "workflowWires.test.mjs",
       "workflows.test.mjs",
+      "worktreeDetails.test.mjs",
       "worktreeSetup.test.mjs"
     ]
   }

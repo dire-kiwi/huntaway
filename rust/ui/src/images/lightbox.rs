@@ -180,6 +180,8 @@ impl Render for Lightbox {
                         cx.stop_propagation();
                         this.close(window, cx);
                     }))
+                    // `fixed`: over the page's top bar, which doesn't move the window under it (HE-140).
+                    .child(huntaway_widgets::window_controls::no_drag())
                     .children(image)
                     .children(note)
                     .child(link)

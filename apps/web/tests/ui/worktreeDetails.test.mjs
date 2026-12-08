@@ -37,7 +37,7 @@ test("what a task starts from is set in its details until its branch exists", as
     await field.press("Enter")
     await eventually(async () => assert.deepEqual((await get(task)).start_from, { type: "task", task_id: other.id }))
     await eventually(async () => assert.equal(await field.inputValue(), `DEM-${other.number}`))
-    await ui.run(["wait css=aside section:has(h3:text-is('Stacked on')) >> text=The one before"])
+    await ui.run(["wait css=aside section:has(h3:text-is('Lands after')) >> text=The one before"])
     await updateTask(server, task, { start_from: "#12" })
     await eventually(async () => assert.equal(await field.inputValue(), "#12"))
 

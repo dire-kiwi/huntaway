@@ -118,5 +118,6 @@ impl Render for TokenScreen {
                             .on_click(move |_, _, cx| this.update(cx, |s, cx| s.submit(cx))),
                     ),
             )
+            .child(huntaway_widgets::window_controls::strip())
     }
 }

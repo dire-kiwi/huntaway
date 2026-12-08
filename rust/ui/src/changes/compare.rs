@@ -34,6 +34,7 @@ use huntaway_widgets::modal::{Modal, error_box};
 use huntaway_widgets::status::{running_dot, status_icon};
 use huntaway_widgets::text::{TextStyles, sized_text, text_width};
 use huntaway_widgets::theme::{self, alpha, tw, white};
+use huntaway_widgets::window_controls;
 use huntaway_widgets::{Icon, icon};
 use serde_json::json;
 
@@ -560,7 +561,8 @@ impl Render for CompareView {
             .flex()
             .flex_col()
             .bg(theme::bg())
-            .text_color(theme::fg());
+            .text_color(theme::fg())
+            .child(window_controls::no_drag());
         let this = cx.entity().downgrade();
         let found = self.tasks();
         let Some((tasks, board)) = found.filter(|(t, _)| !t.is_empty()) else {
@@ -1054,6 +1056,8 @@ fn header(
         .border_color(theme::line())
         .px(px(if narrow { 8. } else { 16. }))
         .py(px(8.))
+        // Over the whole window, so its top row is the desktop app's title bar too (HE-140).
+        .child(window_controls::space(window_controls::Side::Left, 16.).margin_y(8.))
         .child(icon(Icon::GitCompareArrows, 15., theme::accent()))
         .child(
             div()
@@ -1072,6 +1076,8 @@ fn header(
                     w.update(cx, |v, _| v.close()).ok();
                 }),
         )
+        .child(window_controls::bar())
+        .child(window_controls::space(window_controls::Side::Right, 16.).margin_y(8.))
 }
 
 /// Side by side or one at a time.

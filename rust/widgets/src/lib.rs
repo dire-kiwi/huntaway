@@ -30,6 +30,7 @@ pub mod status;
 pub mod text;
 pub mod time;
 pub mod tooltip;
+pub mod window_controls;
 
 pub use huntaway_a11y as a11y;
 pub use icons::Icon;

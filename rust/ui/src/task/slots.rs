@@ -61,6 +61,8 @@ pub struct ThreadPlaceholder {
     /// the board's reviews (its Review tab: the task view sets it each frame).
     pub summaries: gpui::Entity<crate::review::summary::SummaryBar>,
     pub reviews: bool,
+    /// What the agent left going, and the servers its processes listen on (`BackgroundBanner`).
+    pub background: Option<gpui::Entity<crate::thread::background::BackgroundBanner>>,
 }
 
 impl Render for ThreadPlaceholder {
@@ -104,6 +106,7 @@ impl Render for ThreadPlaceholder {
                     .into_any_element(),
             })
             .children(summaries)
+            .children(self.background.clone())
             .child(self.composer.clone())
     }
 }

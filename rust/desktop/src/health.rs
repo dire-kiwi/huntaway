@@ -82,18 +82,19 @@ pub mod tests {
     use super::*;
     use std::net::TcpListener;
 
-    /// A port nothing listens on (asked of the system, then let go).
+    /// A port nothing listens on: the near end of a connection, so nothing ever has. One a listener let go can still
+    /// be listened on, by each child another test forks until that child execs.
     pub fn free_port() -> u16 {
-        TcpListener::bind("127.0.0.1:0")
-            .unwrap()
-            .local_addr()
-            .unwrap()
-            .port()
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let near = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
+        near.local_addr().unwrap().port()
     }
 
-    /// An HTTP server on `port` that answers `/api/health` with `status`, until the process ends.
-    pub fn health_server(port: u16, status: u16) {
-        let listener = TcpListener::bind(("127.0.0.1", port)).unwrap();
+    /// The port of a new HTTP server that answers `/api/health` with `status`, until the process ends. The system picks
+    /// it.
+    pub fn health_server(status: u16) -> u16 {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
         std::thread::spawn(move || {
             for stream in listener.incoming() {
                 let Ok(mut s) = stream else { continue };
@@ -107,6 +108,7 @@ pub mod tests {
                 );
             }
         });
+        port
     }
 
     #[test]
@@ -114,10 +116,8 @@ pub mod tests {
         let port = free_port();
         assert_eq!(probe(port), Probe::Refused);
         assert_eq!(healthy(port, 3), Ok(false));
-        health_server(port, 200);
-        assert_eq!(healthy(port, 3), Ok(true));
-        let other = free_port();
-        health_server(other, 404);
+        assert_eq!(healthy(health_server(200), 3), Ok(true));
+        let other = health_server(404);
         assert_eq!(probe(other), Probe::Other);
         assert_eq!(healthy(other, 1), Err(not_huntaway(other)));
     }

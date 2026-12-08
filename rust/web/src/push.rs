@@ -32,7 +32,7 @@ fn in_desktop_app() -> bool {
 }
 
 /// A browser's error (a `DOMException`'s message, as push.ts' `errorText` shows it).
-fn error_text(e: JsValue) -> String {
+pub(crate) fn error_text(e: JsValue) -> String {
     if let Some(e) = e.dyn_ref::<js_sys::Error>() {
         return String::from(e.message());
     }

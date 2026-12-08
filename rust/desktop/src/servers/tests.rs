@@ -29,11 +29,12 @@ impl Drop for Temp {
 }
 
 /// A stand-in launcher at `file`: it records its arguments, environment and pid beside itself, then says it is ready
-/// (and waits to be stopped), exits, says it couldn't back up the database and exits, or reports its start.
+/// (and waits to be stopped; "held", once something is written to the fifo `<file>.go`), exits, says it couldn't back up the database and exits, or reports its start.
 fn launcher(file: &Path, behaviour: &str, token: &str) -> PathBuf {
     std::fs::create_dir_all(file.parent().unwrap()).unwrap();
     let says = match behaviour {
         "ready" => format!("echo 'HUNTAWAY_READY {{\"port\":1,\"token\":\"{token}\"}}'\nexec sleep 600"),
+        "held" => format!("read -r _ < \"$0.go\"\necho 'HUNTAWAY_READY {{\"port\":1,\"token\":\"{token}\"}}'\nexec sleep 600"),
         "exit" => "echo 'it went wrong' >&2\nexit 1".into(),
         "backup" => "echo 'HUNTAWAY_BACKUP_FAILED {\"reason\":\"space\",\"why\":\"No space left on device\",\"dir\":\"/backups\"}'\nexit 1".into(),
         "progress" => [
@@ -51,13 +52,11 @@ fn launcher(file: &Path, behaviour: &str, token: &str) -> PathBuf {
         .join("\n"),
         other => panic!("{other}"),
     };
-    std::fs::write(
+    huntaway_platform::proc::write_executable(
         file,
         format!("#!/bin/sh\necho \"$*\" > \"$0.args\"\nenv > \"$0.env\"\necho $$ > \"$0.pid\"\necho x >> \"$0.starts\"\n{says}\n"),
     )
     .unwrap();
-    use std::os::unix::fs::PermissionsExt;
-    std::fs::set_permissions(file, std::fs::Permissions::from_mode(0o755)).unwrap();
     file.to_path_buf()
 }
 
@@ -127,13 +126,26 @@ fn is_zombie_free(pid: u32) -> bool {
 fn windows_that_load_together_share_one_start() {
     let t = Temp::new("share");
     let port = free_port();
-    let bin = launcher(&t.0.join("bin/huntaway"), "ready", "tok");
+    let bin = launcher(&t.0.join("bin/huntaway"), "held", "tok");
+    let go = format!("{}.go", bin.display());
+    assert!(
+        std::process::Command::new("mkfifo")
+            .arg(&go)
+            .status()
+            .unwrap()
+            .success()
+    );
     let (s, _) = servers(desktop(&t.0, port, Some(&bin)));
     let (tx, rx) = mpsc::channel();
     for _ in 0..3 {
         let (s, tx) = (s.clone(), tx.clone());
         std::thread::spawn(move || tx.send(s.resolve().unwrap().token).unwrap());
     }
+    // The server is ready only once all three wait for the one start (each holds it, as the servers' state does).
+    while s.state().resolving.as_ref().map_or(0, Arc::strong_count) < 4 {
+        std::thread::yield_now();
+    }
+    std::fs::write(&go, "go\n").unwrap();
     let tokens: Vec<String> = (0..3).map(|_| rx.recv().unwrap()).collect();
     assert!(tokens.iter().all(|t| t == "tok"));
     assert_eq!(read(format!("{}.starts", bin.display())), "x\n");
@@ -164,8 +176,7 @@ fn says_when_it_is_starting_a_server() {
 #[test]
 fn uses_a_server_already_answering_on_the_port_and_starts_nothing() {
     let t = Temp::new("attach");
-    let port = free_port();
-    health_server(port, 200);
+    let port = health_server(200);
     std::fs::create_dir_all(t.0.join("data")).unwrap();
     std::fs::write(t.0.join("data/auth_token"), "from-the-file\n").unwrap();
     let bin = launcher(&t.0.join("bin/huntaway"), "ready", "tok");

@@ -445,6 +445,8 @@ impl ThreadView {
         };
         let viewport = window.viewport_size();
         let width = (f32::from(viewport.width) * 0.94).min(1200.);
+        // Under the desktop app's window buttons (HE-140).
+        let top = huntaway_widgets::window_controls::below_buttons(16., window, cx);
         let at = ZOOMS.iter().position(|z| *z == zoom).unwrap_or(2);
         let height = page.full_height.unwrap_or(page.height);
         let set_zoom = |z: f32| {
@@ -559,6 +561,7 @@ impl ThreadView {
                                 .gap(px(8.))
                                 .bg(black(0.8))
                                 .p(px(16.))
+                                .pt(px(top))
                                 .on_key_down(cx.listener(
                                     move |v, e: &gpui::KeyDownEvent, _, cx| {
                                         if e.keystroke.key == "escape" {

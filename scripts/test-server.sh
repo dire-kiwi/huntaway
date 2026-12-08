@@ -15,6 +15,9 @@
 #   --fake-claude  run agents with packages/testing/bin/fake-claude (prints a reply and a result, no model; its
 #                  HUNTAWAY_FAKE_CLAUDE_* knobs are kept for `restart`, and it logs to <data-dir>/fake-claude.log)
 #   --no-agents    no agent runs at all (`serve --no-agents`)
+#                  With --no-agents or --fake-claude the server has none of this machine's agent CLIs (HE-141): a title,
+#                  a config's models or skills would run the real claude or codex, on the login this shell has. Give
+#                  --claude-bin or --codex-bin a fake to have one.
 #   --fake-gh      run gh as packages/testing/bin/fake-gh over a fake GitHub kept in <data-dir>/github.json (its state,
 #                  which a test reads and changes: accounts, repositories, pull requests; see fake-gh.ts), starting from
 #                  $HUNTAWAY_FAKE_GH_SEED's file if set, else from no accounts and no repositories
@@ -24,6 +27,9 @@
 #                  its call log; nothing runs), every Space's spacesd on $HUNTAWAY_FAKE_SPACESD_PORT if set (else port 1:
 #                  none). Without it a test server has no Docker at all (HE-141): Spaces never reach this machine's
 #                  Docker
+#   --fake-tailcat share tasks' dev servers (Forward port) with a tailcat that only prints an address, tcFake-share_0001:
+#                  nothing is shared. Without it a test server has no tailcat at all (HE-141): this machine's would share
+#                  its ports with anyone given the address
 #   --fake-ssh     run ssh as scripts/fake-ssh.mjs (SSH links to another test server on this machine: no sshd, no
 #                  key installed anywhere), reading its far end from <data-dir>/fake-ssh/env (FAKE_SSH_HOST, _PORT,
 #                  _DATA_DIR lines, written by the test) and logging its calls to <data-dir>/fake-ssh/log. Without it a
@@ -95,13 +101,16 @@ data_dir() {
 # and $token.
 launch() {
   local dir=$1
-  local bin serve desktop_env=() docker_env=() ssh_env=() ui_env=() agy_env=()
+  local bin serve desktop_env=() docker_env=() ssh_env=() ui_env=() agy_env=() tailcat_env=()
   # shellcheck disable=SC1091
   . "$dir/launch"
   # Spaces' Docker is the fake one --fake-docker gives, else none: never this machine's.
   [[ ${#docker_env[@]} -gt 0 ]] || docker_env=(HUNTAWAY_DOCKER="$dir/no-docker-on-test-servers")
-  # Images are the fake's that --fake-agy gives, else there are none: never this machine's `agy`.
-  [[ ${#agy_env[@]} -gt 0 ]] || agy_env=(HUNTAWAY_ANTIGRAVITY_BIN="$dir/no-antigravity-on-test-servers")
+  # Nor its tailcat (Forward port): --fake-tailcat's, else none.
+  [[ ${#tailcat_env[@]} -gt 0 ]] || tailcat_env=(HUNTAWAY_TAILCAT="$dir/no-tailcat-on-test-servers")
+  # Nor its Antigravity CLI, which makes images with a real account: --fake-agy's, the fake a test gives
+  # ($HUNTAWAY_ANTIGRAVITY_BIN), else none.
+  [[ ${#agy_env[@]} -gt 0 ]] || agy_env=(HUNTAWAY_ANTIGRAVITY_BIN="${HUNTAWAY_ANTIGRAVITY_BIN:-$dir/no-antigravity-on-test-servers}")
   # Nothing from an agent's or a live server's environment (hubs, tokens, profiles, its restart file) carries over:
   # every HUNTAWAY_* variable but Node's. Its temp folder goes with the data dir.
   local unset=() v
@@ -119,7 +128,7 @@ launch() {
   local chrome=${CHROMIUM:-/usr/bin/chromium} chrome_env=()
   if [[ -x $chrome ]]; then chrome_env=(HUNTAWAY_CHROME="$chrome" HUNTAWAY_CHROME_SANDBOX=0)
   else chrome_env=(HUNTAWAY_CHROME_RELEASE='{"version":"none","url":"http://127.0.0.1:9/no-chrome-downloads-on-test-servers","bytes":1,"sha256":"0","program":"none"}'); fi
-  TMPDIR="$dir/tmp" env "${unset[@]}" HUNTAWAY_ASANA_URL="$asana" HUNTAWAY_RELEASE_API="$release_api" "${desktop_env[@]}" "${docker_env[@]}" "${chrome_env[@]}" "${ssh_env[@]}" "${ui_env[@]}" "${agy_env[@]}" \
+  TMPDIR="$dir/tmp" env "${unset[@]}" HUNTAWAY_ASANA_URL="$asana" HUNTAWAY_RELEASE_API="$release_api" "${desktop_env[@]}" "${docker_env[@]}" "${chrome_env[@]}" "${ssh_env[@]}" "${ui_env[@]}" "${tailcat_env[@]}" "${agy_env[@]}" \
     setsid "$bin" serve --host 127.0.0.1 --port "$2" --data-dir "$dir" --name test --no-discovery "${serve[@]}" \
     > "$dir/server.log" 2>&1 < /dev/null &
   pid=$!
@@ -232,7 +241,7 @@ build_shim() {
 }
 
 start() {
-  local bin=${HUNTAWAY_TEST_BIN:-} do_seed="" agents=1 fake="" fake_gh="" serve=() desktop_env=() docker_env=() fake_docker="" from="" rust=""
+  local bin=${HUNTAWAY_TEST_BIN:-} do_seed="" agents=1 fake="" fake_gh="" serve=() desktop_env=() docker_env=() fake_docker="" fake_tailcat="" tailcat_env=() from="" rust=""
   local fake_ssh="" ssh_env=() ui="" ui_env=() next="" fake_agy="" agy_env=()
   for a in "$@"; do
     if [[ $next == ui ]]; then a=--ui=$a; next=""; fi
@@ -249,6 +258,7 @@ start() {
       --fake-gh) fake_gh=1 ;;
       --fake-desktop) desktop_env=(HUNTAWAY_CUA_DRIVER="$root/packages/testing/bin/fake-cua-driver" HUNTAWAY_DESKTOP_LOCKED=0) ;;
       --fake-docker) fake_docker=1 ;;
+      --fake-tailcat) fake_tailcat=1 ;;
       --fake-ssh) fake_ssh=1 ;;
       --fake-agy) fake_agy=1 ;;
       --no-agents) agents="" ;;
@@ -266,6 +276,11 @@ start() {
     serve+=(--no-agents)
   elif [[ -n $fake ]]; then
     serve+=(--claude-bin "$root/packages/testing/bin/fake-claude")
+  fi
+  # Without agents the server still asks claude and codex for titles, models and skills: never this machine's.
+  if [[ -z $agents || -n $fake ]]; then
+    [[ " ${serve[*]} " == *" --claude-bin"[\ =]* ]] || serve+=(--claude-bin /nonexistent/no-claude-on-test-servers)
+    [[ " ${serve[*]} " == *" --codex-bin"[\ =]* ]] || serve+=(--codex-bin /nonexistent/no-codex-on-test-servers)
   fi
   # --open-token: a board that hands out its token never shows system notifications, so a test server opened in the
   # user's browser doesn't pop up on their desktop. HUNTAWAY_TEST_OPEN_TOKEN=0 starts a normal board instead.
@@ -338,9 +353,18 @@ start() {
     ln -sfn "$root/packages/testing/bin/fake-agy" "$dir/fake-agy/agy"
     agy_env=(HUNTAWAY_ANTIGRAVITY_BIN="$dir/fake-agy/agy" HOME="$dir/home")
   fi
+  if [[ -n $fake_tailcat ]]; then
+    cat > "$dir/tailcat" <<'SH'
+#!/bin/sh
+echo '{"listenAddr":"tcFake-share_0001"}'
+exec sleep 3600
+SH
+    chmod +x "$dir/tailcat"
+    tailcat_env=(HUNTAWAY_TAILCAT="$dir/tailcat")
+  fi
   # What `restart` needs to start the same server again, the fake claude's knobs too.
   {
-    declare -p bin serve desktop_env docker_env ssh_env ui_env agy_env
+    declare -p bin serve desktop_env docker_env ssh_env ui_env agy_env tailcat_env
     for v in $(compgen -e HUNTAWAY_FAKE_CLAUDE_ || true); do
       printf 'export %s=%q\n' "$v" "${!v}"
     done

@@ -17,6 +17,7 @@ use huntaway_client::query::{Query, QueryOptions, QueryState};
 use huntaway_client::route::{self, Route};
 use huntaway_widgets::text::TextStyles as _;
 use huntaway_widgets::theme::{self, tw};
+use huntaway_widgets::window_controls;
 use huntaway_widgets::{Icon, icon};
 use serde_json::{Value, json};
 
@@ -266,6 +267,7 @@ impl Render for PluginPage {
                         .child(huntaway_a11y::text(text)),
                 )
                 .on_click(move |_, _, _| r.navigate(&to, false))
+                .child(window_controls::no_drag())
         });
         let header = crate::settings::header(
             window,
@@ -283,7 +285,8 @@ impl Render for PluginPage {
                         .semibold()
                         .child(huntaway_a11y::text(SharedString::from(title))),
                 ),
-        );
+        )
+        .children(window_controls::bar_end(20.));
         let page = div()
             .flex()
             .flex_col()

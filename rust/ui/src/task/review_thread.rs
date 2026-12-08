@@ -16,6 +16,7 @@ use huntaway_protocol::domain::{Task, TaskType};
 use huntaway_widgets::controls::{Button, IconButton};
 use huntaway_widgets::text::{TextStyles, text_width};
 use huntaway_widgets::theme::{self, alpha};
+use huntaway_widgets::window_controls;
 use huntaway_widgets::{Icon, icon};
 use serde_json::json;
 
@@ -292,6 +293,7 @@ impl TaskView {
                 div()
                     .relative()
                     .child(self.controls_box.measure())
+                    .child(window_controls::no_drag())
                     .ml_auto()
                     .flex()
                     .flex_none()
@@ -302,6 +304,9 @@ impl TaskView {
                         d.child(self.panel_buttons(cx))
                     }),
             )
+            .when(self.mode == Mode::Page, |d| {
+                d.child(window_controls::space(window_controls::Side::Right, 12.))
+            })
             .a11y(Node::new(Role::Generic).key("title-row"));
         let second = (!in_row).then(|| {
             div()
@@ -311,6 +316,7 @@ impl TaskView {
                 .gap(px(8.))
                 .px(px(12.))
                 .pb(px(8.))
+                .child(window_controls::no_drag())
                 .children(controls.iter().map(|c| c()))
         });
         let header = div()
@@ -319,6 +325,7 @@ impl TaskView {
             .border_color(theme::line())
             .child(row_el)
             .children(second)
+            .when(self.mode == Mode::Page, |d| d.child(window_controls::bar()))
             .a11y(Node::new(Role::Banner));
         let err = self.mark_err.clone().map(|e| {
             let this = this.clone();
