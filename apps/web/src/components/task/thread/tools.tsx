@@ -1,7 +1,25 @@
 import { clsx } from "clsx"
 import { Option, Schema } from "effect"
-import { BookOpen, Bot, ChevronRight, Eye, FileText, Globe, LayoutGrid, ListChecks, Loader2, Monitor, Pencil, Search, Terminal, Wrench, X } from "lucide-react"
+import {
+  BookOpen,
+  Bot,
+  ChevronRight,
+  Eye,
+  FileText,
+  Globe,
+  Image,
+  LayoutGrid,
+  ListChecks,
+  Loader2,
+  Monitor,
+  Pencil,
+  Search,
+  Terminal,
+  Wrench,
+  X,
+} from "lucide-react"
 import { memo, useContext, useState, type ReactNode } from "react"
+import { EDIT_IMAGE_TOOL, GENERATE_IMAGE_TOOL, IMAGES_SERVER } from "@huntaway/shared"
 import { navigate } from "../../../state/route"
 // 6.3
 import { publishedDocPath } from "./docLinks"
@@ -62,6 +80,16 @@ export function toolMeta(name: string, input: unknown, cwd?: string | null): { i
   if (name.startsWith("mcp__docs__")) {
     const what = stringOf(i.title) ?? stringOf(i.slug)
     return { icon: <BookOpen size={s} />, label: "Docs", summary: `${name.slice("mcp__docs__".length)}${what ? `  “${what}”` : ""}` }
+  }
+  // HE-148 / HE-153: the run's images server.
+  if (name.startsWith(`mcp__${IMAGES_SERVER}__`)) {
+    const tool = name.slice(`mcp__${IMAGES_SERVER}__`.length)
+    const label = tool === GENERATE_IMAGE_TOOL ? "Generated an image" : tool === EDIT_IMAGE_TOOL ? "Edited an image" : "Images"
+    return {
+      icon: <Image size={s} />,
+      label,
+      summary: shown(i.title) || (tool === GENERATE_IMAGE_TOOL || tool === EDIT_IMAGE_TOOL ? "" : tool),
+    }
   }
   // The run's desktop server (HA-273).
   if (name.startsWith("mcp__desktop__")) {

@@ -23,6 +23,7 @@ import { PullRequestsTab } from "./PullRequestsTab"
 import { ReviewTab } from "./ReviewTab"
 import { ProjectStatusScripts } from "./StatusScriptsTab"
 import { WorktreesTab } from "./WorktreesTab"
+import { WindowControlsSpace } from "../../layout/WindowControls"
 
 // Every host has every tab, so the old API gates are gone (docs/plan/09-frontend.md). The tabs that are other
 // areas' are theirs: Skills and MCP (6.4), Automations (6.5), Workflows (6.6). What a setting does is behind the ?
@@ -225,6 +226,7 @@ export function ProjectSettings({ projectId, tab }: { projectId: string; tab?: s
         </button>
         <span className="text-faint">/</span>
         <h1 className="text-[14px] font-semibold">Settings</h1>
+        <WindowControlsSpace side="right" className="-mr-5" />
       </header>
       <div className="min-h-0 flex-1 overflow-y-auto">
         {/* The tabs and the open one are together in the middle, the tabs staying put as it scrolls. */}

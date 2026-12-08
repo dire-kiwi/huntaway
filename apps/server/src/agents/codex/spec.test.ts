@@ -51,6 +51,8 @@ describe("Codex's spec", () => {
     assert.deepStrictEqual(mcpServerConfig("h", http, false, [], false), { url: "https://h/mcp", http_headers: { Authorization: "Bearer t" } })
     assert.strictEqual(mcpServerConfig("e", { type: "sse", url: "u" }, false, [], false), null)
     assert.strictEqual(mcpServerConfig("huntaway", { command: "ia" }, false, [], false)?.["tool_timeout_sec"], 3900)
+    // HE-148: an image takes longer than Codex gives a call.
+    assert.strictEqual(mcpServerConfig("images", { command: "ia" }, true, [], false)?.["tool_timeout_sec"], 900)
     assert.deepStrictEqual(mcpServerConfig("s", stdio, false, ["w"], false)?.["disabled_tools"], ["w"])
     // In auto mode the board's tools stay approved but wait, which Codex's reviewer reviews.
     const board = mcpServerConfig("huntaway", { command: "ia" }, false, [], true)

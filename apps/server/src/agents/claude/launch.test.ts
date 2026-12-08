@@ -4,7 +4,7 @@ import { TaskId } from "@huntaway/contracts"
 import type { PermissionMode } from "@huntaway/contracts"
 import type { Rules } from "@huntaway/shared"
 import { defaultRuleSet } from "../rules.ts"
-import { noRunTools } from "./access.ts"
+import { noRunTools, toolPrefix } from "./access.ts"
 import { launchGoldens } from "./fixtures/launchSpecs.ts"
 import type { LaunchGolden } from "./fixtures/launchSpecs.ts"
 import { claudeLaunch, initializeLine, recordedEffort } from "./launch.ts"
@@ -208,6 +208,25 @@ describe("claudeLaunch", () => {
       assert.isFalse(yield* asks(yield* resumed({ codeMode: true, sessionCodeMode: false })))
       // A new conversation goes by the experiment alone.
       assert.isFalse(yield* asks(yield* claudeLaunch({ ...inputOf(golden, {}), codeMode: false, sessionCodeMode: true })))
+    }),
+  )
+
+  // HE-145
+  it.effect("a run starts with Claude in Chrome when asked, but a review, a compaction and a project that turns it off", () =>
+    Effect.gen(function* () {
+      const chrome = (name: string, own: Partial<ClaudeLaunchInput>) =>
+        Effect.map(claudeLaunch(inputOf(goldenOf(name), { ...cases[name], ...own })), (spec) => spec.args.includes("--chrome"))
+      assert.isTrue(yield* chrome("a task's first run", { chrome: true }))
+      assert.isTrue(yield* chrome("a resumed session with a model and effort", { chrome: true }))
+      // Off or left out, nothing is said (nor `--no-chrome`).
+      assert.isFalse(yield* chrome("a task's first run", { chrome: false }))
+      const unasked = yield* claudeLaunch(inputOf(goldenOf("a task's first run"), {}))
+      assert.isFalse(unasked.args.some((a) => a === "--chrome" || a === "--no-chrome"))
+      assert.isFalse(yield* chrome("a review thread", { chrome: true }))
+      assert.isFalse(yield* chrome("a compaction", { chrome: true }))
+      // As a project that turns the server `claude-in-chrome` off gives it (`AgentTools`: its name, prefixed).
+      const off = { ...noRunTools, disallowed: [toolPrefix("claude-in-chrome")] }
+      assert.isFalse(yield* chrome("a task's first run", { chrome: true, tools: off }))
     }),
   )
 

@@ -176,6 +176,49 @@ next(0, 0)`
     return { pid: child.pid ?? 0, port: yield* Deferred.await(port), exited: Deferred.await(exited) }
   })
 
+/**
+ * An ACP agent as its adapter (this process) starts it: in a group of its own, listening on a port itself, with a dev
+ * server it started in that group. `serverGone` is the agent saying its server exited, and fails if the agent went first.
+ */
+const acpAgent = (task: TaskId) =>
+  Effect.gen(function* () {
+    const ports = yield* Deferred.make<{ readonly agent: number; readonly server: number }, string>()
+    const serverGone = yield* Deferred.make<void, string>()
+    const listen = "require('node:net').createServer().listen(0, '127.0.0.1', function () { console.log(this.address().port) })"
+    const script = `require('node:net').createServer().listen(0, '127.0.0.1', function () {
+  const dev = require('node:child_process').spawn(process.execPath, ['-e', "${listen}"], { stdio: ['ignore', 'pipe', 'ignore'] })
+  dev.stdout.on('data', (d) => console.log('ports ' + this.address().port + ' ' + String(d).trim() + ';'))
+  dev.on('exit', () => console.log('server gone'))
+})`
+    yield* Effect.acquireRelease(
+      Effect.sync(() => {
+        const p = spawn(process.execPath, ["-e", script], { detached: true, stdio: ["ignore", "pipe", "ignore"], env: { ...process.env, [TASK_ENV]: task } })
+        let out = ""
+        p.stdout.on("data", (d: Buffer) => {
+          out += d.toString()
+          const m = /ports (\d+) (\d+);/.exec(out)
+          if (m !== null) Deferred.doneUnsafe(ports, Exit.succeed({ agent: Number(m[1]), server: Number(m[2]) }))
+          if (out.includes("server gone")) Deferred.doneUnsafe(serverGone, Exit.void)
+        })
+        p.on("exit", () => {
+          Deferred.doneUnsafe(ports, Exit.fail("the agent exited"))
+          Deferred.doneUnsafe(serverGone, Exit.fail("the agent exited"))
+        })
+        return p
+      }),
+      (p) =>
+        Effect.sync(() => {
+          if (p.pid === undefined) return
+          try {
+            process.kill(-p.pid, "SIGKILL")
+          } catch {
+            // Gone already.
+          }
+        }),
+    )
+    return { ports: yield* Deferred.await(ports), serverGone: Deferred.await(serverGone) }
+  })
+
 const servers = (task: TaskId) =>
   Effect.gen(function* () {
     const repo = yield* TaskRepo
@@ -243,6 +286,31 @@ describe("DevServers", () => {
       // Its group is the agent's: only its own tree is signalled, and this process goes on.
       yield* dev.stop(task, s.port)
       yield* s.exited
+      yield* dev.scan
+      assert.deepStrictEqual(yield* servers(task), [])
+    }),
+  )
+
+  test(
+    "an ACP run's agent, its adapter's child, isn't listed for its own ports; a server it started is, and stopping that leaves the agent (HE-149)",
+    Effect.gen(function* () {
+      const dev = yield* DevServers
+      const fs = yield* FileSystem.FileSystem
+      // The run's recorded agent, the adapter, is this test's process.
+      const run = yield* fakeAgent()
+      yield* fs.writeFileString(`${run.dir}/pid`, String(process.pid))
+      yield* fs.writeFileString(`${run.dir}/acp.json`, "{}")
+      const task = run.run.task_id
+      const { ports, serverGone } = yield* acpAgent(task)
+      yield* dev.scan
+      assert.deepStrictEqual(
+        (yield* servers(task)).map((s) => [s.port, s.detached]),
+        [[ports.server, false]],
+      )
+      assert.strictEqual((yield* Effect.flip(dev.stop(task, ports.agent)))._tag, "NotFound")
+      // The server is in the agent's group: only the server is signalled.
+      yield* dev.stop(task, ports.server)
+      yield* serverGone
       yield* dev.scan
       assert.deepStrictEqual(yield* servers(task), [])
     }),

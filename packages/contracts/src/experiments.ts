@@ -38,6 +38,12 @@ export const EXPERIMENTS = [
       "New Claude Code conversations start in Code Mode (Claude Code's own experiment, CLAUDE_CODE_EXPERIMENTAL_CODE_MODE): the agent works by writing scripts that call its tools, rather than one tool call at a time. A conversation keeps the mode it started in, so switching this on or off applies to new conversations (a new task, or /new in a thread). Claude Code decides whether a conversation gets it (for now only on the Anthropic API, not through a gateway or cloud provider, and only for newer models); when it doesn't, the thread says why and the agent goes on with the ordinary tools.",
   },
   {
+    id: "claude_chrome",
+    name: "Claude in Chrome",
+    description:
+      "Claude Code runs start with Claude in Chrome on (its --chrome): the agent gets Claude Code's own tools for your real Chrome, with your tabs and sign-ins, beside the task's own browser. It needs the Claude extension installed in Chrome on the host the task runs on, signed in to the same Claude account; without it the tools are there but find no browser. Claude Code decides what asks: opening a site and acting on it ask first, but some tab and window tools (listing your tabs, closing one, resizing the window) don't. In Bypass nothing asks, and the extension is told to skip its own checks for sites too, so a Bypass task can go anywhere your Chrome is signed in. Reviews don't get the tools, and a project is kept out by turning off the server claude-in-chrome, by that name, under MCP servers in its settings. Applies from a thread's next run.",
+  },
+  {
     id: "learning",
     name: "Learning",
     description:

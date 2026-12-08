@@ -1,4 +1,5 @@
 import { Effect, Schema } from "effect"
+import { DRAG_STRIP } from "./titleBar.ts"
 
 // The page a window shows while there is no board to show yet: the app is starting a server or waiting for one, or
 // quitting to relaunch after an update (HE-44). Like the error page it is a `data:` URL, in the board's dark theme. It
@@ -77,7 +78,7 @@ const script = `
 export const progressPage = Effect.fnUntraced(function* (state: ProgressState) {
   const json = yield* literal(state)
   const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Huntaway</title><style>${style}</style></head>
-<body><main>
+<body>${DRAG_STRIP}<main>
   <div class="brand"><i></i>Huntaway</div>
   <h1 id="heading"></h1>
   <div id="step" role="status" aria-live="polite"></div>

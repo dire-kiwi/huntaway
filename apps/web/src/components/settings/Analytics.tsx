@@ -19,6 +19,7 @@ import { useActivity, useContext, useTokens } from "./analytics/useActivity"
 import { useView } from "./analytics/useView"
 import { Report } from "./analytics/Report"
 import { MonthGrid, WeekGrid, DayDetail } from "./analytics/Calendar"
+import { WindowControlsSpace } from "../layout/WindowControls"
 
 const selectClass = "h-7 rounded-md border border-line bg-panel px-1.5 text-[12.5px] text-fg outline-none"
 
@@ -114,6 +115,7 @@ export function Analytics({ profile }: { profile: string | null }) {
           ))}
         </div>
         {loading && tab !== "disk" && <span className="text-[11.5px] text-faint">Loading…</span>}
+        <WindowControlsSpace side="right" className="-mr-5" />
       </header>
 
       {names.length > 1 && (

@@ -7,6 +7,7 @@ import { navigate, useCameFrom, usePluginQuery } from "../../state/route"
 import { MenuButton } from "../ui"
 import { PluginFrame } from "./PluginFrame"
 import { usePluginList } from "./usePlugins"
+import { WindowControlsSpace } from "../layout/WindowControls"
 
 // HE-34: a plugin's own page, `/<plugin id>/<path>` (docs/plan/15-plugins.md, Pages), on the page's own host: its frame
 // fills the board's main area under a header with the plugin's name and the page's title. A first segment that names
@@ -29,6 +30,7 @@ function backLabel(b: Board, to: string): string | null {
     case "board":
     case "projectSettings":
     case "learn":
+    case "images":
       return b.projects.find((p) => p.id === r.projectId)?.name ?? null
     case "group":
       return r.group
@@ -90,6 +92,7 @@ export function PluginPage({ route }: { route: Extract<Route, { name: "plugin" }
         <MenuButton />
         {from !== null && <BackLink to={from} />}
         <h1 className="truncate text-[14px] font-semibold">{title ?? plugin.name}</h1>
+        <WindowControlsSpace side="right" className="-mr-5" />
       </header>
       <div className="min-h-0 flex-1">
         {host && plugin.error === null && (

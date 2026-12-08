@@ -403,6 +403,11 @@ export interface TaskRepoShape {
    * it too (docs/plan/16-learning.md, "Two models").
    */
   readonly learningBuildModel: (thread: TaskId) => Effect.Effect<string | null>
+  /**
+   * HE-138: the other projects the subject of a learning thread has it read (`learning_subjects.projects`), in the order
+   * given, without those deleted or archived since; none for any other task. Read here for its launch and its prompt.
+   */
+  readonly learningProjects: (thread: TaskId) => Effect.Effect<ReadonlyArray<LearningProject>>
 
   // The queue and steers (docs/plan/04-database.md): the rows the task's `queued_message` and `steering` are read from.
   /** The messages queued for the task's next run, in order. */
@@ -445,6 +450,11 @@ const projectRows = rowsOf(ProjectRow)
 const profileRows = rowsOf(ProfileRow)
 const idRows = rowsOf(Id)
 const buildModelRows = rowsOf(Schema.Struct({ build_model: Text }))
+const subjectProjectRows = rowsOf(Schema.Struct({ projects: JsonColumn(Schema.Array(ProjectId), []) }))
+const LearningProjectRow = Schema.Struct({ id: ProjectId, name: Schema.String, key: Schema.String, repo_path: Schema.String })
+/** HE-138: a project a learning thread reads besides its own. */
+export type LearningProject = typeof LearningProjectRow.Type
+const learningProjectRows = rowsOf(LearningProjectRow)
 const taskIdRows = rowsOf(TaskIdRow)
 const projectIdRows = rowsOf(ProjectIdRow)
 const inFluxRows = rowsOf(WorktreeInFlux)
@@ -589,6 +599,13 @@ export class TaskRepo extends Context.Service<TaskRepo, TaskRepoShape>()("huntaw
           return model === "" ? null : model
         })
 
+      const learningProjects = Effect.fnUntraced(function* (thread: TaskId) {
+        const ids = (yield* subjectProjectRows(sql`SELECT projects FROM learning_subjects WHERE task_id = ${thread}`))[0]?.projects ?? []
+        if (ids.length === 0) return []
+        const found = yield* learningProjectRows(sql`SELECT id, name, key, repo_path FROM projects WHERE ${sql.in("id", ids)} AND archived_at IS NULL`)
+        return ids.flatMap((id) => found.filter((p) => p.id === id))
+      })
+
       const queued = (task: TaskId) => queueRows(sql`SELECT text, source, automation_run_id, hops FROM task_queue WHERE task_id = ${task} ORDER BY seq`)
       const enqueue = (task: TaskId, row: QueuedRow, now: Timestamp) =>
         sql`INSERT INTO task_queue (task_id, text, source, automation_run_id, hops, created_at)
@@ -692,6 +709,7 @@ export class TaskRepo extends Context.Service<TaskRepo, TaskRepoShape>()("huntaw
         configs,
         groupProjects,
         learningBuildModel,
+        learningProjects,
       })
     }),
   )

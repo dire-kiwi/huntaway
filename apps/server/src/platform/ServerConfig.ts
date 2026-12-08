@@ -250,6 +250,8 @@ export interface ServerConfigShape {
   readonly sshConfig: string | null
   /** `--codex-bin`/`HUNTAWAY_CODEX_BIN`: the Codex program (default `codex`), which a Codex run's adapter is told of too. */
   readonly codexBin: string
+  /** `HUNTAWAY_ANTIGRAVITY_BIN`: the Antigravity CLI (default `agy`) images are generated with where a profile has no config of its own (HE-148). */
+  readonly antigravityBin: string
   /** `--no-agents`/`HUNTAWAY_NO_AGENTS`: this host runs no agent at all (test servers). `Runs` checks it. */
   readonly noAgents: boolean
   /** The launcher this server was started by (`HUNTAWAY_EXE`, which bin/huntaway sets), if any. */
@@ -502,6 +504,7 @@ export class ServerConfig extends Context.Service<ServerConfig, ServerConfigShap
         // HE-87
         const securityBin = yield* Config.String("HUNTAWAY_SECURITY").pipe(Config.withDefault(""))
         // HE-62
+        const antigravityBin = yield* Config.String("HUNTAWAY_ANTIGRAVITY_BIN").pipe(Config.withDefault("agy"))
         const chromeBin = yield* Config.String("HUNTAWAY_CHROME").pipe(Config.withDefault(""))
         const chromeRelease = yield* Config.schema(Schema.fromJsonString(ChromeReleaseConfig), "HUNTAWAY_CHROME_RELEASE").pipe(Config.option)
         const chromeSandbox = yield* Config.String("HUNTAWAY_CHROME_SANDBOX").pipe(Config.withDefault("1"))
@@ -534,6 +537,7 @@ export class ServerConfig extends Context.Service<ServerConfig, ServerConfigShap
           path: pathEnv,
           cacheDir: cacheHome.startsWith("/") ? cacheHome : `${home}/.cache`,
           sshConfig: null,
+          antigravityBin: expand(antigravityBin),
           codexBin: args.codexBin === undefined ? "codex" : Option.getOrElse(Option.map(args.codexBin, expand), () => "codex"),
           noAgents: args.noAgents ?? false,
           exe: Option.getOrNull(exe),
@@ -613,6 +617,8 @@ export class ServerConfig extends Context.Service<ServerConfig, ServerConfigShap
         cacheDir: `${config.dataDir}/cache`,
         sshConfig: "/dev/null",
         codexBin: `${config.dataDir}/no-codex-in-tests`,
+        // HE-148: nor an image from this machine's Antigravity account.
+        antigravityBin: `${config.dataDir}/no-antigravity-in-tests`,
         noAgents: false,
         exe: null,
         agentEnv: AGENT_ENV,

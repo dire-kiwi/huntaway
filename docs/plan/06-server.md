@@ -41,6 +41,7 @@ terminal      Terminals · Pty
 desktop       CuaDriver · DesktopClaims
 spaces        Docker · Spaces · TeleportRepo · Teleport · SpacesTools
 browser       ChromeInstall · Browsers · BrowserTools
+images        ImageRepo · ImageModel · Images · ImageTools (HE-148, 07-agents.md, Generated images)
 speech        SpeechEngine · Speech (HE-89: dictation)
 update        Supervisor · Restarts · Systemd · Releases · Service · Updater
 analytics     Analytics · Disk

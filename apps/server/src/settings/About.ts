@@ -3,6 +3,7 @@ import { Capability, PROTOCOL } from "@huntaway/contracts"
 import type { Health, HostInfo } from "@huntaway/contracts"
 import { DataDir } from "../platform/DataDir.ts"
 import { Identity } from "../platform/Identity.ts"
+import { onPath } from "../platform/onPath.ts"
 import { ImportGuard } from "../platform/ImportGuard.ts"
 import type { ImportRecord } from "../platform/ImportRecord.ts"
 import { Proc } from "../platform/Proc.ts"
@@ -25,7 +26,7 @@ export class About extends Context.Service<About, AboutShape>()("huntaway-server
     const dataDir = yield* DataDir
     const settings = yield* SettingsRepo
     const capabilities: ReadonlyArray<string> =
-      rehearsal === null ? [Capability.settingsSync, Capability.mesh, Capability.devicePairing] : [Capability.readOnly]
+      rehearsal === null ? [Capability.settingsSync, Capability.mesh, Capability.devicePairing, Capability.images] : [Capability.readOnly]
     // The commit it runs: a checkout's HEAD when it started, else the release's or the deployment's (`ServerConfig`).
     const proc = yield* Proc
     const head =
@@ -41,18 +42,10 @@ export class About extends Context.Service<About, AboutShape>()("huntaway-server
     const health: Health = { ok: true, host_id: identity.hostId, name: identity.hostName, version: config.version, protocol: PROTOCOL, capabilities, commit }
     const fs = yield* FileSystem.FileSystem
     const path = yield* Config.String("PATH").pipe(Config.withDefault(""))
-    /** Whether a program is there: a path that exists, or a name on `PATH` (the old `on_path`). */
-    const onPath = (program: string) => {
-      const places = program.includes("/") ? [program] : path.split(":").flatMap((d) => (d === "" ? [] : [`${d}/${program}`]))
-      return Effect.map(
-        Effect.forEach(places, (p) => fs.exists(p).pipe(Effect.orElseSucceed(() => false)), { concurrency: 1 }),
-        (found) => found.some((x) => x),
-      )
-    }
     // Codex runs where its CLI is installed (5.2): looked for once, as the server starts.
-    const codex = yield* onPath(config.codexBin)
+    const codex = yield* onPath(fs, path, config.codexBin)
     // HE-69: and an ACP agent where Antigravity's is (a config's own command line isn't looked for).
-    const acp = yield* onPath("agy") // agents/acp/spec.ts' DEFAULT_ACP_PROGRAM (agents/ is below this area)
+    const acp = yield* onPath(fs, path, "agy") // agents/acp/spec.ts' DEFAULT_ACP_PROGRAM (agents/ is below this area)
     const clis = ["claude", ...(codex ? ["codex"] : []), ...(acp ? ["acp"] : [])]
     const infoWith = (role: "projects" | "access"): HostInfo => ({
       host_id: identity.hostId,

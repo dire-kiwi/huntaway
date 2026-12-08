@@ -1,4 +1,4 @@
-import { decide, strict } from "@huntaway/shared"
+import { decide, IMAGES_SERVER, strict } from "@huntaway/shared"
 import type { Decision, Rule, Rules } from "@huntaway/shared"
 import { Predicate } from "effect"
 import {
@@ -78,6 +78,8 @@ export const mcpServerConfig = (
     // HE-62: its first call on a host downloads Chrome (it is approved, `codexLaunch`: it asks nothing).
     out["tool_timeout_sec"] = 900
   }
+  // HE-148: an image takes up to five minutes, and may wait for others being made first.
+  if (name === IMAGES_SERVER) out["tool_timeout_sec"] = 900
   if (disabled.length > 0) out["disabled_tools"] = [...disabled]
   return out
 }

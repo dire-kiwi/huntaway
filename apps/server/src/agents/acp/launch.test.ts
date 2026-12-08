@@ -1,9 +1,10 @@
 import { assert, describe, it } from "@effect/vitest"
 import { Effect } from "effect"
 import { TaskId } from "@huntaway/contracts"
-import { noRunTools } from "../claude/access.ts"
+import { BROWSER_TOOLS, DESKTOP_READS, GH_READ_ONLY, GH_WRITES, noRunTools, SPACES_ASKS_ITSELF, SPACES_READS } from "../claude/access.ts"
 import { acpLaunch, acpServers } from "./launch.ts"
 import type { AcpLaunchInput } from "./launch.ts"
+import { isApprovedMcp } from "./spec.ts"
 
 // How an ACP agent's run is launched (HE-69): the adapter on acp.json, the board's servers over HTTP (its own among
 // them: no dynamic tools), the agent's home in GEMINI_HOME, and no compaction.
@@ -59,6 +60,9 @@ describe("an ACP agent's run's launch", () => {
           { type: "http", name: "huntaway", url: "http://127.0.0.1:1/api/mcp/r1/huntaway", headers: bearer },
           { type: "http", name: "gh", url: "http://127.0.0.1:1/api/mcp/r1/gh", headers: bearer },
         ],
+        approved_mcp: {
+          gh: [...GH_READ_ONLY, ...GH_WRITES],
+        },
       })
       assert.deepStrictEqual(
         { ...spec, mcpServers: Object.keys(spec.mcpServers ?? {}) },
@@ -127,6 +131,64 @@ describe("an ACP agent's run's launch", () => {
         { name: "gh", command: "my-gh", args: ["serve"], env: [{ name: "TOKEN", value: "t" }] },
         { type: "http", name: "sentry", url: "https://mcp.sentry.dev", headers: [{ name: "Authorization", value: "k" }] },
       ])
+    }),
+  )
+
+  it.effect("pre-approves inbuilt MCP servers' safe tools, pre-approved plugins, and project-allowed MCP tools", () =>
+    Effect.gen(function* () {
+      const { acp } = yield* launch({
+        task: { id: TaskId.make("t1"), kind: "task", session_id: null },
+        served: {
+          gh: true,
+          desktop: true,
+          spaces: true,
+          browser: true,
+          plugins: [
+            { name: "docs", preApproved: true, tools: ["list_documents", "get_document"] },
+            { name: "custom", preApproved: false, tools: ["anything"] },
+          ],
+        },
+        tools: {
+          ...noRunTools,
+          mcp_servers: {
+            sentry: { type: "http", url: "https://mcp.sentry.dev" },
+            linear: { type: "http", url: "https://mcp.linear.app" },
+          },
+          allowed: ["mcp__sentry", "mcp__linear__get_issue"],
+        },
+      })
+      assert.deepStrictEqual(acp.approved_mcp, {
+        browser: BROWSER_TOOLS,
+        docs: ["list_documents", "get_document"],
+        gh: [...GH_READ_ONLY, ...GH_WRITES],
+        desktop: DESKTOP_READS,
+        spaces: [...SPACES_READS, ...SPACES_ASKS_ITSELF],
+        sentry: "all",
+        linear: ["get_issue"],
+      })
+      assert.isFalse(isApprovedMcp(acp.approved_mcp, "huntaway", "spoofed_tool"))
+      assert.isTrue(isApprovedMcp(acp.approved_mcp, "browser", "navigate"))
+      assert.isFalse(isApprovedMcp(acp.approved_mcp, "browser", "use_navigate"))
+      assert.isTrue(isApprovedMcp(acp.approved_mcp, "docs", "list_documents"))
+      assert.isFalse(isApprovedMcp(acp.approved_mcp, "docs", "admin_delete"))
+      assert.isTrue(isApprovedMcp(acp.approved_mcp, "gh", "pr_view"))
+      assert.isTrue(isApprovedMcp(acp.approved_mcp, "gh", "pr_create"))
+      assert.isFalse(isApprovedMcp(acp.approved_mcp, "gh", "enterprise_delete"))
+      assert.isFalse(isApprovedMcp(acp.approved_mcp, "desktop", "act"))
+      assert.isFalse(isApprovedMcp(acp.approved_mcp, "custom", "anything"))
+      assert.isTrue(isApprovedMcp(acp.approved_mcp, "linear", "get_issue"))
+      assert.isFalse(isApprovedMcp(acp.approved_mcp, "linear", "create_issue"))
+    }),
+  )
+
+  it.effect("HE-155: a reviewer, and a run in plan mode, has only gh's read-only tools pre-approved, and a project's own gh none", () =>
+    Effect.gen(function* () {
+      const review = yield* launch({ task: { id: TaskId.make("t1"), kind: "review", session_id: null }, permissionMode: "auto" })
+      assert.deepStrictEqual(review.acp.approved_mcp, { gh: GH_READ_ONLY })
+      const plan = yield* launch({ permissionMode: "plan" })
+      assert.deepStrictEqual(plan.acp.approved_mcp, { gh: GH_READ_ONLY })
+      const own = yield* launch({ tools: { ...noRunTools, mcp_servers: { gh: { command: "my-gh" } } } })
+      assert.deepStrictEqual(own.acp.approved_mcp, {})
     }),
   )
 

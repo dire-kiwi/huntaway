@@ -42,6 +42,20 @@ export const AcpMcpServer = Schema.Union([
 ])
 export type AcpMcpServer = typeof AcpMcpServer.Type
 
+/**
+ * Pre-approved MCP tools for an ACP run: each server name maps to `"all"` (every tool of that server) or the list
+ * of tool names that run without asking.
+ */
+export const ApprovedMcp = Schema.Record(Schema.String, Schema.Union([Schema.Literal("all"), Schema.Array(Schema.String)]))
+export type ApprovedMcp = typeof ApprovedMcp.Type
+
+/** Whether `server`'s `tool` is pre-approved for the run (`approved_mcp` in `acp.json`). */
+export const isApprovedMcp = (approved: ApprovedMcp | undefined, server: string | null, tool: string | null): boolean => {
+  if (approved === undefined || server === null || tool === null || !Object.hasOwn(approved, server)) return false
+  const entry = approved[server]
+  return entry === "all" || (Array.isArray(entry) && entry.includes(tool))
+}
+
 /** `acp.json`. */
 export const AcpSpec = Schema.Struct({
   /** The session's working directory (`session/new`'s `cwd`). */
@@ -71,55 +85,13 @@ export const AcpSpec = Schema.Struct({
    * (`mcpCapabilities.http`), and otherwise through `huntaway mcp-stdio` (the launcher in `HUNTAWAY_EXE`).
    */
   mcp_servers: Schema.Array(AcpMcpServer),
+  /**
+   * MCP servers and tools the run may call without asking: browser, pre-approved plugins (docs), gh (only its
+   * read-only tools for a reviewer or in plan mode), read-only desktop/spaces tools, and project-allowed MCP tools.
+   */
+  approved_mcp: Schema.optionalKey(ApprovedMcp),
 })
 export interface AcpSpec extends Schema.Schema.Type<typeof AcpSpec> {}
-
-/** The default ACP agent: Google's Antigravity CLI. */
-export const DEFAULT_ACP_PROGRAM = "agy"
-export const DEFAULT_ACP_ARGS: ReadonlyArray<string> = ["acp"]
-
-/**
- * A command line's words, as a shell splits a simple one (no shell runs it): at blanks, but not inside single or
- * double quotes (which are taken off), and a backslash keeps the next character as it is (but in single quotes). An
- * unclosed quote goes to the end.
- */
-export const commandWords = (line: string): ReadonlyArray<string> => {
-  const out: Array<string> = []
-  let word = ""
-  let inWord = false
-  let quote: "'" | '"' | null = null
-  let escaped = false
-  for (const c of line) {
-    if (escaped) {
-      word += c
-      escaped = false
-    } else if (c === "\\" && quote !== "'") {
-      escaped = true
-      inWord = true
-    } else if (quote !== null) {
-      if (c === quote) quote = null
-      else word += c
-    } else if (c === "'" || c === '"') {
-      quote = c
-      inWord = true
-    } else if (/\s/u.test(c)) {
-      if (inWord) out.push(word)
-      word = ""
-      inWord = false
-    } else {
-      word += c
-      inWord = true
-    }
-  }
-  if (inWord) out.push(word)
-  return out
-}
-
-/** A config's command line (`AgentConfig.command`) as a program and its arguments; null or blank is the default. */
-export const commandLine = (command: string | null | undefined): { readonly program: string; readonly args: ReadonlyArray<string> } => {
-  const [program, ...args] = commandWords(command ?? "")
-  return program === undefined ? { program: DEFAULT_ACP_PROGRAM, args: DEFAULT_ACP_ARGS } : { program, args }
-}
 
 const decodeSpec = Schema.decodeUnknownOption(AcpSpec)
 

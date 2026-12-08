@@ -14,6 +14,7 @@ version 3); this page is the area as built, and each task of the stack adds what
 | 6   | HE-135 | Subjects of no project: "Subjects of no project", below, and what it changed is marked HE-135 on this page |
 | 7   | HE-134 | Two models: the thread's own, and one its guide and questions are built on (the `learning-builder` subagent) |
 | 8   | HE-137 | The guide on the board: "The guide", below                                                                |
+| 9   | HE-138 | New subject sets its thread's effort, and may give it other projects to read: "Other projects", below     |
 
 **HE-137, 29 November 2026: the guide is the board's.** A subject's guide was a Docs document; it is now pages the
 board keeps, read on the subject's own page with the code in editors on the real files, and asked about in place
@@ -236,6 +237,26 @@ writing (or the other way round):
 Checked on Claude Code 2.1.332: a `--agents` definition with a model's id runs its subagent on that model while the
 session runs on another, and its `skills` are loaded from a folder given with `--add-dir`, as a run's skills are.
 
+## Other projects
+
+HE-138. A subject may name **other projects of its profile whose repositories its thread reads too**: where the subject
+is used, or examples of it ("Effect v4", of no project, reading two projects written on it). It's optional, and none is
+the default.
+
+- **Kept** as `learning_subjects.projects`, a JSON array of their ids in the order given (`LearningSubject.projects`).
+  Given only when the subject is made (`NewSubject.projects`): `learning.create` drops repeats and the subject's own
+  project, and refuses (`Invalid`) another profile's, an archived one, or more than `SUBJECT_PROJECTS_MAX` (8), and
+  (`ProjectNotFound`) one that isn't there. There's no changing them afterwards yet.
+- **Read at each launch** (`TaskRepo.learningProjects(thread)`): those deleted or archived since are left out.
+- **Claude Code** gets each repository with `--add-dir`, as a group task gets its group's. Codex reads anywhere in its
+  sandbox already, and an ACP agent has no sandbox, so neither gets anything more.
+- **The thread is told** (`learningThread`'s `reads`, from `PromptContext.learningProjects`), after where it works: each
+  project's name, key, id and repository, to read and never change, and that a guide's editor can't open their files in
+  place (`GuideRoots` has the subject's own repository and the thread's folder only), so it copies what a page shows
+  into its folder. A thread with a builder is told to tell the builder of them.
+- **The thread's effort** is its task's (`tasks.effort`), as any thread's: `NewSubject.effort` sets it when the subject is
+  made (unset: the host's default), and the picker beside the thread's message box changes it after.
+
 ## Data
 
 One migration, `2026-11-29-learning.ts`, HE-128's `2026-11-30-learning-summary.ts` (the subject's `summary`),
@@ -244,11 +265,12 @@ HE-135's `2026-12-01-learning-without-project.ts`, which makes `learning_subject
 `2026-12-02-learning-build-model.ts` (the subject's `build_model`) and `2026-12-02-learning-prepared.ts`
 (`learning_prepared`). HE-134's first runs `after` HE-135's: that one copies `learning_subjects` by a list of its
 columns, and would leave a column added before it out. HE-137's `2026-12-03-learning-guide.ts` (the guide's two
-tables, and the subject's `guide_at`) runs after them all, for the same reason. Every table is STRICT.
+tables, and the subject's `guide_at`) runs after them all, for the same reason, as does HE-138's
+`2026-12-04-learning-projects.ts` (the subject's `projects`). Every table is STRICT.
 
 | Table                 | Columns                                                                                                                                                                           |
 | --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `learning_subjects`   | id, profile_id, project_id (both cascade; project_id null for a subject of no project, HE-135), name (unique per profile and project, NOCASE, and per profile among those of no project: two partial indexes, as a unique index takes every NULL for different), scope, guide (a Docs document it refers to, its slug), guide_at (HE-137: when its guide was last published), guide_comment_seq (HE-137: the number of the last question asked on its guide, which only grows), task_id (its thread), commit_sha, status, known_at, summary (HE-128), build_model (HE-134), created_at, updated_at |
+| `learning_subjects`   | id, profile_id, project_id (both cascade; project_id null for a subject of no project, HE-135), name (unique per profile and project, NOCASE, and per profile among those of no project: two partial indexes, as a unique index takes every NULL for different), scope, guide (a Docs document it refers to, its slug), guide_at (HE-137: when its guide was last published), guide_comment_seq (HE-137: the number of the last question asked on its guide, which only grows), task_id (its thread), commit_sha, status, known_at, summary (HE-128), build_model (HE-134), projects (HE-138: a JSON array of project ids, default `[]`), created_at, updated_at |
 | `learning_objectives` | id, subject_id (cascades), number (`O<n>`, unique in the subject), text, core, refs (JSON), kinds (JSON), check_command, retired, created_at, updated_at                         |
 | `learning_questions`  | id, subject_id (cascades), number (`Q<n>`), objectives (JSON ids), kind, final, prompt, options (JSON), starter, language, expected, check_command, commit_sha, request_id, asked_at, answer, answered_at, mark, hinted, feedback, marked_at |
 | `learning_prepared`   | HE-134. id, subject_id (cascades), number (`P<n>`, unique in the subject), objectives (JSON ids), kind, final, prompt, options (JSON), starter, language, expected, check_command, commit_sha, question_id (the question it was asked as; null until then), created_at |
@@ -328,7 +350,7 @@ In `packages/contracts/src/learning.ts`. Ids: `SubjectId`, `ObjectiveId`, `Quest
   final task's question id that passed).
 - `NewSubject`: `project_id?`, `profile_id?`, `name`, `scope?`, `guide?`: a project, or (HE-135) with none the profile
   whose subject it is (`Invalid` with neither, or with a project of another profile); and HE-134's `model?` (its
-  thread's) and `build_model?`. `SubjectPatch`: `name?`, `scope?`, `guide?`, `status?`, `commit?`, `build_model?` (null
+  thread's) and `build_model?`; and HE-138's `effort?` (its thread's) and `projects?` (other projects it reads). `SubjectPatch`: `name?`, `scope?`, `guide?`, `status?`, `commit?`, `build_model?` (null
   or blank: none).
 - `LearningSubject.project_id` and the `learning` event's are null for a subject of no project.
 - HE-137, in `learningGuide.ts`: `LearningSubject.guide_at`; `LearningGuide` (`learning.guide`: `published_at`,
@@ -497,7 +519,9 @@ always in the narrow layout), and the profile's pages have **Learn** (`PluginEnt
   (`Models.tsx`), **Thread's model** (the models of the config the thread will run on, the first its project offers,
   or its profile for a subject of no project; none picked is what it inherits) and **Guide and questions**
   (`BuildModelPicker`: Claude's, or _Same as the thread_), the second only where that config is Claude Code's
-  (`hasBuilder`).
+  (`hasBuilder`). HE-138: **Thread's effort** beside the thread's model (that model's efforts; none picked is the
+  host's default), and **Projects to read**, _optional_ (**Other projects to read** for a project's subject): a button
+  for each of the profile's projects on the host but the subject's own, none pressed to start with.
 - **The subject's page** is the thread's own view (`TaskView`) with an `aside`: the subject's column
   (`SubjectAside`) in place of the key items beside the thread, under the agent's todo list and subagents as the key
   items have them (the header leaves its Agents pill to the column), and where the view isn't wide enough for a column, a
@@ -822,7 +846,9 @@ board tools use it.
   events; two subjects of one project that don't touch each other, one removed with its thread and rows and the other
   whole. HE-135: a subject of no project made with its thread in none, keyed `S-1` and found by it, told it has no
   repository, listed for its profile and not its project, its name its profile's alone, what `create` refuses. HE-134: a subject's two models, its thread launched (`LaunchFacts.claude`) on its own with the
-  builder on the other and told of it, the builder changed and cleared.
+  builder on the other and told of it, the builder changed and cleared. HE-138: a subject's effort and other projects,
+  its launch with `--effort` and their repositories (one archived since left out) and told of them, what `create`
+  drops and refuses.
 - HE-134: `agents/claude/launch.test.ts` (the `--agents` definition: its model, skills and the tools it's kept from;
   none without a builder), `agents/prompts/system.test.ts` (the thread's paragraph, none for Codex or an ACP agent;
   the builder's own prompt), `mcp/tools/learning.test.ts` (`quiz_prepare`: a question kept with its key and asked by
@@ -830,7 +856,8 @@ board tools use it.
   thread of a subject with a builder as a client reads it, the builder's call, its `quiz_prepare` under it and what it
   returned, with no answer key), `rpc/learning.test.ts` (`build_model` over the wire), and the browser's
   `learning.test.mjs` (both pickers in New subject, the fake agent launched with `--model` and `--agents`, the
-  column's picker changed and cleared).
+  column's picker changed and cleared). HE-138: `learning.test.mjs`'s effort and projects to read in New subject, the
+  fake agent launched with `--effort` and the project's repository.
 - `rpc/learning.test.ts`: the RPCs in process: refused while off, the errors as the contract's, `expected` and `check`
   null over the wire until marked; (HE-135) one of no project made, listed and refused by name over the wire.
 - `packages/contracts/test/threadKind.test.ts`: the kind's rows.

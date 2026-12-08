@@ -89,7 +89,7 @@ import { Tracked } from "./assistant/Tracked.ts"
 import { AssistantHandlers } from "./rpc/assistant.ts"
 import { AssistantLaunch } from "./runs/AssistantLaunch.ts"
 import { AcpQueriesLive } from "./agents/acp/AcpQueriesLive.ts"
-import type { AcpQueries } from "./agents/AcpQueries.ts"
+import { AcpQueries } from "./agents/AcpQueries.ts"
 import { CodexQueriesLive } from "./agents/codex/CodexQueriesLive.ts"
 import { CodexQueries } from "./agents/CodexQueries.ts"
 import { ContextMeter } from "./agents/ContextMeter.ts"
@@ -279,6 +279,12 @@ import { BrowserHandlers } from "./rpc/browser.ts"
 import { SpeechHandlers } from "./rpc/speech.ts"
 import { LearningHandlers } from "./rpc/learning.ts"
 import { GuideHandlers } from "./rpc/learningGuide.ts"
+// HE-148
+import { ImageHandlers } from "./rpc/images.ts"
+import { ImageModel } from "./images/ImageModel.ts"
+import { ImageRepo } from "./images/ImageRepo.ts"
+import { Images } from "./images/Images.ts"
+import { ImageTools } from "./images/ImageTools.ts"
 import { Guide } from "./learning/Guide.ts"
 import { GuideFiles } from "./learning/GuideFiles.ts"
 import { GuideRepo } from "./learning/GuideRepo.ts"
@@ -347,7 +353,7 @@ import { WorkflowApprovals } from "./workflows/WorkflowApprovals.ts"
 import { WorkflowStore } from "./workflows/WorkflowStore.ts"
 // HE-34: plugins.
 import notes from "@huntaway/plugin/example/notes"
-import { GuideRpcs, LearningRpcs, PluginRpcs, SpeechRpcs } from "@huntaway/contracts"
+import { GuideRpcs, ImageRpcs, LearningRpcs, PluginRpcs, SpeechRpcs } from "@huntaway/contracts"
 import { PluginRoutes } from "./http/plugins.ts"
 import { installed } from "./plugins/installed.ts"
 import { InstalledPlugins } from "./plugins/InstalledPlugins.ts"
@@ -449,14 +455,23 @@ export interface ModelCalls<T, E1, R1, E2, R2, C = never, E3 = never, R3 = never
   readonly window: Layer.Layer<WindowPrompt, E2, R2>
   /** `CodexQueries`: a config's models, skills, rate limits and titles from a short-lived `codex app-server` (5.3). */
   readonly codex: Layer.Layer<CodexQueries | C, E3, R3>
-  /** HE-69: `AcpQueries`: an ACP config's models, from `acp-run --list-models`. */
+  /** HE-69: `AcpQueries`: an ACP config's models, from `acp-run --list-models`, and Antigravity's limits (HE-150). */
   readonly acp: Layer.Layer<AcpQueries | A, E4, R4>
 }
 /** The agents area over what is above it. */
 const agentsLayer = <T, E1, R1, E2, R2, C, E3, R3, A, E4, R4>(models: ModelCalls<T, E1, R1, E2, R2, C, E3, R3, A, E4, R4>) =>
   Layer.mergeAll(UsageWindow.loop, AgentTools.catchingUp).pipe(
     Layer.provideMerge(
-      Layer.mergeAll(ApprovalRules.layer, Prompts.layer, Tokens.layer, ContextMeter.layer, Titles.layer, UsageWindow.layer, CodexQueries.registered),
+      Layer.mergeAll(
+        ApprovalRules.layer,
+        Prompts.layer,
+        Tokens.layer,
+        ContextMeter.layer,
+        Titles.layer,
+        UsageWindow.layer,
+        CodexQueries.registered,
+        AcpQueries.registered,
+      ),
     ),
     // 4.8: stack titles, over the same model as task titles.
     Layer.provideMerge(StackTitles.layer),
@@ -650,6 +665,9 @@ const AssistantLive = AssistantHooks.pipe(
   Layer.provideMerge(Memory.layer),
 )
 
+/** HE-148: images generated with the Antigravity account, the projects' galleries, and the `images` MCP server's tools, over the MCP area. */
+const ImagesLive = ImageTools.pipe(Layer.provideMerge(Images.layer), Layer.provideMerge(Layer.mergeAll(ImageModel.layer, ImageRepo.layer)))
+
 /** 6.6: workflows: changing them, and the engine (registered with the agents area's `WorkflowFacts`) over its store. */
 const WorkflowsLive = WorkflowApprovals.layer.pipe(
   Layer.provideMerge(Layer.mergeAll(Workflows.layer, WorkflowEngine.registered)),
@@ -704,7 +722,10 @@ export const areasLayer = <T, E1, R1, E2, R2, C, E3, R3, A, E4, R4>(
     ),
     // HE-62: each task's web browser, and the `browser` MCP server's tools, over the MCP area; HE-78: and the board's
     // html_render and html_preview, whose previews use its Chrome.
-    Layer.provideMerge(Layer.mergeAll(BrowserTools, HtmlTools).pipe(Layer.provideMerge(Browsers.layer), Layer.provideMerge(ChromeInstall.layer))),
+    // HE-148: and generated images, beside it (a `pipe` takes twenty steps at most).
+    Layer.provideMerge(
+      Layer.mergeAll(Layer.mergeAll(BrowserTools, HtmlTools).pipe(Layer.provideMerge(Browsers.layer), Layer.provideMerge(ChromeInstall.layer)), ImagesLive),
+    ),
     // HE-89: dictation, transcribed on this host by a speech engine in a process of its own.
     Layer.provideMerge(Speech.layer.pipe(Layer.provideMerge(SpeechEngine.layer))),
     // 6.8: push, watching the board's events for what devices want.
@@ -826,6 +847,8 @@ export const Served = PublicRpcs.merge(
   LearningRpcs,
   // HE-137
   GuideRpcs,
+  // HE-148
+  ImageRpcs,
 )
 
 /** Their handlers. One line per area. */
@@ -885,6 +908,7 @@ export const HandlersLive = Layer.mergeAll(
   // HE-127
   LearningHandlers,
   GuideHandlers,
+  ImageHandlers,
 ).pipe(Layer.provideMerge(AuthLive))
 
 /** The RPC groups over a websocket and over HTTP POST, on `/api/rpc`. */

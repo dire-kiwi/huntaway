@@ -5,6 +5,7 @@ import { clsx } from "clsx"
 import { Effect } from "effect"
 import { Atom } from "effect/reactivity"
 import { ChevronDown, RefreshCw, TriangleAlert } from "lucide-react"
+import { Fragment } from "react"
 import { useBoard } from "../../state/board"
 import { useNow } from "../../state/clock"
 import { useAction } from "../../state/mutation"
@@ -158,8 +159,11 @@ export function UsagePanel({ profile }: { profile: string | undefined }) {
               </div>
               {u.limits.length > 0 ? (
                 <div className="space-y-1">
-                  {u.limits.map((l) => (
-                    <LimitRow key={l.id} limit={l} now={now} />
+                  {u.limits.map((l, i) => (
+                    <Fragment key={l.id}>
+                      {l.group !== undefined && l.group !== u.limits[i - 1]?.group && <div className="truncate text-[10.5px] text-muted">{l.group}</div>}
+                      <LimitRow limit={l} now={now} />
+                    </Fragment>
                   ))}
                   {u.accounts && u.accounts.length > 0 && (
                     <div

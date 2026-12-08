@@ -16,6 +16,7 @@ import { Servers, ServerUnavailable } from "./Servers.ts"
 import { updateShell } from "./shellUpdate.ts"
 import type { Progress } from "./shellUpdate.ts"
 import { shellStamp } from "./stamp.ts"
+import { titleBarOptions } from "./titleBar.ts"
 import {
   badgeCount,
   boardUrlPath,
@@ -277,6 +278,7 @@ export const runWindows = Effect.gen(function* () {
         backgroundColor: "#0b0b0e",
         autoHideMenuBar: true,
         title: "Huntaway",
+        ...titleBarOptions(desktop.platform, desktop.desktopEnv),
         // The preload runs in frames too, to take WebRTC away from the pages agents write (see the preload).
         // webviewTag: the board's browser pane, held to web pages with nothing of the app's (attachBrowser).
         webPreferences: {

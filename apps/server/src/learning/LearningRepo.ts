@@ -33,6 +33,8 @@ const SubjectRow = Schema.Struct({
   known_at: Time,
   summary: Text,
   build_model: Text,
+  /** HE-138: other projects its thread reads. */
+  projects: JsonColumn(Schema.Array(ProjectId), []),
   created_at: Timestamp,
   updated_at: Timestamp,
 })
@@ -106,7 +108,7 @@ const preparedRows = rowsOf(PreparedRow)
 
 // The columns whose names differ from the wire's: `commit` and `check` are SQL keywords.
 const SELECT_SUBJECT = `SELECT s.id, s.profile_id, s.project_id, s.name, s.scope, s.guide, s.guide_at, t.id AS task_id, s.commit_sha AS "commit",
-  s.status, s.known_at, s.summary, s.build_model, s.created_at, s.updated_at
+  s.status, s.known_at, s.summary, s.build_model, s.projects, s.created_at, s.updated_at
 FROM learning_subjects s LEFT JOIN tasks t ON t.id = s.task_id`
 const SELECT_OBJECTIVE = `SELECT id, subject_id, number, text, core, refs, kinds, check_command AS "check", retired, created_at, updated_at
 FROM learning_objectives`
@@ -129,6 +131,8 @@ export interface NewSubjectRow {
   readonly task_id: TaskId
   /** HE-134: the model its guide and questions are built on; null for its thread's own. */
   readonly build_model: string | null
+  /** HE-138: other projects its thread reads. */
+  readonly projects: ReadonlyArray<ProjectId>
 }
 
 /** What a change to a subject writes; what is left out stays. */
@@ -218,11 +222,10 @@ export class LearningRepo extends Context.Service<LearningRepo, LearningRepoShap
         )
 
       const insertSubject: LearningRepoShape["insertSubject"] = (row, now) =>
-        sql`INSERT INTO learning_subjects (id, profile_id, project_id, name, scope, guide, task_id, build_model, created_at, updated_at)
-          VALUES (${row.id}, ${row.profile_id}, ${row.project_id}, ${row.name}, ${row.scope}, ${row.guide}, ${row.task_id}, ${row.build_model}, ${now}, ${now})`.pipe(
-          Effect.asVoid,
-          Effect.orDie,
-        )
+        Effect.gen(function* () {
+          const values = yield* encodeColumns({ ...row, created_at: now, updated_at: now })
+          yield* sql`INSERT INTO learning_subjects ${sql.insert(values)}`
+        }).pipe(Effect.orDie)
 
       const updateSubject: LearningRepoShape["updateSubject"] = (id, columns, now) =>
         Effect.gen(function* () {

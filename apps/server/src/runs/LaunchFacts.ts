@@ -399,7 +399,10 @@ export class LaunchFacts extends Context.Service<LaunchFacts, LaunchFactsShape>(
           memory: workspace?.memory,
         })
         const configDir = yield* configDirOf(task, cfg)
-        const buildModel = threadKindOf(task)._tag === "Learning" ? yield* tasks.learningBuildModel(task.id) : null
+        const learning = threadKindOf(task)._tag === "Learning"
+        const buildModel = learning ? yield* tasks.learningBuildModel(task.id) : null
+        // HE-138: a learning thread reads its subject's other projects too (as a group task its group's).
+        const reads = learning ? (yield* tasks.learningProjects(task.id)).map((p) => expand(p.repo_path)) : []
         const spec = yield* claudeLaunch({
           run: run.id,
           runDir: dir.path(run.id),
@@ -422,12 +425,13 @@ export class LaunchFacts extends Context.Service<LaunchFacts, LaunchFactsShape>(
           // HE-134: a learning thread whose subject builds on a model of its own has the builder on it.
           builder: buildModel === null ? null : { model: buildModel, inProject: project !== null },
           codeMode: host.experiments?.includes("code_mode") === true,
+          chrome: host.experiments?.includes("claude_chrome") === true,
           sessionCodeMode: task.session_id !== null && (yield* runs.sessionCodeMode(task.id, task.session_id)),
           rules: yield* rules.forTask(task),
           tools: yield* agentTools.forRun(task),
           served,
           githubAccount: nonBlank(project?.github_account) ?? nonBlank(profile?.github_account),
-          addDirs: [...group, ...(yield* stackDirs(task)), ...dirsOf(granted), ...(docs !== null && docs !== cwd ? [docs] : [])],
+          addDirs: [...group, ...reads, ...(yield* stackDirs(task)), ...dirsOf(granted), ...(docs !== null && docs !== cwd ? [docs] : [])],
           attachmentDirs: [],
           prompt,
           promptId: yield* random.uuidV4(),

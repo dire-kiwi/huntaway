@@ -11,6 +11,7 @@ import { href } from "../../router"
 import { navigate } from "../../state/route"
 import { MenuButton, Select } from "../ui"
 import { openGuide, scrollToHeading } from "./GuideLink"
+import { WindowControlsSpace } from "../layout/WindowControls"
 
 /** A heading's text, for its anchor. */
 function textOf(node: ReactNode): string {
@@ -136,6 +137,7 @@ export function Guide({ page: wanted }: { page?: string | undefined }) {
         >
           <span className="narrow:hidden">On GitHub</span> <ExternalLink size={12} />
         </a>
+        <WindowControlsSpace side="right" className="-mr-5" />
       </header>
       <div className="flex min-h-0 flex-1">
         <nav aria-label="Guide pages" className="w-60 shrink-0 overflow-y-auto border-r border-line p-2 narrow:hidden">

@@ -13,6 +13,7 @@ import { navigate } from "../../state/route"
 import { runExit } from "../../state/mutation"
 import { Button, errorText, IconButton, MenuButton, SUBMIT_KEYS, Textarea } from "../ui"
 import { Thread } from "./Thread"
+import { WindowControlsSpace } from "../layout/WindowControls"
 
 /** One call to `host`'s board (through the client's `mutate`, which reads again what it changes), as a promise that rejects with the host's error. */
 const call = <M extends keyof Methods>(host: string, method: M, payload: Methods[M]["payload"]): Promise<Methods[M]["success"]> =>
@@ -73,6 +74,7 @@ export function WorktreeSetup({ project, hostName }: { project: Project; hostNam
             <Settings2 size={15} />
           </IconButton>
         </div>
+        <WindowControlsSpace side="right" className="-mr-5" />
       </header>
       <div
         className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-line bg-amber-500/[0.06] px-5 py-2.5 text-[12.5px]"

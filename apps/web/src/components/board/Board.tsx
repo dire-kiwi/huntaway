@@ -1,9 +1,10 @@
 import { clsx } from "clsx"
-import { Folder, FolderGit2, Settings2 } from "lucide-react"
+import { Folder, FolderGit2, Images, Settings2 } from "lucide-react"
 import { useAtom } from "@effect/atom-react"
 import { Effect } from "effect"
 import { useCallback, useMemo, useState } from "react"
 import {
+  hostHas,
   isArchived,
   isAssistants,
   isLearningThread,
@@ -22,7 +23,9 @@ import { IconButton, MenuButton, useClock } from "../ui"
 import { NewTaskButton, TaskBoard } from "./TaskBoard"
 import { WorktreeSetup } from "../task/WorktreeSetup"
 import { useBoard } from "../../state/board"
+import { Capability } from "@huntaway/contracts"
 import { penCollapsedAtom, penTabAtom } from "../../state/prefs"
+import { WindowControlsSpace } from "../layout/WindowControls"
 
 /** A project's board. */
 export function Board({ projectId }: { projectId: string }) {
@@ -64,11 +67,18 @@ export function Board({ projectId }: { projectId: string }) {
           </div>
           <div className="no-drag ml-auto flex items-center gap-1.5">
             {controls}
+            {/* HE-148 */}
+            {hostHas(host, Capability.images) && (
+              <IconButton title="Generated images" onClick={() => navigate({ name: "images", projectId })}>
+                <Images size={15} />
+              </IconButton>
+            )}
             <IconButton title="Project settings" onClick={() => navigate({ name: "projectSettings", projectId })}>
               <Settings2 size={15} />
             </IconButton>
             <NewTaskButton onClick={newTask} />
           </div>
+          <WindowControlsSpace side="right" className="-mr-5" />
         </header>
       )}
     />
@@ -117,6 +127,7 @@ export function GroupBoard({ hostId, group }: { hostId: string; group: string })
             {controls}
             {projects.length > 0 && <NewTaskButton onClick={newTask} />}
           </div>
+          <WindowControlsSpace side="right" className="-mr-5" />
         </header>
       )}
     />
@@ -237,6 +248,7 @@ export function ProfileBoard({ profile }: { profile: string }) {
               {controls}
               {(targets.length > 0 || scratch) && <NewTaskButton onClick={newTask} />}
             </div>
+            <WindowControlsSpace side="right" className="-mr-5" />
           </header>
           <PenTabs profile={profile} profiles={ids} tabs={tabs} selected={tab ? tab.key : (view ?? "")} onSelect={pickTab} counts={counts} />
         </>

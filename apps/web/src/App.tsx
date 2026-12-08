@@ -12,6 +12,7 @@ import { ChunkBoundary, ChunkError } from "./components/layout/ChunkError"
 import { Sidebar } from "./components/layout/Sidebar"
 import { RehearsalBanner } from "./components/layout/RehearsalBanner"
 import { UnhandledErrors } from "./components/layout/UnhandledErrors"
+import { DragStrip } from "./components/layout/WindowControls"
 import { TokenScreen } from "./components/settings/TokenScreen"
 // 6.1
 import { startToolKeepalive } from "./components/task/terminalTools"
@@ -37,6 +38,8 @@ const PluginPage = lazy(() => import("./components/plugins/PluginPage").then((m)
 const ProjectLearnPage = lazy(() => import("./components/learning/LearnPage").then((m) => ({ default: m.ProjectLearnPage })))
 const ProfileLearnPage = lazy(() => import("./components/learning/LearnPage").then((m) => ({ default: m.ProfileLearnPage })))
 const SubjectPage = lazy(() => import("./components/learning/SubjectPage").then((m) => ({ default: m.SubjectPage })))
+// HE-148: a project's generated images.
+const GalleryPage = lazy(() => import("./components/images/GalleryPage").then((m) => ({ default: m.GalleryPage })))
 // What opening a task needs (its views, the Markdown renderer) is fetched as the app starts, beside the board's
 // snapshot, so a task opens at once and its text is drawn as Markdown straight away: only the pages wait to be opened.
 // Atoms rather than `React.lazy`, so once loaded they are drawn in the same render, without a fallback in between.
@@ -111,15 +114,34 @@ export function App() {
     return () => window.removeEventListener("keydown", onKey)
   }, [drawerOpen])
 
-  if (authed === false) return <TokenScreen />
-  if (authed === null) return <BoardLoading />
+  // These pages have no top bar to move the desktop app's window by: a strip over their top does.
+  if (authed === false)
+    return (
+      <>
+        <DragStrip />
+        <TokenScreen />
+      </>
+    )
+  if (authed === null)
+    return (
+      <>
+        <DragStrip />
+        <BoardLoading />
+      </>
+    )
   // A board with none of its own can still link hosts that have some (Settings → Hosts, M7).
   if (profiles.length === 0) {
-    if (!loaded) return <BoardLoading />
     return (
-      <ChunkBoundary resetKey={route.name}>
-        <Suspense fallback={<PageLoading />}>{route.name === "settings" ? <Settings tab={route.tab} /> : <Onboarding />}</Suspense>
-      </ChunkBoundary>
+      <>
+        {route.name !== "settings" && <DragStrip />}
+        {!loaded ? (
+          <BoardLoading />
+        ) : (
+          <ChunkBoundary resetKey={route.name}>
+            <Suspense fallback={<PageLoading />}>{route.name === "settings" ? <Settings tab={route.tab} /> : <Onboarding />}</Suspense>
+          </ChunkBoundary>
+        )}
+      </>
     )
   }
 
@@ -161,6 +183,7 @@ export function App() {
                 {route.name === "guide" && <Guide page={route.page} />}
                 {route.name === "host" && <HostPage key={route.hostId} hostId={route.hostId} />}
                 {route.name === "plugin" && <PluginPage key={route.plugin} route={route} />}
+                {route.name === "images" && <GalleryPage key={route.projectId} projectId={route.projectId} />}
                 {route.name === "learn" &&
                   (route.subject === undefined ? (
                     <ProjectLearnPage key={route.projectId} projectId={route.projectId} />

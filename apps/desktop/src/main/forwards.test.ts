@@ -8,7 +8,7 @@ import { ConfigProvider, Effect, Fiber, Layer, Stream } from "effect"
 import { ChildProcess, ChildProcessSpawner } from "effect/process"
 import { Desktop } from "./Desktop.ts"
 import type { DesktopShape } from "./Desktop.ts"
-import { WATCHDOG, forwardedAt, isTailcatAddress, makeForwards } from "./forwards.ts"
+import { WATCHDOG, cantListen, forwardedAt, isTailcatAddress, makeForwards } from "./forwards.ts"
 
 /** An executable script `name` in `dir`. */
 const script = (dir: string, name: string, body: string) => {
@@ -133,6 +133,41 @@ describe("tailcat forwards", () => {
           Effect.map(forwards.forward(BOARD, "tcpGFwWCAniKgNj2aLQJuWpph", 5173), (answer) =>
             assert.deepStrictEqual(answer, { url: "http://127.0.0.1:43265/" }),
           ),
+        )
+      }),
+    ),
+  )
+
+  it("tells a local port tailcat can't have from its other errors", () => {
+    assert.isTrue(cantListen("listen on 127.0.0.1:4592: listen tcp 127.0.0.1:4592: bind: address already in use"))
+    assert.isTrue(cantListen("listen on 127.0.0.1:80: listen tcp 127.0.0.1:80: bind: permission denied"))
+    assert.isFalse(cantListen("invalid tailcat address"))
+  })
+
+  // HE-154: an agent's links name the server's port, so it's that here too when it can be.
+  it.effect("forwards to the same port here, or to a free one when that's taken", () =>
+    Effect.scoped(
+      Effect.flatMap(tempDir, (dir) => {
+        // As tailcat v0.8.0: 4592 is taken here, and 0 gives 43265.
+        const bin = script(
+          dir,
+          "tailcat",
+          `echo "$3" >> "${dir}/asked"
+local=\${3%%:*}
+if [ "$local" = 4592 ]; then
+  echo "listen on 127.0.0.1:4592: listen tcp 127.0.0.1:4592: bind: address already in use" >&2
+  exit 1
+fi
+[ "$local" = 0 ] && local=43265
+echo "# forwarding 127.0.0.1:$local -> remote localhost:\${3#*:}" >&2
+exec sleep 60`,
+        )
+        return withForwards({}, bin, (forwards) =>
+          Effect.gen(function* () {
+            assert.deepStrictEqual(yield* forwards.forward(BOARD, OLD, 4391, "host-1"), { url: "http://127.0.0.1:4391/" })
+            assert.deepStrictEqual(yield* forwards.forward(BOARD, NEW, 4592, "host-1"), { url: "http://127.0.0.1:43265/" })
+            assert.deepStrictEqual(readFileSync(join(dir, "asked"), "utf8").trim().split("\n"), ["4391:4391", "4592:4592", "0:4592"])
+          }),
         )
       }),
     ),

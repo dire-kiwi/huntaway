@@ -41,6 +41,7 @@ import {
   StatusIcon,
   useClock,
 } from "../ui"
+import { WindowControlsSpace } from "../layout/WindowControls"
 
 /** Side by side or one at a time, kept in this browser. One at a time follows the Changes tab's unified or split. */
 type Mode = "side" | "one"
@@ -94,13 +95,17 @@ function Overlay({ children }: { children: ReactNode }) {
 
 function Header({ title, children }: { title: ReactNode; children?: ReactNode }) {
   return (
-    <div className="flex shrink-0 items-center gap-2 border-b border-line px-4 py-2 narrow:px-2">
+    // Over the whole window, so its top row is the desktop app's title bar too: it moves the window, and keeps room for
+    // the window's buttons (HE-140).
+    <div className="drag flex shrink-0 items-center gap-2 border-b border-line px-4 py-2 narrow:px-2">
+      <WindowControlsSpace side="left" className="-my-2 -ml-4" />
       <GitCompareArrows size={15} className="shrink-0 text-accent" />
       <div className="min-w-0 flex-1 truncate text-[13.5px] font-semibold">{title}</div>
       {children}
       <IconButton title="Close (Esc)" aria-label="Close" onClick={closeCompare}>
         <X size={16} />
       </IconButton>
+      <WindowControlsSpace side="right" className="-my-2 -mr-4" />
     </div>
   )
 }

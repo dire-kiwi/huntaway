@@ -153,6 +153,9 @@ export const LearningChanged = Schema.Struct({
   ...seq,
 })
 
+/** HE-148: a project's generated images changed (one made, attached or removed): they are read again (`images.*`). */
+export const ImagesChanged = Schema.Struct({ type: Schema.Literal("images"), project_id: ProjectId, ...seq })
+
 export const BoardEvent = Schema.Union([
   Hello,
   Resync,
@@ -189,6 +192,8 @@ export const BoardEvent = Schema.Union([
   PluginEventChanged,
   // HE-127
   LearningChanged,
+  // HE-148
+  ImagesChanged,
 ])
 export type BoardEvent = typeof BoardEvent.Type
 

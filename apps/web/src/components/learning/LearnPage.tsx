@@ -19,6 +19,7 @@ import { useProfileName, useProject } from "../boardHelpers"
 import { Ago, Button, ErrorBox, Help, MenuButton, resultError, resultValue, RunningDot } from "../ui"
 import { guideRoute, LEVEL_SAID, levelsText, STATUS_SAID, subjectRoute } from "./learning"
 import { NewSubjectModal } from "./NewSubject"
+import { WindowControlsSpace } from "../layout/WindowControls"
 
 /** `/p/<project>/learn`: the project's subjects. */
 export function ProjectLearnPage({ projectId }: { projectId: string }) {
@@ -123,6 +124,7 @@ function LearnFrame({ crumb, action, children }: { crumb: ReactNode; action: Rea
           at once.
         </Help>
         <div className="ml-auto">{action}</div>
+        <WindowControlsSpace side="right" className="-mr-5" />
       </header>
       <div className="min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto max-w-3xl space-y-3 p-6 narrow:p-3">{children}</div>

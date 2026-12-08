@@ -1179,7 +1179,7 @@ reviewers; `html_preview` is rerunnable, `html_render` not (a second page would 
   minute; `rateLimits`; `title`; `configModels`), live in `agents/codex/CodexQueriesLive.ts` on short-lived app-servers
   (20 s, 60 s for a title), `CodexQueries.layerTest` in tests (models from `CodexModelsScript`, nothing else). It is
   `ModelCalls.codex` in `Main.ts`. `TitleModel` asks it for a Codex config's titles; `Usage` reads a Codex config's plan
-  and limits through it (`Usage.provideCodex`, registered by `CodexQueries.registered`, since `profiles/` is above
+  and limits through it (`Usage.provideLimits`, registered by `CodexQueries.registered`, since `profiles/` is above
   `agents/`). `configs.models { id } → AgentModel[]` (new: `NotFound`, `Unavailable`) lists a config's models (none for
   a Claude config); the web's model pickers (the thread's, the new task's) read them through the client's
   `configModelsAtom`. `host.info`'s `agent_clis` lists `codex` when its program is there.
@@ -1217,14 +1217,22 @@ was the reference for the protocol and Antigravity's dialect.
 - **The board's tools** reach the agent as MCP servers in `session/new`: the board's own server over HTTP (as for an
   older Codex session: `in_process` false) and the others of `mcp.json`. An agent that doesn't take http MCP servers
   (Antigravity doesn't) gets each through `huntaway mcp-stdio <url>`, a stdio-to-HTTP MCP bridge (`apps/server/src/mcp-stdio.ts`),
-  with the run's bearer secret in its environment. The board's tools run unasked only when the agent named the board's
-  server: `acp/requestPermission` carries the call's `server` and `server_tool` each, and the board accepts only an
-  exact board server name with one of `BOARD_TOOLS` (a project's server may be named `huntaway__x`; a title
-  `mcp__a__b__c`, which splits two ways, names no server).
+  with the run's bearer secret in its environment. Antigravity 1.5.25 names MCP calls `mcp_<server>_<tool>` (single
+  underscore, in `toolCall.name` and `title: "Run mcp_<server>_<tool>"`, without `_meta.is_mcp_tool_call`), which the
+  adapter validates as a bare identifier and splits against the session's `mcp_servers` (ranking exact and sanitized
+  prefixes together by longest prefix first, marking ties `server_named: false`). `acp/requestPermission` carries the
+  call's `server`, `server_tool` and `server_named`: the board's own tools (`BOARD_TOOLS`) run unasked when
+  `server_named` is true, and the run's other pre-approved inbuilt/project MCP tools (`acp.json`'s `approved_mcp`:
+  explicit tool lists for `browser`, pre-approved plugins such as `docs`, every `gh` tool (HE-155:
+  an ACP agent has no classifier to review its writes as Claude's auto mode does, so each would ask; a reviewer and a
+  run started in plan mode have only the read-only ones), `desktop` reads, and `spaces` reads/self-asking tools, plus project-allowed MCP servers/tools) are
+  auto-allowed in `Permissions.decide` after checking the user's approval rules.
 - **Permissions**: the board's permission mode picks one of the agent's session modes, every run
-  (`bypassPermissions` → `yolo`, `acceptEdits` → `auto_edit`, `plan` → `plan`, else `default`). Every mode but
-  `bypassPermissions` falls back to `default`, so a resumed session left in `yolo` by an earlier run is taken out of it
-  (Antigravity offers only `default` and `yolo`); an agent with modes but none of these is a warning in the thread.
+  (`bypassPermissions` → `yolo`, `auto` → `auto`, `acceptEdits` → `auto_edit`/`accept-edits`, `plan` → `plan`, else
+  `default`). Every mode but `bypassPermissions` falls back to `default`, so a resumed session left in `yolo` by an
+  earlier run is taken out of it (Antigravity 1.5.25 offers `default`, `accept-edits`, `auto` and `plan`; in `auto`
+  mode it approves edits and safe commands and still escalates MCP calls via `session/request_permission`); an agent
+  with modes but none of these is a warning in the thread.
   Out of `bypassPermissions` the run fails, before a turn, when the session is in a mode that asks nothing (one of
   `bypassPermissions`' candidates) and can't be taken out of it, or was resumed and its mode change failed; a resumed
   session that reports no modes is sent `session/set_mode default` all the same (only `-32601` is let pass). Nothing
@@ -1264,7 +1272,9 @@ was the reference for the protocol and Antigravity's dialect.
   `BROWSER` is `true`, so a sign-in never opens one.
 - **Robustness** (after review): the agent runs as `sh -c LAUNCH <program> <args>` (`agents/acp/rpc.ts`) in its own
   process group, with a watchdog on a pipe the adapter holds, so the group dies with the adapter however it ends; at
-  the end its input closes and it has 3 s to exit before the group is stopped. Setup calls time out (60 s; resume and
+  the end its input closes and it has 3 s to exit before the group is stopped. `agy acp` listens on two localhost ports
+  of its own (HTTP and HTTPS): `DevServers` takes the adapter's child for the run's agent, so it's neither listed as a
+  dev server nor signalled when one it started is stopped (HE-149). Setup calls time out (60 s; resume and
   load 120 s, then a fresh session). Antigravity's MCP calls (`Run wait?`, `_meta.is_mcp_tool_call`, the server and
   tool in `rawInput`) are named by `rawInput`, and a bare tool name of the board's (`BOARD_TOOLS`, now in
   `packages/shared`) is the board's server's. Text after a turn's end is still written; a cancel the agent answers
@@ -1286,14 +1296,23 @@ was the reference for the protocol and Antigravity's dialect.
   title names an MCP call.
 - **Elsewhere**: an ACP run's tokens are `countAcp` (Codex's counting, runtime `acp`, no rollout file, each run on its
   own: the adapter's totals start at zero every run, a resumed session's too); it never reviews
-  its own waits; its titles are written by Claude Code as when there's no config; no usage limits or window restarts;
+  its own waits; its titles are written by Claude Code as when there's no config; no window restarts, and no usage limits but Antigravity's (below);
   no Claude skills (`AgentTools.taskSkills` gives none); its prompts are the non-Claude texts (`codex: true` and `acp`:
   no Codex `wait` or apps notes); `host.info`'s `agent_clis` has `acp` when `agy` is on the PATH.
+- **Antigravity's plan limits** (HE-150): `AcpQueries.limits` runs `agy usage --json` (1.5.22 and later) for a config with
+  _Show usage_ on, registered with `Usage` as Codex's reader is (`provideLimits`). **Decided: never Google's internal quota
+  API**, which t3code dropped (pingdotgg/t3code#43026) after Google said calling it can get an account flagged. `agy`
+  keeps one sign-in in the OS's keyring for every home, and a file in its home only without one (or over SSH). `agy usage`
+  ignores `GEMINI_HOME`, so a config with a folder of its own is asked about with a temporary `HOME` holding a copy of the
+  folder's `antigravity-oauth-token`, if it has one. The limits are in groups metered apart (`UsageLimit.group`), which the
+  sidebar heads. Whether a config is Antigravity's is `isAntigravity` (`packages/shared/src/acp.ts`, with the command
+  line's parsing). A refused run doesn't mark the config out. The file sign-in is as t3code has it; only the keyring's was
+  run for real.
 - **Web**: `AGENTS` has `acp` ("ACP agent (Antigravity)", short "ACP", `~/.gemini`, `GEMINI_HOME`); helpers
   `listsModels`, `agentSuffix`, `askerName`, `modelPlaceholder`. The effort pickers (`effortOptions`) offer the
   model's `thought_level` values that are `Effort`s, in its order (a task carries no other, so "none" or "extra-high"
   is left out), and only the default effort when none are. The config form has a Command field for ACP (help
-  behind its `?`), the list an ACP badge with the command; usage, the 5-hour window, copying the login and `/compact`
+  behind its `?`), the list an ACP badge with the command; usage (but for Antigravity's), the 5-hour window, copying the login and `/compact`
   are hidden for ACP; its skills are `/` commands. Its mark (`ui/AgentIcon.tsx`) is the board's own drawing of two
   four-pointed sparkles.
 - **Left out**: approval rules and a reviewer's restrictions (Codex's read-only sandbox and gh's write tools turned
@@ -1425,7 +1444,10 @@ As built in HE-4 (2.8), with the services the runs area calls that don't need `R
   address (`PortForward`) read from stdout, one share per task and port in a `FiberMap`, ended when the task no longer
   lists the port (looked at every `CHECK_EVERY`) or tailcat exits. `HUNTAWAY_TAILCAT` (`ServerConfig.tailcatBin`) names
   it; test boards have none. The desktop app's `forwardPort(address, port, host)` (preload, `main/forwards.ts`) runs
-  `tailcat forward <address> 0:<port>` and answers its `127.0.0.1` URL; a browser shows the command instead. HE-82: the
+  `tailcat forward <address> <port>:<port>` and answers its `127.0.0.1` URL; a browser shows the command instead.
+  HE-154: it's the server's own port on this computer too, so the links an agent gives work there (ODS-99's, to 4592 and
+  4391, didn't: the app asked for a free port, `0:<port>`, each time). Only when tailcat can't listen on that port
+  (`listen on …`: taken, or not allowed) does the app ask for a free one. HE-82: the
   app keeps one forward per board, task host (`host_id`) and port, so the host's next share of the port (a new address,
   once the server or the board restarted) stops the forward of the last one, which leads nowhere: tailcat prints
   nothing when its peer is gone (only `--verbose` logs, a failed dial on each connection), so that is the only sign. A
@@ -1575,6 +1597,74 @@ conversations.
 - **Checks.** `launch.test.ts` (the setting with and without hooks, none when off; a resumed session asks as it
   started), `translate.test.ts` (the notice; `init` with `REPL`), `RunRepo.test.ts` (`sessionCodeMode`),
   `runs/claude/output.test.ts` (the run's `code_mode`; a refused resume clears the session and warns).
+
+### Claude in Chrome (HE-145)<a id="claude-in-chrome"></a>
+
+Claude Code can drive the user's own Chrome (their tabs and sign-ins) through its browser extension: `--chrome` gives a
+run Claude Code's `claude-in-chrome` server (`mcp__claude-in-chrome__navigate`, `read_page`, `computer`…), which talks
+to the extension through the native messaging host Claude Code installs. It is not the task's own browser (HE-62,
+[06-server.md](06-server.md)), which is a page of the board's headless Chrome: this one is the user's.
+
+- **Decided: an experiment** (`claude_chrome`, Settings → Experiments), not a setting of its own. It is one switch for
+  the board, read from the host's `experiments` at each launch as `code_mode` is, with nothing to store but its row;
+  a project that doesn't want it turns the server off by its name, `claude-in-chrome`, in its MCP servers
+  (`disabled_mcp_servers`, which `AgentTools` gives the run as `mcp__claude-in-chrome`), as any other server.
+  A switch for each project or task can come if one board-wide proves too coarse.
+- **`claudeLaunch`** adds `--chrome` when asked (`chrome`), except for a review (its tools act in the user's browser,
+  and a reviewer only reads), a compaction (it calls no tools), and a run whose project turns the server off or has
+  one of its own by that name (`usesServer`, `CHROME_SERVER`). Off, it says nothing (not `--no-chrome`), so Claude
+  Code's own setting ("enabled by default", `/chrome`) stands. It works in a `-p` run: its `init` lists the server as
+  connected and its tools (checked on Claude Code 2.1.337). Codex and ACP runs have no such thing.
+- **Claude Code decides what asks.** The board approves nothing for it (its tools aren't in `--allowedTools`), but
+  Claude Code has its own permission logic for this server (seen on 2.1.337, in default mode with the board's prompt
+  tool): `navigate` and `tabs_create_mcp` send a `can_use_tool` (navigate's is about the site), while
+  `tabs_context_mcp`, `list_connected_browsers`, `tabs_close_mcp` and `resize_window` run without one. In
+  `bypassPermissions` nothing asks, and Claude Code's `--chrome` setup gives the extension
+  `skip_all_permission_checks` as its mode (read from its code, not seen with an extension), so the extension's own
+  site permissions don't hold there either. The switch's help and the guide say so. Making every one of them ask
+  would take an approval rule or hook of the board's for `mcp__claude-in-chrome__*`: not done.
+- **Without the extension** (not installed in Chrome on the run's host, or signed in to another account) the tools are
+  there and answer that no browser is connected. The board doesn't check for it.
+- **Checks.** `launch.test.ts` (the flag when asked; none for a review, a compaction, a project that turns it off, or
+  when off).
+
+### Generated images (HE-148)<a id="generated-images"></a>
+
+Agents generate images with the user's Antigravity account, each project has a gallery of them, and an image is attached
+to the task that generated it.
+
+- **Decided: any agent's run, not only Antigravity's.** The `images` server is the board's, so a Claude, Codex or ACP run
+  has it alike. It is defined as a plugin's is (`McpServers.define`, `serveWhen`), so no launch knows of it, and a project
+  turns it off by its name; `McpServers.defined` now leaves out a server whose gate is closed. The one thing a launch
+  adds is Codex's `tool_timeout_sec` (900: its default is a minute, and an image takes about that).
+- **The account** (`ImageModel`): the first config of the project's, else the profile's, that runs Antigravity
+  (`isAntigravity`: an ACP config whose program is `agy` or `antigravity`); else the host's own CLI
+  (`HUNTAWAY_ANTIGRAVITY_BIN`, default `agy`). With neither, the server isn't offered.
+- **One image is one turn of Antigravity** through `huntaway acp-run` in a temp folder of its own, with no MCP servers and
+  `input: false`, so the adapter declines what it asks permission for (it asks nothing to generate an image). Five minutes
+  at most, three at a time on a host. The file is read from the session's folder,
+  `<home>/antigravity-cli/brain/<session id>/` (seen on `agy` 1.5.25, which writes there under `~/.gemini` whatever
+  `GEMINI_HOME` says, so both are looked in): never from a path in the reply, which is the model's text. Its kind is told
+  by its bytes. The folder isn't an interface Antigravity promises: if it moves, the tool says no image was made, with
+  the reply.
+- **Tools** (`images/tools.ts`): `generate_image {prompt, title, aspect_ratio?, attach?}`, `edit_image {id? | path?, prompt, title, aspect_ratio?, attach?}`
+  (HE-153), `list_images`, `get_image` and `attach_image`, all within the caller's project, and refused to reviews (and
+  workflow steps, which are review threads) and threads in no project. `edit_image` accepts either a gallery image `id`
+  in the caller's project or a `path` resolved within the task's workspace, temp folder, documents folder or task
+  attachments; the source bytes are staged in the Antigravity turn's temporary working directory and passed to
+  Antigravity's `image-generator` subagent, saving the edited image as a new gallery entry. An answer shows the agent
+  the image (up to 5 MB of base64) and names a copy in the task's temp folder. They run without asking: they write the
+  gallery and that folder only. `generate_image` and `edit_image` aren't `Rerunnable`.
+- **Kept** as an attachment, and a row of `project_images` with the attachment's id: `project_id` (deleted with it),
+  `task_id` (null once the task is deleted: the gallery outlives its tasks), `attached`, the title, prompt, aspect ratio,
+  name and size. `Attachments.referenced` counts the gallery, so the pruner and a task's deletion leave its files.
+- **RPCs**: `images.list {project_id}`, `images.ofTask {task_id}` (read), `images.attach {id, attached}`,
+  `images.remove {id}` (operate), and the board event `images {project_id}`. A host that has them says `images` in its
+  capabilities, which the web asks before showing any of it.
+- **The web**: [09-frontend.md](09-frontend.md#generated-images). The phone app shows the call as any tool's.
+- **Not done**: multi-image references in a single call, and generating or editing one from the gallery without an agent.
+- **Checks.** `images/antigravity.test.ts`, `images/Images.test.ts` (the whole board, with a stand-in for `acp-run`),
+  `apps/web/tests/ui/images.test.mjs`, and one real image through a run's `images` server on a test server (61 seconds).
 
 ### As built in 4.8 (HE-5): stack titles
 
