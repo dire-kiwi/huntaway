@@ -36,6 +36,7 @@ pub mod browser;
 pub mod composer;
 pub mod data;
 pub mod desktop;
+pub mod dictation;
 pub mod documents;
 pub mod extras;
 // G3.3: iframes over the canvas (rust/web hosts them).

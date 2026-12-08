@@ -78,7 +78,8 @@ pub trait Recording {
     fn cancel(self: Box<Self>);
 }
 
-type StartRecording = Rc<dyn Fn() -> LocalBoxFuture<'static, Result<Box<dyn Recording>, String>>>;
+pub(crate) type StartRecording =
+    Rc<dyn Fn() -> LocalBoxFuture<'static, Result<Box<dyn Recording>, String>>>;
 
 /// The platform's microphone: why it can't record (None when it can), and how to start.
 struct Recorder {
@@ -138,6 +139,16 @@ fn cannot_record() -> Option<String> {
         Some(r) => r.cannot.clone(),
         None => Some("Dictation isn't in this app yet".into()),
     })
+}
+
+/// How to start recording, or why this page can't ([`crate::dictation`]'s).
+pub(crate) fn recorder() -> Result<StartRecording, String> {
+    match cannot_record() {
+        Some(why) => Err(why),
+        None => RECORDER
+            .with(|r| r.borrow().as_ref().map(|r| r.start.clone()))
+            .ok_or_else(String::new),
+    }
 }
 
 fn composers(cx: &App) -> Vec<Entity<Composer>> {

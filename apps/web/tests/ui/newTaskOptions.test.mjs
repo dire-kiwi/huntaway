@@ -1,0 +1,208 @@
+// What the new task dialog keeps and offers besides its tokens (HE-141): the model, effort and "Start agent now" last
+// picked where a task goes, the group task if that was picked last, the project's branches after `from:`, the description
+// dictated, and the files and Asana tasks that don't go along to another host.
+import assert from "node:assert/strict"
+import { execFileSync } from "node:child_process"
+import { afterAll, beforeAll, test } from "vite-plus/test"
+import { eventually, makeProfile, makeProject, makeTask, routeRpc, startServer, success, withBrowser } from "./harness.mjs"
+
+let server, profile, shop, depot
+beforeAll(async () => {
+  server = startServer("--fake-claude")
+  profile = await makeProfile(server, "Default")
+  shop = await makeProject(server, profile, "Shop", "SHOP")
+  depot = await makeProject(server, profile, "Depot", "DEP")
+  await makeTask(server, shop, { title: "Checkout rework" })
+})
+afterAll(() => server?.stop())
+
+const value = "document.querySelector('[data-modal] textarea').value"
+const kept = (page, key) => page.evaluate((k) => localStorage.getItem(k), key)
+const tasksOf = (filter) => server.rpc("tasks.list", { filter })
+const inProject = (project) => tasksOf({ _tag: "ByProject", project_id: project.id })
+const readsAs = (page) => page.locator("[aria-label='Reads as']").innerText()
+const startNow = (page) => page.locator("[data-modal] [role=switch]", { hasText: "Start agent now" })
+
+test("the model, effort and Start agent now last picked are remembered where the task went", async () => {
+  await withBrowser(server, {}, async (ui) => {
+    const { page } = ui
+    await ui.run([`goto /p/${shop.id}`, "click New task", "wait New task in Shop", "type A first one !sonnet ^high", "press Space"])
+    await ui.run(["wait high effort", "press Control+Enter", "gone [data-modal]"])
+    assert.equal(await kept(page, `ia.newTask.model.${shop.id}`), "sonnet")
+    assert.equal(await kept(page, `ia.newTask.effort.${shop.id}`), "high")
+    // The next one there starts with them, and is made with them.
+    await ui.run(["click New task", "wait New task in Shop", "wait high effort"])
+    assert.match(await readsAs(page), /Sonnet\s+high effort/)
+    assert.equal(await startNow(page).getAttribute("aria-checked"), "false")
+    await ui.run(["type A second one", "press Control+Enter", "gone [data-modal]"])
+    await eventually(async () => {
+      const t = (await inProject(shop)).find((x) => x.description === "A second one")
+      assert.deepEqual([t?.model, t?.effort], ["sonnet", "high"])
+    })
+    // Taken out with their ×, it has the defaults, and Start agent now is kept as it's switched.
+    await ui.run(["click New task", "click button[title='Use the default model']", "click button[title='Use the default effort']", "wait default model"])
+    assert.match(await readsAs(page), /default model\s+default effort/)
+    await startNow(page).click()
+    await ui.run(["wait Create & start", "press Escape", "gone [data-modal]"])
+    assert.equal(await kept(page, `ia.startAgent.${shop.id}`), "1")
+    // Another project has its own.
+    await ui.run([`goto /p/${depot.id}`, "click New task", "wait New task in Depot", "wait default model"])
+    assert.equal(await startNow(page).getAttribute("aria-checked"), "false")
+    // On the profile's board, an `in:` brings those of the project it names.
+    await ui.run([
+      "press Escape",
+      "goto /profile/Default",
+      `eval localStorage.setItem('ia.newTask.project', '${depot.id}')`,
+      "click New task",
+      "wait New task in Depot",
+      "type in:SHOP",
+      "press Space",
+      "wait New task in Shop",
+      "wait high effort",
+    ])
+    assert.match(await readsAs(page), /Sonnet\s+high effort/)
+    assert.equal(await startNow(page).getAttribute("aria-checked"), "true")
+  })
+})
+
+test("from: offers the project's branches, but those of its tasks by their keys", async () => {
+  execFileSync("git", ["-C", shop.repo_path, "branch", "spring-sale"])
+  await withBrowser(server, {}, async (ui) => {
+    await ui.run([
+      `goto /p/${shop.id}`,
+      "click New task",
+      "wait New task in Shop",
+      "type Price it from:spr",
+      "wait role=option[name=/from:spring-sale.*branch/]",
+      "press Tab",
+      `assert ${value} === 'Price it from:spring-sale '`,
+      "wait from spring-sale",
+      "wait Its worktree starts from spring-sale, which its pull request targets",
+    ])
+  })
+})
+
+test("a group's dialog offers its projects and the group task, and starts with the one picked last", async () => {
+  for (const p of [shop, depot]) await server.rpc("projects.update", { id: p.id, patch: { group_name: "Retail" } })
+  const outside = await makeProject(server, profile, "Elsewhere", "ELSE")
+  await withBrowser(server, {}, async (ui) => {
+    const { page } = ui
+    const { id: host } = (await server.rpc("hub.hosts.list")).find((h) => h.local)
+    await ui.run([
+      `goto /g/${host}/Retail`,
+      "click New task",
+      "wait New task in Shop",
+      "type in:",
+      "wait role=option[name=/in:group Group task \\(Retail\\)/]",
+      "wait role=option[name=/in:DEP/]",
+    ])
+    assert.equal(await page.getByRole("option", { name: "Elsewhere" }).count(), 0, `${outside.name} isn't in the group`)
+    await ui.run([
+      "type gr",
+      "press Tab",
+      "wait New group task for Retail",
+      "wait In no project: it shows on this group's board, and its agent breaks the work into tasks in Shop, Depot and follows them.",
+      "type Plan the sale",
+      "click Create group task",
+      "gone [data-modal]",
+    ])
+    const made = await eventually(async () => {
+      const t = (await tasksOf({ _tag: "ByProfile", profile_id: profile.id })).find((x) => x.description === "Plan the sale")
+      assert.ok(t)
+      return t
+    })
+    assert.deepEqual([made.project_id, made.group_name], [null, "Retail"])
+    // Opened again, it starts as a group task; with a type that isn't one, in the project.
+    await ui.run(["click New task", "wait New group task for Retail", "type /scratch", "press Space", "wait New scratch task in Shop"])
+  })
+})
+
+/** A page whose microphone is a tone, and whose host hears `words` in it. */
+async function withSpeech(page, words, active = "base.en") {
+  await page.addInitScript(() => {
+    navigator.mediaDevices.getUserMedia = async () => {
+      const context = new AudioContext()
+      const out = context.createMediaStreamDestination()
+      const tone = context.createOscillator()
+      tone.connect(out)
+      tone.start()
+      return out.stream
+    }
+  })
+  return routeRpc(page, (r) => {
+    if (r.tag === "speech.status") return success({ unsupported: null, active, models: [], downloading: null, failed: null })
+    if (r.tag === "speech.transcribe") return success({ text: words })
+    return undefined
+  })
+}
+
+test("the microphone dictates the description, at its caret", async () => {
+  await withBrowser(server, {}, async (ui) => {
+    const { page } = ui
+    const calls = await withSpeech(page, "with the new prices")
+    await ui.run([`goto /p/${depot.id}`, "click New task", "wait New task in Depot", "type Label it please", "press Control+ArrowLeft"])
+    await page.locator("[data-modal] button[aria-label=Dictate]").click()
+    const pill = page.locator("[data-modal] [role=status][aria-label=Recording]")
+    await pill.waitFor()
+    // Escape drops the recording, not the dialog.
+    await page.locator("[data-modal] textarea").press("Escape")
+    await pill.waitFor({ state: "detached" })
+    assert.equal(await page.locator("[data-modal]").count(), 1)
+    await page.locator("[data-modal] button[aria-label=Dictate]").click()
+    // A second of it: less than 0.3 s is a tap, with nothing said.
+    await pill.getByText("0:01").waitFor()
+    await page.locator("[data-modal] button[aria-label='Finish dictation']").click()
+    await eventually(async () => assert.equal(await page.evaluate(value), "Label it with the new prices please"))
+    assert.equal(calls.filter((c) => c.tag === "speech.transcribe").length, 1)
+  })
+})
+
+test("without a speech model, the microphone goes to Settings to get one", async () => {
+  await withBrowser(server, {}, async (ui) => {
+    const { page } = ui
+    await withSpeech(page, "", null)
+    await ui.run([`goto /p/${depot.id}`, "click New task", "wait New task in Depot"])
+    await page.locator("[data-modal] button[title^='Set up dictation']").click()
+    await page.waitForURL(/\/settings\/voice/)
+  })
+})
+
+test("files and Asana tasks stay behind when an in: moves the task to another host", async () => {
+  const remote = startServer("--fake-claude")
+  try {
+    const theirs = await makeProfile(remote, "Default")
+    await makeProject(remote, theirs, "Faraway", "FAR")
+    const link = await server.rpc("hub.hosts.add", { url: remote.url, token: remote.token })
+    await server.rpc("hub.hosts.update", { id: link.id, name: "remote" })
+    await eventually(async () => assert.ok((await server.rpc("hub.hosts.list")).find((h) => h.id === link.id)?.connected), 20000)
+    await withBrowser(server, { timeout: 20000 }, async (ui) => {
+      const { page } = ui
+      const asana = { provider: "asana", id: "1", url: "https://app.asana.com/0/0/1", title: "Reprice the range" }
+      const draft = { v: 2, description: "Reprice", files: [], links: [asana] }
+      await ui.run([
+        "goto /profile/Default",
+        `eval localStorage.setItem('ia.newTask.project', '${depot.id}')`,
+        `eval localStorage.setItem('ia.newTask.draft.${depot.id}', ${JSON.stringify(JSON.stringify(draft))})`,
+        "goto /profile/Default",
+        "wait Faraway",
+        "click New task",
+        "wait New task in Depot",
+        "wait Reprice the range",
+      ])
+      await page.locator("[data-modal] input[type=file]").setInputFiles({ name: "prices.txt", mimeType: "text/plain", buffer: Buffer.from("1") })
+      await ui.run(["wait prices.txt", "press Control+End", "press Space"])
+      const saved = () => page.evaluate((k) => JSON.parse(localStorage.getItem(k)), `ia.newTask.draft.${depot.id}`)
+      await eventually(async () => assert.equal((await saved()).files.length, 1))
+      // To another project on this host, they go along.
+      await ui.run(["type in:SHOP", "press Space", "wait New task in Shop", "wait prices.txt", "wait Reprice the range"])
+      // To another host, they don't: the file isn't there, nor its profile's Asana.
+      await ui.run(["type in:FAR", "press Space", "wait New task in Faraway (remote)", "gone prices.txt", "gone Reprice the range"])
+      await eventually(async () => {
+        const d = await saved()
+        assert.deepEqual([d.files, d.links], [[], []])
+      })
+    })
+  } finally {
+    remote.stop()
+  }
+})
