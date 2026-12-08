@@ -19,7 +19,7 @@ use crate::task::model::error_text;
 
 thread_local! {
     static DRAFTS: RefCell<HashMap<String, Entity<Draft>>> = RefCell::default();
-    /// Pictures this page has uploaded or fetched, by host and attachment id (an attachment never changes).
+    /// Pictures this page has uploaded, by host and attachment id (an attachment never changes).
     static IMAGES: RefCell<HashMap<(String, String), Arc<Image>>> = RefCell::default();
 }
 
@@ -81,7 +81,7 @@ pub fn draft_of(host: &str, task_id: &str, store: &Store, cx: &mut App) -> Entit
     draft
 }
 
-/// A picture of an attachment on `host`, if this page has it.
+/// A picture of an attachment on `host`, if this page uploaded it.
 pub fn image(host: &str, id: &str) -> Option<Arc<Image>> {
     IMAGES.with(|m| m.borrow().get(&(host.into(), id.into())).cloned())
 }
@@ -104,37 +104,6 @@ pub fn keep_image(host: &str, id: &str, name: &str, bytes: Vec<u8>) {
         let img = Arc::new(Image::from_bytes(format, bytes));
         IMAGES.with(|m| m.borrow_mut().insert((host.into(), id.into()), img));
     }
-}
-
-/// Fetches a picture attached on `host` (`attachments.get`) unless this page has it; `done` once it's in.
-pub fn fetch_image(
-    client: &Client,
-    host: &str,
-    file: &AttachmentRef,
-    cx: &mut App,
-    done: impl FnOnce(&mut App) + 'static,
-) {
-    if image(host, &file.id).is_some() {
-        return;
-    }
-    let call = client.call(
-        host,
-        "attachments.get",
-        json!({ "id": file.id, "name": file.name }),
-    );
-    let (host, file) = (host.to_string(), file.clone());
-    cx.spawn(async move |cx| {
-        let Ok(a) = call.await else { return };
-        let Some(bytes) = a["data"]
-            .as_str()
-            .and_then(|d| base64::engine::general_purpose::STANDARD.decode(d).ok())
-        else {
-            return;
-        };
-        keep_image(&host, &file.id, &file.name, bytes);
-        cx.update(done);
-    })
-    .detach();
 }
 
 impl Draft {
