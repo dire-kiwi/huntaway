@@ -6,10 +6,12 @@ import { serverPath } from "./install.ts"
 
 // HE-81: a task's dev server on the board's host, forwarded to this computer with tailcat (https://tailscale.com/tailcat).
 // The board asks its host to share the server (`tasks.forwardServer`, which runs `tailcat serve` there) and gives the
-// address here (`huntaway:forward-port`); this runs `tailcat forward <address> 0:<port>`, which listens on a free port
-// on 127.0.0.1, and answers its URL. One forward per board, host and port (HE-82): the host's next share of that port
-// has a new address, and asking for it stops the forward of the old one, which leads nowhere (tailcat says nothing when
-// its peer is gone). Kept until then, the app quits or tailcat stops; under the watchdog, so they go with the app.
+// address here (`huntaway:forward-port`); this runs `tailcat forward <address> <port>:<port>`, which listens on the same
+// port on 127.0.0.1 (HE-154: so the links an agent gives, and the server's own, work here), or on a free one (`0:<port>`)
+// when this computer can't give it that, and answers its URL. One forward per board, host and port (HE-82): the host's
+// next share of that port has a new address, and asking for it stops the forward of the old one, which leads nowhere
+// (tailcat says nothing when its peer is gone). Kept until then, the app quits or tailcat stops; under the watchdog, so
+// they go with the app.
 
 /** What `forward` answers: the local URL, or why there is none. */
 export type ForwardAnswer = { readonly url: string } | { readonly error: string }
@@ -28,6 +30,9 @@ export const isTailcatAddress = (value: unknown): value is string => typeof valu
 
 /** Where `tailcat forward` listens, from its line `# forwarding 127.0.0.1:43265 -> remote localhost:38701`, or null. */
 export const forwardedAt = (line: string): string | null => /^#?\s*forwarding (127\.0\.0\.1:\d+|\[::1\]:\d+) ->/.exec(line.trim())?.[1] ?? null
+
+/** Whether tailcat stopped as it couldn't listen on its local port (`listen on 127.0.0.1:80: listen tcp …: bind: …`): taken, or not allowed. */
+export const cantListen = (why: string): boolean => why.startsWith("listen on ")
 
 /** The line of tailcat's stderr that says why it stopped (its last, without the `# `). */
 const lastLine = (text: string) =>
@@ -70,12 +75,12 @@ export const makeForwards: Effect.Effect<
 
   const notInstalled = `tailcat isn't installed on this computer (looked for ${bin}): see https://tailscale.com/tailcat`
 
-  /** `tailcat forward` for `key` until it stops; `ready` is completed with its URL or why it has none. */
-  const run = (key: string, address: string, port: number, ready: (answer: ForwardAnswer) => Effect.Effect<void>) =>
+  /** `tailcat forward` from the port `local` here (0 for a free one) until it stops: true if it couldn't listen on `local`. */
+  const attempt = (key: string, address: string, port: number, local: number, ready: (answer: ForwardAnswer) => Effect.Effect<void>) =>
     Effect.scoped(
       Effect.gen(function* () {
         const PATH = yield* path
-        const args = ["forward", address, `0:${port}`]
+        const args = ["forward", address, `${local}:${port}`]
         // Windows has no bash: there tailcat only goes with the app when the app quits.
         const command =
           desktop.platform === "win32"
@@ -98,16 +103,27 @@ export const makeForwards: Effect.Effect<
             Effect.orElseSucceed(() => null),
           )
           // bash's for a command it can't find.
-          if (code === 127) return yield* ready({ error: notInstalled })
+          if (code === 127) {
+            yield* ready({ error: notInstalled })
+            return false
+          }
           const why = lastLine(yield* Ref.get(stderr))
-          return yield* ready({ error: why === "" ? "tailcat stopped before it forwarded the port" : `tailcat: ${why}` })
+          if (local !== 0 && cantListen(why)) return true
+          yield* ready({ error: why === "" ? "tailcat stopped before it forwarded the port" : `tailcat: ${why}` })
+          return false
         }
         const url = `http://${at.value}/`
         yield* Ref.update(urls, (m) => new Map([...m, [key, { address, url }]]))
         yield* ready({ url })
-        return yield* Effect.ignore(child.exitCode)
+        yield* Effect.ignore(child.exitCode)
+        return false
       }),
-    ).pipe(
+    )
+
+  /** The forward for `key` until it stops, on `port` here or else a free one; `ready` is completed with its URL or why it has none. */
+  const run = (key: string, address: string, port: number, ready: (answer: ForwardAnswer) => Effect.Effect<void>) =>
+    attempt(key, address, port, port, ready).pipe(
+      Effect.flatMap((taken) => (taken ? attempt(key, address, port, 0, ready) : Effect.succeed(false))),
       Effect.catch((e) => ready({ error: e.reason._tag === "NotFound" ? notInstalled : e.message })),
       // Unless a forward of a newer share has it already.
       Effect.ensuring(Ref.update(urls, (m) => new Map([...m].filter(([k, v]) => k !== key || v.address !== address)))),
