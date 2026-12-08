@@ -33,7 +33,7 @@ pub struct Lanes {
 /// The rows the board shows: in the Active or Inactive view of a profile's board; None otherwise.
 pub fn lanes(e: &Entity<Extras>, cx: &App) -> Option<Lanes> {
     let x = e.read(cx);
-    if !x.on_profile_board() || !pens::is_pen_view(&x.pen_tab) {
+    if !x.in_lanes() {
         return None;
     }
     let tabs = x.tabs();

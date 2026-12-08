@@ -16,6 +16,7 @@ use super::card::{self, CardEnv, DraggedTask};
 use super::{BinShown, TaskBoard};
 use crate::model::{self, BoardQuery, BoardTasks, FLAGS, KINDS, SortKey, VIEWS, View, ws};
 use crate::parts::{icon, text};
+use crate::stacks::card::DraggedStack;
 use huntaway_a11y::A11yExt as _;
 
 /// A control's words (`text-xs`), as wide as Chromium makes them.
@@ -82,10 +83,13 @@ pub fn controls(
         out.extend(query_controls(b, false, window, cx));
     }
     // G2.3/G2.4 hook: the stacks' switch (StackCard.tsx's `StacksSwitch`), on the kanban board with stacks.
-    if b.view(cx) == View::Board
+    if tasks.stacks.as_ref().is_some_and(|s| s.any)
         && let Some(e) = b.extras(cx)
     {
-        out.extend(crate::stacks::stacks_switch(&e, window, cx));
+        let labelled = roomy && !env.narrow;
+        out.push(crate::stacks::card::stacks_switch(
+            &e, labelled, env.narrow, cx,
+        ));
     }
     out.push(view_toggle(b, wide, roomy, env.narrow, window, cx).into_any_element());
     out
@@ -398,6 +402,16 @@ fn bin_label(
         )
 }
 
+/// Whether `at` is over a bin's popover, or the gap between it and its label (its `pt-1.5`), which the pointer crosses
+/// to it.
+fn near(popover: &Measured, at: gpui::Point<gpui::Pixels>) -> bool {
+    popover.get().is_some_and(|mut r| {
+        r.origin.y -= px(8.);
+        r.size.height += px(8.);
+        r.contains(&at)
+    })
+}
+
 fn bin_events(
     el: gpui::Stateful<Div>,
     which: fn(&mut TaskBoard) -> &mut BinShown,
@@ -406,12 +420,7 @@ fn bin_events(
 ) -> gpui::Stateful<Div> {
     el.on_hover(cx.listener(move |b, hovered: &bool, window, cx| {
         let at = window.mouse_position();
-        let over_popover = popover(b).get().is_some_and(|r| {
-            let mut r = r;
-            r.origin.y -= px(8.);
-            r.size.height += px(8.);
-            r.contains(&at)
-        });
+        let over_popover = near(popover(b), at);
         let s = which(b);
         if *hovered && matches!(*s, BinShown::Closed | BinShown::Dragged) {
             *s = BinShown::Hover;
@@ -430,13 +439,7 @@ fn bin_events(
         cx.listener(move |b, e: &gpui::DragMoveEvent<DraggedTask>, _, cx| {
             let at = e.event.position;
             let on_label = e.bounds.contains(&at);
-            // The popover, and the gap between it and the label (its `pt-1.5`), which the pointer crosses to it.
-            let over_popover = popover(b).get().is_some_and(|r| {
-                let mut r = r;
-                r.origin.y -= px(8.);
-                r.size.height += px(8.);
-                r.contains(&at)
-            });
+            let over_popover = near(popover(b), at);
             let s = which(b);
             if on_label && *s == BinShown::Closed {
                 *s = BinShown::Dragged;
@@ -524,7 +527,8 @@ fn merge_label(
     window: &Window,
     cx: &mut Context<TaskBoard>,
 ) -> impl IntoElement {
-    let count = tasks.shown(Status::ReadyForMerge).len();
+    let count = tasks.count(Status::ReadyForMerge);
+    let tone = Hsla::from(theme::status(ws(Status::ReadyForMerge)));
     let title = format!(
         "Ready for merge: {count} task{} merging or waiting to merge. Drop a task here to have its agent merge it",
         if count == 1 { "" } else { "s" }
@@ -537,7 +541,7 @@ fn merge_label(
         count,
         labelled,
         b.merge_bin,
-        theme::status(ws(Status::ReadyForMerge)).into(),
+        tone,
         &b.merge_button,
         b.dragging.is_some(),
         window,
@@ -546,11 +550,39 @@ fn merge_label(
         b.drop_target = None;
         b.dropped(d, Status::ReadyForMerge, cx)
     }))
-    .on_drop(cx.listener(|b, d: &crate::stacks::DraggedStack, _, cx| {
-        b.dragging = None;
-        b.drop_stack(d, cx)
-    }));
-    bin_events(el, |b| &mut b.merge_bin, |b| &b.merge_popover, cx)
+    .drag_over::<DraggedStack>(move |s, _, _, _| {
+        s.border_color(tone)
+            .bg(alpha(tone, 0.15))
+            .text_color(theme::fg())
+    })
+    .on_drop(cx.listener(|b, d: &DraggedStack, _, cx| b.drop_stack(d, cx)));
+    // A gathered stack dragged over it opens the queue's popover too, which says why it can't go there.
+    bin_events(el, |b| &mut b.merge_bin, |b| &b.merge_popover, cx).on_drag_move(cx.listener(
+        |b, e: &gpui::DragMoveEvent<DraggedStack>, _, cx| {
+            let at = e.event.position;
+            let key = e.drag(cx).key.clone();
+            if e.bounds.contains(&at) {
+                if b.merge_bin == BinShown::Closed {
+                    b.merge_bin = BinShown::Dragged;
+                    cx.notify();
+                }
+                b.drag_stack_over(&key, Status::ReadyForMerge, cx);
+                return;
+            }
+            if b.merge_bin == BinShown::Dragged && !near(&b.merge_popover, at) {
+                b.merge_bin = BinShown::Closed;
+                cx.notify();
+            }
+            // The popover says for itself while it's over it.
+            if !near(&b.merge_popover, at)
+                && b.drop_target
+                    .as_ref()
+                    .is_some_and(|t| t.status == Status::ReadyForMerge)
+            {
+                b.drag_left(cx);
+            }
+        },
+    ))
 }
 
 /// What floats over the board: the search's hits, the filter menu, the bins' popovers.
@@ -629,7 +661,7 @@ pub fn overlays(
                 at,
                 status_icon(ws(Status::ReadyForMerge), 14).into_any_element(),
                 "Ready for merge",
-                tasks.shown(Status::ReadyForMerge).len(),
+                tasks.count(Status::ReadyForMerge),
                 "top merges first",
                 list,
                 &b.merge_popover,
@@ -637,8 +669,8 @@ pub fn overlays(
                 cx,
                 |b| &mut b.merge_bin,
                 tasks
-                    .shown(Status::ReadyForMerge)
-                    .iter()
+                    .cards(Status::ReadyForMerge)
+                    .into_iter()
                     .map(|t| t.id.clone())
                     .collect(),
             )
@@ -763,6 +795,17 @@ fn bin_popover(
                                 }
                             },
                         ))
+                        .when(!reminders, |d| {
+                            d.on_drag_move(cx.listener(
+                                |b, e: &gpui::DragMoveEvent<DraggedStack>, _, cx| {
+                                    if e.bounds.contains(&e.event.position) {
+                                        let key = e.drag(cx).key.clone();
+                                        b.drag_stack_over(&key, Status::ReadyForMerge, cx);
+                                    }
+                                },
+                            ))
+                            .on_drop(cx.listener(|b, d: &DraggedStack, _, cx| b.drop_stack(d, cx)))
+                        })
                         .on_drop(cx.listener({
                             let ids = drop_ids.clone();
                             move |b, d: &DraggedTask, window, cx| {

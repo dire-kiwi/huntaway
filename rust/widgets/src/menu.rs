@@ -35,6 +35,8 @@ pub struct MenuItem {
     /// What goes before the label (a pen's fence in its colour, a colour's swatch), and a faint count after it.
     pub lead: Option<Lead>,
     pub after: Option<SharedString>,
+    /// More about it, under its label ([`MenuItem::hint`]).
+    pub hint: Option<SharedString>,
 }
 
 /// What a menu item has before its label.
@@ -75,6 +77,11 @@ impl MenuItem {
     }
     pub fn on_select(mut self, f: impl Fn(&mut Window, &mut App) + 'static) -> Self {
         self.on_select = Some(Rc::new(f));
+        self
+    }
+    /// More about the item, small and faint under its label, in lines of 256px.
+    pub fn hint(mut self, text: impl Into<SharedString>) -> Self {
+        self.hint = Some(text.into());
         self
     }
     pub fn lead(mut self, lead: Lead) -> Self {
@@ -440,6 +447,23 @@ impl ContextMenu {
                     .child(crate::a11y::text(item.label.clone()))
                     .into_any_element(),
                 None => crate::a11y::text(item.label.clone()).into_any_element(),
+            };
+            let label = match item.hint.clone() {
+                Some(hint) => div()
+                    .flex()
+                    .flex_col()
+                    .child(label)
+                    .child(
+                        div()
+                            .max_w(px(256.))
+                            .when(item.status.is_some(), |d| d.pl(px(21.)))
+                            .text_size(px(11.5))
+                            .line_height(px(17.25))
+                            .text_color(theme::faint())
+                            .child(crate::a11y::text(hint)),
+                    )
+                    .into_any_element(),
+                None => label,
             };
             let el = match &item.items {
                 None => el.child(label),

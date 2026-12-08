@@ -46,6 +46,7 @@ use crate::model::{
     self, BoardKind, BoardQuery, BoardTasks, HTask, SortKey, View, WIDE_BOARD, WIDE_VIEWS,
 };
 use crate::parts::{Places, Weight, icon, profile_avatar, text};
+use crate::stacks::entries::{BoardStacks, Shown};
 use card::CardEnv;
 
 /// Where a dragged task would go: its column, and the card it would go before (none: the end).
@@ -115,6 +116,8 @@ pub struct TaskBoard {
     pub drop_target: Option<DropTarget>,
     /// The task being dragged.
     pub dragging: Option<String>,
+    /// The gathered stack being dragged, by its key, once it has been over a column.
+    pub drag_stack: Option<String>,
     pub drop_err: Option<String>,
     pub lasso: Option<Lasso>,
     pub confirm: Option<Entity<ConfirmModal>>,
@@ -194,6 +197,7 @@ impl TaskBoard {
             swipe: None,
             drop_target: None,
             dragging: None,
+            drag_stack: None,
             drop_err: None,
             lasso: None,
             confirm: None,
@@ -310,7 +314,7 @@ impl TaskBoard {
                 .copied()
                 .filter(|s| *s != Status::Backlog)
                 .collect();
-            let has = |s: &Status| !tasks.shown(*s).is_empty();
+            let has = |s: &Status| tasks.count(*s) > 0;
             work.iter()
                 .find(|s| **s == Status::NeedsAttention && has(s))
                 .or_else(|| work.iter().find(|s| has(s)))
@@ -498,24 +502,33 @@ impl TaskBoard {
     /// What the board shows now.
     pub fn tasks(&self, cx: &App) -> BoardTasks {
         let app = self.app.read(cx);
-        let narrow = app.narrow;
-        let snooze = self.view(cx) == View::Board && !narrow;
-        let mut tasks = BoardTasks::new(
+        let board_view = self.view(cx) == View::Board;
+        let extras = app.extras.as_ref().map(|e| e.read(cx));
+        let (sort, now) = (self.sort(cx), app.now());
+        // A profile's board shows the pen tab picked.
+        let mut tasks = BoardTasks::only(
             &app.board,
             &self.kind,
             &self.query,
-            self.sort(cx),
-            app.now(),
-            snooze,
+            sort,
+            now,
+            board_view && !app.narrow,
+            |t| extras.is_none_or(|e| e.shows(&t.id)),
         );
-        // G2.3/G2.4 hook: a profile's board shows the pen tab picked, and a gathered stack's levels as its one card.
-        if let Some(e) = &app.extras {
-            let e = e.read(cx);
-            for list in tasks.shown.values_mut() {
-                list.retain(|t| e.shows_in_columns(&t.id));
-            }
-            tasks.shown_archived.retain(|t| e.shows(&t.id));
-            tasks.reminders.retain(|t| e.shows(&t.id));
+        // On the kanban board, not in rows of pens, the gathered stacks are each one card (`useBoardStacks`).
+        if let Some(e) = extras
+            && board_view
+            && !e.in_lanes()
+        {
+            let shown = Shown {
+                columns: &tasks.shown,
+                keep: &|t| self.query.keeps(t),
+                shows: &|s| self.query.shows_status(s),
+                sort,
+                now,
+            };
+            let stacks = crate::stacks::group_stacks(&tasks.tasks);
+            tasks.stacks = Some(BoardStacks::new(stacks, |s| e.is_gathered(s), &shown));
         }
         tasks
     }
@@ -576,6 +589,8 @@ impl TaskBoard {
                 .find(|id| {
                     self.places
                         .get(&format!("card:{id}"))
+                        // A gathered stack's card, which stands for its level `id`.
+                        .or_else(|| self.places.get(&format!("stack-of:{id}")))
                         .is_some_and(|b| y < b.origin.y + b.size.height / 2.)
                 })
                 .cloned()
@@ -642,8 +657,8 @@ impl TaskBoard {
             .map(|t| (t.id.clone(), t.position))
             .collect();
         let last = tasks
-            .shown(status)
-            .iter()
+            .cards(status)
+            .into_iter()
             .rev()
             .find(|t| t.id != id)
             .cloned();
