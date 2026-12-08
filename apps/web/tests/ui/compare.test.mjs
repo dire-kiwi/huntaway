@@ -33,9 +33,11 @@ afterAll(() => server?.stop())
 
 const task = (t) => server.rpc("tasks.get", { id: t.id })
 
+/** A reviewer's part of a review with several. */
+const part = (thread_id, label) => ({ thread_id, label, state: "issues", summary: `**${label}** looked at \`health.txt\``, issues: ["It *never* answers"] })
+
 test("what the reviews found is Markdown", async () => {
   const [opus, sonnet] = tasks
-  const part = (thread_id, label) => ({ thread_id, label, state: "issues", summary: `**${label}** looked at \`health.txt\``, issues: ["It *never* answers"] })
   const review = {
     thread_id: "r1",
     state: "issues",
@@ -57,16 +59,10 @@ test("what the reviews found is Markdown", async () => {
     })
     await ui.run([`goto /p/${project.id}?task=${opus.id}&compare`, "wait [data-compare] >> text=Compare 3 tasks from one prompt"])
     const compare = page.locator("[data-compare]")
-    for (const [tag, text] of [
-      ["strong", "nearly"],
-      ["code", "GET"],
-      ["em", "why"],
-      ["strong", "First"],
-      ["strong", "Second"],
-    ]) {
-      await compare.locator(tag, { hasText: text }).first().waitFor()
+    // Drawn as Markdown: its paragraphs, with none of its marks.
+    for (const text of ["It is nearly there", "Use GET", "Say why", "First looked at health.txt", "Second looked at health.txt", "It never answers"]) {
+      await compare.locator(".prose-chat p").getByText(text, { exact: true }).first().waitFor()
     }
-    assert.equal((await compare.innerText()).includes("**"), false)
   })
 })
 
