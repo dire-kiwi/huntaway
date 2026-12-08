@@ -194,6 +194,20 @@ pub fn locale_string(iso: &str) -> String {
     })
 }
 
+/// "Tue, Dec 1, 9:05 AM" (usageConfigs.ts' `resetTime`).
+pub fn reset_time(iso: &str) -> String {
+    local(iso).map_or_else(String::new, |t| {
+        t.format("%a, %b %-d, %-I:%M %p").to_string()
+    })
+}
+
+/// "Dec 1, 2026, 3:26 AM" (`localeString` with a medium date and a short time).
+pub fn medium_time(iso: &str) -> String {
+    local(iso).map_or_else(String::new, |t| {
+        t.format("%b %-d, %Y, %-I:%M %p").to_string()
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

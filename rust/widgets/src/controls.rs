@@ -61,6 +61,8 @@ pub struct Button {
     attrs: Vec<(SharedString, SharedString)>,
     /// Its accessible name where its words (or icon) don't say it (`aria-label`).
     aria_label: Option<SharedString>,
+    /// A secondary button's border in amber: what it says is due (`border-st-attention/40`).
+    due: bool,
 }
 
 impl Button {
@@ -78,6 +80,7 @@ impl Button {
             tooltip: None,
             attrs: Vec::new(),
             aria_label: None,
+            due: false,
         }
     }
 
@@ -108,6 +111,11 @@ impl Button {
     /// `w-full`.
     pub fn full_width(mut self) -> Self {
         self.full_width = true;
+        self
+    }
+    /// With an amber border (a reminder that has come round).
+    pub fn due(mut self, due: bool) -> Self {
+        self.due = due;
         self
     }
     pub fn icon(mut self, icon: Icon, size: f32) -> Self {
@@ -166,34 +174,40 @@ impl RenderOnce for Button {
         let narrow = crate::narrow(window);
         let (color, hover_color) = self.colors();
         let group = SharedString::from(format!("button-{}", self.id));
-        let base = div()
-            .id(self.id)
-            .group(group.clone())
-            .flex()
-            .flex_none()
-            .items_center()
-            .justify_center()
-            .gap(px(6.))
-            .rounded(px(6.))
-            .medium()
-            .whitespace_nowrap()
-            .text_color(color)
-            .when(self.full_width, |d| d.w_full())
-            .map(|d| match (self.size, narrow) {
-                (Size::Sm, false) => d.h(px(28.)).px(px(10.)).text_tw_xs(),
-                (Size::Sm, true) => d.h(px(36.)).px(px(10.)).text_tw_xs(),
-                (Size::Md, false) => d.h(px(32.)).px(px(12.)).text_px(13.),
-                (Size::Md, true) => d.h(px(40.)).px(px(12.)).text_px(13.),
-            })
-            .map(|d| match self.variant {
-                Variant::Primary => d.bg(theme::accent_strong()),
-                Variant::Secondary => d.bg(theme::raised()).border_1().border_color(theme::line()),
-                Variant::Ghost => d,
-                Variant::Danger => d
-                    .bg(theme::alpha(tw::red_500(), 0.1))
-                    .border_1()
-                    .border_color(theme::alpha(tw::red_500(), 0.25)),
-            });
+        let base =
+            div()
+                .id(self.id)
+                .group(group.clone())
+                .flex()
+                .flex_none()
+                .items_center()
+                .justify_center()
+                .gap(px(6.))
+                .rounded(px(6.))
+                .medium()
+                .whitespace_nowrap()
+                .text_color(color)
+                .when(self.full_width, |d| d.w_full())
+                .map(|d| match (self.size, narrow) {
+                    (Size::Sm, false) => d.h(px(28.)).px(px(10.)).text_tw_xs(),
+                    (Size::Sm, true) => d.h(px(36.)).px(px(10.)).text_tw_xs(),
+                    (Size::Md, false) => d.h(px(32.)).px(px(12.)).text_px(13.),
+                    (Size::Md, true) => d.h(px(40.)).px(px(12.)).text_px(13.),
+                })
+                .map(|d| match self.variant {
+                    Variant::Primary => d.bg(theme::accent_strong()),
+                    Variant::Secondary => d.bg(theme::raised()).border_1().border_color(match self
+                        .due
+                    {
+                        true => theme::alpha(theme::status(crate::Status::NeedsAttention), 0.4),
+                        false => theme::line().into(),
+                    }),
+                    Variant::Ghost => d,
+                    Variant::Danger => d
+                        .bg(theme::alpha(tw::red_500(), 0.1))
+                        .border_1()
+                        .border_color(theme::alpha(tw::red_500(), 0.25)),
+                });
         let base = if self.disabled {
             base.opacity(0.5)
         } else {
@@ -260,6 +274,7 @@ pub struct IconButton {
     disabled: bool,
     active: bool,
     tint: Option<gpui::Rgba>,
+    filled: Option<&'static str>,
     pressed: Option<bool>,
     label: Option<SharedString>,
     title: Option<SharedString>,
@@ -275,6 +290,7 @@ impl IconButton {
             disabled: false,
             active: false,
             tint: None,
+            filled: None,
             pressed: None,
             label: None,
             title: None,
@@ -293,6 +309,11 @@ impl IconButton {
     /// Its icon in `color`, hovered or not (`<Paperclip className="text-accent" />`).
     pub fn tint(mut self, color: Option<gpui::Rgba>) -> Self {
         self.tint = color;
+        self
+    }
+    /// A filled icon (an asset's path) in its place: a star that's on (`fill="currentColor"`).
+    pub fn filled(mut self, icon: Option<&'static str>) -> Self {
+        self.filled = icon;
         self
     }
     /// `aria-pressed`, apart from how it looks.
@@ -334,17 +355,18 @@ impl RenderOnce for IconButton {
             .when_some(self.label.clone().or_else(|| self.title.clone()), |d, t| {
                 d.aria_label(t)
             })
-            .child(
-                icon(
-                    self.icon,
-                    self.icon_size,
-                    self.tint
-                        .unwrap_or_else(|| if lit { theme::fg() } else { theme::muted() }),
-                )
+            .child({
+                let color = self
+                    .tint
+                    .unwrap_or_else(|| if lit { theme::fg() } else { theme::muted() });
+                match self.filled {
+                    Some(path) => crate::asset_icon(path, self.icon_size, color),
+                    None => icon(self.icon, self.icon_size, color),
+                }
                 .when(!self.disabled && self.tint.is_none(), |s| {
                     s.group_hover(group.clone(), |s| s.text_color(theme::fg()))
-                }),
-            );
+                })
+            });
         let base = if self.disabled {
             base.opacity(0.4)
         } else {

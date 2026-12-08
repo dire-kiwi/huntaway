@@ -76,10 +76,6 @@ pub fn section_node(body: Div, head: Div) -> Div {
 /// A collapsible section's title: a chevron, turned when it's open, that shows or hides it.
 pub fn collapsible_heading(title: &str, open: bool) -> Div {
     div()
-        // A `<button aria-expanded>` round the chevron and the title, as React's.
-        .child(huntaway_a11y::open(
-            huntaway_a11y::Node::new(huntaway_a11y::Role::Button).expanded(open),
-        ))
         .flex()
         .items_center()
         .gap(px(4.))
@@ -144,6 +140,9 @@ pub fn named_title_button(label: &'static str, name: Option<&'static str>) -> Di
 /// `<Row>`: a label 80px wide, faint, and its value, muted, at 12.5px.
 pub fn row(label: &str, value: impl IntoElement) -> Div {
     div()
+        .child(huntaway_a11y::open(huntaway_a11y::Node::new(
+            huntaway_a11y::Role::Generic,
+        )))
         .flex()
         .items_start()
         .gap(px(12.))

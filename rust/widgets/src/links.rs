@@ -1,5 +1,5 @@
 //! links.tsx: a task's preview dot, branch, pull request and failed checks, as cards and rows show them. Their links
-//! open in a new tab ([`open_url`]); a press on one doesn't reach the card it's on.
+//! open in a new tab ([`open_url`]); a click on one doesn't reach the card it's on.
 //!
 //! [`open_url`] is how every link of the UI opens: GPUI's `cx.open_url` is a bare `window.open(url)` on the web, which
 //! gives the opened page `window.opener` (it could send the board's tab elsewhere) and the board's address as its
@@ -17,7 +17,7 @@ use gpui::{
 
 use crate::a11y::A11yExt as _;
 use crate::theme::{self, tw};
-use crate::{Icon, Status, icon};
+use crate::{Icon, Status, focus, icon};
 
 struct UrlOpener(Rc<dyn Fn(&str)>);
 impl gpui::Global for UrlOpener {}
@@ -73,10 +73,10 @@ pub fn pr_label(url: &str) -> String {
         .map_or_else(|| url.to_string(), |n| format!("#{n}"))
 }
 
-/// A link that opens `url` in a new tab, without the press reaching what it's on.
-fn link(id: impl Into<ElementId>, url: SharedString) -> gpui::Stateful<gpui::Div> {
-    div()
-        .id(id)
+/// A link that opens `url` in a new tab, without the click reaching what it's on (a card). A press gives it the focus
+/// as an `<a>`'s does, so a field being typed in is left (and saved), and a dialog it's in keeps its keys.
+pub fn link(id: impl Into<ElementId>, url: SharedString) -> gpui::Stateful<gpui::Div> {
+    focus::button(div().id(id))
         .role(gpui::Role::Link)
         .child(crate::a11y::open(
             crate::a11y::Node::new(crate::a11y::Role::Link)
@@ -84,7 +84,6 @@ fn link(id: impl Into<ElementId>, url: SharedString) -> gpui::Stateful<gpui::Div
                 .attr("target", "_blank"),
         ))
         .cursor_pointer()
-        .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
         .on_click(move |_, _, cx| {
             cx.stop_propagation();
             open_url(cx, &url);
@@ -194,13 +193,11 @@ impl RenderOnce for BranchIcon {
         } else {
             format!("{branch} (click to copy)")
         };
-        div()
-            .id(SharedString::from(format!("branch-{}", self.branch)))
+        focus::button(div().id(SharedString::from(format!("branch-{}", self.branch))))
             .flex()
             .flex_none()
             .items_center()
             .tooltip(crate::tooltip::text(title))
-            .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .on_click(move |_, _, cx| {
                 cx.stop_propagation();
                 cx.write_to_clipboard(ClipboardItem::new_string(branch.to_string()));
@@ -253,6 +250,80 @@ mod tests {
         assert_eq!(cx.opened_url().as_deref(), Some("https://a.example/"));
         cx.update(|cx| open_url(cx, " java\tscript:alert(1)"));
         assert_eq!(opened.borrow().len(), 1);
+    }
+
+    /// A dialog with a field, and a card (pressed, dragged) with a link and a branch.
+    struct Dialog {
+        field: gpui::FocusHandle,
+        closed: bool,
+        opened: usize,
+    }
+
+    impl gpui::Render for Dialog {
+        fn render(&mut self, _: &mut Window, cx: &mut gpui::Context<Self>) -> impl IntoElement {
+            let this = cx.entity();
+            div().size_full().child(
+                crate::modal::Modal::new("dialog", "A dialog", move |_, cx| {
+                    this.update(cx, |d, _| d.closed = true)
+                })
+                .child(
+                    div()
+                        .h(px(40.))
+                        .track_focus(&self.field)
+                        .debug_selector(|| "field".into()),
+                )
+                .child(
+                    div()
+                        .id("card")
+                        .on_click(cx.listener(|d, _, _, _| d.opened += 1))
+                        .child(
+                            link("link", "https://a.example/".into())
+                                .h(px(20.))
+                                .debug_selector(|| "link".into()),
+                        )
+                        .child(
+                            div()
+                                .debug_selector(|| "branch".into())
+                                .child(BranchIcon::new("ia/a", theme::muted())),
+                        )
+                        .child(div().h(px(20.)).debug_selector(|| "card".into())),
+                ),
+            )
+        }
+    }
+
+    #[gpui::test]
+    fn a_press_takes_the_focus_and_doesnt_press_the_card(cx: &mut gpui::TestAppContext) {
+        let (dialog, cx) = cx.add_window_view(|_, cx| Dialog {
+            field: cx.focus_handle(),
+            closed: false,
+            opened: 0,
+        });
+        cx.run_until_parked();
+        let press = |what: &'static str, cx: &mut gpui::VisualTestContext| {
+            let b = cx.debug_bounds(what).expect("drawn");
+            let at = b.origin + gpui::point(px(4.), b.size.height / 2.);
+            cx.simulate_click(at, gpui::Modifiers::default());
+            cx.run_until_parked();
+        };
+        let field = dialog.read_with(cx, |d, _| d.field.clone());
+        for what in ["link", "branch"] {
+            press("field", cx);
+            assert!(cx.update(|w, _| field.is_focused(w)));
+            press(what, cx);
+            assert!(!cx.update(|w, _| field.is_focused(w)), "{what}");
+            assert_eq!(dialog.read_with(cx, |d, _| d.opened), 0, "{what}");
+        }
+        assert_eq!(cx.opened_url().as_deref(), Some("https://a.example/"));
+        assert_eq!(
+            cx.read_from_clipboard().and_then(|c| c.text()).as_deref(),
+            Some("ia/a")
+        );
+        press("card", cx);
+        assert_eq!(dialog.read_with(cx, |d, _| d.opened), 1);
+        press("link", cx);
+        cx.simulate_keystrokes("escape");
+        assert!(dialog.read_with(cx, |d, _| d.closed));
     }
 
     #[test]

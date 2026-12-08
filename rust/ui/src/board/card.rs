@@ -10,6 +10,7 @@ use gpui::{
     AnyElement, App, Context, Div, Entity, Hsla, IntoElement, MouseButton, ParentElement, Render,
     SharedString, Styled, Window, div, prelude::*, px,
 };
+use huntaway_client::Client;
 use huntaway_client::board::Board;
 use huntaway_protocol::domain::{
     DocumentLabel, Project, Resolution, ReviewState, Status, TodoStatus,
@@ -40,6 +41,7 @@ pub struct CardEnv {
     pub picked: BTreeSet<String>,
     pub progress: HashMap<String, Progress>,
     pub app: Entity<AppState>,
+    pub client: Option<Client>,
     pub view: Entity<TaskBoard>,
     pub places: Places,
 }
@@ -482,7 +484,7 @@ pub fn merge_work_mark(t: &HTask, env: &CardEnv) -> Option<AnyElement> {
     super::reads::marks_merge_work(t).then(|| {
         super::reads::MergeWorkMark {
             task: t.clone(),
-            app: env.app.clone(),
+            client: env.client.clone(),
             line: false,
         }
         .into_any_element()
@@ -806,7 +808,7 @@ fn links_row(t: &HTask, env: &CardEnv, list: bool) -> Vec<AnyElement> {
                 url: url.clone(),
                 host: t.host_id.to_string(),
                 label: true,
-                app: env.app.clone(),
+                client: env.client.clone(),
             }
             .into_any_element(),
         );

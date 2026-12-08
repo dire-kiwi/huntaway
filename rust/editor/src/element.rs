@@ -533,11 +533,17 @@ impl gpui::Element for TextElement {
                 style.caret,
             )
         });
-        // Clipped at the padding's edge, as a browser clips a field's text.
+        // Clipped as a browser clips a field's text: a text area's at its padding's edge, an input's inside its padding
+        // (with room for the caret at its end).
         let pad = style.padding;
+        let (left, right) = if multiline {
+            (pad.left, pad.right)
+        } else {
+            (px(0.), caret_width.min(pad.right))
+        };
         let mask = Bounds::from_corners(
-            point(element.left() - pad.left, element.top() - pad.top),
-            point(element.right() + pad.right, element.bottom() + pad.bottom),
+            point(element.left() - left, element.top() - pad.top),
+            point(element.right() + right, element.bottom() + pad.bottom),
         );
         Prepainted {
             layout: Some(layout),

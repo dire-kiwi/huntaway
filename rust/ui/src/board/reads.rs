@@ -7,8 +7,8 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use gpui::{
-    AnyElement, App, Context, Entity, Hsla, IntoElement, ParentElement, Render, RenderOnce,
-    SharedString, Styled, Window, div, px, rgb,
+    AnyElement, App, Context, Hsla, IntoElement, ParentElement, Render, RenderOnce, SharedString,
+    Styled, Window, div, px, rgb,
 };
 use huntaway_a11y::{A11yExt as _, Node, Role};
 use huntaway_client::Client;
@@ -313,16 +313,11 @@ impl Render for MergeWorkRead {
     }
 }
 
-/// The client the page reads its hosts with.
-fn client_of(app: &Entity<crate::AppState>, cx: &App) -> Option<Client> {
-    app.read(cx).client.clone()
-}
-
 /// The card's mark of what a task in review has to merge (`MergeWorkMark`).
 #[derive(IntoElement)]
 pub struct MergeWorkMark {
     pub task: HTask,
-    pub app: Entity<crate::AppState>,
+    pub client: Option<Client>,
     /// The details' line (`MergeWorkLine`) rather than the card's mark.
     pub line: bool,
 }
@@ -340,8 +335,7 @@ impl RenderOnce for MergeWorkMark {
             read: Read::new(),
             shown,
         });
-        let client = client_of(&self.app, cx);
-        read.update(cx, |r, cx| r.sync(client.as_ref(), &self.task, cx));
+        read.update(cx, |r, cx| r.sync(self.client.as_ref(), &self.task, cx));
         read
     }
 }
@@ -370,7 +364,7 @@ pub struct PreviewDot {
     pub url: String,
     pub host: String,
     pub label: bool,
-    pub app: Entity<crate::AppState>,
+    pub client: Option<Client>,
 }
 
 impl RenderOnce for PreviewDot {
@@ -382,10 +376,9 @@ impl RenderOnce for PreviewDot {
             url,
             label,
         });
-        let client = client_of(&self.app, cx);
         read.update(cx, |r, cx| {
             r.read.ask(
-                client.as_ref(),
+                self.client.as_ref(),
                 &self.host,
                 "board.previewStatus",
                 json!({ "url": self.url }),

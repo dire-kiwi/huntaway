@@ -7,6 +7,7 @@
 //! typed (`keep_on_backdrop`). Ctrl+Enter (Cmd+Enter on a Mac) runs `on_submit`. A press in it takes the focus from a
 //! field, as on a page: to the button pressed, else to the dialog itself.
 
+use std::cell::Cell;
 use std::rc::Rc;
 
 use gpui::{
@@ -16,7 +17,7 @@ use gpui::{
 use smallvec::SmallVec;
 
 use crate::a11y::{A11yExt as _, Node, Role};
-use crate::controls::{Button, IconButton};
+use crate::controls::{Button, IconButton, Toggle};
 use crate::text::TextStyles;
 use crate::theme::{self, black, tw};
 use crate::{Icon, focus};
@@ -365,11 +366,18 @@ pub fn error_box(text: impl Into<SharedString>) -> gpui::Div {
 /// What a confirmation's action runs: it closes once that has done, or shows why it failed.
 pub type OnConfirm = Rc<dyn Fn(&mut Window, &mut App) -> Task<Result<(), String>>>;
 
+/// Paragraphs of a confirmation that aren't plain text, or change while it's open.
+pub type Paragraphs = Rc<dyn Fn(&App) -> Vec<AnyElement>>;
+
 /// Asks before doing something (`ConfirmModal`): Cancel, or `action`, which runs `on_confirm` with its button disabled
 /// meanwhile. `danger` makes it red, for something that deletes or can't be undone.
 pub struct ConfirmModal {
     pub title: SharedString,
     pub body: Vec<SharedString>,
+    /// Drawn after `body`.
+    paragraphs: Option<Paragraphs>,
+    /// The switches under them, each with whether it's on, which `on_confirm` reads.
+    toggles: Vec<(SharedString, Rc<Cell<bool>>)>,
     pub action: SharedString,
     pub danger: bool,
     pub max_width: f32,
@@ -392,6 +400,8 @@ impl ConfirmModal {
         Self {
             title: title.into(),
             body,
+            paragraphs: None,
+            toggles: vec![],
             action: action.into(),
             danger: false,
             max_width: 448.,
@@ -402,6 +412,18 @@ impl ConfirmModal {
             task: None,
             _open: Open::new(),
         }
+    }
+
+    /// Paragraphs after its body, made as it's drawn.
+    pub fn paragraphs(mut self, f: impl Fn(&App) -> Vec<AnyElement> + 'static) -> Self {
+        self.paragraphs = Some(Rc::new(f));
+        self
+    }
+
+    /// A switch under its body, kept in `on`.
+    pub fn toggle(mut self, label: impl Into<SharedString>, on: Rc<Cell<bool>>) -> Self {
+        self.toggles.push((label.into(), on));
+        self
     }
 
     /// `max-w-lg` (512) and the like, for a body that needs the room.
@@ -473,7 +495,18 @@ impl Render for ConfirmModal {
                             self.body
                                 .iter()
                                 .map(|p| div().child(crate::a11y::text(p.clone()))),
-                        ),
+                        )
+                        .children(self.paragraphs.clone().map(|f| f(cx)).unwrap_or_default())
+                        .children(self.toggles.iter().enumerate().map(|(i, (label, on))| {
+                            let (this, kept) = (this.clone(), on.clone());
+                            div().flex().child(
+                                Toggle::new(("confirm-toggle", i), on.get(), label.clone())
+                                    .on_change(move |v, _, cx| {
+                                        kept.set(v);
+                                        this.update(cx, |_, cx| cx.notify());
+                                    }),
+                            )
+                        })),
                 )
                 .child(
                     modal_footer()

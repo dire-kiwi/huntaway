@@ -296,9 +296,17 @@ pub fn starred_tasks<'a>(
     list
 }
 
-/// When a reminder is, briefly (`reminderLabel`): "in 12m", "in 5h", "Tue 09:00", "12 Nov", or "due". The page's time
-/// zone isn't known here: days and times are UTC's.
+/// When a reminder is, briefly (`reminderLabel`): "in 12m", "in 5h", "Tue 09:00", "12 Nov", or "due", in this page's
+/// time zone.
 pub fn reminder_label(iso: &str, now: i64) -> String {
+    reminder_label_in(&chrono::Local, iso, now)
+}
+
+fn reminder_label_in<Z: chrono::TimeZone<Offset: std::fmt::Display>>(
+    zone: &Z,
+    iso: &str,
+    now: i64,
+) -> String {
     let Some(at) = parse_time(iso) else {
         return String::new();
     };
@@ -313,18 +321,14 @@ pub fn reminder_label(iso: &str, now: i64) -> String {
     if ms < 12 * 3_600_000 {
         return format!("in {}h", (ms as f64 / 3_600_000.).round() as i64);
     }
-    const DAYS: [&str; 7] = ["Thu", "Fri", "Sat", "Sun", "Mon", "Tue", "Wed"];
-    const MONTHS: [&str; 12] = [
-        "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
-    ];
-    let iso = iso_of(at);
-    if ms < 6 * 86_400_000 {
-        let day = DAYS[at.div_euclid(86_400_000).rem_euclid(7) as usize];
-        return format!("{day} {}", &iso[11..16]);
-    }
-    let month: usize = iso[5..7].parse().unwrap_or(1);
-    let d: u32 = iso[8..10].parse().unwrap_or(1);
-    format!("{d} {}", MONTHS[month - 1])
+    let form = if ms < 6 * 86_400_000 {
+        "%a %H:%M"
+    } else {
+        "%-d %b"
+    };
+    zone.timestamp_millis_opt(at)
+        .single()
+        .map_or_else(String::new, |t| t.format(form).to_string())
 }
 
 // ---- the board's query (board/boardQuery.ts) ------------------------------------------------------------------------
@@ -1924,12 +1928,18 @@ mod tests {
     #[test]
     fn reminders_and_task_states() {
         let now = parse_time("2026-11-30T09:00:00Z").unwrap();
-        assert_eq!(reminder_label("2026-11-30T08:00:00Z", now), "due");
-        assert_eq!(reminder_label("2026-11-30T09:12:00Z", now), "in 12m");
-        assert_eq!(reminder_label("2026-11-30T14:00:00Z", now), "in 5h");
+        let label = |iso: &str| reminder_label_in(&chrono::Utc, iso, now);
+        assert_eq!(label("2026-11-30T08:00:00Z"), "due");
+        assert_eq!(label("2026-11-30T09:12:00Z"), "in 12m");
+        assert_eq!(label("2026-11-30T14:00:00Z"), "in 5h");
         // 2026-12-01 is a Tuesday.
-        assert_eq!(reminder_label("2026-12-01T10:30:00Z", now), "Tue 10:30");
-        assert_eq!(reminder_label("2026-12-12T10:30:00Z", now), "12 Dec");
+        assert_eq!(label("2026-12-01T10:30:00Z"), "Tue 10:30");
+        assert_eq!(label("2026-12-12T10:30:00Z"), "12 Dec");
+        // 13 hours east, the evening is the next morning.
+        let east = chrono::FixedOffset::east_opt(13 * 3600).unwrap();
+        let there = |iso: &str| reminder_label_in(&east, iso, now);
+        assert_eq!(there("2026-12-01T20:00:00Z"), "Wed 09:00");
+        assert_eq!(there("2026-12-12T20:00:00Z"), "13 Dec");
         let board = board_with(vec![
             json!({"id": "a", "status": "done", "done_at": "2026-11-20T00:00:00.000Z"}),
             json!({"id": "b", "status": "in_review", "review_unread": true}),

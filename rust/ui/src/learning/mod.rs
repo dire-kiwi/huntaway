@@ -132,7 +132,6 @@ pub(crate) fn crumb(
         .cursor_pointer()
         .on_click(move |_, _, cx| app.update(cx, |a, cx| a.go(&to, cx)))
         .child(label.clone())
-        .child(window_controls::no_drag())
         .a11y(huntaway_a11y::button(label))
         .into_any_element()
 }
