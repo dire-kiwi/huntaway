@@ -797,7 +797,7 @@ subcommand (the ACP adapter's, R3.x/R9.3).
   (…))` does, with Effect's message (`Expected string\n  at ["task_id"]`): a struct's keys in order then its index
   signature's, a union's members picked by the input's runtime type and a literal's value, a `Number`'s JSON names
   (`"Infinity"`… for a number with no `isFinite`/`isInt`), the first failing check. It checks, it doesn't transform:
-  handlers read the arguments as given. `tests/decode.rs` holds it to Effect on 7,124 arguments the script made from
+  handlers read the arguments as given. `tests/decode.rs` holds it to Effect on 7,273 arguments the script made from
   every schema (one thing wrong at a time, at every depth). A filter Effect has no representation of must pass
   everything (the script fails otherwise), like `wait`'s `shownBounds`.
 - **Registration**: `builtin::register` puts every tool of the five servers on `McpServers` in the TypeScript's order,

@@ -176,6 +176,8 @@ const readPayloads = (f) => {
     "workflows.get": { id: "none" },
     "workflows.runsOfTask": { task_id: f.task },
     "learning.subjects": { project_id: f.project },
+    "images.list": { project_id: f.project },
+    "images.ofTask": { task_id: f.task },
     "learning.subject": { id: "none" },
     "learning.guide": { id: "none" },
     "learning.file": { id: "none", file: { root: "repo", path: "README.md" } },
