@@ -1071,7 +1071,7 @@ impl ThreadView {
     }
 
     /// Why the thread can't be shown, and the way to try again.
-    pub(super) fn render_notice(&self, why: &str, _cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn render_notice(&self, why: &str, cx: &mut Context<Self>) -> AnyElement {
         div()
             .w_full()
             .flex()
@@ -1087,10 +1087,18 @@ impl ThreadView {
                     .child(huntaway_a11y::text(why.to_owned())),
             )
             .child(
-                t(12., 18.)
-                    .pt(px(20.))
-                    .text_color(theme::faint())
-                    .child(huntaway_a11y::text("Couldn't load the thread. Try again")),
+                t(12., 18.).pt(px(20.)).text_color(theme::faint()).child(
+                    div()
+                        .id("retry")
+                        .hover(|s| s.text_color(theme::muted()))
+                        .on_click(cx.listener(|v, _, _, _| {
+                            if let Some(h) = &v.handle {
+                                h.thread.reload();
+                            }
+                        }))
+                        .child(huntaway_a11y::text("Couldn't load the thread. Try again"))
+                        .a11y(huntaway_a11y::Node::new(huntaway_a11y::Role::Button)),
+                ),
             )
             .into_any_element()
     }

@@ -13,6 +13,8 @@ use comrak::{Arena, Options, parse_document};
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Doc {
     pub blocks: Vec<Block>,
+    /// The footnotes' names, by number (from 1).
+    pub notes: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -126,9 +128,9 @@ pub fn parse(text: &str, task_refs: bool) -> Doc {
         }
     }
     let mut blocks = cx.blocks(root);
-    if !cx.order.is_empty() {
-        let order = std::mem::take(&mut cx.order);
-        let notes = order
+    let names = std::mem::take(&mut cx.order);
+    if !names.is_empty() {
+        let notes = names
             .iter()
             .enumerate()
             .map(|(i, name)| {
@@ -151,7 +153,10 @@ pub fn parse(text: &str, task_refs: bool) -> Doc {
             .collect();
         blocks.push(Block::Footnotes(notes));
     }
-    Doc { blocks }
+    Doc {
+        blocks,
+        notes: names,
+    }
 }
 
 struct Cx<'a> {

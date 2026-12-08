@@ -229,7 +229,8 @@ fn markdown(key: String, text: &str, window: &mut Window, cx: &mut App) -> AnyEl
     let text = text.to_string();
     window
         .use_keyed_state(SharedString::from(key), cx, move |_, cx| {
-            huntaway_markdown::Markdown::new(text, huntaway_markdown::Options::default(), cx)
+            let options = crate::markdown::page_options(cx);
+            crate::markdown::view(text, options, cx)
         })
         .into_any_element()
 }

@@ -219,7 +219,7 @@ impl SummaryBar {
                 &s.thread_id,
                 text,
                 &self.client,
-                Some(task.profile_id.clone()),
+                &task.id,
                 cx,
             );
             col = col.child(super::md_block(&md, window, cx));

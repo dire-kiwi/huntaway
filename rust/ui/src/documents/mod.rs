@@ -1225,13 +1225,8 @@ impl Render for DocumentView {
                 }
                 None => {
                     let t = SharedString::from(text.clone());
-                    let md = cx.new(|cx| {
-                        huntaway_markdown::Markdown::new(
-                            t,
-                            huntaway_markdown::Options::default(),
-                            cx,
-                        )
-                    });
+                    let options = crate::markdown::page_options(cx);
+                    let md = cx.new(|cx| crate::markdown::view(t, options, cx));
                     self.reply = Some(md.clone());
                     md
                 }

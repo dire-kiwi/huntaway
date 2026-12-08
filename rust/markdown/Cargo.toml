@@ -13,6 +13,8 @@ screenshot = ["gpui/test-support", "dep:gpui_wgpu", "gpui_wgpu/test-support", "d
 
 [dependencies]
 huntaway-a11y = { path = "../a11y" }
+# A link's title on hover.
+huntaway-widgets = { path = "../widgets" }
 anyhow = "1"
 # The parser: cmark-gfm's port, which remark-gfm follows (tables, task lists, strikethrough, autolinks, footnotes).
 comrak = { version = "1.2", default-features = false }

@@ -154,6 +154,11 @@ pub fn set_page(app: &gpui::Entity<AppState>, cx: &mut gpui::App) {
     cx.set_global(Page(app.downgrade()));
 }
 
+/// The page's state, for views made without it.
+pub fn page(cx: &gpui::App) -> Option<gpui::Entity<AppState>> {
+    cx.try_global::<Page>()?.0.upgrade()
+}
+
 /// The page's storage, for views made without the page's state (a thread's quiz drafts).
 pub fn page_store(cx: &gpui::App) -> Option<huntaway_client::storage::Store> {
     let app = cx.try_global::<Page>()?.0.upgrade()?;
@@ -168,16 +173,6 @@ pub fn page_navigate(url: &str, cx: &mut gpui::App) {
     };
     app.read(cx).router.navigate(url, false);
     app.update(cx, |_, cx| cx.notify());
-}
-
-/// Opens a link of a Markdown text as MarkdownView's `<a>` does: a board document in the board (DocLink.tsx), any
-/// other address in a new tab.
-pub fn open_markdown_link(target: &huntaway_markdown::LinkTarget, cx: &mut gpui::App) {
-    match target {
-        huntaway_markdown::LinkTarget::Url(url) => huntaway_widgets::links::open_url(cx, url),
-        huntaway_markdown::LinkTarget::Doc(doc) => page_navigate(&doc.path, cx),
-        other => log::info!("a Markdown text doesn't open {other:?} here yet"),
-    }
 }
 
 /// Opens the narrow layout's sidebar drawer (a page header's menu button, `MenuButton`).

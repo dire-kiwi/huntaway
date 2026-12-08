@@ -7,7 +7,6 @@ use gpui::{
 };
 use huntaway_client::board::HostItem;
 use huntaway_editor::{EnterKey, InputEvent, InputStyle, Keys, TextArea, TextInput};
-use huntaway_markdown::{Markdown, Options};
 use huntaway_protocol::domain::Task;
 use huntaway_widgets::controls::Button;
 use huntaway_widgets::text::{TextStyles, sized_text};
@@ -289,25 +288,8 @@ impl TaskView {
                     .is_none_or(|(t, _)| *t != text)
                 {
                     // Task keys in it are links to their tasks, opened in a dialog over the page (HA-307, HA-326).
-                    let options = Options {
-                        resolve_task: Some(super::model::task_resolver(
-                            self.client.board().clone(),
-                            Some(task.profile_id.clone()),
-                        )),
-                        ..Options::default()
-                    };
-                    let md = cx.new(|cx| Markdown::new(text.clone(), options, cx));
-                    let router = self.router.clone();
-                    md.update(cx, |md, _| {
-                        md.on_link(move |target, _, cx| match target {
-                            huntaway_markdown::LinkTarget::Task(id) => {
-                                if let Some(r) = &router {
-                                    r.open_task_modal(id);
-                                }
-                            }
-                            other => crate::app::open_markdown_link(other, cx),
-                        })
-                    });
+                    let options = crate::markdown::options(&self.client, Some(task.id.clone()), cx);
+                    let md = cx.new(|cx| crate::markdown::view(text.clone(), options, cx));
                     self.details.desc_md = Some((text, md));
                 }
                 let md = self.details.desc_md.as_ref().map(|(_, m)| m.clone());

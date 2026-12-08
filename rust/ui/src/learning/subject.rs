@@ -49,18 +49,10 @@ impl Mds {
         }
         let options = Options {
             highlight_code: code,
-            ..Options::default()
+            ..crate::markdown::page_options(cx)
         };
         let t = SharedString::from(text.to_owned());
-        let md = cx.new(|cx| {
-            let mut m = Markdown::new(t, options, cx);
-            m.on_link(|target, _, cx| {
-                if let huntaway_markdown::LinkTarget::Url(u) = target {
-                    huntaway_widgets::links::open_url(cx, u)
-                }
-            });
-            m
-        });
+        let md = cx.new(|cx| crate::markdown::view(t, options, cx));
         self.0.insert(key.to_owned(), md.clone());
         md
     }

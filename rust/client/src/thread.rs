@@ -452,7 +452,7 @@ pub struct Thread {
     pub preview: Observable<Option<Preview>>,
     session: Session,
     task_id: String,
-    _watch: TaskGuard,
+    watch: RefCell<Option<TaskGuard>>,
 }
 
 impl Thread {
@@ -460,22 +460,28 @@ impl Thread {
     pub fn open(session: Session, task_id: &str) -> Rc<Thread> {
         let view = Observable::new(ThreadView::default());
         let preview = Observable::new(None);
-        let watch = spawn(
-            &**session.runtime(),
-            watch_thread(
-                session.clone(),
-                task_id.to_owned(),
-                view.clone(),
-                preview.clone(),
-            ),
-        );
+        let watch = RefCell::new(Some(watching(&session, task_id, &view, &preview)));
         Rc::new(Thread {
             view,
             preview,
             session,
             task_id: task_id.to_owned(),
-            _watch: watch,
+            watch,
         })
+    }
+
+    /// Subscribes again from scratch (`reloadThread`: a failed one, when asked to try again).
+    pub fn reload(&self) {
+        // The old one first, so nothing it still hears lands in the new view.
+        self.watch.take();
+        self.preview.set_if_changed(None);
+        self.view.set(ThreadView::default());
+        *self.watch.borrow_mut() = Some(watching(
+            &self.session,
+            &self.task_id,
+            &self.view,
+            &self.preview,
+        ));
     }
 
     /// Loads the page before the window's start (`threads.page`) and puts it in front; nothing while one loads or when
@@ -510,6 +516,24 @@ impl Thread {
         });
         page.map(|_| ())
     }
+}
+
+/// [`watch_thread`], going until the guard is dropped.
+fn watching(
+    session: &Session,
+    task_id: &str,
+    view: &Observable<ThreadView>,
+    preview: &Observable<Option<Preview>>,
+) -> TaskGuard {
+    spawn(
+        &**session.runtime(),
+        watch_thread(
+            session.clone(),
+            task_id.to_owned(),
+            view.clone(),
+            preview.clone(),
+        ),
+    )
 }
 
 async fn watch_thread(

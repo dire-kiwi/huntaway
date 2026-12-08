@@ -29,7 +29,7 @@ use huntaway_client::Client;
 use huntaway_client::query::QueryOptions;
 use huntaway_client::storage::{CODE_IGNORED, Store};
 use huntaway_editor::{InputEvent, InputStyle, TextInput};
-use huntaway_markdown::{Markdown, Options};
+use huntaway_markdown::Markdown;
 use huntaway_protocol::rpc::git::{GitFileContent, GitStatus, GitSymbol, GitTree};
 use huntaway_shared::symbols::OutlineEntry;
 use huntaway_widgets::Icon;
@@ -894,7 +894,8 @@ impl CodeView {
                 Some((t, m)) if **t == *text => m.clone(),
                 _ => {
                     let t: Rc<str> = Rc::from(text);
-                    let m = cx.new(|cx| Markdown::new(text.to_string(), Options::default(), cx));
+                    let options = crate::markdown::options(&self.client, None, cx);
+                    let m = cx.new(|cx| crate::markdown::view(text.to_string(), options, cx));
                     self.markdown = Some((t, m.clone()));
                     m
                 }

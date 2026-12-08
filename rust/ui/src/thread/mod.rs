@@ -42,7 +42,7 @@ use gpui::{
     ListState, ParentElement, Render, SharedString, Styled, WeakEntity, Window, div, list, px,
 };
 use huntaway_client::client::{Client, ThreadHandle};
-use huntaway_markdown::{LinkTarget, Markdown, Options, TaskLink};
+use huntaway_markdown::{Markdown, Options};
 use huntaway_protocol::domain::Task;
 use huntaway_widgets::theme;
 
@@ -889,14 +889,10 @@ impl ThreadView {
         if !self.markdowns.borrow().contains_key(key) {
             let options = Options {
                 highlight_code: true,
-                resolve_task: Some(self.resolver()),
-                ..Options::default()
+                ..self.markdown_options(cx)
             };
-            let md = cx.new(|cx| {
-                let mut md = Markdown::new(SharedString::from(text.to_owned()), options, cx);
-                md.on_link(|target, _window, cx| open_link(target, cx));
-                md
-            });
+            let source = SharedString::from(text.to_owned());
+            let md = cx.new(|cx| crate::markdown::view(source, options, cx));
             self.markdowns.borrow_mut().insert(key.to_owned(), md);
         }
         self.markdown(key, text, cx)
@@ -910,60 +906,19 @@ impl ThreadView {
             }
             return md.clone();
         }
-        let options = Options {
-            resolve_task: Some(self.resolver()),
-            ..Options::default()
-        };
+        let options = self.markdown_options(cx);
         let source = SharedString::from(text.to_owned());
-        let md = cx.new(|cx| {
-            let mut md = Markdown::new(source, options, cx);
-            md.on_link(|target, _window, cx| open_link(target, cx));
-            md
-        });
+        let md = cx.new(|cx| crate::markdown::view(source, options, cx));
         self.markdowns
             .borrow_mut()
             .insert(key.to_owned(), md.clone());
         md
     }
 
-    /// Finds the task a key in the text names, on the board as it is when it's drawn (taskRefs.ts's `resolveTaskRef`,
-    /// simplified: the key on this task's profile first, or in the profile named before it).
-    fn resolver(&self) -> huntaway_markdown::ResolveTask {
-        let board = self.client.board().clone();
-        let near = self.task.as_ref().map(|t| t.profile_id.clone());
-        Rc::new(move |key: &str, profile: &str| {
-            let b = board.get();
-            let profile_id = (!profile.is_empty()).then(|| {
-                b.profiles
-                    .iter()
-                    .find(|p| p.item.name.eq_ignore_ascii_case(profile) || p.item.id == profile)
-                    .map(|p| p.item.id.clone())
-            });
-            let want = match &profile_id {
-                Some(Some(id)) => Some(id.clone()),
-                Some(None) => None,
-                None => near.clone(),
-            };
-            let mut found = b
-                .tasks
-                .values()
-                .filter(|t| t.item.key.eq_ignore_ascii_case(key));
-            let task = match &want {
-                Some(p) => {
-                    let all: Vec<_> = found.collect();
-                    all.iter()
-                        .find(|t| &t.item.profile_id == p)
-                        .or(all.first())
-                        .map(|t| t.item.clone())
-                }
-                None => found.next().map(|t| t.item.clone()),
-            }?;
-            Some(TaskLink {
-                id: task.id.clone(),
-                title: task.title.clone(),
-                qualified: matches!(&profile_id, Some(Some(id)) if *id == task.profile_id),
-            })
-        })
+    /// How a message's Markdown is drawn, its task keys looked for beside this task.
+    fn markdown_options(&self, cx: &App) -> Options {
+        let near = self.task.as_ref().map(|t| t.id.clone());
+        crate::markdown::options(&self.client, near, cx)
     }
 
     fn render_entry(
@@ -1259,12 +1214,6 @@ fn column(body: AnyElement, beside: f32, top: f32, bottom: f32) -> AnyElement {
                 .child(body),
         )
         .into_any_element()
-}
-
-/// Opens a link of a message: another page in a new tab, a board document in the board; a task isn't opened from here
-/// yet.
-fn open_link(target: &LinkTarget, cx: &mut App) {
-    crate::app::open_markdown_link(target, cx)
 }
 
 impl Render for ThreadView {

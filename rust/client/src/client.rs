@@ -1216,4 +1216,33 @@ mod tests {
         rt.advance(1_000);
         assert!(c.0.threads.borrow().is_empty());
     }
+
+    // packages/client/test/thread.test.ts: a thread that failed is asked for again when the user says.
+    #[test]
+    fn a_failed_thread_is_read_again_when_asked() {
+        let rt = TestRuntime::new();
+        let a = FakeHost::new(&rt, "host-a");
+        a.answer("threads.watch", |_| Err(json!({"_tag": "NotFound"})));
+        let c = client(&rt, FakeNetwork(vec![a.clone()]));
+        let t = c.thread("host-a", "task-1").unwrap();
+        rt.run();
+        assert_eq!(
+            t.view.get().failed.as_deref(),
+            Some("This task isn't on its host any more.")
+        );
+        let asked = || {
+            a.calls()
+                .iter()
+                .filter(|(m, _)| m == "threads.watch")
+                .count()
+        };
+        // It isn't tried again by itself.
+        rt.advance(60_000);
+        assert_eq!(asked(), 1);
+        t.thread.reload();
+        assert_eq!(t.view.get().failed, None);
+        rt.run();
+        assert_eq!(asked(), 2);
+        assert!(t.view.get().failed.is_some());
+    }
 }

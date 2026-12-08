@@ -241,21 +241,13 @@ impl GuideView {
         }
         let src = SharedString::from(source.to_owned());
         let guide = cx.entity().downgrade();
+        let options = Options {
+            highlight_code: true,
+            guide: true,
+            ..crate::markdown::options(&self.client, None, cx)
+        };
         let md = cx.new(|cx| {
-            let mut m = Markdown::new(
-                src,
-                Options {
-                    highlight_code: true,
-                    guide: true,
-                    ..Options::default()
-                },
-                cx,
-            );
-            m.on_link(|target, _, cx| {
-                if let huntaway_markdown::LinkTarget::Url(u) = target {
-                    huntaway_widgets::links::open_url(cx, u)
-                }
-            });
+            let mut m = crate::markdown::view(src, options, cx);
             // Text selected from the accessibility mirror offers to ask about it, as a mouse's selection does, under
             // the paragraph it's in.
             let (me, guide) = (cx.entity().downgrade(), guide.clone());
@@ -416,16 +408,11 @@ impl GuideView {
             let k = format!("answer:{key}");
             if !self.mds.contains_key(&k) {
                 let src = SharedString::from(text.to_owned());
-                let m = cx.new(|cx| {
-                    Markdown::new(
-                        src,
-                        Options {
-                            highlight_code: true,
-                            ..Options::default()
-                        },
-                        cx,
-                    )
-                });
+                let options = Options {
+                    highlight_code: true,
+                    ..crate::markdown::options(&self.client, None, cx)
+                };
+                let m = cx.new(|cx| crate::markdown::view(src, options, cx));
                 self.mds.insert(k.clone(), m);
             }
             self.mds[&k].clone()

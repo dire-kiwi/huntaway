@@ -31,7 +31,7 @@ use huntaway_client::Client;
 use huntaway_client::board::Board;
 use huntaway_client::query::QueryOptions;
 use huntaway_client::route::Router;
-use huntaway_markdown::{LinkTarget, Markdown, Options};
+use huntaway_markdown::Markdown;
 use huntaway_protocol::domain::{ReviewState, ReviewerRun, Task, TaskKind};
 use huntaway_protocol::rpc::checkpoints::{TurnDiff, Turns};
 use huntaway_widgets::controls::Button;
@@ -130,55 +130,14 @@ pub fn pulse(el: gpui::Stateful<gpui::Div>) -> AnyElement {
     .into_any_element()
 }
 
-/// Opens a link of a review's Markdown: another page; a task or a document isn't opened from here yet.
-fn open_link(target: &LinkTarget, cx: &mut App) {
-    if let LinkTarget::Url(url) = target {
-        huntaway_widgets::links::open_url(cx, url);
-    }
-}
-
-/// Finds the task a key in a review's text names, on the board as it is when it's drawn: on the profile named before
-/// it, else this profile's first (the thread's resolver, as taskRefs.ts' `resolveTaskRef` has it, simplified).
-fn resolver(client: &Client, near: Option<String>) -> huntaway_markdown::ResolveTask {
-    let board = client.board().clone();
-    std::rc::Rc::new(move |key: &str, profile: &str| {
-        let b = board.get();
-        let profile_id = (!profile.is_empty()).then(|| {
-            b.profiles
-                .iter()
-                .find(|p| p.item.name.eq_ignore_ascii_case(profile) || p.item.id == profile)
-                .map(|p| p.item.id.clone())
-        });
-        let want = match &profile_id {
-            Some(Some(id)) => Some(id.clone()),
-            Some(None) => None,
-            None => near.clone(),
-        };
-        let all: Vec<_> = b
-            .tasks
-            .values()
-            .filter(|t| t.item.key.eq_ignore_ascii_case(key))
-            .collect();
-        let task = want
-            .as_ref()
-            .and_then(|p| all.iter().find(|t| &t.item.profile_id == p))
-            .or(all.first())?;
-        Some(huntaway_markdown::TaskLink {
-            id: task.item.id.clone(),
-            title: task.item.title.clone(),
-            qualified: matches!(&profile_id, Some(Some(id)) if *id == task.item.profile_id),
-        })
-    })
-}
-
-/// A Markdown view kept by `key`, given the text it has now; task keys in it are linked as on `client`'s board, near
-/// `profile`'s.
+/// A Markdown view kept by `key`, given the text it has now; task keys in it are linked as on `client`'s board, looked for
+/// beside task `near`.
 pub(crate) fn kept_markdown<V: 'static>(
     kept: &mut HashMap<String, Entity<Markdown>>,
     key: &str,
     text: &str,
     client: &Client,
-    profile: Option<String>,
+    near: &str,
     cx: &mut Context<V>,
 ) -> Entity<Markdown> {
     if let Some(md) = kept.get(key) {
@@ -189,15 +148,8 @@ pub(crate) fn kept_markdown<V: 'static>(
         return md.clone();
     }
     let source = SharedString::from(text.to_owned());
-    let options = Options {
-        resolve_task: Some(resolver(client, profile)),
-        ..Options::default()
-    };
-    let md = cx.new(|cx| {
-        let mut md = Markdown::new(source, options, cx);
-        md.on_link(|target, _, cx| open_link(target, cx));
-        md
-    });
+    let options = crate::markdown::options(client, Some(near.to_owned()), cx);
+    let md = cx.new(|cx| crate::markdown::view(source, options, cx));
     kept.insert(key.to_owned(), md.clone());
     md
 }
@@ -229,8 +181,6 @@ pub struct ReviewView {
     open: HashSet<i64>,
     diffs: HashMap<i64, Held<TurnDiff>>,
     markdowns: HashMap<String, Entity<Markdown>>,
-    /// The task's profile, which the task keys in what the reviewers wrote are looked up near.
-    profile: Option<String>,
     scroll: ScrollHandle,
     /// The review thread it's drawn beside (a review thread's view, `ReviewSummary`'s `threadId`): its part is marked,
     /// with no link to itself, and there's no Review thread button or rounds of fixes; nor a scroller of its own.
@@ -267,7 +217,6 @@ impl ReviewView {
             open: HashSet::new(),
             diffs: HashMap::new(),
             markdowns: HashMap::new(),
-            profile: None,
             scroll: ScrollHandle::new(),
             beside: None,
             _follow: follow,
@@ -365,7 +314,7 @@ impl ReviewView {
                 &format!("{key}:summary"),
                 s,
                 &self.client,
-                self.profile.clone(),
+                &self.task_id,
                 cx,
             );
             let h = md.read(cx).laid_height();
@@ -385,7 +334,7 @@ impl ReviewView {
                     &format!("{key}:issue:{i}"),
                     issue,
                     &self.client,
-                    self.profile.clone(),
+                    &self.task_id,
                     cx,
                 );
                 height = height.zip(md.read(cx).laid_height()).map(|(a, b)| a + b);
@@ -809,7 +758,6 @@ impl Render for ReviewView {
             return div().into_any_element();
         };
         let rounds = review_rounds(&board, &task);
-        self.profile = Some(task.profile_id.clone());
         let r = task.review.clone();
         let parts = r.as_ref().map(model::review_parts).unwrap_or_default();
         let threads: Vec<Option<Task>> = threads_of(&board, &parts)

@@ -593,47 +593,6 @@ pub fn widget_status(s: Status) -> huntaway_widgets::Status {
     }
 }
 
-/// Finds the task a key in Markdown names, on the board as it is when it's drawn (taskRefs.ts's `resolveTaskRef`,
-/// simplified: the key on profile `near` first, or in the profile named before it).
-pub fn task_resolver(
-    board: huntaway_client::Observable<huntaway_client::board::Board>,
-    near: Option<String>,
-) -> huntaway_markdown::ResolveTask {
-    std::rc::Rc::new(move |key: &str, profile: &str| {
-        let b = board.get();
-        let profile_id = (!profile.is_empty()).then(|| {
-            b.profiles
-                .iter()
-                .find(|p| p.item.name.eq_ignore_ascii_case(profile) || p.item.id == profile)
-                .map(|p| p.item.id.clone())
-        });
-        let want = match &profile_id {
-            Some(Some(id)) => Some(id.clone()),
-            Some(None) => None,
-            None => near.clone(),
-        };
-        let mut found = b
-            .tasks
-            .values()
-            .filter(|t| t.item.key.eq_ignore_ascii_case(key));
-        let task = match &want {
-            Some(p) => {
-                let all: Vec<_> = found.collect();
-                all.iter()
-                    .find(|t| &t.item.profile_id == p)
-                    .or(all.first())
-                    .map(|t| t.item.clone())
-            }
-            None => found.next().map(|t| t.item.clone()),
-        }?;
-        Some(huntaway_markdown::TaskLink {
-            id: task.id.clone(),
-            title: task.title.clone(),
-            qualified: matches!(&profile_id, Some(Some(id)) if *id == task.profile_id),
-        })
-    })
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

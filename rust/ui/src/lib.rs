@@ -51,6 +51,7 @@ pub mod lanes;
 pub mod harnesses;
 pub mod learning;
 pub mod live;
+pub mod markdown;
 pub mod model;
 pub mod new_project;
 pub mod new_task;
@@ -139,6 +140,7 @@ pub fn markdown_ready(cx: &mut App) {
         return;
     }
     huntaway_markdown::init(cx);
+    huntaway_markdown::select::set_copier(|text, cx| clipboard::copy_text(cx, text));
     if let Err(e) = huntaway_markdown::load_fonts(cx) {
         log::error!("failed to load Markdown's fonts: {e:#}");
     }

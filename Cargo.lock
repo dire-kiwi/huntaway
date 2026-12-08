@@ -3252,6 +3252,7 @@ dependencies = [
  "gpui_platform",
  "gpui_wgpu",
  "huntaway-a11y",
+ "huntaway-widgets",
  "image",
  "irosashi",
  "log",
@@ -3518,6 +3519,7 @@ dependencies = [
  "serde",
  "serde_json",
  "ttf-parser",
+ "url",
  "web-time",
 ]
 

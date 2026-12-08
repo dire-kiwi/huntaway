@@ -919,6 +919,10 @@ impl Render for Shell {
             .track_focus(&self.focus)
             .key_context("Shell")
             .on_key_down(cx.listener(Self::on_key))
+            // The page's selected text: dropped by a press, copied by the keys when no field has them.
+            .capture_any_mouse_down(huntaway_markdown::select::on_press)
+            .on_action(huntaway_markdown::select::on_copy)
+            .on_action(huntaway_markdown::select::on_select_all)
             // Escape closes the drawer before anything under it takes the key (`useDrawer`'s).
             .capture_key_down(cx.listener(|s, e: &KeyDownEvent, _, cx| {
                 if e.keystroke.key == "escape" && s.app.read(cx).drawer_open {

@@ -56,6 +56,12 @@ use huntaway_client::storage::Store;
 use huntaway_client::{auth, page as board_page};
 use wasm_bindgen::prelude::*;
 
+#[wasm_bindgen(module = "/src/copy.js")]
+extern "C" {
+    /// The browser's clipboard, whose refusal (no permission) is no error of the page's (`copyText`).
+    fn copy_text(text: &str);
+}
+
 fn params() -> Vec<(String, String)> {
     let search = web_sys::window()
         .and_then(|w| w.location().search().ok())
@@ -300,24 +306,7 @@ pub fn start() {
                 }
             }); // G5.1 hook: a restart's dialog reloads the page once the server is back
             huntaway_ui::settings::set_shell_updater(cx, Rc::new(push::DesktopShell)); // G5.1 hook
-            huntaway_ui::clipboard::set_copier(cx, |text| {
-                // The browser's clipboard, whose refusal (no permission) is no error of the page's (`copyText`).
-                if let Some(w) = web_sys::window() {
-                    let clipboard = js_sys::Reflect::get(&w.navigator(), &"clipboard".into()).ok();
-                    if let Some(c) = clipboard.filter(|c| c.is_object())
-                        && let Ok(write) = js_sys::Reflect::get(&c, &"writeText".into())
-                        && let Ok(write) = write.dyn_into::<js_sys::Function>()
-                        && let Ok(p) = write.call1(&c, &text.into())
-                        && let Ok(p) = p.dyn_into::<js_sys::Promise>()
-                    {
-                        let ignore = wasm_bindgen::closure::Closure::<
-                            dyn FnMut(wasm_bindgen::JsValue),
-                        >::new(|_| {});
-                        let _ = p.catch(&ignore);
-                        ignore.forget();
-                    }
-                }
-            }); // G5.1 hook
+            huntaway_ui::clipboard::set_copier(cx, copy_text); // G5.1 hook
             let mut state =
                 huntaway_ui::AppState::new(route.clone(), store.clone(), session, now_ms);
             if server.is_none() {
