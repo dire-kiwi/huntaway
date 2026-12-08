@@ -297,7 +297,7 @@ impl Shell {
         cx: &mut Context<Self>,
     ) -> Entity<TaskBoard> {
         let key = kind.key();
-        // G2.3/G2.4 hook: the stacks, the pens' labels and the graph are the board's.
+        // The stacks, the pens' labels and the graph are the board's.
         if let Some(e) = self.app.read(cx).extras.clone() {
             e.update(cx, |e, cx| e.set_scope(&kind, cx));
         }

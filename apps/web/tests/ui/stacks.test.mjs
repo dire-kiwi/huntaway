@@ -141,9 +141,9 @@ test("closing the task below asks where the level goes, and restacks it there", 
 test("a stack's card opens the level it names, and says what the filters hide and where it can't go", async () => {
   const depot = await makeProject(server, await makeProfile(server, "Depot"), "Depot", "DEP")
   const add = (title, status, more = {}) =>
-    server.rpc("tasks.create", { task: { project_id: depot.id, title, use_worktree: true, ...more } }).then((t) =>
-      server.rpc("tasks.update", { id: t.id, patch: { status } }),
-    )
+    server
+      .rpc("tasks.create", { task: { project_id: depot.id, title, use_worktree: true, ...more } })
+      .then((t) => server.rpc("tasks.update", { id: t.id, patch: { status } }))
   const first = await add("Shelf labels", "in_review")
   const second = await add("Shelf maps", "needs_attention", { start_from: "DEP-1" })
   await withBrowser(server, {}, async (ui) => {

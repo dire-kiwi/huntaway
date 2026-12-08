@@ -95,7 +95,7 @@ notes and what it leaves. The checks, each run against the TypeScript host or th
   ported), `runs-flow` and `runs-swap` (a Claude, Codex and ACP run each, and a run that goes on across a switch of
   hosts), `hosts-pairs` (linked hosts in every pairing). `pnpm test:e2e` with `HUNTAWAY_IMPL=rust`: 48 of 50, the two
   left being the launcher's `HUNTAWAY_NODE` cases, which stand a fake program in for node.
-- **The UI.** `apps/web/tests/ui`, 130 files, passes whole in all four pairings (React or GPUI on the TypeScript or the
+- **The UI.** `apps/web/tests/ui`, 133 files, passes whole in all four pairings (React or GPUI on the TypeScript or the
   Rust host, `tests/parity/pairings.json`), on the GPUI page through the accessibility mirror. `ui-compare`: 203
   screens, each under its threshold ([03-testing.md](03-testing.md#screens)), on this machine and on GitHub's runners.
 - **Not Rust**: the docs plugin and the other TypeScript plugins run in a Node plugin host (`apps/plugin-host`) that

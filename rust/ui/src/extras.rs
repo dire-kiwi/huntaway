@@ -1,9 +1,9 @@
-//! What G2.3 and G2.4 add to the board (HE-141): the pens' tabs, gathered stacks, the graph view and the new task
-//! dialog, kept apart from the board's columns and cards (board.rs) so either can change on its own. [`Extras`] is
+//! What the board's stacks, pens, graph and New task share (HE-141): the pens' tabs, gathered stacks, the graph view and the new task
+//! dialog, kept apart from the board's columns and cards (board/) so either can change on its own. [`Extras`] is
 //! the state they share: the client's merged board (all of the wire's fields, which the board view's own model
 //! doesn't keep), the client for changes, the pen tab and view picked, which stacks are gathered, and the dialogs open.
 //!
-//! The board view calls in at a few marked lines (`G2.3/G2.4 hook` in board.rs): [`Extras::shows`] filters its
+//! The board view calls in: [`Extras::shows`] filters its
 //! tasks to the pen tab picked, [`crate::pens::tab_bar`] is its tab bar, [`graph`] takes the columns' place in the
 //! graph view, [`Extras::is_gathered`] says which stacks are one card in its columns, [`open_new_task`] is the New task
 //! button's and a column's +, and [`overlays`] draws the dialogs.

@@ -19,6 +19,11 @@ const EDIT = "Edit this task's title and description"
 const tab = (name) => `role=tab[name=/^${name}/]`
 const lane = (name) => `[data-pen-lane="${name}"]`
 const row = (name) => `section[aria-label="The ${name} pen"]`
+/** Where `target` is. */
+const at = async (target) => {
+  const { x, y } = await target.boundingBox()
+  return [Math.round(x), Math.round(y)]
+}
 
 const tasks = () => tasksByTitle(server, board.project)
 
@@ -108,10 +113,6 @@ test("the columns' and the pens' headers stay in view as the rows scroll", async
     const { page } = ui
     await ui.run(["goto /profile/Default", `click ${tab("Active")}`, `wait ${lane("Today")}`, `wait ${REVIEW}`])
     const add = page.getByTitle("New task in To do", { exact: true })
-    const at = async (target) => {
-      const { x, y } = await target.boundingBox()
-      return [Math.round(x), Math.round(y)]
-    }
     const [x, y] = await at(add)
     const [penX, penY] = await at(page.locator(lane("Today")))
     await page.mouse.move(600, 300)

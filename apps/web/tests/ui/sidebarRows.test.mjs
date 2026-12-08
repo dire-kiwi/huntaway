@@ -33,7 +33,9 @@ test("the starred tasks and the reminders say what they are", async () => {
     const heading = page.getByRole("button", { name: "Starred", exact: true })
     assert.equal(await heading.getAttribute("aria-expanded"), "true")
     await heading.click()
-    await section(page, "Starred").getByRole("button", { name: /Oil the hinges/ }).waitFor({ state: "detached" })
+    await section(page, "Starred")
+      .getByRole("button", { name: /Oil the hinges/ })
+      .waitFor({ state: "detached" })
     assert.equal(await heading.getAttribute("aria-expanded"), "false")
     await heading.click()
 
@@ -55,7 +57,8 @@ test("a long press opens the menu of a project, a group, a starred task, a remin
       // A finger held down for a second, then lifted: GPUI makes the press of it itself. A phone's browser gives the React
       // page a `contextmenu` for it, which headless Chromium doesn't make.
       await cdp.send("Input.synthesizeTapGesture", { x, y, duration: 1000, gestureSourceType: "touch" })
-      if (UI === "react") await target.evaluate((el, at) => el.dispatchEvent(new MouseEvent("contextmenu", at)), { clientX: x, clientY: y, bubbles: true, cancelable: true })
+      if (UI === "react")
+        await target.evaluate((el, at) => el.dispatchEvent(new MouseEvent("contextmenu", at)), { clientX: x, clientY: y, bubbles: true, cancelable: true })
       await menu.getByText(item).waitFor()
       await page.keyboard.press("Escape")
       await menu.waitFor({ state: "detached" })

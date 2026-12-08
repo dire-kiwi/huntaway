@@ -71,7 +71,11 @@ test("a plain wheel moves a board that doesn't fit sideways, once the list under
 test("the Asana mark is a link, and the badges say what they mean and keep time", async () => {
   const yard = await makeProject(server, await makeProfile(server, "Yard"), "Yard", "YAR")
   const url = "https://app.asana.com/0/1/1001"
-  const linked = await makeTask(server, yard, { title: "Paint the shed", status: "todo", external_links: [{ provider: "asana", id: "1001", url, title: "Shed colours" }] })
+  const linked = await makeTask(server, yard, {
+    title: "Paint the shed",
+    status: "todo",
+    external_links: [{ provider: "asana", id: "1001", url, title: "Shed colours" }],
+  })
   const limited = await makeTask(server, yard, { title: "Sweep the yard", status: "in_progress" })
   const working = await makeTask(server, yard, { title: "Mend the pump", status: "in_progress" })
   const lead = await makeTask(server, yard, { title: "Lay the pipe", status: "todo" })
@@ -98,9 +102,13 @@ test("the Asana mark is a link, and the badges say what they mean and keep time"
 
     const limit = card(page, limited).getByTitle(/^Waiting for its config's usage limit to reset \(.+\); its agent carries on then$/)
     assert.match(await limit.textContent(), /2h (29|30|31)m/)
-    await card(page, working).getByTitle(/safeguards flagged this session \(.+\), so .+ answers it instead of .+\.$/).waitFor()
+    await card(page, working)
+      .getByTitle(/safeguards flagged this session \(.+\), so .+ answers it instead of .+\.$/)
+      .waitFor()
     // An agent at work counts its seconds.
-    const worked = card(page, working).getByTitle(/^Working since /).last()
+    const worked = card(page, working)
+      .getByTitle(/^Working since /)
+      .last()
     const first = await worked.textContent()
     assert.match(first, /\d+s/)
     await eventually(async () => assert.notEqual(await worked.textContent(), first))
