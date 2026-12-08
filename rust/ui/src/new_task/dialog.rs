@@ -96,6 +96,120 @@ pub struct NewTask {
     _subs: Vec<gpui::Subscription>,
 }
 
+/// What's left of a set that only some of was made: the text that makes the others, and why they weren't.
+struct Left {
+    text: String,
+    pending: Pending,
+    err: String,
+}
+
+/// What follows once its tasks are made (or not) whether or not the dialog is still open, as it was when they were asked
+/// for.
+struct After {
+    extras: WeakEntity<Extras>,
+    store: Option<Store>,
+    host: String,
+    pen: Option<String>,
+    /// The model picked, if the text names none.
+    model: String,
+    /// Whether the dialog offered a choice of where it goes.
+    offered: bool,
+    /// Where its draft is kept, and the draft that was sent.
+    draft_key: String,
+    draft: Option<String>,
+}
+
+impl After {
+    /// Whether `dialog` is the one open: not once it's closed, nor with another opened since.
+    fn open_still(&self, dialog: &WeakEntity<NewTask>, cx: &mut gpui::AsyncApp) -> bool {
+        let Some(dialog) = dialog.upgrade() else {
+            return false;
+        };
+        self.extras
+            .read_with(cx, |e, _| e.new_task.as_ref() == Some(&dialog))
+            .unwrap_or(false)
+    }
+
+    fn run(
+        &self,
+        made: &[Value],
+        facts: &Facts,
+        failed: Option<&str>,
+        left: Option<&Left>,
+        open: bool,
+        cx: &mut App,
+    ) {
+        // Made on a pen's tab or row, it goes in the pen (the board says why, if it can't).
+        if let (Some(pen), Some(e)) = (self.pen.clone(), self.extras.upgrade())
+            && !made.is_empty()
+        {
+            let tasks: Vec<HostItem<Task>> = made
+                .iter()
+                .filter_map(|v| serde_json::from_value::<Task>(v.clone()).ok())
+                .map(|t| HostItem {
+                    host_id: std::sync::Arc::from(self.host.as_str()),
+                    item: std::sync::Arc::new(t),
+                })
+                .collect();
+            e.update(cx, |e, cx| e.made_on_tab(tasks, pen, cx));
+        }
+        let Some(failed) = failed else {
+            self.remember(facts);
+            if !open {
+                self.redraft(None);
+            }
+            return;
+        };
+        if open {
+            return;
+        }
+        // The dialog that would say so is gone: the board does, and the draft is there to try again with.
+        let said = match left {
+            Some(left) => {
+                self.redraft(Some(left));
+                left.err.clone()
+            }
+            None => format!("Couldn't create the task: {failed}"),
+        };
+        if let Some(e) = self.extras.upgrade() {
+            e.update(cx, |e, cx| e.fail(said, cx));
+        }
+    }
+
+    /// What it was made with, and where it went, is where the next one starts: one harness; several (or what's left of
+    /// them) leave what was picked as it was.
+    fn remember(&self, facts: &Facts) {
+        let Some(store) = &self.store else { return };
+        let keep = |key: fn(&str) -> String, v: &str| store.set_raw(&key(&facts.pref_id), Some(v));
+        if let Some(only) = facts.runs.first().filter(|_| !facts.fanout) {
+            let named = facts.named_any.then_some(&only.model);
+            keep(model_key, named.unwrap_or(&self.model));
+            if facts.pick_config {
+                keep(config_key, &only.config);
+            }
+        }
+        keep(effort_key, facts.effort.as_deref().unwrap_or_default());
+        if self.offered {
+            store.set_raw(PROJECT_KEY, Some(&facts.pref_id));
+        }
+    }
+
+    /// The closed dialog's draft is gone, or has what's `left` to make: unless another has been written there since.
+    fn redraft(&self, left: Option<&Left>) {
+        let Some(store) = &self.store else { return };
+        if self.draft.is_none() || store.raw(&self.draft_key) != self.draft {
+            return;
+        }
+        let next = left.and_then(|left| {
+            let mut v: Value = serde_json::from_str(self.draft.as_deref()?).ok()?;
+            v["description"] = json!(left.text);
+            v["fanout"] = json!(left.pending);
+            Some(v.to_string())
+        });
+        store.set_raw(&self.draft_key, next.as_deref());
+    }
+}
+
 impl NewTask {
     pub fn new(
         extras: WeakEntity<Extras>,
@@ -692,6 +806,7 @@ impl NewTask {
             return;
         }
         let pen = self.pen.clone();
+        let before = self.pending.clone();
         let payloads: Vec<Value> = runs
             .iter()
             .map(|h| {
@@ -726,6 +841,18 @@ impl NewTask {
             _ => t["key"].as_str().unwrap_or_default().to_owned(),
         };
         let facts = Rc::new(facts);
+        // What's kept is what's sent, so that it goes once the task is made.
+        self.save_draft(cx);
+        let after = After {
+            extras: self.extras.clone(),
+            store: self.store.clone(),
+            host: host.clone(),
+            pen,
+            model: self.picks.model.clone(),
+            offered,
+            draft_key: self.draft_key.clone(),
+            draft: self.draft_saved.clone(),
+        };
         self.busy = true;
         self.err = None;
         cx.notify();
@@ -743,72 +870,63 @@ impl NewTask {
                     }
                 }
             }
+            // Some were made and one wasn't: what's left of the set, for what's typed to make the others.
+            let left = failed.as_ref().filter(|_| !made.is_empty()).map(|err| {
+                let done = &runs[..made.len()];
+                let gone: Vec<Token> = facts
+                    .tokens
+                    .iter()
+                    .filter(|t| t.prefix == "!" && t.value.is_some())
+                    .filter(|t| {
+                        facts
+                            .harness_of(t.value.as_deref())
+                            .is_some_and(|h| done.contains(h))
+                    })
+                    .cloned()
+                    .collect();
+                let keys: Vec<String> = made.iter().map(&key_of).collect();
+                let mut all = before.map(|p| p.made).unwrap_or_default();
+                all.extend(keys.iter().cloned());
+                Left {
+                    text: tokens::remove_tokens(&description, &gone),
+                    pending: Pending {
+                        id: fanout.clone(),
+                        made: all,
+                        efforts: facts.effort_list.clone(),
+                    },
+                    err: format!(
+                        "Made {}, but not the one with {}: {err}",
+                        keys.join(", "),
+                        facts.run_label(&runs[made.len()])
+                    ),
+                }
+            });
+            let open = after.open_still(&this, cx);
+            cx.update(|cx| after.run(&made, &facts, failed.as_deref(), left.as_ref(), open, cx));
+            if !open {
+                return;
+            }
             let _ = this.update(cx, |d, cx| {
                 d.busy = false;
-                // Made on a pen's tab or row, it goes in the pen (the board says why, if it can't).
-                if let (Some(pen), Some(e)) = (d.pen.clone(), d.extras.upgrade())
-                    && !made.is_empty()
-                {
-                    let tasks: Vec<HostItem<Task>> = made
-                        .iter()
-                        .filter_map(|v| serde_json::from_value::<Task>(v.clone()).ok())
-                        .map(|t| HostItem {
-                            host_id: std::sync::Arc::from(host.as_str()),
-                            item: std::sync::Arc::new(t),
-                        })
-                        .collect();
-                    e.update(cx, |e, cx| e.made_on_tab(tasks, pen, cx));
+                if let Some(left) = left {
+                    // Those made are taken out of the text, so trying again makes the others, as part of the set.
+                    d.input.update(cx, |i, cx| {
+                        i.set_text(&left.text, cx);
+                        i.select(Selection::caret(left.text.len()), cx);
+                    });
+                    d.pending = Some(left.pending);
+                    d.err = Some(left.err);
+                    cx.notify();
+                    return;
                 }
-                if let Some(err) = failed {
-                    if made.is_empty() {
-                        d.err = Some(err);
-                    } else {
-                        // Those made are taken out of the text, so trying again makes the others, as part of the set.
-                        let done = &runs[..made.len()];
-                        let gone: Vec<Token> = facts
-                            .tokens
-                            .iter()
-                            .filter(|t| t.prefix == "!" && t.value.is_some())
-                            .filter(|t| {
-                                facts
-                                    .harness_of(t.value.as_deref())
-                                    .is_some_and(|h| done.contains(h))
-                            })
-                            .cloned()
-                            .collect();
-                        let next = tokens::remove_tokens(&description, &gone);
-                        d.input.update(cx, |i, cx| {
-                            i.set_text(&next, cx);
-                            i.select(Selection::caret(next.len()), cx);
-                        });
-                        let keys: Vec<String> = made.iter().map(&key_of).collect();
-                        let mut all = d
-                            .pending
-                            .as_ref()
-                            .map(|p| p.made.clone())
-                            .unwrap_or_default();
-                        all.extend(keys.iter().cloned());
-                        d.pending = Some(Pending {
-                            id: fanout.clone(),
-                            made: all,
-                            efforts: facts.effort_list.clone(),
-                        });
-                        d.err = Some(format!(
-                            "Made {}, but not the one with {}: {err}",
-                            keys.join(", "),
-                            facts.run_label(&runs[made.len()])
-                        ));
-                    }
+                if failed.is_some() {
+                    d.err = failed;
                     cx.notify();
                     return;
                 }
                 d.pending = None;
-                d.remember_run(&facts);
-                // Where it went is where the next one starts, where there's a choice; its draft is gone.
+                d.pick_run(&facts);
                 if let Some(store) = &d.store {
-                    if offered {
-                        store.set_raw(PROJECT_KEY, Some(&facts.pref_id));
-                    }
                     store.set_raw(&d.draft_key, None);
                 }
                 d.draft_saved = None;
@@ -876,21 +994,17 @@ impl NewTask {
         .detach();
     }
 
-    /// What it was made with is picked from then on, where it went: one harness; several (or what's left of them) leave
-    /// what was picked as it was.
-    fn remember_run(&mut self, facts: &Facts) {
+    /// What it was made with is picked from then on (as [`After::remember`] remembers it).
+    fn pick_run(&mut self, facts: &Facts) {
         if let Some(only) = facts.runs.first().filter(|_| !facts.fanout) {
             if facts.named_any {
                 self.picks.model = only.model.clone();
             }
-            self.remember(model_key, &self.picks.model);
             if facts.pick_config {
                 self.picks.config = only.config.clone();
-                self.remember(config_key, &only.config);
             }
         }
         self.picks.effort = facts.effort.clone().unwrap_or_default();
-        self.remember(effort_key, &self.picks.effort);
     }
 
     /// Picks an Asana task for it (`AsanaPicker`): linked, and its name and notes say what to do when nothing's written

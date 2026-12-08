@@ -122,10 +122,14 @@ impl Scope<'_> {
             "regex" => {
                 let pattern = args.get("pattern").and_then(Value::as_str).unwrap_or("");
                 let text = text_of(&arg("value"));
-                match regex::Regex::new(pattern) {
-                    Ok(re) => valid(re.is_match(&text), "Value does not match required pattern."),
-                    Err(_) => valid(false, "Value does not match required pattern."),
-                }
+                // One that can't be read, or that takes more backtracking than fancy_regex allows, gives nothing, as it does
+                // in the library (which refuses those at risk of it outright).
+                fancy_regex::Regex::new(&js_pattern(pattern))
+                    .ok()
+                    .and_then(|re| re.is_match(&text).ok())
+                    .map_or(Value::Null, |ok| {
+                        valid(ok, "Value does not match required pattern.")
+                    })
             }
             "length" => {
                 let v = arg("value");
@@ -322,6 +326,46 @@ fn is_email(s: &str) -> bool {
             .all(|c| c.is_ascii_alphanumeric() || ".-".contains(c))
         && tld.len() >= 2
         && tld.chars().all(|c| c.is_ascii_alphabetic())
+}
+
+/// A JavaScript pattern (without flags) as fancy_regex reads it: `\d`, `\w` and `\b` are ASCII's, `.` stops at every line
+/// ending, and a class has no classes or operators in it.
+fn js_pattern(pattern: &str) -> String {
+    const WORD: &str = "0-9A-Za-z_";
+    let mut out = String::with_capacity(pattern.len());
+    let mut class = false;
+    let mut chars = pattern.chars();
+    while let Some(c) = chars.next() {
+        match c {
+            '\\' => match (chars.next(), class) {
+                (Some('d'), false) => out.push_str("[0-9]"),
+                (Some('d'), true) => out.push_str("0-9"),
+                (Some('D'), _) => out.push_str("[^0-9]"),
+                (Some('w'), false) => out.push_str(&format!("[{WORD}]")),
+                (Some('w'), true) => out.push_str(WORD),
+                (Some('W'), _) => out.push_str(&format!("[^{WORD}]")),
+                (Some('b'), true) => out.push_str("\\x08"),
+                (Some('b'), false) => out.push_str(&format!(
+                    "(?:(?<![{WORD}])(?=[{WORD}])|(?<=[{WORD}])(?![{WORD}]))"
+                )),
+                (Some('B'), false) => out.push_str(&format!(
+                    "(?:(?<![{WORD}])(?![{WORD}])|(?<=[{WORD}])(?=[{WORD}]))"
+                )),
+                (next, _) => {
+                    out.push('\\');
+                    out.extend(next);
+                }
+            },
+            '.' if !class => out.push_str("[^\n\r\u{2028}\u{2029}]"),
+            '[' | '&' | '~' if class => out.extend(['\\', c]),
+            '[' | ']' => {
+                class = c == '[';
+                out.push(c);
+            }
+            _ => out.push(c),
+        }
+    }
+    out
 }
 
 #[cfg(test)]

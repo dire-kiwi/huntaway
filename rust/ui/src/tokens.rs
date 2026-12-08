@@ -201,7 +201,7 @@ pub fn code_ranges(text: &str) -> Vec<(usize, usize)> {
                     break;
                 }
                 j += m;
-            } else if text[j..].starts_with("\n\n") {
+            } else if bytes[j..].starts_with(b"\n\n") {
                 break;
             } else {
                 j += 1;
@@ -647,6 +647,11 @@ mod tests {
     fn not_in_code() {
         assert!(words("`/plan` and\n```\n#IA-1\n```").is_empty());
         assert_eq!(words("`x` /plan"), vec![("/", "plan".into())]);
+        // A character of more than one byte after a backtick.
+        assert!(words("`é").is_empty());
+        assert!(words("`café /plan` ok").is_empty());
+        assert_eq!(words("`日本` /plan"), vec![("/", "plan".into())]);
+        assert_eq!(words("`日本\n\n/plan"), vec![("/", "plan".into())]);
     }
 
     #[test]

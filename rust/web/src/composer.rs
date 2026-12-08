@@ -285,9 +285,28 @@ fn mic_refused(e: &JsValue) -> String {
     }
 }
 
-/// A recording going.
-struct WebRecording {
+/// The microphone as the browser gave it, and what listens to it: let go of when dropped.
+struct Mic {
     stream: web_sys::MediaStream,
+    context: RefCell<Option<web_sys::AudioContext>>,
+}
+
+impl Drop for Mic {
+    fn drop(&mut self) {
+        for t in self.stream.get_tracks().iter() {
+            if let Ok(t) = t.dyn_into::<web_sys::MediaStreamTrack>() {
+                t.stop();
+            }
+        }
+        if let Some(context) = self.context.take() {
+            let _ = context.close();
+        }
+    }
+}
+
+/// A recording going. Dropped, it stops.
+struct WebRecording {
+    _mic: Mic,
     context: web_sys::AudioContext,
     analyser: web_sys::AnalyserNode,
     recorder: web_sys::MediaRecorder,
@@ -323,13 +342,25 @@ async fn start_recording() -> Result<Box<dyn Recording>, String> {
         .await
         .map_err(|e| mic_refused(&e))?
         .unchecked_into();
-    let fail = |e: JsValue| format!("The microphone couldn't be used: {}", message(&e));
-    let context = web_sys::AudioContext::new().map_err(fail)?;
-    let analyser = context.create_analyser().map_err(fail)?;
+    // From here on the microphone is let go of whatever fails.
+    let mic = Mic {
+        stream,
+        context: RefCell::new(None),
+    };
+    record(mic)
+        .map(|r| Box::new(r) as Box<dyn Recording>)
+        .map_err(|e| format!("The microphone couldn't be used: {}", message(&e)))
+}
+
+/// Starts recording what `mic` hears.
+fn record(mic: Mic) -> Result<WebRecording, JsValue> {
+    let context = web_sys::AudioContext::new()?;
+    mic.context.replace(Some(context.clone()));
+    let analyser = context.create_analyser()?;
     analyser.set_fft_size(1024);
-    let source = context.create_media_stream_source(&stream).map_err(fail)?;
-    source.connect_with_audio_node(&analyser).map_err(fail)?;
-    let recorder = web_sys::MediaRecorder::new_with_media_stream(&stream).map_err(fail)?;
+    let source = context.create_media_stream_source(&mic.stream)?;
+    source.connect_with_audio_node(&analyser)?;
+    let recorder = web_sys::MediaRecorder::new_with_media_stream(&mic.stream)?;
     let chunks: Rc<RefCell<Vec<web_sys::Blob>>> = Rc::default();
     let on_data = {
         let chunks = chunks.clone();
@@ -340,16 +371,28 @@ async fn start_recording() -> Result<Box<dyn Recording>, String> {
         })
     };
     recorder.set_ondataavailable(Some(on_data.as_ref().unchecked_ref()));
-    recorder.start_with_time_slice(250).map_err(fail)?;
-    Ok(Box::new(WebRecording {
-        stream,
+    let recording = WebRecording {
+        _mic: mic,
         context,
         analyser,
         recorder,
         chunks,
         samples: RefCell::new(vec![0.; 1024]),
         _on_data: on_data,
-    }))
+    };
+    recording.recorder.start_with_time_slice(250)?;
+    Ok(recording)
+}
+
+impl Drop for WebRecording {
+    /// Stops it, however it ends: its recorder tells nobody of what it recorded, and the microphone is let go of ([`Mic`]).
+    fn drop(&mut self) {
+        self.recorder.set_ondataavailable(None);
+        self.recorder.set_onstop(None);
+        if self.recorder.state() != web_sys::RecordingState::Inactive {
+            let _ = self.recorder.stop();
+        }
+    }
 }
 
 impl WebRecording {
@@ -372,15 +415,6 @@ impl WebRecording {
         }
         self.recorder.set_onstop(None);
         drop(on_stop);
-    }
-
-    fn release(&self) {
-        for t in self.stream.get_tracks().iter() {
-            if let Ok(t) = t.dyn_into::<web_sys::MediaStreamTrack>() {
-                t.stop();
-            }
-        }
-        let _ = self.context.close();
     }
 
     /// The recording's audio, decoded and resampled to 16 kHz mono 16-bit PCM.
@@ -451,17 +485,10 @@ impl Recording for WebRecording {
     fn finish(self: Box<Self>) -> LocalBoxFuture<'static, Result<Vec<u8>, String>> {
         async move {
             self.stopped().await;
-            let r = self.pcm().await;
-            self.release();
-            r
+            self.pcm().await
         }
         .boxed_local()
     }
 
-    fn cancel(self: Box<Self>) {
-        wasm_bindgen_futures::spawn_local(async move {
-            self.stopped().await;
-            self.release();
-        });
-    }
+    fn cancel(self: Box<Self>) {}
 }

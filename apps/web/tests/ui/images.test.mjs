@@ -6,7 +6,7 @@ import fs from "node:fs"
 import { DatabaseSync } from "node:sqlite"
 import { join } from "node:path"
 import { afterAll, beforeAll, test } from "vite-plus/test"
-import { eventually, makeProject, seedBoard, seedThread, startServer, withBrowser } from "./harness.mjs"
+import { eventually, failure, makeProject, routeRpc, seedBoard, seedThread, startServer, UI, withBrowser } from "./harness.mjs"
 
 let server, board
 beforeAll(async () => {
@@ -26,7 +26,7 @@ async function generated(task, title, attached) {
     db.exec("PRAGMA busy_timeout = 5000")
     db.prepare(
       "INSERT INTO project_images (id, project_id, task_id, attached, title, prompt, aspect_ratio, name, size, created_at) VALUES (?, ?, ?, ?, ?, ?, NULL, ?, 70, ?)",
-    ).run(kept.id, board.project.id, task.id, attached ? 1 : 0, title, `A drawing of a ${title}`, kept.name, "2026-11-01T09:00:00.000Z")
+    ).run(kept.id, task.project_id, task.id, attached ? 1 : 0, title, `A drawing of a ${title}`, kept.name, "2026-11-01T09:00:00.000Z")
   } finally {
     db.close()
   }
@@ -144,6 +144,30 @@ test("an image at full size over its task downloads, and closes without the task
     await chooser.setFiles({ name: "gate.png", mimeType: "image/png", buffer: Buffer.from(PNG, "base64") })
     await page.locator('img[alt="gate.png"]').waitFor()
     assert.equal(await page.locator('img[alt="sketch.png"]').count(), 1)
+  })
+})
+
+test("an image that couldn't be read is read again when it's next shown", async () => {
+  const project = await makeProject(server, board.profile, "Orchard", "ORC")
+  const task = await server.rpc("tasks.create", { task: { project_id: project.id, title: "Draw a tree", status: "in_review" } })
+  const tree = await generated(task, "Tree", true)
+  await withBrowser(server, {}, async (ui) => {
+    const { page } = ui
+    let fails = true
+    await routeRpc(page, (r) =>
+      r.tag === "attachments.get" && r.payload.id === tree.id && fails ? failure({ _tag: "NotFound", entity: "attachment", id: tree.id }) : undefined,
+    )
+    if (UI === "react") await page.clock.install()
+    const openGallery = () => page.getByRole("button", { name: "Generated images" }).click()
+    await ui.run([`goto /p/${project.id}`, "wait Draw a tree"])
+    await openGallery()
+    await page.getByTitle("Tree (unavailable)").waitFor()
+    fails = false
+    await ui.run(["click Orchard", "wait Draw a tree", "gone [title='Tree (unavailable)']"])
+    // React's page keeps the failure for a minute after it's last shown.
+    if (UI === "react") await page.clock.runFor("02:00")
+    await openGallery()
+    await page.getByRole("list", { name: "Images" }).locator("img[alt='Tree']").waitFor()
   })
 })
 

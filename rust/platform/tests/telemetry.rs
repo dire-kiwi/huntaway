@@ -808,6 +808,22 @@ async fn a_board_tool_call_is_the_servers_to_send_only_if_it_began_once_sending_
     assert!(b.telemetry.began_since(&since));
 }
 
+/// A decided review's and an answered permission's rows are sent like this, once what they tell of is committed.
+#[tokio::test]
+async fn a_row_sent_after_a_commit_is_kept() {
+    let f = FakeClickHouse::start().await;
+    let b = Board::new(Some(&f.url));
+    let t = b.telemetry.clone();
+    b.db.tx(|tx| {
+        tx.after_commit(move || t.task_event(TASK, row(json!({"event": "review"}))));
+        Ok::<_, rusqlite::Error>(())
+    })
+    .unwrap();
+    let rows = b.outbox();
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].2["event"], "review");
+}
+
 #[test]
 fn map_values_are_strings_without_empty_ones() {
     assert_eq!(

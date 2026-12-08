@@ -130,10 +130,9 @@ fn plan_title(plan: &str) -> String {
         return String::new();
     }
     let t = first.trim_start_matches('#').trim_start();
-    let t = if t.len() >= 5 && t[..5].eq_ignore_ascii_case("plan:") {
-        t[5..].trim_start()
-    } else {
-        t
+    let t = match t.split_at_checked(5) {
+        Some((p, rest)) if p.eq_ignore_ascii_case("plan:") => rest.trim_start(),
+        _ => t,
     };
     t.trim().to_owned()
 }
@@ -2132,6 +2131,12 @@ mod tests {
         assert_eq!(without_title(plan), "1. Read them.\n2. Keep them.");
         assert_eq!(plan_title("1. No heading"), "");
         assert_eq!(without_title("1. No heading"), "1. No heading");
+        // Titles whose sixth byte is inside a character.
+        for title in ["⚙️ Refactor the cache", "修复登录流程", "Plané", "é"] {
+            let plan = format!("# {title}\n\n1. Read them.");
+            assert_eq!(plan_title(&plan), title);
+            assert_eq!(without_title(&plan), "1. Read them.");
+        }
     }
 
     #[test]

@@ -50,7 +50,9 @@ fn remind_label(at: Option<&str>) -> String {
             .chars()
             .next()
             .is_some_and(|c| c.is_ascii_alphabetic())
-        && !(v.len() > 4 && v[..4].chars().all(|c| c.is_ascii_digit()) && v[4..].starts_with('-'));
+        && !v.split_at_checked(4).is_some_and(|(year, rest)| {
+            year.chars().all(|c| c.is_ascii_digit()) && rest.starts_with('-')
+        });
     if delay {
         format!(
             "Remind me {}",
@@ -495,5 +497,7 @@ mod tests {
         assert_eq!(remind_label(Some("3d")), "Remind me in 3d");
         assert_eq!(remind_label(Some("in 2 weeks")), "Remind me in 2 weeks");
         assert_eq!(remind_label(Some("2026-12-01")), "Remind me on 2026-12-01");
+        assert_eq!(remind_label(Some("3 días")), "Remind me in 3 días");
+        assert_eq!(remind_label(Some("明天")), "Remind me on 明天");
     }
 }

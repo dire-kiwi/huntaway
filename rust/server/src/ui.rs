@@ -433,10 +433,9 @@ async fn serve_static(
 
 fn strip_weak(tag: &str) -> &str {
     let t = tag.trim();
-    if t.len() >= 2 && t[..2].eq_ignore_ascii_case("w/") {
-        &t[2..]
-    } else {
-        t
+    match t.split_at_checked(2) {
+        Some((w, rest)) if w.eq_ignore_ascii_case("w/") => rest,
+        _ => t,
     }
 }
 

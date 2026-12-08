@@ -442,6 +442,28 @@ const templates = [
   "${truely}${item.name}",
 ]
 for (const value of templates) call("formatString", { value })
+// Patterns are JavaScript's.
+const patterns = [
+  ["^(?=.*\\d).{8,}$", "password1", "password", "pass1"],
+  ["^(?!admin)\\w+$", "ivan", "administrator"],
+  ["(?<=\\$)\\d+", "$42", "42"],
+  ["^(\\w)\\1$", "aa", "ab"],
+  ["^https?:\\/\\/[^\\s/]+$", "https://example.com", "example.com"],
+  ["^\\d+$", "12", "1٢", "12\n"],
+  ["^\\w+$", "cafe", "café"],
+  ["\\bé", "é", "aé"],
+  ["^[\\w.-]+$", "a.b-c", "é"],
+  ["^\\D\\W$", "a-", "٢é"],
+  ["^.$", "é", "ab", "\r", "\u2028"],
+  ["a\\Bb", "ab", "a b"],
+  ["^[\\d\\W]+$", "1-é", "1a"],
+  ["^[[&&~~]+$", "[&~", "a"],
+  ["^[^\\w\\]]$", "é", "]"],
+  ["^\\u00e9\\x41\\.$", "éA.", "éAb"],
+  ["", "anything"],
+  ["(", "("],
+]
+for (const [pattern, ...values] of patterns) for (const value of values) call("regex", { value, pattern })
 writeJson("functions.json", {
   data,
   calls: calls.map(({ name, args }) => ({ name, args, gives: context.resolveDynamicValue({ "@call": name, catalogId: basicDoc.catalogId, args }) ?? null })),

@@ -3500,6 +3500,7 @@ dependencies = [
  "anyhow",
  "base64 0.22.1",
  "chrono",
+ "fancy-regex",
  "futures",
  "gpui",
  "gpui_platform",

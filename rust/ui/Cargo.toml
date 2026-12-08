@@ -36,6 +36,8 @@ huntaway-term = { path = "../term", features = ["view"] }
 image = { version = "0.25", default-features = false }
 indexmap = "2"
 regex = "1"
+# The patterns agents give for a form's fields, which are JavaScript's (thread/cards/a2ui/binder.rs).
+fancy-regex = "0.16"
 huntaway-protocol = { path = "../protocol" }
 log = "0.4"
 gpui = { git = "https://github.com/zed-industries/zed", rev = "9fa23a0cf0d173f29afc19998b029855ba298326", default-features = false }

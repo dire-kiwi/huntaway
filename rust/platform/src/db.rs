@@ -197,7 +197,7 @@ impl Db {
         &self,
         f: impl FnOnce(&mut Tx<'_>) -> Result<A, E>,
     ) -> Result<A, E> {
-        let _mark = InTx::enter();
+        let mark = InTx::enter();
         let mut writer = self.writer.lock().unwrap_or_else(|e| e.into_inner());
         let txn = writer.transaction_with_behavior(TransactionBehavior::Immediate)?;
         let mut tx = Tx {
@@ -233,6 +233,8 @@ impl Db {
             self.events.emit_all(events);
         }
         drop(writer);
+        // The transaction is over: a hook may open one of its own (telemetry's rows do).
+        drop(mark);
         for f in hooks {
             f();
         }
@@ -356,6 +358,26 @@ mod tests {
             0,
             "the rolled-back savepoint's event is dropped"
         );
+    }
+
+    #[test]
+    fn a_hook_runs_outside_the_transaction_and_may_open_its_own() {
+        let db = Arc::new(Db::memory(Arc::new(Events::new())));
+        let (hook, seen) = (db.clone(), Arc::new(Mutex::new(None)));
+        let saw = seen.clone();
+        db.tx(|tx| {
+            set(tx, "t1")?;
+            tx.after_commit(move || {
+                let inside = in_tx();
+                hook.tx(|tx| set(tx, "t2").map(drop)).unwrap();
+                *saw.lock().unwrap() = Some((inside, hook.read(count).unwrap()));
+            });
+            assert!(in_tx());
+            Ok::<_, rusqlite::Error>(())
+        })
+        .unwrap();
+        assert_eq!(*seen.lock().unwrap(), Some((false, 2)));
+        assert!(!in_tx());
     }
 
     #[test]

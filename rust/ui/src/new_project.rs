@@ -101,7 +101,8 @@ fn valid_name(s: &str) -> bool {
 /// `OWNER/REPO` from what's typed or pasted: itself, or a github.com URL (`repoFromInput`).
 pub fn repo_from_input(text: &str) -> Option<String> {
     let mut t = text.trim().to_owned();
-    let lower = t.to_lowercase();
+    // As long as the text: what's found in one is sliced from the other.
+    let lower = t.to_ascii_lowercase();
     let mut rest: Option<String> = None;
     for pre in [
         "https://github.com/",
@@ -1874,6 +1875,7 @@ mod tests {
             Some("o/r")
         );
         assert_eq!(repo_from_input("taken"), None);
+        assert_eq!(repo_from_input("İİİ/https://github.com/é"), None);
         assert_eq!(repo_from_input("o/.."), None);
         assert_eq!(default_clone_dir("Default"), "~/Default");
         assert_eq!(clone_path("/x/", "r"), "/x/r");

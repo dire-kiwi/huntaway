@@ -4,7 +4,7 @@
 import assert from "node:assert/strict"
 import { execFileSync } from "node:child_process"
 import { afterAll, beforeAll, test } from "vite-plus/test"
-import { eventually, makeProfile, makeProject, makeTask, routeRpc, startServer, success, withBrowser } from "./harness.mjs"
+import { eventually, failure, makeProfile, makeProject, makeTask, routeRpc, startServer, success, UI, withBrowser } from "./harness.mjs"
 
 let server, profile, shop, depot
 beforeAll(async () => {
@@ -187,6 +187,106 @@ test("the microphone dictates the description, at its caret", async () => {
     await page.locator("[data-modal] button[aria-label='Finish dictation']").click()
     await eventually(async () => assert.equal(await page.evaluate(value), "Label it with the new prices please"))
     assert.equal(calls.filter((c) => c.tag === "speech.transcribe").length, 1)
+  })
+})
+
+// The browser asks whether the page may use the microphone, and the dialog can be gone by the time it's allowed.
+test("a dialog closed while the browser asks for the microphone leaves nothing recording", async () => {
+  await withBrowser(server, {}, async (ui) => {
+    const { page } = ui
+    const errors = []
+    page.on("pageerror", (e) => errors.push(String(e)))
+    await withSpeech(page, "")
+    await page.addInitScript(() => {
+      const granted = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices)
+      globalThis.recorders = []
+      globalThis.MediaRecorder = class extends MediaRecorder {
+        constructor(...args) {
+          super(...args)
+          globalThis.recorders.push(this)
+        }
+      }
+      navigator.mediaDevices.getUserMedia = async () => {
+        await new Promise((allow) => (globalThis.allowMic = allow))
+        globalThis.mic = await granted()
+        return globalThis.mic
+      }
+    })
+    await ui.run([`goto /p/${depot.id}`, "click New task", "wait New task in Depot"])
+    await page.locator("[data-modal] button[aria-label=Dictate]").click()
+    await page.waitForFunction(() => globalThis.allowMic !== undefined)
+    await page.locator("[data-modal] button[aria-label=Close]").click()
+    await ui.run(["gone [data-modal]"])
+    await page.evaluate(() => globalThis.allowMic())
+    await page.waitForFunction(() => globalThis.mic?.getTracks().every((t) => t.readyState === "ended"))
+    assert.deepEqual(await page.evaluate(() => globalThis.recorders.filter((r) => r.state !== "inactive").length), 0)
+    assert.deepEqual(errors, [])
+  })
+})
+
+/** Opens a page whose `tasks.create` waits: `answer(exit)` answers it, with the server's own answer for undefined. */
+async function heldCreate(page) {
+  let answer
+  const promise = new Promise((resolve) => (answer = resolve))
+  const calls = await routeRpc(page, (r) => (r.tag === "tasks.create" ? promise : undefined))
+  return { answer, asked: () => eventually(() => assert.ok(calls.some((c) => c.tag === "tasks.create"))) }
+}
+
+test("what follows a task's making is done with the dialog closed meanwhile", async () => {
+  const pen = await server.rpc("pens.create", { pen: { profile_id: profile.id, name: "Slow" } })
+  await withBrowser(server, {}, async (ui) => {
+    const { page } = ui
+    const create = await heldCreate(page)
+    await ui.run(["goto /profile/Default", `eval localStorage.setItem('ia.newTask.project', '${shop.id}')`, "click role=tab[name=/^Slow/]"])
+    await ui.run(["click New task", "wait New task in Shop", "type Made slowly !haiku in:DEP", "press Space", "wait New task in Depot"])
+    const drafts = () =>
+      page.evaluate(() => Object.entries(localStorage).filter(([k, v]) => k.startsWith("ia.newTask.draft.") && v.includes("Made slowly")).length)
+    await eventually(async () => assert.equal(await drafts(), 1))
+    await ui.run(["press Control+Enter"])
+    await create.asked()
+    await page.locator("[data-modal] button[aria-label=Close]").click()
+    await ui.run(["gone [data-modal]"])
+    create.answer()
+    await eventually(async () => {
+      const made = (await inProject(depot)).find((t) => t.description === "Made slowly")
+      assert.equal(made?.pen_id, pen.id)
+    })
+    await eventually(async () => {
+      assert.equal(await drafts(), 0)
+      assert.equal(await kept(page, `ia.newTask.model.${depot.id}`), "haiku")
+      assert.equal(await kept(page, "ia.newTask.project"), depot.id)
+    })
+  })
+})
+
+const depotDraft = (page) => kept(page, `ia.newTask.draft.${depot.id}`)
+
+// React's page says nothing of it, and takes away whatever draft is there.
+test.skipIf(UI !== "gpui")("a task that couldn't be made with the dialog closed says so, and another's draft stays", async () => {
+  await withBrowser(server, {}, async (ui) => {
+    const { page } = ui
+    const create = await heldCreate(page)
+    await ui.run([`goto /p/${depot.id}`, "click New task", "wait New task in Depot", "type Never made", "press Control+Enter"])
+    await create.asked()
+    await ui.run(["press Escape", "gone [data-modal]"])
+    create.answer(failure({ _tag: "Invalid", field: "project_id", reason: "the project is closed" }))
+    await ui.run(["wait the project is closed"])
+    assert.match(await depotDraft(page), /Never made/)
+    // It's there to try again with.
+    await ui.run(["click New task", "wait New task in Depot"])
+    assert.equal(await page.evaluate(value), "Never made")
+  })
+  await withBrowser(server, {}, async (ui) => {
+    const { page } = ui
+    const create = await heldCreate(page)
+    await ui.run([`goto /p/${depot.id}`, "click New task", "wait New task in Depot", "type The first", "press Control+Enter"])
+    await create.asked()
+    await ui.run(["press Escape", "gone [data-modal]", "click New task", "wait New task in Depot", "press Control+a", "type The second"])
+    await eventually(async () => assert.match(await depotDraft(page), /The second/))
+    create.answer()
+    await ui.run(["wait The first"])
+    assert.match(await depotDraft(page), /The second/)
+    assert.equal(await page.evaluate(value), "The second")
   })
 })
 

@@ -103,7 +103,7 @@ the run folder; tasks belong to the service that started them; time, processes a
 - **`Db`** (`db.rs`): one writer connection and read connections beside it. `db.tx(|tx| …)` is one `BEGIN IMMEDIATE`
   transaction on the calling thread: `tx` derefs to a `rusqlite::Connection`, so `huntaway_store::rows::*` take it;
   `tx.emit(kind, fields)` publishes after the commit, in commit order, never on a rollback; `tx.after_commit(f)` runs
-  anything else then (offering a `Change`); `tx.savepoint(|tx| …)` is a nested transaction. `Db::tx` inside a
+  anything else then, outside the transaction (offering a `Change`, sending telemetry); `tx.savepoint(|tx| …)` is a nested transaction. `Db::tx` inside a
   transaction panics rather than waiting for itself. `db.read(|conn| …)` reads what was committed.
 - **`Events`** (`events.rs`, the bus `board.watch` reads), **`Changes<Change>`** (`changes.rs`: `offer` after a
   commit, the reactor's `take`/`done`, the tests' `idle`), **`KeyedLock`** (`keyed_lock.rs`: `lock(LockKey::Task(id))

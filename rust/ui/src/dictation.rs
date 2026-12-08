@@ -172,24 +172,29 @@ impl Dictation {
         cx.notify();
         let starting = start();
         cx.spawn(async move |this, cx| {
-            let r = starting.await;
+            let (mut recording, err) = match starting.await {
+                Ok(r) => (Some(r), None),
+                Err(e) => (None, Some(e)),
+            };
             let _ = this.update(cx, |d, cx| {
-                match r {
-                    Err(e) => {
-                        d.phase = Phase::Idle;
-                        d.err = Some(e);
-                    }
-                    // Cancelled while the browser asked for the microphone.
-                    Ok(rec) if d.phase != Phase::Starting => rec.cancel(),
-                    Ok(rec) => {
-                        d.recording = Some(rec);
-                        d.started_at = Some(Instant::now());
-                        d.phase = Phase::Recording;
-                        d.watch(cx);
-                    }
+                // Not if it was cancelled while the browser asked for the microphone.
+                if d.phase != Phase::Starting {
+                    return;
+                }
+                d.err = err;
+                d.phase = Phase::Idle;
+                if let Some(r) = recording.take() {
+                    d.recording = Some(r);
+                    d.started_at = Some(Instant::now());
+                    d.phase = Phase::Recording;
+                    d.watch(cx);
                 }
                 cx.notify();
             });
+            // Nothing took it: cancelled, or its field was closed meanwhile.
+            if let Some(r) = recording {
+                r.cancel();
+            }
         })
         .detach();
     }

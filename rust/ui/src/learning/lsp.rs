@@ -121,8 +121,8 @@ fn plain(uri: &str) -> String {
     let mut i = 0;
     while i < b.len() {
         if b[i] == b'%'
-            && i + 2 < b.len()
-            && let Ok(v) = u8::from_str_radix(&uri[i + 1..i + 3], 16)
+            && let Some(hex) = uri.get(i + 1..i + 3)
+            && let Ok(v) = u8::from_str_radix(hex, 16)
         {
             out.push(v);
             i += 3;
@@ -511,5 +511,8 @@ mod tests {
         let f = ref_of(&t, "file:///d/documents/x/exercises/first.c").unwrap();
         assert_eq!(f.root, GuideRoot::Work);
         assert!(ref_of(&t, "file:///usr/include/stdio.h").is_none());
+        // A "%" that isn't an escape, before a character of more than one byte.
+        let f = ref_of(&t, "file:///r/repo/50%é.c").unwrap();
+        assert_eq!(f.path, "50%é.c");
     }
 }

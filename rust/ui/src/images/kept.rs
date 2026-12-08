@@ -103,10 +103,12 @@ impl Kept {
         }
     }
 
-    /// Attachment `id` (`name`) on `host`: the one this page has, else read now.
+    /// Attachment `id` (`name`) on `host`: the one this page has, else read now. One that couldn't be read is asked for
+    /// again: its host may only have been out of reach.
     pub fn of(client: &Client, host: &str, id: &str, name: &str, cx: &mut App) -> Entity<Self> {
         let key = (host.to_owned(), id.to_owned());
-        if let Some(kept) = KEPT.with(|k| k.borrow().get(&key).and_then(WeakEntity::upgrade)) {
+        let had = KEPT.with(|k| k.borrow().get(&key).and_then(WeakEntity::upgrade));
+        if let Some(kept) = had.filter(|k| !k.read(cx).gone()) {
             return kept;
         }
         // One this page uploaded needs no reading.

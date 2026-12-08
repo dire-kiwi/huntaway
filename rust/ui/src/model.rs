@@ -675,8 +675,9 @@ pub fn snippet(text: &str, words: &[String], width: usize) -> Option<String> {
     let lower = text.to_lowercase();
     let at = words.iter().filter_map(|w| lower.find(w.as_str())).min()?;
     // In chars, as the TS slices UTF-16 units (the same for the board's text).
-    let at = lower[..at].chars().count();
     let chars: Vec<char> = text.chars().collect();
+    // Lower-casing can make a text longer ("İ"): never past its end.
+    let at = lower[..at].chars().count().min(chars.len());
     let start = at.saturating_sub(30);
     let end = (start + width).min(chars.len());
     let line: String = chars[start..end].iter().collect();
@@ -1837,6 +1838,9 @@ mod tests {
         let s = snippet(&long, &search_words("needle"), 90).unwrap();
         assert!(s.starts_with('…') && s.contains("needle"), "{s}");
         assert_eq!(snippet("nothing", &search_words("zz"), 90), None);
+        // A text that's longer in lower case.
+        let dotted = format!("{}needle", "İ".repeat(60));
+        assert!(snippet(&dotted, &search_words("needle"), 90).is_some());
     }
 
     #[test]

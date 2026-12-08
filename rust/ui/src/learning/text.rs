@@ -151,8 +151,8 @@ fn percent_decode(s: &str) -> String {
     let mut i = 0;
     while i < bytes.len() {
         if bytes[i] == b'%'
-            && i + 2 < bytes.len()
-            && let Ok(b) = u8::from_str_radix(&s[i + 1..i + 3], 16)
+            && let Some(hex) = s.get(i + 1..i + 3)
+            && let Ok(b) = u8::from_str_radix(hex, 16)
         {
             out.push(b);
             i += 3;
@@ -376,6 +376,7 @@ mod tests {
         );
         assert_eq!(guide_slug("https://x/docs/work/d/my%20doc/page"), "my doc");
         assert_eq!(guide_slug(" slug "), "slug");
+        assert_eq!(guide_slug("https://x/docs/work/d/50%é/page"), "50%é");
         assert_eq!(brief("a  b\nc", 140), "a b c");
         assert_eq!(brief("abcdef", 4), "abc…");
     }

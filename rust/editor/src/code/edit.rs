@@ -577,8 +577,9 @@ pub fn find_all(text: &str, query: &str) -> Vec<Range<usize>> {
     }
     let hay = text.to_lowercase();
     let needle = query.to_lowercase();
-    // Lower-casing can change lengths; then match on the text itself.
-    if hay.len() != text.len() || needle.len() != query.len() {
+    // Lower-casing can change a character's length; then match on the text itself.
+    let same = |c: char| c.to_lowercase().map(char::len_utf8).sum::<usize>() == c.len_utf8();
+    if !text.chars().all(same) || !query.chars().all(same) {
         return text
             .match_indices(query)
             .map(|(i, m)| i..i + m.len())
@@ -751,6 +752,8 @@ mod tests {
     #[test]
     fn finding_and_words() {
         assert_eq!(find_all("Add add ADD", "add"), vec![0..3, 4..7, 8..11]);
+        // "İ" is longer in lower case and "ẞ" shorter: the ranges are still the text's.
+        assert_eq!(find_all("İẞẞ add", "add"), vec![9..12]);
         assert_eq!(word_at("int total = add", 15), 12..15);
         assert_eq!(word_at("a.b", 2), 2..3);
         assert!(fuzzy("printf", "ptf"));
