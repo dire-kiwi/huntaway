@@ -49,7 +49,7 @@ const GROUPS = [
   ...[
     ["code", "tests/parity/ui-seed-code.sh"],
     ["compare", "tests/parity/ui-seed-compare.sh"],
-    ["images", "tests/parity/images-seed.mjs"],
+    ["images", "scripts/images-seed.mjs"],
   ].map(([name, seed]) => ({ name, match: (s) => s.seed === seed, start: ["--seed", ...demo], seed })),
   {
     name: "review",
@@ -134,7 +134,12 @@ if (o.list) {
 fs.mkdirSync(o.out, { recursive: true })
 // An agent config with nothing in it, for --seed's "test" config: never this machine's login.
 const emptyClaude = fs.mkdtempSync(path.join(os.tmpdir(), "ui-compare-claude-"))
-const env = { ...process.env, PATH: `${fakes}:${process.env.PATH}`, HUNTAWAY_TEST_CLAUDE_CONFIG: emptyClaude, HUNTAWAY_ANTIGRAVITY_BIN: path.join(fakes, "fake-acp") }
+const env = {
+  ...process.env,
+  PATH: `${fakes}:${process.env.PATH}`,
+  HUNTAWAY_TEST_CLAUDE_CONFIG: emptyClaude,
+  HUNTAWAY_ANTIGRAVITY_BIN: path.join(fakes, "fake-acp"),
+}
 
 const run = (cmd, args, opts = {}) => execFileSync(cmd, args, { cwd: root, env, encoding: "utf8", stdio: ["ignore", "pipe", "inherit"], ...opts })
 const readEnv = (file) =>

@@ -3,7 +3,7 @@
 // agents:
 //
 //   scripts/test-server.sh --seed --demo --no-agents > $TMPDIR/images-env
-//   node tests/parity/images-seed.mjs $TMPDIR/images-env
+//   node scripts/images-seed.mjs $TMPDIR/images-env
 //   node scripts/ui-compare.mjs --env $TMPDIR/images-env --cases tests/parity/ui-cases.json --only '^images\.'
 //
 // The project Test (TES) gets two tasks in review: TES-1 "Draw the farm", with four images (one of them off it) and a
@@ -17,23 +17,24 @@ import fs from "node:fs"
 import path from "node:path"
 import { DatabaseSync } from "node:sqlite"
 import { fileURLToPath } from "node:url"
-import { seedThread } from "../../apps/web/tests/ui/threads.mjs"
+import { seedThread } from "../apps/web/tests/ui/threads.mjs"
 import { picture } from "./pictures.mjs"
 
 const envFile = process.argv[2]
 if (!envFile) throw new Error("usage: images-seed.mjs <test-server env file>")
-const env = Object.fromEntries(
-  [...fs.readFileSync(envFile, "utf8").matchAll(/^(?:export )?(\w+)=(.*)$/gm)].map((m) => [m[1], m[2].replace(/^'(.*)'$/, "$1")]),
-)
+const env = Object.fromEntries([...fs.readFileSync(envFile, "utf8").matchAll(/^(?:export )?(\w+)=(.*)$/gm)].map((m) => [m[1], m[2].replace(/^'(.*)'$/, "$1")]))
 const project = env.HUNTAWAY_TEST_PROJECT
 if (!project) throw new Error("images-seed.mjs: the server was not started with --seed")
 const dataDir = env.HUNTAWAY_TEST_DATA_DIR
-const huntaway = fileURLToPath(new URL("../../apps/server/bin/huntaway", import.meta.url))
+const huntaway = fileURLToPath(new URL("../apps/server/bin/huntaway", import.meta.url))
 const rpc = (method, payload) => JSON.parse(execFileSync(huntaway, ["rpc", "--env", envFile, method, JSON.stringify(payload)], { encoding: "utf8" }) || "null")
 
 /** Keeps a picture as an attachment, as the server's own store does (a PNG is too long for a command line). */
 function keep(name, data) {
-  const id = [...name].reduce((n, c) => (n * 31n + BigInt(c.codePointAt(0))) % (1n << 128n), 7n).toString(16).padStart(32, "0")
+  const id = [...name]
+    .reduce((n, c) => (n * 31n + BigInt(c.codePointAt(0))) % (1n << 128n), 7n)
+    .toString(16)
+    .padStart(32, "0")
   const file = path.join(dataDir, "attachments", id, name)
   fs.mkdirSync(path.dirname(file), { recursive: true })
   fs.writeFileSync(file, Buffer.from(data, "base64"))

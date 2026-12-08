@@ -2,7 +2,7 @@
 // Pictures for the generated images' screens (HE-148; images-seed.mjs, scripts/thread-seed.sh): drawn here, so no image
 // model runs. A farm's hills under a sky, with a barn or a gate on them, in the sizes Antigravity makes, as a PNG.
 //
-//   node tests/parity/pictures.mjs barn 1024x1024   # its PNG in base64
+//   node scripts/pictures.mjs barn 1024x1024   # its PNG in base64
 import { pathToFileURL } from "node:url"
 import { crc32, deflateSync } from "node:zlib"
 
@@ -18,18 +18,12 @@ const chunk = (type, data) => {
 /** A PNG of `width` by `height` whose pixel at (x, y), each 0 to 1, is `colour(x, y)`'s [r, g, b]. */
 function png(width, height, colour) {
   const rows = Buffer.alloc(height * (1 + width * 3))
-  for (let y = 0; y < height; y++)
-    for (let x = 0; x < width; x++) rows.set(colour((x + 0.5) / width, (y + 0.5) / height), y * (1 + width * 3) + 1 + x * 3)
+  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) rows.set(colour((x + 0.5) / width, (y + 0.5) / height), y * (1 + width * 3) + 1 + x * 3)
   const head = Buffer.alloc(13)
   head.writeUInt32BE(width, 0)
   head.writeUInt32BE(height, 4)
   head.set([8, 2, 0, 0, 0], 8)
-  return Buffer.concat([
-    Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
-    chunk("IHDR", head),
-    chunk("IDAT", deflateSync(rows)),
-    chunk("IEND", Buffer.alloc(0)),
-  ])
+  return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk("IHDR", head), chunk("IDAT", deflateSync(rows)), chunk("IEND", Buffer.alloc(0))])
 }
 
 const mix = (a, b, t) => a.map((v, i) => Math.round(v + (b[i] - v) * t))
