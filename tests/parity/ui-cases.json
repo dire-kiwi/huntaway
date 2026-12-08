@@ -863,6 +863,19 @@
       "why": "G5.4: a day's bar of the Report's chart hovered: its tooltip (the day, each project's time, the total). Measured 2.31%, 0.82% outside"
     },
     {
+      "name": "analytics.report.custom",
+      "path": "/analytics",
+      "storage": {
+        "ia.analytics.tab": "{\"value\":\"report\"}",
+        "ia.analytics.preset": "{\"value\":\"custom\"}",
+        "ia.analytics.custom": "{\"value\":{\"from\":\"2026-03-02\",\"to\":\"2026-03-05\"}}"
+      },
+      "seed": "tests/parity/analytics-seed.sh",
+      "threshold": 1.7,
+      "outside": 0.25,
+      "why": "HE-141: a custom range's two date fields in the filters, over days with nothing in them. Measured 1.30%, 0.12% outside: glyph edges; Chromium spaces a date input's fields a pixel apart and has its own calendar icon"
+    },
+    {
       "name": "analytics.report.day",
       "path": "/analytics",
       "storage": {

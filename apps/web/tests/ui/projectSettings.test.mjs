@@ -92,10 +92,10 @@ test("Remove merged worktrees says which it kept, and why", async () => {
     let answer = []
     await routeRpc(page, (r) => (r.tag === "projects.removeMergedWorktrees" ? success(answer) : undefined))
     await ui.run([`goto /p/${project.id}/settings/worktrees`, "click css=button:has-text('Remove merged worktrees')", "wait No done tasks have worktrees."])
-    answer = [result(1, "Landed", true, "merged into main"), result(2, "Half done", false, "2 uncommitted files")]
+    answer = [result(1, "Landed", true, "its work is merged"), result(2, "Half done", false, "2 uncommitted files")]
     await ui.run(["click css=button:has-text('Remove merged worktrees')", "wait Removed 1, kept 1."])
     const { key } = await server.rpc("projects.get", { id: project.id })
-    await ui.run([`wait ${key}-1`, "wait Landed", "wait removed, merged into main", `wait ${key}-2`, "wait Half done", "wait kept: 2 uncommitted files"])
+    await ui.run([`wait ${key}-1`, "wait Landed", "wait removed, its work is merged", `wait ${key}-2`, "wait Half done", "wait kept: 2 uncommitted files"])
     assert.equal(await page.getByText("kept: 2 uncommitted files").getAttribute("title"), "2 uncommitted files")
   })
 })
