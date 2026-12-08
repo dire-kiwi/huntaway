@@ -132,6 +132,9 @@ const NO = [
 const bash = (command: string) => commandChangesCode(command)
 const words = (c: string) => tokenize(c).flatMap((t) => (t.t === "Word" ? [t.w] : []))
 
+/** A command with `n` substitutions, one in the other. */
+const nested = (n: number, end: string) => `ls\n: ${"$(".repeat(n)}true${end}`
+
 describe("the shell reader", () => {
   it("substitutions end where bash ends them", () => {
     // Each `$(…)` as bash reads it, whatever the rest of the command would make of it.
@@ -156,7 +159,6 @@ describe("the shell reader", () => {
   })
 
   it("turns away substitutions nested deeper than it reads", () => {
-    const nested = (n: number, end: string) => `ls\n: ${"$(".repeat(n)}true${end}`
     assert.isFalse(runsProgram(nested(32, ")".repeat(32)), "gh"))
     assert.isTrue(runsProgram(nested(33, ")".repeat(33)), "gh"))
     // Neither overflows the stack nor takes long, closed or not.
