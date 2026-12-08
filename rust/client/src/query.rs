@@ -439,6 +439,29 @@ impl Queries {
         }
     }
 
+    /// The host has a new session: what couldn't be read without one is read again.
+    pub fn reachable(&self, host: &str) {
+        let hit: Vec<Rc<Entry>> = self
+            .entries
+            .borrow()
+            .values()
+            .filter(|e| {
+                e.host == host
+                    && e.state.with(|s| {
+                        !s.waiting && matches!(s.value, Some(Err(CallError::Disconnected(_))))
+                    })
+            })
+            .cloned()
+            .collect();
+        for e in hit {
+            if e.readers.get() > 0 {
+                self.fetch(&e);
+            } else {
+                e.stale.set(true);
+            }
+        }
+    }
+
     /// The window got the focus back: reads again the queries a reader asked to be.
     pub fn focused(&self) {
         let hit: Vec<Rc<Entry>> = self

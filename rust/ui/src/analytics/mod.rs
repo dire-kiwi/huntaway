@@ -785,15 +785,17 @@ impl Analytics {
                             let _ = t3.update(cx, |p, cx| p.step(1, cx));
                         }),
                 )
-                .child(text(13., 19.5).child(if self.cal_mode == CalMode::Month {
-                    chart::month_year(self.anchor)
-                } else {
-                    let from = start_of_week(self.anchor);
-                    range_label(Range {
-                        from,
-                        to: add_days(from, 7),
-                    })
-                }));
+                .child(text(13., 19.5).child(huntaway_a11y::text(
+                    if self.cal_mode == CalMode::Month {
+                        chart::month_year(self.anchor)
+                    } else {
+                        let from = start_of_week(self.anchor);
+                        range_label(Range {
+                            from,
+                            to: add_days(from, 7),
+                        })
+                    },
+                )));
         }
         // The projects of the shown tab's data, the profile's.
         let mut projects = vec![SelectOption::new("all", "All projects")];

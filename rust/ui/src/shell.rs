@@ -302,7 +302,8 @@ impl Shell {
     ) -> Entity<TaskBoard> {
         let key = kind.key();
         // The stacks, the pens' labels and the graph are the board's.
-        if let Some(e) = self.app.read(cx).extras.clone() {
+        let extras = self.app.read(cx).extras.clone();
+        if let Some(e) = &extras {
             e.update(cx, |e, cx| e.set_scope(&kind, cx));
         }
         if let Some((k, b)) = &self.board
@@ -311,6 +312,9 @@ impl Shell {
             let b = b.clone();
             b.update(cx, |b, _| b.kind = kind);
             return b;
+        }
+        if let Some(e) = &extras {
+            e.update(cx, |e, cx| e.board_opened(cx));
         }
         let app = self.app.clone();
         let b = cx.new(|cx| TaskBoard::new(app, kind, window, cx));
@@ -464,7 +468,7 @@ impl Shell {
                 if self.app.read(cx).client.is_some() =>
             {
                 self.board = None;
-                self.settings_page(route, cx).into_any_element()
+                self.settings_page(route, window, cx).into_any_element()
             }
             // G4.3: the Learn pages and a subject's page.
             Route::Learn { .. } | Route::ProfileLearn { .. }
@@ -544,7 +548,6 @@ impl Shell {
             }
             other => {
                 self.board = None;
-                self.analytics = None;
                 stub_page(other, &board).into_any_element()
             }
         }
@@ -630,23 +633,23 @@ impl Shell {
         page
     }
 
-    /// The settings page for `route` (one of [`crate::settings::View::of`]'s), made the first time the route is one;
-    /// it is given the page's `on_drawn`, to call once its reads have answered.
+    /// The settings page for `route` (one of [`crate::settings::View::of`]'s), made when the route first is one, and
+    /// again for another host's or project's; it is given the page's `on_drawn`, to call once its reads have answered.
     fn settings_page(
         &mut self,
         route: &Route,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Entity<crate::settings::SettingsPage> {
         let view = crate::settings::View::of(route).expect("a settings route");
-        if let Some(p) = &self.settings {
-            if p.read(cx).view != view {
-                p.update(cx, |p, cx| {
-                    p.view = view;
-                    cx.notify();
-                });
+        let kept = self.settings.as_ref();
+        if let Some(p) = kept.filter(|p| p.read(cx).view().same_page(&view)) {
+            if *p.read(cx).view() != view {
+                p.update(cx, |p, cx| p.show(view, cx));
             }
             return p.clone();
         }
+        self.leave_settings(window);
         let app = self.app.read(cx);
         let (client, router, store) = (
             app.client.clone().expect("a client"),
@@ -664,6 +667,14 @@ impl Shell {
         });
         self.settings = Some(p.clone());
         p
+    }
+
+    /// Lets the settings page go once this frame is drawn: a field that saves as it loses the focus hears of it only
+    /// then, and the click that left the page is what took the focus.
+    fn leave_settings(&mut self, window: &mut Window) {
+        if let Some(page) = self.settings.take() {
+            window.on_next_frame(move |_, _| drop(page));
+        }
     }
 
     /// App.tsx's moves: home is the active profile's board; a task's own page moves beside its board.
@@ -1003,7 +1014,10 @@ impl Render for Shell {
             self.guide = None;
         }
         if crate::settings::View::of(&route).is_none() {
-            self.settings = None;
+            self.leave_settings(window);
+        }
+        if !matches!(route, Route::Analytics { .. }) {
+            self.analytics = None;
         }
         if !settings_route
             && !plugin_route
@@ -1028,10 +1042,10 @@ impl Render for Shell {
                     .into_any_element();
             };
             if matches!(route, Route::Settings { .. }) {
-                let page = self.settings_page(&route, cx);
+                let page = self.settings_page(&route, window, cx);
                 return root.child(page).into_any_element();
             }
-            self.settings = None;
+            self.leave_settings(window);
             let page = match &self.onboarding {
                 Some(p) => p.clone(),
                 None => {

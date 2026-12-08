@@ -823,7 +823,7 @@ impl Render for CompareView {
                     .py(px(6.))
                     .text_px(12.)
                     .text_color(tw::red_300())
-                    .child(e),
+                    .child(huntaway_a11y::text(e)),
             );
         }
         let files: HashMap<String, Vec<FileDiff>> = diffs

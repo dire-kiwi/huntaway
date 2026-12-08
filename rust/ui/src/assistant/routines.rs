@@ -513,7 +513,12 @@ impl RoutinesView {
         let Some(runs) = runs else {
             return div()
                 .mt(px(8.))
-                .children(err.map(|e| div().text_px(12.).text_color(tw::red_400()).child(e)))
+                .children(err.map(|e| {
+                    div()
+                        .text_px(12.)
+                        .text_color(tw::red_400())
+                        .child(huntaway_a11y::text(e))
+                }))
                 .into_any_element();
         };
         if runs.runs.is_empty() {
@@ -1211,7 +1216,12 @@ impl Render for RoutinesView {
             );
         }
         if let Some(e) = self.error.clone().or(failed) {
-            col = col.child(div().text_tw_xs().text_color(tw::red_400()).child(e));
+            col = col.child(
+                div()
+                    .text_tw_xs()
+                    .text_color(tw::red_400())
+                    .child(huntaway_a11y::text(e)),
+            );
         }
         div()
             .size_full()

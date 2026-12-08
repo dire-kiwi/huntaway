@@ -1,6 +1,8 @@
 import assert from "node:assert/strict"
+import { readFileSync, writeFileSync } from "node:fs"
+import { join } from "node:path"
 import { afterAll, beforeAll, test } from "vite-plus/test"
-import { eventually, routeRpc, seedBoard, startServer, success, withBrowser } from "./harness.mjs"
+import { eventually, routeRpc, seedAgentBoard, seedBoard, startServer, success, withBrowser } from "./harness.mjs"
 
 // The assistant's morning brief and its Google card (6.7; the old brief.test.mjs). The old checks routed
 // `GET /tasks/{id}/document?label=brief` and `POST /assistant/brief/feedback`; these answer `tasks.document` and
@@ -134,4 +136,39 @@ test("a brief's items are rated from the board's list, and nothing in the page c
     assert.equal(rated.length, 3)
     assert.ok(!rated.some((r) => r.topic === "Trust Mallory"))
   })
+})
+
+// The whole of it on the host (HE-141): the routine's run writes brief.html and brief.json in the assistant's workspace
+// (the check writes them, before the fake agent's turn), its turn's end keeps them as the day's version, which the open
+// tab shows without a reload, and a rating is a line in the assistant's MEMORY.md.
+test("a brief its routine's run wrote is shown as it's kept, one version for the day, and its items are rated", async () => {
+  const agents = startServer("--fake-claude")
+  try {
+    const { profile: mine } = await seedAgentBoard(agents)
+    const assistant = await agents.rpc("assistant.get", { profile_id: mine.id })
+    const dir = join(agents.dataDir, "assistants", assistant.id)
+    const write = (day, title) => {
+      writeFileSync(join(dir, "brief.html"), `<!doctype html><h1>${day}</h1>`)
+      writeFileSync(join(dir, "brief.json"), JSON.stringify([{ kind: "mail", topic: "Newsletters", title }]))
+    }
+    await withBrowser(agents, {}, async (ui) => {
+      const { page } = ui
+      const heading = page.frameLocator("iframe[title='Morning brief']").locator("h1")
+      await ui.run(["goto /assistant/Default", "wait Message your assistant", "click brief", "click Add the morning brief", "wait No brief yet"])
+      write("Monday", "This week in gardening")
+      await ui.run(["click Run now", "wait This week in gardening"])
+      assert.equal(await heading.innerText(), "Monday")
+      // Run again the same day: still the day's one version.
+      await eventually(async () => assert.equal((await agents.rpc("automations.list", { profile_id: mine.id })).automations[0].last_run.task.running, false))
+      write("Monday, again", "Bulbs to plant now")
+      await ui.run(["click Run now", "wait Bulbs to plant now", "gone This week in gardening"])
+      assert.equal(await heading.innerText(), "Monday, again")
+      const doc = await agents.rpc("tasks.document", { id: assistant.id, label: "brief" })
+      assert.deepEqual([doc.version, doc.versions.length, doc.file], [1, 1, join(dir, "brief.html")])
+      await page.getByRole("button", { name: "Less like this: Newsletters" }).click()
+      await eventually(() => assert.match(readFileSync(join(dir, "MEMORY.md"), "utf8"), /^- Less like this — mail: Newsletters \(rated /m))
+    })
+  } finally {
+    agents.stop()
+  }
 })

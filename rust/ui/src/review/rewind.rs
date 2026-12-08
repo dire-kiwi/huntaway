@@ -236,7 +236,7 @@ impl RewindFlow {
                             r.turn
                         )))
                         .when_some(self.note_err.clone(), |d, e| {
-                            d.child(div().text_color(tw::red_400()).child(e))
+                            d.child(div().text_color(tw::red_400()).child(huntaway_a11y::text(e)))
                         }),
                 )
                 .child(

@@ -377,8 +377,6 @@ impl SettingsPage {
                 project_id: project_id.into(),
                 ..Default::default()
             };
-            self.local.merged_results = None;
-            self.inputs.retain(|k, _| !k.starts_with("project-"));
         }
         let host = item.host_id.to_string();
         let project = serde_json::to_value(&*item.item).unwrap_or_default();
@@ -580,7 +578,7 @@ impl SettingsPage {
 
         // The save bar: on the sections saved with it, and on the others while there's something to save.
         let show_save = !current.fields.is_empty() || !unsaved.is_empty();
-        let saving = self.action("project-save");
+        let saving = self.action(super::PROJECT_SAVE);
         let err = if self.local.project.discarded {
             None
         } else {
@@ -639,7 +637,7 @@ impl SettingsPage {
                                         .min_w_0()
                                         .text_tw_xs()
                                         .text_color(tw::red_400())
-                                        .child(e),
+                                        .child(huntaway_a11y::text(e)),
                                 )
                             } else if !names.is_empty() {
                                 d.child(
@@ -760,7 +758,7 @@ impl SettingsPage {
         self.local.project.discarded = false;
         let host = item.host_id.to_string();
         self.mutate(
-            "project-save",
+            super::PROJECT_SAVE,
             &host,
             "projects.update",
             json!({"id": pid, "patch": patch}),

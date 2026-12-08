@@ -41,6 +41,8 @@ pub struct Extras {
     /// The board the page shows (set by the shell as it draws one): which tasks the stacks, the pens' labels and the
     /// graph are of. `None` until then, which is the first profile's board.
     pub scope: Option<BoardKind>,
+    /// How many boards have been opened: what a change was made from, whose answer isn't another board's.
+    pub opened: u64,
     /// The tab shown: "" for All, a pen's key, or the Active or Inactive view.
     pub pen_tab: String,
     pub view: View,
@@ -71,6 +73,7 @@ impl Extras {
             client,
             board: Board::default(),
             scope: None,
+            opened: 0,
             pen_tab: String::new(),
             view: View::Board,
             gathered: true,
@@ -203,6 +206,19 @@ impl Extras {
             }
             cx.notify();
         }
+    }
+
+    /// A board was opened (another, or the same again): the menus, the dialogs and the error of the one before went with
+    /// it, as React's go with its `TaskBoard` and `PenTabs`.
+    pub fn board_opened(&mut self, cx: &mut Context<Self>) {
+        self.opened += 1;
+        self.naming = None;
+        self.new_task = None;
+        self.error = None;
+        self.menu = None;
+        self.confirm = None;
+        self.lane_over = None;
+        cx.notify();
     }
 
     /// Whether task `t` is one of the board's (`useBoardTasks`' pick, archived ones too).
@@ -376,6 +392,7 @@ impl Extras {
     /// tab.
     pub fn save_naming(&mut self, cx: &mut Context<Self>) {
         let profile_name = self.profile_name();
+        let (opened, of) = (self.opened, profile_name.clone());
         let local = self.board.local_host_id.clone();
         let profiles = self.board.profiles.clone();
         let Some(naming) = &mut self.naming else {
@@ -449,6 +466,13 @@ impl Extras {
                 }
             }
             let _ = this.update(cx, |e, cx| {
+                // The board was left meanwhile: its profile opens on the pen's tab next time, and this one stays as is.
+                if e.opened != opened {
+                    if let Some(of) = of.filter(|_| show && failed.is_none()) {
+                        e.save_tab(&of, &key, cx);
+                    }
+                    return;
+                }
                 match failed {
                     Some(err) => {
                         if let Some(n) = &mut e.naming {

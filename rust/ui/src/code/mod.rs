@@ -748,6 +748,12 @@ impl Render for CodeView {
         } else {
             None
         };
+        // The outline opens unfiltered: React's goes with its filter when it closes or a symbol's panel takes its place.
+        let outlined = self.symbol.is_none() && s.outline && at.is_some();
+        if !outlined && !self.outline_query.is_empty() {
+            self.outline_query.clear();
+            self.outline_filter.update(cx, |i, cx| i.set_text("", cx));
+        }
 
         let tree_shown = self.tree_shown;
         div()

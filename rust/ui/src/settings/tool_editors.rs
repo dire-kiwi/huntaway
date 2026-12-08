@@ -432,7 +432,7 @@ pub fn from_form(f: &ServerFields, base: &Map<String, Value>) -> Result<Value, S
 
 /// A config typed as JSON: an object (`parseConfig`).
 pub fn parse_config(text: &str) -> Result<Map<String, Value>, String> {
-    match serde_json::from_str::<Value>(text) {
+    match huntaway_protocol::json_text::from_str::<Value>(text) {
         Ok(Value::Object(o)) => Ok(o),
         _ => Err("The config must be a JSON object".into()),
     }

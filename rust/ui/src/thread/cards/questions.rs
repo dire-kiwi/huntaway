@@ -41,7 +41,9 @@ fn draft_key(question: &str) -> String {
 
 fn read_draft(store: Option<&Store>, question: &str) -> Option<String> {
     let raw = store?.raw(&draft_key(question))?;
-    serde_json::from_str::<Option<String>>(&raw).ok().flatten()
+    huntaway_protocol::json_text::from_str::<Option<String>>(&raw)
+        .ok()
+        .flatten()
 }
 
 fn write_draft(store: Option<&Store>, question: &str, draft: Option<&str>) {

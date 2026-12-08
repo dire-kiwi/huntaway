@@ -286,7 +286,7 @@ fn upgrade_description(text: &str) -> String {
 }
 
 fn load_draft(json: &str) -> Option<Draft> {
-    let v: Value = serde_json::from_str(json).ok()?;
+    let v: Value = huntaway_protocol::json_text::from_str(json).ok()?;
     let text = v["description"].as_str()?;
     // 2 since HA-303, which moved where it goes from `@IA` to `in:IA`.
     let text = if v["v"].as_f64() == Some(2.) {

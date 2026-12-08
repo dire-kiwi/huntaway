@@ -339,6 +339,7 @@ impl Extras {
         let Some(client) = self.client.clone() else {
             return;
         };
+        let opened = self.opened;
         cx.spawn(async move |this, cx| {
             let tries = calls.into_iter().map(|(host, method, payload)| {
                 let client = client.clone();
@@ -347,10 +348,17 @@ impl Extras {
             let results = futures::future::join_all(tries).await;
             if let Some(e) = results.into_iter().find_map(Result::err) {
                 let msg = crate::task::model::error_text(&e).unwrap_or_default();
-                let _ = this.update(cx, |e, cx| e.fail(msg, cx));
+                let _ = this.update(cx, |e, cx| e.fail_on(opened, msg, cx));
             }
         })
         .detach();
+    }
+
+    /// [`Extras::fail`], unless the board the change was made from (the `opened`th) has been left.
+    fn fail_on(&mut self, opened: u64, msg: String, cx: &mut Context<Self>) {
+        if self.opened == opened {
+            self.fail(msg, cx);
+        }
     }
 
     /// Moves `tasks` into pen `name` (made on a host that has none by it), or with `None` out of their pens
@@ -467,6 +475,7 @@ impl Extras {
         let (Some(client), Some(app)) = (self.client.clone(), self.app_state()) else {
             return;
         };
+        let opened = self.opened;
         cx.spawn(
             async move |this, cx| match client.mutate(&host, method, payload).await {
                 Ok(t) => {
@@ -476,7 +485,7 @@ impl Extras {
                 }
                 Err(e) => {
                     let msg = crate::task::model::error_text(&e).unwrap_or_default();
-                    let _ = this.update(cx, |e, cx| e.fail(msg, cx));
+                    let _ = this.update(cx, |e, cx| e.fail_on(opened, msg, cx));
                 }
             },
         )
@@ -705,6 +714,7 @@ impl Extras {
         let this = cx.entity();
         let close = this.clone();
         let client = self.client.clone();
+        let opened = self.opened;
         let modal = cx.new(|_| {
             ConfirmModal::new(
                 format!("Delete the {} pen?", tab.name),
@@ -730,7 +740,7 @@ impl Extras {
                         }
                         cx.update(|_, cx| {
                             this.update(cx, |e, cx| {
-                                if e.pen_tab == tab.key {
+                                if e.opened == opened && e.pen_tab == tab.key {
                                     e.pick_tab(String::new(), cx);
                                 }
                             })

@@ -1400,7 +1400,7 @@ impl Render for DocumentView {
                     .py(px(6.))
                     .text_px(12.)
                     .text_color(theme::tw::red_300())
-                    .child(e)
+                    .child(huntaway_a11y::text(e))
             }))
             .children(asked)
             .child(div().relative().min_h_0().flex_1().child(body))

@@ -32,7 +32,10 @@ pub fn is_open_board(store: &Store) -> bool {
 
 /// Asks the board for the token it hands out, if it does; whether that changed the token.
 pub async fn fetch_open_token(client: &Client, store: &Store) -> bool {
-    match client.call_hub("public.openToken", Value::Null).await {
+    let asked = client
+        .hub()
+        .call_connecting("public.openToken", Value::Null);
+    match asked.await {
         Err(e) => {
             // Not offered: not asked again on the next load with a token.
             if e.is_tagged("NotFound") {

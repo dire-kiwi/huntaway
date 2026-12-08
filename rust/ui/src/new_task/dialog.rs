@@ -201,7 +201,8 @@ impl After {
             return;
         }
         let next = left.and_then(|left| {
-            let mut v: Value = serde_json::from_str(self.draft.as_deref()?).ok()?;
+            let mut v: Value =
+                huntaway_protocol::json_text::from_str(self.draft.as_deref()?).ok()?;
             v["description"] = json!(left.text);
             v["fanout"] = json!(left.pending);
             Some(v.to_string())

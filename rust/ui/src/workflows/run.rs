@@ -242,7 +242,7 @@ fn error_box(e: String) -> AnyElement {
         .p(px(8.))
         .text_px(11.5)
         .text_color(tw::red_300())
-        .child(e)
+        .child(huntaway_a11y::text(e))
         .into_any_element()
 }
 

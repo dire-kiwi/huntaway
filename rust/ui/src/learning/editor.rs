@@ -1077,7 +1077,7 @@ impl Render for EditorBlock {
                     .py(px(6.))
                     .text_px(12.)
                     .text_color(tw::red_400())
-                    .child(e)
+                    .child(huntaway_a11y::text(e))
             }))
             .into_any_element();
         let _ = file_ref_text(&spec.file);

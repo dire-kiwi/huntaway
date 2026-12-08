@@ -88,7 +88,7 @@ pub async fn watch_board(
             if kind == "hello" {
                 live_from = seq;
                 // What the host says of itself, on every connection: its name and capabilities may have changed.
-                match session.call("host.info", Value::Null).await {
+                match session.call_connecting("host.info", Value::Null).await {
                     Err(e) => break ending(e),
                     Ok(info) => match serde_json::from_value::<HostInfo>(info) {
                         Err(e) => break Ending::Error(format!("host.info: {e}")),

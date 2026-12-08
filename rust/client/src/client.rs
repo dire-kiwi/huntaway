@@ -23,7 +23,7 @@ use crate::board::watch::{LiveTaskChange, watch_board};
 use crate::observable::Observable;
 use crate::query::{Caller, Queries, Query, QueryOptions, groups_invalidated_by};
 use crate::route::encode_component;
-use crate::runtime::{Connector, HttpPost, Rt, TaskGuard, socket_url, spawn};
+use crate::runtime::{Connector, HttpPost, Rt, TaskGuard, open, socket_url, spawn};
 use crate::session::{Endpoint, Session, SessionOptions, SessionState, SessionView};
 use crate::thread::Thread;
 use crate::wire::CallError;
@@ -54,6 +54,23 @@ pub fn needs_update(h: &Host) -> bool {
 struct Slot {
     session: Option<Session>,
     _watch: Option<TaskGuard>,
+}
+
+impl Slot {
+    /// Whether this linked host's slot no longer fits what the hub says of it, and is to be made again: the host needs
+    /// an update now, or doesn't any more. A host whose own `host.info` said so (the hub hadn't noticed yet) stopped
+    /// being watched; it is tried again once the hub has lost it, as it may come back updated.
+    fn outlived(&self, entry: &Host) -> bool {
+        match &self.session {
+            None => !needs_update(entry),
+            Some(s) => {
+                needs_update(entry)
+                    || !entry.connected
+                        && s.view()
+                            .with(|v| matches!(v.state, SessionState::NeedsUpdate { .. }))
+            }
+        }
+    }
 }
 
 /// A thread the client keeps, and the timer that drops it once nothing has held it for a while.
@@ -312,12 +329,14 @@ impl Client {
         ))
     }
 
-    /// Opens a websocket other than a session's (a terminal's, a browser's) with the client's connector.
+    /// Opens a websocket other than a session's (a terminal's, a browser's) with the client's connector; one that
+    /// hasn't opened after 10 s has failed.
     pub fn connect(
         &self,
         url: &str,
     ) -> LocalBoxFuture<'static, Result<crate::runtime::Socket, String>> {
-        self.0.connector.connect(url)
+        let (rt, connector, url) = (self.0.rt.clone(), self.0.connector.clone(), url.to_owned());
+        async move { open(&rt, &*connector, &url).await }.boxed_local()
     }
 
     /// Calls `method` on `host` as a change: the queries of its group there (and the groups it invalidates) are read
@@ -569,7 +588,7 @@ async fn health(client: Weak<Inner>) {
     loop {
         let Some((call, rt)) = client.upgrade().map(|i| {
             (
-                i.hub.borrow().call("public.health", Value::Null),
+                i.hub.borrow().call_connecting("public.health", Value::Null),
                 i.rt.clone(),
             )
         }) else {
@@ -677,7 +696,14 @@ impl Client {
         let ids = self.host_ids();
         let local = self.0.local_host_id.get();
         self.0.slots.borrow_mut().retain(|id, slot| {
-            let keep = ids.contains(id);
+            let keep = ids.contains(id)
+                && (Some(id) == local.as_ref()
+                    || self.0.hub_hosts.with(|h| {
+                        h.iter()
+                            .flatten()
+                            .find(|h| h.id == *id)
+                            .is_none_or(|h| !slot.outlived(h))
+                    }));
             if !keep
                 && let Some(s) = &slot.session
                 && Some(id) != local.as_ref()
@@ -719,12 +745,22 @@ impl Client {
                     &*self.0.rt,
                     watch_board(session.clone(), id.clone(), board, Some(on_live)),
                 );
+                // What was read or followed on the host's session before goes on with this one.
+                for ((host, _), (thread, _)) in self.0.threads.borrow().iter() {
+                    if *host == id {
+                        thread.follow(&session);
+                    }
+                }
                 Slot {
                     session: Some(session),
                     _watch: Some(watch),
                 }
             };
-            self.0.slots.borrow_mut().insert(id, slot);
+            let reachable = slot.session.is_some();
+            self.0.slots.borrow_mut().insert(id.clone(), slot);
+            if reachable {
+                self.queries().reachable(&id);
+            }
         }
     }
 
@@ -755,7 +791,7 @@ impl Client {
                 );
                 drop(i);
                 let answer = hub
-                    .call("hub.hosts.openRelay", json!({"host_id": host}))
+                    .call_connecting("hub.hosts.openRelay", json!({"host_id": host}))
                     .await
                     .map_err(|e| format!("the hub gave no relay ticket ({e})"))?;
                 let ticket = answer
@@ -1062,6 +1098,122 @@ mod tests {
         assert!(!a.calls().iter().any(|(m, _)| m == "tasks.get"));
         // The merged board has a's task under the id both have.
         assert_eq!(title(&c, "task-1").as_deref(), Some("A task"));
+    }
+
+    /// Host a linking host b (its entry with `patch` over it), and the client of a page opened on a.
+    fn linked(patch: Value) -> (Rc<TestRuntime>, FakeHost, FakeHost, Client) {
+        let rt = TestRuntime::new();
+        let (a, b) = (FakeHost::new(&rt, "host-a"), FakeHost::new(&rt, "host-b"));
+        b.set_snapshot(snapshot(
+            json!({"tasks": [task(json!({"id": "task-b", "title": "On b"}))]}),
+        ));
+        a.answer("hub.hosts.openRelay", |p| {
+            Ok(json!({"ticket": p["host_id"]}))
+        });
+        a.set_hosts(hosts_with(patch));
+        let c = client(&rt, FakeNetwork(vec![a.clone(), b.clone()]));
+        (rt, a, b, c)
+    }
+
+    fn hosts_with(patch: Value) -> Value {
+        json!([
+            host_entry(
+                "host-a",
+                json!({"name": "host-a's machine", "local": true, "mode": "local", "url": null})
+            ),
+            host_entry("host-b", patch)
+        ])
+    }
+
+    fn outdated() -> Value {
+        json!({"connected": false, "protocol": PROTOCOL + 1, "status": "needs_update"})
+    }
+
+    fn away() -> Value {
+        json!({"connected": false, "protocol": null, "status": "offline"})
+    }
+
+    fn needs_update_state() -> SessionState {
+        SessionState::NeedsUpdate {
+            protocol: PROTOCOL + 1,
+        }
+    }
+
+    #[test]
+    fn a_linked_host_that_needed_an_update_is_subscribed_to_once_it_is_updated() {
+        let (rt, a, b, c) = linked(outdated());
+        b.answer("host.status", |_| Ok(json!({"ok": true})));
+        assert_eq!(c.session_view("host-b").state, needs_update_state());
+        assert_eq!((b.connections(), title(&c, "task-b")), (0, None));
+        // A page of it open meanwhile: it can't be read yet.
+        let read = c.query(
+            "host-b",
+            "host.status",
+            Value::Null,
+            QueryOptions::default(),
+        );
+        rt.run();
+        assert!(matches!(read.state.get().value, Some(Err(_))));
+        // It restarts into the update.
+        a.set_hosts(hosts_with(away()));
+        rt.run();
+        a.set_hosts(hosts_with(json!({})));
+        rt.run();
+        assert!(c.session_view("host-b").state.is_live());
+        assert_eq!(title(&c, "task-b").as_deref(), Some("On b"));
+        assert_eq!(read.state.get().value, Some(Ok(json!({"ok": true}))));
+        assert_eq!((b.connections(), b.subscriptions().len()), (1, 1));
+    }
+
+    #[test]
+    fn a_linked_host_that_comes_to_need_an_update_is_left_and_its_threads_go_on_after() {
+        let (rt, a, b, c) = linked(json!({}));
+        let thread = c.thread("host-b", "task-b").unwrap();
+        rt.run();
+        let watched = || {
+            b.calls()
+                .iter()
+                .filter(|(m, _)| m == "threads.watch")
+                .count()
+        };
+        assert_eq!(watched(), 1);
+        a.set_hosts(hosts_with(outdated()));
+        rt.run();
+        assert_eq!(c.session_view("host-b").state, needs_update_state());
+        assert_eq!(title(&c, "task-b"), None);
+        rt.advance(60_000);
+        assert_eq!((b.connections(), watched()), (1, 1));
+        a.set_hosts(hosts_with(json!({})));
+        rt.run();
+        assert!(c.session_view("host-b").state.is_live());
+        assert_eq!(title(&c, "task-b").as_deref(), Some("On b"));
+        // The thread a view still holds is followed on the new session, as is one asked for now.
+        assert_eq!((b.connections(), watched()), (2, 2));
+        assert!(Rc::ptr_eq(
+            &thread.thread,
+            &c.thread("host-b", "task-b").unwrap().thread
+        ));
+    }
+
+    #[test]
+    fn a_linked_host_that_said_itself_it_needs_an_update_is_tried_again_once_it_was_away() {
+        let (rt, a, b, c) = linked(away());
+        // The hub still has it as it was when the page reaches the newer one.
+        b.answer("host.info", |_| {
+            Ok(info("host-b", json!({"protocol": PROTOCOL + 1})))
+        });
+        a.set_hosts(hosts_with(json!({})));
+        rt.run();
+        assert_eq!(c.session_view("host-b").state, needs_update_state());
+        rt.advance(60_000);
+        assert_eq!(b.subscriptions().len(), 1);
+        b.answer("host.info", |_| Ok(info("host-b", json!({}))));
+        a.set_hosts(hosts_with(away()));
+        rt.run();
+        a.set_hosts(hosts_with(json!({})));
+        rt.run();
+        assert!(c.session_view("host-b").state.is_live());
+        assert_eq!(title(&c, "task-b").as_deref(), Some("On b"));
     }
 
     /// A move's answer, given by the test; and what the move gave, once it has.

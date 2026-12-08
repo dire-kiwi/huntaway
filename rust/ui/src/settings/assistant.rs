@@ -269,7 +269,7 @@ impl SettingsPage {
                 Some(e) => div()
                     .text_px(12.)
                     .text_color(tw::red_400())
-                    .child(e)
+                    .child(huntaway_a11y::text(e))
                     .into_any_element(),
                 None => huntaway_widgets::loading::spinner(14., theme::muted()).into_any_element(),
             };
@@ -500,7 +500,7 @@ impl SettingsPage {
                 )
             })
             .when(!connected, |d| d.child(how))
-            .children(err.map(|e| div().text_px(12.).text_color(tw::red_400()).child(e)))
+            .children(err.map(|e| div().text_px(12.).text_color(tw::red_400()).child(huntaway_a11y::text(e))))
             .into_any_element()
     }
 }

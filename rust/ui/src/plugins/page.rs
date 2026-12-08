@@ -142,9 +142,11 @@ impl Render for PluginPage {
         let search = router.plugin_query();
         let from = router.location.with(|l| l.from.clone());
         let host = plugin_host(&board, &path);
-        // Only this address's frame stays in the page: React keys its frame by the address, so the page left (a
-        // document left for its editor) goes rather than staying, hidden, as the first frame in the page.
-        let frame_id = host.as_ref().map(|h| format!("{h}/{path}?{search}"));
+        // Only this address's frame stays in the page: React keys its page by the plugin and its frame by the address,
+        // so the page left (a document left for its editor) goes rather than staying, hidden, as the first frame in it.
+        let frame_id = host
+            .as_ref()
+            .map(|h| format!("{h}/{plugin}/{path}?{search}"));
         self.frames.keep_only(frame_id.as_deref());
         let list = host
             .as_deref()

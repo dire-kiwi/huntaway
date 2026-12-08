@@ -568,7 +568,7 @@ impl ReviewView {
                 Some(huntaway_widgets::loading::Loaded::Failed(e)) => div()
                     .text_px(11.5)
                     .text_color(tw::red_300())
-                    .child(e)
+                    .child(huntaway_a11y::text(e))
                     .into_any_element(),
                 Some(huntaway_widgets::loading::Loaded::Done(d)) => {
                     let mut col = div().flex().flex_col();

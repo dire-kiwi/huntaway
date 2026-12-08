@@ -6,7 +6,7 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use futures::channel::mpsc;
-use futures::future::{AbortHandle, Abortable, LocalBoxFuture};
+use futures::future::{AbortHandle, Abortable, Either, LocalBoxFuture, select};
 
 /// Spawning, sleeping and the time. Everything runs on one thread (the UI's), so futures need not be `Send`.
 pub trait Runtime: 'static {
@@ -73,7 +73,20 @@ pub fn close_code(why: &str) -> Option<(u16, &str)> {
 /// Opens websockets.
 pub trait Connector: 'static {
     /// Opens `url` (`ws(s)://<host>/api/rpc`); fails if it can't be opened (the host is down, refused the upgrade).
+    /// It sets no time limit ([`open`] does); dropping the future before it ends closes the socket.
     fn connect(&self, url: &str) -> LocalBoxFuture<'static, Result<Socket, String>>;
+}
+
+/// How long opening a websocket may take (Effect's `openTimeout`), and a call over the HTTP fallback that reconnecting
+/// waits on: a server that takes the connection and never answers is tried again, as one that is down.
+pub const OPEN_TIMEOUT: Duration = Duration::from_secs(10);
+
+/// Opens `url`, for at most [`OPEN_TIMEOUT`]. Giving up drops the connector's future, which closes what it had opened.
+pub async fn open(rt: &Rt, connector: &dyn Connector, url: &str) -> Result<Socket, String> {
+    match select(connector.connect(url), rt.sleep(OPEN_TIMEOUT)).await {
+        Either::Left((opened, _)) => opened,
+        Either::Right(_) => Err(format!("{url}: timed out opening the socket")),
+    }
 }
 
 /// POSTs an NDJSON body and answers the response's body: the HTTP fallback's transport (`POST /api/rpc`).

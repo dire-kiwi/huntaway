@@ -137,6 +137,7 @@ impl BringSignIns {
         }
         p.busy = true;
         p.error = None;
+        let key = p.key.clone();
         let payload = json!({
             "id": self.space.id,
             "browser": p.key.0,
@@ -149,13 +150,13 @@ impl BringSignIns {
         cx.spawn(async move |this, cx| {
             let r = client.mutate(&host, "teleport.bring", payload).await;
             let _ = this.update(cx, |d, cx| {
-                if let Some(p) = &mut d.picker {
-                    p.busy = false;
-                }
+                // The picker it was asked from, unless another browser or profile was picked since.
+                let picker = d.picker.as_mut().filter(|p| p.key == key);
                 match r {
                     Ok(_) => (d.close)(cx),
                     Err(e) => {
-                        if let Some(p) = &mut d.picker {
+                        if let Some(p) = picker {
+                            p.busy = false;
                             p.error = Some(why(&e));
                         }
                     }

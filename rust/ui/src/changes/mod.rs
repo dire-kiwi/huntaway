@@ -450,7 +450,7 @@ impl ChangesView {
         self.review_seen = Some(version);
         self.review = store
             .raw(&review_key(&self.host, &self.task_id))
-            .and_then(|t| serde_json::from_str(&t).ok())
+            .and_then(|t| huntaway_protocol::json_text::from_str(&t).ok())
             .unwrap_or_default();
     }
 

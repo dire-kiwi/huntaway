@@ -450,7 +450,7 @@ pub fn with_older_page(state: &ThreadWindow, page: &Value) -> ThreadWindow {
 pub struct Thread {
     pub view: Observable<ThreadView>,
     pub preview: Observable<Option<Preview>>,
-    session: Session,
+    session: RefCell<Session>,
     task_id: String,
     watch: RefCell<Option<TaskGuard>>,
 }
@@ -464,7 +464,7 @@ impl Thread {
         Rc::new(Thread {
             view,
             preview,
-            session,
+            session: RefCell::new(session),
             task_id: task_id.to_owned(),
             watch,
         })
@@ -476,12 +476,28 @@ impl Thread {
         self.watch.take();
         self.preview.set_if_changed(None);
         self.view.set(ThreadView::default());
-        *self.watch.borrow_mut() = Some(watching(
-            &self.session,
+        self.start();
+    }
+
+    /// Its host's session was made again: goes on from the last event it had on `session`.
+    pub fn follow(&self, session: &Session) {
+        if self.session.borrow().is(session) {
+            return;
+        }
+        self.watch.take();
+        *self.session.borrow_mut() = session.clone();
+        self.view.update(|v| v.failed.take().is_some());
+        self.start();
+    }
+
+    fn start(&self) {
+        let guard = watching(
+            &self.session.borrow(),
             &self.task_id,
             &self.view,
             &self.preview,
-        ));
+        );
+        *self.watch.borrow_mut() = Some(guard);
     }
 
     /// Loads the page before the window's start (`threads.page`) and puts it in front; nothing while one loads or when
@@ -500,13 +516,11 @@ impl Thread {
         let Some(before) = before.into_inner() else {
             return Ok(());
         };
-        let page = self
-            .session
-            .call(
-                "threads.page",
-                json!({"task_id": self.task_id, "before": before, "limit": PAGE_ITEMS}),
-            )
-            .await;
+        let call = self.session.borrow().call(
+            "threads.page",
+            json!({"task_id": self.task_id, "before": before, "limit": PAGE_ITEMS}),
+        );
+        let page = call.await;
         self.view.update(|v| {
             v.loading = false;
             if let (Ok(page), Some(snap)) = (&page, &v.snap) {

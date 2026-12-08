@@ -2,7 +2,8 @@ import assert from "node:assert/strict"
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { afterAll, beforeAll, test } from "vite-plus/test"
-import { eventually, makeProfile, startServer, withBrowser } from "./harness.mjs"
+import { eventually, gate, goWithin, makeProfile, startServer, success, withBrowser } from "./harness.mjs"
+import { routeSockets } from "./servers.mjs"
 
 // A host's page with another host linked (docs/plan/09-frontend.md, Step 1 as done for settings/): copying an agent
 // config's login to the linked host (`hub.hosts.copyConfig` over the config archives), switching settings sync on there,
@@ -43,6 +44,97 @@ test("a config's login is copied to the linked host, into a config made there", 
   const made = (await host.rpc("configs.list")).find((c) => c.name === "work")
   assert.equal(made?.config_dir, to)
   assert.equal(readFileSync(join(to, ".credentials.json"), "utf8"), '{"token":"t"}')
+})
+
+/** Where server `s` sends its telemetry, and as whom. */
+const saved = async (s) => {
+  const t = await s.rpc("admin.telemetry")
+  return { url: t.url, user: t.user }
+}
+
+// HE-141: what is typed on one host's page stays there. The two pages are one view after another with nothing between
+// them, and a save the first had under way answers while the second is open.
+test("a host's page shows and saves its own telemetry and tools, whatever was typed on the other host's", async () => {
+  // Nothing listens on either: no telemetry goes anywhere.
+  const [hubUrl, hostUrl] = ["http://127.0.0.1:9", "http://127.0.0.1:1"]
+  await hub.rpc("admin.updateTelemetry", { patch: { url: hubUrl, user: "hub_user" } })
+  await host.rpc("admin.updateTelemetry", { patch: { url: hostUrl, user: "host_user" } })
+  const saves = gate()
+  await withBrowser(hub, { timeout: 20000 }, async (ui) => {
+    const { page } = ui
+    const { calls } = await routeSockets(page, {
+      handle: (r, via) => (r.tag === "admin.updateTelemetry" && via === "rpc" ? saves.hold() : undefined),
+    })
+    const telemetry = page.locator('section:has(h2:text-is("Telemetry"))')
+    const url = page.getByPlaceholder("http://192.168.1.10:8123")
+    const user = page.getByPlaceholder("huntaway_host")
+    const password = telemetry.locator("input[type=password]")
+    const tool = page.getByPlaceholder("Name, e.g. git")
+    const shows = (at, name) =>
+      eventually(async () => {
+        assert.equal(await url.inputValue(), at)
+        assert.equal(await user.inputValue(), name)
+        assert.equal(await password.inputValue(), "")
+        assert.equal(await tool.count(), 0)
+      }, 20000)
+
+    await ui.run([`goto /hosts/${hubId}`, "wait Telemetry"])
+    await shows(hubUrl, "hub_user")
+    await user.fill("typed_on_hub")
+    await password.fill("hub-secret")
+    await ui.run(["click Add tool"])
+    await tool.fill("hubtool")
+    await telemetry.getByRole("button", { name: "Save" }).click()
+    await eventually(() => assert.equal(saves.held(), 1))
+
+    await goWithin(page, `/hosts/${hostId}`)
+    await shows(hostUrl, "host_user")
+    await password.fill("host-secret")
+    // The hub's save answers now: it goes through to the hub, and nothing of it shows here.
+    saves.release(undefined)
+    await eventually(async () => assert.equal((await hub.rpc("admin.telemetry")).user, "typed_on_hub"))
+    await telemetry.getByRole("button", { name: "Save" }).click()
+    await eventually(async () => assert.equal((await host.rpc("admin.telemetry")).has_password, true))
+    assert.equal(await url.inputValue(), hostUrl)
+    assert.equal(await user.inputValue(), "host_user")
+    const sent = calls.filter((c) => c.tag === "admin.updateTelemetry" && c.via === "relay").map((c) => c.payload.patch)
+    assert.equal(sent.length, 1)
+    assert.equal(sent[0].password, "host-secret")
+
+    // And back: the hub's as saved, with no draft of either.
+    await goWithin(page, `/hosts/${hubId}`)
+    await shows(hubUrl, "typed_on_hub")
+  })
+  assert.deepEqual(await saved(hub), { url: hubUrl, user: "typed_on_hub" })
+  assert.deepEqual(await saved(host), { url: hostUrl, user: "host_user" })
+})
+
+/** A plugin as `plugins.list` has it. */
+const plugin = (id) => ({ id, name: id, version: "1", description: null, nav: null, settings: null, task: false, mcp: null, error: null })
+
+// HE-141: on the GPUI page, two plugins' pages at one path shared a frame, with the first's hosts.
+test("a plugin's page is told its own hosts after another plugin's at the same path", async () => {
+  const html =
+    "<p id=on></p><script>huntaway.hosts().then((h) => (document.getElementById('on').textContent = huntaway.context.plugin + ' on ' + h.length))</script>"
+  await withBrowser(hub, { timeout: 20000 }, async (ui) => {
+    const { page } = ui
+    await routeSockets(page, {
+      // "both" runs on the linked host too.
+      handle: (r, via) => {
+        if (r.tag === "plugins.list") return success((via === "rpc" ? ["alone", "both"] : ["both"]).map(plugin))
+        if (r.tag === "plugins.page") return success({ type: "html", title: null, html, empty: false })
+        return undefined
+      },
+    })
+    // Opened once the linked host is connected, so the first answer is the whole one.
+    await ui.run([`goto /hosts/${hostId}`, "wait Settings sync"])
+    const says = (text) => page.frameLocator("iframe").getByText(text, { exact: true }).waitFor()
+    await goWithin(page, "/both/x")
+    await goWithin(page, "/alone/x")
+    await says("alone on 1")
+    await goWithin(page, "/both/x")
+    await says("both on 2")
+  })
 })
 
 test("the linked host's page switches its settings sync off and on again, and Remove takes it off the board", async () => {

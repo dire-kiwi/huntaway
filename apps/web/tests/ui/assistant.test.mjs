@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import { DatabaseSync } from "node:sqlite"
 import { join } from "node:path"
 import { afterAll, beforeAll, test } from "vite-plus/test"
-import { eventually, gate, makeProject, makeTask, pick, routeRpc, seedBoard, startServer, withBrowser } from "./harness.mjs"
+import { eventually, failure, gate, makeProject, makeTask, pick, routeRpc, seedBoard, startServer, withBrowser } from "./harness.mjs"
 
 // The profile's assistant (6.7; the old assistant.test.mjs): its page, its Memory tab, and its approval rules and action
 // log. The old checks called `/profiles/{id}/assistant…` and routed `POST /assistant/memory/file`; these call the
@@ -349,5 +349,34 @@ test("an item of the assistant's tracked work has a menu: its task, its link, an
       left.map((i) => i.id),
       ["a"],
     )
+  })
+})
+
+// HE-141: the GPUI page said under the file open now why the save of the one before had failed.
+test("a memory file's failed save isn't said of the file opened since", async () => {
+  await writeFile("MEMORY.md", "# Memory\n")
+  await withBrowser(server, {}, async (ui) => {
+    const { page } = ui
+    const saves = gate()
+    await routeRpc(page, (r) => (r.tag === "assistant.writeMemoryFile" ? saves.hold() : undefined))
+    await ui.run(["goto /assistant/Default", "wait Message your assistant", "click memory", "click MEMORY.md"])
+    await waitValue(page, "# Memory\n")
+    await page.getByRole("textbox", { name: "Edit MEMORY.md" }).press("Control+End")
+    await page.keyboard.type("- refused")
+    await page.keyboard.press("Control+s")
+    await eventually(() => assert.equal(saves.held(), 1))
+    await ui.run(["click USER.md", "wait About the user"])
+    const refused = failure({ _tag: "Invalid", field: "content", reason: "that file was refused" })
+    saves.release(refused)
+    // What is read after it comes after it.
+    await ui.run(["click History", "wait Start the assistant's memory"])
+    assert.equal(await page.getByText("that file was refused").count(), 0)
+    // With its own file open, it is said.
+    await ui.run(["click MEMORY.md"])
+    await waitValue(page, "# Memory\n- refused")
+    await page.getByRole("textbox", { name: "Edit MEMORY.md" }).press("Control+s")
+    await eventually(() => assert.equal(saves.held(), 1))
+    saves.release(refused)
+    await ui.run(["wait that file was refused"])
   })
 })

@@ -465,7 +465,7 @@ impl BoardQuery {
 
     /// A query kept from JSON, keeping only what it knows (`loadQuery`).
     pub fn parse(json: &str) -> BoardQuery {
-        let Ok(v) = serde_json::from_str::<serde_json::Value>(json) else {
+        let Ok(v) = huntaway_protocol::json_text::from_str::<serde_json::Value>(json) else {
             return BoardQuery::default();
         };
         let strings = |k: &str| -> Vec<String> {

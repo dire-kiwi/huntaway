@@ -98,7 +98,11 @@ impl TestDelivery {
         let event = event.read(cx).text();
         let text = body.read(cx).text();
         let Ok(payload) =
-            serde_json::from_str::<Value>(if text.trim().is_empty() { "{}" } else { &text })
+            huntaway_protocol::json_text::from_str::<Value>(if text.trim().is_empty() {
+                "{}"
+            } else {
+                &text
+            })
         else {
             self.error = Some("The body isn't valid JSON.".into());
             cx.notify();

@@ -8,6 +8,7 @@
 //!   is dead, and is closed. Any frame counts as life.
 //! - A connection that drops fails what was in flight (`CallError::Disconnected`) and is opened again after 0.5 s, then
 //!   longer each time (×1.5, at most 5 s), as Effect's default retry schedule. Opening again starts the schedule over.
+//!   An attempt that hasn't opened after 10 s has failed.
 //! - Calls made before the first connection wait for it; calls made while it is down fail at once, unless the session
 //!   has an HTTP fallback (`POST /api/rpc`), which then carries them.
 //! - `connected` follows the connection: what resubscribes after a drop (the board's stream) waits on it.
@@ -23,7 +24,7 @@ use std::task::{Context, Poll};
 use std::time::Duration;
 
 use futures::channel::{mpsc, oneshot};
-use futures::future::LocalBoxFuture;
+use futures::future::{Either, LocalBoxFuture, select};
 use futures::{FutureExt, Stream, StreamExt};
 use huntaway_protocol::envelope::{FromServer, RequestId};
 use huntaway_protocol::host::HostInfo;
@@ -31,7 +32,9 @@ use huntaway_protocol::ndjson;
 use serde_json::Value;
 
 use crate::observable::Observable;
-use crate::runtime::{Connector, HttpPost, Rt, SocketEvent, TaskGuard, rpc_http_url, spawn};
+use crate::runtime::{
+    Connector, HttpPost, OPEN_TIMEOUT, Rt, SocketEvent, TaskGuard, open, rpc_http_url, spawn,
+};
 use crate::wire::{CallError, ClientMessage, exit_result};
 
 /// The RPC client's ping interval, and how long a connection may be silent after a ping.
@@ -319,6 +322,33 @@ impl Session {
         }
     }
 
+    /// [`Session::call`] for what connecting waits on (a health check, a ticket, `host.info`): over the HTTP fallback,
+    /// where no ping finds a dead server, it fails after [`OPEN_TIMEOUT`], so that it can be asked again.
+    pub fn call_connecting(
+        &self,
+        method: &str,
+        payload: Value,
+    ) -> LocalBoxFuture<'static, Result<Value, CallError>> {
+        let over_http = matches!(self.route(), Route::Http(..));
+        let call = self.call(method, payload);
+        if !over_http {
+            return call;
+        }
+        let timeout = self.0.rt.sleep(OPEN_TIMEOUT);
+        async move {
+            match select(call, timeout).await {
+                Either::Left((r, _)) => r,
+                Either::Right(_) => Err(CallError::Disconnected("the server didn't answer".into())),
+            }
+        }
+        .boxed_local()
+    }
+
+    /// Whether `other` is this same session.
+    pub fn is(&self, other: &Session) -> bool {
+        Rc::ptr_eq(&self.0, &other.0)
+    }
+
     /// Calls a streaming method: its values as they come, then its end (`None`, or an error and then `None`).
     pub fn stream(&self, method: &str, payload: Value) -> RpcStream {
         let id = self.next_id();
@@ -568,7 +598,7 @@ async fn run(session: Weak<Inner>) {
             return;
         };
         let opened = match url.await {
-            Ok(url) => connector.connect(&url).await,
+            Ok(url) => open(&rt, &*connector, &url).await,
             Err(e) => Err(e),
         };
         match opened {
@@ -744,6 +774,97 @@ mod tests {
         rt.advance(1);
         assert_eq!(a.connections(), 1);
         assert!(s.connected().get());
+    }
+
+    /// The first connection never opens nor fails; the ones after reach `host`.
+    struct StuckOnce {
+        host: FakeHost,
+        asked: Cell<u32>,
+        /// Dropped with the stuck attempt.
+        stuck: RefCell<Option<oneshot::Sender<()>>>,
+    }
+
+    impl Connector for StuckOnce {
+        fn connect(
+            &self,
+            url: &str,
+        ) -> LocalBoxFuture<'static, Result<crate::runtime::Socket, String>> {
+            self.asked.set(self.asked.get() + 1);
+            match self.stuck.take() {
+                Some(tx) => async move {
+                    let _tx = tx;
+                    futures::future::pending().await
+                }
+                .boxed_local(),
+                None => self.host.connect(url),
+            }
+        }
+    }
+
+    #[test]
+    fn a_socket_that_never_opens_is_given_up_after_ten_seconds_and_tried_again() {
+        let rt = TestRuntime::new();
+        let a = FakeHost::new(&rt, "host-a");
+        let (tx, mut gone) = oneshot::channel();
+        let connector = Rc::new(StuckOnce {
+            host: a.clone(),
+            asked: Cell::new(0),
+            stuck: RefCell::new(Some(tx)),
+        });
+        let s = Session::new(
+            rt.clone(),
+            connector.clone(),
+            Endpoint::Url("ws://host-a/api/rpc".into()),
+            SessionOptions::new(Some("t".into())),
+        );
+        let health = run(&rt, s.call("public.health", Value::Null));
+        rt.advance(9_999);
+        assert_eq!(connector.asked.get(), 1);
+        assert_eq!(gone.try_recv(), Ok(None));
+        rt.advance(1);
+        // The attempt is dropped (its socket with it), and the next comes after the usual wait.
+        assert!(gone.try_recv().is_err());
+        rt.advance(499);
+        assert_eq!(connector.asked.get(), 1);
+        rt.advance(1);
+        assert_eq!((connector.asked.get(), a.connections()), (2, 1));
+        assert!(s.connected().get());
+        assert!(health.borrow().clone().unwrap().is_ok());
+    }
+
+    /// An HTTP fallback whose server takes the request and never answers.
+    struct SilentHttp;
+
+    impl HttpPost for SilentHttp {
+        fn post(&self, _: &str, _: String) -> LocalBoxFuture<'static, Result<String, String>> {
+            futures::future::pending().boxed_local()
+        }
+    }
+
+    #[test]
+    fn what_connecting_waits_on_gives_up_on_a_silent_http_fallback() {
+        let rt = TestRuntime::new();
+        let a = FakeHost::new(&rt, "host-a");
+        let s = Session::new(
+            rt.clone(),
+            Rc::new(a.clone()),
+            Endpoint::Url("ws://host-a/api/rpc".into()),
+            SessionOptions::new(None).with_http(Rc::new(SilentHttp), "ws://host-a/api/rpc"),
+        );
+        rt.run();
+        a.drop_connection();
+        rt.run();
+        let asked = run(&rt, s.call_connecting("host.info", Value::Null));
+        let long = run(&rt, s.call("projects.clone", Value::Null));
+        rt.advance(9_999);
+        assert!(asked.borrow().is_none());
+        rt.advance(1);
+        assert!(matches!(
+            asked.borrow().clone(),
+            Some(Err(CallError::Disconnected(_)))
+        ));
+        // A call the user made may take as long as it takes.
+        assert!(long.borrow().is_none());
     }
 
     #[test]

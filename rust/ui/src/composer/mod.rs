@@ -689,7 +689,7 @@ pub(crate) fn commenting(host: &str, task_id: &str) -> bool {
 fn review_of(host: &str, task_id: &str) -> Review {
     store()
         .raw(&review_key(host, task_id))
-        .and_then(|t| serde_json::from_str(&t).ok())
+        .and_then(|t| huntaway_protocol::json_text::from_str(&t).ok())
         .unwrap_or_default()
 }
 
@@ -698,7 +698,7 @@ pub(crate) fn edit_review(key: &str, f: impl FnOnce(&mut Review)) {
     let store = store();
     let mut review: Review = store
         .raw(key)
-        .and_then(|t| serde_json::from_str(&t).ok())
+        .and_then(|t| huntaway_protocol::json_text::from_str(&t).ok())
         .unwrap_or_default();
     f(&mut review);
     if review.is_empty() {

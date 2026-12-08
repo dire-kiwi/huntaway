@@ -126,7 +126,7 @@ impl SettingsPage {
                         .mt(px(16.))
                         .text_px(12.5)
                         .text_color(tw::red_400())
-                        .child(e)
+                        .child(huntaway_a11y::text(e))
                 }))
                 .into_any_element();
         };
@@ -320,7 +320,11 @@ impl SettingsPage {
                                 "This server can't transcribe: {u}."
                             )))
                     }))
-                    .children(err.map(|e| div().text_color(tw::red_400()).child(e)))
+                    .children(err.map(|e| {
+                        div()
+                            .text_color(tw::red_400())
+                            .child(huntaway_a11y::text(e))
+                    }))
                     .when(failed.is_object(), |d| {
                         let model = failed["model"].as_str().unwrap_or_default();
                         let name = models

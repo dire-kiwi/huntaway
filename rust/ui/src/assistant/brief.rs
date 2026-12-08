@@ -57,7 +57,9 @@ fn kind_label(k: BriefKind) -> &'static str {
 
 /// The ratings kept in this browser (`loadRated`): what isn't "up" or "down" is left out.
 pub fn parse_rated(raw: Option<&str>) -> BTreeMap<String, String> {
-    raw.and_then(|r| serde_json::from_str::<serde_json::Map<String, serde_json::Value>>(r).ok())
+    type Kept = serde_json::Map<String, serde_json::Value>;
+    // The React page keeps them in the same place, where a topic cut in an emoji is a lone surrogate.
+    raw.and_then(|r| huntaway_protocol::json_text::from_str::<Kept>(r).ok())
         .map(|m| {
             m.into_iter()
                 .filter_map(|(k, v)| {
@@ -962,7 +964,7 @@ impl Render for BriefView {
                 .py(px(6.))
                 .text_px(12.)
                 .text_color(tw::red_300())
-                .child(e)
+                .child(huntaway_a11y::text(e))
         });
         let html = doc
             .as_ref()
@@ -1060,6 +1062,9 @@ mod tests {
         assert_eq!(r.len(), 1);
         assert_eq!(r.get("mail:a").map(String::as_str), Some("up"));
         assert!(parse_rated(Some("[]")).is_empty());
+        let cut = parse_rated(Some(r#"{"mail:party \ud83c":"up","mail:a":"down"}"#));
+        assert_eq!(cut.get("mail:a").map(String::as_str), Some("down"));
+        assert_eq!(cut.len(), 2);
         assert!(parse_rated(None).is_empty());
     }
 

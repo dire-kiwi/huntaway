@@ -77,12 +77,24 @@ impl Runtime for WebRuntime {
 /// Opens the page's `WebSocket`s.
 pub struct WebConnector;
 
-/// The socket's callbacks, kept while it is open.
-struct Callbacks {
+/// A page's socket with its callbacks. Dropping it (the session let the connection go, or gave up opening it) takes the
+/// callbacks off first, since the browser may still call them, and closes it.
+struct Held {
+    ws: web_sys::WebSocket,
     _open: Closure<dyn FnMut(web_sys::Event)>,
     _message: Closure<dyn FnMut(web_sys::MessageEvent)>,
     _close: Closure<dyn FnMut(web_sys::CloseEvent)>,
     _error: Closure<dyn FnMut(web_sys::Event)>,
+}
+
+impl Drop for Held {
+    fn drop(&mut self) {
+        self.ws.set_onopen(None);
+        self.ws.set_onmessage(None);
+        self.ws.set_onclose(None);
+        self.ws.set_onerror(None);
+        let _ = self.ws.close_with_code(1000);
+    }
 }
 
 impl Connector for WebConnector {
@@ -133,7 +145,8 @@ impl Connector for WebConnector {
             ws.set_onmessage(Some(message.as_ref().unchecked_ref()));
             ws.set_onclose(Some(close.as_ref().unchecked_ref()));
             ws.set_onerror(Some(error.as_ref().unchecked_ref()));
-            let callbacks = Callbacks {
+            let held = Held {
+                ws,
                 _open: open,
                 _message: message,
                 _close: close,
@@ -147,7 +160,7 @@ impl Connector for WebConnector {
             let (send, text) = mpsc::unbounded::<String>();
             let (binary, bytes) = mpsc::unbounded::<Vec<u8>>();
             wasm_bindgen_futures::spawn_local(async move {
-                let _callbacks = callbacks;
+                let ws = &held.ws;
                 // Each kind in order; both senders gone ends it.
                 let mut outgoing =
                     futures::stream::select(text.map(Ok::<_, Vec<u8>>), bytes.map(Err));
@@ -165,9 +178,7 @@ impl Connector for WebConnector {
                         break;
                     }
                 }
-                // The session dropped the connection.
-                ws.set_onclose(None);
-                let _ = ws.close_with_code(1000);
+                // The session dropped the connection: `held` goes, and closes it.
             });
             Ok(Socket {
                 send,

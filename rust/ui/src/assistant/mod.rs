@@ -361,14 +361,6 @@ impl AssistantPage {
         }
     }
 
-    pub fn set_profile(&mut self, profile: &str, cx: &mut Context<Self>) {
-        if self.profile != profile {
-            self.profile = profile.to_owned();
-            self.error = None;
-            cx.notify();
-        }
-    }
-
     /// Asks `home`'s host for its assistant (once for each home): what comes back arrives on the board as its event.
     fn ask(&mut self, home: Option<&Home>, cx: &mut Context<Self>) {
         let want = home.and_then(|h| {
@@ -505,7 +497,8 @@ impl Render for AssistantPage {
     }
 }
 
-/// The shell's page for `/assistant/<profile>`, kept while the route stays on it (made with the page's `on_drawn`).
+/// The shell's page for `/assistant/<profile>`, kept while the route stays on that profile's (made with the page's
+/// `on_drawn`).
 pub fn page(
     client: Client,
     router: Router,
@@ -516,13 +509,11 @@ pub fn page(
     cx: &mut App,
 ) -> Entity<AssistantPage> {
     let name = profile.to_owned();
-    let page = window.use_keyed_state("assistant-page", cx, move |_, cx| {
+    let key = SharedString::from(format!("assistant-page:{profile}"));
+    let page = window.use_keyed_state(key, cx, move |_, cx| {
         AssistantPage::new(client, Some(router), Some(store), name, cx)
     });
-    page.update(cx, |p, cx| {
-        p.on_drawn(on_drawn);
-        p.set_profile(profile, cx);
-    });
+    page.update(cx, |p, _| p.on_drawn(on_drawn));
     page
 }
 

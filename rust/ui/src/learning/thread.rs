@@ -115,7 +115,12 @@ fn writing_box(
         .flex_col()
         .gap(px(8.))
         .child(input.clone())
-        .children(error.map(|e| div().text_px(12.).text_color(tw::red_400()).child(e)))
+        .children(error.map(|e| {
+            div()
+                .text_px(12.)
+                .text_color(tw::red_400())
+                .child(huntaway_a11y::text(e))
+        }))
         .child(
             div()
                 .flex()
@@ -719,7 +724,7 @@ impl Render for CommentThread {
                     .mt(px(8.))
                     .text_px(12.)
                     .text_color(tw::red_400())
-                    .child(e)
+                    .child(huntaway_a11y::text(e))
             }))
             .children(reply)
             .a11y(

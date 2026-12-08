@@ -12,6 +12,7 @@ use std::collections::BTreeMap;
 use std::marker::PhantomData;
 use std::rc::Rc;
 
+use huntaway_protocol::json_text;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
@@ -54,20 +55,64 @@ impl KeyValue for MemoryStore {
 pub struct FileStore {
     path: std::path::PathBuf,
     keys: RefCell<serde_json::Map<String, Value>>,
+    /// Whether changes are written: not over a file that's there and couldn't be read or put aside.
+    kept: bool,
+}
+
+/// `path` with `suffix` after its name.
+#[cfg(not(target_family = "wasm"))]
+fn beside(path: &std::path::Path, suffix: &str) -> std::path::PathBuf {
+    let mut p = path.as_os_str().to_owned();
+    p.push(suffix);
+    p.into()
 }
 
 #[cfg(not(target_family = "wasm"))]
 impl FileStore {
     pub fn open(path: impl Into<std::path::PathBuf>) -> FileStore {
         let path = path.into();
-        let keys = std::fs::read_to_string(&path)
-            .ok()
-            .and_then(|t| serde_json::from_str(&t).ok())
-            .unwrap_or_default();
+        let read = match std::fs::read(&path) {
+            Ok(b) => json_text::from_str(&json_text::text_of(&b)).map_err(|e| e.to_string()),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Default::default()),
+            Err(e) => Err(e.to_string()),
+        };
+        let (keys, kept) = match read {
+            Ok(keys) => (keys, true),
+            // The next change would write over it: it's put aside, or (where it can't be) nothing is written.
+            Err(why) => {
+                let aside = beside(&path, ".broken");
+                let moved = std::fs::rename(&path, &aside);
+                log::warn!(
+                    "{} doesn't read ({why}); {}",
+                    path.display(),
+                    match &moved {
+                        Ok(()) => format!("it is kept as {}", aside.display()),
+                        Err(e) => format!("it is left as it is, and nothing is kept ({e})"),
+                    }
+                );
+                (Default::default(), moved.is_ok())
+            }
+        };
         FileStore {
             path,
             keys: RefCell::new(keys),
+            kept,
         }
+    }
+
+    /// Writes the keys, whole or not at all: a file cut short by a crash would lose them all.
+    fn write(&self) -> std::io::Result<()> {
+        let text = serde_json::to_string_pretty(&*self.keys.borrow())?;
+        if let Some(dir) = self.path.parent() {
+            std::fs::create_dir_all(dir)?;
+        }
+        let real = std::fs::canonicalize(&self.path).unwrap_or_else(|_| self.path.clone());
+        let tmp = beside(&real, ".tmp");
+        std::fs::write(&tmp, text)?;
+        if let Ok(m) = std::fs::metadata(&real) {
+            std::fs::set_permissions(&tmp, m.permissions())?;
+        }
+        std::fs::rename(&tmp, &real)
     }
 }
 
@@ -89,11 +134,9 @@ impl KeyValue for FileStore {
                 None => keys.remove(key),
             };
         }
-        let text = serde_json::to_string_pretty(&*self.keys.borrow()).unwrap_or_default();
-        if let Some(dir) = self.path.parent() {
-            let _ = std::fs::create_dir_all(dir);
-        }
-        if let Err(e) = std::fs::write(&self.path, text) {
+        if self.kept
+            && let Err(e) = self.write()
+        {
             log::warn!("couldn't keep {}: {e}", self.path.display());
         }
     }
@@ -222,7 +265,7 @@ impl<T: Serialize + DeserializeOwned> Json<T> {
     pub fn get(&self, store: &Store) -> T {
         store
             .raw(&self.key)
-            .and_then(|t| serde_json::from_str(&t).ok())
+            .and_then(|t| json_text::from_str(&t).ok())
             .unwrap_or_else(self.default)
     }
 
@@ -476,6 +519,45 @@ mod tests {
         );
         assert_eq!(draft.get(&store).unwrap().text, "hi");
         assert!(store.changes.get() >= 4);
+    }
+
+    #[test]
+    fn a_file_stores_keys_survive_what_json_parse_reads_and_a_broken_file_is_put_aside() {
+        let dir =
+            std::env::temp_dir().join(format!("huntaway-client-broken-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("storage.json");
+        for cut in [&b"cut \\ud83d"[..], b"cut \xff"] {
+            let text = [b"{\"ia.token\":\"abc\",\"draft\":\"", cut, b"\"}"].concat();
+            std::fs::write(&path, text).unwrap();
+            FileStore::open(&path).set("ia.boardView", Some("list"));
+            let again = FileStore::open(&path);
+            assert_eq!(again.get("ia.token").as_deref(), Some("abc"));
+            assert_eq!(again.get("draft").as_deref(), Some("cut \u{fffd}"));
+            assert_eq!(again.get("ia.boardView").as_deref(), Some("list"));
+        }
+        let broken = r#"{"ia.token":"abc","dra"#;
+        std::fs::write(&path, broken).unwrap();
+        let store = FileStore::open(&path);
+        store.set("ia.boardView", Some("list"));
+        assert_eq!(
+            FileStore::open(&path).get("ia.boardView").as_deref(),
+            Some("list")
+        );
+        assert_eq!(
+            std::fs::read_to_string(dir.join("storage.json.broken")).unwrap(),
+            broken
+        );
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// A draft the React app kept with half an emoji in it (`JSON.stringify` writes `\ud83d`).
+    #[test]
+    fn a_kept_draft_with_half_an_emoji_is_read() {
+        let store = Store::new(std::rc::Rc::new(MemoryStore::default()));
+        let key = pen_collapsed("p");
+        store.set_raw(&key.key, Some(r#"["cut \ud83d"]"#));
+        assert_eq!(key.get(&store), ["cut \u{fffd}"]);
     }
 
     #[test]

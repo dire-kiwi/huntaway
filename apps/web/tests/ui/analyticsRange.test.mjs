@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { readFile } from "node:fs/promises"
 import { afterAll, beforeAll, test } from "vite-plus/test"
-import { eventually, makeProfile, pick, routeRpc, startServer, UI, withBrowser } from "./harness.mjs"
+import { eventually, goWithin, makeProfile, pick, routeRpc, startServer, UI, withBrowser } from "./harness.mjs"
 
 // Analytics' custom range, whose days are picked in its two date fields, and the Report's CSV (settings/Analytics.tsx).
 
@@ -63,5 +63,28 @@ test.runIf(UI === "gpui")("a day is picked from the field's calendar", async () 
     await page.getByRole("button", { name: "2026-02-17" }).click()
     await ui.run(["gone February 2026"])
     assert.equal(await page.locator("input[data-type=date]").first().inputValue(), "02/17/2026")
+  })
+})
+
+// HE-141: the GPUI page kept the month its calendar was moved to after it was left; only the choices it saves stay.
+test("the calendar opens on this month again after Analytics was left", async () => {
+  await withBrowser(server, {}, async (ui) => {
+    const { page } = ui
+    await page.addInitScript(() => {
+      localStorage.setItem("ia.analytics.tab", JSON.stringify({ value: "calendar" }))
+      localStorage.setItem("ia.analytics.calMode", JSON.stringify({ value: "month" }))
+    })
+    const month = (by) =>
+      page.evaluate((n) => {
+        const now = new Date()
+        return new Date(now.getFullYear(), now.getMonth() + n, 1).toLocaleDateString(undefined, { month: "long", year: "numeric" })
+      }, by)
+    await ui.run(["goto /analytics", "wait css=h1:text-is('Analytics')"])
+    const [now, before] = [await month(0), await month(-1)]
+    await ui.run([`wait ${now}`, "click css=[title=Previous], [aria-label=Previous]", `wait ${before}`])
+    await goWithin(page, "/settings/experiments")
+    await ui.run(["wait css=h2:text-is('Experiments')"])
+    await goWithin(page, "/analytics")
+    await ui.run([`wait ${now}`, `gone ${before}`])
   })
 })

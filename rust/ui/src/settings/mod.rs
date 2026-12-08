@@ -108,6 +108,31 @@ impl View {
             View::Onboarding => Route::Settings { tab: None },
         }
     }
+
+    /// Whether one [`SettingsPage`] shows both: the settings, or one host's or one project's page, at any tab. Another
+    /// host or project has a page of its own (App.tsx's `key`s), so that nothing typed for one, read of it or answered
+    /// for it late shows (or is saved) on another.
+    pub fn same_page(&self, other: &View) -> bool {
+        match (self, other) {
+            (View::Settings { .. }, View::Settings { .. })
+            | (View::Onboarding, View::Onboarding) => true,
+            (View::Host { host_id: a }, View::Host { host_id: b }) => a == b,
+            (View::Project { project_id: a, .. }, View::Project { project_id: b, .. }) => a == b,
+            _ => false,
+        }
+    }
+
+    /// Whether both are the same tab of the same page (the first, when the route names none).
+    fn same_tab(&self, other: &View) -> bool {
+        fn tab(v: &View) -> &str {
+            match v {
+                View::Settings { tab } => tab.as_deref().unwrap_or(Tab::Hosts.id()),
+                View::Project { tab, .. } => tab.as_deref().unwrap_or("general"),
+                View::Host { .. } | View::Onboarding => "",
+            }
+        }
+        self.same_page(other) && tab(self) == tab(other)
+    }
 }
 
 /// A settings tab (Settings.tsx's `SettingsTab`).
@@ -209,6 +234,9 @@ pub struct Action {
     pub error: Option<String>,
 }
 
+/// The change that saves a project's settings, which its tabs share.
+const PROJECT_SAVE: &str = "project-save";
+
 /// A read held while a panel shows it: the query, the frame it was last asked for in, and what follows it.
 struct Held {
     query: Query,
@@ -240,17 +268,22 @@ pub struct SettingsPage {
     pub client: Client,
     pub router: Option<Router>,
     pub store: Option<Store>,
-    pub view: View,
+    view: View,
+    /// How many times it has gone to another tab: a change's answer is for the tab it was made on.
+    tabs_shown: u64,
     queries: HashMap<String, Held>,
     frame: u64,
     /// Reads asked for in this frame that have no answer yet.
     pending: usize,
     pub actions: HashMap<String, Action>,
     pub inputs: HashMap<String, Entity<TextInput>>,
+    /// The fields of the tab left, kept until the frame after has drawn: one that saves as it loses the focus hears of
+    /// it only then.
+    left: Option<(u64, HashMap<String, Entity<TextInput>>)>,
     pub dialog: Option<Dialog>,
     pub confirm: Option<Entity<ConfirmModal>>,
     on_drawn: Option<Box<dyn FnOnce()>>,
-    /// Each panel's own state, kept while the page is open (as React's would be while the tab is).
+    /// Each panel's own state, kept while its tab is open (as React's is).
     pub local: parts::Local,
     /// The page's own focus: a shortcut's new key is pressed with it.
     pub focus: gpui::FocusHandle,
@@ -278,11 +311,12 @@ impl SettingsPage {
             };
             while changes.next().await.is_some() {
                 let ok = this.update(cx, |page, cx| {
-                    // The shell's route moved to another settings page (the back button, a link).
+                    // The shell's route moved to another tab (the back button, a link); for another page, the shell
+                    // makes one.
                     if let Some(view) = page.router.as_ref().and_then(|r| View::of(&r.route()))
-                        && view != page.view
+                        && view.same_page(&page.view)
                     {
-                        page.view = view;
+                        page.show(view, cx);
                     }
                     cx.notify();
                 });
@@ -303,11 +337,13 @@ impl SettingsPage {
             router,
             store,
             view,
+            tabs_shown: 0,
             queries: HashMap::new(),
             frame: 0,
             pending: 0,
             actions: HashMap::new(),
             inputs: HashMap::new(),
+            left: None,
             dialog: None,
             confirm: None,
             on_drawn: None,
@@ -323,12 +359,47 @@ impl SettingsPage {
         self.on_drawn = Some(Box::new(f));
     }
 
-    /// Shows `view`: in the shell's history when the page follows its route, else in place.
+    pub fn view(&self) -> &View {
+        &self.view
+    }
+
+    /// Goes to `view`: in the shell's history when the page follows its route (the shell makes another page for another
+    /// host or project), else in place.
     pub fn go(&mut self, view: View, replace: bool, cx: &mut Context<Self>) {
         if let Some(r) = &self.router
             && View::of(&r.route()).is_some()
         {
             r.navigate(&href(&view.route()), replace);
+            if !view.same_page(&self.view) {
+                return;
+            }
+        }
+        self.show(view, cx);
+    }
+
+    /// Shows `view` on this page. Another tab starts afresh, as React's panels are made again: what the one before held
+    /// goes, but for what a project's tabs share (its unsaved changes, and their save).
+    pub fn show(&mut self, view: View, cx: &mut Context<Self>) {
+        if view == self.view {
+            return;
+        }
+        if !view.same_tab(&self.view) {
+            let kept = view.same_page(&self.view).then(|| {
+                (
+                    std::mem::take(&mut self.local.project),
+                    self.actions.remove_entry(PROJECT_SAVE),
+                )
+            });
+            self.tabs_shown += 1;
+            self.local = parts::Local::default();
+            self.actions.clear();
+            self.left = Some((self.frame + 1, std::mem::take(&mut self.inputs)));
+            self.dialog = None;
+            self.confirm = None;
+            if let Some((project, save)) = kept {
+                self.local.project = project;
+                self.actions.extend(save);
+            }
         }
         self.view = view;
         cx.notify();
@@ -411,9 +482,14 @@ impl SettingsPage {
         );
         // Sent now (the client sends a change as it's asked for), as the React page's is.
         let call = client.mutate(&host, &method, payload);
+        let shown = self.tabs_shown;
         cx.spawn(async move |this, cx| {
             let r = call.await.map_err(|e| e.to_string());
             let _ = this.update(cx, |page, cx| {
+                // Its tab was left: there's nothing of it to change any more.
+                if page.tabs_shown != shown && name != PROJECT_SAVE {
+                    return;
+                }
                 let a = page.actions.entry(name).or_default();
                 a.busy = false;
                 a.error = r.as_ref().err().cloned();
@@ -820,6 +896,7 @@ impl Render for SettingsPage {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.frame += 1;
         self.pending = 0;
+        self.left.take_if(|(until, _)| *until < self.frame);
         let board = self.client.board().get();
         let body = self.render_view(window, cx);
         // The reads no panel asked for in this frame are let go.

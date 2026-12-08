@@ -176,6 +176,8 @@ pub struct MemoryView {
     profile_id: String,
     task_id: String,
     path: String,
+    /// How many files have been opened: an answer about one isn't the next one's (React's `FileEditor` is keyed by it).
+    opened: u64,
     /// The editor of the file open, by path.
     editor: Option<(String, Entity<TextInput>, Subscription)>,
     /// The editor's box, whose height the text area fills.
@@ -217,6 +219,7 @@ impl MemoryView {
             profile_id: task.profile_id.clone(),
             task_id: task.id.clone(),
             path: "USER.md".into(),
+            opened: 0,
             editor: None,
             area: Measured::default(),
             show_history: false,
@@ -236,9 +239,11 @@ impl MemoryView {
     fn open(&mut self, path: String, cx: &mut Context<Self>) {
         if path != self.path {
             self.path = path;
+            self.opened += 1;
             self.show_history = false;
             self.viewing = None;
             self.error = None;
+            self.restoring = false;
             self.restore_error = None;
         }
         cx.notify();
@@ -286,14 +291,18 @@ impl MemoryView {
         if force {
             payload["force"] = json!(true);
         }
-        let (client, host) = (self.client.clone(), self.host.clone());
+        let (client, host, opened) = (self.client.clone(), self.host.clone(), self.opened);
         cx.spawn(async move |this, cx| {
             let r = client
                 .mutate(&host, "assistant.writeMemoryFile", payload)
                 .await;
             // The tab may have been left meanwhile, and opened again: the file's state is every editor's.
             let error = saved(&key, r, force, over);
-            let _ = this.update(cx, |v, _| v.error = error);
+            let _ = this.update(cx, |v, _| {
+                if v.opened == opened {
+                    v.error = error;
+                }
+            });
             cx.update(|cx| cx.refresh_windows());
         })
         .detach();
@@ -467,7 +476,7 @@ impl MemoryView {
         let host = self.host.clone();
         let exists = self.exists(cx);
         let over = self.shown(exists, cx).3;
-        let client = self.client.clone();
+        let (client, opened, sha) = (self.client.clone(), self.opened, commit.sha.clone());
         cx.spawn(async move |this, cx| {
             let r = client
                 .mutate(&host, "assistant.restoreMemory", payload)
@@ -481,10 +490,18 @@ impl MemoryView {
                 });
             }
             let _ = this.update(cx, |v, _| {
-                v.restoring = false;
+                if v.opened != opened {
+                    return;
+                }
+                // Why it failed is for the change it was asked from, if that's still the one shown.
+                let asked = v.viewing.as_ref().is_some_and(|c| c.sha == sha);
+                if asked {
+                    v.restoring = false;
+                }
                 match r {
                     Ok(_) => v.viewing = None,
-                    Err(e) => v.restore_error = crate::task::model::error_text(&e),
+                    Err(e) if asked => v.restore_error = crate::task::model::error_text(&e),
+                    Err(_) => {}
                 }
             });
             cx.update(|cx| cx.refresh_windows());
@@ -885,7 +902,7 @@ impl MemoryView {
                 .py(px(8.))
                 .text_px(12.5)
                 .text_color(tw::red_300())
-                .child(e)
+                .child(huntaway_a11y::text(e))
         });
 
         let main: AnyElement = match self.viewing.clone() {
@@ -1007,8 +1024,11 @@ impl MemoryView {
                     .on_click(move |_, _, cx| {
                         let commit = commit.clone();
                         this.update(cx, |v, cx| {
+                            if v.viewing.as_ref().is_none_or(|c| c.sha != commit.sha) {
+                                v.restoring = false;
+                                v.restore_error = None;
+                            }
                             v.viewing = Some(commit);
-                            v.restore_error = None;
                             cx.notify();
                         })
                     })
@@ -1103,6 +1123,8 @@ impl MemoryView {
                                 move |_, _, cx| {
                                     this.update(cx, |v, cx| {
                                         v.viewing = None;
+                                        v.restoring = false;
+                                        v.restore_error = None;
                                         cx.notify();
                                     })
                                 }
@@ -1187,7 +1209,7 @@ impl MemoryView {
                     .py(px(8.))
                     .text_px(12.5)
                     .text_color(tw::red_300())
-                    .child(e)
+                    .child(huntaway_a11y::text(e))
             }))
             .child(body)
             .into_any_element()
@@ -1337,11 +1359,12 @@ impl Render for ImportDialog {
         let empty = self.input.read(cx).text().trim().is_empty();
         let prompt = self.prompt.clone();
         let footer = modal_footer()
-            .children(
-                self.error
-                    .clone()
-                    .map(|e| div().text_px(12.5).text_color(tw::red_300()).child(e)),
-            )
+            .children(self.error.clone().map(|e| {
+                div()
+                    .text_px(12.5)
+                    .text_color(tw::red_300())
+                    .child(huntaway_a11y::text(e))
+            }))
             .child(
                 div()
                     .flex()

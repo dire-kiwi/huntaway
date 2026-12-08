@@ -801,7 +801,12 @@ impl SettingsPage {
             );
         }
         if let Some(e) = err {
-            children.push(div().text_color(tw::red_400()).child(e).into_any_element());
+            children.push(
+                div()
+                    .text_color(tw::red_400())
+                    .child(huntaway_a11y::text(e))
+                    .into_any_element(),
+            );
         }
         if !others.is_empty() {
             let rows: Vec<AnyElement> = others
