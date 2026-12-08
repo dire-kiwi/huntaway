@@ -105,11 +105,6 @@ pub use huntaway_shared::acp::{
     DEFAULT_ACP_ARGS, DEFAULT_ACP_PROGRAM, command_line, command_words, is_antigravity,
 };
 
-/// JavaScript's `/\s/u`.
-pub(crate) fn js_space(c: char) -> bool {
-    c == '\u{FEFF}' || (c.is_whitespace() && c != '\u{85}')
-}
-
 fn string(v: &Value) -> Option<String> {
     v.as_str().map(str::to_owned)
 }

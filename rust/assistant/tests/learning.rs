@@ -95,6 +95,8 @@ fn board(on: bool) -> Board {
 
 fn subject(project: Option<&str>, name: &str) -> NewSubject {
     NewSubject {
+        effort: None,
+        projects: None,
         project_id: project.map(|p| Some(p.to_owned())),
         profile_id: project.is_none().then(|| "me".to_owned()),
         name: name.into(),
