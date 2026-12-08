@@ -157,10 +157,11 @@ test("a linked host's failed rebuild shows its error and the end of its log", as
     assert.equal(calls.restart.length, 1)
     s = { ...s, restart: { phase: "failed", log, error: "cargo build failed" } }
     await ui.run(["wait cargo build failed", "wait building line 60"])
+    const shown = ui.page.locator("pre", { hasText: "building line 60" })
     await eventually(async () => {
-      const at = await ui.page
-        .locator("pre", { hasText: "building line 60" })
-        .evaluate((el) => el.scrollHeight > el.clientHeight + 100 && el.scrollTop + el.clientHeight >= el.scrollHeight - 2)
+      // All of it in view: the GPUI page's mirror has the part of a box that shows.
+      await shown.evaluate((el) => el.scrollIntoView({ block: "center" }))
+      const at = await shown.evaluate((el) => el.scrollHeight > el.clientHeight + 100 && el.scrollTop + el.clientHeight >= el.scrollHeight - 2)
       assert.ok(at)
     })
   })

@@ -228,7 +228,22 @@ test("a task open in another, focused tab doesn't notify", async () => {
     const first = ui.page
     const context = first.context()
     await context.grantPermissions(["notifications"], { origin: server.url })
-    await context.addInitScript(recordNotifications)
+    // One that stays until the page closes it: the machine's own may close a notification at any moment (or have nowhere
+    // to show one).
+    await context.addInitScript(() => {
+      window.notes = []
+      window.Notification = class extends EventTarget {
+        static permission = "granted"
+        static requestPermission = () => Promise.resolve("granted")
+        constructor(title, opts) {
+          super()
+          window.notes.push({ title, body: opts?.body, n: this })
+        }
+        close() {
+          window.closedNote = true
+        }
+      }
+    })
     await context.addInitScript(() => {
       localStorage.setItem("ia.notifications", JSON.stringify({ mode: "notify" }))
       // Playwright gives every page the focus: the check says which has it.
@@ -254,13 +269,7 @@ test("a task open in another, focused tab doesn't notify", async () => {
     assert.deepEqual(await notes(first), [`${key(not)} Notify: not open | Needs attention`])
     assert.deepEqual(await notes(second), [])
     // Opened in the tab in front, the other's notification closes.
-    await first.evaluate(() => {
-      const close = window.notes[0].n.close.bind(window.notes[0].n)
-      window.notes[0].n.close = () => {
-        window.closedNote = true
-        close()
-      }
-    })
+    assert.equal(await first.evaluate(() => window.closedNote), undefined)
     await second.keyboard.press("Escape")
     await second.waitForURL((u) => !u.searchParams.has("task"))
     await second.locator(`[data-task="${not.id}"]`).first().click()
