@@ -390,6 +390,7 @@ impl AutomationEditor {
                 let (set, this, v) = (set.clone(), this.clone(), *v);
                 div()
                     .id(SharedString::from(format!("{id}-{v}")))
+                    .map(huntaway_widgets::focus::button)
                     .flex()
                     .items_center()
                     .rounded(px(4.))
@@ -534,6 +535,7 @@ impl AutomationEditor {
                 let this = this.clone();
                 div()
                     .id(SharedString::from(format!("time-remove-{id}")))
+                    .map(huntaway_widgets::focus::button)
                     .rounded(px(4.))
                     .p(px(2.))
                     .text_color(theme::faint())
@@ -568,6 +570,7 @@ impl AutomationEditor {
         out.child(
             div()
                 .id("time-add")
+                .map(huntaway_widgets::focus::button)
                 .rounded(px(4.))
                 .p(px(4.))
                 .tooltip(huntaway_widgets::tooltip::text("Add a time"))
@@ -1595,6 +1598,7 @@ impl AutomationEditor {
                 text[..1].make_ascii_uppercase();
                 div()
                     .id(SharedString::from(format!("label-{l}")))
+                    .map(huntaway_widgets::focus::button)
                     .flex()
                     .items_center()
                     .h(px(28.))

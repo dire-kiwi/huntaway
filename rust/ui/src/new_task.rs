@@ -2374,6 +2374,7 @@ fn chip_x(
             d.mr(px(-2.)).child(
                 div()
                     .id(title)
+                    .map(huntaway_widgets::focus::button)
                     .flex_none()
                     .rounded(px(4.))
                     .p(px(2.))
@@ -2796,6 +2797,7 @@ impl Render for NewTask {
             ];
             div()
                 .id(SharedString::from(id))
+                .map(huntaway_widgets::focus::button)
                 .flex_none()
                 .w(w + px(0.001))
                 // The `<button>`'s line: the mono `<code>` in it makes it 18.25px, not 11.5px's 17.25.
@@ -3165,6 +3167,7 @@ impl Render for NewTask {
                                 let this = this.clone();
                                 d.child(
                                     ghost("link-asana", Icon::X, "Link Asana task")
+                                        .map(huntaway_widgets::focus::button)
                                         .tooltip(huntaway_widgets::tooltip::text("Link the Asana task this is for"))
                                         .on_click(move |_, window, cx| {
                                             this.update(cx, |d, cx| d.pick_asana(window, cx)).ok();
@@ -3172,8 +3175,14 @@ impl Render for NewTask {
                                         .a11y(huntaway_a11y::Node::new(huntaway_a11y::Role::Button).title("Link the Asana task this is for")),
                                 )
                             })
-                            .child(ghost("dictate", Icon::Mic, "").w(px(28.)).px(px(0.)))
-                            .child(ghost("attach", Icon::Paperclip, "Attach files").on_click(attach_click))
+                            .child(
+                                // Keeps the field's selection, where what's heard goes.
+                                ghost("dictate", Icon::Mic, "")
+                                    .w(px(28.))
+                                    .px(px(0.))
+                                    .on_mouse_down(gpui::MouseButton::Left, |_, w, _| w.prevent_default()),
+                            )
+                            .child(huntaway_widgets::focus::button(ghost("attach", Icon::Paperclip, "Attach files")).on_click(attach_click))
                             // The form's `<input type="file">` (hidden in React's, nothing here): files given to it
                             // in the page are attached as picked ones are.
                             .child(div().size_0().a11y({
