@@ -442,11 +442,7 @@ pub fn kbd(window: &Window, text: impl Into<SharedString>) -> Div {
 
 /// How the submit shortcut is written on this platform (`SUBMIT_KEYS`).
 pub fn submit_keys() -> &'static str {
-    if cfg!(target_os = "macos") {
-        "⌘↵"
-    } else {
-        "Ctrl+Enter"
-    }
+    if crate::mac() { "⌘↵" } else { "Ctrl+Enter" }
 }
 
 /// The box of a text field (`Input`'s classes): 32px tall, bordered, on the panel; with the accent's border and ring
