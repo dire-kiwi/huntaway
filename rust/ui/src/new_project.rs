@@ -989,6 +989,7 @@ fn radios(
             }
             div()
                 .id(SharedString::from(format!("radio-{id}")))
+                .map(huntaway_widgets::focus::button)
                 .flex()
                 .items_center()
                 .gap(px(6.))
@@ -1684,6 +1685,7 @@ impl NewProject {
             listbox = listbox.child(
                 div()
                     .id(SharedString::from(format!("repo-{}", r.full_name)))
+                    .map(huntaway_widgets::focus::button)
                     .flex()
                     .w_full()
                     .items_center()

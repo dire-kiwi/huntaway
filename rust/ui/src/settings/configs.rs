@@ -847,6 +847,7 @@ impl Render for ConfigForm {
             let id = a.id;
             div()
                 .id(SharedString::from(format!("agent-{}", a.wire)))
+                .map(huntaway_widgets::focus::button)
                 .rounded(px(6.))
                 .border_1()
                 .px(px(10.))

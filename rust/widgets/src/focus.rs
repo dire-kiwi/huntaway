@@ -1,7 +1,9 @@
 //! Tab and Shift+Tab, as a browser moves the keyboard's focus: through the window's tab stops in order
 //! ([`tab_navigation`] on a window's root), and round a dialog's alone while it's open ([`trap`]).
 
-use gpui::{App, FocusHandle, InteractiveElement, Window, actions};
+use gpui::{App, FocusHandle, InteractiveElement, StatefulInteractiveElement, Window, actions};
+
+use crate::controls::focus_ring;
 
 actions!(widgets, [FocusNext, FocusPrev]);
 
@@ -33,6 +35,12 @@ pub fn cycle(within: &FocusHandle, forward: bool, window: &mut Window, cx: &mut 
             return;
         }
     }
+}
+
+/// The focus of a button drawn by hand (an element with an id and `on_click`), as a `<button>` has it: a press gives it
+/// the focus, with no ring, Tab stops at it, with one, and Enter and Space press it.
+pub fn button<E: StatefulInteractiveElement>(el: E) -> E {
+    el.tab_index(0).focus_visible(focus_ring)
 }
 
 /// Keeps Tab and Shift+Tab inside `within`'s element: put on a dialog's box (Modal.tsx's Tab handling).

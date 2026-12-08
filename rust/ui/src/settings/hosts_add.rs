@@ -241,6 +241,7 @@ impl Render for AddHostForm {
             let this = this.clone();
             div()
                 .id(SharedString::from(format!("add-host-{label}")))
+                .map(huntaway_widgets::focus::button)
                 .flex_1()
                 .flex()
                 .justify_center()

@@ -512,6 +512,7 @@ impl AsanaPicker {
                     l = l.child(
                         div()
                             .id(SharedString::from(format!("asana-task-{}", t.gid)))
+                            .map(huntaway_widgets::focus::button)
                             .flex()
                             .w_full()
                             .items_start()

@@ -1625,17 +1625,17 @@
     {
       "name": "learn.new.reads",
       "path": "/profile/test/learn",
-      "actions": [{ "click": [1528, 23] }, { "click": [669, 670] }, { "click": [735, 670] }, { "click": [800, 257] }, { "move": [800, 800] }],
+      "actions": [{ "click": [1528, 23] }, { "click": [669, 670] }, { "click": [735, 670] }, { "move": [800, 800] }],
       "threshold": 1,
       "outside": 0.2,
-      "why": "HE-138: New subject with two projects to read picked, then Name pressed (a press on a button leaves the focus in the field on GPUI). Measured 0.61%, 0.10% outside. On a `--seed --fake-claude` server of their own with tests/parity/ui-seed-learning.sh run on it (`--only '^learn\\.'`)."
+      "why": "HE-138: New subject with two projects to read picked: the last one pressed has the focus, with no ring, not Name. Measured 0.61%, 0.09% outside. On a `--seed --fake-claude` server of their own with tests/parity/ui-seed-learning.sh run on it (`--only '^learn\\.'`)."
     },
     {
       "name": "learn.new.reads.phone",
       "path": "/profile/test/learn",
       "size": "390x844",
       "touch": true,
-      "actions": [{ "click": [327, 20] }, { "click": [129, 658] }, { "click": [210, 658] }, { "click": [195, 179] }],
+      "actions": [{ "click": [327, 20] }, { "click": [129, 658] }, { "click": [210, 658] }, { "move": [195, 800] }],
       "threshold": 2,
       "outside": 0.3,
       "why": "HE-138: the same on a phone: its fields in one column. Measured 1.58%, 0.23% outside (the lines 13px text is on)."

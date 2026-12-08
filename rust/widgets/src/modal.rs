@@ -4,7 +4,8 @@
 //! The focus goes into the dialog as it opens (unless something in it took it), and Tab and Shift+Tab go round its
 //! fields and buttons, not the page behind it. Escape closes it (unless something in it, a select's list or a help kept
 //! open, took the Escape first), and so does a press on the backdrop that was pressed there too and would lose nothing
-//! typed (`keep_on_backdrop`). Ctrl+Enter (Cmd+Enter on a Mac) runs `on_submit`.
+//! typed (`keep_on_backdrop`). Ctrl+Enter (Cmd+Enter on a Mac) runs `on_submit`. A press in it takes the focus from a
+//! field, as on a page: to the button pressed, else to the dialog itself.
 
 use std::rc::Rc;
 
@@ -36,6 +37,7 @@ struct ModalState {
     /// Its body's scroll, which the accessibility mirror's scroller follows.
     scroll: gpui::ScrollHandle,
     _open: Open,
+    _lost: gpui::Subscription,
 }
 
 thread_local! {
@@ -165,6 +167,15 @@ impl RenderOnce for Modal {
                 pressed: false,
                 scroll: gpui::ScrollHandle::new(),
                 _open: Open::new(),
+                // What had the focus is gone (a chip's × that took the chip out, a button disabled while it works): the
+                // dialog's keys still work, as Modal.tsx's on the window do.
+                _lost: cx.on_focus_lost(window, |s: &mut ModalState, window, cx| {
+                    if let Some(f) = window.focus_lost_restore_target(cx)
+                        && s.focus.contains(&f, window)
+                    {
+                        window.focus(&f, cx);
+                    }
+                }),
             }
         });
         let focus_handle = state.read(cx).focus.clone();
@@ -191,6 +202,7 @@ impl RenderOnce for Modal {
         let backdrop_close = close;
         let keep = self.keep_on_backdrop;
 
+        let pressed_focus = focus_handle.clone();
         let title_id = format!("{}-title", self.id);
         let dialog = div()
             .id("dialog")
@@ -218,8 +230,16 @@ impl RenderOnce for Modal {
                     submit(window, cx);
                 }
             })
-            // A press in the dialog isn't one on the backdrop.
-            .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
+            // A press in the dialog isn't one on the backdrop. What takes the focus of its own has taken it by now; a
+            // press on anything else takes it from a field, to the dialog's box (its `tabIndex={-1}`), which still has
+            // the dialog's keys. GPUI's own listener for that comes after this one, so it wouldn't hear the press.
+            .on_mouse_down(gpui::MouseButton::Left, move |_, window, cx| {
+                if !window.default_prevented() {
+                    window.focus(&pressed_focus, cx);
+                    window.prevent_default();
+                }
+                cx.stop_propagation();
+            })
             .child(
                 div()
                     .flex()
@@ -488,5 +508,104 @@ impl Render for ConfirmModal {
                         ),
                 ),
         )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use gpui::{Context, FocusHandle, Modifiers, Render, TestAppContext, VisualTestContext};
+
+    use super::*;
+
+    /// A dialog with a field (an element with a focus handle), a hand-drawn button under it and room under that.
+    struct Form {
+        field: FocusHandle,
+        pressed: usize,
+        sent: usize,
+        closed: usize,
+        /// The "remove" button took itself out.
+        gone: bool,
+    }
+
+    impl Render for Form {
+        fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+            let (close, send) = (cx.entity(), cx.entity());
+            div().size_full().child(
+                Modal::new("form", "Form", move |_, cx| {
+                    close.update(cx, |f, _| f.closed += 1)
+                })
+                .on_submit(move |_, cx| send.update(cx, |f, _| f.sent += 1))
+                .child(
+                    div()
+                        .h(px(40.))
+                        .track_focus(&self.field)
+                        .debug_selector(|| "field".into()),
+                )
+                .child(
+                    focus::button(div().id("button"))
+                        .h(px(40.))
+                        .debug_selector(|| "button".into())
+                        .on_click(cx.listener(|f, _, _, _| f.pressed += 1)),
+                )
+                .when(!self.gone, |m| {
+                    m.child(
+                        focus::button(div().id("remove"))
+                            .h(px(40.))
+                            .debug_selector(|| "remove".into())
+                            .on_click(cx.listener(|f, _, _, cx| {
+                                f.gone = true;
+                                cx.notify();
+                            })),
+                    )
+                })
+                .child(div().h(px(40.)).debug_selector(|| "room".into())),
+            )
+        }
+    }
+
+    fn press(what: &'static str, cx: &mut VisualTestContext) {
+        let at = cx.debug_bounds(what).expect("drawn").center();
+        cx.simulate_click(at, Modifiers::default());
+        cx.run_until_parked();
+    }
+
+    #[gpui::test]
+    fn a_press_takes_the_focus_from_the_field_and_the_dialog_keeps_its_keys(
+        cx: &mut TestAppContext,
+    ) {
+        let (form, cx) = cx.add_window_view(|_, cx| Form {
+            field: cx.focus_handle(),
+            pressed: 0,
+            sent: 0,
+            closed: 0,
+            gone: false,
+        });
+        cx.run_until_parked();
+        let field = form.read_with(cx, |f, _| f.field.clone());
+        let focused = |cx: &mut VisualTestContext| cx.update(|w, _| field.is_focused(w));
+        let counts =
+            |cx: &mut VisualTestContext| form.read_with(cx, |f, _| (f.pressed, f.sent, f.closed));
+
+        press("field", cx);
+        assert!(focused(cx));
+        press("button", cx);
+        assert!(!focused(cx));
+        assert_eq!(counts(cx), (1, 0, 0));
+        // Ctrl+Enter sends the form, without pressing the button.
+        cx.simulate_keystrokes("ctrl-enter");
+        assert_eq!(counts(cx), (1, 1, 0));
+        // So it does once the button pressed is gone.
+        press("remove", cx);
+        assert!(cx.debug_bounds("remove").is_none());
+        cx.simulate_keystrokes("ctrl-enter");
+        assert_eq!(counts(cx), (1, 2, 0));
+
+        press("field", cx);
+        assert!(focused(cx));
+        press("room", cx);
+        assert!(!focused(cx));
+        cx.simulate_keystrokes("ctrl-enter");
+        cx.simulate_keystrokes("escape");
+        assert_eq!(counts(cx), (1, 3, 1));
     }
 }

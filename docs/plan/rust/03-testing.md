@@ -18,7 +18,7 @@ answers, files and pixels with the reference directly.
 | Recorded sessions | `packages/testing/fixtures/threads/` | `cargo test` | The 42 recorded Claude and Codex sessions produce the same items through the Rust translators |
 | Prompts | `rust/prompts/tests/` | `cargo test`, fixtures from Node | Every prompt, filled with the same inputs, is the same text, byte for byte |
 | Whole server | `apps/server/tests/e2e/` (25 test files), unchanged | Vitest, with `HUNTAWAY_IMPL=rust`, which has `bin/huntaway` exec `huntaway-rs` in place of Node | The TypeScript e2e suite passes against the Rust host, through the launcher |
-| Whole app | `apps/web/tests/ui/` (125 files) | Playwright, four pairings (below) | Behaviour, found by text and role |
+| Whole app | `apps/web/tests/ui/` (124 files) | Playwright, four pairings (below) | Behaviour, found by text and role |
 | Screens | `scripts/ui-compare.mjs`, `tests/parity/ui-cases.json` | Playwright, one server, two pages | The GPUI page looks like the React page: mismatch under each screen's threshold, boxes in place |
 | Shim | `rust/shim/tests/` | `cargo test` | As now |
 
@@ -242,7 +242,7 @@ remote, a fake agent for service tests, and the fake GitHub's state. As built (R
 
 ## The UI checks on the GPUI page
 
-The 125 files of `apps/web/tests/ui` find things by visible text and role and act through Playwright. On the GPUI page
+The 124 files of `apps/web/tests/ui` find things by visible text and role and act through Playwright. On the GPUI page
 they act through the accessibility mirror ([02-ui.md](02-ui.md#the-gaps-and-how-each-is-closed)): a mirror node has
 the role, name, placeholder and title of its element, its box is the element's box, and pointer events on it reach
 the canvas at the same point, so a click passes Playwright's actionability checks and lands where a user's would.
@@ -745,7 +745,7 @@ ui-compare.mjs puts `${NAME}` in a screen's path from the env file (`--only '^le
 | `learn.guide.hover` (clangd's hover open; needs clangd) | 1.07–1.09 % | 2.0 % | 0.13 % | 0.4 % |
 | `learn.guide.diagram` (a Mermaid diagram by the page's mermaid.js) | 1.18–1.20 % | 2.0 % | 0.39 % | 0.6 % |
 | `learn.new` (New subject) | 0.59 % | 1.0 % | 0.07 % | 0.2 % |
-| `learn.new.reads` (two projects to read picked) | 0.61 % | 1.0 % | 0.10 % | 0.2 % |
+| `learn.new.reads` (two projects to read picked) | 0.61 % | 1.0 % | 0.09 % | 0.2 % |
 | `learn.new.reads.phone` (the same on a phone) | 1.58 % | 2.0 % | 0.23 % | 0.3 % |
 
 Behaviour: `node rust/editor/parity/code-editor.mjs --env <that env>` types the same keys into the `src/add.c` editor

@@ -50,7 +50,11 @@ pub fn project_chip(
             }
         })
         .when(off, |d| d.opacity(0.4))
-        .when(!off, |d| d.cursor_pointer().on_click(on_click))
+        .when(!off, |d| {
+            huntaway_widgets::focus::button(d)
+                .cursor_pointer()
+                .on_click(on_click)
+        })
         .when(on, |d| d.child(icon(Icon::Check, 11., theme::accent())))
         .child(
             div()

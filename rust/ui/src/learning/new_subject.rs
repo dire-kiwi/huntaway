@@ -664,6 +664,7 @@ impl Render for NewSubject {
             let picked = self.existing == on;
             div()
                 .id(SharedString::from(format!("docs-{on}")))
+                .map(huntaway_widgets::focus::button)
                 .rounded_full()
                 .border_1()
                 .px(px(12.))
