@@ -1131,7 +1131,15 @@ async fn the_board_s_own_gh_calls_time_out_and_say_so() {
     let (gh, _root) = gh_over(&fake, &[], None);
     let sleepy = tempfile::tempdir().unwrap();
     let bin = sleepy.path().join("gh").to_string_lossy().into_owned();
-    exec_script(&bin, "#!/bin/sh\nsleep 30\n");
+    // On SIGTERM it finishes what it's at: waited for, so nothing it does comes after the failure is told.
+    let finished = sleepy.path().join("finished");
+    exec_script(
+        &bin,
+        &format!(
+            "#!/bin/sh\ntrap 'sleep 0.2; echo > {}; exit 0' TERM\nsleep 30 & wait\n",
+            finished.display()
+        ),
+    );
     let mut config = gh.config.clone();
     config.gh_bin = bin;
     let gh = Gh::new(config, Git::new(vec![]));
@@ -1139,14 +1147,15 @@ async fn the_board_s_own_gh_calls_time_out_and_say_so() {
         .gh(
             &["pr".into(), "view".into(), "1".into()],
             &GhCallOptions {
-                timeout: Some(Duration::from_millis(300)),
+                timeout: Some(Duration::from_secs(1)),
                 ..Default::default()
             },
         )
         .await
         .unwrap_err()
         .message;
-    assert_eq!(why, "gh pr view timed out after 300ms");
+    assert_eq!(why, "gh pr view timed out after 1s");
+    assert!(finished.exists());
 }
 
 #[tokio::test]

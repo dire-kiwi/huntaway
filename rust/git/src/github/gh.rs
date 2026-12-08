@@ -14,7 +14,7 @@ use std::process::Stdio;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use huntaway_platform::proc::format_duration;
+use huntaway_platform::proc::{Running, format_duration};
 use huntaway_shared::gh::{
     ACCOUNT_ENV, Env, GH_BIN_ENV, GH_CONFIG_ROOT_ENV, GH_FIXED_ENV, GIT_TOKEN_ENV, GhAccount,
     STALE_CONFIG_MS, account_env, account_name, check_git_urls, check_targets, dash_c,
@@ -171,28 +171,6 @@ struct Ran {
     stderr: String,
 }
 
-/// Sends a process group SIGTERM when dropped before it ended (its caller stopped waiting, or its time was up), and
-/// SIGKILL a little later: the fake gh, holding its state's lock, finishes on SIGTERM.
-struct Group(Option<i32>);
-
-impl Drop for Group {
-    fn drop(&mut self) {
-        if let Some(pgid) = self.0 {
-            // SAFETY: kill(2) on a negative pid signals the group; one that's gone gives ESRCH, ignored.
-            unsafe {
-                libc::kill(-pgid, libc::SIGTERM);
-            }
-            std::thread::spawn(move || {
-                std::thread::sleep(Duration::from_secs(3));
-                // SAFETY: as above.
-                unsafe {
-                    libc::kill(-pgid, libc::SIGKILL);
-                }
-            });
-        }
-    }
-}
-
 async fn collect(mut stream: impl AsyncRead + Unpin) -> Vec<u8> {
     let mut kept = Vec::new();
     let mut buf = vec![0u8; 64 * 1024];
@@ -208,8 +186,8 @@ async fn collect(mut stream: impl AsyncRead + Unpin) -> Vec<u8> {
     }
 }
 
-/// Run `program` to its end within `timeout`: how it ended, or None when its time was up. Fails when it couldn't
-/// start.
+/// Run `program` to its end within `timeout`: how it ended, or None when its time was up, once it has been stopped
+/// with all it started ([`Running`]). Fails when it couldn't start.
 async fn execute(
     program: &str,
     args: &[String],
@@ -221,8 +199,7 @@ async fn execute(
     cmd.args(args)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .process_group(0);
+        .stderr(Stdio::piped());
     if let Some(cwd) = cwd {
         cmd.current_dir(cwd);
     }
@@ -232,10 +209,9 @@ async fn execute(
             None => cmd.env_remove(k),
         };
     }
-    let mut child = cmd.spawn().map_err(|e| e.to_string())?;
-    let mut group = Group(child.id().map(|id| id as i32));
-    let stdout = child.stdout.take();
-    let stderr = child.stderr.take();
+    let mut running = Running::spawn(&mut cmd).map_err(|e| e.to_string())?;
+    let stdout = running.stdout.take();
+    let stderr = running.stderr.take();
     let finished = async {
         let out = async {
             match stdout {
@@ -249,12 +225,14 @@ async fn execute(
                 None => vec![],
             }
         };
-        tokio::join!(out, err, child.wait())
+        tokio::join!(out, err, running.wait())
     };
-    let Ok((out, err, status)) = tokio::time::timeout(timeout, finished).await else {
+    let done = tokio::time::timeout(timeout, finished).await;
+    let Ok((out, err, status)) = done else {
+        running.stop().await;
         return Ok(None);
     };
-    group.0 = None;
+    running.ended();
     let status = status.map_err(|e| e.to_string())?;
     use std::os::unix::process::ExitStatusExt;
     Ok(Some(Ran {

@@ -3129,7 +3129,6 @@ dependencies = [
  "huntaway-threads",
  "indexmap",
  "jiff",
- "libc",
  "regex",
  "rusqlite",
  "serde",

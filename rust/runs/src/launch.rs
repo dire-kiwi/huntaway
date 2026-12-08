@@ -32,6 +32,7 @@ use huntaway_git::checkpoints::{Checkpoints, StartedRun};
 use huntaway_git::worktrees::WorktreeError;
 use huntaway_platform::db::Db;
 use huntaway_platform::keyed_lock::{KeyedLock, LockKey};
+use huntaway_platform::proc::{Proc, RunOptions};
 use huntaway_protocol::contracts::{
     PermissionMode, Status, Task, TaskKind, TaskType, WorktreeState,
 };
@@ -988,30 +989,14 @@ impl LaunchFacts {
 
     /// Git run in `cwd` (with `stdin`): its output, or None if it failed.
     async fn git(cwd: &str, args: &[&str], stdin: Option<&str>) -> Option<String> {
-        use tokio::io::AsyncWriteExt;
-        let mut cmd = tokio::process::Command::new("git");
-        cmd.args(args)
-            .current_dir(cwd)
-            .stdin(if stdin.is_some() {
-                std::process::Stdio::piped()
-            } else {
-                std::process::Stdio::null()
-            })
-            .stdout(std::process::Stdio::piped())
-            .stderr(std::process::Stdio::null())
-            .kill_on_drop(true);
-        let mut child = cmd.spawn().ok()?;
-        if let (Some(text), Some(mut pipe)) = (stdin, child.stdin.take()) {
-            let _ = pipe.write_all(text.as_bytes()).await;
-        }
-        let out =
-            tokio::time::timeout(std::time::Duration::from_secs(30), child.wait_with_output())
-                .await
-                .ok()?
-                .ok()?;
-        out.status
-            .success()
-            .then(|| String::from_utf8_lossy(&out.stdout).into_owned())
+        let options = RunOptions {
+            cwd: Some(cwd.into()),
+            timeout: Some(std::time::Duration::from_secs(30)),
+            stdin: stdin.map(str::to_owned),
+            ..Default::default()
+        };
+        let out = Proc::new().run("git", args, options).await.ok()?;
+        (out.code == 0).then_some(out.stdout)
     }
 
     /// The repository's git directory (shared by its worktrees) that `cwd` is in, absolute; None outside one.

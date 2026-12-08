@@ -1,17 +1,17 @@
 //! Running commands (apps/server/src/platform/Proc.ts; docs/plan/06-server.md, Proc): to their end, with a timeout,
-//! a cap on what is kept of their output, and their whole process tree killed when the time is up or the caller stops
-//! waiting. Agents do not run through this: they run under ia-shim and outlive the server.
+//! a cap on what is kept of their output, and their whole process tree stopped when the time is up or the caller stops
+//! waiting ([`Running`]). Agents do not run through this: they run under ia-shim and outlive the server.
 //!
 //! Each command leads a process group of its own, so what it starts (a shell's children, git's helpers) goes with it.
 //! What it inherits is the server's environment with [`RunOptions::env`] applied; what the server starts for agents and
 //! projects passes [`crate::config::ServerConfig::agent_env`] there.
 
 use std::path::PathBuf;
-use std::process::Stdio;
+use std::process::{ExitStatus, Stdio};
 use std::time::Duration;
 
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWriteExt};
-use tokio::process::Command;
+use tokio::process::{Child, ChildStderr, ChildStdin, ChildStdout, Command};
 
 /// `bash -c WATCHDOG <name> <command> <args…>` runs the command with its stdin taken from the server's pipe: when that
 /// closes (the server is gone), its process group (spawn it as a group's leader) dies. SSH links' tunnels, tailcat's
@@ -109,17 +109,102 @@ pub fn write_executable(
     }
 }
 
-/// Kills a process group when dropped, unless it has ended.
-struct Group(Option<i32>);
+/// How long a command has after SIGTERM to end, with all it started, before it's killed.
+pub const STOP_GRACE: Duration = Duration::from_secs(3);
 
-impl Drop for Group {
-    fn drop(&mut self) {
-        if let Some(pgid) = self.0 {
-            // SAFETY: kill(2) with a negative pid signals the group; a group that is gone gives ESRCH, ignored.
-            unsafe {
-                libc::kill(-pgid, libc::SIGKILL);
+/// Signals the process group `pgid`: whether it's still there (a group that is gone gives ESRCH). With signal 0, only
+/// looks.
+fn signal_group(pgid: i32, signal: i32) -> bool {
+    // SAFETY: kill(2) with a negative pid signals the group, and touches no memory of ours.
+    unsafe { libc::kill(-pgid, signal) == 0 }
+}
+
+/// Waits for `child` and everything else in its group to go: whether they did within [`STOP_GRACE`].
+async fn gone(child: &mut Child, pgid: i32) -> bool {
+    tokio::time::timeout(STOP_GRACE, async {
+        let _ = child.wait().await;
+        // What it started isn't this process's to wait for, so it's looked for.
+        while signal_group(pgid, 0) {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .is_ok()
+}
+
+/// A command that leads a process group of its own, until [`Running::ended`]. Stopped before that, the whole group is
+/// sent SIGTERM (on which git removes its lock files, which SIGKILL would leave to fail every later command in the
+/// worktree), and SIGKILL if any of it is left after [`STOP_GRACE`]: a hook or a push's helper that ran on would change
+/// things after its failure was reported. [`Running::stop`] waits for that, for a command whose time is up; dropped
+/// (its caller stopped waiting), the same happens in the background.
+pub struct Running {
+    pub stdin: Option<ChildStdin>,
+    pub stdout: Option<ChildStdout>,
+    pub stderr: Option<ChildStderr>,
+    /// None once it has ended or is being stopped.
+    child: Option<Child>,
+    pgid: i32,
+}
+
+impl Running {
+    pub fn spawn(command: &mut Command) -> std::io::Result<Running> {
+        let mut child = command.process_group(0).spawn()?;
+        let pgid = child
+            .id()
+            .and_then(|id| i32::try_from(id).ok())
+            .ok_or_else(|| std::io::Error::other("the process has no id"))?;
+        Ok(Running {
+            stdin: child.stdin.take(),
+            stdout: child.stdout.take(),
+            stderr: child.stderr.take(),
+            child: Some(child),
+            pgid,
+        })
+    }
+
+    /// Waits for the command itself to exit.
+    pub async fn wait(&mut self) -> std::io::Result<ExitStatus> {
+        match self.child.as_mut() {
+            Some(child) => child.wait().await,
+            None => Err(std::io::Error::other("the process was stopped")),
+        }
+    }
+
+    /// It ended by itself: what it left running was started to outlive it, and is left alone.
+    pub fn ended(mut self) {
+        self.child = None;
+    }
+
+    /// Stops it with everything it started, and waits until they have gone. Goes on if the caller stops waiting.
+    pub async fn stop(mut self) {
+        if let Some(stopping) = self.stopping() {
+            let _ = stopping.await;
+        }
+    }
+
+    fn stopping(&mut self) -> Option<tokio::task::JoinHandle<()>> {
+        let mut child = self.child.take()?;
+        let pgid = self.pgid;
+        signal_group(pgid, libc::SIGTERM);
+        match tokio::runtime::Handle::try_current() {
+            Ok(rt) => Some(rt.spawn(async move {
+                if !gone(&mut child, pgid).await {
+                    signal_group(pgid, libc::SIGKILL);
+                    gone(&mut child, pgid).await;
+                }
+            })),
+            // No runtime to wait in (it is shutting down): killed now.
+            Err(_) => {
+                signal_group(pgid, libc::SIGKILL);
+                None
             }
         }
+    }
+}
+
+impl Drop for Running {
+    fn drop(&mut self) {
+        self.stopping();
     }
 }
 
@@ -148,7 +233,7 @@ impl Proc {
     }
 
     /// Runs `command` with `args` to its end and keeps its output (up to [`MAX_OUTPUT`] each). Fails if it can't
-    /// start, or doesn't end within its time (then its process group is killed). Dropping the future kills it too.
+    /// start, or doesn't end within its time (once its process group is stopped). Dropping the future stops it too.
     pub async fn run(
         &self,
         command: &str,
@@ -175,9 +260,7 @@ impl Proc {
                 Stdio::null()
             })
             .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .process_group(0)
-            .kill_on_drop(true);
+            .stderr(Stdio::piped());
         if let Some(cwd) = &options.cwd {
             cmd.current_dir(cwd);
         }
@@ -187,12 +270,11 @@ impl Proc {
                 None => cmd.env_remove(k),
             };
         }
-        let mut child = cmd.spawn().map_err(|e| fail(e.to_string()))?;
-        let mut group = Group(child.id().map(|id| id as i32));
-        let stdin = child.stdin.take();
+        let mut running = Running::spawn(&mut cmd).map_err(|e| fail(e.to_string()))?;
+        let stdin = running.stdin.take();
         let input = options.stdin.clone();
-        let stdout = child.stdout.take();
-        let stderr = child.stderr.take();
+        let stdout = running.stdout.take();
+        let stderr = running.stderr.take();
         let finished = async {
             let write = async {
                 if let (Some(mut pipe), Some(text)) = (stdin, input) {
@@ -212,22 +294,19 @@ impl Proc {
                     None => vec![],
                 }
             };
-            let ((), out, err, status) = tokio::join!(write, out, err, child.wait());
+            let ((), out, err, status) = tokio::join!(write, out, err, running.wait());
             (out, err, status)
         };
-        let (out, err, status) = match tokio::time::timeout(timeout, finished).await {
-            Ok(done) => done,
-            Err(_) => {
-                return Err(fail(format!(
-                    "timed out after {}",
-                    format_duration(timeout)
-                )));
-            }
+        let done = tokio::time::timeout(timeout, finished).await;
+        let Ok((out, err, status)) = done else {
+            running.stop().await;
+            return Err(fail(format!(
+                "timed out after {}",
+                format_duration(timeout)
+            )));
         };
+        running.ended();
         let status = status.map_err(|e| fail(e.to_string()))?;
-        // It ended, and with it the reads of its pipes: what it left running in its group is left alone only if the
-        // group has gone. Nothing to kill otherwise.
-        group.0 = None;
         use std::os::unix::process::ExitStatusExt;
         let code = status
             .code()
@@ -376,6 +455,28 @@ mod tests {
             .await
             .expect("the grandchild was killed")
             .unwrap();
+    }
+
+    #[tokio::test]
+    async fn the_time_up_is_told_once_the_command_has_gone() {
+        let dir = tempfile::tempdir().unwrap();
+        let finished = dir.path().join("finished");
+        let script = format!(
+            "trap 'sleep 0.2; echo > {}; exit 0' TERM; sleep 1000 & wait",
+            finished.display()
+        );
+        Proc::new()
+            .run(
+                "sh",
+                &sh(&script),
+                RunOptions {
+                    timeout: Some(Duration::from_secs(1)),
+                    ..Default::default()
+                },
+            )
+            .await
+            .unwrap_err();
+        assert!(finished.exists());
     }
 
     #[test]

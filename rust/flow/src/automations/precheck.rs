@@ -5,6 +5,7 @@
 use std::process::Stdio;
 use std::time::Duration;
 
+use huntaway_platform::proc::Running;
 use tokio::io::AsyncReadExt;
 
 use super::delivery::cut;
@@ -104,21 +105,18 @@ pub async fn run_precheck_for(
         .current_dir(cwd)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .process_group(0)
-        .kill_on_drop(true);
+        .stderr(Stdio::piped());
     for (k, v) in env {
         match v {
             Some(v) => cmd.env(k, v),
             None => cmd.env_remove(k),
         };
     }
-    let mut child = cmd
-        .spawn()
-        .map_err(|e| failed(format!("its precheck failed: {e}")))?;
-    let pid = child.id();
-    let stdout = child.stdout.take();
-    let stderr = child.stderr.take();
+    // Stopped with all it started when its time is up or the run goes.
+    let mut running =
+        Running::spawn(&mut cmd).map_err(|e| failed(format!("its precheck failed: {e}")))?;
+    let stdout = running.stdout.take();
+    let stderr = running.stderr.take();
     let ran = tokio::time::timeout(limit, async {
         let out = async {
             match stdout {
@@ -132,21 +130,17 @@ pub async fn run_precheck_for(
                 None => String::new(),
             }
         };
-        let (out, err, status) = tokio::join!(out, err, child.wait());
-        (out, err, status)
+        tokio::join!(out, err, running.wait())
     })
     .await;
     let Ok((stdout, stderr, status)) = ran else {
-        if let Some(pid) = pid {
-            // Its whole process group, as Effect's detached child is killed.
-            // SAFETY: a plain kill(2) of the process group it leads.
-            unsafe { libc::kill(-(pid as i32), libc::SIGKILL) };
-        }
+        running.stop().await;
         return Err(failed(format!(
             "its precheck failed: it was still running after {}",
             effect_duration(limit)
         )));
     };
+    running.ended();
     let status = status.map_err(|e| failed(format!("its precheck failed ({e})")))?;
     let Some(code) = status.code() else {
         return Err(failed("its precheck failed (it was killed by a signal)"));
@@ -188,5 +182,42 @@ fn effect_duration(d: Duration) -> String {
         (0, s) => format!("{s}s"),
         (m, 0) => format!("{m}m"),
         (m, s) => format!("{m}m {s}s"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// What a precheck started goes with it, when its run goes (its task aborted) and when its time is up.
+    #[tokio::test]
+    async fn what_a_precheck_started_goes_with_it() {
+        for limit in [PRECHECK_LIMIT, Duration::from_secs(1)] {
+            let dir = tempfile::tempdir().unwrap();
+            let cwd = dir.path().to_str().unwrap().to_owned();
+            // Its `sleep` holds a connection open, whose other end sees it close once that has gone.
+            let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let port = listener.local_addr().unwrap().port();
+            let command =
+                format!("exec 3<>/dev/tcp/127.0.0.1/{port}; sleep 1000 & echo up >&3; wait");
+            let run =
+                tokio::spawn(async move { run_precheck_for(&[], &command, &cwd, limit).await });
+            let (mut held, _) = listener.accept().await.unwrap();
+            held.read_exact(&mut [0u8; 3]).await.unwrap();
+            if limit == PRECHECK_LIMIT {
+                run.abort();
+            } else {
+                let stopped = run.await.unwrap().unwrap_err();
+                assert_eq!(
+                    stopped.detail,
+                    "its precheck failed: it was still running after 1s"
+                );
+            }
+            let mut rest = vec![];
+            tokio::time::timeout(Duration::from_secs(30), held.read_to_end(&mut rest))
+                .await
+                .expect("it ran on")
+                .unwrap();
+        }
     }
 }
