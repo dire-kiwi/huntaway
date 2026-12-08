@@ -3,8 +3,8 @@
 //! stack again, and the header's switch, which gathers or spreads them all.
 
 use gpui::{
-    AnyElement, App, Entity, FontWeight, HighlightStyle, Hsla, IntoElement, ParentElement,
-    SharedString, Styled, StyledText, Window, div, prelude::*, px,
+    AnyElement, App, Entity, FocusHandle, FontWeight, HighlightStyle, Hsla, IntoElement,
+    ParentElement, SharedString, Styled, StyledText, Window, div, prelude::*, px,
 };
 use huntaway_a11y::{Node, Role};
 use huntaway_protocol::domain::{
@@ -304,9 +304,11 @@ fn stack_bar(
             .child(huntaway_a11y::open(
                 Node::new(Role::Button)
                     .name(label.clone())
-                    .title(label)
+                    .title(label.clone())
                     .attr("data-part", t.id.clone()),
             ))
+            .tooltip(tooltip::text(label))
+            .map(focus::button)
             .flex_1()
             .min_w_0()
             .my(px(-4.))
@@ -345,6 +347,8 @@ fn stack_bar(
         })
 }
 
+const SPREAD_TITLE: &str = "Spread the stack: show its levels' own cards";
+
 /// A small square button on the card's header (`h-6 w-6 rounded-md border bg-raised`).
 fn header_button(
     id: SharedString,
@@ -365,6 +369,7 @@ fn header_button(
         .border_color(border)
         .bg(theme::raised())
         .cursor_pointer()
+        .map(focus::button)
         .child(icon(ic, 13., color))
 }
 
@@ -446,6 +451,21 @@ pub fn stack_card(
     g: &Gathered,
     anchor: &T,
     env: &crate::board::card::CardEnv,
+) -> AnyElement {
+    let id = SharedString::from(format!("stack-focus-{}", g.stack.key));
+    let (this, g, anchor, env) = (this.clone(), g.clone(), anchor.clone(), env.clone());
+    focus::stop(id, move |focus, window, cx| {
+        drawn_card(&this, &g, &anchor, &env, &focus, window, cx)
+    })
+    .into_any_element()
+}
+
+fn drawn_card(
+    this: &Entity<Extras>,
+    g: &Gathered,
+    anchor: &T,
+    env: &crate::board::card::CardEnv,
+    focus: &FocusHandle,
     window: &Window,
     cx: &App,
 ) -> AnyElement {
@@ -565,14 +585,25 @@ pub fn stack_card(
         .key(format!("stack:{key}"))
         .attr("data-stack", key.clone())
         .attr("data-drop-before", anchor.id.clone());
-    let mut card_node = Node::new(Role::Button)
-        .name(format!("Stack: {title}"))
-        .title(format!("Opens {}", opens_task.title))
-        .attr("tabindex", "0");
-    if open {
-        card_node = card_node.attr("aria-current", "true");
-    }
     let card_title = format!("Opens {}", opens_task.title);
+    let card_node = crate::board::card::opens(
+        Node::new(Role::Button)
+            .name(format!("Stack: {title}"))
+            .title(card_title.clone()),
+        focus,
+        open,
+    );
+    let pressed = {
+        let (view, key) = (view.clone(), key.clone());
+        crate::parts::Places::long_press(move |at, window, cx| {
+            view.update(cx, |b, cx| b.open_stack_menu(&key, at, window, cx));
+        })
+    };
+    let thread_title = if thread_asks {
+        "The stack's thread is asking you something"
+    } else {
+        "The stack's thread: message it to restack the stack, or anything else about the stack as a whole"
+    };
     div()
         .id(SharedString::from(format!("stack-{key}")))
         .child(huntaway_a11y::open(stack_node))
@@ -586,10 +617,12 @@ pub fn stack_card(
                 .id(SharedString::from(format!("stack-card-{key}")))
                 .child(huntaway_a11y::open(card_node))
                 .child(places.measure(format!("stack-of:{}", anchor.id)))
-                .map(focus::button)
+                .track_focus(focus)
+                .focus_visible(huntaway_widgets::controls::focus_ring)
                 .tooltip(tooltip::text(card_title))
                 .on_click(on_open)
                 .on_mouse_down(gpui::MouseButton::Right, on_menu)
+                .child(pressed)
                 .when(draggable, |d| {
                     let places = places.clone();
                     let anchor = anchor.id.clone();
@@ -672,12 +705,9 @@ pub fn stack_card(
                                     .child(huntaway_a11y::open(
                                         Node::new(Role::Button)
                                             .name("Open the stack's thread")
-                                            .title(if thread_asks {
-                                                "The stack's thread is asking you something"
-                                            } else {
-                                                "The stack's thread: message it to restack the stack, or anything else about the stack as a whole"
-                                            }),
+                                            .title(thread_title),
                                     ))
+                                    .tooltip(tooltip::text(thread_title))
                                     .on_click(on_thread),
                                 )
                                 .child(
@@ -690,8 +720,9 @@ pub fn stack_card(
                                     .child(huntaway_a11y::open(
                                         Node::new(Role::Button)
                                             .name("Spread the stack")
-                                            .title("Spread the stack: show its levels' own cards"),
+                                            .title(SPREAD_TITLE),
                                     ))
+                                    .tooltip(tooltip::text(SPREAD_TITLE))
                                     .on_click(spread),
                                 )
                                 .when(narrow, |d| {
@@ -712,6 +743,7 @@ pub fn stack_card(
                                             .mr(px(-8.))
                                             .size(px(32.))
                                             .rounded(px(6.))
+                                            .map(focus::button)
                                             .cursor_pointer()
                                             .hover(|st| st.bg(theme::white(0.05)))
                                             .child(icon(Icon::Ellipsis, 16., theme::faint()))
@@ -833,8 +865,12 @@ pub fn stack_tab(this: &Entity<Extras>, s: &Stack, task_id: &str) -> AnyElement 
     div()
         .id(SharedString::from(format!("stack-tab-{task_id}")))
         .child(huntaway_a11y::open(
-            Node::new(Role::Button).name("Gather the stack").title(tip),
+            Node::new(Role::Button)
+                .name("Gather the stack")
+                .title(tip.clone()),
         ))
+        .tooltip(tooltip::text(tip))
+        .map(focus::button)
         .absolute()
         .top(px(1.))
         .right(px(8.))

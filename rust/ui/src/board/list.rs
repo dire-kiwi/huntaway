@@ -2,8 +2,8 @@
 //! dragged onto a section moves there.
 
 use gpui::{
-    AnyElement, Context, DragMoveEvent, IntoElement, ParentElement, SharedString, Styled, Window,
-    div, prelude::*, px,
+    AnyElement, Context, DragMoveEvent, IntoElement, ParentElement, SharedString, Styled, div,
+    prelude::*, px,
 };
 use huntaway_protocol::domain::Status;
 use huntaway_widgets::status::status_icon;
@@ -22,7 +22,6 @@ fn rows(
     b: &TaskBoard,
     hot: bool,
     manual: bool,
-    window: &Window,
 ) -> impl IntoElement {
     let target = b
         .drop_target
@@ -62,7 +61,7 @@ fn rows(
                 .min_h(px(top(i + 1) - top(i)))
                 .when(i > 0, |d| d.border_t_1().border_color(theme::line()))
                 .children(line)
-                .child(card::task_row(t, env, window))
+                .child(card::task_row(t, env))
         }))
         .when(
             manual && target.as_ref().is_some_and(|x| x.before.is_none()),
@@ -142,7 +141,6 @@ pub fn list_view(
     b: &TaskBoard,
     tasks: &BoardTasks,
     env: &CardEnv,
-    window: &Window,
     cx: &mut Context<TaskBoard>,
 ) -> impl IntoElement {
     let manual = b.sort(cx) == SortKey::Manual;
@@ -247,7 +245,7 @@ pub fn list_view(
                         };
                         d.child(dashed(t, hot))
                     } else {
-                        d.child(rows(items, &env, Some(s), b, hot, manual, window))
+                        d.child(rows(items, &env, Some(s), b, hot, manual))
                     }
                 })
                 .a11y(
@@ -295,15 +293,7 @@ pub fn list_view(
                         false,
                     ))
                 } else {
-                    d.child(rows(
-                        &tasks.shown_archived,
-                        &env,
-                        None,
-                        b,
-                        false,
-                        false,
-                        window,
-                    ))
+                    d.child(rows(&tasks.shown_archived, &env, None, b, false, false))
                 }
             })
             .a11y(

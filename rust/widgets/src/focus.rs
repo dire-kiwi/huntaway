@@ -1,7 +1,10 @@
 //! Tab and Shift+Tab, as a browser moves the keyboard's focus: through the window's tab stops in order
 //! ([`tab_navigation`] on a window's root), and round a dialog's alone while it's open ([`trap`]).
 
-use gpui::{App, FocusHandle, InteractiveElement, StatefulInteractiveElement, Window, actions};
+use gpui::{
+    AnyElement, App, ElementId, FocusHandle, InteractiveElement, IntoElement, RenderOnce,
+    StatefulInteractiveElement, Window, actions,
+};
 
 use crate::controls::focus_ring;
 
@@ -41,6 +44,41 @@ pub fn cycle(within: &FocusHandle, forward: bool, window: &mut Window, cx: &mut 
 /// the focus, with no ring, Tab stops at it, with one, and Enter and Space press it.
 pub fn button<E: StatefulInteractiveElement>(el: E) -> E {
     el.tab_index(0).focus_visible(focus_ring)
+}
+
+/// An element drawn with a focus of its own that Tab stops at, kept under `id` between frames: for what must know the
+/// handle ([`button`] doesn't give one), such as a card whose node says it has the keyboard.
+#[derive(IntoElement)]
+pub struct Stop {
+    id: ElementId,
+    draw: Draw,
+}
+
+type Draw = Box<dyn FnOnce(FocusHandle, &mut Window, &mut App) -> AnyElement>;
+
+pub fn stop(
+    id: impl Into<ElementId>,
+    draw: impl FnOnce(FocusHandle, &mut Window, &mut App) -> AnyElement + 'static,
+) -> Stop {
+    Stop {
+        id: id.into(),
+        draw: Box::new(draw),
+    }
+}
+
+impl RenderOnce for Stop {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let focus = window.use_keyed_state(self.id, cx, |_, cx| {
+            cx.focus_handle().tab_stop(true).tab_index(0)
+        });
+        let focus = focus.read(cx).clone();
+        (self.draw)(focus, window, cx)
+    }
+}
+
+/// Whether the keyboard moved the focus to `focus`'s element (a browser's `:focus-visible`).
+pub fn visible(focus: &FocusHandle, window: &Window) -> bool {
+    focus.is_focused(window) && window.last_input_was_keyboard()
 }
 
 /// Keeps Tab and Shift+Tab inside `within`'s element: put on a dialog's box (Modal.tsx's Tab handling).

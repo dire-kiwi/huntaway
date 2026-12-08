@@ -8,7 +8,7 @@ use std::collections::HashSet;
 
 use gpui::{
     AnyElement, App, Context, DragMoveEvent, Entity, IntoElement, ParentElement, SharedString,
-    Styled, Window, div, prelude::*, px,
+    Styled, div, prelude::*, px,
 };
 use huntaway_a11y::{A11yExt as _, Node, Role};
 use huntaway_protocol::domain::Status;
@@ -360,7 +360,7 @@ pub fn kanban_lanes(
                         .flex_none()
                         .gap(px(8.))
                         .when(before, |d| d.child(line()))
-                        .child(card::task_card(t, &env, false, vec![]))
+                        .child(card::task_card(t, &env, false))
                 }))
                 .when(here.is_some_and(|h| h.before.is_none()), |d| {
                     d.child(line())
@@ -433,7 +433,6 @@ pub fn list_lanes(
     tasks: &BoardTasks,
     env: &CardEnv,
     can_add: bool,
-    window: &Window,
     cx: &mut Context<TaskBoard>,
 ) -> AnyElement {
     let mut env = env.clone();
@@ -488,7 +487,7 @@ pub fn list_lanes(
                             .children(items.iter().enumerate().map(|(i, t)| {
                                 div()
                                     .when(i > 0, |d| d.border_t_1().border_color(theme::line()))
-                                    .child(card::task_row(t, &env, window))
+                                    .child(card::task_row(t, &env))
                             })),
                     )
                 }

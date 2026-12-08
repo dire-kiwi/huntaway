@@ -209,13 +209,17 @@ impl Render for WindowRoot {
     }
 }
 
-/// What a window's root draws: `view`, in the accessibility tree's root, after `window_controls`' start of a frame.
+/// What a window's root draws: `view`, in the accessibility tree's root, after `window_controls`' start of a frame. Tab
+/// goes through the window's tab stops, but on the web, where the page's goes through the accessibility mirror.
 pub fn window_root(view: impl gpui::IntoElement) -> impl gpui::IntoElement {
     use gpui::{ParentElement as _, Styled as _};
-    huntaway_a11y::root(
-        gpui::div()
-            .size_full()
-            .child(huntaway_widgets::window_controls::surface())
-            .child(view),
-    )
+    let root = gpui::div()
+        .size_full()
+        .child(huntaway_widgets::window_controls::surface())
+        .child(view);
+    huntaway_a11y::root(if cfg!(target_family = "wasm") {
+        root
+    } else {
+        huntaway_widgets::focus::tab_navigation(root)
+    })
 }

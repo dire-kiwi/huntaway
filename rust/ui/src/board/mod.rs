@@ -5,14 +5,16 @@
 //! - [`toolbar`]: the header's controls (the bins, the search, Filter, Sort, the view switch) and the filter bar.
 //! - [`column`]: the kanban board's columns and strips, and the narrow layout's one column at a time.
 //! - [`list`]: the list view.
-//! - [`card`]: a task's card and list row.
+//! - [`card`]: a task's card and list row, and [`badges`] what they say of it.
 //! - [`moves`]: a task moved by a drop or its menu, and what that asks first ([`move_ask`]).
 //! - [`lasso`]: the lasso and the bar of picked tasks.
 //!
 //! Hooks for the work that comes after G2.2, each marked `HOOK(G2.x)`: stacks gathered into one card and their switch
 //! (G2.3), the pens' tabs and rows (G2.3), the graph view (G2.3), New task's dialog (G2.4).
 
+pub mod badges;
 pub mod card;
+mod clock;
 pub mod column;
 pub mod dialogs;
 pub mod lasso;
@@ -130,6 +132,7 @@ pub struct TaskBoard {
     pub places: Places,
     pub(crate) focus: FocusHandle,
     _subscriptions: Vec<Subscription>,
+    _clock: gpui::Task<()>,
 }
 
 impl Focusable for TaskBoard {
@@ -209,6 +212,7 @@ impl TaskBoard {
             places: Places::default(),
             focus: cx.focus_handle(),
             _subscriptions: subs,
+            _clock: clock::start(cx),
         }
     }
 
@@ -1355,17 +1359,17 @@ impl Render for TaskBoard {
             // G2.3 hook: the Active and Inactive views' rows of pens (lanes.rs).
             View::List if lanes.is_some() => {
                 let (e, l) = lanes.as_ref().expect("lanes");
-                crate::lanes::list_lanes(e, l, &tasks, &env, true, window, cx)
+                crate::lanes::list_lanes(e, l, &tasks, &env, true, cx)
             }
             View::Board if lanes.is_some() && !narrow => {
                 let (e, l) = lanes.as_ref().expect("lanes");
                 crate::lanes::kanban_lanes(self, e, l, &tasks, &env, true, cx)
             }
-            View::List => list::list_view(self, &tasks, &env, window, cx).into_any_element(),
+            View::List => list::list_view(self, &tasks, &env, cx).into_any_element(),
             View::Board if narrow => {
                 column::narrow_columns(self, &tasks, &env, window, cx).into_any_element()
             }
-            View::Board => column::kanban(self, &tasks, &env, width, window, cx).into_any_element(),
+            View::Board => column::kanban(self, &tasks, &env, width, cx).into_any_element(),
         };
         let picked = env.picked.len();
         let menu = self.menu.clone();

@@ -76,12 +76,28 @@ pub fn pr_label(url: &str) -> String {
 /// A link that opens `url` in a new tab, without the click reaching what it's on (a card). A press gives it the focus
 /// as an `<a>`'s does, so a field being typed in is left (and saved), and a dialog it's in keeps its keys.
 pub fn link(id: impl Into<ElementId>, url: SharedString) -> gpui::Stateful<gpui::Div> {
+    link_node(id, url, crate::a11y::Node::new(crate::a11y::Role::Link))
+}
+
+/// A [`link`] that says `title` when hovered.
+pub fn titled_link(
+    id: impl Into<ElementId>,
+    url: SharedString,
+    title: SharedString,
+) -> gpui::Stateful<gpui::Div> {
+    let node = crate::a11y::Node::new(crate::a11y::Role::Link).title(title.clone());
+    link_node(id, url, node).tooltip(crate::tooltip::text(title))
+}
+
+fn link_node(
+    id: impl Into<ElementId>,
+    url: SharedString,
+    node: crate::a11y::Node,
+) -> gpui::Stateful<gpui::Div> {
     focus::button(div().id(id))
         .role(gpui::Role::Link)
         .child(crate::a11y::open(
-            crate::a11y::Node::new(crate::a11y::Role::Link)
-                .attr("href", url.clone())
-                .attr("target", "_blank"),
+            node.attr("href", url.clone()).attr("target", "_blank"),
         ))
         .cursor_pointer()
         .on_click(move |_, _, cx| {

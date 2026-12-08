@@ -310,7 +310,7 @@ fn code_width(window: &Window, code: &SharedString) -> Pixels {
 impl TextInput {
     /// A single-line field, in `ui/controls.tsx`'s `Input` style.
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let focus = cx.focus_handle();
+        let focus = cx.focus_handle().tab_stop(true);
         // Focus is also checked as it renders (focus_changed): a field focused before its window's first frame
         // isn't told by these.
         let subscriptions = vec![

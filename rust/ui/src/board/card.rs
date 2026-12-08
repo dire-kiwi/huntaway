@@ -1,29 +1,25 @@
 //! A task's card on the kanban board and its row in the list view (board/TaskCard.tsx), with what they show of it:
-//! its key and agent, its type, labels and states (`TaskBadges`, `TaskMarks`), the state at the right of its top line
+//! its key and agent, its badges and marks ([`super::badges`]), the state at the right of its top line
 //! (`CardState`), its attention reason, wait, todos, links and cost, and a plan's or group task's progress.
-//!
-//! G2.3 hooks in at [`stack_badges`] (the stack, merges-into, set and fan-out badges) and [`merge_work_mark`].
 
 use std::collections::{BTreeSet, HashMap};
 
 use gpui::{
-    AnyElement, App, Context, Div, Entity, Hsla, IntoElement, MouseButton, ParentElement, Render,
-    SharedString, Styled, Window, div, prelude::*, px,
+    AnyElement, App, Context, Div, Entity, FocusHandle, Hsla, IntoElement, MouseButton,
+    ParentElement, Render, SharedString, Styled, Window, div, prelude::*, px,
 };
 use huntaway_client::Client;
 use huntaway_client::board::Board;
-use huntaway_protocol::domain::{
-    DocumentLabel, Project, Resolution, ReviewState, Status, TodoStatus,
-};
-use huntaway_widgets::agent::{Agent, agent_mark};
+use huntaway_protocol::domain::{Project, Resolution, ReviewState, Status, TodoStatus};
+use huntaway_widgets::focus;
 use huntaway_widgets::links::{BranchIcon, checks_mark, pr_icon};
 use huntaway_widgets::status::{Run, run_state, running_dot, status_icon};
 use huntaway_widgets::theme::{self, alpha, tw};
 
-use super::TaskBoard;
+use super::{TaskBoard, badges};
 use crate::app::AppState;
 use crate::model::{self, HTask, Progress, ws};
-use crate::parts::{Places, icon, star_filled, text};
+use crate::parts::{Places, icon, text};
 use huntaway_a11y::{A11yExt as _, Node, Role};
 
 /// What every card is drawn with besides its task.
@@ -85,7 +81,7 @@ impl Render for DraggedTask {
     }
 }
 
-fn project_of<'a>(board: &'a Board, t: &HTask) -> Option<&'a Project> {
+pub(super) fn project_of<'a>(board: &'a Board, t: &HTask) -> Option<&'a Project> {
     let id = t.project_id.as_deref()?;
     board
         .projects
@@ -101,496 +97,6 @@ pub fn key_of(board: &Board, t: &HTask) -> String {
         model::key_prefix(t, project_of(board, t)),
         t.number
     )
-}
-
-/// The agent a task runs with: its own config's, else its profile's first, else Claude Code (`taskConfig`).
-fn agent_of(board: &Board, t: &HTask) -> Agent {
-    let config = |id: &str| {
-        board
-            .claude_configs
-            .iter()
-            .find(|c| c.host_id == t.host_id && c.id == id)
-    };
-    let own = t.claude_config_id.as_deref().and_then(config);
-    let own = own.or_else(|| {
-        if t.claude_config_id.is_none() && t.session_id.is_some() {
-            return None;
-        }
-        board
-            .profiles
-            .iter()
-            .find(|p| p.host_id == t.host_id && p.id == t.profile_id)
-            .and_then(|p| p.claude_config_ids.iter().find_map(|id| config(id)))
-    });
-    own.and_then(|c| serde_json::to_value(c.agent).ok())
-        .and_then(|v| v.as_str().map(Agent::parse))
-        .unwrap_or(Agent::Claude)
-}
-
-/// A badge on a card's top line: an icon and a short value (`CARD_BADGE`).
-fn card_badge(color: impl Into<Hsla>) -> Div {
-    div()
-        .flex()
-        .flex_none()
-        .items_center()
-        .gap(px(4.))
-        .whitespace_nowrap()
-        .text_color(color)
-}
-
-/// Words that only show once the card has room (`Wide`), or always in a list row.
-fn words(env: &CardEnv, compact: bool, w: impl Into<SharedString>) -> Option<AnyElement> {
-    (!compact || env.wide).then(|| div().child(huntaway_a11y::text(w)).into_any_element())
-}
-
-fn label_info(l: DocumentLabel) -> (&'static str, &'static str) {
-    match l {
-        DocumentLabel::Plan => ("clipboard-list", "plan"),
-        DocumentLabel::Artifact => ("sparkles", "artifact"),
-        DocumentLabel::Diagram => ("workflow", "diagram"),
-    }
-}
-
-/// "2/8", and with room "2/8 done" (`ProgressCount`).
-fn progress_count(env: &CardEnv, compact: bool, p: Progress) -> Div {
-    div()
-        .flex()
-        .child(huntaway_a11y::text(format!("{}/{}", p.done, p.total)))
-        .children(words(env, compact, " done"))
-}
-
-/// What kind of task it is and where it stands (`TaskBadges`).
-fn task_badges(t: &HTask, env: &CardEnv, compact: bool) -> Vec<AnyElement> {
-    let mut out: Vec<AnyElement> = vec![];
-    let progress = env.progress.get(&t.id).copied().filter(|p| p.total > 0);
-    let muted = theme::muted();
-    if model::is_group_task(t) {
-        out.push(
-            card_badge(theme::accent())
-                .child(icon("folder", 11., theme::accent()))
-                .map(|d| match progress {
-                    Some(p) if compact => d.child(progress_count(env, compact, p)),
-                    Some(p) => d.child(huntaway_a11y::text(format!("{}/{} done", p.done, p.total))),
-                    None => d.children(words(env, compact, "group task")),
-                })
-                .into_any_element(),
-        );
-    }
-    if model::is_scratch(t) {
-        out.push(
-            card_badge(theme::accent())
-                .child(icon("notebook-pen", 12., theme::accent()))
-                .children(words(env, compact, "scratch"))
-                .into_any_element(),
-        );
-    }
-    for l in model::task_labels(t) {
-        let (i, name) = label_info(l);
-        let own = progress.filter(|_| l == DocumentLabel::Plan && !model::is_group_task(t));
-        out.push(
-            card_badge(theme::accent())
-                .child(icon(i, 12., theme::accent()))
-                .map(|d| match own {
-                    Some(p) => d.child(progress_count(env, compact, p)),
-                    None => d.children(words(env, compact, name)),
-                })
-                .into_any_element(),
-        );
-    }
-    let mut state = |i: &str, w: &str| {
-        out.push(
-            card_badge(muted)
-                .child(icon(i, 11., muted))
-                .children(words(env, compact, w.to_owned()))
-                .into_any_element(),
-        );
-    };
-    if model::merge_queued(t) {
-        state("clock", "queued to merge");
-    }
-    if model::merge_awaits_approval(t) {
-        state("shield-question-mark", "merge needs approval");
-    }
-    if model::rejoins_merge(t) {
-        state("git-merge", "rejoins merge queue");
-    }
-    if model::limit_queued(t) {
-        state("hourglass", "usage resets");
-    }
-    if let Some(Some(f)) = &t.model_fallback {
-        out.push(
-            card_badge(tw::amber_300())
-                .child(icon("shield-alert", 11., tw::amber_300()))
-                .child(huntaway_a11y::text(f.to.clone()))
-                .into_any_element(),
-        );
-    }
-    out.extend(dependency_badge(t, env, compact));
-    out.extend(super::merge_badges::merges_badges(t, env, compact));
-    out.extend(stack_badges(t, env, compact));
-    out.extend(super::merge_badges::fanout_badge(t, env));
-    out.extend(review_badge(t, env, compact));
-    out
-}
-
-/// Queued for its dependencies, or which ones it still waits on (board/Dependencies.tsx's `DependencyBadge`).
-fn dependency_badge(t: &HTask, env: &CardEnv, compact: bool) -> Option<AnyElement> {
-    let project = project_of(&env.board, t);
-    let prefix = project.map_or("T", |p| p.key.as_str());
-    let merged =
-        |d: &HTask| d.status == Status::Done && d.resolution.is_none_or(|r| r == Resolution::Done);
-    let unmet: Vec<&HTask> = t
-        .depends_on
-        .iter()
-        .filter_map(|id| env.board.tasks.get(id))
-        .filter(|d| !merged(d))
-        .collect();
-    let queued =
-        t.waiting && t.status == Status::InProgress && !t.running && t.limit_reset_at.is_none();
-    if queued {
-        return Some(
-            card_badge(theme::muted())
-                .child(icon("clock", 11., theme::muted()))
-                .children(words(env, compact, "queued"))
-                .into_any_element(),
-        );
-    }
-    if unmet.is_empty() || t.status == Status::Done {
-        return None;
-    }
-    let label = match (unmet.as_slice(), compact) {
-        ([only], false) => format!("{prefix}-{}", only.number),
-        (_, false) => format!("{} deps", unmet.len()),
-        ([only], true) if env.wide => format!("{prefix}-{}", only.number),
-        ([only], true) => only.number.to_string(),
-        (_, true) if env.wide => format!("{} deps", unmet.len()),
-        (_, true) => unmet.len().to_string(),
-    };
-    Some(
-        card_badge(theme::faint())
-            .child(icon("link-2", 11., theme::faint()))
-            .child(huntaway_a11y::text(label))
-            .into_any_element(),
-    )
-}
-
-/// G2.3's badges: a stack level's (board/StackedOn.tsx's `StackedOnBadge`, `LevelsBadge`). What it merges into and
-/// what merges into it (`MergesIntoBadge`, `IncomingBadge`), its fan-out (`FanoutBadge`) and set (`SetBadge`) aren't
-/// drawn here yet.
-pub fn stack_badges(t: &HTask, env: &CardEnv, compact: bool) -> Vec<AnyElement> {
-    stacked_on_badge(t, env, compact)
-        .into_iter()
-        .chain(levels_badge(t, env, compact))
-        .collect()
-}
-
-/// A task's key as a stack badge names it: its project's prefix and number.
-fn short_key(board: &Board, t: &HTask) -> (String, i64) {
-    let prefix = project_of(board, t).map_or_else(|| "T".to_string(), |p| p.key.clone());
-    (prefix, t.number)
-}
-
-/// Its status as a stack badge says it: "merged", "closed", else its column's name (`statusLabel`).
-fn stack_status_label(t: &HTask) -> &'static str {
-    if crate::stacks::is_merged(t) {
-        "merged"
-    } else if t.status == Status::Done {
-        "closed"
-    } else {
-        model::status_label(t.status)
-    }
-}
-
-/// On a stack level's card: the task it lands after ("after SHOP-1", "stacked on SHOP-1" on GitHub), and once it's in
-/// Ready for merge that it waits for it; that it's being restacked, or couldn't be; or that the one below was closed or
-/// deleted (`StackedOnBadge`). Opens the task below.
-fn stacked_on_badge(t: &HTask, env: &CardEnv, compact: bool) -> Option<AnyElement> {
-    use huntaway_protocol::domain::TaskRestack;
-    let below_id = crate::stacks::stacked_below_id(t);
-    let below = below_id.and_then(|id| env.board.tasks.get(id));
-    let open = t.status != Status::Done;
-    #[derive(PartialEq)]
-    enum St {
-        Restack,
-        Conflict,
-        Deleted,
-        Merged,
-        Closed,
-        Open,
-    }
-    let st = if open && t.restack == Some(TaskRestack::Due) {
-        St::Restack
-    } else if open && t.restack == Some(TaskRestack::Conflict) {
-        St::Conflict
-    } else if below_id.is_none() {
-        return None;
-    } else if let Some(b) = below {
-        if crate::stacks::is_merged(b) {
-            St::Merged
-        } else if b.status == Status::Done {
-            St::Closed
-        } else {
-            St::Open
-        }
-    } else {
-        St::Deleted
-    };
-    if st == St::Merged || !open {
-        return None;
-    }
-    let github = t.github_stack.is_some();
-    let key = below.map(|b| {
-        let (p, n) = short_key(&env.board, b);
-        format!("{p}-{n}")
-    });
-    let short = below.map(|b| {
-        let (p, n) = short_key(&env.board, b);
-        if compact && !env.wide {
-            n.to_string()
-        } else {
-            format!("{p}-{n}")
-        }
-    });
-    let held = matches!(st, St::Closed | St::Deleted);
-    let waits = st == St::Open && t.status == Status::ReadyForMerge;
-    let short = short.unwrap_or_default();
-    let label = match st {
-        St::Restack => "restacking".to_string(),
-        St::Conflict => "restack conflict".to_string(),
-        St::Deleted => "below deleted".to_string(),
-        St::Closed => format!("{short} closed"),
-        _ if waits => format!("waits for {short}"),
-        _ if github => format!("stacked on {short}"),
-        _ => format!("after {short}"),
-    };
-    let by = if github { "GitHub" } else { "the board" };
-    let below_title = below.map(|b| b.title.clone()).unwrap_or_default();
-    let k = key.clone().unwrap_or_else(|| "The task below".into());
-    let title = match st {
-        St::Restack => format!("{k} is merged: {by} is restacking this onto where it went"),
-        St::Conflict => format!("{k} is merged, but the board couldn't restack this onto where it went: its agent is asked to"),
-        St::Deleted => "The task this landed after was deleted: its merge waits until you choose where it goes now (in its sidebar)".into(),
-        St::Closed => format!("{k} ({below_title}), which this lands after, was closed without being merged: its merge waits until you choose where it goes now (in its sidebar)"),
-        _ if github => format!(
-            "Stacked on {k} ({below_title}) on GitHub: its pull request is in a GitHub stack with {k}'s, and it merges after it{}. Once {k} is merged, GitHub restacks it.",
-            if waits { ", which it waits for" } else { "" }
-        ),
-        _ => format!(
-            "Lands after {k} ({below_title}): its pull request targets that branch, and it merges after {k}{}. It's an ordinary pull request, not in a stack on GitHub: the board restacks it once {k} is merged.",
-            if waits { ", which it waits for" } else { "" }
-        ),
-    };
-    let color: Hsla = if held || st == St::Conflict {
-        theme::status(huntaway_widgets::Status::NeedsAttention).into()
-    } else {
-        theme::muted().into()
-    };
-    let (app, below) = (env.app.clone(), below.map(|b| b.id.clone()));
-    Some(
-        card_badge(color)
-            .id(SharedString::from(format!("stacked-on-{}", t.id)))
-            .child(huntaway_a11y::open(
-                Node::new(Role::Button).title(title.clone()),
-            ))
-            .tooltip(huntaway_widgets::tooltip::text(title))
-            .cursor_pointer()
-            .child(icon(
-                if github {
-                    "layers"
-                } else {
-                    "arrow-up-from-line"
-                },
-                11.,
-                color,
-            ))
-            .child(huntaway_a11y::text(label))
-            .on_click(move |_, _, cx| {
-                cx.stop_propagation();
-                if let Some(id) = &below {
-                    app.update(cx, |a, cx| a.open_task(id, cx));
-                }
-            })
-            .into_any_element(),
-    )
-}
-
-/// On the card of a task others land after: how many ("1 after", "2 stacked" when all are on GitHub), each with where
-/// it stands in its title (`LevelsBadge`).
-fn levels_badge(t: &HTask, env: &CardEnv, compact: bool) -> Option<AnyElement> {
-    if t.status == Status::Done {
-        return None;
-    }
-    let mut levels: Vec<&HTask> = env
-        .board
-        .tasks
-        .values()
-        .filter(|x| {
-            x.host_id == t.host_id
-                && crate::stacks::stacked_below_id(x) == Some(t.id.as_str())
-                && x.status != Status::Done
-        })
-        .collect();
-    if levels.is_empty() {
-        return None;
-    }
-    levels.sort_by_key(|x| x.number);
-    let stacked = levels.iter().all(|x| x.github_stack.is_some());
-    let title = format!(
-        "Landing after this task:\n{}",
-        levels
-            .iter()
-            .map(|x| {
-                let (p, n) = short_key(&env.board, x);
-                format!(
-                    "{p}-{n} {} ({}{})",
-                    x.title,
-                    stack_status_label(x),
-                    if x.github_stack.is_some() {
-                        ", stacked on it on GitHub"
-                    } else {
-                        ""
-                    }
-                )
-            })
-            .collect::<Vec<_>>()
-            .join("\n")
-    );
-    let word = if stacked { " stacked" } else { " after" };
-    let muted = theme::muted();
-    Some(
-        card_badge(muted)
-            .id(SharedString::from(format!("levels-{}", t.id)))
-            .child(huntaway_a11y::open(
-                Node::new(Role::Text).title(title.clone()),
-            ))
-            .tooltip(huntaway_widgets::tooltip::text(title))
-            .child(icon(
-                if stacked {
-                    "layers"
-                } else {
-                    "arrow-up-from-line"
-                },
-                11.,
-                muted,
-            ))
-            .child(huntaway_a11y::text(levels.len().to_string()))
-            .children(words(env, compact, word))
-            .into_any_element(),
-    )
-}
-
-/// What a task in review has to merge (board/MergeWork.tsx's `MergeWorkMark`), read of its host.
-pub fn merge_work_mark(t: &HTask, env: &CardEnv) -> Option<AnyElement> {
-    super::reads::marks_merge_work(t).then(|| {
-        super::reads::MergeWorkMark {
-            task: t.clone(),
-            client: env.client.clone(),
-            line: false,
-        }
-        .into_any_element()
-    })
-}
-
-/// Its review, while it runs and until its agent works again (task/Review.tsx's `ReviewBadge`).
-fn review_badge(t: &HTask, env: &CardEnv, compact: bool) -> Option<AnyElement> {
-    let r = t.review.as_ref()?;
-    let shows = r.state == ReviewState::Running || (!t.running && t.status != Status::Done);
-    if !shows {
-        return None;
-    }
-    let parts = r.reviewers.len().max(1);
-    let done = r
-        .reviewers
-        .iter()
-        .filter(|p| p.state != ReviewState::Running)
-        .count();
-    let (label, tone): (String, Hsla) = match r.state {
-        ReviewState::Running => (
-            if parts > 1 {
-                format!("reviewing {done}/{parts}")
-            } else {
-                "reviewing".into()
-            },
-            theme::status(huntaway_widgets::Status::InReview).into(),
-        ),
-        ReviewState::Passed => ("reviewed".into(), alpha(tw::emerald_400(), 0.9)),
-        ReviewState::Issues => (
-            format!(
-                "{} issue{}",
-                r.issues.len(),
-                if r.issues.len() == 1 { "" } else { "s" }
-            ),
-            theme::status(huntaway_widgets::Status::NeedsAttention).into(),
-        ),
-        ReviewState::Failed => ("review failed".into(), theme::faint().into()),
-        ReviewState::Stopped => ("review stopped".into(), theme::faint().into()),
-    };
-    let mark: AnyElement = match r.state {
-        ReviewState::Running => div()
-            .size(px(6.))
-            .rounded_full()
-            .bg(theme::status(huntaway_widgets::Status::InReview))
-            .into_any_element(),
-        ReviewState::Passed => icon("circle-check", 11., tone).into_any_element(),
-        ReviewState::Issues => icon("triangle-alert", 11., tone).into_any_element(),
-        _ => icon("circle-slash", 11., tone).into_any_element(),
-    };
-    let value: Option<AnyElement> = if !compact {
-        Some(div().child(huntaway_a11y::text(label)).into_any_element())
-    } else if r.state == ReviewState::Issues {
-        Some(
-            div()
-                .flex()
-                .child(huntaway_a11y::text(r.issues.len().to_string()))
-                .children(words(
-                    env,
-                    true,
-                    if r.issues.len() == 1 {
-                        " issue"
-                    } else {
-                        " issues"
-                    },
-                ))
-                .into_any_element(),
-        )
-    } else {
-        words(env, true, label)
-    };
-    Some(
-        card_badge(tone)
-            .child(mark)
-            .children(value)
-            .into_any_element(),
-    )
-}
-
-/// Its star and reminder (task/Reminders.tsx's `TaskMarks`).
-fn task_marks(t: &HTask, env: &CardEnv, compact: bool) -> Vec<AnyElement> {
-    let mut out = vec![];
-    if t.starred {
-        out.push(
-            div()
-                .flex()
-                .flex_none()
-                .child(star_filled(11., tw::amber_300()))
-                .into_any_element(),
-        );
-    }
-    if let Some(at) = &t.remind_at {
-        let due = model::is_due(t, env.now);
-        let color: Hsla = if due {
-            tw::amber_300().into()
-        } else {
-            theme::muted().into()
-        };
-        out.push(
-            card_badge(color)
-                .child(icon(if due { "bell-ring" } else { "bell" }, 11., color))
-                .children(words(env, compact, model::reminder_label(at, env.now)))
-                .into_any_element(),
-        );
-    }
-    out
 }
 
 /// "5m ago", or how long its agent has been at it (`ActivityTime`).
@@ -838,11 +344,14 @@ fn links_row(t: &HTask, env: &CardEnv, list: bool) -> Vec<AnyElement> {
         let names: Vec<String> = c.failed.iter().map(|f| f.name.clone()).collect();
         out.push(checks_mark(&c.url, &names, c.more_failed as usize).into_any_element());
     }
-    out.extend(merge_work_mark(t, env));
+    out.extend(badges::merge_work_mark(t, env));
     for l in &t.external_links {
+        // An icon that opens the Asana task (`ExternalLinkIcon`).
+        let name = if l.title.is_empty() { &l.url } else { &l.title };
+        let title = format!("Asana: {name}");
+        let id = SharedString::from(format!("link-{}", l.id));
         out.push(
-            div()
-                .id(SharedString::from(format!("link-{}", l.id)))
+            huntaway_widgets::links::titled_link(id, l.url.clone().into(), title.into())
                 .flex()
                 .flex_none()
                 .child(huntaway_widgets::agent::asana_mark(11.))
@@ -868,6 +377,7 @@ fn interactive(
     env: &CardEnv,
     key: &str,
     from_reminders: bool,
+    focus: &FocusHandle,
 ) -> gpui::Stateful<Div> {
     let (app, view) = (env.app.clone(), env.view.clone());
     let id = t.id.clone();
@@ -903,7 +413,9 @@ fn interactive(
             view.update(cx, |b, cx| b.open_card_menu(&id, at, window, cx));
         })
     };
-    el.on_click(open)
+    // A button to the keyboard too: Tab stops at it, and Enter or Space opens it (`opensTask`).
+    el.track_focus(focus)
+        .on_click(open)
         .on_mouse_down(MouseButton::Right, menu)
         // A long press on a touch screen opens the menu as a right click does (its `contextmenu`).
         .child(pressed)
@@ -920,12 +432,22 @@ fn interactive(
 }
 
 /// A task's card (`TaskCard`).
-pub fn task_card(
+pub fn task_card(t: &HTask, env: &CardEnv, from_reminders: bool) -> impl IntoElement {
+    let (t, env) = (t.clone(), env.clone());
+    let id = SharedString::from(format!("card-focus-{}", t.id));
+    focus::stop(id, move |focus, window, _| {
+        card(&t, &env, from_reminders, &focus, window).into_any_element()
+    })
+}
+
+fn card(
     t: &HTask,
     env: &CardEnv,
     from_reminders: bool,
-    badges: Vec<AnyElement>,
+    focus: &FocusHandle,
+    window: &Window,
 ) -> impl IntoElement {
+    let ringed = focus::visible(focus, window);
     let key = key_of(&env.board, t);
     let open = env.open.as_deref() == Some(t.id.as_str());
     let picked = env.picked.contains(&t.id);
@@ -955,7 +477,6 @@ pub fn task_card(
         theme::panel_2().into()
     };
     let progress = env.progress.get(&t.id).copied().filter(|p| p.total > 0);
-    let agent = agent_of(&env.board, t);
     let links = links_row(t, env, false);
     let wont_fix = t.status == Status::Done && t.resolution == Some(Resolution::WontFix);
     let card = div()
@@ -996,16 +517,8 @@ pub fn task_card(
                         .items_center()
                         .gap(px(4.))
                         .font_family(theme::MONO)
-                        .when(unread, |d| {
-                            d.child(
-                                div()
-                                    .size(px(8.))
-                                    .flex_none()
-                                    .rounded_full()
-                                    .bg(theme::status(huntaway_widgets::Status::InReview)),
-                            )
-                        })
-                        .child(agent_mark(agent, 11., theme::muted()))
+                        .when(unread, |d| d.child(new_in_review()))
+                        .child(badges::agent_icon(t, env, 11.))
                         .child(huntaway_a11y::text(key.clone())),
                 )
                 .child(
@@ -1015,9 +528,8 @@ pub fn task_card(
                         .items_center()
                         .gap(px(8.))
                         .overflow_hidden()
-                        .children(task_badges(t, env, true))
-                        .children(badges)
-                        .children(task_marks(t, env, true)),
+                        .children(badges::task_badges(t, env, true))
+                        .children(badges::task_marks(t, env, true)),
                 )
                 .child(card_state(t, env))
                 .when(env.narrow || env.touch, |d| {
@@ -1092,6 +604,15 @@ pub fn task_card(
         .when_some(progress, |d, p| {
             d.child(
                 div()
+                    .id("progress")
+                    .child(huntaway_a11y::open(
+                        Node::new(Role::Generic)
+                            .title(format!("{} of {} tasks done", p.done, p.total)),
+                    ))
+                    .tooltip(huntaway_widgets::tooltip::text(format!(
+                        "{} of {} tasks done",
+                        p.done, p.total
+                    )))
                     .absolute()
                     .left_0()
                     .right_0()
@@ -1111,8 +632,13 @@ pub fn task_card(
             )
         })
         .when(open, |d| d.child(ring(alpha(theme::accent(), 0.6), 1.)))
+        .when(ringed, |d| d.child(ring(theme::accent().into(), 1.)))
         .when(picked, |d| d.child(ring(theme::accent().into(), 2.)));
-    interactive(card, t, env, &key, from_reminders).a11y(task_node(t, picked))
+    interactive(card, t, env, &key, from_reminders, focus).a11y(opens(
+        task_node(t, picked),
+        focus,
+        open,
+    ))
 }
 
 /// A card's, row's or tile's node: `data-task` (and `data-selected`), as `useSelectable` gives the React one.
@@ -1125,6 +651,41 @@ pub fn task_node(t: &HTask, picked: bool) -> Node {
     } else {
         node
     }
+}
+
+/// `node` as a button that opens its task, with the keyboard on it while `focus` has it (`opensTask`), which the page's
+/// focus gives it.
+pub fn opens(node: Node, focus: &FocusHandle, open: bool) -> Node {
+    let takes = focus.clone();
+    let node = node
+        .attr("role", "button")
+        .attr("tabindex", "0")
+        .focus(focus)
+        .handler(move |request, window, cx| {
+            if matches!(request, huntaway_a11y::Request::Focus) {
+                takes.focus(window, cx);
+            }
+        });
+    if open {
+        node.attr("aria-current", "true")
+    } else {
+        node
+    }
+}
+
+/// A dot on a task that came into In review and hasn't been opened since (`NewInReview`, HE-65).
+fn new_in_review() -> gpui::Stateful<Div> {
+    let title = "New in review: not opened since it came here";
+    div()
+        .id("new-in-review")
+        .child(huntaway_a11y::open(
+            Node::new(Role::Image).name("New in review").title(title),
+        ))
+        .tooltip(huntaway_widgets::tooltip::text(title))
+        .size(px(8.))
+        .flex_none()
+        .rounded_full()
+        .bg(theme::status(huntaway_widgets::Status::InReview))
 }
 
 /// A ring drawn inside a card's edge (`ring-1`, and `[data-selected]`'s outline).
@@ -1172,12 +733,20 @@ fn move_button(t: &HTask, env: &CardEnv, my: f32, mr: f32) -> impl IntoElement {
 }
 
 /// A task's row in the list view (`TaskRow`).
-pub fn task_row(t: &HTask, env: &CardEnv, window: &Window) -> impl IntoElement {
+pub fn task_row(t: &HTask, env: &CardEnv) -> impl IntoElement {
+    let (t, env) = (t.clone(), env.clone());
+    let id = SharedString::from(format!("row-focus-{}", t.id));
+    focus::stop(id, move |focus, window, _| {
+        row(&t, &env, &focus, window).into_any_element()
+    })
+}
+
+fn row(t: &HTask, env: &CardEnv, focus: &FocusHandle, window: &Window) -> impl IntoElement {
+    let ringed = focus::visible(focus, window);
     let key = key_of(&env.board, t);
     let open = env.open.as_deref() == Some(t.id.as_str());
     let unread = model::unread_in_review(t);
     let picked = env.picked.contains(&t.id);
-    let agent = agent_of(&env.board, t);
     let resolution = (t.status == Status::Done).then_some(t.resolution).flatten();
     let run = t.running.then(|| {
         if model::background_idle(t).is_some() {
@@ -1198,15 +767,7 @@ pub fn task_row(t: &HTask, env: &CardEnv, window: &Window) -> impl IntoElement {
         .pt(px(2.))
         .child(status_icon(ws(t.status), 14))
         .when(unread, |d| {
-            d.child(
-                div()
-                    .absolute()
-                    .top(px(-2.))
-                    .right(px(-4.))
-                    .size(px(8.))
-                    .rounded_full()
-                    .bg(theme::status(huntaway_widgets::Status::InReview)),
-            )
+            d.child(new_in_review().absolute().top(px(-2.)).right(px(-4.)))
         });
     let key_el = div()
         .when(!narrow, |d| d.w(px(56.)))
@@ -1278,12 +839,32 @@ pub fn task_row(t: &HTask, env: &CardEnv, window: &Window) -> impl IntoElement {
         .text_size(px(11.5))
         .line_height(px(17.25))
         .text_color(theme::faint())
-        .children(task_marks(t, env, false))
-        .children(task_badges(t, env, false))
-        .children(run.map(|r| run_state(window, r, 11.5)))
+        .children(badges::task_marks(t, env, false))
+        .children(badges::task_badges(t, env, false))
+        .children(run.map(|r| {
+            // What it waits for, or runs behind it, when hovered (`RunState`).
+            let title = model::background_idle(t)
+                .map(model::idle_title)
+                .or_else(|| model::agent_waiting(t).map(model::wait_title));
+            let el = run_state(window, r, 11.5).id("run");
+            match title {
+                Some(title) => el
+                    .child(huntaway_a11y::open(
+                        Node::new(Role::Text).title(title.clone()),
+                    ))
+                    .tooltip(huntaway_widgets::tooltip::text(title)),
+                None => el,
+            }
+        }))
         .children(resolution.map(|r| {
             let (i, c, label) = resolution_style(r);
+            let title = format!("Resolution: {label}");
             div()
+                .id("resolution")
+                .child(huntaway_a11y::open(
+                    Node::new(Role::Text).title(title.clone()),
+                ))
+                .tooltip(huntaway_widgets::tooltip::text(title))
                 .flex()
                 .flex_none()
                 .items_center()
@@ -1293,7 +874,7 @@ pub fn task_row(t: &HTask, env: &CardEnv, window: &Window) -> impl IntoElement {
                 .child(huntaway_a11y::text(label))
         }))
         .children(links_row(t, env, true))
-        .child(agent_mark(agent, 12., theme::muted()))
+        .child(badges::agent_icon(t, env, 12.))
         .child(
             div()
                 .map(|d| {
@@ -1364,6 +945,15 @@ pub fn task_row(t: &HTask, env: &CardEnv, window: &Window) -> impl IntoElement {
                     .bg(theme::accent()),
             )
         })
+        .when(ringed, |d| {
+            d.child(
+                div()
+                    .absolute()
+                    .inset_0()
+                    .border_1()
+                    .border_color(theme::accent()),
+            )
+        })
         .when(picked, |d| {
             d.child(
                 div()
@@ -1373,10 +963,5 @@ pub fn task_row(t: &HTask, env: &CardEnv, window: &Window) -> impl IntoElement {
                     .border_color(theme::accent()),
             )
         });
-    interactive(row, t, env, &key, false).a11y(task_node(t, picked))
-}
-
-/// A pen's label over a card whose task is in a pen (Pens.tsx's `CardPenLabel`): G2.3's. None yet.
-pub fn pen_label(_t: &HTask, _env: &CardEnv) -> Option<AnyElement> {
-    None
+    interactive(row, t, env, &key, false, focus).a11y(opens(task_node(t, picked), focus, open))
 }

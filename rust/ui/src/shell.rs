@@ -264,6 +264,10 @@ impl Shell {
             return;
         };
         if step == 0 {
+            // As the sidebar has no Assistant row for a profile without one.
+            if crate::assistant::assistant_home(&app.board, &current).is_none() {
+                return;
+            }
             cx.stop_propagation();
             let route = Route::Assistant { profile: current };
             self.app.update(cx, |a, cx| a.go(&route, cx));

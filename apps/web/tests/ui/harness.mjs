@@ -290,6 +290,26 @@ export async function routeRpc(page, handle = () => undefined) {
   return calls
 }
 
+/**
+ * Changes the board's tasks on their way to the page: `change(task)` gives the fields to put over a task's, or undefined,
+ * for what only a running agent or another service makes (a usage limit, a fallback model). Call it before the page opens.
+ */
+export async function changeTasks(page, change) {
+  const walk = (v) => {
+    if (Array.isArray(v)) return v.map(walk)
+    if (v === null || typeof v !== "object") return v
+    const o = Object.fromEntries(Object.entries(v).map(([k, x]) => [k, walk(x)]))
+    return "project_id" in o && "external_links" in o ? { ...o, ...change(o) } : o
+  }
+  await page.routeWebSocket(/\/api\/rpc$/, (ws) => {
+    const server = ws.connectToServer()
+    server.onMessage((message) => {
+      const lines = String(message).split("\n").filter(Boolean)
+      ws.send(lines.map((l) => `${JSON.stringify(walk(JSON.parse(l)))}\n`).join(""))
+    })
+  })
+}
+
 /** A gate for `routeRpc`: `hold()` is a promise the handler returns, which `release()` lets through. */
 export function gate() {
   const waiting = []
@@ -318,6 +338,18 @@ export async function pick(combobox, choice) {
 
 /** A `Select`'s value, as `inputValue()` was a native select's. */
 export const pickedValue = (combobox) => combobox.getAttribute("data-value")
+
+/** Presses Tab until `target` has the keyboard's focus, as someone with no mouse gets to it (at most `most` presses). */
+export async function tabTo(page, target, most = 80) {
+  await target.waitFor()
+  for (let i = 0; i < most; i++) {
+    await page.keyboard.press("Tab")
+    // The GPUI page moves the mirror's focus with the frame it draws next.
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))
+    if (await target.evaluate((el) => el === document.activeElement)) return
+  }
+  throw new Error(`Tab didn't get to ${target} in ${most} presses`)
+}
 
 /** A task's thread's scrolled area. */
 export const threadScroller = (page) => page.locator("[data-thread] [data-autoscroll]").first()

@@ -39,20 +39,7 @@ use serde_json::{Value, json};
 
 use crate::task::{Mode, TaskView};
 
-pub use crate::settings::assistant::{Home, assistant_home};
-
-/// `unavailableNote`: why a profile's assistant can't be opened on its host, as a sentence.
-pub fn unavailable_note(profile: &str, host_name: &str, why: &str) -> String {
-    if why == "offline" {
-        format!(
-            "{profile}'s assistant runs on {host_name}, which is offline. It's there again once the host reconnects."
-        )
-    } else {
-        format!(
-            "{profile}'s assistant runs on {host_name}, which has no {profile} profile yet. Add one there in Settings → Profiles."
-        )
-    }
-}
+pub use crate::settings::assistant::{Home, assistant_home, unavailable_note};
 
 /// The assistant of profile `profile_id` on `host`, if the board has it.
 pub fn find_assistant<'a>(

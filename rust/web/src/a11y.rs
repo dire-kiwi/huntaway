@@ -288,7 +288,8 @@ pub fn install(cx: &mut App) {
 }
 
 /// Gives `request` to the handler of the node at `path` in the last frame. False while the app is busy (a11y.js asks
-/// again on the next frame); true once it's done, or when there's no such node.
+/// again on the next frame); true once it's done, or when there's no such node. The page's focus on a node that takes none
+/// of GPUI's (Tab got to a plain button's) leaves GPUI's nowhere.
 fn deliver(
     app: &Rc<RefCell<AsyncApp>>,
     window: AnyWindowHandle,
@@ -302,12 +303,15 @@ fn deliver(
             .position(|p| p == path.trim_end_matches('\''))?;
         tree.nodes[at].node.handler.clone()
     });
-    let Some(handler) = handler else {
+    if handler.is_none() && !matches!(request, Request::Focus) {
         return true;
-    };
+    }
     let Ok(mut app) = app.try_borrow_mut() else {
         return false;
     };
-    app.update_window(window, |_, window, cx| handler(request, window, cx))
-        .is_ok()
+    app.update_window(window, |_, window, cx| match handler {
+        Some(handler) => handler(request, window, cx),
+        None => window.blur(cx),
+    })
+    .is_ok()
 }

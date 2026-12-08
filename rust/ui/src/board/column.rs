@@ -5,8 +5,8 @@
 //! a pen view.
 
 use gpui::{
-    AnyElement, Context, DragMoveEvent, FontWeight, IntoElement, ParentElement, SharedString,
-    Styled, Window, div, prelude::*, px,
+    AnyElement, App, Context, DragMoveEvent, FontWeight, IntoElement, ParentElement, ScrollEvent,
+    ScrollHandle, ScrollSource, SharedString, Styled, Window, div, prelude::*, px,
 };
 use huntaway_protocol::domain::Status;
 use huntaway_widgets::status::status_icon;
@@ -57,7 +57,6 @@ pub fn cards(
     tasks: &BoardTasks,
     env: &CardEnv,
     s: Status,
-    window: &Window,
     cx: &Context<TaskBoard>,
 ) -> Vec<AnyElement> {
     let here = b.drop_target.as_ref().filter(|t| t.status == s);
@@ -67,15 +66,15 @@ pub fn cards(
         here.is_some_and(|h| h.before.as_deref() == Some(t.id.as_str()))
             .then(|| drop_line(s))
     };
-    let card_of = |t: &HTask, badges: Vec<AnyElement>| {
+    let card_of = |t: &HTask| {
         div()
             .flex()
             .flex_col()
             .children(line(t))
-            .child(card::task_card(t, env, false, badges))
+            .child(card::task_card(t, env, false))
     };
     let extras = b.extras(cx);
-    // The pens' labels, the sets' badges and a spread stack's tab (G2.3/G2.4's).
+    // The pens' labels and a spread stack's tab (G2.3/G2.4's).
     let card = |t: &HTask| match &extras {
         Some(e) => {
             let tab = stacks
@@ -93,11 +92,11 @@ pub fn cards(
                 .relative()
                 .when(tab.is_some(), |d| d.pt(px(10.)))
                 .children(label)
-                .child(card_of(t, crate::sets::card_badges(e, &env.app, &t.id, cx)))
+                .child(card_of(t))
                 .children(tab)
                 .into_any_element()
         }
-        None => card_of(t, vec![]).into_any_element(),
+        None => card_of(t).into_any_element(),
     };
     let mut out: Vec<AnyElement> = vec![];
     if let Some(why) = b.stack_refused(s, cx) {
@@ -127,14 +126,7 @@ pub fn cards(
                         .flex_col()
                         .flex_none()
                         .children(line(&entry.task))
-                        .child(crate::stacks::card::stack_card(
-                            e,
-                            g,
-                            &entry.task,
-                            env,
-                            window,
-                            cx,
-                        ))
+                        .child(crate::stacks::card::stack_card(e, g, &entry.task, env))
                         .into_any_element(),
                     None => card(&entry.task),
                 });
@@ -263,13 +255,52 @@ fn small_button(id: SharedString, name: &str, title: String) -> gpui::Stateful<g
         .child(icon(name, 14., theme::muted()))
 }
 
+/// A plain wheel scrolls the board sideways when it overflows, unless the column's list under the pointer can scroll
+/// that way (`onKanbanWheel`); with Shift it does either way, as a browser scrolls.
+fn on_wheel(
+    e: &ScrollEvent,
+    board: &ScrollHandle,
+    lists: &[ScrollHandle],
+    window: &mut Window,
+    cx: &mut App,
+) {
+    let delta = e.delta.pixel_delta(px(16.));
+    if e.source != ScrollSource::Pointer
+        || e.modifiers.control
+        || delta.y == px(0.)
+        || delta.x.abs() >= delta.y.abs()
+        || board.max_offset().x <= px(0.)
+    {
+        return;
+    }
+    // The list under the pointer had the event first: where it was before it.
+    let scrolls = |list: &ScrollHandle| {
+        let was = list.offset().y - delta.y;
+        if delta.y > px(0.) {
+            was < px(0.)
+        } else {
+            -was < list.max_offset().y - px(1.)
+        }
+    };
+    if !e.modifiers.shift
+        && lists
+            .iter()
+            .any(|l| l.bounds().contains(&e.position) && scrolls(l))
+    {
+        return;
+    }
+    let mut at = board.offset();
+    at.x = (at.x + delta.y).clamp(-board.max_offset().x, px(0.));
+    board.set_offset(at);
+    cx.notify(window.current_view());
+}
+
 /// The kanban board: a column for each status shown but Ready for merge (`Kanban`).
 pub fn kanban(
     b: &TaskBoard,
     tasks: &BoardTasks,
     env: &CardEnv,
     width: f32,
-    window: &Window,
     cx: &mut Context<TaskBoard>,
 ) -> impl IntoElement {
     let backlog_open = b.backlog_open(cx);
@@ -403,7 +434,7 @@ pub fn kanban(
                             .px(px(8.))
                             .pt(px(1.))
                             .pb(px(12.))
-                            .children(cards(b, tasks, &env, s, window, cx))
+                            .children(cards(b, tasks, &env, s, cx))
                             .child(huntaway_a11y::close_scroller())
                     })
                     .a11y(column_node(s))
@@ -411,6 +442,13 @@ pub fn kanban(
             }
         })
         .collect();
+    let lists: Vec<ScrollHandle> = statuses
+        .iter()
+        .zip(&strips)
+        .filter(|(_, strip)| !**strip)
+        .map(|(s, _)| b.column_scroll(*s))
+        .collect();
+    let board = b.kanban_scroll.clone();
     div()
         .id("kanban")
         .child(huntaway_a11y::open(
@@ -421,7 +459,10 @@ pub fn kanban(
         .flex_1()
         .min_h_0()
         .overflow_x_scroll()
+        // Sideways by what's scrolled sideways alone: a wheel's up and down is `on_wheel`'s.
+        .restrict_scroll_to_axis()
         .track_scroll(&b.kanban_scroll)
+        .on_scroll(move |e, window, cx| on_wheel(e, &board, &lists, window, cx))
         .on_mouse_up(
             gpui::MouseButton::Left,
             cx.listener(|b, _, _, cx| {
@@ -677,7 +718,7 @@ pub fn narrow_columns(
                         )
                         .relative()
                         .left(px(swiped))
-                        .children(cards(b, tasks, &env, shown, window, cx))
+                        .children(cards(b, tasks, &env, shown, cx))
                         .when(can_add_tasks && model::can_add(shown), |d| {
                             // HOOK(G2.4): New task's dialog in this column.
                             d.child(

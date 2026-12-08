@@ -621,7 +621,7 @@ pub fn overlays(
         let list: Vec<AnyElement> = tasks
             .reminders
             .iter()
-            .map(|t| card::task_card(t, env, true, vec![]).into_any_element())
+            .map(|t| card::task_card(t, env, true).into_any_element())
             .collect();
         let empty = list.is_empty().then(|| {
             div()
@@ -655,7 +655,7 @@ pub fn overlays(
     if shows(b.merge_bin)
         && let Some(at) = b.merge_button.get()
     {
-        let list = super::column::cards(b, tasks, env, Status::ReadyForMerge, window, cx);
+        let list = super::column::cards(b, tasks, env, Status::ReadyForMerge, cx);
         out.push(
             bin_popover(
                 at,
