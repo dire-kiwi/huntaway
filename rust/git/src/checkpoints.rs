@@ -23,6 +23,7 @@ use std::future::Future;
 use std::pin::Pin;
 use std::sync::{Arc, Mutex, Weak};
 
+use huntaway_platform::changes::Actor;
 use huntaway_platform::db::Db;
 use huntaway_protocol::contracts::lit;
 use huntaway_protocol::errors::ConflictReason;
@@ -1049,22 +1050,22 @@ impl Checkpoints {
         };
         let after = match &convo {
             Convo::Nothing => self.load(id)?,
-            Convo::Back(r) => self.board.change(
-                id,
-                &TaskColumns {
+            Convo::Back(r) => {
+                let columns = TaskColumns {
                     rewind: Some(Some(r.clone())),
                     ..Default::default()
-                },
-            )?,
-            Convo::Fresh => self.board.change(
-                id,
-                &TaskColumns {
+                };
+                self.board.change(id, columns, Actor::User).await?
+            }
+            Convo::Fresh => {
+                let columns = TaskColumns {
                     session_id: Some(None),
                     rewind: Some(None),
                     context: Some(None),
                     ..Default::default()
-                },
-            )?,
+                };
+                self.board.change(id, columns, Actor::User).await?
+            }
         };
         let branch_said = match &moved {
             None => String::new(),
@@ -1139,24 +1140,26 @@ impl Checkpoints {
     }
 
     /// The agent's next run keeps its conversation as it is.
-    pub fn cancel_rewind(&self, id: &str) -> Result<TaskRow, TaskNotFound> {
+    pub async fn cancel_rewind(&self, id: &str) -> Result<TaskRow, TaskNotFound> {
+        self.clear_rewind(id, Actor::User).await
+    }
+
+    async fn clear_rewind(&self, id: &str, by: Actor) -> Result<TaskRow, TaskNotFound> {
         let task = self.load(id)?;
         if task.rewind.is_none() {
             return Ok(task);
         }
-        self.board.change(
-            id,
-            &TaskColumns {
-                rewind: Some(None),
-                ..Default::default()
-            },
-        )
+        let columns = TaskColumns {
+            rewind: Some(None),
+            ..Default::default()
+        };
+        self.board.change(id, columns, by).await
     }
 
     /// A run of the task has started its agent, with the conversation rollback `used` (if it made one): the task's
     /// rollback is done with, also one for another session than the run's.
-    pub fn rewound(&self, id: &str, used: Option<&Rewind>) {
-        if let Err(e) = self.cancel_rewind(id) {
+    pub async fn rewound(&self, id: &str, used: Option<&Rewind>) {
+        if let Err(e) = self.clear_rewind(id, Actor::Board).await {
             tracing::warn!(
                 module = "git",
                 "task={id} clearing the conversation rollback: {e}"

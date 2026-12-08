@@ -4,11 +4,9 @@
 //! later run has started, whose start and end set the task's state; then what is queued is sent before the column is
 //! written (so the card stays where it is), and the column written, with a `TaskChanged` for the reactor.
 //!
-//! After the lock, the wait its agent was in is over ([`crate::waits::over`]). Not here, with their areas: its tokens
-//! (`Tokens`, R3.6), its dev servers (`DevServers`, R3.7) and the pull request it may have opened
-//! (`PullRequests.findLater`, R5.3). The
-//! workflows' columns are the board's `WorkflowFacts` (R7.4), read before the task's lock, as the reader reads on
-//! connections of its own: none without the workflows area. With no
+//! After the lock, the wait its agent was in is over ([`crate::waits::over`]), and the pull request it may have opened
+//! is looked up ([`RunEnds::find_pull_request`]). The workflows' columns are the board's `WorkflowFacts` (R7.4), read
+//! before the task's lock, as the reader reads on connections of its own: none without the workflows area. With no
 //! reviews area ([`RunEnds::reviews`] false: tests that build none), a task its project reviews goes on to In review
 //! unreviewed; the server's is the flow area's `Reviews` (R5.4).
 
@@ -91,7 +89,13 @@ pub struct RunEnds {
     pub tokens: Option<Arc<huntaway_agents::tokens::Tokens>>,
     /// The dev servers a run leaves, looked for a while longer (R3.7): none in tests that leave them out.
     pub dev_servers: Option<Arc<crate::dev_servers::DevServers>>,
+    /// 4.5: `PullRequests.findLater`, the pull request of a task with a branch and none, looked up in the background:
+    /// the run's task's, and the set's tasks its end moves to In review (HE-118). None in tests that leave it out.
+    pub find_pull_request: Option<FindPullRequest>,
 }
+
+/// See [`RunEnds::find_pull_request`].
+pub type FindPullRequest = Arc<dyn Fn(&str) + Send + Sync>;
 
 type R<T> = Result<T, RunsError>;
 
@@ -124,6 +128,12 @@ impl RunEnds {
     fn notice(&self, task: &str, level: NoticeLevel, text: &str, detail: Option<&str>) {
         if let Err(e) = self.threads.notice(task, level, text, detail) {
             tracing::debug!(module = "runs", "task={task} a notice: {e}");
+        }
+    }
+
+    fn find_pull_request(&self, task: &str) {
+        if let Some(find) = &self.find_pull_request {
+            find(task);
         }
     }
 
@@ -497,6 +507,7 @@ impl RunEnds {
                     &format!("Moved {key} to In review: it has changes in its repository, reviewed and merged as its own task"),
                     None,
                 );
+                self.find_pull_request(&id);
             } else {
                 self.notice(
                     &lead.id,
@@ -591,6 +602,8 @@ impl RunEnds {
         if later {
             return;
         }
+        // 4.5: the pull request its agent may have opened.
+        self.find_pull_request(&run.task_id);
         // The queued message carries on the conversation, so the task stays where it is.
         if let Some(q) = &queued
             && decision.send_queued

@@ -15,12 +15,15 @@ use std::sync::Arc;
 use huntaway_board::tasks::columns::TaskColumns;
 use huntaway_board::tasks::decide::same_start;
 use huntaway_board::tasks::facts::{NewRow, NumberFamily};
-use huntaway_board::tasks::lanes::{StackState, stack_of, stack_state, stacked_on};
+use huntaway_board::tasks::lanes::{stack_of, stacked_on};
 use huntaway_board::tasks::repo;
 use huntaway_board::{Areas, Fail, new_id, now};
 use huntaway_platform::changes::Actor;
 use huntaway_protocol::contracts::{Status, Task, TaskKind, TaskType};
 use huntaway_protocol::errors::RpcError;
+
+/// The rules the prompts and the launch read too (huntaway-agents, huntaway-runs), so they're the board's.
+pub use huntaway_board::tasks::lanes::{held_level, is_stack_thread, stack_thread_of};
 
 /// A stack thread's title, after its stack's: its own title, else its bottom task's.
 pub fn stack_thread_title(bottom: &Task) -> String {
@@ -30,28 +33,6 @@ pub fn stack_thread_title(bottom: &Task) -> String {
         .map(huntaway_prompts::js::trim)
         .filter(|t| !t.is_empty());
     format!("Stack: {}", own.unwrap_or(&bottom.title))
-}
-
-/// Whether `t` is a stack's own thread.
-pub fn is_stack_thread(t: &Task) -> bool {
-    t.kind == TaskKind::Task && t.task_type == Some(TaskType::Stack)
-}
-
-/// The thread of the stack whose levels are `levels`, among `rows`: the one under its bottom, else one under another
-/// of its levels. None when it has none yet.
-pub fn stack_thread_of<'a>(rows: &'a [Task], levels: &[&Task]) -> Option<&'a Task> {
-    let at = |t: &Task| {
-        levels
-            .iter()
-            .position(|l| Some(l.id.as_str()) == t.parent_id.as_deref())
-    };
-    let mut found: Vec<(usize, &Task)> = rows
-        .iter()
-        .filter(|t| is_stack_thread(t))
-        .filter_map(|t| at(t).map(|i| (i, t)))
-        .collect();
-    found.sort_by_key(|(i, _)| *i);
-    found.first().map(|(_, t)| *t)
 }
 
 /// Board order of threads: the oldest first.
@@ -80,18 +61,6 @@ pub struct DeleteFacts {
 pub struct Settled {
     pub moves: Vec<Move>,
     pub drops: Vec<String>,
-}
-
-/// Whether stack level `t` is held until the user says where it goes: the level below it was deleted, or closed without
-/// being merged, and it isn't done.
-pub fn held_level(rows: &[Task], t: &Task) -> bool {
-    if t.status == Status::Done {
-        return false;
-    }
-    matches!(
-        stack_state(rows, t),
-        StackState::Deleted | StackState::Closed
-    )
 }
 
 /// A level's group: its stack's levels, or just it while it's held; None for a task in neither.

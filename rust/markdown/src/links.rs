@@ -92,7 +92,7 @@ pub fn board_doc_link(link: &str, origin: &str) -> Option<DocPath> {
 /// `url`): those start with the host's address, which another device can't open, or a public one that may have a path
 /// of its own before the board's.
 pub fn published_doc_path(content: &str) -> Option<DocPath> {
-    let out: serde_json::Value = serde_json::from_str(content).ok()?;
+    let out: serde_json::Value = huntaway_protocol::json_text::from_str(content).ok()?;
     let text = |k: &str| out.get(k).and_then(serde_json::Value::as_str);
     let url = text("version_url").or_else(|| text("url"))?;
     let base = url::Url::parse("http://board").ok()?;

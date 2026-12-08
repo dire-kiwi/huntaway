@@ -8,7 +8,7 @@ use huntaway_protocol::domain::{Context, TasksGet, TasksList};
 use huntaway_protocol::errors::RpcError;
 use huntaway_protocol::rpc::Method;
 use huntaway_protocol::rpc::tasks;
-use huntaway_protocol::session::Scope;
+use huntaway_protocol::session::{Scope, Session, SessionKind};
 use huntaway_store::rows::task;
 use serde_json::Value;
 
@@ -18,9 +18,22 @@ use huntaway_runs::service::RunsError;
 use super::{Call, Registry, Reply, answer, fail, success};
 use crate::board::Fail;
 
-/// Who a session acts as (`actor`): the board's user (paired devices come with them).
-fn actor(_call: &Call) -> Actor {
-    Actor::User
+/// Who a session acts as (`actor`): the board's user, or the device they paired.
+pub(super) fn actor(call: &Call) -> Actor {
+    actor_of(call.session.as_ref())
+}
+
+fn actor_of(session: Option<&Session>) -> Actor {
+    match session {
+        Some(Session {
+            kind: SessionKind::Device,
+            device_id: Some(id),
+            ..
+        }) => Actor::Device {
+            device_id: id.clone(),
+        },
+        _ => Actor::User,
+    }
 }
 
 fn board<A: serde::Serialize>(r: Result<A, huntaway_board::Fail>) -> Reply {
@@ -337,7 +350,7 @@ fn context(c: &rusqlite::Connection, id: &str) -> Result<tasks::ContextSuccess, 
     };
     let detail = row
         .context_detail
-        .and_then(|text| serde_json::from_str::<Value>(&text).ok())
+        .and_then(|text| huntaway_protocol::json_text::from_str_shallow::<Value>(&text).ok())
         .map(js_numbers)
         .unwrap_or(Value::Null);
     Ok(tasks::ContextSuccess { context, detail })
@@ -355,5 +368,23 @@ fn js_numbers(v: Value) -> Value {
         Value::Array(a) => Value::Array(a.into_iter().map(js_numbers).collect()),
         Value::Object(o) => Value::Object(o.into_iter().map(|(k, v)| (k, js_numbers(v))).collect()),
         other => other,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_paired_devices_session_acts_as_the_device() {
+        let board = Session::board();
+        assert_eq!(actor_of(Some(&board)), Actor::User);
+        let phone = Session {
+            kind: SessionKind::Device,
+            device_id: Some("d1".into()),
+            ..board
+        };
+        let device_id = "d1".to_owned();
+        assert_eq!(actor_of(Some(&phone)), Actor::Device { device_id });
     }
 }

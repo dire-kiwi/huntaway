@@ -352,8 +352,8 @@ jobs:
   # GPUI page): the React app on the Rust host, and the GPUI board (rust-ui's web build, served with --ui-dir and
   # driven through its accessibility mirror) on each host. Each runs the files tests/parity/pairings.json lists for it,
   # the ones that passed there, so none of them fails unnoticed; React on TypeScript is the `ui` job above, every file.
-  # A GPUI pairing's files are split between three runners (vitest's --shard: the same third of the list on each
-  # host, by a hash of each file's name): all 120 on one took gpui-ts 34 minutes and gpui-rust past the 40 the job had.
+  # A GPUI pairing's files are split between four runners (vitest's --shard: the same quarter of the list on each host,
+  # by a hash of each file's name): in thirds, two of them took 25 of the job's 30 minutes, and a slow runner went past.
   ui-pairing:
     name: ui (${{ matrix.pairing }}${{ matrix.shards > 1 && format(' {0}/{1}', matrix.shard, matrix.shards) || '' }})
     needs: [tree, rust-ui]
@@ -365,12 +365,14 @@ jobs:
       matrix:
         include:
           - { pairing: react-rust, shard: 1, shards: 1 }
-          - { pairing: gpui-ts, shard: 1, shards: 3 }
-          - { pairing: gpui-ts, shard: 2, shards: 3 }
-          - { pairing: gpui-ts, shard: 3, shards: 3 }
-          - { pairing: gpui-rust, shard: 1, shards: 3 }
-          - { pairing: gpui-rust, shard: 2, shards: 3 }
-          - { pairing: gpui-rust, shard: 3, shards: 3 }
+          - { pairing: gpui-ts, shard: 1, shards: 4 }
+          - { pairing: gpui-ts, shard: 2, shards: 4 }
+          - { pairing: gpui-ts, shard: 3, shards: 4 }
+          - { pairing: gpui-ts, shard: 4, shards: 4 }
+          - { pairing: gpui-rust, shard: 1, shards: 4 }
+          - { pairing: gpui-rust, shard: 2, shards: 4 }
+          - { pairing: gpui-rust, shard: 3, shards: 4 }
+          - { pairing: gpui-rust, shard: 4, shards: 4 }
     env:
       CARGO_INCREMENTAL: "0"
       SCCACHE_DISABLE: "1"

@@ -23,7 +23,8 @@ pub fn rooted(message: &str, roots: &Roots) -> String {
     if !message.contains("\"initialize\"") {
         return message.to_owned();
     }
-    let Ok(Value::Object(mut parsed)) = serde_json::from_str::<Value>(message) else {
+    let Ok(Value::Object(mut parsed)) = huntaway_protocol::json_text::from_str::<Value>(message)
+    else {
         return message.to_owned();
     };
     if parsed.get("method").and_then(Value::as_str) != Some("initialize") {

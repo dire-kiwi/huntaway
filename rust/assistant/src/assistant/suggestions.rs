@@ -2,8 +2,6 @@
 //! card `suggest_task_actions` put in the thread (huntaway-mcp posts it) is settled from its own buttons, whenever the
 //! user gets to it. Picking one does what the board's own button does, as the user, and marks the row; the agent isn't
 //! told. One pick on a thread's cards at a time.
-//!
-//! Not here: push's `noteMove` before a move (push is R7.11's).
 
 use std::sync::Arc;
 
@@ -54,9 +52,14 @@ pub fn refusal(row: &TaskSuggestion, choice: &SuggestionChoice) -> Option<Fail> 
     }
 }
 
+/// Told a task's id and the column a pick is about to move it to.
+pub type BeforeMove = Box<dyn Fn(&str, &str) + Send + Sync>;
+
 pub struct Suggestions {
     pub assistant: Arc<Assistant>,
     pub threads: Arc<huntaway_threads::threads::Threads>,
+    /// Told of a move first, to note it as the user's own (push doesn't tell them of it).
+    pub before_move: BeforeMove,
 }
 
 impl Suggestions {
@@ -101,7 +104,9 @@ impl Suggestions {
             if todos_override {
                 p["todos_override"] = Value::Bool(true);
             }
-            serde_json::from_value(p).map_err(|e| Fail::Defect(e.to_string()))
+            let patch = serde_json::from_value(p).map_err(|e| Fail::Defect(e.to_string()))?;
+            (self.before_move)(&row.task_id, status);
+            Ok(patch)
         };
         match action {
             SuggestionAction::Done => {

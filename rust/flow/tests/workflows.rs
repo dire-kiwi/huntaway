@@ -25,7 +25,7 @@ use huntaway_flow::workflows::store;
 use huntaway_flow::workflows::{WorkflowEngine, WorkflowParts, Workflows};
 use huntaway_git::board::{Board, DeleteRefused, Level, Reads, TaskColumns, TaskNotFound};
 use huntaway_git::github::gh::{Gh, GhConfig};
-use huntaway_git::github_access::NoGitHub;
+use huntaway_git::github_access::{BoxFut, NoGitHub};
 use huntaway_git::{Git, TaskBase};
 use huntaway_platform::changes::{Actor, Change, RunExitStatus, WorkflowDue};
 use huntaway_platform::db::Db;
@@ -68,8 +68,13 @@ const PROJECT: &str = "pr";
 struct NoBoard;
 
 impl Board for NoBoard {
-    fn change(&self, id: &str, _: &TaskColumns) -> Result<TaskRow, TaskNotFound> {
-        Err(TaskNotFound { id: id.to_owned() })
+    fn change<'a>(
+        &'a self,
+        id: &'a str,
+        _: TaskColumns,
+        _: Actor,
+    ) -> BoxFut<'a, Result<TaskRow, TaskNotFound>> {
+        Box::pin(async move { Err(TaskNotFound { id: id.to_owned() }) })
     }
     fn notice(&self, _: &str, _: Level, _: &str, _: Option<&str>) {}
     fn delete_project(&self, _: &str) -> Result<(), DeleteRefused> {
@@ -274,6 +279,7 @@ impl World {
             reviews: true,
             tokens: None,
             dev_servers: None,
+            find_pull_request: None,
         });
         let mut agent_env: Vec<(String, Option<String>)> = vec![
             ("GIT_CONFIG_GLOBAL".into(), Some("/dev/null".into())),
@@ -309,6 +315,7 @@ impl World {
             base: base.clone(),
             threads: threads.clone(),
             readers: readers.clone(),
+            meter: None,
         });
         let reviews = Arc::new(Reviews {
             areas: areas.clone(),
@@ -317,6 +324,7 @@ impl World {
             base: base.clone(),
             threads: threads.clone(),
             readers: readers.clone(),
+            meter: None,
             summaries,
         });
         let gate = Arc::new(MergeGate {

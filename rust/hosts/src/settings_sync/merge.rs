@@ -85,7 +85,7 @@ pub fn canon_of(v: &impl serde::Serialize) -> String {
 
 /// JSON text as a value; null for text that is not JSON.
 pub fn parse_json(text: &str) -> Value {
-    serde_json::from_str(text).unwrap_or(Value::Null)
+    huntaway_protocol::json_text::from_str(text).unwrap_or(Value::Null)
 }
 
 /// Whether vector `a` has every change `b` has.
@@ -370,6 +370,12 @@ mod tests {
             since: "".into(),
             lost,
         }
+    }
+
+    #[test]
+    fn a_kept_value_with_half_an_emoji_in_it_isnt_null() {
+        assert_eq!(parse_json(r#""cut \ud83d""#), json!("cut \u{fffd}"));
+        assert_eq!(parse_json("nope"), Value::Null);
     }
 
     fn lost(value: &str, by: &str, at: &str) -> SyncLost {

@@ -15,10 +15,8 @@
 //! - [`changes_tab::ChangesTab`] (R5.2): the Changes tab's status, diffs and what is done from there;
 //!   [`files_tab::FilesTab`] the Code tab's files, reads and symbols; [`changes`] what they share.
 //! - [`checkpoints::Checkpoints`] (R5.2): checkpoints of a task's worktree, its turns' diffs, rewinding.
-//!
 //! - [`restack::Restack`] (R5.5): stack levels restacked onto where the level below went once it merged.
-//!
-//! Not here: `Relocation` (R7.14); it hooks in through [`board::Board`].
+//! - [`relocation::Relocation`] (R7.14): a project's folder moved or found again, its worktrees with it.
 
 pub mod board;
 pub mod branch_names;

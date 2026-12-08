@@ -546,7 +546,7 @@ struct StatusPeer {
 
 /// The online peers in `tailscale status --json`'s output; none for output that isn't that.
 pub fn parse_tailscale_status(text: &str) -> Option<Vec<Peer>> {
-    let status: Status = serde_json::from_str(text).ok()?;
+    let status: Status = huntaway_protocol::json_text::from_str(text).ok()?;
     let mut out = Vec::new();
     for value in status.peer.unwrap_or_default().into_values() {
         let p: StatusPeer = serde_json::from_value(value).ok()?;

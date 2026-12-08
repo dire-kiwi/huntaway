@@ -7,7 +7,6 @@ use std::time::Duration;
 
 use huntaway_platform::proc::format_duration;
 use huntaway_store::rows::project::ProjectRow;
-use huntaway_store::rows::task::TaskRow;
 use tokio::io::{AsyncRead, AsyncReadExt};
 use tokio::process::Command;
 
@@ -141,10 +140,11 @@ pub async fn run_script(
     }
 }
 
-/// The setup and teardown scripts' variables.
+/// The setup and teardown scripts' variables, for the task with `id` and `number`.
 pub fn script_env(
     project: &ProjectRow,
-    task: &TaskRow,
+    id: &str,
+    number: i64,
     wt: &str,
     branch: &str,
 ) -> Vec<(String, String)> {
@@ -152,8 +152,8 @@ pub fn script_env(
         ("IA_REPO_PATH".into(), project.repo_path.clone()),
         ("IA_WORKTREE_PATH".into(), wt.to_owned()),
         ("IA_BRANCH".into(), branch.to_owned()),
-        ("IA_TASK_ID".into(), task.id.clone()),
-        ("IA_TASK_NUMBER".into(), task.number.to_string()),
+        ("IA_TASK_ID".into(), id.to_owned()),
+        ("IA_TASK_NUMBER".into(), number.to_string()),
         ("IA_PROJECT_KEY".into(), project.key.clone()),
     ]
 }

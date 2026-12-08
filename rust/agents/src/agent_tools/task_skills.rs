@@ -4,6 +4,7 @@
 
 use std::fs;
 
+use huntaway_platform::files::read_text;
 use huntaway_protocol::contracts::TaskSkill;
 use serde_json::Value;
 
@@ -43,7 +44,7 @@ fn find_skills(dir: &str, depth: usize, prefix: &str, out: &mut Vec<FoundSkill>)
             continue;
         }
         let path = format!("{dir}/{folder}");
-        match fs::read_to_string(format!("{path}/SKILL.md")) {
+        match read_text(format!("{path}/SKILL.md")) {
             Ok(content) => {
                 let name = format!("{prefix}{folder}");
                 if out.iter().any(|f| f.name == name) {
@@ -134,8 +135,7 @@ fn same(a: &str, b: &str) -> bool {
 /// The plugins installed in a Claude config for the folders a task works in, each with the folder of its
 /// installation that applies: one for the project (`local`, then `project`, by `projectPath`) over the user's.
 pub fn installed_plugins(config_dir: &str, places: &[String]) -> Vec<(String, String)> {
-    let Ok(text) = fs::read_to_string(format!("{config_dir}/plugins/installed_plugins.json"))
-    else {
+    let Ok(text) = read_text(format!("{config_dir}/plugins/installed_plugins.json")) else {
         return vec![];
     };
     let mut plugins = plugins_of(&text);

@@ -22,7 +22,11 @@ libc = "0.2"
 uuid = { workspace = true }
 # A fan-out's facts, four tasks at a time (fanout.rs).
 futures-util = "0.3"
+# Whether a preview answers, directly or through the host's SOCKS proxy (github/preview.rs).
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "socks"] }
+percent-encoding = "2"
 
 [dev-dependencies]
+tokio = { workspace = true, features = ["test-util"] }
 tempfile = "3"
 chrono = { workspace = true }

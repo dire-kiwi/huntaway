@@ -17,11 +17,15 @@ use std::time::Duration;
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
 use huntaway_platform::db::Db;
+use huntaway_platform::files::read_text;
 use huntaway_protocol::errors::{ConflictReason, RpcError};
+use huntaway_protocol::json_text;
 use huntaway_protocol::rpc::config_archives::{ConfigArchive, ImportArchiveSuccess};
 use huntaway_store::rows::agent_config::{self, AgentConfigRow};
 use huntaway_store::rows::json::Agent;
-use serde_json::{Map, Value};
+
+use indexmap::IndexMap;
+use serde_json::value::RawValue;
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWriteExt};
 
 use crate::Fail;
@@ -233,12 +237,40 @@ fn write_private(path: &Path, text: &str) -> std::io::Result<()> {
     f.write_all(text.as_bytes())
 }
 
-/// A JSON object read from `file`, if it holds one.
-fn read_object(file: &str) -> Option<Map<String, Value>> {
-    match serde_json::from_str::<Value>(&std::fs::read_to_string(file).ok()?).ok()? {
-        Value::Object(o) => Some(o),
-        _ => None,
+/// A JSON object's fields in their order, each value as the file writes it: those a change leaves alone go back as they
+/// were (their numbers, escapes and spacing).
+type Fields = IndexMap<String, Box<RawValue>>;
+
+fn fields_of(text: &str) -> serde_json::Result<Fields> {
+    // Half an emoji in a value is skipped over as it is; one in a key only the lenient read takes.
+    serde_json::from_str(text).or_else(|_| json_text::from_str(text))
+}
+
+/// Replaces the user's file at `path` (through a symlink, the file it leads to) with `text` in one step: whole or not at
+/// all, with the mode it had (0600 for a new one).
+fn replace_file(path: &Path, text: &str) -> std::io::Result<()> {
+    let real = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_owned());
+    let mode = std::fs::metadata(&real).map_or(0o600, |m| m.permissions().mode() & 0o7777);
+    let mut tmp = real.clone().into_os_string();
+    tmp.push(".huntaway-copy");
+    let tmp = Path::new(&tmp);
+    // One left by a copy that was cut short may have another mode.
+    let _ = std::fs::remove_file(tmp);
+    let done = (|| {
+        let mut f = std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .mode(0o600)
+            .open(tmp)?;
+        f.write_all(text.as_bytes())?;
+        f.set_permissions(std::fs::Permissions::from_mode(mode))?;
+        f.sync_all()?;
+        std::fs::rename(tmp, &real)
+    })();
+    if done.is_err() {
+        let _ = std::fs::remove_file(tmp);
     }
+    done
 }
 
 impl ConfigArchives {
@@ -282,7 +314,7 @@ impl ConfigArchives {
             }
             if self.terminal_claude(&row, &files.dir)
                 && !present.contains(&".claude.json")
-                && let Ok(home) = std::fs::read_to_string(join(&self.home, HOME_CLAUDE_JSON))
+                && let Ok(home) = read_text(join(&self.home, HOME_CLAUDE_JSON))
             {
                 staged.push((".claude.json", home));
             }
@@ -348,21 +380,35 @@ impl ConfigArchives {
         })
     }
 
-    /// A plain `claude`'s `~/.claude.json` told whose the copied login is (the rest of it is this host's own).
-    fn tell_terminal_claude(&self, dir: &str) -> std::io::Result<()> {
-        let Some(copied) = read_object(&join(dir, ".claude.json")) else {
+    /// A plain `claude`'s `~/.claude.json` told whose the copied login is (the rest of it is this host's own). One that's
+    /// there but can't be read as an object is left as it is, and said: it holds the user's projects and settings. (The
+    /// TypeScript starts such a file again from `{}`.)
+    fn tell_terminal_claude(&self, dir: &str) -> Result<(), String> {
+        let Some(copied) = read_text(join(dir, ".claude.json"))
+            .ok()
+            .and_then(|t| fields_of(&t).ok())
+        else {
             return Ok(());
         };
         let file = join(&self.home, HOME_CLAUDE_JSON);
-        let mut next = read_object(&file).unwrap_or_default();
+        let left = |why: String| {
+            format!(
+                "{why}, so it was left as it is: the config's files were copied, but not its account into that file"
+            )
+        };
+        let mut own = match read_text(&file) {
+            Ok(t) if t.trim().is_empty() => Fields::new(),
+            Ok(t) => fields_of(&t).map_err(|e| left(format!("it isn't a JSON object ({e})")))?,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Fields::new(),
+            Err(e) => return Err(left(format!("it can't be read ({e})"))),
+        };
         for key in ACCOUNT_KEYS {
             if let Some(v) = copied.get(*key) {
-                next.insert((*key).to_owned(), v.clone());
+                own.insert((*key).to_owned(), v.clone());
             }
         }
-        let tmp = format!("{file}.huntaway-copy");
-        write_private(Path::new(&tmp), &Value::Object(next).to_string())?;
-        std::fs::rename(&tmp, &file)
+        let text = serde_json::to_string(&own).map_err(|e| e.to_string())?;
+        replace_file(Path::new(&file), &text).map_err(|e| e.to_string())
     }
 
     /// Unpacks `archive` into the config's folder (made, 0700). Refused (`in_use`) when the folder has a login and
@@ -418,8 +464,7 @@ impl ConfigArchives {
             return Err(invalid("archive", format!("tar failed: {}", out.stderr)));
         }
         if claude && self.logins.mac && has(".credentials.json") {
-            let copied =
-                std::fs::read_to_string(&login.file).map_err(|e| unavailable(e.to_string()))?;
+            let copied = read_text(&login.file).map_err(|e| unavailable(e.to_string()))?;
             login.save_in_keychain(&copied).await.map_err(unavailable)?;
             // As Claude Code does once its login is in the keychain.
             let _ = std::fs::remove_file(&login.file);

@@ -320,7 +320,7 @@ impl TaskTmp {
     /// are stopped as it's removed.
     async fn stop_orphans(&self) {
         let roots = self.leftovers.variants(&self.root);
-        let Some(procs) = self.leftovers.list() else {
+        let Some(procs) = self.leftovers.list().await else {
             return;
         };
         for name in folders_in(&procs, &roots) {

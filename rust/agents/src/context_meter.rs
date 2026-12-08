@@ -12,8 +12,8 @@
 //! (`huntaway_runs::run_hooks`); nothing here reads a run's files or writes its input.
 //!
 //! The context and the breakdown are written with a `task` event in one transaction, not through the tasks' change:
-//! nothing the reactor does depends on them, and they change on every reply. Codex's `thread/tokenUsage/updated`
-//! (`onCodexUsage`) comes with the Codex driver (R6.1).
+//! nothing the reactor does depends on them, and they change on every reply. Codex says its thread's usage itself
+//! (`thread/tokenUsage/updated`, [`ContextMeter::on_codex_usage`]).
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};

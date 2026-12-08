@@ -5,8 +5,7 @@
 //! its `LockKey::Merges(project)` lock, so two looks can't both give a lane's slot away: what it starts registers its
 //! run (the task `running`) before the lock is let go.
 //!
-//! A project's workflow's merge prompt and finish are the board's `WorkflowFacts` (R7.4). Not here: telemetry's `merge`
-//! event (R7.11).
+//! A project's workflow's merge prompt and finish are the board's `WorkflowFacts` (R7.4).
 
 use std::collections::HashSet;
 use std::sync::Arc;
@@ -172,7 +171,20 @@ impl Merges {
         let failed = match text {
             Err(why) => why,
             Ok(text) => match self.runs.send(&task.id, Outgoing::board(text)).await {
-                Ok(_) => return,
+                Ok(_) => {
+                    // 6.9: telemetry's `merge`, requested.
+                    if let Some(t) = self.areas.db.telemetry() {
+                        let approved = task.merge_approval == Some(TaskMergeApproval::Approved);
+                        t.task_event(
+                            &task.id,
+                            huntaway_platform::telemetry::row(serde_json::json!({
+                                "event": "merge", "outcome": "requested",
+                                "attrs": {"base": task.base_branch.as_deref().unwrap_or_default(), "approved": approved},
+                            })),
+                        );
+                    }
+                    return;
+                }
                 Err(e) => FlowError::from(e).text(),
             },
         };

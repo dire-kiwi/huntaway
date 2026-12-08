@@ -15,12 +15,15 @@ use std::time::Duration;
 
 use base64::Engine;
 use huntaway_platform::config::ServerConfig;
+use huntaway_platform::files::read_text;
+use huntaway_platform::lines::TextLines;
 use huntaway_protocol::contracts::host::UpdatesFrom;
 use huntaway_protocol::contracts::lit;
 use huntaway_protocol::contracts::update::{
     Deployed, RestartPhase, ServerStatus, UpdateRequest, UpdateResult,
 };
 use huntaway_protocol::errors::RpcError;
+use huntaway_protocol::json_text;
 
 use crate::releases::Releases;
 use crate::restarts::{JobFailed, Restarts};
@@ -55,9 +58,9 @@ pub fn pnpm_command(path: &str, src: &Path) -> (String, Vec<String>) {
     if on_path(path, "pnpm") {
         return ("pnpm".into(), vec![]);
     }
-    let pinned = std::fs::read_to_string(src.join("package.json"))
+    let pinned = read_text(src.join("package.json"))
         .ok()
-        .and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok())
+        .and_then(|t| json_text::from_str::<serde_json::Value>(&t).ok())
         .and_then(|v| {
             v.get("packageManager")
                 .and_then(|p| p.as_str())
@@ -405,7 +408,7 @@ impl Updater {
             }
             let text = res.text().await.map_err(|e| e.to_string())?;
             let health: serde_json::Value =
-                serde_json::from_str(&text).map_err(|e| e.to_string())?;
+                json_text::from_str(&text).map_err(|e| e.to_string())?;
             let c = health
                 .get("commit")
                 .and_then(|c| c.as_str())
@@ -461,7 +464,6 @@ impl Updater {
         args: &[String],
         path: &str,
     ) -> Result<(), JobFailed> {
-        use tokio::io::AsyncBufReadExt;
         let command = std::iter::once(program)
             .chain(args.iter().map(String::as_str))
             .collect::<Vec<_>>()
@@ -484,8 +486,8 @@ impl Updater {
             let restarts = self.restarts.clone();
             async move {
                 let Some(r) = r else { return };
-                let mut lines = tokio::io::BufReader::new(r).lines();
-                while let Ok(Some(l)) = lines.next_line().await {
+                let mut lines = TextLines::new(tokio::io::BufReader::new(r));
+                while let Some(l) = lines.next().await {
                     restarts.log(&l);
                 }
             }

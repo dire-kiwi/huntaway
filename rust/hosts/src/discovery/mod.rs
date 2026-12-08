@@ -121,7 +121,7 @@ pub fn mesh_candidates(
 
 /// What a host's `/api/health` says, if it answers as a host does (`Health`: `ok: true`, the rest optional).
 fn read_health(text: &str) -> Option<Probed> {
-    let v: serde_json::Value = serde_json::from_str(text).ok()?;
+    let v: serde_json::Value = huntaway_protocol::json_text::from_str(text).ok()?;
     let o = v.as_object()?;
     if o.get("ok") != Some(&serde_json::Value::Bool(true)) {
         return None;

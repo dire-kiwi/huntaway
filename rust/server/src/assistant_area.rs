@@ -1,8 +1,8 @@
 //! The assistant area as the composition root builds it (`Main.ts`'s `Assistant`, `Memory`, `Brief`, `Google`,
 //! `Connections` and `AssistantHooks` layers; R7.5): `huntaway-assistant`'s services over the server's database,
 //! threads, questions and automations. `register` gives the areas above it what they take from it (routines'
-//! assistant, the launch's workspace and memory, the turns' commits) and the assistant what it takes from the runs
-//! (its messages).
+//! assistant, the launch's workspace and memory, the turns' commits and the brief) and the assistant what it takes from
+//! the runs (its messages).
 
 use std::sync::Arc;
 
@@ -47,6 +47,7 @@ impl AssistantArea {
         let brief = Arc::new(Brief {
             assistant: assistant.clone(),
             automations: server.automations().clone(),
+            documents: server.documents.clone(),
         });
         let google = Arc::new(Google {
             assistant: assistant.clone(),
@@ -65,6 +66,10 @@ impl AssistantArea {
         let suggestions = Arc::new(Suggestions {
             assistant: assistant.clone(),
             threads: server.threads.clone(),
+            before_move: {
+                let push = server.push.clone();
+                Box::new(move |id, status| push.note_move(id, status))
+            },
         });
         AssistantArea {
             suggestions,
@@ -86,7 +91,7 @@ impl AssistantArea {
             automations: server.automations().clone(),
         }));
         runs.turn_hooks.register(Arc::new(Turns {
-            assistant: self.assistant.clone(),
+            brief: self.brief.clone(),
             events: server.events.clone(),
         }));
         self.assistant

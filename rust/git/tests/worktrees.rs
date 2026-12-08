@@ -642,7 +642,7 @@ async fn repairs_a_worktree_left_half_set_up_or_half_removed_by_a_server_that_st
         t.worktree_state = WorktreeState::TearingDown;
         t.worktree_path = Some(format!("{wt}-gone"));
     });
-    b.worktrees.recover();
+    b.worktrees.recover().await;
     assert_eq!(b.get(&task.id).worktree_state, WorktreeState::Ready);
     let o = b.get(&other.id);
     assert_eq!(

@@ -55,7 +55,11 @@ impl Bridge {
     }
 
     async fn next(&mut self) -> Value {
-        self.out.recv().await.expect("a line")
+        // A line the bridge skips is never answered: that fails the test rather than holding it up.
+        tokio::time::timeout(std::time::Duration::from_secs(30), self.out.recv())
+            .await
+            .expect("an answer in time")
+            .expect("a line")
     }
 
     async fn end(self) -> i32 {
@@ -170,4 +174,69 @@ async fn a_board_server_it_cant_reach_answers_each_request_with_an_error() {
         "{answer}"
     );
     assert_eq!(b.end().await, 0);
+}
+
+/// An agent's line and the board's answer are read as JSON.parse reads them: text cut inside an emoji has half of it,
+/// and a byte that isn't UTF-8 doesn't end the reading.
+#[tokio::test]
+async fn half_an_emoji_goes_through_both_ways() {
+    let t = TestMcp::new();
+    let base = serve(t.calls.clone()).await;
+    let (run, secret) = running(&t, settings());
+    let mut b = Bridge::start(
+        format!("{base}/api/mcp/{}/huntaway", run.id),
+        vec![("Authorization".into(), format!("Bearer {secret}"))],
+    );
+    for (id, cut) in [(1, &b"\\ud83d"[..]), (2, &b"\xff"[..])] {
+        let mut line = format!(
+            r#"{{"jsonrpc":"2.0","id":{id},"method":"tools/call","params":{{"name":"test_echo","arguments":{{"text":"cut "#
+        )
+        .into_bytes();
+        line.extend_from_slice(cut);
+        line.extend_from_slice(b"\"}}}\n");
+        b.input.write_all(&line).await.unwrap();
+        let echo = b.next().await;
+        assert_eq!(echo["id"], id);
+        let text = echo["result"]["content"][0]["text"].as_str().unwrap();
+        assert!(text.contains("\"text\": \"cut \u{fffd}\""), "{text}");
+    }
+    assert_eq!(b.end().await, 0);
+
+    // A board (the TypeScript one) whose answers have half an emoji: a JSON body, an event, an error's body.
+    use axum::response::IntoResponse;
+    let app = axum::Router::new().fallback(|body: String| async move {
+        let asked: Value = serde_json::from_str(&body).unwrap();
+        let id = &asked["id"];
+        let answer = format!(r#"{{"jsonrpc":"2.0","id":{id},"result":{{"text":"cut \ud83d"}}}}"#);
+        match id.as_i64() {
+            Some(1) => ([("content-type", "application/json")], answer).into_response(),
+            Some(2) => (
+                [("content-type", "text/event-stream")],
+                format!("data: {answer}\n\n"),
+            )
+                .into_response(),
+            _ => (
+                axum::http::StatusCode::BAD_REQUEST,
+                r#"{"error":{"code":1,"message":"cut \ud83d"}}"#,
+            )
+                .into_response(),
+        }
+    });
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    let serving = tokio::spawn(async move { axum::serve(listener, app).await });
+    let mut b = Bridge::start(url, vec![]);
+    for id in 1..=3 {
+        b.send(json!({"jsonrpc": "2.0", "id": id, "method": "x"}))
+            .await;
+        let got = b.next().await;
+        assert_eq!(got["id"], id);
+        let text = if id == 3 {
+            &got["error"]["message"]
+        } else {
+            &got["result"]["text"]
+        };
+        assert_eq!(text, "cut \u{fffd}");
+    }
+    serving.abort();
 }

@@ -258,7 +258,8 @@ impl GithubRepos {
         if out.code != Some(0) {
             return Err(gh_error(&out.stderr));
         }
-        serde_json::from_str(&out.stdout).map_err(|e| format!("couldn't read what gh printed: {e}"))
+        huntaway_protocol::json_text::from_str(&out.stdout)
+            .map_err(|e| format!("couldn't read what gh printed: {e}"))
     }
 
     /// The accounts gh is signed in to on this host; `error` says why there are none.
@@ -280,7 +281,7 @@ impl GithubRepos {
                 accounts: vec![],
                 error: Some(e.message),
             },
-            Ok(out) => match serde_json::from_str::<Value>(&out.stdout) {
+            Ok(out) => match huntaway_protocol::json_text::from_str::<Value>(&out.stdout) {
                 Ok(v) if out.code == Some(0) => GithubAccounts {
                     accounts: accounts_from_status(&v),
                     error: None,

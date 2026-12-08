@@ -542,3 +542,31 @@ async fn a_built_in_tool_the_rust_host_doesnt_run_yet_says_so_once_its_arguments
         400
     );
 }
+
+/// An agent's call whose arguments have half an emoji, or a byte that isn't UTF-8, is a call (`JSON.parse` takes it).
+#[tokio::test]
+async fn a_call_with_half_an_emoji_in_its_arguments_is_answered() {
+    let t = TestMcp::new();
+    let base = serve(t.calls.clone()).await;
+    let (run, secret) = running(&t, settings());
+    for cut in [&b"\\ud83d"[..], b"\xff"] {
+        let message = [
+            &br#"{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"test_echo","arguments":{"text":"cut "#[..],
+            cut,
+            b"\"}}}",
+        ]
+        .concat();
+        let r = reqwest::Client::new()
+            .post(format!("{base}/api/mcp/{}/huntaway", run.id))
+            .header("authorization", format!("Bearer {secret}"))
+            .header("accept", ACCEPT)
+            .header("content-type", "application/json")
+            .body(message)
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(r.status().as_u16(), 200);
+        let text = r.text().await.unwrap();
+        assert!(text.contains("cut \u{fffd}"), "{text}");
+    }
+}

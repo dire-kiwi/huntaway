@@ -12,7 +12,6 @@
     },
     { "name": "tasks.skills", "method": "tasks.skills", "payload": { "id": "$tasks[key=DEMO-3].id" } },
     { "name": "configs.models", "method": "configs.models", "payload": { "id": "$configs[0].id" } },
-    { "name": "board.previewStatus", "method": "board.previewStatus", "payload": { "url": "https://example.com/" } },
     { "name": "projects.systemPrompt", "method": "projects.systemPrompt", "payload": { "id": "$projects[key=DEMO].id", "options": {} } },
     { "name": "projects.branches", "method": "projects.branches", "payload": { "id": "$projects[key=DEMO].id" } }
   ]

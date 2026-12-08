@@ -1,7 +1,7 @@
 //! Suggestions.test.ts's cases (apps/server/src/assistant): a suggestions card's rows picked on, each once, doing what
 //! the board's own buttons do, as the user.
 
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use huntaway_assistant::assistant::memory::Memory;
 use huntaway_assistant::assistant::suggestions::Suggestions;
@@ -10,7 +10,7 @@ use huntaway_board::tasks::columns::TaskColumns;
 use huntaway_board::tasks::facts::{NewRow, NumberFamily};
 use huntaway_board::{Areas, Fail};
 use huntaway_platform::changes::Actor;
-use huntaway_protocol::contracts::{SuggestionChoice, Task, TaskType};
+use huntaway_protocol::contracts::{Status, SuggestionChoice, Task, TaskType};
 use huntaway_threads::threads::Threads;
 use serde_json::json;
 
@@ -100,9 +100,21 @@ async fn a_suggestions_rows_are_settled_one_pick_each() {
             serde_json::from_value(card).unwrap(),
         )
         .unwrap();
+    // The moves noted as the user's own, with the column the task was in then.
+    let moves = Arc::new(Mutex::new(vec![]));
     let s = Suggestions {
         assistant: assistant.clone(),
         threads: threads.clone(),
+        before_move: Box::new({
+            let (moves, assistant) = (moves.clone(), assistant.clone());
+            move |id, status| {
+                let was = assistant.task(id).unwrap().unwrap().status;
+                moves
+                    .lock()
+                    .unwrap()
+                    .push((id.to_owned(), was, status.to_owned()));
+            }
+        }),
     };
     let user = Actor::User;
     // A choice the row doesn't offer, a row or card that isn't there, a thread that isn't.
@@ -120,6 +132,11 @@ async fn a_suggestions_rows_are_settled_one_pick_each() {
         .unwrap();
     let t = assistant.task(&ids[0]).unwrap().unwrap();
     assert_eq!(serde_json::to_value(t.status).unwrap(), "done");
+    // Its move was noted first.
+    assert_eq!(
+        *moves.lock().unwrap(),
+        [(ids[0].clone(), Status::Todo, "done".to_owned())]
+    );
     let e = s.act(&a.id, &item, 0, &pick("delete"), &user, false).await;
     assert_eq!(tag(&e.unwrap_err()), "Conflict");
     // Remind sets the reminder from now, with the row's reason.
@@ -128,6 +145,7 @@ async fn a_suggestions_rows_are_settled_one_pick_each() {
         .unwrap();
     let t = assistant.task(&ids[1]).unwrap().unwrap();
     assert!(t.remind_at.is_some());
+    assert_eq!(moves.lock().unwrap().len(), 1, "a reminder moves nothing");
     assert_eq!(t.reminder.as_deref(), Some("stale"));
     let entry = db
         .read(|c| huntaway_threads::store::item(c, &a.id, &item))

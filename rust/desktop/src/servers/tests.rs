@@ -314,3 +314,9 @@ fn finds_the_server_to_start() {
     assert!(find_server(&r, |_| None).unwrap().env.is_empty());
     assert!(find_server(&Desktop::for_test(&t.0, 1), |_| None).is_err());
 }
+
+#[test]
+fn a_servers_output_is_read_past_bytes_that_arent_text() {
+    let got: Vec<String> = text_lines(&b"one\r\ncaf\xe9\nHUNTAWAY_READY {}"[..]).collect();
+    assert_eq!(got, ["one", "caf\u{fffd}", "HUNTAWAY_READY {}"]);
+}

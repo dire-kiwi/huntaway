@@ -382,7 +382,7 @@ impl Spaces {
 
     /// The files a Space's configs give it. A proxy on the host's loopback is reached through Docker's host gateway.
     fn home_files(&self, claude: Option<&str>, codex: Option<&str>) -> Vec<HomeFile> {
-        let read = |p: PathBuf| std::fs::read_to_string(p).ok();
+        let read = |p: PathBuf| huntaway_platform::files::read_text(p).ok();
         let mut out = Vec::new();
         if let Some(cfg) = self.config(claude) {
             let dir = config_dir(&cfg, &self.home);

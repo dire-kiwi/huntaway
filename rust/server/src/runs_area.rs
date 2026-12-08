@@ -422,6 +422,8 @@ pub struct RunsArea {
     /// An ACP config's models (`AcpQueries`, `configs.models`).
     pub acp_queries: Arc<huntaway_agents::acp::queries::AcpQueries>,
     /// What a launch reads (the board tools' `wait` takes the task's temp folder from it, `TaskTmp.ensure`).
+    /// What a run is told; the flow area gives it the stack threads (HE-105).
+    pub prompts: Arc<Prompts>,
     pub facts: Arc<LaunchFacts>,
     pub background: Arc<BackgroundWork>,
     pub meter: Arc<ContextMeter>,
@@ -466,6 +468,8 @@ impl RunsArea {
             version: VERSION.to_owned(),
             env_remove: config.agent_env().into_iter().map(|(k, _)| k).collect(),
         }));
+        // A Codex task's `/` menu lists what its Codex finds where it runs, beside the board's skills.
+        server.agent_tools.set_codex(codex_queries.clone());
         let reader = codex_queries.clone();
         server.board.usage.provide_limits(
             Agent::Codex,
@@ -560,7 +564,7 @@ impl RunsArea {
             db.clone(),
             dir.clone(),
             server.threads.clone(),
-            crate::rpc::threads::task_events(db.clone(), server.events.clone()),
+            crate::rpc::threads::task_events(),
             hooks.clone(),
         ));
         // R7.2: what a run's `init` lists, and its `initialize` answer's output styles.
@@ -568,7 +572,7 @@ impl RunsArea {
         let codex = Arc::new(CodexOutput::new(
             db.clone(),
             server.threads.clone(),
-            crate::rpc::threads::task_events(db.clone(), server.events.clone()),
+            crate::rpc::threads::task_events(),
             hooks,
             Some(server.board.usage.clone()),
         ));
@@ -615,7 +619,7 @@ impl RunsArea {
                 db.clone(),
                 dir.clone(),
                 server.threads.clone(),
-                prompts,
+                prompts.clone(),
                 requests.clone(),
                 background.clone(),
                 Some(git.worktrees.clone()),
@@ -683,6 +687,10 @@ impl RunsArea {
             reviews: true,
             tokens: Some(tokens.clone()),
             dev_servers: Some(dev_servers.clone()),
+            find_pull_request: Some(Arc::new({
+                let found = git.github.pull_requests.clone();
+                move |task: &str| found.find_later(task)
+            })),
         });
         let link: Arc<dyn RunLink> = Arc::new(ServerRunLink {
             requests: requests.clone(),
@@ -717,6 +725,7 @@ impl RunsArea {
             port,
             codex_queries,
             acp_queries,
+            prompts,
             facts,
             background: work,
             meter,

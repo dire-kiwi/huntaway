@@ -16,7 +16,7 @@ pub struct HomeFile {
 }
 
 fn object(text: &str) -> Option<Map<String, Value>> {
-    match serde_json::from_str(text) {
+    match huntaway_protocol::json_text::from_str(text) {
         Ok(Value::Object(o)) => Some(o),
         _ => None,
     }

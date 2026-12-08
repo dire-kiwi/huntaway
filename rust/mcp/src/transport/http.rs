@@ -20,6 +20,7 @@ use axum::http::{HeaderMap, HeaderValue, Method, StatusCode, header};
 use axum::response::Response;
 use futures_util::StreamExt;
 use huntaway_platform::identity::same_secret;
+use huntaway_protocol::json_text;
 use huntaway_shared::gh::{account_name, parse_account};
 use serde_json::{Value, json};
 
@@ -334,7 +335,7 @@ async fn resume(state: &Http, run: &str, server: &str, last: &str) -> Response {
             .await
         }
         Some(row) => {
-            let args = serde_json::from_str(&row.args).unwrap_or(Value::Null);
+            let args = json_text::from_str(&row.args).unwrap_or(Value::Null);
             let input = http_call(event.call.clone(), run, server, row.tool, args);
             let answer = board(state.calls.clone(), input, event.rpc_id.clone());
             reply(true, last.to_owned(), event.progress.clone(), answer).await
@@ -414,7 +415,9 @@ async fn serve(
             );
         }
     };
-    let Ok(body) = serde_json::from_slice::<Value>(&body) else {
+    // As the TypeScript reads it, but no deeper than any client's request: a call whose arguments have half an emoji is
+    // one to answer.
+    let Ok(body) = json_text::from_str_shallow::<Value>(&json_text::text_of(&body)) else {
         return json_response(
             StatusCode::BAD_REQUEST,
             &rpc_error(&Value::Null, PARSE_ERROR, "Parse error"),

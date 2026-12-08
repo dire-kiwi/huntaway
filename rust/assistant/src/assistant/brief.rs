@@ -1,10 +1,9 @@
 //! The morning brief and the check-in (apps/server/src/assistant/Brief.ts, briefText.ts, checkInText.ts; inventory 02,
-//! 2.12): the templates that add their routines, and the user's ratings of the brief's items, which go into MEMORY.md
-//! for later briefs to follow.
-//!
-//! Not here yet: the brief's document (`Brief.document`, `Brief.keep`: `brief.html` and `brief.json` kept as the
-//! assistant's `brief` and `brief_items` documents, one version a day), which needs the task documents (R7.2).
+//! 2.12): the templates that add their routines, the assistant's `brief` document (`brief.html` in its workspace, which
+//! its routine threads write) kept one version a day with its items (`brief.json`, `brief_items`), and the user's
+//! ratings of the items, which go into MEMORY.md for later briefs to follow.
 
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use huntaway_board::Fail;
@@ -12,16 +11,25 @@ use huntaway_flow::automations::Automations;
 use huntaway_flow::automations::service::Owner;
 use huntaway_prompts::texts::memory::MEMORY_FILE;
 use huntaway_protocol::contracts::{
-    Automation, BriefFeedback, BriefRating, NewAutomation, Weekday,
+    Automation, BriefFeedback, BriefItem, BriefKind, BriefRating, NewAutomation, Task, Weekday,
 };
 use huntaway_protocol::errors::RpcError;
-use serde_json::json;
+use huntaway_protocol::json_text;
+use huntaway_protocol::rpc::task_documents::{TaskDocument, TaskDocumentLabel};
+use huntaway_store::rows::document;
+use serde_json::{Value, json};
 
-use super::Assistant;
+use super::memory::text::{BRIEF_FILE, BRIEF_ITEMS_FILE};
+use super::{Assistant, is_assistant, not_found};
+use crate::docs::{KeepOptions, TaskDocuments, day_of, listed_version};
+use crate::js;
 
 /// The assistant's document for the brief, and for its items.
 pub const LABEL: &str = "brief";
 pub const ITEMS_LABEL: &str = "brief_items";
+/// The most items a brief's list has, and how long an item's line is cut to.
+pub const MAX_ITEMS: usize = 60;
+pub const MAX_TITLE: usize = 200;
 /// The routine's name.
 pub const NAME: &str = "Morning brief";
 /// The heading in MEMORY.md that the ratings go under.
@@ -67,34 +75,66 @@ Rules for this run:
 
 fn cut(t: &str, max: usize) -> String {
     if t.chars().count() > max {
-        format!("{}…", t.chars().take(max).collect::<String>().trim_end())
+        let head: String = t.chars().take(max).collect();
+        format!("{}…", head.trim_end_matches(js::is_space))
     } else {
         t.to_owned()
     }
 }
 
-fn is_space(c: char) -> bool {
-    c.is_whitespace() || c == '\u{85}'
+/// One line: control characters as spaces (U+0085 among them), and each run of JavaScript's whitespace one space.
+fn one_line(t: &str) -> String {
+    t.split(|c: char| c.is_control() || js::is_space(c))
+        .filter(|w| !w.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 /// A topic as it goes into memory: one line, no markup, at most MAX_TOPIC characters.
 pub fn clean_topic(t: &str) -> String {
-    let flat: String = t
-        .chars()
-        .map(|c| if c.is_control() { ' ' } else { c })
-        .filter(|c| !"<>`*_[]#|\\".contains(*c))
-        .collect();
-    let words = flat
-        .split(is_space)
-        .filter(|w| !w.is_empty())
-        .collect::<Vec<_>>()
-        .join(" ");
+    let words = one_line(&t.replace(['<', '>', '`', '*', '_', '[', ']', '#', '|', '\\'], ""));
     let quotes = ['"', '\'', '“', '”', '‘', '’'];
-    let w = words
-        .trim_start_matches(quotes)
-        .trim_end_matches(quotes)
-        .trim();
-    cut(w, MAX_TOPIC)
+    cut(js::trim(words.trim_matches(quotes)), MAX_TOPIC)
+}
+
+/// The items in a `brief.json` as the run wrote it: a list (or `{"items": [...]}`) of `{kind, topic, title}`, checked:
+/// an unknown kind is `other`, the text is one plain line (cut to MAX_TOPIC and MAX_TITLE), one without a topic or title
+/// takes the other's, an empty one and one the same as another are dropped, and there are at most MAX_ITEMS. What isn't
+/// JSON is none.
+pub fn items(text: &str) -> Vec<BriefItem> {
+    json_text::from_str_then(text, |v| {
+        let list = match &v {
+            Value::Object(o) => o.get("items").and_then(Value::as_array),
+            v => v.as_array(),
+        };
+        let mut out: Vec<BriefItem> = vec![];
+        for raw in list.into_iter().flatten() {
+            let field = |name: &str| raw.get(name).and_then(Value::as_str).unwrap_or("");
+            let kind = BriefKind::parse(&kind_of(Some(field("kind")))).unwrap_or(BriefKind::Other);
+            let (topic, title) = (clean_topic(field("topic")), clean_topic(field("title")));
+            let (topic, title) = match (topic.is_empty(), title.is_empty()) {
+                (true, true) => continue,
+                (false, true) => (topic.clone(), topic),
+                // An item's line shows its markup as it is.
+                (no_topic, false) => (
+                    if no_topic { title } else { topic },
+                    cut(&one_line(field("title")), MAX_TITLE),
+                ),
+            };
+            let same = |o: &BriefItem| {
+                o.kind == kind && o.topic.eq_ignore_ascii_case(&topic) && o.title == title
+            };
+            if out.iter().any(same) {
+                continue;
+            }
+            out.push(BriefItem { kind, topic, title });
+            if out.len() == MAX_ITEMS {
+                break;
+            }
+        }
+        out
+    })
+    .unwrap_or_default()
 }
 
 /// The routine the template makes: on `weekdays` at `time` (the host's time zone), in a fresh thread.
@@ -125,7 +165,7 @@ fn line_key(l: &str) -> Option<String> {
     if let Some(j) = about.rfind(" (rated ") {
         about = &about[..j];
     }
-    Some(about.trim().to_lowercase())
+    Some(js::trim(about).to_lowercase())
 }
 
 /// Split at `\n` (and a `\r` before it), without an empty line after a last `\n`.
@@ -149,7 +189,9 @@ const COMMENT: &str = "<!-- Your ratings of the morning brief's items, from its 
 pub fn apply(mem: &str, rating: BriefRating, kind: &str, topic: &str, date: &str) -> String {
     let key = format!("{kind}: {topic}").to_lowercase();
     let lines = lines_of(mem);
-    let start = lines.iter().position(|l| l.trim_end() == HEADING);
+    let start = lines
+        .iter()
+        .position(|l| l.trim_end_matches(js::is_space) == HEADING);
     let (before, section, after) = match start {
         Some(s) => {
             let end = lines[s + 1..]
@@ -176,14 +218,14 @@ pub fn apply(mem: &str, rating: BriefRating, kind: &str, topic: &str, date: &str
     if ratings.len() > MAX_LINES {
         ratings.drain(..ratings.len() - MAX_LINES);
     }
-    while others.last().is_some_and(|l| l.trim().is_empty()) {
+    while others.last().is_some_and(|l| js::trim(l).is_empty()) {
         others.pop();
     }
-    if others.iter().all(|l| l.trim().is_empty()) {
+    if others.iter().all(|l| js::trim(l).is_empty()) {
         others = vec![String::new(), COMMENT.to_owned()];
     }
     let mut out: Vec<String> = before.to_vec();
-    while out.last().is_some_and(|l| l.trim().is_empty()) {
+    while out.last().is_some_and(|l| js::trim(l).is_empty()) {
         out.pop();
     }
     if !out.is_empty() {
@@ -204,7 +246,7 @@ pub fn apply(mem: &str, rating: BriefRating, kind: &str, topic: &str, date: &str
 
 /// The kind a rating names (an unknown one is `other`).
 pub fn kind_of(k: Option<&str>) -> String {
-    let kk = k.map(|k| k.trim().to_lowercase());
+    let kk = k.map(|k| js::trim(k).to_lowercase());
     match kk {
         Some(k) if KINDS.contains(&k.as_str()) => k,
         _ => "other".into(),
@@ -260,10 +302,11 @@ pub mod check_in {
     }
 }
 
-/// The brief's (and the check-in's) templates and ratings, over the assistant and the automations.
+/// The brief (and the check-in's template), over the assistant, the automations and the tasks' documents.
 pub struct Brief {
     pub assistant: Arc<Assistant>,
     pub automations: Arc<Automations>,
+    pub documents: Arc<TaskDocuments>,
 }
 
 impl Brief {
@@ -285,7 +328,7 @@ impl Brief {
         weekdays: Option<&[Weekday]>,
     ) -> Result<Automation, Fail> {
         let at = time
-            .map(str::trim)
+            .map(js::trim)
             .filter(|t| !t.is_empty())
             .unwrap_or(DEFAULT_TIME);
         let days = weekdays.filter(|w| !w.is_empty()).unwrap_or(&WEEKDAYS);
@@ -313,7 +356,7 @@ impl Brief {
         let at: Vec<String> = times
             .unwrap_or(&[])
             .iter()
-            .map(|t| t.trim().to_owned())
+            .map(|t| js::trim(t).to_owned())
             .filter(|t| !t.is_empty())
             .collect();
         let at = if at.is_empty() {
@@ -375,6 +418,91 @@ impl Brief {
             content,
             commit,
         })
+    }
+
+    /// The workspace of the assistant `t`, if it's its own (its brief is `brief.html` there).
+    fn dir_of(&self, t: &Task) -> Option<PathBuf> {
+        self.assistant.memory.checked(t).ok().map(PathBuf::from)
+    }
+
+    /// A version of the assistant's brief (the latest unless given), with the items its run wrote the same day.
+    pub fn document(&self, id: &str, asked: Option<i64>) -> Result<TaskDocument, Fail> {
+        let task = self
+            .assistant
+            .task(id)?
+            .ok_or_else(|| not_found("task", id))?;
+        // Only the assistant has one.
+        if !is_assistant(&task) {
+            return Err(not_found("brief", id));
+        }
+        let file = self
+            .dir_of(&task)
+            .map(|d| d.join(BRIEF_FILE).display().to_string());
+        self.assistant.db.read(|c| -> Result<TaskDocument, Fail> {
+            let versions = document::versions(c, id, LABEL)?;
+            let version = asked.or(versions.last().map(|v| v.version));
+            let content = match version {
+                Some(v) => document::content(c, id, LABEL, v)?,
+                None => None,
+            };
+            if let Some(v) = asked
+                && content.is_none()
+            {
+                return Err(not_found("version", &v.to_string()));
+            }
+            // The items to rate: those the run wrote the same day as the version shown, in the host's time zone.
+            let shown = versions
+                .iter()
+                .find(|v| Some(v.version) == version)
+                .and_then(|v| day_of(&v.created_at));
+            let mut listed = vec![];
+            if shown.is_some() {
+                let lists = document::versions(c, id, ITEMS_LABEL)?;
+                let same = lists.iter().rfind(|l| day_of(&l.created_at) == shown);
+                if let Some(l) = same
+                    && let Some(text) = document::content(c, id, ITEMS_LABEL, l.version)?
+                {
+                    listed = items(&text);
+                }
+            }
+            Ok(TaskDocument {
+                label: TaskDocumentLabel::Brief,
+                file,
+                versions: versions.into_iter().map(listed_version).collect(),
+                version: version.filter(|_| content.is_some()),
+                content,
+                items: Some(listed),
+            })
+        })
+    }
+
+    /// After a tool call or a turn of the assistant or one of its routine threads (which write it): the brief and its
+    /// items follow their files, a version a day; the end of a turn closes them.
+    pub fn keep(&self, id: &str, end_of_turn: bool) {
+        let Ok(Some(task)) = self.assistant.task(id) else {
+            return;
+        };
+        let Ok(Some(owner)) = self.assistant.whose_workspace(&task) else {
+            return;
+        };
+        let Some(dir) = self.dir_of(&owner) else {
+            return;
+        };
+        let options = KeepOptions {
+            end_of_turn,
+            daily: true,
+        };
+        let mut changed = false;
+        for (label, file) in [(LABEL, BRIEF_FILE), (ITEMS_LABEL, BRIEF_ITEMS_FILE)] {
+            let file: &Path = &dir.join(file);
+            changed |= self.documents.keep_file(&owner.id, label, file, options);
+            if end_of_turn {
+                self.documents.close(&owner.id, Some(label));
+            }
+        }
+        if changed {
+            self.documents.touched(&owner.id);
+        }
     }
 }
 
@@ -480,6 +608,61 @@ mod tests {
         );
         assert_eq!(clean_topic(&"x".repeat(500)).chars().count(), MAX_TOPIC + 1);
         assert_eq!(clean_topic(" \t "), "");
+        // JavaScript's whitespace, which has U+FEFF (Rust's hasn't).
+        assert_eq!(
+            clean_topic("\u{feff}Sam\u{feff}\u{85}at 9\u{feff}"),
+            "Sam at 9"
+        );
+    }
+
+    #[test]
+    fn a_briefs_items_are_checked_before_theyre_listed_to_rate() {
+        let got = items(
+            r#"[
+              {"kind": "Mail", "topic": "  Newsletters\n from <b>Substack</b> ", "title": "This week in <i>gardening</i>"},
+              {"kind": "weather", "title": "Rain at 3pm"},
+              {"kind": "calendar", "topic": "1:1s with Sam"},
+              {"kind": "mail", "topic": "", "title": ""},
+              {"kind": "mail", "topic": "newsletters from bsubstack/b", "title": "This week in <i>gardening</i>"},
+              {"kind": 7, "topic": ["x"], "title": null},
+              "not an item", 42
+            ]"#,
+        );
+        let item = |kind, topic: &str, title: &str| BriefItem {
+            kind,
+            topic: topic.into(),
+            title: title.into(),
+        };
+        assert_eq!(
+            got,
+            [
+                item(
+                    BriefKind::Mail,
+                    "Newsletters from bSubstack/b",
+                    "This week in <i>gardening</i>"
+                ),
+                item(BriefKind::Other, "Rain at 3pm", "Rain at 3pm"),
+                item(BriefKind::Calendar, "1:1s with Sam", "1:1s with Sam"),
+            ]
+        );
+        // Cut, and capped.
+        let long = json!([{ "topic": "t".repeat(500), "title": "x".repeat(500) }]).to_string();
+        let one = &items(&long)[0];
+        assert_eq!(
+            (one.topic.chars().count(), one.title.chars().count()),
+            (MAX_TOPIC + 1, MAX_TITLE + 1)
+        );
+        let many: Vec<Value> = (0..MAX_ITEMS + 10)
+            .map(|i| json!({ "kind": "mail", "topic": format!("t{i}") }))
+            .collect();
+        assert_eq!(items(&json!(many).to_string()).len(), MAX_ITEMS);
+        // `{"items": [...]}` too; a title cut in an emoji (a lone surrogate) reads.
+        let cut = items(r#"{"items": [{"kind": "mail", "title": "Party \ud83c"}]}"#);
+        assert_eq!(cut[0].title, "Party \u{fffd}");
+        // Not JSON, or not a list: none.
+        for none in ["<p>oops</p>", r#"{"a": 1}"#, r#"{"items": 1}"#, "null", ""] {
+            assert_eq!(items(none), [], "{none}");
+        }
     }
 
     #[test]

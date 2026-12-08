@@ -669,3 +669,20 @@ async fn a_plugin_that_dies_answers_a_defect_not_a_plugins_failure() {
     assert_eq!(tag, "Defect");
     assert!(message.unwrap().contains("a bug"));
 }
+
+#[tokio::test]
+async fn a_plugin_host_that_was_killed_is_started_again_on_the_plugins_databases() {
+    let Some(b) = board("notesOnly").await else {
+        return;
+    };
+    let (_, _, run) = caller(&b.t, "ivan", Some("Board"));
+    answer(call(&b.t, &run, "notes", "add_note", json!({ "text": "Kept" })).await);
+    let line = b.plugins.line().expect("a plugin host");
+    let killed = line.pid().expect("its process");
+    huntaway_runs::leftovers::signal(killed as i32, libc::SIGKILL);
+    line.started(2).await;
+    assert_ne!(line.pid(), Some(killed));
+    let notes = answer(call(&b.t, &run, "notes", "list_notes", json!({ "mine": true })).await);
+    assert_eq!(notes.as_array().map(Vec::len), Some(1), "{notes}");
+    assert_eq!(b.plugins.list()[0].error, None);
+}

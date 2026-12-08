@@ -1,6 +1,7 @@
 //! HE-67: the host's SOCKS proxy (apps/server/src/platform/socks.ts): what `socks_proxy` (Settings → the host's page)
 //! may be, and which pages go through it. Names are resolved at the proxy, as Chrome does with a SOCKS5 proxy; pages
-//! on this machine never go through it. (The client that sends requests through it comes with the preview checks.)
+//! on this machine never go through it. The client that sends the preview checks through it is
+//! `huntaway_git::github::preview`'s.
 
 use url::Url;
 

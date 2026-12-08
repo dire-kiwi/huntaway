@@ -172,6 +172,12 @@ async fn the_receiver_takes_a_runs_events_only_with_its_own_secret() {
     assert!(got[0].contains(r#""run_id":"run""#), "{}", got[0]);
     assert!(got[0].contains(r#""task_key":"HA-1""#));
     assert!(!got.join(" ").contains("my secret"));
+    // Half an emoji, or a byte that isn't UTF-8, in it: still its events.
+    let cut = body.replacen("my secret", r"my secret \ud83d", 1);
+    assert_ne!(cut, body);
+    let ok = post("run", "logs", secret("run"), "application/json", cut).await;
+    assert_eq!(status(ok.unwrap()), 200);
+    assert_eq!(rows().len(), 6);
     // A run of a profile that doesn't send: taken, and dropped.
     assert_eq!(
         status(
@@ -216,5 +222,5 @@ async fn the_receiver_takes_a_runs_events_only_with_its_own_secret() {
         ),
         404
     );
-    assert_eq!(rows().len(), 3);
+    assert_eq!(rows().len(), 6);
 }

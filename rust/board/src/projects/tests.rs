@@ -379,6 +379,33 @@ async fn the_git_sweep_reads_again_the_folders_not_ready_or_every_projects() {
     assert_eq!(facts(&plain), (true, true));
 }
 
+#[tokio::test(flavor = "multi_thread")]
+async fn a_git_sweep_whose_pass_fails_goes_on() {
+    let b = board();
+    let later = b.make("later").await;
+    git(&later.repo_path, &["init", "-q"]);
+    let areas = std::sync::Arc::new(b.areas);
+    let rename = |sql: &str| areas.db.tx(|tx| tx.execute_batch(sql)).unwrap();
+    rename("ALTER TABLE projects RENAME TO elsewhere");
+    let (tx, mut passes) = tokio::sync::mpsc::unbounded_channel();
+    let sweep = tokio::spawn(areas.clone().projects_git_sweep(
+        Sweep::Unready,
+        std::time::Duration::from_millis(1),
+        move |ok| {
+            let _ = tx.send(ok);
+        },
+    ));
+    assert_eq!(
+        passes.recv().await,
+        Some(false),
+        "the first pass is at once"
+    );
+    rename("ALTER TABLE elsewhere RENAME TO projects");
+    while !passes.recv().await.expect("the loop goes on") {}
+    assert!(areas.projects_get(&later.id).unwrap().is_git);
+    sweep.abort();
+}
+
 #[tokio::test]
 async fn no_project_can_have_the_assistants_key_a_derived_key_steers_clear() {
     let b = board();

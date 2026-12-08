@@ -180,7 +180,7 @@ impl Asana {
             Ok(Err(e)) => return Err(failed(Kind::Other, &e)),
             Ok(Ok(r)) => r,
         };
-        let body = serde_json::from_str::<Value>(&res.body).ok();
+        let body = huntaway_protocol::json_text::from_str::<Value>(&res.body).ok();
         let field = |k: &str| {
             body.as_ref()
                 .and_then(|b| b.as_object())

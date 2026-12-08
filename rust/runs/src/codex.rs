@@ -11,8 +11,8 @@
 //! An ACP agent's run (`acp.json`) is a Codex run here: its adapter writes Codex's lines ([`AgentOutput`] routes them).
 //!
 //! The wait its agent is in (`RunWaits`, [`crate::waits`]): its own thread's tool calls (`Working`) and a turn's end end
-//! it in the line's transaction; a subagent's end is recorded on it after the commit, as the TypeScript does. Not here,
-//! with its area: the context meter (`ContextMeter.onCodexUsage`, `onCompacted`, `recordTurn`, R3.6).
+//! it in the line's transaction; a subagent's end is recorded on it after the commit, as the TypeScript does. The context
+//! meter (`ContextMeter.onCodexUsage`, `onCompacted`, `recordTurn`) follows the commit too, in `run_hooks.rs`.
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};

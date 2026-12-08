@@ -19,6 +19,8 @@ mod tests;
 
 use std::collections::HashSet;
 use std::path::Path;
+use std::sync::Arc;
+use std::time::Duration;
 
 use huntaway_platform::changes::Change;
 use huntaway_platform::keyed_lock::LockKey;
@@ -199,6 +201,11 @@ impl From<huntaway_store::Error> for Out {
         Out::Fail(e.into())
     }
 }
+
+/// How often a project waiting to be ready for worktrees is looked at again.
+const UNREADY_SWEEP: Duration = Duration::from_secs(3);
+/// How often every project's git facts are read again.
+const GIT_SWEEP: Duration = Duration::from_secs(5 * 60);
 
 /// Which projects `projects_refresh_gits` reads again.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -824,6 +831,36 @@ impl Areas {
             let _ = self.projects_refresh_git(&id).await;
         }
         Ok(())
+    }
+
+    /// One loop of the git facts' sweep (`Projects.gitSweeper`): a pass now, then one `every` after each ends, for as
+    /// long as the task runs. A pass that fails is logged, and the next runs all the same; each one's end goes to `ran`.
+    pub async fn projects_git_sweep(
+        self: Arc<Self>,
+        which: Sweep,
+        every: Duration,
+        ran: impl Fn(bool) + Send + 'static,
+    ) {
+        loop {
+            let done = self.projects_refresh_gits(which).await;
+            if let Err(e) = &done {
+                tracing::warn!(
+                    module = "projects",
+                    "refreshing the projects' git facts: {e:?}"
+                );
+            }
+            ran(done.is_ok());
+            tokio::time::sleep(every).await;
+        }
+    }
+
+    /// The git facts' sweep (`is_git` and `has_commits` are columns): a project that wants worktrees and isn't ready for
+    /// them every [`UNREADY_SWEEP`] (its board says so until it is), and every project every [`GIT_SWEEP`]. A change is
+    /// a `project` event, so the board follows.
+    pub fn spawn_projects_git_sweeper(self: &Arc<Self>) -> [tokio::task::JoinHandle<()>; 2] {
+        [(Sweep::Unready, UNREADY_SWEEP), (Sweep::All, GIT_SWEEP)].map(|(which, every)| {
+            tokio::spawn(self.clone().projects_git_sweep(which, every, |_| {}))
+        })
     }
 
     /// `projects.branches`: the repository's branches, newest first, at most 200 (remote-only ones as `origin/x`).

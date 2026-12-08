@@ -94,7 +94,7 @@ fn text_of(v: &Value, k: &str) -> Option<String> {
 /// Read leniently, as the TypeScript's `Schema.decodeOption` over its optional fields: a field of the wrong type fails
 /// the read.
 fn pull_of(out: &str) -> Option<Pull> {
-    let v: Value = serde_json::from_str(out).ok()?;
+    let v: Value = huntaway_protocol::json_text::from_str(out).ok()?;
     let o = v.as_object()?;
     let str_field = |v: Option<&Value>| -> Result<Option<String>, ()> {
         match v {
@@ -469,7 +469,7 @@ impl GhStacks {
                 }
             };
             let number = made.as_ref().ok().and_then(|out| {
-                let v: Value = serde_json::from_str(out).ok()?;
+                let v: Value = huntaway_protocol::json_text::from_str(out).ok()?;
                 v.get("number")?.as_f64().map(|n| n as i64)
             });
             let Some(number) = number else {
@@ -665,9 +665,11 @@ impl GhStacks {
             )
             .await;
         let now = match &viewed {
-            Ok(o) if o.code == Some(0) => serde_json::from_str::<Value>(&o.stdout)
-                .ok()
-                .and_then(|v| text_of(&v, "baseRefName")),
+            Ok(o) if o.code == Some(0) => {
+                huntaway_protocol::json_text::from_str::<Value>(&o.stdout)
+                    .ok()
+                    .and_then(|v| text_of(&v, "baseRefName"))
+            }
             _ => None,
         };
         if now.as_deref() == Some(to) {

@@ -11,8 +11,9 @@
 //! user's prompt that may say something new refreshes the title, and a task created with only a description has its
 //! title written before it starts. The banner's Stop of the background shells is `stop_background` (R3.7).
 //!
-//! Not here, with the areas they need: the output styles' listing (`AgentTools.taskSkills`, R7.2: a style is taken as
-//! it is named), telemetry's `run_start` (6.9), the assistant's routines' reports (6.7).
+//! From the areas that have them: the output styles' listing (`AgentTools::task_skills`), telemetry's `run_start` (6.9)
+//! and the assistant's routines' reports (6.7), the last two through what the launch prepared
+//! ([`crate::launch::Prepared`]).
 
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, Weak};
@@ -471,7 +472,7 @@ impl Runs {
         }
         // 4.3: the conversation rollback a rewind asked for is done with (made, or for another session).
         if let Some(c) = self.p.facts.checkpoints() {
-            c.rewound(&run.task_id, prepared.rewind.as_ref());
+            c.rewound(&run.task_id, prepared.rewind.as_ref()).await;
         }
         // 6.7: the assistant's routines' reports it started with are read, and its conversation was told its memory.
         for f in prepared.started {
@@ -1245,7 +1246,7 @@ impl Runs {
     /// HE-102: `/output-style [name]`: the task's runs are given the style from now on, and a running agent is told at
     /// once. Without a name, or with one its agent didn't list (`AgentTools.taskSkills`), the thread says which there
     /// are.
-    fn output_style_locked(&self, id: &str, name: &str) -> R<Task> {
+    async fn output_style_locked(&self, id: &str, name: &str) -> R<Task> {
         let task = self.load(id)?;
         let cfg = self.p.facts.config(&task);
         if let Some(cfg) = &cfg
@@ -1263,11 +1264,10 @@ impl Runs {
             )?;
             return Ok(task);
         }
-        let listing = self
-            .p
-            .facts
-            .agent_tools()
-            .and_then(|t| t.task_skills(id).ok());
+        let listing = match self.p.facts.agent_tools() {
+            Some(tools) => tools.task_skills(id).await.ok(),
+            None => None,
+        };
         let styles = listing
             .as_ref()
             .and_then(|l| l.output_styles.clone())
@@ -1387,9 +1387,10 @@ impl Runs {
         if message.source == MessageSource::User
             && let Some(style) = output_style_command(&message.text)
         {
-            let styled = self
-                .locked(id, || self.output_style_locked(id, &style.name))
-                .await?;
+            let styled = {
+                let _held = self.p.areas.locks.lock(LockKey::Task(id.to_owned())).await;
+                self.output_style_locked(id, &style.name).await?
+            };
             if style.rest.is_empty() {
                 return Ok(styled);
             }

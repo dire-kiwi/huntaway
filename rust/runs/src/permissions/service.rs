@@ -1713,6 +1713,33 @@ impl Permissions {
         })
     }
 
+    /// A deleted project's approvals expire (`Approvals.projectsDeleted`): what they would change is gone. The agents
+    /// that asked, of other projects' threads too, are told so.
+    pub fn spawn_projects_deleted(
+        self: &Arc<Self>,
+        events: &huntaway_platform::events::Events,
+    ) -> tokio::task::JoinHandle<()> {
+        let weak = Arc::downgrade(self);
+        let mut watch = events.watch(None);
+        tokio::spawn(async move {
+            while let Some(e) = watch.live.recv().await {
+                let Some(id) = e.0.get("id").and_then(Value::as_str) else {
+                    continue;
+                };
+                if e.kind() != "project_deleted" {
+                    continue;
+                }
+                let Some(me) = weak.upgrade() else { return };
+                if let Err(e) = me.expire_for(&ExpireScope::Project(id.to_owned())) {
+                    tracing::error!(
+                        module = "permissions",
+                        "project={id} expiring its approvals failed: {e:?}"
+                    );
+                }
+            }
+        })
+    }
+
     // ---- for tests ----
 
     /// Waits until `can_use_tool` call `call` is no longer being asked here (answered, or given up on).

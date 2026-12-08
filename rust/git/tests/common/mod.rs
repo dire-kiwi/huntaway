@@ -10,8 +10,9 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
 use huntaway_git::board::{Board, DeleteRefused, Level, Reads, TaskColumns, TaskNotFound};
-use huntaway_git::github_access::{GitHubAccess, NoGitHub};
+use huntaway_git::github_access::{BoxFut, GitHubAccess, NoGitHub};
 use huntaway_git::{Git, TaskBase, Worktrees};
+use huntaway_platform::changes::Actor;
 use huntaway_platform::config::ServerConfig;
 use huntaway_platform::db::Db;
 use huntaway_platform::events::Events;
@@ -144,22 +145,29 @@ impl FakeBoard {
 }
 
 impl Board for FakeBoard {
-    fn change(&self, id: &str, columns: &TaskColumns) -> Result<TaskRow, TaskNotFound> {
-        let row = self
-            .db
-            .tx(|tx| -> huntaway_store::Result<Option<TaskRow>> {
-                let Some(mut row) = task::get(tx, id)? else {
-                    return Ok(None);
-                };
-                columns.apply(&mut row);
-                row.updated_at = now();
-                task::update(tx, &row)?;
-                Ok(Some(row))
-            })
-            .unwrap()
-            .ok_or_else(|| TaskNotFound { id: id.to_owned() })?;
-        let _ = self.states.send((id.to_owned(), row.worktree_state));
-        Ok(row)
+    fn change<'a>(
+        &'a self,
+        id: &'a str,
+        columns: TaskColumns,
+        _by: Actor,
+    ) -> BoxFut<'a, Result<TaskRow, TaskNotFound>> {
+        Box::pin(async move {
+            let row = self
+                .db
+                .tx(|tx| -> huntaway_store::Result<Option<TaskRow>> {
+                    let Some(mut row) = task::get(tx, id)? else {
+                        return Ok(None);
+                    };
+                    columns.apply(&mut row);
+                    row.updated_at = now();
+                    task::update(tx, &row)?;
+                    Ok(Some(row))
+                })
+                .unwrap()
+                .ok_or_else(|| TaskNotFound { id: id.to_owned() })?;
+            let _ = self.states.send((id.to_owned(), row.worktree_state));
+            Ok(row)
+        })
     }
 
     fn notice(&self, task: &str, level: Level, text: &str, detail: Option<&str>) {

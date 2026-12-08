@@ -235,7 +235,7 @@ async fn call(method: &str, json: Option<&str>, env: Option<&str>) -> Result<(),
         Some(t) => {
             let refuse =
                 |why: String| Refused(2, format!("{method} doesn't take that payload: {why}"));
-            let value: Value = serde_json::from_str(t)
+            let value: Value = huntaway_protocol::json_text::from_str(t)
                 .map_err(|_| refuse("Expected a valid JSON string".into()))?;
             if !void && let Err(why) = decode(method, &value) {
                 return Err(refuse(why));

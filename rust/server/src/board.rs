@@ -428,8 +428,9 @@ fn settings_base_url(config_dir: &str, home: &Path) -> Option<String> {
     } else {
         config_dir
     };
-    let text = std::fs::read_to_string(expand_tilde(dir, home).join("settings.json")).ok()?;
-    let value: Value = serde_json::from_str(&text).ok()?;
+    let text =
+        huntaway_platform::files::read_text(expand_tilde(dir, home).join("settings.json")).ok()?;
+    let value: Value = huntaway_protocol::json_text::from_str(&text).ok()?;
     let url = match value.get("env")?.get("ANTHROPIC_BASE_URL") {
         Some(Value::String(s)) => s.trim(),
         _ => return None,

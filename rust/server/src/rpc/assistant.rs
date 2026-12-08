@@ -240,7 +240,7 @@ pub fn register(r: &mut Registry) {
                     &p.item_id,
                     p.index,
                     &p.choice,
-                    &Actor::User,
+                    &super::tasks::actor(&call),
                     p.todos_override.unwrap_or(false),
                 )
                 .await,

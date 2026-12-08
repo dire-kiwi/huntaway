@@ -138,8 +138,7 @@ The React build is kept for one release as the way back, then removed with the T
   (`node scripts/wire-diff.mjs --fail-missing` prints them).
 - The command line: `import-legacy`, `--wizard` and `--completions`' scripts aren't ported (R9.3,
   [04-milestones.md](04-milestones.md#r9-updates-packages-the-switch)).
-- Rehearsal folders: reads the Rust host doesn't serve yet (`board.previewStatus`, `projects.systemPrompt`,
-  `workflows.*` on a read-only server, R9.4).
+- Rehearsal folders: reads the Rust host doesn't serve yet (`workflows.*` on a read-only server, R9.4).
 - The GPUI page: what a canvas page loses (find in page, the browser's own text selection and accessibility tree,
   extensions): [02-ui.md](02-ui.md#what-a-canvas-page-loses); each screen's measured difference from the React page:
   [03-testing.md](03-testing.md#screens).

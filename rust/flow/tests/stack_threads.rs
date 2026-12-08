@@ -1,11 +1,11 @@
 //! Stack threads on the board's services (apps/server/src/tasks/StackThreads.test.ts), with a reactor of the step the
 //! server's reactor runs for a `TaskChanged` (`StackThreads::settle` and the threads it gives deleted), and the clock
-//! paused. Stack titles are huntaway-agents' (`titles::stack`, R3.6) and tested there. Left out: the system prompts a
-//! stack thread and its levels are told (huntaway's `Prompts`, which leaves the stack facts out on this host), MCP's
-//! `get_task`.
+//! paused; and what the stack's thread and its levels are told (`Prompts`). Stack titles are huntaway-agents'
+//! (`titles::stack`, R3.6) and tested there. Left out: MCP's `get_task`.
 
 use std::sync::Arc;
 
+use huntaway_agents::prompts::{Prompts, RunTold};
 use huntaway_board::Areas;
 use huntaway_board::tasks::columns::TaskColumns;
 use huntaway_flow::merge::stack_threads::StackThreads;
@@ -55,6 +55,22 @@ impl Board {
         };
         b.profile("p");
         b
+    }
+
+    /// What a run of task `id` is told, its stack's thread made as the server's composition root has it made.
+    async fn told(&self, id: &str) -> String {
+        self.prompts()
+            .system(id, &RunTold::default())
+            .await
+            .unwrap()
+    }
+
+    fn prompts(&self) -> Prompts {
+        let root = self._tmp.path();
+        let prompts = Prompts::new(self.areas.db.clone(), root, root, None);
+        let threads = self.threads.clone();
+        prompts.set_stack_threads(Arc::new(move |id| threads.thread(id).ok()));
+        prompts
     }
 
     fn sql(&self, sql: &str, params: impl rusqlite::Params) {
@@ -280,6 +296,81 @@ async fn makes_a_stacks_thread_once_in_its_project_under_its_bottom_from_any_lev
 }
 
 #[tokio::test(start_paused = true)]
+async fn tells_a_level_of_the_thread_making_it_and_the_thread_of_its_stack() {
+    let (b, a, t2, c, lone) = stack_board().await;
+    let level = b.told(&t2.id).await;
+    // Made by the level's run, not by asking for it here.
+    let thread = b.threads.find(&a).unwrap().expect("the stack's thread");
+    let says = format!(
+        "This task is level 2 of 3 of a stack (\"Sign-in\"), whose own thread, {}, manages the stack",
+        thread.key
+    );
+    assert!(level.contains(&says), "{level}");
+    assert!(!b.told(&lone.id).await.contains("manages the stack"));
+    let told = b.told(&thread.id).await;
+    assert!(
+        told.starts_with("You look after one stack of tasks on the Huntaway board"),
+        "{told}"
+    );
+    for line in [
+        "Your stack, as it was when this run started: \"Sign-in\"\n".to_owned(),
+        format!("\n1. WEB-1 [todo] Sign-in (id {})\n", a.id),
+        format!(
+            "\n2. WEB-2 [todo] Admin portal (id {}), lands after WEB-1\n",
+            t2.id
+        ),
+        format!(
+            "\n3. WEB-3 [todo] Word import (id {}), lands after WEB-2",
+            c.id
+        ),
+    ] {
+        assert!(told.contains(&line), "no {line:?} in {told}");
+    }
+    // Its first prompt is the message, as a conversation's.
+    assert_eq!(
+        b.prompts()
+            .start(&thread.id, "Restack it, please.", vec![])
+            .unwrap(),
+        "Restack it, please."
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn tells_the_thread_where_each_levels_work_is() {
+    let (b, a, t2, c, _) = stack_board().await;
+    let thread = b.threads.thread(&a.id).unwrap();
+    b.done(&a.id, "done").await;
+    b.sql(
+        "UPDATE tasks SET stack_title = ' Login ', stack_description = ' All of it. ' WHERE id = ?1",
+        [&a.id],
+    );
+    b.sql(
+        "UPDATE tasks SET branch = 'ia/web-2', base_branch = 'ia/web-1', worktree_path = '/w/2', worktree_state = 'ready', \
+         pr_url = 'https://github.com/o/web/pull/2', github_stack = 7, restack = 'due', running = 1 WHERE id = ?1",
+        [&t2.id],
+    );
+    // Its folder is still being made, and the board couldn't restack it.
+    b.sql(
+        "UPDATE tasks SET worktree_path = '/w/3', worktree_state = 'setting_up', restack = 'conflict' WHERE id = ?1",
+        [&c.id],
+    );
+    let told = b.told(&thread.id).await;
+    let brief = format!(
+        "\n\nYour stack, as it was when this run started: \"Login\": All of it.\nIts levels, bottom first:\n\
+         1. WEB-1 [merged] Sign-in (id {a})\n\
+         2. WEB-2 [todo, its agent is running] Admin portal (id {t2}), lands after WEB-1\n   \
+         branch `ia/web-2` on `ia/web-1`, start ref `refs/huntaway/start/{t2}`\n   worktree /w/2\n   \
+         pull request https://github.com/o/web/pull/2 (in GitHub stack #7)\n   \
+         restack due: the board is restacking it\n\
+         3. WEB-3 [todo] Word import (id {c}), lands after WEB-2\n   restack conflict: the board couldn't restack it",
+        a = a.id,
+        t2 = t2.id,
+        c = c.id
+    );
+    assert!(told.contains(&brief), "{told}");
+}
+
+#[tokio::test(start_paused = true)]
 async fn stays_with_the_stack_when_its_bottom_is_deleted_and_goes_with_the_last_of_it() {
     let (b, a, t2, c, _) = stack_board().await;
     let made = b.threads.thread(&t2.id).unwrap();
@@ -347,6 +438,12 @@ async fn stays_with_the_stack_when_a_middle_level_is_deleted_held_and_once_resta
     b.delete(&t2.id).await;
     b.settle_all().await;
     assert_eq!(b.parent_of(&made.id), c.id);
+    let told = b.told(&made.id).await;
+    let says = format!(
+        "the level below WEB-3 (\"Word import\", id {}) was deleted",
+        c.id
+    );
+    assert!(told.contains(&says), "{told}");
     // Restacked onto the bottom: one stack again, with the same thread under its bottom.
     b.lands_after(&b.reload(&c.id), Some(&a)).await;
     b.settle_all().await;

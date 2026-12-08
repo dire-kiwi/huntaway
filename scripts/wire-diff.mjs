@@ -54,7 +54,8 @@
 //               no case asked for is reported against the case after it (or at the end)
 //
 // A string in a payload that starts with "<data-dir>" has it replaced by the host's own data folder, so a write can name
-// a path there (a new project's folder) that each host's answer then normalises back.
+// a path there (a new project's folder) that each host's answer then normalises back. One that starts with "<url>" has it
+// replaced by the host's own address: a page that answers (`board.previewStatus`).
 //
 // What may differ between two hosts on copies of one folder is normalised before comparing: each host's data folder in
 // any string is "<data-dir>", a lone UTF-16 surrogate is U+FFFD (the TypeScript host sends the half of an emoji a
@@ -355,14 +356,15 @@ function lookup(ref, saved) {
   return v
 }
 
-function fill(value, saved, dataDir) {
+function fill(value, saved, host) {
   // "$profiles[name=test].id/d/notes/": what the reference names, then the rest of the path (a plugin page's).
   const slash = typeof value === "string" && value.startsWith("$") ? value.indexOf("/") : -1
   if (slash > 0) return `${lookup(value.slice(0, slash), saved)}${value.slice(slash)}`
   if (typeof value === "string" && value.startsWith("$")) return lookup(value, saved)
-  if (typeof value === "string" && value.startsWith("<data-dir>") && dataDir) return dataDir + value.slice("<data-dir>".length)
-  if (Array.isArray(value)) return value.map((v) => fill(v, saved, dataDir))
-  if (value && typeof value === "object") return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, fill(v, saved, dataDir)]))
+  if (typeof value === "string" && value.startsWith("<data-dir>") && host.dataDir) return host.dataDir + value.slice("<data-dir>".length)
+  if (typeof value === "string" && value.startsWith("<url>")) return host.url + value.slice("<url>".length)
+  if (Array.isArray(value)) return value.map((v) => fill(v, saved, host))
+  if (value && typeof value === "object") return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, fill(v, saved, host)]))
   return value
 }
 
@@ -463,7 +465,7 @@ async function runAll(host, cases, transports) {
     for (const c of cases) {
       let payload
       try {
-        payload = fill(c.payload ?? null, saved, host.dataDir)
+        payload = fill(c.payload ?? null, saved, host)
       } catch (e) {
         answers.push({ name: c.name, transport: "-", dataDir: host.dataDir, made, error: e.message })
         continue

@@ -1,25 +1,26 @@
 //! A task's pull request (apps/server/src/github/PullRequests.ts; docs/plan/inventory/04-git-review.md 2.11): finding
 //! it once its agent's run ends, whether moving the task to Done would leave work of its unmerged, whether it needs and
-//! has an approving review before a merge, and previews following a project's template. Pull requests are opened by
-//! the agents; the board only looks them up, as the task's GitHub account and never as another.
-//!
-//! Not here yet: `previewStatus` (an HTTP client through the host's SOCKS proxy), which `board.previewStatus` answers
-//! `Unavailable` for on the Rust host.
+//! has an approving review before a merge, whether a preview answers (`super::preview`), and previews following a
+//! project's template. Pull requests are opened by the agents; the board only looks them up, as the task's GitHub
+//! account and never as another.
 
 use std::sync::Arc;
 use std::time::Duration;
 
-use huntaway_board::Areas;
 use huntaway_board::tasks::columns::TaskColumns;
 use huntaway_board::tasks::facts::PrApproval;
+use huntaway_board::{Areas, Fail};
 use huntaway_platform::changes::Actor;
+use huntaway_protocol::rpc::board::PreviewStatus;
 use huntaway_store::rows::json::{Status, TaskKind, WorktreeState};
 use huntaway_store::rows::project::ProjectRow;
+use huntaway_store::rows::settings::host_settings;
 use huntaway_store::rows::task::TaskRow;
 use serde_json::Value;
 
 use super::gh::{Gh, GhCallOptions};
 use super::pr_watch::target::preview_for;
+use super::preview::preview_status;
 use crate::task_base::TaskBase;
 
 /// Whether a pull request (as `gh pr view --json reviewDecision,reviews` prints it) is approved: GitHub's decision if
@@ -93,6 +94,13 @@ impl PullRequests {
         PullRequests { gh, base, areas }
     }
 
+    /// Whether a preview URL answers 200, asked from here through the host's SOCKS proxy if it has one
+    /// (`previewStatus`).
+    pub async fn preview_status(&self, url: &str) -> Result<PreviewStatus, Fail> {
+        let proxy = self.areas.db.read(host_settings)?.socks_proxy;
+        Ok(preview_status(proxy.as_deref(), url).await)
+    }
+
     /// The JSON a gh command prints, as the task's account, or None when it fails.
     async fn gh_json(
         &self,
@@ -118,7 +126,7 @@ impl PullRequests {
                 None
             }
             Ok(out) if out.code != Some(0) => None,
-            Ok(out) => serde_json::from_str(&out.stdout).ok(),
+            Ok(out) => huntaway_protocol::json_text::from_str(&out.stdout).ok(),
         }
     }
 

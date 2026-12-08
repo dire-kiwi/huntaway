@@ -21,7 +21,8 @@ use huntaway_git::github::pr_watch::PrWatch;
 use huntaway_git::github::pr_watch::in_review::COMMENT_WAKES;
 use huntaway_git::github::pr_watch::pr::{EVENTS, compare};
 use huntaway_git::github::pr_watch::seen::WatchRow;
-use huntaway_platform::changes::Change;
+use huntaway_git::github_access::BoxFut;
+use huntaway_platform::changes::{Actor, Change};
 use huntaway_platform::db::Db;
 use huntaway_platform::events::Events;
 use huntaway_protocol::contracts::{Status, Task};
@@ -201,8 +202,13 @@ fn check(i: i64, name: &str, bucket: &str, required: bool, job: Option<i64>) -> 
 struct NoBoard;
 
 impl Board for NoBoard {
-    fn change(&self, id: &str, _: &TaskColumns) -> Result<TaskRow, TaskNotFound> {
-        Err(TaskNotFound { id: id.to_owned() })
+    fn change<'a>(
+        &'a self,
+        id: &'a str,
+        _: TaskColumns,
+        _: Actor,
+    ) -> BoxFut<'a, Result<TaskRow, TaskNotFound>> {
+        Box::pin(async move { Err(TaskNotFound { id: id.to_owned() }) })
     }
     fn notice(&self, _: &str, _: Level, _: &str, _: Option<&str>) {}
     fn delete_project(&self, _: &str) -> Result<(), DeleteRefused> {
@@ -356,6 +362,7 @@ impl World {
             reviews: false,
             tokens: None,
             dev_servers: None,
+            find_pull_request: None,
         });
         // gh as the server runs it, over plain git.
         let home = tmp.path().join("home");

@@ -94,7 +94,7 @@ pub fn register(r: &mut Registry) {
                 .remove_server(p.project_id.as_deref(), &p.id),
         )
     });
-    r.method::<Skills, _, _>(
-        |call, p| async move { tools(call.server.agent_tools.task_skills(&p.id)) },
-    );
+    r.method::<Skills, _, _>(|call, p| async move {
+        tools(call.server.agent_tools.task_skills(&p.id).await)
+    });
 }

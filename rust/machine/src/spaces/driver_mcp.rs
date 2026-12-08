@@ -6,6 +6,7 @@
 
 use huntaway_git::paths::truncate;
 use huntaway_mcp::js;
+use huntaway_protocol::json_text;
 use serde_json::{Value, json};
 
 /// The path of spacesd's MCP endpoint.
@@ -89,12 +90,12 @@ pub fn parse_answer(content_type: &str, body: &str, id: i64) -> DriverAnswer {
                 if data.is_empty() {
                     None
                 } else {
-                    serde_json::from_str(&data).ok()
+                    json_text::from_str(&data).ok()
                 }
             })
             .collect()
     } else {
-        serde_json::from_str(body).ok().into_iter().collect()
+        json_text::from_str(body).ok().into_iter().collect()
     };
     for message in messages.iter().flat_map(|m| match m {
         Value::Array(a) => a.iter().collect::<Vec<_>>(),
@@ -260,6 +261,17 @@ mod tests {
             ),
             DriverAnswer::Error("Cua Driver: no".into())
         );
+        // A title the driver cut inside an emoji.
+        let cut = r#"{"jsonrpc":"2.0","id":2,"result":{"a":"x\ud83d"}}"#;
+        for (kind, body) in [
+            ("application/json", cut.to_owned()),
+            ("text/event-stream", format!("data: {cut}\n\n")),
+        ] {
+            assert_eq!(
+                parse_answer(kind, &body, 2),
+                DriverAnswer::Result(json!({"a": "x\u{fffd}"}))
+            );
+        }
         assert_eq!(
             parse_answer("application/json", "nope", 2),
             DriverAnswer::Error("Cua Driver's answer didn't parse".into())

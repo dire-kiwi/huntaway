@@ -8,9 +8,11 @@
 //! plugin host's questions with the board's services ([`services`]).
 //!
 //! A plugin that failed to start is listed with its error and has none of its parts, as on the TS server. With no plugin
-//! host (no Node, its packages not installed, or it stopped), the host runs no plugins and says why in its log.
+//! host (no Node, its packages not installed), the host runs no plugins and says why in its log. One that stops is
+//! started again ([`process`]).
 
 pub mod peer;
+pub mod process;
 pub mod services;
 
 #[cfg(test)]
@@ -18,7 +20,7 @@ mod tests;
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 
 use futures_util::future::BoxFuture;
 use huntaway_board::Fail;
@@ -29,9 +31,9 @@ use huntaway_protocol::errors::{PluginFailedReason, RpcError};
 use huntaway_protocol::session::Session;
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
-use tokio::io::{AsyncBufReadExt, BufReader};
 
 pub use peer::{Answer, Failure, Peer};
+use process::{Keeper, Line, Running};
 pub use services::{BoardLinks, IMPORTABLE, Services, board_url_of};
 
 use crate::servers::{DefinedServer, McpServers, RegisteredTool, ToolDef};
@@ -160,9 +162,22 @@ struct RouteAnswer {
 
 /// The plugins this host runs: see the module.
 pub struct Plugins {
-    peer: Option<Arc<Peer>>,
-    started: Vec<Started>,
-    _child: Mutex<Option<tokio::process::Child>>,
+    /// None: it runs none.
+    host: Option<Host>,
+    started: Running,
+}
+
+/// The plugin host, kept running until dropped.
+struct Host {
+    line: Arc<Line>,
+    keeping: tokio::task::JoinHandle<()>,
+}
+
+impl Drop for Host {
+    fn drop(&mut self) {
+        // Its process is the task's, killed as the task is dropped.
+        self.keeping.abort();
+    }
 }
 
 /// A plugin's failure as the wire has it (`PluginFailed`), or, when it died, a defect.
@@ -209,14 +224,14 @@ impl Plugins {
     /// None: a host that runs no plugins.
     pub fn none() -> Arc<Plugins> {
         Arc::new(Plugins {
-            peer: None,
-            started: vec![],
-            _child: Mutex::new(None),
+            host: None,
+            started: Running::default(),
         })
     }
 
     /// Starts the plugin host with `command`, its questions answered by `services`, asks it to start the plugins, and
-    /// defines their MCP servers on `servers`. A plugin host that can't start leaves a host with no plugins.
+    /// defines their MCP servers on `servers`. A plugin host that can't be run leaves a host with no plugins; one that
+    /// stops is started again.
     pub async fn start(
         command: &HostCommand,
         facts: &HostFacts,
@@ -231,97 +246,55 @@ impl Plugins {
             );
             return Plugins::none();
         }
-        let mut child = match tokio::process::Command::new(&command.node)
-            .arg("--disable-warning=ExperimentalWarning")
-            .arg(&command.program)
-            .args(&command.args)
-            .current_dir(&command.cwd)
-            .stdin(std::process::Stdio::piped())
-            .stdout(std::process::Stdio::piped())
-            .stderr(std::process::Stdio::piped())
-            .kill_on_drop(true)
-            .spawn()
-        {
-            Ok(c) => c,
+        let (line, started) = (Arc::new(Line::default()), Running::default());
+        let keeper = Keeper {
+            command: command.clone(),
+            facts: facts.clone(),
+            services,
+            servers: servers.clone(),
+            line: line.clone(),
+            started: started.clone(),
+        };
+        match keeper.start().await {
+            Ok(keeping) => Arc::new(Plugins {
+                host: Some(Host { line, keeping }),
+                started,
+            }),
             Err(e) => {
                 tracing::warn!(
                     module = "plugins",
                     "the plugin host ({}) didn't start: {e}; this host runs no plugins",
                     command.node.display()
                 );
-                return Plugins::none();
+                Plugins::none()
             }
-        };
-        let (Some(stdin), Some(stdout), Some(stderr)) =
-            (child.stdin.take(), child.stdout.take(), child.stderr.take())
-        else {
-            return Plugins::none();
-        };
-        tokio::spawn(async move {
-            let mut lines = BufReader::new(stderr).lines();
-            while let Ok(Some(line)) = lines.next_line().await {
-                tracing::info!(module = "plugins", "{line}");
-            }
-        });
-        let peer = Peer::over(BufReader::new(stdout), stdin, services.clone());
-        let mut plugins = Plugins::over(peer, facts, &services.db, servers).await;
-        plugins._child = Mutex::new(Some(child));
-        Arc::new(plugins)
-    }
-
-    /// Over a plugin host already on the line (a test's): asks it to start the plugins and defines their servers.
-    pub async fn over(
-        peer: Arc<Peer>,
-        facts: &HostFacts,
-        db: &Arc<Db>,
-        servers: &Arc<McpServers>,
-    ) -> Plugins {
-        let asked = peer
-            .ask(
-                "start",
-                json!({
-                    "root": facts.root.display().to_string(),
-                    "host_id": facts.host_id,
-                    "host_name": facts.host_name,
-                }),
-            )
-            .await;
-        let started: Vec<Started> = match asked
-            .map_err(|f| f.message)
-            .and_then(|v| serde_json::from_value(v).map_err(|e| e.to_string()))
-        {
-            Ok(s) => s,
-            Err(e) => {
-                tracing::error!(
-                    module = "plugins",
-                    "the plugin host didn't start the plugins: {e}"
-                );
-                vec![]
-            }
-        };
-        for s in started.iter().filter(|s| s.running()) {
-            if let Some(mcp) = &s.mcp {
-                define_server(servers, &peer, db, &s.info.id, mcp);
-            }
-        }
-        Plugins {
-            peer: Some(peer),
-            started,
-            _child: Mutex::new(None),
         }
     }
 
     /// `plugins.list`: every plugin, in the order it was installed, with why one isn't running.
     pub fn list(&self) -> Vec<PluginInfo> {
-        self.started.iter().map(|s| s.info.clone()).collect()
+        self.started().iter().map(|s| s.info.clone()).collect()
     }
 
-    fn running(&self, id: &str) -> Option<(&Started, &Arc<Peer>)> {
+    fn started(&self) -> Arc<Vec<Started>> {
+        self.started
+            .read()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone()
+    }
+
+    /// The line to the plugin host: None on a host that runs no plugins.
+    pub fn line(&self) -> Option<&Arc<Line>> {
+        self.host.as_ref().map(|h| &h.line)
+    }
+
+    fn running(&self, id: &str) -> Option<(Started, &Arc<Line>)> {
         let s = self
-            .started
+            .started()
             .iter()
-            .find(|s| s.info.id == id && s.running())?;
-        Some((s, self.peer.as_ref()?))
+            .find(|s| s.info.id == id && s.running())?
+            .clone();
+        Some((s, self.line()?))
     }
 
     /// One of a plugin's pages for a session (`plugins.page`).
@@ -338,14 +311,14 @@ impl Plugins {
                     PluginSlot::Task => s.info.task,
                 }
         });
-        let Some((_, peer)) = slotted else {
+        let Some((_, line)) = slotted else {
             let slot = serde_json::to_value(request.slot).unwrap_or(Value::Null);
             return Err(Fail::Error(RpcError::not_found(
                 "plugin page",
                 format!("{}/{}", request.plugin, slot.as_str().unwrap_or("")),
             )));
         };
-        let answer = peer
+        let answer = line
             .ask(
                 "page",
                 json!({
@@ -373,8 +346,8 @@ impl Plugins {
     ) -> Result<Value, Fail> {
         let found = self
             .running(plugin)
-            .and_then(|(s, peer)| Some((s.calls.get(method)?.as_str()?.to_owned(), peer)));
-        let Some((scope, peer)) = found else {
+            .and_then(|(s, line)| Some((s.calls.get(method)?.as_str()?.to_owned(), line)));
+        let Some((scope, line)) = found else {
             return Err(Fail::Error(RpcError::not_found(
                 "plugin call",
                 format!("{plugin}.{method}"),
@@ -383,7 +356,7 @@ impl Plugins {
         if !session.scopes.iter().any(|s| s.as_str() == scope) {
             return Err(Fail::Error(RpcError::forbidden(&scope)));
         }
-        peer.ask(
+        line.ask(
             "call",
             json!({ "plugin": plugin, "method": method, "payload": payload, "session": session_json(session) }),
         )
@@ -393,7 +366,7 @@ impl Plugins {
 
     /// The route a request is for (`/plugins/<id><path>`), if a running plugin has one.
     pub fn route_for(&self, method: &str, path: &str) -> Option<Matched> {
-        self.started.iter().filter(|s| s.running()).find_map(|s| {
+        self.started().iter().filter(|s| s.running()).find_map(|s| {
             let prefix = format!("/plugins/{}", s.info.id);
             s.routes
                 .iter()
@@ -422,10 +395,10 @@ impl Plugins {
         body: &[u8],
     ) -> Result<RouteReply, Failure> {
         use base64::Engine as _;
-        let Some(peer) = &self.peer else {
+        let Some(line) = self.line() else {
             return Err(Failure::new("unavailable", "this host runs no plugins"));
         };
-        let answer = peer
+        let answer = line
             .ask(
                 "route",
                 json!({
@@ -453,7 +426,7 @@ impl Plugins {
 /// A plugin's MCP server (`defineServer`): what it says of itself and offers each run, with its tools.
 struct PluginServer {
     plugin: String,
-    peer: Arc<Peer>,
+    line: Arc<Line>,
     db: Arc<Db>,
     offers: HashSet<String>,
     pre_approved: bool,
@@ -466,15 +439,15 @@ impl DefinedServer for PluginServer {
     }
 
     fn instructions(&self, run: &str) -> BoxFuture<'static, Option<String>> {
-        let (peer, db, plugin, run) = (
-            self.peer.clone(),
+        let (line, db, plugin, run) = (
+            self.line.clone(),
             self.db.clone(),
             self.plugin.clone(),
             run.to_owned(),
         );
         Box::pin(async move {
             let context = services::run_context(&db, &run).unwrap_or(Value::Null);
-            match peer
+            match line
                 .ask("instructions", json!({ "plugin": plugin, "run": context }))
                 .await
             {
@@ -492,8 +465,8 @@ impl DefinedServer for PluginServer {
         if !self.offers.contains(tool) {
             return Box::pin(async { true });
         }
-        let (peer, db, plugin, run, tool) = (
-            self.peer.clone(),
+        let (line, db, plugin, run, tool) = (
+            self.line.clone(),
             self.db.clone(),
             self.plugin.clone(),
             run.to_owned(),
@@ -504,7 +477,7 @@ impl DefinedServer for PluginServer {
                 return false;
             };
             matches!(
-                peer.ask(
+                line.ask(
                     "offer",
                     json!({ "plugin": plugin, "tool": tool, "run": context })
                 )
@@ -539,7 +512,7 @@ fn meta_of(listed: &Map<String, Value>) -> ToolMeta {
 /// Defines `plugin`'s server on `servers` and adds its tools, each run by the plugin host for an agent on this host.
 fn define_server(
     servers: &Arc<McpServers>,
-    peer: &Arc<Peer>,
+    line: &Arc<Line>,
     db: &Arc<Db>,
     plugin: &str,
     mcp: &McpPart,
@@ -548,7 +521,7 @@ fn define_server(
         plugin,
         Arc::new(PluginServer {
             plugin: plugin.to_owned(),
-            peer: peer.clone(),
+            line: line.clone(),
             db: db.clone(),
             offers: mcp.offers.iter().cloned().collect(),
             pre_approved: mcp.pre_approved,
@@ -561,10 +534,10 @@ fn define_server(
         .map(|listed| {
             let def = ToolDef::new(Value::Object(listed.clone()), meta_of(listed), None);
             let name = def.name().to_owned();
-            let (peer, db, plugin) = (peer.clone(), db.clone(), plugin.to_owned());
+            let (line, db, plugin) = (line.clone(), db.clone(), plugin.to_owned());
             RegisteredTool::new(def, move |args, caller| {
-                let (peer, db, plugin, name) =
-                    (peer.clone(), db.clone(), plugin.clone(), name.clone());
+                let (line, db, plugin, name) =
+                    (line.clone(), db.clone(), plugin.clone(), name.clone());
                 async move {
                     own_thread(&caller, &name)?;
                     let Some(mut call) = services::caller_context(&db, &caller)
@@ -573,7 +546,7 @@ fn define_server(
                         return Err(ToolError::other(crate::tool::only_on_its_host(&name)));
                     };
                     call["call_id"] = Value::String(caller.call_id.clone());
-                    peer.ask(
+                    line.ask(
                         "tool",
                         json!({ "plugin": plugin, "tool": name, "args": args, "call": call }),
                     )

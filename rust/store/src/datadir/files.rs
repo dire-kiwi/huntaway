@@ -29,8 +29,8 @@ pub fn import_record(data: &DataDir) -> Result<Option<ImportRecord>> {
     if !file.exists() {
         return Ok(None);
     }
-    let text = std::fs::read_to_string(&file)?;
-    serde_json::from_str(&text)
+    let bytes = std::fs::read(&file)?;
+    crate::json_text::from_str(&crate::json_text::text_of(&bytes))
         .map(Some)
         .map_err(|e| Error::Startup(format!("{} doesn't read: {e}", file.display())))
 }
@@ -63,7 +63,7 @@ pub fn installed(data: &DataDir) -> Installed {
     let Some(text) = read_text(&file) else {
         return Installed::default();
     };
-    let record: Map<String, Value> = match serde_json::from_str(&text) {
+    let record: Map<String, Value> = match crate::json_text::from_str(&text) {
         Ok(r) => r,
         Err(e) => {
             tracing::warn!("ignoring {}: {e}", file.display());

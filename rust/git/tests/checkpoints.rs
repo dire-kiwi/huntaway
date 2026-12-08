@@ -813,7 +813,7 @@ async fn the_rollback_is_done_with_once_used_or_cancelled() {
         huntaway_git::checkpoints::conversation::pending_rewind(&b.get(&task)),
         Some(&rollback)
     );
-    c.rewound(&task, Some(&rollback));
+    c.rewound(&task, Some(&rollback)).await;
     assert_eq!(b.get(&task).rewind, None);
     assert!(
         b.notices(&task)
@@ -829,11 +829,11 @@ async fn the_rollback_is_done_with_once_used_or_cancelled() {
         huntaway_git::checkpoints::conversation::pending_rewind(&b.get(&task)),
         None
     );
-    c.rewound(&task, None);
+    c.rewound(&task, None).await;
     assert_eq!(b.get(&task).rewind, None);
     // The user keeps the whole conversation instead.
     b.set(&task, |t| t.rewind = Some(rollback.clone()));
-    assert_eq!(c.cancel_rewind(&task).unwrap().rewind, None);
+    assert_eq!(c.cancel_rewind(&task).await.unwrap().rewind, None);
 }
 
 #[tokio::test]

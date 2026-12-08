@@ -5,7 +5,7 @@ import { Effect, FileSystem, Fiber, Schema, Stream } from "effect"
 import { RpcClient } from "effect/rpc"
 import { SqlClient } from "effect/sql"
 import { ItemAdded, TaskChanged, ThreadSnapshot } from "@huntaway/contracts"
-import type { Item } from "@huntaway/contracts"
+import type { Item, Task } from "@huntaway/contracts"
 import { ensureShim, FAKE_CLAUDE } from "@huntaway/testing"
 import { CliRpcs, httpRpcClientLayer } from "../../src/cli/rpc.ts"
 import { socketRpcClientLayer, startServer } from "./launch.ts"
@@ -126,6 +126,52 @@ describe.skipIf(shim === null)("a Claude run on a whole server", () => {
         }).pipe(Effect.scoped, Effect.provide(socketRpcClientLayer(port, token)))
         const after = yield* http["tasks.get"]({ id: task.id })
         assert.deepStrictEqual([after.status, after.attention_reason], ["in_review", null])
+      }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+    120_000,
+  )
+
+  it.live(
+    "the assistant's brief is kept as its agent's turn writes it, and served (6.7)",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem
+        // The fake agent makes its tool calls, then holds halfway through its reply until this file exists.
+        const hold = `${yield* fs.makeTempDirectoryScoped({ prefix: "huntaway-e2e-hold-" })}/go`
+        const { port, token, dataDir } = yield* startServer(["--claude-bin", FAKE_CLAUDE], { HUNTAWAY_FAKE_CLAUDE_STREAM_HOLD: hold })
+        const http = yield* RpcClient.make(CliRpcs).pipe(Effect.provide(httpRpcClientLayer(`http://127.0.0.1:${port}`, token)))
+        const profile = yield* http["profiles.create"]({ profile: { name: "me" } })
+        const assistant = yield* http["assistant.get"]({ profile_id: profile.id })
+        const dir = `${dataDir}/assistants/${assistant.id}`
+        const brief = http["tasks.document"]({ id: assistant.id, label: "brief" })
+        assert.deepInclude(yield* brief, { file: `${dir}/brief.html`, versions: [], version: null, content: null, items: [] })
+        yield* Effect.gen(function* () {
+          const socket = yield* RpcClient.make(CliRpcs)
+          const until = (ok: (t: Task) => boolean) =>
+            socket["board.watch"]({}).pipe(
+              Stream.filter((m) => isTaskEvent(m) && m.task.id === assistant.id && ok(m.task)),
+              Stream.take(1),
+              Stream.runDrain,
+              Effect.timeout("60 seconds"),
+              Effect.forkChild({ startImmediately: true }),
+            )
+          // The page its agent has written by a tool call's end: the day's version, still open.
+          const followed = yield* until((t) => t.document_at !== null)
+          yield* fs.writeFileString(`${dir}/brief.html`, "<h1>Half of it</h1>")
+          yield* http["assistant.send"]({ profile_id: profile.id, text: "fake-subagent" })
+          yield* Fiber.join(followed)
+          const during = yield* brief
+          assert.deepStrictEqual([during.version, during.content, during.versions.map((v) => v.open)], [1, "<h1>Half of it</h1>", [true]])
+          // The rest, by the turn's end: the same version, closed, with its items.
+          const ended = yield* until((t) => !t.running)
+          yield* fs.writeFileString(`${dir}/brief.html`, "<h1>All of it</h1>")
+          yield* fs.writeFileString(`${dir}/brief.json`, `[{"kind": "mail", "topic": "Newsletters", "title": "This week in gardening"}]`)
+          yield* fs.writeFileString(hold, "")
+          yield* fs.writeFileString(`${hold}.done`, "")
+          yield* Fiber.join(ended)
+        }).pipe(Effect.scoped, Effect.provide(socketRpcClientLayer(port, token)))
+        const after = yield* brief
+        assert.deepStrictEqual([after.version, after.content, after.versions.map((v) => v.open)], [1, "<h1>All of it</h1>", [false]])
+        assert.deepStrictEqual(after.items, [{ kind: "mail", topic: "Newsletters", title: "This week in gardening" }])
       }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
     120_000,
   )

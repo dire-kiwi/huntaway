@@ -2,10 +2,10 @@
 //! `FilesTab` and `Checkpoints` layers): `huntaway-git`'s services over the server's database, and [`ServerBoard`], the
 //! [`huntaway_git::board::Board`] they write through.
 //!
-//! The board is minimal where the areas it stands for aren't ported yet:
+//! What the board does for the git area:
 //!
-//! - `change` writes the task's columns and publishes its `task` event, as `Tasks.change` does, without `Tasks`'
-//!   checks, derived columns or the reactor's offer (TODO R2.3: `Tasks.change` in `huntaway-board`).
+//! - `change` is `Tasks.change` ([`huntaway_board::Areas::tasks_change`]): under the task's lock, the columns written
+//!   and the `task` event published in one transaction, then the change offered to the reactor.
 //! - `notice` is `Threads.notice`, a notice in the task's thread.
 //! - `delete_project`, `delete_profile` refuse: `Projects.delete` is async (`Areas::projects_delete`), so the server's
 //!   `projects.delete` and `profiles.delete` call `Worktrees::clear_project`/`clear_profile` and then the areas'
@@ -17,6 +17,7 @@
 
 use std::sync::{Arc, OnceLock, Weak};
 
+use huntaway_board::Fail;
 use huntaway_git::board::{Board, DeleteRefused, Level, Reads, TaskColumns, TaskNotFound};
 use huntaway_git::changes_tab::ChangesTab;
 use huntaway_git::checkpoints::Checkpoints;
@@ -31,24 +32,23 @@ use huntaway_git::github::stacks::{GhStacks, GitHubAccessStacked};
 use huntaway_git::github_access::BoxFut;
 use huntaway_git::relocation::Relocation;
 use huntaway_git::restack::Restack;
+use huntaway_git::status_scripts::StatusScripts;
 use huntaway_git::{Git, TaskBase, Worktrees};
+use huntaway_platform::changes::Actor;
 use huntaway_platform::config::ServerConfig;
 use huntaway_platform::db::Db;
 use huntaway_platform::keyed_lock::KeyedLock;
 use huntaway_runs::leftovers::{LeftoverScope, Leftovers};
 use huntaway_runs::task_tmp::TaskTmp;
-use huntaway_store::columns::now_timestamp;
 use huntaway_store::rows::task::{self, TaskRow};
 
 /// The board the git area writes through. See the module's documentation.
 pub struct ServerBoard {
-    db: Arc<Db>,
+    areas: Arc<huntaway_board::Areas>,
     threads: Arc<huntaway_threads::threads::Threads>,
-    reads: crate::board::Board,
     checkpoints: OnceLock<Weak<Checkpoints>>,
     /// R7.14: what holds a project's folder during a setup, and records its fingerprint.
     relocation: OnceLock<Weak<Relocation>>,
-    areas: OnceLock<Weak<huntaway_board::Areas>>,
     /// The tasks' temp folders: what a task left running from its worktree or its folder is stopped before the
     /// worktree goes (`Leftovers.stopTask`).
     task_tmp: OnceLock<Arc<TaskTmp>>,
@@ -56,52 +56,45 @@ pub struct ServerBoard {
 
 impl ServerBoard {
     pub fn new(
-        db: Arc<Db>,
-        home: std::path::PathBuf,
+        areas: Arc<huntaway_board::Areas>,
         threads: Arc<huntaway_threads::threads::Threads>,
     ) -> ServerBoard {
         ServerBoard {
             threads,
-            reads: crate::board::Board::new(db.clone(), Some(home)),
-            db,
+            areas,
             checkpoints: OnceLock::new(),
             relocation: OnceLock::new(),
-            areas: OnceLock::new(),
             task_tmp: OnceLock::new(),
         }
     }
 }
 
 impl Board for ServerBoard {
-    fn change(&self, id: &str, columns: &TaskColumns) -> Result<TaskRow, TaskNotFound> {
-        let not_found = || TaskNotFound { id: id.to_owned() };
-        let row = self
-            .db
-            .tx(|tx| -> huntaway_store::Result<Option<TaskRow>> {
-                let Some(mut row) = task::get(tx, id)? else {
-                    return Ok(None);
-                };
-                columns.apply(&mut row);
-                row.updated_at = now_timestamp();
-                task::update(tx, &row)?;
-                Ok(Some(row))
-            })
-            .map_err(|e| {
-                tracing::error!(module = "tasks", "task={id} writing its columns: {e}");
+    fn change<'a>(
+        &'a self,
+        id: &'a str,
+        columns: TaskColumns,
+        by: Actor,
+    ) -> BoxFut<'a, Result<TaskRow, TaskNotFound>> {
+        Box::pin(async move {
+            let not_found = || TaskNotFound { id: id.to_owned() };
+            let columns = columns.of_board().map_err(|e| {
+                tracing::error!(module = "tasks", "task={id} its columns: {e}");
                 not_found()
-            })?
-            .ok_or_else(not_found)?;
-        match self.reads.tasks_get(id) {
-            Ok(wire) => match serde_json::to_value(wire) {
-                Ok(v) => self.db.events().emit("task", [("task".to_owned(), v)]),
-                Err(e) => tracing::error!(module = "tasks", "task={id} encoding its event: {e}"),
-            },
-            Err(e) => tracing::error!(
-                module = "tasks",
-                "task={id} reading it for its event: {e:?}"
-            ),
-        }
-        Ok(row)
+            })?;
+            if let Err(e) = self.areas.tasks_change(id, |_| Some(columns), &by).await {
+                if let Fail::Defect(e) = e {
+                    tracing::error!(module = "tasks", "task={id} writing its columns: {e}");
+                }
+                return Err(not_found());
+            }
+            self.areas
+                .db
+                .read(|c| task::get(c, id))
+                .ok()
+                .flatten()
+                .ok_or_else(not_found)
+        })
     }
 
     fn notice(&self, task: &str, level: Level, text: &str, detail: Option<&str>) {
@@ -119,9 +112,7 @@ impl Board for ServerBoard {
 
     fn record_fingerprint<'a>(&'a self, project: &'a str) -> BoxFut<'a, ()> {
         Box::pin(async move {
-            if let Some(areas) = self.areas.get().and_then(Weak::upgrade) {
-                areas.projects_record_fingerprint(project).await;
-            }
+            self.areas.projects_record_fingerprint(project).await;
         })
     }
 
@@ -229,6 +220,8 @@ pub struct GitArea {
     pub relocation: Arc<Relocation>,
     /// 4.8: stack levels restacked once the level below merged (R5.5).
     pub restack: Arc<Restack>,
+    /// 4.1: a project's scripts on its tasks' column moves (the reactor's).
+    pub status_scripts: Arc<StatusScripts>,
     /// The tasks' temp folders, removed once done or deleted (`TaskTmp`; the reactor's and the sweeper's).
     pub task_tmp: Arc<TaskTmp>,
 }
@@ -242,7 +235,7 @@ impl GitArea {
     ) -> GitArea {
         let home = config.home.to_string_lossy().into_owned();
         let db_for_tmp = db.clone();
-        let board = Arc::new(ServerBoard::new(db.clone(), config.home.clone(), threads));
+        let board = Arc::new(ServerBoard::new(areas.clone(), threads));
         let git = Git::new(config.agent_env());
         // R5.3: GitHub through gh, as each task's account (`GithubLive`).
         let gh = Arc::new(Gh::new(GhConfig::of(config), git.clone()));
@@ -292,6 +285,12 @@ impl GitArea {
             prs,
             gh,
         };
+        let status_scripts = StatusScripts::new(
+            base.reads.clone(),
+            board.clone(),
+            home.clone(),
+            git.agent_env().clone(),
+        );
         let checkpoints = Checkpoints::new(
             git,
             db,
@@ -314,7 +313,6 @@ impl GitArea {
             claude_config_dir,
         );
         let _ = board.relocation.set(Arc::downgrade(&relocation));
-        let _ = board.areas.set(Arc::downgrade(&areas));
         let task_tmp = Arc::new(TaskTmp::new(
             db_for_tmp,
             &config.tmp_dir,
@@ -340,6 +338,7 @@ impl GitArea {
             worktrees,
             checkpoints,
             restack,
+            status_scripts,
         }
     }
 }

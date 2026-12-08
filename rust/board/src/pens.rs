@@ -319,25 +319,14 @@ impl Areas {
         })?;
         let id = new_id();
         // Looked for again in the transaction that makes it, so two first opens make one.
-        let (made, task) = self.db.tx(|tx| {
+        self.db.tx(|tx| {
             if let Some(there) = find_pens_thread(tx, profile_id)? {
-                return Ok::<_, Fail>((false, there));
+                return Ok::<_, Fail>(there);
             }
-            Ok((
-                true,
-                insert_thread(tx, &id, profile_id, TaskType::Pens, "Pens", config.clone())?,
-            ))
-        })?;
-        if made {
-            self.db.events().emit(
-                "task",
-                [(
-                    "task".to_owned(),
-                    serde_json::to_value(&task).unwrap_or_default(),
-                )],
-            );
-        }
-        Ok(task)
+            let task = insert_thread(tx, &id, profile_id, TaskType::Pens, "Pens", config.clone())?;
+            emit_task(tx, &task);
+            Ok(task)
+        })
     }
 
     /// `pens.penThread`: the pen's own thread, made the first time it's asked for or again once it was deleted

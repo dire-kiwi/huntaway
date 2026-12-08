@@ -264,8 +264,9 @@ impl ChromeProcess {
                 carry.extend_from_slice(&buf[..n]);
                 // Whole UTF-8 only: a character split across reads waits for its rest.
                 let upto = match std::str::from_utf8(&carry) {
-                    Ok(_) => carry.len(),
-                    Err(e) => e.valid_up_to(),
+                    Err(e) if e.error_len().is_none() => e.valid_up_to(),
+                    // Bytes that will never be UTF-8 are replaced, not waited on.
+                    _ => carry.len(),
                 };
                 let text = String::from_utf8_lossy(&carry[..upto]).into_owned();
                 carry.drain(..upto);

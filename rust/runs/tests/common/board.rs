@@ -204,6 +204,7 @@ impl Board {
             reviews: false,
             tokens: None,
             dev_servers: None,
+            find_pull_request: None,
         };
         Board {
             tmp,

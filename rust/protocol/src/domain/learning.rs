@@ -70,7 +70,7 @@ pub fn keyless_result(name: &str, content: &str) -> String {
     if name != KEYED_RESULT {
         return content.to_owned();
     }
-    let Ok(Value::Object(mut value)) = serde_json::from_str::<Value>(content) else {
+    let Ok(Value::Object(mut value)) = crate::json_text::from_str::<Value>(content) else {
         return KEYLESS_BRIEF.to_owned();
     };
     let Some(Value::Array(questions)) = value.get_mut("questions") else {

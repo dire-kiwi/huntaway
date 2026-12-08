@@ -705,7 +705,7 @@ impl Areas {
 
     /// `Tasks.delete`: what points at it is put right (dependants, tasks merging into it, stack levels on it), its
     /// queue and steer rows go, then its row (its review threads with it). The assistant is never deleted.
-    /// `delete_branch` is for its worktree's branch, which this host doesn't remove yet.
+    /// `delete_branch` is for its worktree's branch, which the server's `TaskDeletion` removes before this.
     pub async fn tasks_delete(
         &self,
         id: &str,

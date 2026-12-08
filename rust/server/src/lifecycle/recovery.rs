@@ -24,7 +24,7 @@ pub async fn run(
     // Worktrees a stopped server left half set up or half removed (4.1): marked failed, or ready or gone by their
     // folder, before anything sets one up again.
     if let Some(git) = git {
-        git.worktrees.recover();
+        git.worktrees.recover().await;
     }
     match runs {
         Some(runs) => {

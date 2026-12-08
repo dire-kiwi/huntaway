@@ -39,6 +39,15 @@ const RESTART_WINDOW: Duration = Duration::from_secs(5 * 60);
 /// How long a stopped server has after SIGTERM before SIGKILL.
 const STOP_GRACE: Duration = Duration::from_secs(10);
 
+/// The lines a server writes to `pipe`, until it ends. Bytes that aren't UTF-8 (a build step's, a path's) are replaced:
+/// stopping at them would leave the pipe unread, and the server waiting to write to it.
+fn text_lines(pipe: impl std::io::Read) -> impl Iterator<Item = String> {
+    BufReader::new(pipe)
+        .split(b'\n')
+        .map_while(Result::ok)
+        .map(|l| String::from_utf8_lossy(l.strip_suffix(b"\r").unwrap_or(&l)).into_owned())
+}
+
 /// The server the board is on.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Target {
@@ -521,8 +530,7 @@ impl Servers {
             );
             readers.push(std::thread::spawn(move || {
                 let mut steps = 0u64;
-                for line in BufReader::new(out).lines() {
-                    let Ok(line) = line else { break };
+                for line in text_lines(out) {
                     println!("{line}");
                     if !line.trim().is_empty() && !protocol_line(&line) {
                         this.keep(&line);
@@ -559,8 +567,7 @@ impl Servers {
         if let Some(err) = child.stderr.take() {
             let this = self.clone();
             readers.push(std::thread::spawn(move || {
-                for line in BufReader::new(err).lines() {
-                    let Ok(line) = line else { break };
+                for line in text_lines(err) {
                     eprintln!("{line}");
                     if !line.trim().is_empty() {
                         this.keep(&line);

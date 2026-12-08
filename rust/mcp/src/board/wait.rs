@@ -28,7 +28,7 @@ impl Board {
         if folder.is_codex() {
             return std::fs::read_to_string(folder.file("codex.json"))
                 .ok()
-                .and_then(|t| serde_json::from_str::<Value>(&t).ok())
+                .and_then(|t| huntaway_protocol::json_text::from_str::<Value>(&t).ok())
                 .and_then(|v| v.get("review_waits").and_then(Value::as_bool))
                 .unwrap_or(false);
         }

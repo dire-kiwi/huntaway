@@ -8,12 +8,15 @@ use std::path::Path;
 use std::process::Command;
 use std::sync::Arc;
 
+use futures_util::FutureExt as _;
+use huntaway_platform::changes::Change;
 use huntaway_platform::config::ServerConfig;
 use huntaway_platform::db::Db;
 use huntaway_platform::events::Events;
 use huntaway_platform::identity::Identity;
 use huntaway_protocol::envelope::{Cause, Exit, Request};
 use huntaway_server::board::Board;
+use huntaway_server::lifecycle::reactor::{self, Reactor};
 use huntaway_server::rpc::{Reply, Server};
 use huntaway_store::rows::json::WorktreeState;
 use huntaway_store::rows::profile::{self, ProfileRow};
@@ -276,4 +279,92 @@ async fn a_worktree_that_goes_ends_its_tasks_terminals() {
     assert!(!Path::new(&wt).exists());
     assert!(!running(&h).await, "its shell ended before its folder went");
     let _ = tmux(&["kill-server"]);
+}
+
+/// Every change offered and not yet taken, in order.
+fn offered(h: &Host) -> Vec<Change> {
+    let mut out = vec![];
+    while let Some(c) = h.server.areas.changes.take().now_or_never() {
+        h.server.areas.changes.done();
+        out.push(c);
+    }
+    out
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn what_the_git_area_writes_is_offered_to_the_reactor_as_any_change() {
+    let h = host();
+    let shop = h.project("Shop").await;
+    let (first, _, _) = h.task_with_worktree(&shop, "First").await;
+    let second = h
+        .call(
+            "tasks.create",
+            json!({ "task": { "project_id": shop, "title": "Second", "start_from": { "type": "task", "task_id": first } } }),
+        )
+        .await
+        .unwrap();
+    let second = second["id"].as_str().unwrap().to_owned();
+    h.server.git().worktrees.setup(&second, true).await.unwrap();
+    h.call(
+        "tasks.update",
+        json!({ "id": first, "patch": { "status": "done" } }),
+    )
+    .await
+    .unwrap();
+    offered(&h);
+
+    // First, merged, is deleted: its worktree goes, the level on it goes on to where it went, then its row goes.
+    h.call("tasks.delete", json!({ "id": first }))
+        .await
+        .unwrap();
+    let changes = offered(&h);
+    let mut last: std::collections::HashMap<String, Value> = Default::default();
+    let mut said = vec![];
+    for c in &changes {
+        let Change::TaskChanged { before, after, .. } = c else {
+            panic!("{c:?}");
+        };
+        let before = before.as_deref().expect("none was made");
+        // In the order they were committed: each goes on from the task's last.
+        let was = serde_json::to_value(before).unwrap();
+        if let Some(l) = last.get(&before.id) {
+            assert_eq!(*l, was);
+        }
+        said.push(match after.as_deref() {
+            None => format!("{} deleted", before.title),
+            Some(a) if a.worktree_state != before.worktree_state => {
+                format!("{} {:?}", a.title, a.worktree_state)
+            }
+            Some(a) => format!(
+                "{} from {} to {}",
+                a.title,
+                serde_json::to_value(&before.start_from).unwrap()["type"],
+                serde_json::to_value(&a.start_from).unwrap()["type"]
+            ),
+        });
+        if let Some(a) = after {
+            last.insert(a.id.clone(), serde_json::to_value(a).unwrap());
+        }
+    }
+    assert_eq!(
+        said,
+        [
+            "First TearingDown",
+            "First None",
+            r#"Second from "task" to "commit""#,
+            "First deleted",
+        ]
+    );
+
+    // The reactor's own handling of them comes to an end: none offers itself again.
+    for c in changes {
+        h.server.areas.changes.offer(c);
+    }
+    let reactor = reactor::spawn(Reactor {
+        threads: Some(h.server.threads.clone()),
+        git: Some(h.server.git().clone()),
+        ..Reactor::bare(h.server.areas.clone())
+    });
+    h.server.areas.changes.idle().await;
+    reactor.abort();
 }

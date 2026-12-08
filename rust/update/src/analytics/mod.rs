@@ -63,9 +63,9 @@ pub struct UserMessage {
 impl UserMessage {
     /// From its item's JSON and its metadata's (a missing or unreadable field is absent).
     pub fn of(data: &str, meta: Option<&str>) -> UserMessage {
-        let item: Value = serde_json::from_str(data).unwrap_or(Value::Null);
+        let item: Value = huntaway_protocol::json_text::from_str(data).unwrap_or(Value::Null);
         let meta: Value = meta
-            .and_then(|m| serde_json::from_str(m).ok())
+            .and_then(|m| huntaway_protocol::json_text::from_str(m).ok())
             .unwrap_or(Value::Null);
         let flag = |k: &str| meta.get(k).and_then(Value::as_bool) == Some(true);
         let text = if item.get("type").and_then(Value::as_str) == Some("user_message") {

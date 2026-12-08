@@ -91,7 +91,7 @@ pub fn codex_toml_sends_own(toml: &str) -> bool {
 
 /// Whether a Claude Code `settings.json` (or managed settings) gives its agents telemetry variables of their own.
 pub fn claude_settings_send_own(text: &str) -> bool {
-    match serde_json::from_str::<Value>(text) {
+    match huntaway_protocol::json_text::from_str::<Value>(text) {
         Ok(Value::Object(o)) => match o.get("env") {
             Some(Value::Object(env)) => env.keys().any(|k| own_telemetry_var(k)),
             _ => false,

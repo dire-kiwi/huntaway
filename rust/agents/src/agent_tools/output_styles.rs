@@ -62,7 +62,7 @@ pub fn file_styles(dirs: &[String]) -> Vec<TaskSkill> {
             if !file.ends_with(".md") || file.starts_with('.') {
                 continue;
             }
-            let Ok(text) = fs::read_to_string(format!("{dir}/{file}")) else {
+            let Ok(text) = huntaway_platform::files::read_text(format!("{dir}/{file}")) else {
                 continue;
             };
             let f = frontmatter(&text);

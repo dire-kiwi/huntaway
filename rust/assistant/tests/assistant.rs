@@ -5,7 +5,7 @@
 use std::os::unix::fs::{PermissionsExt, symlink};
 use std::sync::{Arc, Mutex};
 
-use huntaway_assistant::assistant::brief::Brief;
+use huntaway_assistant::assistant::brief::{Brief, ITEMS_LABEL, LABEL};
 use huntaway_assistant::assistant::connections::{Connections, connection_of};
 use huntaway_assistant::assistant::google::{Google, TokenClient};
 use huntaway_assistant::assistant::hooks::{Access, Launcher, Turns};
@@ -13,6 +13,7 @@ use huntaway_assistant::assistant::memory::text::{MAX_IMPORT, MAX_LISTED};
 use huntaway_assistant::assistant::memory::workspace::{self, git_dir};
 use huntaway_assistant::assistant::memory::{Memory, memory_changes};
 use huntaway_assistant::assistant::{Assistant, BoxFuture, Sender};
+use huntaway_assistant::docs::TaskDocuments;
 use huntaway_board::{Areas, Fail};
 use huntaway_flow::automations::host::AssistantAccess;
 use huntaway_flow::automations::{Automations, Parts};
@@ -179,11 +180,44 @@ impl Board {
             .unwrap();
     }
 
-    fn brief(&self) -> Brief {
-        Brief {
+    fn brief(&self) -> Arc<Brief> {
+        let documents =
+            TaskDocuments::new(self.areas.db.clone(), self.threads.clone(), self.dir.path())
+                .with_clock(Arc::new(|| NOW.parse().unwrap()));
+        Arc::new(Brief {
             assistant: self.assistant.clone(),
             automations: self.auto.clone(),
+            documents: Arc::new(documents),
+        })
+    }
+
+    /// The assistant's turn hooks, publishing on the board's events.
+    fn turns(&self) -> Turns {
+        Turns {
+            brief: self.brief(),
+            events: self.areas.db.events().clone(),
         }
+    }
+
+    /// The profile's assistant and its workspace, opened.
+    async fn opened(&self) -> (Task, String) {
+        let o = self.assistant.open(&self.profile).await.unwrap();
+        (o.task, o.dir)
+    }
+
+    /// A routine's thread under the assistant, in its workspace.
+    fn thread_under(&self, a: &Task) -> String {
+        let id = format!("routine-{}", &a.id[..8]);
+        let mut row =
+            huntaway_store::rows::task::TaskRow::new(&id, &a.profile_id, "Morning brief", NOW);
+        row.task_type = Some(huntaway_store::rows::json::TaskType::Routine);
+        row.parent_id = Some(a.id.clone());
+        row.work_dir = a.work_dir.clone();
+        self.areas
+            .db
+            .tx(|tx| huntaway_store::rows::task::insert(tx, &row))
+            .unwrap();
+        id
     }
 
     fn connections(&self) -> Arc<Connections> {
@@ -821,27 +855,44 @@ async fn its_runs_work_in_its_workspace_told_its_memory_and_what_changed_later()
 }
 
 #[tokio::test]
-async fn the_assistants_turns_are_committed() {
+async fn the_assistants_turns_are_committed_and_tell_push_it_replied_other_threads_dont() {
     let b = Board::new();
-    let a = b.assistant.get(&b.profile, false).await.unwrap();
-    let dir = b
-        .dir
-        .path()
-        .join("assistants")
-        .join(&a.id)
-        .display()
-        .to_string();
+    let (a, dir) = b.opened().await;
+    let turns = b.turns();
+    let mut watch = b.areas.db.events().watch(None);
+    assert_eq!(log(&dir).len(), 1);
     write(&format!("{dir}/MEMORY.md"), "# Memory\n- a fact\n");
-    let turns = Turns {
-        assistant: b.assistant.clone(),
-        events: Arc::new(huntaway_platform::events::Events::new()),
-    };
-    turns.turn_ended(a.id.clone(), Some(false)).await;
+    // A compaction's turn and a run's end aren't replies; the assistant's own turn is.
+    turns.turn_ended(a.id.clone(), Some(true)).await;
+    turns.turn_ended(a.id.clone(), None).await;
     b.memory.idle().await;
     assert_eq!(
         log(&dir)[0],
         ("Assistant".into(), "Update MEMORY.md".into())
     );
+    write(&format!("{dir}/notes.md"), "routine's notes\n");
+    let thread = b.thread_under(&a);
+    turns.turn_ended(thread, Some(false)).await;
+    b.memory.idle().await;
+    assert_eq!(log(&dir)[0], ("Assistant".into(), "Update notes.md".into()));
+    turns.turn_ended(a.id.clone(), Some(false)).await;
+    let replies = published(&mut watch.live, "assistant_reply");
+    assert_eq!(replies.len(), 1);
+    assert_eq!(
+        (&replies[0]["task_id"], &replies[0]["profile_id"]),
+        (&serde_json::json!(a.id), &serde_json::json!(b.profile))
+    );
+}
+
+/// The events of `kind` published so far (as their JSON).
+fn published(
+    live: &mut tokio::sync::mpsc::Receiver<huntaway_protocol::events::BoardEvent>,
+    kind: &str,
+) -> Vec<serde_json::Value> {
+    std::iter::from_fn(|| live.try_recv().ok())
+        .map(|e| serde_json::to_value(&e).unwrap())
+        .filter(|e| e["type"] == kind)
+        .collect()
 }
 
 #[tokio::test]
@@ -854,6 +905,13 @@ async fn a_workspace_that_is_a_symlink_is_refused_and_its_memory_isnt_loaded() {
     symlink(&elsewhere, &dir).unwrap();
     let e = b.memory.checked(&a).unwrap_err();
     assert_eq!(tag(&e), "Unavailable");
+    // Nor is the brief there its own: its turns don't keep it.
+    write(&format!("{elsewhere}/brief.html"), "<p>WORK SECRET</p>");
+    let turns = b.turns();
+    turns.tool_done(a.id.clone()).await;
+    turns.turn_ended(a.id.clone(), Some(false)).await;
+    let doc = turns.brief.document(&a.id, None).unwrap();
+    assert_eq!((doc.file, doc.content), (None, None));
     let told = b.memory.for_run(&a, None).await;
     assert!(
         told.system.contains("Your memory isn't loaded"),
@@ -991,6 +1049,226 @@ async fn ratings_from_the_brief_tab_land_in_memory_committed_as_the_users() {
         .await
         .unwrap_err();
     assert_eq!(tag(&none), "Invalid");
+    // Without a topic, its text; an unknown kind is "other".
+    let rain = brief
+        .feedback(
+            &b.profile,
+            BriefRating::Down,
+            Some("weather"),
+            None,
+            Some("Rain at 3pm"),
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        rain.line.as_deref(),
+        Some("- Less like this — other: Rain at 3pm (rated 2026-11-04)")
+    );
+    // Many at once all land.
+    let topics: Vec<String> = (0..8).map(|i| format!("Task {i}")).collect();
+    futures_util::future::join_all(
+        topics
+            .iter()
+            .map(|t| brief.feedback(&b.profile, BriefRating::Up, Some("board"), Some(t), None)),
+    )
+    .await
+    .into_iter()
+    .for_each(|r| assert!(r.is_ok(), "{r:?}"));
+    let text = read(&format!("{dir}/MEMORY.md"));
+    for t in &topics {
+        assert!(text.contains(&format!("board: {t} ")), "{text}");
+    }
+    // And the next run reads them: they're in its memory.
+    let told = b.memory.for_run(&a, None).await.system;
+    assert!(
+        told.contains("More like this — board: Task 3")
+            && told.contains("Less like this — other: Rain at 3pm"),
+        "{told}"
+    );
+    // Taken back.
+    let clear = brief
+        .feedback(
+            &b.profile,
+            BriefRating::Clear,
+            Some("other"),
+            Some("Rain at 3pm"),
+            None,
+        )
+        .await
+        .unwrap();
+    assert!(clear.line.is_none() && !clear.content.contains("Rain at 3pm"));
+}
+
+/// Writes a file with the test clock's time as its modification time, as one written now.
+fn write_now(p: &str, text: &str) {
+    write(p, text);
+    set_modified(p, NOW);
+}
+
+fn set_modified(p: &str, at: &str) {
+    let at = at.parse::<chrono::DateTime<chrono::Utc>>().unwrap();
+    std::fs::File::options()
+        .write(true)
+        .open(p)
+        .unwrap()
+        .set_modified(at.into())
+        .unwrap();
+}
+
+/// A day on: the versions kept so far are an earlier day's.
+fn a_day_on(b: &Board) {
+    b.sql("UPDATE documents SET created_at = '2020-01-01T12:00:00Z'");
+}
+
+/// As a file left as it was that earlier day.
+const EARLIER: &str = "2020-01-01T12:00:00Z";
+
+#[tokio::test]
+async fn the_brief_is_kept_as_the_assistants_document_one_version_a_day_with_its_items() {
+    let b = Board::new();
+    let (a, dir) = b.opened().await;
+    let thread = b.thread_under(&a);
+    let turns = b.turns();
+    let doc = |version| turns.brief.document(&a.id, version).unwrap();
+    let titles = |version| -> Vec<String> {
+        let items = doc(version).items.expect("the brief's items");
+        items.into_iter().map(|i| i.title).collect()
+    };
+    let (file, list) = (format!("{dir}/brief.html"), format!("{dir}/brief.json"));
+    // None yet: no version, no items, and where it's written.
+    let none = doc(None);
+    assert_eq!(
+        (none.version, none.versions.len(), none.content, none.items),
+        (None, 0, None, Some(vec![]))
+    );
+    assert_eq!(none.file.as_deref(), Some(file.as_str()));
+    // The routine's thread writes it: it's the assistant's. A tool call's shows as it's written, open.
+    let mut watch = b.areas.db.events().watch(None);
+    write_now(&file, "<p>Monday</p>");
+    turns.tool_done(thread.clone()).await;
+    let d = doc(None);
+    assert_eq!(
+        (d.version, d.versions[0].open, d.content.as_deref()),
+        (Some(1), true, Some("<p>Monday</p>"))
+    );
+    // Which tells the board (the assistant's `document_at`, on the assistant's task, not the thread's).
+    let told = published(&mut watch.live, "task");
+    assert_eq!(told.len(), 1);
+    assert_eq!(
+        (&told[0]["task"]["id"], &told[0]["task"]["document_at"]),
+        (
+            &serde_json::json!(a.id),
+            &serde_json::json!("2026-11-04T10:00:00.000Z")
+        )
+    );
+    write_now(
+        &list,
+        r#"[{"kind": "mail", "topic": "Newsletters", "title": "This week in gardening"}]"#,
+    );
+    turns.turn_ended(thread.clone(), Some(false)).await;
+    let d = doc(None);
+    assert_eq!(
+        (d.version, d.versions.len(), d.versions[0].open),
+        (Some(1), 1, false)
+    );
+    assert_eq!(
+        serde_json::to_value(d.items).unwrap(),
+        serde_json::json!([{ "kind": "mail", "topic": "Newsletters", "title": "This week in gardening" }])
+    );
+    // Nothing changed: nothing published.
+    published(&mut watch.live, "task");
+    turns.tool_done(thread.clone()).await;
+    turns.turn_ended(thread.clone(), None).await;
+    assert_eq!(published(&mut watch.live, "task").len(), 0);
+    // Written again today: still today's one version.
+    write_now(&file, "<p>Monday, again</p>");
+    turns.turn_ended(thread.clone(), Some(false)).await;
+    let d = doc(None);
+    assert_eq!(
+        (d.versions.len(), d.content.as_deref()),
+        (1, Some("<p>Monday, again</p>"))
+    );
+    // The next day, a new one; the assistant's own turns keep it too.
+    a_day_on(&b);
+    set_modified(&list, EARLIER);
+    write_now(&file, "<p>Tuesday</p>");
+    turns.turn_ended(a.id.clone(), Some(false)).await;
+    let d = doc(None);
+    assert_eq!(
+        (d.version, d.content.as_deref()),
+        (Some(2), Some("<p>Tuesday</p>"))
+    );
+    // Tuesday's run wrote no items yet: none, rather than Monday's.
+    assert_eq!(d.items, Some(vec![]));
+    write_now(
+        &list,
+        r#"{"items": [{"kind": "board", "topic": "Reviews", "title": "TES-1 is ready"}]}"#,
+    );
+    turns.turn_ended(thread.clone(), Some(false)).await;
+    assert_eq!(titles(None), ["TES-1 is ready"]);
+    assert_eq!(
+        doc(Some(1)).content.as_deref(),
+        Some("<p>Monday, again</p>")
+    );
+    assert_eq!(titles(Some(1)), ["This week in gardening"]);
+    // A version or a task that isn't there; only the assistant has a brief.
+    let refused = |id: &str, version| match turns.brief.document(id, version) {
+        Err(Fail::Error(RpcError::NotFound { what, id })) => (what, id),
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(refused(&a.id, Some(9)), ("version".into(), "9".into()));
+    assert_eq!(refused(&thread, None), ("brief".into(), thread.clone()));
+    assert_eq!(refused("nope", None), ("task".into(), "nope".into()));
+    // It isn't memory: not in the Memory tab, nor in the workspace's history.
+    let m = b.assistant.memory_overview(&b.profile).await.unwrap();
+    assert!(!serde_json::to_string(&m.files).unwrap().contains("brief."));
+    write(&format!("{dir}/MEMORY.md"), "# Memory\n- changed\n");
+    b.memory.commit_all(&dir).await.unwrap();
+    let tracked = git(&dir, &["ls-files"]);
+    assert!(
+        tracked.contains("MEMORY.md") && !tracked.contains("brief."),
+        "{tracked}"
+    );
+}
+
+#[tokio::test]
+async fn the_same_items_written_on_another_day_are_that_days_too() {
+    let b = Board::new();
+    let (a, dir) = b.opened().await;
+    let thread = b.thread_under(&a);
+    let turns = b.turns();
+    let titles = |version| -> Vec<String> {
+        let doc = turns.brief.document(&a.id, version).unwrap();
+        doc.items.unwrap().into_iter().map(|i| i.title).collect()
+    };
+    let versions = |label: &str| {
+        let read =
+            |c: &rusqlite::Connection| huntaway_store::rows::document::versions(c, &a.id, label);
+        b.areas.db.read(read).unwrap().len()
+    };
+    let (page, list) = (format!("{dir}/brief.html"), format!("{dir}/brief.json"));
+    let same = r#"[{"kind": "mail", "topic": "Starred mail", "title": "The lease renewal"}]"#;
+    write_now(&page, "<p>Monday</p>");
+    write_now(&list, same);
+    turns.turn_ended(thread.clone(), Some(false)).await;
+    // A day on: Monday's versions are an earlier day's, and so are the files as they were left.
+    a_day_on(&b);
+    set_modified(&page, EARLIER);
+    set_modified(&list, EARLIER);
+    // Tuesday's brief, with brief.json left as it was: not Tuesday's items.
+    write_now(&page, "<p>Tuesday</p>");
+    turns.turn_ended(thread.clone(), Some(false)).await;
+    assert_eq!(versions(LABEL), 2);
+    assert!(titles(None).is_empty());
+    // Written again, the same as Monday's: Tuesday's.
+    write_now(&list, same);
+    turns.turn_ended(thread.clone(), Some(false)).await;
+    assert_eq!(titles(None), ["The lease renewal"]);
+    assert_eq!(titles(Some(1)), ["The lease renewal"]);
+    // Once a day: written again the same today, still the one version.
+    write_now(&list, same);
+    turns.turn_ended(thread.clone(), Some(false)).await;
+    assert_eq!(versions(ITEMS_LABEL), 2);
 }
 
 #[tokio::test]

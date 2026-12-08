@@ -4,9 +4,9 @@
 //! account's refresh token is tried with Google once, through a [`TokenClient`] (tests give their own; nothing here
 //! reaches Google but `ReqwestToken`).
 //!
-//! The global server's row and the profile's switch are the agent tools' (`AgentTools`, R7.2, which came at the same
-//! time and keeps no cache): they're read and written here with its SQL, and `agent_tools_changed` published as it does.
-//! Not here: the consent flow (`huntaway google-auth`, `cli/googleAuth.ts`), which is R9.3's.
+//! The global server's row and the profile's switch are the agent tools' (`AgentTools`, which keeps no cache): they're
+//! read and written here with its SQL, and `agent_tools_changed` published as it does. The consent flow (`huntaway
+//! google-auth`, `cli/googleAuth.ts`) is the server's `cli::google_auth`.
 
 use std::os::unix::fs::PermissionsExt;
 use std::sync::Arc;
@@ -144,7 +144,7 @@ pub struct Credentials {
 }
 
 fn credentials(text: &str) -> Option<Credentials> {
-    serde_json::from_str(text).ok()
+    huntaway_protocol::json_text::from_str(text).ok()
 }
 
 fn account_from(
@@ -308,7 +308,7 @@ struct TokenAnswer {
 
 /// Why the token endpoint said no, from its status and answer.
 fn token_error(status: u16, body: &str) -> String {
-    let answer: Option<TokenAnswer> = serde_json::from_str(body).ok();
+    let answer: Option<TokenAnswer> = huntaway_protocol::json_text::from_str(body).ok();
     let why = answer
         .map(|a| {
             [a.error, a.error_description]
@@ -395,7 +395,7 @@ fn form_urlencoded(form: &[(String, String)]) -> String {
 
 /// The client in a `client_secret.json` (`installed` or `web`): its id and secret.
 fn read_client(text: &str) -> Option<(String, String)> {
-    let v: Value = serde_json::from_str(text).ok()?;
+    let v: Value = huntaway_protocol::json_text::from_str(text).ok()?;
     let c = v.get("installed").or_else(|| v.get("web"))?;
     let field = |k: &str| {
         c.get(k)
@@ -475,7 +475,7 @@ impl Google {
             let Some(m) = mode_of(&file).filter(|m| m.is_file()) else {
                 continue;
             };
-            let text = std::fs::read_to_string(&file).unwrap_or_default();
+            let text = huntaway_platform::files::read_text(&file).unwrap_or_default();
             out.push(account_from(
                 email,
                 file,
@@ -518,7 +518,7 @@ impl Google {
                 e => Err(e),
             })
         })?;
-        let config = serde_json::from_str(&config).unwrap_or(Value::Null);
+        let config = huntaway_protocol::json_text::from_str(&config).unwrap_or(Value::Null);
         Ok(Some((id, config, enabled != 0, on == Some(1))))
     }
 
@@ -565,13 +565,14 @@ impl Google {
 
     /// Uses the account's refresh token once.
     async fn verify(&self, file: &str, client_secret: Option<&str>) -> Result<(), String> {
-        let text = std::fs::read_to_string(file).map_err(|e| format!("reading {file}: {e}"))?;
+        let text = huntaway_platform::files::read_text(file)
+            .map_err(|e| format!("reading {file}: {e}"))?;
         let v = credentials(&text).unwrap_or_default();
         let Some(refresh) = v.refresh_token.clone() else {
             return Err("its credentials have no refresh token".into());
         };
         let from_file = client_secret
-            .and_then(|p| std::fs::read_to_string(p).ok())
+            .and_then(|p| huntaway_platform::files::read_text(p).ok())
             .and_then(|t| read_client(&t));
         let id = v
             .client_id
@@ -593,7 +594,8 @@ impl Google {
         let refused =
             |e: String| format!("Google turned its refresh token away: sign in again: {e}");
         let (status, body) = self.token.post(&uri, form).await.map_err(refused)?;
-        let answered = serde_json::from_str::<Value>(&body).is_ok_and(|v| v.is_object());
+        let answered =
+            huntaway_protocol::json_text::from_str::<Value>(&body).is_ok_and(|v| v.is_object());
         if (200..300).contains(&status) && answered {
             Ok(())
         } else {

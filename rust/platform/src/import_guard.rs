@@ -28,7 +28,7 @@ pub fn check(data: &DataDir) -> Result<Option<ImportRecord>, StartupError> {
     }
     let database = Path::new(&record.from).join(&record.database);
     if database.exists() {
-        let holders = proc_holders(&database, std::process::id());
+        let holders = processes_with_open(&database);
         if !holders.is_empty() {
             let list: Vec<String> = holders.iter().map(u32::to_string).collect();
             return Err(StartupError(format!(
@@ -40,6 +40,39 @@ pub fn check(data: &DataDir) -> Result<Option<ImportRecord>, StartupError> {
         }
     }
     Ok(Some(record))
+}
+
+/// The processes other than this one that have `file` open: the links in `/proc/<pid>/fd` on Linux, `lsof` on macOS
+/// (ImportRecord.ts `processesWithOpen`). Processes this user can't look into aren't seen.
+pub fn processes_with_open(file: &Path) -> Vec<u32> {
+    // A descriptor's link names the file itself, however the import was given its folder.
+    let real = std::fs::canonicalize(file).unwrap_or_else(|_| file.to_owned());
+    if cfg!(target_os = "macos") {
+        lsof_holders(&real, std::process::id())
+    } else {
+        proc_holders(&real, std::process::id())
+    }
+}
+
+/// The processes other than `me` that `lsof` says have `target` open; none without `lsof`.
+pub fn lsof_holders(target: &Path, me: u32) -> Vec<u32> {
+    std::process::Command::new("lsof")
+        .args(["-t", "--"])
+        .arg(target)
+        .stdin(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .output()
+        .map(|o| parse_lsof_pids(&String::from_utf8_lossy(&o.stdout), me))
+        .unwrap_or_default()
+}
+
+/// The pids in `lsof -t`'s output, one a line, less `me`.
+fn parse_lsof_pids(stdout: &str, me: u32) -> Vec<u32> {
+    stdout
+        .split('\n')
+        .filter_map(|l| l.trim().parse().ok())
+        .filter(|pid| *pid != me)
+        .collect()
 }
 
 /// The processes other than `me` that have a descriptor linking to `target` (`/proc/<pid>/fd/*`, `procHolders`); none
@@ -90,6 +123,15 @@ mod tests {
     }
 
     #[test]
+    fn reads_lsofs_pids() {
+        assert_eq!(
+            parse_lsof_pids("  512\n77\n\nlsof: x\n9000\n", 77),
+            [512, 9000]
+        );
+        assert!(parse_lsof_pids("", 77).is_empty());
+    }
+
+    #[test]
     fn a_rehearsal_is_given_back_and_an_open_old_database_refused() {
         let dir = tempfile::tempdir().unwrap();
         let data = DataDir::open(&dir.path().join("new")).unwrap();
@@ -120,8 +162,24 @@ mod tests {
         )
         .unwrap();
         assert_eq!(said, "open\n");
-        assert!(proc_holders(&old.join("board.db"), std::process::id()).contains(&child.id()));
+        assert!(processes_with_open(&old.join("board.db")).contains(&child.id()));
         assert!(check(&data).unwrap_err().0.contains("is open (process"));
+        // Imported through a link to the old folder: the same database.
+        let link = dir.path().join("link");
+        std::os::unix::fs::symlink(&old, &link).unwrap();
+        write_import_record(&data, &record(&link, false)).unwrap();
+        assert!(check(&data).unwrap_err().0.contains("is open (process"));
+        // What macOS asks, where it's installed.
+        if std::process::Command::new("lsof")
+            .arg("-v")
+            .output()
+            .is_ok()
+        {
+            assert_eq!(
+                lsof_holders(&old.join("board.db"), std::process::id()),
+                [child.id()]
+            );
+        }
         drop(child.stdin.take());
         child.wait().unwrap();
         std::fs::write(data.file(IMPORT_FILE), "not json").unwrap();

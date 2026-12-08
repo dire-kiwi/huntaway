@@ -10,11 +10,12 @@
 //! or ends without issues to send back; with issues, its agent works on them there.
 //!
 //! **Decided** (as 4.6): one review start per task at a time (`LockKey::Review`), the later-run check and the recording
-//! one transaction under the task's lock. The context meter's clear (R3.6) isn't here; telemetry's `review` event (R7.11)
-//! is sent once the submission's transaction commits.
+//! one transaction under the task's lock. Telemetry's `review` event (R7.11) is sent once the submission's transaction
+//! commits.
 
 use std::sync::Arc;
 
+use huntaway_agents::context_meter::ContextMeter;
 use huntaway_board::tasks::columns::TaskColumns;
 use huntaway_board::tasks::repo as tasks;
 use huntaway_board::{Areas, now};
@@ -126,6 +127,8 @@ pub struct Reviews {
     pub base: Arc<TaskBase>,
     pub threads: Arc<Threads>,
     pub readers: Arc<ThreadReaders>,
+    /// Cleared with a thread's conversation, whose context it shows. None in tests that leave it out.
+    pub meter: Option<Arc<ContextMeter>>,
     pub summaries: Arc<Summaries>,
 }
 
@@ -590,6 +593,7 @@ impl Reviews {
                 },
             )
             .await?;
+            super::summaries::clear_meter(self.meter.as_ref(), &part.thread_id);
             // A reviewer of a review `supersede` has stopped doesn't start.
             let still = |me: &Self| -> R<bool> {
                 Ok(in_progress(

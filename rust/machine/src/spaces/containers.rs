@@ -215,7 +215,7 @@ pub fn parse_inspect(stdout: &str) -> Vec<Inspected> {
     } else {
         stdout
     };
-    serde_json::from_str(text).unwrap_or_default()
+    huntaway_protocol::json_text::from_str(text).unwrap_or_default()
 }
 
 /// The id of a Space's container, from its name; None for a container that isn't one.

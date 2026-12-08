@@ -152,9 +152,11 @@ pub(crate) fn write_private(path: &Path, text: &[u8], mode: u32) -> std::io::Res
     std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode))
 }
 
-/// A file's text, None if it isn't there or can't be read.
+/// A file's text as Effect's `readFileString` gives it (bytes that aren't UTF-8 as U+FFFD), None if it isn't there or
+/// can't be read.
 pub(crate) fn read_text(path: &Path) -> Option<String> {
-    std::fs::read_to_string(path).ok()
+    let bytes = std::fs::read(path).ok()?;
+    Some(crate::json_text::text_of(&bytes).into_owned())
 }
 
 #[cfg(test)]

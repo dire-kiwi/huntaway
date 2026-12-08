@@ -44,7 +44,7 @@ impl Delivery {
 
     /// A delivery from its JSON (as a run keeps it in its payload): read leniently, a field that isn't a map is none.
     pub fn from_json(text: &str) -> Option<Delivery> {
-        let v: Value = serde_json::from_str(text).ok()?;
+        let v: Value = huntaway_protocol::json_text::from_str(text).ok()?;
         let o = v.as_object()?;
         let map = |k: &str| match o.get(k) {
             Some(Value::Object(m)) => Some(m.clone()),
@@ -121,8 +121,8 @@ pub fn parse_delivery(headers: &[(String, String)], query: Option<&str>, body: &
         .get("content-type")
         .and_then(Value::as_str)
         .is_some_and(|ct| ct.starts_with("application/x-www-form-urlencoded"));
-    let text = String::from_utf8_lossy(body).into_owned();
-    let parsed = match serde_json::from_str::<Value>(&text) {
+    let text = huntaway_protocol::json_text::text_of(body).into_owned();
+    let parsed = match huntaway_protocol::json_text::from_str_shallow::<Value>(&text) {
         Ok(v) => v,
         Err(_) if form => {
             // GitHub's default content type: the JSON in a `payload` field.
@@ -131,7 +131,7 @@ pub fn parse_delivery(headers: &[(String, String)], query: Option<&str>, body: &
                 .find(|(k, _)| k == "payload")
                 .map(|(_, v)| v);
             payload
-                .and_then(|p| serde_json::from_str(&p).ok())
+                .and_then(|p| huntaway_protocol::json_text::from_str_shallow(&p).ok())
                 .unwrap_or(Value::String(text))
         }
         Err(_) if body.is_empty() => Value::Null,
@@ -555,4 +555,29 @@ pub fn signature_bytes(header: Option<&str>) -> Option<Vec<u8>> {
 /// Bytes as lower-case hex.
 pub fn hex_of(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn a_body_with_half_an_emoji_in_it_is_json_and_so_is_the_delivery_kept() {
+        let d = parse_delivery(&[], None, br#"{"title":"cut \ud83d"}"#);
+        assert_eq!(d.body, json!({"title": "cut \u{fffd}"}));
+        assert_eq!(Delivery::from_json(&d.to_json()).unwrap().body, d.body);
+        let form = [(
+            "Content-Type".to_owned(),
+            "application/x-www-form-urlencoded".to_owned(),
+        )];
+        let d = parse_delivery(&form, None, br#"payload=%7B%22a%22%3A%22%5Cud83d%22%7D"#);
+        assert_eq!(d.body, json!({"a": "\u{fffd}"}));
+        // As the TypeScript host kept one.
+        let kept = r#"{"body":{"a":"\ud83d"},"headers":{},"query":{}}"#;
+        assert_eq!(
+            Delivery::from_json(kept).unwrap().body,
+            json!({"a": "\u{fffd}"})
+        );
+    }
 }

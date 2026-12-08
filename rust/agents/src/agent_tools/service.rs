@@ -5,12 +5,10 @@
 //! off go into `--disallowedTools`, and what each run had is recorded from its `init` line
 //! ([`AgentTools::record_seen`]). A global skill can also come from a skill source, a git repository the host clones
 //! ([`AgentTools::add_source`]), whose skills keep their switches across updates.
-//!
-//! Not ported: Codex's own skill listing (`CodexQueries.skills`, R6.1: a Codex task lists the board's skills only).
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
 use huntaway_git::git::{Git, GitOptions};
@@ -46,6 +44,7 @@ use super::validation::{
     valid_other_skill,
 };
 use crate::claude::access::{RunTools, tool_prefix};
+use crate::codex::queries::CodexQueries;
 use crate::json::js_trim;
 
 /// How long a clone may take.
@@ -303,6 +302,8 @@ pub struct AgentTools {
     busy: tokio::sync::Mutex<()>,
     /// HE-102: what each task's last Claude run listed of output styles (lost on a restart).
     styles: Mutex<HashMap<String, ReportedStyles>>,
+    /// What lists a Codex config's skills in a folder.
+    codex: OnceLock<Arc<CodexQueries>>,
 }
 
 impl AgentTools {
@@ -324,7 +325,14 @@ impl AgentTools {
             own_ssh,
             busy: tokio::sync::Mutex::new(()),
             styles: Mutex::new(HashMap::new()),
+            codex: OnceLock::new(),
         }
+    }
+
+    /// Gives the tools what asks a config's Codex for its skills (once): without it a Codex task's menu has the board's
+    /// alone.
+    pub fn set_codex(&self, codex: Arc<CodexQueries>) {
+        let _ = self.codex.set(codex);
     }
 
     pub fn builtins(&self) -> &BuiltinSkills {
@@ -1439,7 +1447,7 @@ impl AgentTools {
     }
 
     /// The skills a task's agent can be asked to use, for the composer's `/` menu (a Claude task's output styles too).
-    pub fn task_skills(&self, id: &str) -> R<TaskSkills> {
+    pub async fn task_skills(&self, id: &str) -> R<TaskSkills> {
         let (task, cfg, repo, board, off, o, cwd, add_dirs) = self.db.read(|c| -> R<_> {
             let task = huntaway_board::tasks::repo::get(c, id)?
                 .ok_or_else(|| ToolError::TaskNotFound(id.into()))?;
@@ -1491,11 +1499,25 @@ impl AgentTools {
                 output_style: None,
             });
         }
-        if agent == Some(StoredAgent::Codex) {
-            // Codex finds a repository's skills from where it runs (`CodexQueries.skills`, R6.1): not here yet.
+        if let Some(cfg) = cfg.as_ref().filter(|c| c.agent == StoredAgent::Codex) {
+            // Codex finds a repository's skills from where it runs; it doesn't read added folders.
+            let found = match self.codex.get() {
+                Some(codex) => codex.skills(cfg, Some(&cwd)).await.unwrap_or_else(|e| {
+                    tracing::warn!("listing Codex skills: {e}");
+                    vec![]
+                }),
+                None => vec![],
+            };
+            let found: Vec<TaskSkill> = found
+                .into_iter()
+                .map(|s| TaskSkill {
+                    name: s.name,
+                    description: s.description,
+                })
+                .collect();
             return Ok(TaskSkills {
                 agent: Agent::Codex,
-                skills: with_board_skills(&[], &board, true, &o.disabled_skills),
+                skills: with_board_skills(&found, &board, true, &o.disabled_skills),
                 output_styles: None,
                 output_style: None,
             });

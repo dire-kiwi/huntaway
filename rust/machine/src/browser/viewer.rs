@@ -10,6 +10,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use base64::Engine;
+use huntaway_protocol::json_text;
 use huntaway_protocol::rpc::browser::{
     BrowserClientFrame, BrowserClientFrameGoGo, BrowserClientFrameKeyAction,
     BrowserClientFrameMouseAction, BrowserPage, BrowserServerFrame,
@@ -234,7 +235,7 @@ pub async fn relay_viewer(
                     Some(Incoming::Text(t)) => t,
                     Some(Incoming::Binary(b)) => String::from_utf8_lossy(&b).into_owned(),
                 };
-                let Ok(f) = serde_json::from_str::<BrowserClientFrame>(&text) else { continue };
+                let Ok(f) = json_text::from_str_shallow::<BrowserClientFrame>(&text) else { continue };
                 match f {
                     BrowserClientFrame::Ack => r.on_ack().await,
                     BrowserClientFrame::Resize { width, height } => {

@@ -2,7 +2,7 @@
 //! time, in the order they were committed; a failure is logged and doesn't stop the loop; `Changes::idle` is what
 //! tests wait on.
 //!
-//! What it does so far, of the TypeScript's: a run's end (`RunEnds`, then what its agent took in of the branch it's
+//! What it does, as the TypeScript's: a run's end (`RunEnds`, then what its agent took in of the branch it's
 //! stacked on, `TaskBase::keep_starts`); a change's notes in its thread; and a task that moved, was deleted or changed
 //! what it waits for may unblock the tasks waiting on its project (`Runs.startUnblocked`; with no runs area,
 //! `Dependencies.reconcile`, which only finds them); a task that is done or deleted has its terminals ended (R7.1,
@@ -11,9 +11,9 @@
 //! review) and R5.5's merge targets, merge queue and stack threads (the flow area's, in the TypeScript's order); after
 //! a run's end, its automations' step (R7.3, `Routines.runEnded`); stack titles (`StackTitles.changed`), what a done or
 //! deleted task's agents left running (`DevServers.stopLeft`), an unpinned title's refresh (R3.6, R3.7); R7.4's
-//! workflows (`ReviewFinished`, `WorkflowWorkDone`, `WorkflowRunSettled`, `PromptStarted`, `ProjectChanged`, a move). The rest
-//! joins with its area: status scripts (the `match` below names each). A deleted task's temp folder goes, and a done
-//! one's once no agent works in it (`TaskTmp`).
+//! workflows (`ReviewFinished`, `WorkflowWorkDone`, `WorkflowRunSettled`, `PromptStarted`, `ProjectChanged`, a move); a
+//! move's status scripts (`StatusScripts.changed`). A deleted task's temp folder goes, and a done one's once no agent
+//! works in it (`TaskTmp`).
 
 use std::sync::Arc;
 
@@ -22,7 +22,7 @@ use huntaway_board::tasks::checks::merged;
 use huntaway_machine::terminal::Terminals;
 use huntaway_platform::changes::{Actor, Change, NoteLevel};
 use huntaway_protocol::contracts::TaskKind;
-use huntaway_protocol::domain::Status;
+use huntaway_protocol::domain::{Status, Task};
 use huntaway_protocol::thread::NoticeLevel;
 use huntaway_runs::ends::RunExited;
 use huntaway_threads::threads::Threads;
@@ -137,6 +137,13 @@ pub fn permissions_changed(
     }
 }
 
+/// Whether a change may unblock tasks waiting in its project: the task moved, went, changed what it waits for, or, done
+/// already, began or stopped counting as merged (its resolution changed).
+fn may_unblock(before: Option<&Task>, after: Option<&Task>) -> bool {
+    let of = |t: Option<&Task>| t.map(|t| (t.status, merged(t), t.depends_on.clone()));
+    after.is_none() || of(before) != of(after)
+}
+
 /// One change, as `Reactor.handle` does what this host has of it.
 pub async fn handle(r: &Reactor, change: Change) {
     // 4.8: the stacks it's in (or was in, or deleted from) keep their title on their bottom, written after a pause.
@@ -175,9 +182,6 @@ pub async fn handle(r: &Reactor, change: Change) {
             // What its agent took in of the branch it's stacked on, and the tasks stacked on it of its own (4.1).
             if let Some(git) = &r.git {
                 git.base.keep_starts(&task).await;
-                // 4.5: the pull request its agent may have opened, looked up in the background (a task with a branch
-                // and none; `PullRequests.find` skips the rest).
-                git.github.pull_requests.find_later(&task);
                 // 4.8: a restack its agent (or a reviewer) held off is done now that none is in its worktree.
                 git.restack.after_run(&task).await;
             }
@@ -202,9 +206,7 @@ pub async fn handle(r: &Reactor, change: Change) {
                 }
             }
             let moved = before.as_ref().map(|t| t.status) != after.as_ref().map(|t| t.status);
-            let deps_changed =
-                before.as_ref().map(|t| &t.depends_on) != after.as_ref().map(|t| &t.depends_on);
-            if moved || deps_changed || after.is_none() {
+            if may_unblock(before.as_deref(), after.as_deref()) {
                 match &r.runs {
                     Some(runs) => runs.runs.start_unblocked(task.project_id.as_deref()).await,
                     None => {
@@ -246,6 +248,13 @@ pub async fn handle(r: &Reactor, change: Change) {
                 && before.as_ref().map(|b| &b.pr_url) != Some(&a.pr_url)
             {
                 git.github.stacks.link(&a.id);
+            }
+            // The project's status scripts for the move, in the background, one task's in order (4.1), on the task as the
+            // change left it: it may have moved again, or gone, since.
+            if let (Some(b), Some(a), Some(git)) = (&before, &after, &r.git)
+                && moved
+            {
+                git.status_scripts.changed((**a).clone(), b.status);
             }
             // 4.6: a task that entered In review (or whose run ended there) is reviewed, if a review is due. Not one the
             // board moved on from In progress, where it was reviewed (HE-66): that review is over, passed or not, and one
@@ -521,5 +530,36 @@ mod tests {
         }
         areas.changes.idle().await;
         reactor.abort();
+    }
+
+    #[tokio::test]
+    async fn a_done_task_that_begins_to_count_as_merged_may_unblock_those_waiting() {
+        let areas = Areas::test(std::env::temp_dir().join("huntaway-reactor-tests"));
+        areas
+            .db
+            .tx(|tx| {
+                let at = huntaway_store::columns::now_timestamp();
+                let row = huntaway_store::rows::profile::ProfileRow::new("p", "Test", at);
+                huntaway_store::rows::profile::insert(tx, &row)
+            })
+            .unwrap();
+        let new = serde_json::json!({ "profile_id": "p", "title": "First", "status": "done", "resolution": "wont_fix" });
+        let closed = areas
+            .tasks_create(&serde_json::from_value(new).unwrap(), &Actor::User)
+            .await
+            .unwrap_or_else(|e| panic!("{e:?}"));
+        let with = |over: fn(&mut Task)| {
+            let mut t = closed.clone();
+            over(&mut t);
+            t
+        };
+        let done = with(|t| t.resolution = Some(huntaway_protocol::domain::Resolution::Done));
+        assert!(may_unblock(Some(&closed), Some(&done)));
+        assert!(may_unblock(Some(&closed), None));
+        assert!(may_unblock(None, Some(&closed)));
+        let waits = with(|t| t.depends_on = vec!["x".into()]);
+        assert!(may_unblock(Some(&waits), Some(&closed)));
+        let renamed = with(|t| t.title = "Renamed".into());
+        assert!(!may_unblock(Some(&closed), Some(&renamed)));
     }
 }

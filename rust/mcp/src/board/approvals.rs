@@ -4,7 +4,8 @@
 //! mode, never "always"; the card shows the input), and once approved makes exactly what the input it showed says. A
 //! call that was asking when the server stopped carries on with the input it asked about (`Links::asked`).
 //!
-//! Not here: a new `repo_path` for a project (`Relocation`, R7.14), which is refused before asking.
+//! A new `repo_path` for a project is checked before asking and made, once approved, by `Relocation`
+//! (`Board.relocation`); without one it is refused before asking.
 
 use std::path::Path;
 

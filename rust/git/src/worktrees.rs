@@ -6,6 +6,7 @@
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 
+use huntaway_platform::changes::Actor;
 use huntaway_platform::keyed_lock::{KeyedLock, LockKey};
 use huntaway_store::rows::json::{StartFrom, Status, TaskKind, WorktreeState};
 use huntaway_store::rows::project::ProjectRow;
@@ -94,8 +95,8 @@ impl Worktrees {
         self.board.notice(task, level.level(), text, detail);
     }
 
-    fn write(&self, task: &str, columns: TaskColumns) -> Result<TaskRow, TaskNotFound> {
-        self.board.change(task, &columns)
+    async fn write(&self, task: &str, columns: TaskColumns) -> Result<TaskRow, TaskNotFound> {
+        self.board.change(task, columns, Actor::Board).await
     }
 
     /// 6.1: what runs in a worktree that is about to go, before its teardown script (`Terminals` ends the task's
@@ -144,13 +145,13 @@ impl Worktrees {
     // ---- setup ----
 
     /// Record that a task's worktree couldn't be set up, returning the error.
-    fn setup_failed(&self, id: &str, e: WorktreeFailed) -> WorktreeFailed {
+    async fn setup_failed(&self, id: &str, e: WorktreeFailed) -> WorktreeFailed {
         let columns = TaskColumns {
             worktree_state: Some(WorktreeState::Error),
             worktree_error: Some(Some(e.reason.clone())),
             ..Default::default()
         };
-        if self.write(id, columns).is_err() {
+        if self.write(id, columns).await.is_err() {
             tracing::warn!(
                 module = "git",
                 "task {id}: couldn't record the failed worktree setup: it's gone"
@@ -259,7 +260,8 @@ impl Worktrees {
                 worktree_error: Some(None),
                 ..Default::default()
             },
-        )?;
+        )
+        .await?;
         // What it was asked to start from counts until its branch exists: that's where it started. Its base branch is
         // saved with the branch (see below), but one made before that was (a setup cut short) is worked out again.
         let fresh = !branch_exists && !exists(&wt);
@@ -283,7 +285,7 @@ impl Worktrees {
             };
             match self.base.pick_start(&task, &project, sf, &set_up).await {
                 Ok(p) => picked = Some(p),
-                Err(e) => return Err(self.setup_failed(id, e).into()),
+                Err(e) => return Err(self.setup_failed(id, e).await.into()),
             }
         }
         match self
@@ -299,17 +301,19 @@ impl Worktrees {
             )
             .await
         {
-            Ok(base_branch) => Ok(self.write(
-                id,
-                TaskColumns {
-                    worktree_state: Some(WorktreeState::Ready),
-                    worktree_path: Some(Some(wt)),
-                    branch: Some(Some(branch)),
-                    base_branch: Some(Some(base_branch)),
-                    ..Default::default()
-                },
-            )?),
-            Err(WorktreeError::Failed(e)) => Err(self.setup_failed(id, e).into()),
+            Ok(base_branch) => Ok(self
+                .write(
+                    id,
+                    TaskColumns {
+                        worktree_state: Some(WorktreeState::Ready),
+                        worktree_path: Some(Some(wt)),
+                        branch: Some(Some(branch)),
+                        base_branch: Some(Some(base_branch)),
+                        ..Default::default()
+                    },
+                )
+                .await?),
+            Err(WorktreeError::Failed(e)) => Err(self.setup_failed(id, e).await.into()),
             Err(e) => Err(e),
         }
     }
@@ -429,7 +433,8 @@ impl Worktrees {
                 base_branch: Some(Some(base_branch.clone())),
                 ..Default::default()
             },
-        )?;
+        )
+        .await?;
         self.note(
             id,
             NoteLevel::Info,
@@ -475,7 +480,7 @@ impl Worktrees {
         }
         if !project.setup_script.trim().is_empty() {
             self.note(id, NoteLevel::Info, "Running setup script…", None);
-            let env = script_env(project, task, wt, branch);
+            let env = script_env(project, &task.id, task.number, wt, branch);
             let log =
                 run_script(g.agent_env(), &project.setup_script, wt, &env, SCRIPT_LIMIT).await?;
             self.note(
@@ -547,7 +552,8 @@ impl Worktrees {
                     worktree_state: Some(WorktreeState::TearingDown),
                     ..Default::default()
                 },
-            )?;
+            )
+            .await?;
             // 6.1: its terminals are killed here (`Terminals.killAll`, registered), as they'd be left in a deleted
             // folder.
             let hooks = self
@@ -567,18 +573,20 @@ impl Worktrees {
                     Some(&e),
                 );
             }
-            let keep = |e: WorktreeFailed| -> WorktreeError {
-                let _ = self.write(
-                    id,
-                    TaskColumns {
-                        worktree_state: Some(WorktreeState::Ready),
-                        ..Default::default()
-                    },
-                );
+            let keep = async |e: WorktreeFailed| -> WorktreeError {
+                let _ = self
+                    .write(
+                        id,
+                        TaskColumns {
+                            worktree_state: Some(WorktreeState::Ready),
+                            ..Default::default()
+                        },
+                    )
+                    .await;
                 e.into()
             };
             if !project.teardown_script.trim().is_empty() {
-                let env = script_env(&project, &task, &wt, &branch);
+                let env = script_env(&project, &task.id, task.number, &wt, &branch);
                 match run_script(
                     g.agent_env(),
                     &project.teardown_script,
@@ -600,7 +608,7 @@ impl Worktrees {
                         "Teardown script failed (continuing)",
                         Some(&e.reason),
                     ),
-                    Err(e) => return Err(keep(e)),
+                    Err(e) => return Err(keep(e).await),
                 }
             }
             if force {
@@ -638,7 +646,7 @@ impl Worktrees {
                     Ok(())
                 };
                 if let Err(e) = removed.await {
-                    return Err(keep(e));
+                    return Err(keep(e).await);
                 }
             }
         }
@@ -677,7 +685,7 @@ impl Worktrees {
             }
         }
         self.note(id, NoteLevel::Info, "Worktree removed", None);
-        Ok(self.write(id, columns)?)
+        Ok(self.write(id, columns).await?)
     }
 
     /// Run the teardown script and remove the worktree, keeping the branch unless `delete_branch`. Refuses, unless
@@ -1008,7 +1016,7 @@ impl Worktrees {
 
     /// At startup: a worktree left `setting_up` by a server that stopped is marked failed (set up again by the next
     /// run or the button), one left `tearing_down` is `ready` if its folder is still there, else gone.
-    pub fn recover(&self) {
+    pub async fn recover(&self) {
         for t in self.reads.worktrees_in_flux() {
             let columns = match t.worktree_state {
                 WorktreeState::SettingUp => TaskColumns {
@@ -1032,7 +1040,7 @@ impl Worktrees {
                 },
                 _ => continue,
             };
-            let _ = self.write(&t.id, columns);
+            let _ = self.write(&t.id, columns).await;
         }
     }
 }

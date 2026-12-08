@@ -17,7 +17,6 @@ use serde_json::Value;
 use tokio::sync::mpsc;
 
 use super::{Registry, Reply, Server, die, fail, success};
-use crate::board::Board;
 
 pub fn register(r: &mut Registry) {
     r.unary(
@@ -51,18 +50,14 @@ pub fn register(r: &mut Registry) {
 }
 
 /// The server's threads, publishing a task its thread changed (its todo list) as the board's `task` event.
-pub fn service(db: Arc<Db>, events: Arc<Events>) -> Arc<Threads> {
+pub fn service(db: Arc<Db>, events: &Events) -> Arc<Threads> {
     let boot = events.boot.clone();
-    let tasks = task_events(db.clone(), events);
-    Arc::new(Threads::new(db, boot, tasks))
+    Arc::new(Threads::new(db, boot, task_events()))
 }
 
 /// What publishes a task whose row a thread's write (or a run's line) changed.
-pub fn task_events(db: Arc<Db>, events: Arc<Events>) -> Arc<dyn TaskChanged> {
-    Arc::new(TaskEvents {
-        board: Arc::new(Board::new(db, None)),
-        events,
-    })
+pub fn task_events() -> Arc<dyn TaskChanged> {
+    Arc::new(TaskEvents)
 }
 
 /// A thread's error as the RPC answers it: a task that isn't there is `NotFound("task", id)`.
@@ -108,26 +103,106 @@ fn watch(server: &Arc<Server>, p: WatchPayload) -> Reply {
     Reply::Stream(rx)
 }
 
-/// A task's row the threads wrote (its todo list), published as `{type: "task", task}` once the write commits.
-struct TaskEvents {
-    board: Arc<Board>,
-    events: Arc<Events>,
-}
+/// A task's row the threads wrote (its todo list), published as `{type: "task", task}` with the write's transaction.
+struct TaskEvents;
 
 impl TaskChanged for TaskEvents {
     fn changed(&self, tx: &mut Tx<'_>, task: &str) -> rusqlite::Result<()> {
-        let (board, events, task) = (self.board.clone(), self.events.clone(), task.to_owned());
-        // Read once it has committed: the board's reads are on connections of their own.
-        tx.after_commit(move || match board.tasks_get(&task) {
-            Ok(wire) => match serde_json::to_value(wire) {
-                Ok(value) => events.emit("task", [("task".to_owned(), value)]),
-                Err(e) => tracing::warn!(module = "threads", "task {task} doesn't encode: {e}"),
-            },
-            Err(e) => tracing::warn!(
-                module = "threads",
-                "reading task {task} to publish it: {e:?}"
-            ),
-        });
-        Ok(())
+        huntaway_runs::input::publish_in(tx, task)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::{Arc, Barrier};
+
+    use huntaway_git::board::{Board as _, TaskColumns};
+    use huntaway_platform::changes::Actor;
+    use huntaway_platform::db::Db;
+    use huntaway_platform::events::Events;
+    use huntaway_store::rows::task;
+
+    use super::{service, task_events};
+    use crate::git_area::ServerBoard;
+
+    const AT: &str = "2026-01-01T00:00:00.000Z";
+
+    fn write_branch(db: &Db, branch: &str, after: impl Fn(&mut huntaway_platform::db::Tx<'_>)) {
+        db.tx(|tx| -> huntaway_store::Result<()> {
+            let mut row = task::get(tx, "t")?.unwrap();
+            row.branch = Some(branch.to_owned());
+            task::update(tx, &row)?;
+            after(tx);
+            Ok(())
+        })
+        .unwrap();
+    }
+
+    /// Two writers of one task at once, each publishing it in one of the ways the host does: the last event a board gets
+    /// is always the row as it stands.
+    #[test]
+    fn two_writers_task_events_go_out_in_the_order_of_their_writes() {
+        let dir = tempfile::tempdir().unwrap();
+        let events = Arc::new(Events::new());
+        let data = huntaway_store::datadir::DataDir::open(dir.path()).unwrap();
+        let (db, _) = Db::open(&data, events.clone(), true, &mut |_| {}).unwrap();
+        let db = Arc::new(db);
+        db.tx(|tx| {
+            tx.execute_batch(&format!(
+                "INSERT INTO profiles (id, name, created_at) VALUES ('p', 'P', '{AT}');
+                 INSERT INTO tasks (id, profile_id, title, last_activity_at, created_at, updated_at)
+                 VALUES ('t', 'p', 'T', '{AT}', '{AT}', '{AT}');"
+            ))
+        })
+        .unwrap();
+        let areas = Arc::new(huntaway_board::Areas::new(
+            db.clone(),
+            data.clone(),
+            dir.path().to_path_buf(),
+            true,
+        ));
+        let board = ServerBoard::new(areas, service(db.clone(), &events));
+        let runtime = tokio::runtime::Runtime::new().unwrap();
+        let changed = task_events();
+        type Write<'a> = &'a (dyn Fn(&str) + Sync);
+        let ways: [(&str, Write); 3] = [
+            ("a thread's write", &|branch| {
+                write_branch(&db, branch, |tx| changed.changed(tx, "t").unwrap())
+            }),
+            ("the git area's columns", &|branch| {
+                let columns = TaskColumns {
+                    branch: Some(Some(branch.to_owned())),
+                    ..Default::default()
+                };
+                runtime
+                    .block_on(board.change("t", columns, Actor::Board))
+                    .unwrap();
+            }),
+            ("a message written to a run", &|branch| {
+                write_branch(&db, branch, |_| {});
+                huntaway_runs::input::publish(&db, "t");
+            }),
+        ];
+        for (name, write) in ways {
+            for round in 0..1000 {
+                let mut watch = events.watch(None);
+                let start = Barrier::new(2);
+                std::thread::scope(|s| {
+                    for who in ["a", "b"] {
+                        let start = &start;
+                        s.spawn(move || {
+                            start.wait();
+                            write(&format!("{who}{round}"));
+                        });
+                    }
+                });
+                let row = db.read(|c| task::get(c, "t")).unwrap().unwrap();
+                let mut last = None;
+                while let Ok(e) = watch.live.try_recv() {
+                    last = Some(e.0["task"]["branch"].as_str().unwrap().to_owned());
+                }
+                assert_eq!(last, row.branch, "{name}, round {round}");
+            }
+        }
     }
 }

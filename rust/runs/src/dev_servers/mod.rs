@@ -509,7 +509,7 @@ impl DevServers {
     }
 
     async fn stop_left_now(&self, task: &str, why: &str) {
-        let Some(all) = self.leftovers.list() else {
+        let Some(all) = self.leftovers.list().await else {
             return;
         };
         // Read afresh, not from the cache: a pid may be another process's since.

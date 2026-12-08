@@ -155,8 +155,8 @@ fn put(c: &Connection, r: &Row) -> Result<(), SyncError> {
 fn rows(c: &Connection) -> Result<IndexMap<String, Row>, SyncError> {
     let mut out = IndexMap::new();
     for r in repo::all(c)? {
-        let vv: Option<Vv> = serde_json::from_str(&r.vv).ok();
-        let lost: Option<Vec<SyncLost>> = serde_json::from_str(&r.lost).ok();
+        let vv: Option<Vv> = huntaway_protocol::json_text::from_str(&r.vv).ok();
+        let lost: Option<Vec<SyncLost>> = huntaway_protocol::json_text::from_str(&r.lost).ok();
         let (Some(vv), Some(lost)) = (vv, lost) else {
             tracing::warn!(
                 "settings sync: dropping the entry for {}, which can't be read",

@@ -1,7 +1,7 @@
 //! Where a task's terminal starts and with what (`LaunchFacts.workEnv` and `TaskTmp.ensure`, which the runs and tasks
 //! areas own in the TypeScript host): the [`Places`] trait, and [`StorePlaces`], which reads them from the database and
-//! the data folder as those do. When the runs area ports `LaunchFacts`, the composition root gives `Terminals` its
-//! implementation instead.
+//! the data folder as those do. The server uses it, rather than the runs area's `LaunchFacts`, so that a terminal opens
+//! on a host that runs no agents too.
 
 use std::os::unix::fs::{DirBuilderExt, MetadataExt, PermissionsExt};
 use std::path::Path;
@@ -67,8 +67,8 @@ fn non_blank(s: Option<&str>) -> Option<&str> {
     s.filter(|s| !s.trim().is_empty())
 }
 
-/// `LaunchFacts.workEnv` and `TaskTmp.ensure` over the store. Left out until their areas come: an assistant's
-/// workspace as its place (R7.5; it opens where `LaunchFacts` would put any other task's agent).
+/// `LaunchFacts.workEnv` and `TaskTmp.ensure` over the store. An assistant's workspace is its `work_dir`, as a routine
+/// thread's of its is.
 pub struct StorePlaces {
     db: Arc<Db>,
     data: DataDir,

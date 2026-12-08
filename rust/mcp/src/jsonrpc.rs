@@ -197,7 +197,7 @@ impl SavedControlCall {
 
     /// Read from `mcp_calls.args`; None if it isn't one.
     pub fn parse(text: &str) -> Option<SavedControlCall> {
-        let v: Value = serde_json::from_str(text).ok()?;
+        let v: Value = huntaway_protocol::json_text::from_str(text).ok()?;
         let o = v.as_object()?;
         let rpc_id = o.get("rpc_id")?;
         let finite = rpc_id.as_f64().is_some_and(f64::is_finite);

@@ -6,10 +6,11 @@
 //! Writes and the rest are a [`Board`], which the composition root implements over the services that own them:
 //! `Tasks.change` (the task's checks, its event), `Threads.notice`, and what other areas do around a worktree
 //! (`Projects.recordFingerprint`, `Relocation.hold`, `Leftovers.stopTask`, `Checkpoints.forget`, `Projects.delete`,
-//! `Profiles.delete`). Those but `change` and `notice` do nothing by default, until their areas are ported.
+//! `Profiles.delete`). Those but `change` and `notice` do nothing by default, for the tests that need none of them.
 
 use std::sync::Arc;
 
+use huntaway_platform::changes::Actor;
 use huntaway_platform::db::Db;
 use huntaway_store::rows::json::{Context, Rewind, StartFrom, TaskKind, WorktreeState};
 use huntaway_store::rows::profile::{self, ProfileRow};
@@ -51,7 +52,28 @@ pub struct TaskColumns {
     pub context: Option<Option<Context>>,
 }
 
+/// A stored value as the wire has it: the same JSON.
+fn wire<A: serde::Serialize, B: serde::de::DeserializeOwned>(a: &A) -> serde_json::Result<B> {
+    serde_json::from_value(serde_json::to_value(a)?)
+}
+
 impl TaskColumns {
+    /// The columns as `Areas::tasks_change` takes them.
+    pub fn of_board(&self) -> serde_json::Result<huntaway_board::tasks::columns::TaskColumns> {
+        Ok(huntaway_board::tasks::columns::TaskColumns {
+            worktree_state: self.worktree_state.as_ref().map(wire).transpose()?,
+            worktree_error: self.worktree_error.clone(),
+            worktree_path: self.worktree_path.clone(),
+            branch: self.branch.clone(),
+            base_branch: self.base_branch.clone(),
+            start_from: self.start_from.as_ref().map(wire).transpose()?,
+            session_id: self.session_id.clone(),
+            rewind: self.rewind.as_ref().map(wire).transpose()?,
+            context: self.context.as_ref().map(wire).transpose()?,
+            ..Default::default()
+        })
+    }
+
     /// The columns set on `row`.
     pub fn apply(&self, row: &mut TaskRow) {
         if let Some(v) = self.worktree_state {
@@ -105,8 +127,14 @@ pub type TeardownHook = Arc<dyn Fn(String) -> BoxFut<'static, ()> + Send + Sync>
 
 /// What the git area asks of the board and the areas beside it. See the module's documentation.
 pub trait Board: Send + Sync {
-    /// `Tasks.change(task, () => columns, Actor.board)`: the task as it is after the write.
-    fn change(&self, task: &str, columns: &TaskColumns) -> Result<TaskRow, TaskNotFound>;
+    /// `Tasks.change(task, () => columns, by)`, under the task's lock, which the caller doesn't hold: the task as it is
+    /// after the write.
+    fn change<'a>(
+        &'a self,
+        task: &'a str,
+        columns: TaskColumns,
+        by: Actor,
+    ) -> BoxFut<'a, Result<TaskRow, TaskNotFound>>;
 
     /// `Threads.notice`: a notice in the task's thread. Failures are the board's to log.
     fn notice(&self, task: &str, level: Level, text: &str, detail: Option<&str>);

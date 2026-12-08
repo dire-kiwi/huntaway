@@ -12,8 +12,9 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use futures_util::future::BoxFuture;
+use huntaway_platform::lines::TextLines;
 use huntaway_speech_worker::protocol::{Ask, WorkerAnswer, WorkerRequest};
-use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
+use tokio::io::{AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio::process::{ChildStdin, Command};
 use tokio::sync::{mpsc, oneshot, watch};
 use tokio::task::AbortHandle;
@@ -144,8 +145,8 @@ impl SpeechEngine {
         let mut stderr = child.stderr.take().expect("stderr is piped");
         let (answers_tx, answers) = mpsc::unbounded_channel();
         tokio::spawn(async move {
-            let mut lines = BufReader::new(stdout).lines();
-            while let Ok(Some(line)) = lines.next_line().await {
+            let mut lines = TextLines::new(BufReader::new(stdout));
+            while let Some(line) = lines.next().await {
                 if answers_tx.send(line).is_err() {
                     break;
                 }

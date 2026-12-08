@@ -16,17 +16,16 @@
 //!   wiped, as Chromium leaves it, or couldn't be read).
 //!
 //! Never the board itself or what runs its own agents: not this process or its parents, no server on the board's data
-//! dir, and no shim with a run in the board's `runs` folder. Processes are found by what `/proc` says of them and
-//! stopped by pid: TERM, then KILL if they are still there after [`GRACE`], and still the same process (by when they
-//! started).
-//!
-//! **Linux only**: the TypeScript reads `ps` and `lsof` where there is no `/proc` (macOS, `listPs`, `parsePs`); that
-//! path isn't ported, so elsewhere [`Leftovers::list`] lists nothing.
+//! dir, and no shim with a run in the board's `runs` folder. Processes are found by what `/proc` says of them, or `ps`
+//! and `lsof` where there is no `/proc` (macOS), and stopped by pid: TERM, then KILL if they are still there after
+//! [`GRACE`], and still the same process (by when they started). Without `/proc` environments can't be read, so none of
+//! the other programs is taken there.
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Component, Path, PathBuf};
 use std::time::Duration;
 
+use huntaway_platform::proc::{Proc, RunOptions};
 use regex::Regex;
 
 /// How long a process has to stop after TERM before it is killed.
@@ -35,16 +34,16 @@ pub const GRACE: Duration = Duration::from_millis(5000);
 /// The variable naming the task in its agents' environment (`dev_servers::proc::TASK_ENV`).
 const TASK_ENV: &str = "HUNTAWAY_TASK_ID";
 
-/// A process, as `/proc` tells of it.
+/// A process, as `/proc` or `ps` tells of it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LeftoverProc {
     pub pid: i32,
     pub ppid: i32,
     pub pgid: i32,
     pub uid: u32,
-    /// When it started (`/proc/<pid>/stat`'s field 22): with the pid, which process this is.
+    /// When it started, as `/proc/<pid>/stat`'s field 22 or `ps -o lstart` tells it: with the pid, which process this is.
     pub start: String,
-    /// Its arguments, where they are known one by one (`/proc`); None where only the command line is known.
+    /// Its arguments, where they are known one by one (`/proc`); None with `ps`, which only gives the command line.
     pub argv: Option<Vec<String>>,
     /// Its command line, its arguments joined with spaces.
     pub cmd: String,
@@ -269,6 +268,44 @@ pub fn resolve(base: &str, p: &str) -> String {
     format!("/{}", out.join("/"))
 }
 
+/// The processes of user `uid` in `ps -o pid=,ppid=,pgid=,uid=,lstart=,command=`'s output (`parsePs`). Its fixed-width
+/// `lstart` (`Thu Nov  5 10:00:00 2026`) comes before the command line, which may hold anything.
+pub fn parse_ps(stdout: &str, uid: u32) -> Vec<LeftoverProc> {
+    static LINE: std::sync::OnceLock<Regex> = std::sync::OnceLock::new();
+    let re = LINE.get_or_init(|| {
+        Regex::new(concat!(
+            r"^\s*([0-9]+)\s+([0-9]+)\s+([0-9]+)\s+([0-9]+)\s+",
+            r"(\S{3} \S{3} [ 0-9][0-9] [0-9]{2}:[0-9]{2}:[0-9]{2} [0-9]{4})\s(.*)$"
+        ))
+        .expect("the regex")
+    });
+    stdout
+        .split('\n')
+        .filter_map(|line| {
+            let m = re.captures(line)?;
+            let of = m[4].parse::<u32>().ok().filter(|u| *u == uid)?;
+            Some(LeftoverProc {
+                pid: m[1].parse().ok()?,
+                ppid: m[2].parse().ok()?,
+                pgid: m[3].parse().ok()?,
+                uid: of,
+                start: m[5].to_owned(),
+                argv: None,
+                cmd: m[6].trim().to_owned(),
+                exe: None,
+            })
+        })
+        .collect()
+}
+
+/// The folder in `lsof -a -p <pid> -d cwd -Fn`'s output: its first name (`n`) line.
+pub fn parse_lsof_cwd(stdout: &str) -> Option<String> {
+    stdout
+        .split('\n')
+        .find_map(|l| l.strip_prefix('n'))
+        .map(str::to_owned)
+}
+
 // ---- /proc ----------------------------------------------------------------------------------------------------------
 
 /// The text of a file, None if it can't be read.
@@ -347,25 +384,84 @@ pub fn signal(pid: i32, sig: i32) {
     }
 }
 
+/// This user's processes from `ps`.
+async fn list_ps() -> Result<Vec<LeftoverProc>, String> {
+    let options = RunOptions {
+        env: vec![("LC_ALL".into(), Some("C".into()))],
+        timeout: Some(Duration::from_secs(20)),
+        ..RunOptions::default()
+    };
+    let fields = "pid=,ppid=,pgid=,uid=,lstart=,command=";
+    let o = Proc::new()
+        .run("ps", &["-axww", "-o", fields], options)
+        .await
+        .map_err(|e| e.to_string())?;
+    if o.code != 0 {
+        let why = o.stderr.trim();
+        return Err(if why.is_empty() {
+            format!("ps: exit {}", o.code)
+        } else {
+            format!("ps: {why}")
+        });
+    }
+    Ok(parse_ps(&o.stdout, euid()))
+}
+
 /// What finds and stops a task's leftovers (`Leftovers`). It keeps nothing.
-#[derive(Debug, Default, Clone)]
-pub struct Leftovers;
+#[derive(Debug, Clone)]
+pub struct Leftovers {
+    /// Whether `/proc` is read (Linux), or `ps` and `lsof` are run.
+    proc_fs: bool,
+}
+
+impl Default for Leftovers {
+    fn default() -> Leftovers {
+        Leftovers::new()
+    }
+}
 
 impl Leftovers {
     pub fn new() -> Leftovers {
-        Leftovers
+        Leftovers {
+            proc_fs: cfg!(target_os = "linux"),
+        }
     }
 
-    /// All of this user's processes, by pid; None where they can't be listed (no `/proc`).
-    pub fn list(&self) -> Option<Vec<LeftoverProc>> {
-        if !cfg!(target_os = "linux") {
-            return None;
+    /// As where there is no `/proc` (macOS): for tests on Linux, whose `ps` and `lsof` say the same.
+    pub fn with_ps() -> Leftovers {
+        Leftovers { proc_fs: false }
+    }
+
+    /// All of this user's processes; None (logged) if they can't be listed.
+    pub async fn list(&self) -> Option<Vec<LeftoverProc>> {
+        if !self.proc_fs {
+            return list_ps()
+                .await
+                .inspect_err(|e| tracing::warn!(module = "tasks", "listing processes: {e}"))
+                .ok();
         }
         if std::fs::read_dir("/proc").is_err() {
             tracing::warn!(module = "tasks", "listing processes: /proc can't be read");
             return None;
         }
         Some(proc_pids().into_iter().filter_map(read_proc).collect())
+    }
+
+    /// `pid`'s working directory: `/proc/<pid>/cwd`, or `lsof`'s without `/proc`.
+    async fn read_cwd(&self, pid: i32) -> Option<String> {
+        if self.proc_fs {
+            return read_link(&format!("/proc/{pid}/cwd"));
+        }
+        let options = RunOptions {
+            timeout: Some(Duration::from_secs(10)),
+            ..RunOptions::default()
+        };
+        let pid = pid.to_string();
+        let o = Proc::new()
+            .run("lsof", &["-a", "-p", &pid, "-d", "cwd", "-Fn"], options)
+            .await
+            .ok()?;
+        parse_lsof_cwd(&o.stdout)
     }
 
     /// A path and, if it resolves to another, its real path: a process may name a folder either way.
@@ -393,8 +489,7 @@ impl Leftovers {
     }
 
     /// The processes of `procs` that belong to the task `scope` describes (see the top of this file), servers first.
-    pub fn find(&self, procs: &[LeftoverProc], s: &LeftoverScope) -> Vec<LeftoverProc> {
-        let linux = cfg!(target_os = "linux");
+    pub async fn find(&self, procs: &[LeftoverProc], s: &LeftoverScope) -> Vec<LeftoverProc> {
         let tmp = self.all_variants(&s.tmp);
         let wts = self.all_variants(&s.worktrees);
         let board = self.variants(&s.data_dir);
@@ -404,12 +499,6 @@ impl Leftovers {
             None => vec![],
         };
         let by_pid: HashMap<i32, &LeftoverProc> = procs.iter().map(|p| (p.pid, p)).collect();
-        let mut cwds: HashMap<i32, Option<String>> = HashMap::new();
-        let mut cwd = |p: &LeftoverProc| -> Option<String> {
-            cwds.entry(p.pid)
-                .or_insert_with(|| read_link(&format!("/proc/{}/cwd", p.pid)))
-                .clone()
-        };
         // Never this server, or what started it.
         let me = std::process::id() as i32;
         let mut keep = ancestors(me, &by_pid);
@@ -426,11 +515,13 @@ impl Leftovers {
             let Some(given) = given_data_dir(p).filter(|g| !g.is_empty()) else {
                 continue;
             };
+            // Its working directory, read once, when it's needed.
+            let mut cwd: Option<Option<String>> = None;
             let d = if given.starts_with('/') {
                 trim_path(&given)
             } else {
-                match cwd(p) {
-                    Some(c) => resolve(&c, &given),
+                match cwd.insert(self.read_cwd(p.pid).await) {
+                    Some(c) => resolve(c, &given),
                     None => continue,
                 }
             };
@@ -441,7 +532,10 @@ impl Leftovers {
             let mut ours = !tmp.is_empty() && within(&d, &tmp);
             // Started from the worktree, with its data somewhere other than another task's temp folder.
             if !ours && !wts.is_empty() && !(!roots.is_empty() && within(&d, &roots)) {
-                let c = cwd(p);
+                let c = match cwd {
+                    Some(c) => c,
+                    None => self.read_cwd(p.pid).await,
+                };
                 let exe_in = p.exe.as_deref().is_some_and(|e| within(e, &wts))
                     || words.iter().any(|w| {
                         let full = match &c {
@@ -508,7 +602,7 @@ impl Leftovers {
         };
         // Other programs run from the temp folder or naming it, and what they started; never under a server or shim
         // that isn't the task's. Only where environments can be read (Linux).
-        if tmp.is_empty() || !linux {
+        if tmp.is_empty() || !self.proc_fs {
             return collect(&[&servers, &under, &shims]);
         }
         let mut taken = picked.clone();
@@ -551,10 +645,18 @@ impl Leftovers {
     }
 
     /// Those of `procs` that are still running as the same processes (not new ones given their pids).
-    fn running(&self, procs: &[LeftoverProc]) -> Vec<LeftoverProc> {
+    async fn running(&self, procs: &[LeftoverProc]) -> Vec<LeftoverProc> {
+        let listed = match self.proc_fs {
+            true => None,
+            false => Some(list_ps().await.unwrap_or_default()),
+        };
+        let start = |pid: i32| match &listed {
+            None => read_proc(pid).map(|now| now.start),
+            Some(all) => all.iter().find(|q| q.pid == pid).map(|q| q.start.clone()),
+        };
         procs
             .iter()
-            .filter(|p| read_proc(p.pid).is_some_and(|now| now.start == p.start))
+            .filter(|p| start(p.pid).as_ref() == Some(&p.start))
             .cloned()
             .collect()
     }
@@ -567,7 +669,7 @@ impl Leftovers {
         let since = tokio::time::Instant::now();
         let mut left = procs.to_vec();
         loop {
-            left = self.running(&left);
+            left = self.running(&left).await;
             if left.is_empty() {
                 return;
             }
@@ -589,10 +691,14 @@ impl Leftovers {
         what: &str,
         procs: Option<Vec<LeftoverProc>>,
     ) -> Vec<LeftoverProc> {
-        let Some(all) = procs.or_else(|| self.list()) else {
-            return vec![];
+        let all = match procs {
+            Some(all) => all,
+            None => match self.list().await {
+                Some(all) => all,
+                None => return vec![],
+            },
         };
-        let found = self.find(&all, scope);
+        let found = self.find(&all, scope).await;
         if found.is_empty() {
             return found;
         }
@@ -678,6 +784,60 @@ mod tests {
             Some(("/x/ia-shim".into(), "/d/runs/r".into()))
         );
         assert!(shim_of(&proc(Some(&["a", "b", "/x/ia-shim", "/r"]), "")).is_none());
+    }
+
+    #[test]
+    fn reads_what_ps_and_lsof_say() {
+        // As macOS's `ps` pads its columns: another user's, the kernel's and a line that isn't a process's are left out.
+        let out = "    1     0     1     0 Mon Nov  2 08:00:01 2026     /sbin/launchd\n\
+            \x20 812     1   812   501 Thu Nov  5 10:00:00 2026     /w/a b/huntaway serve --data-dir /tmp/x y --name t \n\
+            99999   812   812   501 Sat Nov 14 23:59:59 2026     node /w/main.ts serve 1 2 3 4 Thu Nov  5 10:00:00 2026 x\n\
+            \x20 900   812   900   502 Thu Nov  5 10:00:00 2026     /w/huntaway serve\n\
+            \x20 901   812   900   501 Thu Nov  5 10:00:02 2026     (sh)\n\
+            ps: something else\n";
+        let found = parse_ps(out, 501);
+        let seen: Vec<_> = found
+            .iter()
+            .map(|p| {
+                (
+                    p.pid,
+                    p.ppid,
+                    p.pgid,
+                    p.uid,
+                    p.start.as_str(),
+                    p.cmd.as_str(),
+                )
+            })
+            .collect();
+        assert_eq!(
+            seen,
+            [
+                (
+                    812,
+                    1,
+                    812,
+                    501,
+                    "Thu Nov  5 10:00:00 2026",
+                    "/w/a b/huntaway serve --data-dir /tmp/x y --name t"
+                ),
+                (
+                    99999,
+                    812,
+                    812,
+                    501,
+                    "Sat Nov 14 23:59:59 2026",
+                    "node /w/main.ts serve 1 2 3 4 Thu Nov  5 10:00:00 2026 x"
+                ),
+                (901, 812, 900, 501, "Thu Nov  5 10:00:02 2026", "(sh)"),
+            ]
+        );
+        assert!(found.iter().all(|p| p.argv.is_none() && p.exe.is_none()));
+        assert_eq!(given_data_dir(&found[0]).as_deref(), Some("/tmp/x y"));
+        assert_eq!(
+            parse_lsof_cwd("p812\nfcwd\nn/Users/me/a b\n").as_deref(),
+            Some("/Users/me/a b")
+        );
+        assert_eq!(parse_lsof_cwd(""), None);
     }
 
     #[test]

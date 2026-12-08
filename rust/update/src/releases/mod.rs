@@ -157,10 +157,10 @@ pub fn complete(dir: &Path) -> bool {
 
 /// `app/state.json`, or the default when there's none or it can't be read.
 pub fn read_installed(app: &Path) -> Installed {
-    let Ok(text) = std::fs::read_to_string(app.join("state.json")) else {
+    let Ok(text) = huntaway_platform::files::read_text(app.join("state.json")) else {
         return Installed::default();
     };
-    match serde_json::from_str::<Map<String, Value>>(&text) {
+    match huntaway_protocol::json_text::from_str::<Map<String, Value>>(&text) {
         Ok(r) => Installed::from_record(&r),
         Err(e) => {
             tracing::warn!(
@@ -357,7 +357,7 @@ impl Releases {
             );
         }
         let text = res.text().await.unwrap_or_default();
-        let message = serde_json::from_str::<Value>(&text)
+        let message = huntaway_protocol::json_text::from_str::<Value>(&text)
             .ok()
             .and_then(|v| v.get("message").and_then(Value::as_str).map(str::to_owned));
         CheckFailed(
@@ -378,7 +378,7 @@ impl Releases {
             .text()
             .await
             .map_err(|e| CheckFailed(e.to_string(), None))?;
-        serde_json::from_str::<Value>(&text)
+        huntaway_protocol::json_text::from_str::<Value>(&text)
             .ok()
             .and_then(|v| v.get("shell").and_then(Value::as_str).map(str::to_owned))
             .ok_or_else(|| CheckFailed("Expected an object with a shell".into(), None))
@@ -418,7 +418,7 @@ impl Releases {
                 .text()
                 .await
                 .map_err(|e| CheckFailed(format!("reading the releases: {e}"), None))?;
-            let releases: Vec<GhRelease> = serde_json::from_str(&text)
+            let releases: Vec<GhRelease> = huntaway_protocol::json_text::from_str(&text)
                 .map_err(|e| CheckFailed(format!("reading the releases: {e}"), None))?;
             (etag, releases)
         } else {

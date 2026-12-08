@@ -18,6 +18,7 @@ huntaway-ui = { path = "../ui" }
 huntaway-a11y = { path = "../a11y" }
 huntaway-editor = { path = "../editor" }
 huntaway-widgets = { path = "../widgets" }
+huntaway-protocol = { path = "../protocol" }
 huntaway-markdown = { path = "../markdown" }
 anyhow = "1"
 log = "0.4"

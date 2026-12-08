@@ -3,14 +3,16 @@
 //! The texts are huntaway-prompts'; this is the gathering.
 //!
 //! A project's workflows are read through the board's `WorkflowFacts` ([`Prompts::set_areas`]): a column's start text
-//! and `boardPr`. What the areas not ported yet give is what the TypeScript's give when their feature is off (its
-//! `OFF`): no stack facts (`stackBrief` "" and `stackLevel` None: the stack threads, R5.5), no set across
-//! repositories' brief (HE-118, with the sets' launch), and GitHub only through `TaskBase::github` when the
-//! composition root gives a `TaskBase`. `preview` is `projects.systemPrompt`'s.
+//! and `boardPr`. A stack's thread is told of its stack and a level of that thread (HE-105, [`stack`]), which is made
+//! through what the composition root gives ([`Prompts::set_stack_threads`]). GitHub is read through `TaskBase::github`
+//! when the composition root gives a `TaskBase`. `preview` is `projects.systemPrompt`'s.
+
+pub mod stack;
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use huntaway_board::tasks::lanes::{stack_of, stack_thread_of};
 use huntaway_board::tasks::repo as tasks;
 
 use crate::claude::access::{DOCS_SERVER, GH_SERVER, uses_server};
@@ -26,7 +28,7 @@ use huntaway_prompts::build::mentions::{
 use huntaway_prompts::build::start::{FirstPromptFacts, mentions_scanned, plan_rest, run_prompt};
 use huntaway_prompts::build::system::system_prompt;
 use huntaway_prompts::js;
-use huntaway_prompts::texts::code_task::{Github, SetBrief, SetMember, Target};
+use huntaway_prompts::texts::code_task::{Github, SetBrief, SetMember, StackLevel, Target};
 use huntaway_prompts::texts::common::LostWork;
 use huntaway_prompts::texts::documents::{DocumentFile, DocumentLabel, plan_command};
 use huntaway_prompts::texts::threads::{PenBrief, PenBriefTask, pen_brief};
@@ -164,6 +166,9 @@ fn set(s: Option<&str>) -> Option<String> {
     s.map(js::trim).filter(|t| !t.is_empty()).map(str::to_owned)
 }
 
+/// The thread of the stack a task is in, made if it has none yet (`StackThreads.thread`); None when it can't be.
+pub type StackThreadMaker = Arc<dyn Fn(&str) -> Option<Task> + Send + Sync>;
+
 pub struct Prompts {
     db: Arc<Db>,
     /// The data folder (a task's documents are `documents/<task>` in it).
@@ -176,6 +181,8 @@ pub struct Prompts {
     /// R7.4: the board's areas, whose workflows' reader (`WorkflowFacts`) gives a column's start text and whether an
     /// `open_pr` step opens the task's pull request.
     areas: std::sync::OnceLock<Arc<huntaway_board::Areas>>,
+    /// HE-105: makes a stack's own thread (the flow area's `StackThreads`), which its levels are told of.
+    stack_threads: std::sync::OnceLock<StackThreadMaker>,
 }
 
 impl Prompts {
@@ -192,6 +199,7 @@ impl Prompts {
             base,
             tools: std::sync::OnceLock::new(),
             areas: std::sync::OnceLock::new(),
+            stack_threads: std::sync::OnceLock::new(),
         }
     }
 
@@ -203,6 +211,12 @@ impl Prompts {
     /// Gives the prompts the board's areas (once): a project's workflows are read through their `WorkflowFacts`.
     pub fn set_areas(&self, areas: Arc<huntaway_board::Areas>) {
         let _ = self.areas.set(areas);
+    }
+
+    /// Gives the prompts what makes a stack's own thread (once): without it a level whose stack has none yet isn't told
+    /// of one.
+    pub fn set_stack_threads(&self, thread: StackThreadMaker) {
+        let _ = self.stack_threads.set(thread);
     }
 
     /// The workflows area's reader, once it's registered (`WorkflowFacts`): None reads as no workflow.
@@ -320,6 +334,49 @@ impl Prompts {
         })))
     }
 
+    /// A project's tasks of `task`'s profile, as the stacks read them.
+    fn stack_rows(c: &Connection, task: &Task) -> Result<Vec<Task>> {
+        let Some(project) = &task.project_id else {
+            return Ok(vec![]);
+        };
+        Ok(tasks::project_tasks(c, project)?
+            .into_iter()
+            .filter(|t| t.kind == TaskKind::Task && t.profile_id == task.profile_id)
+            .collect())
+    }
+
+    /// HE-105: a stack thread's stack as it is now (`stackBriefFor`), from the level it's under.
+    fn stack_brief_for(c: &Connection, task: &Task) -> Result<String> {
+        let parent = match &task.parent_id {
+            Some(p) => tasks::get(c, p)?,
+            None => None,
+        };
+        let rows = Self::stack_rows(c, task)?;
+        Ok(stack::stack_brief_of(&rows, parent.as_ref()))
+    }
+
+    /// HE-105: where a level of a stack is in it, with the stack's thread, which is made for it if there's none yet (so
+    /// its agent can hand it stack work; `stackLevelFor`). None for a task in no stack.
+    fn stack_level_for(&self, task: &Task) -> Result<Option<StackLevel>> {
+        if task.kind != TaskKind::Task || task.project_id.is_none() {
+            return Ok(None);
+        }
+        let rows = self.db.read(|c| Self::stack_rows(c, task))?;
+        let Some(st) = stack_of(&rows, task) else {
+            return Ok(None);
+        };
+        let thread = match stack_thread_of(&rows, &st.levels) {
+            Some(t) => Some(t.key.clone()),
+            // Made in a transaction of its own, so not within the read above.
+            None => self
+                .stack_threads
+                .get()
+                .and_then(|make| make(&task.id))
+                .map(|t| t.key),
+        };
+        Ok(thread.and_then(|key| stack::stack_level_of(&rows, task, &key)))
+    }
+
     /// The facts every thread's prompts read.
     async fn context_of(&self, task: &Task, kind: &Kind, run: &RunTold) -> Result<PromptContext> {
         let facts = self.db.read(|c| -> Result<_> {
@@ -353,6 +410,10 @@ impl Prompts {
                 Kind::Pen { pen } => Self::pen_of(c, task, pen.as_deref())?,
                 _ => String::new(),
             };
+            let stack_brief = match kind {
+                Kind::Stack { .. } => Self::stack_brief_for(c, task)?,
+                _ => String::new(),
+            };
             // HE-134: a learning thread on Claude Code has its subject's builder (the launch gives it the subagent).
             let builder = match kind {
                 Kind::Learning { .. } if !run.codex => {
@@ -368,7 +429,16 @@ impl Prompts {
                 _ => vec![],
             };
             Ok((
-                project, profile, parent, target, group, profiles, a2ui, pen, builder, reads,
+                project,
+                profile,
+                parent,
+                target,
+                group,
+                profiles,
+                a2ui,
+                (pen, stack_brief),
+                builder,
+                reads,
             ))
         })?;
         // What the project's agent tools leave of the board's own servers (6.4).
@@ -377,7 +447,9 @@ impl Prompts {
             .get()
             .map(|t| t.preview(task))
             .unwrap_or_default();
-        let (project, profile, parent, target, group, profiles, a2ui, pen, builder, reads) = facts;
+        let (project, profile, parent, target, group, profiles, a2ui, briefs, builder, reads) =
+            facts;
+        let (pen, stack_brief) = briefs;
         let github = match (&task.kind, &project, &task.branch, &self.base) {
             (TaskKind::Task, Some(p), Some(_), Some(base)) => {
                 let base_branch = task
@@ -429,7 +501,8 @@ impl Prompts {
                 .collect::<Result<_>>()?,
             github_account,
             pen,
-            stack_brief: String::new(),
+            stack_brief,
+            // A code task's, which `system` gives.
             stack_level: None,
             builder,
             learning_projects: reads
@@ -512,6 +585,8 @@ impl Prompts {
         let mut context = self.context_of(&task, &kind, run).await?;
         if matches!(kind, Kind::Code { .. }) {
             context.set = self.set_for(&now, run)?;
+            // From the task as it is: one told it's no longer stacked (its level below merged) is still in the stack.
+            context.stack_level = self.stack_level_for(&now)?;
         }
         Ok(system_prompt(prompt_kind(&kind), &context))
     }

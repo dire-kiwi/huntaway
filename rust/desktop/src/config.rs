@@ -4,6 +4,7 @@
 
 use std::path::{Path, PathBuf};
 
+use huntaway_protocol::json_text;
 use serde_json::Value;
 
 /// The port the app looks for a server on, and starts one on: the new server's default.
@@ -148,9 +149,9 @@ impl Desktop {
             var("XDG_CONFIG_HOME").as_deref(),
         );
         let config_path = config_dir.join("desktop.json");
-        let file = std::fs::read_to_string(&config_path)
+        let file = std::fs::read(&config_path)
             .ok()
-            .and_then(|t| serde_json::from_str::<Value>(&t).ok())
+            .and_then(|b| json_text::from_str::<Value>(&json_text::text_of(&b)).ok())
             .map(|v| DesktopFile::from_value(&v))
             .unwrap_or_default();
         let env_data_dir = var("HUNTAWAY_DATA_DIR");

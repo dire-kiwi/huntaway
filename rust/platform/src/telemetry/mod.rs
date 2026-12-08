@@ -633,7 +633,7 @@ impl Telemetry {
             .map(str::trim)
             .filter(|d| !d.is_empty())
             .map(expand);
-        let read = |p: &Path| std::fs::read_to_string(p).ok();
+        let read = |p: &Path| crate::files::read_text(p).ok();
         if codex {
             let dir = given
                 .or_else(|| self.host.codex_home.clone())
@@ -1413,9 +1413,34 @@ fn jitter() -> f64 {
 }
 
 /// The process's resident memory and its anonymous part (Node's `rss` and `heapUsed`; this process has no heap of a
-/// VM, so the anonymous resident memory stands in), from /proc.
+/// VM, so the anonymous resident memory stands in), in bytes: from /proc, else (macOS) from `ps`, which doesn't tell the
+/// anonymous part, so all of it stands in.
 fn memory() -> (f64, f64) {
-    let status = std::fs::read_to_string("/proc/self/status").unwrap_or_default();
+    if let Ok(status) = std::fs::read_to_string("/proc/self/status") {
+        return memory_of_status(&status);
+    }
+    let rss = ps_rss();
+    (rss, rss)
+}
+
+/// What `ps` says this process's resident memory is, in bytes; 0 if it doesn't.
+fn ps_rss() -> f64 {
+    std::process::Command::new("ps")
+        .args(["-o", "rss=", "-p", &std::process::id().to_string()])
+        .stdin(std::process::Stdio::null())
+        .output()
+        .ok()
+        .and_then(|o| {
+            String::from_utf8_lossy(&o.stdout)
+                .trim()
+                .parse::<f64>()
+                .ok()
+        })
+        .unwrap_or(0.0)
+        * 1024.0
+}
+
+fn memory_of_status(status: &str) -> (f64, f64) {
     let kb = |name: &str| {
         status
             .lines()
@@ -1425,4 +1450,22 @@ fn memory() -> (f64, f64) {
             * 1024.0
     };
     (kb("VmRSS:"), kb("RssAnon:"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_processs_memory_is_read_from_proc_or_ps() {
+        let status =
+            "Name:\thuntaway\nVmRSS:\t  204800 kB\nRssAnon:\t  102400 kB\nRssFile:\t 1 kB\n";
+        assert_eq!(memory_of_status(status), (209_715_200.0, 104_857_600.0));
+        // Where there's no `ps` (a slim container) there's nothing to compare.
+        if std::process::Command::new("ps").arg("-p1").output().is_ok() {
+            let (rss, _) = memory();
+            let ps = ps_rss();
+            assert!(ps > rss / 2.0 && ps < rss * 2.0, "{ps} and {rss}");
+        }
+    }
 }

@@ -81,22 +81,30 @@ struct Timers {
     by: HashMap<(String, Timer), (u64, AbortHandle, watch::Receiver<bool>)>,
 }
 
-/// Publishes the task (`{type: "task", task}`) after the transaction commits.
+/// Publishes the task (`{type: "task", task}`) as the transaction leaves it, once it commits. Every task event is read
+/// and emitted in a transaction, so that they go out in the order of what they say: read outside one, an older row could
+/// be published after a newer one's event, and stay on the board.
 pub fn publish_in(tx: &mut Tx<'_>, task: &str) -> rusqlite::Result<()> {
-    if let Ok(Some(t)) = huntaway_board::tasks::repo::get(tx, task)
-        && let Ok(v) = serde_json::to_value(&t)
-    {
-        tx.emit("task", [("task".to_owned(), v)]);
+    match huntaway_board::tasks::repo::get(tx, task) {
+        Ok(Some(t)) => match serde_json::to_value(&t) {
+            Ok(v) => tx.emit("task", [("task".to_owned(), v)]),
+            Err(e) => tracing::error!(module = "tasks", "task={task} encoding its event: {e}"),
+        },
+        Ok(None) => {}
+        Err(e) => {
+            tracing::error!(
+                module = "tasks",
+                "task={task} reading it for its event: {e:?}"
+            )
+        }
     }
     Ok(())
 }
 
-/// Publishes the task now.
+/// Publishes the task now, in a transaction of its own: not from inside one.
 pub fn publish(db: &Db, task: &str) {
-    if let Ok(Some(t)) = db.read(|c| huntaway_board::tasks::repo::get(c, task))
-        && let Ok(v) = serde_json::to_value(&t)
-    {
-        db.events().emit("task", [("task".to_owned(), v)]);
+    if let Err(e) = db.tx(|tx| publish_in(tx, task)) {
+        tracing::error!(module = "tasks", "task={task} publishing it: {e}");
     }
 }
 

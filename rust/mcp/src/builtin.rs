@@ -45,7 +45,7 @@ fn earlier_blocks(db: &Db, caller: &Caller) -> Vec<String> {
         .unwrap_or_default();
     texts
         .iter()
-        .filter_map(|d| serde_json::from_str::<Value>(d).ok())
+        .filter_map(|d| huntaway_protocol::json_text::from_str::<Value>(d).ok())
         .filter(|item| item.get("parent_id").is_none_or(Value::is_null))
         .flat_map(|item| {
             let text = item
@@ -108,7 +108,8 @@ pub fn register(servers: &McpServers, db: Arc<Db>) {
             .collect();
         servers.add(&s.server, tools);
     }
-    // Runs are given the desktop's, the Spaces' and the browser's servers only where the host runs them: not yet.
+    // Runs are given the desktop's, the Spaces' and the browser's servers only where the host runs them: huntaway-machine
+    // gives each a gate of its own as it registers its tools.
     for server in ["desktop", "spaces", "browser"] {
         servers.serve_when(server, Arc::new(|| Box::pin(async { false })));
     }

@@ -19,10 +19,11 @@ use std::time::Duration;
 use huntaway_board::Fail;
 use huntaway_platform::db::Db;
 use huntaway_platform::keyed_lock::{KeyedLock, LockKey};
+use huntaway_platform::lines::TextLines;
 use huntaway_platform::proc::{Proc, RunOptions, WATCHDOG};
 use huntaway_protocol::contracts::{PortForward, TaskServer};
 use huntaway_protocol::errors::RpcError;
-use tokio::io::{AsyncBufReadExt, AsyncReadExt, BufReader};
+use tokio::io::{AsyncReadExt, BufReader};
 use tokio::sync::oneshot;
 use tokio::task::AbortHandle;
 
@@ -476,12 +477,12 @@ async fn share(
         }
         kept
     });
-    let mut lines = stdout.map(|s| BufReader::new(s).lines());
+    let mut lines = stdout.map(|s| TextLines::new(BufReader::new(s)));
     // Its address, or its exit before it printed one: the watchdog holds its stdout open after it exits, so the exit is
     // watched for too.
     let find = async {
         if let Some(lines) = &mut lines {
-            while let Ok(Some(line)) = lines.next_line().await {
+            while let Some(line) = lines.next().await {
                 if let Some(a) = listen_address_of(&line) {
                     return Some(a);
                 }
@@ -546,7 +547,7 @@ async fn share(
     // stdout is still read, so tailcat never blocks writing it.
     let drain = async {
         if let Some(lines) = &mut lines {
-            while let Ok(Some(_)) = lines.next_line().await {}
+            while lines.next().await.is_some() {}
         }
         std::future::pending::<()>().await
     };

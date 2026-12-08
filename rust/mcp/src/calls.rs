@@ -108,7 +108,9 @@ fn stored(row: &CallRow) -> ToolResult {
     }
     match &row.result {
         None => ToolResult::Ok(Value::Null),
-        Some(text) => ToolResult::Ok(serde_json::from_str(text).unwrap_or(Value::Null)),
+        Some(text) => {
+            ToolResult::Ok(huntaway_protocol::json_text::from_str(text).unwrap_or(Value::Null))
+        }
     }
 }
 

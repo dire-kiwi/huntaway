@@ -52,6 +52,14 @@ impl Board {
         }
     }
 
+    /// A task's `/` menu (none of these tasks is a Codex's, whose skills are asked for).
+    fn menu_of(&self, id: &str) -> R<TaskSkills> {
+        tokio::runtime::Builder::new_current_thread()
+            .build()
+            .unwrap()
+            .block_on(self.tools.task_skills(id))
+    }
+
     pub fn root(&self) -> String {
         self.dir.path().display().to_string()
     }
@@ -481,8 +489,8 @@ fn a_profiles_assistant_gets_the_global_tools_its_profile_switches_on() {
     let scratch = b.task(&me, "Ask", |_| {});
     run = t.for_run(&scratch);
     assert!(run.mcp_servers.is_empty() && run.skills_dir.is_none());
-    let menu: Vec<String> = t
-        .task_skills(&mine.id)
+    let menu: Vec<String> = b
+        .menu_of(&mine.id)
         .unwrap()
         .skills
         .into_iter()
@@ -552,7 +560,7 @@ fn leaves_board_skills_turned_off_renamed_or_deleted_since_out_of_the_menu() {
     );
     record(&b, &task_b.id, &init(&reported, None));
     let menu = |id: &str| -> Vec<String> {
-        t.task_skills(id)
+        b.menu_of(id)
             .unwrap()
             .skills
             .into_iter()
@@ -684,7 +692,7 @@ fn gives_every_learning_thread_the_built_in_skills() {
     );
     assert_eq!(t.for_run(&task).skills_dir, None);
     let names = |id: &str| -> Vec<String> {
-        t.task_skills(id)
+        b.menu_of(id)
             .unwrap()
             .skills
             .into_iter()
@@ -786,7 +794,7 @@ fn gives_a_learning_thread_in_no_project_the_built_in_skills_and_its_profiles() 
     assert_eq!(written(Some(&dir)), ["learning-guide", "learning-quiz"]);
     assert!(run.mcp_servers.is_empty());
     assert_eq!(
-        t.task_skills(&learn.id)
+        b.menu_of(&learn.id)
             .unwrap()
             .skills
             .iter()

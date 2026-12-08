@@ -6,7 +6,7 @@
 use std::collections::{HashMap, HashSet};
 
 use huntaway_protocol::contracts::{
-    StartFrom, Status, Task, TaskKind, TaskMergeApproval, TaskRestack,
+    StartFrom, Status, Task, TaskKind, TaskMergeApproval, TaskRestack, TaskType,
 };
 
 use super::checks::{by_board, merged};
@@ -467,6 +467,40 @@ pub fn stack_of<'a>(rows: &'a [Task], t: &'a Task) -> Option<Stack<'a>> {
     let mut seen = HashSet::new();
     walk(rows, bottom, &below_of, &mut seen, &mut levels);
     (levels.len() > 1).then_some(Stack { bottom, levels })
+}
+
+/// Whether `t` is a stack's own thread.
+pub fn is_stack_thread(t: &Task) -> bool {
+    t.kind == TaskKind::Task && t.task_type == Some(TaskType::Stack)
+}
+
+/// The thread of the stack whose levels are `levels`, among `rows`: the one under its bottom, else one under another
+/// of its levels. None when it has none yet (StackThreads.ts `stackThreadOf`).
+pub fn stack_thread_of<'a>(rows: &'a [Task], levels: &[&Task]) -> Option<&'a Task> {
+    let at = |t: &Task| {
+        levels
+            .iter()
+            .position(|l| Some(l.id.as_str()) == t.parent_id.as_deref())
+    };
+    let mut found: Vec<(usize, &Task)> = rows
+        .iter()
+        .filter(|t| is_stack_thread(t))
+        .filter_map(|t| at(t).map(|i| (i, t)))
+        .collect();
+    found.sort_by_key(|(i, _)| *i);
+    found.first().map(|(_, t)| *t)
+}
+
+/// Whether stack level `t` is held until the user says where it goes: the level below it was deleted, or closed without
+/// being merged, and it isn't done. Its stack's thread waits under it meanwhile (StackThreads.ts `heldLevel`).
+pub fn held_level(rows: &[Task], t: &Task) -> bool {
+    if t.status == Status::Done {
+        return false;
+    }
+    matches!(
+        stack_state(rows, t),
+        StackState::Deleted | StackState::Closed
+    )
 }
 
 /// The main line of the stack `t` is in, bottom first, done levels too. Just `t` for a task in no stack.

@@ -110,6 +110,15 @@ pub struct SshProcess {
     pgid: Option<i32>,
 }
 
+/// All a pipe gives, as text. A banner in another encoding is read too, not dropped with all that comes with it.
+async fn text_from(pipe: Option<impl tokio::io::AsyncRead + Unpin>) -> String {
+    let mut bytes = vec![];
+    if let Some(mut pipe) = pipe {
+        let _ = pipe.read_to_end(&mut bytes).await;
+    }
+    String::from_utf8_lossy(&bytes).into_owned()
+}
+
 impl SshProcess {
     /// Waits for ssh to end: why.
     pub async fn exited(&mut self) -> String {
@@ -231,24 +240,8 @@ impl Ssh {
             t,
             &[if adding { "link" } else { "ensure" }],
         ))?;
-        let mut stdout = p.child.stdout.take();
-        let mut stderr = p.child.stderr.take();
-        let read = |pipe: Option<tokio::process::ChildStdout>| async move {
-            let mut text = String::new();
-            if let Some(mut pipe) = pipe {
-                let _ = pipe.read_to_string(&mut text).await;
-            }
-            text
-        };
-        let read_err = |pipe: Option<tokio::process::ChildStderr>| async move {
-            let mut text = String::new();
-            if let Some(mut pipe) = pipe {
-                let _ = pipe.read_to_string(&mut text).await;
-            }
-            text
-        };
-        let out = tokio::spawn(read(stdout.take()));
-        let err = tokio::spawn(read_err(stderr.take()));
+        let out = tokio::spawn(text_from(p.child.stdout.take()));
+        let err = tokio::spawn(text_from(p.child.stderr.take()));
         let code = tokio::time::timeout(Duration::from_secs(60), p.child.wait()).await;
         // ssh is done: the watchdog left in its group holds the pipes open until the group goes.
         p.kill();
@@ -260,7 +253,7 @@ impl Ssh {
         let stderr = err.await.unwrap_or_default();
         if code == 0
             && let Some(line) = last_json_line(&stdout)
-            && let Ok(details) = serde_json::from_str::<SshHostDetails>(line)
+            && let Ok(details) = huntaway_protocol::json_text::from_str::<SshHostDetails>(line)
         {
             return Ok(details);
         }
@@ -327,6 +320,12 @@ impl Ssh {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn a_banner_in_another_encoding_doesnt_hide_the_details() {
+        let said = text_from(Some(&b"Willkommen, sch\xf6n\n{\"a\":1}\n"[..])).await;
+        assert_eq!(last_json_line(&said), Some("{\"a\":1}"));
+    }
 
     fn target(t: &str, port: i64) -> SshTarget {
         SshTarget {

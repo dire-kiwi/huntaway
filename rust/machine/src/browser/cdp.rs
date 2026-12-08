@@ -10,6 +10,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use futures_util::future::BoxFuture;
+use huntaway_protocol::json_text;
 use serde_json::{Map, Value};
 use tokio::sync::{mpsc, oneshot, watch};
 
@@ -124,8 +125,24 @@ impl Cdp {
     }
 
     fn on_message(&self, text: &str) {
-        let Ok(Value::Object(v)) = serde_json::from_str::<Value>(text) else {
-            return;
+        // As JSON.parse: a page's text cut inside an emoji has half of it (`"\ud83d"`), which strict JSON refuses.
+        let v = match json_text::from_str::<Value>(text) {
+            Ok(Value::Object(v)) => v,
+            Ok(_) => return,
+            Err(e) => {
+                tracing::warn!(
+                    module = "browser",
+                    "a message of the browser's doesn't read: {e}"
+                );
+                let waiting =
+                    json_text::answer_id(text).and_then(|id| lock(&self.inner.pending).remove(&id));
+                if let Some(w) = waiting {
+                    let _ = w.send(Err(BrowserError::Cdp(format!(
+                        "the browser's answer can't be read: {e}"
+                    ))));
+                }
+                return;
+            }
         };
         let session_id = v
             .get("sessionId")
@@ -328,6 +345,37 @@ mod tests {
         let (answer, messages) = mpsc::unbounded_channel();
         let cdp = Cdp::new(write, messages, Box::pin(async { "the test ended".into() }));
         (cdp, sent, answer)
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn text_cut_inside_an_emoji_still_answers_and_still_is_an_event() {
+        let (cdp, mut sent, answer) = pair();
+        let mut events = cdp.subscribe();
+        let ask = || {
+            let cdp = cdp.clone();
+            tokio::spawn(async move { cdp.send("A.b", json!({}), None, SEND_TIMEOUT).await })
+        };
+        let asking = ask();
+        sent.recv().await.unwrap();
+        answer
+            .send(r#"{"method":"Page.titled","params":{"title":"cut \ud83d"}}"#.into())
+            .unwrap();
+        answer
+            .send(r#"{"id":1,"result":{"value":"cut \ud83d"}}"#.into())
+            .unwrap();
+        let got = asking.await.unwrap().unwrap();
+        assert_eq!(got["value"], "cut \u{fffd}");
+        assert_eq!(events.recv().await.unwrap().params["title"], "cut \u{fffd}");
+
+        // One deeper than is read fails its command then, not at its timeout.
+        let asking = ask();
+        sent.recv().await.unwrap();
+        let deep = format!("{}{}", "[".repeat(5000), "]".repeat(5000));
+        answer
+            .send(format!(r#"{{"id":2,"result":{{"value":{deep}}}}}"#))
+            .unwrap();
+        let why = asking.await.unwrap().unwrap_err().reason();
+        assert!(why.contains("can't be read"), "{why}");
     }
 
     #[tokio::test]

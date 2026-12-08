@@ -5,7 +5,7 @@
 
 use std::collections::HashMap;
 use std::path::Path;
-use std::process::{Child, Command, Stdio};
+use std::process::{Command, Stdio};
 use std::time::Duration;
 
 use huntaway_runs::leftovers::{LeftoverProc, LeftoverScope, Leftovers, folders_in};
@@ -40,7 +40,8 @@ setInterval(() => {{}}, 1e9);
 
 struct Run {
     marker: String,
-    children: Vec<Child>,
+    /// Each waits on one fake, so one that's stopped is gone at once and no zombie `ps` still lists.
+    children: Vec<std::thread::JoinHandle<()>>,
 }
 
 impl Run {
@@ -69,7 +70,10 @@ impl Run {
         if let Some(d) = cwd {
             c.current_dir(d);
         }
-        self.children.push(c.spawn().expect("node runs"));
+        let mut child = c.spawn().expect("node runs");
+        self.children.push(std::thread::spawn(move || {
+            let _ = child.wait();
+        }));
     }
 
     fn mine(&self, pid: i32) -> bool {
@@ -83,9 +87,9 @@ impl Run {
     }
 
     /// This run's fakes running now, by their tags.
-    fn fakes(&self, l: &Leftovers) -> HashMap<String, LeftoverProc> {
+    async fn fakes(&self, l: &Leftovers) -> HashMap<String, LeftoverProc> {
         let mut out = HashMap::new();
-        for p in l.list().unwrap_or_default() {
+        for p in l.list().await.unwrap_or_default() {
             if let Some(tag) = tag_of(&p)
                 && self.mine(p.pid)
             {
@@ -100,13 +104,13 @@ impl Run {
     async fn running(&self, l: &Leftovers, tags: &[String]) {
         let deadline = std::time::Instant::now() + Duration::from_secs(60);
         while std::time::Instant::now() < deadline {
-            let f = self.fakes(l);
+            let f = self.fakes(l).await;
             if tags.iter().all(|t| f.contains_key(t)) {
                 return;
             }
             tokio::time::sleep(Duration::from_millis(50)).await;
         }
-        let f = self.fakes(l);
+        let f = self.fakes(l).await;
         let missing: Vec<&String> = tags.iter().filter(|t| !f.contains_key(*t)).collect();
         panic!("these didn't start: {missing:?}");
     }
@@ -114,14 +118,14 @@ impl Run {
     /// Stops every fake of this run that's left.
     async fn clean(&mut self, l: &Leftovers) {
         for _ in 0..5 {
-            let left: Vec<LeftoverProc> = self.fakes(l).into_values().collect();
+            let left: Vec<LeftoverProc> = self.fakes(l).await.into_values().collect();
             if left.is_empty() {
                 break;
             }
             l.stop(&left, Duration::from_secs(2)).await;
         }
-        for mut c in self.children.drain(..) {
-            let _ = c.wait();
+        for c in self.children.drain(..) {
+            let _ = c.join();
         }
     }
 }
@@ -148,10 +152,26 @@ fn s(p: &Path) -> String {
 
 #[tokio::test]
 async fn a_tasks_servers_shims_and_agents_are_stopped_and_nothing_else() {
+    stops_a_tasks_and_nothing_else(Leftovers::new()).await;
+}
+
+/// The same with `ps` and `lsof`, as on macOS.
+#[tokio::test]
+async fn a_tasks_servers_shims_and_agents_are_stopped_without_proc_too() {
+    for tool in ["ps", "lsof"] {
+        if Command::new(tool).arg("-v").output().is_err() {
+            eprintln!("skipped: no {tool} here");
+            return;
+        }
+    }
+    stops_a_tasks_and_nothing_else(Leftovers::with_ps()).await;
+}
+
+async fn stops_a_tasks_and_nothing_else(leftovers: Leftovers) {
+    // The test tells its own fakes by `/proc`.
     if !cfg!(target_os = "linux") {
         return;
     }
-    let leftovers = Leftovers::new();
     let tmp = tempfile::tempdir().unwrap();
     let base = tmp.path().join("leftovers");
     let troot = base.join("tmp-root");
@@ -312,12 +332,14 @@ async fn a_tasks_servers_shims_and_agents_are_stopped_and_nothing_else() {
     };
     let by_tag: HashMap<i32, String> = run
         .fakes(&leftovers)
+        .await
         .into_iter()
         .map(|(t, p)| (p.pid, t))
         .collect();
-    let listed = leftovers.list().unwrap();
+    let listed = leftovers.list().await.unwrap();
     let mut found: Vec<String> = leftovers
         .find(&listed, &scope)
+        .await
         .iter()
         .filter_map(|p| by_tag.get(&p.pid).cloned())
         .collect();
@@ -331,7 +353,7 @@ async fn a_tasks_servers_shims_and_agents_are_stopped_and_nothing_else() {
     folders.sort();
 
     let gone = leftovers.stop_task(&scope, "test", None).await;
-    let left = run.fakes(&leftovers);
+    let left = run.fakes(&leftovers).await;
     let ours_left: Vec<&String> = left.keys().filter(|t| ours(t)).collect();
     let others_gone: Vec<&String> = all
         .iter()

@@ -305,6 +305,132 @@ async fn on_a_mac_copies_a_claude_login_out_of_the_keychain_and_into_it() {
     }
 }
 
+/// A copied login's account goes into `~/.claude.json`, which holds the user's projects and settings: whatever is in it,
+/// the rest of it is still there afterwards.
+#[tokio::test]
+async fn a_copied_login_never_costs_the_user_their_claude_json() {
+    let t = T::new();
+    let h = tempfile::tempdir().unwrap();
+    let home = h.path().to_string_lossy().into_owned();
+    let archives = ConfigArchives::new(
+        t.db.clone(),
+        &home,
+        ClaudeLogins::new("linux-x64", "ivy", &home, "security"),
+    );
+    write(&format!("{home}/from/.credentials.json"), "{}");
+    write(
+        &format!("{home}/from/.claude.json"),
+        r#"{"oauthAccount":{"emailAddress":"me@work","name":"cut \ud83d"},"hasCompletedOnboarding":true,"projects":{"w":1}}"#,
+    );
+    let from = t.config(&format!("{home}/from"), Agent::Claude);
+    let out = archives.export_archive(&from).await.unwrap();
+    let main = t.config("~/.claude", Agent::Claude);
+    let file = format!("{home}/.claude.json");
+    let import = || archives.import_archive(&main, &out.archive, true);
+    let account = r#""oauthAccount":{"emailAddress":"me@work","name":"cut \ud83d"}"#;
+    let mode = |f: &str| std::fs::metadata(f).unwrap().permissions().mode() & 0o777;
+
+    // None there: one with the account, the user's own.
+    import().await.unwrap();
+    assert_eq!(
+        read(&file),
+        format!(r#"{{{account},"hasCompletedOnboarding":true}}"#)
+    );
+    assert_eq!(mode(&file), 0o600);
+
+    // Half an emoji in it, numbers a double doesn't hold, its keys' order, its mode: all as they were.
+    let projects = r#"{ "/b": {"last": "cut \ud83d", "n": 1.0, "big": 123456789012345678901234567890}, "/a": {} }"#;
+    let odd = r#"{"z\ud83d":1}"#;
+    write(
+        &file,
+        &format!(
+            r#"{{"projects": {projects}, "oauthAccount": {{"emailAddress":"old"}}, "odd": {odd}, "a": 1e2}}"#
+        ),
+    );
+    std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o640)).unwrap();
+    import().await.unwrap();
+    assert_eq!(
+        read(&file),
+        format!(
+            r#"{{"projects":{projects},{account},"odd":{odd},"a":1e2,"hasCompletedOnboarding":true}}"#
+        )
+    );
+    assert_eq!(mode(&file), 0o640);
+
+    // A byte that isn't UTF-8, a byte order mark, and half an emoji in a key of its own: only those are replaced.
+    std::fs::write(
+        &file,
+        b"\xef\xbb\xbf{\"projects\":{\"/p\":\"caf\xe9\"},\"k\\ud83d\":[1]}",
+    )
+    .unwrap();
+    import().await.unwrap();
+    let text = read(&file);
+    assert!(
+        text.starts_with("{\"projects\":{\"/p\":\"caf\u{fffd}\"},\"k\u{fffd}\":[1],"),
+        "{text}"
+    );
+    assert!(text.contains("me@work"));
+
+    // Kept elsewhere and linked to: the file it leads to is changed, the link stays.
+    write(&format!("{home}/dotfiles/claude.json"), r#"{"mine":1}"#);
+    std::fs::remove_file(&file).unwrap();
+    std::os::unix::fs::symlink("dotfiles/claude.json", &file).unwrap();
+    import().await.unwrap();
+    assert!(std::fs::symlink_metadata(&file).unwrap().is_symlink());
+    assert!(read(&format!("{home}/dotfiles/claude.json")).starts_with(r#"{"mine":1,"#));
+    std::fs::remove_file(&file).unwrap();
+
+    // Not an object, or cut short: it is left as it is, and the copy says so.
+    for broken in [r#"{"projects":{"/p":{}},"#, "[1]"] {
+        write(&file, broken);
+        match import().await {
+            Err(Fail::Error(RpcError::Unavailable { reason, .. })) => {
+                assert!(
+                    reason.contains("~/.claude.json: it isn't a JSON object")
+                        && reason.contains("left as it is"),
+                    "{reason}"
+                )
+            }
+            other => panic!("{other:?}"),
+        }
+        assert_eq!(read(&file), broken);
+    }
+    // One that can't be read at all.
+    std::fs::remove_file(&file).unwrap();
+    std::fs::create_dir(&file).unwrap();
+    assert_eq!(tag(import().await), "Unavailable");
+    assert!(std::path::Path::new(&file).is_dir());
+    let left: Vec<String> = std::fs::read_dir(&home)
+        .unwrap()
+        .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+        .filter(|n| n.contains("huntaway-copy"))
+        .collect();
+    assert!(left.is_empty(), "{left:?}");
+}
+
+/// A login file with a byte that isn't UTF-8 is still one: not replaced unless asked.
+#[tokio::test]
+async fn a_login_with_a_bad_byte_is_a_login_there() {
+    let t = T::new();
+    let h = tempfile::tempdir().unwrap();
+    let home = h.path().to_string_lossy().into_owned();
+    let archives = ConfigArchives::new(
+        t.db.clone(),
+        &home,
+        ClaudeLogins::new("linux-x64", "ivy", &home, "security"),
+    );
+    write(&format!("{home}/from/.credentials.json"), "{}");
+    let from = t.config(&format!("{home}/from"), Agent::Claude);
+    let out = archives.export_archive(&from).await.unwrap();
+    let to = t.config(&format!("{home}/to"), Agent::Claude);
+    std::fs::create_dir(format!("{home}/to")).unwrap();
+    std::fs::write(format!("{home}/to/.credentials.json"), b"{\"a\":\"\xff\"}").unwrap();
+    assert_eq!(
+        tag(archives.import_archive(&to, &out.archive, false).await),
+        "Conflict"
+    );
+}
+
 #[test]
 fn takes_standard_base64_with_its_padding_only() {
     assert!(decode_archive("aGk=").is_ok());

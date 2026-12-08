@@ -9,7 +9,8 @@ use std::time::Duration;
 use common::*;
 use huntaway_git::status_scripts::StatusScripts;
 use huntaway_git::worktree::scripts::run_script;
-use huntaway_store::rows::json::Status;
+use huntaway_protocol::contracts::{Status, Task};
+use huntaway_store::rows::json;
 use huntaway_store::rows::project::ProjectRow;
 use huntaway_store::rows::task::TaskRow;
 
@@ -48,18 +49,27 @@ fn project_and_task() -> Fixture {
 }
 
 impl Fixture {
-    fn move_to(&self, status: Status) {
+    /// The task as the reactor's changes have it.
+    fn wire(&self, row: TaskRow) -> Task {
+        self.b
+            .db
+            .read(|c| huntaway_board::wire::one_task(c, row))
+            .unwrap()
+    }
+
+    fn change(&self, f: impl FnOnce(&mut TaskRow)) {
         let _one = self.order.lock().unwrap();
-        let before = self.b.get(&self.task.id);
-        let after = self.b.set(&self.task.id, |t| t.status = status);
+        let before = self.wire(self.b.get(&self.task.id));
+        let after = self.wire(self.b.set(&self.task.id, f));
         self.scripts.changed(after, before.status);
     }
 
+    fn move_to(&self, status: Status) {
+        self.change(|t| t.status = json::Status::parse(status.as_str()).unwrap());
+    }
+
     fn rename(&self, title: &str) {
-        let _one = self.order.lock().unwrap();
-        let before = self.b.get(&self.task.id);
-        let after = self.b.set(&self.task.id, |t| t.title = title.into());
-        self.scripts.changed(after, before.status);
+        self.change(|t| t.title = title.into());
     }
 
     fn update(&self, f: impl FnOnce(&mut ProjectRow)) {

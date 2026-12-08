@@ -145,7 +145,7 @@ fn terminal_tools(v: &Value) -> Result<Option<String>, WriteError> {
     }
     match v {
         Value::Null => Ok(None),
-        Value::String(s) => match serde_json::from_str::<Vec<Tool>>(s) {
+        Value::String(s) => match huntaway_protocol::json_text::from_str::<Vec<Tool>>(s) {
             Ok(_) => Ok(Some(s.clone())),
             Err(_) => refuse("must be a JSON list of {id, name, command}"),
         },
@@ -277,7 +277,7 @@ fn saved_rules(c: &Connection, profile_id: &str) -> Result<Option<Rules>, SyncEr
     let Some(Some(text)) = approval_log::saved_rules(c, profile_id).map_err(defect)? else {
         return Ok(None);
     };
-    let Ok(v) = serde_json::from_str::<Value>(&text) else {
+    let Ok(v) = huntaway_protocol::json_text::from_str::<Value>(&text) else {
         return Ok(None);
     };
     let Some(list) = v.get("rules").and_then(Value::as_array) else {

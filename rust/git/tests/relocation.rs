@@ -38,8 +38,13 @@ struct TestBoardOf {
 }
 
 impl Board for TestBoardOf {
-    fn change(&self, id: &str, columns: &TaskColumns) -> Result<TaskRow, TaskNotFound> {
-        self.fake.change(id, columns)
+    fn change<'a>(
+        &'a self,
+        id: &'a str,
+        columns: TaskColumns,
+        by: Actor,
+    ) -> BoxFut<'a, Result<TaskRow, TaskNotFound>> {
+        self.fake.change(id, columns, by)
     }
     fn notice(&self, task: &str, level: Level, text: &str, detail: Option<&str>) {
         self.fake.notice(task, level, text, detail)

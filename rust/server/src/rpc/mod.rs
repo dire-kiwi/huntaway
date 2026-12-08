@@ -195,7 +195,7 @@ pub struct Server {
     /// and the `spaces` tools.
     pub spaces: Arc<huntaway_machine::spaces::Spaces>,
     pub sign_ins: Arc<huntaway_machine::spaces::sign_ins::SignIns>,
-    /// R7.9: teleport (`huntaway-machine`): `teleport.*`, over the Spaces (`teleport::NoSpaces` until they're ported).
+    /// R7.9: teleport (`huntaway-machine`): `teleport.*`, over the Spaces.
     pub teleport: Arc<huntaway_machine::spaces::teleport::Teleport>,
     /// Permission prompts (`permissions.*`, R4.2), the board's questions and the approval rules (`approvalRules.*`,
     /// R4.5). The runs area registers its `RunLink` with `permissions` and `questions`.
@@ -525,7 +525,7 @@ impl Server {
             config.home.clone(),
             config.no_agents,
         ));
-        let threads = threads::service(db.clone(), events.clone());
+        let threads = threads::service(db.clone(), &events);
         let terminals = terminals(&config, &db);
         let browsers = browsers(&config, &db);
         let desktop = desktop(&config, &db, &events);
@@ -978,7 +978,7 @@ fn device_stream(server: Arc<Server>, device: String, reply: Reply) -> Reply {
     Reply::StreamThen(out, end_rx)
 }
 
-/// The data folder's terminals, where the tasks' agents work (`StorePlaces` until the runs area has `LaunchFacts`).
+/// The data folder's terminals, where the tasks' agents work.
 pub(crate) fn terminals(
     config: &ServerConfig,
     db: &Arc<Db>,

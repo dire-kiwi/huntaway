@@ -466,6 +466,9 @@ async fn run(mut config: ServerConfig) -> Result<(), StartupError> {
             }
         }
     });
+    // 9.2: whether projects' folders are repositories with commits, read again as they change outside the board
+    // (`Projects.gitSweeper`).
+    let _git_sweeper = server.areas.spawn_projects_git_sweeper();
     // 4.8: a restack waits for the agents (and reviewers) in a level's worktree, as the runs area knows them.
     server.git().restack.set_is_running(Arc::new({
         let runs = runs.runs.clone();
@@ -557,6 +560,8 @@ async fn run(mut config: ServerConfig) -> Result<(), StartupError> {
     let _automations = server.automations().spawn_loops();
     // The sweeper: routine runs' prompts denied once they expire, now and every 15 s.
     let _sweeper = server.permissions.spawn_sweeper();
+    // A deleted project's approvals expire (`Approvals.projectsDeleted`).
+    let _projects_deleted = server.permissions.spawn_projects_deleted(&server.events);
     // R7.1: tool terminals no board keeps open, and the sessions of tasks that are gone, ended every 30 s.
     let _reaper = server.terminals.spawn_reaper();
     // Tasks waiting for a usage limit carry on once it resets; idle sessions are compacted; the tasks' servers are

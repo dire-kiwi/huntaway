@@ -4,6 +4,7 @@
 
 use std::io::Write;
 
+use huntaway_protocol::json_text;
 use huntaway_shared::approval_rules::{
     HOOK_FAILED, HookAnswer, Rules, hook_decision, hook_tool, parse_rule_list, strict,
 };
@@ -21,13 +22,13 @@ pub fn hook(
     out: &mut impl Write,
     err: &mut impl Write,
 ) -> i32 {
-    let parsed = serde_json::from_str::<Value>(rules.unwrap_or(""))
+    let parsed = json_text::from_str::<Value>(rules.unwrap_or(""))
         .ok()
         .and_then(|v| parse_rule_list(&v));
     let decided: Result<Option<HookAnswer>, ()> = (|| {
         let parsed = parsed.as_ref().ok_or(())?;
         let text = input().map_err(|_| ())?;
-        let call: Value = serde_json::from_str(&text).map_err(|_| ())?;
+        let call: Value = json_text::from_str(&text).map_err(|_| ())?;
         hook_tool(&call).ok_or(())?;
         Ok(hook_decision(
             &Rules {
@@ -107,6 +108,20 @@ mod tests {
             out,
             "{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"permissionDecision\":\"ask\",\"permissionDecisionReason\":\"The user's approval rules ask them first (mcp__google__*send*)\"}}\n"
         );
+    }
+
+    /// Text cut inside an emoji, as `JSON.stringify` writes it, is a call to decide, not one to refuse.
+    #[test]
+    fn decides_a_call_with_half_an_emoji_in_it() {
+        let input = |tool: &str| {
+            format!(
+                r#"{{"hook_event_name":"PreToolUse","tool_name":"{tool}","tool_input":{{"q":"cut \ud83d"}}}}"#
+            )
+        };
+        let (code, out, _) = hooked(Some(STRICT), &input("mcp__google__get_mail"));
+        assert_eq!((code, out.as_str()), (0, ""));
+        let (code, out, _) = hooked(Some(STRICT), &input("mcp__google__delete_mail"));
+        assert_eq!((code, decision(&out).as_deref()), (0, Some("deny")));
     }
 
     #[test]

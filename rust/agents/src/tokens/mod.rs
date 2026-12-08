@@ -136,7 +136,7 @@ fn lines_of(path: &Path, keep: impl Fn(&str) -> bool) -> Vec<String> {
 
 /// A JSON file's object, leniently: None if it isn't there or isn't an object.
 fn read_object(path: &Path) -> Option<serde_json::Map<String, Value>> {
-    let text = std::fs::read_to_string(path).ok()?;
+    let text = huntaway_platform::files::read_text(path).ok()?;
     match huntaway_store::json_text::from_str::<Value>(&text).ok()? {
         Value::Object(o) => Some(o),
         _ => None,

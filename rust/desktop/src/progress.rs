@@ -99,7 +99,7 @@ pub fn ready_token(line: &str) -> Option<Option<String>> {
 /// The failure in a `HUNTAWAY_BACKUP_FAILED {…}` line, or none.
 pub fn backup_failure(line: &str) -> Option<BackupFailure> {
     let at = line.find("HUNTAWAY_BACKUP_FAILED ")?;
-    serde_json::from_str(line[at + "HUNTAWAY_BACKUP_FAILED ".len()..].trim()).ok()
+    huntaway_protocol::json_text::from_str(line[at + "HUNTAWAY_BACKUP_FAILED ".len()..].trim()).ok()
 }
 
 /// The step in a `HUNTAWAY_PROGRESS {…}` line, or none.

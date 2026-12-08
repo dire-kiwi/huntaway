@@ -137,7 +137,7 @@ impl LspClient {
 
     /// A frame from the server.
     pub fn received(&self, frame: &str) {
-        let Ok(message) = serde_json::from_str::<Value>(frame) else {
+        let Ok(message) = huntaway_protocol::json_text::from_str::<Value>(frame) else {
             return;
         };
         let method = message.get("method").and_then(Value::as_str);
@@ -526,9 +526,14 @@ mod tests {
         );
         client.received(
             &json!({"jsonrpc": "2.0", "method": "textDocument/publishDiagnostics", "params": {"uri": "file:///a.c", "diagnostics": [{"range": {"start": {"line": 0, "character": 4}, "end": {"line": 0, "character": 5}}, "severity": 2, "message": "unused", "source": "clang"}]}})
-                .to_string(),
+                .to_string()
+                // A message the server cut inside an emoji.
+                .replace("unused", r"unused \ud83d"),
         );
-        assert_eq!(client.diagnostics("file:///a.c")[0].message, "unused");
+        assert_eq!(
+            client.diagnostics("file:///a.c")[0].message,
+            "unused \u{fffd}"
+        );
         client.received(
             &json!({"jsonrpc": "2.0", "id": frames[2]["id"], "result": {"contents": {"kind": "markdown", "value": "int x"}}})
                 .to_string(),

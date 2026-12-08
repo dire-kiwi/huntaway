@@ -21,8 +21,12 @@
 #    cases files (the second, tests/parity/folder-cases-rust.json, reads what it made).
 # 4. It stops, and a TypeScript server starts on a copy of the folder the Rust one wrote: its answers must be the Rust
 #    host's, to both files.
+# 5. The assistant's morning brief, on a folder of its own with the fake claude (steps 1 to 4 run no agents): a turn on
+#    the TypeScript host keeps the first day's (brief.html and its items, brief.json), the Rust host reads it the same
+#    and its turn keeps the next day's, and the TypeScript host reads both the same (folder-cases-brief.json); its own
+#    turn, the same day, changes the Rust host's version rather than adding one.
 #
-# A run across the switch is tests/parity/runs-swap.sh (it needs the fake claude; this runs no agents).
+# A run across the switch is tests/parity/runs-swap.sh.
 #
 # Exits 1 when an answer differs (wire-diff.mjs prints where). --keep leaves the three folders (their servers stopped;
 # `test-server.sh restart <dir>` starts one again) and the saved answers for a look. Servers are stopped by PID; the
@@ -194,5 +198,62 @@ start ts2 --no-agents --from="$(var rust HUNTAWAY_TEST_DATA_DIR)"
 compare ts2 --expect "$work/rust.json"
 compare ts2 --cases "$rust_cases" --expect "$work/rust-writes.json"
 halt ts2
+
+echo "5. a brief kept by each host in turn"
+brief_cases=$root/tests/parity/folder-cases-brief.json
+# The agents' config folder: an empty one of this script's, never a real login's.
+export HUNTAWAY_TEST_CLAUDE_CONFIG=$work/claude-config
+mkdir -p "$HUNTAWAY_TEST_CLAUDE_CONFIG"
+# brief_version <name>: the latest brief's content and how many versions there are, once the assistant's turn is over and
+# the version closed ("" until then).
+brief_version() {
+  local task doc
+  task="$(rpc "$1" tasks.get "{\"id\":\"$assistant\"}")"
+  doc="$(rpc "$1" tasks.document "{\"id\":\"$assistant\",\"label\":\"brief\"}")"
+  node -e 'const [task, doc] = process.argv.slice(1).map((a) => JSON.parse(a))
+    const latest = doc.versions.at(-1)
+    if (!task.running && latest !== undefined && !latest.open) console.log(`${doc.versions.length} ${doc.content} ${doc.items.map((i) => i.title)}`)' "$task" "$doc"
+}
+# brief <name> <day> <versions>: the assistant's workspace gets the day's brief and items, as its agent writes them, and
+# a turn of its keeps them, as version <versions>.
+brief() {
+  local name=$1 day=$2 want="$3 <p>$2</p> $2 in the garden" got=""
+  local dir
+  dir="$(var "$name" HUNTAWAY_TEST_DATA_DIR)/assistants/$assistant"
+  echo "<p>$day</p>" | tr -d '\n' > "$dir/brief.html"
+  echo "[{\"kind\":\"mail\",\"topic\":\"Newsletters\",\"title\":\"$day in the garden\"}]" > "$dir/brief.json"
+  rpc "$name" assistant.send "{\"profile_id\":\"$brief_profile\",\"text\":\"Write the brief\"}" > /dev/null
+  for _ in $(seq 100); do
+    got="$(brief_version "$name")"
+    [[ $got == "$want" ]] && return
+    sleep 0.2
+  done
+  echo "$name: the brief is \"$got\", not \"$want\"" >&2
+  return 1
+}
+start brief-ts --seed --fake-claude
+brief_profile="$(var brief-ts HUNTAWAY_TEST_PROFILE)"
+assistant="$(rpc brief-ts assistant.get "{\"profile_id\":\"$brief_profile\"}")"
+assistant="$(field "$assistant" id)"
+brief brief-ts Monday 1
+halt brief-ts
+# The next day: what was kept was an earlier day's.
+node -e '
+  const { DatabaseSync } = require("node:sqlite")
+  new DatabaseSync(process.argv[1]).exec("UPDATE documents SET created_at = '"'2026-01-05T12:00:00.000Z'"', updated_at = '"'2026-01-05T12:00:00.000Z'"'")
+' "$(var brief-ts HUNTAWAY_TEST_DATA_DIR)/board.db"
+"$test_server" restart "$(var brief-ts HUNTAWAY_TEST_DATA_DIR)" > "$work/brief-ts-env"
+compare brief-ts --cases "$brief_cases" --save "$work/brief-ts.json"
+halt brief-ts
+start brief-rust --rust --fake-claude --from="$(var brief-ts HUNTAWAY_TEST_DATA_DIR)"
+compare brief-rust --cases "$brief_cases" --expect "$work/brief-ts.json"
+brief brief-rust Tuesday 2
+"$test_server" restart "$(var brief-rust HUNTAWAY_TEST_DATA_DIR)" > "$work/brief-rust-env"
+compare brief-rust --cases "$brief_cases" --save "$work/brief-rust.json"
+halt brief-rust
+start brief-ts2 --fake-claude --from="$(var brief-rust HUNTAWAY_TEST_DATA_DIR)"
+compare brief-ts2 --cases "$brief_cases" --expect "$work/brief-rust.json"
+brief brief-ts2 "Tuesday, again" 2
+halt brief-ts2
 
 echo "the same answers from all three"

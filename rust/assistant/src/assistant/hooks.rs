@@ -6,9 +6,9 @@
 //! - [`Launcher`] for `AssistantLaunch` (runs): the assistant and its routine threads work in its workspace and are
 //!   told its memory (and, before a later run's message, what changed in it since their conversation was told); the
 //!   assistant's prompt run starts with its routines' unread reports, read once its agent has started.
-//! - [`Turns`] for `TurnHooks` (runs): a turn's end commits what changed in the workspace and, for the assistant's own
-//!   turn (not a compaction's), publishes `assistant_reply`. (The brief following its files after a tool call, `Brief.keep`,
-//!   comes with the task documents.)
+//! - [`Turns`] for `TurnHooks` (runs): after a tool call or a turn of the assistant or a routine thread, the brief
+//!   follows its files; a turn's end commits what changed in the workspace and, for the assistant's own turn (not a
+//!   compaction's), publishes `assistant_reply`.
 
 use std::sync::Arc;
 
@@ -20,6 +20,7 @@ use huntaway_runs::hooks::TurnHook;
 use huntaway_runs::launch::{AssistantLauncher, ReportsRun, WorkspaceRun};
 use serde_json::json;
 
+use super::brief::Brief;
 use super::google::Google;
 use super::memory::{MemoryRun, reason_of};
 use super::{Assistant, is_assistant};
@@ -117,15 +118,16 @@ impl AssistantLauncher for Launcher {
     }
 }
 
-/// After a turn of the assistant or one of its routine threads.
+/// After a tool call or a turn of the assistant or one of its routine threads.
 pub struct Turns {
-    pub assistant: Arc<Assistant>,
+    pub brief: Arc<Brief>,
     pub events: Arc<Events>,
 }
 
 impl TurnHook for Turns {
-    fn tool_done(&self, _task: String) -> huntaway_runs::requests::BoxFuture {
-        Box::pin(async {})
+    fn tool_done(&self, task: String) -> huntaway_runs::requests::BoxFuture {
+        let brief = self.brief.clone();
+        Box::pin(async move { brief.keep(&task, false) })
     }
 
     fn turn_ended(
@@ -133,15 +135,17 @@ impl TurnHook for Turns {
         task: String,
         compact: Option<bool>,
     ) -> huntaway_runs::requests::BoxFuture {
-        let assistant = self.assistant.clone();
+        let brief = self.brief.clone();
         let events = self.events.clone();
         Box::pin(async move {
+            let assistant = &brief.assistant;
             let Ok(Some(t)) = assistant.task(&task) else {
                 return;
             };
             let Ok(Some(owner)) = assistant.whose_workspace(&t) else {
                 return;
             };
+            brief.keep(&task, true);
             assistant.memory.turn_ended(&owner);
             if compact == Some(false) && t.task_type == Some(TaskType::Assistant) {
                 events.emit(

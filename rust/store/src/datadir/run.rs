@@ -301,7 +301,7 @@ impl RunFolder {
     }
 
     fn read_json<T: serde::de::DeserializeOwned>(&self, name: &str) -> Option<T> {
-        serde_json::from_str(&read_text(&self.file(name))?).ok()
+        crate::json_text::from_str(&read_text(&self.file(name))?).ok()
     }
 
     /// Makes the folder (`mkdir -p`, the default mode).
@@ -596,13 +596,13 @@ impl RunFolder {
     /// `background`, `background-killed` or `background-detached`; empty when it isn't there or doesn't read.
     pub fn background(&self, f: RunFile) -> Vec<BackgroundTask> {
         self.read_file(f)
-            .and_then(|t| serde_json::from_str(&t).ok())
+            .and_then(|t| crate::json_text::from_str(&t).ok())
             .unwrap_or_default()
     }
 
     pub fn background_ended(&self) -> Option<BackgroundEnded> {
         self.read_file(RunFile::BackgroundEnded)
-            .and_then(|t| serde_json::from_str(&t).ok())
+            .and_then(|t| crate::json_text::from_str(&t).ok())
     }
 
     pub fn write_background_ended(&self, ended: Option<&BackgroundEnded>) -> Result<()> {
@@ -614,7 +614,7 @@ impl RunFolder {
     pub fn background_calls(&self) -> Vec<(String, BackgroundCall)> {
         let map: Option<Map<String, Value>> = self
             .read_file(RunFile::BackgroundCalls)
-            .and_then(|t| serde_json::from_str(&t).ok());
+            .and_then(|t| crate::json_text::from_str(&t).ok());
         map.unwrap_or_default()
             .into_iter()
             .filter_map(|(k, v)| serde_json::from_value(v).ok().map(|c| (k, c)))

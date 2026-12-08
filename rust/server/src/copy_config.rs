@@ -2,10 +2,8 @@
 //! `hub.hosts.copyConfig`): through each host's own RPCs, this host's directly (its registry, with its board session),
 //! a linked host's through its connection. The config is matched by name and made on the target when it has none of
 //! that name, in the source's folder unless another is given; the login travels as the config's archive
-//! (`configs.exportArchive`, then `configs.importArchive`), exported before anything is made on the target.
-//!
-//! The Rust host doesn't make archives yet (`configs.exportArchive`/`importArchive` answer `Unavailable`), so a copy
-//! from or to it fails with that until they are ported; between two TypeScript hosts linked to a Rust hub it works.
+//! (`configs.exportArchive`, then `configs.importArchive`), exported before anything is made on the target, so a config
+//! with nothing to copy leaves the target as it was.
 
 use std::sync::Arc;
 

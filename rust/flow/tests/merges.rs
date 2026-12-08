@@ -6,8 +6,7 @@
 //! and a reactor that does what the server's does with the changes these need. A run that does its work is a scripted
 //! agent: a run row and folder, its result line handed to `ClaudeOutput`, ended through `RunEnds`.
 //!
-//! Not ported: the restacked level's system prompt ("a restacked level's agent is told…": the Rust `Prompts` leaves the
-//! stack facts out); an agent's own `update_task` (the MCP board tool is R4.3's): the test moves the task, as the user.
+//! Not ported: an agent's own `update_task` (the MCP board tool is R4.3's): the test moves the task, as the user.
 
 #[path = "../../git/tests/common/mod.rs"]
 mod git_common;
@@ -17,7 +16,7 @@ use std::sync::Arc;
 use std::sync::atomic::AtomicU16;
 
 use git_common::{GIT_ENV, TestBoard, git};
-use huntaway_agents::prompts::Prompts;
+use huntaway_agents::prompts::{Prompts, RunTold};
 use huntaway_board::Areas;
 use huntaway_board::tasks::columns::TaskColumns;
 use huntaway_board::tasks::lanes::{StackState, active_merge, merge_held, stack_state};
@@ -26,6 +25,7 @@ use huntaway_flow::merge::facts::MergeFacts;
 use huntaway_flow::merge::gate::{GateDecider, MergeGate};
 use huntaway_flow::merge::merge_targets::MergeTargets;
 use huntaway_flow::merge::merges::Merges;
+use huntaway_flow::merge::stack_threads::StackThreads;
 use huntaway_git::Git;
 use huntaway_git::github::access::GitHubAccessLive;
 use huntaway_git::github::gh::{Gh, GhConfig};
@@ -34,6 +34,9 @@ use huntaway_git::github::stacks::{GhStacks, GitHubAccessStacked};
 use huntaway_git::restack::Restack;
 use huntaway_git::worktree::changes::start_ref;
 use huntaway_platform::changes::{Actor, Change, NoteLevel};
+use huntaway_platform::config::ServerConfig;
+use huntaway_platform::identity::Identity;
+use huntaway_platform::telemetry::{Host, Telemetry};
 use huntaway_protocol::contracts::{
     Carries, Resolution, Review, ReviewState, StartFrom, Status, Task, TaskMergeApproval, TaskPatch,
 };
@@ -336,6 +339,7 @@ impl World {
             reviews: true,
             tokens: None,
             dev_servers: None,
+            find_pull_request: None,
         });
         let stacks = GhStacks::new(gh.clone(), b.base.clone(), areas.clone());
         let restack = Restack::new(
@@ -875,7 +879,18 @@ async fn a_merge_that_cant_be_asked_for_needs_attention_and_holds_its_lane() {
 async fn a_merge_waits_for_the_users_approval_of_its_summary_and_doesnt_hold_the_lane() {
     let w = World::new(false);
     let (p, _, _) = w.project(false);
-    w.b.update_profile(&w.profile_of(&p), |pr| pr.merge_approval = true);
+    w.b.update_profile(&w.profile_of(&p), |pr| {
+        pr.merge_approval = true;
+        pr.telemetry = true;
+    });
+    let config = ServerConfig::test(w._tmp.path());
+    let identity = Identity::load(&DataDir::at(w._tmp.path()), &config).unwrap();
+    let telemetry = Telemetry::new(w.b.db.clone(), Host::of(&config, &identity), None);
+    let clickhouse = json!({"url": "http://127.0.0.1:9"});
+    telemetry
+        .update(&serde_json::from_value(clickhouse).unwrap())
+        .unwrap();
+    w.b.db.set_telemetry(telemetry);
     let t = w.with_work(&p, "a", None).await;
     // Not merging, it can't merge either.
     let reads = w.b.reads.clone();
@@ -990,6 +1005,32 @@ async fn a_merge_waits_for_the_users_approval_of_its_summary_and_doesnt_hold_the
         .unwrap();
     assert_eq!(left.merge_approval, None);
     assert!(huntaway_git::github::merge_gate::blocked(&reads, &t.id).is_some());
+    // 6.9: each merge an agent was asked for is in telemetry, not the summary asked for before it.
+    let sent: Vec<Value> =
+        w.b.db
+            .read(|c| {
+                c.prepare("SELECT row FROM telemetry_outbox ORDER BY id")?
+                    .query_map([], |r| r.get::<_, String>(0))?
+                    .collect::<rusqlite::Result<Vec<_>>>()
+            })
+            .unwrap()
+            .iter()
+            .map(|r| serde_json::from_str(r).unwrap())
+            .filter(|r: &Value| r["event"] == "merge")
+            .map(|r| json!([r["task_id"], r["outcome"], r["attrs"]]))
+            .collect();
+    let base = now.base_branch.clone().unwrap_or_default();
+    let attrs = match base.as_str() {
+        "" => json!({"approved": "true"}),
+        base => json!({"approved": "true", "base": base}),
+    };
+    assert_eq!(
+        sent,
+        [
+            json!([other.id, "requested", attrs]),
+            json!([t.id, "requested", attrs]),
+        ]
+    );
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -1086,6 +1127,45 @@ async fn a_waiting_level_merges_once_restacked_into_where_the_level_below_went()
             "into `master`. This task landed after X-1, which is merged: its branch was restacked"
         ),
         "{said}"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_restacked_levels_agent_is_told_it_goes_where_the_level_below_went() {
+    let w = World::new(false);
+    let (p, repo, _) = w.project(true);
+    let low = w.level(&p, "Low", None, None, true).await;
+    let up = w.level(&p, "Up", Some(&low), None, true).await;
+    let prompts = Prompts::new(w.b.db.clone(), &w.b.data, &w.b.data, Some(w.b.base.clone()));
+    let threads = StackThreads::new(w.areas.clone());
+    prompts.set_stack_threads(Arc::new(move |id| threads.thread(id).ok()));
+    let told = async || prompts.system(&up.id, &RunTold::default()).await.unwrap();
+    // While Low is open: stacked on its branch.
+    let text = told().await;
+    let on = format!("`{}` is that task's branch", low.branch.as_deref().unwrap());
+    assert!(text.contains(&on), "{text}");
+    assert!(
+        text.contains("It lands after that task, on its own"),
+        "{text}"
+    );
+    squash_merge(&repo, &low);
+    w.moved(&low.id, json!({"status": "done"})).await;
+    let t = w.task(&up.id);
+    assert_eq!(
+        (t.restack, t.base_branch.as_deref()),
+        (None, Some("master"))
+    );
+    let text = told().await;
+    assert!(!text.contains("is that task's branch"), "{text}");
+    assert!(
+        !text.contains("don't merge this task into that task's branch"),
+        "{text}"
+    );
+    assert!(text.contains("branched from `master`"), "{text}");
+    // It's in the stack all the same, whose thread it hands stack work to.
+    assert!(
+        text.contains("This task is level 2 of 2 of a stack (\"Low\")"),
+        "{text}"
     );
 }
 

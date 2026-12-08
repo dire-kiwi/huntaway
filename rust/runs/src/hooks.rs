@@ -1,4 +1,4 @@
-//! What the runs area tells the areas that keep something of a run, and asks of those not ported yet.
+//! What the runs area tells the areas that keep something of a run, and what it asks of them.
 //!
 //! - [`TurnHooks`] (apps/server/src/runs/TurnHooks.ts): what hears of a run's tool calls and the ends of its turns
 //!   (the task's documents, 6.2, register here). Every hook registered hears of each, in the order registered.

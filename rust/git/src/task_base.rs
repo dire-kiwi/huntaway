@@ -5,6 +5,7 @@
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 
+use huntaway_platform::changes::Actor;
 use huntaway_store::rows::json::{StartFrom, TaskKind, WorktreeState};
 use huntaway_store::rows::project::ProjectRow;
 use huntaway_store::rows::task::TaskRow;
@@ -328,7 +329,12 @@ impl TaskBase {
                     )
                 }
             };
-            if self.board.change(&t.id, &columns).is_err() {
+            if self
+                .board
+                .change(&t.id, columns, Actor::Board)
+                .await
+                .is_err()
+            {
                 tracing::warn!(
                     module = "git",
                     "task {}: keeping where it goes as {gone_key} is deleted: it's gone",

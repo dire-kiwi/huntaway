@@ -195,12 +195,12 @@ pub struct Stored {
 impl Stored {
     /// A row read leniently: one whose trigger or action doesn't read (written by something else) is none.
     pub fn of(row: AutomationRow) -> Option<Stored> {
-        let trigger = serde_json::from_str::<TriggerInput>(&row.trigger).ok()?;
-        let action = serde_json::from_str::<ActionInput>(&row.action).ok()?;
+        let trigger = huntaway_protocol::json_text::from_str::<TriggerInput>(&row.trigger).ok()?;
+        let action = huntaway_protocol::json_text::from_str::<ActionInput>(&row.action).ok()?;
         let active_hours = row
             .active_hours
             .as_deref()
-            .and_then(|h| serde_json::from_str::<ActiveHours>(h).ok());
+            .and_then(|h| huntaway_protocol::json_text::from_str::<ActiveHours>(h).ok());
         Some(Stored {
             trigger: model::stored_trigger(trigger),
             action: model::stored_action(action),

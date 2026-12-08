@@ -76,7 +76,13 @@ pub fn register(r: &mut Registry) {
         checkpoints::CancelRewind::TAG,
         checkpoints::CancelRewind::SCOPE,
         |call, p: CancelRewindPayload| async move {
-            match call.server.git().checkpoints.cancel_rewind(&p.task_id) {
+            match call
+                .server
+                .git()
+                .checkpoints
+                .cancel_rewind(&p.task_id)
+                .await
+            {
                 Ok(t) => answer(call.server.board.tasks_get(&t.id)),
                 Err(e) => answer::<()>(Err(Fail::Error(RpcError::not_found("task", e.id)))),
             }

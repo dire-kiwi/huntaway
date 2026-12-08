@@ -1,7 +1,6 @@
 //! The end of a run (apps/server/src/runs/finish.ts; docs/plan/07-agents.md, When a run ends; inventory 01, section 9,
-//! "What finish writes to the task"): plain functions over the facts the end gathers under the task's lock. Merges,
-//! workflows, reviews and routines give facts that are false or absent until their areas come; their rows are kept, in
-//! the old order.
+//! "What finish writes to the task"): plain functions over the facts the end gathers under the task's lock
+//! ([`crate::ends`]): its merge's, workflows' and review's too, false or absent where there are none.
 
 use huntaway_board::tasks::columns::TaskColumns;
 use huntaway_platform::changes::RunExitStatus;

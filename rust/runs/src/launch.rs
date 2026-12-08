@@ -484,7 +484,7 @@ impl LaunchFacts {
     /// HE-105: the worktrees a stack's own thread restacks in (its stack's open levels' that are set up), besides the
     /// project's repository it works in; none for any other thread (`stackDirs`).
     pub fn stack_dirs(&self, task: &Task) -> Vec<String> {
-        use huntaway_board::tasks::lanes::{StackState, stack_of, stack_state};
+        use huntaway_board::tasks::lanes::{held_level, stack_of};
         if task.kind != TaskKind::Task || task.task_type != Some(TaskType::Stack) {
             return vec![];
         }
@@ -502,17 +502,10 @@ impl LaunchFacts {
             .filter(|t| t.kind == TaskKind::Task && t.profile_id == task.profile_id)
             .collect();
         // A level held on a deleted or closed one below is all that's left of its stack until the user says where it
-        // goes (`heldLevel`).
-        let held = |t: &Task| {
-            t.status != Status::Done
-                && matches!(
-                    stack_state(&rows, t),
-                    StackState::Deleted | StackState::Closed
-                )
-        };
+        // goes.
         let levels: Vec<&Task> = match stack_of(&rows, &parent) {
             Some(s) => s.levels,
-            None if held(&parent) => vec![&parent],
+            None if held_level(&rows, &parent) => vec![&parent],
             None => vec![],
         };
         levels

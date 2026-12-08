@@ -8,7 +8,8 @@ use huntaway_protocol::session::Scope;
 use serde_json::Value;
 use tokio::sync::mpsc;
 
-use super::{Registry, Reply, Server, die, fail};
+use super::pens::board_fail;
+use super::{Registry, Reply, Server, answer, die, fail};
 use crate::board::Fail;
 
 pub fn register(r: &mut Registry) {
@@ -17,11 +18,10 @@ pub fn register(r: &mut Registry) {
         Some(Scope::Read),
         |call, watch: BoardWatch| async move { board_watch(&call.server, watch) },
     );
-    // A preview's status is GitHub's and the page's (`PullRequests.previewStatus`), which this server doesn't reach
-    // yet: a URL that isn't http(s) is refused as the TS server refuses it, and the rest are `Unavailable`.
-    r.method::<huntaway_protocol::rpc::board::PreviewStatus2, _, _>(|_, p| async move {
+    r.method::<huntaway_protocol::rpc::board::PreviewStatus2, _, _>(|call, p| async move {
         if p.url.starts_with("http://") || p.url.starts_with("https://") {
-            fail(super::catalog::unavailable_error("board.previewStatus"))
+            let prs = &call.server.git().github.pull_requests;
+            answer(prs.preview_status(&p.url).await.map_err(board_fail))
         } else {
             fail(RpcError::invalid("url", "url must be http(s)"))
         }

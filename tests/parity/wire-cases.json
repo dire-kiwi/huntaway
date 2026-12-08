@@ -754,6 +754,34 @@
       }
     },
     {
+      "name": "board.previewStatus, a page that answers",
+      "method": "board.previewStatus",
+      "payload": {
+        "url": "<url>/api/health"
+      }
+    },
+    {
+      "name": "board.previewStatus, a page that isn't there",
+      "method": "board.previewStatus",
+      "payload": {
+        "url": "<url>/api/nope"
+      }
+    },
+    {
+      "name": "board.previewStatus, nothing listening",
+      "method": "board.previewStatus",
+      "payload": {
+        "url": "http://me:secret@127.0.0.1:1/a b?sig=abc&x=1#top"
+      }
+    },
+    {
+      "name": "board.previewStatus, not a URL",
+      "method": "board.previewStatus",
+      "payload": {
+        "url": "http://"
+      }
+    },
+    {
       "name": "threads.watch, a task with no thread yet",
       "method": "threads.watch",
       "payload": {
@@ -2018,6 +2046,31 @@
       },
       "transports": ["http"],
       "events": 1
+    },
+    {
+      "name": "host.updateSettings, a SOCKS proxy nothing listens as",
+      "method": "host.updateSettings",
+      "payload": {
+        "patch": {
+          "socks_proxy": "socks5://127.0.0.1:1"
+        }
+      },
+      "transports": ["http"],
+      "events": 1
+    },
+    {
+      "name": "board.previewStatus, through the SOCKS proxy",
+      "method": "board.previewStatus",
+      "payload": {
+        "url": "http://preview.test/"
+      }
+    },
+    {
+      "name": "board.previewStatus, on this machine, not through the SOCKS proxy",
+      "method": "board.previewStatus",
+      "payload": {
+        "url": "<url>/api/health"
+      }
     },
     {
       "name": "host.updateSettings, a bad public URL",
@@ -5611,6 +5664,39 @@
         "text": "Newsletters from bSubstack/b"
       },
       "ignore": ["commit"]
+    },
+    {
+      "name": "tasks.document, the assistant's brief: none yet",
+      "method": "tasks.document",
+      "payload": {
+        "id": "$asst.id",
+        "label": "brief"
+      }
+    },
+    {
+      "name": "tasks.document, a brief's version that isn't there",
+      "method": "tasks.document",
+      "payload": {
+        "id": "$asst.id",
+        "label": "brief",
+        "version": 2
+      }
+    },
+    {
+      "name": "tasks.document, the brief of a task that isn't an assistant",
+      "method": "tasks.document",
+      "payload": {
+        "id": "$tasks[key=DEMO-10].id",
+        "label": "brief"
+      }
+    },
+    {
+      "name": "tasks.document, the brief of no such task",
+      "method": "tasks.document",
+      "payload": {
+        "id": "nope",
+        "label": "brief"
+      }
     },
     {
       "name": "assistant.addCheckIn, the experiment off",

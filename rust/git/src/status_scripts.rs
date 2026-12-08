@@ -9,9 +9,8 @@ use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use huntaway_store::rows::json::{Status, TaskKind, WorktreeState};
+use huntaway_protocol::contracts::{Status, Task, TaskKind, WorktreeState};
 use huntaway_store::rows::project::ProjectRow;
-use huntaway_store::rows::task::TaskRow;
 use tokio::sync::watch;
 
 use crate::board::{Board, Level, Reads};
@@ -48,7 +47,7 @@ pub fn status_scripts(project: &ProjectRow, status: Status) -> Vec<(String, Stri
 
 /// A status change whose scripts haven't run yet: the task right after it, and the status it left.
 struct Change {
-    task: TaskRow,
+    task: Task,
     old: Status,
 }
 
@@ -80,9 +79,13 @@ impl StatusScripts {
         })
     }
 
+    fn project_of(&self, task: &Task) -> Option<ProjectRow> {
+        self.reads.project(task.project_id.as_deref()?)
+    }
+
     async fn run(&self, Change { task, old }: Change) {
         // The scripts as they are now, in case they changed since.
-        let Some(project) = self.reads.project_of(&task) else {
+        let Some(project) = self.project_of(&task) else {
             return;
         };
         let list = status_scripts(&project, task.status);
@@ -99,7 +102,8 @@ impl StatusScripts {
         // The setup script's variables (with an empty IA_WORKTREE_PATH when the task has no worktree), and the change.
         let mut env = script_env(
             &project,
-            &task,
+            &task.id,
+            task.number,
             wt.as_deref().unwrap_or(""),
             task.branch.as_deref().unwrap_or(""),
         );
@@ -159,11 +163,11 @@ impl StatusScripts {
 
     /// Task `task` (as it is right after the change) moved from `old`: queue its project's scripts for it. Returns at
     /// once; the scripts run in the background, a task's in the order its changes were queued. Only for a `kind=task`.
-    pub fn changed(self: &Arc<Self>, task: TaskRow, old: Status) {
+    pub fn changed(self: &Arc<Self>, task: Task, old: Status) {
         if task.kind != TaskKind::Task || task.status == old {
             return;
         }
-        let Some(project) = self.reads.project_of(&task) else {
+        let Some(project) = self.project_of(&task) else {
             return;
         };
         if status_scripts(&project, task.status).is_empty() {

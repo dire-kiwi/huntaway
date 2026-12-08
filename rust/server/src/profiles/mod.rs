@@ -7,8 +7,8 @@
 //! Asana (`Asana.ts`) is `huntaway_board::asana`: a token is checked with it before it is kept
 //! ([`Profiles::update_checked`]) and a profile's search is [`Profiles::asana_tasks`]. Usage is `huntaway_board::usage`
 //! and config archives `huntaway_board::archives`.
-//! `Profiles.folders`, which makes and removes the scratch folders of profiles settings sync made or removed in a
-//! transaction, comes with settings sync: here a profile's folder is made when it is and removed when it is deleted.
+//! A profile's folder is made when it is and removed when it is deleted; those of the profiles settings sync makes and
+//! removes in a transaction (`Profiles.folders`) are seen to by `crate::settings_sync`, once that commits.
 
 pub mod checks;
 pub mod configs;

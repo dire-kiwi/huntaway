@@ -67,7 +67,8 @@ when it arrived; the watch waits for events as long as its socket is open (a qui
 `projects writes: …`, `pens writes: …` and `tasks writes: …` (R2.2 to R2.4), each area's after its own `hello`. These
 make rows on each host, so: a payload
 string starting with `<data-dir>` names a path in the host's own data folder (a new project's folder), which the answers
-normalise back; each write case's `ignore` has the keys of what each host makes on its own (`id`, `created_at`,
+normalise back (one starting with `<url>` names a page of the host itself, for `board.previewStatus`); each write
+case's `ignore` has the keys of what each host makes on its own (`id`, `created_at`,
 `updated_at`, `last_activity_at`, `done_at`, `archived_at`, a pen's `thread_id`, an attachment's `path`, `seq`), and
 `"<uuid>"`, which reads every UUID in a string as `<uuid>` (the ids a write makes, those it links to, and the folders
 named for them); a write names one transport (`"transports": ["http"]`), so it runs once on each host, its refusals
@@ -209,7 +210,7 @@ The folder is the format that matters most, because no importer stands between t
    again. Until the Rust host writes, this checks only what its start leaves in the folder; when it writes (R2), the
    Rust server makes rows here as the TypeScript one does in step 1, and the TypeScript server reads them.
 4. **A run across the switch** is `tests/parity/runs-swap.sh` (R3.5), a script of its own as it needs agents (the
-   fake claude) where `folder-swap.sh` runs none: on a fresh `--seed --fake-claude` folder, the first host starts a task
+   fake claude) where these steps run none: on a fresh `--seed --fake-claude` folder, the first host starts a task
    whose turn goes on until it is stopped; the server is restarted on the same folder and port as the other host (its
    launch file's binary swapped, `test-server.sh restart`), which re-attaches the run from its saved offset; then it
    steers it, stops it and ends it. TS→TS is the reference; TS→Rust, Rust→TS and Rust→Rust give its task and thread,
@@ -221,6 +222,10 @@ The folder is the format that matters most, because no importer stands between t
 
 The generated images (HE-148) are rows no RPC makes: step 1 adds two to the database, the Rust host takes one off its
 task and removes the other, and all the hosts list them.
+
+The assistant's morning brief is step 5, on a folder of its own with the fake claude: each host in turn keeps one after a
+turn of its assistant, and the next reads it the same (`tests/parity/folder-cases-brief.json`), then changes that day's
+version rather than adding one.
 
 Further families of rows (threads, runs, reviews, workflows, automations, documents, attachments, learning, links)
 join step 1 and the cases file as the Rust host reads them.
@@ -392,8 +397,8 @@ and `threadFollow.test.mjs` (where a thread is scrolled as it grows, and a subag
 #### On a CI runner
 
 All 120 files on one runner took gpui-ts 34 minutes and gpui-rust past the job's 40, so `ui-pairing` runs each GPUI
-pairing in thirds (vitest's `--shard=i/3` over the pairing's list, by a hash of each file's name: the same third on
-each host), 30 minutes a runner; react-rust stays whole. On gpui-ts three files failed there that passed on a desktop
+pairing in quarters (vitest's `--shard=i/4` over the pairing's list, by a hash of each file's name: the same quarter on
+each host; thirds grew to 25 minutes), 30 minutes a runner; react-rust stays whole. On gpui-ts three files failed there that passed on a desktop
 machine. Run as the runner has it (`taskset -c 0-3`, two files at a time, 15 s a step) with busy loops on the same CPUs,
 each failed on this machine too, for these causes:
 
@@ -843,7 +848,7 @@ starting its own test servers ([06-switch.md](06-switch.md) is how a machine swi
 | `tests/parity/runs-flow.sh claude`, `codex`, `acp` | the same, each; `codex` with `HUNTAWAY_FAKES=rust` (rust/testing's fake-codex) too |
 | `tests/parity/runs-swap.sh` (plain and its background round), `--agent codex` (also with `HUNTAWAY_FAKES=rust`), `--review`, `--workflow` | the same, all four ways each |
 | `node scripts/cli-diff.mjs` | 89 same, 0 differ, 3 known (`import-legacy`, `--wizard`, `--completions zsh`) |
-| `node scripts/rehearsal-check.mjs` | all checks pass; 245 of 250 outcomes the same, the 5 others reads the Rust host doesn't serve on a rehearsal: `board.previewStatus` and `projects.systemPrompt` (not ported on either Rust server), `workflows.list`, `workflows.get`, `workflows.runsOfTask` (a read-only server builds no flow area) |
+| `node scripts/rehearsal-check.mjs` | all checks pass; 251 of 254 outcomes the same (since `board.previewStatus` and `projects.systemPrompt` were ported), the 3 others reads the Rust host doesn't serve on a rehearsal: `workflows.list`, `workflows.get`, `workflows.runsOfTask` (a read-only server builds no flow area) |
 | `pnpm test:ui` (React on TypeScript) with the GPUI build in rust/web/dist, so the servers serve it at `/` and the harness's `huntaway_ui=react` cookie gets React | 118 of 120 files at once; the other 2 (`workflowPresets`, `learning`: a page still blank, a quiz's turn, at 5 s and 20 s under the load of 120 files) pass run again on their own |
 | `ui-compare.mjs` on `board`, `settings.server`, `settings.shortcuts`, `settings.experiments` | 1.57 %, 0.98 %, 0.88 %, 0.42 % (the new *Use the new UI* switch, on in the GPUI page and off in the React one by design, masked) |
 | By hand: both servers, `/` with no cookie and no `?server=` | the GPUI board, live (a task made over RPC shows); Settings → Experiments → *Use the new UI* off gives the React app (`huntaway_ui=react`), on gives the GPUI one; `test-server.sh --ui react` gives React with no cookie, kept across `restart` |
@@ -895,7 +900,7 @@ Added to `.github/workflows/test.yml`; `green` needs them all.
 | `rust-wasm` | `cargo build -p huntaway-web --target wasm32-unknown-unknown --profile web` (LLVM), `wasm-bindgen` at the version the lockfile has, the size budget |
 | `rust-release` | `cargo build --release -p huntaway-server` (LLVM), and the release smoke test (`huntaway-rs --version`, a start to the ready line) |
 | `e2e-rust` | `pnpm test:e2e` with `HUNTAWAY_IMPL=rust` and the Cranelift build of `huntaway-rs` |
-| `ui (pairing, shard)` | `pnpm test:ui` for each pairing's files, three shards as now |
+| `ui (pairing, shard)` | `pnpm test:ui` for each pairing's files, four shards on the GPUI page |
 | `compare (shard)` | `ui-compare.mjs` over every screen; the diff images and the table uploaded as an artefact |
 
 **`desktop-macos.yml`** is a workflow of its own, on a pull request that changes `rust/` or the packaging scripts: on

@@ -112,7 +112,8 @@ fn profile(id: &str, label: &str) -> BrowserProfile {
 /// A Chromium directory's profiles, from its `Local State` JSON, `Default` first. Falls back to `Default`.
 pub fn chromium_profiles(local_state: Option<&str>) -> Vec<BrowserProfile> {
     let fallback = || vec![profile("Default", "Default")];
-    let Some(v) = local_state.and_then(|s| serde_json::from_str::<Value>(s).ok()) else {
+    let Some(v) = local_state.and_then(|s| huntaway_protocol::json_text::from_str::<Value>(s).ok())
+    else {
         return fallback();
     };
     // The schema: `profile` and `info_cache` optional, each entry a struct with an optional string `name`; a value of

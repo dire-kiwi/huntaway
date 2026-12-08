@@ -66,7 +66,7 @@ impl GitHubAccess for GitHubAccessLive {
                 .await
                 .map_err(|e| GitHubUnavailable { reason: e.message })?;
             if out.code == Some(0) {
-                return serde_json::from_str::<PullRequestView>(&out.stdout)
+                return huntaway_protocol::json_text::from_str::<PullRequestView>(&out.stdout)
                     .map(Some)
                     .map_err(|_| GitHubUnavailable {
                         reason: format!(

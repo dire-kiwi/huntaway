@@ -40,6 +40,12 @@ const SHALLOW: usize = 100;
 /// Stack to grow by per level of nesting when reading deeper JSON, generous for a debug build.
 const STACK_PER_LEVEL: usize = 16 * 1024;
 
+/// The text of bytes another program, a user's file or the network gave, as `TextDecoder` reads them (a file read, a
+/// body): bytes that aren't UTF-8 as U+FFFD, and no byte order mark.
+pub fn text_of(bytes: &[u8]) -> Cow<'_, str> {
+    String::from_utf8_lossy(bytes.strip_prefix(b"\xef\xbb\xbf").unwrap_or(bytes))
+}
+
 /// Reads JSON text as `T`, as `JSON.parse` would read it: lone surrogate escapes as U+FFFD, nesting up to
 /// [`MAX_DEPTH`].
 ///
@@ -74,6 +80,19 @@ pub fn from_str_as<T: DeserializeOwned>(text: &str) -> serde_json::Result<T> {
 /// on a worker's.
 pub fn from_str_shallow<T: DeserializeOwned>(text: &str) -> serde_json::Result<T> {
     serde_json::from_str(&prepare(text).0)
+}
+
+/// The `id` of an answer (a message with an `id` and no `method`, as JSON-RPC's and CDP's are) that [`from_str`] couldn't
+/// read whole (too deep, a field of another type), so that what waits for it is told now rather than never.
+pub fn answer_id(text: &str) -> Option<i64> {
+    #[derive(serde::Deserialize)]
+    struct Answer {
+        id: i64,
+        method: Option<serde::de::IgnoredAny>,
+    }
+    // Skipping the other fields doesn't recurse: any depth reads.
+    let answer: Answer = serde_json::from_str(&prepare(text).0).ok()?;
+    answer.method.is_none().then_some(answer.id)
 }
 
 /// Runs `f` on a stack big enough for recursive code over a value `depth` levels deep (a clone, a drop, a write, a
@@ -250,6 +269,27 @@ mod tests {
         // Text that isn't JSON still fails.
         assert!(from_str::<Value>(r#""\ud83"#).is_err());
         assert!(from_str::<Value>("not json").is_err());
+    }
+
+    #[test]
+    fn bytes_read_as_a_text_decoder_reads_them() {
+        assert_eq!(text_of(b"a\xffb"), "a\u{fffd}b");
+        assert_eq!(text_of(b"\xef\xbb\xbf{}"), "{}");
+        assert!(matches!(text_of("é".as_bytes()), Cow::Borrowed("é")));
+    }
+
+    #[test]
+    fn an_answer_too_deep_to_read_still_says_whose_it_is() {
+        let deep = nested(MAX_DEPTH * 100);
+        assert_eq!(
+            answer_id(&format!(r#"{{"result":{deep},"x":"\ud83d","id":7}}"#)),
+            Some(7)
+        );
+        assert_eq!(
+            answer_id(&format!(r#"{{"id":7,"method":"m","params":{deep}}}"#)),
+            None
+        );
+        assert_eq!(answer_id("not json"), None);
     }
 
     fn nested(depth: usize) -> String {

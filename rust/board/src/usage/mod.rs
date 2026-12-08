@@ -27,7 +27,9 @@ use std::pin::Pin;
 use std::sync::{Arc, Mutex};
 
 use huntaway_platform::db::Db;
+use huntaway_platform::files::read_text;
 use huntaway_protocol::contracts::usage::{Usage, UsageAccount, UsageLimit};
+use huntaway_protocol::json_text;
 use huntaway_shared::acp::is_antigravity;
 use huntaway_store::rows::agent_config::{self, AgentConfigRow};
 use huntaway_store::rows::json::Agent;
@@ -100,7 +102,7 @@ fn expand_tilde(p: &str, home: &str) -> String {
 
 /// A settings.json's `env.ANTHROPIC_BASE_URL`, when it's an http(s) URL (`settingsBaseUrl`).
 pub fn settings_base_url(text: &str) -> Option<String> {
-    let v: Value = serde_json::from_str(text).ok()?;
+    let v: Value = json_text::from_str(text).ok()?;
     let url = match field(field(Some(&v), "env"), "ANTHROPIC_BASE_URL") {
         None | Some(Value::Null) => "",
         Some(Value::String(s)) => s.trim(),
@@ -118,7 +120,7 @@ pub fn settings_base_url(text: &str) -> Option<String> {
 
 /// A JSON body's `error.message`, if it has one.
 fn error_message(text: &str) -> Option<String> {
-    let v: Value = serde_json::from_str(text).ok()?;
+    let v: Value = json_text::from_str(text).ok()?;
     field(field(Some(&v), "error"), "message")
         .and_then(Value::as_str)
         .map(str::to_owned)
@@ -210,17 +212,20 @@ impl Usages {
         }
     }
 
-    /// Changes `config`'s entry (made if there's none); its usage, if `f` changed it.
-    fn change(&self, config: &str, f: impl FnOnce(&Entry) -> Option<Entry>) -> Option<Usage> {
+    /// Changes `config`'s entry (made if there's none), publishing its usage if that changed: while the state is held, so
+    /// that two changes' events go out in their order.
+    fn change(&self, config: &str, f: impl FnOnce(&Entry) -> Option<Entry>) {
         let mut state = self.state();
         let have = state.get(config).cloned().unwrap_or_else(|| Entry {
             usage: Usage::empty(config),
             fetched: None,
         });
-        let next = f(&have)?;
-        let usage = next.usage.clone();
+        let Some(next) = f(&have) else { return };
+        // The board shows it (the sidebar's poll of `host.usage` doesn't read the answer).
+        if next.usage != have.usage {
+            self.emit(&next.usage);
+        }
         state.insert(config.to_owned(), next);
-        Some(usage)
     }
 
     fn folder(&self, row: &AgentConfigRow) -> String {
@@ -240,7 +245,7 @@ impl Usages {
         if let Some(url) = row.api_url.as_ref().filter(|u| !u.trim().is_empty()) {
             return Some(url.clone());
         }
-        let text = std::fs::read_to_string(format!("{}/settings.json", self.folder(row))).ok()?;
+        let text = read_text(format!("{}/settings.json", self.folder(row))).ok()?;
         settings_base_url(&text)
     }
 
@@ -251,7 +256,7 @@ impl Usages {
         // HE-87: on a Mac, from the keychain, where Claude Code keeps it.
         let raw = match self.logins.get() {
             Some(l) => l.of(&row.config_dir).read().await,
-            None => std::fs::read_to_string(&file).ok(),
+            None => read_text(&file).ok(),
         };
         let Some(raw) = raw else {
             return Err(if std::path::Path::new(&file).exists() {
@@ -261,7 +266,7 @@ impl Usages {
             });
         };
         let creds: Value =
-            serde_json::from_str(&raw).map_err(|e| format!("Can't parse {file}: {e}"))?;
+            json_text::from_str(&raw).map_err(|e| format!("Can't parse {file}: {e}"))?;
         let oauth = match field(Some(&creds), "claudeAiOauth") {
             None | Some(Value::Null) => {
                 return Err("Not signed in with a Claude subscription".into());
@@ -292,7 +297,7 @@ impl Usages {
             return Err(format!("Usage request failed ({}){msg}", res.status));
         }
         let v: Value =
-            serde_json::from_str(&res.body).map_err(|e| format!("Bad usage response: {e}"))?;
+            json_text::from_str(&res.body).map_err(|e| format!("Bad usage response: {e}"))?;
         let plan = field(Some(oauth), "subscriptionType")
             .and_then(Value::as_str)
             .map(str::to_owned);
@@ -319,7 +324,7 @@ impl Usages {
             })
             .await
             .map_err(|why| format!("Proxy request failed: {why}"))?;
-        let v: Option<Value> = serde_json::from_str(&res.body).ok();
+        let v: Option<Value> = json_text::from_str(&res.body).ok();
         if !(200..300).contains(&res.status) {
             let msg = match field(v.as_ref(), "error") {
                 Some(Value::String(s)) => s.clone(),
@@ -375,7 +380,7 @@ impl Usages {
                     .and_then(Value::as_str)
                     .unwrap_or_default();
                 if status.and_then(Value::as_f64) == Some(200.) {
-                    serde_json::from_str::<Value>(t)
+                    json_text::from_str::<Value>(t)
                         .map(|v| limits::parse_limits(&v))
                         .map_err(|e| format!("Bad usage response: {e}"))
                 } else {
@@ -484,9 +489,8 @@ impl Usages {
         };
         let now = self.now();
         let at = limits::iso(now);
-        let before = self.state().get(&row.id).map(|e| e.usage.clone());
         let ok = result.is_ok();
-        let after = self.change(&row.id, |e| {
+        self.change(&row.id, |e| {
             Some(match &result {
                 // A fresh fetch is the whole picture: limits it no longer reports go.
                 Ok(f) => Entry {
@@ -514,12 +518,6 @@ impl Usages {
                 },
             })
         });
-        // The board shows what was fetched (the sidebar's poll of `host.usage` doesn't read the answer).
-        if let Some(after) = after
-            && Some(&after) != before.as_ref()
-        {
-            self.emit(&after);
-        }
         if let Err(why) = &result {
             tracing::debug!(module = "usage", "config={} fetch failed: {why}", row.id);
         }
@@ -587,7 +585,7 @@ impl Usages {
         {
             return;
         }
-        let changed = self.change(config, |e| {
+        self.change(config, |e| {
             (e.usage.out_until != until).then(|| Entry {
                 usage: Usage {
                     out_until: until.clone(),
@@ -596,9 +594,6 @@ impl Usages {
                 fetched: e.fetched,
             })
         });
-        if let Some(u) = changed {
-            self.emit(&u);
-        }
     }
 
     /// Limits a run reported for `config` (and its plan, if it said): merged in, `usage` emitted if they changed.
@@ -607,7 +602,7 @@ impl Usages {
             return;
         }
         let at = limits::iso(self.now());
-        let changed = self.change(config, |e| {
+        self.change(config, |e| {
             let merged = limits::merge_limits(&e.usage.limits, fresh);
             let next_plan = plan.clone().or_else(|| e.usage.plan.clone());
             let same = next_plan == e.usage.plan && merged == e.usage.limits;
@@ -621,9 +616,6 @@ impl Usages {
                 fetched: e.fetched,
             })
         });
-        if let Some(u) = changed {
-            self.emit(&u);
-        }
     }
 
     /// A `rate_limit_event` line from a run on `config`: its session and weekly limits merged in, and whether it is out

@@ -49,8 +49,8 @@ pub struct Client {
 
 /// The client in a `client_secret.json`.
 pub fn read_client(text: &str) -> Result<Client, String> {
-    let v: Value =
-        serde_json::from_str(text).map_err(|_| "the client secret file isn't JSON".to_owned())?;
+    let v: Value = huntaway_protocol::json_text::from_str(text)
+        .map_err(|_| "the client secret file isn't JSON".to_owned())?;
     let (c, web) = match (v.get("installed"), v.get("web")) {
         (Some(c), _) if c.is_object() => (c, false),
         (_, Some(c)) if c.is_object() => (c, true),
@@ -142,7 +142,9 @@ pub fn id_token_email(id_token: &str) -> Option<String> {
     let bytes = base64::engine::general_purpose::URL_SAFE_NO_PAD
         .decode(payload)
         .ok()?;
-    let v: Value = serde_json::from_slice(&bytes).ok()?;
+    let v: Value =
+        huntaway_protocol::json_text::from_str(&huntaway_protocol::json_text::text_of(&bytes))
+            .ok()?;
     v.get("email").and_then(Value::as_str).map(str::to_owned)
 }
 
@@ -341,7 +343,7 @@ pub async fn sign_in(
         .post(&client.token_uri, form)
         .await
         .map_err(|e| format!("exchanging Google's code for tokens: {e}"))?;
-    let answer: Option<Value> = serde_json::from_str(&body).ok();
+    let answer: Option<Value> = huntaway_protocol::json_text::from_str(&body).ok();
     let token = match answer {
         Some(a) if (200..300).contains(&status) => a,
         a => {
@@ -401,7 +403,7 @@ async fn google_auth(
     let home = std::env::var("HOME").unwrap_or_else(|_| "/".into());
     let secret_path = client_secret
         .unwrap_or_else(|| huntaway_assistant::assistant::google::default_client_secret(&home));
-    let text = std::fs::read_to_string(&secret_path).map_err(|e| {
+    let text = huntaway_platform::files::read_text(&secret_path).map_err(|e| {
         // Effect's `PlatformError` message: its reason, the method and the path.
         let reason = match e.kind() {
             std::io::ErrorKind::NotFound => "NotFound",

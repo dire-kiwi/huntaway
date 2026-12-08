@@ -3,11 +3,12 @@
 //! writes a summary of what changed for the user to read before merging it. It works read-only in the task's worktree,
 //! in a thread of its own: a `review` thread of type `summary` under the task, run like a reviewer but not one of its
 //! reviewers. Its last message is the summary, kept in the task's `summaries` with the commit it describes. A summary
-//! in progress is stopped when the task's agent starts working again. The context meter's clear comes with R3.6.
+//! in progress is stopped when the task's agent starts working again.
 
 use std::collections::HashMap;
 use std::sync::Arc;
 
+use huntaway_agents::context_meter::ContextMeter;
 use huntaway_board::tasks::columns::TaskColumns;
 use huntaway_board::tasks::repo as tasks;
 use huntaway_board::{Areas, new_id, now};
@@ -92,6 +93,18 @@ pub(crate) fn in_project(areas: &Areas, task: &Task) -> R<Option<ProjectRow>> {
     }
 }
 
+/// `ContextMeter.clear`: the thread starts a new conversation.
+pub(super) fn clear_meter(meter: Option<&Arc<ContextMeter>>, thread: &str) {
+    if let Some(m) = meter
+        && let Err(e) = m.clear(thread)
+    {
+        tracing::error!(
+            module = "reviews",
+            "task={thread} clearing its context: {e:?}"
+        );
+    }
+}
+
 pub struct Summaries {
     pub areas: Arc<Areas>,
     pub runs: Arc<Runs>,
@@ -99,6 +112,8 @@ pub struct Summaries {
     pub base: Arc<TaskBase>,
     pub threads: Arc<Threads>,
     pub readers: Arc<ThreadReaders>,
+    /// Cleared with a thread's conversation, whose context it shows. None in tests that leave it out.
+    pub meter: Option<Arc<ContextMeter>>,
 }
 
 impl Summaries {
@@ -347,6 +362,7 @@ impl Summaries {
                 },
             )
             .await?;
+            clear_meter(self.meter.as_ref(), &thread.id);
         }
         // The agent may have started again meanwhile (and found no summary to stop): recorded only if it hasn't.
         // Its runs as this transaction sees them (`Runs::is_running` reads on a connection of its own).

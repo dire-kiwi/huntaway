@@ -22,7 +22,7 @@ fn empty_graph() -> WorkflowGraph {
 }
 
 fn graph_of(text: &str) -> WorkflowGraph {
-    serde_json::from_str(text).unwrap_or_else(|_| empty_graph())
+    huntaway_protocol::json_text::from_str(text).unwrap_or_else(|_| empty_graph())
 }
 
 /// JSON text as `JSON.stringify` writes it.
@@ -59,8 +59,9 @@ pub fn run_of(r: RunRow) -> Option<RunState> {
     let source: WorkflowRunSource = serde_json::from_value(json!(r.source)).ok()?;
     let state: WorkflowRunState = serde_json::from_value(json!(r.state)).ok()?;
     let nodes: IndexMap<String, WorkflowNodeRun> =
-        serde_json::from_str(&r.nodes).unwrap_or_default();
-    let rounds: IndexMap<String, i64> = serde_json::from_str(&r.rounds).unwrap_or_default();
+        huntaway_protocol::json_text::from_str(&r.nodes).unwrap_or_default();
+    let rounds: IndexMap<String, i64> =
+        huntaway_protocol::json_text::from_str(&r.rounds).unwrap_or_default();
     Some(RunState {
         graph: graph_of(&r.graph),
         id: r.id,
@@ -165,4 +166,26 @@ pub fn emit_runs_changed(tx: &mut Tx<'_>, task: &str) {
         "workflow_runs_changed",
         [("task_id".to_owned(), json!(task))],
     );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A name cut inside an emoji, as the TypeScript host's `JSON.stringify` writes it: the graph is still the graph, not
+    /// an empty one the next save would keep.
+    #[test]
+    fn a_graph_with_half_an_emoji_in_it_is_read() {
+        let w = workflow_of(WorkflowRow {
+            id: "w".into(),
+            project_id: "p".into(),
+            name: "n".into(),
+            enabled: true,
+            graph: r#"{"nodes":[],"edges":[{"from":"a","port":"cut \ud83d","to":"b"}]}"#.into(),
+            created_at: String::new(),
+            updated_at: String::new(),
+        });
+        assert_eq!(w.graph.edges.len(), 1);
+        assert!(workflow_row(&w).graph.contains("cut \u{fffd}"));
+    }
 }

@@ -1,6 +1,7 @@
 //! `suggest_task_actions` (mcp/tools/suggestions.ts, with assistant/suggestionText.ts and `Suggestions.post`; HE-61):
 //! the assistant, or a routine's thread under it, puts a list of tasks and what it suggests doing with each as a card
-//! in the assistant's thread. Picking on a row (`Suggestions.act`) is the assistant area's, not ported yet.
+//! in the assistant's thread. Picking on a row (`Suggestions.act`) is the assistant area's (huntaway-assistant's
+//! `assistant::suggestions`).
 
 use std::sync::Arc;
 

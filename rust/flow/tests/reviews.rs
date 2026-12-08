@@ -12,6 +12,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicU16;
 use std::sync::{Arc, Mutex};
 
+use huntaway_agents::context_meter::ContextMeter;
 use huntaway_agents::prompts::Prompts;
 use huntaway_board::Areas;
 use huntaway_flow::review::model::Submitted;
@@ -20,7 +21,7 @@ use huntaway_flow::review::reviews::{Reviews, outcome_of};
 use huntaway_flow::review::summaries::Summaries;
 use huntaway_flow::writes::FlowError;
 use huntaway_git::board::{Board, DeleteRefused, Level, Reads, TaskColumns, TaskNotFound};
-use huntaway_git::github_access::NoGitHub;
+use huntaway_git::github_access::{BoxFut, NoGitHub};
 use huntaway_git::{Git, TaskBase};
 use huntaway_platform::changes::{Actor, Change, RunExitStatus};
 use huntaway_platform::db::Db;
@@ -62,8 +63,13 @@ const PROJECT: &str = "pr";
 struct NoBoard;
 
 impl Board for NoBoard {
-    fn change(&self, id: &str, _: &TaskColumns) -> Result<TaskRow, TaskNotFound> {
-        Err(TaskNotFound { id: id.to_owned() })
+    fn change<'a>(
+        &'a self,
+        id: &'a str,
+        _: TaskColumns,
+        _: Actor,
+    ) -> BoxFut<'a, Result<TaskRow, TaskNotFound>> {
+        Box::pin(async move { Err(TaskNotFound { id: id.to_owned() }) })
     }
     fn notice(&self, _: &str, _: Level, _: &str, _: Option<&str>) {}
     fn delete_project(&self, _: &str) -> Result<(), DeleteRefused> {
@@ -261,6 +267,7 @@ impl World {
             reviews: true,
             tokens: None,
             dev_servers: None,
+            find_pull_request: None,
         });
         let agent_env: Vec<(String, Option<String>)> = vec![
             ("GIT_CONFIG_GLOBAL".into(), Some("/dev/null".into())),
@@ -274,6 +281,7 @@ impl World {
             tmp.path().join("home").to_string_lossy().into_owned(),
             Some("/dev/null".into()),
         ));
+        let meter = ContextMeter::new(db.clone(), readers.clone());
         let summaries = Arc::new(Summaries {
             areas: areas.clone(),
             runs: runs.clone(),
@@ -281,6 +289,7 @@ impl World {
             base: base.clone(),
             threads: threads.clone(),
             readers: readers.clone(),
+            meter: Some(meter.clone()),
         });
         let reviews = Arc::new(Reviews {
             areas: areas.clone(),
@@ -289,6 +298,7 @@ impl World {
             base,
             threads: threads.clone(),
             readers: readers.clone(),
+            meter: Some(meter.clone()),
             summaries: summaries.clone(),
         });
         // The server's reactor's steps for these changes (lifecycle/reactor.rs).
@@ -331,6 +341,15 @@ impl World {
             scripted,
             _reactor: reactor,
         }
+    }
+
+    /// What a thread's last conversation left on its context meter.
+    fn set_context(&self, id: &str) {
+        self.set_task(
+            id,
+            r#"context = '{"tokens":9000,"max_tokens":200000,"compact_at":null,"model":null,"updated_at":"2026-11-12T00:00:00.000Z","detail_at":null}', context_detail = '{}'"#,
+        );
+        assert!(self.task(id).context.is_some());
     }
 
     /// The launches' ends held so far, handed to the reactor.
@@ -827,7 +846,8 @@ async fn each_reviewer_reviews_in_a_thread_of_its_own_kept_to_the_next_review() 
             .count(),
         1
     );
-    // Reviewed again with other settings, the same threads follow them.
+    // Reviewed again with other settings, the same threads follow them, from a clean slate.
+    w.set_context(&a);
     w.set_project(&format!(
         "reviewers = {}",
         reviewers(json!([{ "claude_config_id": null, "model": "opus", "effort": null }]))
@@ -843,6 +863,7 @@ async fn each_reviewer_reviews_in_a_thread_of_its_own_kept_to_the_next_review() 
         vec![a.clone()]
     );
     assert!(skills(&a).is_empty());
+    assert_eq!(w.task(&a).context, None);
     w.settle().await;
 }
 
@@ -1634,6 +1655,12 @@ async fn a_summary_is_what_its_summarizer_wrote_since_it_was_asked() {
     let again = w.reviewer(&thread);
     w.ends(&again, true, true).await;
     assert_eq!(w.summaries_of()[0].state, SummaryState::Failed);
+    // Asked for again, it's written in a new conversation.
+    w.set_context(&thread);
+    w.summaries.start(TASK, true).await.unwrap();
+    assert_eq!(w.summaries_of()[0].thread_id, thread);
+    assert_eq!(w.task(&thread).context, None);
+    w.settle().await;
 }
 
 #[tokio::test]

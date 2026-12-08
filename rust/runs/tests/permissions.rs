@@ -1794,3 +1794,32 @@ async fn a_deleted_tasks_waiters_are_told_it_expired() {
     assert_eq!(p.told.await.unwrap(), deny(EXPIRED));
     let _ = PermissionDecision::Allow;
 }
+
+#[tokio::test]
+async fn a_deleted_projects_approvals_expire_and_the_agent_that_asked_is_told() {
+    let t = T::new();
+    let _watching = t.permissions.spawn_projects_deleted(t.db.events());
+    let (_, run) = t.running_task(None, None);
+    let mut asked = vec![];
+    for (call, project) in [("c1", "gone"), ("c2", "kept")] {
+        let (permissions, asker) = (t.permissions.clone(), Asker::new(run.clone(), call));
+        let input =
+            json!({"project": {"id": project}, "changes": [], "apply": {"setup_script": "make"}});
+        asked.push(tokio::spawn(async move {
+            permissions
+                .approve(&asker, PromptKind::Project, "update_project", &input)
+                .await
+                .unwrap()
+        }));
+        t.permissions.asking(call).await;
+    }
+    // Deleted, from another project's thread than the one that asks.
+    t.db.events()
+        .emit("project_deleted", [("id".into(), json!("gone"))]);
+    // A limit, so that an approval nobody answers fails the test rather than hang it.
+    let told = tokio::time::timeout(std::time::Duration::from_secs(20), asked.remove(0));
+    let told = told.await.expect("the agent is answered").unwrap();
+    assert_eq!(told, Err(EXPIRED.to_owned()));
+    assert_eq!(t.pending(), 1, "the other project's still waits");
+    asked.remove(0).abort();
+}

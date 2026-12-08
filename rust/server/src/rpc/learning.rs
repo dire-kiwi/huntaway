@@ -2,7 +2,6 @@
 //! `huntaway-assistant`'s learning area. The area refuses while the experiment is off.
 
 use huntaway_assistant::learning::service::Of;
-use huntaway_platform::changes::Actor;
 use huntaway_protocol::errors::RpcError;
 use huntaway_protocol::rpc::learning as l;
 
@@ -34,7 +33,12 @@ pub fn register(r: &mut Registry) {
         board(call.server.learning.update(&p.id, &p.patch).await)
     });
     r.method::<l::Remove, _, _>(|call, p| async move {
-        match call.server.learning.remove(&p.id, &Actor::User).await {
+        match call
+            .server
+            .learning
+            .remove(&p.id, &super::tasks::actor(&call))
+            .await
+        {
             // Effect encodes a `void` success as null.
             Ok(()) => success(()),
             Err(e) => answer::<()>(Err(board_fail(e))),

@@ -65,7 +65,11 @@ fn data_folder(name: &str) -> PathBuf {
 
 /// Starts the binary as scripts/test-server.sh does, and waits for its ready line.
 fn serve(name: &str) -> Served {
-    let dir = data_folder(name);
+    serve_in(data_folder(name))
+}
+
+/// [`serve`] over the data folder `dir`.
+fn serve_in(dir: PathBuf) -> Served {
     let mut child = Command::new(env!("CARGO_BIN_EXE_huntaway-rs"))
         .args([
             "serve",
@@ -264,6 +268,36 @@ async fn answers_rpc_over_http_as_the_ts_server() {
     assert_eq!(chunk["values"][0]["type"], "hello");
     assert_eq!(chunk["values"][1].to_string(), ts_snapshot().to_string());
     drop(response);
+
+    // A preview is asked for from here, through the host's SOCKS proxy unless it's on this machine.
+    let own = format!("{}/api/health", served.url);
+    for (tag, payload, value) in [
+        (
+            "host.updateSettings",
+            serde_json::json!({ "patch": { "socks_proxy": "socks5://127.0.0.1:1" } }),
+            None,
+        ),
+        (
+            "board.previewStatus",
+            serde_json::json!({ "url": own }),
+            Some(r#"{"up":true,"status":200}"#),
+        ),
+        (
+            "board.previewStatus",
+            serde_json::json!({ "url": "http://preview.test/" }),
+            Some(
+                r#"{"up":false,"status":null,"error":"Transport error (GET http://preview.test/), through the SOCKS proxy socks5://127.0.0.1:1"}"#,
+            ),
+        ),
+    ] {
+        let body = request_line("9", tag, &payload, Some(TOKEN));
+        let (_, _, text) = post(&client, &served.url, body).await;
+        let answer: Value = serde_json::from_str(&text).unwrap();
+        assert_eq!(answer["exit"]["_tag"], "Success", "{text}");
+        if let Some(value) = value {
+            assert_eq!(answer["exit"]["value"].to_string(), value);
+        }
+    }
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -613,4 +647,113 @@ async fn a_request_nested_too_deep_is_a_defect_and_the_host_goes_on() {
         served.child.try_wait().unwrap().is_none(),
         "the host exited"
     );
+}
+
+fn git(dir: &std::path::Path, args: &[&str]) {
+    let out = Command::new("git")
+        .arg("-C")
+        .arg(dir)
+        .args(["-c", "user.name=t", "-c", "user.email=t@t"])
+        .args(args)
+        .env("GIT_CONFIG_GLOBAL", "/dev/null")
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "git {args:?}: {out:?}");
+}
+
+fn repository(dir: &std::path::Path) {
+    git(dir, &["init", "-q"]);
+    git(dir, &["commit", "-q", "--allow-empty", "-m", "first"]);
+}
+
+/// The server reads what git says of its projects' folders again as they change outside the board (`gitSweeper`): every
+/// project's as it starts (then every 5 minutes), and every 3 s those that want worktrees and weren't ready for them.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_folder_that_becomes_a_repository_is_seen_and_its_tasks_get_worktrees() {
+    let dir = data_folder("git-sweep");
+    // The demo project wants no worktrees, so only the sweep of every project looks at its folder: a repository since
+    // the server last ran.
+    let demo = dir.join("demo");
+    std::fs::create_dir_all(&demo).unwrap();
+    repository(&demo);
+    let db = rusqlite::Connection::open(dir.join("board.db")).unwrap();
+    db.execute(
+        "UPDATE projects SET repo_path = ?1, use_worktrees = 0, is_git = 0, has_commits = 0 WHERE key = 'DEMO'",
+        [demo.to_str().unwrap()],
+    )
+    .unwrap();
+    let (demo_id, profile): (String, String) = db
+        .query_row(
+            "SELECT id, profile_id FROM projects WHERE key = 'DEMO'",
+            [],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .unwrap();
+    drop(db);
+    let served = serve_in(dir);
+    let client = reqwest::Client::new();
+    let call = async |tag: &str, payload: Value| -> Value {
+        let body = request_line("1", tag, &payload, Some(TOKEN));
+        let (_, _, text) = post(&client, &served.url, body).await;
+        let answer: Value = serde_json::from_str(&text).unwrap();
+        assert_eq!(answer["exit"]["_tag"], "Success", "{tag}: {text}");
+        answer["exit"]["value"].clone()
+    };
+
+    let mut watch = client
+        .post(format!("{}/api/rpc", served.url))
+        .body(request_line(
+            "watch",
+            "board.watch",
+            &serde_json::json!({}),
+            Some(TOKEN),
+        ))
+        .send()
+        .await
+        .unwrap();
+    let mut text = String::new();
+    // Until the board's snapshot or an event of it has the project with a repository's facts.
+    let mut ready = async |id: &str| {
+        let has = |v: &Value| v["id"] == id && v["is_git"] == true && v["has_commits"] == true;
+        loop {
+            while let Some(end) = text.find('\n') {
+                let line: String = text.drain(..=end).collect();
+                let chunk: Value = serde_json::from_str(&line).unwrap();
+                let seen = chunk["values"].as_array().unwrap().iter().any(|v| {
+                    has(&v["project"])
+                        || v["projects"]
+                            .as_array()
+                            .is_some_and(|all| all.iter().any(has))
+                });
+                if seen {
+                    return;
+                }
+            }
+            let chunk = tokio::time::timeout(PATIENCE, watch.chunk())
+                .await
+                .unwrap_or_else(|_| panic!("{id} never had its repository's facts"));
+            text.push_str(std::str::from_utf8(&chunk.unwrap().unwrap()).unwrap());
+        }
+    };
+    ready(&demo_id).await;
+
+    let folder = served.dir.join("later");
+    std::fs::create_dir_all(&folder).unwrap();
+    let project = call(
+        "projects.create",
+        serde_json::json!({ "project": { "profile_id": profile, "name": "Later", "repo_path": folder } }),
+    )
+    .await;
+    assert_eq!(
+        (&project["is_git"], &project["has_commits"]),
+        (&Value::Bool(false), &Value::Bool(false))
+    );
+    repository(&folder);
+    ready(project["id"].as_str().unwrap()).await;
+    let task = call(
+        "tasks.create",
+        serde_json::json!({ "task": { "project_id": project["id"], "title": "Build it" } }),
+    )
+    .await;
+    assert_eq!(task["use_worktree"], true);
 }

@@ -16,6 +16,7 @@ use axum::response::{IntoResponse, Response};
 use futures_util::{SinkExt, StreamExt};
 use huntaway_machine::terminal::{Attach, Incoming, Outgoing, TerminalError, TerminalSize};
 use huntaway_protocol::envelope::FromServer;
+use huntaway_protocol::json_text;
 use huntaway_protocol::ndjson::{MAX_LINE, NdjsonError, Parser};
 use tokio::sync::mpsc;
 
@@ -147,7 +148,8 @@ async fn otlp(
     if signal != "logs" {
         return json(StatusCode::OK, "{}".into());
     }
-    let Ok(value) = serde_json::from_slice::<serde_json::Value>(&body) else {
+    let Ok(value) = json_text::from_str_shallow::<serde_json::Value>(&json_text::text_of(&body))
+    else {
         return error(StatusCode::BAD_REQUEST, "not JSON");
     };
     let now = huntaway_store::columns::now_timestamp();

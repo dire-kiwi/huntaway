@@ -26,15 +26,21 @@ fn hex(bytes: &[u8]) -> String {
 /// StartupError reason.
 pub fn load_or_make(data: &DataDir, name: &str) -> Result<String> {
     let file = data.file(name);
-    if let Some(text) = read_text(&file) {
-        let value = text.trim();
-        if !value.is_empty() {
-            return Ok(value.to_owned());
+    let failed = |e: std::io::Error| Error::Startup(format!("can't read or make {name}: {e}"));
+    match std::fs::read(&file) {
+        Ok(bytes) => {
+            let text = crate::json_text::text_of(&bytes);
+            let value = text.trim();
+            if !value.is_empty() {
+                return Ok(value.to_owned());
+            }
         }
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+        // Not made again over one that is there: the host would be another to its hubs and links. (The TypeScript does.)
+        Err(e) => return Err(failed(e)),
     }
     let value = new_token();
-    write_private(&file, format!("{value}\n").as_bytes(), 0o600)
-        .map_err(|e| Error::Startup(format!("can't read or make {name}: {e}")))?;
+    write_private(&file, format!("{value}\n").as_bytes(), 0o600).map_err(failed)?;
     Ok(value)
 }
 
@@ -144,6 +150,24 @@ mod tests {
         let again = Identity::load(&data, None).unwrap();
         assert_eq!(again.host_id, "abc");
         assert_ne!(again.hub_token, first.hub_token);
+    }
+
+    #[test]
+    fn a_file_that_is_there_is_never_made_again() {
+        let dir = tempfile::tempdir().unwrap();
+        let data = DataDir::at(dir.path());
+        // Written, not read: only its owner's write bit. (Root reads it all the same.)
+        let file = data.file("host_id");
+        std::fs::write(&file, "mine\n").unwrap();
+        std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o200)).unwrap();
+        match load_or_make(&data, "host_id") {
+            Ok(v) => assert_eq!(v, "mine"),
+            Err(e) => assert!(e.to_string().contains("can't read or make host_id"), "{e}"),
+        }
+        std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o600)).unwrap();
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "mine\n");
+        std::fs::write(&file, b"caf\xe9\n").unwrap();
+        assert_eq!(load_or_make(&data, "host_id").unwrap(), "caf\u{fffd}");
     }
 
     #[test]

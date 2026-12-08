@@ -428,8 +428,9 @@ pub async fn probe(url: &str, token: &str) -> Result<HostInfo, RpcError> {
             .await
             .map_err(|e| unreachable(e.to_string()))?;
         for l in text.lines().filter(|l| !l.trim().is_empty()) {
-            let Ok(message) = serde_json::from_str::<huntaway_protocol::envelope::FromServer>(l)
-            else {
+            let Ok(message) = huntaway_protocol::json_text::from_str::<
+                huntaway_protocol::envelope::FromServer,
+            >(l) else {
                 continue;
             };
             let huntaway_protocol::envelope::FromServer::Exit { exit, .. } = message else {

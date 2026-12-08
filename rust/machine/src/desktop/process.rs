@@ -10,8 +10,10 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use huntaway_mcp::js;
+use huntaway_platform::lines::TextLines;
+use huntaway_protocol::json_text;
 use serde_json::{Value, json};
-use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
+use tokio::io::{AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio::sync::{mpsc, oneshot, watch};
 
 use super::cua::Env;
@@ -116,8 +118,24 @@ impl Shared {
     }
 
     fn on_line(&self, line: &str) {
-        let Ok(Value::Object(v)) = serde_json::from_str::<Value>(line) else {
-            return;
+        // As JSON.parse: a window's text cut inside an emoji has half of it, which strict JSON refuses.
+        let v = match json_text::from_str::<Value>(line) {
+            Ok(Value::Object(v)) => v,
+            Ok(_) => return,
+            Err(e) => {
+                let waiting = json_text::answer_id(line).and_then(|id| {
+                    self.pending
+                        .lock()
+                        .unwrap_or_else(|e| e.into_inner())
+                        .remove(&id)
+                });
+                if let Some(p) = waiting {
+                    let _ = p.send(Err(DriverError::new(format!(
+                        "Cua Driver's answer can't be read: {e}"
+                    ))));
+                }
+                return;
+            }
         };
         // Its own requests and notifications are dropped.
         if v.contains_key("method") {
@@ -205,8 +223,8 @@ impl DriverProcess {
             let shared = shared.clone();
             tokio::spawn(async move {
                 let Some(out) = stdout else { return };
-                let mut lines = BufReader::new(out).lines();
-                while let Ok(Some(line)) = lines.next_line().await {
+                let mut lines = TextLines::new(BufReader::new(out));
+                while let Some(line) = lines.next().await {
                     shared.on_line(&line);
                 }
             })
@@ -381,5 +399,39 @@ impl DriverProcess {
                 return self.exit_status().unwrap_or_else(|| "stopped".into());
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn an_answer_with_half_an_emoji_or_a_byte_that_isnt_utf8_is_read() {
+        let dir = tempfile::tempdir().unwrap();
+        let driver = dir.path().join("driver");
+        huntaway_platform::proc::write_executable(
+            &driver,
+            r#"#!/bin/bash
+read -r _
+echo '{"jsonrpc":"2.0","id":1,"result":{"title":"cut \ud83d"}}'
+read -r _
+printf '{"jsonrpc":"2.0","id":2,"result":{"title":"cut \xff"}}\n'
+read -r _
+deep=$(printf '[%.0s' {1..2000})$(printf ']%.0s' {1..2000})
+echo "{\"jsonrpc\":\"2.0\",\"id\":3,\"result\":$deep}"
+read -r _
+"#,
+        )
+        .unwrap();
+        let p = DriverProcess::start(&driver.to_string_lossy(), &Env::default());
+        let ask = || p.request("tools/call", json!({}), Duration::from_secs(20), "it");
+        assert_eq!(ask().await, Ok(json!({"title": "cut \u{fffd}"})));
+        assert_eq!(ask().await, Ok(json!({"title": "cut \u{fffd}"})));
+        // One deeper than is read fails its request then, not at its timeout.
+        let why = ask().await.unwrap_err().reason;
+        assert!(why.contains("can't be read"), "{why}");
+        p.close();
+        p.exited().await;
     }
 }

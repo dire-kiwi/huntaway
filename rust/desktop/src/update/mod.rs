@@ -358,7 +358,7 @@ pub fn latest_release(base: &str, token: &str, current: &str) -> Result<String, 
     let mut value = None;
     for line in text.lines().filter(|l| !l.trim().is_empty()) {
         use huntaway_protocol::envelope::FromServer;
-        match serde_json::from_str::<FromServer>(line) {
+        match huntaway_protocol::json_text::from_str::<FromServer>(line) {
             Ok(FromServer::Exit { exit, .. }) => {
                 value = Some(
                     huntaway_client::wire::exit_result(exit)
@@ -405,7 +405,7 @@ fn refusal(res: reqwest::blocking::Response, what: &str) -> String {
     let message = res
         .text()
         .ok()
-        .and_then(|t| serde_json::from_str::<Value>(&t).ok())
+        .and_then(|t| huntaway_protocol::json_text::from_str::<Value>(&t).ok())
         .and_then(|v| v["message"].as_str().map(str::to_owned))
         .filter(|m| !m.is_empty());
     format!(
@@ -466,8 +466,9 @@ pub fn find_package(
             return Err(refusal(res, &format!("Couldn't read release v{version}")));
         }
         release = Some(
-            res.json::<Value>()
+            res.text()
                 .ok()
+                .and_then(|t| huntaway_protocol::json_text::from_str::<Value>(&t).ok())
                 .filter(Value::is_object)
                 .ok_or_else(|| {
                     format!("Couldn't read release v{version}: GitHub's answer isn't a release.")

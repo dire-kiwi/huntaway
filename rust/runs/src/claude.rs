@@ -12,9 +12,9 @@
 //!
 //! Steers taken in are written in the line's transaction ([`ClaudeHooks::steered`]); a turn's end takes its checkpoint
 //! after the commit ([`ClaudeHooks::turn_recorded`]). Background work, the context meter and rate limits follow the commit
-//! too, through [`ClaudeHooks::after_line`] (`run_hooks.rs`). Not here yet: the board's tools and output styles seen
-//! at `init` (R7.2), and several lines to a transaction (`handleChunk`): each line is a transaction of its own, as the
-//! TypeScript's fallback is.
+//! too, through [`ClaudeHooks::after_line`] (`run_hooks.rs`). The tools a run had at `init` are recorded in its line's
+//! transaction, and the output styles it lists after it ([`ClaudeOutput::set_agent_tools`]). Not here: several lines to a
+//! transaction (`handleChunk`): each line is a transaction of its own, as the TypeScript's fallback is.
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};

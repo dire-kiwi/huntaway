@@ -304,7 +304,8 @@ impl Push {
         let kind = t["kind"].as_str().unwrap_or_default();
         let task_type = t["task_type"].as_str();
         let subs = self.subscribers(|s| rules::wants_prompt(&s.device.events, kind, task_type))?;
-        let input = serde_json::from_str::<Value>(&row.input).unwrap_or(Value::Null);
+        let input =
+            huntaway_protocol::json_text::from_str::<Value>(&row.input).unwrap_or(Value::Null);
         let id = t["id"].as_str().unwrap_or_default();
         self.send_all(
             subs,

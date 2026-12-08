@@ -4,8 +4,8 @@
 //! (a wait's command is a Bash call), GitHub (`PrWatch`, `Gh.shellEnv`) and the workflows' latest runs (R7.4,
 //! `WorkflowEngine.latestRuns` for `get_task`).
 //!
-//! Still missing, each for its area: `Reviews.submit` (R5.4; `submit_review` says it isn't available), `BackgroundWork.sync` (the background work isn't ported: `background_wait` records the run's
-//! file, and the task's card follows on the run's next line).
+//! Two tools are registered over the board's by their own areas, so their links here aren't reached: `submit_review`
+//! (`flow_area::register_tools`) and `background_wait` (`runs_area`).
 
 use std::sync::Arc;
 

@@ -103,7 +103,7 @@ pub fn gh_error(out: &GhResult) -> String {
 /// What `task`'s agent has been told about pull request `key`, read on the caller's connection or transaction.
 pub fn read_row(c: &rusqlite::Connection, task: &str, key: &str) -> Option<WatchRow> {
     let text = rows::get(c, task, key).ok().flatten()?;
-    match serde_json::from_str(&text) {
+    match huntaway_protocol::json_text::from_str(&text) {
         Ok(row) => Some(row),
         Err(e) => {
             tracing::warn!(
@@ -307,7 +307,7 @@ impl PrWatch {
             .await
             .map_err(|e| unreadable_by(e.message))?;
         // gh prints GraphQL errors' answer too, and exits with 1.
-        if let Ok(v) = serde_json::from_str::<Value>(&out.stdout)
+        if let Ok(v) = huntaway_protocol::json_text::from_str::<Value>(&out.stdout)
             && obj_or_null(Some(&v)).is_some()
         {
             return Ok(v);

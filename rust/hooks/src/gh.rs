@@ -5,6 +5,7 @@
 
 use std::io::Write;
 
+use huntaway_protocol::json_text;
 use huntaway_shared::approval_rules::{HookAnswer, HookOutput, PermissionDecision, field};
 use huntaway_shared::shell::runs_program;
 use serde_json::Value;
@@ -47,7 +48,7 @@ pub fn bash_hook(
 ) -> i32 {
     let Some(call) = input()
         .ok()
-        .and_then(|text| serde_json::from_str::<Value>(&text).ok())
+        .and_then(|text| json_text::from_str::<Value>(&text).ok())
     else {
         let _ = writeln!(err, "{UNREADABLE}");
         return 2;
@@ -120,6 +121,23 @@ mod tests {
             None
         );
         assert_eq!(hook_denial(&json!({ "tool_name": "Bash" })), None);
+    }
+
+    #[test]
+    fn reads_a_command_with_half_an_emoji_in_it() {
+        for (command, denied) in [
+            (r"echo cut \ud83d", false),
+            (r"gh pr view cut \ud83d", true),
+        ] {
+            let call = format!(r#"{{"tool_name":"Bash","tool_input":{{"command":"{command}"}}}}"#);
+            let (mut out, mut err) = (vec![], vec![]);
+            assert_eq!(
+                bash_hook(move || Ok(call), &mut out, &mut err),
+                0,
+                "{command}"
+            );
+            assert_eq!(!out.is_empty(), denied, "{command}");
+        }
     }
 
     #[test]

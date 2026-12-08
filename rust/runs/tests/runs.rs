@@ -1181,3 +1181,141 @@ async fn sessions_are_compacted_once_idle_for_50_minutes_while_their_prompt_cach
     let t = b.task(&idle);
     assert_eq!((t.status, t.running), (Status::InReview, true));
 }
+
+// ---- a set's lead's end (SetRuns.test.ts; HE-118) ----
+
+/// The git area's board: these tests write nothing through it.
+struct NoGitBoard;
+
+impl huntaway_git::board::Board for NoGitBoard {
+    fn change<'a>(
+        &'a self,
+        id: &'a str,
+        _: huntaway_git::board::TaskColumns,
+        _: huntaway_platform::changes::Actor,
+    ) -> huntaway_git::github_access::BoxFut<
+        'a,
+        Result<huntaway_store::rows::task::TaskRow, huntaway_git::board::TaskNotFound>,
+    > {
+        Box::pin(async move { Err(huntaway_git::board::TaskNotFound { id: id.to_owned() }) })
+    }
+    fn notice(&self, _: &str, _: huntaway_git::board::Level, _: &str, _: Option<&str>) {}
+    fn delete_project(&self, _: &str) -> Result<(), huntaway_git::board::DeleteRefused> {
+        Ok(())
+    }
+    fn delete_profile(&self, _: &str) -> Result<(), huntaway_git::board::DeleteRefused> {
+        Ok(())
+    }
+}
+
+#[tokio::test]
+async fn a_leads_finished_run_moves_those_with_work_to_in_review_and_looks_up_their_pull_requests()
+{
+    let mut b = Board::new(false);
+    let env: Vec<(String, Option<String>)> = [
+        ("GIT_CONFIG_GLOBAL", "/dev/null"),
+        ("GIT_CONFIG_NOSYSTEM", "1"),
+    ]
+    .map(|(k, v)| (k.to_owned(), Some(v.to_owned())))
+    .into();
+    b.ends.task_base = Some(Arc::new(huntaway_git::TaskBase::new(
+        huntaway_git::Git::new(env),
+        Arc::new(huntaway_git::github_access::NoGitHub),
+        huntaway_git::board::Reads::new(b.db.clone()),
+        Arc::new(NoGitBoard),
+        b.tmp.path().to_string_lossy().into_owned(),
+        Some("/dev/null".into()),
+    )));
+    let asked = Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
+    b.ends.find_pull_request = Some(Arc::new({
+        let asked = asked.clone();
+        move |id: &str| asked.lock().unwrap().push(id.to_owned())
+    }));
+    let git = |dir: &std::path::Path, args: &[&str]| {
+        let out = std::process::Command::new("git")
+            .arg("-C")
+            .arg(dir)
+            .args(["-c", "user.name=t", "-c", "user.email=t@t"])
+            .args(args)
+            .env("GIT_CONFIG_GLOBAL", "/dev/null")
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{args:?}: {out:?}");
+    };
+    // A set led from API. WEB has a commit; DOC only a change it never committed; OPS neither. CLI left To do.
+    b.sql(&format!(
+        "INSERT INTO profiles (id, name, created_at) VALUES ('p', 'p', '{AT}');"
+    ));
+    for (key, status) in [
+        ("API", "in_progress"),
+        ("WEB", "todo"),
+        ("DOC", "todo"),
+        ("OPS", "todo"),
+        ("CLI", "backlog"),
+    ] {
+        let repo = b.tmp.path().join(key);
+        let wt = b.tmp.path().join(format!("wt-{key}"));
+        std::fs::create_dir_all(&repo).unwrap();
+        git(&repo, &["init", "-q", "-b", "main"]);
+        git(&repo, &["commit", "-q", "--allow-empty", "-m", "First"]);
+        git(
+            &repo,
+            &[
+                "worktree",
+                "add",
+                "-q",
+                "-b",
+                "ia/set",
+                &wt.to_string_lossy(),
+            ],
+        );
+        match key {
+            "WEB" => git(&wt, &["commit", "-q", "--allow-empty", "-m", "client"]),
+            "DOC" => std::fs::write(wt.join("notes.md"), "the new call\n").unwrap(),
+            _ => {}
+        }
+        let (repo, wt) = (repo.display(), wt.display());
+        let lead = key == "API";
+        b.sql(&format!(
+            "INSERT INTO projects (id, profile_id, name, key, repo_path, scratch_path, worktrees_root, base_branch, is_git, has_commits, created_at)
+               VALUES ('{key}', 'p', '{key}', '{key}', '{repo}', '/tmp/x/s', '/tmp/x/w', 'main', 1, 1, '{AT}');
+             INSERT INTO tasks (id, profile_id, project_id, number, title, status, running, session_id, branch, worktree_path,
+               worktree_state, set_branch, lead_id, last_activity_at, created_at, updated_at)
+               VALUES ('{key}-1', 'p', '{key}', 1, 'A task', '{status}', {}, {}, 'ia/set', '{wt}', 'ready', {}, {}, '{AT}', '{AT}', '{AT}');",
+            i64::from(lead),
+            if lead { "'s1'" } else { "NULL" },
+            if lead { "'ia/set'" } else { "NULL" },
+            if lead { "NULL" } else { "'API-1'" },
+        ));
+    }
+    let agent = b.agent("API-1", RunKind::Prompt, true);
+    b.output(&agent, &[result("success", 0.0)]).await;
+    b.ended(&agent, OK).await;
+
+    let status = |id: &str| b.task(id).status;
+    assert_eq!(
+        ["API-1", "WEB-1", "DOC-1", "OPS-1", "CLI-1"].map(status),
+        [
+            Status::InReview,
+            Status::InReview,
+            Status::InReview,
+            Status::Done,
+            Status::Backlog
+        ]
+    );
+    let said = b.notices("API-1").join("\n");
+    for text in [
+        "Moved WEB-1 to In review",
+        "Moved DOC-1 to In review",
+        "Closed OPS-1 as not done: no changes in this repository",
+    ] {
+        assert!(said.contains(text), "{text} in {said}");
+    }
+    assert!(
+        b.notices("OPS-1")
+            .join("\n")
+            .contains("Closed as not done when API-1's run ended: no changes in this repository")
+    );
+    // 4.5: the lead's own, then those of the tasks that go to review.
+    assert_eq!(*asked.lock().unwrap(), ["API-1", "WEB-1", "DOC-1"]);
+}

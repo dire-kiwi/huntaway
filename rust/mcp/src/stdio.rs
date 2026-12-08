@@ -14,8 +14,10 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use futures_util::StreamExt;
+use huntaway_platform::lines::TextLines;
+use huntaway_protocol::json_text;
 use serde_json::{Value, json};
-use tokio::io::{AsyncBufReadExt, BufReader};
+use tokio::io::BufReader;
 
 /// How many times a broken call's stream is asked for again.
 pub const RECONNECTS: usize = 120;
@@ -28,7 +30,7 @@ fn warn(s: &str) {
 
 /// The headers from `HUNTAWAY_MCP_HEADERS`: its string fields.
 pub fn headers_from(env: Option<&str>) -> Vec<(String, String)> {
-    let v: Value = serde_json::from_str(env.unwrap_or("{}")).unwrap_or(Value::Null);
+    let v: Value = json_text::from_str(env.unwrap_or("{}")).unwrap_or(Value::Null);
     v.as_object()
         .map(|o| {
             o.iter()
@@ -179,7 +181,7 @@ impl Bridge {
                 let Some(data) = e.data.filter(|d| !d.trim().is_empty()) else {
                     return;
                 };
-                match serde_json::from_str::<Value>(&data) {
+                match json_text::from_str::<Value>(&data) {
                     Err(_) => warn(&format!(
                         "skipping an event that isn't JSON: {}",
                         data.chars().take(200).collect::<String>()
@@ -209,7 +211,7 @@ impl Bridge {
         let v: Option<Value> = if body.trim().is_empty() {
             None
         } else {
-            serde_json::from_str(&body).ok()
+            json_text::from_str(&body).ok()
         };
         let messages = match v {
             Some(Value::Array(all)) => all,
@@ -301,7 +303,7 @@ impl Bridge {
                 return warn(&format!("the board answered {status}: {head}"));
             };
             // A JSON-RPC error in the body is the server's answer.
-            return match serde_json::from_str::<Value>(&body) {
+            return match json_text::from_str::<Value>(&body) {
                 Ok(Value::Object(mut v)) if v.contains_key("error") => {
                     v.insert("id".into(), id.clone());
                     self.deliver(&Value::Object(v), Some(id));
@@ -349,12 +351,12 @@ pub async fn run_on(
         out: Mutex::new(out),
     });
     let mut forwarding = tokio::task::JoinSet::new();
-    let mut lines = BufReader::new(input).lines();
-    while let Ok(Some(line)) = lines.next_line().await {
+    let mut lines = TextLines::new(BufReader::new(input));
+    while let Some(line) = lines.next().await {
         if line.trim().is_empty() {
             continue;
         }
-        let messages = match serde_json::from_str::<Value>(&line) {
+        let messages = match json_text::from_str::<Value>(&line) {
             Ok(Value::Array(all)) => all,
             Ok(v) => vec![v],
             Err(_) => vec![Value::String(line)],

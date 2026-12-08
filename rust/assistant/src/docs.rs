@@ -19,7 +19,7 @@ use huntaway_protocol::contracts::{DocumentLabel, Task, TaskKind};
 use huntaway_protocol::rpc::task_documents::{DocumentVersion, TaskDocument, TaskDocumentLabel};
 use huntaway_protocol::thread::NoticeLevel;
 use huntaway_store::columns::timestamp;
-use huntaway_store::rows::document::{self, DocumentRow};
+use huntaway_store::rows::document::{self, DocumentRow, VersionRow};
 use huntaway_threads::threads::Threads;
 
 /// A bigger file isn't kept, so a runaway agent can't fill the database.
@@ -50,10 +50,21 @@ pub fn local_day(at: DateTime<Utc>) -> String {
     at.with_timezone(&Local).format("%Y-%m-%d").to_string()
 }
 
-fn day_of(text: &str) -> Option<String> {
+pub(crate) fn day_of(text: &str) -> Option<String> {
     DateTime::parse_from_rfc3339(text)
         .ok()
         .map(|t| local_day(t.with_timezone(&Utc)))
+}
+
+/// A version as `tasks.document` lists it.
+pub(crate) fn listed_version(v: VersionRow) -> DocumentVersion {
+    DocumentVersion {
+        version: v.version,
+        open: v.open,
+        created_at: v.created_at,
+        updated_at: v.updated_at,
+        size: v.size,
+    }
 }
 
 /// A file kept as a document. `daily`: a change goes into the day's version (one made today, in the host's zone).
@@ -227,8 +238,18 @@ impl TaskDocuments {
         }
     }
 
+    /// Closes the task's open versions (`label`'s only, if given): the next change starts a new one.
+    pub(crate) fn close(&self, task: &str, label: Option<&str>) {
+        let done = self
+            .db
+            .tx(|tx| -> Result<(), DocumentError> { Ok(document::close(tx, task, label)?) });
+        if let Err(e) = done {
+            tracing::error!(module = "docs", "task={task} closing its versions: {e:?}");
+        }
+    }
+
     /// The task's `document_at`, now, published.
-    fn touched(&self, task: &str) {
+    pub(crate) fn touched(&self, task: &str) {
         let at = timestamp((self.clock)());
         let done = self.db.tx(|tx| -> Result<(), DocumentError> {
             tx.execute(
@@ -265,9 +286,7 @@ impl TaskDocuments {
         }
         // A label taken off during the turn leaves its version as it was, closed.
         if end_of_turn {
-            let _ = self
-                .db
-                .tx(|tx| -> Result<(), DocumentError> { Ok(document::close(tx, task, None)?) });
+            self.close(task, None);
         }
         if changed {
             self.touched(task);
@@ -330,16 +349,7 @@ impl TaskDocuments {
                     .display()
                     .to_string(),
             ),
-            versions: versions
-                .into_iter()
-                .map(|v| DocumentVersion {
-                    version: v.version,
-                    open: v.open,
-                    created_at: v.created_at,
-                    updated_at: v.updated_at,
-                    size: v.size,
-                })
-                .collect(),
+            versions: versions.into_iter().map(listed_version).collect(),
             version: if content.is_none() { None } else { version },
             content,
             items: None,

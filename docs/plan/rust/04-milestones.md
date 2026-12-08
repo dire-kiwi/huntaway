@@ -226,8 +226,8 @@ R4.3 and R4.4 were done in HE-141 alongside R3.4, R4.2 and R5.3
 has every tool of the board's server but the automations' (R7.3), workflows' (R7.4), learning's and the guide's (R7.6),
 which stay stubs (the HTML previews are the browser area's, R7.7); `resolve.ts`; the approvals; `Wait`. What the runs,
 prompts and pull requests give is the `Links` trait, which `huntaway-server`'s `board_links::ServerLinks` implements
-over `Runs`, `Permissions`, `Questions`, the approval rules, `PrWatch` and `Gh`. Still missing: `Reviews.submit`
-(R5.4), the workflows' runs (R7.4) and `BackgroundWork.sync`. `RunWaits` (a turn's end and a subagent's ending a
+over `Runs`, `Permissions`, `Questions`, the approval rules, `PrWatch` and `Gh`. Missing then and done
+since: `Reviews.submit` (R5.4), the workflows' runs (R7.4) and `BackgroundWork.sync` (R3.7). `RunWaits` (a turn's end and a subagent's ending a
 wait) came later, in huntaway-runs.
 mcp-diff: 195 requests the same, 2 known. `permissions.approvals` and `permissions.answer` are R4.2's RPCs.
 
@@ -251,7 +251,7 @@ tools, `tasks.unmerged`, `tasks.fixChecks`, `profiles.githubAccounts` and `profi
 fake GitHub, a golden test against the TypeScript (pure parts and gh's calls with their environment) and the wire
 checks (03-testing.md); Fix broken checks sends through `Runs::send`, and a run's end looks up its pull request. Not
 done, each for the task that needs it: the `wait` tool's pull requests (R4.3/R4.4), `InReview` (R5.4), `GhStacks`
-(R5.5), `projects.clone` and `projects.createOnGithub` (R7.14), and `board.previewStatus` of a URL.
+(R5.5), `projects.clone` and `projects.createOnGithub` (R7.14), and `board.previewStatus` of a URL (done since).
 
 R5.4 and R5.5 were done in HE-141 ([01-crates.md](01-crates.md#as-built-in-r54-and-r55-reviews-merges-and-stacks-huntaway-flow)):
 `huntaway-flow` with `review` (Reviews, Summaries, ReviewStats, ReviewRepo, InReview's watcher, `submit_review`) and
@@ -310,12 +310,12 @@ R7.3 is built (`huntaway-flow::automations`, `automations.*`, the webhook route,
 [01-crates.md](01-crates.md#as-built-in-r73-automations-huntaway-flowautomations). Its UI half of G5.3 (the project's
 Automations section) is [02-ui.md](02-ui.md)'s.
 R7.2 is built ([01-crates.md](01-crates.md#as-built-in-r72-agent-tools-and-task-documents)): `huntaway-agents::agent_tools`,
-`huntaway-assistant::docs`, every `agentTools.*`, `tasks.skills` and `tasks.document` (but the assistant's `brief`,
-R7.5), a run's tools at its launch and what its `init` lists; 72 wire cases the same. With it G3.5's documents
+`huntaway-assistant::docs`, every `agentTools.*`, `tasks.skills` and `tasks.document` (the assistant's `brief`
+with R7.5), a run's tools at its launch and what its `init` lists; 72 wire cases the same. With it G3.5's documents
 ([02-ui.md](02-ui.md#as-built-a-tasks-documents-and-the-skills-and-mcp-dialogs-r72-g35s-documents)): a label's tab
 and Settings → Skills and MCP's dialogs; the HTML page's frame and Mermaid wait for G0.3/G3.3 and G4.3.
 
-R7.5 is built but for the brief's document (`huntaway-assistant::assistant`, `assistant.*`,
+R7.5 is built (`huntaway-assistant::assistant`, the brief's document, `assistant.*`,
 `tasks.removeTracked`, the connection and suggestions cards, `request_connection`, the launch's workspace and memory, the routines'
 registration): [01-crates.md](01-crates.md#as-built-in-r75-the-assistant-huntaway-assistantassistant).
 
@@ -400,8 +400,8 @@ phone's pairing (HE-91's `Devices`, which the phone app needs of a host and R8.2
   the guide's read-only answers, 127.0.0.1 unless `--host`, the RPC, health and UI routes only, and none of the
   board's loops. Checked by `scripts/rehearsal-check.mjs` (an imported folder from `@huntaway/testing`, served by
   each host through the launcher: every read and change of the contract, the tokens, `host.info`, and the
-  repository and old folder byte for byte as they were after; 245 of 250 outcomes the same, the others reads the Rust
-  host doesn't serve yet: `board.previewStatus`, `projects.systemPrompt`, `workflows.*`), the route
+  repository and old folder byte for byte as they were after; 251 of 254 outcomes the same, the others reads the Rust
+  host doesn't serve yet: `workflows.*`), the route
   and session cases of ReadOnlyMain.test.ts, and `rehearsal.test.ts` with `HUNTAWAY_IMPL=rust`.
 - **R9.2, the Rust release** (`scripts/package-rust.sh`, checked by `scripts/package-rust-check.sh`; the release
   workflow's `rust` job): the TypeScript package's layout and rules (one top folder, files and folders only, no links,

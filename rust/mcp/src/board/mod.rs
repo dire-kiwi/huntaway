@@ -7,10 +7,11 @@
 //!   [`wait`]: the tools of each file of mcp/tools.
 //! - [`approvals`]: the board's changes that always ask the user (permissions/Approvals.ts).
 //! - [`waits`]: the `wait` tool's waiting (mcp/Wait.ts, mcp/wait/).
-//! - [`links`]: what the tools need of areas not in this crate's reach ([`links::NoLinks`] until they come).
+//! - [`links`]: what the tools need of areas not in this crate's reach ([`links::NoLinks`] without them).
 //!
-//! The tools of the areas not ported yet stay stubs (`builtin::unavailable`): the automations' (R7.3), the
-//! workflows' (R7.4), learning's and the guide's (R7.6), and the HTML previews (R7.7).
+//! The server's other tools are registered over their stubs (`builtin::unavailable`) by their own areas: the automations'
+//! ([`crate::automations`]), the workflows' ([`crate::workflows`]), learning's ([`crate::tools::learning`]), the
+//! reviewers' `submit_review` (huntaway-server's `flow_area`) and the HTML previews (huntaway-machine's `browser::html`).
 
 pub mod approvals;
 pub mod common;

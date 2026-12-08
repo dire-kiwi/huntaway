@@ -56,6 +56,7 @@ impl FlowArea {
             base: git.base.clone(),
             threads: server.threads.clone(),
             readers: readers.clone(),
+            meter: Some(runs.meter.clone()),
         });
         let reviews = Arc::new(Reviews {
             areas: areas.clone(),
@@ -64,6 +65,7 @@ impl FlowArea {
             base: git.base.clone(),
             threads: server.threads.clone(),
             readers: readers.clone(),
+            meter: Some(runs.meter.clone()),
             summaries: summaries.clone(),
         });
         let engine = WorkflowEngine::new(WorkflowParts {
@@ -112,6 +114,12 @@ impl FlowArea {
         server
             .questions
             .on_merge_approval(Arc::new(GateDecider(gate.clone())));
+        let stack_threads = Arc::new(StackThreads::new(server.areas.clone()));
+        // HE-105: a level's agent is told of its stack's own thread, made the first time a level runs.
+        runs.prompts.set_stack_threads(Arc::new({
+            let threads = stack_threads.clone();
+            move |id| threads.thread(id).ok()
+        }));
         FlowArea {
             reviews,
             summaries,
@@ -119,7 +127,7 @@ impl FlowArea {
             merges,
             gate,
             targets,
-            stack_threads: Arc::new(StackThreads::new(server.areas.clone())),
+            stack_threads,
             engine,
             workflows,
         }

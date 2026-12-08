@@ -38,7 +38,7 @@ fn hex(s: &str) -> String {
 
 /// Whether `s` is a JSON object, as a login is.
 fn is_login(s: &str) -> bool {
-    serde_json::from_str::<serde_json::Value>(s).is_ok_and(|v| v.is_object())
+    huntaway_protocol::json_text::from_str::<serde_json::Value>(s).is_ok_and(|v| v.is_object())
 }
 
 /// `path.join(home, ".claude")`.
@@ -180,7 +180,7 @@ impl ClaudeLogin<'_> {
                 }
             }
         }
-        tokio::fs::read_to_string(&self.file).await.ok()
+        huntaway_platform::files::read_text(&self.file).ok()
     }
 
     /// Saves `json` as the login in each keychain item the config's agents and a terminal's `claude` read (macOS

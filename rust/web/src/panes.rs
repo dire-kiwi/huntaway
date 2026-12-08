@@ -108,7 +108,7 @@ impl WebPanes {
         let to = senders.clone();
         let emit = Closure::<dyn FnMut(u32, String, String)>::new(
             move |id: u32, kind: String, json: String| {
-                let v: Value = serde_json::from_str(&json).unwrap_or(Value::Null);
+                let v: Value = huntaway_protocol::json_text::from_str(&json).unwrap_or(Value::Null);
                 if let (Some(e), Some(tx)) = (event(&kind, &v), to.borrow().get(&id)) {
                     let _ = tx.unbounded_send(e);
                 }

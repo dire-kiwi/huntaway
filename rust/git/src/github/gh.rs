@@ -698,7 +698,7 @@ impl Gh {
         if js::js_trim(&out.text).is_empty() || out.text == "Done." {
             return Ok(Ok(Value::Null));
         }
-        Ok(serde_json::from_str::<Value>(&out.text)
+        Ok(huntaway_protocol::json_text::from_str::<Value>(&out.text)
             .map_err(|_| format!("unexpected answer from GitHub: {}", out.text)))
     }
 

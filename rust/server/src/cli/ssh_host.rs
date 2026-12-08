@@ -36,7 +36,7 @@ async fn host_info(http: &reqwest::Client, base: &str, token: &str) -> Option<Va
         .await
         .ok()?;
     body.lines()
-        .filter_map(|l| serde_json::from_str::<Value>(l).ok())
+        .filter_map(|l| huntaway_protocol::json_text::from_str::<Value>(l).ok())
         .find(|m| m["_tag"] == "Exit")
         .filter(|m| m["exit"]["_tag"] == "Success")
         .map(|m| m["exit"]["value"].clone())

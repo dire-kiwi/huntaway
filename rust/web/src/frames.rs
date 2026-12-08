@@ -297,7 +297,7 @@ impl WebFrames {
             let message = js_sys::JSON::stringify(&plugin)
                 .ok()
                 .and_then(|s| s.as_string())
-                .and_then(|s| serde_json::from_str(&s).ok());
+                .and_then(|s| huntaway_protocol::json_text::from_str(&s).ok());
             if let Some(message) = message {
                 let by_user = user_active();
                 self.send(scope, id, FrameEvent::Plugin { message, by_user });
