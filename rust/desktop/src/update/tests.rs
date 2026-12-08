@@ -21,14 +21,13 @@ fn temp() -> tempfile::TempDir {
 fn stand_in(dir: &Path, version: &str, then: &str) -> PathBuf {
     std::fs::create_dir_all(dir).unwrap();
     let exe = dir.join(EXE);
-    std::fs::write(
+    huntaway_platform::proc::write_executable(
         &exe,
         format!(
             "#!/bin/sh\nif [ \"$1\" = --version ]; then echo \"{EXE} {version}\"; exit 0; fi\n{then}\n"
         ),
     )
     .unwrap();
-    std::fs::set_permissions(&exe, std::fs::Permissions::from_mode(0o755)).unwrap();
     exe
 }
 

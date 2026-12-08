@@ -6,7 +6,9 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
 
+use futures::FutureExt as _;
 use futures::channel::mpsc::UnboundedSender;
+use futures::future::LocalBoxFuture;
 use gpui::{Bounds, Pixels};
 use huntaway_ui::webview::{PaneEvent, PaneHost};
 use serde_json::Value;
@@ -36,6 +38,39 @@ extern "C" {
     fn pane_command(id: u32, command: &str);
     fn pane_relay(id: u32, url: &str);
     fn pane_close(id: u32);
+    fn app_forwards() -> bool;
+    #[wasm_bindgen(catch)]
+    async fn app_forward(address: &str, port: f64, host: &str) -> Result<JsValue, JsValue>;
+}
+
+/// Forward port in the desktop app (HE-81, HE-154): its preload's `forwardPort`, which runs `tailcat forward`.
+pub struct AppForwarder;
+
+impl huntaway_ui::forward_port::PortForwarder for AppForwarder {
+    fn forwards(&self) -> bool {
+        app_forwards()
+    }
+
+    /// The app hands its browser pane out only where its board's server is this machine's.
+    fn server_here(&self) -> bool {
+        pane_bridge()
+    }
+
+    fn forward(
+        &self,
+        address: &str,
+        port: i64,
+        host: &str,
+    ) -> LocalBoxFuture<'static, Result<String, String>> {
+        let (address, host) = (address.to_owned(), host.to_owned());
+        async move {
+            let url = app_forward(&address, port as f64, &host)
+                .await
+                .map_err(crate::push::error_text)?;
+            Ok(url.as_string().unwrap_or_default())
+        }
+        .boxed_local()
+    }
 }
 
 type Senders = Rc<RefCell<HashMap<u32, UnboundedSender<PaneEvent>>>>;

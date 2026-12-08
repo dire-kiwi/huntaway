@@ -18,6 +18,7 @@ use huntaway_protocol::domain::{Project, TaskKind};
 use huntaway_widgets::controls::{Button, IconButton, MenuButton, submit_keys};
 use huntaway_widgets::text::TextStyles;
 use huntaway_widgets::theme::{self, alpha, tw};
+use huntaway_widgets::window_controls;
 use huntaway_widgets::{Icon, icon};
 use serde_json::json;
 
@@ -304,7 +305,8 @@ impl Render for WorktreeSetup {
                             }
                         }),
                 ),
-            );
+            )
+            .children(window_controls::bar_end(20.));
 
         let (w1, w2) = (this.clone(), this.clone());
         let banner = div()

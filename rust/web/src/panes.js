@@ -272,3 +272,16 @@ export function pane_close(id) {
   if (p.debugId != null) bridge()?.detach(p.debugId)
   p.box.remove()
 }
+
+/** Whether the page is the desktop app's, which forwards ports itself (forwardPort.ts's `desktopForwards`, HE-81). */
+export function app_forwards() {
+  return isFn(field(window.huntawayDesktop, "forwardPort"))
+}
+
+/** The app's forward of the share at `address`: its local URL, or rejects with why there's none (`desktopForward`). */
+export async function app_forward(address, port, host) {
+  const answer = await window.huntawayDesktop.forwardPort(address, port, host)
+  const [url, error] = [field(answer, "url"), field(answer, "error")]
+  if (typeof url === "string") return url
+  throw new Error(typeof error === "string" ? error : "The desktop app didn't say where it forwarded the port.")
+}

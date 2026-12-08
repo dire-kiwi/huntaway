@@ -22,6 +22,7 @@ use huntaway_widgets::controls::MenuButton;
 use huntaway_widgets::select::{Select, SelectOption};
 use huntaway_widgets::text::{TextStyles, sized_text};
 use huntaway_widgets::theme;
+use huntaway_widgets::window_controls;
 use huntaway_widgets::{Icon, icon};
 
 use crate::app::AppState;
@@ -625,8 +626,10 @@ impl Render for GuidePage {
                             FontWeight::NORMAL,
                         ))
                     })
-                    .child(icon(Icon::ExternalLink, 12., theme::muted())),
-            );
+                    .child(icon(Icon::ExternalLink, 12., theme::muted()))
+                    .child(window_controls::no_drag()),
+            )
+            .children(window_controls::bar_end(20.));
         let sections = source(&page).map(headings).unwrap_or_default();
         let nav = (!narrow).then(|| {
             div()

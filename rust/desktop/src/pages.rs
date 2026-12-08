@@ -10,6 +10,7 @@ use gpui::{
     rgb,
 };
 use huntaway_widgets::theme;
+use huntaway_widgets::window_controls;
 
 use crate::progress::BackupFailure;
 
@@ -180,7 +181,7 @@ impl Render for ProgressPage {
         } else {
             s.log.join("\n")
         };
-        page().child(
+        page().relative().child(
             column(window)
                 .child(
                     div()
@@ -267,6 +268,7 @@ impl Render for ProgressPage {
                         }),
                 ),
         )
+        .child(window_controls::strip())
     }
 }
 
@@ -429,7 +431,7 @@ impl Render for ErrorPage {
                         .child(self.log.join("\n")),
                 )
         });
-        div()
+        let page = div()
             .id("error")
             .size_full()
             .overflow_y_scroll()
@@ -446,6 +448,12 @@ impl Render for ErrorPage {
                     .my(px(14.))
                     .text_color(c(MUTED))
                     .child(format!("Config: {}", self.config_path)),
-            )
+            );
+        // Over the page, not in what scrolls (`DRAG_STRIP`).
+        div()
+            .relative()
+            .size_full()
+            .child(page)
+            .child(window_controls::strip())
     }
 }

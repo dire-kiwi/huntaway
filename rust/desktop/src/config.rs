@@ -72,6 +72,8 @@ pub struct Desktop {
     /// apps/server/bin/huntaway), or none for an installed app.
     pub checkout_root: Option<PathBuf>,
     pub home: PathBuf,
+    /// `$XDG_CURRENT_DESKTOP`: on a tiling desktop the windows have no buttons of their own ([`crate::title_bar`]).
+    pub desktop_env: Option<String>,
 }
 
 /// `~` and `~/…` in a path from desktop.json, against `home`.
@@ -175,6 +177,7 @@ impl Desktop {
             config_path,
             file,
             home,
+            desktop_env: var("XDG_CURRENT_DESKTOP"),
         }
     }
 
@@ -199,6 +202,7 @@ impl Desktop {
             exe_dir: None,
             checkout_root: None,
             home: data_dir.to_path_buf(),
+            desktop_env: None,
         }
     }
 }

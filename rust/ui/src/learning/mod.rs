@@ -33,6 +33,7 @@ use huntaway_widgets::controls::{Button, MenuButton};
 use huntaway_widgets::help::Help;
 use huntaway_widgets::text::TextStyles;
 use huntaway_widgets::theme::{self, alpha, tw, white};
+use huntaway_widgets::window_controls;
 use huntaway_widgets::{Icon, icon};
 use serde_json::{Value, json};
 
@@ -108,7 +109,8 @@ pub(crate) fn header(
                 .child(huntaway_a11y::text("/")),
         )
         .child(title)
-        .children(action.map(|a| div().ml_auto().child(a)))
+        .children(action.map(|a| div().ml_auto().child(a).child(window_controls::no_drag())))
+        .children(window_controls::bar_end(20.))
 }
 
 /// A crumb: a link back, muted until hovered.
@@ -130,6 +132,7 @@ pub(crate) fn crumb(
         .cursor_pointer()
         .on_click(move |_, _, cx| app.update(cx, |a, cx| a.go(&to, cx)))
         .child(label.clone())
+        .child(window_controls::no_drag())
         .a11y(huntaway_a11y::button(label))
         .into_any_element()
 }

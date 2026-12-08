@@ -19,6 +19,7 @@ use huntaway_widgets::controls::{Button, Field, IconButton, Toggle};
 use huntaway_widgets::select::{Select, SelectOption};
 use huntaway_widgets::text::TextStyles;
 use huntaway_widgets::theme;
+use huntaway_widgets::window_controls;
 use serde_json::{Value, json};
 
 use super::hosts::status_of;
@@ -191,7 +192,8 @@ impl SettingsPage {
                         .text_color(theme::muted())
                         .hover(|s| s.text_color(theme::fg()))
                         .child(huntaway_a11y::text("Settings"))
-                        .on_click(back("link")),
+                        .on_click(back("link"))
+                        .child(window_controls::no_drag()),
                 )
                 .child(
                     div()
@@ -215,7 +217,8 @@ impl SettingsPage {
                 )),
         )
         .gap(px(8.))
-        .px(px(12.));
+        .px(px(12.))
+        .children(window_controls::bar_end(12.));
         let agents = can_run_agents(&host);
         let mut info = mode_label(&host.mode).to_string();
         if let Some(u) = &host.url {

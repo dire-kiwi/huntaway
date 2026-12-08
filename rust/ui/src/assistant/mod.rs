@@ -33,6 +33,7 @@ use huntaway_protocol::domain::Task;
 use huntaway_widgets::select::{Select, SelectOption};
 use huntaway_widgets::text::TextStyles;
 use huntaway_widgets::theme;
+use huntaway_widgets::window_controls;
 use huntaway_widgets::{Icon, icon};
 use serde_json::{Value, json};
 
@@ -503,7 +504,9 @@ impl Render for AssistantPage {
                     .border_b_1()
                     .border_color(theme::line())
                     .px(px(12.))
-                    .children(picker),
+                    .children(picker)
+                    .child(window_controls::bar())
+                    .child(window_controls::space(window_controls::Side::Right, 12.).gap(12.)),
             )
             .child(
                 div()

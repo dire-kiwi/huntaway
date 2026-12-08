@@ -16,6 +16,7 @@ use huntaway_widgets::controls::IconButton;
 use huntaway_widgets::menu::{ContextMenu, MenuClosed, MenuItem};
 use huntaway_widgets::status::{running_dot, status_bar};
 use huntaway_widgets::theme::{self, tw, white};
+use huntaway_widgets::window_controls;
 use huntaway_widgets::{Icon, Status as WStatus};
 
 use crate::app::AppState;
@@ -968,6 +969,9 @@ impl Render for Sidebar {
             .h(px(48.))
             .px(px(16.))
             .gap(px(8.))
+            .when(!self.drawer, |d| {
+                d.child(window_controls::space(window_controls::Side::Left, 16.))
+            })
             .child(img("logo.svg").size(px(20.)).flex_none())
             .child(
                 text(13.5, 20.25)
@@ -1005,7 +1009,8 @@ impl Render for Sidebar {
                             }),
                     ),
                 )
-            });
+            })
+            .child(window_controls::bar());
 
         // The active profile's assistant (`AssistantEntry`), where a connected host has the profile.
         let assistant = active.as_ref().and_then(|name| {

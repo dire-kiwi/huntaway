@@ -1580,6 +1580,20 @@ pub fn wait_title(w: &huntaway_protocol::domain::AgentWait) -> String {
     parts.join(" · ")
 }
 
+/// What a background task of the agent's is called (`backgroundLabel`).
+pub fn background_label(b: &huntaway_protocol::domain::BackgroundItem) -> String {
+    use huntaway_protocol::contracts::task::BackgroundItemKind as K;
+    [&b.description, &b.command]
+        .into_iter()
+        .flatten()
+        .find(|t| !t.is_empty())
+        .cloned()
+        .unwrap_or_else(|| match b.kind {
+            K::Subagent => "a subagent".into(),
+            _ => "a background command".into(),
+        })
+}
+
 /// "Idle: the agent has ended its turn, and its background work goes on: npm run dev" (`idleTitle`).
 pub fn idle_title(w: &huntaway_protocol::domain::BackgroundWork) -> String {
     use huntaway_protocol::contracts::task::BackgroundItemKind as K;
@@ -1587,19 +1601,7 @@ pub fn idle_title(w: &huntaway_protocol::domain::BackgroundWork) -> String {
         .tasks
         .iter()
         .filter(|b| b.kind != K::Subagent)
-        .map(|b| {
-            b.description
-                .clone()
-                .filter(|d| !d.is_empty())
-                .or_else(|| b.command.clone().filter(|c| !c.is_empty()))
-                .unwrap_or_else(|| {
-                    if b.kind == K::Subagent {
-                        "a subagent".into()
-                    } else {
-                        "a background command".into()
-                    }
-                })
-        })
+        .map(background_label)
         .collect();
     format!(
         "Idle: the agent has ended its turn, and its background work goes on{}",
