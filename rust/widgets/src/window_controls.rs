@@ -303,6 +303,7 @@ fn is_control(node: &huntaway_a11y::Node) -> bool {
             | TextBox
             | TextArea
             | FileInput
+            | ColorInput
             | Checkbox
             | Switch
             | Radio

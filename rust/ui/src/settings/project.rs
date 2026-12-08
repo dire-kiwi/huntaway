@@ -29,6 +29,7 @@ use serde_json::{Map, Value, json};
 
 use super::host_page::PERMISSION_MODES;
 use super::parts::{error_line, group, help_code, help_text, panel_heading, profile_config_label};
+use super::reviewers::ReviewerForm as _;
 use super::{SettingsPage, View, header};
 
 /// What a project's forms hold before they're saved: the fields changed, over the project as it is.

@@ -47,6 +47,7 @@ mod network;
 pub mod notifications;
 pub mod parts;
 mod plugins;
+mod profile_form;
 mod profiles;
 mod releases;
 pub use releases::{ShellUpdater, set_shell_updater};
@@ -216,7 +217,7 @@ struct Held {
 
 /// A dialog open over the page.
 pub enum Dialog {
-    Profile(Entity<profiles::ProfileForm>),
+    Profile(Entity<profile_form::ProfileForm>),
     Config(Entity<configs::ConfigForm>),
     /// R7.2: Skills and MCP's dialogs.
     Skill(Entity<tool_editors::SkillForm>),
@@ -255,7 +256,7 @@ pub struct SettingsPage {
     /// G5.5: the plugins' sections of Settings → Plugins, each a page of the plugin's in a frame.
     pub plugin_frames: crate::plugins::PluginFrames,
     /// The welcome page's profile form, on the host it makes the profile on.
-    pub onboarding: Option<(String, Entity<profiles::ProfileForm>)>,
+    pub onboarding: Option<(String, Entity<profile_form::ProfileForm>)>,
     _follow: Task<()>,
 }
 

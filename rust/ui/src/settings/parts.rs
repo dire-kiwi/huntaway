@@ -510,7 +510,11 @@ impl Para {
         for word in text.split_inclusive(' ') {
             let end = from + word.trim_end().len();
             let (a, b) = (at(from), at(end));
-            let top = if a.y == b.y { a } else { gpui::point(px(0.), b.y) };
+            let top = if a.y == b.y {
+                a
+            } else {
+                gpui::point(px(0.), b.y)
+            };
             let word_box = gpui::Bounds::from_corners(
                 bounds.origin + top,
                 bounds.origin + gpui::point(b.x, b.y + self.line),
@@ -527,10 +531,7 @@ impl Para {
 
 impl gpui::Element for Para {
     type RequestLayoutState = ();
-    type PrepaintState = (
-        Vec<gpui::WrappedLine>,
-        Vec<(gpui::Hitbox, SharedString)>,
-    );
+    type PrepaintState = (Vec<gpui::WrappedLine>, Vec<(gpui::Hitbox, SharedString)>);
 
     fn id(&self) -> Option<gpui::ElementId> {
         None
@@ -638,7 +639,9 @@ impl gpui::Element for Para {
         for (hitbox, url) in links.drain(..) {
             window.set_cursor_style(gpui::CursorStyle::PointingHand, &hitbox);
             window.on_mouse_event(move |e: &gpui::MouseUpEvent, phase, window, cx| {
-                if phase.bubble() && e.button == gpui::MouseButton::Left && hitbox.is_hovered(window)
+                if phase.bubble()
+                    && e.button == gpui::MouseButton::Left
+                    && hitbox.is_hovered(window)
                 {
                     cx.stop_propagation();
                     huntaway_widgets::links::open_url(cx, &url);

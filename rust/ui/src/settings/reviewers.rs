@@ -1,7 +1,8 @@
-//! A project's own reviewers and summarizers (task/Reviewers.tsx's `ReviewerList`, `SummarizerList`, HE-141): each
-//! one's agent config, model and effort; a reviewer's own instructions and skills (`ReviewerOptions`); a summarizer's
-//! name, skills and prompt. They edit the project form's `reviewers` or `summarizers` as they change, saved with the
-//! settings' Save changes. Rows keep their fields (a skills list being typed can end in a comma) as others come and go.
+//! A project's or a profile's reviewers and summarizers (task/Reviewers.tsx's `ReviewerList`, `SummarizerList`,
+//! HE-141): each one's agent config, model and effort; a reviewer's own instructions and skills (`ReviewerOptions`); a
+//! summarizer's name, skills and prompt. They edit the `reviewers` or `summarizers` of the form they're in
+//! ([`ReviewerForm`]) as they change, saved with it. Rows keep their fields (a skills list being typed can end in a
+//! comma) as others come and go.
 
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
@@ -23,11 +24,10 @@ use serde_json::{Map, Value, json};
 
 use super::SettingsPage;
 use super::parts::small_select_style;
+use crate::harnesses::{self, AgentModel};
 
 /// The most reviewers, and summarizers (the host's limit).
 const MAX_ROWS: usize = 6;
-const MODEL_ALIASES: [&str; 4] = ["fable", "opus", "sonnet", "haiku"];
-const EFFORTS: [&str; 5] = ["low", "medium", "high", "xhigh", "max"];
 
 /// What a change does to a row: its next value, or none to remove it.
 type RowChange = Box<dyn FnOnce(&Value) -> Option<Value>>;
@@ -142,7 +142,7 @@ fn skill_source(skills: Vec<String>) -> huntaway_editor::completion::CompletionS
 }
 
 /// The task's config with the default model and effort (`DEFAULT_REVIEWER`).
-fn default_reviewer() -> Value {
+pub fn default_reviewer() -> Value {
     json!({ "claude_config_id": null, "model": null, "effort": null })
 }
 
@@ -188,7 +188,24 @@ impl Kind {
     }
 }
 
-impl SettingsPage {
+/// What a profile's reviewers are given their own of (`useReviewerExtras` without a project): the board's skills that
+/// are on (`agentTools.get`), and the host's default instructions (`host.defaultPrompts`). None while they're read.
+pub fn board_extras(tools: Option<&Value>, defaults: Option<&Value>) -> Option<Extras> {
+    let mut skills: Vec<String> = tools?["skills"]
+        .as_array()?
+        .iter()
+        .filter(|x| x["enabled"] == true)
+        .filter_map(|x| text_of(x, "name"))
+        .collect();
+    skills.sort();
+    skills.dedup();
+    Some(Extras {
+        skills,
+        inherited: text_of(defaults?, "review_prompt").unwrap_or_default(),
+    })
+}
+
+impl ReviewerForm for SettingsPage {
     /// The project's list as the form has it now: its edit, else the project's own.
     fn list_now(&self, host: &str, project_id: &str, field: &str) -> Vec<Value> {
         if let Some(v) = self.local.project.edits.get(field) {
@@ -204,18 +221,65 @@ impl SettingsPage {
         })
     }
 
+    fn set_list(&mut self, field: &'static str, list: Vec<Value>, cx: &mut Context<Self>) {
+        self.local
+            .project
+            .edits
+            .insert(field.into(), Value::Array(list));
+        self.local.project.saved = false;
+        cx.notify();
+    }
+
+    fn row_inputs(&mut self) -> &mut HashMap<String, Entity<TextInput>> {
+        &mut self.inputs
+    }
+
+    fn read(
+        &mut self,
+        host: &str,
+        method: &'static str,
+        payload: Value,
+        cx: &mut Context<Self>,
+    ) -> Option<Value> {
+        self.query(host, method, payload, QueryOptions::default(), cx)
+            .value
+            .and_then(Result::ok)
+    }
+
+    fn board_client(&self) -> &huntaway_client::Client {
+        &self.client
+    }
+}
+
+/// A form with reviewers and summarizers in it: the project settings' Review section, a profile's form. `scope` is what
+/// its rows' fields are kept under: the project's id, or a name of the profile form's own.
+pub(super) trait ReviewerForm: gpui::Render + Sized + 'static {
+    /// The list as the form has it now (empty for the default one).
+    fn list_now(&self, host: &str, scope: &str, field: &str) -> Vec<Value>;
+    fn set_list(&mut self, field: &'static str, list: Vec<Value>, cx: &mut Context<Self>);
+    fn row_inputs(&mut self) -> &mut HashMap<String, Entity<TextInput>>;
+    /// What `method` on `host` answered, read while the form asks for it.
+    fn read(
+        &mut self,
+        host: &str,
+        method: &'static str,
+        payload: Value,
+        cx: &mut Context<Self>,
+    ) -> Option<Value>;
+    fn board_client(&self) -> &huntaway_client::Client;
+
     /// Changes row `i` of the list (removes it, for none).
     fn change_row(
         &mut self,
         host: &str,
-        project_id: &str,
+        scope: &str,
         kind: Kind,
         i: usize,
         f: impl FnOnce(&Value) -> Option<Value>,
         cx: &mut Context<Self>,
     ) {
         let field = kind.field();
-        let mut list = self.list_now(host, project_id, field);
+        let mut list = self.list_now(host, scope, field);
         if list.is_empty() {
             list.push(default_reviewer());
         }
@@ -225,16 +289,11 @@ impl SettingsPage {
         match f(&row) {
             Some(r) => list[i] = r,
             None => {
-                removed(&format!("{project_id}:{field}"), i);
+                removed(&format!("{scope}:{field}"), i);
                 list.remove(i);
             }
         }
-        self.local
-            .project
-            .edits
-            .insert(field.into(), Value::Array(list));
-        self.local.project.saved = false;
-        cx.notify();
+        self.set_list(field, list, cx);
     }
 
     /// A field of a row: kept under the row's id, following the value unless it's being typed (`follow` says whether
@@ -247,11 +306,11 @@ impl SettingsPage {
         follows: impl Fn(&str) -> bool,
         build: impl FnOnce(TextInput) -> TextInput,
         area: bool,
-        on_change: impl Fn(&mut SettingsPage, String, &mut Context<SettingsPage>) + 'static,
+        on_change: impl Fn(&mut Self, String, &mut Context<Self>) + 'static,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Entity<TextInput> {
-        if let Some(e) = self.inputs.get(&key).cloned() {
+        if let Some(e) = self.row_inputs().get(&key).cloned() {
             if !follows(&e.read(cx).text()) {
                 let v = value.to_owned();
                 e.update(cx, |i, cx| i.set_text(&v, cx));
@@ -265,11 +324,9 @@ impl SettingsPage {
             } else {
                 InputStyle::field()
             };
-            style.font_size = px(12.5);
+            // As `Input` and `Textarea` are: the classes the React rows add (`h-7 text-[12.5px]`) lose to their own.
             if area {
                 style.min_lines = 4;
-            } else {
-                style.height = Some(px(28.));
             }
             let base = if area {
                 TextArea::new(window, cx)
@@ -280,25 +337,22 @@ impl SettingsPage {
             input.select(huntaway_editor::Selection::caret(0), cx);
             input
         });
-        cx.subscribe(
-            &e,
-            move |p: &mut SettingsPage, input, ev: &InputEvent, cx| {
-                if *ev == InputEvent::Changed {
-                    on_change(p, input.read(cx).text(), cx);
-                }
-            },
-        )
+        cx.subscribe(&e, move |p: &mut Self, input, ev: &InputEvent, cx| {
+            if *ev == InputEvent::Changed {
+                on_change(p, input.read(cx).text(), cx);
+            }
+        })
         .detach();
-        self.inputs.insert(key, e.clone());
+        self.row_inputs().insert(key, e.clone());
         e
     }
 
-    /// `ReviewerList` or `SummarizerList` of the project's own.
+    /// `ReviewerList` or `SummarizerList` (`scope`'s, as `form` has it).
     #[allow(clippy::too_many_arguments)]
-    pub(super) fn reviewer_list(
+    fn reviewer_list(
         &mut self,
         host: &str,
-        project_id: &str,
+        scope: &str,
         kind: Kind,
         form: &Value,
         configs: &[AgentConfig],
@@ -312,7 +366,7 @@ impl SettingsPage {
         if list.is_empty() {
             list.push(default_reviewer());
         }
-        let list_key = format!("{project_id}:{field}");
+        let list_key = format!("{scope}:{field}");
         let ids = row_ids(&list_key, list.len());
         let removable = list.len() > 1;
         let mut col = div()
@@ -323,7 +377,7 @@ impl SettingsPage {
             let row_key = format!("{list_key}:{id}");
             let row = self.reviewer_row(
                 host,
-                project_id,
+                scope,
                 kind,
                 i,
                 &row_key,
@@ -342,14 +396,18 @@ impl SettingsPage {
             let row = match kind {
                 Kind::Reviewers => row,
                 Kind::Summarizers => {
-                    self.summarizer_row(host, project_id, i, &row_key, r, row, window, cx)
+                    let offered = extras
+                        .as_ref()
+                        .map(|x| x.skills.clone())
+                        .unwrap_or_default();
+                    self.summarizer_row(host, scope, i, &row_key, r, row, offered, window, cx)
                 }
             };
             col = col.child(row);
         }
         if list.len() < MAX_ROWS {
             let this = cx.entity().downgrade();
-            let (host, pid) = (host.to_owned(), project_id.to_owned());
+            let (host, pid) = (host.to_owned(), scope.to_owned());
             col = col.child(
                 div().flex().child(
                     Button::new(SharedString::from(format!("add-{field}")))
@@ -368,12 +426,7 @@ impl SettingsPage {
                                     list.push(default_reviewer());
                                 }
                                 list.push(default_reviewer());
-                                p.local
-                                    .project
-                                    .edits
-                                    .insert(field.into(), Value::Array(list));
-                                p.local.project.saved = false;
-                                cx.notify();
+                                p.set_list(field, list, cx);
                             })
                             .ok();
                         }),
@@ -388,7 +441,7 @@ impl SettingsPage {
     fn reviewer_row(
         &mut self,
         host: &str,
-        project_id: &str,
+        scope: &str,
         kind: Kind,
         i: usize,
         row_key: &str,
@@ -405,27 +458,28 @@ impl SettingsPage {
         let config = config_id
             .as_ref()
             .and_then(|id| configs.iter().find(|c| &c.id == id));
-        let listed = config.is_some_and(|c| c.agent != Agent::Claude);
+        let agent = config.map(|c| c.agent);
         // A Codex or ACP config's own models.
-        let models: Vec<Value> = match config.filter(|_| listed) {
-            Some(c) => self
-                .query(
-                    host,
-                    "configs.models",
-                    json!({ "id": c.id }),
-                    QueryOptions::default(),
-                    cx,
-                )
-                .value
-                .and_then(Result::ok)
-                .and_then(|v| v.as_array().cloned())
-                .unwrap_or_default(),
-            None => vec![],
-        };
+        let models: Option<Vec<AgentModel>> = config
+            .filter(|c| harnesses::lists_models(c.agent))
+            .map(|c| c.id.clone())
+            .and_then(|id| self.read(host, "configs.models", json!({ "id": id }), cx))
+            .map(|v| AgentModel::list(&v));
+        let (default_model, default_effort) = self.board_client().board().with(|b| {
+            let s = b.host_settings.get(host);
+            (
+                s.and_then(|s| s.default_model.clone()),
+                s.and_then(|s| s.default_effort.as_ref())
+                    .and_then(|e| serde_json::to_value(e).ok())
+                    .and_then(|v| v.as_str().map(str::to_owned)),
+            )
+        });
+        let inherited_model =
+            harnesses::inherited_model(agent, models.as_deref(), &[inherited_model, default_model]);
         let model = text_of(r, "model").unwrap_or_default();
         let effort = text_of(r, "effort").unwrap_or_default();
         let change = {
-            let (this, host, pid) = (this.clone(), host.to_owned(), project_id.to_owned());
+            let (this, host, pid) = (this.clone(), host.to_owned(), scope.to_owned());
             move |f: RowChange, cx: &mut gpui::App| {
                 let (host, pid) = (host.clone(), pid.clone());
                 this.update(cx, |p, cx| p.change_row(&host, &pid, kind, i, f, cx))
@@ -507,6 +561,7 @@ impl SettingsPage {
             let marker = format!("{mk}:blur");
             if !is_open(&marker) {
                 toggle(&marker);
+                input.update(cx, |i, cx| i.focus(window, cx));
                 let focus = gpui::Focusable::focus_handle(input.read(cx), cx);
                 cx.on_blur(&focus, window, move |_, _, cx| {
                     set_typing(&mk, false);
@@ -519,25 +574,15 @@ impl SettingsPage {
             let mut options = vec![SelectOption::new(
                 "",
                 match &inherited_model {
-                    Some(m) if !listed => format!("Default model ({m})"),
-                    _ => "Default model".into(),
+                    Some(m) => format!("Default model ({m})"),
+                    None => "Default model".into(),
                 },
             )];
-            if listed {
-                for m in &models {
-                    let id = text_of(m, "id").unwrap_or_default();
-                    let name = text_of(m, "name")
-                        .filter(|n| !n.is_empty())
-                        .unwrap_or(id.clone());
-                    options.push(SelectOption::new(id, name));
-                }
-            } else {
-                for a in MODEL_ALIASES {
-                    let mut label = a.to_string();
-                    label[..1].make_ascii_uppercase();
-                    options.push(SelectOption::new(a, label));
-                }
-            }
+            options.extend(
+                harnesses::model_options(agent.unwrap_or(Agent::Claude), models.as_deref())
+                    .into_iter()
+                    .map(|(id, label)| SelectOption::new(id, label)),
+            );
             if !model.is_empty() && !options.iter().any(|o| o.value.as_ref() == model) {
                 options.push(SelectOption::new(model.clone(), model.clone()));
             }
@@ -557,7 +602,7 @@ impl SettingsPage {
                     let mk = mk.clone();
                     this2
                         .update(cx, |p, cx| {
-                            if let Some(e) = p.inputs.get(&mk).cloned() {
+                            if let Some(e) = p.row_inputs().get(&mk).cloned() {
                                 e.update(cx, |i, cx| i.focus(window, cx));
                             }
                             cx.notify();
@@ -579,41 +624,7 @@ impl SettingsPage {
         };
 
         // The effort: Claude's, or those the config's model takes.
-        let efforts: Vec<String> = if listed && !models.is_empty() {
-            let m = models
-                .iter()
-                .find(|m| text_of(m, "id").as_deref() == Some(model.as_str()))
-                .or_else(|| {
-                    models
-                        .iter()
-                        .find(|m| m.get("is_default") == Some(&Value::Bool(true)))
-                })
-                .or(models.first());
-            let own: Vec<String> = m
-                .and_then(|m| m.get("efforts").and_then(Value::as_array))
-                .map(|a| {
-                    a.iter()
-                        .filter_map(Value::as_str)
-                        .filter(|e| EFFORTS.contains(e))
-                        .map(str::to_owned)
-                        .collect()
-                })
-                .unwrap_or_default();
-            if own.is_empty() {
-                EFFORTS.map(str::to_owned).to_vec()
-            } else {
-                own
-            }
-        } else {
-            EFFORTS.map(str::to_owned).to_vec()
-        };
-        let default_effort = self.client.board().with(|b| {
-            b.host_settings
-                .get(host)
-                .and_then(|s| s.default_effort.as_ref())
-                .and_then(|e| serde_json::to_value(e).ok())
-                .and_then(|v| v.as_str().map(str::to_owned))
-        });
+        let efforts = harnesses::effort_options(agent, models.as_deref(), &model);
         let mut effort_options = vec![SelectOption::new(
             "",
             default_effort.map_or("Default effort".to_string(), |e| {
@@ -726,9 +737,8 @@ impl SettingsPage {
         }
         let mut body = div().flex().flex_col().gap(px(6.)).child(line);
         if let (Some(x), true) = (extras, open) {
-            body = body.child(
-                self.reviewer_options(host, project_id, kind, i, row_key, r, &x, window, cx),
-            );
+            body =
+                body.child(self.reviewer_options(host, scope, kind, i, row_key, r, &x, window, cx));
         }
         body.into_any_element()
     }
@@ -738,7 +748,7 @@ impl SettingsPage {
     fn reviewer_options(
         &mut self,
         host: &str,
-        project_id: &str,
+        scope: &str,
         kind: Kind,
         i: usize,
         row_key: &str,
@@ -750,7 +760,7 @@ impl SettingsPage {
         let prompt = text_of(r, "prompt");
         let own = prompt.as_ref().is_some_and(|p| !p.trim().is_empty());
         let shown = prompt.clone().unwrap_or_else(|| extras.inherited.clone());
-        let (h, pid) = (host.to_owned(), project_id.to_owned());
+        let (h, pid) = (host.to_owned(), scope.to_owned());
         let inherited = extras.inherited.clone();
         let want = shown.clone();
         let prompt_input = self.row_input(
@@ -791,7 +801,7 @@ impl SettingsPage {
             .unwrap_or_default();
         let joined = skills.join(",");
         let offered = extras.skills.clone();
-        let (h, pid) = (host.to_owned(), project_id.to_owned());
+        let (h, pid) = (host.to_owned(), scope.to_owned());
         let skills_input = self.row_input(
             format!("{row_key}:skills"),
             &skills.join(", "),
@@ -817,7 +827,7 @@ impl SettingsPage {
             cx,
         );
         let this = cx.entity().downgrade();
-        let (h, pid) = (host.to_owned(), project_id.to_owned());
+        let (h, pid) = (host.to_owned(), scope.to_owned());
         div()
             .flex()
             .flex_col()
@@ -836,7 +846,7 @@ impl SettingsPage {
                             .flex()
                             .items_center()
                             .gap(px(8.))
-                            .child(div().text_px(12.).medium().text_color(theme::muted()).child(huntaway_a11y::text("What it looks for")))
+                            .child(div().text_tw_xs().medium().text_color(theme::muted()).child(huntaway_a11y::text("What it looks for")))
                             .child(
                                 div()
                                     .text_px(11.)
@@ -864,16 +874,17 @@ impl SettingsPage {
                                 )
                             }),
                     )
-                    .child(prompt_input),
+                    // Inline, so its line's descent is under it, as in Chromium.
+                    .child(div().pb(px(6.)).child(prompt_input)),
             )
             .child(
                 div()
                     .flex()
                     .flex_col()
                     .gap(px(4.))
-                    .child(div().text_px(12.).medium().text_color(theme::muted()).child(huntaway_a11y::text("Skills it uses")))
+                    .child(div().text_tw_xs().medium().text_color(theme::muted()).child(huntaway_a11y::text("Skills it uses")))
                     .child(skills_input)
-                    .child(div().text_px(12.).text_color(theme::faint()).child(huntaway_a11y::text(
+                    .child(div().text_tw_xs().text_color(theme::faint()).child(huntaway_a11y::text(
                         "The board's skills among them are on in its thread, whether or not they are for the project. Its own change from the next review.",
                     ))),
             )
@@ -885,17 +896,18 @@ impl SettingsPage {
     fn summarizer_row(
         &mut self,
         host: &str,
-        project_id: &str,
+        scope: &str,
         i: usize,
         row_key: &str,
         r: &Value,
         reviewer: AnyElement,
+        offered: Vec<String>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let kind = Kind::Summarizers;
         let name = text_of(r, "name").unwrap_or_default();
-        let (h, pid) = (host.to_owned(), project_id.to_owned());
+        let (h, pid) = (host.to_owned(), scope.to_owned());
         let want = name.clone();
         let name_input = self.row_input(
             format!("{row_key}:name"),
@@ -936,7 +948,7 @@ impl SettingsPage {
             })
             .unwrap_or_default();
         let joined = skills.join(",");
-        let (h, pid) = (host.to_owned(), project_id.to_owned());
+        let (h, pid) = (host.to_owned(), scope.to_owned());
         let skills_input = self.row_input(
             format!("{row_key}:skills"),
             &skills.join(", "),
@@ -944,6 +956,7 @@ impl SettingsPage {
             |i| {
                 i.with_placeholder("Skills to use, e.g. tldr, changelog")
                     .with_title("Skills it uses while writing the summary, separated by commas")
+                    .with_completions(skill_source(offered))
             },
             false,
             move |p, text, cx| {
@@ -1011,7 +1024,7 @@ impl SettingsPage {
         if open {
             let p = prompt.clone().unwrap_or_default();
             let want = p.clone();
-            let (h, pid) = (host.to_owned(), project_id.to_owned());
+            let (h, pid) = (host.to_owned(), scope.to_owned());
             let input = self.row_input(
                 format!("{row_key}:summary-prompt"),
                 &p,
@@ -1031,7 +1044,7 @@ impl SettingsPage {
                 window,
                 cx,
             );
-            el = el.child(input);
+            el = el.child(div().pb(px(6.)).child(input));
         }
         el.into_any_element()
     }

@@ -15,13 +15,13 @@ use huntaway_client::Client;
 use huntaway_editor::{EnterKey, InputEvent, InputStyle, Keys, TextInput};
 use huntaway_protocol::contracts::ExternalLink;
 use huntaway_protocol::rpc::asana::AsanaTask;
-use huntaway_widgets::controls::Button;
 use huntaway_widgets::modal::Modal;
 use huntaway_widgets::text::TextStyles;
 use huntaway_widgets::theme::{self, alpha, tw};
 use huntaway_widgets::{Icon, icon};
 use serde_json::json;
 
+use crate::asana_account::{ConnectAsana, Connected};
 use crate::code::held::Held;
 
 /// The link to an Asana task, as a task keeps it (`asanaLink`).
@@ -139,9 +139,7 @@ pub struct AsanaPicker {
     on_close: OnClose,
     /// Asana turned the token down since it was saved: connect again.
     reconnect: bool,
-    token: Entity<TextInput>,
-    connecting: bool,
-    connect_err: Option<String>,
+    connect: Entity<ConnectAsana>,
     search: Entity<TextInput>,
     searched: String,
     timer: Option<gpui::Task<()>>,
@@ -172,12 +170,8 @@ impl AsanaPicker {
             alt_enter: EnterKey::Emit,
             escape: EnterKey::Propagate,
         };
-        let token = cx.new(|cx| {
-            TextInput::new(window, cx)
-                .with_style(InputStyle::field())
-                .with_password(true)
-                .with_placeholder("Asana personal access token")
-                .with_keys(keys)
+        let connect = cx.new(|cx| {
+            ConnectAsana::new(client.clone(), host.clone(), profile_id.clone(), window, cx)
         });
         let search = cx.new(|cx| {
             TextInput::new(window, cx)
@@ -186,10 +180,11 @@ impl AsanaPicker {
                 .with_keys(keys)
         });
         let subs = vec![
-            cx.subscribe(&token, |v, _, e: &InputEvent, cx| match e {
-                InputEvent::Submit(_) => v.connect(cx),
-                InputEvent::Changed => cx.notify(),
-                _ => {}
+            cx.subscribe(&connect, |v, _, _: &Connected, cx| {
+                v.reconnect = false;
+                v.read = None;
+                v.focused = None;
+                cx.notify();
             }),
             cx.subscribe_in(
                 &search,
@@ -209,9 +204,7 @@ impl AsanaPicker {
             on_pick: Rc::new(on_pick),
             on_close: Rc::new(on_close),
             reconnect: false,
-            token,
-            connecting: false,
-            connect_err: None,
+            connect,
             search,
             searched: String::new(),
             timer: None,
@@ -253,46 +246,6 @@ impl AsanaPicker {
         cx.notify();
     }
 
-    fn connect(&mut self, cx: &mut Context<Self>) {
-        let token = self.token.read(cx).text().trim().to_owned();
-        if token.is_empty() || self.connecting {
-            return;
-        }
-        self.connecting = true;
-        self.connect_err = None;
-        cx.notify();
-        let (client, host, id) = (
-            self.client.clone(),
-            self.host.clone(),
-            self.profile_id.clone(),
-        );
-        cx.spawn(async move |this, cx| {
-            let r = client
-                .mutate(
-                    &host,
-                    "profiles.update",
-                    json!({ "id": id, "patch": { "asana_token": token } }),
-                )
-                .await;
-            this.update(cx, |v, cx| {
-                v.connecting = false;
-                match r {
-                    Ok(_) => {
-                        v.reconnect = false;
-                        v.read = None;
-                        v.focused = None;
-                    }
-                    Err(e) => {
-                        v.connect_err = Some(crate::task::model::error_text(&e).unwrap_or_default())
-                    }
-                }
-                cx.notify();
-            })
-            .ok();
-        })
-        .detach();
-    }
-
     fn current(&self, cx: &App) -> bool {
         let q = self.search.read(cx).text();
         self.found.as_ref().is_some_and(|f| f.q == q)
@@ -328,12 +281,11 @@ impl Render for AsanaPicker {
         // The field shown takes the keys (`autoFocus`), once.
         if self.focused != Some(connected) {
             self.focused = Some(connected);
-            let f = if connected {
-                self.search.clone()
+            if connected {
+                self.search.update(cx, |i, cx| i.focus(window, cx));
             } else {
-                self.token.clone()
-            };
-            f.update(cx, |i, cx| i.focus(window, cx));
+                self.connect.update(cx, |c, cx| c.focus(window, cx));
+            }
         }
         let on_close = self.on_close.clone();
         let title = div()
@@ -350,48 +302,7 @@ impl Render for AsanaPicker {
                     "This task's profile isn't on this host.",
                 ))
                 .into_any_element(),
-            Some(p) if !connected => {
-                let this = cx.entity().downgrade();
-                let empty = self.token.read(cx).text().trim().is_empty();
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap(px(12.))
-                    .child(
-                        div()
-                            .text_px(12.5)
-                            .line_height(px(20.))
-                            .text_color(theme::muted())
-                            .child(huntaway_a11y::text(format!(
-                                "{}Connect the {} profile to Asana with a personal access token, which you can create in Asana's developer console. It's kept on this host, and used to find the tasks you link.",
-                                if self.reconnect { "Asana no longer accepts this profile's token. " } else { "" },
-                                p.name
-                            ))),
-                    )
-                    .child(self.token.clone())
-                    .children(self.connect_err.clone().map(|e| {
-                        div()
-                            .rounded(px(4.))
-                            .bg(alpha(tw::red_500(), 0.1))
-                            .p(px(8.))
-                            .text_px(11.5)
-                            .text_color(tw::red_300())
-                            .child(huntaway_a11y::text(e))
-                    }))
-                    .child(
-                        div().flex().justify_end().child(
-                            Button::new("asana-connect")
-                                .primary()
-                                .disabled(empty || self.connecting)
-                                .when(self.connecting, |b| b.icon(Icon::Loader2, 12.))
-                                .label("Connect")
-                                .on_click(move |_, _, cx| {
-                                    this.update(cx, |v, cx| v.connect(cx)).ok();
-                                }),
-                        ),
-                    )
-                    .into_any_element()
-            }
+            Some(_) if !connected => self.connect.clone().into_any_element(),
             Some(p) => {
                 self.search_view(p.name.clone(), p.asana_user.clone().unwrap_or_default(), cx)
             }
@@ -443,6 +354,7 @@ impl AsanaPicker {
                     || e.contains("Unavailable")
                 {
                     self.reconnect = true;
+                    self.connect.update(cx, |c, cx| c.expired(cx));
                     self.focused = None;
                     cx.notify();
                 }

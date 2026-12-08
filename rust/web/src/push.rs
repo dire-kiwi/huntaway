@@ -508,8 +508,10 @@ impl PushHost for WebPush {
         if let Some(d) = window().and_then(|w| w.document()) {
             let shown = f.clone();
             let shown = Closure::<dyn FnMut()>::new(move || shown(PageEvent::Focus));
-            let _ = d
-                .add_event_listener_with_callback("visibilitychange", shown.as_ref().unchecked_ref());
+            let _ = d.add_event_listener_with_callback(
+                "visibilitychange",
+                shown.as_ref().unchecked_ref(),
+            );
             shown.forget();
             let gesture = f.clone();
             let gesture = Closure::<dyn FnMut()>::new(move || gesture(PageEvent::Gesture));

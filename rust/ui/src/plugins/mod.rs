@@ -33,6 +33,21 @@ pub use page::PluginPage;
 /// same in either app).
 pub const BOARD_VARS: &str = include_str!("board_vars.txt");
 
+/// [`BOARD_VARS`] with the colours the board has now (the active profile's tint).
+fn board_vars() -> String {
+    let mut vars = BOARD_VARS.to_owned();
+    for ((name, stock), (_, now)) in huntaway_widgets::theme::STOCK
+        .iter()
+        .zip(huntaway_widgets::theme::theme().colors())
+    {
+        vars = vars.replace(
+            &format!("--color-{name}:#{stock:06x}"),
+            &format!("--color-{name}:{now}"),
+        );
+    }
+    vars
+}
+
 /// The bridge, as source in the frame (frameSource.ts' `bridge`): `window.huntaway`, its messages to the board
 /// `{iaPlugin: {kind, …}}` (a `call` with the `host` to call it on, if not the frame's), the board's answers
 /// `{iaPluginReply}`, the plugin's events `{iaPluginEvent, host}`, and the hosts it runs on again when they change
@@ -211,7 +226,8 @@ fn arg(v: &Value) -> String {
 /// board's theme and the bridge, the page, then the board's scripts. `report`: the board sizes the frame to its page.
 pub fn frame_document(html: &str, context: &FrameContext, report: bool) -> String {
     let page = format!(
-        "<!doctype html><meta charset=\"utf-8\"><style>:root{{{BOARD_VARS}}}html,body{{margin:0}}{}</style>\n<script>({BRIDGE})({}, {report})</script>\n{html}",
+        "<!doctype html><meta charset=\"utf-8\"><style>:root{{{}}}html,body{{margin:0}}{}</style>\n<script>({BRIDGE})({}, {report})</script>\n{html}",
+        board_vars(),
         if report { "html{overflow:hidden}" } else { "" },
         arg(&context.json()),
     );

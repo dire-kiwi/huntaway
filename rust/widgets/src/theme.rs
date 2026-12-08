@@ -89,6 +89,31 @@ impl Theme {
         Some(Self::from_hex(tint_colors(parse_hex(hex)?)))
     }
 
+    /// Its colours by their names in index.css (`--color-<name>`), as `#rrggbb`.
+    pub fn colors(&self) -> [(&'static str, String); 11] {
+        let values = [
+            self.bg,
+            self.panel,
+            self.panel_2,
+            self.raised,
+            self.line,
+            self.line_strong,
+            self.fg,
+            self.muted,
+            self.faint,
+            self.accent,
+            self.accent_strong,
+        ];
+        let b = |v: f32| (v * 255.).round() as u8;
+        std::array::from_fn(|i| {
+            let c = values[i];
+            (
+                STOCK[i].0,
+                format!("#{:02x}{:02x}{:02x}", b(c.r), b(c.g), b(c.b)),
+            )
+        })
+    }
+
     /// The stock theme for `None`, else [`Theme::tinted`] (the stock theme for a tint that isn't a colour, as the
     /// web UI shows one).
     pub fn for_tint(tint: Option<&str>) -> Self {

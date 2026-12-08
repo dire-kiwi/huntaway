@@ -185,7 +185,10 @@ impl Focus {
     /// What the last focused tab wrote: itself and the task open in it.
     fn read(&self) -> Option<(String, Option<String>)> {
         let v: Value = serde_json::from_str(&self.store.raw(FOCUS_KEY)?).ok()?;
-        Some((v["tab"].as_str()?.into(), v["task"].as_str().map(Into::into)))
+        Some((
+            v["tab"].as_str()?.into(),
+            v["task"].as_str().map(Into::into),
+        ))
     }
 
     /// Writes this tab's task while it's `focused`, and takes it back once it isn't.

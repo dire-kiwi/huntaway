@@ -180,7 +180,11 @@ impl SettingsPage {
 
     /// A host on Linux with systemd: whether it runs as a user service, and if not, Install service, which writes the
     /// unit, turns lingering on and restarts the host under it (`HostService`).
-    pub(super) fn host_service(&mut self, host: &str, cx: &mut Context<Self>) -> Option<AnyElement> {
+    pub(super) fn host_service(
+        &mut self,
+        host: &str,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
         // The boot id before the switch: it's over when that changes, or the switch fails.
         let watching = self.local.service_watching.get(host).cloned();
         let every = if watching.is_some() { 1_500 } else { 30_000 };
