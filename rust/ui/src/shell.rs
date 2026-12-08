@@ -42,6 +42,8 @@ pub struct Shell {
     onboarding: Option<Entity<crate::settings::SettingsPage>>,
     /// G4.3: a Learn page or a subject's page, kept while the route stays on it.
     learn: Option<LearnView>,
+    /// HE-148: a project's generated images, kept while the route stays on them.
+    gallery: Option<Entity<crate::images::gallery::GalleryPage>>,
     /// G5.5: a plugin's page, kept while the route stays on one.
     plugin_page: Option<Entity<crate::plugins::PluginPage>>,
     /// G5.5: the guide, kept while the route stays on it.
@@ -103,6 +105,7 @@ impl Shell {
             settings: None,
             onboarding: None,
             learn: None,
+            gallery: None,
             plugin_page: None,
             guide: None,
             task_panel: None,
@@ -455,6 +458,11 @@ impl Shell {
                 self.board = None;
                 self.learn_page(route, cx)
             }
+            // HE-148: a project's generated images.
+            Route::Images { project_id } if self.app.read(cx).client.is_some() => {
+                self.board = None;
+                self.gallery_page(project_id, cx).into_any_element()
+            }
             // G5.5: a plugin's page.
             Route::Plugin { .. } if self.app.read(cx).client.is_some() => {
                 self.board = None;
@@ -580,6 +588,31 @@ impl Shell {
                 p.into_any_element()
             }
         }
+    }
+
+    /// HE-148: project `project_id`'s gallery, made when the route first is its; it is given the page's `on_drawn`.
+    fn gallery_page(
+        &mut self,
+        project_id: &str,
+        cx: &mut Context<Self>,
+    ) -> Entity<crate::images::gallery::GalleryPage> {
+        let kept = self.gallery.as_ref();
+        if let Some(p) = kept.filter(|p| p.read(cx).project_id() == project_id) {
+            return p.clone();
+        }
+        let app = self.app.clone();
+        let client = app.read(cx).client.clone().expect("a client");
+        let drawn = self.on_drawn.take();
+        let page = cx.new(|cx| {
+            let mut p =
+                crate::images::gallery::GalleryPage::new(app, client, project_id.to_owned(), cx);
+            if let Some(f) = drawn {
+                p.on_drawn(f);
+            }
+            p
+        });
+        self.gallery = Some(page.clone());
+        page
     }
 
     /// The settings page for `route` (one of [`crate::settings::View::of`]'s), made the first time the route is one;
@@ -715,6 +748,7 @@ fn stub_page(route: &Route, board: &huntaway_client::board::Board) -> impl IntoE
         Route::Plugin { plugin, .. } => (plugin.to_string(), "G5.5"),
         Route::Assistant { profile } => (format!("{profile}'s assistant"), "G3"),
         Route::Learn { .. } | Route::ProfileLearn { .. } => ("Learn".into(), "G4.3"),
+        Route::Images { .. } => ("Images".into(), "G4.3"),
         Route::Task { task_id } => (
             board
                 .tasks
@@ -928,6 +962,11 @@ impl Render for Shell {
         if !learn_route {
             self.learn = None;
         }
+        let images_route =
+            matches!(route, Route::Images { .. }) && self.app.read(cx).client.is_some();
+        if !images_route {
+            self.gallery = None;
+        }
         if !matches!(route, Route::Guide { .. }) {
             self.guide = None;
         }
@@ -937,6 +976,7 @@ impl Render for Shell {
         if !settings_route
             && !plugin_route
             && !learn_route
+            && !images_route
             && !matches!(route, Route::Analytics { .. })
             && let Some(drawn) = self.on_drawn.take()
         {
@@ -1043,6 +1083,8 @@ impl Render for Shell {
             .children(crate::new_project::dialog())
             // An Asana task being picked (task/ExternalLinks.tsx's AsanaPicker), over everything.
             .children(crate::asana::picker())
+            // A picture at full size (task/Attachments.tsx's Lightbox), over everything.
+            .children(crate::images::lightbox::shown())
             .into_any_element()
     }
 }

@@ -86,7 +86,7 @@ pub fn image(host: &str, id: &str) -> Option<Arc<Image>> {
     IMAGES.with(|m| m.borrow().get(&(host.into(), id.into())).cloned())
 }
 
-fn image_format(name: &str) -> Option<ImageFormat> {
+pub fn image_format(name: &str) -> Option<ImageFormat> {
     let ext = name.rsplit_once('.')?.1.to_ascii_lowercase();
     Some(match ext.as_str() {
         "png" => ImageFormat::Png,

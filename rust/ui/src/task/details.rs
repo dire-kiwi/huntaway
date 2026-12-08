@@ -1099,6 +1099,15 @@ impl TaskView {
         if let Some(list) = crate::workflows::run::workflows_list(&self.client, task, window, cx) {
             out.push(section("Workflows", None, Some(list)).into_any_element());
         }
+        // HE-148: the generated images attached to it.
+        out.extend(crate::images::section(
+            &self.client,
+            self.router.as_ref(),
+            task,
+            board,
+            window,
+            cx,
+        ));
         if task.kind == TaskKind::Task && fx.code {
             follow_field(
                 &self.details.pr,
@@ -2212,7 +2221,7 @@ impl TaskView {
         &mut self,
         task: &HostItem<Task>,
         board: &Board,
-        _window: &mut Window,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let fx = facts(task);
@@ -2267,11 +2276,11 @@ impl TaskView {
                 );
             let body = div()
                 .child(line)
-                .children(self.status_notes(task, _window))
+                .children(self.status_notes(task, window))
                 // G3.5: more rounds of fixes (`StatusNotes`' `MoreFixRounds`).
                 .children(
                     (task.status == Status::NeedsAttention)
-                        .then(|| crate::review::more_fix_rounds(&self.client, task, _window, cx))
+                        .then(|| crate::review::more_fix_rounds(&self.client, task, window, cx))
                         .flatten(),
                 );
             col = col.child(section("Status", None, Some(body.into_any_element())));
@@ -2284,19 +2293,19 @@ impl TaskView {
                 &self.client,
                 self.store.as_ref(),
                 self.router.as_ref(),
-                _window,
+                window,
                 cx,
             ));
         }
         col = col.children(todos_section(task));
         // HE-112: the thread's subagents.
-        if let Some(thread) = self.thread_entity(task, _window, cx) {
+        if let Some(thread) = self.thread_entity(task, window, cx) {
             let reveal = self.to_thread(cx);
             col = col.children(crate::thread::agents::subagents_section(
                 &thread,
                 self.store.as_ref(),
                 reveal,
-                _window,
+                window,
                 cx,
             ));
         }
@@ -2311,7 +2320,7 @@ impl TaskView {
                     true,
                     theme::fg(),
                 ))
-                .children(self.failed_checks(task, _window, cx));
+                .children(self.failed_checks(task, window, cx));
             col = col.child(section("Pull request", None, Some(body.into_any_element())));
         }
         if !fx.lasting
@@ -2347,9 +2356,18 @@ impl TaskView {
             col = col.child(section("Preview", None, Some(body.into_any_element())));
         }
         // G5.3: the project's workflows, and how each last ran on the task.
-        if let Some(list) = crate::workflows::run::workflows_list(&self.client, task, _window, cx) {
+        if let Some(list) = crate::workflows::run::workflows_list(&self.client, task, window, cx) {
             col = col.child(section("Workflows", None, Some(list)));
         }
+        // HE-148: the generated images attached to it.
+        col = col.children(crate::images::section(
+            &self.client,
+            self.router.as_ref(),
+            task,
+            board,
+            window,
+            cx,
+        ));
         if task.kind == TaskKind::Task && fx.code && !task.depends_on.is_empty() {
             col = col.child(section(
                 "Depends on",

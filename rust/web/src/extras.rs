@@ -24,6 +24,8 @@ use huntaway_widgets::Status;
 use wasm_bindgen::JsCast as _;
 use wasm_bindgen::prelude::*;
 
+use crate::composer::read;
+
 /// The switches the page's query string asks for.
 #[derive(Default)]
 pub struct Switches {
@@ -200,13 +202,13 @@ fn files(extras: &Entity<Extras>, cx: &mut App) {
         {
             let (field, waiting) = (input.clone(), waiting.clone());
             let on_change = Closure::<dyn FnMut()>::new(move || {
-                let list = field.files();
+                let picked = read(field.files());
                 field.set_value("");
                 let Some(done) = waiting.borrow_mut().take() else {
                     return;
                 };
                 wasm_bindgen_futures::spawn_local(async move {
-                    done(read(list).await);
+                    done(picked.await);
                 });
             });
             let _ = input
@@ -275,21 +277,4 @@ fn files(extras: &Entity<Extras>, cx: &mut App) {
             });
         }),
     );
-}
-
-/// The files of a list, read.
-async fn read(list: Option<web_sys::FileList>) -> Vec<PickedFile> {
-    let mut out = Vec::new();
-    let Some(list) = list else { return out };
-    for i in 0..list.length() {
-        let Some(file) = list.get(i) else { continue };
-        let Ok(buf) = wasm_bindgen_futures::JsFuture::from(file.array_buffer()).await else {
-            continue;
-        };
-        out.push(PickedFile {
-            name: file.name(),
-            data: js_sys::Uint8Array::new(&buf).to_vec(),
-        });
-    }
-    out
 }

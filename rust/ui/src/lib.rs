@@ -43,6 +43,8 @@ pub mod clipboard;
 pub mod frames;
 pub mod graph;
 pub mod guide;
+// HE-148: generated images (the gallery, a task's, the thread's) and the lightbox.
+pub mod images;
 pub mod lanes;
 // HE-141: the harnesses a new task's `!` names.
 pub mod harnesses;

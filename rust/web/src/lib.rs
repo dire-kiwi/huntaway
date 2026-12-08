@@ -23,9 +23,9 @@
 //!   `task::page`, G3.1), until the board's shell opens tasks from its cards. `&tab=changes|code` opens it on that
 //!   tab; the Changes tab takes `&layout=split`, `&file=<path>` (the file picked), `&scroll=<px>` and
 //!   `&comment=<path>:<line>:<note>` (a comment added on the line), the Code tab `&open=<path>` (G4.1, G4.2).
-//! - `page=thread&task=<id or key>[&still=1][&scrollbars=0]`: a task's thread on `server` (huntaway-ui's `ThreadView`),
-//!   the page `scripts/ui-compare.mjs` compares with the React task page's thread (G3.2); `scrollbars=0` as headless
-//!   Chromium draws the React page, without them.
+//! - `page=thread&task=<id or key>[&still=1]`: a task's thread on `server` (huntaway-ui's `ThreadView`), the page
+//!   `scripts/ui-compare.mjs` compares with the React task page's thread (G3.2).
+//! - `scrollbars=0`: threads without their scrollbar, on any page, as headless Chromium draws the React page.
 //! - `page=markdown&doc=prose|code|more`: not the board but a Markdown fixture drawn by huntaway-markdown, the page
 //!   `scripts/ui-compare.mjs` compares with apps/web/dev/markdown.html (G1.3).
 //!
@@ -123,6 +123,9 @@ pub fn start() {
         huntaway_editor::set_still_caret(true);
     }
     let params = params();
+    if params.iter().any(|(k, v)| k == "scrollbars" && v == "0") {
+        huntaway_ui::thread::set_scrollbars(false);
+    }
     let param = |name: &str| {
         params
             .iter()
@@ -223,7 +226,6 @@ pub fn start() {
         Some("thread") => {
             let task = param("task").unwrap_or_default();
             let still = param("still").is_some();
-            let scrollbar = param("scrollbars").as_deref() != Some("0");
             let with_composer = param("composer").is_some();
             gpui_platform::application_with_web_backend(backend)
                 .with_assets(Assets)
@@ -231,7 +233,6 @@ pub fn start() {
                     let page = ThreadPage {
                         task,
                         still,
-                        scrollbar,
                         with_composer,
                     };
                     thread_page(cx, server, token, store, page)
@@ -472,14 +473,12 @@ fn markdown_page(backend: gpui_platform::WebBackendPreference, doc: String) {
 
 /// `?page=thread&task=<id or key>`: a task's thread (huntaway-ui's `ThreadView`) filling the page, on the server of
 /// `?server=`, to compare with the thread pane of the React task page (`/t/<key>`, its `[data-autoscroll]`). `still`:
-/// the spinner and the running dot stand still, as the React page's animations do in a screenshot; `scrollbar`: the
-/// thin scrollbar drawn (headless Chromium hides the React page's).
-/// `?page=thread`'s switches: the task (`task`), `still`, `scrollbars=0`, and `composer` (the composer under it, as
+/// the spinner and the running dot stand still, as the React page's animations do in a screenshot.
+/// `?page=thread`'s switches: the task (`task`), `still`, and `composer` (the composer under it, as
 /// Thread.tsx's `[data-thread]` has it).
 struct ThreadPage {
     task: String,
     still: bool,
-    scrollbar: bool,
     with_composer: bool,
 }
 
@@ -505,7 +504,6 @@ fn thread_page(
     let thread = move |client, cx: &mut gpui::Context<huntaway_ui::ThreadView>| {
         let mut view = huntaway_ui::ThreadView::new(client, &page.task, cx);
         view.on_drawn(mark_drawn);
-        view.scrollbar = page.scrollbar;
         view
     };
     if page.with_composer {

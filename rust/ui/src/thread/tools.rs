@@ -120,6 +120,23 @@ pub fn tool_meta(name: &str, input: &Value, cwd: Option<&str>) -> ToolMeta {
         let more = what.map_or(String::new(), |w| format!("  \u{201c}{w}\u{201d}"));
         return meta(Icon::BookOpen, "Docs", format!("{tool}{more}"));
     }
+    // HE-148, HE-153: the run's images server.
+    let images = name
+        .strip_prefix("mcp__")
+        .and_then(|n| n.strip_prefix(huntaway_shared::images::IMAGES_SERVER))
+        .and_then(|n| n.strip_prefix("__"));
+    if let Some(tool) = images {
+        let label = match tool {
+            huntaway_shared::images::GENERATE_IMAGE_TOOL => "Generated an image",
+            huntaway_shared::images::EDIT_IMAGE_TOOL => "Edited an image",
+            _ => "Images",
+        };
+        let mut summary = shown(field(i, "title"));
+        if summary.is_empty() && label == "Images" {
+            summary = tool.to_owned();
+        }
+        return meta(Icon::Image, label, summary);
+    }
     if let Some(tool) = name.strip_prefix("mcp__desktop__") {
         let label = match tool {
             "health" => "Checked the desktop",
@@ -584,6 +601,20 @@ mod tests {
             None,
         );
         assert_eq!(m.summary, "type \u{201c}hi\u{201d}, press ctrl+s");
+        let image = |tool: &str, input| {
+            let m = tool_meta(&format!("mcp__images__{tool}"), &input, None);
+            (m.label, m.summary)
+        };
+        let said = |label: &str, summary: &str| (label.to_owned(), summary.to_owned());
+        assert_eq!(
+            image("generate_image", json!({"title": "Barn"})),
+            said("Generated an image", "Barn")
+        );
+        assert_eq!(image("edit_image", json!({})), said("Edited an image", ""));
+        assert_eq!(
+            image("list_images", json!({})),
+            said("Images", "list_images")
+        );
         let m = tool_meta("TodoWrite", &json!({"todos": [{}, {}]}), None);
         assert_eq!(m.summary, "2 items");
     }

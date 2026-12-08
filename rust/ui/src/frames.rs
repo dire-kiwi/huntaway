@@ -154,7 +154,11 @@ pub trait FrameHost {
     /// Takes frame `id` of `scope` out of the page (a page the view has left, as React unmounts its frame).
     fn remove(&self, _scope: u64, _id: &SharedString) {}
     /// Saves `text` as a file named `name` of type `mime` (the browser's download).
-    fn download(&self, name: &str, mime: &str, text: &str);
+    fn download(&self, name: &str, mime: &str, text: &str) {
+        self.download_bytes(name, mime, text.as_bytes());
+    }
+    /// Saves `bytes` so (a picture).
+    fn download_bytes(&self, name: &str, mime: &str, bytes: &[u8]);
     /// Posts `message` (JSON) to frame `id` of `scope`'s window (a plugin call's answer, the plugin's events).
     fn post(&self, _scope: u64, _id: &SharedString, _message: &str) {}
 }
@@ -164,6 +168,17 @@ pub fn download(cx: &App, name: &str, mime: &str, text: &str) -> bool {
     match host(cx) {
         Some(h) => {
             h.download(name, mime, text);
+            true
+        }
+        None => false,
+    }
+}
+
+/// [`download`] of `bytes`.
+pub fn download_bytes(cx: &App, name: &str, mime: &str, bytes: &[u8]) -> bool {
+    match host(cx) {
+        Some(h) => {
+            h.download_bytes(name, mime, bytes);
             true
         }
         None => false,

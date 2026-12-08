@@ -31,17 +31,16 @@ mod parts;
 
 use std::cell::RefCell;
 use std::rc::Rc;
-use std::sync::Arc;
 use std::time::Duration;
 
 use base64::Engine as _;
 use futures::future::LocalBoxFuture;
 use gpui::{
-    AnyElement, AnyView, App, AppContext as _, Context, Entity, Image, InteractiveElement,
-    IntoElement, KeyDownEvent, KeyUpEvent, ParentElement, Pixels, Point, Render, ScrollHandle,
-    SharedString, StatefulInteractiveElement, Styled, Subscription, WeakEntity, Window, div,
-    prelude::*, px,
+    AnyElement, AnyView, App, AppContext as _, Context, Entity, InteractiveElement, IntoElement,
+    KeyDownEvent, KeyUpEvent, ParentElement, Pixels, Point, Render, ScrollHandle,
+    StatefulInteractiveElement, Styled, Subscription, WeakEntity, Window, div, prelude::*, px,
 };
+use huntaway_a11y::A11yExt as _;
 use huntaway_client::Client;
 use huntaway_client::board::Board;
 use huntaway_client::query::{Query, QueryOptions, QueryState};
@@ -288,8 +287,6 @@ pub struct Composer {
     dictation_err: Option<String>,
     pub(crate) dragging: bool,
     pub(crate) bounds: Measured,
-    /// A picture attached, shown full size: its name and image.
-    lightbox: Option<(SharedString, Arc<Image>)>,
     /// The field's text as the draft last had it.
     synced: String,
     shown_placeholder: String,
@@ -400,7 +397,6 @@ impl Composer {
             dictation_err: None,
             dragging: false,
             bounds: Measured::default(),
-            lightbox: None,
             synced: text,
             shown_placeholder: String::new(),
             me: cx.entity().downgrade(),
@@ -1130,16 +1126,6 @@ impl Render for Composer {
             &task, narrow, round, busy, uploading, something, working, can_steer, enter, window, cx,
         ));
 
-        let lightbox = self.lightbox.clone().map(|(name, img)| {
-            parts::lightbox(
-                name,
-                img,
-                cx.listener(|this, _, _, cx| {
-                    this.lightbox = None;
-                    cx.notify();
-                }),
-            )
-        });
         let recording = matches!(self.phase, Phase::Recording | Phase::Starting);
         let note = self.rewind.update(cx, |f, cx| f.note(&task, cx));
         div()
@@ -1211,7 +1197,6 @@ impl Render for Composer {
                     })
                     .child(box_),
             )
-            .children(lightbox)
             .child(self.rewind.clone())
     }
 }
@@ -1286,7 +1271,11 @@ impl Composer {
             .tooltip(huntaway_widgets::tooltip::text(
                 "Attach files (or paste or drop them)",
             ))
-            .on_click(cx.listener(|this, _, _, cx| this.pick_files(cx)));
+            .on_click(cx.listener(|this, _, _, cx| this.pick_files(cx)))
+            .a11y(
+                huntaway_a11y::Node::new(huntaway_a11y::Role::Button)
+                    .title("Attach files (or paste or drop them)"),
+            );
         let disabled = busy || uploading;
         let queue = (working && can_steer && something).then(|| {
             parts::round_button(

@@ -538,12 +538,12 @@ impl FrameHost for WebFrames {
         }
     }
 
-    fn download(&self, name: &str, mime: &str, text: &str) {
+    fn download_bytes(&self, name: &str, mime: &str, bytes: &[u8]) {
         let Some(doc) = document() else { return };
-        let parts = js_sys::Array::of1(&JsValue::from_str(text));
+        let parts = js_sys::Array::of1(&js_sys::Uint8Array::from(bytes));
         let props = web_sys::BlobPropertyBag::new();
         props.set_type(mime);
-        let Ok(blob) = web_sys::Blob::new_with_str_sequence_and_options(&parts, &props) else {
+        let Ok(blob) = web_sys::Blob::new_with_u8_array_sequence_and_options(&parts, &props) else {
             return;
         };
         let Ok(url) = web_sys::Url::create_object_url_with_blob(&blob) else {

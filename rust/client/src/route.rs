@@ -26,6 +26,10 @@ pub enum Route {
         subject: Option<String>,
         guide: Option<String>,
     },
+    /// HE-148: a project's generated images.
+    Images {
+        project_id: String,
+    },
     /// A profile's Learn page, or one of its subjects' pages.
     ProfileLearn {
         profile: String,
@@ -205,6 +209,9 @@ pub fn parse(path: &str) -> Route {
                         subject: some(fourth),
                         guide: guide_of(&parts, fourth),
                     },
+                    Some("images") => Route::Images {
+                        project_id: second.into(),
+                    },
                     _ => Route::Board {
                         project_id: second.into(),
                     },
@@ -256,6 +263,7 @@ pub fn href(r: &Route) -> String {
                 .unwrap_or_default(),
             guide_href(subject, guide)
         ),
+        Route::Images { project_id } => format!("/p/{project_id}/images"),
         Route::Assistant { profile } => format!("/assistant/{}", e(profile)),
         Route::Settings { tab: Some(t) } if !t.is_empty() => format!("/settings/{}", e(t)),
         Route::Settings { .. } => "/settings".into(),
@@ -800,6 +808,12 @@ mod tests {
                 project_id: "abc".into(),
                 subject: Some("s1".into()),
                 guide: Some("a b/c".into()),
+            },
+        );
+        round_trip(
+            "/p/abc/images",
+            Route::Images {
+                project_id: "abc".into(),
             },
         );
         round_trip(

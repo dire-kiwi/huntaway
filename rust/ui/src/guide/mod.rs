@@ -27,7 +27,7 @@ use huntaway_widgets::{Icon, icon};
 use crate::app::AppState;
 
 /// The guide's pages in order, with the names the app lists them under (`GUIDE_PAGES`).
-pub const PAGES: [(&str, &str); 15] = [
+pub const PAGES: [(&str, &str); 16] = [
     ("board", "Using the board"),
     ("concepts", "Concepts"),
     ("agents", "Agents"),
@@ -40,6 +40,7 @@ pub const PAGES: [(&str, &str); 15] = [
     ("hosts", "Hosts"),
     ("spaces", "Spaces"),
     ("browser", "A task's browser"),
+    ("images", "Generated images"),
     ("desktop", "The desktop app and releases"),
     ("switching", "Switching from the old server"),
     ("mobile", "Phones"),
@@ -63,6 +64,7 @@ pub fn source(page: &str) -> Option<&'static str> {
         "hosts" => include_str!("../../../../docs/guide/hosts.md"),
         "spaces" => include_str!("../../../../docs/guide/spaces.md"),
         "browser" => include_str!("../../../../docs/guide/browser.md"),
+        "images" => include_str!("../../../../docs/guide/images.md"),
         "desktop" => include_str!("../../../../docs/guide/desktop.md"),
         "switching" => include_str!("../../../../docs/guide/switching.md"),
         "mobile" => include_str!("../../../../docs/guide/mobile.md"),

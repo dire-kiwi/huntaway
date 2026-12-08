@@ -134,6 +134,13 @@ impl ThreadView {
                 // While it runs, or if it failed: its call, as a tool row.
                 None => self.tool_group(key, std::slice::from_ref(call), running, window, cx),
             },
+            // HE-148: the image, else its call as a tool row (while it runs, or if it failed).
+            Row::Image { call, .. } => {
+                let narrow = huntaway_widgets::narrow(window);
+                crate::images::thread_figure(&self.client, &self.host, call, narrow).unwrap_or_else(
+                    || self.tool_group(key, std::slice::from_ref(call), running, window, cx),
+                )
+            }
             Row::Text { .. }
             | Row::Permission { .. }
             | Row::Question { .. }
@@ -1074,8 +1081,8 @@ impl ThreadView {
                 t(12.5, 18.75)
                     .w_full()
                     .max_w(px(super::COLUMN))
-                    .px(px(20.))
-                    .pt(px(24.))
+                    .px(px(super::pads(self.narrow).0))
+                    .pt(px(super::pads(self.narrow).1))
                     .text_color(theme::muted())
                     .child(huntaway_a11y::text(why.to_owned())),
             )

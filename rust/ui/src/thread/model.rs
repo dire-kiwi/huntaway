@@ -97,6 +97,15 @@ pub fn is_html_render(name: &str) -> bool {
     name == "mcp__huntaway__html_render" || name == "mcp__issue_agent__html_render"
 }
 
+/// A call that generated or edited an image, on the board's `images` server (HE-148, HE-153).
+pub fn is_generated_image(name: &str) -> bool {
+    use huntaway_shared::images::{EDIT_IMAGE_TOOL, GENERATE_IMAGE_TOOL, IMAGES_SERVER};
+    name.strip_prefix("mcp__")
+        .and_then(|n| n.strip_prefix(IMAGES_SERVER))
+        .and_then(|n| n.strip_prefix("__"))
+        .is_some_and(|tool| tool == GENERATE_IMAGE_TOOL || tool == EDIT_IMAGE_TOOL)
+}
+
 /// The tools that ask the user a question (`QUESTION_TOOLS`).
 pub const QUESTION_TOOLS: [&str; 2] = ["AskUserQuestion", "request_user_input"];
 
@@ -231,6 +240,11 @@ pub enum Row {
         key: String,
         call: Rc<Call>,
     },
+    /// An image the agent generated or edited (HE-148): its call, shown as the image.
+    Image {
+        key: String,
+        call: Rc<Call>,
+    },
     Result {
         key: String,
         data: ResultData,
@@ -266,6 +280,7 @@ impl Row {
             | Row::Thinking { key, .. }
             | Row::Tools { key, .. }
             | Row::Html { key, .. }
+            | Row::Image { key, .. }
             | Row::Result { key, .. }
             | Row::Compact { key, .. }
             | Row::Report { key, .. }
@@ -624,6 +639,14 @@ impl Rows {
         if is_html_render(&call.name) {
             let key = key_of(&call.id);
             self.items.push(Row::Html {
+                key,
+                call: Rc::new(call),
+            });
+            return;
+        }
+        if is_generated_image(&call.name) {
+            let key = key_of(&call.id);
+            self.items.push(Row::Image {
                 key,
                 call: Rc::new(call),
             });
@@ -1146,6 +1169,31 @@ mod tests {
         assert_eq!(key_of("toolu_1"), "toolu_1");
         assert_eq!(message_id_of("legacy:7:a"), Some(7));
         assert_eq!(message_id_of("legacy:x"), None);
+    }
+
+    #[test]
+    fn a_generated_or_edited_image_is_a_row_of_its_own_another_servers_isnt() {
+        let call = |id: &str, name: &str, server: &str| json!({"id": id, "type": "tool_call", "name": name, "kind": "mcp", "server": server, "input": {}, "status": "completed"});
+        let m = model(
+            json!([
+                call("a", "list_images", "images"),
+                call("b", "generate_image", "images"),
+                call("c", "edit_image", "images"),
+                call("d", "generate_image", "mine"),
+                call("e", "edit_image", "mine"),
+            ]),
+            json!([]),
+        );
+        let types: Vec<&str> = m
+            .items
+            .iter()
+            .map(|row| match &**row {
+                Row::Tools { .. } => "tools",
+                Row::Image { .. } => "image",
+                _ => "other",
+            })
+            .collect();
+        assert_eq!(types, ["tools", "image", "image", "tools"]);
     }
 
     #[test]

@@ -2,12 +2,10 @@
 //! mentions, the files attached, the permission mode's menu, the model and effort pickers, and dictation's button and
 //! pill.
 
-use std::sync::Arc;
-
 use gpui::{
-    Anchor, AnyElement, App, ClickEvent, Context, Div, FontWeight, Image, InteractiveElement,
-    IntoElement, ObjectFit, ParentElement, ScrollHandle, SharedString, Stateful,
-    StatefulInteractiveElement, Styled, StyledImage, Window, deferred, div, img, prelude::*, px,
+    Anchor, AnyElement, App, ClickEvent, Context, Div, FontWeight, InteractiveElement, IntoElement,
+    ObjectFit, ParentElement, ScrollHandle, SharedString, Stateful, StatefulInteractiveElement,
+    Styled, StyledImage, Window, div, img, prelude::*, px,
 };
 use huntaway_a11y::A11yExt as _;
 use huntaway_client::storage::AttachmentRef;
@@ -592,16 +590,18 @@ fn thumb(c: &Composer, f: &AttachmentRef, _cx: &App) -> AnyElement {
     match image {
         Some(i) => {
             let (name, open) = (SharedString::from(f.name.clone()), i.clone());
-            let this = c.me.clone();
             shown
-                .child(img(i).size_full().object_fit(ObjectFit::Cover))
-                .on_click(move |_, _, cx| {
-                    let (name, open) = (name.clone(), open.clone());
-                    let _ = this.update(cx, |c, cx| {
-                        c.lightbox = Some((name, open));
-                        cx.notify();
-                    });
+                .child(img(i).size_full().object_fit(ObjectFit::Cover).a11y(
+                    huntaway_a11y::Node::new(huntaway_a11y::Role::Img).attr("alt", name.clone()),
+                ))
+                .on_click({
+                    let name = name.clone();
+                    move |_, window, cx| {
+                        let kept = crate::images::kept::Kept::of_image(open.clone(), cx);
+                        crate::images::lightbox::open(kept, name.clone(), None, window, cx);
+                    }
                 })
+                .a11y(huntaway_a11y::button(name.clone()).title(name))
                 .into_any_element()
         }
         None => shown
@@ -673,43 +673,6 @@ pub fn draft_attachments(c: &Composer, d: &Draft, cx: &App) -> impl IntoElement 
                     .child(e),
             )
         })
-}
-
-/// A picture at full size over everything else (`Lightbox`); a press anywhere closes it.
-pub fn lightbox(
-    name: SharedString,
-    image: Arc<Image>,
-    on_close: impl Fn(&gpui::MouseDownEvent, &mut Window, &mut App) + 'static,
-) -> impl IntoElement {
-    deferred(
-        div()
-            .id("lightbox")
-            .absolute()
-            .inset_0()
-            .flex()
-            .flex_col()
-            .items_center()
-            .justify_center()
-            .gap(px(8.))
-            .p(px(24.))
-            .bg(theme::black(0.8))
-            .occlude()
-            .on_mouse_down(gpui::MouseButton::Left, on_close)
-            .child(
-                img(image)
-                    .max_w(gpui::relative(0.9))
-                    .max_h(gpui::relative(0.9))
-                    .rounded(px(6.))
-                    .object_fit(ObjectFit::Contain),
-            )
-            .child(
-                div()
-                    .text_px(12.)
-                    .text_color(theme::muted())
-                    .child(huntaway_a11y::text(name)),
-            ),
-    )
-    .priority(3)
 }
 
 /// The permission mode's button and, open, its menu over it (`ModeSelect`).
