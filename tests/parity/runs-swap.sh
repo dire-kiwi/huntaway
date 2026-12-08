@@ -63,7 +63,8 @@ trap cleanup EXIT
 
 ts_bin=$root/apps/server/bin/huntaway
 rs_bin=$root/target/debug/huntaway-rs
-(cd "$root" && cargo build -q -p huntaway-server -p ia-shim)
+(cd "$root/rust" && cargo build -q -p huntaway-server)
+(cd "$root" && cargo build -q -p ia-shim)
 
 # round <name> <first: ts|rust> <second: ts|rust> [--background]
 round() {

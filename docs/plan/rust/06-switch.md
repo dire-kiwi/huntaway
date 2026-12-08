@@ -26,8 +26,8 @@ The launcher runs the Rust server in node's place when `HUNTAWAY_IMPL=rust` is i
 subcommand, the hooks agents run, restarts (exit 75) and Rebuild & restart alike. It runs `$HUNTAWAY_RS_BIN`, else
 `target/debug/huntaway-rs` of the checkout.
 
-1. Build it: `cargo build --release -p huntaway-server -p ia-shim -p huntaway-speech-worker` (and
-   `rust/web/build.sh` for the GPUI web build; without it the host serves the React app at `/`).
+1. Build it: `cargo build --release -p huntaway-server -p huntaway-speech-worker` in `rust/`, `cargo build --release -p
+   ia-shim` at the top (and `rust/web/build.sh` for the GPUI web build; without it the host serves the React app at `/`).
 2. Stop the TypeScript server (by its service, or its PID).
 3. Start the same command with `HUNTAWAY_IMPL=rust HUNTAWAY_RS_BIN=<checkout>/target/release/huntaway-rs` in its
    environment. For a user systemd service, the simplest is to run `install-service` again from a shell that has them
@@ -42,7 +42,7 @@ folder is the TypeScript server's as before.
 launcher runs, on either host: the React UI, then `rust/web/build.sh` when the checkout has `rust/web/dist` (the GPUI
 build it serves at `/`; a checkout that never built it keeps serving the React app there and isn't made to need
 wasm-bindgen; the TypeScript host skips it without cargo on the PATH). The Rust host then runs `cargo build -p
-huntaway-server -p ia-shim` in the profile of the `huntaway-rs` the launcher runs: `--release` when `HUNTAWAY_RS_BIN`
+huntaway-server` in `rust/` and `cargo build -p ia-shim` at the top, in the profile of the `huntaway-rs` the launcher runs: `--release` when `HUNTAWAY_RS_BIN`
 is `<target>/release/huntaway-rs`, the debug build when it is `<target>/debug/huntaway-rs` or unset (`<target>` is
 `CARGO_TARGET_DIR`, else the checkout's `target/`). With `HUNTAWAY_RS_BIN` anywhere else it refuses to start, saying
 so, before a hub's Update changes the checkout: the restart would run that binary unchanged while reporting the new

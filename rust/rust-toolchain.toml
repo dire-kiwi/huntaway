@@ -1,5 +1,5 @@
 # HE-141: the Rust port builds on nightly. Native debug builds use the Cranelift code generator
-# (.cargo/config.toml, profile.dev); GPUI's web platform (gpui_web) needs nightly too. Cranelift has no
+# (rust/.cargo/config.toml, profile.dev); GPUI's web platform (gpui_web) needs nightly too. Cranelift has no
 # wasm32 backend, so the web build (rust/web) is compiled by LLVM.
 [toolchain]
 channel = "nightly-2026-11-08"

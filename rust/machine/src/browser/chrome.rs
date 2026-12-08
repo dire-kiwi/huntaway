@@ -4,7 +4,7 @@
 //! host's, so either host's Chrome opens the other's profile. [`ChromeProcess::shutdown`] asks Chrome to close (so its
 //! profile is written out), then kills it.
 
-use std::os::fd::{AsRawFd, FromRawFd, OwnedFd, RawFd};
+use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
 use std::path::PathBuf;
 use std::process::Stdio;
 use std::sync::{Arc, Mutex};
@@ -174,23 +174,18 @@ fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
 
 /// A pipe, both ends close-on-exec and numbered above 9, so the child's dup2 onto 3 and 4 never meets one of them.
 fn pipe() -> std::io::Result<(OwnedFd, OwnedFd)> {
-    let mut fds = [0 as RawFd; 2];
-    // SAFETY: `fds` is two ints for pipe2 to fill.
-    if unsafe { libc::pipe2(fds.as_mut_ptr(), libc::O_CLOEXEC) } != 0 {
-        return Err(std::io::Error::last_os_error());
-    }
-    let high = |fd: RawFd| -> std::io::Result<OwnedFd> {
-        // SAFETY: `fd` was just made by pipe2 and is ours alone.
-        let owned = unsafe { OwnedFd::from_raw_fd(fd) };
+    // std's pipe is close-on-exec on every platform (macOS has no pipe2).
+    let (read, write) = std::io::pipe()?;
+    let high = |fd: OwnedFd| -> std::io::Result<OwnedFd> {
         // SAFETY: F_DUPFD_CLOEXEC on a valid fd.
-        let moved = unsafe { libc::fcntl(owned.as_raw_fd(), libc::F_DUPFD_CLOEXEC, 10) };
+        let moved = unsafe { libc::fcntl(fd.as_raw_fd(), libc::F_DUPFD_CLOEXEC, 10) };
         if moved < 0 {
             return Err(std::io::Error::last_os_error());
         }
         // SAFETY: `moved` is a new fd of ours.
         Ok(unsafe { OwnedFd::from_raw_fd(moved) })
     };
-    Ok((high(fds[0])?, high(fds[1])?))
+    Ok((high(read.into())?, high(write.into())?))
 }
 
 impl ChromeProcess {

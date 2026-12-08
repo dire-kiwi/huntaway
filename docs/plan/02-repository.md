@@ -161,7 +161,7 @@ Node types, which is how the type check keeps them portable.
 | `pnpm dev`          | The UI with hot reload against a server (`HUNTAWAY_SERVER`, default the test server last started) |
 | `pnpm build`        | The UI, which the server serves                                                                  |
 | `pnpm desktop`      | The Electron shell from the checkout                                                             |
-| `cargo test`        | The shim's tests                                                                                 |
+| `cargo test`        | The shim's tests; in `rust/`, the Rust port's ([rust/01-crates.md](rust/01-crates.md#the-workspace)) |
 | `pnpm test:scripts` | The install scripts' tests, on fakes in a temp folder (`scripts/install*-test.sh`)               |
 
 Formatting stays Oxfmt at 160 columns. Linting is Oxlint with type-aware rules plus `@effect/tsgo`'s strict preset,

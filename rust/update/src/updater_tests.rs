@@ -591,7 +591,9 @@ fn succeeds(path: &Path) {
 async fn rebuild(src: &Path, rs_bin: Option<String>) -> (Vec<String>, Vec<String>) {
     let bin = tempfile::tempdir().unwrap();
     succeeds(&bin.path().join("pnpm"));
+    // cargo also says where it runs: each workspace is built in its own folder.
     succeeds(&bin.path().join("cargo"));
+    std::fs::write(bin.path().join("cargo"), "#!/bin/sh\necho \"$ in $PWD\"\n").unwrap();
     let (supervisor, calls) = Supervisor::recording();
     let path = bin.path().display().to_string();
     let running = Some("0".repeat(40));
@@ -639,7 +641,10 @@ async fn a_rebuild_builds_the_gpui_web_build_it_serves_and_the_server_the_launch
             install.to_owned(),
             "pnpm --filter huntaway-web run build".to_owned(),
             format!("{s}/rust/web/build.sh"),
-            "cargo build --release -p huntaway-server -p ia-shim".to_owned(),
+            "cargo build --release -p huntaway-server".to_owned(),
+            format!("in {s}/rust"),
+            "cargo build --release -p ia-shim".to_owned(),
+            format!("in {s}"),
         ]
     );
     assert_eq!(exes, [format!("{s}/apps/server/bin/huntaway")]);
@@ -649,9 +654,12 @@ async fn a_rebuild_builds_the_gpui_web_build_it_serves_and_the_server_the_launch
     assert_eq!(
         commands,
         [
-            install,
-            "pnpm --filter huntaway-web run build",
-            "cargo build -p huntaway-server -p ia-shim",
+            install.to_owned(),
+            "pnpm --filter huntaway-web run build".to_owned(),
+            "cargo build -p huntaway-server".to_owned(),
+            format!("in {s}/rust"),
+            "cargo build -p ia-shim".to_owned(),
+            format!("in {s}"),
         ]
     );
 }

@@ -1,5 +1,7 @@
 [package]
 name = "ia-shim"
+# Not the port's (rust/Cargo.toml): see the root's Cargo.toml.
+workspace = "../.."
 version = "0.1.0"
 edition = "2024"
 rust-version = "1.89"

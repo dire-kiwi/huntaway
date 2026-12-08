@@ -16,7 +16,7 @@ cleanup() {
 }
 trap cleanup EXIT
 
-(cd "$root" && cargo build -q -p huntaway-store --example make-board)
+(cd "$root/rust" && cargo build -q -p huntaway-store --example make-board)
 "$root/scripts/test-server.sh" --no-agents > "$work/env"
 # shellcheck disable=SC1091
 . "$work/env"

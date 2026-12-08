@@ -292,9 +292,9 @@ pub fn said(text: &str) -> String {
     )
 }
 
-/// The workspace's built ia-shim (`ensureShim`): `target/debug/ia-shim`, which a workspace `cargo build` or `cargo
-/// test` makes; else built here into a target folder of its own (`target/runs-tests-shim`: the outer cargo may hold the
-/// main one's lock). None without cargo.
+/// The checkout's built ia-shim (`ensureShim`): `target/debug/ia-shim`, which a `cargo build` at the checkout's top
+/// makes (its workspace, not this one); else built here into a target folder of its own (`target/runs-tests-shim`: the
+/// outer cargo may hold the main one's lock). None without cargo.
 pub fn ensure_shim() -> Option<PathBuf> {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let target_dir = std::env::var_os("CARGO_TARGET_DIR")

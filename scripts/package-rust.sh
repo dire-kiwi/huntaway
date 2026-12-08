@@ -69,7 +69,8 @@ if [ -x "$here/node/bin/node" ]; then
 fi'
 # write_launcher <file>: apps/server/bin/huntaway with the preamble after its `here=` line.
 write_launcher() {
-  awk -v preamble="$preamble" '{ print } /^here=\$\(dirname "\$self"\)$/ && !done { print preamble; done = 1 } END { if (!done) exit 1 }' \
+  # Through the environment: macOS's awk refuses a -v value of more than one line.
+  preamble="$preamble" awk '{ print } /^here=\$\(dirname "\$self"\)$/ && !done { print ENVIRON["preamble"]; done = 1 } END { if (!done) exit 1 }' \
     "$root/apps/server/bin/huntaway" > "$1" ||
     { echo "apps/server/bin/huntaway has no 'here=\$(dirname \"\$self\")' line to add the Rust package's settings after" >&2; exit 1; }
   chmod 755 "$1"
@@ -98,9 +99,11 @@ name="${HUNTAWAY_PACKAGE_NAME:-huntaway-server}-$version-$platform-$arch"
 started=$(date +%s)
 
 (cd "$root" && pnpm build > /dev/null)
-crates=(-p huntaway-server -p ia-shim -p huntaway-hooks -p huntaway-speech-worker)
+crates=(-p huntaway-server -p huntaway-hooks -p huntaway-speech-worker)
 [[ ${HUNTAWAY_PACKAGE_DESKTOP:-0} == 1 ]] && crates+=(-p huntaway-desktop)
-(cd "$root" && cargo build --release --locked "${crates[@]}" --quiet)
+# ia-shim is the root's workspace, the rest rust/'s; both build into target/.
+(cd "$root/rust" && cargo build --release --locked "${crates[@]}" --quiet)
+(cd "$root" && cargo build --release --locked -p ia-shim --quiet)
 target=${CARGO_TARGET_DIR:-$root/target}/release
 if [[ ${HUNTAWAY_PACKAGE_WEB:-1} != 0 ]]; then
   "$root/rust/web/build.sh" > /dev/null

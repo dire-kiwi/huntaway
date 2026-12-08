@@ -251,7 +251,7 @@ start() {
       --ui=*) ui=${a#--ui=} ;;
       --rust)
         bin="${CARGO_TARGET_DIR:-$root/target}/debug/huntaway-rs" rust=1
-        (cd "$root" && cargo build -q -p huntaway-server -p huntaway-speech-worker >&2) || { echo "cargo build -p huntaway-server failed in $root" >&2; exit 1; }
+        (cd "$root/rust" && cargo build -q -p huntaway-server -p huntaway-speech-worker >&2) || { echo "cargo build -p huntaway-server failed in $root/rust" >&2; exit 1; }
         ;;
       --seed) do_seed=1 ;;
       --fake-claude) fake=1 ;;
@@ -288,7 +288,7 @@ start() {
   # HE-141: HUNTAWAY_IMPL=rust runs the Rust server through the launcher (bin/huntaway execs huntaway-rs in node's
   # place, `restart` and an Update's exec included), so it is built here as --rust builds it.
   if [[ -z $bin && -z $rust && ${HUNTAWAY_IMPL:-} == rust && -z ${HUNTAWAY_RS_BIN:-} ]]; then
-    (cd "$root" && cargo build -q -p huntaway-server -p huntaway-speech-worker >&2) || { echo "cargo build -p huntaway-server failed in $root" >&2; exit 1; }
+    (cd "$root/rust" && cargo build -q -p huntaway-server -p huntaway-speech-worker >&2) || { echo "cargo build -p huntaway-server failed in $root/rust" >&2; exit 1; }
   fi
   if [[ -z $bin ]]; then
     bin="$root/apps/server/bin/huntaway"

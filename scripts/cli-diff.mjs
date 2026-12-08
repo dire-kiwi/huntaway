@@ -50,7 +50,7 @@ const run = (impl, argv, extra = {}) => {
 }
 
 // The Rust build the launcher execs.
-execFileSync("cargo", ["build", "-q", "-p", "huntaway-server"], { cwd: root, stdio: "inherit" })
+execFileSync("cargo", ["build", "-q", "-p", "huntaway-server"], { cwd: `${root}/rust`, stdio: "inherit" })
 
 // A board folder both read (`token`): made once, by the TypeScript server.
 run("ts", ["token", "--data-dir", data])

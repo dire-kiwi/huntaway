@@ -23,7 +23,7 @@ const sandbox = mkdtempSync(join(process.env.TMPDIR ?? tmpdir(), "rehearsal-chec
 const home = join(sandbox, "home")
 mkdirSync(home, { recursive: true })
 
-execFileSync("cargo", ["build", "-q", "-p", "huntaway-server"], { cwd: root, stdio: "inherit" })
+execFileSync("cargo", ["build", "-q", "-p", "huntaway-server"], { cwd: `${root}/rust`, stdio: "inherit" })
 
 /** A folder made by rehearsal-folder.ts, kept until `done()`. */
 const makeFolder = (args) =>

@@ -5,14 +5,22 @@ lines of TypeScript at `6679c77d`, counted as in [the README](README.md#what-was
 
 ## The workspace
 
-One Cargo workspace at the root, beside the pnpm workspace, which stays until the TypeScript server and the React app
-are retired (R9.5, G6.3).
+One Cargo workspace in `rust/`, beside the pnpm workspace, which stays until the TypeScript server and the React app
+are retired (R9.5, G6.3). `ia-shim` isn't in it: it stays in the root's own workspace, as before the port, because hosts
+that update from a checkout run `cargo build --release -p ia-shim` at its top with whatever Rust they have
+(`scripts/install.sh` takes any from 1.89; Arch's and Homebrew's have no rustup), and a nightly's settings in that
+manifest or in `.cargo/config.toml` stop a stable cargo from loading it at all. It would also have fetched GPUI's git
+repositories there. Both workspaces build into the root's `target/`. Cargo takes the toolchain and `.cargo/config.toml`
+from the folder it runs in, so the port's commands run **in `rust/`** (`cd rust && cargo test`), which is where every
+`cargo … -p huntaway-…` in these pages runs.
 
 ```
-Cargo.toml                  the workspace; members rust/*; shared dependency versions in [workspace.dependencies]
-rust-toolchain.toml         nightly-2026-11-08; rustc-codegen-cranelift-preview, rust-src, clippy, rustfmt; wasm32-unknown-unknown
-.cargo/config.toml          Cranelift for the dev profile; the web profiles on LLVM; sccache as now
+Cargo.toml, Cargo.lock      ia-shim's workspace: stable Rust
+.cargo/config.toml          sccache, debuginfo and the test runner, as before; for both
 rust/
+  Cargo.toml, Cargo.lock     the port's workspace; members rust/* but the shim
+  rust-toolchain.toml        nightly-2026-11-08; rustc-codegen-cranelift-preview, rust-src, clippy, rustfmt; wasm32-unknown-unknown
+  .cargo/config.toml         Cranelift for the dev profile, LLVM for wasm32, the root's target/
   shim/          ia-shim                 unchanged
   shared/        huntaway-shared         packages/shared: no tokio, builds for wasm32
   protocol/      huntaway-protocol       packages/contracts: the types, the errors, the RPC groups, the events, the thread protocol and its reducer, NDJSON framing; builds for wasm32
@@ -1783,7 +1791,7 @@ TypeScript plugins in a Node process of their own, so the docs plugin (`@dire-ki
 ## The toolchain and Cranelift
 
 ```toml
-# rust-toolchain.toml
+# rust/rust-toolchain.toml
 [toolchain]
 channel = "nightly-2026-11-08"
 components = ["rustc-codegen-cranelift-preview", "rust-src", "clippy", "rustfmt"]
@@ -1791,7 +1799,7 @@ targets = ["wasm32-unknown-unknown"]
 ```
 
 ```toml
-# .cargo/config.toml (added to what is there: sccache, the test runner, split debuginfo)
+# rust/.cargo/config.toml (over the root's: sccache, the test runner, split debuginfo)
 [unstable]
 codegen-backend = true
 
@@ -1820,7 +1828,7 @@ codegen-units = 1
   with "llvm intrinsic not supported") gets `[profile.dev.package.<crate>] codegen-backend = "llvm"`, with a comment
   naming the intrinsic. R0.1 builds the whole graph (including `wgpu`, `ring` or `aws-lc`, `rusqlite`'s C) once both
   ways and lists the overrides it needed. That per-package override works is to be checked there.
-- `ia-shim` keeps its own edition and its one dependency; it builds with the workspace's toolchain.
+- `ia-shim` keeps its own edition and its one dependency; it builds with any stable Rust (CI's `rust` job does).
 
 ## The server's areas
 

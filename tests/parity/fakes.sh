@@ -6,7 +6,7 @@
 #   fakes_dir    a folder with `fake-acp` in it, to put first on a server's PATH (an ACP config's command `fake-acp`)
 # shellcheck shell=bash
 if [[ ${HUNTAWAY_FAKES:-} == rust ]] || ! command -v "${HUNTAWAY_NODE:-node}" > /dev/null 2>&1; then
-  (cd "$root" && cargo build -q -p huntaway-testing)
+  (cd "$root/rust" && cargo build -q -p huntaway-testing)
   fake_codex=$root/target/debug/fake-codex
   fake_acp=$root/target/debug/fake-acp
   # target/debug has every binary of the workspace: only fake-acp goes on the PATH.

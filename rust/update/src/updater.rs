@@ -5,8 +5,8 @@
 //!
 //! The Rust server's rebuild builds what it runs: the React UI as the TypeScript's does, the GPUI web build
 //! (`rust/web/build.sh`) when the checkout has one (`rust/web/dist`, which the server serves at `/`; a checkout without
-//! it serves the React app there, and isn't made to need wasm-bindgen), then `cargo build -p huntaway-server -p
-//! ia-shim` in the profile whose `huntaway-rs` `bin/huntaway` runs under `HUNTAWAY_IMPL=rust` (`rebuild_profile`:
+//! it serves the React app there, and isn't made to need wasm-bindgen), then `cargo build -p huntaway-server` in `rust/`
+//! and `cargo build -p ia-shim` at the top (its own workspace) in the profile whose `huntaway-rs` `bin/huntaway` runs under `HUNTAWAY_IMPL=rust` (`rebuild_profile`:
 //! `HUNTAWAY_RS_BIN`'s, else the debug build), and restarts into `apps/server/bin/huntaway` as the TypeScript's does.
 
 use std::path::{Path, PathBuf};
@@ -569,14 +569,20 @@ impl Updater {
                 );
             }
             self.restarts.phase(RestartPhase::BuildingServer, None);
-            // The Rust server and the ia-shim its agents run under, in the profile `bin/huntaway` runs.
-            let mut cargo = vec!["build"];
-            if profile == "release" {
-                cargo.push("--release");
+            // The Rust server (rust/'s workspace) and the ia-shim its agents run under (the root's), in the profile
+            // `bin/huntaway` runs. Each is built in its workspace's folder, which is where cargo takes its toolchain from.
+            for (dir, package) in [
+                (src.join("rust"), "huntaway-server"),
+                (src.clone(), "ia-shim"),
+            ] {
+                let mut cargo = vec!["build"];
+                if profile == "release" {
+                    cargo.push("--release");
+                }
+                cargo.extend(["-p", package]);
+                let cargo: Vec<String> = cargo.into_iter().map(str::to_owned).collect();
+                self.step(&dir, "cargo", &cargo, &path).await?;
             }
-            cargo.extend(["-p", "huntaway-server", "-p", "ia-shim"]);
-            let cargo: Vec<String> = cargo.into_iter().map(str::to_owned).collect();
-            self.step(&src, "cargo", &cargo, &path).await?;
             exe = Some(src.join("apps/server/bin/huntaway").display().to_string());
         }
         let Some(exe) = exe else {

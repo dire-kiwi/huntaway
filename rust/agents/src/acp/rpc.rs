@@ -6,7 +6,7 @@
 //! 3 seconds to exit before its process group is stopped (SIGTERM, then SIGKILL 2 seconds later).
 
 use std::collections::VecDeque;
-use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
+use std::os::fd::{AsRawFd, OwnedFd};
 use std::process::Stdio;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
@@ -158,14 +158,10 @@ pub struct AcpAgent {
     stderr_ended: watch::Receiver<bool>,
 }
 
+/// A pipe, both ends close-on-exec (as std's is on every platform; macOS has no pipe2).
 fn pipe() -> std::io::Result<(OwnedFd, OwnedFd)> {
-    let mut fds = [0; 2];
-    // SAFETY: `fds` has room for the two descriptors pipe2 writes.
-    if unsafe { libc::pipe2(fds.as_mut_ptr(), libc::O_CLOEXEC) } != 0 {
-        return Err(std::io::Error::last_os_error());
-    }
-    // SAFETY: pipe2 just made them, and nothing else owns them.
-    Ok(unsafe { (OwnedFd::from_raw_fd(fds[0]), OwnedFd::from_raw_fd(fds[1])) })
+    let (read, write) = std::io::pipe()?;
+    Ok((read.into(), write.into()))
 }
 
 /// Lines of `r`, as text (invalid UTF-8 replaced), without their `\n` (or `\r\n`).

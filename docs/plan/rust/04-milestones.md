@@ -43,7 +43,7 @@ after R0.3) and the UI's foundation (G0.2 and G0.3, after R0.4).
 
 | Task | Title | Does | Size | Needs | Read | Done when |
 | --- | --- | --- | ---: | --- | --- | --- |
-| R0.1 | Workspace and Cranelift | The Cargo workspace, `rust-toolchain.toml`, `.cargo/config.toml` (Cranelift for dev, LLVM for release and the web profiles), `cargo-deny`, the `rust`, `rust-wasm` and `rust-release` CI jobs; the whole graph built both ways and the per-crate LLVM overrides listed | new | — | 01 | CI green on all three jobs |
+| R0.1 | Workspace and Cranelift | The Cargo workspace, its `rust-toolchain.toml` and `.cargo/config.toml` (Cranelift for dev, LLVM for release and the web profiles), `cargo-deny`, the `rust`, `rust-wasm` and `rust-release` CI jobs; the whole graph built both ways and the per-crate LLVM overrides listed | new | — | 01 | CI green on all three jobs |
 | R0.2 | huntaway-store | `Db` (pragmas, WAL, one writer), the named migrations, `Backup`, `DataDir`, the identity files, the data folder's file types | 1,700 (`platform/Db`, `Migrations`, `Backup`, `DataDir`, `columns`, `Identity`; `migrations/`) | R0.1 | 01; ../04 | The schema tier passes; a folder made by the TypeScript `--seed` opens |
 | R0.3 | Protocol and server skeleton | NDJSON framing and Effect RPC's messages, `Auth` and scopes, `public.*`, `host.info`; axum on `/api/rpc` (websocket and HTTP); `serve`, `token`, `--version`, the ready line, shutdown | 2,000 (contracts' `ids`, `time`, `errors`, `session`, `rpc/public`, `host`, `serialization`; `rpc/AuthLive`, `http/`, `serve.ts`, `bin.ts`) | R0.1 | 01; ../05 | `huntaway rpc public.health` against `huntaway-rs`; recorded messages round-trip |
 | R0.4 | UI and web skeleton | `huntaway-web` boots on `gpui_web` from the host's `/`, connects over a websocket and shows `host.info`; the bundled fonts load; the wasm size budget | 400 (`main.tsx`, `App.tsx`'s frame) | R0.1 | 02 | Draws in headless Chromium, WebGPU or WebGL2 |
@@ -387,7 +387,7 @@ phone's pairing (HE-91's `Devices`, which the phone app needs of a host and R8.2
 - **R9.1, restarts and updates** (`huntaway-update`): `supervisor` (the restart file, exit 75, `started`, the
   launcher's going), `restarts` (the one job, `restart` and `restart_log` events), `updater` (`admin.status` with the
   checkout's, the deployment's, the release's and the service's fields; Rebuild & restart, which builds the web UI,
-  then `cargo build -p huntaway-server -p ia-shim`, then execs `bin/huntaway`; `--update-from`; a hub's bundle or
+  then `cargo build -p huntaway-server` in `rust/` and `cargo build -p ia-shim` at the top, then execs `bin/huntaway`; `--update-from`; a hub's bundle or
   commit; `body_for`), `releases` (GitHub's list from `HUNTAWAY_RELEASE_API`, the download with `release_download`
   progress, sha256, the tarball's rules, the smoke test, staging, Update, Roll back, `settle`, `exec_installed` at
   startup) and `service` (the unit, status, install, the hand-over, behind a `Systemd` trait). `HostUpdates` (a hub's

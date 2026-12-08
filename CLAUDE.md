@@ -21,7 +21,8 @@ the web and a model remember is v3, and the names differ (`Context.Service`, `Ef
   reason, and is listed in [docs/effect.md](docs/effect.md#suppressions); a rule that is wrong for this code base is
   turned off in `vite.config.ts` in a change that says why.
 - `pnpm test` runs the server's and the packages' tests; `pnpm test:e2e` the whole-server tests; `pnpm test:ui` the
-  browser checks; `cargo test` the shim's.
+  browser checks; `cargo test` the shim's, and `cargo test` **in `rust/`** the Rust port's (its own workspace, whose
+  nightly and Cranelift cargo takes from the folder it runs in; both build into the root's `target/`).
 - Tests wait on what the code produces (a `Deferred`, an event, a row) and move time with `TestClock`: no sleeps.
 
 ## Task workflow

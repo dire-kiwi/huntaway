@@ -1,7 +1,7 @@
 # Runs the checks and tests on each pull request: `pnpm check` (format, lint, type check and Effect's rules over the
 # workspace), `pnpm test` (the server's and the packages' tests), the server's whole-process tests (`pnpm test:e2e`),
-# the browser checks in apps/web/tests/ui against a test server, `cargo test` for the Rust workspace (ia-shim and the
-# Rust port's host crates), the GPUI crates and their web build (`rust-ui`), and the Rust port's parity with the
+# the browser checks in apps/web/tests/ui against a test server, `cargo test` for the two Rust workspaces (ia-shim at
+# the root, the Rust port's host crates in rust/), the GPUI crates and their web build (`rust-ui`), and the Rust port's parity with the
 # TypeScript (`parity`: wire-diff.mjs, folder-swap.sh; `compare`: ui-compare-all.mjs). It needs no secrets, so pull
 # requests from forks run it too.
 #
@@ -65,7 +65,8 @@ jobs:
           [ "$skip" = true ] || echo "Tree ${tree:-(unknown)} has no passed run yet: running in full" | tee -a "$GITHUB_STEP_SUMMARY"
           echo "skip=$skip" >> "$GITHUB_OUTPUT"
 
-  # The Rust workspace (the root's Cargo.toml): ia-shim, which the server runs agents under.
+  # The two Rust workspaces: ia-shim, which the server runs agents under (the root's Cargo.toml), and the Rust port's host
+  # crates (rust/Cargo.toml).
   rust:
     needs: tree
     if: needs.tree.outputs.skip != 'true'
@@ -95,12 +96,18 @@ jobs:
           if [ -d target ] && [ "$(du -sm target | cut -f1)" -gt 20480 ]; then rm -rf target; fi
 
       - name: Rust toolchain
-        # rust-toolchain.toml names the nightly and its components (Cranelift, wasm32); this installs them.
-        run: rustup toolchain install
+        # The stable Rust ia-shim builds with, as on the hosts that update from a checkout; and the port's nightly, which
+        # rust/rust-toolchain.toml names with its components (Cranelift, wasm32).
+        run: &both-toolchains |
+          rustup toolchain install stable --profile minimal && rustup default stable
+          cd rust && rustup toolchain install
 
-      # Self-hosted runners keep their target directory instead.
+      # Self-hosted runners keep their target directory instead. Only the port's workspace: the two share target/, and the
+      # action keeps of it what one workspace uses.
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         if: runner.environment == 'github-hosted'
+        with: &rust-cache-with
+          workspaces: rust -> ../target
 
       # huntaway-machine's browser tests start the runner image's Chromium: its first start reads it in from the image,
       # 15 s or more, which went into the 30 s they give it to answer (Target.createTarget). Started once here first, as
@@ -116,10 +123,16 @@ jobs:
           echo "$("$CHROMIUM" --version) started in ${SECONDS}s"
 
       # Each test binary runs in a TMPDIR of its own and fails if it leaves anything in it (.cargo/test-runner).
-      - name: cargo test
+      # ia-shim's comes first, with the stable Rust: a manifest or a .cargo/config.toml at the root that needs nightly fails
+      # here, as it would an Update of a host without rustup.
+      - name: cargo test (ia-shim, stable)
         run: cargo test --locked
 
-  # The GPUI crates (HE-141), which the plain `cargo test` above leaves out (the root Cargo.toml's default-members):
+      - name: cargo test (the port)
+        working-directory: rust
+        run: cargo test --locked
+
+  # The GPUI crates (HE-141), which the plain `cargo test` above leaves out (rust/Cargo.toml's default-members):
   # huntaway-ui's tests, and the board's web build (rust/web/build.sh: huntaway-web for wasm32, by LLVM, and
   # wasm-bindgen), which `parity` takes from here as an artifact.
   rust-ui:
@@ -149,22 +162,25 @@ jobs:
             libx11-xcb-dev libxcb1-dev libfontconfig-dev libfreetype-dev
 
       - name: Rust toolchain
+        working-directory: rust
         run: rustup toolchain install
 
       # Its own cache: GPUI's build is several times the rest of the workspace's.
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         if: runner.environment == 'github-hosted'
         with:
+          workspaces: rust -> ../target
           key: gpui
 
       - name: cargo test -p huntaway-ui
+        working-directory: rust
         run: cargo test --locked -p huntaway-ui
 
-      # build.sh wants wasm-bindgen's CLI at the version of the wasm-bindgen crate in Cargo.lock. Installed outside the
+      # build.sh wants wasm-bindgen's CLI at the version of the wasm-bindgen crate in rust/Cargo.lock. Installed outside the
       # checkout, so the workspace's .cargo/config.toml doesn't apply; the cache above keeps ~/.cargo/bin.
       - name: wasm-bindgen
         run: |
-          want=$(awk '/^name = "wasm-bindgen"$/ { getline; gsub(/version = |"/, ""); print; exit }' Cargo.lock)
+          want=$(awk '/^name = "wasm-bindgen"$/ { getline; gsub(/version = |"/, ""); print; exit }' rust/Cargo.lock)
           have=$(wasm-bindgen --version 2>/dev/null | awk '{ print $2 }') || true
           [ "$have" = "$want" ] || (cd "$RUNNER_TEMP" && cargo install --locked wasm-bindgen-cli --version "$want")
 
@@ -235,10 +251,9 @@ jobs:
       - name: Chromium
         run: *chromium
 
-      # rust-toolchain.toml's nightly, installed once before the test servers build ia-shim: several of them at once
-      # would each start rustup's auto-install of it, which races with itself (could not rename 'downloaded' file).
+      # For the ia-shim the test servers build.
       - name: Rust toolchain
-        run: rustup toolchain install
+        run: rustup toolchain install stable --profile minimal && rustup default stable
 
       - name: pnpm test
         run: pnpm test
@@ -269,10 +284,9 @@ jobs:
       - name: Chromium
         run: *chromium
 
-      # rust-toolchain.toml's nightly, installed once before the test servers build ia-shim: several of them at once
-      # would each start rustup's auto-install of it, which races with itself (could not rename 'downloaded' file).
+      # For the ia-shim the test servers build.
       - name: Rust toolchain
-        run: rustup toolchain install
+        run: rustup toolchain install stable --profile minimal && rustup default stable
 
       - name: pnpm test:e2e
         run: pnpm test:e2e
@@ -308,10 +322,9 @@ jobs:
           echo "::warning::installing Chromium's system packages failed; installing the browser alone"
           pnpm exec playwright-core install chromium
 
-      # rust-toolchain.toml's nightly, installed once before the test servers build ia-shim: several of them at once
-      # would each start rustup's auto-install of it, which races with itself (could not rename 'downloaded' file).
+      # For the ia-shim the test servers build.
       - name: Rust toolchain
-        run: rustup toolchain install
+        run: rustup toolchain install stable --profile minimal && rustup default stable
 
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -373,14 +386,14 @@ jobs:
       - uses: *setup-vp
         with: *setup-vp-with
 
-      # Every pairing's test servers run agents under ia-shim, which they build from rust-toolchain.toml's nightly: installed
-      # once here, as several servers starting at once would each start rustup's auto-install, which races with itself
-      # (could not rename 'downloaded' file).
+      # For the Rust host and the ia-shim every pairing's agents run under. Installed once here: several servers starting at
+      # once would each start rustup's auto-install, which races with itself (could not rename 'downloaded' file).
       - name: Rust toolchain
-        run: rustup toolchain install
+        run: *both-toolchains
 
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         if: runner.environment == 'github-hosted'
+        with: *rust-cache-with
 
       - name: Chromium
         if: runner.environment == 'github-hosted'
@@ -401,7 +414,7 @@ jobs:
       - name: Build
         run: |
           if [[ ${{ matrix.pairing }} == react-* ]]; then pnpm build; fi
-          if [[ ${{ matrix.pairing }} == *-rust ]]; then cargo build --locked -p huntaway-server; fi
+          if [[ ${{ matrix.pairing }} == *-rust ]]; then (cd rust && cargo build --locked -p huntaway-server); fi
           cargo build --locked -p ia-shim
 
       - name: The pairing's files
@@ -456,17 +469,18 @@ jobs:
         with: *setup-vp-with
 
       - name: Rust toolchain
-        run: rustup toolchain install
+        run: *both-toolchains
 
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         if: runner.environment == 'github-hosted'
+        with: *rust-cache-with
 
       # The servers below: the TypeScript one serves this build of the React app; the Rust one is built once here
       # (test-server.sh --rust builds it too, but under its time limit for a start).
       - name: Build
         run: |
           pnpm build
-          cargo build --locked -p huntaway-server
+          cd rust && cargo build --locked -p huntaway-server
 
       - name: wire-diff
         run: node scripts/wire-diff.mjs --fail-missing --quiet
@@ -509,9 +523,9 @@ jobs:
           sudo apt-get update -q
           sudo apt-get install -yq --no-install-recommends sqlite3 tmux clangd
 
-      # rust-toolchain.toml's nightly, for the ia-shim the fake agent's servers build.
+      # For the ia-shim the fake agent's servers build.
       - name: Rust toolchain
-        run: rustup toolchain install
+        run: rustup toolchain install stable --profile minimal && rustup default stable
 
       - name: Chromium
         if: runner.environment == 'github-hosted'

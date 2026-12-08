@@ -102,7 +102,7 @@ const hasTmux = (() => {
 if (!hasTmux) {
   console.log("skipped: tmux isn't installed")
 } else {
-  execFileSync("cargo", ["build", "-q", "-p", "huntaway-server"], { cwd: root, stdio: "inherit" })
+  execFileSync("cargo", ["build", "-q", "-p", "huntaway-server"], { cwd: `${root}/rust`, stdio: "inherit" })
   env = envOf(execFileSync(testServer, ["--demo", "--no-agents"], { encoding: "utf8" }))
   console.log(`TypeScript host on ${env.HUNTAWAY_TEST_URL} (${env.HUNTAWAY_TEST_DATA_DIR})`)
   try {

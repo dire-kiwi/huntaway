@@ -3053,7 +3053,7 @@ fn fake_gh_bin() -> PathBuf {
     if built.is_file() {
         return built;
     }
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
     let target = debug.parent().unwrap().join("flow-tests-gh");
     let ok = std::process::Command::new(std::env::var("CARGO").unwrap_or_else(|_| "cargo".into()))
         .args(["build", "-q", "-p", "huntaway-git", "--bin", "fake-gh"])

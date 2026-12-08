@@ -19,6 +19,7 @@ How code is written here is [docs/effect.md](docs/effect.md); how to work in a c
 pnpm install
 pnpm check        # format, lint, type check and Effect's rules: every rule an error
 pnpm test         # the server's and the packages' tests
-cargo test        # ia-shim and the Rust host's crates (Cranelift in debug builds)
+cargo test        # ia-shim, with any stable Rust
+(cd rust && cargo test) # the Rust host's crates (a workspace of their own: nightly, Cranelift in debug builds)
 rust/web/build.sh # the GPUI web build, rust/web/dist
 ```

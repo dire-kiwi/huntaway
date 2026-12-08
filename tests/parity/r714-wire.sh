@@ -46,7 +46,7 @@ G() {
 }
 
 # The fake Asana, on a free port, for both hosts.
-cargo build -q -p huntaway-board --bin fake-asana
+(cd rust && cargo build -q -p huntaway-board --bin fake-asana)
 target/debug/fake-asana > "$work/asana-url" &
 asana_pid=$!
 until [[ -s $work/asana-url ]]; do :; done

@@ -1,15 +1,20 @@
-# The GPUI desktop app (rust/desktop, HE-141) compiled for macOS when a pull request changes it: its window code
-# (HE-140's title bar and traffic lights) and GPUI's platform have parts only macOS compiles, which the Linux jobs of
-# test.yml never see, and a release would be the first to. It only checks: release.yml's desktop-rust job packages it.
-name: Desktop on macOS
+# The Rust port (HE-141) compiled for macOS when a pull request changes it. The desktop app's window code (HE-140's title
+# bar and traffic lights) and GPUI's platform have parts only macOS compiles; the host's processes, pipes and sockets go
+# through libc, which hasn't every Linux call there; and the packages are put together by scripts that run on macOS's own
+# awk and sed. The Linux jobs of test.yml see none of it, and a release would be the first to. It only checks: release.yml's
+# rust and desktop-rust jobs package them.
+name: The Rust port on macOS
 
 on:
   pull_request:
     paths:
-      - rust/desktop/**
-      - rust/widgets/**
+      - rust/**
+      - Cargo.toml
       - Cargo.lock
-      - rust-toolchain.toml
+      - .cargo/**
+      - apps/server/bin/huntaway
+      - scripts/package-rust.sh
+      - scripts/package-rust-test.sh
       - .github/workflows/desktop-macos.yml
   workflow_dispatch:
 
@@ -29,8 +34,21 @@ jobs:
       SCCACHE_DISABLE: "1"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: The package's launcher
+        run: bash scripts/package-rust-test.sh
       - name: Rust toolchain
-        run: rustup toolchain install
+        run: |
+          rustup toolchain install stable --profile minimal && rustup default stable
+          cd rust && rustup toolchain install
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-      - name: cargo check
+        with:
+          workspaces: rust -> ../target
+      # What scripts/package-rust.sh and package-desktop.sh build.
+      - name: cargo check (the host)
+        working-directory: rust
+        run: cargo check --locked -p huntaway-server -p huntaway-hooks -p huntaway-speech-worker
+      - name: cargo check (ia-shim)
+        run: cargo check --locked -p ia-shim
+      - name: cargo check (the desktop app)
+        working-directory: rust
         run: cargo check --locked -p huntaway-desktop --all-targets

@@ -20,14 +20,14 @@ HUNTAWAY_EXE=$self
 export HUNTAWAY_EXE
 # HE-141: HUNTAWAY_IMPL=rust runs the Rust server (huntaway-rs) in node's place, for every subcommand, the hooks
 # and `serve`'s restarts alike: $HUNTAWAY_RS_BIN, else a Rust release's huntaway-rs beside this script, else this
-# checkout's debug build (cargo build -p huntaway-server). A TypeScript release (server/ beside this script) runs its own
+# checkout's debug build (cargo build -p huntaway-server in rust/). A TypeScript release (server/ beside this script) runs its own
 # server whatever it says. It stays in the environment, so what the server runs through this script is Rust too.
 rs=
 if [ "${HUNTAWAY_IMPL:-}" = rust ] && [ "$src" = "$here/../src" -o -x "$here/huntaway-rs" ]; then
   if [ -n "${HUNTAWAY_RS_BIN:-}" ]; then rs=$HUNTAWAY_RS_BIN
   elif [ -x "$here/huntaway-rs" ]; then rs=$here/huntaway-rs
   else rs=${CARGO_TARGET_DIR:-$(cd "$here/../../.." && pwd)/target}/debug/huntaway-rs; fi
-  [ -x "$rs" ] || { echo "huntaway: HUNTAWAY_IMPL=rust, but there's no $rs (cargo build -p huntaway-server)" >&2; exit 1; }
+  [ -x "$rs" ] || { echo "huntaway: HUNTAWAY_IMPL=rust, but there's no $rs (cargo build -p huntaway-server in rust/)" >&2; exit 1; }
   case "$1" in "" | serve) ;; *) exec "$rs" "$@" ;; esac
 fi
 # Node: a release's own (node/bin/node beside this script: a release runs the Node it was built and tested with, whatever

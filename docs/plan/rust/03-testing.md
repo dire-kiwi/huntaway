@@ -891,12 +891,16 @@ Added to `.github/workflows/test.yml`; `green` needs them all.
 
 | Job | Runs |
 | --- | --- |
-| `rust` | `cargo test --locked` for the workspace on the pinned nightly, Cranelift debug builds; `cargo clippy -- -D warnings`; `cargo fmt --check`; `cargo deny check licenses` (no GPL) |
+| `rust` | `cargo test --locked` at the root on stable (ia-shim, as a host that updates from a checkout builds it), then in `rust/` on the pinned nightly, Cranelift debug builds; `cargo clippy -- -D warnings`; `cargo fmt --check`; `cargo deny check licenses` (no GPL) |
 | `rust-wasm` | `cargo build -p huntaway-web --target wasm32-unknown-unknown --profile web` (LLVM), `wasm-bindgen` at the version the lockfile has, the size budget |
 | `rust-release` | `cargo build --release -p huntaway-server` (LLVM), and the release smoke test (`huntaway-rs --version`, a start to the ready line) |
 | `e2e-rust` | `pnpm test:e2e` with `HUNTAWAY_IMPL=rust` and the Cranelift build of `huntaway-rs` |
 | `ui (pairing, shard)` | `pnpm test:ui` for each pairing's files, three shards as now |
 | `compare (shard)` | `ui-compare.mjs` over every screen; the diff images and the table uploaded as an artefact |
+
+**`desktop-macos.yml`** is a workflow of its own, on a pull request that changes `rust/` or the packaging scripts: on
+macOS, `cargo check` of what the packages hold (the server, the hooks, the speech worker, ia-shim, the desktop app) and
+`scripts/package-rust-test.sh`, which a release would otherwise be the first to build there.
 
 What R0.5 added: **`rust-ui`** (the X11, Wayland, xkbcommon and fontconfig development packages; `cargo test -p
 huntaway-ui`; `wasm-bindgen` at the lockfile's version; `rust/web/build.sh`, its `dist` uploaded for the next jobs) and

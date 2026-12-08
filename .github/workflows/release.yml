@@ -64,17 +64,22 @@ jobs:
         with:
           ref: refs/tags/${{ env.TAG }}
 
-      # rust-toolchain.toml's nightly, with the wasm32 target the GPUI web build (web/, G6.3) needs.
+      # The stable Rust ia-shim builds with, and rust/rust-toolchain.toml's nightly, with the wasm32 target the GPUI web
+      # build (web/, G6.3) needs.
       - name: Rust toolchain
-        run: rustup toolchain install
+        run: |
+          rustup toolchain install stable --profile minimal && rustup default stable
+          cd rust && rustup toolchain install
 
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: rust -> ../target
 
       # G6.3: the package serves the GPUI web build at /, so it builds it (rust/web/build.sh): wasm-bindgen's CLI at
-      # the version of the wasm-bindgen crate in Cargo.lock, and binaryen's wasm-opt.
+      # the version of the wasm-bindgen crate in rust/Cargo.lock, and binaryen's wasm-opt.
       - name: wasm tools
         run: |
-          want=$(awk '/^name = "wasm-bindgen"$/ { getline; gsub(/version = |"/, ""); print; exit }' Cargo.lock)
+          want=$(awk '/^name = "wasm-bindgen"$/ { getline; gsub(/version = |"/, ""); print; exit }' rust/Cargo.lock)
           cargo install --locked wasm-bindgen-cli --version "$want"
           if [ "${{ matrix.os }}" = mac ]; then brew install binaryen; else sudo apt-get update && sudo apt-get install -y binaryen; fi
 
@@ -194,11 +199,15 @@ jobs:
         with:
           ref: refs/tags/${{ env.TAG }}
 
-      # rust-toolchain.toml's nightly, with the wasm32 target the GPUI web build needs.
+      # The stable Rust ia-shim builds with, and rust/rust-toolchain.toml's nightly, with the wasm32 target the GPUI web build needs.
       - name: Rust toolchain
-        run: rustup toolchain install
+        run: |
+          rustup toolchain install stable --profile minimal && rustup default stable
+          cd rust && rustup toolchain install
 
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: rust -> ../target
 
       - uses: voidzero-dev/setup-vp@cab1ab9eaff52d4857875f4f2c016e36af8f2c76 # v1.22.0
         with:
@@ -206,11 +215,11 @@ jobs:
           cache: true
           run-install: false
 
-      # wasm-bindgen's CLI at the version of the wasm-bindgen crate in Cargo.lock (rust/web/build.sh checks), and
+      # wasm-bindgen's CLI at the version of the wasm-bindgen crate in rust/Cargo.lock (rust/web/build.sh checks), and
       # binaryen's wasm-opt.
       - name: wasm tools
         run: |
-          want=$(awk '/^name = "wasm-bindgen"$/ { getline; gsub(/version = |"/, ""); print; exit }' Cargo.lock)
+          want=$(awk '/^name = "wasm-bindgen"$/ { getline; gsub(/version = |"/, ""); print; exit }' rust/Cargo.lock)
           cargo install --locked wasm-bindgen-cli --version "$want"
           if [ "${{ matrix.os }}" = mac ]; then brew install binaryen; else sudo apt-get update && sudo apt-get install -y binaryen; fi
 
@@ -277,10 +286,13 @@ jobs:
             libx11-xcb-dev libxcb1-dev libfontconfig-dev libfreetype-dev binaryen
 
       - name: Rust toolchain
-        run: rustup toolchain install
+        run: |
+          rustup toolchain install stable --profile minimal && rustup default stable
+          cd rust && rustup toolchain install
 
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
+          workspaces: rust -> ../target
           key: desktop
 
       - uses: voidzero-dev/setup-vp@cab1ab9eaff52d4857875f4f2c016e36af8f2c76 # v1.22.0
@@ -291,7 +303,7 @@ jobs:
 
       - name: wasm tools
         run: |
-          want=$(awk '/^name = "wasm-bindgen"$/ { getline; gsub(/version = |"/, ""); print; exit }' Cargo.lock)
+          want=$(awk '/^name = "wasm-bindgen"$/ { getline; gsub(/version = |"/, ""); print; exit }' rust/Cargo.lock)
           cargo install --locked wasm-bindgen-cli --version "$want"
           if [ "${{ matrix.os }}" = mac ]; then brew install binaryen; fi
 
