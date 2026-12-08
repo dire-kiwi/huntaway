@@ -3076,6 +3076,7 @@ dependencies = [
  "gpui",
  "gpui_platform",
  "gpui_wgpu",
+ "huntaway-a11y",
  "huntaway-client",
  "huntaway-markdown",
  "huntaway-protocol",

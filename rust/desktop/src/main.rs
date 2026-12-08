@@ -4,10 +4,11 @@
 //! window in the app that runs.
 //!
 //! Built with `--features screenshot`, `huntaway-desktop --screenshot <out.png> [--page progress|error|board]
-//! [--size 1440x900] [--scale 1] [--state <json>] [--server <url> --token <token>] [--path <page>]` draws a window offscreen with
-//! GPUI's headless renderer and saves it, without opening a window: the progress page in `--state`
-//! (`{"heading","step","detail","share","log"}`), the error page, or the board of `--server` (else of the server it
-//! finds or starts, as the app would, which it stops after).
+//! [--size 1440x900] [--scale 1] [--state <json>] [--server <url> --token <token>] [--path <page>] [--window
+//! linux|linux-maximized|tiling|macos]` draws a window offscreen with GPUI's headless renderer and saves it, without
+//! opening a window: the progress page in `--state` (`{"heading","step","detail","share","log"}`), the error page, or
+//! the board of `--server` (else of the server it finds or starts, as the app would, which it stops after). With
+//! `--window`, the window is as it is there: its buttons drawn, or room for macOS's.
 //!
 //! `huntaway-desktop --update [--server <url> --token <token>]` installs the latest release's app package in place of
 //! this one, as Settings → Server's Update app button does (the board's server says which release: the one on the
@@ -39,6 +40,7 @@ fn main() -> anyhow::Result<()> {
             "--server" => shot.server = Some(value()?),
             "--token" => shot.token = Some(value()?),
             "--path" => shot.path = value()?,
+            "--window" => shot.window = Some(value()?),
             "--version" => {
                 let exe = std::env::current_exe().ok();
                 let dir = exe.as_deref().and_then(std::path::Path::parent);
@@ -208,6 +210,8 @@ struct Shot {
     token: Option<String>,
     /// The board's page to draw (`--path`, "/" by default).
     path: String,
+    /// The window's title bar drawn as on this platform (`--window`).
+    window: Option<String>,
 }
 
 impl Default for Shot {
@@ -221,6 +225,7 @@ impl Default for Shot {
             server: None,
             token: None,
             path: "/".into(),
+            window: None,
         }
     }
 }
@@ -233,6 +238,7 @@ fn screenshot(
 ) -> anyhow::Result<()> {
     use gpui::{AppContext as _, PlatformHeadlessRenderer, px, size};
     use huntaway_desktop::pages::{ErrorPage, ProgressPage, ProgressState};
+    use huntaway_desktop::title_bar;
     use std::sync::Arc;
     use std::time::{Duration, Instant};
 
@@ -277,13 +283,24 @@ fn screenshot(
         .unwrap_or_default();
     // Draws until the window is in (icons load on the background executor), real time passing.
     cx.allow_parking();
+    let named = shot.window.as_deref().map(|name| {
+        title_bar::State::named(name).ok_or_else(|| anyhow::anyhow!("--window {name} isn't one"))
+    });
+    let title_bar = match named.transpose()? {
+        Some((bar, state)) => bar.shown_as(state),
+        None => title_bar::TitleBar::new(std::env::consts::OS, desktop.desktop_env.as_deref()),
+    };
     let window: gpui::AnyWindowHandle;
     let mut shared = None;
     match shot.page.as_str() {
         "progress" => {
             let s = state(&given);
+            cx.update(|cx| title_bar::install(title_bar, cx));
             window = cx
-                .open_window(at, |_, cx| cx.new(|_| ProgressPage::new(s)))?
+                .open_window(at, |_, cx| {
+                    let page = cx.new(|_| ProgressPage::new(s));
+                    cx.new(|_| title_bar::Framed(page.into()))
+                })?
                 .into();
         }
         "error" => {
@@ -298,7 +315,13 @@ fn screenshot(
                 state(&given).log,
                 desktop.config_path.display().to_string(),
             );
-            window = cx.open_window(at, |_, cx| cx.new(|_| page))?.into();
+            cx.update(|cx| title_bar::install(title_bar, cx));
+            window = cx
+                .open_window(at, |_, cx| {
+                    let page = cx.new(|_| page);
+                    cx.new(|_| title_bar::Framed(page.into()))
+                })?
+                .into();
         }
         _ => {
             // The app's own window and its path to the board: in remote mode with --server, else the server it
@@ -310,6 +333,7 @@ fn screenshot(
                     Some(huntaway_client::storage::Store::memory()),
                     cx,
                 );
+                title_bar::install(title_bar, cx);
                 let updater = huntaway_desktop::update::shell::DesktopUpdater::new(
                     s.clone(),
                     std::env::current_exe().ok(),

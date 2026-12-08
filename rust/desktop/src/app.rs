@@ -25,10 +25,12 @@ use huntaway_client::route::{MemoryHistory, Router};
 use huntaway_client::storage::{FileStore, Store};
 use huntaway_client::{Client, auth, page as board_page};
 use huntaway_ui::{AppState, Shell, TokenScreen};
+use huntaway_widgets::window_controls;
 
 use crate::config::Desktop;
 use crate::pages::{ErrorAction, ErrorPage, ProgressPage, ProgressState};
 use crate::servers::{News, Servers, Target, Unavailable};
+use crate::title_bar::{self, TitleBar};
 
 /// How long a window waiting for its server waits before it shows the progress page: one there already loads the
 /// board without it. One this app is starting shows it at once.
@@ -282,14 +284,21 @@ impl DesktopWindow {
 }
 
 impl Render for DesktopWindow {
-    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let root = div().size_full().bg(gpui::rgb(0x0b0b0e));
-        match &self.showing {
-            Showing::Blank => root,
+        let page = match &self.showing {
+            Showing::Blank => root.child(window_controls::strip()),
             Showing::Progress(p) => root.child(p.clone()),
             Showing::Error(e) => root.child(e.clone()),
             Showing::Board(b) => root.child(b.clone()),
-        }
+        };
+        let shared = self.shared.clone();
+        let close: title_bar::Close = Rc::new(move |window, cx| {
+            if should_close(&shared, window, cx) {
+                window.remove_window();
+            }
+        });
+        title_bar::frame(page, close, window, cx)
     }
 }
 
@@ -331,21 +340,29 @@ fn save_bounds(desktop: &Desktop, bounds: Bounds<Pixels>) {
     let _ = std::fs::write(window_file(desktop), v.to_string());
 }
 
+/// Whether `window`, asked to close, does. The last one doesn't: the app quits, stopping the server it started first.
+fn should_close(shared: &Rc<Shared>, window: &mut Window, cx: &mut App) -> bool {
+    save_bounds(shared.servers.desktop(), window.bounds());
+    if cx.windows().len() > 1 {
+        return true;
+    }
+    // After this window's update, as its progress page is another.
+    let shared = shared.clone();
+    cx.defer(move |cx| quit(&shared, cx));
+    false
+}
+
 /// Opens a window on page `at` of the board.
 pub fn open_window(shared: &Rc<Shared>, at: String, cx: &mut App) {
     let desktop = shared.servers.desktop().clone();
     let bounds = saved_bounds(&desktop)
         .unwrap_or_else(|| Bounds::centered(None, size(px(1440.), px(900.)), cx));
-    let options = WindowOptions {
+    let options = title_bar_of(&desktop).options(WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(bounds)),
         app_id: Some("huntaway-desktop".into()),
         window_min_size: Some(size(px(900.), px(600.))),
-        titlebar: Some(gpui::TitlebarOptions {
-            title: Some("Huntaway".into()),
-            ..Default::default()
-        }),
         ..Default::default()
-    };
+    });
     let shared2 = shared.clone();
     let opened = cx.open_window(options, move |window, cx| {
         let view = cx.new(|cx| {
@@ -353,16 +370,7 @@ pub fn open_window(shared: &Rc<Shared>, at: String, cx: &mut App) {
             w.load(window, cx);
             w
         });
-        let (shared3, d) = (shared2.clone(), desktop.clone());
-        window.on_window_should_close(cx, move |window, cx| {
-            save_bounds(&d, window.bounds());
-            if cx.windows().len() > 1 {
-                return true;
-            }
-            // The last window: stop the server started here first, then quit.
-            quit(&shared3, cx);
-            false
-        });
+        window.on_window_should_close(cx, move |window, cx| should_close(&shared2, window, cx));
         view
     });
     match opened {
@@ -433,9 +441,14 @@ pub fn follow_news(shared: &Rc<Shared>, mut news: mpsc::UnboundedReceiver<News>,
     .detach();
 }
 
+fn title_bar_of(desktop: &Desktop) -> TitleBar {
+    TitleBar::new(std::env::consts::OS, desktop.desktop_env.as_deref())
+}
+
 /// The app's state for `desktop`, with the servers' news going to the windows. The page's storage is `store`, else
 /// `<config dir>/storage.json` (the React app's `localStorage` keys).
 pub fn start(desktop: Desktop, store: Option<Store>, cx: &mut App) -> Rc<Shared> {
+    title_bar::install(title_bar_of(&desktop), cx);
     let (tx, rx) = mpsc::unbounded();
     let store = store.unwrap_or_else(|| {
         Store::new(Rc::new(FileStore::open(
