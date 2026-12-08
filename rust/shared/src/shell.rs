@@ -518,7 +518,7 @@ pub struct Found {
 pub fn substitutions(command: &str) -> Found {
     let chars: Vec<char> = command.chars().collect();
     let mut out = Found::default();
-    scan_substitutions(&chars, &mut 0, Scan::Script, &mut out);
+    scan_substitutions(&chars, &mut 0, Scan::Script, 0, &mut out);
     out
 }
 
@@ -536,14 +536,24 @@ const PREFIXES: &[&str] = &[
     "if", "then", "else", "elif", "while", "until", "do", "!", "{", "time", "coproc",
 ];
 
+/// How deep substitutions are read. `runs` reads each one's body again, so the time grows with the cube of the depth:
+/// a hundred took seconds, and a hook that overflows its stack or runs out of time lets the call through.
+const MOST_NESTED: usize = 32;
+
 /// Whether `c` ends a word: whitespace or an operator's character.
 fn separator(c: Option<char>) -> bool {
     c.is_some_and(|c| is_ws(c) || ";&|()<>".contains(c))
 }
 
 /// Read `chars` from `*pos`, adding the substitutions found to `out`, and leave `*pos` after what was read (after the
-/// closing `)` for a `Substitution`).
-fn scan_substitutions(chars: &[char], pos: &mut usize, scan: Scan, out: &mut Found) {
+/// closing `)` for a `Substitution`). `nested` is how many substitutions and here-documents it is in: past
+/// [`MOST_NESTED`] the rest isn't read, and counts as unclosed.
+fn scan_substitutions(chars: &[char], pos: &mut usize, scan: Scan, nested: usize, out: &mut Found) {
+    if nested > MOST_NESTED {
+        out.unclosed = true;
+        *pos = chars.len();
+        return;
+    }
     let mut double = false;
     // Parentheses opened inside a substitution (subshells, `$((…))`), which its `)` isn't.
     let mut depth = 0usize;
@@ -614,7 +624,7 @@ fn scan_substitutions(chars: &[char], pos: &mut usize, scan: Scan, out: &mut Fou
             word.push(c);
             *pos += 1;
             let start = *pos;
-            scan_substitutions(chars, pos, Scan::Substitution, out);
+            scan_substitutions(chars, pos, Scan::Substitution, nested + 1, out);
             let end = pos.saturating_sub(1).max(start).min(chars.len());
             let body: String = chars[start.min(end)..end].iter().collect();
             // `case` syntax is the easiest to misread where a substitution ends, so with what may be one in it (`case`
@@ -754,7 +764,7 @@ fn scan_substitutions(chars: &[char], pos: &mut usize, scan: Scan, out: &mut Fou
                     body.push('\n');
                 }
                 if expanded {
-                    scan_substitutions(&body, &mut 0, Scan::HereDoc, out);
+                    scan_substitutions(&body, &mut 0, Scan::HereDoc, nested + 1, out);
                 }
             }
             starts_word = true;
@@ -1116,6 +1126,17 @@ mod tests {
                 "{command}: {found:?}"
             );
         }
+    }
+
+    #[test]
+    fn turns_away_substitutions_nested_deeper_than_it_reads() {
+        let nested = |n: usize, end: &str| format!("ls\n: {}true{end}", "$(".repeat(n));
+        let deep = MOST_NESTED;
+        assert!(!runs_program(&nested(deep, &")".repeat(deep)), "gh"));
+        assert!(runs_program(&nested(deep + 1, &")".repeat(deep + 1)), "gh"));
+        // Neither overflows the stack nor takes long, closed or not.
+        assert!(runs_program(&nested(100_000, ""), "gh"));
+        assert!(runs_program(&nested(100_000, &")".repeat(100_000)), "gh"));
     }
 
     #[test]

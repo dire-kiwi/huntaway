@@ -155,6 +155,15 @@ describe("the shell reader", () => {
     for (const c of NO) assert.isFalse(runsProgram(c, "gh"), c)
   })
 
+  it("turns away substitutions nested deeper than it reads", () => {
+    const nested = (n: number, end: string) => `ls\n: ${"$(".repeat(n)}true${end}`
+    assert.isFalse(runsProgram(nested(32, ")".repeat(32)), "gh"))
+    assert.isTrue(runsProgram(nested(33, ")".repeat(33)), "gh"))
+    // Neither overflows the stack nor takes long, closed or not.
+    assert.isTrue(runsProgram(nested(100_000, ""), "gh"))
+    assert.isTrue(runsProgram(nested(100_000, ")".repeat(100_000)), "gh"))
+  })
+
   it("commits, pushes and new pull requests change code", () => {
     // Wrappers' option values can be any text (this used to panic).
     assert.isTrue(!bash("env -C/tmp/项目 pwd") && !bash("sudo -u用户 ls"))

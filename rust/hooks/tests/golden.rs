@@ -155,3 +155,28 @@ fn a_hook_starts_in_a_few_milliseconds() {
         "the median start was {median:?}"
     );
 }
+
+/// Claude Code stops a call only for a denial or exit code 2: a hook that overflows its stack lets it through.
+#[test]
+fn gh_hook_denies_a_command_nested_too_deep_to_read() {
+    for close in ["", ")"] {
+        let command = format!(
+            "gh pr list\n: {}{}",
+            "$(".repeat(100_000),
+            close.repeat(100_000)
+        );
+        let call = serde_json::json!({"tool_name": "Bash", "tool_input": {"command": command}});
+        let mut child = Command::new(bin("gh-hook"))
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let mut pipe = child.stdin.take().unwrap();
+        pipe.write_all(call.to_string().as_bytes()).unwrap();
+        drop(pipe);
+        let out = child.wait_with_output().unwrap();
+        assert_eq!(out.status.code(), Some(0));
+        let answer: Value = serde_json::from_slice(&out.stdout).unwrap();
+        assert_eq!(answer["hookSpecificOutput"]["permissionDecision"], "deny");
+    }
+}
