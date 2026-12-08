@@ -6,7 +6,7 @@
   },
   "setup": {
     "experiments": ["learning"],
-    "subjects": { "learning": { "name": "Charts", "scope": "how a chart runs" } },
+    "subjects": { "learning": { "name": "Charts", "scope": "how a chart runs", "projects": ["DEMO"] } },
     "files": {
       "learning": {
         "guide/index.md": "# Charts\n\nA chart starts in its first state.\n\n```editor work:exercises/first.ts lines=1-2 title=\"Try it\"\n```\n\n~~~answer\nThe **first** one.\n~~~\n",

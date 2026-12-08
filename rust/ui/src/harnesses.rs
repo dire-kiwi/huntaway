@@ -2,7 +2,8 @@
 //! dialog names a harness, an agent config (Claude Code, Codex or an ACP agent) and one of its models, and the dialog
 //! makes a task for each. `!opus !gpt-5.5` makes two tasks from one prompt. Pure: the dialog gives the configs' models.
 
-use huntaway_protocol::domain::Agent;
+use huntaway_protocol::domain::{Agent, Effort};
+use serde_json::Value;
 
 /// Claude's model aliases (`MODEL_ALIASES`).
 pub const MODEL_ALIASES: [&str; 4] = ["fable", "opus", "sonnet", "haiku"];
@@ -18,6 +19,28 @@ pub struct AgentModel {
     pub name: String,
     pub is_default: bool,
     pub efforts: Vec<String>,
+}
+
+impl AgentModel {
+    /// `configs.models`' answer.
+    pub fn list(answer: &Value) -> Vec<AgentModel> {
+        answer
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|m| AgentModel {
+                id: m["id"].as_str().unwrap_or_default().into(),
+                name: m["name"].as_str().unwrap_or_default().into(),
+                is_default: m["is_default"].as_bool() == Some(true),
+                efforts: m["efforts"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|e| e.as_str().map(str::to_owned))
+                    .collect(),
+            })
+            .collect()
+    }
 }
 
 /// An agent config the task can run with, and the models it offers.
@@ -87,7 +110,19 @@ pub fn model_options(agent: Agent, models: Option<&[AgentModel]>) -> Vec<(String
     }
 }
 
-/// The efforts to offer (`effortOptions`): Claude's, or those the model (or its default) takes, in its order.
+/// The model a new task in a config that lists its own runs with (`ownModelPick`): the pick, unless it is Claude's and
+/// the config doesn't list it (a pick left from a Claude config).
+pub fn own_model_pick<'a>(model: &'a str, models: Option<&[AgentModel]>) -> &'a str {
+    let listed = models.unwrap_or_default().iter().any(|m| m.id == model);
+    if is_claude_model(model) && !listed {
+        ""
+    } else {
+        model
+    }
+}
+
+/// The efforts to offer (`effortOptions`): Claude's, or those the model (or its default) takes, in its order: only the
+/// board's own (`Effort`, with Codex's `minimal` and `ultra`), as a task can't carry another.
 pub fn effort_options(
     agent: Option<Agent>,
     models: Option<&[AgentModel]>,
@@ -106,7 +141,7 @@ pub fn effort_options(
         Some(m) if !m.efforts.is_empty() => m
             .efforts
             .iter()
-            .filter(|e| EFFORTS.contains(&e.as_str()))
+            .filter(|e| Effort::ALL.iter().any(|x| x.as_str() == e.as_str()))
             .cloned()
             .collect(),
         _ => all(),
@@ -416,12 +451,17 @@ mod tests {
             id: "x".into(),
             name: "x".into(),
             is_default: true,
-            efforts: vec!["low".into(), "max".into()],
+            efforts: ["none", "minimal", "low", "max", "ultra"]
+                .map(String::from)
+                .into(),
         }];
         assert_eq!(
             effort_options(Some(Agent::Codex), Some(&m), "x"),
-            ["low", "max"]
+            ["minimal", "low", "max", "ultra"]
         );
+        assert_eq!(own_model_pick("opus", Some(&m)), "");
+        assert_eq!(own_model_pick("x", Some(&m)), "x");
+        assert_eq!(own_model_pick("gpt-5.4-mini", None), "gpt-5.4-mini");
         assert_eq!(effort_options(Some(Agent::Claude), None, "opus").len(), 5);
         assert_eq!(
             inherited_model(Some(Agent::Codex), Some(&m), &[Some("opus".into())]).as_deref(),

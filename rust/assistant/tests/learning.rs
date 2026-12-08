@@ -11,10 +11,11 @@ use huntaway_assistant::lsp::LanguageServers;
 use huntaway_board::{Areas, Fail, now};
 use huntaway_platform::changes::Actor;
 use huntaway_protocol::contracts::{
-    GuideAnchor, GuideFileRef, GuideRoot, Level, NewGuideQuestion, NewSubject, Status,
+    Effort, GuideAnchor, GuideFileRef, GuideRoot, Level, NewGuideQuestion, NewSubject, Status,
     SubjectPatch, SubjectStatus, TaskType,
 };
 use huntaway_protocol::domain::learning::quiz_card_of;
+use huntaway_protocol::errors::RpcError;
 use huntaway_protocol::thread::ThreadRequest;
 use huntaway_store::rows::profile::{self, ProfileRow};
 use huntaway_store::rows::project::{self, ProjectRow};
@@ -515,6 +516,122 @@ async fn renames_its_thread_with_it_and_clears_its_builder() {
         .tasks_get_by_id(s.task_id.as_deref().unwrap())
         .unwrap();
     assert_eq!(thread.title, "Charts 2");
+}
+
+/// HE-138. What its launch and its prompt have of them: huntaway-runs' tests/launch_facts.rs.
+#[tokio::test]
+async fn runs_its_thread_on_the_effort_given_and_has_it_read_the_other_projects_given() {
+    let b = board(true);
+    let add = |id: &str, profile: &str, key: &str| {
+        let row = ProjectRow::new(
+            id,
+            profile,
+            id,
+            key,
+            format!("/src/{id}"),
+            "/s",
+            "/w",
+            now(),
+        );
+        b.areas.db.tx(|tx| project::insert(tx, &row)).unwrap();
+    };
+    b.areas
+        .db
+        .tx(|tx| profile::insert(tx, &ProfileRow::new("you", "you", now())))
+        .unwrap();
+    add("shop", "me", "SH");
+    add("old", "me", "OL");
+    add("theirs", "you", "TH");
+    let ids = |v: &[&str]| Some(v.iter().map(|p| (*p).to_owned()).collect::<Vec<_>>());
+    let effort_of = |s: &huntaway_protocol::contracts::LearningSubject| {
+        b.areas
+            .tasks_get_by_id(s.task_id.as_deref().unwrap())
+            .unwrap()
+            .effort
+    };
+    // Neither given: the thread has the host's effort, and reads no other project.
+    let plain = b
+        .learning
+        .create(&subject(Some("web"), "How a chart runs"))
+        .await
+        .unwrap();
+    assert_eq!(
+        (plain.projects.clone(), effort_of(&plain)),
+        (ids(&[]), None)
+    );
+    // Given: its own project and a repeat are dropped from the list, the rest kept in their order.
+    let s = b
+        .learning
+        .create(&NewSubject {
+            effort: Some(Some(Effort::High)),
+            projects: ids(&["old", "shop", "old"]),
+            ..subject(None, "Effect")
+        })
+        .await
+        .unwrap();
+    assert_eq!(s.projects, ids(&["old", "shop"]));
+    assert_eq!(effort_of(&s), Some(Effort::High));
+    let own = b
+        .learning
+        .create(&NewSubject {
+            projects: ids(&["web", "shop"]),
+            ..subject(Some("web"), "The language")
+        })
+        .await
+        .unwrap();
+    assert_eq!(
+        b.learning.subject(&own.id).unwrap().subject.projects,
+        ids(&["shop"])
+    );
+    // Its launch reads them in their order, without one archived since.
+    b.areas
+        .db
+        .tx(|tx| tx.execute_batch("UPDATE projects SET archived_at = created_at WHERE id = 'old'"))
+        .unwrap();
+    let reads = b
+        .areas
+        .db
+        .read(|c| {
+            huntaway_store::rows::learning::projects_of_thread(c, s.task_id.as_deref().unwrap())
+        })
+        .unwrap();
+    assert_eq!(
+        reads
+            .iter()
+            .map(|p| p.repo_path.as_str())
+            .collect::<Vec<_>>(),
+        ["/src/shop"]
+    );
+    // Another profile's, an archived one, or one that isn't there, is refused, as are too many.
+    let many: Vec<String> = (0..9).map(|i| format!("p{i}")).collect();
+    for (projects, why) in [
+        (
+            ids(&["theirs"]),
+            RpcError::invalid("projects", "the project \"theirs\" is another profile's"),
+        ),
+        (
+            ids(&["old"]),
+            RpcError::invalid("projects", "the project \"old\" is archived"),
+        ),
+        (ids(&["gone"]), RpcError::not_found("project", "gone")),
+        (
+            Some(many),
+            RpcError::invalid("projects", "a subject reads 8 other projects at most"),
+        ),
+    ] {
+        let refused = b
+            .learning
+            .create(&NewSubject {
+                projects,
+                ..subject(None, "A")
+            })
+            .await;
+        match refused {
+            Err(Fail::Error(e)) => assert_eq!(e, why),
+            other => panic!("{other:?}"),
+        }
+    }
+    assert_eq!(b.learning.subjects(Of::Profile("me")).unwrap().len(), 3);
 }
 
 #[tokio::test]

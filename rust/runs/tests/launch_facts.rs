@@ -263,6 +263,72 @@ async fn a_stack_threads_codex_run_has_its_open_levels_worktrees_as_writable_roo
     assert!(!roots.contains(&dirs[2]), "{roots:?}");
 }
 
+// ---- a learning thread's other projects (`learningProjects`, HE-138) ----
+
+#[tokio::test]
+async fn a_learning_thread_runs_on_its_effort_and_reads_its_subjects_other_projects() {
+    let t = t();
+    for (p, k) in [("old", "OL"), ("shop", "SH")] {
+        t.project(p, k);
+    }
+    for (thread, subject, projects) in [("plain", "s1", "[]"), ("eff", "s2", r#"["old","shop"]"#)] {
+        t.task(
+            thread,
+            None,
+            1,
+            &format!("task_type = 'learning', learning_subject_id = '{subject}'"),
+        );
+        t.sql(&format!(
+            "INSERT INTO learning_subjects (id, profile_id, name, task_id, projects, created_at, updated_at)
+               VALUES ('{subject}', 'p', '{subject}', '{thread}', '{projects}', '{AT}', '{AT}');"
+        ));
+    }
+    t.sql("UPDATE tasks SET effort = 'high' WHERE id = 'eff';");
+    let repo = |id: &str| t.folder(&format!("repo-{id}"));
+    let system = |p: &Prepared| p.spec.system_prompt.clone().unwrap_or_default();
+    // Neither given: the host's effort (none set), and no other project.
+    let alone = t.launch(&t.run("plain", RunKind::Prompt)).await;
+    assert!(!alone.spec.args.contains(&"--effort".to_owned()));
+    assert!(!system(&alone).contains("to read as well"));
+    // Both, in the order given.
+    let both = t.launch(&t.run("eff", RunKind::Prompt)).await;
+    assert!(
+        both.spec
+            .args
+            .windows(2)
+            .any(|w| w == ["--effort", "high"].map(str::to_owned))
+    );
+    let given: Vec<String> = add_dirs(&both)
+        .into_iter()
+        .filter(|d| [repo("old"), repo("shop")].contains(d))
+        .collect();
+    assert_eq!(given, [repo("old"), repo("shop")]);
+    assert!(
+        system(&both)
+            .contains("The user gave the subject other projects of the board to read as well")
+    );
+    // One archived since is left out of the launch and of the prompt; so is one deleted.
+    t.sql(&format!(
+        "UPDATE projects SET archived_at = '{AT}' WHERE id = 'old';
+         UPDATE learning_subjects SET projects = '[\"gone\",\"old\",\"shop\"]' WHERE id = 's2';"
+    ));
+    let launched = t.launch(&t.run("eff", RunKind::Prompt)).await;
+    let dirs = add_dirs(&launched);
+    assert!(
+        dirs.contains(&repo("shop")) && !dirs.contains(&repo("old")),
+        "{dirs:?}"
+    );
+    let told = system(&launched);
+    assert!(
+        told.contains(&format!(
+            "another project of the board to read as well, for where it is used or for examples of it:\n- shop (key SH, id shop, repository {}",
+            repo("shop")
+        )),
+        "{told}"
+    );
+    assert!(!told.contains(&repo("old")));
+}
+
 // ---- a set's lead (`grantSet`, HE-118) ----
 
 /// A set led from project "api" (API-1), with WEB-1 (in To do, its worktree set up), DOC-1 (in review) and OPS-1 (in

@@ -440,6 +440,17 @@ for (const p of [ha, null])
       const facts = { key: "HA-12", id: "t1", subject: "Roadbook: the language", project: p, acp, ...(builder === undefined ? {} : { builder }) }
       add("learning_thread", [facts], learningThread(facts))
     }
+// HE-138: with other projects to read.
+const shop = { name: "Shop", key: "SH", id: "sh", repo_path: "~/src/shop" }
+for (const reads of [[], [shop], [shop, { name: "Old", key: "OL", id: "ol", repo_path: "/src/old" }]])
+  for (const [p, acp, builder] of [
+    [ha, false, null],
+    [null, false, "claude-opus-5-5"],
+    [null, true, "claude-opus-5-5"],
+  ]) {
+    const facts = { key: "HA-12", id: "t1", subject: "Roadbook: the language", project: p, acp, builder, reads }
+    add("learning_thread", [facts], learningThread(facts))
+  }
 for (const inProject of [true, false]) add("learning_builder", ["claude-opus-5-5", inProject], learningBuilder("claude-opus-5-5", inProject))
 
 // ---------------------------------------------------------------- memory
@@ -1012,6 +1023,8 @@ for (const [name, task, o] of [
   ["learning, ACP in no project", { ...learning, project_id: null, title: "Rocket engines" }, { codex: true, acp: true }],
   ["learning with a builder in no project", { ...learning, project_id: null, title: "Rocket engines" }, { builder: "claude-opus-5-5" }],
   ["learning with a builder on Codex", learning, { builder: "claude-opus-5-5", codex: true }],
+  ["learning with other projects to read", learning, { builder: "claude-opus-5-5", learningProjects: [shop, ha] }],
+  ["learning with another project to read on Codex", { ...learning, project_id: null }, { builder: "claude-opus-5-5", codex: true, learningProjects: [shop] }],
   ["stack thread", stackThreadRow, { stackBrief: '\n\nYour stack, as it was when this run started: "Login"' }],
   ["stack thread in no project", { ...stackThreadRow, project_id: null }, {}],
   ["a stack's level", thread(), { stackLevel: { title: "Login", level: 2, levels: 3, thread: "WEB-9" } }],

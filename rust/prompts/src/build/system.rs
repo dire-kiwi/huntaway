@@ -167,6 +167,16 @@ fn own_prompt(kind: ThreadKind, c: &PromptContext) -> String {
             }),
             acp: c.acp == Some(true),
             builder: if c.codex { None } else { c.builder.clone() },
+            reads: c
+                .learning_projects
+                .iter()
+                .map(|p| LearningProject {
+                    name: p.name.clone(),
+                    key: p.key.clone(),
+                    id: p.id.clone(),
+                    repo_path: p.repo_path.clone(),
+                })
+                .collect(),
         }),
         ThreadKind::Review => under_task(ReviewRole::Review, c),
         ThreadKind::Summary => under_task(ReviewRole::Summary, c),

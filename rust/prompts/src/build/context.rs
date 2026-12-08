@@ -101,7 +101,7 @@ pub struct PromptParent {
     pub worktree_ready: bool,
 }
 
-/// A group task's group's projects.
+/// A group task's group's projects, or (HE-138) those a learning thread reads besides its own.
 #[derive(Clone, Debug, Deserialize)]
 pub struct PromptGroupProject {
     pub id: String,
@@ -163,6 +163,9 @@ pub struct PromptContext {
     /// HE-134: the `learning-builder`'s model, for a learning thread on Claude Code whose subject has one.
     #[serde(default)]
     pub builder: Option<String>,
+    /// HE-138: for a learning thread, the other projects its subject reads (not archived), in the order given.
+    #[serde(default)]
+    pub learning_projects: Vec<PromptGroupProject>,
     /// HE-118: for a task of a set across repositories, the set as it is now.
     #[serde(default)]
     pub set: Option<SetBrief>,

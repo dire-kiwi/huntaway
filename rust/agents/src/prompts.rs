@@ -360,8 +360,15 @@ impl Prompts {
                 }
                 _ => None,
             };
+            // HE-138: and reads its subject's other projects.
+            let reads = match kind {
+                Kind::Learning { .. } => {
+                    huntaway_store::rows::learning::projects_of_thread(c, &task.id)?
+                }
+                _ => vec![],
+            };
             Ok((
-                project, profile, parent, target, group, profiles, a2ui, pen, builder,
+                project, profile, parent, target, group, profiles, a2ui, pen, builder, reads,
             ))
         })?;
         // What the project's agent tools leave of the board's own servers (6.4).
@@ -370,7 +377,7 @@ impl Prompts {
             .get()
             .map(|t| t.preview(task))
             .unwrap_or_default();
-        let (project, profile, parent, target, group, profiles, a2ui, pen, builder) = facts;
+        let (project, profile, parent, target, group, profiles, a2ui, pen, builder, reads) = facts;
         let github = match (&task.kind, &project, &task.branch, &self.base) {
             (TaskKind::Task, Some(p), Some(_), Some(base)) => {
                 let base_branch = task
@@ -425,6 +432,15 @@ impl Prompts {
             stack_brief: String::new(),
             stack_level: None,
             builder,
+            learning_projects: reads
+                .into_iter()
+                .map(|p| PromptGroupProject {
+                    id: p.id,
+                    name: p.name,
+                    key: p.key,
+                    repo_path: p.repo_path,
+                })
+                .collect(),
             set: None,
             github,
             // The board serves gh (4.4), and docs when the docs plugin runs (HE-42), unless the project's own tools
@@ -715,6 +731,7 @@ impl Prompts {
             stack_brief: String::new(),
             stack_level: None,
             builder: None,
+            learning_projects: vec![],
             set: None,
             github: None,
             gh_tools: false,

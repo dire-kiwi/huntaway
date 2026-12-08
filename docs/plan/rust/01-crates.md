@@ -315,7 +315,8 @@ writes, their statuses, kinds and marks as stored text).
   `QuizAnswers`, registered by `runs_area.rs`) says what a quiz card's answer sends the agent and records it once sent;
   the launch (`LaunchFacts::builder_of`) and the prompt (`Prompts`' `builder`) read a learning thread's
   `build_model` (`rows::learning::build_model_of_thread`, `TaskRepo.learningBuildModel`), so HE-134's `--agents`
-  builder and its paragraph are given.
+  builder and its paragraph are given, and the other projects it reads (`projects_of_thread`,
+  `TaskRepo.learningProjects`, HE-138), so their repositories are folders it may read and its prompt names them.
 - **The tools** are `huntaway-mcp::tools::learning` (`mcp/tools/learning.ts`), added in their stubs' places with
   `McpServers::add` in `main.rs`: their definitions stay huntaway-prompts' `tools.json`. `quiz_ask`, `quiz_hint` and
   `guide_answer`'s reopened card set the run's `attention`.
@@ -330,7 +331,7 @@ writes, their statuses, kinds and marks as stored text).
 - **Checked**: the cases of `decide.test.ts`, `guideText.test.ts` and `framing.test.ts` beside the code; those of
   `Learning.test.ts`, `Guide.test.ts` and `mcp/tools/learning.test.ts` on the area in `rust/assistant/tests/learning.rs`
   (without runs); `tests/parity/wire-cases-learning.json` (every `learning.*` method and its refusals, with their
-  events: 77 the same); `tests/parity/mcp-cases-learning.json` (`node scripts/mcp-diff.mjs --cases …`, whose new
+  events, and HE-138's effort and other projects: 96 the same); `tests/parity/mcp-cases-learning.json` (`node scripts/mcp-diff.mjs --cases …`, whose new
   `setup` switches Learning on, makes the learning run's task a subject's thread and writes its guide's files: every
   tool and its refusals, 45 the same, the cards in the thread the same but for the threads crate's key order in
   `thread_events`); `scripts/lsp-relay.mjs` (a ticket, the socket, `initialize`, a hover, `shutdown`, how it

@@ -1448,15 +1448,33 @@ impl LaunchFacts {
         })
     }
 
+    /// Whether `task` is a subject's learning thread (`threadKindOf`'s `Learning`).
+    fn is_learning(task: &Task) -> bool {
+        task.task_type == Some(TaskType::Learning)
+            && task.learning_subject_id.clone().flatten().is_some()
+    }
+
+    /// HE-138: a learning thread reads its subject's other projects too (as a group task its group's):
+    /// `TaskRepo.learningProjects`' repositories.
+    fn learning_dirs(&self, task: &Task) -> Vec<String> {
+        if !Self::is_learning(task) {
+            return vec![];
+        }
+        self.db
+            .read(|c| huntaway_store::rows::learning::projects_of_thread(c, &task.id))
+            .unwrap_or_default()
+            .iter()
+            .map(|p| self.expand(&p.repo_path))
+            .collect()
+    }
+
     /// HE-134: a learning thread's builder (`TaskRepo.learningBuildModel`): its subject's `build_model`, if it has one.
     fn builder_of(
         &self,
         task: &Task,
         in_project: bool,
     ) -> Option<huntaway_agents::claude::launch::Builder> {
-        let learning = task.task_type == Some(TaskType::Learning)
-            && task.learning_subject_id.clone().flatten().is_some();
-        if !learning {
+        if !Self::is_learning(task) {
             return None;
         }
         let model = self
@@ -1587,6 +1605,7 @@ impl LaunchFacts {
             None => false,
         };
         let mut add_dirs = group;
+        add_dirs.extend(self.learning_dirs(&task));
         add_dirs.extend(self.stack_dirs(&task));
         add_dirs.extend(self.dirs_of(&granted));
         if let Some(d) = &docs

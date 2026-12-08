@@ -35,12 +35,14 @@ pub struct SubjectRow {
     pub known_at: Option<String>,
     pub summary: Option<String>,
     pub build_model: Option<String>,
+    /// HE-138: other projects its thread reads.
+    pub projects: Vec<String>,
     pub created_at: String,
     pub updated_at: String,
 }
 
 const SELECT_SUBJECT: &str = "SELECT s.id, s.profile_id, s.project_id, s.name, s.scope, s.guide, s.guide_at, t.id AS task_id, s.commit_sha AS \"commit\",
-  s.status, s.known_at, s.summary, s.build_model, s.created_at, s.updated_at
+  s.status, s.known_at, s.summary, s.build_model, s.projects, s.created_at, s.updated_at
 FROM learning_subjects s LEFT JOIN tasks t ON t.id = s.task_id";
 
 impl SubjectRow {
@@ -59,6 +61,7 @@ impl SubjectRow {
             known_at: r.get("known_at")?,
             summary: r.get("summary")?,
             build_model: r.get("build_model")?,
+            projects: json(r, "projects")?,
             created_at: r.get("created_at")?,
             updated_at: r.get("updated_at")?,
         })
@@ -146,6 +149,43 @@ pub fn build_model_of_thread(c: &Connection, task: &str) -> Result<Option<String
     )
 }
 
+/// A project a learning thread reads besides its own (HE-138).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LearningProject {
+    pub id: String,
+    pub name: String,
+    pub key: String,
+    pub repo_path: String,
+}
+
+/// HE-138: the other projects the subject of a learning thread has it read (`TaskRepo.learningProjects`,
+/// `learning_subjects.projects`), in the order given, without those deleted or archived since; none for any other task.
+pub fn projects_of_thread(c: &Connection, task: &str) -> Result<Vec<LearningProject>> {
+    let ids: Vec<String> = c
+        .prepare_cached("SELECT projects FROM learning_subjects WHERE task_id = ?1")?
+        .query_row([task], |r| json(r, "projects"))
+        .optional()?
+        .unwrap_or_default();
+    let mut one = c.prepare_cached(
+        "SELECT id, name, key, repo_path FROM projects WHERE id = ?1 AND archived_at IS NULL",
+    )?;
+    let mut found = vec![];
+    for id in ids {
+        found.extend(
+            one.query_row([id], |r| {
+                Ok(LearningProject {
+                    id: r.get("id")?,
+                    name: r.get("name")?,
+                    key: r.get("key")?,
+                    repo_path: r.get("repo_path")?,
+                })
+            })
+            .optional()?,
+        );
+    }
+    Ok(found)
+}
+
 /// A new subject's row.
 #[derive(Debug, Clone, PartialEq)]
 pub struct NewSubjectRow {
@@ -157,12 +197,14 @@ pub struct NewSubjectRow {
     pub guide: Option<String>,
     pub task_id: String,
     pub build_model: Option<String>,
+    /// HE-138: other projects its thread reads.
+    pub projects: Vec<String>,
 }
 
 pub fn insert_subject(c: &Connection, row: &NewSubjectRow, now: &str) -> Result<()> {
     c.prepare_cached(
-        "INSERT INTO learning_subjects (id, profile_id, project_id, name, scope, guide, task_id, build_model, created_at, updated_at)
-          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?9)",
+        "INSERT INTO learning_subjects (id, profile_id, project_id, name, scope, guide, task_id, build_model, projects, created_at, updated_at)
+          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?10)",
     )?
     .execute(params![
         row.id,
@@ -173,6 +215,7 @@ pub fn insert_subject(c: &Connection, row: &NewSubjectRow, now: &str) -> Result<
         row.guide,
         row.task_id,
         row.build_model,
+        to_json(&row.projects),
         now
     ])?;
     Ok(())

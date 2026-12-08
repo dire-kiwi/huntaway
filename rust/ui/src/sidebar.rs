@@ -1623,7 +1623,6 @@ impl Render for Sidebar {
                 div()
                     .flex()
                     .flex_col()
-                    .gap(px(2.))
                     .when(lists.grouped, |d| d.pb(px(8.)))
                     .children(host_rows)
                     .into_any_element(),

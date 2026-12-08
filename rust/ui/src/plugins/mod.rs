@@ -1,7 +1,9 @@
 //! Plugins' pages (HE-141, G5.5; components/plugins/: `PluginPage`, `PluginFrame`, frameSource.ts;
 //! docs/plan/15-plugins.md, Pages): a plugin's HTML in a sandboxed frame of the frames layer ([`crate::frames`]), with
 //! the board's theme as CSS variables on its `:root` and the bridge (`window.huntaway`: `call`, `navigate`,
-//! `openTask`, `onEvent`, `context`) answered here. [`PluginFrames`] is the frames of one view (a plugin's page, the
+//! `openTask`, `onEvent`, `context`) answered here. HE-139: the bridge reaches the plugin on the board's other hosts
+//! too: it says which run it (`hosts`, `onHosts`), calls it on one (a call's `host`, one of those and no other), and
+//! passes on their events (`onEvent` with `everyHost`). [`PluginFrames`] is the frames of one view (a plugin's page, the
 //! settings' plugin sections) and what they ask; [`PluginPage`] is `/<plugin id>/<path>`.
 //!
 //! Natively there are no frames (`frames::available` is false): a plugin's page says it opens in the browser.
@@ -16,6 +18,8 @@ use futures::StreamExt;
 use gpui::{AnyElement, Context, IntoElement, ParentElement, SharedString, Styled, div, px};
 use huntaway_client::board::Board;
 use huntaway_client::client::Client;
+use huntaway_client::observable::Changes;
+use huntaway_client::plugins::{PluginPeer, PluginPeers};
 use huntaway_client::route::Router;
 use serde_json::{Value, json};
 
@@ -30,22 +34,35 @@ pub use page::PluginPage;
 pub const BOARD_VARS: &str = include_str!("board_vars.txt");
 
 /// The bridge, as source in the frame (frameSource.ts' `bridge`): `window.huntaway`, its messages to the board
-/// `{iaPlugin: {kind, …}}`, the board's answers `{iaPluginReply}` and the plugin's events `{iaPluginEvent}`.
+/// `{iaPlugin: {kind, …}}` (a `call` with the `host` to call it on, if not the frame's), the board's answers
+/// `{iaPluginReply}`, the plugin's events `{iaPluginEvent, host}`, and the hosts it runs on again when they change
+/// `{iaPluginHosts}`.
 const BRIDGE: &str = r##"function bridge(context, report) {
   const waiting = new Map()
   const listeners = []
+  const hostListeners = []
   let next = 0
   const board = parent
   const post = (message) => board.postMessage({ iaPlugin: message }, "*")
+  const ask = (message) => {
+    next += 1
+    const id = next
+    const { promise, resolve, reject } = Promise.withResolvers()
+    waiting.set(id, { resolve, reject })
+    post({ ...message, id })
+    return promise
+  }
   const huntaway = {
     context,
-    call(method, payload) {
-      next += 1
-      const id = next
-      const { promise, resolve, reject } = Promise.withResolvers()
-      waiting.set(id, { resolve, reject })
-      post({ kind: "call", id, method, payload: payload ?? null })
-      return promise
+    call(method, payload, options) {
+      const host = options?.host
+      return ask({ kind: "call", method, payload: payload ?? null, ...(typeof host === "string" && host !== context.host && { host }) })
+    },
+    hosts() {
+      return ask({ kind: "hosts" })
+    },
+    onHosts(listener) {
+      hostListeners.push(listener)
     },
     navigate(path) {
       post({ kind: "navigate", path })
@@ -53,8 +70,8 @@ const BRIDGE: &str = r##"function bridge(context, report) {
     openTask(id) {
       post({ kind: "openTask", id })
     },
-    onEvent(listener) {
-      listeners.push(listener)
+    onEvent(listener, options) {
+      listeners.push({ listener, everyHost: options?.everyHost === true })
     },
   }
   Object.assign(window, { huntaway })
@@ -69,7 +86,11 @@ const BRIDGE: &str = r##"function bridge(context, report) {
         else w.reject(new Error(String(reply.error)))
       }
     }
-    if (e.data.iaPluginEvent) for (const listener of listeners) listener(e.data.iaPluginEvent)
+    if (e.data.iaPluginEvent) {
+      const host = typeof e.data.host === "string" ? e.data.host : context.host
+      for (const l of listeners) if (l.everyHost || host === context.host) l.listener(e.data.iaPluginEvent, host)
+    }
+    if (Array.isArray(e.data.iaPluginHosts)) for (const listener of hostListeners) listener(e.data.iaPluginHosts)
   })
   if (report) {
     const tell = () => post({ kind: "height", height: Math.ceil(document.documentElement.getBoundingClientRect().height) })
@@ -235,10 +256,32 @@ fn board_path(path: &Value) -> Option<String> {
     (p.starts_with('/') && !p.starts_with("//")).then(|| p.to_owned())
 }
 
+/// The host a frame's call is for: the one it names (`asked`), else the frame's own (`own`). Refused, with what the
+/// frame is told, unless it's one of the hosts the plugin runs on (`peers`).
+fn call_host(
+    peers: &[PluginPeer],
+    own: &str,
+    plugin: &str,
+    asked: &Value,
+) -> Result<String, String> {
+    let on = asked.as_str().unwrap_or(own);
+    if peers.iter().any(|p| p.id == on) {
+        Ok(on.to_owned())
+    } else {
+        Err(format!("{plugin} isn't running on host {on}"))
+    }
+}
+
 struct FrameState {
     context: FrameContext,
-    /// The plugin's latest event it was sent.
-    sent: Option<Arc<Value>>,
+    /// The hosts its plugin runs on, which the frame may call it on.
+    peers: PluginPeers,
+    /// Those it was last told of (or had when it was made, which it asks for).
+    told: Rc<Vec<PluginPeer>>,
+    /// Draws the view again when they change.
+    _follow: gpui::Task<()>,
+    /// The plugin's latest event it was sent, by host.
+    sent: HashMap<String, Arc<Value>>,
     height: f32,
 }
 
@@ -302,7 +345,8 @@ impl PluginFrames {
     }
 
     /// The frame `id` for `context` showing `html` (with `title`): filling its container (`fill`, a plugin's page) or
-    /// as tall as its page says. Sends it the plugin's latest event when it's new.
+    /// as tall as its page says. Sends it the plugin's latest event on each host it runs on when it's new, and those
+    /// hosts when they change.
     pub fn frame<V: 'static>(
         &mut self,
         id: impl Into<SharedString>,
@@ -313,34 +357,45 @@ impl PluginFrames {
         cx: &mut Context<V>,
     ) -> AnyElement {
         let id: SharedString = id.into();
-        if !self.following.contains_key(&context.host) {
-            let changes = self.client.host_board(&context.host).changes();
-            let task = cx.spawn(async move |this, cx| {
-                let mut changes = changes;
-                while changes.next().await.is_some() {
-                    if this.update(cx, |_, cx| cx.notify()).is_err() {
-                        return;
-                    }
-                }
-            });
-            self.following.insert(context.host.clone(), task);
-        }
-        let latest = self
-            .client
-            .host_board(&context.host)
-            .get()
-            .and_then(|b| b.plugins.get(&context.plugin).and_then(|e| e.last.clone()));
-        let state = self.frames.entry(id.clone()).or_insert_with(|| FrameState {
-            context: context.clone(),
-            sent: None,
-            height: 0.,
+        // A frame is one plugin's on one host: its id says which.
+        let state = self.frames.entry(id.clone()).or_insert_with(|| {
+            let peers = self.client.plugin_peers(&context.host, &context.plugin);
+            FrameState {
+                context: context.clone(),
+                told: peers.peers.get(),
+                _follow: redrawn_on(peers.peers.changes(), cx),
+                peers,
+                sent: HashMap::new(),
+                height: 0.,
+            }
         });
         state.context = context.clone();
-        if let Some(event) = latest
-            && state.sent.as_ref().is_none_or(|s| !Arc::ptr_eq(s, &event))
-        {
-            state.sent = Some(event.clone());
-            self.scope.post(&id, &json!({ "iaPluginEvent": *event }));
+        let peers = state.peers.peers.get();
+        if !Rc::ptr_eq(&peers, &state.told) {
+            state.told = peers.clone();
+            self.scope.post(&id, &json!({ "iaPluginHosts": *peers }));
+        }
+        // A host it no longer runs on: its latest event is sent again should it come back.
+        state.sent.retain(|h, _| peers.iter().any(|p| p.id == *h));
+        for peer in peers.iter() {
+            let board = self.client.host_board(&peer.id);
+            self.following
+                .entry(peer.id.clone())
+                .or_insert_with(|| redrawn_on(board.changes(), cx));
+            let latest = board.with(|b| {
+                let events = b.as_ref()?.plugins.get(&context.plugin)?;
+                events.last.clone()
+            });
+            if let Some(event) = latest
+                && state
+                    .sent
+                    .get(&peer.id)
+                    .is_none_or(|s| !Arc::ptr_eq(s, &event))
+            {
+                let message = json!({ "iaPluginEvent": *event, "host": peer.id });
+                state.sent.insert(peer.id.clone(), event);
+                self.scope.post(&id, &message);
+            }
         }
         let height = state.height;
         let doc = FrameDoc::plugin(frame_document(html, &context, !fill), title.to_owned());
@@ -375,8 +430,20 @@ impl PluginFrames {
                         else {
                             return;
                         };
-                        let (host, plugin) =
-                            (state.context.host.clone(), state.context.plugin.clone());
+                        let (own, plugin) = (&state.context.host, &state.context.plugin);
+                        let host = match call_host(
+                            &state.peers.peers.get(),
+                            own,
+                            plugin,
+                            &message["host"],
+                        ) {
+                            Ok(host) => host,
+                            Err(why) => {
+                                let reply = json!({ "id": n, "ok": false, "error": why });
+                                me.scope.post(&id, &json!({ "iaPluginReply": reply }));
+                                return;
+                            }
+                        };
                         let call = me.client.call(
                             &host,
                             "plugins.call",
@@ -392,6 +459,13 @@ impl PluginFrames {
                             });
                         })
                         .detach();
+                    }
+                    "hosts" => {
+                        if let Some(n) = message["id"].as_f64() {
+                            let peers = state.peers.peers.get();
+                            let reply = json!({ "id": n, "ok": true, "value": *peers });
+                            me.scope.post(&id, &json!({ "iaPluginReply": reply }));
+                        }
                     }
                     // Moving the board needs the user's own click or key press in the frame.
                     "navigate" if by_user => {
@@ -425,6 +499,20 @@ impl PluginFrames {
             _ => {}
         }
     }
+}
+
+/// Draws view `V` again on each of `changes`, while the task is held.
+fn redrawn_on<V: 'static, T: 'static>(
+    mut changes: Changes<T>,
+    cx: &mut Context<V>,
+) -> gpui::Task<()> {
+    cx.spawn(async move |this, cx| {
+        while changes.next().await.is_some() {
+            if this.update(cx, |_, cx| cx.notify()).is_err() {
+                return;
+            }
+        }
+    })
 }
 
 /// Whether plugin pages can be shown here (the web build's frames).
@@ -510,6 +598,27 @@ mod tests {
         assert_eq!(plugin_host(&board, ""), Some("local".into()));
         board.loaded = true;
         assert_eq!(plugin_host(&board, "p1/d/x/"), Some("local".into()));
+    }
+
+    #[test]
+    fn a_frame_calls_its_plugin_only_on_the_hosts_it_runs_on() {
+        let peer = |id: &str, own: bool| PluginPeer {
+            id: id.into(),
+            name: id.into(),
+            own,
+            profiles: vec![],
+        };
+        let peers = [peer("hub", true), peer("laptop", false)];
+        let on = |asked: Value| call_host(&peers, "hub", "docs", &asked);
+        assert_eq!(on(Value::Null), Ok("hub".into()));
+        assert_eq!(on(json!("laptop")), Ok("laptop".into()));
+        // Not a host's id: the frame's own, as for none.
+        assert_eq!(on(json!(["laptop"])), Ok("hub".into()));
+        assert_eq!(
+            on(json!("vm")),
+            Err("docs isn't running on host vm".to_owned())
+        );
+        assert_eq!(on(json!("")), Err("docs isn't running on host ".to_owned()));
     }
 
     #[test]
