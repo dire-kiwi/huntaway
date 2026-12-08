@@ -173,6 +173,102 @@ test("without Web Locks, one of the tabs still notifies", async () => {
   })
 })
 
+/** Keeps the notes a page's sound plays in `window.played`: each oscillator's frequency as it starts. */
+function recordSound() {
+  const Real = window.AudioContext
+  window.played = []
+  window.AudioContext = class extends Real {
+    createOscillator() {
+      const osc = super.createOscillator()
+      const start = osc.start.bind(osc)
+      osc.start = (at) => {
+        window.played.push(osc.frequency.value)
+        start(at)
+      }
+      return osc
+    }
+  }
+}
+
+const played = (page) => page.evaluate(() => window.played)
+
+// HE-141: the sound is heard from one tab, falling for attention and rising otherwise, with no notification in the Sound
+// mode; Try it plays it too.
+test("the sound plays for a task that needs you, and from Try it", async () => {
+  const task = await create("Notify: sound", "in_progress")
+  await withBrowser(server, { fullBrowser: true }, async (ui) => {
+    const { page } = ui
+    const context = page.context()
+    await context.grantPermissions(["notifications"], { origin: server.url })
+    await context.addInitScript(recordNotifications)
+    await context.addInitScript(recordSound)
+    await ui.run(["goto /settings/notifications", "click role=radio[name='Sound']", "click Try it"])
+    await page.waitForFunction(() => window.played.length === 2)
+    assert.deepEqual(await played(page), [880, 660])
+    const prefs = { mode: "sound", events: { attention: true, review: true, merge: true, done: true }, count: true }
+    await page.evaluate((p) => localStorage.setItem("ia.notifications", JSON.stringify(p)), prefs)
+    await ui.run([`goto /p/${board.project.id}`, "wait Notify: sound"])
+    await updateTask(server, task, { status: "needs_attention" })
+    await page.waitForFunction(() => window.played.length === 2)
+    assert.deepEqual(await played(page), [880, 660], "falling for attention")
+    await sleep(1100)
+    await updateTask(server, task, { status: "ready_for_merge" })
+    await page.waitForFunction(() => window.played.length === 4)
+    assert.deepEqual((await played(page)).slice(2), [660, 880], "rising otherwise")
+    assert.deepEqual(await notes(page), [], "the Sound mode shows none")
+  })
+})
+
+// HE-141: the tab that notifies isn't always the one in front: a task open in the browser's focused tab says nothing, and
+// opening it there closes its notification.
+test("a task open in another, focused tab doesn't notify", async () => {
+  const open = await create("Notify: open elsewhere", "in_progress")
+  const not = await create("Notify: not open", "in_progress")
+  await withBrowser(server, { fullBrowser: true }, async (ui) => {
+    const first = ui.page
+    const context = first.context()
+    await context.grantPermissions(["notifications"], { origin: server.url })
+    await context.addInitScript(recordNotifications)
+    await context.addInitScript(() => {
+      localStorage.setItem("ia.notifications", JSON.stringify({ mode: "notify" }))
+      // Playwright gives every page the focus: the check says which has it.
+      window.inFront = true
+      Document.prototype.hasFocus = () => window.inFront
+      window.front = (on) => {
+        window.inFront = on
+        window.dispatchEvent(new Event(on ? "focus" : "blur"))
+      }
+    })
+    // The first tab leads, then goes behind the second, which has the task open.
+    await first.goto(`${server.url}/p/${board.project.id}`)
+    await first.getByText("Notify: not open").first().waitFor()
+    await first.evaluate(() => window.front(false))
+    const second = await context.newPage()
+    await second.goto(`${server.url}/p/${board.project.id}?task=${open.id}`)
+    await second.getByText("Notify: open elsewhere").first().waitFor()
+    await second.evaluate(() => window.front(true))
+    await second.waitForFunction((id) => JSON.parse(localStorage.getItem("ia.focusedTask") ?? "{}").task === id, open.id)
+    await updateTask(server, open, { status: "needs_attention" })
+    await updateTask(server, not, { status: "needs_attention" })
+    await first.waitForFunction(() => window.notes.length > 0)
+    assert.deepEqual(await notes(first), [`${key(not)} Notify: not open | Needs attention`])
+    assert.deepEqual(await notes(second), [])
+    // Opened in the tab in front, the other's notification closes.
+    await first.evaluate(() => {
+      const close = window.notes[0].n.close.bind(window.notes[0].n)
+      window.notes[0].n.close = () => {
+        window.closedNote = true
+        close()
+      }
+    })
+    await second.keyboard.press("Escape")
+    await second.waitForURL((u) => !u.searchParams.has("task"))
+    await second.locator(`[data-task="${not.id}"]`).first().click()
+    await first.waitForFunction(() => window.closedNote === true)
+    await second.close()
+  })
+})
+
 test("Settings says why notifications can't work on a page that isn't secure", async () => {
   await withBrowser(server, { fullBrowser: true }, async (ui) => {
     const { page } = ui

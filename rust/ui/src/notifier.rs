@@ -1,14 +1,12 @@
 //! Tells the user of task changes on the boards the page shows (layout/notifier.ts, state/notify.ts): system
-//! notifications from one tab of the browser (the one holding the `ia.notifications` Web Lock, else the freshest
+//! notifications and a sound from one tab of the browser (the one holding the `ia.notifications` Web Lock, else the freshest
 //! heartbeat: [`PushHost::leading`]), for live changes only (the client's `on_live_task_change`), never for what a
 //! snapshot or a reconnect brings. A task that goes to Needs attention, Ready for merge or Done notifies at once;
-//! Ready to review once it has stayed so for [`REVIEW_GRACE`]. Not when it's open in a focused window, nor for a move
+//! Ready to review once it has stayed so for [`REVIEW_GRACE`]. Not when it's open in a focused window (this one, or
+//! another of the browser's: the focused tab shares its task under `ia.focusedTask`), nor for a move
 //! a tab of this browser made itself in the last 15 seconds (`ia.movedHere`, which [`note_move`] writes), nor for a
 //! run the user stopped. Clicking one opens its task. The count in the tab's title is the page's (rust/web's
 //! `page.rs`).
-//!
-//! Not ported: the sound (`chime`, WebAudio), and sharing which task the focused tab shows with the browser's other
-//! tabs (`ia.focusedTask`): a tab only knows its own.
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -23,12 +21,15 @@ use huntaway_protocol::contracts::{Resolution, ReviewState, Status, Task, TaskKi
 use serde_json::{Value, json};
 
 use crate::app::AppState;
-use crate::push::{self, Permission};
-use crate::settings::notifications::{KEY, Prefs, shows_notifications};
+use crate::push::{self, PageEvent, Permission};
+use crate::settings::notifications::{KEY, Prefs, plays_sound, shows_notifications};
 
 /// How long a task that's ready to review has to stay so before it notifies (a review starts a moment after its run
 /// ends, and a run can carry on straight away: either would be a false alarm).
 pub const REVIEW_GRACE: Duration = Duration::from_millis(5_000);
+
+/// The task open in the focused tab, if one of the browser's tabs on this board is focused: `{tab, task}`.
+const FOCUS_KEY: &str = "ia.focusedTask";
 
 /// What a user's own move keeps away, and for how long.
 const MOVES_KEY: &str = "ia.movedHere";
@@ -172,6 +173,55 @@ struct State {
     next: u64,
 }
 
+/// What the browser's tabs share of which task is open in the focused one (`shareFocus`, `openInFocus`).
+struct Focus {
+    /// This tab, for what tabs share.
+    tab: String,
+    store: Store,
+    router: huntaway_client::route::Router,
+}
+
+impl Focus {
+    /// What the last focused tab wrote: itself and the task open in it.
+    fn read(&self) -> Option<(String, Option<String>)> {
+        let v: Value = serde_json::from_str(&self.store.raw(FOCUS_KEY)?).ok()?;
+        Some((v["tab"].as_str()?.into(), v["task"].as_str().map(Into::into)))
+    }
+
+    /// Writes this tab's task while it's `focused`, and takes it back once it isn't.
+    fn share(&self, focused: bool) {
+        let cur = self.read();
+        let mine = cur.as_ref().is_some_and(|(tab, _)| *tab == self.tab);
+        if focused {
+            let task = open_task_id(&self.router);
+            if !mine || cur.is_some_and(|(_, t)| t != task) {
+                let v = json!({"tab": self.tab, "task": task});
+                self.store.set_raw(FOCUS_KEY, Some(&v.to_string()));
+            }
+        } else if mine {
+            self.store.set_raw(FOCUS_KEY, None);
+        }
+    }
+
+    /// Whether task `id` is open in a focused window: this one (`focused`), or another of the browser's.
+    fn open(&self, id: &str, focused: bool) -> bool {
+        let task = if focused {
+            open_task_id(&self.router)
+        } else {
+            self.read().and_then(|(_, t)| t)
+        };
+        task.as_deref() == Some(id)
+    }
+}
+
+/// Closes task `id`'s notification, once it's been opened (`closeOpened`).
+fn close_opened(state: &Rc<RefCell<State>>, id: Option<String>) {
+    let shown = id.and_then(|id| state.borrow_mut().shown.remove(&id));
+    if let Some(s) = shown {
+        (s.close)();
+    }
+}
+
 /// Starts telling the user, once per page (the web build, once it has the client).
 pub fn start(app: &Entity<AppState>, client: &huntaway_client::Client, cx: &mut App) {
     // The client's callback has no `App`: what it sees goes to a task that has.
@@ -181,6 +231,20 @@ pub fn start(app: &Entity<AppState>, client: &huntaway_client::Client, cx: &mut 
     });
     let (clicks, mut clicked) = futures::channel::mpsc::unbounded::<String>();
     let state = Rc::new(RefCell::new(State::default()));
+    let focus = {
+        let a = app.read(cx);
+        Rc::new(Focus {
+            tab: huntaway_client::random_bytes(8)
+                .iter()
+                .map(|b| format!("{b:02x}"))
+                .collect(),
+            store: a.store.clone(),
+            router: a.router.clone(),
+        })
+    };
+    if let Some(host) = push::host(cx) {
+        follow_page(host, focus.clone(), state.clone(), cx);
+    }
     let app_c = app.clone();
     cx.spawn(async move |cx| {
         while let Some(id) = clicked.next().await {
@@ -191,21 +255,73 @@ pub fn start(app: &Entity<AppState>, client: &huntaway_client::Client, cx: &mut 
     let app = app.clone();
     cx.spawn(async move |cx| {
         while let Some((prev, next)) = rx.next().await {
-            let (state, app, clicks) = (state.clone(), app.clone(), clicks.clone());
-            cx.update(|cx| changed(&app, &state, &clicks, prev.as_deref(), &next, cx));
+            let on = On {
+                app: app.clone(),
+                state: state.clone(),
+                focus: focus.clone(),
+                clicks: clicks.clone(),
+            };
+            cx.update(|cx| changed(&on, prev.as_deref(), &next, cx));
         }
     })
     .detach();
 }
 
-fn changed(
-    app: &Entity<AppState>,
-    state: &Rc<RefCell<State>>,
-    clicks: &futures::channel::mpsc::UnboundedSender<String>,
-    prev: Option<&Task>,
-    next: &Arc<Task>,
+/// Which task the focused tab shows, for all of them; a task opened in it has nothing more to tell. And the sound,
+/// which a click or a key lets the page play.
+fn follow_page(
+    host: Rc<dyn push::PushHost>,
+    focus: Rc<Focus>,
+    state: Rc<RefCell<State>>,
     cx: &mut App,
 ) {
+    let focus_changed = {
+        let (host, focus, state) = (host.clone(), focus.clone(), state.clone());
+        Rc::new(move || {
+            let focused = host.focused();
+            focus.share(focused);
+            if focused {
+                close_opened(&state, open_task_id(&focus.router));
+            }
+        })
+    };
+    let (changed, page) = (focus_changed.clone(), host.clone());
+    let (focus_c, state_c) = (focus.clone(), state);
+    host.on_page_event(Box::new(move |e| match e {
+        PageEvent::Focus => changed(),
+        PageEvent::Gone => focus_c.share(false),
+        PageEvent::Gesture => {
+            if plays_sound(&Prefs::parse(focus_c.store.raw(KEY).as_deref()).mode) {
+                page.unlock_sound();
+            }
+        }
+        PageEvent::Stored(key) => {
+            if key == FOCUS_KEY {
+                close_opened(&state_c, focus_c.read().and_then(|(_, task)| task));
+            }
+        }
+    }));
+    focus.share(host.focused());
+    let mut moves = focus.router.location.changes();
+    cx.spawn(async move |_| {
+        while moves.next().await.is_some() {
+            focus_changed();
+        }
+    })
+    .detach();
+}
+
+/// What telling the user of a change takes.
+#[derive(Clone)]
+struct On {
+    app: Entity<AppState>,
+    state: Rc<RefCell<State>>,
+    focus: Rc<Focus>,
+    clicks: futures::channel::mpsc::UnboundedSender<String>,
+}
+
+fn changed(on: &On, prev: Option<&Task>, next: &Arc<Task>, cx: &mut App) {
+    let state = &on.state;
     // What it said is over: answered, or moved on.
     let over = state
         .borrow()
@@ -224,7 +340,7 @@ fn changed(
         return;
     };
     if e != Event::Review {
-        present(app, state, clicks, next, e, cx);
+        present(on, next, e, cx);
         return;
     }
     if state.borrow().pending.contains_key(&next.id) {
@@ -237,18 +353,18 @@ fn changed(
         s.pending.insert(next.id.clone(), g);
         g
     };
-    let (app, state, clicks, id) = (app.clone(), state.clone(), clicks.clone(), next.id.clone());
+    let (on, id) = (on.clone(), next.id.clone());
     let timer = cx.background_executor().timer(REVIEW_GRACE);
     cx.spawn(async move |cx| {
         timer.await;
         cx.update(|cx| {
-            if state.borrow().pending.get(&id) != Some(&generation) {
+            if on.state.borrow().pending.get(&id) != Some(&generation) {
                 return;
             }
-            state.borrow_mut().pending.remove(&id);
-            let now = app.read(cx).board.tasks.get(&id).map(|t| t.item.clone());
+            on.state.borrow_mut().pending.remove(&id);
+            let now = on.app.read(cx).board.tasks.get(&id).map(|t| t.item.clone());
             if let Some(t) = now.filter(|t| ready_to_check(t)) {
-                present(&app, &state, &clicks, &t, Event::Review, cx);
+                present(&on, &t, Event::Review, cx);
             }
         });
     })
@@ -256,32 +372,26 @@ fn changed(
 }
 
 /// The task open in this tab: in the side panel, or on its own page.
-fn open_task_id(app: &AppState) -> Option<String> {
-    if let Some(p) = app.router.panel() {
+fn open_task_id(router: &huntaway_client::route::Router) -> Option<String> {
+    if let Some(p) = router.panel() {
         return Some(p.task_id);
     }
-    match app.route() {
+    match router.route() {
         huntaway_client::route::Route::Task { task_id } => Some(task_id),
         _ => None,
     }
 }
 
-fn present(
-    app: &Entity<AppState>,
-    state: &Rc<RefCell<State>>,
-    clicks: &futures::channel::mpsc::UnboundedSender<String>,
-    t: &Arc<Task>,
-    e: Event,
-    cx: &mut App,
-) {
+fn present(on: &On, t: &Arc<Task>, e: Event, cx: &mut App) {
     let Some(host) = push::host(cx) else { return };
-    let a = app.read(cx);
+    let state = &on.state;
+    let a = on.app.read(cx);
     let prefs = Prefs::parse(a.store.raw(KEY).as_deref());
     if prefs.mode == "off" || !prefs.events[e.index()] || !host.leading() {
         return;
     }
     // Open in a focused window: nothing to tell.
-    if host.focused() && open_task_id(a).as_deref() == Some(t.id.as_str()) {
+    if on.focus.open(&t.id, host.focused()) {
         return;
     }
     let host_id = a
@@ -293,6 +403,9 @@ fn present(
     if moved_here(&a.store, &host_id, &t.id, e.status()) {
         return;
     }
+    if plays_sound(&prefs.mode) {
+        host.chime(e == Event::Attention);
+    }
     if !shows_notifications(&prefs.mode) || host.permission() != Permission::Granted {
         return;
     }
@@ -301,7 +414,7 @@ fn present(
     if let Some(s) = state.borrow_mut().shown.remove(&t.id) {
         (s.close)();
     }
-    let (clicks, id) = (clicks.clone(), t.id.clone());
+    let (clicks, id) = (on.clicks.clone(), t.id.clone());
     if let Some(close) = host.show_task_notification(
         &title,
         &body,
@@ -370,5 +483,49 @@ mod tests {
         );
         let wont = task("done", json!({"resolution": "wont_fix"}));
         assert_eq!(notification_text(Event::Done, &wont).1, "Closed: won't fix");
+    }
+
+    /// A tab of one browser (`store`) at `url`.
+    fn tab(name: &str, store: &Store, url: &str) -> Focus {
+        Focus {
+            tab: name.into(),
+            store: store.clone(),
+            router: huntaway_client::route::Router::new(Rc::new(
+                huntaway_client::route::MemoryHistory::new(url),
+            )),
+        }
+    }
+
+    #[test]
+    fn the_focused_tab_shares_the_task_it_shows() {
+        let store = Store::memory();
+        let one = tab("one", &store, "/p/x?task=t1");
+        let other = tab("two", &store, "/p/x");
+        one.share(true);
+        assert_eq!(
+            store.raw(FOCUS_KEY).as_deref(),
+            Some(r#"{"tab":"one","task":"t1"}"#)
+        );
+        assert!(
+            other.open("t1", false),
+            "open in the browser's other, focused tab"
+        );
+        assert!(!other.open("t2", false));
+        assert!(!other.open("t1", true), "the focused tab shows no task");
+        // The other tab gets the focus, then this one hears it lost it: what the other wrote stays.
+        other.share(true);
+        one.share(false);
+        assert_eq!(
+            store.raw(FOCUS_KEY).as_deref(),
+            Some(r#"{"tab":"two","task":null}"#)
+        );
+        assert!(!one.open("t1", false));
+        // Nobody is focused once it goes.
+        other.share(false);
+        assert_eq!(store.raw(FOCUS_KEY), None);
+        // A task's own page counts as open too.
+        let page = tab("three", &store, "/t/t9");
+        page.share(true);
+        assert!(one.open("t9", false));
     }
 }

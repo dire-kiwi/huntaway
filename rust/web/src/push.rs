@@ -11,7 +11,7 @@ use futures::FutureExt as _;
 use futures::future::LocalBoxFuture;
 use huntaway_client::route::Router;
 use huntaway_client::storage::Store;
-use huntaway_ui::push::{Permission, PushHost, Subscription, Support};
+use huntaway_ui::push::{PageEvent, Permission, PushHost, Subscription, Support};
 use js_sys::{Promise, Reflect, Uint8Array};
 use wasm_bindgen::JsCast as _;
 use wasm_bindgen::prelude::*;
@@ -184,8 +184,24 @@ impl Leader {
                 );
             }
             every.forget();
+            // Given back as the page goes, so another tab takes it over at once.
+            let gone = leader.clone();
+            on_event(&["pagehide"], move || {
+                if let Some(s) = window().and_then(|w| w.local_storage().ok().flatten())
+                    && gone.held_by(&s).as_deref() == Some(gone.tab.as_str())
+                {
+                    let _ = s.remove_item(LEADER_KEY);
+                }
+            });
         }
         leader
+    }
+
+    /// The tab whose heartbeat is kept.
+    fn held_by(&self, storage: &web_sys::Storage) -> Option<String> {
+        let raw = storage.get_item(LEADER_KEY).ok().flatten()?;
+        let v = serde_json::from_str::<serde_json::Value>(&raw).ok()?;
+        v["tab"].as_str().map(Into::into)
     }
 
     /// Takes the heartbeat over where it has gone stale (or is this tab's), and says whether it's this tab's.
@@ -221,6 +237,48 @@ impl Leader {
             self.beat()
         }
     }
+}
+
+/// Calls `f` on each of the window's `events`, for the page's life.
+fn on_event(events: &[&str], f: impl Fn() + 'static) {
+    let Some(w) = window() else { return };
+    let listener = Closure::<dyn FnMut()>::new(f);
+    for e in events {
+        let _ = w.add_event_listener_with_callback(e, listener.as_ref().unchecked_ref());
+    }
+    listener.forget();
+}
+
+/// The page's sound (notifier.ts's `sound`): its audio, made in the first click or key that wants it, and when it last
+/// chimed.
+#[derive(Default)]
+struct Sound {
+    audio: Option<web_sys::AudioContext>,
+    chimed: f64,
+}
+
+thread_local! {
+    static SOUND: std::cell::RefCell<Sound> = std::cell::RefCell::default();
+}
+
+/// Two notes of 0.45 s, 0.16 s apart.
+fn play(audio: &web_sys::AudioContext, notes: [f32; 2]) -> Result<(), JsValue> {
+    for (i, f) in notes.into_iter().enumerate() {
+        let at = audio.current_time() + 0.02 + i as f64 * 0.16;
+        let osc = audio.create_oscillator()?;
+        let gain = audio.create_gain()?;
+        osc.set_type(web_sys::OscillatorType::Sine);
+        osc.frequency().set_value(f);
+        let g = gain.gain();
+        g.set_value_at_time(0.0001, at)?;
+        g.exponential_ramp_to_value_at_time(0.25, at + 0.015)?;
+        g.exponential_ramp_to_value_at_time(0.0001, at + 0.45)?;
+        osc.connect_with_audio_node(&gain)?
+            .connect_with_audio_node(&audio.destination())?;
+        osc.start_with_when(at)?;
+        osc.stop_with_when(at + 0.5)?;
+    }
+    Ok(())
 }
 
 impl PushHost for WebPush {
@@ -405,6 +463,73 @@ impl PushHost for WebPush {
         })
     }
 
+    fn unlock_sound(&self) {
+        if !window().is_some_and(|w| has(&w, "AudioContext")) {
+            return;
+        }
+        SOUND.with_borrow_mut(|s| {
+            if s.audio.is_none() {
+                s.audio = web_sys::AudioContext::new().ok();
+            }
+            if let Some(a) = &s.audio
+                && a.state() != web_sys::AudioContextState::Running
+                && let Ok(resumed) = a.resume()
+            {
+                // Refused until the user has clicked or typed on the page: the next one asks again.
+                wasm_bindgen_futures::spawn_local(async move {
+                    let _ = JsFuture::from(resumed).await;
+                });
+            }
+        });
+    }
+
+    fn chime(&self, falling: bool) {
+        self.unlock_sound();
+        SOUND.with_borrow_mut(|s| {
+            let now = js_sys::Date::now();
+            let Some(audio) = &s.audio else { return };
+            if audio.state() == web_sys::AudioContextState::Closed || now - s.chimed < 1_000. {
+                return;
+            }
+            s.chimed = now;
+            let _ = play(audio, if falling { [880., 660.] } else { [660., 880.] });
+        });
+    }
+
+    fn on_page_event(&self, f: Box<dyn Fn(PageEvent)>) {
+        let f: Rc<dyn Fn(PageEvent)> = f.into();
+        for (events, e) in [
+            (&["focus", "blur"][..], PageEvent::Focus),
+            (&["pagehide"], PageEvent::Gone),
+        ] {
+            let f = f.clone();
+            on_event(events, move || f(e.clone()));
+        }
+        if let Some(d) = window().and_then(|w| w.document()) {
+            let shown = f.clone();
+            let shown = Closure::<dyn FnMut()>::new(move || shown(PageEvent::Focus));
+            let _ = d
+                .add_event_listener_with_callback("visibilitychange", shown.as_ref().unchecked_ref());
+            shown.forget();
+            let gesture = f.clone();
+            let gesture = Closure::<dyn FnMut()>::new(move || gesture(PageEvent::Gesture));
+            for e in ["pointerdown", "keydown"] {
+                // Before the page's own listeners, which may stop it.
+                let _ = d.add_event_listener_with_callback_and_bool(
+                    e,
+                    gesture.as_ref().unchecked_ref(),
+                    true,
+                );
+            }
+            gesture.forget();
+        }
+        crate::storage::on_change_elsewhere(move |key| {
+            if let Some(key) = key {
+                f(PageEvent::Stored(key));
+            }
+        });
+    }
+
     fn show_notification(&self, title: &str, body: &str) {
         if self.permission() != Permission::Granted {
             return;
@@ -422,6 +547,7 @@ impl PushHost for WebPush {
                 if let Some(w) = window() {
                     let _ = w.focus();
                 }
+                desktop_call("focus");
             });
             n.set_onclick(Some(click.as_ref().unchecked_ref()));
             click.forget();
@@ -467,6 +593,15 @@ pub fn host(store: &Store) -> Rc<WebPush> {
 
 /// Calls the desktop app's bridge's `name` (its preload's), where it has it.
 fn desktop_call(name: &str) {
+    desktop_call_with(name, &js_sys::Array::new());
+}
+
+/// The count on the desktop app's badge (`setBadgeCount`).
+pub fn set_badge_count(n: usize) {
+    desktop_call_with("setBadgeCount", &js_sys::Array::of1(&(n as f64).into()));
+}
+
+fn desktop_call_with(name: &str, args: &js_sys::Array) {
     let Some(w) = window() else { return };
     let Ok(bridge) = Reflect::get(&w, &"huntawayDesktop".into()) else {
         return;
@@ -477,7 +612,7 @@ fn desktop_call(name: &str) {
     if let Ok(f) = Reflect::get(&bridge, &name.into())
         && let Ok(f) = f.dyn_into::<js_sys::Function>()
     {
-        let _ = f.call0(&bridge);
+        let _ = f.apply(&bridge, args);
     }
 }
 
