@@ -471,7 +471,7 @@ is shown; a key typed in one isn't a shortcut of the board's (`shortcuts.ts` `fo
 `components/images/`: `GalleryPage.tsx` (`/p/<project>/images`, from the board header's images button; 24 at first, since
 each is a file read from the host) and `GeneratedImage.tsx`, the image from its attachment, at full size with its prompt
 on a click (`Attachments.tsx`'s `Lightbox`). A task's attached images are a section of its details and key items
-(`view/details/ImagesSection.tsx`), and a `generate_image` call is a row of its own in the thread
+(`view/details/ImagesSection.tsx`), and a `generate_image` or `edit_image` (HE-153) call is a row of its own in the thread
 (`thread/GeneratedImage.tsx`, `itemModel.ts` `isGeneratedImage`), the call's tool row while it runs or if it failed. The
 row has the same height before its image is read, so the thread doesn't move. See
 [07-agents.md](07-agents.md#generated-images).

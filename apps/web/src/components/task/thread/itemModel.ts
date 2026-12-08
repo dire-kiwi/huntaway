@@ -12,7 +12,7 @@
 
 import { quizCardOf, SUGGESTIONS_CODE, TaskSuggestions, type QuizCard } from "@huntaway/contracts"
 import type { Item as ThreadItem, Snapshot, ThreadRequest, ToolCall } from "@huntaway/contracts"
-import { GENERATE_IMAGE_TOOL, IMAGES_SERVER } from "@huntaway/shared"
+import { EDIT_IMAGE_TOOL, GENERATE_IMAGE_TOOL, IMAGES_SERVER } from "@huntaway/shared"
 import { Option, Schema } from "effect"
 import type { Subagent, SubagentStatus } from "./subagentView"
 import { fieldsOf, listOf, numberOf, shown, stringOf, type Fields } from "./fields"
@@ -58,8 +58,9 @@ export function toolName(t: { name: string; kind: string; server?: string | unde
 /** The board's `html_render` (HE-78; `mcp__issue_agent__` is the board's server before the rename to Huntaway). */
 export const isHtmlRender = (name: string) => /^mcp__(huntaway|issue_agent)__html_render$/.test(name)
 
-/** HE-148: a call that generated an image, on the board's `images` server. */
-export const isGeneratedImage = (name: string) => name === `mcp__${IMAGES_SERVER}__${GENERATE_IMAGE_TOOL}`
+/** HE-148 / HE-153: a call that generated or edited an image, on the board's `images` server. */
+export const isGeneratedImage = (name: string) =>
+  name === `mcp__${IMAGES_SERVER}__${GENERATE_IMAGE_TOOL}` || name === `mcp__${IMAGES_SERVER}__${EDIT_IMAGE_TOOL}`
 
 /** What's made of each item and request, while it stays the same object: a cache of one kind of thing made. */
 function cache<T>(): (of: object, make: () => T) => T {

@@ -1,12 +1,14 @@
 # Generated images
 
-Agents can generate images (an icon, an illustration, a texture, concept art) with your Antigravity account. Ask for one
-in a task: "draw a sheepdog for the empty state, 16:9". It works whatever agent the task runs on: Claude Code, Codex or
-an ACP agent. An image usually takes half a minute to a minute, and uses your Antigravity quota.
+Agents can generate and edit images (an icon, an illustration, a texture, concept art) with your Antigravity account.
+Ask for one in a task: "draw a sheepdog for the empty state, 16:9", or ask to edit an image from the project's gallery,
+the repository, or a pasted attachment: "make the sky dusk instead of midday". It works whatever agent the task runs
+on: Claude Code, Codex or an ACP agent. An image usually takes half a minute to a minute, and uses your Antigravity
+quota.
 
-The image shows in the thread in place of the call that made it. Click it to see it at full size, with what it was
-asked for, and to download it. The agent sees it too, and gets a copy in the task's temp folder, so it can put the file
-in the repository when you ask for that.
+Each generated or edited image shows in the thread in place of the call that made it (edits create a new image, leaving
+the original untouched). Click it to see it at full size, with what it was asked for, and to download it. The agent
+sees it too, and gets a copy in the task's temp folder, so it can put the file in the repository when you ask for that.
 
 ## A project's gallery
 

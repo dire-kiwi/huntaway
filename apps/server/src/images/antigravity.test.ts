@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest"
-import { imageExtension, imagePrompt, pickImage, readTurn, sessionFolders } from "./antigravity.ts"
+import { editPrompt, imageExtension, imagePrompt, pickImage, readTurn, sessionFolders } from "./antigravity.ts"
 
 // HE-148: the parts of asking Antigravity for an image that need no Antigravity.
 
@@ -12,6 +12,14 @@ describe("antigravity", () => {
     assert.include(asked, "<image_description>\na red barn\n</image_description>")
     assert.include(asked, "Aspect ratio: 16:9.")
     assert.notInclude(imagePrompt("a red barn", null), "Aspect ratio")
+  })
+
+  it("asks to edit a staged image, with its path, edit description and optional aspect ratio (HE-153)", () => {
+    const asked = editPrompt("/tmp/work/source.png", "add a yellow star", "1:1")
+    assert.include(asked, "/tmp/work/source.png")
+    assert.include(asked, "<image_description>\nadd a yellow star\n</image_description>")
+    assert.include(asked, "Aspect ratio: 1:1.")
+    assert.notInclude(editPrompt("/tmp/work/source.png", "add a yellow star", null), "Aspect ratio")
   })
 
   it("reads a turn's session, reply and failure, whatever else is printed", () => {

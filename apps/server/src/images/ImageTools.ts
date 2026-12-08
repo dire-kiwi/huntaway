@@ -11,7 +11,8 @@ import { TaskRepo } from "../tasks/TaskRepo.ts"
 import { TaskTmp } from "../tasks/TaskTmp.ts"
 import { ImageModel } from "./ImageModel.ts"
 import { Images } from "./Images.ts"
-import { AttachImage, GenerateImage, GetImage, IMAGES_INSTRUCTIONS, ListImages } from "./tools.ts"
+import type { ImageSource, StoredImage } from "./Images.ts"
+import { AttachImage, EditImage, GenerateImage, GetImage, IMAGES_INSTRUCTIONS, ListImages } from "./tools.ts"
 
 // HE-148: the `images` server, defined as a plugin's is (`McpServers.define`), so every agent's launch (Claude Code,
 // Codex, an ACP agent) gives it to its runs without knowing of it, and a project turns it off by its name. Offered to the
@@ -84,6 +85,15 @@ export const ImageTools = Layer.effectDiscard(
       )
     })
 
+    const present = Effect.fnUntraced(function* (task: Task, made: StoredImage, attached: boolean) {
+      return shown(made.image, Base64.encode(made.bytes), [
+        `Image ${made.image.id} is in the project's gallery${attached ? " and attached to your task" : ""}. The user sees it in your thread, in place of this call.`,
+        copyAt(yield* copied(task, made.image, made.bytes)),
+        // How the thread finds the image (`generatedImage`), and what keeps its file for the thread.
+        `(Kept as ${made.path}.)`,
+      ])
+    })
+
     yield* servers.serveWhen(IMAGES_SERVER, model.installed)
     yield* servers.define(IMAGES_SERVER, {
       title: "huntaway-images",
@@ -101,12 +111,23 @@ export const ImageTools = Layer.effectDiscard(
           const made = yield* images
             .generate(caller.task, { title: a.title, prompt: a.prompt, aspect_ratio: a.aspect_ratio ?? null, attached })
             .pipe(Effect.mapError((e) => ToolError.other(e.reason)))
-          return shown(made.image, Base64.encode(made.bytes), [
-            `Image ${made.image.id} is in the project's gallery${attached ? " and attached to your task" : ""}. The user sees it in your thread, in place of this call.`,
-            copyAt(yield* copied(caller.task, made.image, made.bytes)),
-            // How the thread finds the image (`generatedImage`), and what keeps its file for the thread.
-            `(Kept as ${made.path}.)`,
-          ])
+          return yield* present(caller.task, made, attached)
+        }),
+      ),
+      localToolHandler(EditImage, (a, caller) =>
+        Effect.gen(function* () {
+          yield* projectOf(caller.task)
+          let source: ImageSource
+          if (a.id !== undefined && a.path !== undefined)
+            return yield* refuse("Give either id (an image in the project's gallery) or path (a local image file), not both.")
+          if (a.id !== undefined) source = { _tag: "Gallery", id: a.id }
+          else if (a.path !== undefined) source = { _tag: "File", path: a.path }
+          else return yield* refuse("Give either id (an image in the project's gallery) or path (a local image file).")
+          const attached = a.attach !== false
+          const made = yield* images
+            .edit(caller.task, { source, title: a.title, prompt: a.prompt, aspect_ratio: a.aspect_ratio ?? null, attached })
+            .pipe(Effect.mapError((e) => ToolError.other(e.reason)))
+          return yield* present(caller.task, made, attached)
         }),
       ),
       localToolHandler(ListImages, (_a, caller) =>

@@ -17,6 +17,7 @@ import { Profiles } from "../profiles/Profiles.ts"
 import { Projects } from "../projects/Projects.ts"
 import { Attachments } from "../tasks/Attachments.ts"
 import { TaskRepo } from "../tasks/TaskRepo.ts"
+import { TaskTmp } from "../tasks/TaskTmp.ts"
 import { Images } from "./Images.ts"
 
 // HE-148: the `images` server on the whole board, as a run calls it. Antigravity is a stand-in launcher: a shell script
@@ -26,7 +27,12 @@ import { Images } from "./Images.ts"
 /** The launcher: `how` is what the turn comes to. */
 const launcher = (dir: string, how: "image" | "nothing" | "signed-out" | "text-file") =>
   `#!/bin/sh
-{ echo "home=$GEMINI_HOME"; cat "$2"; echo; cat; echo; } >> ${dir}/seen
+turn_dir=$(dirname "$2")
+staged=
+for f in "$turn_dir"/source.*; do
+  [ -f "$f" ] && staged="$(basename "$f"):$(wc -c < "$f" | tr -d ' ')"
+done
+{ echo "home=$GEMINI_HOME"; echo "staged=$staged"; cat "$2"; echo; cat; echo; } >> ${dir}/seen
 ${how === "signed-out" ? "exit 3" : ""}
 brain=${dir}/.gemini/antigravity-cli/brain/s-1
 mkdir -p "$brain"
@@ -90,7 +96,7 @@ describe("images", () => {
         const c = yield* caller("ivan", "Board")
         const project = yield* projectOf(c)
         assert.deepStrictEqual(yield* (yield* McpServers).defined, [
-          { name: "images", preApproved: true, tools: ["generate_image", "list_images", "get_image", "attach_image"] },
+          { name: "images", preApproved: true, tools: ["generate_image", "edit_image", "list_images", "get_image", "attach_image"] },
         ])
         const events = yield* since
         const said = yield* call(c, "generate_image", { ...BARN, aspect_ratio: "16:9" })
@@ -210,6 +216,133 @@ describe("images", () => {
         assert.isFalse((yield* attachments.referenced).has(id))
         assert.strictEqual((yield* Effect.flip(images.remove(id)))._tag, "ImageNotFound")
         assert.deepStrictEqual(yield* images.list(ProjectId.make("none")), [])
+      }),
+    ),
+  )
+
+  it.live("edits a gallery image or a local workspace/temp/attachment image into a new gallery entry (HE-153)", () =>
+    withAntigravity((dir) =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem
+        const c = yield* caller("ivan", "Board")
+        const project = yield* projectOf(c)
+        const images = yield* Images
+        const png = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d])
+
+        // 1. Edit an existing gallery image by id.
+        const originalId = yield* made(c)
+        const events = yield* since
+        const edited = yield* call(c, "edit_image", {
+          id: originalId,
+          title: "Barn in snow",
+          prompt: "add falling snow to the scene",
+          aspect_ratio: "16:9",
+        })
+        assert.isFalse(edited.error, edited.text)
+        assert.deepStrictEqual(edited.images, ["image/jpeg"])
+        const editedFile = generatedImage(edited.text) ?? assert.fail(edited.text)
+        assert.notStrictEqual(editedFile.id, originalId)
+        assert.strictEqual(editedFile.name, "barn-in-snow.jpg")
+        assert.strictEqual((yield* images.list(project)).length, 2)
+        assert.deepStrictEqual(
+          (yield* events.seen).filter((e) => e["type"] === "images"),
+          [{ type: "images", project_id: project }],
+        )
+        const seenAfterId = yield* fs.readFileString(`${dir}/seen`)
+        assert.include(seenAfterId, "staged=source.jpg:8\n")
+        assert.include(seenAfterId, "source.jpg")
+        assert.include(seenAfterId, "add falling snow to the scene")
+        assert.include(seenAfterId, "Aspect ratio: 16:9.")
+
+        // 2. Edit a relative file inside the task's workspace, keeping it as a draft.
+        const row = yield* (yield* TaskRepo).get(c.task)
+        const projectRow = yield* (yield* Projects).get(project)
+        const workspace = row?.worktree_path ?? projectRow.repo_path
+        yield* fs.makeDirectory(`${workspace}/assets`, { recursive: true })
+        yield* fs.writeFile(`${workspace}/assets/logo.png`, png)
+        const fromRepo = yield* call(c, "edit_image", {
+          path: "assets/logo.png",
+          title: "Dark logo",
+          prompt: "invert to dark mode",
+          attach: false,
+        })
+        assert.isFalse(fromRepo.error, fromRepo.text)
+        const fromRepoFile = generatedImage(fromRepo.text) ?? assert.fail(fromRepo.text)
+        assert.strictEqual((yield* images.list(project)).length, 3)
+        assert.strictEqual((yield* images.ofTask(c.task)).length, 2)
+        assert.isFalse((yield* images.get(AttachmentId.make(fromRepoFile.id))).attached)
+        const seenAfterRepo = yield* fs.readFileString(`${dir}/seen`)
+        assert.include(seenAfterRepo, "staged=source.png:12\n")
+
+        // 3. Edit an image in the task's temp folder.
+        const taskRow = row ?? assert.fail("no task")
+        const tmpDir = (yield* (yield* TaskTmp).ensure(taskRow)) ?? assert.fail("no tmp")
+        yield* fs.writeFile(`${tmpDir}/shot.png`, png)
+        const fromTmp = yield* call(c, "edit_image", {
+          path: `${tmpDir}/shot.png`,
+          title: "Cleaned shot",
+          prompt: "crop the border",
+        })
+        assert.isFalse(fromTmp.error, fromTmp.text)
+
+        // 4. Edit an attachment referenced by the task.
+        const uploaded = yield* (yield* Attachments).save("pasted.png", png)
+        yield* setTask(c.task, { description: `Please edit ${uploaded.path}` })
+        const fromAttachment = yield* call(c, "edit_image", {
+          path: uploaded.path,
+          title: "Edited paste",
+          prompt: "brighten colours",
+        })
+        assert.isFalse(fromAttachment.error, fromAttachment.text)
+        assert.strictEqual((yield* images.list(project)).length, 5)
+      }),
+    ),
+  )
+
+  it.live("refuses invalid edit_image inputs and paths outside the task's folders (HE-153)", () =>
+    withAntigravity((dir) =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem
+        const c = yield* caller("ivan", "Board")
+        const id = yield* made(c)
+        const png = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d])
+
+        // Missing both id and path, or giving both.
+        assert.isTrue((yield* call(c, "edit_image", { title: "X", prompt: "make blue" })).error)
+        assert.isTrue((yield* call(c, "edit_image", { id, path: "a.png", title: "X", prompt: "make blue" })).error)
+
+        // Another project's gallery image.
+        const stranger = yield* caller("ann", "Other")
+        const wrongProject = yield* call(stranger, "edit_image", { id, title: "X", prompt: "steal" })
+        assert.isTrue(wrongProject.error)
+        assert.include(wrongProject.text, "no image")
+
+        // A file outside the task's workspace / temp / attachments (and a symlink escaping to it).
+        const outside = `${dir}/outside.png`
+        yield* fs.writeFile(outside, png)
+        const badPath = yield* call(c, "edit_image", { path: outside, title: "X", prompt: "edit" })
+        assert.isTrue(badPath.error)
+        assert.include(badPath.text, "must be inside")
+
+        const row = yield* (yield* TaskRepo).get(c.task)
+        const projectRow = yield* (yield* Projects).get(yield* projectOf(c))
+        const workspace = row?.worktree_path ?? projectRow.repo_path
+        yield* fs.symlink(outside, `${workspace}/escape.png`)
+        const badSymlink = yield* call(c, "edit_image", { path: "escape.png", title: "X", prompt: "edit" })
+        assert.isTrue(badSymlink.error)
+        assert.include(badSymlink.text, "must be inside")
+
+        // A non-image file in the workspace.
+        yield* fs.writeFileString(`${workspace}/notes.txt`, "hello")
+        const badKind = yield* call(c, "edit_image", { path: "notes.txt", title: "X", prompt: "edit" })
+        assert.isTrue(badKind.error)
+        assert.include(badKind.text, "isn't a supported image")
+
+        // Thread in no project or review thread.
+        const alone = yield* caller("bob")
+        assert.isTrue((yield* call(alone, "edit_image", { id, title: "X", prompt: "edit" })).error)
+        yield* setTask(c.task, { kind: "review" })
+        assert.isTrue((yield* call(c, "edit_image", { id, title: "X", prompt: "edit" })).error)
       }),
     ),
   )
