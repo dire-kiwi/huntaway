@@ -1,0 +1,36 @@
+# The GPUI desktop app (rust/desktop, HE-141) compiled for macOS when a pull request changes it: its window code
+# (HE-140's title bar and traffic lights) and GPUI's platform have parts only macOS compiles, which the Linux jobs of
+# test.yml never see, and a release would be the first to. It only checks: release.yml's desktop-rust job packages it.
+name: Desktop on macOS
+
+on:
+  pull_request:
+    paths:
+      - rust/desktop/**
+      - rust/widgets/**
+      - Cargo.lock
+      - rust-toolchain.toml
+      - .github/workflows/desktop-macos.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-macos-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: macos-latest
+    timeout-minutes: 60
+    env:
+      CARGO_INCREMENTAL: "0"
+      SCCACHE_DISABLE: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Rust toolchain
+        run: rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - name: cargo check
+        run: cargo check --locked -p huntaway-desktop --all-targets
