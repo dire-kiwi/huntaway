@@ -1,23 +1,28 @@
 //! An assistant's tracked work in its key items and details (`view/details/TrackedWork.tsx`): what it's doing or
 //! following for the user, as its `track_work` tool keeps it on its task (`Task.tracked`), so task events keep it live.
 //! An item that follows a board task shows that task's key and status, and shows as done once it is. Items come off
-//! the list with `tasks.removeTracked`.
+//! the list with `tasks.removeTracked`: the done ones together, or one from its menu (a right click, or a long press).
+
+use std::rc::Rc;
 
 use gpui::{
-    AnyElement, App, FontWeight, Hsla, IntoElement, ParentElement, SharedString, Styled, Window,
-    div, prelude::*, px,
+    AnyElement, App, Entity, FontWeight, Hsla, IntoElement, MouseButton, ParentElement, Pixels,
+    Point, SharedString, Styled, WeakEntity, Window, div, prelude::*, px,
 };
+use huntaway_a11y::{A11yExt as _, Node, Role};
 use huntaway_client::Client;
 use huntaway_client::board::{Board, HostItem};
 use huntaway_client::route::Router;
 use huntaway_client::storage::Store;
 use huntaway_protocol::contracts::{TrackedItem, TrackedItemStatus};
 use huntaway_protocol::domain::{Status, Task};
+use huntaway_widgets::menu::{ContextMenu, MenuClosed, MenuItem};
 use huntaway_widgets::text::TextStyles;
 use huntaway_widgets::theme::{self, tw, white};
 use huntaway_widgets::{Icon, icon};
 use serde_json::json;
 
+use crate::parts::Places;
 use crate::task::model;
 use crate::task::section::collapsible_heading;
 
@@ -80,6 +85,55 @@ fn status_label(t: &Task) -> String {
 struct Local {
     open: Option<bool>,
     error: Option<String>,
+    /// An item's menu, while it's open.
+    menu: Option<Entity<ContextMenu>>,
+}
+
+/// Takes the items with these ids off the list.
+type Remove = Rc<dyn Fn(Vec<String>, &mut App)>;
+
+/// An item's menu at `at` (`itemMenu`): its task and its link, if it has them, and taking it off the list.
+fn item_menu(
+    item: &TrackedItem,
+    at: Point<Pixels>,
+    local: &WeakEntity<Local>,
+    router: Option<&Router>,
+    remove: Remove,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    let mut items = vec![];
+    if let (Some(id), Some(router)) = (item.task_id.clone(), router.cloned()) {
+        let key = item.task_key.as_deref().unwrap_or("the task");
+        let open = move |_: &mut Window, _: &mut App| router.open_task_modal(&id);
+        items.push(MenuItem::new(format!("Open {key}")).on_select(open));
+    }
+    if let Some(url) = item.url.clone() {
+        let open = move |_: &mut Window, cx: &mut App| huntaway_widgets::links::open_url(cx, &url);
+        items.push(MenuItem::new("Open link").on_select(open));
+    }
+    let id = item.id.clone();
+    let last = MenuItem::new("Remove from the list")
+        .on_select(move |_, cx: &mut App| remove(vec![id.clone()], cx));
+    items.push(if items.is_empty() {
+        last
+    } else {
+        last.divider()
+    });
+    let title = Some(item.title.clone().into());
+    let menu = cx.new(|cx| ContextMenu::new(at, title, items, window, cx));
+    let closed = local.clone();
+    cx.subscribe(&menu, move |_, _: &MenuClosed, cx| {
+        let _ = closed.update(cx, |l, cx| {
+            l.menu = None;
+            cx.notify();
+        });
+    })
+    .detach();
+    let _ = local.update(cx, |l, cx| {
+        l.menu = Some(menu);
+        cx.notify();
+    });
 }
 
 /// The "Working on" section of assistant `task` (`TrackedWork`).
@@ -178,14 +232,14 @@ pub fn section_of(
             )))
             .child(huntaway_a11y::text(format!("{waiting} waiting on you")))
     });
-    let remove = {
+    let remove: Remove = {
         let (client, host, id, local) = (
             client.clone(),
             task.host_id.to_string(),
             task.id.clone(),
             local.clone(),
         );
-        std::rc::Rc::new(move |ids: Vec<String>, cx: &mut App| {
+        Rc::new(move |ids: Vec<String>, cx: &mut App| {
             let (client, host, id, local) =
                 (client.clone(), host.clone(), id.clone(), local.clone());
             cx.spawn(async move |cx| {
@@ -202,7 +256,12 @@ pub fn section_of(
         })
     };
     let body = open.then(|| {
-        let mut list = div().flex().flex_col().gap(px(2.)).mx(px(-6.));
+        let mut list = div()
+            .flex()
+            .flex_col()
+            .gap(px(2.))
+            .mx(px(-6.))
+            .child(huntaway_a11y::open(Node::new(Role::Group).name("Tracked work")));
         if rows.is_empty() {
             list = list.child(
                 div()
@@ -239,11 +298,26 @@ pub fn section_of(
             .into_iter()
             .flatten()
             .collect();
+            let clickable = item.task_id.is_some() || item.url.is_some();
+            let modal = item.task_id.is_some() && router.and_then(Router::task_modal) == item.task_id;
+            let tip = tip.join("\n");
+            let state = serde_json::to_value(status)
+                .ok()
+                .and_then(|v| v.as_str().map(str::to_owned))
+                .unwrap_or_default();
+            let menu = {
+                let (item, local, router, remove) =
+                    (item.clone(), local.downgrade(), router.cloned(), remove.clone());
+                Rc::new(move |at: Point<Pixels>, window: &mut Window, cx: &mut App| {
+                    item_menu(&item, at, &local, router.as_ref(), remove.clone(), window, cx);
+                })
+            };
+            let pressed = menu.clone();
             let (router, task_id, url) = (router.cloned(), item.task_id.clone(), item.url.clone());
-            let clickable = task_id.is_some() || url.is_some();
             list = list.child(
                 div()
                     .id(SharedString::from(format!("tracked-{}", item.id)))
+                    .relative()
                     .flex()
                     .w_full()
                     .items_start()
@@ -251,10 +325,15 @@ pub fn section_of(
                     .rounded(px(6.))
                     .px(px(6.))
                     .py(px(4.))
-                    .text_color(theme::muted())
-                    .when(clickable, |d| d.hover(|s| s.bg(white(0.04)).text_color(theme::fg())))
+                    .map(|d| match modal {
+                        true => d.bg(theme::raised()).text_color(theme::fg()),
+                        false => d
+                            .text_color(theme::muted())
+                            .hover(|s| s.bg(white(0.04)).text_color(theme::fg())),
+                    })
+                    .when(clickable, |d| d.cursor_pointer())
                     .when(*status == TrackedItemStatus::Done, |d| d.opacity(0.6))
-                    .tooltip(huntaway_widgets::tooltip::text(tip.join("\n")))
+                    .tooltip(huntaway_widgets::tooltip::text(tip.clone()))
                     .on_click(move |_, _, cx| {
                         if let (Some(id), Some(r)) = (&task_id, &router) {
                             r.open_task_modal(id);
@@ -262,7 +341,15 @@ pub fn section_of(
                             huntaway_widgets::links::open_url(cx, u);
                         }
                     })
-                    .child(div().mt(px(3.)).flex_none().child(icon(ic, 13., tone)))
+                    .on_mouse_down(MouseButton::Right, move |e, window, cx| {
+                        cx.stop_propagation();
+                        menu(e.position, window, cx);
+                    })
+                    .child(Places::long_press(move |at, window, cx| pressed(at, window, cx)))
+                    .child(huntaway_a11y::open(
+                        Node::new(Role::Button).title(tip).attr("data-status", state),
+                    ))
+                    .child(div().mt(px(3.)).flex_none().child(icon(ic, 13., tone).a11y(Node::new(Role::Image).name(label))))
                     .child(
                         div()
                             .min_w_0()
@@ -286,12 +373,13 @@ pub fn section_of(
                             .children(linked.as_ref().map(|t| {
                                 huntaway_widgets::status::status_icon(model::widget_status(t.status), 11)
                             }))
-                    })),
+                    }))
+                    .child(huntaway_a11y::close()),
             );
         }
         if !done.is_empty() {
             let (store, remove, done2) = (store.cloned(), remove.clone(), done.clone());
-            let n = done.len();
+            let hide = format!("{} {} done", if hide_done { "Show" } else { "Hide" }, done.len());
             list = list.child(
                 div()
                     .flex()
@@ -310,7 +398,8 @@ pub fn section_of(
                                     s.set_raw(HIDE_DONE, Some(if hide_done { "0" } else { "1" }));
                                 }
                             })
-                            .child(if hide_done { format!("Show {n} done") } else { format!("Hide {n} done") }),
+                            .child(huntaway_a11y::text(hide.clone()))
+                            .a11y(huntaway_a11y::button(hide)),
                     )
                     .child(huntaway_a11y::text("·"))
                     .child(
@@ -319,14 +408,21 @@ pub fn section_of(
                             .hover(|s| s.text_color(theme::muted()))
                             .tooltip(huntaway_widgets::tooltip::text("Take the done items off the assistant's list"))
                             .on_click(move |_, _, cx| remove(done2.clone(), cx))
-                            .child(huntaway_a11y::text("Clear done")),
+                            .child(huntaway_a11y::text("Clear done"))
+                            .a11y(
+                                huntaway_a11y::button("Clear done")
+                                    .title("Take the done items off the assistant's list"),
+                            ),
                     ),
             );
         }
-        let err = local.read(cx).error.clone();
+        let (err, menu) = (local.read(cx).error.clone(), local.read(cx).menu.clone());
         div()
-            .child(list)
-            .children(err.map(|e| div().pt(px(4.)).text_px(11.5).text_color(tw::red_400()).child(e)))
+            .child(list.child(huntaway_a11y::close()))
+            .children(err.map(|e| {
+                div().pt(px(4.)).text_px(11.5).text_color(tw::red_400()).child(huntaway_a11y::text(e))
+            }))
+            .children(menu.as_ref().map(|m| ContextMenu::overlay(m, cx)))
             .into_any_element()
     });
     // `Section` with its title the toggle (`collapsible`), as `section` draws one.
