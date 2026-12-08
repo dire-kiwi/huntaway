@@ -13,7 +13,7 @@ use std::sync::Arc;
 use base64::Engine as _;
 use gpui::{
     App, AppContext, Bounds, Context, Corners, Entity, Image, IntoElement, ObjectFit, Pixels,
-    RenderImage, Styled, SvgRenderer, WeakEntity, canvas, px,
+    RenderImage, Styled, SvgRenderer, WeakEntity, Window, canvas, px,
 };
 use huntaway_client::Client;
 use serde_json::json;
@@ -42,6 +42,24 @@ pub struct Kept {
     levels: BTreeMap<u32, Arc<RenderImage>>,
     wanted: BTreeSet<u32>,
     making: BTreeSet<u32>,
+}
+
+/// Calls `f` once every picture the page shows is read and drawn, or gone: it's marked drawn then, as a press on one that
+/// is still being read opens nothing.
+pub fn when_read(f: Box<dyn FnOnce()>, window: &Window) {
+    window.on_next_frame(move |window, cx| {
+        let reading = KEPT.with(|k| {
+            k.borrow()
+                .values()
+                .filter_map(WeakEntity::upgrade)
+                .any(|kept| matches!(kept.read(cx).state, State::Reading))
+        });
+        if reading {
+            when_read(f, window);
+        } else {
+            window.on_next_frame(move |_, _| f());
+        }
+    });
 }
 
 /// How often a picture `width` px wide can be halved and still cover `shown` device px.

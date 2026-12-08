@@ -4,7 +4,7 @@
 use std::collections::HashMap;
 
 use gpui::{
-    AnyElement, App, AppContext, Context, Entity, IntoElement, ParentElement, Pixels, Render,
+    AnyElement, AppContext, Context, Entity, IntoElement, ParentElement, Pixels, Render,
     SharedString, Styled, Subscription, Window, canvas, div, prelude::*, px,
 };
 use huntaway_a11y::{A11yExt as _, Node, Role};
@@ -435,7 +435,7 @@ impl Render for GalleryPage {
             .render(|images| self.images(&host, images, narrow, window, cx)),
         };
         if drawn && let Some(f) = self.on_drawn.take() {
-            window.on_next_frame(move |_, _: &mut App| f());
+            super::kept::when_read(f, window);
         }
         div()
             .relative()
