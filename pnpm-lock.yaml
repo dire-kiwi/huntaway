@@ -239,8 +239,8 @@ importers:
   apps/server:
     dependencies:
       '@dire-kiwi/docs-huntaway':
-        specifier: https://github.com/dire-kiwi/docs/releases/download/huntaway-v0.5.0/dire-kiwi-docs-huntaway-0.5.0.tgz
-        version: https://github.com/dire-kiwi/docs/releases/download/huntaway-v0.5.0/dire-kiwi-docs-huntaway-0.5.0.tgz(@huntaway/plugin@packages+plugin)(@types/node@24.19.2)(effect@4.1.4)
+        specifier: https://github.com/dire-kiwi/docs/releases/download/huntaway-v0.6.0/dire-kiwi-docs-huntaway-0.6.0.tgz
+        version: https://github.com/dire-kiwi/docs/releases/download/huntaway-v0.6.0/dire-kiwi-docs-huntaway-0.6.0.tgz(@huntaway/plugin@packages+plugin)(@types/node@24.19.2)(effect@4.1.4)
       '@effect/platform-node':
         specifier: 'catalog:'
         version: 4.1.3(effect@4.1.4)(redis@6.3.1)
@@ -984,9 +984,9 @@ packages:
   '@chevrotain/utils@13.2.0':
     resolution: {integrity: sha512-SzKYY68rseOrb9KILVzPsl6SjkQtdWw01SRGB5aCVI5kFcHltQsOYV3JB0Ffst72DgkvHCyDQ0NLwxtmCCf97Q==}
 
-  '@dire-kiwi/docs-huntaway@https://github.com/dire-kiwi/docs/releases/download/huntaway-v0.5.0/dire-kiwi-docs-huntaway-0.5.0.tgz':
-    resolution: {integrity: sha512-CJfzaoSJ4enNRqfKOtFrGtAgCyD0MEgZw0pGkWvzMItnSjcUbVjzer6NdNFv57V3emlmwYZmg7H9jQwXdtaNhQ==, tarball: https://github.com/dire-kiwi/docs/releases/download/huntaway-v0.5.0/dire-kiwi-docs-huntaway-0.5.0.tgz}
-    version: 0.5.0
+  '@dire-kiwi/docs-huntaway@https://github.com/dire-kiwi/docs/releases/download/huntaway-v0.6.0/dire-kiwi-docs-huntaway-0.6.0.tgz':
+    resolution: {integrity: sha512-kMkyRKF174otbkiISuQWyso1VcVGOyjLiw0JkmWzCUuKHEei5hiQdIw7iBroWXtAfiTEfHjKHYhxJLhjY2l4hA==, tarball: https://github.com/dire-kiwi/docs/releases/download/huntaway-v0.6.0/dire-kiwi-docs-huntaway-0.6.0.tgz}
+    version: 0.6.0
     engines: {node: '>=24'}
     peerDependencies:
       '@huntaway/plugin': '*'
@@ -6884,7 +6884,7 @@ snapshots:
 
   '@chevrotain/utils@13.2.0': {}
 
-  '@dire-kiwi/docs-huntaway@https://github.com/dire-kiwi/docs/releases/download/huntaway-v0.5.0/dire-kiwi-docs-huntaway-0.5.0.tgz(@huntaway/plugin@packages+plugin)(@types/node@24.19.2)(effect@4.1.4)':
+  '@dire-kiwi/docs-huntaway@https://github.com/dire-kiwi/docs/releases/download/huntaway-v0.6.0/dire-kiwi-docs-huntaway-0.6.0.tgz(@huntaway/plugin@packages+plugin)(@types/node@24.19.2)(effect@4.1.4)':
     dependencies:
       '@dire-kiwi/docs-render': https://github.com/dire-kiwi/docs/releases/download/render-v0.8.0/dire-kiwi-docs-render-0.8.0.tgz
       '@huntaway/plugin': link:packages/plugin

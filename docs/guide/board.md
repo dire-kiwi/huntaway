@@ -44,7 +44,9 @@ this browser, and the board opens on the active profile's board.
 [docs/plan/15-plugins.md](../plan/15-plugins.md)). It lists a profile's documents, the
 reports, plans and write-ups its agents publish with the `docs` MCP server (see _Docs_ in [agents.md](agents.md)), by
 folder (named after the publishing task's project unless the agent gives another; **Rename** a folder there) or by
-label, each with its latest version and the task that published it. A document opens on its pages at
+label, each with its latest version and the task that published it. Documents of the profile of the same name on the
+board's other connected hosts are listed with them, marked with their host's name, and open on that host; **Rename**
+moves only this host's. A document opens on its pages at
 `/docs/<profile id>/d/<slug>/` (`-/v/<n>/` for a version), the address agents give in their links, with a menu of its
 pages, a picker of its versions, **Labels**, **Move** and **Delete**. Pages are rendered on the host by the hosted
 site's own renderer and show in the plugin's sandboxed frame; their images are AVIFs the host keeps, given to the frame
