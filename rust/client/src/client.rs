@@ -138,6 +138,10 @@ impl Client {
         tasks.push(spawn(&*i.rt, merger(Rc::downgrade(i))));
     }
 
+    pub(crate) fn rt(&self) -> &Rt {
+        &self.0.rt
+    }
+
     /// Every host's board merged, with the changes in flight shown on it: what views read.
     pub fn board(&self) -> &Observable<Board> {
         &self.0.board

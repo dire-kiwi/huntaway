@@ -10,6 +10,7 @@
 //!   `{ boot, seq }`, every host's merged (`boardAtom`), optimistic moves and marks.
 //! - [`thread`]: a task's thread window from `threads.watch`, its older pages.
 //! - [`query`]: reads that aren't in the board, mutations, and what reads them again.
+//! - [`plugins`]: the hosts a plugin's frame may call the plugin on (HE-139).
 //! - [`client`]: the hub's session and the hosts it links (through its relay), and their boards: what a UI holds.
 //! - [`route`], [`storage`], [`auth`], [`page`]: the page's routes, its stored preferences and drafts under the React app's
 //!   keys, the board token, and its title.
@@ -19,6 +20,7 @@ pub mod board;
 pub mod client;
 pub mod observable;
 pub mod page;
+pub mod plugins;
 pub mod query;
 pub mod route;
 pub mod runtime;
