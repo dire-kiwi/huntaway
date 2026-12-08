@@ -416,7 +416,6 @@ impl Composer {
             _tasks: vec![follow, watch_store],
         };
         this.follow_speech(cx);
-        this.fetch_images(cx);
         this
     }
 
@@ -464,17 +463,6 @@ impl Composer {
                 value: Some(Ok(v)), ..
             }) => Some(v),
             _ => None,
-        }
-    }
-
-    /// Pictures in the draft this page hasn't got (a draft from an earlier visit).
-    fn fetch_images(&mut self, cx: &mut Context<Self>) {
-        let files = self.draft.read(cx).files.clone();
-        for f in files.iter().filter(|f| model::is_image(&f.name)) {
-            let this = cx.entity().downgrade();
-            draft::fetch_image(&self.client, &self.host, f, cx, move |cx| {
-                let _ = this.update(cx, |_, cx| cx.notify());
-            });
         }
     }
 
@@ -1093,7 +1081,7 @@ impl Render for Composer {
             .when(self.dragging, |d| d.bg(alpha(theme::accent(), 0.05)))
             .child(self.bounds.measure());
         for s in &task.steering {
-            box_ = box_.child(parts::steer_row(self, s, cx));
+            box_ = box_.child(parts::steer_row(self, s));
         }
         if let Some(q) = &task.queued_message {
             box_ = box_.child(parts::queued_row(
@@ -1101,7 +1089,6 @@ impl Render for Composer {
                 q,
                 model::queued_note(&task),
                 cx.listener(|this, _, window, cx| this.unqueue(window, cx)),
-                cx,
             ));
         }
         if !comments.is_empty() {
@@ -1130,7 +1117,7 @@ impl Render for Composer {
         {
             let d = self.draft.read(cx);
             if d.has_files() || d.attach_err.is_some() {
-                box_ = box_.child(parts::draft_attachments(self, d, cx));
+                box_ = box_.child(parts::draft_attachments(self, d));
             }
         }
         box_ = box_.child(self.bottom_row(
