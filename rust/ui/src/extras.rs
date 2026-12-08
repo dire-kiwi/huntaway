@@ -1,11 +1,11 @@
-//! What G2.3 and G2.4 add to the board (HE-141): the pens' tabs, gathered stacks, the graph view and the new task
-//! dialog, kept apart from the board's columns and cards (board.rs) so either can change on its own. [`Extras`] is
+//! What the board's stacks, pens, graph and New task share (HE-141): the pens' tabs, gathered stacks, the graph view and the new task
+//! dialog, kept apart from the board's columns and cards (board/) so either can change on its own. [`Extras`] is
 //! the state they share: the client's merged board (all of the wire's fields, which the board view's own model
 //! doesn't keep), the client for changes, the pen tab and view picked, which stacks are gathered, and the dialogs open.
 //!
-//! The board view calls in at a few marked lines (`G2.3/G2.4 hook` in board.rs): [`Extras::shows`] filters its
+//! The board view calls in: [`Extras::shows`] filters its
 //! tasks to the pen tab picked, [`crate::pens::tab_bar`] is its tab bar, [`graph`] takes the columns' place in the
-//! graph view, [`column_entries`] puts gathered stacks' cards in its columns, [`open_new_task`] is the New task
+//! graph view, [`Extras::is_gathered`] says which stacks are one card in its columns, [`open_new_task`] is the New task
 //! button's and a column's +, and [`overlays`] draws the dialogs.
 
 use std::collections::HashMap;
@@ -26,7 +26,7 @@ use serde_json::{Value, json};
 use crate::model::BoardKind;
 use crate::new_task::NewTask;
 use crate::pens::{self, Naming, PenTab};
-use crate::stacks::{self, Placement, Stack, T};
+use crate::stacks::{self, Stack, T};
 
 /// Kanban columns, or the graph view (taskBoard/ViewToggle.tsx; the list and triage views are G2.2's).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -239,12 +239,6 @@ impl Extras {
         pens::tab_counts(tabs, &self.board_tasks())
     }
 
-    /// Whether the board's columns show task `id`: on the tab picked, and not a level of a gathered stack other than
-    /// the one its card stands for.
-    pub fn shows_in_columns(&self, id: &str) -> bool {
-        self.shows(id) && (self.view != View::Board || !self.placement().hides(id))
-    }
-
     /// Whether the board shows task `id` on the tab picked.
     pub fn shows(&self, id: &str) -> bool {
         if self.pen_tab.is_empty() || !self.on_profile_board() {
@@ -277,25 +271,14 @@ impl Extras {
         cx.notify();
     }
 
-    /// The stacks among the board's tasks, each gathered into a card or spread, as picked.
-    pub fn placement(&self) -> Placement {
-        let tasks: Vec<T> = self
-            .board
-            .tasks
-            .values()
-            .filter(|t| t.kind == TaskKind::Task && self.in_scope(t) && self.shows(&t.id))
-            .cloned()
-            .collect();
-        let gathered = |s: &Stack| self.own.get(&s.key).copied().unwrap_or(self.gathered);
-        Placement::new(stacks::group_stacks(&tasks), gathered, self.now())
+    /// Whether the board is in rows of pens: a profile's, in the Active or Inactive view.
+    pub fn in_lanes(&self) -> bool {
+        self.on_profile_board() && pens::is_pen_view(&self.pen_tab)
     }
 
-    /// The stack a spread level is in, for its tab.
-    pub fn spread_stack_of(&self, id: &str) -> Option<Stack> {
-        let p = self.placement();
-        p.stacks
-            .into_iter()
-            .find(|s| s.has(id) && !self.own.get(&s.key).copied().unwrap_or(self.gathered))
+    /// Whether stack `s` is gathered into its one card (`isGathered`).
+    pub fn is_gathered(&self, s: &Stack) -> bool {
+        self.own.get(&s.key).copied().unwrap_or(self.gathered)
     }
 
     /// Keeps the stacks' views in `store` from now on, starting from what it has.
@@ -503,47 +486,6 @@ pub fn on_board(t: &Task) -> bool {
                     | TaskType::Stack
             )
         )
-}
-
-/// A column's entries: a task's card, or a gathered stack's in the place of the level it stands for.
-pub enum Entry<'a, C> {
-    Card(&'a C),
-    Stack(Stack),
-}
-
-/// Column `status`'s cards with the gathered stacks' (`columnEntries`): `tasks` are the column's in order, each with
-/// its id, position and creation time; a gathered stack's levels leave it, and its card goes where its anchor sorts.
-/// Sorted other than by hand (`manual` false), the cards keep the order they came in, and the stacks' cards follow.
-pub fn column_entries<'a, C>(
-    this: &Entity<Extras>,
-    status: Status,
-    tasks: Vec<&'a C>,
-    of: impl Fn(&C) -> (&str, f64, &str),
-    manual: bool,
-    cx: &App,
-) -> Vec<Entry<'a, C>> {
-    let e = this.read(cx);
-    if e.view != View::Board {
-        return tasks.into_iter().map(Entry::Card).collect();
-    }
-    let p = e.placement();
-    let mut out: Vec<(f64, String, Entry<'a, C>)> = tasks
-        .into_iter()
-        .filter(|t| !p.gathered.contains(of(t).0))
-        .map(|t| {
-            let (_, pos, created) = of(t);
-            (pos, created.to_string(), Entry::Card(t))
-        })
-        .collect();
-    for (id, pos, created) in p.anchors(status) {
-        if let Some(s) = p.card(id, status) {
-            out.push((pos, created.to_string(), Entry::Stack(s.clone())));
-        }
-    }
-    if manual {
-        out.sort_by(|a, b| a.0.total_cmp(&b.0).then_with(|| a.1.cmp(&b.1)));
-    }
-    out.into_iter().map(|(_, _, e)| e).collect()
 }
 
 /// The graph view of `shown` (the board's tasks its filters keep, in the order of the statuses), in place of the

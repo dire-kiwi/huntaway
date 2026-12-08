@@ -54,6 +54,7 @@ use huntaway_widgets::theme::{self, alpha, white};
 use huntaway_widgets::window_controls;
 use huntaway_widgets::{Icon, icon};
 use serde_json::{Value, json};
+pub(crate) use status::set_wait;
 
 pub use frame::TaskPanel;
 pub use model::{Mode, Tab};

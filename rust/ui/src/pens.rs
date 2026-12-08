@@ -185,6 +185,21 @@ pub fn can_pen(t: &Task) -> bool {
         ))
 }
 
+/// Which of the tasks made on a pen's tab aren't on it, if any.
+fn left_off(made: &[T]) -> Option<String> {
+    let left: Vec<&str> = made
+        .iter()
+        .filter(|t| !can_pen(t))
+        .map(|t| t.title.as_str())
+        .collect();
+    (!left.is_empty()).then(|| {
+        format!(
+            "{} isn't on this tab: its host has no pens",
+            left.join(", ")
+        )
+    })
+}
+
 /// How many of `tasks` each tab has, by key, "" (All) for all of them, and the Active and Inactive views theirs.
 pub fn tab_counts(tabs: &[PenTab], tasks: &[&HostItem<Task>]) -> HashMap<String, usize> {
     let mut m = HashMap::from([
@@ -372,6 +387,14 @@ impl Extras {
             })
             .collect();
         self.attempt(calls, cx);
+    }
+
+    /// Puts what New task made on a pen's tab in the pen, and says which of them can't go there (`onCreated`).
+    pub fn made_on_tab(&mut self, made: Vec<T>, pen: String, cx: &mut Context<Self>) {
+        if let Some(left) = left_off(&made) {
+            self.fail(left, cx);
+        }
+        self.move_to_pen(made, Some(pen), cx);
     }
 
     /// Does `patch` (a name, `active`, a colour) to each of the tab's pens (`changeTab`).
@@ -864,6 +887,14 @@ pub fn tab_bar(this: &Entity<Extras>, window: &mut Window, cx: &App) -> AnyEleme
             ),
             None => "Every task: drop one here to take it out of its pen".into(),
         };
+        let on_press = {
+            let (this, pen) = (this.clone(), pen.cloned());
+            crate::parts::Places::long_press(move |at, window, cx| {
+                if let Some(p) = pen.clone() {
+                    this.update(cx, |e, cx| e.open_tab_menu(p, at, window, cx));
+                }
+            })
+        };
         let (on_click, on_menu, on_drop) = {
             let (a, b, c) = (this.clone(), this.clone(), this.clone());
             let (key, pen) = (key.to_string(), pen.cloned());
@@ -924,6 +955,7 @@ pub fn tab_bar(this: &Entity<Extras>, window: &mut Window, cx: &App) -> AnyEleme
             .child(count(n(key)))
             .on_click(on_click)
             .on_mouse_down(gpui::MouseButton::Right, on_menu)
+            .child(on_press)
     };
     let view = |key: &str, label: &str, i: Icon, title: &str| {
         let sel = selected == key;
@@ -1467,5 +1499,25 @@ mod tests {
     fn keys_are_trimmed_and_lower_case() {
         assert_eq!(pen_key("  Billing Rework "), "billing rework");
         assert!(is_pen_view(ACTIVE_VIEW) && !is_pen_view("active"));
+    }
+
+    #[test]
+    fn what_cannot_go_in_a_pen_is_named() {
+        let made = |title: &str, task_type: Option<&str>| HostItem {
+            host_id: Arc::from("a"),
+            item: Arc::new(crate::task::model::tests::task(
+                json!({"title": title, "task_type": task_type}),
+            )),
+        };
+        assert_eq!(left_off(&[made("One", None)]), None);
+        assert_eq!(
+            left_off(&[
+                made("One", None),
+                made("Two", Some("routine")),
+                made("Three", Some("pen"))
+            ])
+            .as_deref(),
+            Some("Two, Three isn't on this tab: its host has no pens")
+        );
     }
 }

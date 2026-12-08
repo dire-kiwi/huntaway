@@ -1,13 +1,12 @@
 //! The kanban board's columns (taskBoard/Columns.tsx, Cards.tsx, DropColumn.tsx): a column for each status but Ready
 //! for merge, which is a label in the header; Backlog closed and the empty To do and Needs attention drawn as strips;
 //! where a dragged card would go; and the narrow layout's one column at a time, picked by its tab.
-//!
-//! HOOK(G2.3): stacks gathered into one card take their levels' places in [`cards`], and the pens' rows (Lanes.tsx)
-//! replace [`kanban`] in a pen view.
+//! Stacks gathered into one card take their levels' places in [`cards`]; the pens' rows (lanes.rs) replace [`kanban`] in
+//! a pen view.
 
 use gpui::{
-    AnyElement, Context, DragMoveEvent, FontWeight, IntoElement, ParentElement, SharedString,
-    Styled, Window, div, prelude::*, px,
+    AnyElement, App, Context, DragMoveEvent, FontWeight, IntoElement, ParentElement, ScrollEvent,
+    ScrollHandle, ScrollSource, SharedString, Styled, Window, div, prelude::*, px,
 };
 use huntaway_protocol::domain::Status;
 use huntaway_widgets::status::status_icon;
@@ -18,11 +17,18 @@ use super::card::{self, CardEnv, DraggedTask};
 use super::{TaskBoard, status_color};
 use crate::model::{self, BoardTasks, HTask, SortKey, StripAction, ws};
 use crate::parts::{icon, text, vertical_text};
+use crate::stacks::card::DraggedStack;
 use huntaway_a11y::{A11yExt as _, Node, Role};
 
 /// What a column with nothing to show says (`emptyText`).
 fn empty_text(tasks: &BoardTasks, s: Status, narrow: bool) -> &'static str {
-    if !tasks.column(s).is_empty() {
+    let gathered = |t: &HTask| {
+        tasks
+            .stacks
+            .as_ref()
+            .is_some_and(|st| st.gathered.contains(&t.id))
+    };
+    if tasks.column(s).iter().any(|t| !gathered(t)) {
         "No matching tasks"
     } else if narrow {
         "No tasks"
@@ -51,69 +57,90 @@ pub fn cards(
     tasks: &BoardTasks,
     env: &CardEnv,
     s: Status,
-    window: &Window,
     cx: &Context<TaskBoard>,
 ) -> Vec<AnyElement> {
-    let list = tasks.shown(s);
     let here = b.drop_target.as_ref().filter(|t| t.status == s);
-    let card_of = |t: &HTask, badges: Vec<AnyElement>| {
-        let line = here
-            .is_some_and(|h| h.before.as_deref() == Some(t.id.as_str()))
-            .then(|| drop_line(s));
+    let stacks = tasks.stacks.as_ref();
+    let empty = tasks.count(s) == 0;
+    let line = |t: &HTask| {
+        here.is_some_and(|h| h.before.as_deref() == Some(t.id.as_str()))
+            .then(|| drop_line(s))
+    };
+    let card_of = |t: &HTask| {
         div()
             .flex()
             .flex_col()
-            .children(line)
-            .child(card::task_card(t, env, false, badges))
+            .children(line(t))
+            .child(card::task_card(t, env, false))
     };
-    let mut out: Vec<AnyElement> = match b.extras(cx) {
-        // G2.3/G2.4 hook: gathered stacks' cards in their levels' places, the spread levels' tabs, the pens' labels and
-        // the sets' badges.
-        Some(e) => crate::extras::column_entries(
-            &e,
-            ws(s),
-            list.iter().collect(),
-            |t: &HTask| (t.id.as_str(), t.position, t.created_at.as_str()),
-            b.sort(cx) == SortKey::Manual,
-            cx,
-        )
-        .into_iter()
-        .map(|entry| match entry {
-            crate::extras::Entry::Stack(stack) => {
-                crate::stacks::stack_card(&e, &stack, env, window, cx)
-            }
-            crate::extras::Entry::Card(t) => {
-                let tab = crate::stacks::stack_tab(&e, &t.id, cx);
-                let label = if e.read(cx).pen_tab.is_empty() || !e.read(cx).on_profile_board() {
-                    crate::pens::card_label(&e, &t.id, cx)
-                } else {
-                    None
-                };
-                div()
-                    .flex()
-                    .flex_col()
-                    .flex_none()
-                    .relative()
-                    .when(tab.is_some(), |d| d.pt(px(10.)))
-                    .children(label)
-                    .child(card_of(
-                        t,
-                        crate::sets::card_badges(&e, &env.app, &t.id, cx),
-                    ))
-                    .children(tab)
-                    .into_any_element()
-            }
-        })
-        .collect(),
-        None => list
-            .iter()
-            .map(|t| card_of(t, vec![]).into_any_element())
-            .collect(),
+    let extras = b.extras(cx);
+    // The pens' labels and a spread stack's tab (extras.rs).
+    let card = |t: &HTask| match &extras {
+        Some(e) => {
+            let tab = stacks
+                .and_then(|st| st.spread.get(&t.id))
+                .map(|stack| crate::stacks::card::stack_tab(e, stack, &t.id));
+            let label = if e.read(cx).pen_tab.is_empty() || !e.read(cx).on_profile_board() {
+                crate::pens::card_label(e, &t.id, cx)
+            } else {
+                None
+            };
+            div()
+                .flex()
+                .flex_col()
+                .flex_none()
+                .relative()
+                .when(tab.is_some(), |d| d.pt(px(10.)))
+                .children(label)
+                .child(card_of(t))
+                .children(tab)
+                .into_any_element()
+        }
+        None => card_of(t).into_any_element(),
     };
-    if b.sort(cx) == SortKey::Manual && here.is_some_and(|h| h.before.is_none()) {
+    let mut out: Vec<AnyElement> = vec![];
+    if let Some(why) = b.stack_refused(s, cx) {
+        out.push(
+            div()
+                .child(huntaway_a11y::open(Node::new(Role::Status)))
+                .flex_none()
+                .rounded(px(6.))
+                .border_1()
+                .border_dashed()
+                .border_color(alpha(theme::status(ws(Status::NeedsAttention)), 0.4))
+                .px(px(8.))
+                .py(px(6.))
+                .text_size(px(12.))
+                .line_height(px(16.5))
+                .text_color(alpha(theme::tw::amber_200(), 0.9))
+                .child(huntaway_a11y::text(why))
+                .into_any_element(),
+        );
+    }
+    match (stacks, &extras) {
+        (Some(st), Some(e)) => {
+            for entry in st.entries.get(&s).into_iter().flatten() {
+                out.push(match &entry.stack {
+                    Some(g) => div()
+                        .flex()
+                        .flex_col()
+                        .flex_none()
+                        .children(line(&entry.task))
+                        .child(crate::stacks::card::stack_card(e, g, &entry.task, env))
+                        .into_any_element(),
+                    None => card(&entry.task),
+                });
+            }
+        }
+        _ => out.extend(tasks.shown(s).iter().map(card)),
+    }
+    if b.sort(cx) == SortKey::Manual
+        && b.drag_stack.is_none()
+        && here.is_some_and(|h| h.before.is_none())
+    {
         out.push(drop_line(s));
     }
-    if list.is_empty() {
+    if empty {
         out.push(
             div()
                 .px(px(8.))
@@ -189,6 +216,17 @@ fn drop_column(
             }),
         )
         .on_drop(cx.listener(move |b, d: &DraggedTask, _, cx| b.dropped(d, s, cx)))
+        // A gathered stack doesn't go in a column: it says why over it.
+        .on_drag_move(
+            cx.listener(move |b, e: &DragMoveEvent<DraggedStack>, _, cx| {
+                if e.bounds.contains(&e.event.position) && !b.over_bin(e.event.position) {
+                    let key = e.drag(cx).key.clone();
+                    b.drag_stack_over(&key, s, cx);
+                } else if b.drop_target.as_ref().is_some_and(|t| t.status == s) {
+                    b.drag_left(cx);
+                }
+            }),
+        )
 }
 
 /// A column's node: a `section` with its `data-status`, as `DropColumn` is.
@@ -199,7 +237,7 @@ fn column_node(s: Status) -> Node {
 }
 
 /// A small square icon button (`IconButton` with `h-6 w-6`), named by its `title`.
-fn small_button(id: SharedString, name: &str, title: String) -> gpui::Stateful<gpui::Div> {
+pub fn small_button(id: SharedString, name: &str, title: String) -> gpui::Stateful<gpui::Div> {
     div()
         .id(id)
         .child(huntaway_a11y::open(
@@ -217,13 +255,52 @@ fn small_button(id: SharedString, name: &str, title: String) -> gpui::Stateful<g
         .child(icon(name, 14., theme::muted()))
 }
 
+/// A plain wheel scrolls the board sideways when it overflows, unless the column's list under the pointer can scroll
+/// that way (`onKanbanWheel`); with Shift it does either way, as a browser scrolls.
+fn on_wheel(
+    e: &ScrollEvent,
+    board: &ScrollHandle,
+    lists: &[ScrollHandle],
+    view: gpui::EntityId,
+    cx: &mut App,
+) {
+    let delta = e.delta.pixel_delta(px(16.));
+    if e.source != ScrollSource::Pointer
+        || e.modifiers.control
+        || delta.y == px(0.)
+        || delta.x.abs() >= delta.y.abs()
+        || board.max_offset().x <= px(0.)
+    {
+        return;
+    }
+    // The list under the pointer had the event first: where it was before it.
+    let scrolls = |list: &ScrollHandle| {
+        let was = list.offset().y - delta.y;
+        if delta.y > px(0.) {
+            was < px(0.)
+        } else {
+            -was < list.max_offset().y - px(1.)
+        }
+    };
+    if !e.modifiers.shift
+        && lists
+            .iter()
+            .any(|l| l.bounds().contains(&e.position) && scrolls(l))
+    {
+        return;
+    }
+    let mut at = board.offset();
+    at.x = (at.x + delta.y).clamp(-board.max_offset().x, px(0.));
+    board.set_offset(at);
+    cx.notify(view);
+}
+
 /// The kanban board: a column for each status shown but Ready for merge (`Kanban`).
 pub fn kanban(
     b: &TaskBoard,
     tasks: &BoardTasks,
     env: &CardEnv,
     width: f32,
-    window: &Window,
     cx: &mut Context<TaskBoard>,
 ) -> impl IntoElement {
     let backlog_open = b.backlog_open(cx);
@@ -235,7 +312,7 @@ pub fn kanban(
         .collect();
     let strips: Vec<bool> = statuses
         .iter()
-        .map(|s| model::as_strip(*s, tasks.shown(*s).len(), backlog_open))
+        .map(|s| model::as_strip(*s, tasks.count(*s), backlog_open))
         .collect();
     // How wide each full column is, to know whether its cards have room for their badges' words (`Wide`, a container
     // query on the card): the board's width less its padding, the strips and the gaps, shared, at least 240.
@@ -256,15 +333,14 @@ pub fn kanban(
     let mut env = env.clone();
     // The column's border, its list's padding, the card's border and padding.
     env.wide = column_w - 2. - 16. - 2. - 24. >= 254.;
-    let can_add_tasks =
-        !tasks.projects.is_empty() || matches!(b.kind, model::BoardKind::Profile { .. });
+    let can_add_tasks = b.can_add(tasks, cx);
     let columns: Vec<AnyElement> = statuses
         .iter()
         .zip(&strips)
         .map(|(&s, &strip)| {
-            let count = tasks.shown(s).len();
-            let ids: Vec<String> = tasks.shown(s).iter().map(|t| t.id.clone()).collect();
-            let hot = b.drop_target.as_ref().is_some_and(|t| t.status == s);
+            let count = tasks.count(s);
+            let ids: Vec<String> = tasks.cards(s).iter().map(|t| t.id.clone()).collect();
+            let hot = b.over_column(s, cx);
             let id = SharedString::from(format!("column-{}", s.as_str()));
             if strip {
                 let (action, title) = model::strip_action(s, count, can_add_tasks);
@@ -310,7 +386,6 @@ pub fn kanban(
                                     .items_center()
                                     .gap(px(2.))
                                     .when(can_add_tasks && model::can_add(s), |d| {
-                                        // HOOK(G2.4): New task's dialog in this column.
                                         d.child(
                                             small_button(
                                                 format!("new-in-{}", s.as_str()).into(),
@@ -357,7 +432,7 @@ pub fn kanban(
                             .px(px(8.))
                             .pt(px(1.))
                             .pb(px(12.))
-                            .children(cards(b, tasks, &env, s, window, cx))
+                            .children(cards(b, tasks, &env, s, cx))
                             .child(huntaway_a11y::close_scroller())
                     })
                     .a11y(column_node(s))
@@ -365,6 +440,13 @@ pub fn kanban(
             }
         })
         .collect();
+    let lists: Vec<ScrollHandle> = statuses
+        .iter()
+        .zip(&strips)
+        .filter(|(_, strip)| !**strip)
+        .map(|(s, _)| b.column_scroll(*s))
+        .collect();
+    let (board, view) = (b.kanban_scroll.clone(), cx.entity_id());
     div()
         .id("kanban")
         .child(huntaway_a11y::open(
@@ -375,11 +457,15 @@ pub fn kanban(
         .flex_1()
         .min_h_0()
         .overflow_x_scroll()
+        // Sideways by what's scrolled sideways alone: a wheel's up and down is `on_wheel`'s.
+        .restrict_scroll_to_axis()
         .track_scroll(&b.kanban_scroll)
+        .on_scroll(move |e, _, cx| on_wheel(e, &board, &lists, view, cx))
         .on_mouse_up(
             gpui::MouseButton::Left,
             cx.listener(|b, _, _, cx| {
                 b.dragging = None;
+                b.drag_stack = None;
                 b.drag_left(cx);
             }),
         )
@@ -461,6 +547,7 @@ fn strip_inside(
 pub fn narrow_columns(
     b: &TaskBoard,
     tasks: &BoardTasks,
+    lanes: Option<&(gpui::Entity<crate::extras::Extras>, crate::lanes::Lanes)>,
     env: &CardEnv,
     window: &Window,
     cx: &mut Context<TaskBoard>,
@@ -482,9 +569,8 @@ pub fn narrow_columns(
             cx.notify();
         }
     }
-    let can_add_tasks =
-        !tasks.projects.is_empty() || matches!(b.kind, model::BoardKind::Profile { .. });
-    let ids: Vec<String> = tasks.shown(shown).iter().map(|t| t.id.clone()).collect();
+    let can_add_tasks = b.can_add(tasks, cx);
+    let ids: Vec<String> = tasks.cards(shown).iter().map(|t| t.id.clone()).collect();
     let mut env = env.clone();
     env.wide = true;
     let statuses = tasks.shown_statuses.clone();
@@ -584,7 +670,7 @@ pub fn narrow_columns(
                         .child(
                             sized_text(
                                 window,
-                                tasks.shown(s).len().to_string(),
+                                tasks.count(s).to_string(),
                                 theme::SANS,
                                 12.5,
                                 FontWeight::NORMAL,
@@ -614,25 +700,34 @@ pub fn narrow_columns(
                         .flex_1()
                         .min_h_0()
                         .overflow_y_scroll()
-                        .gap(px(8.))
+                        .gap(px(if lanes.is_some() { 16. } else { 8. }))
                         .px(px(12.))
                         .pt(px(12.))
                         .pb(px(24.))
-                        .on_drag_move(cx.listener(
-                            move |b, e: &DragMoveEvent<DraggedTask>, _, cx| {
-                                if e.bounds.contains(&e.event.position) {
-                                    b.drag_over(shown, &ids, e.event.position.y, cx);
-                                }
-                            },
-                        ))
-                        .on_drop(
-                            cx.listener(move |b, d: &DraggedTask, _, cx| b.dropped(d, shown, cx)),
-                        )
+                        // In rows of pens, each row takes what's dropped on it.
+                        .when(lanes.is_none(), |d| {
+                            d.on_drag_move(cx.listener(
+                                move |b, e: &DragMoveEvent<DraggedTask>, _, cx| {
+                                    if e.bounds.contains(&e.event.position) {
+                                        b.drag_over(shown, &ids, e.event.position.y, cx);
+                                    }
+                                },
+                            ))
+                            .on_drop(
+                                cx.listener(move |b, d: &DraggedTask, _, cx| {
+                                    b.dropped(d, shown, cx)
+                                }),
+                            )
+                        })
                         .relative()
                         .left(px(swiped))
-                        .children(cards(b, tasks, &env, shown, window, cx))
+                        .children(match lanes {
+                            Some((e, l)) => {
+                                crate::lanes::narrow_lanes(b, e, l, tasks, &env, shown, cx)
+                            }
+                            None => cards(b, tasks, &env, shown, cx),
+                        })
                         .when(can_add_tasks && model::can_add(shown), |d| {
-                            // HOOK(G2.4): New task's dialog in this column.
                             d.child(
                                 div()
                                     .id("new-in-column")

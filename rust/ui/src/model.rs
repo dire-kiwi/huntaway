@@ -13,6 +13,8 @@ use huntaway_protocol::domain::{
 };
 use serde::{Deserialize, Serialize};
 
+use crate::stacks::entries::BoardStacks;
+
 pub type HTask = HostItem<Task>;
 pub type HProject = HostItem<Project>;
 
@@ -546,6 +548,17 @@ impl SortKey {
             .find(|(k, _, _)| *k == self)
             .map_or("", |s| s.2)
     }
+    /// How two tasks sort; Manual leaves them as they are.
+    pub fn compare(self, a: &Task, b: &Task) -> std::cmp::Ordering {
+        match self {
+            SortKey::Manual => std::cmp::Ordering::Equal,
+            SortKey::Activity => b.last_activity_at.cmp(&a.last_activity_at),
+            SortKey::Newest => b.created_at.cmp(&a.created_at),
+            SortKey::Oldest => a.created_at.cmp(&b.created_at),
+            SortKey::Title => by_name(&a.title, &b.title),
+            SortKey::Cost => b.cost_usd.total_cmp(&a.cost_usd),
+        }
+    }
 }
 
 /// `localeCompare` with `sensitivity: "base", numeric: true`.
@@ -555,14 +568,7 @@ pub fn by_name(a: &str, b: &str) -> std::cmp::Ordering {
 
 /// `tasks` in the order of `sort`; ties, and Manual, keep the order they're in.
 pub fn sort_tasks(tasks: &mut [HTask], sort: SortKey) {
-    match sort {
-        SortKey::Manual => {}
-        SortKey::Activity => tasks.sort_by(|a, b| b.last_activity_at.cmp(&a.last_activity_at)),
-        SortKey::Newest => tasks.sort_by(|a, b| b.created_at.cmp(&a.created_at)),
-        SortKey::Oldest => tasks.sort_by(|a, b| a.created_at.cmp(&b.created_at)),
-        SortKey::Title => tasks.sort_by(|a, b| by_name(&a.title, &b.title)),
-        SortKey::Cost => tasks.sort_by(|a, b| b.cost_usd.total_cmp(&a.cost_usd)),
-    }
+    tasks.sort_by(|a, b| sort.compare(a, b));
 }
 
 /// The words of a search, in lower case.
@@ -882,6 +888,8 @@ pub struct BoardTasks {
     /// The filter menu's choices.
     pub kinds: Vec<Kind>,
     pub project_options: Vec<(String, String)>,
+    /// On the kanban board (not in rows of pens): its stacks, and its columns' cards with those gathered.
+    pub stacks: Option<BoardStacks>,
 }
 
 impl BoardTasks {
@@ -893,12 +901,25 @@ impl BoardTasks {
         now: i64,
         snooze: bool,
     ) -> BoardTasks {
+        Self::only(board, kind, query, sort, now, snooze, |_| true)
+    }
+
+    /// The board with only the tasks `only` keeps (a pen's tab's).
+    pub fn only(
+        board: &Board,
+        kind: &BoardKind,
+        query: &BoardQuery,
+        sort: SortKey,
+        now: i64,
+        snooze: bool,
+        only: impl Fn(&HTask) -> bool,
+    ) -> BoardTasks {
         let projects = kind.projects(board);
         let in_project = in_projects(&projects);
         let tasks: Vec<HTask> = board
             .tasks
             .values()
-            .filter(|t| kind.holds_in(&in_project, t))
+            .filter(|t| kind.holds_in(&in_project, t) && only(t))
             .cloned()
             .collect();
 
@@ -1004,6 +1025,26 @@ impl BoardTasks {
             shown_count,
             kinds,
             project_options,
+            stacks: None,
+        }
+    }
+
+    /// The tasks whose cards column `s` shows, in order: a gathered stack's card is its anchor's.
+    pub fn cards(&self, s: Status) -> Vec<&HTask> {
+        match &self.stacks {
+            Some(st) => st
+                .entries
+                .get(&s)
+                .map_or(vec![], |l| l.iter().map(|e| &e.task).collect()),
+            None => self.shown(s).iter().collect(),
+        }
+    }
+
+    /// How many cards column `s` shows: a gathered stack is one (`columnCount`).
+    pub fn count(&self, s: Status) -> usize {
+        match &self.stacks {
+            Some(st) => st.entries.get(&s).map_or(0, Vec::len),
+            None => self.shown(s).len(),
         }
     }
 

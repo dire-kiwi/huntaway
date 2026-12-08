@@ -126,3 +126,20 @@ test("the assistant's page moves it to the host picked in its dropdown", async (
     await eventually(async () => assert.equal(await pickedValue(where), ""))
   })
 })
+
+// HE-141: the sidebar's Assistant row goes by the host the assistant is on, and says why it can't be had there.
+test("the sidebar's Assistant row says why the assistant can't be had on its host", async () => {
+  const homeId = (await hub.rpc("hub.hosts.list")).find((h) => h.name === "homeserver")?.id ?? (await link(hub, home, "homeserver"))
+  const solo = await makeProfile(hub, "Solo")
+  await withBrowser(hub, {}, async (ui) => {
+    const row = ui.page.locator("nav[aria-label=Assistant]")
+    const titled = (title) => row.getByTitle(title, { exact: true }).waitFor()
+    await ui.run(["goto /profile/Solo"])
+    await titled("Solo's assistant: a lasting conversation, outside every project")
+    assert.equal(await row.getByLabel("Offline").count(), 0)
+    await hub.rpc("profiles.update", { id: solo.id, patch: { assistant_host: homeId } })
+    home.kill()
+    await titled("Solo's assistant runs on homeserver, which is offline. It's there again once the host reconnects.")
+    await row.getByLabel("Offline").waitFor()
+  })
+})

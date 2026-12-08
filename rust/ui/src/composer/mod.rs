@@ -21,7 +21,6 @@
 //! composer draws, with the note over the box while the agent's next run takes its conversation back; a rewind that
 //! took the conversation back puts the message rewound to in front of the draft ([`rewound`]).
 
-mod dictation;
 pub mod draft;
 pub mod model;
 mod model_effort;
@@ -30,7 +29,6 @@ pub(crate) mod parts;
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use futures::future::LocalBoxFuture;
 use gpui::{
     AnyElement, AnyView, App, AppContext as _, Context, Entity, InteractiveElement, IntoElement,
     ParentElement, Pixels, Point, Render, ScrollHandle, StatefulInteractiveElement, Styled,
@@ -50,9 +48,9 @@ use huntaway_widgets::text::TextStyles;
 use huntaway_widgets::theme::{self, alpha};
 use huntaway_widgets::{Icon, icon};
 use serde_json::{Value, json};
-use web_time::Instant;
 
 use crate::changes::comments::{Comment, Review, review_key};
+use crate::dictation::Dictation;
 use crate::new_task::PickedFile;
 use crate::task::model::{error_text, widget_status};
 use draft::{Draft, draft_of};
@@ -64,28 +62,9 @@ use model::{RefItem, SkillAsk, SkillItem};
 pub type Picked = Box<dyn FnOnce(Vec<PickedFile>)>;
 type Picker = Rc<dyn Fn(Picked)>;
 
-/// A recording going (speech/recorder.ts's `Recording`).
-pub trait Recording {
-    /// How loud it is now, from 0 to 1.
-    fn level(&self) -> f32;
-    /// Stops, and gives what was recorded as 16 kHz mono 16-bit little-endian PCM.
-    fn finish(self: Box<Self>) -> LocalBoxFuture<'static, Result<Vec<u8>, String>>;
-    /// Stops and keeps nothing.
-    fn cancel(self: Box<Self>);
-}
-
-type StartRecording = Rc<dyn Fn() -> LocalBoxFuture<'static, Result<Box<dyn Recording>, String>>>;
-
-/// The platform's microphone: why it can't record (None when it can), and how to start.
-struct Recorder {
-    cannot: Option<String>,
-    start: StartRecording,
-}
-
 thread_local! {
     static STORE: RefCell<Option<Store>> = const { RefCell::new(None) };
     static PICKER: RefCell<Option<Picker>> = const { RefCell::new(None) };
-    static RECORDER: RefCell<Option<Recorder>> = const { RefCell::new(None) };
     static TOUCH: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     /// The composers drawn, for the files pasted or dropped.
     static COMPOSERS: RefCell<Vec<WeakEntity<Composer>>> = const { RefCell::new(Vec::new()) };
@@ -105,20 +84,6 @@ pub fn set_file_picker(pick: impl Fn(Picked) + 'static) {
     PICKER.with(|p| *p.borrow_mut() = Some(Rc::new(pick)));
 }
 
-/// The platform's microphone: `cannot` says why it can't record (no microphone API outside a secure context), else
-/// `start` asks for it and starts recording.
-pub fn set_recorder(
-    cannot: Option<String>,
-    start: impl Fn() -> LocalBoxFuture<'static, Result<Box<dyn Recording>, String>> + 'static,
-) {
-    RECORDER.with(|r| {
-        *r.borrow_mut() = Some(Recorder {
-            cannot,
-            start: Rc::new(start),
-        })
-    });
-}
-
 /// Whether the screen is a touch screen (`pointer: coarse`): Enter starts a new line, and the button sends.
 pub fn set_touch(touch: bool) {
     TOUCH.with(|t| t.set(touch));
@@ -127,13 +92,6 @@ pub fn set_touch(touch: bool) {
 
 fn touch() -> bool {
     TOUCH.with(std::cell::Cell::get)
-}
-
-fn cannot_record() -> Option<String> {
-    RECORDER.with(|r| match &*r.borrow() {
-        Some(r) => r.cannot.clone(),
-        None => Some("Dictation isn't in this app yet".into()),
-    })
 }
 
 fn composers(cx: &App) -> Vec<Entity<Composer>> {
@@ -233,15 +191,6 @@ pub fn rewound(
     draft.update(cx, |d, cx| d.put_in_front(&text, files, cx));
 }
 
-/// Dictation's phase.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-enum Phase {
-    Idle,
-    Starting,
-    Recording,
-    Transcribing,
-}
-
 /// The `/` menu's state.
 #[derive(Default)]
 struct Skills {
@@ -281,13 +230,7 @@ pub struct Composer {
     change_err: Option<String>,
     /// Set by Escape, so the next Shift+Tab leaves the field rather than cycling the permission mode.
     tab_leaves: bool,
-    speech: Option<Query>,
-    phase: Phase,
-    recording: Option<Box<dyn Recording>>,
-    started_at: Option<Instant>,
-    level: f32,
-    pressed_at: Option<Instant>,
-    dictation_err: Option<String>,
+    dictation: Entity<Dictation>,
     pub(crate) dragging: bool,
     pub(crate) bounds: Measured,
     /// The field's text as the draft last had it.
@@ -353,7 +296,6 @@ impl Composer {
                 while changes.next().await.is_some() {
                     let Ok(()) = this.update(cx, |c, cx| {
                         *board.borrow_mut() = c.client.board().get();
-                        c.follow_speech(cx);
                         cx.notify();
                     }) else {
                         return;
@@ -374,7 +316,8 @@ impl Composer {
                 }
             })
         };
-        let mut this = Self {
+        let dictation = cx.new(|cx| Dictation::new(client.clone(), input.clone(), cx));
+        Self {
             client,
             host: host.into(),
             task_id: task.id.clone(),
@@ -394,13 +337,7 @@ impl Composer {
             mode_err: None,
             change_err: None,
             tab_leaves: false,
-            speech: None,
-            phase: Phase::Idle,
-            recording: None,
-            started_at: None,
-            level: 0.,
-            pressed_at: None,
-            dictation_err: None,
+            dictation,
             dragging: false,
             bounds: Measured::default(),
             synced: text,
@@ -410,9 +347,7 @@ impl Composer {
             rewind,
             _subs: subs,
             _tasks: vec![follow, watch_store],
-        };
-        this.follow_speech(cx);
-        this
+        }
     }
 
     /// The task as the board has it now, else as it was given.
@@ -424,42 +359,6 @@ impl Composer {
             .filter(|t| *t.host_id == *self.host)
             .map(|t| (*t.item).clone())
             .unwrap_or_else(|| self.given.clone())
-    }
-
-    /// `speech.status` of the page's own host, which transcribes: asked once its id is known.
-    fn follow_speech(&mut self, cx: &mut Context<Self>) {
-        if self.speech.is_some() {
-            return;
-        }
-        let Some(local) = self.board.borrow().local_host_id.clone() else {
-            return;
-        };
-        let q = self.client.query(
-            &local,
-            "speech.status",
-            Value::Null,
-            QueryOptions::default(),
-        );
-        let changes = q.state.clone();
-        self._tasks.push(cx.spawn(async move |this, cx| {
-            use futures::StreamExt;
-            let mut changes = changes.changes();
-            while changes.next().await.is_some() {
-                if this.update(cx, |_, cx| cx.notify()).is_err() {
-                    return;
-                }
-            }
-        }));
-        self.speech = Some(q);
-    }
-
-    fn speech_status(&self) -> Option<Value> {
-        match self.speech.as_ref().map(|q| q.state.get()) {
-            Some(QueryState {
-                value: Some(Ok(v)), ..
-            }) => Some(v),
-            _ => None,
-        }
     }
 
     fn text(&self, cx: &App) -> String {
@@ -965,15 +864,11 @@ impl Render for Composer {
             &task, narrow, round, busy, uploading, something, working, can_steer, enter, window, cx,
         ));
 
-        let recording = matches!(self.phase, Phase::Recording | Phase::Starting);
         let note = self.rewind.update(cx, |f, cx| f.note(&task, cx));
-        div()
-            .id("composer")
+        crate::dictation::shortcut(div().id("composer"), &self.dictation)
             .flex_none()
             .px(px(if narrow { 8. } else { 20. }))
             .pb(px(if narrow { 8. } else { 16. }))
-            .on_key_down(cx.listener(Self::on_key_down))
-            .on_key_up(cx.listener(Self::on_key_up))
             // The `/` menu's keys, and Escape while dictating, before the field takes them.
             .capture_action(cx.listener(|this, _: &huntaway_editor::Up, w, cx| {
                 if this.skill_key("up", w, cx) {
@@ -998,10 +893,9 @@ impl Render for Composer {
             .capture_action(
                 cx.listener(move |this, _: &huntaway_editor::Escape, w, cx| {
                     this.tab_leaves = true;
-                    if recording {
-                        cx.stop_propagation();
-                        this.cancel_dictation(cx);
-                    } else if this.skill_key("escape", w, cx) {
+                    if this.dictation.update(cx, |d, cx| d.escape(cx))
+                        || this.skill_key("escape", w, cx)
+                    {
                         cx.stop_propagation();
                     }
                 }),
@@ -1075,7 +969,6 @@ impl Composer {
                 .child(huntaway_a11y::text(model::session_label(task)))
                 .a11y(node)
         });
-        let dictation = dictation::dictation(self, round, cx);
         let attach = parts::plain_button("composer-attach", Icon::Paperclip, 14., 28.)
             .tooltip(huntaway_widgets::tooltip::text(
                 "Attach files (or paste or drop them)",
@@ -1181,7 +1074,7 @@ impl Composer {
                     .min_w_0()
                     .items_center()
                     .gap(px(6.))
-                    .children(dictation)
+                    .child(self.dictation.clone())
                     .child(attach)
                     .children(queue)
                     .children(steer)

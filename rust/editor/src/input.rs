@@ -249,6 +249,10 @@ pub struct TextInput {
     was_focused: bool,
     /// Attributes its accessibility node has besides its text (`type="number"`, an `aria-label`).
     a11y_attrs: Vec<(SharedString, SharedString)>,
+    /// Its text as it first had the keyboard, and whether that has changed since: what a dialog it's in would lose
+    /// (ui/Modal.tsx's `initial` and `hasDraft`).
+    first_text: Option<String>,
+    draft: huntaway_a11y::drafts::Draft,
     _subscriptions: Vec<gpui::Subscription>,
 }
 
@@ -308,7 +312,7 @@ fn code_width(window: &Window, code: &SharedString) -> Pixels {
 impl TextInput {
     /// A single-line field, in `ui/controls.tsx`'s `Input` style.
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let focus = cx.focus_handle();
+        let focus = cx.focus_handle().tab_stop(true);
         // Focus is also checked as it renders (focus_changed): a field focused before its window's first frame
         // isn't told by these.
         let subscriptions = vec![
@@ -320,6 +324,8 @@ impl TextInput {
             }),
         ];
         Self {
+            first_text: None,
+            draft: huntaway_a11y::drafts::Draft::new(&focus),
             focus,
             buffer: Buffer::new("", false),
             style: InputStyle::field(),
@@ -664,6 +670,9 @@ impl TextInput {
             if self.disabled {
                 window.blur(cx);
                 return;
+            }
+            if self.first_text.is_none() {
+                self.first_text = Some(self.text());
             }
             self.start_blinking(cx);
             self.refresh_completions(cx);
@@ -1579,6 +1588,8 @@ impl Render for TextInput {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let focused = self.is_focused(window);
         self.focus_changed(focused, window, cx);
+        self.draft
+            .set(self.first_text.as_ref().is_some_and(|t| *t != self.text()));
         let palette = crate::style::colors::palette();
         if palette != self.palette {
             self.style.repaint(&self.palette, &palette);
@@ -1714,6 +1725,10 @@ impl TextInput {
                 Request::Select { .. } | Request::Scroll { .. } => {}
                 Request::SetValue { text, selection } => {
                     if input.editable() {
+                        // Filled in from the page before the focus it asked for has been told.
+                        if input.first_text.is_none() {
+                            input.first_text = Some(input.text());
+                        }
                         if input.buffer.text() != *text {
                             input.set_text(text, cx);
                         }

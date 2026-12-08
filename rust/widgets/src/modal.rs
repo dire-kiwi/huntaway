@@ -3,8 +3,9 @@
 //!
 //! The focus goes into the dialog as it opens (unless something in it took it), and Tab and Shift+Tab go round its
 //! fields and buttons, not the page behind it. Escape closes it (unless something in it, a select's list or a help kept
-//! open, took the Escape first), and so does a press on the backdrop that was pressed there too and would lose nothing
-//! typed (`keep_on_backdrop`). Ctrl+Enter (Cmd+Enter on a Mac) runs `on_submit`. A press in it takes the focus from a
+//! open, took the Escape first), and so does a click on the backdrop that was pressed there too and would lose nothing
+//! typed: no text field in it changed since it first had the keyboard (`huntaway_a11y::drafts`, which the fields keep)
+//! and nothing in it is marked unsaved (`keep_on_backdrop`). Ctrl+Enter (Cmd+Enter on a Mac) runs `on_submit`. A press in it takes the focus from a
 //! field, as on a page: to the button pressed, else to the dialog itself.
 
 use std::cell::Cell;
@@ -135,7 +136,8 @@ impl Modal {
         self.footer = Some((footer.into_any_element(), gap));
         self
     }
-    /// Something typed in it would be lost: a press on the backdrop doesn't close it (Escape and × still do).
+    /// Something other than a text field's words would be lost (React's `data-draft`): a click on the backdrop doesn't
+    /// close it (Escape and × still do), as none does once a field in it has changed.
     pub fn keep_on_backdrop(mut self, keep: bool) -> Self {
         self.keep_on_backdrop = keep;
         self
@@ -201,6 +203,7 @@ impl RenderOnce for Modal {
         let on_submit = self.on_submit.clone();
         let close_button = close.clone();
         let backdrop_close = close;
+        let drafts = focus_handle.clone();
         let keep = self.keep_on_backdrop;
 
         let pressed_focus = focus_handle.clone();
@@ -329,7 +332,7 @@ impl RenderOnce for Modal {
                     })
                     .on_click(move |_, window, cx| {
                         let was = released.update(cx, |s, _| std::mem::take(&mut s.pressed));
-                        if was && !keep {
+                        if was && !keep && !crate::a11y::drafts::within(&drafts, window) {
                             backdrop_close(window, cx);
                         }
                     })

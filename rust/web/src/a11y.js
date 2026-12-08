@@ -19,6 +19,8 @@ const STYLE = `
   color: transparent; background: transparent; font: 1px/1px sans-serif; white-space: pre-wrap; overflow-wrap: anywhere;
   cursor: inherit; caret-color: transparent; outline: none; -webkit-text-fill-color: transparent; }
 #huntaway-a11y input, #huntaway-a11y textarea { opacity: 0; resize: none; }
+/* Where Tab got to, on an element GPUI draws no focus on. */
+#huntaway-a11y [data-tabbed] { outline: 2px solid #7c7cff; outline-offset: -1px; border-radius: 6px; }
 /* A scroller's element scrolls its content (its descendants, placed in it), as big as GPUI's. */
 #huntaway-a11y [data-a11y-scroll] { scrollbar-width: none; overflow-anchor: none; }
 /* An image (a diagram's, with its src) is the canvas's to draw. */
@@ -121,6 +123,30 @@ export function make_mirror(pull, request, draw) {
   let gpuiField = null
   doc.addEventListener("pointerdown", (e) => (pressed = e.target), true)
   doc.addEventListener("keydown", () => (pressed = null), true)
+  // Tab, where GPUI doesn't take it (a dialog's goes round it), moves through the mirror as through any page, in the
+  // order it's drawn. An element that has a focus of GPUI's (a card: `tabindex="0"`) gets it, so GPUI draws its ring and
+  // hears its keys; on one that hasn't, GPUI's focus is nowhere, so it doesn't take the page's back, and the mirror shows
+  // where the keyboard is.
+  let tabbing = false
+  let tabbed = null
+  const focusable = (r) => r?.attrs.get("tabindex") === "0"
+  doc.addEventListener("keydown", (e) => (tabbing = e.key === "Tab"), true)
+  doc.addEventListener("keydown", (e) => e.defaultPrevented && (tabbing = false))
+  doc.addEventListener("keyup", () => (tabbing = false), true)
+  doc.addEventListener("focusin", (e) => {
+    tabbed?.removeAttribute("data-tabbed")
+    tabbed = null
+    const r = tabbing && recOf(e.target)
+    tabbing = false
+    if (!r || r.field) return
+    owner = null
+    if (!focusable(r)) {
+      tabbed = r.el
+      tabbed.setAttribute("data-tabbed", "")
+    }
+    ask(r, focusable(r) ? "focus" : "blur")
+    settle()
+  })
   // gpui_web takes the keyboard back for its IME textarea in a timeout after GPUI's focus moves, which can land between
   // a script's focus() and its typing (Playwright's fill: focus, select, insert): what it typed went to GPUI's field at
   // its caret, in front of the text it was replacing. The owner's mirror takes it straight back, as the next frame's
@@ -579,7 +605,7 @@ export function make_mirror(pull, request, draw) {
     gpuiField = [...recs.values()].find((r) => r.field && r.focused && r.el.isConnected) ?? null
     // An element that keeps the keyboard itself (a menu's item) has the page's focus while it has GPUI's, unless a
     // field does; keys on it go on to GPUI (`keys` below).
-    const held = !owner && placed.findLast((r) => r.focused && !r.field)
+    const held = !owner && !pending.length && placed.findLast((r) => r.focused && !r.field)
     if (held && doc.activeElement !== held.el) {
       const a = doc.activeElement
       if (!a || a === doc.body || a === ime() || (root.contains(a) && !recOf(a)?.field)) {
@@ -1040,12 +1066,16 @@ export function make_mirror(pull, request, draw) {
     // A key an input method takes (its composition's, Enter committing it) is the input method's, as it is in a field
     // of the React page: GPUI doesn't see it.
     if (r?.field && (r.composing || e.isComposing || e.keyCode === 229)) return
-    // Enter and Space on a mirror button click it (above).
-    if (!r?.field && e.target instanceof HTMLButtonElement && (e.key === "Enter" || e.key === " ")) return
+    // Enter and Space on a mirror button click it (above), or GPUI does where it has the focus itself (a click at a
+    // card's centre could be on a button in it).
+    const presses = e.key === "Enter" || e.key === " "
+    const own = focusable(r) && r.focused
+    if (!r?.field && !own && e.target instanceof HTMLButtonElement && presses) return
     const target = ime()
     if (!target) return
     const handled = !toIme(target, e)
-    if (handled || r?.field) e.preventDefault()
+    // Tab leaves a field as it does any page's, unless GPUI took it.
+    if (handled || (r?.field && e.key !== "Tab") || (own && presses)) e.preventDefault()
   }
   listen("keydown", keys)
   listen("keyup", keys)

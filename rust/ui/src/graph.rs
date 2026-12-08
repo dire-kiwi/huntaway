@@ -10,10 +10,10 @@ use gpui::{
     SharedString, Styled, Window, canvas, div, point, prelude::*, px,
 };
 use huntaway_protocol::domain::{Status as WireStatus, TaskType};
-use huntaway_widgets::Status;
 use huntaway_widgets::status::{running_dot, status_icon};
 use huntaway_widgets::text::TextStyles;
 use huntaway_widgets::theme::{self, alpha};
+use huntaway_widgets::{Status, focus, tooltip};
 
 use crate::board::card::CardEnv;
 use crate::extras::Extras;
@@ -456,21 +456,49 @@ pub fn layout(shown: &[T], all: &indexmap::IndexMap<String, T>) -> Layout {
 /// A task as the graph shows it (`Node`): its status in its left border, its key and labels, its title. A click opens
 /// it, a right-click its card's menu (Ctrl and a right-click pick it, as a card's do), and one on the board is
 /// `data-task` (`useSelectable`).
-fn node(task: &T, key: String, ghost: bool, env: &CardEnv) -> gpui::Stateful<gpui::Div> {
+///
+/// `place` puts it where it goes, at its size.
+fn node(
+    task: &T,
+    key: String,
+    ghost: bool,
+    env: &CardEnv,
+    place: impl FnOnce(gpui::Stateful<gpui::Div>) -> gpui::Stateful<gpui::Div> + 'static,
+) -> impl IntoElement {
+    let (id, task, env) = (
+        SharedString::from(format!("graph-stop-{}", task.id)),
+        task.clone(),
+        env.clone(),
+    );
+    focus::stop(id, move |focus, window, _| {
+        place(drawn_node(&task, key, ghost, &env, &focus, window)).into_any_element()
+    })
+}
+
+fn drawn_node(
+    task: &T,
+    key: String,
+    ghost: bool,
+    env: &CardEnv,
+    focus: &gpui::FocusHandle,
+    window: &Window,
+) -> gpui::Stateful<gpui::Div> {
     let picked = !ghost && env.picked.contains(&task.id);
     let open = env.open.as_deref() == Some(task.id.as_str());
-    let mut a11y = if ghost {
-        huntaway_a11y::Node::new(huntaway_a11y::Role::Button)
-            .key(format!("ghost:{}", task.id))
-            .title(format!("{} (not on this board)", task.title))
+    let title = if ghost {
+        format!("{} (not on this board)", task.title)
     } else {
-        let mut n = crate::board::card::task_node(task, picked).title(task.title.clone());
+        task.title.clone()
+    };
+    let a11y = if ghost {
+        huntaway_a11y::Node::new(huntaway_a11y::Role::Button).key(format!("ghost:{}", task.id))
+    } else {
+        let mut n = crate::board::card::task_node(task, picked);
         n.role = huntaway_a11y::Role::Button;
         n
     };
-    if open {
-        a11y = a11y.attr("aria-current", "true");
-    }
+    let a11y = crate::board::card::opens(a11y.title(title.clone()), focus, open);
+    let progress = env.progress.get(&task.id).filter(|p| p.total > 0);
     let (app, view) = (env.app.clone(), env.view.clone());
     let id = task.id.clone();
     let on_open = {
@@ -478,6 +506,12 @@ fn node(task: &T, key: String, ghost: bool, env: &CardEnv) -> gpui::Stateful<gpu
         move |_: &gpui::ClickEvent, _: &mut Window, cx: &mut App| {
             app.update(cx, |a, cx| a.open_task(&id, cx));
         }
+    };
+    let on_press = {
+        let (view, id) = (view.clone(), id.clone());
+        crate::parts::Places::long_press(move |at, window, cx| {
+            view.update(cx, |b, cx| b.open_card_menu(&id, at, window, cx));
+        })
     };
     let on_menu = move |e: &gpui::MouseDownEvent, window: &mut Window, cx: &mut App| {
         // Ctrl + right-click is the lasso's.
@@ -513,15 +547,21 @@ fn node(task: &T, key: String, ghost: bool, env: &CardEnv) -> gpui::Stateful<gpu
         .when(!ghost, |d| {
             d.child(env.places.measure(format!("card:{}", task.id)))
         })
+        .track_focus(focus)
+        .tooltip(tooltip::text(title))
         .on_click(on_open)
-        .on_mouse_down(gpui::MouseButton::Right, on_menu)
+        // One that isn't on this board has no menu here.
+        .when(!ghost, |d| {
+            d.on_mouse_down(gpui::MouseButton::Right, on_menu)
+                .child(on_press)
+        })
         .relative()
         .flex()
         .flex_col()
         .justify_center()
         .rounded(px(6.))
         .border_1()
-        .border_l(px(3.))
+        .border_l_0()
         .border_color(if ghost {
             theme::line().into()
         } else if task.status == WireStatus::NeedsAttention {
@@ -537,22 +577,28 @@ fn node(task: &T, key: String, ghost: bool, env: &CardEnv) -> gpui::Stateful<gpu
                 d.bg(theme::panel_2())
             }
         })
-        .pl(px(10.))
+        .pl(px(13.))
         .pr(px(10.))
         .py(px(6.))
         .cursor_pointer()
         .hover(|s| s.bg(theme::raised()).border_color(theme::line_strong()))
-        // The left border in the status colour, over the box's own (GPUI gives a box one border colour); the box doesn't
-        // clip, which would cut it off.
+        // The left border, in the status's colour: GPUI gives a box one border colour and paints it over what's in the box,
+        // so it's the first 3px of a box with the same corners, where the box has no border.
         .child(
             div()
                 .absolute()
-                .left(px(-3.))
+                .left_0()
                 .top(px(-1.))
                 .bottom(px(-1.))
                 .w(px(3.))
-                .rounded_l(px(6.))
-                .bg(theme::status(st)),
+                .overflow_hidden()
+                .child(
+                    div()
+                        .w(px(12.))
+                        .h_full()
+                        .rounded_l(px(6.))
+                        .bg(theme::status(st)),
+                ),
         )
         .child(
             div()
@@ -569,6 +615,7 @@ fn node(task: &T, key: String, ghost: bool, env: &CardEnv) -> gpui::Stateful<gpu
                         .text_color(theme::accent())
                         .child(huntaway_a11y::text(t))
                 }))
+                .children(progress.map(|p| huntaway_a11y::text(format!("{}/{}", p.done, p.total))))
                 .when(working, |d| d.child(div().ml_auto().child(running_dot()))),
         )
         .child(
@@ -584,6 +631,9 @@ fn node(task: &T, key: String, ghost: bool, env: &CardEnv) -> gpui::Stateful<gpu
                 .child(huntaway_a11y::text(task.title.clone())),
         )
         .when(open, |d| d.child(ring(alpha(theme::accent(), 0.6), 1.)))
+        .when(focus::visible(focus, window), |d| {
+            d.child(ring(theme::accent().into(), 1.))
+        })
         .when(picked, |d| d.child(ring(theme::accent().into(), 2.)))
 }
 
@@ -814,12 +864,14 @@ pub fn graph_view(
             .size_full(),
         )
         .children(l.placed.iter().map(|p| {
-            node(&p.task, key(&p.task), p.ghost, env)
-                .absolute()
-                .left(px(PAD + p.x))
-                .top(px(PAD + p.y))
-                .w(px(NODE_W))
-                .h(px(NODE_H))
+            let (x, y) = (p.x, p.y);
+            node(&p.task, key(&p.task), p.ghost, env, move |d| {
+                d.absolute()
+                    .left(px(PAD + x))
+                    .top(px(PAD + y))
+                    .w(px(NODE_W))
+                    .h(px(NODE_H))
+            })
         }));
     // The grid: as many columns of at least NODE_W as fit, 8px apart (`repeat(auto-fill, minmax(232px, 1fr))`).
     let inner = (f32::from(width) - 48.).max(NODE_W);
@@ -868,7 +920,7 @@ pub fn graph_view(
                             .flex()
                             .flex_wrap()
                             .gap(px(8.))
-                            .children(unlinked.iter().map(|t| node(t, key(t), false, env).w(px(col_w)).h(px(NODE_H)))),
+                            .children(unlinked.iter().map(|t| node(t, key(t), false, env, move |d| d.w(px(col_w)).h(px(NODE_H))))),
                     ),
             )
         })

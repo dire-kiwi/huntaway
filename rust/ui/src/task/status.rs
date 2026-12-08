@@ -48,14 +48,21 @@ fn set_merge_waits<'a>(t: &Task, host: &str, board: &'a Board) -> Vec<&'a HostIt
 }
 
 /// What a set's task waits for in Ready for merge (SetWait.tsx' `useSetWait`).
-fn set_wait(t: &Task, host: &str, board: &Board) -> Option<String> {
+pub(crate) fn set_wait(t: &Task, host: &str, board: &Board) -> Option<String> {
     let waits = set_merge_waits(t, host, board);
     if waits.is_empty() {
         return None;
     }
     let list: Vec<String> = waits
         .iter()
-        .map(|t| format!("{} ({})", t.key, model::status_label(t.status)))
+        .map(|t| {
+            // One in Ready for merge it waits for waits for approval.
+            let column = match t.status {
+                Status::ReadyForMerge => "waiting for approval",
+                s => model::status_label(s),
+            };
+            format!("{} ({column})", t.key)
+        })
         .collect();
     Some(format!(
         "Waits for the rest of its set: {}. Once every open task of the set is in Ready for merge, each merges in its own project's queue.",

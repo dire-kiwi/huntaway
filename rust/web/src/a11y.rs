@@ -254,6 +254,15 @@ pub fn install(cx: &mut App) {
     });
     let request = Closure::<dyn FnMut(String, String, String, u32, u32) -> f64>::new(
         move |path: String, kind: String, text: String, start: u32, end: u32| {
+            let laid_out = || huntaway_a11y::with_tree(|t| t.frame) as f64;
+            // The page's focus went to an element that takes none of GPUI's: GPUI's is nowhere.
+            if kind == "blur" {
+                let Ok(mut app) = app.try_borrow_mut() else {
+                    return -1.;
+                };
+                let _ = app.update_window(window, |_, window, cx| window.blur(cx));
+                return laid_out();
+            }
             let request = match kind.as_str() {
                 "focus" => Request::Focus,
                 "select" => Request::Select {
@@ -279,7 +288,7 @@ pub fn install(cx: &mut App) {
             // Taken: the last frame laid out so far, which a11y.js may not have read yet (GPUI can draw after the
             // mirror's tick in the same animation frame). Only a frame after it shows what the request did.
             if deliver(&app, window, &path, &request) {
-                huntaway_a11y::with_tree(|t| t.frame) as f64
+                laid_out()
             } else {
                 -1.
             }

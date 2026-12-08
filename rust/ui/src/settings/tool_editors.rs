@@ -278,7 +278,6 @@ impl Render for SkillForm {
         let cancel = self.page.clone();
         Modal::new("skill-form", title, move |_, cx| close(&page, cx))
             .max_width(768.)
-            .keep_on_backdrop(true)
             .on_submit(move |_, cx| {
                 let _ = submit.update(cx, |f, cx| f.submit(cx));
             })
@@ -724,7 +723,6 @@ impl Render for ServerForm {
             });
         Modal::new("server-form", title, move |_, cx| close(&page, cx))
             .max_width(576.)
-            .keep_on_backdrop(true)
             .on_submit(move |_, cx| {
                 let _ = submit.update(cx, |f, cx| f.submit(cx));
             })

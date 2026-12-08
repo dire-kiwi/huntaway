@@ -196,14 +196,26 @@ pub fn badge_titled(
 }
 
 pub fn attention_badge(n: usize) -> Option<Div> {
+    amber_badge(
+        n,
+        format!("{n} need{} attention", if n == 1 { "s" } else { "" }),
+    )
+}
+
+/// How many reminders are due.
+pub fn due_badge(n: usize) -> Option<Div> {
+    amber_badge(
+        n,
+        format!("{n} reminder{} due", if n == 1 { "" } else { "s" }),
+    )
+}
+
+fn amber_badge(n: usize, title: String) -> Option<Div> {
     badge_titled(
         n,
         alpha(theme::status(huntaway_widgets::Status::NeedsAttention), 0.2),
         theme::tw::amber_300(),
-        Some(format!(
-            "{n} need{} attention",
-            if n == 1 { "s" } else { "" }
-        )),
+        Some(title),
     )
 }
 

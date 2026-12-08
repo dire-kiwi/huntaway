@@ -2,16 +2,12 @@
 //! repositories ("1 of 3", the lead's with a crown, HE-117), and for tasks made from one prompt with several models,
 //! the model it runs with (IA-227). [`card_badges`] is what the card's top line shows of them.
 
-use gpui::{
-    AnyElement, App, Entity, IntoElement, ParentElement, SharedString, Styled, div, prelude::*, px,
-};
+use gpui::{AnyElement, IntoElement, ParentElement, SharedString, Styled, div, prelude::*, px};
 use huntaway_a11y::A11yExt as _;
 use huntaway_protocol::domain::{Agent, Task};
-use huntaway_widgets::status::card_badge;
 use huntaway_widgets::theme;
 use huntaway_widgets::{Icon, icon};
 
-use crate::extras::Extras;
 use crate::stacks::T;
 
 /// The tasks made from the same prompt as `task`, it among them, in the order they were made (`useFanout`).
@@ -82,133 +78,6 @@ pub fn set_of<'a>(all: impl Iterator<Item = &'a T> + Clone, task: &T) -> Vec<&'a
         .into_iter()
         .find(|t| t.id == lead_id && t.host_id == task.host_id);
     lead.into_iter().chain(rest).collect()
-}
-
-/// The badges the card of task `id` shows of its set and of the prompt it was made from with others. The model's badge
-/// opens the compare view (`FanoutBadge`).
-pub fn card_badges(
-    this: &Entity<Extras>,
-    app: &Entity<crate::app::AppState>,
-    id: &str,
-    cx: &App,
-) -> Vec<AnyElement> {
-    let e = this.read(cx);
-    let Some(task) = e.board.tasks.get(id) else {
-        return vec![];
-    };
-    let mut out = Vec::new();
-    let fanout = fanout_of(e.board.tasks.values(), task);
-    if fanout.len() > 1 {
-        let config = |t: &Task| {
-            let id = t.claude_config_id.as_deref()?;
-            e.board
-                .claude_configs
-                .iter()
-                .find(|c| c.id == id)
-                .map(|c| (c.id.clone(), c.name.clone(), c.agent))
-        };
-        let labels = harness_labels(&fanout, config);
-        let i = fanout.iter().position(|t| t.id == task.id).unwrap_or(0);
-        let others: Vec<String> = fanout
-            .iter()
-            .enumerate()
-            .filter(|(_, t)| t.id != task.id)
-            .map(|(k, t)| format!("{} ({})", t.key, labels[k]))
-            .collect();
-        let title = format!(
-            "Made from the same prompt as {}\n\nClick to compare them.",
-            others.join(", ")
-        );
-        let (app, open) = (app.clone(), task.id.clone());
-        out.push(
-            card_badge()
-                .id(SharedString::from(format!("fanout-{}", task.id)))
-                .min_w_0()
-                .text_color(theme::muted())
-                .hover(|s| s.text_color(theme::fg()).underline())
-                .tooltip(huntaway_widgets::tooltip::text(title))
-                .on_click(move |_, _, cx| {
-                    cx.stop_propagation();
-                    app.read(cx).router.open_compare(&open);
-                })
-                .child(icon(Icon::Cpu, 11., theme::muted()))
-                .child(
-                    div()
-                        .truncate()
-                        .child(huntaway_a11y::text(SharedString::from(labels[i].clone()))),
-                )
-                .into_any_element(),
-        );
-    }
-    let set = set_of(e.board.tasks.values(), task);
-    if set.len() > 1 {
-        let lead = task.lead_id.clone().flatten().is_none();
-        let place = set
-            .iter()
-            .position(|t| t.id == task.id)
-            .map_or(0, |i| i + 1);
-        let color = if lead {
-            theme::accent()
-        } else {
-            theme::muted()
-        };
-        let names: Vec<String> = set
-            .iter()
-            .map(|t| {
-                let project = t.project_id.as_deref().and_then(|id| {
-                    e.board
-                        .projects
-                        .iter()
-                        .find(|p| p.host_id == t.host_id && p.id == id)
-                });
-                format!(
-                    "{}{}{}",
-                    e.key_of(t),
-                    project
-                        .map(|p| format!(" ({})", p.name))
-                        .unwrap_or_default(),
-                    if t.lead_id.clone().flatten().is_none() {
-                        ", the lead"
-                    } else {
-                        ""
-                    }
-                )
-            })
-            .collect();
-        let title = format!(
-            "{} of tasks across repositories, on one branch: {}",
-            if lead {
-                "The lead of a set"
-            } else {
-                "In a set"
-            },
-            names.join(", ")
-        );
-        out.push(
-            card_badge()
-                .id(SharedString::from(format!("set-{}", task.id)))
-                .child(huntaway_a11y::open(
-                    huntaway_a11y::Node::new(huntaway_a11y::Role::Text)
-                        .title(title.clone())
-                        .attr("data-set", format!("{place} of {}", set.len())),
-                ))
-                .tooltip(huntaway_widgets::tooltip::text(title))
-                .text_color(color)
-                .child(icon(
-                    if lead { Icon::Crown } else { Icon::Layers },
-                    11.,
-                    color,
-                ))
-                .child(huntaway_a11y::text(format!(
-                    "{place} of {}{}",
-                    set.len(),
-                    if lead { " lead" } else { "" }
-                )))
-                .gap(px(4.))
-                .into_any_element(),
-        );
-    }
-    out
 }
 
 /// The Set section of a task's details (`SetSection`): the set of tasks across repositories it's in, each with its

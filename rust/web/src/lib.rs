@@ -39,7 +39,7 @@
 
 mod a11y; // G0.3: the accessibility mirror
 mod composer; // G3.4 hook
-mod extras; // G2.3/G2.4 hook
+mod extras;
 mod frames; // G3.3: iframes over the canvas
 mod hooks; // HE-141: what the page does for the app beyond its canvas
 mod mermaid; // G4.3: Mermaid diagrams by the page's mermaid.js
@@ -327,10 +327,10 @@ pub fn start() {
             a11y::install(cx);
             let view = root.read(cx).board.clone();
             let app = view.read(cx).app.clone();
-            let switches = extras::Switches::from(&params); // G2.3/G2.4 hook
+            let switches = extras::Switches::from(&params);
             let Some(url) = server else {
                 let demo: Option<serde_json::Value> =
-                    serde_json::from_str(huntaway_ui::DEMO_FIXTURE).ok(); // G2.3/G2.4 hook
+                    serde_json::from_str(huntaway_ui::DEMO_FIXTURE).ok();
                 extras::start(
                     &view,
                     None,
@@ -339,7 +339,7 @@ pub fn start() {
                     switches,
                     mark_drawn,
                     cx,
-                ); // G2.3/G2.4 hook
+                );
                 return;
             };
             let client = huntaway_ui::live::connect(cx, url, token);
@@ -353,7 +353,7 @@ pub fn start() {
                 switches,
                 mark_drawn,
                 cx,
-            ); // G2.3/G2.4 hook
+            );
             auth::start(&client, &store);
             push::start(&route); // R7.11 hook
             // This browser's push subscription is its own host's: not handed to another server.

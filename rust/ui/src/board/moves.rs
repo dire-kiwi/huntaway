@@ -53,8 +53,8 @@ impl TaskBoard {
             .map(|t| (t.id.clone(), t.position))
             .collect();
         let last = tasks
-            .shown(status)
-            .iter()
+            .cards(status)
+            .into_iter()
             .rev()
             .find(|t| t.id != id)
             .cloned();

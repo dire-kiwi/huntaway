@@ -49,21 +49,23 @@ pub fn status_bar(count: impl Fn(Status) -> usize) -> Option<gpui::Stateful<Div>
         .map(|(_, n, label)| format!("{n} {label}"))
         .collect::<Vec<_>>()
         .join(", ");
+    let last = shown.len() - 1;
     Some(
         div()
             .id("status-bar")
             .flex()
             .flex_none()
             .h(px(18.))
-            .overflow_hidden()
-            .rounded(px(6.))
             .role(gpui::Role::Image)
             .aria_label(SharedString::from(summary.clone()))
             .child(crate::a11y::open(
                 Node::new(Role::Image).name(summary.clone()).title(summary),
             ))
-            .children(shown.into_iter().map(|(s, n, _)| {
+            .children(shown.into_iter().enumerate().map(|(i, (s, n, _))| {
                 div()
+                    // GPUI clips to a box's edges, not its corners: the segments at the ends have the bar's.
+                    .when(i == 0, |d| d.rounded_l(px(6.)))
+                    .when(i == last, |d| d.rounded_r(px(6.)))
                     .flex()
                     .min_w(px(18.))
                     .items_center()
