@@ -6,9 +6,8 @@
 //! (PromptsTab.tsx: the prompts, and the system prompt as `projects.systemPrompt` gives it for a task), Review
 //! (ReviewTab.tsx), Pull requests (PullRequestsTab.tsx), Status scripts (StatusScriptsTab.tsx) and Automations
 //! (Automations.tsx: the crate's `automations` module, G5.3); Skills and MCP is project_tools.rs' (AgentTools.tsx).
-//! Not ported yet: the reviewers' and summarizers' own lists (task/Reviewers.tsx, G3.5's: the inherit picker is here),
-//! the system prompt's options, and Remove merged worktrees' list; Workflows are G5.3's. Archive and Delete ask first,
-//! as on the React page.
+//! The reviewers' and summarizers' own lists are reviewers.rs'; Workflows are G5.3's. Archive and Delete ask first, as on
+//! the React page.
 
 use gpui::{
     AnyElement, Context, Entity, FontWeight, IntoElement, ParentElement, SharedString, Styled,
@@ -214,6 +213,58 @@ const STATUSES: [(&str, &str); 7] = [
     ("backlog", "Backlog"),
 ];
 
+/// What Remove merged worktrees did with each done task's: removed, or kept and why.
+fn merged_results(key: &str, results: &[Value]) -> AnyElement {
+    div()
+        .flex()
+        .flex_col()
+        .gap(px(2.))
+        .text_px(12.)
+        .children(results.iter().enumerate().map(|(i, r)| {
+            let removed = r["removed"] == true;
+            let detail = r["detail"].as_str().unwrap_or_default().to_string();
+            let why = if removed {
+                format!("removed, {detail}")
+            } else {
+                format!("kept: {detail}")
+            };
+            div()
+                .flex()
+                .gap(px(8.))
+                .child(
+                    div()
+                        .flex_none()
+                        .mono()
+                        .text_color(if removed {
+                            tw::emerald_400()
+                        } else {
+                            theme::faint()
+                        })
+                        .child(huntaway_a11y::text(format!("{key}-{}", r["number"]))),
+                )
+                .child(div().min_w_0().truncate().child(huntaway_a11y::text(
+                    r["title"].as_str().unwrap_or_default().to_string(),
+                )))
+                .child(
+                    div()
+                        .id(("merged-why", i))
+                        .ml_auto()
+                        .max_w(gpui::relative(0.55))
+                        .flex_none()
+                        .truncate()
+                        .text_color(theme::faint())
+                        .tooltip(huntaway_widgets::tooltip::text(detail.clone()))
+                        .child(why.clone())
+                        .a11y(
+                            huntaway_a11y::Node::new(huntaway_a11y::Role::Text)
+                                .title(detail)
+                                .text(why),
+                        ),
+                )
+        }))
+        .into_any_element()
+}
+
 impl SettingsPage {
     /// The project's fields as the form has them: the project as it is, with the edits over it.
     fn project_form(&self, project: &Value) -> Value {
@@ -326,6 +377,7 @@ impl SettingsPage {
                 project_id: project_id.into(),
                 ..Default::default()
             };
+            self.local.merged_results = None;
             self.inputs.retain(|k, _| !k.starts_with("project-"));
         }
         let host = item.host_id.to_string();
@@ -909,7 +961,7 @@ impl SettingsPage {
                         .child(Button::new("delete-project").danger().icon(Icon::Trash2, 13.).label("Delete project").on_click(
                             move |_, _, cx| {
                                 let _ = delete.update(cx, |p, cx| {
-                                    p.ask(
+                                    p.ask_then(
                                         "Delete project",
                                         "This deletes the project, its tasks and their threads, and removes their worktrees. Task branches stay in the repository.",
                                         "Delete project",
@@ -917,6 +969,11 @@ impl SettingsPage {
                                         host_d.clone(),
                                         "projects.delete",
                                         json!({"id": pid_d}),
+                                        |p, _| {
+                                            if let Some(r) = &p.router {
+                                                r.navigate("/", true);
+                                            }
+                                        },
                                         cx,
                                     )
                                 });
@@ -1444,14 +1501,19 @@ impl SettingsPage {
                                 ])))
                                 .children(results.as_ref().map(|r| {
                                     let removed = r.iter().filter(|x| x["removed"].as_bool() == Some(true)).count();
-                                    div().text_px(12.).text_color(theme::muted()).child(if r.is_empty() {
+                                    div().text_px(12.).text_color(theme::muted()).child(huntaway_a11y::text(if r.is_empty() {
                                         "No done tasks have worktrees.".to_string()
                                     } else {
                                         format!("Removed {removed}, kept {}.", r.len() - removed)
-                                    })
+                                    }))
                                 })),
                         )
                         .children(remove.error.map(error_line))
+                        .children(
+                            results
+                                .filter(|r| !r.is_empty())
+                                .map(|r| merged_results(form["key"].as_str().unwrap_or_default(), &r)),
+                        )
                         .into_any_element(),
                 ],
             )

@@ -1,7 +1,8 @@
 import assert from "node:assert/strict"
 import { createHmac } from "node:crypto"
+import { mkdirSync } from "node:fs"
 import { afterAll, beforeAll, describe, test } from "vite-plus/test"
-import { failure, pick, pickedValue, routeRpc, seedBoard, startServer, withBrowser } from "./harness.mjs"
+import { eventually, failure, pick, pickedValue, routeRpc, seedBoard, startServer, success, withBrowser } from "./harness.mjs"
 
 // A project's automations in its settings (the old automations.test.mjs): a new webhook's URL and secret, its deliveries
 // shown as they come, the editor keeping what an automation was saved with, a URL that can't be renewed and a secret
@@ -106,6 +107,50 @@ describe("automations", () => {
       await ui.run(["click Weekly", "wait Edit Weekly"])
       assert.equal(await pickedValue(dialog.getByRole("combobox", { name: "Model" })), "claude-sonnet-4-6")
       assert.equal(await pickedValue(dialog.getByRole("combobox", { name: "Effort" })), "high")
+    })
+  })
+
+  // The model and effort are the chosen config's own: a Codex config's as its host lists them, started over as another
+  // agent is picked.
+  test("the editor offers the chosen agent's models and efforts", async () => {
+    const config = (name, agent) => {
+      mkdirSync(`${server.dataDir}/${name}`, { recursive: true })
+      return server.rpc("configs.create", { config: { name, config_dir: `${server.dataDir}/${name}`, agent } })
+    }
+    const claude = await config("Claude", "claude")
+    const codex = await config("Codex", "codex")
+    await server.rpc("profiles.update", { id: project.profile_id, patch: { claude_config_ids: [claude.id, codex.id], default_model: "sonnet" } })
+    const model = (id, name, efforts, is_default = false) => ({ id, name, description: null, is_default, efforts, default_effort: null })
+    const models = [model("gpt-6.1-sol", "GPT-6.1 Sol", ["low", "high"], true), model("gpt-6.1-luna", "GPT-6.1 Luna", ["medium"])]
+    await withBrowser(server, {}, async (ui) => {
+      const { page } = ui
+      await routeRpc(page, (r) => (r.tag === "configs.models" && r.payload.id === codex.id ? success(models) : undefined))
+      await ui.run([`goto /p/${project.id}/settings/automations`, "click New automation", "click Weekly dependency update", "type Codex nightly"])
+      const dialog = page.getByRole("dialog")
+      const [agent, modelPicker, effort] = ["Agent config", "Model", "Effort"].map((name) => dialog.getByRole("combobox", { name }))
+      const offered = async (combobox) => {
+        await combobox.click()
+        const texts = await page.getByRole("option").allTextContents()
+        await page.keyboard.press("Escape")
+        await eventually(async () => assert.equal(await page.getByRole("option").count(), 0))
+        return texts
+      }
+      assert.deepEqual(await offered(modelPicker), ["Default model (sonnet)", "Fable", "Opus", "Sonnet", "Haiku", "Specific model…"])
+      await pick(modelPicker, "opus")
+      await pick(effort, "max")
+      await pick(agent, codex.id)
+      // Claude's picks are gone, and Codex doesn't inherit the profile's Claude model.
+      await eventually(async () => assert.equal(await modelPicker.innerText(), "Default model (gpt-6.1-sol)"))
+      assert.equal(await pickedValue(effort), "")
+      assert.deepEqual(await offered(modelPicker), ["Default model (gpt-6.1-sol)", "GPT-6.1 Sol", "GPT-6.1 Luna", "Specific model…"])
+      assert.deepEqual(await offered(effort), ["Default effort", "low effort", "high effort"])
+      await pick(modelPicker, "gpt-6.1-luna")
+      assert.deepEqual(await offered(effort), ["Default effort", "medium effort"])
+      await pick(effort, "medium")
+      await dialog.getByPlaceholder("Update dependencies ({{date}})").fill("Nightly")
+      await ui.run(["click Add automation", "gone [role=dialog]", "wait Codex nightly"])
+      const { action } = (await server.rpc("automations.list", { project_id: project.id })).automations.find((a) => a.name === "Codex nightly")
+      assert.deepEqual([action.claude_config_id, action.model, action.effort], [codex.id, "gpt-6.1-luna", "medium"])
     })
   })
 

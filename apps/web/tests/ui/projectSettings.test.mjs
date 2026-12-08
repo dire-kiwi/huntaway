@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { afterAll, beforeAll, test } from "vite-plus/test"
-import { seedBoard, startServer, withBrowser } from "./harness.mjs"
+import { failure, makeProject, routeRpc, seedBoard, startServer, success, withBrowser } from "./harness.mjs"
 
 let server, project
 beforeAll(async () => {
@@ -82,5 +82,41 @@ test("the settings show the tabs that have something to show", async () => {
     await ui.run(["goto /settings", "wait role=tab[name=/^Archived projects/]"])
     for (const hidden of ["Agent configs", "Skills and MCP"]) assert.equal(await ui.page.getByRole("tab", { name: hidden }).count(), 0, hidden)
     assert.equal(await ui.page.getByRole("tab", { name: "Assistant" }).count(), 1)
+  })
+})
+
+test("Remove merged worktrees says which it kept, and why", async () => {
+  const result = (number, title, removed, detail) => ({ task_id: `t${number}`, number, title, removed, detail })
+  await withBrowser(server, {}, async (ui) => {
+    const { page } = ui
+    let answer = []
+    await routeRpc(page, (r) => (r.tag === "projects.removeMergedWorktrees" ? success(answer) : undefined))
+    await ui.run([`goto /p/${project.id}/settings/worktrees`, "click css=button:has-text('Remove merged worktrees')", "wait No done tasks have worktrees."])
+    answer = [result(1, "Landed", true, "merged into main"), result(2, "Half done", false, "2 uncommitted files")]
+    await ui.run(["click css=button:has-text('Remove merged worktrees')", "wait Removed 1, kept 1."])
+    const { key } = await server.rpc("projects.get", { id: project.id })
+    await ui.run([`wait ${key}-1`, "wait Landed", "wait removed, merged into main", `wait ${key}-2`, "wait Half done", "wait kept: 2 uncommitted files"])
+    assert.equal(await page.getByText("kept: 2 uncommitted files").getAttribute("title"), "2 uncommitted files")
+  })
+})
+
+test("deleting a project goes home", async () => {
+  const gone = await makeProject(server, await server.rpc("profiles.list").then((l) => l[0]), "Gone", "GONE")
+  await withBrowser(server, {}, async (ui) => {
+    const { page } = ui
+    let refuse = true
+    await routeRpc(page, (r) =>
+      r.tag === "projects.delete" && refuse ? failure({ _tag: "Conflict", reason: "agent_running", detail: "Gone has agents running" }) : undefined,
+    )
+    await ui.run([`goto /p/${gone.id}/settings`, "click css=button:has-text('Delete project')", "wait css=[role=dialog] >> text=This deletes the project"])
+    const confirm = page.getByRole("dialog").getByRole("button", { name: "Delete project" })
+    await confirm.click()
+    await ui.run(["wait Gone has agents running"])
+    assert.equal(new URL(page.url()).pathname, `/p/${gone.id}/settings`)
+    refuse = false
+    await confirm.click()
+    await ui.run(["gone css=[role=dialog]", "gone Project not found."])
+    // Home is the profile's board.
+    await page.waitForURL((u) => u.pathname === "/profile/Default")
   })
 })

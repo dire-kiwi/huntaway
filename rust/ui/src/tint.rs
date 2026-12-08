@@ -31,7 +31,8 @@ impl gpui::Global for Shown {}
 pub type Named = (&'static str, String);
 
 /// What the page does with the board's colours (the web build's: its root's `--color-*` and its `theme-color`).
-struct PageColors(Rc<dyn Fn(&[Named])>);
+type OnColors = Rc<dyn Fn(&[Named])>;
+struct PageColors(OnColors);
 
 impl gpui::Global for PageColors {}
 
