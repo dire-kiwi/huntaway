@@ -185,10 +185,14 @@ impl Scope<'_> {
         }
     }
 
-    /// `formatString`: a template's text, with what each `${…}` in it works out to.
+    /// `formatString`: a template's text, with what each `${…}` in it works out to. A call in one gives nothing, as in
+    /// the React app: it names no catalog, and the board's surfaces have no default one (the library refuses it).
     fn format_string(&self, template: &Value, depth: usize) -> Option<String> {
         let parts = functions::parse_template(template.as_str()?)?;
-        let says = |p: &Value| text_of(&self.resolve_at(p, depth + 1));
+        let says = |p: &Value| match p.get("@call").and_then(Value::as_str) {
+            Some(name) if !name.starts_with('@') => String::new(),
+            _ => text_of(&self.resolve_at(p, depth + 1)),
+        };
         Some(parts.iter().map(says).collect())
     }
 
@@ -433,23 +437,5 @@ mod tests {
             }
         }
         assert!(wrong.is_empty(), "{}", wrong.join("\n"));
-    }
-
-    #[test]
-    fn a_template_of_itself_ends() {
-        let mut t = ThreadSurfaces::board();
-        t.sync(&[ThreadEntry::Block {
-            key: "m@0".into(),
-            source: "surface(\"f\")\nroot = Text(\"x\")\n".into(),
-        }]);
-        let mut s = t.surface("f").unwrap().clone();
-        let own = "a${formatString(value: /own)}";
-        s.set("/own", Some(json!(own))).unwrap();
-        let scope = Scope {
-            surface: &s,
-            base: "",
-        };
-        let got = scope.resolve(&json!({ "@call": "formatString", "args": { "value": own } }));
-        assert!(got.as_str().unwrap().starts_with("aa"));
     }
 }

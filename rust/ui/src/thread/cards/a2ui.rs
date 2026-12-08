@@ -8,6 +8,7 @@
 //! What isn't drawn: a video or a sound written into the block (a link to it, as one from the web is).
 
 mod binder;
+mod when;
 
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
@@ -40,6 +41,14 @@ const MAX_DEPTH: usize = 50;
 /// The most children a template makes.
 const MAX_CHILDREN: usize = 10_000;
 
+/// What a data-bound field's text is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Holds {
+    Text,
+    Number,
+    When(when::Kind),
+}
+
 /// The thread's interactive replies: its surfaces, and what the controls on them keep.
 #[derive(Default)]
 pub(in crate::thread) struct A2ui {
@@ -51,27 +60,15 @@ pub(in crate::thread) struct A2ui {
     modal: Option<(String, String, String)>,
     /// The blocks whose source is shown (a block that doesn't draw), and the clicks opened to what they sent.
     opened: HashSet<String>,
-    /// Each data-bound field: its surface, data path and whether it holds a number.
-    bindings: HashMap<String, (String, String, bool)>,
+    /// Each data-bound field: its surface, data path and what it holds.
+    bindings: HashMap<String, (String, String, Holds)>,
+    /// Each DateTimeInput's place, and the picker of the one that's open.
+    when_at: HashMap<String, huntaway_widgets::popover::Measured>,
+    picker: Option<when::Picker>,
     /// The fields made read-only, their surface locked.
     read_only: HashSet<String>,
     /// Where each slider's track was drawn.
     sliders: HashMap<String, gpui::Bounds<gpui::Pixels>>,
-}
-
-/// What a DateTimeInput shows in its field (dates.ts' `forInput`).
-fn for_input(kind: &str, value: &str) -> String {
-    let t = value.find('T');
-    let take = |s: &str, n: usize| s.chars().take(n).collect::<String>();
-    match kind {
-        "time" => take(t.map_or(value, |t| &value[t + 1..]), 5),
-        "date" => take(value, 10),
-        _ => match t {
-            None if value.is_empty() => String::new(),
-            None => format!("{}T00:00", take(value, 10)),
-            Some(_) => take(value, 16),
-        },
-    }
 }
 
 /// The board's icon for a catalog icon's name (catalog.tsx' `ICONS`).
@@ -840,7 +837,11 @@ impl ThreadView {
                     &name,
                     sid,
                     path,
-                    variant == "number",
+                    if variant == "number" {
+                        Holds::Number
+                    } else {
+                        Holds::Text
+                    },
                     &value,
                     locked,
                     window,
@@ -868,41 +869,14 @@ impl ThreadView {
                     .into_any_element()
             }
             "DateTimeInput" => {
-                let date = raw.get("enableDate").and_then(Value::as_bool) != Some(false);
-                let time = raw.get("enableTime").and_then(Value::as_bool) == Some(true);
-                let kind = if date && time {
-                    "datetime-local"
-                } else if time {
-                    "time"
-                } else {
-                    "date"
-                };
-                let shown = for_input(kind, &text("value"));
                 let path = raw
                     .get("value")
                     .and_then(|v| v.get("@path").or_else(|| v.get("path")))
                     .and_then(Value::as_str)
                     .map(|p| abs_path(p, base));
-                let hint = match kind {
-                    "time" => "hh:mm",
-                    "date" => "yyyy-mm-dd",
-                    _ => "yyyy-mm-ddThh:mm",
-                };
-                let input = self.a2ui_input(
-                    &name,
-                    sid,
-                    path,
-                    false,
-                    &shown,
-                    locked,
-                    window,
-                    cx,
-                    move |w, cx| {
-                        TextInput::new(w, cx)
-                            .with_style(InputStyle::field())
-                            .with_placeholder(hint)
-                    },
-                );
+                let props = [text("value"), text("min"), text("max")];
+                let (kind, said) = (when::Kind::of(raw), text("label"));
+                let input = self.a2ui_when(&name, sid, path, kind, props, said, locked, window, cx);
                 grow(div().min_w_0().flex().flex_col().gap(px(6.)), raw)
                     .children(label(&text("label")))
                     .child(input)
@@ -961,7 +935,7 @@ impl ThreadView {
         name: &str,
         sid: &str,
         path: Option<String>,
-        number: bool,
+        holds: Holds,
         value: &str,
         locked: bool,
         window: &mut Window,
@@ -976,7 +950,7 @@ impl ThreadView {
             self.cards
                 .a2ui
                 .bindings
-                .insert(name.to_owned(), (sid.to_owned(), path, number));
+                .insert(name.to_owned(), (sid.to_owned(), path, holds));
         }
         input.update(cx, |i, cx| {
             if !i.is_focused(window) && i.text() != value {
@@ -997,16 +971,17 @@ impl ThreadView {
 
     /// A data-bound field changed: its text into the data.
     pub(super) fn a2ui_input_changed(&mut self, name: &str, cx: &mut Context<Self>) {
-        let Some((sid, path, number)) = self.cards.a2ui.bindings.get(name).cloned() else {
+        let Some((sid, path, holds)) = self.cards.a2ui.bindings.get(name).cloned() else {
             return;
         };
         let text = self.input_text(name, cx);
-        let value = if number && !text.is_empty() {
-            text.trim()
+        let value = match holds {
+            Holds::Number if !text.is_empty() => text
+                .trim()
                 .parse::<f64>()
-                .map_or(Value::String(text.clone()), |n| json!(n))
-        } else {
-            Value::String(text)
+                .map_or(Value::String(text.clone()), |n| json!(n)),
+            Holds::When(kind) => Value::String(kind.typed(&text)),
+            _ => Value::String(text),
         };
         self.a2ui_set(&sid, &path, value, cx);
     }

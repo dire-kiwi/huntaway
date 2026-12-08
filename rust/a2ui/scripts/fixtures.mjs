@@ -374,21 +374,16 @@ writeJson(
   corpus.THREADS.map(([text, before]) => ({ text, before, check: a2ui.check(text, boardCatalogs, before, a2ui.boardTransform()) })),
 )
 
-// The basic catalog's formatting functions and `formatString`'s expressions (src/functions.rs), as a drawn surface works
-// them out: null for one that fails (or gives nothing).
+// The basic catalog's formatting functions and `formatString`'s expressions (src/functions.rs), as a surface of the
+// board's works them out: null for one that fails (or gives nothing). A call inside a template names no catalog, and the
+// board's surfaces have no default one, so it gives nothing.
 const { DataContext } = await import(require.resolve("@a2ui/web_core/resolution"))
-const { DataModel } = await import(require.resolve("@a2ui/web_core/state"))
 const data = { n: 1234.5, text: "42", words: "a b", when: "2026-01-06T14:05:09Z", none: null, on: true, list: [1, 2], o: { a: 1 }, item: { name: "Tea" } }
-const context = new DataContext(
-  {
-    dataModel: new DataModel(plain(data)),
-    defaultCatalog: a2ui.basicCatalog(),
-    protocolVersion: a2ui.PROTOCOL_VERSION ?? "v1.0",
-    dispatchError: () => {},
-    dispatchWarning: () => {},
-  },
-  "/",
-)
+const drawn = new a2ui.ThreadSurfaces({ render: [a2ui.basicCatalog()], inference: boardCatalogs, transform: a2ui.boardTransform() })
+drawn.sync([{ kind: "block", key: "f@0", source: 'surface("f")\nroot = Text("x")' }])
+const surface = drawn.processor.model.getSurface("f")
+for (const [k, v] of Object.entries(plain(data))) surface.dataModel.set(`/${k}`, v)
+const context = new DataContext(surface, "/")
 const numbers = [0, 1, -1, 2.5, 0.5, 1.005, -0.4, 999.9996, 1234.5, 1234567.891, -1234567.891, 1e21, 1e-7, 123456789012345680000]
 const calls = []
 const call = (name, args) => calls.push({ name, args })
@@ -447,7 +442,7 @@ const templates = [
 for (const value of templates) call("formatString", { value })
 writeJson("functions.json", {
   data,
-  calls: calls.map(({ name, args }) => ({ name, args, gives: context.resolveDynamicValue({ "@call": name, args }) ?? null })),
+  calls: calls.map(({ name, args }) => ({ name, args, gives: context.resolveDynamicValue({ "@call": name, catalogId: basicDoc.catalogId, args }) ?? null })),
 })
 
 console.log("wrote huntaway-a2ui's generated sources and fixtures")
