@@ -19,7 +19,7 @@
 //! showing a subagent's own thread here; "Show in thread" reveals its row. Folding finished turns follows Settings →
 //! Experiments' `fold_turns`. In the web build the rows the list doesn't draw are in the accessibility mirror too
 //! ([`ThreadView::undrawn_rows`]).
-//! Not done: attachments under a user message, a published document's link under its call, selecting text across rows
+//! Not done: a published document's link under its call, selecting text across rows
 //! (each Markdown row selects its own).
 
 pub mod agents;
@@ -1171,7 +1171,15 @@ pub fn leave_subagent(cx: &mut App) {
 fn entry_text(entry: &Entry, cwd: Option<&str>) -> Vec<String> {
     match entry {
         Entry::Row(_, row) => match &**row {
-            Row::User { text, .. } | Row::Text { text, .. } | Row::Event { text, .. } => {
+            // Its text, and the names of the files attached to it (a picture's thumbnail has none).
+            Row::User { text, .. } => {
+                let (body, files) = crate::composer::model::split_attachments(text);
+                let names = files.into_iter().map(|f| f.name);
+                std::iter::once(body)
+                    .chain(names.filter(|n| !crate::composer::model::is_image(n)))
+                    .collect()
+            }
+            Row::Text { text, .. } | Row::Event { text, .. } => {
                 vec![text.clone()]
             }
             Row::Tools { calls, .. } => calls

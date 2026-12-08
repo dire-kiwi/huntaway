@@ -86,7 +86,8 @@ test("a worktree is torn down with what its dialog asks, and a task deleted with
     await dialog.getByRole("switch", { name: "Discard uncommitted changes" }).click()
     await dialog.getByRole("button", { name: "Tear down" }).click()
     await dialog.waitFor({ state: "detached" })
-    assert.match(await row(page, "State").textContent(), /removed \(set up again on the next run\)/)
+    // The call's answer closes the dialog; the new state comes with the board's event, just after.
+    await eventually(async () => assert.match(await row(page, "State").textContent(), /removed \(set up again on the next run\)/))
     assert.match(git("branch", "--list", branch), new RegExp(branch))
 
     // Deleting a task says what waits for it, and takes its branch if that's asked for.

@@ -112,13 +112,23 @@ impl ThreadView {
             } => {
                 // G3.5: beside a message that started a turn, rewinding to before it (or that it was rewound).
                 let mark = self.rewind_mark(user_key, window, cx);
-                match self.render_clicks(user_key, text, cx) {
-                    // A message that holds clicks on interactive replies (HE-77): the clicks, then any other text.
-                    Some((clicks, rest)) => {
-                        user_bubble(user_key, clicks, &rest, *auto, &self.drift, mark)
-                    }
-                    None => user_message(user_key, text, *auto, *steered, &self.drift, mark),
-                }
+                // A message that holds clicks on interactive replies (HE-77): the clicks, then any other text.
+                let (clicks, rest) = match self.render_clicks(user_key, text, cx) {
+                    Some((clicks, rest)) => (Some(clicks), rest.trim().to_owned()),
+                    None => (None, text.clone()),
+                };
+                let (body, files) = crate::composer::model::split_attachments(&rest);
+                let files = (!files.is_empty())
+                    .then(|| crate::images::attachments::list(&self.client, &self.host, &files));
+                let said = Said {
+                    clicks,
+                    text: &body,
+                    files,
+                    auto: *auto,
+                    steered: *steered,
+                    mark,
+                };
+                user_message(user_key, said, &self.drift)
             }
             Row::Text { key, text } if !text.contains("<a2ui>") => {
                 self.markdown(key, text, cx).into_any_element()
@@ -827,15 +837,11 @@ impl ThreadView {
                 .into_any_element(),
         ];
         if !sub.prompt.is_empty() {
-            let key = format!("prompt:{}", sub.id);
-            kids.push(user_message(
-                &key,
-                &sub.prompt,
-                false,
-                false,
-                &self.drift,
-                None,
-            ));
+            let said = Said {
+                text: &sub.prompt,
+                ..Said::default()
+            };
+            kids.push(user_message(&sub.id, said, &self.drift));
         }
         kids.extend(self.subagent_items(sub, result.as_ref(), true, window, cx));
         div()
@@ -1197,100 +1203,80 @@ fn split_paragraphs(text: &str) -> Vec<String> {
     out
 }
 
-/// A user's message (ItemList.tsx's `user` row): a bubble on the right; an automatic one muted, in italics.
-fn user_message(
-    key: &str,
-    text: &str,
+/// What a user's message holds (ItemList.tsx's `UserMessage`).
+#[derive(Default)]
+struct Said<'a> {
+    /// The clicks on interactive replies in it (HE-77), over its text.
+    clicks: Option<AnyElement>,
+    text: &'a str,
+    /// The files attached to it, under its text.
+    files: Option<gpui::Div>,
+    /// Sent by the board, not the user: muted, in italics.
     auto: bool,
+    /// Sent while the agent was working.
     steered: bool,
-    drift: &super::text::Drift,
+    /// Beside it: rewinding to before it.
     mark: Option<AnyElement>,
-) -> AnyElement {
-    let _ = steered;
-    div()
-        .group("user-row")
-        .flex()
-        .justify_end()
-        .children(mark)
-        .child(
-            div()
-                .max_w(gpui::relative(0.85))
-                .rounded(px(16.))
-                .rounded_br(px(6.))
-                .border_1()
-                .px(px(14.))
-                .py(px(8.))
-                .map(|d| {
-                    if auto {
-                        d.border_color(theme::line())
-                    } else {
-                        d.border_color(theme::line_strong()).bg(theme::raised())
-                    }
-                })
-                .child(
-                    frac_text(
-                        text.to_owned(),
-                        Look::new(
-                            theme::SANS,
-                            13.5,
-                            20.25,
-                            if auto { theme::muted() } else { theme::fg() },
-                        )
-                        .italic(auto)
-                        .breaks(Breaks::Narrow),
-                    )
-                    .drift(drift)
-                    .selectable(format!("user:{key}")),
-                ),
-        )
-        .into_any_element()
 }
 
-/// A user's message whose text is `head` (the clicks on interactive replies in it) and then `rest`.
-fn user_bubble(
-    key: &str,
-    head: AnyElement,
-    rest: &str,
-    auto: bool,
-    drift: &super::text::Drift,
-    mark: Option<AnyElement>,
-) -> AnyElement {
-    let rest = rest.trim();
+/// A user's message (ItemList.tsx's `user` row): a bubble on the right.
+fn user_message(key: &str, said: Said, drift: &super::text::Drift) -> AnyElement {
+    let Said {
+        clicks,
+        text,
+        files,
+        auto,
+        steered,
+        mark,
+    } = said;
+    let after_clicks = clicks.is_some();
+    let color = if auto { theme::muted() } else { theme::fg() };
+    let shown = !text.is_empty();
+    let bubble = t(13.5, 20.25)
+        .id(SharedString::from(format!("said:{key}")))
+        .max_w(gpui::relative(0.85))
+        .rounded(px(16.))
+        .rounded_br(px(6.))
+        .border_1()
+        .px(px(14.))
+        .py(px(8.))
+        .text_color(color)
+        .map(|d| {
+            if auto {
+                d.border_color(theme::line())
+            } else {
+                d.border_color(theme::line_strong()).bg(theme::raised())
+            }
+        })
+        .children(clicks)
+        .when(shown, |d| {
+            let look = Look::new(theme::SANS, 13.5, 20.25, color)
+                .italic(auto)
+                .breaks(Breaks::Narrow);
+            let body = frac_text(text.to_owned(), look)
+                .drift(drift)
+                .selectable(format!("user:{key}"));
+            d.child(div().when(after_clicks, |d| d.mt(px(6.))).child(body))
+        })
+        .children(files.map(|f| match (shown, after_clicks) {
+            (true, _) => f.mt(px(8.)),
+            (false, true) => f.mt(px(6.)),
+            (false, false) => f,
+        }));
     div()
         .group("user-row")
         .flex()
         .justify_end()
         .children(mark)
-        .child(
-            t(13.5, 20.25)
-                .max_w(gpui::relative(0.85))
-                .rounded(px(16.))
-                .rounded_br(px(6.))
-                .border_1()
-                .px(px(14.))
-                .py(px(8.))
-                .map(|d| {
-                    if auto {
-                        d.border_color(theme::line()).text_color(theme::muted())
-                    } else {
-                        d.border_color(theme::line_strong()).bg(theme::raised())
-                    }
-                })
-                .child(head)
-                .when(!rest.is_empty(), |d| {
-                    d.child(
-                        div().mt(px(6.)).child(
-                            frac_text(
-                                rest.to_owned(),
-                                Look::new(theme::SANS, 13.5, 20.25, theme::fg())
-                                    .breaks(Breaks::Narrow),
-                            )
-                            .drift(drift)
-                            .selectable(format!("user:{key}")),
-                        ),
-                    )
-                }),
-        )
+        .child(if steered {
+            const WHEN: &str = "Sent while the agent was working; it read it here";
+            bubble
+                .tooltip(huntaway_widgets::tooltip::text(WHEN))
+                .a11y(A11yNode::new(A11yRole::Generic).title(WHEN))
+                .into_any_element()
+        } else {
+            bubble.into_any_element()
+        })
         .into_any_element()
 }
 
