@@ -56,10 +56,11 @@ test("a card dropped on Done, or completed from its menu, asks about work that i
     await ui.run([`goto /p/${board.project.id}`, `wait ${WORK}`])
     await card(page, WORK).dragTo(card(page, BESIDE))
     await dialog(page, UNMERGED).waitFor()
-    assert.match(
-      await dialog(page, UNMERGED).textContent(),
-      /DEM-2 Header with work to merge has work that isn't merged into main\. Moving it to Done doesn't merge it/,
-    )
+    // The repository's branch is git's default: `master` or `main`.
+    const base = execFileSync("git", ["-C", board.project.repo_path, "branch", "--show-current"]).toString().trim()
+    const asked = await dialog(page, UNMERGED).textContent()
+    const expected = `DEM-2 ${WORK} has work that isn't merged into ${base}. Moving it to Done doesn't merge it`
+    assert.ok(asked.includes(expected), asked)
     await refuse(page, UNMERGED, work)
     // Escape is a no too.
     await ui.run([...fromMenu(WORK, "Done"), `wait ${UNMERGED}`, "press Escape", `gone ${UNMERGED}`, `wait css=section[data-status=in_review] >> text=${WORK}`])
