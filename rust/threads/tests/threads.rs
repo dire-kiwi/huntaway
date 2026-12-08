@@ -724,3 +724,48 @@ fn learning_tools_calls_are_kept_without_their_answer_keys() {
         )
     );
 }
+
+/// A call whose row doesn't read here is never rewritten as the notice that stands in for it, nor is a patch that may
+/// hold its answer key sent.
+#[test]
+fn an_item_that_doesnt_read_is_neither_updated_nor_its_patch_sent_with_a_key() {
+    let b = board();
+    let task = new_task(&b.db);
+    let call = json!({"id": "q1", "type": "tool_call", "name": "quiz_ask", "kind": "mcp", "server": "huntaway", "input": {}, "status": "running"});
+    b.threads
+        .append_from_agent(&task, vec![added(call)], ItemMetas::new())
+        .unwrap();
+    let newer = r#"{"id":"q1","type":"tool_call","name":"quiz_ask","kind":"newer","server":"huntaway","input":{},"status":"running"}"#;
+    let data = |db: &Db| -> String {
+        db.read(|c| {
+            c.query_row("SELECT data FROM thread_items WHERE id = 'q1'", [], |r| {
+                r.get(0)
+            })
+        })
+        .unwrap()
+    };
+    b.db.tx(|tx| tx.execute("UPDATE thread_items SET data = ?1 WHERE id = 'q1'", [newer]))
+        .unwrap();
+
+    // The board's own update writes nothing; an agent's is kept in the log, without what may hold the key.
+    let seq = b.db.read(|c| store::seq(c, &task)).unwrap();
+    b.threads
+        .update_item(
+            &task,
+            "q1",
+            [("metadata".to_owned(), json!({"a": 1}))].into(),
+        )
+        .unwrap();
+    assert_eq!(b.db.read(|c| store::seq(c, &task)).unwrap(), seq);
+    let saved = b
+        .threads
+        .append_from_agent(
+            &task,
+            vec![event(json!({"type": "item.updated", "item_id": "q1", "patch": {
+                "status": "completed", "input": {"expected": "4"}, "result": {"content": "expected 4"}}}))],
+            ItemMetas::new(),
+        )
+        .unwrap();
+    assert_eq!(to_json(&saved[0])["patch"], json!({"status": "completed"}));
+    assert_eq!(data(&b.db), newer);
+}

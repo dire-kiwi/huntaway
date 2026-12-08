@@ -833,3 +833,56 @@ fn rows_the_typescript_host_wrote_read_and_one_that_doesnt_is_a_notice() {
     set_event(&db, &task, last, "nope");
     assert_eq!(after(&db, &task, last - 1), None);
 }
+
+#[test]
+fn an_update_to_an_item_that_doesnt_read_leaves_its_row_as_it_is() {
+    let db = db();
+    let task = new_task(&db);
+    let call = |id: &str| {
+        added(
+            json!({"id": id, "type": "tool_call", "name": "Bash", "kind": "shell", "input": {}, "status": "running"}),
+        )
+    };
+    append(&db, &task, vec![call("newer"), call("cut"), call("ok")]);
+    // A call of a kind only a newer host knows, and one whose JSON is cut short.
+    let newer = r#"{"id":"newer","type":"tool_call","name":"Beam","kind":"teleport","input":{"to":"moon"},"status":"running"}"#;
+    set_data(&db, "thread_items", &task, "newer", newer);
+    let cut = r#"{"id":"cut","type":"tool_call","na"#;
+    set_data(&db, "thread_items", &task, "cut", cut);
+    let before = row_of(&db, &task, "newer");
+    let unread: Vec<bool> = db
+        .read(|c| store::entries(c, &task))
+        .unwrap()
+        .iter()
+        .map(|e| e.unread)
+        .collect();
+    assert_eq!(unread, [true, true, false]);
+
+    let done = |id: &str| {
+        event(
+            json!({"type": "item.updated", "item_id": id, "patch": {"status": "completed", "text": "x"}}),
+        )
+    };
+    let saved = append(&db, &task, vec![done("newer"), done("cut"), done("ok")]);
+    assert_eq!(saved.len(), 3);
+    assert_eq!(row_of(&db, &task, "newer"), before);
+    assert_eq!(before.2, newer);
+    assert_eq!(row_of(&db, &task, "cut").2, cut);
+    assert!(
+        row_of(&db, &task, "ok")
+            .2
+            .contains(r#""status":"completed""#)
+    );
+}
+
+/// An item's `type`, `parent_id`, `data` and `updated_at` as stored.
+fn row_of(db: &Db, task: &str, id: &str) -> (String, Option<String>, String, String) {
+    db.read(|c| {
+        c.query_row(
+            "SELECT type, parent_id, data, updated_at FROM thread_items WHERE task_id = ?1 AND id = ?2",
+            [task, id],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+        )
+    })
+    .unwrap()
+}

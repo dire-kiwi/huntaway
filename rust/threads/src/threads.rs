@@ -242,13 +242,19 @@ fn keyless(c: &rusqlite::Connection, task: &str, written: Vec<NewEvent>) -> Resu
                 if patch.contains_key("input") || patch.contains_key("result") =>
             {
                 let mut call = calls.get(&item_id).cloned();
-                if call.is_none()
-                    && let Some(Entry {
-                        item: Item::ToolCall(t),
-                        ..
-                    }) = store::item(c, task, &item_id)?
-                {
-                    call = Some((t.name, t.server));
+                if call.is_none() {
+                    match store::item(c, task, &item_id)? {
+                        Some(Entry {
+                            item: Item::ToolCall(t),
+                            ..
+                        }) => call = Some((t.name, t.server)),
+                        // It may be such a call: what might hold its key isn't sent.
+                        Some(Entry { unread: true, .. }) => {
+                            patch.shift_remove("input");
+                            patch.shift_remove("result");
+                        }
+                        _ => {}
+                    }
                 }
                 if let Some((name, server)) = call
                     && holds_answer_key(&name, server.as_deref())
@@ -539,11 +545,12 @@ impl Threads {
         Ok(legacy_id(n))
     }
 
-    /// 6.5: changes an item's fields (`item.updated`: one set to null is removed); nothing if the thread has no such item.
+    /// 6.5: changes an item's fields (`item.updated`: one set to null is removed); nothing if the thread has no such
+    /// item, or its row doesn't read.
     pub fn update_item(&self, task: &str, id: &str, patch: IndexMap<String, Value>) -> Result<()> {
         self.db.tx(|tx| {
             Self::check(tx, task)?;
-            if store::item(tx, task, id)?.is_none() {
+            if store::item(tx, task, id)?.is_none_or(|e| e.unread) {
                 return Ok(());
             }
             let at = self.now();

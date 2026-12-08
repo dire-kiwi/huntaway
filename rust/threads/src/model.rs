@@ -74,6 +74,8 @@ pub struct Entry {
     /// Its order in the thread (an index, but for gaps an import may leave).
     pub pos: i64,
     pub item: Item,
+    /// The stored JSON didn't read: `item` is a notice in its place, and never written back over it.
+    pub unread: bool,
     /// Empty for none.
     pub meta: ItemMeta,
     /// The write that made it; None for an item an agent's output made without one.

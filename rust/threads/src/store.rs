@@ -56,13 +56,14 @@ pub fn now() -> String {
 }
 
 fn entry(row: ItemRow) -> Result<Entry> {
-    let item = match json_text::from_str(&row.data) {
-        Ok(item) => item,
-        Err(e) => unreadable(&row, &e),
+    let (item, unread) = match json_text::from_str(&row.data) {
+        Ok(item) => (item, false),
+        Err(e) => (unreadable(&row, &e), true),
     };
     Ok(Entry {
         pos: row.pos,
         item,
+        unread,
         meta: row
             .meta
             .as_deref()
@@ -77,7 +78,8 @@ fn entry(row: ItemRow) -> Result<Entry> {
 pub const UNREADABLE: &str = "This entry couldn't be read.";
 
 /// An item whose JSON doesn't read even leniently ([`json_text`]): a warning notice in its place, with its id and
-/// time, so the rest of its thread still reads. Its row is left as it is.
+/// time, so the rest of its thread still reads. Its row is left as it is, by updates too ([`Entry::unread`]): the host
+/// that wrote it may read it.
 fn unreadable(row: &ItemRow, e: &serde_json::Error) -> Item {
     tracing::warn!(
         module = "threads",
@@ -249,9 +251,18 @@ fn apply(
     match event {
         SavedEvent::ItemAdded(e) => put_item(c, task, &e.item, at, write_no),
         SavedEvent::ItemUpdated(e) => {
-            if let Some(found) = item(c, task, &e.item_id)?
-                && let Some(next) = patched(&found.item, &e.patch)
-            {
+            let Some(found) = item(c, task, &e.item_id)? else {
+                return Ok(());
+            };
+            if found.unread {
+                tracing::warn!(
+                    module = "threads",
+                    "thread item {} of {task} doesn't read: an update to it is only in the log",
+                    e.item_id
+                );
+                return Ok(());
+            }
+            if let Some(next) = patched(&found.item, &e.patch) {
                 put_item(c, task, &next, at, write_no)?;
             }
             Ok(())
@@ -270,9 +281,9 @@ fn apply(
 
 /// Saves `events` for the task's thread (making its `threads` row if it has none), numbering them after its last, and
 /// applies each to its items and requests in place: an item added with an id it has replaces it where it is, an
-/// update to an item it lacks only goes in the log. Sets the metas given, bumps the thread's seq and prunes its events
-/// older than a day. Returns the events as saved. Call it inside `Db::tx` with the rest of the write; the task must
-/// exist (a missing one is a foreign key's error).
+/// update to an item it lacks, or whose row doesn't read, only goes in the log. Sets the metas given, bumps the
+/// thread's seq and prunes its events older than a day. Returns the events as saved. Call it inside `Db::tx` with the
+/// rest of the write; the task must exist (a missing one is a foreign key's error).
 pub fn append(
     c: &Connection,
     task: &str,
