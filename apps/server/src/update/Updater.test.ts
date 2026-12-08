@@ -8,6 +8,8 @@ import type { BoardEvent, UpdateRequest } from "@huntaway/contracts"
 import { randomBytes } from "node:crypto"
 import type { ChildProcessSpawner } from "effect/process"
 import { git, tempDir, TestBoard } from "@huntaway/testing"
+import { MAX_MESSAGE } from "../http/websocket.ts"
+import { DataDir } from "../platform/DataDir.ts"
 import { Events } from "../platform/Events.ts"
 import type { ServerConfigShape } from "../platform/ServerConfig.ts"
 import { Releases } from "./Releases.ts"
@@ -171,6 +173,40 @@ describe("a hub's Update", () => {
       for (const since of [null, head, "0123456789abcdef0123456789abcdef01234567", beside, "not a commit"]) {
         assert.isAbove(size(yield* updater.bodyFor(since)), 3 << 20, `since ${since}`)
       }
+    }),
+  )
+
+  live("a_bundle_too_large_for_one_message_stays_behind_and_the_host_fetches_its_commit", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem
+      const { origin, src, first } = yield* checkout
+      const hub = yield* host(src)
+      const add = (file: string, bytes: number) =>
+        Effect.gen(function* () {
+          yield* fs.writeFile(`${src}/${file}`, new Uint8Array(randomBytes(bytes)))
+          yield* git(src, ["add", file])
+          return yield* commit(src, file)
+        })
+      // Just under what a message holds: sent, and the request fits with room for what RPC puts around it.
+      yield* add("fits.bin", (12 << 20) - (128 << 10))
+      const fits = yield* hub.updater.bodyFor(first)
+      assert.isAbove(size(fits), 11 << 20)
+      assert.isBelow((yield* json(fits)).length, MAX_MESSAGE - (32 << 10))
+      // Over it: the commit and the version, as a hub without a checkout sends them.
+      const head = yield* add("more.bin", 1 << 20)
+      const body = yield* hub.updater.bodyFor(first)
+      assert.deepStrictEqual(body, { commit: head, version: "0.1.0" })
+      assert.isFalse(yield* fs.exists(Context.get(hub.context, DataDir).file("outgoing.bundle")))
+
+      // The host says what to do when its origin lacks the commit, and takes it from there once it's pushed.
+      const hostDir = `${yield* tempDir}/host`
+      yield* git(origin, ["clone", "-q", origin, hostDir])
+      const { updater } = yield* host(hostDir)
+      const e = yield* Effect.flip(updater.update(body))
+      assert.strictEqual(e._tag === "Unavailable" ? e.reason : e._tag, `${head.slice(0, 7)} isn't on origin/master; push it, or update this host by hand`)
+      yield* git(origin, ["pull", "-q", "--ff-only", src, "master"])
+      assert.deepStrictEqual(yield* updater.update(body), { ok: true, commit: head })
+      assert.strictEqual(yield* git(hostDir, ["rev-parse", "HEAD"]), head)
     }),
   )
 

@@ -20,6 +20,7 @@ use std::time::Duration;
 
 use huntaway_platform::config::ServerConfig;
 use huntaway_platform::events::Events;
+use huntaway_platform::proc::{Proc, RunOptions};
 use huntaway_protocol::contracts::lit;
 use huntaway_protocol::contracts::update::{
     ReleaseDownload, ReleaseDownloadPhase, ReleaseLatest, ReleaseStatus, RestartPhase, UpdateResult,
@@ -632,43 +633,41 @@ impl Releases {
     }
 
     async fn tar(args: &[&str]) -> Result<String, JobFailed> {
-        let run = tokio::process::Command::new("tar")
-            .args(args)
-            .stdin(std::process::Stdio::null())
-            .kill_on_drop(true)
-            .output();
-        let out = tokio::time::timeout(TAR_TIMEOUT, run)
+        let options = RunOptions {
+            timeout: Some(TAR_TIMEOUT),
+            ..Default::default()
+        };
+        let out = Proc::new()
+            .run("tar", args, options)
             .await
-            .map_err(|_| JobFailed("tar took too long".into()))?
-            .map_err(|e| JobFailed(e.to_string()))?;
-        if out.status.success() {
-            Ok(String::from_utf8_lossy(&out.stdout).into_owned())
+            .map_err(|e| JobFailed(e.reason))?;
+        if out.code == 0 {
+            Ok(out.stdout)
         } else {
             Err(JobFailed(format!(
                 "tar {} failed: {}",
                 args[0],
-                String::from_utf8_lossy(&out.stderr).trim()
+                out.stderr.trim()
             )))
         }
     }
 
     /// `huntaway --version` must succeed and print `version`.
     async fn smoke_test(bin: &Path, version: &str) -> Result<(), JobFailed> {
-        let run = tokio::process::Command::new(bin)
-            .arg("--version")
-            .stdin(std::process::Stdio::null())
-            .kill_on_drop(true)
-            .output();
-        let out = tokio::time::timeout(SMOKE_TIMEOUT, run)
+        let options = RunOptions {
+            timeout: Some(SMOKE_TIMEOUT),
+            ..Default::default()
+        };
+        let out = Proc::new()
+            .run(&bin.to_string_lossy(), &["--version"], options)
             .await
-            .map_err(|_| JobFailed(format!("running {} --version: timed out", bin.display())))?
-            .map_err(|e| JobFailed(format!("running {} --version: {e}", bin.display())))?;
-        let stdout = String::from_utf8_lossy(&out.stdout);
-        if !out.status.success() {
+            .map_err(|e| JobFailed(format!("running {} --version: {}", bin.display(), e.reason)))?;
+        let stdout = out.stdout;
+        if out.code != 0 {
             return Err(JobFailed(format!(
                 "huntaway --version failed with exit status: {}: {}",
-                out.status.code().unwrap_or(-1),
-                String::from_utf8_lossy(&out.stderr).trim()
+                out.code,
+                out.stderr.trim()
             )));
         }
         if !prints_version(&stdout, version) {

@@ -17,6 +17,7 @@ use base64::Engine;
 use huntaway_platform::config::ServerConfig;
 use huntaway_platform::files::read_text;
 use huntaway_platform::lines::TextLines;
+use huntaway_platform::proc::{Proc, RunOptions, Running};
 use huntaway_protocol::contracts::host::UpdatesFrom;
 use huntaway_protocol::contracts::lit;
 use huntaway_protocol::contracts::update::{
@@ -24,6 +25,7 @@ use huntaway_protocol::contracts::update::{
 };
 use huntaway_protocol::errors::RpcError;
 use huntaway_protocol::json_text;
+use huntaway_protocol::ndjson::MAX_LINE;
 
 use crate::releases::Releases;
 use crate::restarts::{JobFailed, Restarts};
@@ -33,6 +35,11 @@ const DEPLOYED_EVERY: Duration = Duration::from_secs(300);
 const DEPLOYED_TIMEOUT: Duration = Duration::from_secs(15);
 const FETCH_TIMEOUT: Duration = Duration::from_secs(120);
 const STEP_TIMEOUT: Duration = Duration::from_secs(1800);
+
+/// The largest bundle `admin.update` can carry (Updater.ts `MAX_BUNDLE`). It goes as base64 (4 characters for 3 bytes,
+/// none of which JSON escapes) in one message, and a host closes the connection on a message over `MAX_LINE`; 64 KiB
+/// are left for the rest of it.
+const MAX_BUNDLE: u64 = (MAX_LINE as u64 - 64 * 1024) / 4 * 3;
 
 fn refuse(reason: impl Into<String>) -> RpcError {
     RpcError::Unavailable {
@@ -83,27 +90,21 @@ struct GitOut {
 }
 
 async fn git(dir: &Path, args: &[&str], timeout: Duration) -> GitOut {
-    let run = tokio::process::Command::new("git")
-        .args(args)
-        .current_dir(dir)
-        .stdin(std::process::Stdio::null())
-        .kill_on_drop(true)
-        .output();
-    match tokio::time::timeout(timeout, run).await {
-        Ok(Ok(o)) => GitOut {
-            ok: o.status.success(),
-            stdout: String::from_utf8_lossy(&o.stdout).into_owned(),
-            stderr: String::from_utf8_lossy(&o.stderr).into_owned(),
+    let options = RunOptions {
+        cwd: Some(dir.to_owned()),
+        timeout: Some(timeout),
+        ..Default::default()
+    };
+    match Proc::new().run("git", args, options).await {
+        Ok(o) => GitOut {
+            ok: o.code == 0,
+            stdout: o.stdout,
+            stderr: o.stderr,
         },
-        Ok(Err(e)) => GitOut {
+        Err(e) => GitOut {
             ok: false,
             stdout: String::new(),
-            stderr: e.to_string(),
-        },
-        Err(_) => GitOut {
-            ok: false,
-            stdout: String::new(),
-            stderr: format!("git {} timed out", args.first().unwrap_or(&"")),
+            stderr: e.reason,
         },
     }
 }
@@ -470,18 +471,16 @@ impl Updater {
             .join(" ");
         self.restarts.log(&format!("$ {command}"));
         let failed = |e: String| JobFailed(format!("failed to run {program}: {e}"));
-        let mut child = tokio::process::Command::new(program)
-            .args(args)
+        let mut cmd = tokio::process::Command::new(program);
+        cmd.args(args)
             .current_dir(dir)
             .env("PATH", path)
             .stdin(std::process::Stdio::null())
             .stdout(std::process::Stdio::piped())
-            .stderr(std::process::Stdio::piped())
-            .kill_on_drop(true)
-            .spawn()
-            .map_err(|e| failed(e.to_string()))?;
-        let out = child.stdout.take();
-        let err = child.stderr.take();
+            .stderr(std::process::Stdio::piped());
+        let mut running = Running::spawn(&mut cmd).map_err(|e| failed(e.to_string()))?;
+        let out = running.stdout.take();
+        let err = running.stderr.take();
         let pipe = |r: Option<Box<dyn tokio::io::AsyncRead + Unpin + Send>>| {
             let restarts = self.restarts.clone();
             async move {
@@ -496,14 +495,18 @@ impl Updater {
             let (_, _, code) = tokio::join!(
                 pipe(out.map(|o| Box::new(o) as Box<dyn tokio::io::AsyncRead + Unpin + Send>)),
                 pipe(err.map(|o| Box::new(o) as Box<dyn tokio::io::AsyncRead + Unpin + Send>)),
-                child.wait()
+                running.wait()
             );
             code
         };
-        let code = tokio::time::timeout(STEP_TIMEOUT, run)
-            .await
-            .map_err(|_| JobFailed(format!("{program} took too long")))?
-            .map_err(|e| failed(e.to_string()))?;
+        let done = tokio::time::timeout(STEP_TIMEOUT, run).await;
+        let Ok(code) = done else {
+            // With the compilers it started, which would get in a retry's way.
+            running.stop().await;
+            return Err(JobFailed(format!("{program} took too long")));
+        };
+        running.ended();
+        let code = code.map_err(|e| failed(e.to_string()))?;
         if !code.success() {
             return Err(JobFailed(format!(
                 "`{command}` failed with exit status: {}",
@@ -772,7 +775,9 @@ impl Updater {
         }
     }
 
-    /// The checkout's branch and commit, as a git bundle (base64) of the commits after `since` when it's an ancestor.
+    /// The checkout's branch and commit, as a git bundle (base64) of the commits after `since` when it's an ancestor;
+    /// the commit alone when the bundle is over [`MAX_BUNDLE`]. A host takes that too, and fetches the commit from its
+    /// own origin, or says that it isn't there and to push it or update the host by hand.
     async fn bundle_since(
         &self,
         dir: &Path,
@@ -803,13 +808,25 @@ impl Updater {
         if !made.ok {
             return Err(refuse(format!("git bundle failed: {}", made.stderr.trim())));
         }
-        let bytes = std::fs::read(&path);
+        let size = std::fs::metadata(&path).map(|m| m.len());
+        let bytes = match size {
+            Ok(n) if n > MAX_BUNDLE => Ok(None),
+            Ok(_) => std::fs::read(&path).map(Some),
+            Err(e) => Err(e),
+        };
         let _ = std::fs::remove_file(&path);
         let bytes = bytes.map_err(|e| refuse(format!("reading {}: {e}", path.display())))?;
+        if bytes.is_none() {
+            tracing::info!(
+                module = "update",
+                "the update to {} is too large to send: the host is told to fetch it from its origin",
+                commit.get(..7).unwrap_or(&commit)
+            );
+        }
         Ok(UpdateRequest {
             commit: Some(commit),
-            bundle: Some(base64::engine::general_purpose::STANDARD.encode(bytes)),
-            branch: Some(branch),
+            branch: bytes.is_some().then_some(branch),
+            bundle: bytes.map(|b| base64::engine::general_purpose::STANDARD.encode(b)),
             version: Some(self.c.version.clone()),
         })
     }

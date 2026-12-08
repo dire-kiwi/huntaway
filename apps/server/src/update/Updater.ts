@@ -6,6 +6,7 @@ import { HttpClient, HttpClientRequest } from "effect/http"
 import { ChildProcess, ChildProcessSpawner } from "effect/process"
 import { Invalid, Unavailable } from "@huntaway/contracts"
 import type { Conflict, Deployed, ServerStatus, UpdateRequest, UpdateResult, UpdatesFrom } from "@huntaway/contracts"
+import { MAX_MESSAGE } from "../http/websocket.ts"
 import { DataDir } from "../platform/DataDir.ts"
 import { Proc } from "../platform/Proc.ts"
 import { ServerConfig } from "../platform/ServerConfig.ts"
@@ -26,6 +27,12 @@ const DEPLOYED_TIMEOUT = "15 seconds"
 const FETCH_TIMEOUT = "120 seconds"
 /** A build step may take this long. */
 const STEP_TIMEOUT = "30 minutes"
+
+/**
+ * The largest bundle `admin.update` can carry. It goes as base64 (4 characters for 3 bytes, none of which JSON escapes)
+ * in one message, and a host closes the connection on a message over `MAX_MESSAGE`; 64 KiB are left for the rest of it.
+ */
+const MAX_BUNDLE = Math.floor((MAX_MESSAGE - 64 * 1024) / 4) * 3
 
 const HealthCommit = Schema.fromJsonString(Schema.Struct({ commit: Schema.optional(Schema.NullOr(Schema.String)) }))
 
@@ -88,7 +95,8 @@ export interface UpdaterShape {
   readonly update: (request: UpdateRequest) => Effect.Effect<UpdateResult, Conflict | Invalid | Unavailable>
   /**
    * What this host, as a hub, sends a linked host that runs `hostCommit` to update it: its branch, commit and the
-   * commits after `hostCommit` as a bundle (a checkout); its commit (a deployment); and always its version.
+   * commits after `hostCommit` as a bundle (a checkout); its commit alone (a deployment, or a bundle too large for a
+   * message), which the host fetches from its own origin; and always its version.
    */
   readonly bodyFor: (hostCommit: string | null) => Effect.Effect<UpdateRequest, Unavailable>
   /** Ask `--update-from`'s deployment which commit it runs, and fetch it from origin (every 5 minutes, and for tests). */
@@ -333,7 +341,11 @@ export class Updater extends Context.Service<Updater, UpdaterShape>()("huntaway-
       // to several hosts at once (HE-76), and two at once collided on its lock or read the other's.
       const bundling = yield* Semaphore.make(1)
 
-      /** The checkout's branch and commit, as a git bundle (base64) of the commits after `since` when it's an ancestor. */
+      /**
+       * The checkout's branch and commit, as a git bundle (base64) of the commits after `since` when it's an ancestor;
+       * the commit alone when the bundle is over `MAX_BUNDLE`. A host takes that too, and fetches the commit from its
+       * own origin, or says that it isn't there and to push it or update the host by hand.
+       */
       const bundleSince = (dir: string, since: string | null) =>
         Effect.gen(function* () {
           const branch = yield* branchOf(dir)
@@ -346,16 +358,23 @@ export class Updater extends Context.Service<Updater, UpdaterShape>()("huntaway-
           const path = dataDir.file("outgoing.bundle")
           const made = yield* git(dir, ["bundle", "create", path, ...revs])
           if (!made.ok) return yield* new Unavailable({ what: "update", reason: `git bundle failed: ${made.stderr.trim()}` })
-          const bytes = yield* fs.readFile(path).pipe(
+          return yield* Effect.gen(function* () {
+            const size = Number((yield* fs.stat(path)).size)
+            if (size > MAX_BUNDLE) {
+              yield* Effect.logInfo(`the update to ${commit.slice(0, 7)} is too large to send (${size} bytes): the host is told to fetch it from its origin`)
+              return { commit }
+            }
+            return { branch, commit, bundle: Base64.encode(yield* fs.readFile(path)) }
+          }).pipe(
             Effect.ensuring(fs.remove(path, { force: true }).pipe(Effect.ignore)),
             Effect.mapError((e) => new Unavailable({ what: "update", reason: `reading ${path}: ${e.message}` })),
           )
-          return { branch, commit, bundle: Base64.encode(bytes) }
         }).pipe(bundling.withPermits(1))
 
       const bodyFor = Effect.fn("Updater.bodyFor")(function* (hostCommit: string | null) {
-        // A hub with a checkout sends its code; one deployed without (a container) its commit, which the host fetches
-        // from its own origin; a release install only its version, which only a release host can go by.
+        // A hub with a checkout sends its code (its commit, when that's too large); one deployed without (a container)
+        // its commit, which the host fetches from its own origin; a release install only its version, which only a
+        // release host can go by.
         if (src !== null) return { ...(yield* bundleSince(src, hostCommit)), version: config.version }
         if (running !== null) return { commit: running, version: config.version }
         if (updatesFrom === "releases") return { version: config.version }

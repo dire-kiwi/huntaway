@@ -290,21 +290,26 @@ fn size(b: &UpdateRequest) -> usize {
         .map_or(0, |v| v.len())
 }
 
+/// Commits `file` of `bytes` bytes that no compression shrinks (xorshift64).
+fn commit_noise(dir: &Path, file: &str, bytes: usize) -> String {
+    let mut x: u64 = 0x9E37_79B9_7F4A_7C15 ^ bytes as u64;
+    let noise: Vec<u8> = (0..bytes)
+        .map(|_| {
+            x ^= x << 13;
+            x ^= x >> 7;
+            x ^= x << 17;
+            (x >> 32) as u8
+        })
+        .collect();
+    std::fs::write(dir.join(file), noise).unwrap();
+    git_in(dir, &["add", file]);
+    commit(dir, file)
+}
+
 #[tokio::test]
 async fn a_hub_bundles_only_the_commits_a_host_lacks() {
     let c = checkout();
-    // Bytes no compression shrinks (xorshift64).
-    let mut big = vec![0u8; 3 << 20];
-    let mut x: u64 = 0x9E37_79B9_7F4A_7C15;
-    for b in big.iter_mut() {
-        x ^= x << 13;
-        x ^= x >> 7;
-        x ^= x << 17;
-        *b = (x >> 32) as u8;
-    }
-    std::fs::write(c.src.join("big.bin"), big).unwrap();
-    git_in(&c.src, &["add", "big.bin"]);
-    let host_runs = commit(&c.src, "big");
+    let host_runs = commit_noise(&c.src, "big.bin", 3 << 20);
     let other = tempfile::tempdir().unwrap();
     let host_dir = other.path().join("host");
     git_in(
@@ -370,6 +375,48 @@ async fn a_hub_bundles_only_the_commits_a_host_lacks() {
             "since {since:?}"
         );
     }
+}
+
+#[tokio::test]
+async fn a_bundle_too_large_for_one_message_stays_behind_and_the_host_fetches_its_commit() {
+    let c = checkout();
+    let hub = host(Some(&c.src), None, None, None);
+    // Just under what a message holds: sent, and the request fits with room for what RPC puts around it.
+    commit_noise(&c.src, "fits.bin", (12 << 20) - (128 << 10));
+    let fits = hub.updater.body_for(Some(&c.first)).await.unwrap();
+    assert!(size(&fits) > 11 << 20);
+    let message = serde_json::to_string(&fits).unwrap().len();
+    assert!(message < huntaway_protocol::ndjson::MAX_LINE - (32 << 10));
+    // Over it: the commit and the version, as a hub without a checkout sends them.
+    let head = commit_noise(&c.src, "more.bin", 1 << 20);
+    let body = hub.updater.body_for(Some(&c.first)).await.unwrap();
+    assert_eq!(
+        serde_json::to_value(&body).unwrap(),
+        serde_json::json!({ "commit": head, "version": "0.1.0" })
+    );
+    assert!(!hub._data.path().join("outgoing.bundle").exists());
+
+    // The host says what to do when its origin lacks the commit, and takes it from there once it's pushed.
+    let other = tempfile::tempdir().unwrap();
+    let host_dir = other.path().join("host");
+    let (origin, dir) = (c.origin.to_str().unwrap(), host_dir.to_str().unwrap());
+    git_in(other.path(), &["clone", "-q", origin, dir]);
+    let h = host(Some(&host_dir), None, None, None);
+    match h.updater.update(body.clone()).await {
+        Err(RpcError::Unavailable { reason, .. }) => assert_eq!(
+            reason,
+            format!(
+                "{} isn't on origin/master; push it, or update this host by hand",
+                &head[..7]
+            )
+        ),
+        other => panic!("{other:?}"),
+    }
+    let src = c.src.to_str().unwrap();
+    git_in(&c.origin, &["pull", "-q", "--ff-only", src, "master"]);
+    let r = h.updater.update(body).await.unwrap();
+    assert_eq!(r.commit.as_deref(), Some(head.as_str()));
+    assert_eq!(git_in(&host_dir, &["rev-parse", "HEAD"]), head);
 }
 
 #[tokio::test]
