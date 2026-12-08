@@ -185,7 +185,7 @@ impl TaskView {
                         .mono()
                         .text_px(11.5)
                         .child(icon(Icon::GitBranch, 11., theme::muted()))
-                        .child(huntaway_a11y::text(b.clone())),
+                        .child(div().min_w_0().child(huntaway_a11y::text(b.clone()))),
                 ));
             }
             // HE-51: what there is to merge, while it's in review.
@@ -219,7 +219,7 @@ impl TaskView {
                         .gap(px(4.))
                         .mono()
                         .text_px(11.)
-                        .child(div().child(huntaway_a11y::text(p.clone())))
+                        .child(div().min_w_0().child(huntaway_a11y::text(p.clone())))
                         .child(
                             div()
                                 .id("copy-path")
