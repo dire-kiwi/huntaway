@@ -271,21 +271,35 @@ fn drag(area: &SharedString, at: Point<Pixels>, pos: Option<Pos>, window: &mut W
 /// How far the mouse may move with its button down and still click what it's on.
 const CLICK: Pixels = px(3.);
 
-/// The button was let go at `at`. Whether the press was `area`'s and a click, which selects nothing.
-fn release(area: &SharedString, at: Point<Pixels>) -> bool {
+/// What letting the button go did.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Released {
+    /// Nothing of this area, or a selection dragged.
+    Drag,
+    /// A click that selects nothing.
+    Click,
+    /// A click that selected too: the second of a double-click, or one with Shift.
+    Selecting,
+}
+
+/// The button was let go at `at`.
+fn release(area: &SharedString, at: Point<Pixels>) -> Released {
     CURRENT.with(|current| {
         let mut current = current.borrow_mut();
         let Some(c) = current.as_mut().filter(|c| c.dragging && c.area == *area) else {
-            return false;
+            return Released::Drag;
         };
         c.dragging = false;
         let (from, to) = c.range();
         let still = (c.down.x - at.x).abs() < CLICK && (c.down.y - at.y).abs() < CLICK;
-        let click = from == to || (still && c.unit == Unit::Char && !c.extended);
-        if click {
+        if from == to || (still && c.unit == Unit::Char && !c.extended) {
             *current = None;
+            Released::Click
+        } else if still {
+            Released::Selecting
+        } else {
+            Released::Drag
         }
-        click
     })
 }
 

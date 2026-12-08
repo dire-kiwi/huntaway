@@ -441,8 +441,10 @@ impl Element for Selectable {
         };
         let released = {
             let area = self.area.clone();
-            move |e: &MouseUpEvent, window: &mut Window, cx: &mut App| {
-                if let (Some(f), Some(pos)) = (&area.on_click, area.pos_at(e.position)) {
+            move |e: &MouseUpEvent, selected: bool, window: &mut Window, cx: &mut App| {
+                if let (false, Some(f), Some(pos)) =
+                    (selected, &area.on_click, area.pos_at(e.position))
+                {
                     f(pos, e, window, cx)
                 }
             }
@@ -472,13 +474,13 @@ pub struct Mouse {
 
 /// Follows the mouse for an area as it's painted: `press` starts a selection where the button went down, if it's on the
 /// area's text (else one it has is dropped, as by a press anywhere else); it goes on to the place `find` finds under
-/// the mouse, wherever that goes; and `click` is called when the button comes up with nothing selected. Past the edge
-/// of what it's scrolled in, the mouse scrolls it.
+/// the mouse, wherever that goes; and `click` is called when the button comes up where it went down, with whether
+/// that selected too (a double-click's word). Past the edge of what it's scrolled in, the mouse scrolls it.
 pub fn follow_mouse(
     mouse: Mouse,
     press: impl Fn(&MouseDownEvent, &mut Window, &mut App) -> bool + 'static,
     find: impl Fn(Point<Pixels>) -> Option<Pos> + Clone + 'static,
-    click: impl Fn(&MouseUpEvent, &mut Window, &mut App) + 'static,
+    click: impl Fn(&MouseUpEvent, bool, &mut Window, &mut App) + 'static,
     window: &mut Window,
 ) {
     let Mouse {
@@ -518,13 +520,17 @@ pub fn follow_mouse(
     });
     let id = area.clone();
     window.on_mouse_event(move |e: &MouseUpEvent, phase, window, cx| {
-        if phase == DispatchPhase::Bubble
-            && e.button == MouseButton::Left
-            && release(&id, e.position)
-        {
-            if e.click_count <= 1 {
-                click(e, window, cx);
-            }
+        if phase != DispatchPhase::Bubble || e.button != MouseButton::Left {
+            return;
+        }
+        let released = release(&id, e.position);
+        if released != Released::Drag {
+            click(
+                e,
+                released == Released::Selecting || e.click_count > 1,
+                window,
+                cx,
+            );
             window.refresh();
         }
     });

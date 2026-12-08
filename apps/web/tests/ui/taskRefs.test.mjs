@@ -1,7 +1,7 @@
 // Ports the old taskRefs check (HA-307, HA-326): a task's key in markdown opens that task in a dialog over the board.
 import assert from "node:assert/strict"
 import { afterAll, beforeAll, test } from "vite-plus/test"
-import { makeTask, seedBoard, startServer, withBrowser } from "./harness.mjs"
+import { makeTask, seedBoard, seedThread, startServer, withBrowser } from "./harness.mjs"
 
 let server, board
 beforeAll(async () => {
@@ -32,5 +32,30 @@ test("a task key in markdown opens its task in a dialog over the board", async (
     // Escape closes the dialog only.
     await ui.run(["press Escape", "gone css=[data-task-modal]", "wait Refers to another"])
     assert.equal(new URL(page.url()).searchParams.get("task"), task.id)
+  })
+})
+
+// The same in what the agent writes in its thread (HE-141: the GPUI page drew the key as a link that did nothing).
+test("a task key in the agent's message opens its task, and says its title", async () => {
+  const { project } = board
+  const target = await makeTask(server, project, { title: "The one named in a message" })
+  const key = `${project.key}-${target.number}`
+  const task = await makeTask(server, project, { title: "Its thread names another", status: "in_review" })
+  seedThread(server, task, [{ id: "legacy:101:0", type: "assistant_message", text: `It waits for ${key}, as noted[^1].\n\n[^1]: The note.` }])
+  await withBrowser(server, {}, async (ui) => {
+    const { page } = ui
+    await ui.run([`goto /p/${project.id}?task=${task.id}`, "wait It waits for"])
+    const link = page.locator(".prose-chat a", { hasText: key }).first()
+    assert.equal(await link.getAttribute("href"), `/t/${target.id}`)
+    assert.equal(await link.getAttribute("title"), "The one named in a message")
+    assert.equal(await page.locator(".prose-chat a", { hasText: /^1$/ }).first().getAttribute("href"), "#user-content-fn-1")
+    // With Ctrl held it opens in a tab of its own, the page as it was.
+    const [tab] = await Promise.all([page.context().waitForEvent("page"), link.click({ modifiers: ["Control"] })])
+    await tab.waitForURL((u) => u.href.includes(target.id))
+    await tab.close()
+    assert.equal(new URL(page.url()).searchParams.get("modal"), null)
+    await link.click()
+    await page.waitForURL((u) => u.searchParams.get("modal") === target.id)
+    await ui.run(["wait css=[data-task-modal] >> text=The one named in a message"])
   })
 })

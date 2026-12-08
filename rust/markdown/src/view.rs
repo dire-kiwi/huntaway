@@ -521,7 +521,8 @@ impl Render for Markdown {
                     }
                 };
                 let find = move |p| pos_at(&geometry, p);
-                let click = move |e: &MouseUpEvent, window: &mut Window, cx: &mut App| {
+                // Each click of a double-click opens a link, as a browser's.
+                let click = move |e: &MouseUpEvent, _: bool, window: &mut Window, cx: &mut App| {
                     let _ = this.update(cx, |v, cx| v.open_link_at(e.position, window, cx));
                 };
                 let mouse = Mouse {

@@ -3,7 +3,7 @@
 // old check served them from the page's side.
 import assert from "node:assert/strict"
 import { afterAll, beforeAll, test } from "vite-plus/test"
-import { replies, routeRpc, seedBoard, seedThread, startServer, threadScroller, withBrowser } from "./harness.mjs"
+import { failure, replies, routeRpc, seedBoard, seedThread, startServer, threadScroller, withBrowser } from "./harness.mjs"
 
 let server, board
 beforeAll(async () => {
@@ -26,5 +26,20 @@ test("a long thread drawn from its items loads its earlier items as it's scrolle
     await threadScroller(page).evaluate((el) => (el.scrollTop = 0))
     await ui.run(["wait text=/^Reply 50$/", "wait text=/^Reply 0$/", "gone Load earlier messages"])
     assert.deepEqual(asked(), [`threads.watch {"task_id":"${task.id}","limit":300}`, `threads.page {"task_id":"${task.id}","before":100,"limit":200}`])
+  })
+})
+
+test("a thread that couldn't be loaded is read again when asked", async () => {
+  const task = await server.rpc("tasks.create", { task: { project_id: board.project.id, title: "Not at first", status: "in_review" } })
+  seedThread(server, task, replies(2))
+  await withBrowser(server, {}, async (ui) => {
+    let refuse = true
+    await routeRpc(ui.page, (r) => (r.tag === "threads.watch" && refuse ? failure({ _tag: "Forbidden", scope: "read" }) : undefined))
+    await ui.run([`goto /p/${board.project.id}?task=${task.id}`, "wait This board's token can't read the thread."])
+    const again = ui.page.getByRole("button", { name: "Couldn't load the thread. Try again" })
+    await again.waitFor()
+    refuse = false
+    await again.click()
+    await ui.run(["wait Reply 1", "gone Couldn't load the thread. Try again"])
   })
 })
