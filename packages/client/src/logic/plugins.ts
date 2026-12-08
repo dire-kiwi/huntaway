@@ -21,3 +21,40 @@ export function pluginHost(
   }
   return b.localHostId
 }
+
+// HE-139: a plugin's page can list what the plugin holds on every host (the docs plugin's documents, from each host the
+// board shows): its frame is told the hosts the plugin runs on (`huntaway.hosts()`), with their profiles, and may call
+// the plugin on any of them (`huntaway.call(method, payload, { host })`).
+
+/** A host a plugin's frame may call the plugin on, as the frame is told of it. */
+export interface PluginPeer {
+  readonly id: string
+  readonly name: string
+  /** The frame's own host (the one its page came from). */
+  readonly self: boolean
+  /** Its profiles: a plugin keys its data by profile id, and hosts match profiles by name. */
+  readonly profiles: ReadonlyArray<{ readonly id: string; readonly name: string }>
+}
+
+/**
+ * The hosts a frame of a plugin on `self` may call it on (pure): `self` first, then the board's other connected hosts
+ * the plugin runs on (`runs`), in the board's order.
+ */
+export function pluginPeers(
+  b: {
+    readonly hosts: ReadonlyArray<{ readonly id: string; readonly name: string; readonly connected: boolean }>
+    readonly profiles: ReadonlyArray<{ readonly id: string; readonly name: string; readonly host_id: string }>
+  },
+  self: string,
+  runs: (host: string) => boolean,
+): ReadonlyArray<PluginPeer> {
+  const peer = (id: string, name: string): PluginPeer => ({
+    id,
+    name,
+    self: id === self,
+    profiles: b.profiles.filter((p) => p.host_id === id).map((p) => ({ id: p.id, name: p.name })),
+  })
+  const own = b.hosts.find((h) => h.id === self)
+  const others = b.hosts.filter((h) => h.id !== self && h.connected && runs(h.id))
+  return [peer(self, own?.name ?? self), ...others.map((h) => peer(h.id, h.name))]
+}
