@@ -6,6 +6,7 @@ use std::collections::BTreeSet;
 
 use gpui::{Context, Task};
 use huntaway_client::board::{Board, with_patch};
+use huntaway_client::observable::Observable;
 use huntaway_client::route::{Route, Router};
 use huntaway_client::storage::Store;
 use huntaway_client::{CallError, Client};
@@ -22,6 +23,8 @@ pub struct AppState {
     /// The browser's `localStorage` (natively, a file of the same keys) and its tab's `sessionStorage`.
     pub store: Store,
     pub session: Store,
+    /// Whether the page is shown (`document.visibilityState`): the web build gives the browser's.
+    pub visible: Observable<bool>,
     /// The time relative times count from, for screenshots; else the clock's.
     pub fixed_now: Option<i64>,
     /// Why the board couldn't load, shown in its place.
@@ -48,6 +51,7 @@ impl AppState {
             router,
             store,
             session,
+            visible: Observable::new(true),
             fixed_now,
             error: None,
             picked: BTreeSet::new(),
@@ -163,6 +167,19 @@ pub fn page(cx: &gpui::App) -> Option<gpui::Entity<AppState>> {
 pub fn page_store(cx: &gpui::App) -> Option<huntaway_client::storage::Store> {
     let app = cx.try_global::<Page>()?.0.upgrade()?;
     Some(app.read(cx).store.clone())
+}
+
+/// The storage of the browser's tab (its `sessionStorage`), likewise (the terminal tools open).
+pub fn page_session(cx: &gpui::App) -> Option<huntaway_client::storage::Store> {
+    let app = cx.try_global::<Page>()?.0.upgrade()?;
+    Some(app.read(cx).session.clone())
+}
+
+/// Whether the page is shown now, likewise (`useVisible`): always, where there's none.
+pub fn page_visible(cx: &gpui::App) -> Observable<bool> {
+    cx.try_global::<Page>()
+        .and_then(|p| p.0.upgrade())
+        .map_or_else(|| Observable::new(true), |a| a.read(cx).visible.clone())
 }
 
 /// Goes to `url`, a path of the board's (a link to one of its documents, DocLink's `navigate`), from a view made

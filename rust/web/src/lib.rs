@@ -309,6 +309,7 @@ pub fn start() {
             huntaway_ui::clipboard::set_copier(cx, copy_text); // G5.1 hook
             let mut state =
                 huntaway_ui::AppState::new(route.clone(), store.clone(), session, now_ms);
+            state.visible = page::visible();
             if server.is_none() {
                 state.board = fixture.board;
                 state.plugins = fixture.plugins;
@@ -383,8 +384,6 @@ pub fn start() {
                 let c = client.clone();
                 page::on_focus(move || c.window_focused());
             }
-            // Followed for the page's life: what polls asks it (none on the board screen yet).
-            std::mem::forget(page::visible());
             let mut updates = 0u64;
             let root_handle = root.downgrade();
             let async_cx = cx.to_async();

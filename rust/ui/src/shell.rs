@@ -213,6 +213,12 @@ impl Shell {
                     a.drawer_open = false;
                     cx.notify();
                 });
+            } else if !in_field && app.router.task_modal().is_some() {
+                // A task over the page that hasn't the keyboard (it was opened from a menu): TaskModal's Escape.
+                cx.stop_propagation();
+                if !crate::thread::agents::escape(cx) {
+                    self.app.read(cx).router.close_task_modal(false);
+                }
             } else if !in_field && !app.picked.is_empty() {
                 self.app.update(cx, |a, cx| a.set_picked([], cx));
             } else if !in_field && app.router.panel().is_some() {

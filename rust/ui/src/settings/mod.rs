@@ -57,7 +57,7 @@ mod shortcuts;
 mod telemetry;
 mod tool_editors;
 mod tools;
-mod voice;
+pub(crate) mod voice;
 
 /// What the page shows: the board's settings at a tab, a host's page, or a project's settings at a tab.
 #[derive(Clone, Debug, PartialEq, Eq)]

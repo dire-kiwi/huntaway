@@ -79,19 +79,19 @@ impl Lightbox {
             return;
         };
         if !crate::frames::download_bytes(cx, &self.name, file.format().mime_type(), file.bytes()) {
-            save_as(&self.name, file, cx);
+            save_as(&self.name, file.bytes().to_vec(), cx);
         }
     }
 }
 
 /// Natively, a file where the user says.
 #[cfg(not(target_family = "wasm"))]
-fn save_as(name: &str, file: std::sync::Arc<gpui::Image>, cx: &mut App) {
+pub fn save_as(name: &str, bytes: Vec<u8>, cx: &mut App) {
     let home = std::env::var_os("HOME").unwrap_or_else(|| ".".into());
     let place = cx.prompt_for_new_path(std::path::Path::new(&home), Some(name));
     cx.background_spawn(async move {
         if let Ok(Ok(Some(path))) = place.await
-            && let Err(e) = std::fs::write(&path, file.bytes())
+            && let Err(e) = std::fs::write(&path, bytes)
         {
             log::error!("{} wasn't saved: {e}", path.display());
         }
@@ -100,7 +100,7 @@ fn save_as(name: &str, file: std::sync::Arc<gpui::Image>, cx: &mut App) {
 }
 
 #[cfg(target_family = "wasm")]
-fn save_as(_: &str, _: std::sync::Arc<gpui::Image>, _: &mut App) {}
+pub fn save_as(_: &str, _: Vec<u8>, _: &mut App) {}
 
 impl Render for Lightbox {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {

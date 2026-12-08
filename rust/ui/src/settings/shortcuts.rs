@@ -76,7 +76,7 @@ pub const SHORTCUTS: [Shortcut; 8] = [
 
 /// The keys that are what they are (`FIXED_SHORTCUTS`): group, label, keys.
 fn fixed() -> [(&'static str, &'static str, &'static str); 8] {
-    let mac = cfg!(target_os = "macos");
+    let mac = huntaway_widgets::mac();
     [
         (
             "Anywhere",

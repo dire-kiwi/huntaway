@@ -92,6 +92,7 @@ pub fn follow(
     cx: &mut App,
 ) {
     app.update(cx, |a, _| a.client = Some(client.clone()));
+    crate::task::open_tools::start(&client, app.read(cx).session.clone(), cx);
     cx.spawn(async move |cx| {
         let mut queries = None;
         let board = client.board().clone();
