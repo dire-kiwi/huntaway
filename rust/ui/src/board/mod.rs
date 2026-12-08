@@ -2,6 +2,7 @@
 //! and taskBoard/). The board's own state is here: its filters, search, sort, view, the column the narrow layout shows,
 //! what is dragged and where it would go, the lasso, its menus and dialogs. What is drawn is in the modules:
 //!
+//! - [`header`]: its name, what's on it and New task.
 //! - [`toolbar`]: the header's controls (the bins, the search, Filter, Sort, the view switch) and the filter bar.
 //! - [`column`]: the kanban board's columns and strips, and the narrow layout's one column at a time.
 //! - [`list`]: the list view.
@@ -9,8 +10,8 @@
 //! - [`moves`]: a task moved by a drop or its menu, and what that asks first ([`move_ask`]).
 //! - [`lasso`]: the lasso and the bar of picked tasks.
 //!
-//! Hooks for the work that comes after G2.2, each marked `HOOK(G2.x)`: stacks gathered into one card and their switch
-//! (G2.3), the pens' tabs and rows (G2.3), the graph view (G2.3), New task's dialog (G2.4).
+//! Stacks ([`crate::stacks`]), a profile board's pens ([`crate::pens`], [`crate::lanes`]), the graph ([`crate::graph`]) and
+//! New task ([`crate::new_task`]) are their own modules, whose state is [`crate::extras::Extras`].
 
 pub mod badges;
 pub mod card;
@@ -48,7 +49,7 @@ use crate::app::AppState;
 use crate::model::{
     self, BoardKind, BoardQuery, BoardTasks, HTask, SortKey, View, WIDE_BOARD, WIDE_VIEWS,
 };
-use crate::parts::{Places, icon, text};
+use crate::parts::Places;
 use crate::stacks::entries::{BoardStacks, Shown};
 use card::CardEnv;
 
@@ -110,6 +111,10 @@ pub struct TaskBoard {
     pub filter_scroll: gpui::ScrollHandle,
     /// The kanban board's sideways scroller, and each column's list of cards: the mirror's scrollers follow them.
     pub kanban_scroll: gpui::ScrollHandle,
+    /// The rows of pens' scroller, both ways: the columns' headers stay at its top, and the pens' at its left.
+    pub lanes_scroll: gpui::ScrollHandle,
+    /// The column the narrow layout shows until one is picked, settled on once the board has tasks (`useBoardColumn`).
+    settled: std::cell::Cell<Option<Status>>,
     /// The narrow layout's column whose tab the tabs were last scrolled to (`scrollIntoView` as the column changes).
     pub tabs_at: std::cell::Cell<Option<Status>>,
     pub column_scrolls: std::cell::RefCell<HashMap<Status, gpui::ScrollHandle>>,
@@ -197,6 +202,8 @@ impl TaskBoard {
             hits_scroll: gpui::ScrollHandle::new(),
             filter_scroll: gpui::ScrollHandle::new(),
             kanban_scroll: gpui::ScrollHandle::new(),
+            lanes_scroll: gpui::ScrollHandle::new(),
+            settled: std::cell::Cell::new(None),
             tabs_at: std::cell::Cell::new(None),
             column_scrolls: Default::default(),
             to_archived: std::cell::Cell::new(false),
@@ -228,6 +235,12 @@ impl TaskBoard {
     }
 
     pub fn view(&self, cx: &App) -> View {
+        // A page switch can pick the graph too, which is extras.rs's.
+        if let Some(e) = self.extras(cx)
+            && e.read(cx).view == crate::extras::View::Graph
+        {
+            return View::Graph;
+        }
         View::parse(BOARD_VIEW.get(&self.app.read(cx).store).as_deref())
     }
 
@@ -238,7 +251,7 @@ impl TaskBoard {
         cx.notify();
     }
 
-    /// The graph view is G2.3's (extras.rs): it's told when the board's view is it (G2.3/G2.4 hook).
+    /// Tells the graph, whose state is extras.rs's, whether the board's view is it.
     fn sync_graph(&self, v: View, cx: &mut App) {
         if let Some(e) = self.app.read(cx).extras.clone() {
             let want = if v == View::Graph {
@@ -308,28 +321,34 @@ impl TaskBoard {
     }
 
     /// The column the narrow layout shows: the one picked last (`ia.board.column.<board>`), else what needs attention,
-    /// else the first with tasks.
+    /// else the first with tasks; which that is doesn't change as the tasks move, or as the filters or the pen do.
     pub fn narrow_column(&self, tasks: &BoardTasks, cx: &App) -> Status {
-        let picked = BOARD_COLUMN
+        let column = BOARD_COLUMN
             .of(&self.kind.key())
             .get(&self.app.read(cx).store)
             .and_then(|s| Status::parse(&s))
-            .filter(|s| tasks.shown_statuses.contains(s));
-        picked.unwrap_or_else(|| {
-            let work: Vec<Status> = tasks
-                .shown_statuses
-                .iter()
-                .copied()
-                .filter(|s| *s != Status::Backlog)
-                .collect();
-            let has = |s: &Status| tasks.count(*s) > 0;
-            work.iter()
-                .find(|s| **s == Status::NeedsAttention && has(s))
-                .or_else(|| work.iter().find(|s| has(s)))
-                .or(work.first())
-                .copied()
-                .unwrap_or(Status::Todo)
-        })
+            .or(self.settled.get());
+        if let Some(s) = column.filter(|s| tasks.shown_statuses.contains(s)) {
+            return s;
+        }
+        let work: Vec<Status> = tasks
+            .shown_statuses
+            .iter()
+            .copied()
+            .filter(|s| *s != Status::Backlog)
+            .collect();
+        let has = |s: &Status| tasks.count(*s) > 0;
+        let first = work
+            .iter()
+            .find(|s| **s == Status::NeedsAttention && has(s))
+            .or_else(|| work.iter().find(|s| has(s)))
+            .or(work.first())
+            .copied()
+            .unwrap_or(Status::Todo);
+        if column.is_none() && tasks.total > 0 {
+            self.settled.set(Some(first));
+        }
+        first
     }
 
     /// A touch pan over the narrow layout's column (`NarrowColumns`' scroll snapping): across, it follows the finger,
@@ -541,12 +560,12 @@ impl TaskBoard {
         tasks
     }
 
-    /// G2.3/G2.4's state, on a profile's board.
+    /// The state of the stacks, the pens, the graph and New task.
     pub fn extras(&self, cx: &App) -> Option<Entity<crate::extras::Extras>> {
         self.app.read(cx).extras.clone()
     }
 
-    /// Opens New task's dialog for a task in column `s` (G2.3/G2.4 hook).
+    /// Opens New task's dialog for a task in column `s`.
     pub fn new_task_in(&self, s: Status, window: &mut Window, cx: &mut App) {
         let app = self.app.read(cx);
         if let Some(e) = app.extras.clone() {
@@ -1024,57 +1043,6 @@ impl TaskBoard {
     }
 }
 
-/// The pens' tabs under a profile board's header (board/Pens.tsx's `PenTabs`): All with its count, the + that makes a
-/// pen, and the pens thread. HOOK(G2.3): the pens' own tabs, the Active and Inactive views, and what they do.
-fn pen_tabs(total: usize, narrow: bool) -> impl IntoElement {
-    div()
-        .flex()
-        .flex_none()
-        .items_end()
-        .h(px(36.))
-        .px(px(if narrow { 6. } else { 12. }))
-        .border_b_1()
-        .border_color(theme::line())
-        .child(
-            div()
-                .flex()
-                .items_center()
-                .gap(px(6.))
-                .h(px(32.))
-                .px(px(10.))
-                .border_b_2()
-                .border_color(theme::accent())
-                .child(text(12.5, 18.75).child(huntaway_a11y::text("All")))
-                .child(
-                    text(11., 16.5)
-                        .text_color(theme::faint())
-                        .child(huntaway_a11y::text(total.to_string())),
-                ),
-        )
-        .child(
-            div()
-                .h(px(32.))
-                .px(px(7.))
-                .flex()
-                .items_center()
-                .child(icon("plus", 14., theme::faint())),
-        )
-        .child(
-            div()
-                .ml_auto()
-                .self_center()
-                .px(px(10.))
-                .flex()
-                .items_center()
-                .gap(px(6.))
-                .text_size(px(12.))
-                .line_height(px(16.))
-                .text_color(theme::muted())
-                .child(icon("messages-square", 14., theme::muted()))
-                .when(!narrow, |d| d.child(huntaway_a11y::text("Pens thread"))),
-        )
-}
-
 impl Render for TaskBoard {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         // Each frame draws the cards anew, and says where.
@@ -1085,17 +1053,11 @@ impl Render for TaskBoard {
         let app = self.app.read(cx);
         let narrow = app.narrow;
         let tasks = self.tasks(cx);
-        // G2.3/G2.4 hook: the graph view is extras.rs's, which a page switch can pick too.
         let extras = self.extras(cx);
-        let stored = self.view(cx);
-        let view = match &extras {
-            Some(e) if e.read(cx).view == crate::extras::View::Graph => View::Graph,
-            Some(_) if stored == View::Graph => {
-                self.sync_graph(View::Graph, cx);
-                View::Graph
-            }
-            _ => stored,
-        };
+        let view = self.view(cx);
+        if view == View::Graph {
+            self.sync_graph(view, cx);
+        }
         let app = self.app.read(cx);
         let route_panel = app.router.panel().map(|p| p.task_id);
         let env = CardEnv {
@@ -1133,7 +1095,6 @@ impl Render for TaskBoard {
                     "Triage is not yet on this server: it comes with threads.",
                 ))
                 .into_any_element(),
-            // G2.3/G2.4 hook: the graph view (board/GraphView.tsx), a profile's board's.
             View::Graph => extras
                 .as_ref()
                 .and_then(|e| {
@@ -1148,27 +1109,20 @@ impl Render for TaskBoard {
                     }
                     crate::extras::graph(e, shown, &env, px(width), window, cx)
                 })
-                .unwrap_or_else(|| {
-                    div()
-                        .p(px(32.))
-                        .text_color(theme::muted())
-                        .child(huntaway_a11y::text(
-                            "The graph view of this board comes with G2.3.",
-                        ))
-                        .into_any_element()
-                }),
-            // G2.3 hook: the Active and Inactive views' rows of pens (lanes.rs).
+                .unwrap_or_else(|| div().into_any_element()),
+            // The Active and Inactive views' rows of pens.
             View::List if lanes.is_some() => {
                 let (e, l) = lanes.as_ref().expect("lanes");
-                crate::lanes::list_lanes(e, l, &tasks, &env, true, cx)
+                crate::lanes::list_lanes(self, e, l, &tasks, &env, cx)
             }
             View::Board if lanes.is_some() && !narrow => {
                 let (e, l) = lanes.as_ref().expect("lanes");
-                crate::lanes::kanban_lanes(self, e, l, &tasks, &env, true, cx)
+                crate::lanes::kanban_lanes(self, e, l, &tasks, &env, cx)
             }
             View::List => list::list_view(self, &tasks, &env, cx).into_any_element(),
             View::Board if narrow => {
-                column::narrow_columns(self, &tasks, &env, window, cx).into_any_element()
+                column::narrow_columns(self, &tasks, lanes.as_ref(), &env, window, cx)
+                    .into_any_element()
             }
             View::Board => column::kanban(self, &tasks, &env, width, cx).into_any_element(),
         };
@@ -1176,15 +1130,10 @@ impl Render for TaskBoard {
         let menu = self.menu.clone();
         let confirm = self.confirm.clone();
         let asking = self.move_dialog(cx);
-        // G2.3/G2.4 hook: the pens' tab bar, and the dialogs over the board (New task, a pen's name).
-        let pen_bar = match (&extras, &self.kind) {
-            (Some(e), BoardKind::Profile { .. }) => Some(crate::pens::tab_bar(e, window, cx)),
-            (Some(_), _) => None,
-            (None, BoardKind::Profile { .. }) => {
-                Some(pen_tabs(tasks.total - tasks.archived.len(), narrow).into_any_element())
-            }
-            _ => None,
-        };
+        let pen_bar = extras
+            .as_ref()
+            .filter(|_| matches!(self.kind, BoardKind::Profile { .. }))
+            .map(|e| crate::pens::tab_bar(e, window, cx));
         // New task's dialog opens over any board (a project's too), not only where the pens are.
         let extra_overlays = self
             .app
@@ -1220,7 +1169,7 @@ impl Render for TaskBoard {
             .child(header)
             .children(self.notice(&tasks, narrow))
             .children(pen_bar)
-            // G2.3 hook: why a change of pens failed.
+            // Why a change of pens failed.
             .children(
                 extras
                     .as_ref()

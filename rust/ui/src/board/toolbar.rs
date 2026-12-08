@@ -82,7 +82,7 @@ pub fn controls(
     if wide {
         out.extend(query_controls(b, false, window, cx));
     }
-    // G2.3/G2.4 hook: the stacks' switch (StackCard.tsx's `StacksSwitch`), on the kanban board with stacks.
+    // The stacks' switch (StackCard.tsx's `StacksSwitch`), on the kanban board with stacks.
     if tasks.stacks.as_ref().is_some_and(|s| s.any)
         && let Some(e) = b.extras(cx)
     {

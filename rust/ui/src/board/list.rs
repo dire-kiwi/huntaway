@@ -145,8 +145,7 @@ pub fn list_view(
 ) -> impl IntoElement {
     let manual = b.sort(cx) == SortKey::Manual;
     let backlog_open = b.backlog_open(cx);
-    let can_add_tasks =
-        !tasks.projects.is_empty() || matches!(b.kind, model::BoardKind::Profile { .. });
+    let can_add_tasks = b.can_add(tasks, cx);
     let mut env = env.clone();
     env.wide = true;
     let narrow = env.narrow;
@@ -207,7 +206,6 @@ pub fn list_view(
                             )),
                         )
                         .when(can_add_tasks && model::can_add(s), |d| {
-                            // HOOK(G2.4): New task's dialog in this section.
                             d.child(
                                 div()
                                     .id(SharedString::from(format!("list-new-{}", s.as_str())))

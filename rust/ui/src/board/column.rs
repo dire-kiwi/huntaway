@@ -74,7 +74,7 @@ pub fn cards(
             .child(card::task_card(t, env, false))
     };
     let extras = b.extras(cx);
-    // The pens' labels and a spread stack's tab (G2.3/G2.4's).
+    // The pens' labels and a spread stack's tab (extras.rs).
     let card = |t: &HTask| match &extras {
         Some(e) => {
             let tab = stacks
@@ -237,7 +237,7 @@ fn column_node(s: Status) -> Node {
 }
 
 /// A small square icon button (`IconButton` with `h-6 w-6`), named by its `title`.
-fn small_button(id: SharedString, name: &str, title: String) -> gpui::Stateful<gpui::Div> {
+pub fn small_button(id: SharedString, name: &str, title: String) -> gpui::Stateful<gpui::Div> {
     div()
         .id(id)
         .child(huntaway_a11y::open(
@@ -333,8 +333,7 @@ pub fn kanban(
     let mut env = env.clone();
     // The column's border, its list's padding, the card's border and padding.
     env.wide = column_w - 2. - 16. - 2. - 24. >= 254.;
-    let can_add_tasks =
-        !tasks.projects.is_empty() || matches!(b.kind, model::BoardKind::Profile { .. });
+    let can_add_tasks = b.can_add(tasks, cx);
     let columns: Vec<AnyElement> = statuses
         .iter()
         .zip(&strips)
@@ -387,7 +386,6 @@ pub fn kanban(
                                     .items_center()
                                     .gap(px(2.))
                                     .when(can_add_tasks && model::can_add(s), |d| {
-                                        // HOOK(G2.4): New task's dialog in this column.
                                         d.child(
                                             small_button(
                                                 format!("new-in-{}", s.as_str()).into(),
@@ -549,6 +547,7 @@ fn strip_inside(
 pub fn narrow_columns(
     b: &TaskBoard,
     tasks: &BoardTasks,
+    lanes: Option<&(gpui::Entity<crate::extras::Extras>, crate::lanes::Lanes)>,
     env: &CardEnv,
     window: &Window,
     cx: &mut Context<TaskBoard>,
@@ -570,8 +569,7 @@ pub fn narrow_columns(
             cx.notify();
         }
     }
-    let can_add_tasks =
-        !tasks.projects.is_empty() || matches!(b.kind, model::BoardKind::Profile { .. });
+    let can_add_tasks = b.can_add(tasks, cx);
     let ids: Vec<String> = tasks.cards(shown).iter().map(|t| t.id.clone()).collect();
     let mut env = env.clone();
     env.wide = true;
@@ -702,25 +700,34 @@ pub fn narrow_columns(
                         .flex_1()
                         .min_h_0()
                         .overflow_y_scroll()
-                        .gap(px(8.))
+                        .gap(px(if lanes.is_some() { 16. } else { 8. }))
                         .px(px(12.))
                         .pt(px(12.))
                         .pb(px(24.))
-                        .on_drag_move(cx.listener(
-                            move |b, e: &DragMoveEvent<DraggedTask>, _, cx| {
-                                if e.bounds.contains(&e.event.position) {
-                                    b.drag_over(shown, &ids, e.event.position.y, cx);
-                                }
-                            },
-                        ))
-                        .on_drop(
-                            cx.listener(move |b, d: &DraggedTask, _, cx| b.dropped(d, shown, cx)),
-                        )
+                        // In rows of pens, each row takes what's dropped on it.
+                        .when(lanes.is_none(), |d| {
+                            d.on_drag_move(cx.listener(
+                                move |b, e: &DragMoveEvent<DraggedTask>, _, cx| {
+                                    if e.bounds.contains(&e.event.position) {
+                                        b.drag_over(shown, &ids, e.event.position.y, cx);
+                                    }
+                                },
+                            ))
+                            .on_drop(
+                                cx.listener(move |b, d: &DraggedTask, _, cx| {
+                                    b.dropped(d, shown, cx)
+                                }),
+                            )
+                        })
                         .relative()
                         .left(px(swiped))
-                        .children(cards(b, tasks, &env, shown, cx))
+                        .children(match lanes {
+                            Some((e, l)) => {
+                                crate::lanes::narrow_lanes(b, e, l, tasks, &env, shown, cx)
+                            }
+                            None => cards(b, tasks, &env, shown, cx),
+                        })
                         .when(can_add_tasks && model::can_add(shown), |d| {
-                            // HOOK(G2.4): New task's dialog in this column.
                             d.child(
                                 div()
                                     .id("new-in-column")

@@ -58,6 +58,40 @@
       "why": "G2.3: the Release pen's tab, with the Active and Inactive views, the inactive pens, the pen's and the pens thread. Measured 1.42%, 0.54% outside"
     },
     {
+      "name": "pens.lanes",
+      "path": "/",
+      "steps": ["click role=tab[name=/^Active/]", "wait role=button[name=/^Release/]"],
+      "query": {
+        "pen": " active"
+      },
+      "seed": "tests/parity/ui-seed.sh",
+      "threshold": 1.4,
+      "outside": 0.5,
+      "why": "HE-141: the Active view, a row for each active pen. Measured 1.09%, 0.32% outside"
+    },
+    {
+      "name": "pens.lanes.phone",
+      "path": "/",
+      "steps": ["click role=tab[name=/^Active/]", "wait role=button[name=/^Release/]"],
+      "actions": [
+        {
+          "click": [70, 155]
+        },
+        {
+          "wait": 300
+        }
+      ],
+      "query": {
+        "pen": " active"
+      },
+      "seed": "tests/parity/ui-seed.sh",
+      "threshold": 3,
+      "size": "390x844",
+      "touch": true,
+      "outside": 1,
+      "why": "HE-141: the Active view on a phone: To do picked by its tab, its tasks under their pens' headers. Measured 2.72%, 0.96% outside: each card is a fraction of a pixel taller in Chromium, which adds up down the column"
+    },
+    {
       "name": "graph",
       "path": "/",
       "steps": ["click Graph", "wait Not linked to other tasks"],

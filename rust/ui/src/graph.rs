@@ -561,7 +561,7 @@ fn drawn_node(
         .justify_center()
         .rounded(px(6.))
         .border_1()
-        .border_l(px(3.))
+        .border_l_0()
         .border_color(if ghost {
             theme::line().into()
         } else if task.status == WireStatus::NeedsAttention {
@@ -577,22 +577,28 @@ fn drawn_node(
                 d.bg(theme::panel_2())
             }
         })
-        .pl(px(10.))
+        .pl(px(13.))
         .pr(px(10.))
         .py(px(6.))
         .cursor_pointer()
         .hover(|s| s.bg(theme::raised()).border_color(theme::line_strong()))
-        // The left border in the status colour, over the box's own (GPUI gives a box one border colour); the box doesn't
-        // clip, which would cut it off.
+        // The left border, in the status's colour: GPUI gives a box one border colour and paints it over what's in the box,
+        // so it's the first 3px of a box with the same corners, where the box has no border.
         .child(
             div()
                 .absolute()
-                .left(px(-3.))
+                .left_0()
                 .top(px(-1.))
                 .bottom(px(-1.))
                 .w(px(3.))
-                .rounded_l(px(6.))
-                .bg(theme::status(st)),
+                .overflow_hidden()
+                .child(
+                    div()
+                        .w(px(12.))
+                        .h_full()
+                        .rounded_l(px(6.))
+                        .bg(theme::status(st)),
+                ),
         )
         .child(
             div()

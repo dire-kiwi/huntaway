@@ -2,8 +2,8 @@
 //! group's note while it has no projects left.
 
 use gpui::{
-    AnyElement, Context, IntoElement, ParentElement, SharedString, Styled, Window, div, prelude::*,
-    px,
+    AnyElement, App, Context, IntoElement, ParentElement, SharedString, Styled, Window, div,
+    prelude::*, px,
 };
 use huntaway_a11y::A11yExt as _;
 use huntaway_client::route::Route;
@@ -99,10 +99,7 @@ impl TaskBoard {
             .filter(|_| project_settings.is_some())
             .filter(|p| board.host_has(&p.host_id, crate::images::CAPABILITY))
             .map(|p| crate::images::gallery_button(&self.app, &p.id));
-        // A profile's board takes scratch tasks only where a host of the profile runs agents (`scratchHost`).
-        let can_add = !tasks.projects.is_empty()
-            || matches!(&self.kind, BoardKind::Profile { name, .. }
-                if crate::new_task::scratch_profile(&self.app.read(cx).board, name).is_some());
+        let can_add = self.can_add(tasks, cx);
         div()
             .child(huntaway_a11y::open(huntaway_a11y::Node::new(
                 huntaway_a11y::Role::Banner,
@@ -186,6 +183,14 @@ impl TaskBoard {
             .children(window_controls::bar_end(20.))
     }
 
+    /// Whether tasks can be made on the board: in its projects, or on a profile's, scratch tasks, where a host of the
+    /// profile runs agents (`scratchHost`).
+    pub fn can_add(&self, tasks: &BoardTasks, cx: &App) -> bool {
+        !tasks.projects.is_empty()
+            || matches!(&self.kind, BoardKind::Profile { name, .. }
+                if crate::new_task::scratch_profile(&self.app.read(cx).board, name).is_some())
+    }
+
     /// A group's projects, each of which opens its own board, after its host's name where there are several.
     fn group_projects(&self, tasks: &BoardTasks, host: Option<&str>) -> impl IntoElement {
         let last = tasks.projects.len().saturating_sub(1);
@@ -263,8 +268,7 @@ impl TaskBoard {
     }
 }
 
-/// A board's New task button (`NewTaskButton`): just its + in the narrow layout. HOOK(G2.4): it opens New task's
-/// dialog.
+/// A board's New task button (`NewTaskButton`): just its + in the narrow layout.
 fn new_task_button(narrow: bool, window: &Window) -> gpui::Stateful<gpui::Div> {
     div()
         .child(huntaway_a11y::open(

@@ -550,15 +550,19 @@ fn levels_badge(t: &HTask, env: &CardEnv, compact: bool) -> Option<AnyElement> {
                 Node::new(Role::Text).title(title.clone()),
             ))
             .tooltip(huntaway_widgets::tooltip::text(title))
-            .child(icon(
-                if stacked {
-                    "layers"
-                } else {
-                    "arrow-up-from-line"
-                },
-                11.,
-                muted,
-            ))
+            .child(
+                icon(
+                    if stacked {
+                        "layers"
+                    } else {
+                        "arrow-up-from-line"
+                    },
+                    11.,
+                    muted,
+                )
+                // `rotate-180`
+                .with_transformation(gpui::Transformation::rotate(gpui::percentage(0.5))),
+            )
             .child(huntaway_a11y::text(levels.len().to_string()))
             .children(words(env, compact, word))
             .into_any_element(),

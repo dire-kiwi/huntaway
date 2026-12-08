@@ -101,3 +101,50 @@ test("the Active and Inactive views show a row for each pen", async () => {
     await ui.run([`click ${tab("All")}`, `wait ${EDIT}`, `wait ${DRAG}`, `gone ${lane("Today")}`])
   })
 })
+
+// HE-141: the rows scroll both ways under the columns' headers, beside the pens'.
+test("the columns' and the pens' headers stay in view as the rows scroll", async () => {
+  await withBrowser(server, { size: "1000x420" }, async (ui) => {
+    const { page } = ui
+    await ui.run(["goto /profile/Default", `click ${tab("Active")}`, `wait ${lane("Today")}`, `wait ${REVIEW}`])
+    const add = page.getByTitle("New task in To do", { exact: true })
+    const at = async (target) => {
+      const { x, y } = await target.boundingBox()
+      return [Math.round(x), Math.round(y)]
+    }
+    const [x, y] = await at(add)
+    const [penX, penY] = await at(page.locator(lane("Today")))
+    await page.mouse.move(600, 300)
+    await page.mouse.wheel(0, 40)
+    await eventually(async () => assert.deepEqual(await at(page.locator(lane("Today"))), [penX, penY - 40]))
+    assert.deepEqual(await at(add), [x, y])
+    await page.mouse.wheel(80, 0)
+    await eventually(async () => assert.deepEqual(await at(add), [x - 80, y]))
+    assert.deepEqual(await at(page.locator(lane("Today"))), [penX, penY - 40])
+    await add.click()
+    await ui.run(["wait [data-modal]"])
+  })
+})
+
+// HE-141: at a phone's width, the column shown has its tasks under their pens' headers.
+test("the narrow layout's column is in rows of pens too", async () => {
+  await withBrowser(server, { size: "390x844" }, async (ui) => {
+    const { page } = ui
+    await ui.run(["goto /profile/Default", `click ${tab("Active")}`, `click ${tab("In review")}`])
+    const column = page.getByRole("tabpanel", { name: "In review" })
+    const pen = (name) => column.getByRole("region", { name: `The ${name} pen` })
+    await pen("Today").getByText(WAITING).waitFor()
+    await pen("Billing").getByText(REVIEW).waitFor()
+    assert.equal(await pen("Today").getByText(REVIEW).count(), 0)
+    assert.match(await pen("Today").locator("[data-pen-lane]").textContent(), /Today\s*1/)
+    // The columns scroll smoothly to the one picked: a click on the way there would land beside its button.
+    await eventually(async () => assert.equal((await column.boundingBox()).x, 0))
+    await pen("Today").getByRole("button", { expanded: true }).click()
+    await pen("Today").getByText(WAITING).waitFor({ state: "detached" })
+    await pen("Billing").getByText(REVIEW).waitFor()
+    await pen("Today").getByRole("button", { expanded: false }).click()
+    await pen("Today").getByText(WAITING).waitFor()
+    await ui.run([`click ${tab("Inactive")}`, `click ${tab("Backlog")}`])
+    await page.getByRole("tabpanel", { name: "Backlog" }).getByRole("region", { name: "The Parked pen" }).getByText(IDEA).waitFor()
+  })
+})

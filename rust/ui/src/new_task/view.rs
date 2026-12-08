@@ -121,7 +121,6 @@ impl Render for NewTask {
             self.input
                 .update(cx, |i, cx| i.set_placeholder(placeholder, cx));
         }
-        let narrow = huntaway_widgets::narrow(window);
         let head = format!("New {}", facts.noun);
         let title_text = format!(
             "{head} {} {}",
@@ -446,9 +445,7 @@ impl Render for NewTask {
                     })
                     .child(
                         div()
-                            // `-my-1`; on a line of its own (a phone), Chromium gives it its whole 28px line under the toggles.
-                            .mt(px(if narrow { 0. } else { -4. }))
-                            .mb(px(if narrow { 0. } else { -4. }))
+                            .my(px(-4.))
                             .ml_auto()
                             .flex()
                             .items_center()
@@ -472,17 +469,21 @@ impl Render for NewTask {
                             })
                             // HE-89: dictating the description, at its caret.
                             .children(self.dictation.clone())
+                            // Its file field in with it, so that the row's gap isn't put after the button too.
                             .child(
-                                huntaway_widgets::focus::button(ghost(
-                                    "attach",
-                                    Icon::Paperclip,
-                                    "Attach files",
-                                ))
-                                .tooltip(huntaway_widgets::tooltip::text(ATTACH_TITLE))
-                                .on_click(attach_click)
-                                .a11y(Node::new(Role::Button).title(ATTACH_TITLE)),
-                            )
-                            .child(files::input(&this)),
+                                div()
+                                    .child(
+                                        huntaway_widgets::focus::button(ghost(
+                                            "attach",
+                                            Icon::Paperclip,
+                                            "Attach files",
+                                        ))
+                                        .tooltip(huntaway_widgets::tooltip::text(ATTACH_TITLE))
+                                        .on_click(attach_click)
+                                        .a11y(Node::new(Role::Button).title(ATTACH_TITLE)),
+                                    )
+                                    .child(files::input(&this)),
+                            ),
                     ),
             )
             .when(facts.linking && !self.links.is_empty(), |d| {
