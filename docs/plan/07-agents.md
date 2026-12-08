@@ -1216,11 +1216,17 @@ was the reference for the protocol and Antigravity's dialect.
   still rewind), a system prompt (put before the first prompt of a new session).
 - **The board's tools** reach the agent as MCP servers in `session/new`: the board's own server over HTTP (as for an
   older Codex session: `in_process` false) and the others of `mcp.json`. An agent that doesn't take http MCP servers
-  (Antigravity doesn't) gets each through `huntaway mcp-stdio <url>`, a stdio-to-HTTP MCP bridge (`apps/server/src/mcp-stdio.ts`),
+  (Antigravity before 1.5.26) gets each through `huntaway mcp-stdio <url>`, a stdio-to-HTTP MCP bridge (`apps/server/src/mcp-stdio.ts`),
   with the run's bearer secret in its environment. Antigravity 1.5.25 names MCP calls `mcp_<server>_<tool>` (single
   underscore, in `toolCall.name` and `title: "Run mcp_<server>_<tool>"`, without `_meta.is_mcp_tool_call`), which the
   adapter validates as a bare identifier and splits against the session's `mcp_servers` (ranking exact and sanitized
-  prefixes together by longest prefix first, marking ties `server_named: false`). `acp/requestPermission` carries the
+  prefixes together by longest prefix first, marking ties `server_named: false`). From 1.5.26 it takes http MCP servers
+  and loads a session's MCP tools on demand (1.5.25 declared them all and dropped the largest over its budget,
+  `update_task` and `create_task` among them; HE-156): the model reads a tool's schema from a file and calls it with
+  `call_mcp_tool`, whose ACP call has kind `execute`, title `MCP Tool <tool>` and `rawInput: {ServerName, ToolName,
+  Arguments}`. The adapter takes a call of that `name` for the MCP call inside it before it looks at the kind, with
+  `server_named` true only for one of the session's `mcp_servers`. No board tool has `""` among an `enum`'s values
+  (`Blank` in `mcp/tool.ts`): Gemini refuses a request that declares one. `acp/requestPermission` carries the
   call's `server`, `server_tool` and `server_named`: the board's own tools (`BOARD_TOOLS`) run unasked when
   `server_named` is true, and the run's other pre-approved inbuilt/project MCP tools (`acp.json`'s `approved_mcp`:
   explicit tool lists for `browser`, pre-approved plugins such as `docs`, every `gh` tool (HE-155:

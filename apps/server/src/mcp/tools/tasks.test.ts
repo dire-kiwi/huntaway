@@ -585,6 +585,8 @@ describe("task tools", () => {
       for (const tool of yield* servers.tools("huntaway", "thread")) {
         assert.strictEqual(at(tool.inputSchema, "type"), "object", tool.name)
         assert.isUndefined(at(tool.inputSchema, "not"), tool.name)
+        // Gemini refuses every request with a tool that has an empty string among an enum's values (`Blank`).
+        assert.notMatch(yield* toJson(tool.inputSchema), /"enum":\[(?:[^\]]*,)?""[,\]]/u, tool.name)
       }
       const reviewers = (yield* servers.tools("huntaway", "review"))
         .map((t) => t.name)

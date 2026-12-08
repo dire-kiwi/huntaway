@@ -18,8 +18,8 @@ import type { PermissionOption, PermissionRequest, PromptUsage, SessionUpdate, T
 // - A tool call is an item from its first `tool_call` (once it says enough: an `execute` call its command, an edit its
 //   changes; or a permission is asked about it, or it's done) to the `tool_call_update` that says it's `completed` or
 //   `failed`: a `commandExecution` (kind `execute`, or a command in Antigravity's `rawInput` keys), a `fileChange` (a
-//   `diff` content, or kind `edit`/`delete`/`move`), an `mcpToolCall` (Antigravity's `_meta.is_mcp_tool_call`, or an
-//   `mcp__<server>__<tool>` title), else a `dynamicToolCall` in namespace `acp` named for its kind (or its title). A call
+//   `diff` content, or kind `edit`/`delete`/`move`), an `mcpToolCall` (Antigravity's `call_mcp_tool`, whatever its kind,
+//   or `_meta.is_mcp_tool_call`, or an `mcp__<server>__<tool>` title), else a `dynamicToolCall` in namespace `acp` named for its kind (or its title). A call
 //   whose permission the board refused is `declined` (denied in the thread).
 // - A plan is `turn/plan/updated`; a `usage_update` (the context's size) and the prompt's `usage` (the turn's tokens)
 //   `thread/tokenUsage/updated`, whose `total` adds up the run's turns.
@@ -263,12 +263,31 @@ const singleUnderscoreMcp = (
 }
 
 /**
- * An MCP server's tool call: its server, tool and arguments, if it is one. Antigravity 1.5.25 names them
+ * Antigravity's own tool for calling an MCP tool it loads on demand, as it does all of a session's from 1.5.26. The call's
+ * kind is `execute` and its title `MCP Tool <tool>`; the server, tool and arguments are in `rawInput`.
+ */
+const CALL_MCP_TOOL = "call_mcp_tool"
+const callsMcpTool = (f: ToolCallFields): boolean => (f.name ?? "").trim() === CALL_MCP_TOOL
+
+/** What a `call_mcp_tool` calls, once it says; `named` only for one of the session's servers, not a user's global one. */
+const calledMcpTool = (f: ToolCallFields, servers: ReadonlyArray<string>): Mcp | null => {
+  const server = firstStr(f.rawInput, ["ServerName"])
+  const tool = firstStr(f.rawInput, ["ToolName"])
+  if (server === null || tool === null) return null
+  const given = isRecord(f.rawInput) ? f.rawInput["Arguments"] : undefined
+  const args = isRecord(given) ? given : given === undefined || given === null ? {} : { input: given }
+  return { server, tool, args, named: servers.includes(server) }
+}
+
+/**
+ * An MCP server's tool call: its server, tool and arguments, if it is one. Antigravity calls them with `call_mcp_tool`
+ * (1.5.26, `calledMcpTool`); one it was given up front, and every one in 1.5.25, it names
  * `mcp_<server>_<tool>` (with `title: "Run mcp_<server>_<tool>"` and the call's arguments directly in `rawInput`);
  * earlier/other agents mark them `_meta.is_mcp_tool_call` with `rawInput: {server, tool, arguments}` or title them
  * `mcp__<server>__<tool>`. A call of one of the board's tools on a server it doesn't name is the board's.
  */
 const mcpOf = (f: ToolCallFields, servers: ReadonlyArray<string>): Mcp | null => {
+  if (callsMcpTool(f)) return calledMcpTool(f, servers)
   const raw = isRecord(f.rawInput) ? f.rawInput : undefined
   const name = (f.name ?? "").trim()
   const title = (f.title ?? "")
@@ -310,8 +329,12 @@ const mcpOf = (f: ToolCallFields, servers: ReadonlyArray<string>): Mcp | null =>
 /** `acp/requestPermission`'s fields for an MCP call: its `server` and `server_tool`, and `server_named`. */
 const mcpFields = (mcp: Mcp | null) => (mcp === null ? { server_named: false } : { server: mcp.server, server_tool: mcp.tool, server_named: mcp.named })
 
-/** What a call is. A command or an edit by its kind (or content) first, whatever its title says. */
+/**
+ * What a call is. `call_mcp_tool` by its name (the agent's own, not text the model wrote); else a command or an edit by its
+ * kind (or content) first, whatever its title says.
+ */
 const typeOf = (f: ToolCallFields, servers: ReadonlyArray<string>): ItemType => {
+  if (callsMcpTool(f)) return "mcpToolCall"
   if (f.kind === "execute") return "commandExecution"
   if ((f.content ?? []).some((c) => isRecord(c) && c["type"] === "diff") || ["edit", "delete", "move"].includes(f.kind ?? "")) return "fileChange"
   if (mcpOf(f, servers) !== null) return "mcpToolCall"
@@ -319,9 +342,12 @@ const typeOf = (f: ToolCallFields, servers: ReadonlyArray<string>): ItemType => 
   return "dynamicToolCall"
 }
 
-/** Whether a call says enough to be shown: a command its command, an edit its changes. */
-const ready = (f: ToolCallFields, type: ItemType): boolean =>
-  type === "commandExecution" ? commandOf(f, true) !== null : type === "fileChange" ? changesOf(f).length > 0 : true
+/** Whether a call says enough to be shown: a command its command, an edit its changes, a `call_mcp_tool` its tool. */
+const ready = (f: ToolCallFields, type: ItemType): boolean => {
+  if (type === "commandExecution") return commandOf(f, true) !== null
+  if (type === "fileChange") return changesOf(f).length > 0
+  return !callsMcpTool(f) || calledMcpTool(f, []) !== null
+}
 
 /** What a call's result says, as text: its text content, else Antigravity's output keys, else its raw output. */
 const outputOf = (f: ToolCallFields): string => {

@@ -8,7 +8,7 @@ import { toJson } from "../../platform/columns.ts"
 import { ProjectRepo } from "../../projects/ProjectRepo.ts"
 import { makeReach } from "../resolve.ts"
 import type { Reach } from "../resolve.ts"
-import { ApprovalKind, ForPlanning, ForReviewers, Rerunnable, ToolError } from "../tool.ts"
+import { ApprovalKind, Blank, ForPlanning, ForReviewers, Rerunnable, ToolError } from "../tool.ts"
 import { asker, boardTool, given, Json, PROJECT_ONE, ProfileArg, told } from "./common.ts"
 import type { JsonObject } from "./common.ts"
 
@@ -34,8 +34,6 @@ export const GetProject = Tool.make("get_project", {
   .annotate(Rerunnable, true)
   .annotate(ForReviewers, true)
   .annotate(ForPlanning, true)
-
-const PERMISSION_MODES = [...PermissionMode.literals, ""] as const
 
 const copyFiles = Schema.String.annotate({
   description:
@@ -105,7 +103,7 @@ export const UpdateProject = Tool.make("update_project", {
       }),
     ),
     permission_mode: Schema.optionalKey(
-      Schema.Literals(PERMISSION_MODES).annotate({
+      Schema.Union([PermissionMode, Blank]).annotate({
         description: "Needs approval. What the project's agents may do without asking the user, over the host's default",
       }),
     ),

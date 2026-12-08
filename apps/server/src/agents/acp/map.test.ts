@@ -111,6 +111,15 @@ const OPTIONS = [
   { optionId: "deny", name: "Deny", kind: "reject_once" },
 ]
 
+/** An MCP call as `agy acp` 1.5.26 sends it. */
+const mcpToolCall = (toolCallId: string, ServerName: string, ToolName: string, Arguments: unknown) => ({
+  toolCallId,
+  name: "call_mcp_tool",
+  kind: "execute",
+  title: `MCP Tool ${ToolName}`,
+  rawInput: { Arguments, ServerName, ToolName },
+})
+
 describe("ACP to Codex lines", () => {
   it("a reply, a command with its output, an edit and a denied call make the thread's items", () => {
     const r = new Run()
@@ -435,6 +444,48 @@ describe("ACP to Codex lines", () => {
       ["acp/requestPermission", "global", "lookup", false, "Prompt"],
       ["item/commandExecution/requestApproval", null, null, null, "Prompt"],
     ])
+  })
+
+  it("Antigravity 1.5.26's call_mcp_tool is the call of the server's tool it names, not a command (HE-156)", () => {
+    const r = new Run()
+    r.state = initialState("s", "sess-1", ["huntaway", "gh"])
+    r.turn()
+    const rename = mcpToolCall("u1", "huntaway", "update_task", { task_id: "TES-1", title: "Renamed" })
+    r.acp({ sessionUpdate: "tool_call", ...rename, status: "in_progress" })
+    r.ask(1, { toolCall: { ...rename, status: "pending" }, options: OPTIONS })
+    r.acp({ sessionUpdate: "tool_call_update", ...rename, status: "completed", rawOutput: "renamed" })
+    r.ask(2, { toolCall: mcpToolCall("g1", "gh", "pr_merge", { pr: "42" }), options: OPTIONS })
+    // A server that isn't one of the session's (a user's global one), and arguments that aren't an object, are asked about.
+    r.ask(3, { toolCall: mcpToolCall("o1", "global", "lookup", "x"), options: OPTIONS })
+    // One that doesn't say its tool yet isn't shown until it does; asked about before that, it's nobody's.
+    const bare = { name: "call_mcp_tool", kind: "execute", title: "MCP Tool" }
+    const before = r.lines.length
+    r.acp({ sessionUpdate: "tool_call", toolCallId: "l1", ...bare, status: "pending" })
+    assert.strictEqual(r.lines.length, before)
+    r.acp({ sessionUpdate: "tool_call_update", ...mcpToolCall("l1", "huntaway", "get_task", {}), status: "in_progress" })
+    r.ask(4, { toolCall: { toolCallId: "n1", ...bare }, options: OPTIONS })
+    // Only the call's name says so: a command's title or input doesn't.
+    r.ask(5, { toolCall: { ...mcpToolCall("c1", "huntaway", "get_task", {}), name: "run_command", title: "call_mcp_tool" }, options: OPTIONS })
+    const asked = r
+      .requests()
+      .map(({ request: q }) => [
+        q.method,
+        field(q.params, "server"),
+        field(q.params, "server_tool"),
+        field(q.params, "server_named"),
+        field(q.params, "input"),
+        classify(q)._tag,
+      ])
+    assert.deepStrictEqual(asked, [
+      ["acp/requestPermission", "huntaway", "update_task", true, { task_id: "TES-1", title: "Renamed" }, "Answer"],
+      ["acp/requestPermission", "gh", "pr_merge", true, { pr: "42" }, "Prompt"],
+      ["acp/requestPermission", "global", "lookup", false, { input: "x" }, "Prompt"],
+      ["acp/requestPermission", null, null, false, {}, "Prompt"],
+      ["item/commandExecution/requestApproval", null, null, null, null, "Prompt"],
+    ])
+    const shown = r.call("update_task")
+    assert.deepStrictEqual([shown.server, shown.input, shown.status], ["huntaway", { task_id: "TES-1", title: "Renamed" }, "completed"])
+    assert.strictEqual(r.call("get_task").server, "huntaway")
   })
 
   it("Antigravity's MCP calls: the server, tool and arguments its rawInput wraps; a board tool its title names", () => {
