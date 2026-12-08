@@ -143,6 +143,16 @@ pub fn sort_projects(projects: &mut [HostItem<Project>]) {
     });
 }
 
+impl Board {
+    /// Whether host `id` has the named capability (hosts.ts' `hostHas`). The host this UI is served from has them all.
+    pub fn host_has(&self, id: &str, capability: &str) -> bool {
+        self.hosts
+            .iter()
+            .find(|h| h.id == id)
+            .is_some_and(|h| h.local || h.capabilities.iter().any(|c| c == capability))
+    }
+}
+
 fn own_host(id: &str, view: &SessionView, local: bool) -> Host {
     let info = view.info.as_ref();
     Host {

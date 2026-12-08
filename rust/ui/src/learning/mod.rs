@@ -118,16 +118,19 @@ pub(crate) fn crumb(
     app: &Entity<AppState>,
     to: Route,
 ) -> AnyElement {
-    let app = app.clone();
+    let (app, label) = (app.clone(), label.into());
     div()
         .id(id)
+        .min_w_0()
+        .truncate()
         .text_px(12.5)
         .line_height(px(18.75))
         .text_color(theme::muted())
         .hover(|s| s.text_color(theme::fg()))
         .cursor_pointer()
         .on_click(move |_, _, cx| app.update(cx, |a, cx| a.go(&to, cx)))
-        .child(label.into())
+        .child(label.clone())
+        .a11y(huntaway_a11y::button(label))
         .into_any_element()
 }
 

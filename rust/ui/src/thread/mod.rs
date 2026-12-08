@@ -51,9 +51,13 @@ use text::Drift;
 /// The key [`ThreadView::settle`] keeps the last row's bottom's move under.
 const TAIL: &str = "\u{0}tail";
 
-/// Thread.tsx's thread column: `max-w-3xl` (768px) with `px-5`.
+/// Thread.tsx's thread column: `max-w-3xl` (768px).
 pub const COLUMN: f32 = 768.;
-const PAD_X: f32 = 20.;
+
+/// The column's padding beside its rows, and over the first and under the last: `px-5 py-6 narrow:px-3 narrow:py-4`.
+fn pads(narrow: bool) -> (f32, f32) {
+    if narrow { (12., 16.) } else { (20., 24.) }
+}
 
 /// What the list shows, one entry a row (`space-y-4` between them).
 #[derive(Clone, Debug)]
@@ -137,7 +141,9 @@ pub struct ThreadView {
     pub fold_turns: bool,
     /// Draw the page's thin scrollbar beside the rows when they overflow (Chromium's; headless Chromium, as the screenshots
     /// take the React page, hides its scrollbars).
-    pub scrollbar: bool,
+    scrollbar: bool,
+    /// The window is a phone's (`narrow:`), as of the last frame.
+    narrow: bool,
     markdowns: RefCell<HashMap<String, Entity<Markdown>>>,
     /// Each entry's drift as last laid out (see [`text::Drift`]), with the Markdown documents in it, by its key.
     drifts: HashMap<String, (Drift, Vec<Entity<Markdown>>)>,
@@ -234,7 +240,8 @@ impl ThreadView {
             viewing: None,
             older_failed: false,
             fold_turns: false,
-            scrollbar: true,
+            scrollbar: SCROLLBARS.get(),
+            narrow: false,
             markdowns: RefCell::new(HashMap::new()),
             drifts: HashMap::new(),
             drift: Drift::default(),
@@ -649,13 +656,14 @@ impl ThreadView {
             && old_mid != new_mid
         {
             let viewport = self.list.viewport_bounds();
-            // The space above a row is 24px for the column's first (`py-6`), 16 for the rest: what's kept in place is
-            // the row's content, not its box.
+            // The space above a row is 24px for the column's first (`py-6`; a phone's 16), 16 for the rest: what's kept
+            // in place is the row's content, not its box.
+            let over_first = pads(self.narrow).1;
             let pad = |entries: &[Entry], ix: usize| {
                 if entries[..ix].iter().any(Entry::in_column) {
                     16.
                 } else {
-                    24.
+                    over_first
                 }
             };
             // The first row after the change, if it's on screen: one below it (rows put in below what's on screen, a
@@ -1002,10 +1010,12 @@ impl ThreadView {
                     .in_group(column_node()),
             )
             .into_any_element();
+        let (beside, over) = pads(self.narrow);
         column(
             body,
-            if first_in_column { 24. } else { 16. } + fix,
-            if last { 24. + tail } else { 0. },
+            beside,
+            if first_in_column { over } else { 16. } + fix,
+            if last { over + tail } else { 0. },
         )
         .a11y(node)
         .into_any_element()
@@ -1132,6 +1142,7 @@ impl ThreadView {
         // Its column is one row starting on a whole pixel (under the 40px bar), counted afresh each frame: not what the
         // main thread's last entry left (whose cells would pile up frame by frame).
         self.drift = Drift::default();
+        let (beside, over) = pads(self.narrow);
         div()
             .flex()
             .flex_col()
@@ -1145,7 +1156,12 @@ impl ThreadView {
                     .overflow_y_scroll()
                     .track_scroll(&self.sub_scroll)
                     .children(older)
-                    .child(column(self.render_subagent_own(&sub, window, cx), 24., 24.))
+                    .child(column(
+                        self.render_subagent_own(&sub, window, cx),
+                        beside,
+                        over,
+                        over,
+                    ))
                     .a11y(
                         huntaway_a11y::handle_scroller(&self.sub_scroll)
                             .key("scroller")
@@ -1160,7 +1176,14 @@ impl ThreadView {
 /// Where an element was drawn, once it is.
 type DrawnAt = Rc<std::cell::Cell<Option<gpui::Bounds<gpui::Pixels>>>>;
 
+/// Whether threads made from now on draw their scrollbar ([`ThreadView::scrollbar`]): not for the screenshots compared
+/// with headless Chromium's.
+pub fn set_scrollbars(shown: bool) {
+    SCROLLBARS.set(shown);
+}
+
 thread_local! {
+    static SCROLLBARS: std::cell::Cell<bool> = const { std::cell::Cell::new(true) };
     /// The thread whose subagent's own thread is shown, which Escape goes back from first.
     static VIEWING: RefCell<Option<WeakEntity<ThreadView>>> = const { RefCell::new(None) };
 }
@@ -1218,9 +1241,9 @@ fn column_node() -> Node {
         .attr("data-a11y-order", "y")
 }
 
-/// A row in the thread's column: centred, at most 768px wide with 20px each side, `top` above it (24px for the first,
-/// `py-6`, then 16px, `space-y-4`) and `bottom` under it (24px under the last).
-fn column(body: AnyElement, top: f32, bottom: f32) -> AnyElement {
+/// A row in the thread's column: centred, at most 768px wide with `beside` each side, `top` above it ([`pads`]' for the
+/// first, then 16px, `space-y-4`) and `bottom` under it.
+fn column(body: AnyElement, beside: f32, top: f32, bottom: f32) -> AnyElement {
     div()
         .w_full()
         .flex()
@@ -1229,7 +1252,7 @@ fn column(body: AnyElement, top: f32, bottom: f32) -> AnyElement {
             div()
                 .w_full()
                 .max_w(px(COLUMN))
-                .px(px(PAD_X))
+                .px(px(beside))
                 .pt(px(top))
                 .pb(px(bottom))
                 .child(body),
@@ -1245,6 +1268,7 @@ fn open_link(target: &LinkTarget, cx: &mut App) {
 
 impl Render for ThreadView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.narrow = huntaway_widgets::narrow(window);
         let root = huntaway_widgets::text::page(div())
             .size_full()
             .flex()

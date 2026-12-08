@@ -62,6 +62,7 @@ fn open_projects_at<'a>(
     match route {
         Route::Board { project_id }
         | Route::ProjectSettings { project_id, .. }
+        | Route::Images { project_id }
         | Route::Learn { project_id, .. } => board
             .projects
             .iter()
@@ -147,9 +148,10 @@ pub fn is_place(board: &Board, route: &Route, active: &str) -> bool {
         Route::Profile { profile }
         | Route::Assistant { profile }
         | Route::ProfileLearn { profile, .. } => profile == active,
-        Route::Board { .. } | Route::ProjectSettings { .. } | Route::Learn { .. } => {
-            !open_projects_at(board, route, None).is_empty()
-        }
+        Route::Board { .. }
+        | Route::ProjectSettings { .. }
+        | Route::Images { .. }
+        | Route::Learn { .. } => !open_projects_at(board, route, None).is_empty(),
         Route::Group { .. } => board.loaded,
         Route::Plugin { .. } => true,
         _ => false,

@@ -93,9 +93,15 @@ pub fn start(store: &Store, cx: &mut App) {
     })
     .detach();
 
+    // As they go down to the field (capture), as extras.rs listens for the new task dialog's: it stops a pasted picture
+    // there, so a listener for its way back up never had one.
     let listen = |event: &str, f: Box<dyn FnMut(web_sys::Event)>| {
         let f = Closure::<dyn FnMut(web_sys::Event)>::new(f);
-        let _ = document.add_event_listener_with_callback(event, f.as_ref().unchecked_ref());
+        let _ = document.add_event_listener_with_callback_and_bool(
+            event,
+            f.as_ref().unchecked_ref(),
+            true,
+        );
         f.forget();
     };
     {
@@ -201,12 +207,12 @@ fn picker(document: &web_sys::Document) {
     {
         let (field, waiting) = (input.clone(), waiting.clone());
         let on_change = Closure::<dyn FnMut()>::new(move || {
-            let list = field.files();
+            let picked = read(field.files());
             field.set_value("");
             let Some(done) = waiting.borrow_mut().take() else {
                 return;
             };
-            wasm_bindgen_futures::spawn_local(async move { done(read(list).await) });
+            wasm_bindgen_futures::spawn_local(async move { done(picked.await) });
         });
         let _ =
             input.add_event_listener_with_callback("change", on_change.as_ref().unchecked_ref());
@@ -218,21 +224,27 @@ fn picker(document: &web_sys::Document) {
     });
 }
 
-/// The files of a list, read.
-async fn read(list: Option<web_sys::FileList>) -> Vec<PickedFile> {
-    let mut out = Vec::new();
-    let Some(list) = list else { return out };
-    for i in 0..list.length() {
-        let Some(file) = list.get(i) else { continue };
-        let Ok(buf) = JsFuture::from(file.array_buffer()).await else {
-            continue;
-        };
-        out.push(PickedFile {
-            name: file.name(),
-            data: js_sys::Uint8Array::new(&buf).to_vec(),
-        });
+/// The files of a list, read. They're taken out of it at the call: an input's list is emptied with its value, before the
+/// reading starts.
+pub(crate) fn read(
+    list: Option<web_sys::FileList>,
+) -> impl Future<Output = Vec<PickedFile>> + 'static {
+    let files: Vec<web_sys::File> = list
+        .map(|l| (0..l.length()).filter_map(|i| l.get(i)).collect())
+        .unwrap_or_default();
+    async move {
+        let mut out = Vec::new();
+        for file in files {
+            let Ok(buf) = JsFuture::from(file.array_buffer()).await else {
+                continue;
+            };
+            out.push(PickedFile {
+                name: file.name(),
+                data: js_sys::Uint8Array::new(&buf).to_vec(),
+            });
+        }
+        out
     }
-    out
 }
 
 // ---- the microphone (speech/recorder.ts) ----------------------------------------------------------------------------

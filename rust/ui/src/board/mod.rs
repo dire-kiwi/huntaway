@@ -1329,6 +1329,13 @@ impl TaskBoard {
             BoardKind::Project { project_id, .. } => Some(project_id.clone()),
             _ => None,
         };
+        // HE-148
+        let images = tasks
+            .projects
+            .first()
+            .filter(|_| project_settings.is_some())
+            .filter(|p| board.host_has(&p.host_id, crate::images::CAPABILITY))
+            .map(|p| crate::images::gallery_button(&self.app, &p.id));
         // A profile's board takes scratch tasks only where a host of the profile runs agents (`scratchHost`).
         let can_add = !tasks.projects.is_empty()
             || matches!(&self.kind, BoardKind::Profile { name, .. }
@@ -1383,6 +1390,7 @@ impl TaskBoard {
                     .items_center()
                     .gap(px(6.))
                     .children(controls)
+                    .children(images)
                     .when_some(project_settings, |d, id| {
                         let app = app_entity.clone();
                         d.child(

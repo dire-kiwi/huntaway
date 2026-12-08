@@ -14,6 +14,7 @@
 //   thread-board-question the board's request_user_input (an in-process MCP call), answered as the user's message
 //   thread-a2ui      a reply with an <a2ui> block of several components (a form, a pick and buttons)
 //   thread-html      an HTML page (the board's html_render, an in-process MCP call), shown in place of its call
+//   thread-image     an image that failed to generate and one still being generated (the board's images tools, HE-148)
 // Anything else is answered with one line and a result. Plain Node, no dependencies.
 
 import process from "node:process"
@@ -281,6 +282,16 @@ function subagentThread() {
   end(21_500, 4, 0.0456)
 }
 
+/** An image's call that failed, then one that goes on: a real one is drawn by an image model, so it never answers. */
+async function imageThread() {
+  text("I'll draw a gate for the empty column.")
+  const name = "mcp__images__generate_image"
+  tool(name, { title: "Field gate", prompt: "A white field gate" }, "Antigravity made no image: it answered with text.", null, true)
+  text("It drew nothing. I'll describe the picture in more detail.")
+  call(name, { title: "Field gate, again", prompt: "A white wooden field gate, seen from the road, flat colours, no text", aspect_ratio: "1:1" })
+  await untilInterrupted()
+}
+
 async function runningThread(streaming) {
   say([{ type: "thinking", thinking: "First the failing test, then the fix.", signature: "sig" }])
   text("I'll run the tests to see what fails.")
@@ -293,7 +304,11 @@ async function runningThread(streaming) {
     event({ type: "content_block_start", index: 0, content_block: { type: "text", text: "" } })
     for (const t of STREAMED) event({ type: "content_block_delta", index: 0, delta: { type: "text_delta", text: t } })
   } else call("Bash", { command: "pnpm test --watch=false", description: "Run the tests" })
-  // The turn goes on until it's interrupted, or its input ends.
+  await untilInterrupted()
+}
+
+/** The turn goes on until it's interrupted, or its input ends. */
+async function untilInterrupted() {
   for (;;) {
     const l = await line()
     if (l === null) process.exit(0)
@@ -487,6 +502,7 @@ else if (p.includes("thread-plan")) await planThread()
 else if (p.includes("thread-board-question")) await boardQuestionThread()
 else if (p.includes("thread-a2ui")) a2uiThread()
 else if (p.includes("thread-html")) await htmlThread()
+else if (p.includes("thread-image")) await imageThread()
 else {
   text(`Replied to: ${p.trim().slice(0, 80)}`)
   end(1000, 1, 0)

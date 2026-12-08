@@ -259,6 +259,9 @@ pub struct IconButton {
     icon_size: f32,
     disabled: bool,
     active: bool,
+    tint: Option<gpui::Rgba>,
+    pressed: Option<bool>,
+    label: Option<SharedString>,
     title: Option<SharedString>,
     on_click: Option<ClickHandler>,
 }
@@ -271,6 +274,9 @@ impl IconButton {
             icon_size,
             disabled: false,
             active: false,
+            tint: None,
+            pressed: None,
+            label: None,
             title: None,
             on_click: None,
         }
@@ -282,6 +288,21 @@ impl IconButton {
     /// Drawn as hovered (its menu or popover is open).
     pub fn active(mut self, active: bool) -> Self {
         self.active = active;
+        self
+    }
+    /// Its icon in `color`, hovered or not (`<Paperclip className="text-accent" />`).
+    pub fn tint(mut self, color: Option<gpui::Rgba>) -> Self {
+        self.tint = color;
+        self
+    }
+    /// `aria-pressed`, apart from how it looks.
+    pub fn pressed(mut self, pressed: bool) -> Self {
+        self.pressed = Some(pressed);
+        self
+    }
+    /// An `aria-label` of its own, where its `title` says less.
+    pub fn label(mut self, label: impl Into<SharedString>) -> Self {
+        self.label = Some(label.into());
         self
     }
     /// The `title` (and `aria-label`).
@@ -310,14 +331,17 @@ impl RenderOnce for IconButton {
             .size(px(size))
             .rounded(px(6.))
             .when(lit, |d| d.bg(white(0.05)))
-            .when_some(self.title.clone(), |d, t| d.aria_label(t))
+            .when_some(self.label.clone().or_else(|| self.title.clone()), |d, t| {
+                d.aria_label(t)
+            })
             .child(
                 icon(
                     self.icon,
                     self.icon_size,
-                    if lit { theme::fg() } else { theme::muted() },
+                    self.tint
+                        .unwrap_or_else(|| if lit { theme::fg() } else { theme::muted() }),
                 )
-                .when(!self.disabled, |s| {
+                .when(!self.disabled && self.tint.is_none(), |s| {
                     s.group_hover(group.clone(), |s| s.text_color(theme::fg()))
                 }),
             );
@@ -333,9 +357,12 @@ impl RenderOnce for IconButton {
         };
         let mut node = Node::new(Role::Button)
             .disabled(self.disabled)
-            .pressed(self.active);
+            .pressed(self.pressed.unwrap_or(self.active));
         if let Some(t) = &self.title {
             node = node.name(t.clone()).title(t.clone());
+        }
+        if let Some(l) = self.label {
+            node = node.name(l);
         }
         base.when_some(self.title, |d, t| d.tooltip(crate::tooltip::text(t)))
             .a11y(node)

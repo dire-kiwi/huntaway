@@ -105,6 +105,7 @@ fn back_label(b: &Board, to: &str) -> Option<String> {
         Route::Task { task_id } => b.tasks.get(&task_id).map(|t| t.key.clone()),
         Route::Board { project_id }
         | Route::ProjectSettings { project_id, .. }
+        | Route::Images { project_id }
         | Route::Learn { project_id, .. } => b
             .projects
             .iter()

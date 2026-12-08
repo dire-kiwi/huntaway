@@ -14,7 +14,7 @@
 //
 // Every server is a TypeScript test server of this checkout on a fresh data folder (scripts/test-server.sh), never with
 // a real agent or CLI: agents off or the fake ones, the fake codex as its `--codex-bin`, packages/testing/bin first on
-// PATH (the ACP agent's `fake-acp`), and its agent config (`--seed`'s) an empty folder. Exits 1 when a screen fails.
+// PATH (the ACP agent's `fake-acp`, which is the Antigravity CLI too), and its agent config (`--seed`'s) an empty folder. Exits 1 when a screen fails.
 
 import { execFileSync, spawn } from "node:child_process"
 import fs from "node:fs"
@@ -49,6 +49,7 @@ const GROUPS = [
   ...[
     ["code", "tests/parity/ui-seed-code.sh"],
     ["compare", "tests/parity/ui-seed-compare.sh"],
+    ["images", "scripts/images-seed.mjs"],
   ].map(([name, seed]) => ({ name, match: (s) => s.seed === seed, start: ["--seed", ...demo], seed })),
   {
     name: "review",
@@ -140,7 +141,12 @@ if (o.list) {
 fs.mkdirSync(o.out, { recursive: true })
 // An agent config with nothing in it, for --seed's "test" config: never this machine's login.
 const emptyClaude = fs.mkdtempSync(path.join(os.tmpdir(), "ui-compare-claude-"))
-const env = { ...process.env, PATH: `${fakes}:${process.env.PATH}`, HUNTAWAY_TEST_CLAUDE_CONFIG: emptyClaude }
+const env = {
+  ...process.env,
+  PATH: `${fakes}:${process.env.PATH}`,
+  HUNTAWAY_TEST_CLAUDE_CONFIG: emptyClaude,
+  HUNTAWAY_ANTIGRAVITY_BIN: path.join(fakes, "fake-acp"),
+}
 
 const run = (cmd, args, opts = {}) => execFileSync(cmd, args, { cwd: root, env, encoding: "utf8", stdio: ["ignore", "pipe", "inherit"], ...opts })
 const readEnv = (file) =>

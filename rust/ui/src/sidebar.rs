@@ -954,6 +954,7 @@ impl Render for Sidebar {
         let active_project: Option<String> = match &route {
             Route::Board { project_id }
             | Route::ProjectSettings { project_id, .. }
+            | Route::Images { project_id }
             | Route::Learn { project_id, .. } => Some(project_id.clone()),
             _ => route_task.and_then(|t| t.project_id.clone()),
         };
@@ -1775,6 +1776,8 @@ impl Render for Sidebar {
                         d.child(
                             div()
                                 .id("projects-of")
+                                .flex()
+                                .flex_none()
                                 .font_weight(gpui::FontWeight::NORMAL)
                                 .tooltip(huntaway_widgets::tooltip::text(format!(
                                     "{a}'s projects, and the pinned ones"

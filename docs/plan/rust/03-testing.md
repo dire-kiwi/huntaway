@@ -723,8 +723,33 @@ and on the Rust host (the same to 0.03 %):
 | `review.context` (the context dialog) | 1.69 % | 2.1 % | 0.03 % | 0.15 % |
 
 The thread's rows behind the summary bar are masked (`[data-autoscroll]`): the GPUI thread keeps room for its scrollbar
-in the task view, which headless Chromium doesn't draw (the thread's own screens pass `scrollbars=0`). What's left is
+in the task view, which headless Chromium doesn't draw (the thread's own screens pass `scrollbars=0`, which every page
+takes since HE-148's). What's left is
 GPUI's whole-pixel lines (13px text on 19px lines where Chromium has 19.5) and the key items' column (G3.1).
+
+### Generated images
+
+HE-148's and HE-153's screens run on a `--seed --demo --no-agents` server with `scripts/images-seed.mjs` run on it: two
+tasks' images, one of a deleted task and one whose file is gone, a thread that made two, and a project with none. The
+pictures are drawn by `scripts/pictures.mjs` (flat shapes, a gradient, a fine pattern that shows how a picture is scaled
+down); no image model runs. `thread.image`, a call that failed and one still running, is `scripts/thread-seed.sh`'s.
+
+| Screen | Mismatch | Threshold | Outside text | Threshold |
+| --- | ---: | ---: | ---: | ---: |
+| `images.board` (the header's button) | 0.86 % | 1.3 % | 0.20 % | 0.3 % |
+| `images.gallery` | 0.50 % | 0.8 % | 0.04 % | 0.1 % |
+| `images.gallery.phone` | 1.52 % | 2.3 % | 0.19 % | 0.4 % |
+| `images.gallery.empty` | 0.38 % | 0.6 % | 0.10 % | 0.15 % |
+| `images.gallery.open` (an image at full size) | 0.64 % | 1.0 % | 0.01 % | 0.1 % |
+| `images.gallery.open.phone` | 2.31 % | 3.0 % | 0.00 % | 0.1 % |
+| `images.gallery.remove` (the question) | 1.00 % | 1.5 % | 0.10 % | 0.15 % |
+| `images.task` (the thread's images, the Images section) | 0.72 % | 1.1 % | 0.17 % | 0.3 % |
+| `images.task.phone` | 1.63 % | 2.4 % | 0.83 % | 1.25 % |
+| `images.task.details` (the section in Details) | 2.00 % | 2.5 % | 0.70 % | 1.0 % |
+| `thread.image` | 1.02 % | 1.5 % | 0.00 % | 0.1 % |
+
+`images.task.details` also shows two differences of the Details column that aren't the images': it has no *Starts from*
+field in its Worktree section, and *Merges into*'s select has no frame.
 
 ### Learning and the code editor
 
@@ -864,7 +889,7 @@ of `ui-cases.json` by what makes their data (a screen's `seed`, else its kind: `
 `--demo --fake-desktop` one with their RPCs called, `board*` and the rest each on a plain `--demo` one), and gives each
 group a fresh TypeScript test server, its seed, then `ui-compare.mjs --only` its screens; `--list` names the groups,
 `--groups` runs some, `--shard i/n` a share of them by their screens. Every server is safe as the agents' rules say:
-agents off or the fakes, `--codex-bin` the fake codex, `packages/testing/bin` first on PATH and `--seed`'s agent config
+agents off or the fakes, `--codex-bin` the fake codex, `HUNTAWAY_ANTIGRAVITY_BIN` the fake ACP agent, `packages/testing/bin` first on PATH and `--seed`'s agent config
 an empty folder. A screen takes 5 to 10 s (the whole file, about 200 screens, is 25 minutes on four CPUs), so the job is
 three runners (`--shard 1/3` …), after `rust-ui` for its web build, with `sqlite3`, `tmux` and `clangd` installed for
 the seeds and screens that need them; each uploads its screens' images and table. A screen that is added needs a group
