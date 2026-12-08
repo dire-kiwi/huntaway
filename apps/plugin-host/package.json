@@ -6,7 +6,7 @@
   "license": "MIT",
   "type": "module",
   "dependencies": {
-    "@dire-kiwi/docs-huntaway": "https://github.com/dire-kiwi/docs/releases/download/huntaway-v0.5.0/dire-kiwi-docs-huntaway-0.5.0.tgz",
+    "@dire-kiwi/docs-huntaway": "https://github.com/dire-kiwi/docs/releases/download/huntaway-v0.6.0/dire-kiwi-docs-huntaway-0.6.0.tgz",
     "@effect/platform-node": "catalog:",
     "@effect/sql-sqlite-node": "catalog:",
     "@huntaway/plugin": "workspace:*",
