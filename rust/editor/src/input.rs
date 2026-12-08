@@ -266,6 +266,8 @@ pub struct Mark {
     pub background: Option<Hsla>,
     pub ring: Option<Hsla>,
     pub class: SharedString,
+    /// Another attribute of its span (`data-mention`).
+    pub attr: Option<(&'static str, SharedString)>,
 }
 
 /// A multi-line [`TextInput`]: Enter breaks the line, the text wraps, and the box grows with it from
@@ -1371,6 +1373,9 @@ impl TextInput {
                         }
                     }))
                     .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| this.pick(i, cx)))
+                    .when_some(item.title.clone(), |d, t| {
+                        d.tooltip(huntaway_widgets::tooltip::text(t))
+                    })
                     .when_some(item.icon.clone(), |d, (path, color)| {
                         d.child(
                             svg()
@@ -1442,7 +1447,11 @@ fn option_node(item: &crate::completion::CompletionItem, lit: bool) -> Node {
         text.push(' ');
         text.push_str(d);
     }
-    Node::new(Role::Option).text(text).selected(lit)
+    let node = Node::new(Role::Option).text(text).selected(lit);
+    match &item.title {
+        Some(t) => node.title(t.clone()),
+        None => node,
+    }
 }
 
 impl gpui::EntityInputHandler for TextInput {

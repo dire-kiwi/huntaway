@@ -906,17 +906,15 @@ pub fn may_mention(text: &str) -> bool {
     !ref_words(text).is_empty()
 }
 
-/// The items `text` names by key, each once, in the order first named (what `RefChips` shows).
-pub fn ref_mentions(text: &str, items: &[RefItem]) -> Vec<RefItem> {
-    let mut out: Vec<RefItem> = Vec::new();
-    for (_, _, w) in ref_words(text) {
-        if let Some(item) = items.iter().find(|i| i.value == w)
-            && !out.iter().any(|o| o.value == item.value)
-        {
-            out.push(item.clone());
-        }
-    }
-    out
+/// The items `text` names by key, and where (`refMentions`).
+pub fn ref_mentions(text: &str, items: &[RefItem]) -> Vec<(std::ops::Range<usize>, RefItem)> {
+    ref_words(text)
+        .into_iter()
+        .filter_map(|(start, end, w)| {
+            let item = items.iter().find(|i| i.value == w)?;
+            Some((start..end, item.clone()))
+        })
+        .collect()
 }
 
 /// What a mention's chip says when pointed at (`mentionTitle`).
@@ -1145,7 +1143,8 @@ mod tests {
         assert_eq!(keys("login"), ["HA-1", "HA-2", "HA-3"]);
         assert_eq!(keys(""), ["HA", "HA-3", "HA-1", "HA-2"]);
         let m = ref_mentions("See HA-1 and HA-1, HA-9", &items);
-        assert_eq!(m.len(), 1);
+        let places: Vec<_> = m.iter().map(|(at, i)| (at.clone(), &*i.value)).collect();
+        assert_eq!(places, [(4..8, "HA-1"), (13..17, "HA-1")]);
         assert_eq!(
             mention_title(&items[2]),
             "Project Huntaway: its agent reads the key HA, and can look the project up on the board"

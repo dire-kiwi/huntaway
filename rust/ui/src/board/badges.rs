@@ -9,9 +9,7 @@ use gpui::{
 use huntaway_a11y::{Node, Role};
 use huntaway_client::board::Board;
 use huntaway_protocol::domain::thread_permission::model_name;
-use huntaway_protocol::domain::{
-    DocumentLabel, ModelFallbackReason, Resolution, ReviewState, Status,
-};
+use huntaway_protocol::domain::{DocumentLabel, Resolution, ReviewState, Status};
 use huntaway_widgets::agent::Agent;
 use huntaway_widgets::theme::{self, alpha, tw};
 use huntaway_widgets::{focus, tooltip};
@@ -227,20 +225,11 @@ pub fn task_badges(t: &HTask, env: &CardEnv, compact: bool) -> Vec<AnyElement> {
         );
     }
     if let Some(Some(f)) = &t.model_fallback {
-        let (from, to) = (model_name(&f.from), model_name(&f.to));
-        let why = if f.reason == ModelFallbackReason::Refusal {
-            format!("{from}'s safeguards flagged this session")
-        } else {
-            format!("{from} failed")
-        };
-        let title = format!(
-            "{why} ({}), so {to} answers it instead of {from}.",
-            locale_string(&f.at)
-        );
+        let title = crate::composer::fallback_title(f);
         out.push(
             titled("fallback", tw::amber_300(), title)
                 .child(icon("shield-alert", 11., tw::amber_300()))
-                .child(huntaway_a11y::text(to))
+                .child(huntaway_a11y::text(model_name(&f.to)))
                 .into_any_element(),
         );
     }

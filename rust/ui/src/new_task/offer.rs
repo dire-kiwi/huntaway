@@ -4,38 +4,38 @@
 use std::rc::Rc;
 
 use gpui::px;
-use huntaway_client::board::Board;
-use huntaway_editor::completion::{CompletionItem, Completions, ref_pick, ref_typed};
-use huntaway_protocol::domain::{Status as WireStatus, TaskKind};
-use huntaway_widgets::status::icon_path;
-use huntaway_widgets::{Icon, Status, theme};
+use huntaway_editor::completion::{CompletionItem, Completions, ref_typed};
 
 use super::{
-    DEFAULT_WORD, Facts, GROUP_WORD, LABELS, NONE_WORD, Suggestion, TOKEN_HELP, token_what,
+    DEFAULT_WORD, Facts, GROUP_WORD, LABELS, NONE_WORD, SCRATCH_HINT, Suggestion, TASK_HINT,
+    TOKEN_HELP, token_what,
 };
-use crate::stacks::status_of;
 use crate::tokens::{STYLE_PREFIX, STYLE_WORD, completion_at, insert_completion, style_text};
 
 impl Facts {
     /// What `prefix` offers as it's typed (`useCompletion`'s `suggestions`).
     pub fn suggestions(&self, prefix: &str) -> Vec<Suggestion> {
-        let s = |value: &str, label: &str| Suggestion {
-            value: value.into(),
-            label: label.into(),
-        };
+        let s = |value: &str, label: &str| Suggestion::new(value, label);
         match prefix {
             "/" => {
                 let mut out: Vec<Suggestion> = self
                     .type_tabs
                     .iter()
                     .map(|t| match t {
-                        None => s("task", "Task"),
-                        Some(_) => s("scratch", "Scratch"),
+                        None => s("task", "Task").hint(TASK_HINT),
+                        Some(_) => s("scratch", "Scratch").hint(SCRATCH_HINT),
                     })
                     .collect();
-                out.extend(LABELS.iter().map(|l| s(l.0, &format!("{} label", l.1))));
+                out.extend(
+                    LABELS
+                        .iter()
+                        .map(|l| s(l.0, &format!("{} label", l.1)).hint(l.3)),
+                );
                 if self.style_ok {
-                    out.push(s(STYLE_WORD, "Output style"));
+                    out.push(
+                        s(STYLE_WORD, "Output style")
+                            .hint("How its Claude agent writes its replies"),
+                    );
                 }
                 out
             }
@@ -44,13 +44,23 @@ impl Facts {
                     .projects
                     .iter()
                     .zip(&self.place_names)
-                    .map(|(p, w)| s(w, &p.name))
+                    .zip(&self.place_hosts)
+                    .map(|((p, w), host)| Suggestion {
+                        hint: host.clone(),
+                        ..s(w, &p.name)
+                    })
                     .collect();
                 if let Some(group) = &self.group {
-                    out.push(s(GROUP_WORD, &format!("Group task ({group})")));
+                    out.push(
+                        s(GROUP_WORD, &format!("Group task ({group})"))
+                            .hint("Plans the work across the group's projects"),
+                    );
                 }
                 if let Some(name) = &self.scratch_profile {
-                    out.push(s(NONE_WORD, &format!("No project ({name})")));
+                    out.push(
+                        s(NONE_WORD, &format!("No project ({name})"))
+                            .hint("A scratch task, with no repository"),
+                    );
                 }
                 out
             }
@@ -63,6 +73,12 @@ impl Facts {
                         s(&w.word, &format!("Default model ({m})"))
                     }
                     _ => s(&w.word, &w.label),
+                })
+                .map(|w| match self.named.is_empty() {
+                    true => w,
+                    false => {
+                        w.hint("Another ! makes another task from this prompt, with that model")
+                    }
                 })
                 .collect(),
             "^" => std::iter::once(s(
@@ -86,7 +102,10 @@ impl Facts {
             "from:" if self.deps => self
                 .from_tasks
                 .iter()
-                .map(|t| s(&self.key(t), &t.title))
+                .map(|t| {
+                    s(&self.key(t), &t.title)
+                        .hint("Stacks it on this task's branch, which its pull request targets")
+                })
                 // Not the tasks' own branches, which their keys stand for.
                 .chain(
                     self.branches
@@ -103,7 +122,11 @@ impl Facts {
             "into:" if self.deps => self
                 .into_tasks
                 .iter()
-                .map(|t| s(&self.key(t), &t.title))
+                .map(|t| {
+                    s(&self.key(t), &t.title).hint(
+                        "Its work merges into this task's branch, which its pull request targets",
+                    )
+                })
                 .collect(),
             // Claude Code's built-in styles, and the one it has without one (the project's or profile's), marked.
             STYLE_PREFIX if self.style_ok => {
@@ -126,7 +149,12 @@ impl Facts {
                             .unwrap_or_default();
                         let parts = [mark.as_str(), about];
                         let said: Vec<&str> = parts.into_iter().filter(|p| !p.is_empty()).collect();
-                        s(name, &said.join(" · "))
+                        let said = s(name, &said.join(" · "));
+                        if about.is_empty() {
+                            said
+                        } else {
+                            said.hint(about)
+                        }
                     })
                     .collect()
             }
@@ -217,138 +245,12 @@ impl Facts {
 /// tasks.
 pub(super) struct Offer {
     pub(super) facts: Option<Rc<Facts>>,
-    pub(super) refs: Vec<RefItem>,
-}
-
-/// A project or task `@` can put the key of (`RefItem`, on the profile's own board).
-#[derive(Clone)]
-pub(super) struct RefItem {
-    project: bool,
-    value: String,
-    title: String,
-    status: Option<Status>,
-    detail: String,
-    done: bool,
-    updated: String,
-}
-
-pub(super) fn ref_items(board: &Board, profile: &str) -> Vec<RefItem> {
-    let ids = crate::pens::profile_ids(board, profile);
-    let mut out = Vec::new();
-    for p in board.projects.iter() {
-        if ids.contains(&format!("{}:{}", p.host_id, p.profile_id)) {
-            out.push(RefItem {
-                project: true,
-                value: p.key.clone(),
-                title: p.name.clone(),
-                status: None,
-                detail: "project".into(),
-                done: false,
-                updated: String::new(),
-            });
-        }
-    }
-    for t in board.tasks.values() {
-        if !ids.contains(&format!("{}:{}", t.host_id, t.profile_id)) || t.kind != TaskKind::Task {
-            continue;
-        }
-        let project = t.project_id.as_deref().and_then(|id| {
-            board
-                .projects
-                .iter()
-                .find(|p| p.host_id == t.host_id && p.id == id)
-        });
-        if t.project_id.is_some() && project.is_none() {
-            continue;
-        }
-        let st = status_of(t);
-        out.push(RefItem {
-            project: false,
-            value: t.key.clone(),
-            title: t.title.clone(),
-            status: Some(st),
-            detail: [
-                Some(st.label().to_string()),
-                project.map(|p| p.name.clone()),
-            ]
-            .into_iter()
-            .flatten()
-            .collect::<Vec<_>>()
-            .join(" · "),
-            done: t.status == WireStatus::Done,
-            updated: t.updated_at.clone(),
-        });
-    }
-    out
-}
-
-/// The items matching what's typed after the `@`, best first (`refMatches`).
-fn ref_matches(items: &[RefItem], query: &str) -> Vec<RefItem> {
-    let q = query.to_lowercase();
-    let tier = |i: &RefItem| -> Option<u8> {
-        if q.is_empty() {
-            return Some(1);
-        }
-        let key = i.value.to_lowercase();
-        if key == q {
-            return Some(0);
-        }
-        let texts = [key, i.title.to_lowercase()];
-        if texts.iter().any(|s| {
-            s.starts_with(&q)
-                || s.split(|c: char| c.is_whitespace() || "/._:-".contains(c))
-                    .any(|w| w.starts_with(&q))
-        }) {
-            return Some(1);
-        }
-        texts.iter().any(|s| s.contains(&q)).then_some(2)
-    };
-    let rank = |i: &RefItem| {
-        if i.project {
-            0
-        } else if i.done {
-            2
-        } else {
-            1
-        }
-    };
-    let mut m: Vec<(u8, &RefItem)> = items
-        .iter()
-        .filter_map(|i| tier(i).map(|t| (t, i)))
-        .collect();
-    m.sort_by(|(ta, a), (tb, b)| {
-        ta.cmp(tb)
-            .then(rank(a).cmp(&rank(b)))
-            .then_with(|| b.updated.cmp(&a.updated))
-            .then_with(|| a.value.cmp(&b.value))
-    });
-    m.into_iter().take(30).map(|(_, i)| i.clone()).collect()
+    pub(super) refs: Vec<crate::composer::model::RefItem>,
 }
 
 pub(super) fn offer(o: &Offer, text: &str, caret: usize) -> Option<Completions> {
-    if let Some((range, query)) = ref_typed(text, caret) {
-        let items: Vec<CompletionItem> = ref_matches(&o.refs, &query)
-            .into_iter()
-            .map(|i| {
-                let (insert, _) = ref_pick(text, &range, &i.value);
-                let item = CompletionItem::new(i.value.clone(), i.title.clone(), insert)
-                    .detail(i.detail.clone());
-                match i.status {
-                    Some(st) => item.icon(icon_path(st, 12), theme::status(st)),
-                    None => item.icon(Icon::FolderGit2.path(), theme::faint()),
-                }
-            })
-            .collect();
-        return (!items.is_empty()).then(|| Completions {
-            range,
-            items,
-            title: None,
-            width: px(416.),
-            caret: None,
-            below_line: true,
-            name: Some("Projects and tasks".into()),
-            enter_breaks: false,
-        });
+    if ref_typed(text, caret).is_some() {
+        return crate::composer::ref_completions(|| o.refs.clone(), text, caret);
     }
     let facts = o.facts.as_ref()?;
     let c = completion_at(text, caret)?;
@@ -390,7 +292,12 @@ pub(super) fn offer(o: &Offer, text: &str, caret: usize) -> Option<Completions> 
             } else {
                 s.value.clone()
             };
-            CompletionItem::new(format!("{}{shown}", c.prefix), s.label.clone(), inserted)
+            let item =
+                CompletionItem::new(format!("{}{shown}", c.prefix), s.label.clone(), inserted);
+            match &s.hint {
+                Some(h) => item.title(h.clone()),
+                None => item,
+            }
         })
         .collect();
     Some(Completions {

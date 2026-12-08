@@ -6,7 +6,7 @@ use gpui::{
     ParentElement, ScrollHandle, SharedString, Stateful, StatefulInteractiveElement, Styled,
     Window, div, prelude::*, px,
 };
-use huntaway_a11y::A11yExt as _;
+use huntaway_a11y::{A11yExt as _, Node, Role};
 use huntaway_protocol::domain::Steer;
 use huntaway_widgets::popover::float;
 use huntaway_widgets::status::icon_path;
@@ -479,12 +479,15 @@ pub fn skill_hint(i: &SkillItem) -> impl IntoElement {
         )
 }
 
-/// The projects and tasks the text names, each once (`RefChips`): `px-4 pt-1 pb-2`.
-pub fn mentions(items: &[RefItem]) -> impl IntoElement {
-    div()
-        .px(px(16.))
-        .pt(px(4.))
-        .pb(px(8.))
+/// The projects and tasks a text names, each once, in the order first named (`RefChips`), in `frame`.
+pub fn mentions(frame: Div, named: &[(std::ops::Range<usize>, RefItem)]) -> impl IntoElement {
+    let mut items: Vec<&RefItem> = vec![];
+    for (_, m) in named {
+        if !items.iter().any(|i| i.value == m.value) {
+            items.push(m);
+        }
+    }
+    frame
         .flex()
         .flex_wrap()
         .items_center()
@@ -492,7 +495,8 @@ pub fn mentions(items: &[RefItem]) -> impl IntoElement {
         .text_px(12.)
         .text_color(theme::faint())
         .child(div().mr(px(2.)).child(huntaway_a11y::text("Mentions")))
-        .children(items.iter().enumerate().map(|(n, m)| {
+        .children(items.into_iter().enumerate().map(|(n, m)| {
+            let title = model::mention_title(m);
             let lead = match m.status {
                 Some(st) => {
                     let w = widget_status(st);
@@ -513,7 +517,10 @@ pub fn mentions(items: &[RefItem]) -> impl IntoElement {
                 .bg(theme::panel_2())
                 .px(px(6.))
                 .text_color(theme::fg())
-                .tooltip(tooltip::text(model::mention_title(m)))
+                .child(huntaway_a11y::open(
+                    Node::new(Role::Generic).title(title.clone()),
+                ))
+                .tooltip(tooltip::text(title))
                 .child(lead)
                 .child(
                     div()
@@ -530,6 +537,7 @@ pub fn mentions(items: &[RefItem]) -> impl IntoElement {
                         .child(huntaway_a11y::text(m.title.clone())),
                 )
         }))
+        .a11y(Node::new(Role::Generic).name("Mentions"))
 }
 
 /// A file's chip (`Chip`): its name, or a spinner while it uploads.

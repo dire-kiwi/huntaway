@@ -16,12 +16,13 @@ use huntaway_widgets::Status;
 use serde_json::{Value, json};
 
 use super::facts::{choices, scratch_of};
-use super::offer::{Offer, offer, ref_items};
+use super::offer::{Offer, offer};
 use super::{
     ADD_ANOTHER_KEY, Attached, Branch, ConfigModels, Draft, Facts, Known, Opened, Options, Origin,
     PICKER, PROJECT_KEY, Pending, PickedFile, Picks, config_key, draft_key, effort_key,
     group_target, load_draft, model_key, scratch_target, start_key,
 };
+use crate::composer::model::ref_items;
 use crate::dictation::Dictation;
 use crate::extras::Extras;
 use crate::tokens::{self, Token, completion_at};
@@ -112,7 +113,17 @@ impl NewTask {
         let input = cx.new(|cx| {
             TextArea::new(window, cx)
                 .with_label("Description")
-                .with_style(InputStyle::description())
+                // The box around it is the dialog's, which has the chips of what it names too.
+                .with_style(InputStyle {
+                    border: None,
+                    focus_border: None,
+                    background: None,
+                    ring: None,
+                    max_height: InputStyle::description()
+                        .max_height
+                        .map(|h| h - gpui::px(2.)),
+                    ..InputStyle::description()
+                })
                 .with_label("Description")
                 .with_completions(Box::new(move |text, caret| {
                     offer(&source.borrow(), text, caret)
@@ -388,8 +399,8 @@ impl NewTask {
             if let Some(profile) = e.profile_name() {
                 let facts = Facts::of(&e.board, &profile, &self.origin, text, None, None);
                 let mut o = self.offer.borrow_mut();
+                o.refs = ref_items(&e.board, &facts.host_id, &facts.profile_id);
                 o.facts = Some(Rc::new(facts));
-                o.refs = ref_items(&e.board, &profile);
             }
         }
         self.input.update(cx, |i, cx| i.set_text(text, cx));

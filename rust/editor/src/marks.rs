@@ -26,15 +26,18 @@ pub fn marks_a11y(input: &Entity<TextInput>) -> impl IntoElement {
                     continue;
                 };
                 let bounds = rects.iter().skip(1).fold(first, |a, r| a.union(r));
+                let mut node = Node::new(Role::Text)
+                    .text(shown.to_owned())
+                    .attr("class", m.class.clone());
+                if let Some((name, value)) = &m.attr {
+                    node = node.attr(*name, value.clone());
+                }
                 huntaway_a11y::leaf(
-                    Node::new(Role::Text)
-                        .text(shown.to_owned())
-                        .attr("class", m.class.clone())
-                        .in_group(
-                            Node::new(Role::Generic)
-                                .key("marks")
-                                .attr("aria-hidden", "true"),
-                        ),
+                    node.in_group(
+                        Node::new(Role::Generic)
+                            .key("marks")
+                            .attr("aria-hidden", "true"),
+                    ),
                     bounds,
                     window,
                 );

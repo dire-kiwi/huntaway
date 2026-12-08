@@ -103,6 +103,23 @@ const TOKEN_HELP: [(&str, &str, &str); 8] = [
 pub struct Suggestion {
     pub value: String,
     pub label: String,
+    /// What it says when pointed at.
+    pub hint: Option<String>,
+}
+
+impl Suggestion {
+    fn new(value: impl Into<String>, label: impl Into<String>) -> Self {
+        Self {
+            value: value.into(),
+            label: label.into(),
+            hint: None,
+        }
+    }
+
+    fn hint(mut self, hint: impl Into<String>) -> Self {
+        self.hint = Some(hint.into());
+        self
+    }
 }
 
 /// A file attached: uploaded to the host.
@@ -235,9 +252,48 @@ struct Draft {
     pending: Option<Pending>,
 }
 
+/// A draft's text from before HA-303 with its `@` tokens (where it goes) as `in:` ones, outside code
+/// (`upgradeDescription`).
+fn upgrade_description(text: &str) -> String {
+    let code = crate::tokens::code_ranges(text);
+    let word = |c: char| c.is_ascii_alphanumeric() || c == '_';
+    let mut out = String::with_capacity(text.len());
+    let mut before: Option<char> = None;
+    for (at, c) in text.char_indices() {
+        // A word (`[\w.-]*\w`) after it, which something that isn't a path's, a mention's or a link's follows.
+        let token =
+            c == '@' && before.is_none_or(char::is_whitespace) && {
+                let run: Vec<char> = text[at + 1..]
+                    .chars()
+                    .take_while(|c| word(*c) || matches!(c, '.' | '-'))
+                    .collect();
+                let after = text[at + 1 + run.len()..].chars().next();
+                (1..=run.len()).any(|n| {
+                    word(run[n - 1])
+                        && !run.get(n).copied().or(after).is_some_and(|c| {
+                            word(c) || matches!(c, '/' | '@' | '#' | '^' | '[' | '-')
+                        })
+                })
+            };
+        if token && !code.iter().any(|&(s, e)| at >= s && at < e) {
+            out.push_str("in:");
+        } else {
+            out.push(c);
+        }
+        before = Some(c);
+    }
+    out
+}
+
 fn load_draft(json: &str) -> Option<Draft> {
     let v: Value = serde_json::from_str(json).ok()?;
-    let text = v["description"].as_str()?.to_string();
+    let text = v["description"].as_str()?;
+    // 2 since HA-303, which moved where it goes from `@IA` to `in:IA`.
+    let text = if v["v"].as_f64() == Some(2.) {
+        text.to_string()
+    } else {
+        upgrade_description(text)
+    };
     let files = v["files"]
         .as_array()
         .into_iter()
