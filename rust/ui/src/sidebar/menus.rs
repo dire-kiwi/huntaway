@@ -1,13 +1,20 @@
-//! The sidebar's menus: a project's, a group's (useProjectMenus.tsx), and a starred or reminded task's, and what they
-//! change.
+//! The sidebar's menus: a project's, a group's (useProjectMenus.tsx), a profile's (ProfileNav.tsx), and a starred or
+//! reminded task's, and what they change.
 
 use gpui::{App, Context, Pixels, Point, Window, prelude::*};
-use huntaway_client::route::Route;
+use huntaway_client::route::{Route, href};
 use huntaway_client::storage;
 use huntaway_widgets::menu::{ContextMenu, MenuClosed, MenuItem};
 
 use super::Sidebar;
 use crate::model::{self, HProject, hidden_key};
+
+/// "Open in new window" for page `to` (`newWindowItems`, HA-298), where the platform opens them.
+fn new_window_item(to: &Route, cx: &App) -> Option<MenuItem> {
+    let open = huntaway_widgets::window_controls::opener(cx)?;
+    let at = href(to);
+    Some(MenuItem::new("Open in new window").on_select(move |_, _| open(&at)))
+}
 
 impl Sidebar {
     fn show_menu(
@@ -233,7 +240,7 @@ impl Sidebar {
     }
 
     /// A project's menu (`useProjectMenus`' `projectMenu`): the groups to put it in, favourite, pin to every profile,
-    /// hide, archive.
+    /// hide, archive, open in a new window.
     pub(super) fn project_menu(
         &mut self,
         p: &HProject,
@@ -340,7 +347,28 @@ impl Sidebar {
                 this.update(cx, |s, cx| s.archive(q, cx))
             }));
         }
+        let board = Route::Board {
+            project_id: p.id.clone(),
+        };
+        items.extend(new_window_item(&board, cx).map(MenuItem::divider));
         self.show_menu(at, format!("Group {} in", p.name), items, window, cx);
+    }
+
+    /// A profile's menu (ProfileNav's): its board in a window of its own, where there are more windows; else there's no
+    /// menu.
+    pub(super) fn profile_menu(
+        &mut self,
+        name: &str,
+        at: Point<Pixels>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let board = Route::Profile {
+            profile: name.to_owned(),
+        };
+        if let Some(item) = new_window_item(&board, cx) {
+            self.show_menu(at, name.to_owned(), vec![item], window, cx);
+        }
     }
 
     /// A group's menu (`groupMenu`): rename it, ungroup it, pin its projects to every profile, hide them. `all` is the

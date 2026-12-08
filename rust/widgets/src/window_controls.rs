@@ -76,6 +76,12 @@ pub trait WindowHost {
     fn double_click(&self, _window: &mut Window) {}
     /// A bar was right-clicked.
     fn menu(&self, _at: Point<Pixels>, _window: &mut Window) {}
+    /// Whether it can open another window ([`open`](Self::open)).
+    fn opens(&self) -> bool {
+        false
+    }
+    /// Opens another window on page `at` of the board (a path).
+    fn open(&self, _at: &str) {}
 }
 
 struct Host(Rc<dyn WindowHost>);
@@ -91,6 +97,13 @@ fn host(window: &Window, cx: &App) -> Option<Rc<dyn WindowHost>> {
     cx.try_global::<Host>()
         .map(|h| h.0.clone())
         .filter(|h| h.on(window))
+}
+
+/// What opens another window on a page of the board (by its path); none where the platform has no more windows (a
+/// browser, whose tabs do).
+pub fn opener(cx: &App) -> Option<impl Fn(&str) + 'static> {
+    let host = cx.try_global::<Host>()?.0.clone();
+    host.opens().then_some(move |at: &str| host.open(at))
 }
 
 /// What the window's buttons take of the top of the page (nothing in a browser).

@@ -15,6 +15,16 @@ export function window_in_app() {
   return (typeof bridge === "object" && bridge !== null) || overlayOf()?.visible === true
 }
 
+/** Whether the desktop app opens another window on a page of the board (`openWindow`, HA-298). */
+export function window_opens() {
+  return typeof window.huntawayDesktop?.openWindow === "function"
+}
+
+/** Opens one on the page at `path`. */
+export function window_open(path) {
+  void window.huntawayDesktop.openWindow(path)
+}
+
 /** The title bar area, which the window's buttons leave: `[x, width, height, the page's width]`, or nothing with none. */
 export function window_area() {
   const o = overlayOf()
