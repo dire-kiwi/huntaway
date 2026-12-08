@@ -333,7 +333,10 @@ pub fn section_of(
                     })
                     .when(clickable, |d| d.cursor_pointer())
                     .when(*status == TrackedItemStatus::Done, |d| d.opacity(0.6))
-                    .tooltip(huntaway_widgets::tooltip::text(tip.clone()))
+                    .when(local.read(cx).menu.is_none(), |d| {
+                        // Not beside its open menu.
+                        d.tooltip(huntaway_widgets::tooltip::text(tip.clone()))
+                    })
                     .on_click(move |_, _, cx| {
                         if let (Some(id), Some(r)) = (&task_id, &router) {
                             r.open_task_modal(id);
