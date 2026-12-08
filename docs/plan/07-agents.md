@@ -1223,8 +1223,9 @@ was the reference for the protocol and Antigravity's dialect.
   prefixes together by longest prefix first, marking ties `server_named: false`). `acp/requestPermission` carries the
   call's `server`, `server_tool` and `server_named`: the board's own tools (`BOARD_TOOLS`) run unasked when
   `server_named` is true, and the run's other pre-approved inbuilt/project MCP tools (`acp.json`'s `approved_mcp`:
-  explicit tool lists for `browser`, pre-approved plugins such as `docs`, `gh` read-only tools plus `pr_merge` while
-  merging, `desktop` reads, and `spaces` reads/self-asking tools, plus project-allowed MCP servers/tools) are
+  explicit tool lists for `browser`, pre-approved plugins such as `docs`, every `gh` tool (HE-155:
+  an ACP agent has no classifier to review its writes as Claude's auto mode does, so each would ask; a reviewer and a
+  run started in plan mode have only the read-only ones), `desktop` reads, and `spaces` reads/self-asking tools, plus project-allowed MCP servers/tools) are
   auto-allowed in `Permissions.decide` after checking the user's approval rules.
 - **Permissions**: the board's permission mode picks one of the agent's session modes, every run
   (`bypassPermissions` → `yolo`, `auto` → `auto`, `acceptEdits` → `auto_edit`/`accept-edits`, `plan` → `plan`, else

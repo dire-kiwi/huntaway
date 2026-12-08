@@ -86,8 +86,8 @@ export const AcpSpec = Schema.Struct({
    */
   mcp_servers: Schema.Array(AcpMcpServer),
   /**
-   * MCP servers and tools the run may call without asking: the board's own server, browser, pre-approved plugins
-   * (docs), read-only gh/desktop/spaces tools (plus `gh.pr_merge` while merging), and project-allowed MCP tools.
+   * MCP servers and tools the run may call without asking: browser, pre-approved plugins (docs), gh (only its
+   * read-only tools for a reviewer or in plan mode), read-only desktop/spaces tools, and project-allowed MCP tools.
    */
   approved_mcp: Schema.optionalKey(ApprovedMcp),
 })
