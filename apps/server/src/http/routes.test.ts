@@ -111,6 +111,10 @@ writeFileSync(`${release}/ui/index.html`, "<title>React</title>")
 writeFileSync(`${release}/ui/assets/index-abc.js`, "react()\n")
 writeFileSync(`${release}/web/index.html`, "<title>GPUI</title>")
 writeFileSync(`${release}/web/huntaway_web.js`, "gpui()\n")
+const wasm = "\0asm".repeat(1000)
+writeFileSync(`${release}/web/huntaway_web_bg.wasm`, wasm)
+writeFileSync(`${release}/web/huntaway_web_bg.wasm.br`, brotliCompressSync(wasm))
+writeFileSync(`${release}/web/huntaway_web_bg.wasm.gz`, gzipSync(wasm))
 
 const both = (env: Record<string, string> = {}) =>
   HttpRouter.serve(StaticUi, { disableListenLog: true, disableLogger: true }).pipe(
@@ -135,6 +139,17 @@ describe("the UI switch", () => {
       assert.strictEqual((yield* get("/huntaway_web.js", { cookie: "huntaway_ui=react" })).text, "gpui()\n")
       assert.strictEqual((yield* get("/assets/index-abc.js", {})).text, "react()\n")
       assert.strictEqual((yield* get("/assets/missing.js", {})).status, 404)
+    }).pipe(Effect.provide(both())),
+  )
+
+  it.effect("sends the GPUI build's wasm compressed, as wasm", () =>
+    Effect.gen(function* () {
+      for (const encoding of ["br", "gzip"]) {
+        const r = yield* get("/huntaway_web_bg.wasm", { "accept-encoding": encoding })
+        // A browser compiles it as it comes only with this type.
+        assert.deepStrictEqual([r.headers["content-encoding"], r.headers["content-type"]], [encoding, "application/wasm"])
+        assert.strictEqual(r.text, wasm)
+      }
     }).pipe(Effect.provide(both())),
   )
 

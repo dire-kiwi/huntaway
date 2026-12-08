@@ -192,6 +192,9 @@ jobs:
           node-version: 24
           cache: ${{ runner.environment == 'github-hosted' }}
 
+      - name: The web build's compressed files
+        run: bash rust/web/build-test.sh
+
       - name: The web build
         run: rust/web/build.sh
 

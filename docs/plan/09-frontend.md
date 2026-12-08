@@ -1104,9 +1104,10 @@ A board opened over a network (a linked host's, a phone's) waits mostly on bytes
 first load was 1.99 MB uncompressed and took about 1.0 s to the first card at 20 Mbit/s and 40 ms, 3.6 s at 5 Mbit/s
 and 100 ms (on localhost, under 0.1 s either way). Three changes:
 
-- **Precompressed.** `apps/web/vite.config.ts`'s `precompress` plugin writes `<file>.br` (brotli 11) and `<file>.gz`
-  (gzip 9) beside each text file of the build over 1 KiB (js, css, html, svg, json, webmanifest, ttf…), when that saves
-  a tenth or more. The server's `StaticUi` (`apps/server/src/http/routes.ts`) sends `.br`, else `.gz`, to a browser
+- **Precompressed.** `scripts/precompress.ts`, which `apps/web/vite.config.ts` runs as a build ends, writes `<file>.br`
+  (brotli 11) and `<file>.gz` (gzip 9) beside each text file of the build over 1 KiB (js, css, html, svg, json,
+  webmanifest, ttf…), when that saves a tenth or more. The GPUI build has them too
+  ([rust/02-ui.md](rust/02-ui.md)). The server's `StaticUi` (`apps/server/src/http/routes.ts`) sends `.br`, else `.gz`, to a browser
   whose `Accept-Encoding` takes it (q-values and `*` read), with the file's own type, `Content-Encoding` and
   `Vary: Accept-Encoding`; the variant is served by the same `HttpStaticServer` under its own name, so its ETag (size
   and time), 304s and ranges are its own. No variant on disk (a file too small, a UI folder from before), the file as

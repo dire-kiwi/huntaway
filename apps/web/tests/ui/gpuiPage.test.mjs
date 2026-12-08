@@ -5,6 +5,7 @@
 import assert from "node:assert/strict"
 import { createHash } from "node:crypto"
 import http from "node:http"
+import { brotliDecompressSync, gunzipSync } from "node:zlib"
 import { afterAll, beforeAll, describe, test } from "vite-plus/test"
 import { eventually, seedBoard, startServer, UI, withBrowser } from "./harness.mjs"
 
@@ -87,7 +88,36 @@ afterAll(async () => {
 // The page failing to reach the other server is the browser's console error, not the page's.
 const otherErrors = () => [new RegExp(`127\\.0\\.0\\.1:${other.address().port}`), /net::ERR_|Failed to load resource|Content Security Policy/]
 
+/** A file of the board's as a browser that takes `encoding` gets it: its headers, and its bytes as they came. */
+const sent = (path, encoding) =>
+  new Promise((resolve, reject) => {
+    http
+      .get(`${server.url}${path}`, { headers: { "accept-encoding": encoding } }, (res) => {
+        const chunks = []
+        res.on("data", (c) => chunks.push(c))
+        res.on("end", () => resolve({ headers: res.headers, body: Buffer.concat(chunks) }))
+        res.on("error", reject)
+      })
+      .on("error", reject)
+  })
+
 describe.skipIf(UI !== "gpui")("the GPUI page", () => {
+  test("its wasm and scripts come compressed", async () => {
+    const types = { "/huntaway_web_bg.wasm": "application/wasm", "/huntaway_web.js": "text/javascript; charset=utf-8" }
+    for (const [path, type] of Object.entries(types)) {
+      const plain = await sent(path, "identity")
+      assert.equal(plain.headers["content-encoding"], undefined)
+      for (const [encoding, decode] of Object.entries({ br: brotliDecompressSync, gzip: gunzipSync })) {
+        const { headers, body } = await sent(path, encoding)
+        // rust/web/build.sh writes the compressed files (not with --debug).
+        assert.equal(headers["content-encoding"], encoding, `${path} as ${encoding}`)
+        assert.equal(headers["content-type"], type)
+        assert.ok(body.length < plain.body.length / 2, `${path} as ${encoding}: ${body.length} of ${plain.body.length} bytes`)
+        assert.ok(decode(body).equals(plain.body), `${path} as ${encoding} is another file`)
+      }
+    }
+  })
+
   test("a link's ?server= of another host gets nothing, and the board is its own host's", async () => {
     asked.length = 0
     await withBrowser(server, { allowErrors: otherErrors() }, async ({ page }) => {

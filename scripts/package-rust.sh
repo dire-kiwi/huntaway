@@ -21,8 +21,9 @@
 #   <out dir>/build.json        {"version": …, "commit": …, "server": "rust"}: what the server reports itself as
 #   <out dir>/ui/               apps/web/dist (pnpm build, which this runs): the React UI, which the server serves to a
 #                               page whose `huntaway_ui` cookie says `react` (G6.3: kept one release as the way back)
-#   <out dir>/web/              rust/web/dist (rust/web/build.sh, which this runs; wasm-opt -Oz on its wasm when
-#                               wasm-opt is on the PATH): the GPUI board, which the server serves at / (G6.3).
+#   <out dir>/web/              rust/web/dist (rust/web/build.sh --package, which this runs: wasm-opt -Oz on its wasm
+#                               when wasm-opt is on the PATH, then .br and .gz files beside it and the text files): the
+#                               GPUI board, which the server serves at / (G6.3).
 #                               HUNTAWAY_PACKAGE_WEB=0 leaves it out, and the React app is served at / instead
 #   <out dir>/skills/           skills/: the board's built-in skills
 #   <out dir>/plugin-host/      apps/plugin-host compiled to .js (src/main.js), with its production node_modules (the
@@ -106,13 +107,7 @@ crates=(-p huntaway-server -p huntaway-hooks -p huntaway-speech-worker)
 (cd "$root" && cargo build --release --locked -p ia-shim --quiet)
 target=${CARGO_TARGET_DIR:-$root/target}/release
 if [[ ${HUNTAWAY_PACKAGE_WEB:-1} != 0 ]]; then
-  "$root/rust/web/build.sh" > /dev/null
-  if command -v wasm-opt > /dev/null; then
-    wasm-opt -Oz --enable-bulk-memory --enable-nontrapping-float-to-int --enable-sign-ext --enable-mutable-globals \
-      "$root/rust/web/dist/huntaway_web_bg.wasm" -o "$root/rust/web/dist/huntaway_web_bg.wasm"
-  else
-    echo "package-rust: no wasm-opt on the PATH: web/'s wasm is wasm-bindgen's, not optimized further" >&2
-  fi
+  "$root/rust/web/build.sh" --package > /dev/null
 fi
 
 rm -rf "$out"

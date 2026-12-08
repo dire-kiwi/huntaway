@@ -60,6 +60,9 @@ fn data_folder(name: &str) -> PathBuf {
     std::fs::create_dir_all(dir.join("web")).unwrap();
     std::fs::write(dir.join("web/index.html"), "<title>GPUI</title>").unwrap();
     std::fs::write(dir.join("web/huntaway_web.js"), "gpui()").unwrap();
+    std::fs::write(dir.join("web/huntaway_web_bg.wasm"), "WASM").unwrap();
+    std::fs::write(dir.join("web/huntaway_web_bg.wasm.br"), "BROTLI").unwrap();
+    std::fs::write(dir.join("web/huntaway_web_bg.wasm.gz"), "GZIP").unwrap();
     dir
 }
 
@@ -370,6 +373,20 @@ async fn serves_the_http_edge_as_the_ts_server() {
     let cookie = ("cookie", "a=1; huntaway_ui=react");
     let script = get("/huntaway_web.js", &[cookie]).await.unwrap();
     assert_eq!(script.text().await.unwrap(), "gpui()");
+    // Its wasm goes compressed, as wasm: a browser compiles it as it comes only with this type.
+    for (accepts, encoding, body) in [
+        ("gzip, deflate, br", Some("br"), "BROTLI"),
+        ("gzip, deflate", Some("gzip"), "GZIP"),
+        ("identity", None, "WASM"),
+    ] {
+        let wasm = get("/huntaway_web_bg.wasm", &[("accept-encoding", accepts)])
+            .await
+            .unwrap();
+        let sent = wasm.headers().get("content-encoding");
+        assert_eq!(sent.map(|v| v.to_str().unwrap()), encoding);
+        assert_eq!(wasm.headers()["content-type"], "application/wasm");
+        assert_eq!(wasm.text().await.unwrap(), body);
+    }
     let react_asset = get("/assets/app.js", &[]).await.unwrap();
     assert_eq!(react_asset.text().await.unwrap(), "console.log(1)");
 

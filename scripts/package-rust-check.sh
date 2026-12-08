@@ -8,7 +8,7 @@
 #   no HUNTAWAY_IMPL in the environment (the package's launcher runs huntaway-rs by itself);
 # - the packaged server starts on 127.0.0.1, on a free port (--port 0), on a fresh data folder under $TMPDIR, with no
 #   agents, answers /api/health with this version and build.json's commit, serves the UI (web/'s GPUI build at /, ui/'s
-#   React app behind the `huntaway_ui=react` cookie, G6.3), and starts the
+#   React app behind the `huntaway_ui=react` cookie, G6.3), the wasm compressed, and starts the
 #   plugin host from plugin-host/ (its docs plugin says it started), where there is a Node for it;
 # - the approval hook answers through the packaged huntaway (huntaway-rs approval-hook), and the hook program beside it.
 # It stops the server it started, by its PID, whatever happens, and removes its data folder.
@@ -63,6 +63,16 @@ cmp -s <(printf '%s' "$react") <(printf '%s' "$(cat "$rel/ui/index.html")") || f
 if [[ -d $rel/web ]]; then
   cmp -s <(printf '%s' "$(curl -fsS "$url/")") <(printf '%s' "$(cat "$rel/web/index.html")") || fail "$url/ isn't web/index.html (the GPUI build)"
   echo "ui: the GPUI build at /, the React app behind huntaway_ui=react"
+fi
+# The GPUI board's wasm goes to a browser compressed, and is the file itself.
+if [[ -f $rel/web/huntaway_web_bg.wasm ]]; then
+  for encoding in br gzip; do
+    headers=$(curl -fsS -o "$tmp/wasm" -D - -H "accept-encoding: $encoding" "$url/huntaway_web_bg.wasm" | tr -d '\r' | tr '[:upper:]' '[:lower:]')
+    grep -qx "content-encoding: $encoding" <<< "$headers" && grep -qx 'content-type: application/wasm' <<< "$headers" ||
+      fail "$url/huntaway_web_bg.wasm isn't sent as $encoding: $headers"
+    echo "wasm: $(wc -c < "$tmp/wasm" | tr -d ' ') bytes as $encoding"
+  done
+  gzip -dc < "$tmp/wasm" | cmp -s - "$rel/web/huntaway_web_bg.wasm" || fail "the wasm sent as gzip isn't web/huntaway_web_bg.wasm"
 fi
 node=$rel/node/bin/node
 [[ -x $node ]] || node=$(command -v node || true)
