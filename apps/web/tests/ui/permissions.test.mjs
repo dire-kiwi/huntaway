@@ -135,6 +135,36 @@ test("a digit typed in a question's own answer stays there, however far the thre
   })
 })
 
+// A card's field sent from the keyboard keeps the focus, with nothing drawn to type in: the next question's keys are
+// still the page's.
+for (const [how, ask] of [
+  ["an own answer sent with Enter", "Please fake-ask-question"],
+  ["plan feedback sent with Ctrl+Enter", "Please fake-ask-plan"],
+])
+  test(`a question after ${how} is answered with a key`, async () => {
+    const task = await asking(`After ${how}`, ask)
+    await withBrowser(server, {}, async (ui) => {
+      const { page } = ui
+      await ui.run([`goto /p/${board.project.id}?task=${task.id}`])
+      if (ask.endsWith("question")) {
+        await ui.run(["wait Claude asks"])
+        await page.getByPlaceholder("Other: your own answer").click()
+        await ui.run(["type mine", "press Enter", "wait css=[data-thread] >> text=/AskUserQuestion: allow .*mine/"])
+      } else {
+        await ui.run(["wait Plan ready for approval", "click Keep planning", "click What should change in the plan", "type Smaller", "press Control+Enter"])
+        await ui.run(["wait kept planning"])
+      }
+      await eventually(async () => assert.equal((await server.rpc("tasks.get", { id: task.id })).running, false))
+      await server.rpc("tasks.send", { id: task.id, text: "Please fake-ask-question once more" })
+      // The new card, not the one answered before it.
+      const cards = page.locator("[aria-label='Questions from Claude']")
+      await eventually(async () => assert.equal(await cards.count(), ask.endsWith("question") ? 2 : 1))
+      await cards.last().getByText("Which one?").waitFor()
+      await ui.run(["press 2"])
+      await ui.run(['wait css=[data-thread] >> text=/AskUserQuestion: allow .*"b"/'])
+    })
+  })
+
 test("always allowing a tool keeps it on the thread's list", async () => {
   const task = await asking("Always", "Please fake-ask-permission")
   await withBrowser(server, {}, async (ui) => {

@@ -928,15 +928,15 @@ thread_local! {
     static THREADS: RefCell<Vec<WeakEntity<ThreadView>>> = const { RefCell::new(Vec::new()) };
 }
 
-/// Whether a field of a thread's cards has the keyboard.
+/// Whether a field of a thread's cards that's drawn has the keyboard: the list draws one however far it's scrolled away
+/// (`row_focus`), and an answered card's field, gone with its card, keeps the focus nobody types in.
 pub fn field_focused(window: &Window, cx: &App) -> bool {
     THREADS.with(|t| {
         t.borrow().iter().filter_map(WeakEntity::upgrade).any(|v| {
-            v.read(cx)
-                .cards
-                .inputs
-                .values()
-                .any(|i| i.read(cx).is_focused(window))
+            v.read(cx).cards.inputs.values().any(|i| {
+                let i = i.read(cx);
+                i.is_focused(window) && gpui::Focusable::focus_handle(i, cx).is_rendered(window)
+            })
         })
     })
 }
