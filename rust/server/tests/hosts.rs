@@ -542,6 +542,40 @@ async fn hosts_linked_in_a_chain_each_show_and_reach_every_other_both_ways() {
     assert_eq!(refused.tag(), Some("NotFound"));
 }
 
+/// What a host this one links may do here ends when the user says so, on sockets it has open too.
+#[tokio::test(flavor = "multi_thread")]
+async fn forgetting_a_host_or_turning_its_mesh_off_cuts_the_sockets_it_has_open_here() {
+    for (n, method, with) in [
+        (0, "hub.hosts.remove", json!({})),
+        (1, "hub.hosts.update", json!({"mesh": false})),
+    ] {
+        let root = tempfile::tempdir().unwrap();
+        let a_s = serve(&root.path().join("a"), &format!("a-{n}"), None, &[], None);
+        let b_s = serve(&root.path().join("b"), &format!("b-{n}"), None, &[], None);
+        let (a, b) = (board(&a_s).await, board(&b_s).await);
+        a.call_value(
+            "hub.hosts.add",
+            json!({"url": b_s.url(), "token": b_s.token}),
+        )
+        .await
+        .unwrap();
+        until(&b, |h| has(h, &a_s.host_id, true)).await;
+        let b_to_a = relayed(&b_s, &ticket(&b, &a_s.host_id).await.unwrap()).await;
+        assert_eq!(
+            b_to_a.call_value("host.info", Value::Null).await.unwrap()["host_id"],
+            a_s.host_id
+        );
+
+        let mut payload = with;
+        payload["id"] = json!(b_s.host_id);
+        a.call_value(method, payload).await.unwrap();
+        tokio::time::timeout(PATIENCE, b_to_a.closed())
+            .await
+            .unwrap_or_else(|_| panic!("the socket stayed open after {method}"));
+        assert!(b_to_a.call_value("host.info", Value::Null).await.is_err());
+    }
+}
+
 // hosts-devices.test.ts: a phone pairs by PIN, reaches the hub and its linked host as a device, and unpairing it cuts
 // it off.
 #[tokio::test(flavor = "multi_thread")]

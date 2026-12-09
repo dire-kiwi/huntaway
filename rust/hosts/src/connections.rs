@@ -837,7 +837,8 @@ impl Connections {
     }
 
     /// Holds `link.attach` open on a dialled connection for as long as it lasts, attached again with back-off whenever it
-    /// ends or is refused; each socket the host asks for is answered.
+    /// ends or is refused; each socket the host asks for is answered, until this connection ends (the host forgotten, its
+    /// Mesh turned off): then they're cut too.
     async fn attach_back(
         self: Arc<Self>,
         client: Arc<PeerClient>,
@@ -848,6 +849,7 @@ impl Connections {
         name: String,
     ) {
         let mut backoff = Duration::from_secs(1);
+        let mut answers: Vec<Task> = Vec::new();
         loop {
             let started = tokio::time::Instant::now();
             match client.stream("link.attach", &mine).await {
@@ -858,7 +860,7 @@ impl Connections {
                         };
                         let me = self.clone();
                         let (url, token, id) = (url.clone(), token.clone(), id.clone());
-                        tokio::spawn(async move {
+                        let answer = tokio::spawn(async move {
                             me.answer(&id, request, move |path| {
                                 Box::pin(async move {
                                     let bearer = format!("Bearer {token}");
@@ -867,6 +869,8 @@ impl Connections {
                             })
                             .await
                         });
+                        answers.retain(|t| !t.0.is_finished());
+                        answers.push(Task(answer.abort_handle()));
                     }
                 }
                 Err(e) => tracing::debug!(
