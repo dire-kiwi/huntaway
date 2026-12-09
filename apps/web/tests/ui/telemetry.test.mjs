@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { createServer } from "node:http"
 import { afterAll, beforeAll, test } from "vite-plus/test"
-import { makeProfile, startServer, withBrowser } from "./harness.mjs"
+import { eventually, makeProfile, startServer, withBrowser } from "./harness.mjs"
 
 // The host's Telemetry section (the old tests/ui/telemetry.test.mjs), against a fake ClickHouse: a node:http server that
 // records what it was sent. The host page shows a board with a profile (one without opens onboarding).
@@ -65,11 +65,26 @@ test("Settings → the host's Telemetry section saves, tests and turns off", asy
     assert.equal(await ui.page.locator('section:has(h2:text-is("Telemetry")) input[type=password]').inputValue(), "")
     assert.equal(await ui.page.locator('section:has(h2:text-is("Telemetry")) input[type=password]').getAttribute("placeholder"), "Saved (type to change)")
 
-    // Clearing the address asks first.
+    // Clearing the address asks first. Not turned off, what was typed stays.
+    const field = (placeholder) => ui.page.locator(`[placeholder="${placeholder}"]`)
+    const saveButton = ui.page.locator('section:has(h2:text-is("Telemetry"))').getByRole("button", { name: "Save", exact: true })
     await ui.run([
       'click [placeholder="http://192.168.1.10:8123"]',
       "press Control+a",
       "press Backspace",
+      'click [placeholder="huntaway_host"]',
+      "type _2",
+      'click css=section:has(h2:text-is("Telemetry")) >> role=button[name="Save"]',
+      "wait Stop sending this host's telemetry?",
+      'click role=dialog >> role=button[name="Cancel"]',
+      "gone Stop sending this host's telemetry?",
+    ])
+    assert.equal(await field("http://192.168.1.10:8123").inputValue(), "")
+    assert.equal(await field("huntaway_host").inputValue(), "huntaway_test_2")
+    assert.equal((await server.rpc("admin.telemetry")).url, url)
+
+    // Turned off, the form is what's saved now: no address, and nothing to save, so a Save can't turn it on again.
+    await ui.run([
       'click css=section:has(h2:text-is("Telemetry")) >> role=button[name="Save"]',
       "wait Stop sending this host's telemetry?",
       'click role=dialog >> role=button[name="Turn off"]',
@@ -77,5 +92,11 @@ test("Settings → the host's Telemetry section saves, tests and turns off", asy
       "wait Off",
     ])
     assert.equal((await server.rpc("admin.telemetry")).url, null)
+    // Once the change has answered.
+    await eventually(async () => {
+      assert.equal(await field("http://192.168.1.10:8123").inputValue(), "")
+      assert.equal(await field("huntaway_host").inputValue(), "huntaway_test")
+      assert.equal(await saveButton.isDisabled(), true)
+    })
   })
 })

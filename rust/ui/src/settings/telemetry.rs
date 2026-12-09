@@ -245,10 +245,9 @@ impl SettingsPage {
         let turn_off = {
             let (this, host) = (this.clone(), host_s.clone());
             move |cx: &mut gpui::App| {
+                // The form is what the change answers, once it's made; asked and not made, it's as it was typed.
                 let _ = this.update(cx, |p, cx| {
-                    p.local.telemetry = None;
-                    p.inputs.retain(|k, _| !k.starts_with("telemetry-"));
-                    p.ask(
+                    p.ask_answered(
                         "Turn telemetry off",
                         "Stop sending this host's telemetry? The rows that haven't been sent yet are deleted. What's already in ClickHouse stays there.",
                         "Turn off",
@@ -256,6 +255,11 @@ impl SettingsPage {
                         host.clone(),
                         "admin.updateTelemetry",
                         json!({"patch": {"url": null}}),
+                        |p, v, cx| {
+                            p.local.telemetry = Some(TelemetryForm::of(&v));
+                            p.inputs.retain(|k, _| !k.starts_with("telemetry-"));
+                            cx.notify();
+                        },
                         cx,
                     )
                 });

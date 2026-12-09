@@ -567,6 +567,33 @@ impl SettingsPage {
         then: impl Fn(&mut Self, &mut Context<Self>) + 'static,
         cx: &mut Context<Self>,
     ) {
+        self.ask_answered(
+            title,
+            body,
+            action,
+            danger,
+            host,
+            method,
+            payload,
+            move |p, _, cx| then(p, cx),
+            cx,
+        )
+    }
+
+    /// As [`SettingsPage::ask_then`], with what the change answered.
+    #[allow(clippy::too_many_arguments)]
+    pub fn ask_answered(
+        &mut self,
+        title: impl Into<SharedString>,
+        body: impl Into<SharedString>,
+        action: impl Into<SharedString>,
+        danger: bool,
+        host: String,
+        method: &'static str,
+        payload: Value,
+        then: impl Fn(&mut Self, Value, &mut Context<Self>) + 'static,
+        cx: &mut Context<Self>,
+    ) {
         let client = self.client.clone();
         let this = cx.entity().downgrade();
         let close = this.clone();
@@ -584,12 +611,14 @@ impl SettingsPage {
                         let r = client
                             .mutate(&host, method, payload)
                             .await
-                            .map(|_| ())
                             .map_err(|e| e.to_string());
-                        if r.is_ok() {
-                            let _ = after.update(cx, |p, cx| then(p, cx));
+                        match r {
+                            Ok(v) => {
+                                let _ = after.update(cx, |p, cx| then(p, v, cx));
+                                Ok(())
+                            }
+                            Err(e) => Err(e),
                         }
-                        r
                     })
                 },
                 move |_, cx| {
