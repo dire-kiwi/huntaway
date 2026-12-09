@@ -917,9 +917,7 @@ impl MemoryView {
                 };
                 let height = self.area.get().map(|b| b.size.height);
                 input.update(cx, |i, cx| {
-                    if i.text() != content {
-                        i.set_text(&content, cx);
-                    }
+                    i.follow(&content, cx);
                     if i.is_disabled() != disabled {
                         i.set_disabled(disabled, window, cx);
                     }

@@ -514,3 +514,45 @@ fn tab_indents_a_code_box(cx: &mut TestAppContext) {
     cx.simulate_keystrokes("shift-tab");
     assert_eq!(text(&input, cx), "a  ");
 }
+
+#[gpui::test]
+fn a_followed_value_is_not_an_edit(cx: &mut TestAppContext) {
+    let (input, cx, events) = open(cx, |w, cx| TextInput::new(w, cx).with_text("zero"));
+    let changes = |cx: &mut VisualTestContext| {
+        events.read_with(cx, |e, _| {
+            e.iter().filter(|e| **e == InputEvent::Changed).count()
+        })
+    };
+    for v in ["one", "two"] {
+        input.update(cx, |i, cx| i.follow(v, cx));
+        assert_eq!(text(&input, cx), v);
+    }
+    // As the field holds it: a value it can't hold doesn't set it again at every look.
+    input.update(cx, |i, cx| i.follow("tw\no", cx));
+    cx.run_until_parked();
+    assert_eq!(changes(cx), 0);
+    cx.simulate_input("!");
+    assert_eq!((text(&input, cx).as_str(), changes(cx)), ("two!", 1));
+    // As the owner changes it, it's an edit.
+    input.update(cx, |i, cx| i.set_text("TWO!", cx));
+    cx.run_until_parked();
+    assert_eq!(changes(cx), 2);
+}
+
+#[gpui::test]
+fn an_edited_field_keeps_its_text_until_the_edit_is_put_back(cx: &mut TestAppContext) {
+    let (input, cx, _) = open(cx, |w, cx| TextInput::new(w, cx).with_text("zero"));
+    let follow = |v: &str, cx: &mut VisualTestContext| {
+        input.update(cx, |i, cx| i.follow_unedited(v, cx));
+        text(&input, cx)
+    };
+    for v in ["zero", "one", "two"] {
+        assert_eq!(follow(v, cx), v);
+    }
+    cx.simulate_input("!");
+    assert_eq!(follow("two", cx), "two!");
+    assert_eq!(follow("three", cx), "two!");
+    // Saved as it is, it follows again.
+    assert_eq!(follow("two!", cx), "two!");
+    assert_eq!(follow("four", cx), "four");
+}

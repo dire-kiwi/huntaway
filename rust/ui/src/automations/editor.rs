@@ -1010,6 +1010,7 @@ impl AutomationEditor {
             window,
             cx,
         );
+        address.update(cx, |i, cx| i.follow_unedited(&public_url, cx));
         let typed = address.read(cx).text();
         let save_address = {
             let this = this.clone();

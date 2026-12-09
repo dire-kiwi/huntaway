@@ -194,4 +194,35 @@ describe("automations", () => {
       assert.equal(res.status, 202)
     })
   })
+
+  // HE-141: on the GPUI page it stayed as it was when the editor opened.
+  test("the host's public address follows its settings until it's edited", async () => {
+    await create({ name: "Addressed hook", trigger: { kind: "webhook" }, action: { kind: "create_task", title: "x" } })
+    const set = (url) => server.rpc("host.updateSettings", { patch: { public_url: url } })
+    const save = "role=button[name='Save address']"
+    await withBrowser(server, {}, async (ui) => {
+      const address = ui.page.getByRole("textbox", { name: "This host's public address" })
+      const url = ui.page.getByRole("textbox", { name: "Webhook URL", exact: true })
+      /** The field shows `typed` once the board has `saved`. */
+      const shows = (typed, saved = typed) =>
+        eventually(async () => {
+          assert.ok((await url.inputValue()).startsWith(saved))
+          assert.equal(await address.inputValue(), typed)
+        })
+      await ui.run([`goto /p/${project.id}/settings/automations`, "click Addressed hook", "wait Edit Addressed hook"])
+      for (const u of ["https://one.example", "https://two.example"]) {
+        await set(u)
+        await shows(u)
+      }
+      await ui.run([`gone ${save}`])
+      await address.fill("https://mine.example")
+      await set("https://three.example")
+      await shows("https://mine.example", "https://three.example")
+      await ui.run([`click ${save}`, `gone ${save}`])
+      assert.equal((await server.rpc("host.settings")).public_url, "https://mine.example")
+      await set("https://four.example")
+      await shows("https://four.example")
+    })
+    await set(null)
+  })
 })

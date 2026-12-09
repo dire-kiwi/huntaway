@@ -313,8 +313,7 @@ pub(super) trait ReviewerForm: gpui::Render + Sized + 'static {
     ) -> Entity<TextInput> {
         if let Some(e) = self.row_inputs().get(&key).cloned() {
             if !follows(&e.read(cx).text()) {
-                let v = value.to_owned();
-                e.update(cx, |i, cx| i.set_text(&v, cx));
+                e.update(cx, |i, cx| i.follow(value, cx));
             }
             return e;
         }
@@ -531,10 +530,11 @@ pub(super) trait ReviewerForm: gpui::Render + Sized + 'static {
         let model_el: AnyElement = if typing(&model_key) {
             let ch = change.clone();
             let mk = model_key.clone();
+            let want = model.clone();
             let input = self.row_input(
                 model_key.clone(),
                 &model,
-                |_| true,
+                move |t| t.trim() == want,
                 |i| {
                     i.with_label("Model")
                         .with_placeholder(match config.map(|c| c.agent) {

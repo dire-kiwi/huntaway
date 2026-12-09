@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { afterAll, beforeAll, test } from "vite-plus/test"
-import { failure, makeProject, routeRpc, seedBoard, startServer, success, withBrowser } from "./harness.mjs"
+import { eventually, failure, makeProject, routeRpc, seedBoard, startServer, success, withBrowser } from "./harness.mjs"
 
 let server, project
 beforeAll(async () => {
@@ -52,6 +52,88 @@ test("unsaved changes are kept across the tabs and saved together", async () => 
     assert.equal(await tab("Worktrees").getByLabel("Unsaved changes").count(), 0)
     await ui.run(["click Discard", "gone Unsaved changes"])
     assert.equal(await panel.getByLabel("Key").inputValue(), project.key)
+  })
+})
+
+const TABS = { general: /^General/, worktrees: /^Worktrees/, prompts: /^Prompts/, scripts: /^Status scripts/, review: /^Review/ }
+/** The fields that follow the project: where each is, and what an outside change puts in it. */
+const FOLLOWING = [
+  { name: "a field", tab: "general", label: "Group", patch: (v) => ({ group_name: v }), of: (p) => p.group_name },
+  { name: "a script", tab: "worktrees", label: "Setup script", patch: (v) => ({ setup_script: v }), of: (p) => p.setup_script },
+  { name: "a prompt", tab: "prompts", label: "Start prompt", patch: (v) => ({ start_prompt: v }), of: (p) => p.start_prompt },
+  { name: "a column's script", tab: "scripts", label: "Done", patch: (v) => ({ status_scripts: { done: v } }), of: (p) => p.status_scripts.done },
+  {
+    name: "a reviewer's instructions",
+    tab: "review",
+    label: "What it looks for",
+    patch: (v) => ({ reviewers: [{ claude_config_id: null, model: null, effort: null, prompt: v }] }),
+    of: (p) => p.reviewers[0].prompt,
+    open: "click Instructions and skills",
+  },
+]
+
+// HE-141: on the GPUI page an outside change that a field showed became an edit of it: the next one was kept out, and
+// Save put the older one back.
+test.each(FOLLOWING)("$name follows the project until it's typed in, and again once that's saved or discarded", async ({ tab, label, patch, of, open }) => {
+  const outside = (v) => server.rpc("projects.update", { id: project.id, patch: patch(v) })
+  const saved = async () => of(await server.rpc("projects.get", { id: project.id }))
+  await outside("zero")
+  await withBrowser(server, {}, async (ui) => {
+    const { page } = ui
+    // (React's Group, which suggests the groups there are, is a combobox.)
+    const panel = page.getByRole("tabpanel")
+    const text = (name) => panel.getByRole("textbox", { name, exact: true }).or(panel.getByRole("combobox", { name, exact: true }))
+    const field = text(label)
+    const unsaved = page.getByText(/^Unsaved changes in/)
+    const shows = (v) => eventually(async () => assert.equal(await field.inputValue(), v))
+    const type = async (more) => {
+      await field.click()
+      await page.keyboard.press("Control+End")
+      await page.keyboard.type(more)
+    }
+    await ui.run([`goto /p/${project.id}/settings/${tab}`, ...(open ? [open] : [])])
+    await shows("zero")
+    for (const v of ["one", "two"]) {
+      await outside(v)
+      await shows(v)
+      assert.equal(await unsaved.count(), 0)
+    }
+    await type(" +mine")
+    // Typed in, it keeps what's typed.
+    await unsaved.waitFor()
+    await ui.run(["click Save changes", "gone Unsaved changes"])
+    await eventually(async () => assert.equal(await saved(), "two +mine"))
+    await outside("three")
+    await shows("three")
+    assert.equal(await unsaved.count(), 0)
+
+    // Discarded, it shows the project's again, and saving something else doesn't write it.
+    await type(" dropped")
+    await unsaved.waitFor()
+    await ui.run(["click Discard", "gone Unsaved changes"])
+    await shows("three")
+    await outside("four")
+    await shows("four")
+    await page.getByRole("tab", { name: /^Worktrees/ }).click()
+    await text("Teardown script").fill(`teardown of ${tab}`)
+    await outside("five")
+    await ui.run(["click Save changes", "gone Unsaved changes"])
+    await eventually(async () => assert.equal((await server.rpc("projects.get", { id: project.id })).teardown_script, `teardown of ${tab}`))
+    assert.equal(await saved(), "five")
+    await page.getByRole("tab", { name: TABS[tab] }).click()
+    if (open && !(await field.isVisible())) await ui.run([open])
+    await shows("five")
+
+    // Changed elsewhere to just what's typed, there's nothing to save; what's typed stays through the change after that.
+    await type("!")
+    await unsaved.waitFor()
+    await outside("five!")
+    await unsaved.waitFor({ state: "hidden" })
+    await outside("six")
+    await unsaved.waitFor()
+    await shows("five!")
+    await ui.run(["click Discard", "gone Unsaved changes"])
+    await shows("six")
   })
 })
 

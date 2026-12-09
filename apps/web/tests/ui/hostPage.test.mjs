@@ -109,6 +109,59 @@ test("a host's page shows and saves its own telemetry and tools, whatever was ty
   assert.deepEqual(await saved(host), { url: hostUrl, user: "host_user" })
 })
 
+const proxy = (port) => `socks5://127.0.0.1:${port}`
+/** Terminal tools called `names`. */
+const tools = (...names) => names.map((name, i) => ({ id: `t${i}`, name, command: `run ${name}` }))
+
+// HE-141: on the GPUI page they went on showing what was saved as the page opened.
+test("a host's proxy and tools follow its settings until they're edited", async () => {
+  const set = (patch) => hub.rpc("host.updateSettings", { patch })
+  await set({ socks_proxy: proxy(1001), terminal_tools: tools("git", "top") })
+  await withBrowser(hub, {}, async (ui) => {
+    const { page } = ui
+    const field = page.getByPlaceholder("socks5://127.0.0.1:1080")
+    const names = page.getByPlaceholder("Name, e.g. git")
+    const shows = (at, ...called) =>
+      eventually(async () => {
+        assert.equal(await field.inputValue(), at)
+        assert.deepEqual(await names.evaluateAll((all) => all.map((i) => i.value)), called)
+      })
+    const save = page.getByRole("button", { name: "Save", exact: true })
+    await ui.run([`goto /hosts/${hubId}`, "wait SOCKS proxy"])
+    await shows(proxy(1001), "git", "top")
+    // Telemetry's, once it's read.
+    await save.waitFor()
+    for (const n of [1002, 1003]) {
+      await set({ socks_proxy: proxy(n), terminal_tools: tools(`git${n}`, "top") })
+      await shows(proxy(n), `git${n}`, "top")
+    }
+    assert.equal(await save.count(), 1, "nothing to save")
+
+    // Edited, they keep what's typed. The tools are saved as they show, with the name that followed.
+    await field.fill(proxy(2000))
+    await names.nth(1).fill("htop")
+    await set({ socks_proxy: proxy(1004), terminal_tools: tools("other", "top") })
+    await shows(proxy(2000), "git1003", "htop")
+    // The tools' Save is the one above the proxy's.
+    await save.first().click()
+    await eventually(async () => {
+      const { terminal_tools } = await hub.rpc("host.settings")
+      assert.deepEqual(
+        terminal_tools.map((t) => t.name),
+        ["git1003", "htop"],
+      )
+    })
+    await set({ terminal_tools: tools("git", "top", "more") })
+    await shows(proxy(2000), "git", "top", "more")
+    // Once what's typed is what's saved (its Save goes), the proxy follows again.
+    await set({ socks_proxy: proxy(2000) })
+    await eventually(async () => assert.equal(await save.count(), 1))
+    await set({ socks_proxy: proxy(1005) })
+    await shows(proxy(1005), "git", "top", "more")
+  })
+  await set({ socks_proxy: null, terminal_tools: [] })
+})
+
 /** A plugin as `plugins.list` has it. */
 const plugin = (id) => ({ id, name: id, version: "1", description: null, nav: null, settings: null, task: false, mcp: null, error: null })
 

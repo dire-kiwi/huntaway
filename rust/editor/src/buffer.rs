@@ -420,7 +420,7 @@ impl Buffer {
     // Edits.
 
     /// `text` as this buffer holds it: line breaks as `\n`, and none in a single-line field (HTML strips them).
-    fn sanitize<'a>(&self, text: &'a str) -> Cow<'a, str> {
+    pub(crate) fn sanitize<'a>(&self, text: &'a str) -> Cow<'a, str> {
         if !text.contains('\r') && (self.multiline || !text.contains('\n')) {
             return Cow::Borrowed(text);
         }

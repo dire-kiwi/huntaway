@@ -343,10 +343,9 @@ impl SettingsPage {
                 },
             )
             .detach();
-        } else if !self.local.project.edits.contains_key(field) && input.read(cx).text() != value {
+        } else if !self.local.project.edits.contains_key(field) {
             // Changed elsewhere (or saved, or discarded): the field follows the project.
-            let value = value.to_string();
-            input.update(cx, |i, cx| i.set_text(&value, cx));
+            input.update(cx, |i, cx| i.follow(value, cx));
         }
         input
     }
@@ -1566,7 +1565,7 @@ impl SettingsPage {
                 let default = d[field].as_str().unwrap_or_default().to_string();
                 let custom = own.is_some();
                 let text = own.clone().unwrap_or(default.clone());
-                let input = self.prompt_input(field, &text, &default, window, cx);
+                let input = self.prompt_input(field, label, &text, &default, window, cx);
                 let this = this.clone();
                 list.push(
                     div()
@@ -1618,7 +1617,6 @@ impl SettingsPage {
                                             .on_click(move |_, _, cx| {
                                                 let _ = this.update(cx, |p, cx| {
                                                     p.set_field(field, Value::Null, cx);
-                                                    p.inputs.remove(&format!("project-{field}"));
                                                 });
                                             }),
                                     )
@@ -1838,20 +1836,25 @@ impl SettingsPage {
     fn prompt_input(
         &mut self,
         field: &'static str,
+        label: &'static str,
         text: &str,
         default: &str,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Entity<TextInput> {
         let key = format!("project-{field}");
-        if let Some(e) = self.inputs.get(&key) {
-            return e.clone();
+        if let Some(e) = self.inputs.get(&key).cloned() {
+            e.update(cx, |i, cx| i.follow(text, cx));
+            return e;
         }
         let e = cx.new(|cx| {
             let mut style = InputStyle::textarea();
             style.min_lines = 4;
             style.max_height = Some(px(19.5 * 4. + 18.));
-            TextArea::new(window, cx).with_style(style).with_text(text)
+            TextArea::new(window, cx)
+                .with_style(style)
+                .with_aria_label(label)
+                .with_text(text)
         });
         cx.observe(&e, |_, _, cx| cx.notify()).detach();
         let default = default.to_string();
@@ -2338,13 +2341,13 @@ impl SettingsPage {
         ];
         for (id, label) in STATUSES {
             let key = format!("project-status-{id}");
-            let fresh = !self.inputs.contains_key(&key);
             let value = form["status_scripts"][id]
                 .as_str()
                 .unwrap_or("")
                 .to_string();
-            let input = if let Some(e) = self.inputs.get(&key).filter(|_| !fresh) {
-                e.clone()
+            let input = if let Some(e) = self.inputs.get(&key).cloned() {
+                e.update(cx, |i, cx| i.follow(&value, cx));
+                e
             } else {
                 let e = cx.new(|cx| {
                     let mut style = InputStyle::textarea();
@@ -2364,18 +2367,21 @@ impl SettingsPage {
                             let t = input.read(cx).text();
                             let board = p.client.board().get();
                             let pid = p.local.project.project_id.clone();
-                            let mut columns =
-                                p.local
-                                    .project
-                                    .edits
-                                    .get("status_scripts")
-                                    .cloned()
-                                    .or_else(|| {
-                                        board.projects.iter().find(|x| x.id == pid).and_then(|x| {
-                                            serde_json::to_value(&x.status_scripts).ok()
-                                        })
-                                    })
-                                    .unwrap_or_else(|| json!({}));
+                            let mut columns = p
+                                .local
+                                .project
+                                .edits
+                                .get("status_scripts")
+                                .cloned()
+                                .or_else(|| {
+                                    board
+                                        .projects
+                                        .iter()
+                                        .chain(board.archived.iter())
+                                        .find(|x| x.id == pid)
+                                        .and_then(|x| serde_json::to_value(&x.status_scripts).ok())
+                                })
+                                .unwrap_or_else(|| json!({}));
                             columns[id] = t.into();
                             p.set_field("status_scripts", columns, cx);
                         }

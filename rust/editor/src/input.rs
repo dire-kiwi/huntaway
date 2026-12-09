@@ -252,6 +252,8 @@ pub struct TextInput {
     /// Its text as it first had the keyboard, and whether that has changed since: what a dialog it's in would lose
     /// (ui/Modal.tsx's `initial` and `hasDraft`).
     first_text: Option<String>,
+    /// The value an unedited field last followed ([`TextInput::follow_unedited`]).
+    followed: Option<String>,
     draft: huntaway_a11y::drafts::Draft,
     _subscriptions: Vec<gpui::Subscription>,
 }
@@ -327,6 +329,7 @@ impl TextInput {
         ];
         Self {
             first_text: None,
+            followed: None,
             draft: huntaway_a11y::drafts::Draft::new(&focus),
             focus,
             buffer: Buffer::new("", false),
@@ -484,11 +487,38 @@ impl TextInput {
 
     // Change.
 
-    /// Replaces the text, as the owner sets it (undo starts again); the caret goes to the end.
+    /// Replaces the text, as the owner sets it (undo starts again); the caret goes to the end. It's a change like a typed
+    /// one ([`InputEvent::Changed`]): for a value that only shows what's saved, [`TextInput::follow`].
     pub fn set_text(&mut self, text: &str, cx: &mut Context<Self>) {
         self.buffer.set_text(text);
         self.closed_at = None;
         self.changed(cx);
+    }
+    /// Shows `text`, the owner's value, if it doesn't already, as a controlled input takes its `value`: no
+    /// [`InputEvent::Changed`], so an owner that keeps edits doesn't take it for one.
+    pub fn follow(&mut self, text: &str, cx: &mut Context<Self>) {
+        if self.text() == self.buffer.sanitize(text) {
+            return;
+        }
+        self.buffer.set_text(text);
+        // What's typed from here on is the draft.
+        self.first_text = self.first_text.is_some().then(|| self.text());
+        self.closed_at = None;
+        self.goal_x = None;
+        self.refresh_completions(cx);
+        cx.notify();
+    }
+    /// Follows `value` until it's edited, and again once the edit is put back (`useDraft`), for a field whose text is the
+    /// only draft there is. It's made showing `value`.
+    pub fn follow_unedited(&mut self, value: &str, cx: &mut Context<Self>) {
+        let value = self.buffer.sanitize(value).into_owned();
+        if self.followed.as_ref() == Some(&value) {
+            return;
+        }
+        if self.followed.as_ref().is_none_or(|f| *f == self.text()) {
+            self.follow(&value, cx);
+        }
+        self.followed = Some(value);
     }
     /// Replaces `range` with `text`, undoably (a completion the owner applies itself).
     pub fn replace(&mut self, range: Range<usize>, text: &str, cx: &mut Context<Self>) {

@@ -887,6 +887,8 @@ impl SettingsPage {
                 },
             )
             .detach();
+        } else {
+            input.update(cx, |i, cx| i.follow(text, cx));
         }
         input
     }
@@ -912,8 +914,10 @@ impl SettingsPage {
             style.font_family = theme::MONO.into();
             i.with_style(style)
                 .with_text(&saved)
+                .with_aria_label("SOCKS proxy")
                 .with_placeholder("socks5://127.0.0.1:1080")
         });
+        input.update(cx, |i, cx| i.follow_unedited(&saved, cx));
         let name = format!("socks-save-{}", host.id);
         let save = {
             let (host, name, input) = (host.id.clone(), name.clone(), input.clone());
