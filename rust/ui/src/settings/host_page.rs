@@ -424,17 +424,33 @@ impl SettingsPage {
                     .with_placeholder("model id, e.g. claude-opus-5-5")
             });
             if fresh {
-                let (save, was) = (save.clone(), model.clone());
-                cx.subscribe(&input, move |p: &mut SettingsPage, input, e: &InputEvent, cx| {
-                    if matches!(e, InputEvent::Submit(_) | InputEvent::Blurred) {
-                        let v = input.read(cx).text().trim().to_string();
-                        p.local.typing_model = false;
-                        if v != was {
-                            save(json!({"default_model": if v.is_empty() { Value::Null } else { v.into() }}), cx);
+                let (host, name, was) = (host.id.clone(), name.clone(), model.clone());
+                cx.subscribe_in(
+                    &input,
+                    window,
+                    move |p: &mut SettingsPage, input, e: &InputEvent, window, cx| match e {
+                        InputEvent::Submit(_) => window.blur(cx),
+                        InputEvent::Blurred => {
+                            let v = input.read(cx).text().trim().to_string();
+                            p.local.typing_model = false;
+                            // One typed next is another field.
+                            p.inputs.remove(&key);
+                            if v != was {
+                                let v = if v.is_empty() { Value::Null } else { v.into() };
+                                p.mutate(
+                                    &name,
+                                    &host,
+                                    "host.updateSettings",
+                                    json!({"patch": {"default_model": v}}),
+                                    |_, _, _| {},
+                                    cx,
+                                );
+                            }
+                            cx.notify();
                         }
-                        cx.notify();
-                    }
-                })
+                        _ => {}
+                    },
+                )
                 .detach();
                 if self.local.typing_model {
                     input.update(cx, |i, cx| i.focus(window, cx));

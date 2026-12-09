@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { afterAll, beforeAll, test } from "vite-plus/test"
-import { eventually, gate, goWithin, makeProfile, startServer, success, withBrowser } from "./harness.mjs"
+import { eventually, gate, goWithin, makeProfile, pick, startServer, success, withBrowser } from "./harness.mjs"
 import { routeSockets } from "./servers.mjs"
 
 // A host's page with another host linked (docs/plan/09-frontend.md, Step 1 as done for settings/): copying an agent
@@ -210,4 +210,35 @@ test("the linked host's page switches its settings sync off and on again, and Re
     (await hub.rpc("hub.hosts.list")).find((h) => h.id === hostId),
     undefined,
   )
+})
+
+// HE-141: on the GPUI page, saving the model typed stopped the board.
+test("a specific default model is typed, saved, and typed again", async () => {
+  const model = async () => (await hub.rpc("host.settings")).default_model
+  await withBrowser(hub, { timeout: 20000 }, async (ui) => {
+    const { page } = ui
+    const field = page.getByPlaceholder("model id, e.g. claude-opus-5-5")
+    const picker = page.getByRole("combobox").first()
+    await ui.run([`goto /hosts/${hubId}`, "wait Claude's default"])
+    const give = async (text) => {
+      await eventually(async () => assert.equal(await field.count(), 0))
+      await pick(picker, "__custom")
+      await page.locator('input[placeholder^="model id"]:focus').waitFor()
+      assert.equal(await field.inputValue(), "")
+      await page.keyboard.type(text)
+      await page.keyboard.press("Enter")
+      await eventually(async () => assert.equal(await model(), text))
+      await eventually(async () => assert.equal(await field.inputValue(), text))
+    }
+    await give("claude-one")
+    // Cleared as the field is left, it's a picker again, and a model typed next starts from nothing.
+    await field.click()
+    await page.keyboard.press("Control+a")
+    await page.keyboard.press("Backspace")
+    await eventually(async () => assert.equal(await field.inputValue(), ""))
+    await page.keyboard.press("Tab")
+    await eventually(async () => assert.equal(await model(), null))
+    await give("claude-two")
+  })
+  await hub.rpc("host.updateSettings", { patch: { default_model: null } })
 })

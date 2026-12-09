@@ -13,7 +13,7 @@ use gpui::{
 };
 use huntaway_a11y::{A11yExt as _, Node, Role};
 use huntaway_client::query::QueryOptions;
-use huntaway_editor::{InputEvent, InputStyle, TextArea, TextInput};
+use huntaway_editor::{InputEvent, InputStyle, Submit, TextArea, TextInput};
 use huntaway_protocol::domain::{Agent, AgentConfig};
 use huntaway_widgets::controls::{Button, IconButton};
 use huntaway_widgets::select::{Select, SelectOption};
@@ -32,10 +32,12 @@ const MAX_ROWS: usize = 6;
 /// What a change does to a row: its next value, or none to remove it.
 type RowChange = Box<dyn FnOnce(&Value) -> Option<Value>>;
 
-/// The rows' ids by list (`useRowIds`), and which rows have their options, prompt or typed model open.
+/// The rows' ids by list (`useRowIds`), the instructions a reviewer gets without its own, and which rows have their
+/// options, prompt or typed model open.
 #[derive(Default)]
 struct Rows {
     ids: HashMap<String, (Vec<u64>, u64)>,
+    inherited: HashMap<String, String>,
     open: HashSet<String>,
     typing: HashSet<String>,
 }
@@ -70,6 +72,35 @@ fn removed(key: &str, i: usize) {
             ids.remove(i);
         }
     });
+}
+
+/// A row of a list for as long as it's there, whichever rows above it go: a field outlives its row's place in the list.
+#[derive(Clone)]
+pub(super) struct Row {
+    host: String,
+    scope: String,
+    kind: Kind,
+    id: u64,
+}
+
+impl Row {
+    fn list(&self) -> String {
+        format!("{}:{}", self.scope, self.kind.field())
+    }
+
+    /// What the row's fields and open parts are kept under.
+    fn key(&self) -> String {
+        format!("{}:{}", self.list(), self.id)
+    }
+
+    /// Where it is in the list now.
+    fn place(&self) -> Option<usize> {
+        ROWS.with(|r| {
+            let r = r.borrow();
+            let (ids, _) = r.ids.get(&self.list())?;
+            ids.iter().position(|id| *id == self.id)
+        })
+    }
 }
 
 fn is_open(k: &str) -> bool {
@@ -269,48 +300,47 @@ pub(super) trait ReviewerForm: gpui::Render + Sized + 'static {
     ) -> Option<Value>;
     fn board_client(&self) -> &huntaway_client::Client;
 
-    /// Changes row `i` of the list (removes it, for none).
+    /// Changes a row of the list (removes it, for none).
     fn change_row(
         &mut self,
-        host: &str,
-        scope: &str,
-        kind: Kind,
-        i: usize,
+        row: &Row,
         f: impl FnOnce(&Value) -> Option<Value>,
         cx: &mut Context<Self>,
     ) {
-        let field = kind.field();
-        let mut list = self.list_now(host, scope, field);
+        let field = row.kind.field();
+        let mut list = self.list_now(&row.host, &row.scope, field);
         if list.is_empty() {
             list.push(default_reviewer());
         }
-        let Some(row) = list.get(i).cloned() else {
+        let Some(i) = row.place().filter(|i| *i < list.len()) else {
             return;
         };
-        match f(&row) {
+        match f(&list[i]) {
             Some(r) => list[i] = r,
             None => {
-                removed(&format!("{scope}:{field}"), i);
+                removed(&row.list(), i);
                 list.remove(i);
             }
         }
         self.set_list(field, list, cx);
     }
 
-    /// A field of a row: kept under the row's id, following the value unless it's being typed (`follow` says whether
-    /// what it holds already says the value), and changing the row as it's typed in.
+    /// A row's field `name`: following the value unless it's being typed (`follows` says whether what it holds already
+    /// says the value), and changing the row as it's typed in: `set` is the reviewer with the text in it.
     #[allow(clippy::too_many_arguments)]
     fn row_input(
         &mut self,
-        key: String,
+        row: &Row,
+        name: &str,
         value: &str,
         follows: impl Fn(&str) -> bool,
         build: impl FnOnce(TextInput) -> TextInput,
         area: bool,
-        on_change: impl Fn(&mut Self, String, &mut Context<Self>) + 'static,
+        set: impl Fn(&Value, &str) -> Value + 'static,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Entity<TextInput> {
+        let key = format!("{}:{name}", row.key());
         if let Some(e) = self.row_inputs().get(&key).cloned() {
             if !follows(&e.read(cx).text()) {
                 e.update(cx, |i, cx| i.follow(value, cx));
@@ -337,9 +367,11 @@ pub(super) trait ReviewerForm: gpui::Render + Sized + 'static {
             input.select(huntaway_editor::Selection::caret(0), cx);
             input
         });
+        let row = row.clone();
         cx.subscribe(&e, move |p: &mut Self, input, ev: &InputEvent, cx| {
             if *ev == InputEvent::Changed {
-                on_change(p, input.read(cx).text(), cx);
+                let text = input.read(cx).text();
+                p.change_row(&row, |r| Some(set(r, &text)), cx);
             }
         })
         .detach();
@@ -373,14 +405,15 @@ pub(super) trait ReviewerForm: gpui::Render + Sized + 'static {
             .flex()
             .flex_col()
             .gap(px(if kind == Kind::Summarizers { 10. } else { 8. }));
-        for (i, (r, id)) in list.iter().zip(&ids).enumerate() {
-            let row_key = format!("{list_key}:{id}");
-            let row = self.reviewer_row(
-                host,
-                scope,
+        for (r, id) in list.iter().zip(&ids) {
+            let at = Row {
+                host: host.to_owned(),
+                scope: scope.to_owned(),
                 kind,
-                i,
-                &row_key,
+                id: *id,
+            };
+            let row = self.reviewer_row(
+                &at,
                 r,
                 configs,
                 inherited_model.clone(),
@@ -400,7 +433,7 @@ pub(super) trait ReviewerForm: gpui::Render + Sized + 'static {
                         .as_ref()
                         .map(|x| x.skills.clone())
                         .unwrap_or_default();
-                    self.summarizer_row(host, scope, i, &row_key, r, row, offered, window, cx)
+                    self.summarizer_row(&at, r, row, offered, window, cx)
                 }
             };
             col = col.child(row);
@@ -440,11 +473,7 @@ pub(super) trait ReviewerForm: gpui::Render + Sized + 'static {
     #[allow(clippy::too_many_arguments)]
     fn reviewer_row(
         &mut self,
-        host: &str,
-        scope: &str,
-        kind: Kind,
-        i: usize,
-        row_key: &str,
+        row: &Row,
         r: &Value,
         configs: &[AgentConfig],
         inherited_model: Option<String>,
@@ -454,6 +483,7 @@ pub(super) trait ReviewerForm: gpui::Render + Sized + 'static {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let this = cx.entity().downgrade();
+        let (host, row_key) = (row.host.as_str(), &row.key());
         let config_id = text_of(r, "claude_config_id");
         let config = config_id
             .as_ref()
@@ -479,11 +509,9 @@ pub(super) trait ReviewerForm: gpui::Render + Sized + 'static {
         let model = text_of(r, "model").unwrap_or_default();
         let effort = text_of(r, "effort").unwrap_or_default();
         let change = {
-            let (this, host, pid) = (this.clone(), host.to_owned(), scope.to_owned());
+            let (this, row) = (this.clone(), row.clone());
             move |f: RowChange, cx: &mut gpui::App| {
-                let (host, pid) = (host.clone(), pid.clone());
-                this.update(cx, |p, cx| p.change_row(&host, &pid, kind, i, f, cx))
-                    .ok();
+                this.update(cx, |p, cx| p.change_row(&row, f, cx)).ok();
             }
         };
 
@@ -528,11 +556,11 @@ pub(super) trait ReviewerForm: gpui::Render + Sized + 'static {
         // The model (`ModelPicker`): the default, Claude's aliases or the config's models, or one typed.
         let model_key = format!("{row_key}:model");
         let model_el: AnyElement = if typing(&model_key) {
-            let ch = change.clone();
-            let mk = model_key.clone();
+            let fresh = !self.row_inputs().contains_key(&model_key);
             let want = model.clone();
             let input = self.row_input(
-                model_key.clone(),
+                row,
+                "model",
                 &model,
                 move |t| t.trim() == want,
                 |i| {
@@ -544,30 +572,32 @@ pub(super) trait ReviewerForm: gpui::Render + Sized + 'static {
                         })
                 },
                 false,
-                move |_, text, cx| {
-                    let t = text.trim().to_owned();
-                    ch(
-                        Box::new(move |r| {
-                            let mut r = r.clone();
-                            r["model"] = if t.is_empty() { Value::Null } else { json!(t) };
-                            Some(r)
-                        }),
-                        cx,
-                    )
+                |r, text| {
+                    let t = text.trim();
+                    let mut r = r.clone();
+                    r["model"] = if t.is_empty() { Value::Null } else { json!(t) };
+                    r
                 },
                 window,
                 cx,
             );
-            // Typed in until it's left (once a field: the subscription lasts with the page).
-            let marker = format!("{mk}:blur");
-            if !is_open(&marker) {
-                toggle(&marker);
+            // Typed in until it's left, or Enter. Told by the field, not `on_blur`: a notify as the frame is drawn draws
+            // no other.
+            if fresh {
                 input.update(cx, |i, cx| i.focus(window, cx));
-                let focus = gpui::Focusable::focus_handle(input.read(cx), cx);
-                cx.on_blur(&focus, window, move |_, _, cx| {
-                    set_typing(&mk, false);
-                    cx.notify();
-                })
+                let mk = model_key.clone();
+                cx.subscribe_in(
+                    &input,
+                    window,
+                    move |_, _, e: &InputEvent, window, cx| match e {
+                        InputEvent::Submit(Submit::Enter) => window.blur(cx),
+                        InputEvent::Blurred => {
+                            set_typing(&mk, false);
+                            cx.notify();
+                        }
+                        _ => {}
+                    },
+                )
                 .detach();
             }
             div().w(px(208.)).child(input).into_any_element()
@@ -738,21 +768,15 @@ pub(super) trait ReviewerForm: gpui::Render + Sized + 'static {
         }
         let mut body = div().flex().flex_col().gap(px(6.)).child(line);
         if let (Some(x), true) = (extras, open) {
-            body =
-                body.child(self.reviewer_options(host, scope, kind, i, row_key, r, &x, window, cx));
+            body = body.child(self.reviewer_options(row, r, &x, window, cx));
         }
         body.into_any_element()
     }
 
     /// `ReviewerOptions`: its own instructions, and the skills it uses.
-    #[allow(clippy::too_many_arguments)]
     fn reviewer_options(
         &mut self,
-        host: &str,
-        scope: &str,
-        kind: Kind,
-        i: usize,
-        row_key: &str,
+        row: &Row,
         r: &Value,
         extras: &Extras,
         window: &mut Window,
@@ -761,31 +785,24 @@ pub(super) trait ReviewerForm: gpui::Render + Sized + 'static {
         let prompt = text_of(r, "prompt");
         let own = prompt.as_ref().is_some_and(|p| !p.trim().is_empty());
         let shown = prompt.clone().unwrap_or_else(|| extras.inherited.clone());
-        let (h, pid) = (host.to_owned(), scope.to_owned());
-        let inherited = extras.inherited.clone();
+        let list = row.list();
+        ROWS.with(|x| {
+            let inherited = extras.inherited.clone();
+            x.borrow_mut().inherited.insert(list.clone(), inherited)
+        });
         let want = shown.clone();
         let prompt_input = self.row_input(
-            format!("{row_key}:prompt"),
+            row,
+            "prompt",
             &shown,
             move |t| t == want,
             |i| i.with_label("What it looks for"),
             true,
-            move |p, text, cx| {
-                let inherited = inherited.clone();
-                p.change_row(
-                    &h,
-                    &pid,
-                    kind,
-                    i,
-                    move |r| {
-                        Some(with_field(
-                            r,
-                            "prompt",
-                            (text != inherited).then(|| json!(text)),
-                        ))
-                    },
-                    cx,
-                )
+            move |r, text| {
+                // The default as it is now, which can have changed since the field was made.
+                let own = ROWS
+                    .with(|x| x.borrow().inherited.get(&list).map(String::as_str) != Some(text));
+                with_field(r, "prompt", own.then(|| json!(text)))
             },
             window,
             cx,
@@ -802,9 +819,9 @@ pub(super) trait ReviewerForm: gpui::Render + Sized + 'static {
             .unwrap_or_default();
         let joined = skills.join(",");
         let offered = extras.skills.clone();
-        let (h, pid) = (host.to_owned(), scope.to_owned());
         let skills_input = self.row_input(
-            format!("{row_key}:skills"),
+            row,
+            "skills",
             &skills.join(", "),
             move |t| parse_skills(t).join(",") == joined,
             |i| {
@@ -814,21 +831,11 @@ pub(super) trait ReviewerForm: gpui::Render + Sized + 'static {
                     .with_completions(skill_source(offered))
             },
             false,
-            move |p, text, cx| {
-                p.change_row(
-                    &h,
-                    &pid,
-                    kind,
-                    i,
-                    move |r| Some(with_field(r, "skills", Some(json!(parse_skills(&text))))),
-                    cx,
-                )
-            },
+            |r, text| with_field(r, "skills", Some(json!(parse_skills(text)))),
             window,
             cx,
         );
-        let this = cx.entity().downgrade();
-        let (h, pid) = (host.to_owned(), scope.to_owned());
+        let (this, at) = (cx.entity().downgrade(), row.clone());
         div()
             .flex()
             .flex_col()
@@ -857,16 +864,15 @@ pub(super) trait ReviewerForm: gpui::Render + Sized + 'static {
                             .when(own, |d| {
                                 d.child(
                                     div()
-                                        .id(SharedString::from(format!("{row_key}:reset")))
+                                        .id(SharedString::from(format!("{}:reset", row.key())))
                                         .ml_auto()
                                         .text_px(12.)
                                         .text_color(theme::muted())
                                         .cursor_pointer()
                                         .hover(|s| s.text_color(theme::fg()))
                                         .on_click(move |_, _, cx| {
-                                            let (h, pid) = (h.clone(), pid.clone());
                                             this.update(cx, |p, cx| {
-                                                p.change_row(&h, &pid, kind, i, |r| Some(with_field(r, "prompt", None)), cx)
+                                                p.change_row(&at, |r| Some(with_field(r, "prompt", None)), cx)
                                             })
                                             .ok();
                                         })
@@ -896,22 +902,19 @@ pub(super) trait ReviewerForm: gpui::Render + Sized + 'static {
     #[allow(clippy::too_many_arguments)]
     fn summarizer_row(
         &mut self,
-        host: &str,
-        scope: &str,
-        i: usize,
-        row_key: &str,
+        row: &Row,
         r: &Value,
         reviewer: AnyElement,
         offered: Vec<String>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let kind = Kind::Summarizers;
+        let row_key = row.key();
         let name = text_of(r, "name").unwrap_or_default();
-        let (h, pid) = (host.to_owned(), scope.to_owned());
         let want = name.clone();
         let name_input = self.row_input(
-            format!("{row_key}:name"),
+            row,
+            "name",
             &name,
             move |t| t == want,
             |i| {
@@ -919,22 +922,7 @@ pub(super) trait ReviewerForm: gpui::Render + Sized + 'static {
                     .with_title("What to call this summarizer where its summary is shown")
             },
             false,
-            move |p, text, cx| {
-                p.change_row(
-                    &h,
-                    &pid,
-                    kind,
-                    i,
-                    move |r| {
-                        Some(with_field(
-                            r,
-                            "name",
-                            (!text.is_empty()).then(|| json!(text)),
-                        ))
-                    },
-                    cx,
-                )
-            },
+            |r, text| with_field(r, "name", (!text.is_empty()).then(|| json!(text))),
             window,
             cx,
         );
@@ -949,9 +937,9 @@ pub(super) trait ReviewerForm: gpui::Render + Sized + 'static {
             })
             .unwrap_or_default();
         let joined = skills.join(",");
-        let (h, pid) = (host.to_owned(), scope.to_owned());
         let skills_input = self.row_input(
-            format!("{row_key}:skills"),
+            row,
+            "skills",
             &skills.join(", "),
             move |t| parse_skills(t).join(",") == joined,
             |i| {
@@ -960,16 +948,7 @@ pub(super) trait ReviewerForm: gpui::Render + Sized + 'static {
                     .with_completions(skill_source(offered))
             },
             false,
-            move |p, text, cx| {
-                p.change_row(
-                    &h,
-                    &pid,
-                    kind,
-                    i,
-                    move |r| Some(with_field(r, "skills", Some(json!(parse_skills(&text))))),
-                    cx,
-                )
-            },
+            |r, text| with_field(r, "skills", Some(json!(parse_skills(text)))),
             window,
             cx,
         );
@@ -1025,23 +1004,14 @@ pub(super) trait ReviewerForm: gpui::Render + Sized + 'static {
         if open {
             let p = prompt.clone().unwrap_or_default();
             let want = p.clone();
-            let (h, pid) = (host.to_owned(), scope.to_owned());
             let input = self.row_input(
-                format!("{row_key}:summary-prompt"),
+                row,
+                "summary-prompt",
                 &p,
                 move |t| t == want,
                 |i| i.with_placeholder("How to write the summary. Replaces the board's instructions (what to cover, how long, its format); the board still asks it to end with only the summary."),
                 true,
-                move |pg, text, cx| {
-                    pg.change_row(
-                        &h,
-                        &pid,
-                        kind,
-                        i,
-                        move |r| Some(with_field(r, "prompt", (!text.is_empty()).then(|| json!(text)))),
-                        cx,
-                    )
-                },
+                |r, text| with_field(r, "prompt", (!text.is_empty()).then(|| json!(text))),
                 window,
                 cx,
             );
