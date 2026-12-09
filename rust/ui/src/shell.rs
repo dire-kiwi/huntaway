@@ -106,7 +106,13 @@ impl Shell {
             // hear. The page has the keyboard from then on, so the key held down is heard there, and left alone.
             cx.observe_keystrokes(|this, e, window, cx| {
                 let m = &e.keystroke.modifiers;
-                if m.control || m.platform || m.alt || this.focus.contains_focused(window, cx) {
+                // A card's field that isn't drawn (a list drops the rows far off screen) still has the keyboard.
+                if m.control
+                    || m.platform
+                    || m.alt
+                    || this.focus.contains_focused(window, cx)
+                    || crate::thread::field_focused(window, cx)
+                {
                     return;
                 }
                 let key = e.keystroke.key_char.as_ref().unwrap_or(&e.keystroke.key);
@@ -256,6 +262,14 @@ impl Shell {
         }
         if self.digit(&key, window, cx) {
             cx.stop_propagation();
+            return;
+        }
+        // Nor while a dialog, a task over the page or the comparison is open (`forPage`): it would leave with it.
+        if huntaway_widgets::modal::any_open()
+            || huntaway_widgets::modal::overlay_shown()
+            || self.app.read(cx).router.task_modal().is_some()
+            || self.app.read(cx).router.panel().is_some_and(|p| p.compare)
+        {
             return;
         }
         if key == self.shortcut("search", cx) {

@@ -65,7 +65,7 @@ pub(in crate::thread) struct Cards {
     /// A board question's or a quiz's picks, a sign-ins card's sites.
     picks: HashMap<String, Vec<String>>,
     /// The cards' text fields, by card and field.
-    inputs: HashMap<String, Entity<TextInput>>,
+    pub(super) inputs: HashMap<String, Entity<TextInput>>,
     /// Plans: shown or not, the feedback being written, the mode picked.
     plans: HashMap<String, prompts::PlanState>,
     /// Approvals opened to their detail; a delete asked to be confirmed.

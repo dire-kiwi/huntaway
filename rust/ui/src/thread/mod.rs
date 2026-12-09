@@ -187,6 +187,9 @@ pub struct ThreadView {
     shown: bool,
     /// The thread's own focus, which a click on it (not in a field) takes: keys 1-9 pick in its cards then.
     keys: gpui::FocusHandle,
+    /// Each row's focus, round its fields: the list draws the row whose field has the keyboard however far it's
+    /// scrolled away, so what's typed there still goes to it.
+    row_focus: HashMap<String, gpui::FocusHandle>,
     _follow: Vec<gpui::Task<()>>,
 }
 
@@ -270,6 +273,7 @@ impl ThreadView {
             keep_at: None,
             grown: None,
             keys: cx.focus_handle(),
+            row_focus: HashMap::new(),
             _follow: vec![follow, frames],
         }
     }
@@ -577,7 +581,25 @@ impl ThreadView {
                 });
         }
         if old_mid != new_mid || !old_mid.is_empty() {
-            self.list.splice(old_mid, new_mid.len());
+            let keys: Vec<Option<String>> = self.entries[new_mid]
+                .iter()
+                .map(|e| matches!(e, Entry::Row(..)).then(|| e.key().to_owned()))
+                .collect();
+            let rows: std::collections::HashSet<&str> =
+                self.entries.iter().map(Entry::key).collect();
+            self.row_focus.retain(|k, _| rows.contains(k.as_str()));
+            let handles: Vec<_> = keys
+                .into_iter()
+                .map(|k| {
+                    k.map(|k| {
+                        self.row_focus
+                            .entry(k)
+                            .or_insert_with(|| cx.focus_handle())
+                            .clone()
+                    })
+                })
+                .collect();
+            self.list.splice_focusable(old_mid, handles);
         }
         if let Some((ix, y)) = keep {
             self.list.scroll_to(gpui::ListOffset {
@@ -737,6 +759,26 @@ impl ThreadView {
                 .into_any_element();
         }
         let tail = self.fixes.get(TAIL).copied().unwrap_or(0.);
+        let body = match self.row_focus.get(entry.key()) {
+            // A press on it isn't one that takes its focus: as on the rest of the thread, the thread's own keys take it
+            // (the row's would be kept, and lost with the list, while a subagent's thread is shown in its place).
+            Some(focus) => div()
+                .track_focus(focus)
+                .on_mouse_down(
+                    gpui::MouseButton::Left,
+                    cx.listener(|v, _, window, cx| {
+                        if !window.default_prevented() {
+                            if !v.keys.contains_focused(window, cx) {
+                                window.focus(&v.keys, cx);
+                            }
+                            window.prevent_default();
+                        }
+                    }),
+                )
+                .child(body)
+                .into_any_element(),
+            None => body.into_any_element(),
+        };
         // The mirror: each row a child of the column (`div.mx-auto`), which the loader above isn't in.
         let body = body
             .a11y(
@@ -884,6 +926,19 @@ thread_local! {
     static VIEWING: RefCell<Option<WeakEntity<ThreadView>>> = const { RefCell::new(None) };
     /// The threads there are, for keys 1-9.
     static THREADS: RefCell<Vec<WeakEntity<ThreadView>>> = const { RefCell::new(Vec::new()) };
+}
+
+/// Whether a field of a thread's cards has the keyboard.
+pub fn field_focused(window: &Window, cx: &App) -> bool {
+    THREADS.with(|t| {
+        t.borrow().iter().filter_map(WeakEntity::upgrade).any(|v| {
+            v.read(cx)
+                .cards
+                .inputs
+                .values()
+                .any(|i| i.read(cx).is_focused(window))
+        })
+    })
 }
 
 /// Key `n` (1-9), pressed anywhere on the page but in a field: it picks in the latest card that takes it of the threads
