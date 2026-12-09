@@ -809,6 +809,21 @@ impl NewProject {
         }
     }
 
+    /// Whether the tab shown says what to add, and it isn't being added already: its own fields alone, so the GitHub
+    /// tab never adds the Folder tab's folder.
+    fn filled(&self, cx: &App) -> bool {
+        if self.busy {
+            return false;
+        }
+        if self.source == Source::Github {
+            return self.repo.is_some() && !self.clone_path_now(cx).trim().is_empty();
+        }
+        let path = self.path.read(cx).text();
+        let named = !self.repo_name.read(cx).text().trim().is_empty()
+            || last_part(&path).is_some_and(|n| !n.is_empty());
+        !path.is_empty() && (named || !self.create_repo)
+    }
+
     fn submit(&mut self, cx: &mut Context<Self>) {
         let board = self.board(cx);
         let profile = board
@@ -835,7 +850,7 @@ impl NewProject {
             } else {
                 !picked.is_empty()
             };
-        if (profile_id.is_none() && !can_make) || self.busy {
+        if (profile_id.is_none() && !can_make) || !self.filled(cx) {
             return;
         }
         self.busy = true;
@@ -1408,15 +1423,7 @@ impl Render for NewProject {
                 ),
         );
 
-        let can_submit = if from_github {
-            !self.busy && ready && self.repo.is_some() && !clone_now.trim().is_empty()
-        } else {
-            let repo_name = self.repo_name.read(cx).text();
-            !self.busy
-                && ready
-                && !path.is_empty()
-                && !(creating && repo_name.trim().is_empty() && folder_name.is_empty())
-        };
+        let can_submit = ready && self.filled(cx);
         let label = if from_github {
             if self.busy {
                 "Cloning…".to_string()
@@ -1475,16 +1482,12 @@ impl Render for NewProject {
                     ),
             );
         let w_close = app.clone();
-        let w_enter = this.clone();
         Modal::new(
             "new-project",
             huntaway_a11y::text("Add project"),
             move |_, cx| close(&w_close, cx),
         )
         .max_width(576.)
-        .on_submit(move |_, cx| {
-            w_enter.update(cx, |v, cx| v.submit(cx)).ok();
-        })
         .child(div().track_focus(&self.focus).child(body.child(footer)))
         .into_any_element()
     }

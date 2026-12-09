@@ -205,3 +205,24 @@ test.skipIf(UI === "gpui")("adds a project from GitHub with the dev server's Str
     dev.stop()
   }
 })
+
+// The dialog has no submit shortcut: Ctrl+Enter added the Folder tab's folder, whatever the tab, with its button off.
+test("Ctrl+Enter adds nothing", async () => {
+  const before = await projects()
+  await withBrowser(server, {}, async (ui) => {
+    const { page } = ui
+    const sent = []
+    await routeRpc(page, (request) => {
+      if (/^projects\.(create|clone|createOnGithub)$/.test(request.tag)) sent.push(request.tag)
+      return request.tag === "profiles.githubRepos" ? success({ account: "me", repos: [repo("o/r")], error: null }) : undefined
+    })
+    await ui.run(["goto /", "click [title='Add project']", "wait Repository folder", "press Control+Enter"])
+    await ui.run(["click role=radio[name=/GitHub/]", "wait o/r"])
+    assert.equal(await page.getByRole("button", { name: "Clone and add project" }).isDisabled(), true)
+    await ui.run(["press Control+Enter", "type o/", "press Control+Enter", "wait Add project"])
+    // What the page asks for after it: anything the keys sent was sent before.
+    await ui.run(["press Escape", "gone Clone and add project", "click [title='Add project']", "wait role=radio[name=/GitHub/]"])
+    assert.deepEqual(sent, [])
+  })
+  assert.equal((await projects()).length, before.length)
+})
