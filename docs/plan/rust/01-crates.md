@@ -162,6 +162,10 @@ task the handler spawns, ended by dropping its sender). A method of the catalog 
 - **Board events**: a transaction's events are published as one batch (`Events::emit_all`), and `board.watch` takes
   everything its subscriber's queue holds, after `Events::sync`, so a commit's events arrive in one chunk as on the TS
   server; over a websocket the chunks ready when the last was acknowledged go as one.
+- **What Node does for the TS server by itself** (HE-141): `serving::serve`, not `axum::serve`, takes the connections, so
+  a request has 60 s for its headers and 300 s for its body (Node's `headersTimeout` and `requestTimeout`), and
+  `huntaway_platform::open_files::raise` raises the soft limit on open files to the hard one at `serve`'s start. What
+  the server runs inherits that limit, as Node's children do.
 - **`lifecycle::Reactor`** takes `Server.changes` one at a time and `lifecycle::recover` runs before the server
   listens; both are skeletons whose steps are the TS calls, as comments, in the TS order, for the areas to fill in.
 - **What answers `Unavailable` on purpose**, though its method is served (`profiles.delete` of a profile whose tasks

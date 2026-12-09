@@ -16,11 +16,11 @@ use huntaway_platform::config::{ServeFlags, ServerConfig, VERSION, release_build
 use huntaway_platform::db::Db;
 use huntaway_platform::events::Events;
 use huntaway_platform::identity::Identity;
-use huntaway_platform::{DataDir, StartupError, import_guard, logging, progress};
+use huntaway_platform::{DataDir, StartupError, import_guard, logging, open_files, progress};
 use huntaway_server::board::Board;
 use huntaway_server::cli::{self, Run};
 use huntaway_server::seed::Seeder;
-use huntaway_server::{http, lifecycle, rpc, telemetry_cli, ui};
+use huntaway_server::{http, lifecycle, rpc, serving, telemetry_cli, ui};
 use huntaway_store::datadir::files::ImportRecord;
 use huntaway_update::supervisor::Supervisor;
 
@@ -222,6 +222,8 @@ async fn shutdown(supervisor: Option<u32>) {
 
 fn serve(flags: ServeFlags, host_given: bool, level: Option<&str>) -> Result<(), String> {
     logging::init_at(level);
+    // Before it, and a release exec'd in its place, opens anything.
+    open_files::raise();
     let config = ServerConfig::from_flags(flags).map_err(|e| e.0)?;
     runtime()?.block_on(async move {
         // Startup step 1: the guard, before the identity and the database are built. A rehearsal folder is served
@@ -293,7 +295,7 @@ async fn serve_read_only(
     println!("HUNTAWAY_READY {ready}");
     let app = http::read_only_router(server);
     tokio::select! {
-        served = axum::serve(listener, app) => served.map_err(|e| StartupError(e.to_string())),
+        () = serving::serve(listener, app, Default::default()) => Ok(()),
         _ = shutdown(supervisor) => Ok(()),
     }
 }
@@ -623,7 +625,7 @@ async fn run(mut config: ServerConfig) -> Result<(), StartupError> {
     let desktop = server.desktop.clone();
     let app = http::router_with(server, mcp_routes);
     let ended = tokio::select! {
-        served = axum::serve(listener, app) => served.map_err(|e| StartupError(e.to_string())),
+        () = serving::serve(listener, app, Default::default()) => Ok(()),
         // Open websockets would hold a graceful shutdown; the TS server exits within 2 s regardless.
         _ = shutdown(supervisor) => Ok(()),
     };

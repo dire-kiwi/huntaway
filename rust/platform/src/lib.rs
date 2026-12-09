@@ -15,7 +15,8 @@
 //! [`files`]: whether a program is on `PATH` (`onPath.ts`), and a file system's error as Effect words it. [`lines`]: the
 //! lines another process writes, whatever bytes are in them.
 //!
-//! [`http`]: the HTTP clients, which use none of the environment's proxies.
+//! [`http`]: the HTTP clients, which use none of the environment's proxies. [`open_files`]: how many files the server
+//! may have open.
 //!
 //! [`socks`]: what the host's SOCKS proxy setting may be (`socks.ts`; its client comes with the preview checks).
 //!
@@ -37,6 +38,7 @@ pub mod keyed_lock;
 pub mod lag;
 pub mod lines;
 pub mod logging;
+pub mod open_files;
 pub mod proc;
 pub mod progress;
 pub mod secrets;

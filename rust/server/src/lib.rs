@@ -10,7 +10,7 @@
 //! - `board`: the board's reads, rows to wire types. `git_area`: the git area's services and the board they write
 //!   through. `seed`: the demo board and the test board.
 //! - `rpc`: the RPC server, its registry and one module per RPC group. `about`: what the host says of itself.
-//! - `http`: the HTTP edge, and `ui` the built web UI it serves.
+//! - `http`: the HTTP edge, `serving` its connections, and `ui` the built web UI it serves.
 //! - `lifecycle`: the reactor and the startup recovery. `runs_area`: the runs area (agents' runs) as the composition
 //!   root builds it.
 
@@ -34,6 +34,7 @@ pub mod profiles;
 pub mod rpc;
 pub mod runs_area;
 pub mod seed;
+pub mod serving;
 pub mod settings;
 pub mod settings_sync;
 pub mod spaces_relay;

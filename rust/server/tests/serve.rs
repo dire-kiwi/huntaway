@@ -73,7 +73,12 @@ fn serve(name: &str) -> Served {
 
 /// [`serve`] over the data folder `dir`.
 fn serve_in(dir: PathBuf) -> Served {
-    let mut child = Command::new(env!("CARGO_BIN_EXE_huntaway-rs"))
+    serve_as(Command::new(env!("CARGO_BIN_EXE_huntaway-rs")), dir)
+}
+
+/// [`serve_in`] with the command that runs the binary.
+fn serve_as(mut command: Command, dir: PathBuf) -> Served {
+    let mut child = command
         .args([
             "serve",
             "--host",
@@ -160,6 +165,34 @@ async fn post(
         .unwrap()
         .to_owned();
     (status, kind, response.text().await.unwrap())
+}
+
+/// Started with few open files allowed, as a login shell or systemd starts it, it raises the limit itself: clients that
+/// hold connections open with no token don't keep the others out.
+#[tokio::test(flavor = "multi_thread")]
+async fn answers_with_more_connections_than_files_it_was_allowed() {
+    let mut command = Command::new("sh");
+    command
+        .args(["-c", "ulimit -Sn 128 && exec \"$0\" \"$@\""])
+        .arg(env!("CARGO_BIN_EXE_huntaway-rs"));
+    let served = serve_as(command, data_folder("files"));
+    let at = served.url.strip_prefix("http://").unwrap();
+    let mut held = Vec::new();
+    for _ in 0..300 {
+        use tokio::io::AsyncWriteExt as _;
+        let mut c = tokio::net::TcpStream::connect(at).await.unwrap();
+        c.write_all(b"GET /api/health HTTP/1.1\r\nhost: x\r\nx-")
+            .await
+            .unwrap();
+        held.push(c);
+    }
+    let health = huntaway_platform::http::client()
+        .get(format!("{}/api/health", served.url))
+        .timeout(PATIENCE)
+        .send()
+        .await
+        .expect("it still answers");
+    assert_eq!(health.status(), 200);
 }
 
 #[tokio::test(flavor = "multi_thread")]

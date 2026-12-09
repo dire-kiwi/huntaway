@@ -5,6 +5,8 @@
 //! A request's `payload`, a chunk's `values` and an exit's value or error are the method's own schemas' encodings; here
 //! they are JSON values, which the server decodes and encodes per method.
 
+use std::borrow::Cow;
+
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -228,26 +230,34 @@ impl FromServer {
 }
 
 /// A request's headers as Effect's `Headers.fromInput` makes them: names in lower case, and a name given twice has its
-/// values joined with `", "` (so a relayed client can spoil its own session but never forge one).
-pub fn header<'a>(
-    headers: &'a [(String, String)],
-    name: &str,
-) -> Option<std::borrow::Cow<'a, str>> {
-    let mut found: Option<std::borrow::Cow<'a, str>> = None;
-    for (k, v) in headers {
-        if k.eq_ignore_ascii_case(name) {
-            found = Some(match found {
-                None => std::borrow::Cow::Borrowed(v.as_str()),
-                Some(before) => std::borrow::Cow::Owned(format!("{before}, {v}")),
-            });
-        }
+/// values joined with `", "` (so a relayed client can spoil its own session but never forge one). Anyone can send these,
+/// any number of times: the values are joined in place, not copied for each.
+pub fn header<'a>(headers: &'a [(String, String)], name: &str) -> Option<Cow<'a, str>> {
+    let mut values = headers
+        .iter()
+        .filter(|(k, _)| k.eq_ignore_ascii_case(name))
+        .map(|(_, v)| v.as_str());
+    let mut found = Cow::Borrowed(values.next()?);
+    for v in values {
+        let joined = found.to_mut();
+        joined.push_str(", ");
+        joined.push_str(v);
     }
-    found
+    Some(found)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// As many as one request can hold. Copying what's joined for each value takes hours here, and a worker thread with
+    /// it, before any token is looked at.
+    #[test]
+    fn a_header_repeated_a_million_times_is_joined_at_once() {
+        let headers = vec![("authorization".to_owned(), "x".to_owned()); 1_000_000];
+        let joined = header(&headers, "authorization").unwrap();
+        assert_eq!(joined.len(), 3 * headers.len() - 2);
+    }
 
     fn parse(line: &str) -> Result<FromClient, Undecodable> {
         FromClient::from_value(serde_json::from_str(line).unwrap())
