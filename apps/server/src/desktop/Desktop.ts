@@ -1,4 +1,5 @@
 import { Clock, Context, Effect, Layer, Ref } from "effect"
+import { Digest } from "effect/crypto"
 import { Conflict, NotFound, Unavailable } from "@huntaway/contracts"
 import type { DesktopCheck, DesktopFrame, DesktopFrameResult, DesktopStatus, TaskDesktop, TaskId } from "@huntaway/contracts"
 import { nowTimestamp } from "../platform/columns.ts"
@@ -44,6 +45,7 @@ export interface DesktopShape {
     readonly task_id?: TaskId | undefined
     readonly pid?: number | undefined
     readonly window_id?: number | undefined
+    readonly if_none_match?: string | undefined
   }) => Effect.Effect<DesktopFrameResult>
   /** What a task's agent did on the desktop (newest first), and the window it last used. */
   readonly ops: (task: TaskId) => Effect.Effect<TaskDesktop, NotFound>
@@ -60,6 +62,8 @@ export class Desktop extends Context.Service<Desktop, DesktopShape>()("huntaway-
       const claims = yield* DesktopClaims
       const opRepo = yield* DesktopOpRepo
       const taskRepo = yield* TaskRepo
+      const digest = yield* Digest.Digest
+      const encoder = new TextEncoder()
       const frames = yield* Ref.make<ReadonlyMap<string, { readonly at: number; readonly frame: DesktopFrame }>>(new Map())
       const release = config.cuaRelease ?? pinnedRelease(process.platform, process.arch)
 
@@ -117,7 +121,12 @@ export class Desktop extends Context.Service<Desktop, DesktopShape>()("huntaway-
         const key = `${pid}:${windowId}`
         const now = yield* Clock.currentTimeMillis
         const kept = (yield* Ref.get(frames)).get(key)
-        if (kept !== undefined && now - kept.at < FRAME_MS) return { frame: kept.frame }
+        if (kept !== undefined && now - kept.at < FRAME_MS) {
+          if (q.if_none_match !== undefined && kept.frame.hash !== undefined && q.if_none_match === kept.frame.hash) {
+            return { frame: null, unchanged: true }
+          }
+          return { frame: kept.frame }
+        }
         const looked = yield* Effect.result(look(pid, windowId))
         if (looked._tag === "Failure") return { frame: null, reason: looked.failure.reason }
         const result: CuaResult = looked.success
@@ -126,6 +135,7 @@ export class Desktop extends Context.Service<Desktop, DesktopShape>()("huntaway-
           const why = textsOf(result.content ?? [])
           return { frame: null, reason: result.isError === true && why !== "" ? why.slice(0, 300) : "The driver returned no image." }
         }
+        const hash = yield* digest.digestHex(Digest.sha256, encoder.encode(img.data))
         const f: DesktopFrame = {
           mime: img.mime,
           data: img.data,
@@ -134,9 +144,11 @@ export class Desktop extends Context.Service<Desktop, DesktopShape>()("huntaway-
           pid,
           window_id: windowId,
           at: yield* nowTimestamp,
+          hash,
         }
         // Only a fresh frame is used (`FRAME_MS`): the others go, or every window ever looked at kept its screenshot.
         yield* Ref.update(frames, (all) => new Map([...[...all].filter(([, held]) => now - held.at < FRAME_MS), [key, { at: now, frame: f }]]))
+        if (q.if_none_match !== undefined && q.if_none_match === hash) return { frame: null, unchanged: true }
         return { frame: f }
       })
 

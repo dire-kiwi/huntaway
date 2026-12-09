@@ -27,7 +27,13 @@ export class DesktopRpcs extends RpcGroup.make(
    * used one), or why there is none. It never starts the driver and never shows a locked screen.
    */
   Rpc.make("desktop.frame", {
-    payload: { task_id: Schema.optional(TaskId), pid: Schema.optional(Schema.Int), window_id: Schema.optional(Schema.Int) },
+    payload: {
+      task_id: Schema.optional(TaskId),
+      pid: Schema.optional(Schema.Int),
+      window_id: Schema.optional(Schema.Int),
+      /** HE-159: the last frame's `hash`; returns `{ frame: null, unchanged: true }` when the screenshot hasn't changed. */
+      if_none_match: Schema.optional(Schema.String),
+    },
     success: DesktopFrameResult,
   }).annotate(RequiredScope, "terminal"),
   /** What a task's agent did on the desktop, newest first, and the window it last used. */

@@ -1,4 +1,4 @@
-import { Context, Effect, Layer, Option, Predicate, PubSub, Ref, Schedule, Schema, Stream } from "effect"
+import { Array as Arr, Context, Effect, Layer, Option, Predicate, PubSub, Ref, Schedule, Schema, Stream } from "effect"
 import type { Scope } from "effect"
 import { holdsAnswerKey, keylessInput, keylessResult, toThreadPermissionMode } from "@huntaway/contracts"
 import type {
@@ -150,6 +150,31 @@ export const todosAfter = (items: ReadonlyArray<Item>): ReadonlyArray<Todo> | un
 
 const sameTodos = (a: ReadonlyArray<Todo>, b: ReadonlyArray<Todo>) =>
   a.length === b.length && a.every((t, i) => t.text === b[i]?.text && t.status === b[i]?.status)
+
+const isPreviewMessage = (m: ThreadMessage): m is ThreadPreview => m.type === "preview" && "offset" in m
+
+/**
+ * Merges adjacent contiguous `preview` messages for the same `item_id` within a chunk (HE-159): a follower batch of
+ * streamed tokens collapses into one `ThreadPreview` RPC message instead of one frame per token.
+ */
+export const coalescePreviews = (messages: ReadonlyArray<ThreadMessage>): ReadonlyArray<ThreadMessage> => {
+  if (messages.length <= 1) return messages
+  const out: Array<ThreadMessage> = []
+  for (const m of messages) {
+    const prev = out.at(-1)
+    if (prev !== undefined && isPreviewMessage(prev) && isPreviewMessage(m) && prev.item_id === m.item_id && m.offset === prev.offset + prev.text.length) {
+      out[out.length - 1] = { ...prev, seq: m.seq, text: prev.text + m.text }
+    } else {
+      out.push(m)
+    }
+  }
+  return out
+}
+
+const coalesceNonEmpty = (messages: Arr.NonEmptyReadonlyArray<ThreadMessage>): Arr.NonEmptyReadonlyArray<ThreadMessage> => {
+  const merged = coalescePreviews(messages)
+  return Arr.isReadonlyArrayNonEmpty(merged) ? merged : messages
+}
 
 /**
  * A task's thread (docs/plan/07-agents.md, Threads): the board's writes and an agent's, each one transaction that
@@ -404,8 +429,10 @@ export class Threads extends Context.Service<Threads, ThreadsShape>()("huntaway-
             { started, byTask },
           ] as const
         })
+        const hub = (yield* Ref.get(hubs)).get(task)
+        if (hub === undefined) return
         const seq = yield* store.seq(task)
-        yield* publish(task, [{ type: "preview", thread_id: task, seq, item_id: id, offset, text }])
+        yield* Effect.asVoid(PubSub.publish(hub.pubsub, { type: "preview", thread_id: task, seq, item_id: id, offset, text }))
       })
 
       const endPreview = (task: TaskId) =>
@@ -493,6 +520,7 @@ export class Threads extends Context.Service<Threads, ThreadsShape>()("huntaway-
                   return message.seq <= seq ? [seq, []] : [message.seq, [message]]
                 },
               ),
+              Stream.mapArray(coalesceNonEmpty),
             )
             return Stream.concat(Stream.fromIterable(start.first), live)
           }),

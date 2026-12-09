@@ -1,5 +1,5 @@
 import { describe, expect, it } from "@effect/vitest"
-import { AgentConfigId, type BoardMessage, HostId, PenId, ProfileId, ProjectId, TaskId, Timestamp } from "@huntaway/contracts"
+import { AgentConfigId, type BoardMessage, compactTask, HostId, PenId, ProfileId, ProjectId, TaskId, Timestamp } from "@huntaway/contracts"
 import { applyBoardEvent, emptyHostBoard, type HostBoard } from "../src/index.ts"
 import { config, pen, profile, project, settings, snapshot, task, usage } from "./fixtures.ts"
 
@@ -32,28 +32,35 @@ describe("applyBoardEvent", () => {
     const P2 = ProjectId.make("project-2")
     const steps: ReadonlyArray<[BoardMessage, (b: HostBoard) => void]> = [
       [{ type: "task", seq: 2, task: task({ title: "Renamed", updated_at: LATER }) }, (b) => expect(b.tasks.get(T1)?.title).toBe("Renamed")],
-      [{ type: "task", seq: 3, task: task({ id: TaskId.make("task-3"), title: "New" }) }, (b) => expect(b.tasks.get(TaskId.make("task-3"))?.title).toBe("New")],
-      [{ type: "task_deleted", seq: 4, id: T2, project_id: ProjectId.make("project-1") }, (b) => expect(b.tasks.has(T2)).toBe(false)],
       [
-        { type: "project", seq: 5, project: project({ id: P2, name: "Other", key: "OTH" }) },
+        { type: "task_patch", seq: 3, id: T1, patch: { starred: true } },
+        (b) => {
+          expect(b.tasks.get(T1)?.starred).toBe(true)
+          expect(b.tasks.get(T1)?.title).toBe("Renamed")
+        },
+      ],
+      [{ type: "task", seq: 4, task: task({ id: TaskId.make("task-3"), title: "New" }) }, (b) => expect(b.tasks.get(TaskId.make("task-3"))?.title).toBe("New")],
+      [{ type: "task_deleted", seq: 5, id: T2, project_id: ProjectId.make("project-1") }, (b) => expect(b.tasks.has(T2)).toBe(false)],
+      [
+        { type: "project", seq: 6, project: project({ id: P2, name: "Other", key: "OTH" }) },
         (b) => expect(b.projects.map((p) => p.key)).toEqual(["DEMO", "OTH"]),
       ],
       [
-        { type: "project", seq: 6, project: project({ id: P2, name: "Other", key: "OTH", archived_at: archivedAt }) },
+        { type: "project", seq: 7, project: project({ id: P2, name: "Other", key: "OTH", archived_at: archivedAt }) },
         (b) => {
           expect(b.projects.map((p) => p.key)).toEqual(["DEMO"])
           expect(b.archived.map((p) => p.key)).toEqual(["OTH"])
         },
       ],
       [
-        { type: "project", seq: 7, project: project({ id: P2, name: "Other", key: "OTH" }) },
+        { type: "project", seq: 8, project: project({ id: P2, name: "Other", key: "OTH" }) },
         (b) => {
           expect(b.projects.map((p) => p.key)).toEqual(["DEMO", "OTH"])
           expect(b.archived).toEqual([])
         },
       ],
       [
-        { type: "project_deleted", seq: 8, id: ProjectId.make("project-1") },
+        { type: "project_deleted", seq: 9, id: ProjectId.make("project-1") },
         (b) => {
           expect(b.projects.map((p) => p.key)).toEqual(["OTH"])
           // Its tasks go with it.
@@ -63,7 +70,7 @@ describe("applyBoardEvent", () => {
       [
         {
           type: "profiles_changed",
-          seq: 9,
+          seq: 10,
           profiles: [profile({ name: "Renamed" })],
           configs: [config(), config({ id: AgentConfigId.make("config-2"), name: "Two" })],
         },
@@ -72,14 +79,14 @@ describe("applyBoardEvent", () => {
           expect(b.configs.map((c) => c.name)).toEqual(["Claude", "Two"])
         },
       ],
-      [{ type: "settings_changed", seq: 10, settings: settings({ default_model: "opus" }) }, (b) => expect(b.settings.default_model).toBe("opus")],
+      [{ type: "settings_changed", seq: 11, settings: settings({ default_model: "opus" }) }, (b) => expect(b.settings.default_model).toBe("opus")],
       [
-        { type: "pens", seq: 11, profile_id: ProfileId.make("profile-1"), pens: [pen()] },
+        { type: "pens", seq: 12, profile_id: ProfileId.make("profile-1"), pens: [pen()] },
         (b) => expect(b.pens.map((p) => [p.name, p.host_id])).toEqual([["Pen", H]]),
       ],
-      [{ type: "usage", seq: 12, usage: usage({ plan: "max" }) }, (b) => expect(b.usage.get(config().id)?.plan).toBe("max")],
+      [{ type: "usage", seq: 13, usage: usage({ plan: "max" }) }, (b) => expect(b.usage.get(config().id)?.plan).toBe("max")],
       // A task's checkpoints changed: what shows its turns reads them again.
-      [{ type: "checkpoints", seq: 13, task_id: T1 }, (b) => expect(b.checkpoints.get(T1)).toBe(13)],
+      [{ type: "checkpoints", seq: 14, task_id: T1 }, (b) => expect(b.checkpoints.get(T1)).toBe(14)],
     ]
     let b = board
     for (const [event, check] of steps) {
@@ -159,6 +166,31 @@ describe("applyBoardEvent", () => {
     const after = isMessage(unknown) ? applyBoardEvent(board, unknown) : board
     expect(after.tasks).toBe(board.tasks)
     expect(after.projects).toBe(board.projects)
+  })
+
+  it("expands compact snapshots identically to full snapshots and preserves unchanged task identity (HE-159)", () => {
+    const full = loaded()
+    const base = snapshot({ tasks: [task(), task({ id: T2, number: 2, key: "DEMO-2" })] })
+    const compactSnap: BoardMessage = {
+      type: "snapshot",
+      compact: true,
+      seq: base.seq,
+      profiles: base.profiles,
+      configs: base.configs,
+      projects: base.projects,
+      archived_projects: base.archived_projects,
+      tasks: base.tasks.map(compactTask),
+      pens: base.pens,
+      settings: base.settings,
+      usage: base.usage,
+      approvals: base.approvals,
+    }
+    const fromCompact = fold([{ type: "hello", host_id: H, boot: "boot-1", seq: 1 }, compactSnap])
+    expect([...fromCompact.tasks.keys()]).toEqual([...full.tasks.keys()])
+    for (const [id, expected] of full.tasks) expect(fromCompact.tasks.get(id)).toMatchObject(expected)
+    // Re-applying the same compact snapshot keeps identical task object references.
+    const again = applyBoardEvent(fromCompact, compactSnap)
+    expect(again.tasks).toBe(fromCompact.tasks)
   })
 })
 

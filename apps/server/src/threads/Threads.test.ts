@@ -13,7 +13,7 @@ import { TaskRepo } from "../tasks/TaskRepo.ts"
 import { Tasks } from "../tasks/Tasks.ts"
 import { WriteNo } from "./model.ts"
 import { ThreadStore } from "./ThreadStore.ts"
-import { Threads } from "./Threads.ts"
+import { coalescePreviews, Threads } from "./Threads.ts"
 
 // Threads on the whole board's services: the board's writes (the old write.test.ts, for what a write is now: items
 // written directly, with write numbers), the thread's state from its task, `watch` and `page` (the old live.test.ts),
@@ -430,6 +430,20 @@ describe("Threads.watch", () => {
       }),
     ),
   )
+
+  it("coalescePreviews merges contiguous previews of the same item and keeps separate items apart (HE-159)", () => {
+    const t = TaskId.make("t-1")
+    const out = coalescePreviews([
+      { type: "preview", thread_id: t, seq: 1, item_id: "stream:1", offset: 0, text: "Hel" },
+      { type: "preview", thread_id: t, seq: 1, item_id: "stream:1", offset: 3, text: "lo " },
+      { type: "preview", thread_id: t, seq: 1, item_id: "stream:1", offset: 6, text: "world" },
+      { type: "preview", thread_id: t, seq: 2, item_id: "stream:2", offset: 0, text: "Next" },
+    ])
+    assert.deepStrictEqual(out, [
+      { type: "preview", thread_id: t, seq: 1, item_id: "stream:1", offset: 0, text: "Hello world" },
+      { type: "preview", thread_id: t, seq: 2, item_id: "stream:2", offset: 0, text: "Next" },
+    ])
+  })
 
   it.effect("a thread's hub is made with its first watcher and goes with its last", () =>
     run(

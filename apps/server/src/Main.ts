@@ -171,7 +171,7 @@ import { RelocationRepo } from "./git/RelocationRepo.ts"
 import { StatusScripts } from "./git/StatusScripts.ts"
 import { TaskBase } from "./git/TaskBase.ts"
 import { Worktrees } from "./git/Worktrees.ts"
-import { ApiNotFound, BodyLimit, HealthRoute, StaticUi } from "./http/routes.ts"
+import { ApiNotFound, BodyLimit, HealthRoute, ResponseCompression, StaticUi } from "./http/routes.ts"
 import { Backup } from "./platform/Backup.ts"
 import { Changes } from "./platform/Changes.ts"
 import { DataDir } from "./platform/DataDir.ts"
@@ -937,6 +937,7 @@ export const RoutesLive = Layer.mergeAll(
   StaticUi,
   HttpRouter.cors({ maxAge: 86400 }),
   BodyLimit,
+  ResponseCompression,
 )
 
 /**

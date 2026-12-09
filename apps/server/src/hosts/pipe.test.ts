@@ -6,7 +6,7 @@ import { HttpRouter, HttpServer, HttpServerResponse } from "effect/http"
 import { RpcSerialization } from "effect/rpc"
 import { createServer } from "node:http"
 import { websocketOptions } from "../http/websocket.ts"
-import { accept, dial, pipe, speaksRpc, SPLIT_AT, splitFrame } from "./pipe.ts"
+import { accept, acceptWith, dial, pipe, speaksRpc, SPLIT_AT, splitFrame } from "./pipe.ts"
 import type { Pipeable, Transport } from "./pipe.ts"
 
 // 7.0, the second check (docs/plan/08-hosts.md, To check early): two piped websockets keep back-pressure in both
@@ -125,6 +125,7 @@ const makeWatch = Effect.all(
 /** `end` with each write's buffer measured: the pipe reads `writableNeedDrain` right after every write. */
 const measured = (end: Pipeable, watch: Watch): Pipeable => ({
   socket: end.socket,
+  ...(end.writeFlushed === undefined ? {} : { writeFlushed: end.writeFlushed }),
   transport: () => {
     const inner = end.transport()
     if (inner === undefined) return undefined
@@ -150,17 +151,17 @@ const CONTROL_CHUNKS = 256
  * A hub on a free port whose `/relay` pipes the client's socket to the host's; the side that sends is `sender`, the
  * other is measured. `naive` pipes the host to the client with Effect's reader and writer alone.
  */
-const hub = (hostUrl: string, sender: "client" | "host", watch: Watch, naive = false) =>
+const hub = (hostUrl: string, sender: "client" | "host", watch: Watch, naive = false, compress = false) =>
   HttpRouter.serve(
     HttpRouter.use((router) =>
       router.add(
         "GET",
         "/relay",
         Effect.gen(function* () {
-          const client = yield* accept
+          const client = yield* compress ? acceptWith({ compress: true }) : accept
           const clientTransport = client.transport()
           if (sender === "client" && clientTransport !== undefined) onPause(watch)(clientTransport)
-          const host = yield* dial(hostUrl, sender === "host" ? { onOpen: onPause(watch) } : {})
+          const host = yield* dial(hostUrl, { ...(sender === "host" ? { onOpen: onPause(watch) } : {}), compress })
           if (naive) {
             yield* Effect.scoped(
               Effect.gen(function* () {
@@ -328,4 +329,55 @@ describe("a pipe that splits an RPC socket's frames (HE-104)", () => {
   it("speaksRpc: the RPC, not a relay's socket (a hop's ticket may be a browser's), a terminal's or a browser's", () => {
     assert.deepStrictEqual(["/api/rpc", `/api/relay/${"a".repeat(64)}`, "/api/terminal/t1", "/api/browser/b1"].map(speaksRpc), [true, false, false, false])
   })
+})
+
+describe("compressed RPC pipes keep back-pressure in both directions (HE-159)", () => {
+  it.live(
+    "with compress: true on both ends, permessage-deflate is negotiated and back-pressure holds host -> client",
+    () =>
+      Effect.gen(function* () {
+        const host = yield* hostServer(false)
+        const watch = yield* makeWatch
+        yield* Effect.gen(function* () {
+          const ws = yield* client(yield* hubUrl)
+          yield* opened(ws)
+          ws.pause()
+          const hostSide = yield* host.connected
+          assert.include(ws.extensions, "permessage-deflate")
+          assert.include(hostSide.extensions, "permessage-deflate")
+          sendLoad(hostSide)
+          yield* Deferred.await(watch.senderPaused)
+          assert.isBelow(yield* Ref.get(watch.written), TOTAL / 2)
+          const arrived = receiveLoad(ws)
+          ws.resume()
+          assert.strictEqual(yield* arrived, TOTAL)
+          assert.isAtMost(watch.mostBuffered.current, MOST_BUFFERED)
+        }).pipe(Effect.provide(hub(host.url, "host", watch, false, true)))
+      }).pipe(Effect.scoped),
+    60_000,
+  )
+
+  it.live(
+    "with compress: true on both ends, back-pressure holds client -> host",
+    () =>
+      Effect.gen(function* () {
+        const host = yield* hostServer(true)
+        const watch = yield* makeWatch
+        yield* Effect.gen(function* () {
+          const ws = yield* client(yield* hubUrl)
+          yield* opened(ws)
+          const hostSide = yield* host.connected
+          assert.include(ws.extensions, "permessage-deflate")
+          assert.include(hostSide.extensions, "permessage-deflate")
+          sendLoad(ws)
+          yield* Deferred.await(watch.senderPaused)
+          assert.isBelow(yield* Ref.get(watch.written), TOTAL / 2)
+          const arrived = receiveLoad(hostSide)
+          hostSide.resume()
+          assert.strictEqual(yield* arrived, TOTAL)
+          assert.isAtMost(watch.mostBuffered.current, MOST_BUFFERED)
+        }).pipe(Effect.provide(hub(host.url, "client", watch, false, true)))
+      }).pipe(Effect.scoped),
+    60_000,
+  )
 })

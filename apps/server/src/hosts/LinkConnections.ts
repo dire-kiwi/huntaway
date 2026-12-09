@@ -101,7 +101,7 @@ export interface Live {
   readonly client: PeerClient
   readonly via: Via
   /** A socket to `path` on that host carrying `session` (sealed for the host on the way), for the scope. */
-  readonly open: (path: string, session: AssertedSession) => Effect.Effect<Pipeable, HostOffline, Scope.Scope>
+  readonly open: (path: string, session: AssertedSession, compress?: boolean) => Effect.Effect<Pipeable, HostOffline, Scope.Scope>
 }
 
 interface Registered extends Live {
@@ -115,7 +115,11 @@ interface Handoff {
   readonly done: Deferred.Deferred<void>
 }
 
-/** `all` without `key`. */
+/** A pending dial-in socket request: the deferred it resolves into, and whether to negotiate deflate (RPC). */
+export interface PendingStream {
+  readonly handoff: Deferred.Deferred<Handoff>
+  readonly compress: boolean
+}
 const without = <K, V>(all: ReadonlyMap<K, V>, key: K): ReadonlyMap<K, V> => {
   const next = new Map(all)
   next.delete(key)
@@ -257,7 +261,7 @@ export class LinkConnections extends Context.Service<
     /** The dial-in host registered by `attach` on RPC connection `over`, while it is the registered one for its id. */
     readonly dialInOver: (over: Rpc.ServerClient) => Effect.Effect<Option.Option<Live>>
     /** The socket a dial-in host opened for request `id`: who is waiting for it, if anyone. */
-    readonly arrived: (id: string) => Effect.Effect<Option.Option<Deferred.Deferred<Handoff>>>
+    readonly arrived: (id: string) => Effect.Effect<Option.Option<PendingStream>>
     /** Every link's state now. */
     readonly views: Effect.Effect<ReadonlyMap<LinkId, LinkView>>
     /** Something about the hosts changed: a link's state, or (`touch`) the links themselves. */
@@ -295,7 +299,7 @@ export class LinkConnections extends Context.Service<
       const fibers = yield* FiberMap.make<LinkId>()
       const views = yield* SubscriptionRef.make<ReadonlyMap<LinkId, LinkView>>(new Map())
       const lives = yield* Ref.make<ReadonlyMap<LinkId, Registered>>(new Map())
-      const handoffs = yield* Ref.make<ReadonlyMap<string, Deferred.Deferred<Handoff>>>(new Map())
+      const handoffs = yield* Ref.make<ReadonlyMap<string, PendingStream>>(new Map())
       // The dial-in hosts by the RPC connection they attached on.
       const attachedOn = yield* Ref.make<ReadonlyMap<Rpc.ServerClient, Registered>>(new Map())
       const bumps = yield* SubscriptionRef.make(0)
@@ -392,9 +396,12 @@ export class LinkConnections extends Context.Service<
             hello,
             client,
             via: "dialled",
-            open: (path, session) =>
+            open: (path, session, compress) =>
               Effect.flatMap(seal.seal(Redacted.make(token), session), (value) =>
-                dial(wsUrl(url, path), { headers: { [LINK_HEADER]: identity.hostId, [SESSION_HEADER]: value, authorization: `Bearer ${token}` } }),
+                dial(wsUrl(url, path), {
+                  headers: { [LINK_HEADER]: identity.hostId, [SESSION_HEADER]: value, authorization: `Bearer ${token}` },
+                  compress: compress ?? speaksRpc(path),
+                }),
               ),
             drop: () => Deferred.succeed(disconnected, undefined).pipe(Effect.asVoid),
           }
@@ -412,9 +419,15 @@ export class LinkConnections extends Context.Service<
           // host forgot the link, or still held a registration that has since gone).
           if (link.mesh && meshes(hello)) {
             const answers = yield* FiberSet.make()
-            const there = (path: string) => dial(wsUrl(url, path), { headers: { authorization: `Bearer ${token}` } })
             const attachBack = client("link.attach", mine).pipe(
-              Stream.runForEach((request) => FiberSet.run(answers, answer(link.id, request, there))),
+              Stream.runForEach((request) =>
+                FiberSet.run(
+                  answers,
+                  answer(link.id, request, (path) =>
+                    dial(wsUrl(url, path), { headers: { authorization: `Bearer ${token}` }, compress: speaksRpc(request.path) }),
+                  ),
+                ),
+              ),
               Effect.catchCause((cause) => Effect.logDebug(`host ${link.name} doesn't reach this host back`, cause)),
             )
             yield* Effect.gen(function* () {
@@ -534,12 +547,12 @@ export class LinkConnections extends Context.Service<
             const requests = yield* Queue.unbounded<OpenStream>()
             const dropped = yield* Deferred.make<string>()
             /** A socket to `path` on the host: asked for on the stream, answered on `/api/link/stream/<id>`. */
-            const open = (path: string, asserted: AssertedSession) =>
+            const open = (path: string, asserted: AssertedSession, compress?: boolean) =>
               Effect.gen(function* () {
                 if (yield* Deferred.isDone(dropped)) return yield* offline(id)
                 const streamId = Hex.encode(yield* random.randomBytes(24))
                 const handoff = yield* Deferred.make<Handoff>()
-                yield* Ref.update(handoffs, (all) => new Map(all).set(streamId, handoff))
+                yield* Ref.update(handoffs, (all) => new Map(all).set(streamId, { handoff, compress: compress ?? speaksRpc(path) }))
                 yield* Effect.addFinalizer(() => Ref.update(handoffs, (all) => without(all, streamId)))
                 yield* Queue.offer(requests, { id: streamId, path, session: asserted })
                 const arrived = yield* Deferred.await(handoff).pipe(Effect.timeoutOption(STREAM_TIMEOUT))
@@ -586,11 +599,11 @@ export class LinkConnections extends Context.Service<
           const row = yield* repo.get(id)
           if (row !== null && (row.mode === "outbound" || row.mode === "ssh")) return
           const dropped = yield* Deferred.make<string>()
-          const open = (path: string, asserted: AssertedSession) =>
+          const open = (path: string, asserted: AssertedSession, compress?: boolean) =>
             Effect.gen(function* () {
               if (yield* Deferred.isDone(dropped)) return yield* offline(id)
               const { ticket } = yield* control("link.ticket", { path, session: asserted }).pipe(Effect.catch(() => offline(id)))
-              return yield* dial(wsUrl(url, `/api/relay/${ticket}`))
+              return yield* dial(wsUrl(url, `/api/relay/${ticket}`), { compress: compress ?? speaksRpc(path) })
             })
           // Whether it lets this host reach it: a ticket it gives (unused, it lapses). The hub registers this host as it
           // attaches, which may not have happened yet, so it is asked again for a few seconds.
@@ -627,7 +640,7 @@ export class LinkConnections extends Context.Service<
         stop,
         attach,
         arrived: (id: string) =>
-          Ref.modify(handoffs, (all): [Option.Option<Deferred.Deferred<Handoff>>, ReadonlyMap<string, Deferred.Deferred<Handoff>>] => {
+          Ref.modify(handoffs, (all): [Option.Option<PendingStream>, ReadonlyMap<string, PendingStream>] => {
             const found = all.get(id)
             return found === undefined ? [Option.none(), all] : [Option.some(found), without(all, id)]
           }),

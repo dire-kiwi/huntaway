@@ -43,14 +43,15 @@ const NO_OPS: ReadonlyArray<DesktopOp> = []
  */
 export function DesktopPane({ task, onClose }: { task: Task; onClose: () => void }) {
   const id = TaskId.make(task.id)
-  const read = useAtomValue(query("desktop.frame", task.host_id, { task_id: id }, { refresh: useVisible() ? FRAME_EVERY : undefined }))
+  // The last frame stays up while a read has none (unchanged or the driver stopped).
+  const [frame, setFrame] = useState<DesktopFrame | null>(null)
+  const frameQuery = frame?.hash === undefined ? { task_id: id } : { task_id: id, if_none_match: frame.hash }
+  const read = useAtomValue(query("desktop.frame", task.host_id, frameQuery, { refresh: useVisible() ? FRAME_EVERY : undefined }))
   const ops = resultValue(useAtomValue(query("desktop.ops", task.host_id, { task_id: id }, { refresh: OPS_EVERY })))?.ops ?? NO_OPS
   const now = resultValue(read)
-  // The last frame stays up while a read has none (the driver stopped), dimmed with why.
-  const [frame, setFrame] = useState<DesktopFrame | null>(null)
   if (now?.frame && now.frame !== frame) setFrame(now.frame)
   const shown = now?.frame ?? frame
-  const reason = resultError(read) ?? (now?.frame ? null : (now?.reason ?? null))
+  const reason = resultError(read) ?? (now?.frame || now?.unchanged === true ? null : (now?.reason ?? null))
   return (
     <div className="flex h-full min-h-0 flex-col border-l border-line bg-panel/40" data-desktop-pane>
       <div className="flex h-9 shrink-0 items-center gap-2 border-b border-line px-3 text-[12.5px]">

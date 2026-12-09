@@ -7,6 +7,7 @@ import { Pen } from "./pen.ts"
 import { Profile } from "./profile.ts"
 import { Project } from "./project.ts"
 import { Task } from "./task.ts"
+import { CompactTask, TaskDelta } from "./taskWire.ts"
 import { ReleaseDownload, RestartPhase } from "./update.ts"
 import { Usage } from "./usage.ts"
 
@@ -23,6 +24,8 @@ export const Hello = Schema.Struct({ type: Schema.Literal("hello"), host_id: Hos
 export const Resync = Schema.Struct({ type: Schema.Literal("resync"), ...seq })
 /** A task was made or changed: all of it. */
 export const TaskChanged = Schema.Struct({ type: Schema.Literal("task"), task: Task, ...seq })
+/** A task changed on a `deltas: true` board stream: only the fields that changed since the stream's last copy (HE-159). */
+export const TaskPatched = Schema.Struct({ type: Schema.Literal("task_patch"), id: TaskId, patch: TaskDelta, ...seq })
 /** A task is gone. `project_id` is null for a task in no project. */
 export const TaskDeleted = Schema.Struct({ type: Schema.Literal("task_deleted"), id: TaskId, project_id: Schema.NullOr(ProjectId), ...seq })
 /** A project was made or changed (archived or not): all of it. */
@@ -160,6 +163,7 @@ export const BoardEvent = Schema.Union([
   Hello,
   Resync,
   TaskChanged,
+  TaskPatched,
   TaskDeleted,
   ProjectChanged,
   ProjectDeleted,
@@ -199,8 +203,8 @@ export type BoardEvent = typeof BoardEvent.Type
 
 type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never
 
-/** An event as a service emits it: `Events` numbers it. `hello` and `resync` are the stream's own. */
-export type BoardEventInput = DistributiveOmit<Exclude<BoardEvent, { readonly type: "hello" | "resync" }>, "seq">
+/** An event as a service emits it: `Events` numbers it. `hello`, `resync` and `task_patch` are the stream's own. */
+export type BoardEventInput = DistributiveOmit<Exclude<BoardEvent, { readonly type: "hello" | "resync" | "task_patch" }>, "seq">
 
 /**
  * The second message of `board.watch` when it cannot replay: everything the board holds for this host, read in one
@@ -222,6 +226,30 @@ export const BoardSnapshot = Schema.Struct({
 })
 export interface BoardSnapshot extends Schema.Schema.Type<typeof BoardSnapshot> {}
 
-/** A message of `board.watch`. */
-export const BoardMessage = Schema.Union([BoardSnapshot, BoardEvent])
+/**
+ * A compact `board.watch` snapshot (`compact: true`, HE-159): omits archived projects' tasks, idle review threads,
+ * done tasks' heavy `review`/`summaries` (marked `detail_omitted: true`), and default task fields (`CompactTask`).
+ * Keeps `type: "snapshot"` with `compact: true` so existing interceptors and consumers recognize it as a snapshot.
+ */
+export const CompactBoardSnapshot = Schema.Struct({
+  type: Schema.Literal("snapshot"),
+  compact: Schema.Literal(true),
+  seq: Schema.Int,
+  profiles: Schema.Array(Profile),
+  configs: Schema.Array(AgentConfig),
+  projects: Schema.Array(Project),
+  archived_projects: Schema.Array(Project),
+  tasks: Schema.Array(CompactTask),
+  pens: Schema.Array(Pen),
+  settings: HostSettings,
+  usage: Schema.Array(Usage),
+  approvals: Schema.Array(Approval),
+})
+export type CompactBoardSnapshot = typeof CompactBoardSnapshot.Type
+
+/** Whether a board snapshot message is a `CompactBoardSnapshot` (HE-159). */
+export const isCompactSnapshot = (message: BoardSnapshot | CompactBoardSnapshot): message is CompactBoardSnapshot => "compact" in message && message.compact
+
+/** A message of `board.watch`. `CompactBoardSnapshot` precedes `BoardSnapshot` so `compact: true` matches first. */
+export const BoardMessage = Schema.Union([CompactBoardSnapshot, BoardSnapshot, BoardEvent])
 export type BoardMessage = typeof BoardMessage.Type
