@@ -582,9 +582,28 @@ impl WorkflowEditor {
 
     // ---------- fields ----------
 
-    /// The input kept under `key`, made with `make` the first time, `set` called with its text as it changes.
+    /// The input kept under `key`, showing the graph's `value` as a controlled input does, whatever set it (a column
+    /// that sends no prompt clears its step's); `set` is called with its text as it changes.
     #[allow(clippy::too_many_arguments)]
     pub(super) fn field_input(
+        &mut self,
+        key: &str,
+        value: &str,
+        placeholder: &str,
+        style: impl Into<FieldStyle>,
+        area: bool,
+        set: impl Fn(&mut Self, String) + 'static,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Entity<TextInput> {
+        let input = self.typed_input(key, value, placeholder, style, area, set, window, cx);
+        input.update(cx, |i, cx| i.follow(value, cx));
+        input
+    }
+
+    /// The input kept under `key`, made showing `value`, whose text is a draft of its own (an id, a skill to add).
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn typed_input(
         &mut self,
         key: &str,
         value: &str,

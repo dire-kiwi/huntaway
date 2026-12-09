@@ -176,6 +176,10 @@ export function make_mirror(pull, request, draw) {
   const taken = (r, at) => {
     r.asked = Math.max(frame, at)
   }
+  // This frame was drawn with all that was typed in the field's mirror: it has the field's answer, which can be the
+  // text it had before (a number kept within its limits, a letter it doesn't take), and the mirror shows that. An
+  // earlier frame doesn't have what was typed since, which stays.
+  const answered = (r) => r.typed && frame > r.asked && !pending.some(([p]) => p === r)
   const ask = (r, kind, text = "", start = 0, end = 0) => {
     r.asked = frame
     const at = request(r.path, kind, text, start, end)
@@ -207,6 +211,8 @@ export function make_mirror(pull, request, draw) {
       field: n.fd,
       focused: false,
       asked: -1,
+      // Typed in since the last frame that answered it (`answered`).
+      typed: false,
       x: 0,
       y: 0,
       // A scrolled box's (a node with `sc`): the scroll its children were placed at, the one last set or asked, and
@@ -245,6 +251,7 @@ export function make_mirror(pull, request, draw) {
       for (const type of ["compositionstart", "compositionupdate", "compositionend"])
         el.addEventListener(type, (e) => {
           r.composing = type !== "compositionend"
+          r.typed = false
           ime()?.dispatchEvent(new CompositionEvent(type, { data: e.data, bubbles: true, cancelable: true }))
           if (type === "compositionend") {
             r.sel = [el.selectionStart ?? 0, el.selectionEnd ?? 0]
@@ -253,6 +260,7 @@ export function make_mirror(pull, request, draw) {
         })
       el.addEventListener("input", (e) => {
         if (r.composing || e.isComposing) return
+        r.typed = true
         ask(r, "value", el.value, el.selectionStart ?? el.value.length, el.selectionEnd ?? el.value.length)
       })
       // The caret moved in the mirror (an arrow, Home, a click in it): GPUI's moves with it.
@@ -359,8 +367,9 @@ export function make_mirror(pull, request, draw) {
     if (r.field && r.composing) {
       // An input method's text is the browser's in the mirror until the composition ends (see `make`).
       r.value = n.v
-    } else if (r.field && n.v !== r.value) {
+    } else if (r.field && (n.v !== r.value || answered(r))) {
       r.value = n.v
+      if (answered(r)) r.typed = false
       // A text area's text is its value too, as a React one's is (its default value, the text it was put in the page
       // with), which getByText reads: what's put in it while it doesn't have the keyboard, not what's typed there.
       if (n.t === "textarea" && !n.f && r.el.defaultValue !== (n.v ?? "")) {

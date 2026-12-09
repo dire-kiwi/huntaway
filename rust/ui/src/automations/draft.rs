@@ -35,7 +35,7 @@ pub struct Draft {
     pub cron: String,
     /// A `datetime-local` value, in this page's time zone.
     pub at: String,
-    pub every: i64,
+    pub every: f64,
     pub unit: &'static str,
     pub time: String,
     pub weekdays: Vec<Weekday>,
@@ -145,7 +145,7 @@ pub fn draft_of(a: Option<&Automation>, now: i64) -> Draft {
         when: "daily",
         cron: "0 8 * * mon-fri".into(),
         at: local_input_ms(now + 3_600_000),
-        every: 1,
+        every: 1.,
         unit: "days",
         time: "09:00".into(),
         weekdays: vec![
@@ -194,7 +194,7 @@ pub fn draft_of(a: Option<&Automation>, now: i64) -> Draft {
             } else {
                 "minutes"
             };
-            d.every = every_minutes / unit_minutes(d.unit);
+            d.every = (every_minutes / unit_minutes(d.unit)) as f64;
         }
         Trigger::Daily { time, weekdays } => {
             d.when = "daily";
@@ -299,12 +299,18 @@ pub fn draft_of(a: Option<&Automation>, now: i64) -> Draft {
 }
 
 /// A number as JavaScript's `String` writes it: no ".0" on a whole one.
-fn js_number(n: f64) -> String {
+pub fn js_number(n: f64) -> String {
     if n.fract() == 0. && n.abs() < 1e15 {
         format!("{}", n as i64)
     } else {
         format!("{n}")
     }
+}
+
+/// The whole number typed, within `lo` and `hi`; `lo` for no number.
+pub fn whole(text: &str, lo: i64, hi: i64) -> i64 {
+    let n = text.trim().parse::<f64>().ok().filter(|n| n.is_finite());
+    n.map_or(lo, |n| (n.floor() as i64).clamp(lo, hi))
 }
 
 /// The weekdays picked, in the week's order; none for all seven.
@@ -324,7 +330,15 @@ fn days(picked: &[Weekday]) -> Value {
 /// as saved, if it is.
 pub fn input_of(d: &Draft, existing: Option<&Automation>) -> Map<String, Value> {
     let trigger = match d.when {
-        "interval" => json!({"kind": "interval", "every_minutes": d.every * unit_minutes(d.unit)}),
+        "interval" => {
+            let minutes = d.every * unit_minutes(d.unit) as f64;
+            // A part of a minute goes as it is, for the host to refuse.
+            let minutes = match minutes.fract() {
+                0. => json!(minutes as i64),
+                _ => json!(minutes),
+            };
+            json!({"kind": "interval", "every_minutes": minutes})
+        }
         "daily" => json!({"kind": "daily", "time": d.time, "weekdays": days(&d.weekdays)}),
         "cron" => json!({"kind": "cron", "expr": d.cron.trim()}),
         // As it was if it's unchanged, to the second, so the server doesn't take it for a new time.
@@ -440,7 +454,7 @@ pub fn time_shown(time: &str) -> String {
     format!("{} {half}", format_args!("{}:{}", pad(h12), pad(m)))
 }
 
-/// What's typed in a time input as `HH:MM`: `9:30`, `09:30 AM`, `4:30pm`, `16:30`; None when it names no time.
+/// What's typed in a time input as `HH:MM`: `9:30`, `09:30 AM`, `4:30pm`, `5 PM`, `16:30`; None when it names no time.
 pub fn time_typed(text: &str) -> Option<String> {
     let t = text.trim().to_ascii_lowercase();
     let (t, half) = if let Some(x) = t.strip_suffix("am") {
@@ -450,7 +464,10 @@ pub fn time_typed(text: &str) -> Option<String> {
     } else {
         (t.as_str(), None)
     };
-    let (h, m) = t.split_once(':')?;
+    let (h, m) = match half {
+        Some(_) => t.split_once(':').unwrap_or((t, "0")),
+        None => t.split_once(':')?,
+    };
     let (h, m) = (h.trim().parse::<u32>().ok()?, m.trim().parse::<u32>().ok()?);
     if m > 59 {
         return None;
@@ -489,7 +506,7 @@ mod tests {
         let a = automation(json!({"budget_usd": 2.5, "precheck": " ./x.sh ",
             "active_hours": {"start": "08:00", "end": "22:00", "weekdays": ["sat", "mon"]}}));
         let d = draft_of(Some(&a), 0);
-        assert_eq!((d.when, d.every, d.unit), ("interval", 2, "hours"));
+        assert_eq!((d.when, d.every, d.unit), ("interval", 2., "hours"));
         assert_eq!(d.budget, "2.5");
         assert_eq!(d.labels, vec!["plan"]);
         let b = input_of(&d, Some(&a));
@@ -554,6 +571,20 @@ mod tests {
     }
 
     #[test]
+    fn part_of_a_unit_is_its_minutes() {
+        let mut d = draft_of(None, 0);
+        (d.when, d.unit) = ("interval", "hours");
+        for (every, minutes) in [(1.5, json!(90)), (2., json!(120))] {
+            d.every = every;
+            assert_eq!(input_of(&d, None)["trigger"]["every_minutes"], minutes);
+        }
+        assert_eq!(
+            (whole("2.9", 0, 9), whole("", 1, 9), whole("50", 0, 9)),
+            (2, 1, 9)
+        );
+    }
+
+    #[test]
     fn a_time_once_is_sent_as_it_was_while_unchanged() {
         let a = automation(json!({"trigger": {"kind": "at", "at": "2026-03-01T10:00:30.000Z"}}));
         let mut d = draft_of(Some(&a), 0);
@@ -576,7 +607,11 @@ mod tests {
         assert_eq!(time_typed("4:30 pm").as_deref(), Some("16:30"));
         assert_eq!(time_typed("12:05 AM").as_deref(), Some("00:05"));
         assert_eq!(time_typed("21:10").as_deref(), Some("21:10"));
-        assert_eq!(time_typed("25:00"), None);
+        assert_eq!(time_typed("5 PM").as_deref(), Some("17:00"));
+        assert_eq!(time_typed("12am").as_deref(), Some("00:00"));
+        for t in ["25:00", "5", "13 PM", "PM", "", "5:", "soon"] {
+            assert_eq!(time_typed(t), None, "{t}");
+        }
         assert_eq!(hour_after(Some("16:30")), "17:30");
         assert_eq!(hour_after(Some("23:00")), "23:00");
         assert_eq!(hour_after(None), "09:00");

@@ -516,6 +516,26 @@ fn tab_indents_a_code_box(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn a_numbers_field_takes_a_number_and_follows_its_value(cx: &mut TestAppContext) {
+    let (input, cx, _) = open(cx, |w, cx| {
+        TextInput::new(w, cx).with_a11y_attr("type", "number")
+    });
+    cx.simulate_input("$2a.");
+    assert_eq!(text(&input, cx), "2.");
+    // The same number stays as it's typed.
+    input.update(cx, |i, cx| i.follow("2", cx));
+    cx.simulate_input("50");
+    input.update(cx, |i, cx| i.follow("2.5", cx));
+    assert_eq!(text(&input, cx), "2.50");
+    input.update(cx, |i, cx| i.follow("1", cx));
+    assert_eq!(text(&input, cx), "1");
+    // One the owner read no number in shows the value it has.
+    input.update(cx, |i, cx| i.set_text("-", cx));
+    input.update(cx, |i, cx| i.follow("1", cx));
+    assert_eq!(text(&input, cx), "1");
+}
+
+#[gpui::test]
 fn a_followed_value_is_not_an_edit(cx: &mut TestAppContext) {
     let (input, cx, events) = open(cx, |w, cx| TextInput::new(w, cx).with_text("zero"));
     let changes = |cx: &mut VisualTestContext| {

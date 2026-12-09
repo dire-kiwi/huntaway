@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import { createHmac } from "node:crypto"
 import { mkdirSync } from "node:fs"
 import { afterAll, beforeAll, describe, test } from "vite-plus/test"
-import { eventually, failure, pick, pickedValue, routeRpc, seedBoard, startServer, success, withBrowser } from "./harness.mjs"
+import { eventually, failure, pick, pickedValue, routeRpc, seedBoard, startServer, success, UI, withBrowser } from "./harness.mjs"
 
 // A project's automations in its settings (the old automations.test.mjs): a new webhook's URL and secret, its deliveries
 // shown as they come, the editor keeping what an automation was saved with, a URL that can't be renewed and a secret
@@ -20,6 +20,19 @@ const create = (automation) => server.rpc("automations.create", { project_id: pr
 const get = (id) => server.rpc("automations.get", { id })
 /** A model as `configs.models` lists it. */
 const model = (id, name, efforts, is_default = false) => ({ id, name, description: null, is_default, efforts, default_effort: null })
+/** The automation called `name`, as it's saved. */
+const named = async (name) => (await server.rpc("automations.list", { project_id: project.id })).automations.find((a) => a.name === name)
+/** A new automation's editor with its name filled in. */
+const openNew = async (ui, name) => {
+  await ui.run([`goto /p/${project.id}/settings/automations`, "click New automation"])
+  const dialog = ui.page.getByRole("dialog")
+  await dialog.getByPlaceholder("Weekly dependency update").fill(name)
+  return dialog
+}
+const showsNumber = (field, n) => eventually(async () => assert.equal(await field.inputValue(), n))
+const values = (fields) => fields.evaluateAll((els) => els.map((e) => e.value))
+/** A time field's text, without the AM the GPUI page's has. */
+const morning = async (field) => (await field.inputValue()).replace(/ AM$/, "")
 
 describe("automations", () => {
   // HA-12: closing the editor of a webhook it had just made blanked the page (an effect returned scrollIntoView's promise).
@@ -224,5 +237,171 @@ describe("automations", () => {
       await shows("https://four.example")
     })
     await set(null)
+  })
+
+  // HE-141: the GPUI page saved the time it had before.
+  test("a time that isn't one is refused, not saved as the last one", async () => {
+    await withBrowser(server, {}, async (ui) => {
+      const dialog = await openNew(ui, "Timed")
+      await dialog.getByPlaceholder("Update dependencies ({{date}})").fill("T")
+      const refused = async (why) => {
+        await ui.run(["click Add automation", `wait ${why}`])
+        assert.equal(await named("Timed"), undefined)
+      }
+      const time = dialog.getByLabel("Time", { exact: true })
+      await time.fill("")
+      await refused("of day like")
+      await time.fill("17:00")
+      await dialog.getByRole("switch", { name: "Only in active hours" }).click()
+      await dialog.getByLabel("Active until", { exact: true }).fill("")
+      await refused("of day like")
+      await dialog.getByLabel("Active until", { exact: true }).fill("18:30")
+      await ui.run(["click Once"])
+      await dialog.getByLabel("At", { exact: true }).fill("")
+      await refused("Pick a time to come.")
+      await ui.run(["click At a time of day", "click Add automation", "gone [role=dialog]"])
+      const { trigger, active_hours } = await named("Timed")
+      assert.equal(trigger.time, "17:00")
+      assert.deepEqual([active_hours.start, active_hours.end], ["08:00", "18:30"])
+    })
+  })
+
+  // The GPUI page's fields are typed in as text, where a browser's own hold only a time.
+  test.runIf(UI === "gpui")("a time is taken as it's written", async () => {
+    const year = new Date().getFullYear() + 1
+    await withBrowser(server, {}, async (ui) => {
+      const dialog = await openNew(ui, "Written")
+      await dialog.getByPlaceholder("Update dependencies ({{date}})").fill("T")
+      const time = dialog.getByLabel("Time", { exact: true })
+      await time.fill("soon")
+      await ui.run(["click Add automation", "wait of day like"])
+      await time.fill("5 PM")
+      await ui.run(["click Add automation", "gone [role=dialog]"])
+      assert.equal((await named("Written")).trigger.time, "17:00")
+
+      await ui.run(["click Written", "wait Edit Written", "click Once"])
+      const at = dialog.getByLabel("At", { exact: true })
+      await at.fill(`25 December ${year}`)
+      await ui.run(["click Save automation", "wait Pick a time to come."])
+      await at.fill(`12/25/${year} 09:00 AM`)
+      await ui.run(["click Save automation", "gone [role=dialog]"])
+      assert.equal((await named("Written")).trigger.at, new Date(year, 11, 25, 9).toISOString())
+    })
+  })
+
+  test("a specific model is typed, and picked once it's left", async () => {
+    await withBrowser(server, {}, async (ui) => {
+      const { page } = ui
+      const dialog = await openNew(ui, "Modelled")
+      await dialog.getByPlaceholder("Update dependencies ({{date}})").fill("T")
+      const picker = dialog.locator('[role=combobox][title="Model"]')
+      for (const [id, key] of [
+        ["claude-one", "Tab"],
+        ["claude-two", "Enter"],
+      ]) {
+        await pick(picker, "__custom")
+        await page.locator('input[placeholder^="model id"]:focus').waitFor()
+        await page.keyboard.press("Control+a")
+        await page.keyboard.type(id)
+        await page.keyboard.press(key)
+        await eventually(async () => assert.equal(await pickedValue(picker), id))
+      }
+      await ui.run(["click Add automation", "gone [role=dialog]"])
+      assert.equal((await named("Modelled")).action.model, "claude-two")
+    })
+  })
+
+  // HE-141: on the GPUI page a number the field can't take stayed in it, and another was saved.
+  test("a number's field shows what will be saved", async () => {
+    await withBrowser(server, {}, async (ui) => {
+      const dialog = await openNew(ui, "Numbered")
+      await dialog.getByPlaceholder("Update dependencies ({{date}})").fill("T")
+      await ui.run(["click Every…"])
+      const every = dialog.getByRole("spinbutton", { name: "Every" })
+      await every.fill("0")
+      await showsNumber(every, "1")
+      await every.fill("1.5")
+      await showsNumber(every, "1.5")
+      await pick(dialog.getByRole("combobox", { name: "Unit" }), "hours")
+      const budget = dialog.getByRole("spinbutton", { name: /Budget a day/ })
+      // Only a number's characters can be typed.
+      await budget.click()
+      await ui.page.keyboard.type("$2a.5")
+      await showsNumber(budget, "2.5")
+      await ui.run(["click Add automation", "gone [role=dialog]"])
+      const made = await named("Numbered")
+      assert.deepEqual([made.trigger.every_minutes, made.budget_usd], [90, 2.5])
+
+      await ui.run(["click Numbered", "wait Edit Numbered", "click From a webhook"])
+      const coalesce = dialog.getByRole("spinbutton", { name: /Coalesce for/ })
+      await coalesce.fill("9999")
+      await showsNumber(coalesce, "3600")
+      await coalesce.fill("")
+      await showsNumber(coalesce, "0")
+    })
+  })
+
+  // HE-141: on the GPUI page a removed condition's text showed in the next one, which was saved without it.
+  test("a webhook's conditions show what they're saved with", async () => {
+    await withBrowser(server, {}, async (ui) => {
+      const { page } = ui
+      const dialog = await openNew(ui, "Guarded")
+      await ui.run(["click From a webhook"])
+      await dialog.getByPlaceholder("Triage: {{body.issue.title}}").fill("T")
+      const paths = dialog.getByRole("textbox", { name: "Value to check" })
+      const wanted = dialog.getByRole("textbox", { name: "Filter value" })
+      const shows = (want) => eventually(async () => assert.deepEqual([await values(paths), await values(wanted)], want))
+      const remove = dialog.locator('button[title="Remove this filter"]')
+      const add = dialog.getByRole("button", { name: "Another condition" })
+      await add.click()
+      await paths.fill("body.issue.user.login")
+      await wanted.fill("ivan")
+      await remove.click()
+      await shows([[], []])
+      await add.click()
+      await shows([[""], [""]])
+
+      await paths.fill("body.aaa")
+      await wanted.fill("a")
+      await add.click()
+      await paths.nth(1).fill("body.bbb")
+      await wanted.nth(1).fill("b")
+      await remove.first().click()
+      await shows([["body.bbb"], ["b"]])
+      await ui.run(["click Add automation", "wait [data-testid=webhook-url]"])
+      // It stays open, showing what was saved.
+      await shows([["body.bbb"], ["b"]])
+      await paths.fill("body.ccc")
+      await add.click()
+      await shows([
+        ["body.ccc", ""],
+        ["b", ""],
+      ])
+      await page.getByRole("button", { name: "Save automation" }).click()
+      await ui.run(["gone [role=dialog]"])
+      assert.deepEqual((await named("Guarded")).trigger.filters, [{ path: "body.ccc", op: "equals", value: "b" }])
+    })
+  })
+
+  // HE-141: the times a new webhook had before it was one, still shown on the GPUI page once it was saved.
+  test("a saved webhook made daily shows the times it would run at", async () => {
+    await withBrowser(server, {}, async (ui) => {
+      const dialog = await openNew(ui, "Turned daily")
+      const time = dialog.getByLabel("Time", { exact: true })
+      const active = dialog.getByLabel("Active from", { exact: true })
+      const on = dialog.getByRole("switch", { name: "Only in active hours" })
+      await time.fill("17:00")
+      await on.click()
+      await active.fill("10:00")
+      await on.click()
+      await ui.run(["click From a webhook"])
+      await dialog.getByPlaceholder("Triage: {{body.issue.title}}").fill("T")
+      await ui.run(["click Add automation", "wait [data-testid=webhook-url]", "click At a time of day"])
+      await on.click()
+      assert.deepEqual([await morning(time), await morning(active)], ["09:00", "08:00"])
+      await ui.run(["click Save automation", "gone [role=dialog]"])
+      const made = await named("Turned daily")
+      assert.deepEqual([made.trigger.time, made.active_hours.start], ["09:00", "08:00"])
+    })
   })
 })

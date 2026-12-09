@@ -12,7 +12,7 @@ use gpui::{
     SharedString, Styled, Window, div, prelude::*, px,
 };
 use huntaway_client::Client;
-use huntaway_editor::{InputEvent, InputStyle, TextArea, TextInput};
+use huntaway_editor::{InputEvent, InputStyle, Submit, TextArea, TextInput};
 use huntaway_protocol::contracts::{Automation, FilterOp, HostTimeZone, Trigger, Weekday};
 use huntaway_protocol::domain::{Agent, Status, TaskKind};
 use huntaway_widgets::controls::{Button, Field, IconButton, Toggle, submit_keys};
@@ -26,8 +26,8 @@ use serde_json::{Value, json};
 
 use super::Owner;
 use super::draft::{
-    Draft, DraftFilter, LABELS, UNITS, draft_of, hour_after, input_millis, input_of, local_input,
-    time_of_times, time_shown, time_typed, times_of,
+    Draft, DraftFilter, LABELS, UNITS, draft_of, hour_after, input_millis, input_of, js_number,
+    local_input, time_of_times, time_shown, time_typed, times_of, whole,
 };
 use super::text::{day_label, op_label, value_text};
 use crate::code::held::Held;
@@ -35,6 +35,10 @@ use crate::harnesses::{self, AgentModel};
 use crate::settings::parts::{Rich, select_style};
 
 type Callback = Rc<dyn Fn(&mut App)>;
+
+/// Why a time of day typed isn't taken, and a day and time.
+const NOT_A_TIME: &str = "Type a time of day like 5:00 PM.";
+const NOT_A_DAY: &str = "Type a day and time like 12/25/2026, 9:00 AM.";
 
 /// The editor's dialog.
 pub struct AutomationEditor {
@@ -167,6 +171,8 @@ fn field_attrs(key: &str) -> Vec<(&'static str, &'static str)> {
             ("data-testid", "webhook-url"),
         ],
         "secret" => vec![("aria-label", "Secret")],
+        "active-start" => vec![("aria-label", "Active from")],
+        "active-end" => vec![("aria-label", "Active until")],
         "simple-0" => vec![("aria-label", "Events")],
         "simple-1" => vec![("aria-label", "Actions")],
         "simple-2" => vec![("aria-label", "Labels")],
@@ -222,9 +228,29 @@ impl AutomationEditor {
         (self.on_close)(cx);
     }
 
-    /// The input kept under `key`, made showing `value` the first time; `set` puts what's typed in the form.
+    /// The input kept under `key`, showing the form's `value` as a controlled input does, whatever set it; `set` puts
+    /// what's typed in the form.
     #[allow(clippy::too_many_arguments)]
     fn input(
+        &mut self,
+        key: &str,
+        value: &str,
+        placeholder: &str,
+        style: InputStyle,
+        area: bool,
+        set: impl Fn(&mut Self, String) + 'static,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Entity<TextInput> {
+        let input = self.typed_input(key, value, placeholder, style, area, set, window, cx);
+        input.update(cx, |i, cx| i.follow(value, cx));
+        input
+    }
+
+    /// The input kept under `key`, made showing `value`, whose text isn't the form's value but what that's read from (a
+    /// time): as it's typed until it's taken out of `inputs`.
+    #[allow(clippy::too_many_arguments)]
+    fn typed_input(
         &mut self,
         key: &str,
         value: &str,
@@ -281,6 +307,22 @@ impl AutomationEditor {
         }
     }
 
+    /// The form as `a` was saved, with the `secret` it was given.
+    fn show_saved(&mut self, a: Automation, secret: String) {
+        self.d = draft_of(Some(&a), huntaway_widgets::time::now_ms());
+        self.d.secret = secret;
+        self.saved = Some(a);
+        // The times are typed again from it.
+        self.inputs
+            .retain(|k, _| k != "at" && !k.starts_with("time-") && !k.starts_with("active-"));
+        self.times = times_of(&self.d.time)
+            .into_iter()
+            .zip(self.next_time..)
+            .map(|(t, id)| (id, t))
+            .collect();
+        self.next_time += self.times.len();
+    }
+
     fn save(&mut self, cx: &mut Context<Self>) {
         if self.busy {
             return;
@@ -300,6 +342,14 @@ impl AutomationEditor {
             && !d.cron.trim().starts_with('@')
         {
             Some("A cron expression has five fields.")
+        } else if d.when == "daily" && self.times.iter().any(|(_, t)| t.is_empty()) {
+            Some(NOT_A_TIME)
+        } else if d.when == "at" && input_millis(&d.at).is_none() {
+            Some("Pick a time to come.")
+        } else if d.active && (d.active_start.is_empty() || d.active_end.is_empty()) {
+            Some(NOT_A_TIME)
+        } else if !d.budget.is_empty() && d.budget.parse::<f64>().is_err() {
+            Some("The budget is a number of dollars.")
         } else {
             None
         };
@@ -353,9 +403,7 @@ impl AutomationEditor {
                             // A new webhook stays open, to show its URL, and the secret it was given until it closes.
                             Some(a) if new_webhook => {
                                 let secret = e.d.secret.clone();
-                                e.d = draft_of(Some(&a), huntaway_widgets::time::now_ms());
-                                e.d.secret = secret;
-                                e.saved = Some(a);
+                                e.show_saved(a, secret);
                             }
                             _ => e.close(cx),
                         }
@@ -458,7 +506,7 @@ impl AutomationEditor {
     }
 
     /// A time of day's input (`<Input type="time">`), as Chromium shows one: `09:00 AM`, its clock at the right. What's
-    /// typed is read back as `HH:MM`; a time it can't read leaves the form's as it was.
+    /// typed is read back as `HH:MM`, and as no time when it isn't one, which can't be saved.
     #[allow(clippy::too_many_arguments)]
     fn time_input(
         &mut self,
@@ -471,17 +519,13 @@ impl AutomationEditor {
     ) -> AnyElement {
         let mut style = InputStyle::field();
         style.padding.right = px(30.);
-        let input = self.input(
+        let input = self.typed_input(
             key,
             &time_shown(value),
             "--:-- --",
             style,
             false,
-            move |e, text| {
-                if let Some(t) = time_typed(&text) {
-                    set(e, t);
-                }
-            },
+            move |e, text| set(e, time_typed(&text).unwrap_or_default()),
             window,
             cx,
         );
@@ -501,6 +545,26 @@ impl AutomationEditor {
                     .child(icon(Icon::Clock, 12., theme::fg())),
             )
             .into_any_element()
+    }
+
+    /// `why`, at a field left with what isn't a time in it (which a browser's own time field never holds).
+    fn not_a_time(
+        &self,
+        key: &str,
+        value: &str,
+        why: &'static str,
+        window: &Window,
+        cx: &App,
+    ) -> Option<gpui::Div> {
+        let left = |i: &Entity<TextInput>| !i.read(cx).is_focused(window);
+        (value.is_empty() && self.inputs.get(key).is_some_and(left)).then(|| {
+            div()
+                .w_full()
+                .text_px(12.)
+                .line_height(px(18.))
+                .text_color(tw::red_400())
+                .child(huntaway_a11y::text(why))
+        })
     }
 
     /// The daily trigger's times (`TimesInput`): an input each, a × to take one out while there are others, and a +
@@ -651,11 +715,11 @@ impl AutomationEditor {
             "interval" => {
                 let every = self.input(
                     "every",
-                    &self.d.every.to_string(),
+                    &js_number(self.d.every),
                     "",
                     InputStyle::field(),
                     false,
-                    |e, t| e.d.every = t.trim().parse::<i64>().unwrap_or(1).max(1),
+                    |e, t| e.d.every = t.parse::<f64>().map_or(1., |n| n.max(1.)),
                     window,
                     cx,
                 );
@@ -752,6 +816,9 @@ impl AutomationEditor {
             }
             "daily" => {
                 let times = self.times_input(window, cx);
+                let wrong = self.times.iter().find_map(|(id, t)| {
+                    self.not_a_time(&format!("time-{id}"), t, NOT_A_TIME, window, cx)
+                });
                 let weekdays = self.d.weekdays.clone();
                 let days = self.days("day", &weekdays, |d| &mut d.weekdays, cx);
                 vec![
@@ -771,6 +838,7 @@ impl AutomationEditor {
                                 .child(word(window, "on"))
                                 .children(days),
                         )
+                        .children(wrong)
                         .child(note(format!(
                             "In the host's time zone{zone}. No day picked means every day. A run missed by more than 10 minutes (the server was down) is skipped, not made up."
                         )))
@@ -820,20 +888,17 @@ impl AutomationEditor {
             "at" => {
                 let mut style = InputStyle::field();
                 style.padding.right = px(30.);
-                let at = self.input(
+                let at = self.typed_input(
                     "at",
                     &at_shown(&self.d.at),
                     "mm/dd/yyyy, --:-- --",
                     style,
                     false,
-                    |e, t| {
-                        if let Some(v) = at_typed(&t) {
-                            e.d.at = v;
-                        }
-                    },
+                    |e, t| e.d.at = at_typed(&t).unwrap_or_default(),
                     window,
                     cx,
                 );
+                let wrong = self.not_a_time("at", &self.d.at, NOT_A_DAY, window, cx);
                 vec![
                     div()
                         .flex()
@@ -859,6 +924,7 @@ impl AutomationEditor {
                                     ),
                                 ),
                         )
+                        .children(wrong)
                         .child(note(
                             "It runs once (late, if the server was down then), and then turns itself off.",
                         ))
@@ -996,7 +1062,7 @@ impl AutomationEditor {
         );
 
         // The host's public address.
-        let address = self.input(
+        let address = self.typed_input(
             "public-address",
             &public_url,
             &if local {
@@ -1306,7 +1372,7 @@ impl AutomationEditor {
             "",
             InputStyle::field(),
             false,
-            |e, t| e.d.coalesce = t.trim().parse::<i64>().unwrap_or(0).clamp(0, 3600),
+            |e, t| e.d.coalesce = whole(&t, 0, 3600),
             window,
             cx,
         );
@@ -1542,6 +1608,7 @@ impl AutomationEditor {
             )
         });
         let model = if self.custom_model {
+            let fresh = !self.inputs.contains_key("model");
             let mut style = InputStyle::field();
             style.font_family = theme::MONO.into();
             style.font_size = px(13.);
@@ -1560,6 +1627,23 @@ impl AutomationEditor {
                 window,
                 cx,
             );
+            if fresh {
+                input.update(cx, |i, cx| i.focus(window, cx));
+                // Typed in until it's left, or Enter.
+                cx.subscribe_in(
+                    &input,
+                    window,
+                    |e, _, ev: &InputEvent, window, cx| match ev {
+                        InputEvent::Submit(Submit::Enter) => window.blur(cx),
+                        InputEvent::Blurred => {
+                            e.custom_model = false;
+                            cx.notify();
+                        }
+                        _ => {}
+                    },
+                )
+                .detach();
+            }
             div().w(px(208.)).child(input).into_any_element()
         } else {
             let this = this.clone();
@@ -1586,28 +1670,11 @@ impl AutomationEditor {
             Select::new("automation-model", self.d.model.clone(), options)
                 .title("Model")
                 .map(select_style)
-                .on_change(move |v, window, cx| {
+                .on_change(move |v, _, cx| {
                     let _ = this.update(cx, |e, cx| {
                         if v.as_ref() == "__custom" {
                             e.custom_model = true;
                             e.inputs.remove("model");
-                            // Focused once it's drawn.
-                            let me = cx.entity().downgrade();
-                            window.defer(cx, move |window, cx| {
-                                let _ = me.update(cx, |e, cx| {
-                                    let Some(i) = e.inputs.get("model").cloned() else {
-                                        return;
-                                    };
-                                    i.update(cx, |i, cx| i.focus(window, cx));
-                                    // Typed in until it's left.
-                                    let focus = gpui::Focusable::focus_handle(i.read(cx), cx);
-                                    cx.on_blur(&focus, window, |e, _, cx| {
-                                        e.custom_model = false;
-                                        cx.notify();
-                                    })
-                                    .detach();
-                                });
-                            });
                         } else {
                             e.d.model = v.to_string();
                         }
@@ -1927,6 +1994,11 @@ impl AutomationEditor {
                 window,
                 cx,
             );
+            let wrong = self
+                .not_a_time("active-start", &self.d.active_start, NOT_A_TIME, window, cx)
+                .or_else(|| {
+                    self.not_a_time("active-end", &self.d.active_end, NOT_A_TIME, window, cx)
+                });
             let picked = self.d.active_days.clone();
             let days = self.days("active-day", &picked, |d| &mut d.active_days, cx);
             Some(
@@ -1943,6 +2015,7 @@ impl AutomationEditor {
                     .child(to)
                     .child(word(window, "on"))
                     .children(days)
+                    .children(wrong)
                     .child(note("A scheduled run waits for them; a delivery outside them is skipped. No day picked means every day.").w_full()),
             )
         } else {
@@ -2043,21 +2116,26 @@ pub fn at_shown(value: &str) -> String {
     }
 }
 
-/// What's typed in the time-to-run-once input as a `datetime-local` value: `12/01/2026, 03:26 AM` or
-/// `2026-12-01T03:26`; None when it names no time.
+/// What's typed in the time-to-run-once input as a `datetime-local` value: `12/01/2026, 03:26 AM` (or without the
+/// comma), `2026-12-01 3:26 PM` or `2026-12-01T03:26`; None when it names no time.
 pub fn at_typed(text: &str) -> Option<String> {
     let t = text.trim();
     if let Some((date, time)) = t.split_once('T') {
         return input_millis(&format!("{date}T{time}")).map(|_| t.to_string());
     }
-    let (date, time) = t.split_once(',')?;
-    let mut d = date.trim().split('/');
-    let (m, day, y) = (
-        d.next()?.parse::<u32>().ok()?,
-        d.next()?.parse::<u32>().ok()?,
-        d.next()?.parse::<i32>().ok()?,
-    );
-    let value = format!("{y:04}-{m:02}-{day:02}T{}", time_typed(time)?);
+    let (date, time) = t.split_once([',', ' '])?;
+    let parts: Vec<&str> = date.split(['/', '-']).collect();
+    let (y, m, day) = match parts[..] {
+        [m, day, y] if date.contains('/') => (y, m, day),
+        [y, m, day] => (y, m, day),
+        _ => return None,
+    };
+    // A year half typed isn't one yet.
+    if y.len() != 4 {
+        return None;
+    }
+    let (m, day) = (m.parse::<u32>().ok()?, day.parse::<u32>().ok()?);
+    let value = format!("{y}-{m:02}-{day:02}T{}", time_typed(time)?);
     input_millis(&value).map(|_| value)
 }
 
@@ -2284,7 +2362,18 @@ mod tests {
             at_typed("2026-12-01T15:26").as_deref(),
             Some("2026-12-01T15:26")
         );
-        assert_eq!(at_typed("13/40/2026, 03:26 PM"), None);
+        for t in ["12/25/2026 09:00 AM", "12/25/2026, 9 am", "2026-12-25 9:00"] {
+            assert_eq!(at_typed(t).as_deref(), Some("2026-12-25T09:00"), "{t}");
+        }
+        for t in [
+            "13/40/2026, 03:26 PM",
+            "12/25/26 09:00",
+            "12/25/2026",
+            "soon",
+            "",
+        ] {
+            assert_eq!(at_typed(t), None, "{t}");
+        }
         assert_eq!(
             origin_of("ws://127.0.0.1:4000/api/rpc"),
             "http://127.0.0.1:4000"

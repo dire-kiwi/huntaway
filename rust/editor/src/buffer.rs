@@ -113,6 +113,8 @@ pub struct Buffer {
     multiline: bool,
     /// The most UTF-16 code units typing or pasting may make it (HTML's `maxlength`).
     max_len: Option<usize>,
+    /// Whether it takes only a number's characters, as Chromium's `type="number"` does.
+    number: bool,
 }
 
 impl Default for Buffer {
@@ -132,6 +134,7 @@ impl Buffer {
             open: false,
             multiline,
             max_len: None,
+            number: false,
         };
         b.set_text(text);
         b
@@ -147,6 +150,14 @@ impl Buffer {
 
     pub fn set_max_len(&mut self, max: Option<usize>) {
         self.max_len = max;
+    }
+
+    pub fn is_number(&self) -> bool {
+        self.number
+    }
+
+    pub fn set_number(&mut self, number: bool) {
+        self.number = number;
     }
 
     pub fn rope(&self) -> &Rope {
@@ -419,8 +430,17 @@ impl Buffer {
 
     // Edits.
 
-    /// `text` as this buffer holds it: line breaks as `\n`, and none in a single-line field (HTML strips them).
+    /// `text` as this buffer holds it: line breaks as `\n`, and none in a single-line field (HTML strips them); only a
+    /// number's characters in a number's.
     pub(crate) fn sanitize<'a>(&self, text: &'a str) -> Cow<'a, str> {
+        if self.number {
+            let of = |c: &char| c.is_ascii_digit() || matches!(c, '.' | '-' | '+' | 'e' | 'E');
+            return if text.chars().all(|c| of(&c)) {
+                Cow::Borrowed(text)
+            } else {
+                Cow::Owned(text.chars().filter(of).collect())
+            };
+        }
         if !text.contains('\r') && (self.multiline || !text.contains('\n')) {
             return Cow::Borrowed(text);
         }

@@ -283,7 +283,8 @@ impl SettingsPage {
         cx.notify();
     }
 
-    /// A field's input, kept under its name; it shows the form's value, and edits the field as it's typed in.
+    /// A field's input, kept under its name; it shows the form's `value` whatever set it (the project changed elsewhere,
+    /// the form saved or discarded, the edit made of what's typed), and edits the field as it's typed in.
     #[allow(clippy::too_many_arguments)]
     fn field_input(
         &mut self,
@@ -324,6 +325,9 @@ impl SettingsPage {
                     .with_style(style)
                     .with_text(value)
                     .with_placeholder(placeholder.clone());
+                if field == "review_rounds" {
+                    input = input.with_a11y_attr("type", "number");
+                }
                 // A field shows its value from the start, as a browser's does.
                 input.select(huntaway_editor::Selection::caret(0), cx);
                 input
@@ -343,8 +347,7 @@ impl SettingsPage {
                 },
             )
             .detach();
-        } else if !self.local.project.edits.contains_key(field) {
-            // Changed elsewhere (or saved, or discarded): the field follows the project.
+        } else {
             input.update(cx, |i, cx| i.follow(value, cx));
         }
         input
@@ -785,16 +788,8 @@ impl SettingsPage {
         let s = |k: &str| form[k].as_str().unwrap_or_default().to_string();
         let name = self.field_input("name", &s("name"), "", false, 0, window, cx, Value::from);
         let key = self.field_input("key", &s("key"), "", false, 0, window, cx, |v| {
-            v.to_uppercase().into()
-        });
-        key.update(cx, |i, cx| {
-            let t = i.text();
-            if t != t.to_uppercase() {
-                i.set_text(&t.to_uppercase(), cx);
-            }
-            if t.chars().count() > 10 {
-                i.set_text(&t.chars().take(10).collect::<String>(), cx);
-            }
+            let key: String = v.to_uppercase().chars().take(10).collect();
+            key.into()
         });
         let group_input = self.field_input(
             "group_name",
@@ -1903,7 +1898,7 @@ impl SettingsPage {
             0,
             window,
             cx,
-            |v| v.trim().parse::<i64>().unwrap_or(0).clamp(0, 20).into(),
+            |v| crate::automations::draft::whole(&v, 0, 20).into(),
         );
         let profile = board
             .profiles

@@ -423,7 +423,7 @@ impl WorkflowEditor {
             font_size: px(11.5),
             ..InputStyle::field()
         };
-        let input = self.field_input(
+        let input = self.typed_input(
             &key,
             "",
             "Another skill",

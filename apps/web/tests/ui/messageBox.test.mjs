@@ -49,6 +49,50 @@ test("@ in the message box offers the boards that let the profile's agents in, a
   })
 })
 
+// HE-141: the GPUI page's field is the browser's, which takes GPUI's text once it has drawn what was typed.
+test("what's typed faster than the page draws, or composed by an input method, stays as it is", async () => {
+  const task = await makeTask(server, board.project, { title: "Typed fast", status: "in_review" })
+  await withBrowser(server, {}, async (ui) => {
+    const { page } = ui
+    const box = page.locator("textarea")
+    await ui.run([`goto /t/${task.id}`, "click thread", "click css=textarea"])
+    // One to four letters in each frame, and between a frame and the next: the text is always all of them.
+    const wrong = await page.evaluate(async () => {
+      const field = document.querySelector("textarea")
+      const lost = []
+      let typed = ""
+      for (let i = 0; i < 120; i++) {
+        for (let n = 0; n <= i % 4; n++) {
+          const letter = "abcdefghij klmnop"[(i + n) % 17]
+          document.execCommand("insertText", false, letter)
+          typed += letter
+          if (field.value !== typed) lost.push([i, field.value.length, typed.length])
+        }
+        await new Promise((done) => (i % 3 ? requestAnimationFrame(done) : setTimeout(done)))
+        if (field.value !== typed) lost.push([i, field.value.length, typed.length])
+      }
+      return lost
+    })
+    assert.deepEqual(wrong, [])
+    await box.press("Control+a")
+    await page.keyboard.press("Backspace")
+    await page.waitForFunction(() => document.querySelector("textarea").value === "")
+
+    const ime = await page.context().newCDPSession(page)
+    const frames = () => page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))))
+    await page.keyboard.type("a ")
+    for (const text of ["n", "に", "にh", "にほ", "にほん"]) {
+      await ime.send("Input.imeSetComposition", { text, selectionStart: text.length, selectionEnd: text.length })
+      await frames()
+      assert.equal(await box.inputValue(), `a ${text}`)
+    }
+    await ime.send("Input.insertText", { text: "日本" })
+    await page.keyboard.type(" b")
+    await frames()
+    assert.equal(await box.inputValue(), "a 日本 b")
+  })
+})
+
 // IA-146: typing `/` lists the agent's skills, as the host finds them.
 test("the / menu lists a skill saved in the project, and picks it", async () => {
   const content = "---\nname: release-notes\ndescription: Write the release notes.\n---\n\nWrite them.\n"

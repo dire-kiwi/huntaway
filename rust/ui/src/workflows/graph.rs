@@ -331,14 +331,15 @@ pub fn remove_path(g: &mut WorkflowGraph, id: &str, i: usize) {
     }
 }
 
+/// What a step's id is made of.
+pub fn is_id(c: char) -> bool {
+    c.is_ascii_alphanumeric() || c == '_' || c == '-'
+}
+
 /// Renames node `id` to what's left of `raw` (letters, digits, `_` and `-`, 40 at most), with its edges; the new id,
 /// or none when it can't be.
 pub fn rename_node(g: &mut WorkflowGraph, id: &str, raw: &str) -> Option<String> {
-    let next: String = raw
-        .chars()
-        .filter(|c| c.is_ascii_alphanumeric() || *c == '_' || *c == '-')
-        .take(40)
-        .collect();
+    let next: String = raw.chars().filter(|c| is_id(*c)).take(40).collect();
     if next.is_empty() || next == id || node(g, &next).is_some() {
         return None;
     }

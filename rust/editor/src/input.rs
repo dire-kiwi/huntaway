@@ -364,13 +364,18 @@ impl TextInput {
 
     // Set up.
 
-    /// An attribute of its accessibility node, as the React element has it (`type="number"`, `aria-label`).
+    /// An attribute of its accessibility node, as the React element has it (`type="number"`, which also takes only a
+    /// number's characters, `aria-label`).
     pub fn with_a11y_attr(
         mut self,
         name: impl Into<SharedString>,
         value: impl Into<SharedString>,
     ) -> Self {
-        self.a11y_attrs.push((name.into(), value.into()));
+        let (name, value) = (name.into(), value.into());
+        if name == "type" {
+            self.buffer.set_number(value == "number");
+        }
+        self.a11y_attrs.push((name, value));
         self
     }
 
@@ -495,9 +500,17 @@ impl TextInput {
         self.changed(cx);
     }
     /// Shows `text`, the owner's value, if it doesn't already, as a controlled input takes its `value`: no
-    /// [`InputEvent::Changed`], so an owner that keeps edits doesn't take it for one.
+    /// [`InputEvent::Changed`], so an owner that keeps edits doesn't take it for one. A number's field stays as it's
+    /// typed while that's the same number (`1.` on the way to `1.5`).
     pub fn follow(&mut self, text: &str, cx: &mut Context<Self>) {
-        if self.text() == self.buffer.sanitize(text) {
+        let now = self.text();
+        if now == self.buffer.sanitize(text) {
+            return;
+        }
+        if self.buffer.is_number()
+            && let (Ok(a), Ok(b)) = (now.parse::<f64>(), text.parse::<f64>())
+            && a == b
+        {
             return;
         }
         self.buffer.set_text(text);

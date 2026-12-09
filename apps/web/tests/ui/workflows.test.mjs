@@ -2,7 +2,7 @@
 // The old ones read and made workflows over the REST API; these call `workflows.*` over RPC.
 import assert from "node:assert/strict"
 import { afterAll, beforeAll, test } from "vite-plus/test"
-import { eventually, makeTask, seedBoard, startServer, withBrowser } from "./harness.mjs"
+import { eventually, makeTask, pick, seedBoard, startServer, withBrowser } from "./harness.mjs"
 
 let server, project
 beforeAll(async () => {
@@ -133,4 +133,55 @@ test("an A/B test's paths and weights save as the editor shows them", async () =
     assert.deepEqual(edges.toSorted(), ["ab1.a->reviewer", "ab1.b->summary", "changed.yes->ab1"])
     assert.equal(g.nodes.find((n) => n.id === "reviewer").keep_conversation, true)
   })
+})
+
+/** Waits for `field` to show `text`. */
+const shows = (field, text) => eventually(async () => assert.equal(await field.inputValue(), text))
+
+// HE-141: the column picked clears the prompt of one that sends none, which the GPUI page still showed; and a number out
+// of its range stayed in its field.
+test("a step's fields show what will be saved", async () => {
+  const w = await server.rpc("workflows.create", {
+    workflow: {
+      project_id: project.id,
+      name: "Shown",
+      // Off, so its column isn't another workflow's too.
+      enabled: false,
+      graph: {
+        nodes: [
+          { id: "review", kind: "column", status: "in_review", prompt: "Look it over.", done_when: "finish", x: 0, y: 0 },
+          { id: "fix", kind: "send_to_task", message: "Fix it.", max_rounds: 3, x: 260, y: 0 },
+        ],
+        edges: [{ from: "review", port: "done", to: "fix" }],
+      },
+    },
+  })
+  await withBrowser(server, {}, async (ui) => {
+    const { page } = ui
+    const inspector = page.getByTestId("workflow-inspector")
+    await ui.run([`goto /p/${project.id}/settings/workflows`, "wait Shown"])
+    // The project's latest is listed last.
+    await page.getByRole("button", { name: "Edit", exact: true }).last().click()
+    await ui.run(["wait Edit Shown"])
+    const column = inspector.getByRole("combobox", { name: /^Column/ })
+    const prompt = inspector.locator("textarea")
+    await shows(prompt, "Look it over.")
+    await pick(column, "needs_attention")
+    await eventually(async () => assert.equal(await prompt.count(), 0))
+    await pick(column, "in_review")
+    await shows(prompt, "")
+    await prompt.fill("Again.")
+
+    await page.locator("[data-node=fix]").click()
+    const rounds = inspector.getByRole("spinbutton", { name: /^Rounds/ })
+    await shows(rounds, "3")
+    await rounds.fill("50")
+    await shows(rounds, "20")
+    await page.getByRole("dialog").getByRole("button", { name: "Save", exact: true }).click()
+    await ui.run(["gone [role=dialog]"])
+  })
+  const { nodes } = (await server.rpc("workflows.get", { id: w.id })).graph
+  assert.equal(nodes.find((n) => n.id === "review").prompt, "Again.")
+  assert.equal(nodes.find((n) => n.id === "review").done_when, undefined)
+  assert.equal(nodes.find((n) => n.id === "fix").max_rounds, 20)
 })

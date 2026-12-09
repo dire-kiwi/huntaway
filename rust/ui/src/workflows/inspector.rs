@@ -22,11 +22,12 @@ use huntaway_widgets::{Icon, icon};
 use serde_json::{Value, json};
 
 use super::editor::{FieldStyle, Sel, WorkflowEditor};
-use super::graph::{done_note, join_of, label_of, merge_note, node};
+use super::graph::{done_note, is_id, join_of, label_of, merge_note, node};
 use super::text::{
     TEMPLATES, check_label, data_label, kind_style, kind_title, node_title, path_share, port_label,
     trim,
 };
+use crate::automations::draft::whole;
 use crate::settings::parts::select_style;
 use crate::task::model::STATUSES;
 use huntaway_a11y::{A11yExt as _, Node, Role};
@@ -104,14 +105,6 @@ fn number_input(name: Option<String>) -> FieldStyle {
         input: small_input(false),
         attrs,
     }
-}
-
-fn number(v: &str, lo: i64, hi: i64) -> i64 {
-    v.trim()
-        .parse::<f64>()
-        .ok()
-        .filter(|x| x.is_finite())
-        .map_or(lo, |x| (x.floor() as i64).clamp(lo, hi))
 }
 
 impl WorkflowEditor {
@@ -453,7 +446,7 @@ impl WorkflowEditor {
         );
         // The id, renamed as the field is left.
         let fresh = !self.inputs.contains_key(&format!("{id}:id"));
-        let id_input = self.field_input(
+        let id_input = self.typed_input(
             &format!("{id}:id"),
             id,
             "",
@@ -468,8 +461,12 @@ impl WorkflowEditor {
             cx.subscribe(
                 &id_input,
                 move |e: &mut Self, input, ev: &huntaway_editor::InputEvent, cx| {
+                    let raw = input.read(cx).text();
+                    if *ev == huntaway_editor::InputEvent::Changed {
+                        let allowed = raw.replace(|c: char| !is_id(c), "");
+                        input.update(cx, |i, cx| i.follow(&allowed, cx));
+                    }
                     if *ev == huntaway_editor::InputEvent::Blurred {
-                        let raw = input.read(cx).text();
                         if raw.is_empty() {
                             input.update(cx, |i, cx| i.set_text(&owner, cx));
                         } else {
@@ -504,7 +501,7 @@ impl WorkflowEditor {
                 let field = self.template_field(id, "message", &s.message, "", text_area(12.5, 5), true, window, cx);
                 out.push(Field::new("Message").hint(huntaway_a11y::styled(templates_hint("Blank sends the serious issues the verdict steps found. Templates: "))).child(self.wired(id, "message", field, cx)).into_any_element());
                 let rounds = self.node_field(id, "max_rounds", &s.max_rounds.to_string(), "", number_input(None), false, |e, id, t| {
-                    e.update(id, &[("max_rounds", Some(json!(number(&t, 1, 20))))])
+                    e.update(id, &[("max_rounds", Some(json!(whole(&t, 1, 20))))])
                 }, window, cx);
                 out.push(Field::new("Rounds").hint(huntaway_a11y::text("How many times in a row it sends before its out of rounds outcome runs (or, with nothing connected, the task moves to Needs attention).")).child(div().w(px(96.)).child(rounds)).into_any_element());
             }
@@ -806,7 +803,7 @@ impl WorkflowEditor {
                     let v = if t.trim().is_empty() {
                         None
                     } else {
-                        Some(json!(number(&t, 1, 20)))
+                        Some(json!(whole(&t, 1, 20)))
                     };
                     e.update(id, &[("max_rounds", v)])
                 },
@@ -1378,7 +1375,7 @@ impl WorkflowEditor {
             }
             WorkflowNode::Join(j) => {
                 let count = self.node_field(&id, "count", &j.count.to_string(), "", number_input(None), false, |e, id, t| {
-                    e.update(id, &[("count", Some(json!(number(&t, 1, 8))))])
+                    e.update(id, &[("count", Some(json!(whole(&t, 1, 8))))])
                 }, window, cx);
                 out.push(Field::new("Inputs").child(div().w(px(96.)).child(count)).into_any_element());
                 let sep = self.node_field(&id, "separator", &j.separator.replace('\n', "\\n"), "", small_input(true), false, |e, id, t| {
