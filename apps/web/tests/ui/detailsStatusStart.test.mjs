@@ -5,7 +5,7 @@
 import assert from "node:assert/strict"
 import { existsSync, readFileSync } from "node:fs"
 import { afterAll, beforeAll, test } from "vite-plus/test"
-import { column, eventually, seedAgentBoard, startServer, withBrowser } from "./harness.mjs"
+import { column, eventually, gate, routeRpc, seedAgentBoard, startServer, success, withBrowser } from "./harness.mjs"
 
 let server, board
 beforeAll(async () => {
@@ -32,6 +32,35 @@ test("In progress from a task's Details starts its agent", async () => {
   // The fake agent's run ends at once, which moves the task on to In review.
   await eventually(async () => assert.equal((await server.rpc("tasks.get", { id: task.id })).status, "in_review"))
   assert.ok(logged("Say hello."), "the agent was started with the task")
+})
+
+// HE-141: the GPUI page dropped what follows a status change if the task was closed before its host had answered.
+test("a status picked in a task's details is carried through with the task closed meanwhile", async () => {
+  const make = (title) => server.rpc("tasks.create", { task: { project_id: board.project.id, title, description: `${title}: say hello.` } })
+  const [done, start] = [await make("Finish me"), await make("Start me closed")]
+  await withBrowser(server, {}, async (ui) => {
+    const { page } = ui
+    const held = { "tasks.unmerged": gate(), "tasks.update": gate() }
+    let holding = true
+    await routeRpc(page, (r) => (holding ? held[r.tag]?.hold() : undefined))
+    const pickAndClose = async (task, status, waitsFor) => {
+      await ui.run([`goto /p/${board.project.id}?task=${task.id}`])
+      await page.locator("section:has(h3:text-is('Status')) button", { hasText: status }).click()
+      await eventually(() => assert.equal(held[waitsFor].held(), 1))
+      await ui.run(["press Escape", "gone role=dialog[name='Task']"])
+    }
+    // To Done, once its host has said that nothing's left unmerged.
+    await pickAndClose(done, "Done", "tasks.unmerged")
+    held["tasks.unmerged"].release(success({ unmerged: false }))
+    await eventually(() => assert.equal(held["tasks.update"].held(), 1))
+    held["tasks.update"].release()
+    await eventually(async () => assert.equal((await server.rpc("tasks.get", { id: done.id })).status, "done"))
+    // To In progress, its agent started once it's moved.
+    await pickAndClose(start, "In progress", "tasks.update")
+    holding = false
+    held["tasks.update"].release()
+    await eventually(() => assert.ok(logged("Start me closed: say hello."), "the agent was started with the task"))
+  })
 })
 
 // HA-262: the board's drop and the phone's Move go through moveTask, as Details does. It checks a fresh task dropped

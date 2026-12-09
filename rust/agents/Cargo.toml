@@ -1,0 +1,33 @@
+[package]
+name = "huntaway-agents"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+description = "Huntaway's agent drivers (apps/server/src/agents): Claude Code's, Codex's and ACP agents' launches, the Codex and ACP adapters, their lines and their translation into thread events"
+
+[dependencies]
+huntaway-protocol = { path = "../protocol" }
+huntaway-shared = { path = "../shared" }
+huntaway-prompts = { path = "../prompts" }
+huntaway-store = { path = "../store" }
+huntaway-threads = { path = "../threads" }
+huntaway-platform = { path = "../platform" }
+huntaway-board = { path = "../board" }
+huntaway-git = { path = "../git" }
+rusqlite = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+indexmap = { version = "2", features = ["serde"] }
+regex = "1"
+tokio = { workspace = true, features = ["io-std"] }
+thiserror = { workspace = true }
+tracing = { workspace = true }
+uuid = { workspace = true }
+chrono = { workspace = true }
+libc = "0.2"
+
+[dev-dependencies]
+# Where the fakes are (rust/testing's fake-codex, fake-acp, fake-app-server), and whether to use them or Node's.
+huntaway-testing = { path = "../testing" }
+tempfile = "3"
+tokio = { workspace = true, features = ["test-util"] }

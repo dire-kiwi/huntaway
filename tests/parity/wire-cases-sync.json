@@ -1,0 +1,353 @@
+{
+  "ignore": ["boot", "boot_id", "started_at", "fiberId"],
+  "cases": [
+    {
+      "name": "settingsSync.get, the demo board's entries",
+      "method": "settingsSync.get"
+    },
+    {
+      "name": "settingsSync.get, no token",
+      "method": "settingsSync.get",
+      "token": "none"
+    },
+    {
+      "name": "settingsSync.merge, no token",
+      "method": "settingsSync.merge",
+      "payload": {
+        "entries": []
+      },
+      "token": "bad"
+    },
+    {
+      "name": "settingsSync.merge, nothing",
+      "method": "settingsSync.merge",
+      "payload": {
+        "entries": []
+      }
+    },
+    {
+      "name": "settingsSync.merge, a payload that doesn't decode",
+      "method": "settingsSync.merge",
+      "payload": {
+        "entries": [
+          {
+            "name": "x"
+          }
+        ]
+      },
+      "known": "the Rust host's payload errors name the last key only (rpc::decode), not its whole path"
+    },
+    {
+      "name": "settingsSync.merge, a vector of a negative count",
+      "method": "settingsSync.merge",
+      "payload": {
+        "entries": [
+          {
+            "name": "global/default_model",
+            "value": "x",
+            "vv": {
+              "zz": -1
+            },
+            "changed_at": "",
+            "changed_by": "zz",
+            "since": "",
+            "lost": []
+          }
+        ]
+      }
+    },
+    {
+      "name": "settingsSync.merge, a time that isn't one",
+      "method": "settingsSync.merge",
+      "payload": {
+        "entries": [
+          {
+            "name": "global/default_model",
+            "value": "x",
+            "vv": {
+              "zz": 1
+            },
+            "changed_at": "tomorrow",
+            "changed_by": "zz",
+            "since": "",
+            "lost": []
+          }
+        ]
+      }
+    },
+    {
+      "name": "settingsSync.merge, a host's later model",
+      "method": "settingsSync.merge",
+      "payload": {
+        "entries": [
+          {
+            "name": "global/default_model",
+            "value": "sonnet",
+            "vv": {
+              "zz": 1
+            },
+            "changed_at": "2030-01-01T00:00:00.000Z",
+            "changed_by": "zz",
+            "since": "",
+            "lost": []
+          }
+        ]
+      },
+      "events": 1,
+      "transports": ["http"]
+    },
+    {
+      "name": "settingsSync.get, after the merge",
+      "method": "settingsSync.get",
+      "transports": ["http"]
+    },
+    {
+      "name": "settingsSync.merge, the same entry again",
+      "method": "settingsSync.merge",
+      "payload": {
+        "entries": [
+          {
+            "name": "global/default_model",
+            "value": "sonnet",
+            "vv": {
+              "zz": 1
+            },
+            "changed_at": "2030-01-01T00:00:00.000Z",
+            "changed_by": "zz",
+            "since": "",
+            "lost": []
+          }
+        ]
+      }
+    },
+    {
+      "name": "settingsSync.merge, an effort this host doesn't know (kept, not applied)",
+      "method": "settingsSync.merge",
+      "payload": {
+        "entries": [
+          {
+            "name": "global/default_effort",
+            "value": "galactic",
+            "vv": {
+              "zz": 1
+            },
+            "changed_at": "2030-01-01T00:00:00.000Z",
+            "changed_by": "zz",
+            "since": "",
+            "lost": [
+              {
+                "value": "low",
+                "by": "yy",
+                "at": "2029-01-01T00:00:00.000Z"
+              }
+            ]
+          }
+        ]
+      },
+      "events": 1,
+      "transports": ["http"]
+    },
+    {
+      "name": "settingsSync.merge, a profile's tint and rules",
+      "method": "settingsSync.merge",
+      "payload": {
+        "entries": [
+          {
+            "name": "profile/Default/tint",
+            "value": "#123456",
+            "vv": {
+              "zz": 1
+            },
+            "changed_at": "2030-01-01T00:00:00.000Z",
+            "changed_by": "zz",
+            "since": "",
+            "lost": []
+          },
+          {
+            "name": "profile/Default/approval_rules",
+            "value": {
+              "rules": [
+                {
+                  "tool": "Bash",
+                  "decision": "never"
+                }
+              ],
+              "expiry_minutes": 5
+            },
+            "vv": {
+              "zz": 1
+            },
+            "changed_at": "2030-01-01T00:00:00.000Z",
+            "changed_by": "zz",
+            "since": "",
+            "lost": []
+          }
+        ]
+      },
+      "events": 3,
+      "transports": ["http"],
+      "ignore": ["<uuid>", "created_at", "updated_at"]
+    },
+    {
+      "name": "settingsSync.merge, a profile another host has",
+      "method": "settingsSync.merge",
+      "payload": {
+        "entries": [
+          {
+            "name": "profile/Synced%20here/exists",
+            "value": true,
+            "vv": {
+              "zz": 1
+            },
+            "changed_at": "2030-01-01T00:00:00.000Z",
+            "changed_by": "zz",
+            "since": "",
+            "lost": []
+          },
+          {
+            "name": "profile/Synced%20here/merge_approval",
+            "value": true,
+            "vv": {
+              "zz": 1
+            },
+            "changed_at": "2030-01-01T00:00:00.000Z",
+            "changed_by": "zz",
+            "since": "",
+            "lost": []
+          }
+        ]
+      },
+      "events": 2,
+      "transports": ["http"],
+      "ignore": ["<uuid>", "created_at", "updated_at"]
+    },
+    {
+      "name": "settingsSync.merge, a global skill another host has",
+      "method": "settingsSync.merge",
+      "payload": {
+        "entries": [
+          {
+            "name": "skill/fleet-notes",
+            "value": {
+              "content": "---\nname: fleet-notes\ndescription: Notes for the fleet.\n---\n\nWrite them down.\n",
+              "enabled": true
+            },
+            "vv": {
+              "zz": 1
+            },
+            "changed_at": "2030-01-01T00:00:00.000Z",
+            "changed_by": "zz",
+            "since": "",
+            "lost": []
+          },
+          {
+            "name": "mcp_server/odd",
+            "value": {
+              "config": {},
+              "enabled": true,
+              "auto_allow": false
+            },
+            "vv": {
+              "zz": 1
+            },
+            "changed_at": "2030-01-01T00:00:00.000Z",
+            "changed_by": "zz",
+            "since": "",
+            "lost": []
+          }
+        ]
+      },
+      "events": 2,
+      "transports": ["http"],
+      "ignore": ["<uuid>", "created_at", "updated_at"]
+    },
+    {
+      "name": "settingsSync.get, after the merges",
+      "method": "settingsSync.get",
+      "transports": ["http"],
+      "ignore": ["<uuid>", "changed_at"]
+    },
+    {
+      "name": "settingsSync.resolve, a setting that isn't synced",
+      "method": "settingsSync.resolve",
+      "payload": {
+        "name": "global/nothing"
+      }
+    },
+    {
+      "name": "settingsSync.resolve, a value this host can't take",
+      "method": "settingsSync.resolve",
+      "payload": {
+        "name": "global/default_effort",
+        "value": "enormous"
+      }
+    },
+    {
+      "name": "settingsSync.resolve, keeping the winner",
+      "method": "settingsSync.resolve",
+      "payload": {
+        "name": "global/default_effort"
+      },
+      "ignore": ["changed_at", "<uuid>"]
+    },
+    {
+      "name": "settingsSync.resolve, a value picked",
+      "method": "settingsSync.resolve",
+      "payload": {
+        "name": "global/default_model",
+        "value": "haiku"
+      },
+      "events": 1,
+      "transports": ["http"],
+      "ignore": ["changed_at", "<uuid>"]
+    },
+    {
+      "name": "host.updateSettings, sync off",
+      "method": "host.updateSettings",
+      "payload": {
+        "patch": {
+          "settings_sync": false
+        }
+      },
+      "events": 1,
+      "transports": ["http"]
+    },
+    {
+      "name": "settingsSync.get, while off",
+      "method": "settingsSync.get",
+      "ignore": ["<uuid>", "changed_at"]
+    },
+    {
+      "name": "settingsSync.merge, while off",
+      "method": "settingsSync.merge",
+      "payload": {
+        "entries": []
+      }
+    },
+    {
+      "name": "settingsSync.resolve, while off",
+      "method": "settingsSync.resolve",
+      "payload": {
+        "name": "global/default_model"
+      },
+      "ignore": ["changed_at", "<uuid>"]
+    },
+    {
+      "name": "host.updateSettings, sync on",
+      "method": "host.updateSettings",
+      "payload": {
+        "patch": {
+          "settings_sync": true
+        }
+      },
+      "events": 1,
+      "transports": ["http"]
+    },
+    {
+      "name": "settingsSync.get, on again: its values from before",
+      "method": "settingsSync.get",
+      "transports": ["http"],
+      "ignore": ["<uuid>", "changed_at", "since"]
+    }
+  ]
+}

@@ -1,0 +1,15 @@
+<!doctype html>
+<!-- HE-141 (G1.3), for development only: the thread's Markdown (MarkdownView) on a page of its own, as the reference the
+     GPUI renderer (rust/markdown) is compared with. `vp dev` serves it at /dev/markdown.html; the build doesn't (its only
+     input is index.html). ?doc=prose|code|more picks the document (rust/markdown/fixtures/<doc>.md). -->
+<html lang="en" class="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Markdown (dev)</title>
+    <link rel="stylesheet" href="/src/index.css" />
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/dev/markdown.tsx"></script>
+  </body>
+</html>

@@ -1,0 +1,629 @@
+{
+  "runs": {
+    "in_project": {
+      "task": "in_project",
+      "mcp_run": {}
+    },
+    "in_project_too": {
+      "task": "in_project_too",
+      "mcp_run": {}
+    },
+    "project_review": {
+      "task": "project_review",
+      "mcp_run": {
+        "review": true
+      }
+    },
+    "thread": {
+      "task": "thread",
+      "mcp_run": {}
+    }
+  },
+  "fake_agy": true,
+  "project_key": "DEMO",
+  "mask_times": true,
+  "setup": {
+    "workspace": {
+      "logo.png": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==",
+      "notes.txt": "aGVsbG8=",
+      "signed-out": ""
+    }
+  },
+  "mask": ["\\b[0-9a-f]{32}\\b", "\\bha-[0-9a-f]{8}/", "(?<=/images/)[0-9a-f]{8}(?=-)", "/[^ ]*/huntaway-test-[A-Za-z0-9]+"],
+  "cases": [
+    { "name": "the host's agent CLIs", "rpc": ["host.info"] },
+    {
+      "name": "initialize, whom it's offered to",
+      "runs": ["in_project", "in_project_too", "project_review", "thread"],
+      "servers": ["images"],
+      "body": {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "initialize",
+        "params": {
+          "protocolVersion": "2025-06-18",
+          "capabilities": {},
+          "clientInfo": {
+            "name": "mcp-diff",
+            "version": "1"
+          }
+        }
+      }
+    },
+    {
+      "name": "tools/list, whom it's offered to",
+      "runs": ["in_project", "in_project_too", "project_review", "thread"],
+      "servers": ["images"],
+      "body": {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "tools/list"
+      }
+    },
+    {
+      "name": "an empty gallery",
+      "runs": ["in_project"],
+      "servers": ["images"],
+      "call": {
+        "name": "list_images",
+        "arguments": {}
+      }
+    },
+    {
+      "name": "a review of the project's task",
+      "runs": ["project_review"],
+      "servers": ["images"],
+      "call": {
+        "name": "generate_image",
+        "arguments": {
+          "title": "Barn",
+          "prompt": "a barn"
+        }
+      }
+    },
+    {
+      "name": "a barn",
+      "runs": ["in_project"],
+      "servers": ["images"],
+      "call": {
+        "name": "generate_image",
+        "arguments": {
+          "title": "  Red barn! ",
+          "prompt": "a red barn\n at   dusk",
+          "aspect_ratio": "16:9"
+        }
+      },
+      "keep": {
+        "barn": "attachments/([0-9a-f]{32})/"
+      },
+      "events": {
+        "type": "images",
+        "count": 1
+      }
+    },
+    {
+      "name": "a draft, the last image its reply names",
+      "runs": ["in_project"],
+      "servers": ["images"],
+      "call": {
+        "name": "generate_image",
+        "arguments": {
+          "title": "日本",
+          "prompt": "fake-two",
+          "attach": false
+        }
+      },
+      "keep": {
+        "draft": "attachments/([0-9a-f]{32})/"
+      },
+      "events": {
+        "type": "images",
+        "count": 1
+      }
+    },
+    {
+      "name": "the gallery's rows",
+      "rpc": [
+        "images.list",
+        {
+          "project_id": "<project>"
+        }
+      ]
+    },
+    {
+      "name": "the task's images",
+      "rpc": [
+        "images.ofTask",
+        {
+          "task_id": "<task>"
+        }
+      ]
+    },
+    {
+      "name": "the gallery, its own and another task's",
+      "runs": ["in_project", "in_project_too"],
+      "servers": ["images"],
+      "call": {
+        "name": "list_images",
+        "arguments": {}
+      }
+    },
+    {
+      "name": "looking at an image",
+      "runs": ["in_project_too"],
+      "servers": ["images"],
+      "call": {
+        "name": "get_image",
+        "arguments": {
+          "id": "<barn>"
+        }
+      }
+    },
+    {
+      "name": "an image there isn't",
+      "runs": ["in_project"],
+      "servers": ["images"],
+      "call": {
+        "name": "get_image",
+        "arguments": {
+          "id": "0123456789abcdef0123456789abcdef"
+        }
+      }
+    },
+    {
+      "name": "not an image's id",
+      "runs": ["in_project"],
+      "servers": ["images"],
+      "call": {
+        "name": "get_image",
+        "arguments": {
+          "id": "../../x"
+        }
+      }
+    },
+    {
+      "name": "attaching another task's",
+      "runs": ["in_project_too"],
+      "servers": ["images"],
+      "call": {
+        "name": "attach_image",
+        "arguments": {
+          "id": "<draft>"
+        }
+      },
+      "events": {
+        "type": "images",
+        "count": 0
+      }
+    },
+    {
+      "name": "attaching its own",
+      "runs": ["in_project"],
+      "servers": ["images"],
+      "call": {
+        "name": "attach_image",
+        "arguments": {
+          "id": "<draft>"
+        }
+      },
+      "events": {
+        "type": "images",
+        "count": 1
+      }
+    },
+    {
+      "name": "attaching it again",
+      "runs": ["in_project"],
+      "servers": ["images"],
+      "call": {
+        "name": "attach_image",
+        "arguments": {
+          "id": "<draft>"
+        }
+      },
+      "events": {
+        "type": "images",
+        "count": 0
+      }
+    },
+    {
+      "name": "taking it off",
+      "runs": ["in_project"],
+      "servers": ["images"],
+      "call": {
+        "name": "attach_image",
+        "arguments": {
+          "id": "<draft>",
+          "attached": false
+        }
+      },
+      "events": {
+        "type": "images",
+        "count": 1
+      }
+    },
+    {
+      "name": "an edit of a gallery image",
+      "runs": ["in_project_too"],
+      "servers": ["images"],
+      "call": {
+        "name": "edit_image",
+        "arguments": {
+          "id": "<barn>",
+          "title": "Barn in snow",
+          "prompt": "add falling snow"
+        }
+      },
+      "keep": {
+        "snow": "attachments/([0-9a-f]{32})/"
+      },
+      "events": {
+        "type": "images",
+        "count": 1
+      }
+    },
+    {
+      "name": "the edited image, with its source's bytes",
+      "runs": ["in_project"],
+      "servers": ["images"],
+      "call": {
+        "name": "get_image",
+        "arguments": {
+          "id": "<snow>"
+        }
+      }
+    },
+    {
+      "name": "an edit of a file in the workspace",
+      "runs": ["in_project"],
+      "servers": ["images"],
+      "call": {
+        "name": "edit_image",
+        "arguments": {
+          "path": "logo.png",
+          "title": "Dark logo",
+          "prompt": "invert it",
+          "aspect_ratio": "1:1"
+        }
+      },
+      "events": {
+        "type": "images",
+        "count": 1
+      }
+    },
+    {
+      "name": "an edit of a file by its whole path",
+      "runs": ["in_project"],
+      "servers": ["images"],
+      "call": {
+        "name": "edit_image",
+        "arguments": {
+          "path": "<data-dir>/workspace/logo.png",
+          "title": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+          "prompt": "invert it"
+        }
+      },
+      "events": {
+        "type": "images",
+        "count": 1
+      }
+    },
+    {
+      "name": "an edit with neither",
+      "runs": ["in_project"],
+      "servers": ["images"],
+      "call": {
+        "name": "edit_image",
+        "arguments": {
+          "title": "X",
+          "prompt": "x"
+        }
+      }
+    },
+    {
+      "name": "an edit with both",
+      "runs": ["in_project"],
+      "servers": ["images"],
+      "call": {
+        "name": "edit_image",
+        "arguments": {
+          "id": "<barn>",
+          "path": "logo.png",
+          "title": "X",
+          "prompt": "x"
+        }
+      }
+    },
+    {
+      "name": "an edit of an image there isn't",
+      "runs": ["in_project"],
+      "servers": ["images"],
+      "call": {
+        "name": "edit_image",
+        "arguments": {
+          "id": "0123456789abcdef0123456789abcdef",
+          "title": "X",
+          "prompt": "x"
+        }
+      }
+    },
+    {
+      "name": "an edit of a file there isn't",
+      "runs": ["in_project"],
+      "servers": ["images"],
+      "call": {
+        "name": "edit_image",
+        "arguments": {
+          "path": "sub/../none.png",
+          "title": "X",
+          "prompt": "x"
+        }
+      }
+    },
+    {
+      "name": "an edit of a file in a file",
+      "runs": ["in_project"],
+      "servers": ["images"],
+      "call": {
+        "name": "edit_image",
+        "arguments": {
+          "path": "logo.png/x.png",
+          "title": "X",
+          "prompt": "x"
+        }
+      }
+    },
+    {
+      "name": "an edit of a file outside",
+      "runs": ["in_project"],
+      "servers": ["images"],
+      "call": {
+        "name": "edit_image",
+        "arguments": {
+          "path": "<data-dir>/board.db",
+          "title": "X",
+          "prompt": "x"
+        }
+      }
+    },
+    {
+      "name": "an edit of a file outside, from inside",
+      "runs": ["in_project"],
+      "servers": ["images"],
+      "call": {
+        "name": "edit_image",
+        "arguments": {
+          "path": "../board.db",
+          "title": "X",
+          "prompt": "x"
+        }
+      }
+    },
+    {
+      "name": "an edit of a folder",
+      "runs": ["in_project"],
+      "servers": ["images"],
+      "call": {
+        "name": "edit_image",
+        "arguments": {
+          "path": ".",
+          "title": "X",
+          "prompt": "x"
+        }
+      }
+    },
+    {
+      "name": "an edit of a text file",
+      "runs": ["in_project"],
+      "servers": ["images"],
+      "call": {
+        "name": "edit_image",
+        "arguments": {
+          "path": "notes.txt",
+          "title": "X",
+          "prompt": "x"
+        }
+      }
+    },
+    {
+      "name": "no image",
+      "runs": ["in_project"],
+      "servers": ["images"],
+      "call": {
+        "name": "generate_image",
+        "arguments": {
+          "title": "X",
+          "prompt": "fake-refuse"
+        }
+      },
+      "events": {
+        "type": "images",
+        "count": 0
+      }
+    },
+    {
+      "name": "a file that isn't an image",
+      "runs": ["in_project"],
+      "servers": ["images"],
+      "call": {
+        "name": "generate_image",
+        "arguments": {
+          "title": "X",
+          "prompt": "fake-not-image"
+        }
+      },
+      "events": {
+        "type": "images",
+        "count": 0
+      }
+    },
+    {
+      "name": "a turn that fails",
+      "runs": ["in_project"],
+      "servers": ["images"],
+      "call": {
+        "name": "generate_image",
+        "arguments": {
+          "title": "X",
+          "prompt": "fake-fail"
+        }
+      },
+      "events": {
+        "type": "images",
+        "count": 0
+      }
+    },
+    {
+      "name": "an account of the profile's: its config",
+      "rpc": [
+        "configs.create",
+        {
+          "config": {
+            "name": "profile's",
+            "agent": "acp",
+            "command": "<data-dir>/fake-agy/agy acp",
+            "config_dir": "<data-dir>/antigravity"
+          }
+        }
+      ],
+      "keep": {
+        "config": "\"id\":\"([^\"]+)\""
+      },
+      "ignore": ["<uuid>"]
+    },
+    {
+      "name": "an account of the profile's: the profile's",
+      "rpc": [
+        "profiles.update",
+        {
+          "id": "<profile>",
+          "patch": {
+            "claude_config_ids": ["<config>"]
+          }
+        }
+      ],
+      "ignore": ["<uuid>"]
+    },
+    {
+      "name": "an account of the profile's",
+      "runs": ["in_project"],
+      "servers": ["images"],
+      "call": {
+        "name": "generate_image",
+        "arguments": {
+          "title": "Account",
+          "prompt": "a gate"
+        }
+      },
+      "events": {
+        "type": "images",
+        "count": 1
+      }
+    },
+    {
+      "name": "an account that's signed out: its config",
+      "rpc": [
+        "configs.create",
+        {
+          "config": {
+            "name": "out",
+            "agent": "acp",
+            "command": "<data-dir>/fake-agy/agy acp",
+            "config_dir": "<data-dir>/workspace"
+          }
+        }
+      ],
+      "keep": {
+        "config": "\"id\":\"([^\"]+)\""
+      },
+      "ignore": ["<uuid>"]
+    },
+    {
+      "name": "an account that's signed out: the profile's",
+      "rpc": [
+        "profiles.update",
+        {
+          "id": "<profile>",
+          "patch": {
+            "claude_config_ids": ["<config>"]
+          }
+        }
+      ],
+      "ignore": ["<uuid>"]
+    },
+    {
+      "name": "an account that's signed out",
+      "runs": ["in_project"],
+      "servers": ["images"],
+      "call": {
+        "name": "generate_image",
+        "arguments": {
+          "title": "Account",
+          "prompt": "a gate"
+        }
+      },
+      "events": {
+        "type": "images",
+        "count": 0
+      }
+    },
+    {
+      "name": "attached over the RPC",
+      "rpc": [
+        "images.attach",
+        {
+          "id": "<draft>",
+          "attached": true
+        }
+      ],
+      "events": {
+        "type": "images",
+        "count": 1
+      }
+    },
+    {
+      "name": "removed over the RPC",
+      "rpc": [
+        "images.remove",
+        {
+          "id": "<draft>"
+        }
+      ],
+      "events": {
+        "type": "images",
+        "count": 1
+      }
+    },
+    {
+      "name": "removed again",
+      "rpc": [
+        "images.remove",
+        {
+          "id": "<draft>"
+        }
+      ],
+      "events": {
+        "type": "images",
+        "count": 0
+      }
+    },
+    {
+      "name": "the gallery's rows at the end",
+      "rpc": [
+        "images.list",
+        {
+          "project_id": "<project>"
+        }
+      ]
+    },
+    {
+      "name": "the gallery at the end",
+      "runs": ["in_project", "in_project_too"],
+      "servers": ["images"],
+      "call": {
+        "name": "list_images",
+        "arguments": {}
+      }
+    }
+  ]
+}

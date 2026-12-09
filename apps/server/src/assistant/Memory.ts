@@ -242,7 +242,8 @@ export class Memory extends Context.Service<Memory, MemoryShape>()("huntaway-ser
           if (yield* ws.isRepo(dir)) return
           yield* ws.gitOk(dir, "Assistant", ["init", "-q"])
           yield* ws.commitAllLocked(dir, "Assistant", "Start the assistant's memory")
-        }).pipe(locked(dir))
+          // To its end, though the request goes away: cut after `init`, it would never have its first commit.
+        }).pipe(Effect.uninterruptible, locked(dir))
       })
 
       const forRun = Effect.fn("Memory.forRun")(function* (assistant: Task, run: MemoryRun | null) {
@@ -371,7 +372,8 @@ export class Memory extends Context.Service<Memory, MemoryShape>()("huntaway-ser
           }
           yield* ws.writeFile(dir, path, rel, content)
           return yield* ws.commitFileLocked(dir, "User", rel, message)
-        }).pipe(locked(dir))
+          // To its end: an edit written but not committed would be the assistant's in the next commit.
+        }).pipe(Effect.uninterruptible, locked(dir))
 
       const write = Effect.fn("Memory.write")(function* (dir: string, rel: string, content: string, expected: string | null, force: boolean) {
         const path = yield* ws.resolve(dir, rel)
@@ -424,7 +426,7 @@ export class Memory extends Context.Service<Memory, MemoryShape>()("huntaway-ser
           yield* ws.writeFile(dir, path, rel, content)
           const commit = yield* ws.commitFileLocked(dir, "User", rel, message)
           return [content, commit] as const
-        }).pipe(locked(dir))
+        }).pipe(Effect.uninterruptible, locked(dir))
       })
 
       return Memory.of({

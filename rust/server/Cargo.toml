@@ -1,0 +1,62 @@
+[package]
+name = "huntaway-server"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+description = "Huntaway's server in Rust (HE-141): the TS server's protocol, HTTP edge and board, for the same clients"
+
+[[bin]]
+name = "huntaway-rs"
+path = "src/main.rs"
+
+[dependencies]
+huntaway-protocol = { path = "../protocol" }
+huntaway-store = { path = "../store" }
+huntaway-platform = { path = "../platform" }
+huntaway-machine = { path = "../machine" }
+huntaway-board = { path = "../board" }
+huntaway-git = { path = "../git" }
+huntaway-runs = { path = "../runs" }
+huntaway-flow = { path = "../flow" }
+huntaway-mcp = { path = "../mcp" }
+huntaway-hooks = { path = "../hooks" }
+huntaway-threads = { path = "../threads" }
+huntaway-update = { path = "../update" }
+huntaway-agents = { path = "../agents" }
+huntaway-assistant = { path = "../assistant" }
+huntaway-shared = { path = "../shared" }
+huntaway-hosts = { path = "../hosts" }
+axum = { version = "0.8", features = ["ws"] }
+# `serving.rs`: the listener's connections, with the time limits `axum::serve` has no settings for.
+hyper = { version = "1", features = ["http1", "server"] }
+hyper-util = { version = "0.1", features = ["service", "tokio"] }
+tower = { version = "0.5", features = ["util"] }
+tokio = { workspace = true }
+rusqlite = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+clap = { workspace = true }
+chrono = { workspace = true }
+uuid = { workspace = true }
+tracing = { workspace = true }
+futures-util = "0.3"
+httpdate = "1"
+url = "2"
+flate2 = "1"
+regex = "1"
+# R7.9: the Spaces viewer's relay (`spaces_relay.rs`): spacesd's HTTP answers streamed back, its media socket dialed.
+# R7.11: push to ClickHouse over https too (`telemetry_cli.rs`).
+reqwest = { version = "0.12", default-features = false, features = ["stream", "rustls-tls"] }
+tokio-tungstenite = "0.27"
+# R9.3: `google-auth`'s PKCE and state.
+sha2 = "0.10"
+base64 = "0.22"
+getrandom = "0.3"
+# A payload's refusal says where in it, as Effect's does (`Expected string\n  at ["id"]`).
+serde_path_to_error = "0.1"
+
+[dev-dependencies]
+# rust/testing's fakes (fake-ssh for tests/hosts.rs), and whether to use them or Node's.
+huntaway-testing = { path = "../testing" }
+tempfile = "3"
+regex = "1"

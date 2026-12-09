@@ -52,6 +52,35 @@ test("a click on a dialog's backdrop closes it only when nothing typed would be 
   })
 })
 
+// Any dialog with a field, not only the new task's (HE-141): the page it's on, what opens it, and its title.
+for (const [url, open, title] of [
+  ["/profile/Default", "New pen", "New pen"],
+  ["/profile/Default", "Add project", "Add project"],
+  ["/settings/hosts", "Add host", "Add a host"],
+  ["/settings/profiles", "Add profile", "Add profile"],
+  ["/settings/configs", "Add config", "Add config on"],
+]) {
+  test(`a click outside the ${title} dialog keeps what was typed in it`, async () => {
+    await withBrowser(server, {}, async (ui) => {
+      const { page } = ui
+      await ui.run([`goto ${url}`, `click ${open}`, "wait [role=dialog]", `wait ${title}`])
+      const field = page.locator("[role=dialog]").locator("input:not([type=checkbox]):not([type=file]), textarea").first()
+      await field.click()
+      await page.keyboard.type("x")
+      await page.mouse.click(20, 990)
+      await frames(page)
+      assert.equal(await dialogs(page), 1, "a click on the backdrop keeps what was typed")
+      // The folder Add project is given once it has asked for it counts as typed.
+      if (title === "Add project") return
+      await field.click()
+      await page.keyboard.press("End")
+      await page.keyboard.press("Backspace")
+      await page.mouse.click(20, 990)
+      await ui.run(["gone [role=dialog]"])
+    })
+  })
+}
+
 test("toggles are switches to screen readers", async () => {
   await withBrowser(server, {}, async (ui) => {
     await ui.run([`goto /p/${board.project.id}`, "click New task", "wait [role=dialog]"])

@@ -1,0 +1,39 @@
+[package]
+name = "huntaway-flow"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+description = "Huntaway's review, merge, workflows and automations (apps/server/src/{review,merge,workflows,automations}); review, merge and automations so far"
+
+[dependencies]
+huntaway-store = { path = "../store" }
+huntaway-platform = { path = "../platform" }
+huntaway-protocol = { path = "../protocol" }
+huntaway-threads = { path = "../threads" }
+huntaway-agents = { path = "../agents" }
+huntaway-board = { path = "../board" }
+huntaway-git = { path = "../git" }
+huntaway-runs = { path = "../runs" }
+huntaway-prompts = { path = "../prompts" }
+huntaway-shared = { path = "../shared" }
+rusqlite = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+tokio = { workspace = true }
+thiserror = { workspace = true }
+tracing = { workspace = true }
+uuid = { workspace = true }
+regex = "1"
+indexmap = "2"
+jiff = "1"
+hmac = "0.12"
+sha2 = "0.10"
+getrandom = "0.3"
+futures-util = "0.3"
+form_urlencoded = "1"
+
+[dev-dependencies]
+tempfile = "3"
+tokio = { workspace = true, features = ["test-util"] }
+# rust/git's tests' board (tests/merges.rs takes it in with `#[path]`).
+chrono = { workspace = true }

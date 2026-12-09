@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <!-- Frames hold only the board's own pages, as apps/web/index.html's: a page in a frame (an agent's document, the
+         assistant's brief) can't load another host's page by navigating its frame there. A host also sends
+         `connect-src 'self'` with this page (routes.ts `webCsp`): not here, as scripts/ui-compare.mjs serves this
+         build itself and points it at a test server. -->
+    <meta http-equiv="Content-Security-Policy" content="frame-src 'self'" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <!-- Which build this is: build.sh writes a hash of its files here. An open page compares its own with the one its host
+         serves now, and offers a reload once they differ (rust/ui's notices). -->
+    <meta name="huntaway-build" content="" />
+    <title>Huntaway</title>
+    <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <style>
+      /* GPUI appends its canvas to the body and sizes it to fill it. */
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        overflow: hidden;
+        background: #0b0b0e;
+        color: #e6e6ec;
+      }
+      /* Where the board can't run: what went wrong, over whatever it drew. */
+      #huntaway-failed {
+        position: fixed;
+        inset: 0;
+        z-index: 10;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 16px;
+        padding: 24px;
+        background: rgb(11 11 14 / 0.94);
+        font:
+          14px/1.5 system-ui,
+          sans-serif;
+        text-align: center;
+      }
+      #huntaway-failed p {
+        margin: 0;
+        max-width: 560px;
+        overflow-wrap: anywhere;
+      }
+      #huntaway-failed .why {
+        color: #9a9aa6;
+        font-size: 12px;
+      }
+      #huntaway-failed div {
+        display: flex;
+        gap: 8px;
+      }
+      #huntaway-failed button {
+        font: inherit;
+        padding: 6px 14px;
+        border-radius: 6px;
+        border: 1px solid #3a3a44;
+        background: #1c1c22;
+        color: inherit;
+        cursor: pointer;
+      }
+      #huntaway-failed button.primary {
+        background: #e6e6ec;
+        border-color: #e6e6ec;
+        color: #0b0b0e;
+      }
+    </style>
+  </head>
+  <body>
+    <script type="module">
+      // Where the board can't run (a browser with neither WebGPU nor WebGL2, the wasm failing to load or start, gpui's
+      // own "Failed to initialize browser graphics", a panic: rust/web/src/lib.rs calls `huntawayFailed`), the page says
+      // so and offers the classic board (the React app, behind the `huntaway_ui=react` cookie, G6.3) where the host has
+      // it: its answer for `/` names its builds in `x-huntaway-ui-builds`.
+      let failedOnce = false
+      const failed = async (headline, why) => {
+        if (failedOnce) return
+        failedOnce = true
+        console.error(`${headline} ${why}`)
+        const box = document.createElement("div")
+        box.id = "huntaway-failed"
+        box.setAttribute("role", "alert")
+        const say = (text, className) => {
+          const p = document.createElement("p")
+          p.textContent = text
+          if (className) p.className = className
+          box.append(p)
+        }
+        say(headline)
+        if (why) say(String(why), "why")
+        const buttons = document.createElement("div")
+        const button = (label, primary, onClick) => {
+          const b = document.createElement("button")
+          b.type = "button"
+          b.textContent = label
+          if (primary) b.className = "primary"
+          b.addEventListener("click", onClick)
+          buttons.append(b)
+        }
+        box.append(buttons)
+        document.body.append(box)
+        const builds = await fetch("/", { cache: "no-store" }).then(
+          (r) => r.headers.get("x-huntaway-ui-builds") ?? "",
+          () => "",
+        )
+        if (builds.split(",").includes("react"))
+          button("Use the classic board", true, () => {
+            // As Settings → Experiments' "Use the new UI" switched off (rust/web/src/lib.rs `use_old_ui`).
+            document.cookie = "huntaway_ui=react; path=/; max-age=31536000; samesite=lax"
+            location.reload()
+          })
+        button("Reload", false, () => location.reload())
+      }
+      window.huntawayFailed = (why) => failed("The board stopped.", why)
+
+      const canDraw = () => {
+        if (navigator.gpu) return true
+        try {
+          return document.createElement("canvas").getContext("webgl2") !== null
+        } catch {
+          return false
+        }
+      }
+      if (!canDraw()) {
+        failed("This browser can't draw the board.", "It has neither WebGPU nor WebGL2 (or they're turned off).")
+      } else {
+        // gpui_web's own message, a <p> it adds to the body when the graphics it found don't start.
+        new MutationObserver((changes, observer) => {
+          for (const change of changes)
+            for (const node of change.addedNodes)
+              if (node.nodeName === "P" && node.textContent?.startsWith("Failed to initialize browser graphics")) {
+                observer.disconnect()
+                node.remove()
+                failed("This browser can't draw the board.", node.textContent)
+              }
+        }).observe(document.body, { childList: true })
+        // build.sh writes huntaway_web.js (wasm-bindgen's --target web); its default export loads the .wasm and runs
+        // the crate's #[wasm_bindgen(start)].
+        // The build's files are beside this page: in its folder when it's opened as …/index.html, else at the root (a
+        // host serves the page for every route, /p/<id> or /t/<key>, from its --ui-dir).
+        const base = /\.html$/.test(location.pathname) ? new URL(".", location.href) : new URL("/", location.origin)
+        try {
+          const { default: init } = await import(new URL("huntaway_web.js", base).href)
+          await init({ module_or_path: new URL("huntaway_web_bg.wasm", base) })
+        } catch (e) {
+          failed("The board failed to start.", e)
+        }
+      }
+    </script>
+  </body>
+</html>

@@ -7,7 +7,7 @@ import { execFileSync } from "node:child_process"
 import { writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { afterAll, beforeAll, test } from "vite-plus/test"
-import { eventually, makeProfile, makeProject, routeRpc, startServer, withBrowser } from "./harness.mjs"
+import { eventually, makeProfile, makeProject, routeRpc, startServer, tabTo, withBrowser } from "./harness.mjs"
 
 let server, project, low, up, make
 beforeAll(async () => {
@@ -133,6 +133,71 @@ test("closing the task below asks where the level goes, and restacks it there", 
     const t = await until(up.id, (x) => x.restack === null && x.status !== "needs_attention" && x.start_from?.type === "commit")
     const own = execFileSync("git", ["-C", t.worktree_path, "log", "--format=%s", `${t.base_branch}..HEAD`], { encoding: "utf8" }).trim()
     assert.equal(own, "Cart totals")
+  })
+})
+
+// HE-141: the card's lines about a level open it, its filters' line counts the levels they leave out, its menu says why it
+// can't merge yet, and dragged over a column it says why it doesn't go there.
+test("a stack's card opens the level it names, and says what the filters hide and where it can't go", async () => {
+  const depot = await makeProject(server, await makeProfile(server, "Depot"), "Depot", "DEP")
+  const add = (title, status, more = {}) =>
+    server
+      .rpc("tasks.create", { task: { project_id: depot.id, title, use_worktree: true, ...more } })
+      .then((t) => server.rpc("tasks.update", { id: t.id, patch: { status } }))
+  const first = await add("Shelf labels", "in_review")
+  const second = await add("Shelf maps", "needs_attention", { start_from: "DEP-1" })
+  await withBrowser(server, {}, async (ui) => {
+    const { page } = ui
+    const stack = page.locator("[data-stack]")
+    await ui.run([`goto /p/${depot.id}`, "wait Spread the stack"])
+    const line = (name) => stack.getByRole("button", { name })
+    await line("“Shelf maps” needs your attention").click()
+    await page.waitForURL((u) => u.searchParams.get("task") === second.id)
+    await ui.run([`goto /p/${depot.id}`, "wait Spread the stack"])
+    await line(/“Shelf labels” lands next/).click()
+    await page.waitForURL((u) => u.searchParams.get("task") === first.id)
+
+    // With the keyboard, the card opens the level that lands next, and its line about another opens that one.
+    await ui.run([`goto /p/${depot.id}`, "wait Spread the stack"])
+    await tabTo(page, page.getByRole("button", { name: "Stack: Shelf labels" }))
+    await page.keyboard.press("Enter")
+    await page.waitForURL((u) => u.searchParams.get("task") === first.id)
+
+    await ui.run([`goto /p/${depot.id}`, "wait Spread the stack"])
+    await stack.click({ button: "right", position: { x: 100, y: 45 } })
+    await ui.run(["wait Stack: Shelf labels", "wait role=menuitemradio[name=/Merge the stack.*Not through review yet: “Shelf maps”/]", "press Escape"])
+
+    // Over a column that doesn't take it, and over Ready for merge while it can't merge.
+    const over = async (target, why) => {
+      const [from, to] = [await stack.boundingBox(), await page.locator(target).boundingBox()]
+      await page.mouse.move(from.x + 100, from.y + 45)
+      await page.mouse.down()
+      await page.mouse.move(to.x + 12, to.y + to.height / 2, { steps: 8 })
+      // Ready for merge is a label, which opens its list under the pointer: on into that.
+      if (target.startsWith("button")) {
+        const list = await page.getByText("top merges first").boundingBox()
+        await page.mouse.move(list.x, list.y + 50, { steps: 4 })
+      }
+      await page.mouse.move(to.x + 13, to.y + to.height / 2 + (target.startsWith("button") ? 92 : 0))
+      await page.locator("[role=status]", { hasText: why }).waitFor()
+      await page.mouse.move(700, 8, { steps: 4 })
+      await page.mouse.up()
+      await page.locator("[role=status]", { hasText: why }).waitFor({ state: "detached" })
+    }
+    await over("section[data-status=in_progress]", "A gathered stack only moves to Ready for merge, which merges it.")
+    await over("button[data-status=ready_for_merge]", "The stack can't merge yet. Not through review yet")
+
+    // Filtered to In review, its card goes there with the level that shows.
+    await ui.run(["click Filter", "click css=[role=menuitemcheckbox] >> text=In review", "press Escape"])
+    await ui.run(["wait 1 of its levels doesn't match the filters"])
+    assert.equal(await page.locator("section[data-status=in_review] [data-stack]").count(), 1)
+    // With none of its levels left, the card goes too; the list view shows the levels themselves.
+    await ui.run(["click Filter", "click css=[role=menuitemcheckbox] >> text=In review", "click css=[role=menuitemcheckbox] >> text=To do", "press Escape"])
+    await stack.waitFor({ state: "detached" })
+    await ui.run(["click Filter", "click css=[role=menuitemcheckbox] >> text=To do", "press Escape", "wait Spread the stack"])
+    await ui.run(["click role=button[name='List view']"])
+    await card(page, first).waitFor()
+    await card(page, second).waitFor()
   })
 })
 

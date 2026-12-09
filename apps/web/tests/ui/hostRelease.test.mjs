@@ -141,3 +141,66 @@ test("linked hosts without release updates show a rebuild or a restart", async (
     await ui.run([`goto /hosts/${hostId}`, "wait Not running from a source checkout, so it can restart but not rebuild.", "gone Check now", "gone Update to v"])
   })
 })
+
+// A failed rebuild says why and shows its log at its end, where the failure is.
+test("a linked host's failed rebuild shows its error and the end of its log", async () => {
+  await withBrowser(hub, {}, async (ui) => {
+    const log = Array.from({ length: 60 }, (_, i) => `building line ${i + 1}`).join("\n")
+    let s = { source_dir: "/src", source_branch: "master" }
+    const { calls } = await fakeAdmin(ui.page, "relay", () => s)
+    await ui.run([`goto /hosts/${hostId}`, "wait Builds from /src", "click role=button[name='Rebuild & restart']", "wait role=dialog"])
+    await ui.page
+      .getByRole("dialog")
+      .getByRole("button", { name: /Rebuild & restart/ })
+      .click()
+    await ui.run(["gone role=dialog"])
+    assert.equal(calls.restart.length, 1)
+    s = { ...s, restart: { phase: "failed", log, error: "cargo build failed" } }
+    await ui.run(["wait cargo build failed", "wait building line 60"])
+    const shown = ui.page.locator("pre", { hasText: "building line 60" })
+    await eventually(async () => {
+      // All of it in view: the GPUI page's mirror has the part of a box that shows.
+      await shown.evaluate((el) => el.scrollIntoView({ block: "center" }))
+      const at = await shown.evaluate((el) => el.scrollHeight > el.clientHeight + 100 && el.scrollTop + el.clientHeight >= el.scrollHeight - 2)
+      assert.ok(at)
+    })
+  })
+})
+
+// The host's systemd service: installing it goes to the host, and the page follows the switch until it's back.
+test("a host that isn't a service is installed as one, and followed until it runs as it", async () => {
+  await withBrowser(hub, {}, async (ui) => {
+    const unit = { unit: "huntaway.service", path: "/home/u/.config/systemd/user/huntaway.service", user: "u" }
+    const off = { ...unit, installed: false, enabled: false, running: false, other: null, linger: false }
+    let s = { service: off }
+    const { calls } = await fakeAdmin(ui.page, "relay", () => s)
+    const service = ui.page.locator("section:has(h2:text-is('Service'))")
+    await ui.run([
+      `goto /hosts/${hostId}`,
+      "wait Run this host as a user systemd service",
+      "click Install service",
+      "wait role=dialog >> text=turns lingering on for u",
+      `wait ${unit.path}`,
+      "click Cancel",
+      "gone role=dialog",
+    ])
+    assert.equal(calls.service, 0)
+    await ui.run(["click Install service", "click role=button[name='Install & restart']", "gone role=dialog", "wait Restarting under huntaway.service…"])
+    assert.equal(calls.service, 1)
+    assert.ok(await service.getByRole("button", { name: "Install service" }).isDisabled())
+    // It fails: why, and it can be asked again.
+    s = { service: off, restart: { phase: "failed", log: "", error: "systemctl said no" } }
+    await ui.run(["gone Restarting under huntaway.service…"])
+    await service.getByText("systemctl said no").waitFor()
+    s = { service: off }
+    await ui.run([`goto /hosts/${hostId}`, "click Install service", "click role=button[name='Install & restart']", "wait Restarting under huntaway.service…"])
+    assert.equal(calls.service, 2)
+    // Back, as the service, without lingering.
+    s = { boot_id: "b2", service: { ...off, installed: true, enabled: true, running: true } }
+    await ui.run(["wait started when u logs in.", "wait sudo loginctl enable-linger u", "gone Install service", "gone Restarting under huntaway.service…"])
+    s = { service: { ...off, other: "board.service (system)" } }
+    await ui.run([`goto /hosts/${hostId}`, "wait Runs as the systemd service board.service (system), which keeps it running.", "gone Install service"])
+    s = { service: { ...off, installed: true } }
+    await ui.run([`goto /hosts/${hostId}`, "click Restart under the service", "wait role=dialog >> text=Restart under huntaway.service", "press Escape"])
+  })
+})

@@ -1,0 +1,81 @@
+{
+  "about": "permissions.* and threads.answerQuestion on prompts fake-claude raised (R4.2). Not run by CI: it needs a TypeScript test server started with --seed --fake-claude with three tasks of project Test, each sent one message: \"Ask a permission\" (TES-1) \"Go on: fake-ask-permission\", \"Ask a question\" (TES-2) \"Go on: fake-ask-question\", \"Show a plan\" (TES-3) \"Go on: fake-ask-plan\", their runs left waiting on the prompts, and a Rust one on a copy of its folder (--rust --no-agents --from=…); tests/parity/permissions-setup.sh makes both. The writes come last: each answers a prompt on both hosts, and only their answers are compared: the TypeScript's agent carries on after (its events and thread), the Rust host's has no run behind it.",
+  "ignore": ["boot", "boot_id", "started_at", "fiberId"],
+  "cases": [
+    { "name": "profiles.list", "method": "profiles.list", "as": "profiles" },
+    { "name": "projects.list", "method": "projects.list", "payload": { "profile_id": "$profiles[name=test].id" }, "as": "projects" },
+    {
+      "name": "tasks.list",
+      "method": "tasks.list",
+      "payload": { "filter": { "_tag": "ByProject", "project_id": "$projects[name=Test].id" } },
+      "as": "tasks",
+      "ignore": ["running", "updated_at", "last_activity_at", "run_started_at", "context", "context_detail", "background_work", "steerable"]
+    },
+    { "name": "permissions.pending", "method": "permissions.pending", "payload": {}, "as": "pending" },
+    { "name": "permissions.pending, a task's", "method": "permissions.pending", "payload": { "task_id": "$tasks[key=TES-2].id" } },
+    { "name": "permissions.pending, the profile's", "method": "permissions.pending", "payload": { "profile_id": "$profiles[name=test].id" } },
+    { "name": "permissions.approvals", "method": "permissions.approvals" },
+    { "name": "threads.watch, a permission's request", "method": "threads.watch", "payload": { "task_id": "$tasks[key=TES-1].id", "limit": 1 }, "stream": 1 },
+    { "name": "threads.watch, a question's request", "method": "threads.watch", "payload": { "task_id": "$tasks[key=TES-2].id", "limit": 1 }, "stream": 1 },
+    { "name": "threads.watch, a plan's request", "method": "threads.watch", "payload": { "task_id": "$tasks[key=TES-3].id", "limit": 1 }, "stream": 1 },
+    {
+      "name": "permissions.answer, answers that don't fit the questions",
+      "method": "permissions.answer",
+      "payload": { "id": "$pending[tool_name=AskUserQuestion].id", "answer": { "decision": "allow", "answers": [["a", "b"]] } }
+    },
+    {
+      "name": "permissions.answer, answers for too few questions",
+      "method": "permissions.answer",
+      "payload": { "id": "$pending[tool_name=AskUserQuestion].id", "answer": { "decision": "allow", "answers": [] } }
+    },
+    {
+      "name": "permissions.answer, a plan into plan mode",
+      "method": "permissions.answer",
+      "payload": { "id": "$pending[tool_name=ExitPlanMode].id", "answer": { "decision": "allow", "mode": "plan" } }
+    },
+    {
+      "name": "permissions.answer, an edited input for a question",
+      "method": "permissions.answer",
+      "payload": { "id": "$pending[tool_name=AskUserQuestion].id", "answer": { "decision": "allow", "input": { "questions": [] } } }
+    },
+    {
+      "name": "permissions.answer, an edited input denied",
+      "method": "permissions.answer",
+      "payload": { "id": "$pending[tool_name=Bash].id", "answer": { "decision": "deny", "input": { "command": "ls" } } }
+    },
+    {
+      "name": "permissions.answer, an automation for a tool call",
+      "method": "permissions.answer",
+      "payload": { "id": "$pending[tool_name=Bash].id", "answer": { "decision": "allow", "automation": { "model": "opus" } } }
+    },
+    {
+      "name": "threads.answerQuestion, an agent's own question",
+      "method": "threads.answerQuestion",
+      "payload": { "task_id": "$tasks[key=TES-2].id", "request_id": "$pending[tool_name=AskUserQuestion].id", "choices": ["a"] }
+    },
+    {
+      "name": "permissions.answer, the question",
+      "method": "permissions.answer",
+      "payload": { "id": "$pending[tool_name=AskUserQuestion].id", "answer": { "decision": "allow", "answers": [[" b "]] } },
+      "transports": ["http"]
+    },
+    {
+      "name": "permissions.answer, the question again",
+      "method": "permissions.answer",
+      "payload": { "id": "$pending[tool_name=AskUserQuestion].id", "answer": { "decision": "deny" } }
+    },
+    {
+      "name": "permissions.answer, the plan sent back",
+      "method": "permissions.answer",
+      "payload": { "id": "$pending[tool_name=ExitPlanMode].id", "answer": { "decision": "deny", "feedback": " More tests. " } },
+      "transports": ["http"]
+    },
+    {
+      "name": "permissions.answer, the tool call always allowed",
+      "method": "permissions.answer",
+      "payload": { "id": "$pending[tool_name=Bash].id", "answer": { "decision": "allow_always" } },
+      "transports": ["http"]
+    },
+    { "name": "permissions.pending, none left", "method": "permissions.pending", "payload": {} }
+  ]
+}

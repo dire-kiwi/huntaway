@@ -1,0 +1,25 @@
+approvalRules.get#payload	{"profile_id":""}
+approvalRules.get#payload	{"profile_id":"u>DP"}
+approvalRules.get#payload	{"profile_id":"PPMnc"}
+approvalRules.get#payload	{"profile_id":"v\\/kuoH:&/O!"}
+approvalRules.get#success	{"rules":[],"expiry_minutes":1,"is_default":true,"defaults":{"rules":[],"expiry_minutes":-1},"board_server":"","google_server":"","create_task_tools":[]}
+approvalRules.get#success	{"rules":[],"expiry_minutes":-1,"is_default":false,"defaults":{"rules":[],"expiry_minutes":1},"board_server":"","google_server":"","create_task_tools":[]}
+approvalRules.get#success	{"rules":[],"expiry_minutes":3,"is_default":false,"defaults":{"rules":[],"expiry_minutes":4},"board_server":"\t","google_server":"\u0000","create_task_tools":[]}
+approvalRules.get#success	{"rules":[],"expiry_minutes":2,"is_default":true,"defaults":{"rules":[],"expiry_minutes":-5},"board_server":"tBBm","google_server":"5-x<rhqy9]$z","create_task_tools":[]}
+approvalRules.set#payload	{"profile_id":"","update":{}}
+approvalRules.set#payload	{"profile_id":"-1","update":{}}
+approvalRules.set#payload	{"profile_id":"|)","update":{"reset":false}}
+approvalRules.set#payload	{"profile_id":" ","update":{"expiry_minutes":-143}}
+approvalRules.set#payload	{"profile_id":"toString","update":{"reset":false}}
+approvalRules.set#success	{"rules":[],"expiry_minutes":-1,"is_default":false,"defaults":{"rules":[],"expiry_minutes":-1},"board_server":"","google_server":"","create_task_tools":[]}
+approvalRules.set#success	{"rules":[],"expiry_minutes":0,"is_default":false,"defaults":{"rules":[],"expiry_minutes":1},"board_server":"","google_server":"","create_task_tools":[]}
+approvalRules.set#success	{"rules":[{"tool":"0","decision":"ask"},{"tool":"","decision":"never"},{"tool":"","decision":"allow"},{"tool":".o","decision":"never"}],"expiry_minutes":10,"is_default":true,"defaults":{"rules":[{"tool":"\u0000","decision":"allow"},{"tool":"0","decision":"allow"},{"tool":"","decision":"ask"},{"tool":"\t","decision":"never"}],"expiry_minutes":-9},"board_server":"","google_server":"(Md5","create_task_tools":[]}
+approvalRules.set#success	{"rules":[],"expiry_minutes":5,"is_default":false,"defaults":{"rules":[],"expiry_minutes":-1},"board_server":"","google_server":"","create_task_tools":[]}
+approvalRules.set#success	{"rules":[],"expiry_minutes":-39,"is_default":true,"defaults":{"rules":[],"expiry_minutes":-83},"board_server":"4294967295","google_server":"r0k2:","create_task_tools":["\t","-1","62t7*~[","wC1["]}
+approvalRules.log#payload	{"profile_id":""}
+approvalRules.log#payload	{"profile_id":"\n","limit":0}
+approvalRules.log#payload	{"profile_id":"\t"}
+approvalRules.log#payload	{"profile_id":"😀"}
+approvalRules.log#payload	{"profile_id":"lp?'z\\QvX[@"}
+approvalRules.log#payload	{"profile_id":"0"}
+approvalRules.log#success	[]

@@ -142,3 +142,62 @@ test("an HTML mail is drawn in a frame that runs nothing and loads nothing; a Co
     assert.equal(await codex.getByRole("button", { name: "Edit", exact: true }).count(), 0)
   })
 })
+
+// HE-141: the GPUI page cut a long mail off, its cards' text couldn't be selected, and a prompt's expiry was in UTC.
+test("a long mail scrolls in its card to its end, and its lines can be selected and copied", async () => {
+  await server.rpc("host.updateSettings", { patch: { experiments: ["draft_cards"] } })
+  const task = await makeTask(server, board.project, { title: "A long mail", status: "in_review" })
+  const at = "2026-11-01T09:00:00.000Z"
+  const body = Array.from({ length: 60 }, (_, i) => `This is line ${i + 1} of the mail`).join("\n")
+  seedThread(
+    server,
+    task,
+    [{ id: "legacy:101", type: "user_message", text: "Send all of it.", created_at: at }],
+    [
+      {
+        id: "prompt-long",
+        type: "permission",
+        name: "send_gmail_message",
+        kind: "mcp",
+        server: "google",
+        input: { message: "Allow send_gmail_message?", arguments: { to: "sam@example.com", subject: "Sixty lines", body } },
+        metadata: {
+          tool_name: "mcp__google__send_gmail_message",
+          request_id: "prompt-long",
+          status: "pending",
+          expires_at: "2026-11-01T10:05:00.000Z",
+          codex: { id: 4, method: "mcpServer/elicitation/request" },
+        },
+        created_at: at,
+      },
+    ],
+  )
+  await withBrowser(server, {}, async (ui) => {
+    const { page } = ui
+    await page.context().grantPermissions(["clipboard-read", "clipboard-write"])
+    const cdp = await page.context().newCDPSession(page)
+    await cdp.send("Emulation.setTimezoneOverride", { timezoneId: "America/New_York" })
+    await ui.run([`goto /t/${task.id}`, "wait Sixty lines"])
+    // The time where the page is, not UTC's.
+    await page.getByText("denied at 5:05 AM if nobody answers").waitFor()
+    /** The line of the mail at `y` under its subject, as a triple-click and Ctrl+C copy it. */
+    const lineAt = async (y) => {
+      const subject = await page.getByText("Sixty lines").last().boundingBox()
+      await page.mouse.click(subject.x + 20, subject.y + y, { clickCount: 3 })
+      await page.evaluate(() => navigator.clipboard.writeText(""))
+      await page.keyboard.press("Control+c")
+      return eventually(async () => {
+        const n = /^This is line (\d+) of the mail\s*$/.exec(await page.evaluate(() => navigator.clipboard.readText()))
+        assert.ok(n)
+        return Number(n[1])
+      })
+    }
+    const first = await lineAt(100)
+    assert.ok(first < 10, `line ${first}`)
+    await page.mouse.wheel(0, 5000)
+    await eventually(async () => {
+      const last = await lineAt(100)
+      assert.ok(last > 35, `line ${last}`)
+    })
+  })
+})

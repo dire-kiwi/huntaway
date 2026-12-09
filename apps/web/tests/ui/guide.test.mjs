@@ -24,6 +24,17 @@ test("the guide's pages open in the app and link to each other", async () => {
     assert.equal(new URL(page.url()).hash, "#an-example")
     await page.waitForFunction(() => document.querySelector("main").scrollTop > 1000)
 
+    // Back and Forward between two headings of the page scroll to each.
+    const example = await scrolled(page)
+    await ui.run(['click role=navigation[name="Guide pages"] >> text=How a run goes'])
+    await page.waitForFunction((was) => document.querySelector("main").scrollTop < was - 200, example)
+    const run = await scrolled(page)
+    await page.goBack()
+    await page.waitForFunction((was) => Math.abs(document.querySelector("main").scrollTop - was) < 2, example)
+    assert.equal(new URL(page.url()).hash, "#an-example")
+    await page.goForward()
+    await page.waitForFunction((was) => Math.abs(document.querySelector("main").scrollTop - was) < 2, run)
+
     // Another page starts at its top, and its link to this one comes back to it.
     await ui.run(["click Asana and automations", "wait Asana tasks"])
     assert.equal(await scrolled(page), 0)

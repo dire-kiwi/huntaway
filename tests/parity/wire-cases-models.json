@@ -1,0 +1,81 @@
+{
+  "ignore": ["boot", "boot_id", "started_at", "fiberId", "seq"],
+  "cases": [
+    {
+      "name": "configs.list",
+      "method": "configs.list",
+      "as": "configs"
+    },
+    {
+      "name": "configs.models, a Claude config's: none",
+      "method": "configs.models",
+      "payload": { "id": "$configs[name=test].id" }
+    },
+    {
+      "name": "configs.models, no such config",
+      "method": "configs.models",
+      "payload": { "id": "nope" }
+    },
+    {
+      "name": "configs.models, no id",
+      "method": "configs.models",
+      "payload": {}
+    },
+    {
+      "name": "configs.models, no token",
+      "method": "configs.models",
+      "payload": { "id": "nope" },
+      "token": "none"
+    },
+    {
+      "name": "configs.create, a Codex config",
+      "method": "configs.create",
+      "payload": { "config": { "name": "codex", "agent": "codex", "config_dir": "<data-dir>/codex-home" } },
+      "transports": ["http"],
+      "as": "codex",
+      "made": { "codex": "id" },
+      "ignore": ["created_at"],
+      "events": 1
+    },
+    {
+      "name": "configs.models, a Codex config's: from its app-server's model/list",
+      "method": "configs.models",
+      "payload": { "id": "$codex.id" }
+    },
+    {
+      "name": "configs.models, a Codex config's again: kept",
+      "method": "configs.models",
+      "payload": { "id": "$codex.id" }
+    },
+    {
+      "name": "configs.create, an ACP config",
+      "method": "configs.create",
+      "payload": { "config": { "name": "acp", "agent": "acp", "command": "fake-acp", "config_dir": "<data-dir>/acp-home" } },
+      "transports": ["http"],
+      "as": "acp",
+      "made": { "acp": "id" },
+      "ignore": ["created_at"],
+      "events": 1
+    },
+    {
+      "name": "configs.models, an ACP config's: from acp-run --list-models",
+      "method": "configs.models",
+      "payload": { "id": "$acp.id" }
+    },
+    {
+      "name": "configs.create, an ACP config whose agent isn't there",
+      "method": "configs.create",
+      "payload": { "config": { "name": "gone", "agent": "acp", "command": "no-such-acp-agent-here" } },
+      "transports": ["http"],
+      "as": "gone",
+      "made": { "gone": "id" },
+      "ignore": ["created_at"],
+      "events": 1
+    },
+    {
+      "name": "configs.models, an ACP config whose agent isn't there: Unavailable",
+      "method": "configs.models",
+      "payload": { "id": "$gone.id" }
+    }
+  ]
+}

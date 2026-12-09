@@ -1,7 +1,8 @@
 import { RpcSerialization } from "effect/rpc"
+import { RPC_MAX_REQUEST } from "@huntaway/contracts"
 
-/** The most one message to a socket the server accepts may hold, inflated: RPC's own limit (`RpcSerialization`). */
-export const MAX_MESSAGE = 16 * 1024 * 1024
+/** The most one message to a socket the server accepts may hold, inflated: RPC's own limit. */
+export const MAX_MESSAGE = RPC_MAX_REQUEST
 
 /**
  * The listeners' websocket options (`Main.ts`, `ReadOnlyMain.ts`): `ws`'s permessage-deflate for messages of 1 KiB or

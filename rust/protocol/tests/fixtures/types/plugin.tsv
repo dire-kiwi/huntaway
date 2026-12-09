@@ -1,0 +1,34 @@
+plugin.PluginId	"r"
+plugin.PluginId	"v"
+plugin.PluginId	"w"
+plugin.PluginId	"op9"
+plugin.PluginId	"mcyq"
+plugin.PluginId	"rk8trsh9jqni"
+plugin.PluginId	"h"
+plugin.PluginId	"z"
+plugin.PluginSlot	"settings"
+plugin.PluginSlot	"page"
+plugin.PluginSlot	"task"
+plugin.PluginInfo	{"id":"","name":"","version":"","description":"","nav":{"title":""},"settings":{"title":""},"task":false,"mcp":null,"error":""}
+plugin.PluginInfo	{"id":"","name":"","version":"","description":null,"nav":null,"settings":{"title":""},"task":true,"mcp":null,"error":""}
+plugin.PluginInfo	{"id":"\u0000","name":"","version":"\u0000","description":null,"nav":{"title":"\t"},"settings":null,"task":false,"mcp":{"tools":[]},"error":null}
+plugin.PluginInfo	{"id":"<t","name":"😀","version":"ULQd","description":"#uXt","nav":null,"settings":{"title":"0"},"task":false,"mcp":null,"error":"B"}
+plugin.PluginInfo	{"id":"0","name":"😀","version":"prototype","description":null,"nav":null,"settings":{"title":"0"},"task":true,"mcp":{"tools":["","0","-1","\u0000","😀","w","Y-.","`RVvY]mac`:h","","_l1@Pt<vne\"N"," "]},"error":"constructor"}
+plugin.PluginPageRequest	{"plugin":"r","slot":"page","path":"","query":{},"task_id":""}
+plugin.PluginPageRequest	{"plugin":"m","slot":"settings","path":"","query":{},"task_id":""}
+plugin.PluginPageRequest	{"plugin":"mik","slot":"settings","path":" m:A","query":{},"task_id":null}
+plugin.PluginPageRequest	{"plugin":"s2jm","slot":"settings","path":"\u0000","query":{},"task_id":null}
+plugin.PluginPageRequest	{"plugin":"wi7","slot":"task","path":"","query":{"":"\t"," ":"<4Zt","JiQU8e,gd":"","😀":"0","~":" ","Y\\6As9DkB":"vEsV6u,QPBK5","de(|8|":"0","H7":"b\\yh]+*3qlo1","VcUL(^R-%r1W":"\u0000","4294967295":"K"},"task_id":"😀"}
+plugin.PluginPageRequest	{"plugin":"jb8n44tnw7kr","slot":"settings","path":"|(vS6yjV=}@*","query":{"$OG|F#^5":"","\t":"\t","":"\t","Wide\\sZ|hfo]":"0","*V|i *FR-_":"hh&<H}]]]WV2","constructor":"toString","\n":"~$0'8\\^w $;\"","😀":"\t"},"task_id":"prototype"}
+plugin.PluginPage	{"type":"redirect","path":""}
+plugin.PluginPage	{"type":"html","title":null,"html":"😀","empty":false}
+plugin.PluginPage	{"type":"redirect","path":"\t"}
+plugin.PluginPage	{"type":"html","title":"__proto__","html":"-1","empty":false}
+plugin.PluginPage	{"type":"html","title":null,"html":"v","empty":true}
+plugin.PluginPage	{"type":"html","title":null,"html":"","empty":false}
+plugin.PluginFailed	{"_tag":"PluginFailed","plugin":"","reason":"invalid","message":""}
+plugin.PluginFailed	{"_tag":"PluginFailed","plugin":"","reason":"conflict","message":""}
+plugin.PluginFailed	{"_tag":"PluginFailed","plugin":"","reason":"not_found","message":"Jlt"}
+plugin.PluginFailed	{"_tag":"PluginFailed","plugin":"\u0000","reason":"forbidden","message":"q"}
+plugin.PluginFailed	{"_tag":"PluginFailed","plugin":"p","reason":"invalid","message":""}
+plugin.PluginFailed	{"_tag":"PluginFailed","plugin":"GYL*UsITMvT6","reason":"conflict","message":""}

@@ -42,6 +42,10 @@ test("the assistant suggests what to do with tasks; each row's buttons do it, an
     await ui.run(["goto /assistant/Default", "wait Tidy the Demo board", "wait The assistant suggests what to do with 4 tasks", "wait 4 to go"])
     await ui.run(["wait Its pull request was merged 3 days ago", "wait Remind me in 3d", "wait Close as won't fix"])
 
+    // A row's key opens its task.
+    await page.getByTitle("Open the task").nth(2).click()
+    await ui.run(["wait role=dialog[name='Task'] >> text=Keep this one", "press Escape", "gone role=dialog[name='Task']"])
+
     // Move to Done: the task is done, and the row says so.
     await ui.run([`click ${row(1)} >> text=Move to Done`, `wait ${row(1)} >> text=Moved to Done`, "wait 3 to go"])
     assert.equal((await server.rpc("tasks.get", { id: tasks[0].id })).status, "done")

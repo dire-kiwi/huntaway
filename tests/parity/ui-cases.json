@@ -1,0 +1,2611 @@
+{
+  "screens": [
+    {
+      "name": "board",
+      "path": "/",
+      "size": "1600x900",
+      "threshold": 2,
+      "outside": 0.5,
+      "why": "The demo board (test-server.sh --demo). Measured 1.67%, 0.31% outside text and icons (HE-141, R0.5, SwiftShader's WebGPU); the board's threshold is 2% (03-testing.md), the outside one the measure and half again. G2.2's board: 1.57%, 0.27%"
+    },
+    {
+      "name": "board.wide",
+      "path": "/",
+      "size": "1900x1000",
+      "threshold": 2,
+      "outside": 0.45,
+      "why": "ui-check.mjs's size, where the Done column fits. Measured 1.42%, 0.29% outside; G2.2's board 1.37%, 0.29%"
+    },
+    {
+      "name": "board.x2",
+      "path": "/",
+      "size": "1600x900",
+      "scale": 2,
+      "threshold": 1.9,
+      "outside": 0.21,
+      "why": "At twice the pixels (a HiDPI screen). Measured 1.28%, 0.14% outside; G2.2's board 1.16%, 0.10%"
+    },
+    {
+      "name": "stack.board",
+      "path": "/",
+      "seed": "tests/parity/ui-seed.sh",
+      "threshold": 3,
+      "outside": 0.8,
+      "why": "G2.3: the seeded demo board's All tab: a gathered stack's card in In review, pen labels over cards, the fanout badges. Measured 2.77%, 0.66% outside (HE-141): the rest is the header's controls and the cards' own (G2.2), not the stack's card"
+    },
+    {
+      "name": "stack.open",
+      "path": "/",
+      "steps": ["click role=tab[name=/Stack/]", "wait New API fields on the card"],
+      "query": {
+        "pen": "Stack"
+      },
+      "seed": "tests/parity/ui-seed.sh",
+      "threshold": 2.4,
+      "outside": 1.4,
+      "why": "G2.3: the Stack pen's tab, its stack gathered into one card. Measured 2.14%, 1.17% outside: the React board draws the empty To do and Needs attention columns as strips (taskBoard/model.ts asStrip), which is G2.2's"
+    },
+    {
+      "name": "pens.tab",
+      "path": "/",
+      "steps": ["click role=tab[name=/Release/]", "wait Release thread"],
+      "query": {
+        "pen": "Release"
+      },
+      "seed": "tests/parity/ui-seed.sh",
+      "threshold": 1.7,
+      "outside": 0.7,
+      "why": "G2.3: the Release pen's tab, with the Active and Inactive views, the inactive pens, the pen's and the pens thread. Measured 1.42%, 0.54% outside"
+    },
+    {
+      "name": "pens.lanes",
+      "path": "/",
+      "steps": ["click role=tab[name=/^Active/]", "wait role=button[name=/^Release/]"],
+      "query": {
+        "pen": " active"
+      },
+      "seed": "tests/parity/ui-seed.sh",
+      "threshold": 1.4,
+      "outside": 0.5,
+      "why": "HE-141: the Active view, a row for each active pen. Measured 1.09%, 0.32% outside"
+    },
+    {
+      "name": "pens.lanes.phone",
+      "path": "/",
+      "steps": ["click role=tab[name=/^Active/]", "wait role=button[name=/^Release/]"],
+      "actions": [
+        {
+          "click": [70, 155]
+        },
+        {
+          "wait": 300
+        }
+      ],
+      "query": {
+        "pen": " active"
+      },
+      "seed": "tests/parity/ui-seed.sh",
+      "threshold": 3,
+      "size": "390x844",
+      "touch": true,
+      "outside": 1,
+      "why": "HE-141: the Active view on a phone: To do picked by its tab, its tasks under their pens' headers. Measured 2.72%, 0.96% outside: each card is a fraction of a pixel taller in Chromium, which adds up down the column"
+    },
+    {
+      "name": "graph",
+      "path": "/",
+      "steps": ["click Graph", "wait Not linked to other tasks"],
+      "query": {
+        "view": "graph"
+      },
+      "seed": "tests/parity/ui-seed.sh",
+      "threshold": 2.3,
+      "outside": 0.7,
+      "why": "G2.3: the graph view: a stack's levels landing after each other, a task waiting for two, two tasks from one prompt boxed, the rest in a grid. Measured 2.02%, 0.54% outside (the header's bins, which the React board leaves out in the graph view, are G2.2's)"
+    },
+    {
+      "name": "new-task",
+      "path": "/",
+      "steps": ["click New task", "wait Reads as"],
+      "query": {
+        "new": "todo"
+      },
+      "seed": "tests/parity/ui-seed.sh",
+      "threshold": 2.7,
+      "outside": 0.8,
+      "why": "G2.4: the new task dialog, empty. Measured 2.40%, 0.62% outside. The board behind the dialog differs as the board screen does, and the React page blurs it (backdrop-blur), which GPUI can't: about 1.4% of the page's mismatch is the board behind"
+    },
+    {
+      "name": "new-task.attachment",
+      "path": "/",
+      "steps": [
+        "click New task",
+        "type Make the login page remember the last user",
+        "eval (() => { const dt = new DataTransfer(); dt.items.add(new File(['hello\\n'], 'notes.txt', { type: 'text/plain' })); document.querySelector('textarea[aria-label=Description]').dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true })); return true })()",
+        "wait notes.txt"
+      ],
+      "query": {
+        "new": "todo",
+        "text": "Make the login page remember the last user",
+        "attach": "notes.txt"
+      },
+      "seed": "tests/parity/ui-seed.sh",
+      "threshold": 2.4,
+      "outside": 0.5,
+      "why": "G2.4: a description and a file attached (pasted on the React page, `attach=` on the GPUI page; both upload it with attachments.upload). Measured 2.09%, 0.38% outside. The board behind the dialog differs as the board screen does, and the React page blurs it (backdrop-blur), which GPUI can't: about 1.4% of the page's mismatch is the board behind"
+    },
+    {
+      "name": "new-task.completion",
+      "path": "/",
+      "steps": ["click New task", "type Fix it /", "wait Type, label or command"],
+      "query": {
+        "new": "todo",
+        "text": "Fix it /"
+      },
+      "seed": "tests/parity/ui-seed.sh",
+      "threshold": 2.5,
+      "outside": 0.6,
+      "why": "G2.4: the `/` token's list open. Measured 2.26%, 0.42% outside. The board behind the dialog differs as the board screen does, and the React page blurs it (backdrop-blur), which GPUI can't: about 1.4% of the page's mismatch is the board behind"
+    },
+    {
+      "name": "new-task.at",
+      "path": "/",
+      "steps": ["click New task", "type See @DEMO-1", "wait Projects and tasks"],
+      "query": {
+        "new": "todo",
+        "text": "See @DEMO-1"
+      },
+      "seed": "tests/parity/ui-seed.sh",
+      "threshold": 2.5,
+      "outside": 0.5,
+      "why": "G2.4: the `@` list of projects and tasks open. Measured 2.83%, 0.51% outside, when its rows were 27px where Chromium's are 26.75; G3.4 put them on Chromium's pixels and the codes at Chromium's widths: 1.67%, 0.17% outside (on the plain demo board). The board behind the dialog differs as the board screen does, and the React page blurs it (backdrop-blur), which GPUI can't: about 1.4% of the page's mismatch is the board behind"
+    },
+    {
+      "name": "new-task.mentions",
+      "path": "/",
+      "steps": ["click New task", "type See DEMO-1 and DEMO #DEMO-2 then", "wait css=[aria-label=Mentions]"],
+      "query": {
+        "new": "todo",
+        "text": "See DEMO-1 and DEMO #DEMO-2 then"
+      },
+      "seed": "tests/parity/ui-seed.sh",
+      "threshold": 2.5,
+      "outside": 0.6,
+      "why": "HE-141: the keys the description names marked as its tokens are, and listed under it. Measured 2.11%, 0.34% outside. The board behind the dialog differs as the board screen does, and the React page blurs it (backdrop-blur), which GPUI can't: about 1.4% of the page's mismatch is the board behind"
+    },
+    {
+      "name": "new-task.phone",
+      "path": "/",
+      "size": "390x844",
+      "steps": ["click New task", "wait Reads as", "hover Reads as"],
+      "query": {
+        "new": "todo"
+      },
+      "seed": "tests/parity/ui-seed.sh",
+      "threshold": 6.15,
+      "touch": true,
+      "outside": 4.2,
+      "why": "G2.4: the dialog on a phone, on a ui-seed.sh board. Measured 6.08%, 3.83% outside (G2.4); with touch (G6.1: no submit keys, the legend's 18.25px rows, the options' row a whole line under the switch) 4.92%, 3.02%: the placeholder's first line is within a pixel of the text area's width, and GPUI wraps it a word sooner than Chromium, which moves every line under it"
+    },
+    {
+      "name": "task.details",
+      "path": "/profile/Default?task=DEMO-2",
+      "query": {
+        "page": "task",
+        "task": "DEMO-2"
+      },
+      "size": "1600x900",
+      "threshold": 2.3,
+      "outside": 0.8,
+      "why": "G3.1: a task in To do opens on its Details tab, in the dialog over the profile's board (?task= takes the key: both pages read it with tasks.get, the GPUI one finds it on the board). B is rust/web's ?page=task: the GPUI board with the task panel over it. Measured 1.98%, 0.58% outside: glyph edges, the backdrop's 2px blur over the board (GPUI has no backdrop blur) and the side column's sections drifting a pixel (GPUI lays out whole pixels)"
+    },
+    {
+      "name": "task.thread",
+      "path": "/profile/Default?task=DEMO-3",
+      "query": {
+        "page": "task",
+        "task": "DEMO-3"
+      },
+      "size": "1600x900",
+      "threshold": 1.5,
+      "outside": 0.35,
+      "why": "G3.1: a task in progress opens on the Thread tab, its key items beside it (its status and the agent's todo list). The thread is G3.2's placeholder (the empty thread's notice over the composer's look) until its ThreadView. Measured 1.16%, 0.22% outside"
+    },
+    {
+      "name": "task.background",
+      "path": "/profile/Default?task=DEMO-3",
+      "steps": ["wait npm test -- --watch"],
+      "query": {
+        "page": "task",
+        "task": "DEMO-3"
+      },
+      "size": "1600x900",
+      "seed": "tests/parity/ui-seed-background.sh",
+      "threshold": 1.4,
+      "outside": 0.3,
+      "why": "G3.4: the background banner over the composer, on ui-seed-background.sh's board: the line saying the agent's turn has ended, a shell running for days and one it waits on, each with its Stop. The servers' rows are backgroundBanner.test.mjs's (they need a real listener). Measured 1.07%, 0.15% outside, as task.thread: the blurred board behind the dialog"
+    },
+    {
+      "name": "task.background.phone",
+      "path": "/profile/Default?task=DEMO-3",
+      "steps": ["wait npm test -- --watch"],
+      "query": {
+        "page": "task",
+        "task": "DEMO-3"
+      },
+      "size": "390x844",
+      "touch": true,
+      "seed": "tests/parity/ui-seed-background.sh",
+      "threshold": 1.8,
+      "outside": 0.4,
+      "why": "The same on a phone: the banner 8px from each edge, the line wrapped. Measured 1.46%, 0.26% outside"
+    },
+    {
+      "name": "task.side",
+      "path": "/profile/Default?task=DEMO-2&side",
+      "query": {
+        "page": "task",
+        "task": "DEMO-2",
+        "side": ""
+      },
+      "size": "1600x900",
+      "threshold": 2.7,
+      "outside": 0.9,
+      "why": "G3.1, the panes resized: collapsed into the side panel beside the board, too narrow for the column beside the tab (one list, the controls in a row of their own). Most of the difference is the board left of it (G2.2's). Measured 2.37%, 0.65% outside"
+    },
+    {
+      "name": "task.narrow",
+      "path": "/profile/Default?task=DEMO-2",
+      "query": {
+        "page": "task",
+        "task": "DEMO-2"
+      },
+      "size": "820x1100",
+      "threshold": 3.7,
+      "outside": 1.7,
+      "why": "G3.1: the dialog in a window under 880 wide, the details as one list. Measured 3.41%, 1.43% outside: the blurred board around the dialog, and the list's sections drifting a pixel each by its foot (whole-pixel layout)"
+    },
+    {
+      "name": "task.phone",
+      "path": "/profile/Default?task=DEMO-2",
+      "query": {
+        "page": "task",
+        "task": "DEMO-2"
+      },
+      "size": "390x844",
+      "threshold": 3.5,
+      "touch": true,
+      "outside": 1.05,
+      "why": "G3.1: the phone layout, the task over the whole screen, the tabs leading the second row. Measured 3.24%, 0.89% outside; with touch (G6.1) 3.03%, 0.68%"
+    },
+    {
+      "name": "task.terminal",
+      "path": "/profile/Default?task=DEMO-3",
+      "steps": [
+        "click role=button[name=/^terminal$/i]",
+        "wait tmux",
+        "click .xterm-screen",
+        "type clear; printf '\\033[31mred \\033[1;32mbold green\\033[0m \\033[4munder\\033[0m \\033[7minverse\\033[0m \\033[2mdim\\033[0m \\033[38;5;208m256\\033[0m \\033[38;2;255;100;200mrgb\\033[0m \\033[90mgrey\\033[0m\\n'; ls --color=always /",
+        "press Enter",
+        "wait inverse",
+        "sleep 500"
+      ],
+      "query": {
+        "page": "task",
+        "task": "DEMO-3",
+        "tab": "terminal",
+        "now": "1764400000000"
+      },
+      "threshold": 2.2,
+      "outside": 0.15,
+      "why": "G3.6: DEMO-3's terminal (huntaway-term) with colours, attributes and `ls --color` in it, typed on the React page; the GPUI page attaches to the same tmux session, which draws the same screen for it. Measured 1.84%, 0.08% outside (TS host; 1.93% on the Rust host): the blurred board behind the dialog (G3.1), the bold weight (700 bundled, xterm.js's 650 of the variable font) and xterm.js's DOM rows drifting a fraction of a cell after a glyph its font lacks (the prompt's ❯), which a grid drawn by cell doesn't"
+    },
+    {
+      "name": "task.browser",
+      "path": "/profile/Default?task=DEMO-2",
+      "steps": ["click The task's browser, beside the thread", "wait css=canvas", "sleep 3000"],
+      "mask": ["canvas"],
+      "query": {
+        "page": "task",
+        "task": "DEMO-2",
+        "browser": "",
+        "now": "1764400000000"
+      },
+      "threshold": 1.9,
+      "outside": 0.55,
+      "why": "G3.6: the task's browser beside the Details tab: its bar (the empty address field focused) and the host's headless page streamed, the stream's frames masked (each page draws its own). Measured 1.53%, 0.41% outside: the details column beside it (G3.1's) and the blurred board"
+    },
+    {
+      "name": "task.desktop",
+      "path": "/profile/Default?task=DEMO-2",
+      "steps": ["click What the agent sees on the host's desktop", "wait the whole desktop", "sleep 1500"],
+      "mask": ["[data-desktop-pane] img"],
+      "query": {
+        "page": "task",
+        "task": "DEMO-2",
+        "desktop": "",
+        "now": "1764400000000"
+      },
+      "setup": [
+        [
+          "desktop.setEnabled",
+          {
+            "enabled": true
+          }
+        ],
+        ["desktop.check", null]
+      ],
+      "threshold": 1.4,
+      "outside": 0.35,
+      "why": "G3.6: the desktop view beside the Details tab with the fake driver's frame (test-server.sh --fake-desktop; run the setup by hand first: computer use on, and desktop.check starts the driver, else the frame is the driver's reason). The frame is masked: the fake driver alternates two colours, one a call, so the pages caught different frames one run in three (21%). Measured 1.17%, 0.23% outside, ten runs alike"
+    },
+    {
+      "name": "task.pr",
+      "path": "/profile/Default?task=DEMO-1",
+      "query": {
+        "page": "task",
+        "task": "DEMO-1"
+      },
+      "size": "1600x1500",
+      "threshold": 2,
+      "outside": 0.75,
+      "setup": [
+        [
+          "tasks.update",
+          {
+            "id": "<DEMO-1's id>",
+            "patch": {
+              "pr_url": "https://github.com/dire-kiwi/demo-site/pull/42",
+              "preview_url": "http://localhost:5173",
+              "depends_on": ["<DEMO-7's id>"],
+              "external_links": [
+                {
+                  "provider": "asana",
+                  "id": "1201",
+                  "url": "https://app.asana.com/0/1/1201",
+                  "title": "Card drag polish"
+                }
+              ],
+              "labels": ["plan"]
+            }
+          }
+        ]
+      ],
+      "why": "G3.1: a task with a pull request, a preview, an Asana link, a dependency and the plan label (its Tasks section): the whole Details column. Last, as its setup changes DEMO-1, whose card the other screens show behind them. ui-compare.mjs doesn't run `setup` yet: run it by hand first (`huntaway rpc tasks.update`, which takes ids: `tasks.get {\"id\":\"DEMO-1\"}` has it); without it the screen is DEMO-1 as the demo makes it. Measured with it 1.75%, 0.52% outside"
+    },
+    {
+      "name": "board.1280",
+      "path": "/",
+      "size": "1280x800",
+      "threshold": 2,
+      "outside": 0.36,
+      "why": "Too narrow for the search, Filter and Sort in the header: they wrap into the row below it (BoardControls' FilterBar). Measured 1.64%, 0.24% outside (G2.2)"
+    },
+    {
+      "name": "board.phone",
+      "path": "/",
+      "size": "390x844",
+      "threshold": 1.45,
+      "touch": true,
+      "outside": 0.3,
+      "why": "The narrow layout: the sidebar a drawer, one column at a time with its tabs, the cards' move buttons. Measured 1.20%, 0.20% outside (G2.2); with touch (G6.1) 1.16%, 0.20%"
+    },
+    {
+      "name": "board.phone.menu",
+      "path": "/",
+      "size": "390x844",
+      "threshold": 1.5,
+      "actions": [
+        {
+          "click": [24, 24]
+        },
+        {
+          "move": [370, 820]
+        },
+        {
+          "wait": 400
+        }
+      ],
+      "touch": true,
+      "outside": 0.35,
+      "why": "The phone's menu: the sidebar's drawer open over the board. Measured 1.17%, 0.24% outside (G2.2); with touch (G6.1) 1.18%, 0.23%"
+    },
+    {
+      "name": "board.filtered",
+      "path": "/",
+      "size": "1600x900",
+      "session": {
+        "ia.board.query.profile:Default": "{\"statuses\":[\"todo\",\"in_review\"],\"kinds\":[],\"projects\":[],\"flags\":[]}"
+      },
+      "threshold": 1.75,
+      "outside": 0.78,
+      "why": "Filtered to To do and In review (the board's filters as the tab keeps them): two columns, the filter bar and its chips. Measured 1.16%, 0.52% outside (G2.2)"
+    },
+    {
+      "name": "board.filter.menu",
+      "path": "/",
+      "size": "1600x900",
+      "threshold": 2,
+      "outside": 0.48,
+      "why": "Filter's menu open. Measured 1.84%, 0.32% outside (G2.2)",
+      "actions": [
+        {
+          "click": [1231, 23]
+        },
+        {
+          "wait": 300
+        }
+      ]
+    },
+    {
+      "name": "board.searched",
+      "path": "/",
+      "size": "1600x900",
+      "threshold": 3,
+      "outside": 0.55,
+      "why": "\"demo\" typed in the search (huntaway-editor's field): the tasks it finds, a list of text rows with the words marked, so a text screen's 3% (03-testing.md). Measured 2.47%, 0.37% outside (G2.2)",
+      "actions": [
+        {
+          "click": [1100, 23]
+        },
+        {
+          "type": "demo"
+        },
+        {
+          "wait": 300
+        }
+      ]
+    },
+    {
+      "name": "board.list",
+      "path": "/",
+      "size": "1600x900",
+      "storage": {
+        "ia.boardView": "list"
+      },
+      "threshold": 1.8,
+      "outside": 0.65,
+      "why": "The list view. Measured 1.21%, 0.43% outside (G2.2)"
+    },
+    {
+      "name": "board.hovered",
+      "path": "/",
+      "size": "1600x900",
+      "threshold": 2,
+      "outside": 0.4,
+      "why": "The pointer on DEMO-1's card. Measured 1.56%, 0.27% outside (G2.2)",
+      "actions": [
+        {
+          "move": [430, 200]
+        },
+        {
+          "wait": 300
+        }
+      ]
+    },
+    {
+      "name": "board.merge-queue",
+      "path": "/",
+      "size": "1600x900",
+      "threshold": 2,
+      "outside": 0.48,
+      "why": "The pointer on Ready for merge: its popover, the merge queue. Measured 1.61%, 0.32% outside (G2.2)",
+      "actions": [
+        {
+          "move": [925, 23]
+        },
+        {
+          "wait": 300
+        }
+      ]
+    },
+    {
+      "name": "board.reminders",
+      "path": "/",
+      "size": "1600x900",
+      "threshold": 2,
+      "outside": 0.48,
+      "why": "The pointer on the bell: the Reminders bin's popover. Measured 1.65%, 0.32% outside (G2.2)",
+      "actions": [
+        {
+          "move": [826, 23]
+        },
+        {
+          "wait": 300
+        }
+      ]
+    },
+    {
+      "name": "board.backlog",
+      "path": "/",
+      "size": "1600x900",
+      "storage": {
+        "ia.board.backlog": "open"
+      },
+      "threshold": 2,
+      "outside": 0.4,
+      "why": "The Backlog open as a column. Measured 1.34%, 0.27% outside (G2.2)"
+    },
+    {
+      "name": "thread.tools",
+      "path": "/t/TES-1",
+      "query": {
+        "page": "thread",
+        "task": "TES-1",
+        "still": "1",
+        "scrollbars": "0"
+      },
+      "clip": "[data-autoscroll]",
+      "threshold": 3.3,
+      "outside": 1,
+      "why": "scripts/thread-seed.sh's threads: the React task page's thread pane ([data-autoscroll]) against ?page=thread. Thinking, a reply, a tool group, Markdown, an automatic message: scrolled to the end. Measured 3.14%, 0.89% outside: the Markdown reply's blocks are a 64th of a pixel lower each in Chromium's thread than in the Markdown crate (and on the crate's own dev page), 0.11px over the reply, which puts the end of the thread a pixel lower and everything over it with it (HE-141, G3.2, SwiftShader's WebGPU); the plan's 3%, lower where it measured lower"
+    },
+    {
+      "name": "thread.tools.open",
+      "path": "/t/TES-1",
+      "query": {
+        "page": "thread",
+        "task": "TES-1",
+        "still": "1",
+        "scrollbars": "0"
+      },
+      "clip": "[data-autoscroll]",
+      "threshold": 2.5,
+      "outside": 0.1,
+      "why": "scripts/thread-seed.sh's threads: the React task page's thread pane ([data-autoscroll]) against ?page=thread. The group's earlier calls shown, the todo list and the failed command opened, at the top. Measured 2.16%, 0.00% outside (HE-141, G3.2, SwiftShader's WebGPU); the plan's 3%, lower where it measured lower",
+      "replay": ["wheel -3000", "click Show 3 earlier tool calls", "click 4 items", "click pnpm vitest run apps/web/src/components/board"]
+    },
+    {
+      "name": "thread.subagent",
+      "path": "/t/TES-2",
+      "query": {
+        "page": "thread",
+        "task": "TES-2",
+        "still": "1",
+        "scrollbars": "0"
+      },
+      "clip": "[data-autoscroll]",
+      "threshold": 2.2,
+      "outside": 0.3,
+      "why": "scripts/thread-seed.sh's threads: the React task page's thread pane ([data-autoscroll]) against ?page=thread. A subagent's row opened: its prompt, calls and reply. Measured 1.82%, 0.20% outside (HE-141, G3.2, SwiftShader's WebGPU); the plan's 3%, lower where it measured lower",
+      "replay": ["click Read the release notes"]
+    },
+    {
+      "name": "thread.subagent.own",
+      "path": "/t/TES-2",
+      "query": {
+        "page": "thread",
+        "task": "TES-2",
+        "still": "1",
+        "scrollbars": "0",
+        "composer": "1"
+      },
+      "clip": "[data-thread]",
+      "threshold": 1.5,
+      "outside": 0.32,
+      "why": "scripts/thread-seed.sh's threads: the React task page's whole thread ([data-thread]: the subagent's bar, the scroller and the composer) against ?page=thread&composer=1. The subagent's own thread in place of the main one. Measured 1.14%, 0.21% outside (the tool group's second row, a pixel taller) (HE-141, G3.2, SwiftShader's WebGPU); the plan's 3%, lower where it measured lower",
+      "replay": ["click Open subagent thread"]
+    },
+    {
+      "name": "thread.running",
+      "path": "/t/TES-3",
+      "query": {
+        "page": "thread",
+        "task": "TES-3",
+        "still": "1",
+        "scrollbars": "0"
+      },
+      "clip": "[data-autoscroll]",
+      "threshold": 1.5,
+      "outside": 0.1,
+      "why": "scripts/thread-seed.sh's threads: the React task page's thread pane ([data-autoscroll]) against ?page=thread. A turn still going: a call running, Working…. Measured 1.02%, 0.00% outside (HE-141, G3.2, SwiftShader's WebGPU); the plan's 3%, lower where it measured lower"
+    },
+    {
+      "name": "thread.streaming",
+      "path": "/t/TES-5",
+      "query": {
+        "page": "thread",
+        "task": "TES-5",
+        "still": "1",
+        "scrollbars": "0"
+      },
+      "clip": "[data-autoscroll]",
+      "threshold": 2,
+      "outside": 0.1,
+      "why": "scripts/thread-seed.sh's threads: the React task page's thread pane ([data-autoscroll]) against ?page=thread. A reply being written (streamed text, a paragraph each) under the turn's calls. Measured 1.47%, 0.02% outside (HE-141, G3.2, SwiftShader's WebGPU); the plan's 3%, lower where it measured lower"
+    },
+    {
+      "name": "thread.long",
+      "path": "/t/TES-4",
+      "query": {
+        "page": "thread",
+        "task": "TES-4",
+        "still": "1",
+        "scrollbars": "0"
+      },
+      "clip": "[data-autoscroll]",
+      "threshold": 2.5,
+      "outside": 0.1,
+      "why": "scripts/thread-seed.sh's threads: the React task page's thread pane ([data-autoscroll]) against ?page=thread. Over 300 items (a window, older ones paged): scrolled to the end. Measured 2.08%, 0.00% outside (HE-141, G3.2, SwiftShader's WebGPU); the plan's 3%, lower where it measured lower"
+    },
+    {
+      "name": "thread.long.middle",
+      "path": "/t/TES-4",
+      "query": {
+        "page": "thread",
+        "task": "TES-4",
+        "still": "1",
+        "scrollbars": "0"
+      },
+      "clip": "[data-autoscroll]",
+      "threshold": 2.6,
+      "outside": 0.1,
+      "why": "scripts/thread-seed.sh's threads: the React task page's thread pane ([data-autoscroll]) against ?page=thread. The same, 3000px up from the end. Measured 2.24%, 0.00% outside (HE-141, G3.2, SwiftShader's WebGPU); the plan's 3%, lower where it measured lower",
+      "replay": ["wheel -3000"]
+    },
+    {
+      "name": "thread.long.top",
+      "path": "/t/TES-4",
+      "query": {
+        "page": "thread",
+        "task": "TES-4",
+        "still": "1",
+        "scrollbars": "0"
+      },
+      "clip": "[data-autoscroll]",
+      "threshold": 2.9,
+      "outside": 0.1,
+      "why": "scripts/thread-seed.sh's threads: the React task page's thread pane ([data-autoscroll]) against ?page=thread. The same scrolled to the top: the page before the window loaded in front of it. Measured 2.52%, 0.00% outside (HE-141, G3.2, SwiftShader's WebGPU); the plan's 3%, lower where it measured lower",
+      "replay": ["wheel -30000", "wheel -30000"]
+    },
+    {
+      "name": "changes.unified",
+      "path": "/profile/test?task=TES-1",
+      "seed": "tests/parity/ui-seed-code.sh",
+      "steps": ["click text=Changes", "wait src/util.ts", "sleep 1500"],
+      "query": {
+        "page": "task",
+        "task": "TES-1",
+        "tab": "changes"
+      },
+      "threshold": 2.1,
+      "outside": 0.3,
+      "why": "G4.1: the Changes tab, every file's diff unified and highlighted, on a server started with --seed --demo --no-agents and tests/parity/ui-seed-code.sh run on it (these screens need the seeded project, so they run on a server of their own: --only 'changes|code'). The board behind the dialog is the Default profile's on the GPUI page and test's on the React one. Measured 1.68%, 0.13% outside"
+    },
+    {
+      "name": "changes.split",
+      "path": "/profile/test?task=TES-1",
+      "seed": "tests/parity/ui-seed-code.sh",
+      "steps": ["click text=Changes", "wait src/util.ts", "click text=split", "sleep 1500"],
+      "query": {
+        "page": "task",
+        "task": "TES-1",
+        "tab": "changes",
+        "layout": "split"
+      },
+      "threshold": 2.7,
+      "outside": 0.4,
+      "why": "G4.1: the same, side by side. Measured 2.29%, 0.17% outside"
+    },
+    {
+      "name": "changes.comment",
+      "path": "/profile/test?task=TES-1",
+      "seed": "tests/parity/ui-seed-code.sh",
+      "steps": [
+        "click text=Changes",
+        "wait src/util.ts",
+        "click text=util.ts",
+        "wait css=[data-diff=\"src/util.ts\"]",
+        "sleep 800",
+        "click css=[data-diff=\"src/util.ts\"] [data-i=\"4\"] span >> nth=0",
+        "press n",
+        "type Why lower case?",
+        "press Enter",
+        "wait text=not sent yet",
+        "sleep 1500"
+      ],
+      "query": {
+        "page": "task",
+        "task": "TES-1",
+        "tab": "changes",
+        "file": "src/util.ts",
+        "comment": "src/util.ts:3:Why lower case?"
+      },
+      "threshold": 3.1,
+      "outside": 1.2,
+      "why": "G4.1: one file picked, a comment for the agent added on a line (picked by its number, `n`, typed, Enter; the GPUI page adds it with `comment=`) and the review bar. Measured 2.69%, 1.24% outside before the composer showed the comment as a chip over its field (G3.4, which moves the review bar up 63px as React's does); since, 2.19%, 0.81% outside"
+    },
+    {
+      "name": "changes.large",
+      "path": "/profile/test?task=TES-2",
+      "seed": "tests/parity/ui-seed-code.sh",
+      "steps": [
+        "click text=Changes",
+        "wait big.ts",
+        "sleep 1500",
+        "eval document.querySelector('[data-testid=changes-view] .overflow-auto.bg-bg').scrollTop = 2000",
+        "sleep 1000"
+      ],
+      "query": {
+        "page": "task",
+        "task": "TES-2",
+        "tab": "changes",
+        "scroll": "2000"
+      },
+      "threshold": 3.8,
+      "outside": 0.3,
+      "why": "G4.1: a diff of 1,200 added lines (a virtual list on the GPUI page) scrolled 2,000px down, the file's header kept at the top. All but glyph edges: measured 3.38%, 0.13% outside"
+    },
+    {
+      "name": "code.tree",
+      "path": "/profile/test?task=TES-1",
+      "seed": "tests/parity/ui-seed-code.sh",
+      "steps": ["click text=Code", "wait README.md", "sleep 1500"],
+      "query": {
+        "page": "task",
+        "task": "TES-1",
+        "tab": "code"
+      },
+      "threshold": 1.2,
+      "outside": 0.3,
+      "why": "G4.2: the Code tab on its tree, the README's preview shown until a file is picked. Measured 0.75%, 0.17% outside"
+    },
+    {
+      "name": "code.file",
+      "path": "/profile/test?task=TES-1",
+      "seed": "tests/parity/ui-seed-code.sh",
+      "steps": ["click text=Code", "wait README.md", "click text=src", "click text=util.ts", "wait text=toLowerCase", "sleep 1500"],
+      "query": {
+        "page": "task",
+        "task": "TES-1",
+        "tab": "code",
+        "open": "src/util.ts"
+      },
+      "threshold": 1.5,
+      "outside": 0.3,
+      "why": "G4.2: a file, highlighted, its folder opened in the tree. Measured 1.08%, 0.17% outside"
+    },
+    {
+      "name": "composer.draft",
+      "path": "/profile/Default?task=DEMO-3",
+      "query": {
+        "page": "task",
+        "task": "DEMO-3"
+      },
+      "actions": [
+        {
+          "click": [640, 800]
+        },
+        {
+          "type": "Fix the login page so it remembers the last user"
+        },
+        {
+          "press": "Shift+Enter"
+        },
+        {
+          "type": "and add a test for it"
+        }
+      ],
+      "threshold": 1.5,
+      "outside": 0.42,
+      "why": "G3.4: the composer of a task in progress (its Thread tab), focused, two lines typed (clicked and typed on both pages: GPUI has a real text field). Measured 1.25%, 0.28% outside; the page around it (task.thread) is 1.19% of that"
+    },
+    {
+      "name": "composer.mode",
+      "path": "/profile/Default?task=DEMO-3",
+      "query": {
+        "page": "task",
+        "task": "DEMO-3"
+      },
+      "actions": [
+        {
+          "click": [300, 828]
+        }
+      ],
+      "threshold": 1.6,
+      "outside": 0.3,
+      "why": "G3.4: the permission mode's menu open over the composer (ModeSelect). Measured 1.49%, 0.20% outside, over the 1.19% of the page around it (task.thread): its rows' 17.25px lines are 17 in GPUI, which moves the menu's top a pixel"
+    },
+    {
+      "name": "composer.completion",
+      "path": "/profile/Default?task=DEMO-3",
+      "query": {
+        "page": "task",
+        "task": "DEMO-3"
+      },
+      "actions": [
+        {
+          "click": [640, 800]
+        },
+        {
+          "type": "See @DEMO"
+        }
+      ],
+      "threshold": 2.3,
+      "outside": 0.3,
+      "why": "G3.4: the `@` list of projects and tasks over the field (RefMenu: over the caret's line where there's more room). Measured 1.81%, 0.18% outside: ten rows of text on the 1.19% of the page around it (task.thread)"
+    },
+    {
+      "name": "composer.skills",
+      "path": "/profile/Default?task=DEMO-3",
+      "query": {
+        "page": "task",
+        "task": "DEMO-3"
+      },
+      "actions": [
+        {
+          "click": [640, 800]
+        },
+        {
+          "type": "/"
+        },
+        {
+          "wait": 1000
+        }
+      ],
+      "threshold": 2.9,
+      "outside": 0.3,
+      "why": "G3.4: the `/` menu of the board's commands and the host's skills (tasks.skills: which skills depends on the host's agent config, the same on both pages), its first row outlined as React's `[data-selected]` rule (the board's lasso's) outlines it. Measured 2.23%, 0.18% outside: nine rows of text on the 1.19% of the page around it"
+    },
+    {
+      "name": "composer.attachment",
+      "path": "/profile/Default?task=DEMO-3",
+      "steps": [
+        "wait Something being worked on",
+        "eval (() => { const dt = new DataTransfer(); dt.items.add(new File(['hello\\n'], 'notes.txt', { type: 'text/plain' })); document.querySelector('textarea[placeholder^=\"Add extra\"]').dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true })); return true })()",
+        "wait notes.txt"
+      ],
+      "query": {
+        "page": "task",
+        "task": "DEMO-3",
+        "attach": "notes.txt"
+      },
+      "threshold": 1.5,
+      "outside": 0.33,
+      "why": "G3.4: a file attached in the composer (pasted on the React page, `attach=` on the GPUI page; both upload it with attachments.upload). Measured 1.20%, 0.22% outside"
+    },
+    {
+      "name": "composer.phone",
+      "path": "/profile/Default?task=DEMO-3",
+      "size": "390x844",
+      "query": {
+        "page": "task",
+        "task": "DEMO-3"
+      },
+      "threshold": 2.65,
+      "touch": true,
+      "outside": 0.6,
+      "why": "G3.4: the composer on a phone: the model and effort shrunk, the buttons 36 high (narrow:h-9). Measured 2.86%, 0.76% outside; with touch (G6.1, the empty thread's notice in `narrow:px-3 narrow:pt-4`) 2.11%, 0.38%"
+    },
+    {
+      "name": "analytics.report",
+      "path": "/analytics",
+      "storage": {
+        "ia.analytics.tab": "{\"value\":\"report\"}",
+        "ia.analytics.preset": "{\"value\":\"last_30\"}"
+      },
+      "seed": "tests/parity/analytics-seed.sh",
+      "threshold": 3,
+      "outside": 1.2,
+      "why": "G5.4: the Report tab over the last 30 days of tests/parity/analytics-seed.sh's rows (on a fresh --demo server): tiles, active time per day, the task table. Measured 2.27%, 0.81% outside (HE-141): glyph edges, and table rows a pixel apart where Chromium's fractional rows round the other way"
+    },
+    {
+      "name": "analytics.report.tip",
+      "path": "/analytics",
+      "storage": {
+        "ia.analytics.tab": "{\"value\":\"report\"}",
+        "ia.analytics.preset": "{\"value\":\"last_30\"}"
+      },
+      "actions": [
+        {
+          "move": [1166, 440]
+        },
+        {
+          "wait": 500
+        }
+      ],
+      "seed": "tests/parity/analytics-seed.sh",
+      "threshold": 3,
+      "outside": 1.25,
+      "why": "G5.4: a day's bar of the Report's chart hovered: its tooltip (the day, each project's time, the total). Measured 2.31%, 0.82% outside"
+    },
+    {
+      "name": "board.notices",
+      "path": "/",
+      "answers": {
+        "host.info": { "read_only": true, "rehearsal": { "from": "/home/me/.local/share/old-board", "imported_at": "2026-03-02T10:20:30.000Z" } }
+      },
+      "actions": [{ "deploy": "next" }, { "reject": { "_tag": "Conflict", "message": "The task has changed since: open it again to see what it says now." } }],
+      "threshold": 2.3,
+      "outside": 0.4,
+      "why": "HE-141: what the board says over its pages: a rehearsal's strip (`host.info` says it's read-only), New version · Reload (the page's host serves another build) and the bar of a failure nobody caught. Measured 1.86%, 0.27% outside, as the stock board's"
+    },
+    {
+      "name": "analytics.report.custom",
+      "path": "/analytics",
+      "storage": {
+        "ia.analytics.tab": "{\"value\":\"report\"}",
+        "ia.analytics.preset": "{\"value\":\"custom\"}",
+        "ia.analytics.custom": "{\"value\":{\"from\":\"2026-03-02\",\"to\":\"2026-03-05\"}}"
+      },
+      "seed": "tests/parity/analytics-seed.sh",
+      "threshold": 1.7,
+      "outside": 0.25,
+      "why": "HE-141: a custom range's two date fields in the filters, over days with nothing in them. Measured 1.26%, 0.10% outside: glyph edges; Chromium spaces a date input's fields a pixel apart and has its own calendar icon"
+    },
+    {
+      "name": "analytics.report.day",
+      "path": "/analytics",
+      "storage": {
+        "ia.analytics.tab": "{\"value\":\"report\"}",
+        "ia.analytics.preset": "{\"value\":\"yesterday\"}"
+      },
+      "seed": "tests/parity/analytics-seed.sh",
+      "threshold": 3,
+      "outside": 0.5,
+      "why": "G5.4: Yesterday: the day's timeline (you, agents' lanes, prompt ticks, hour lines) in place of the chart. Measured 1.99%, 0.33% outside"
+    },
+    {
+      "name": "analytics.calendar.month",
+      "path": "/analytics",
+      "storage": {
+        "ia.analytics.tab": "{\"value\":\"calendar\"}",
+        "ia.analytics.calMode": "{\"value\":\"month\"}"
+      },
+      "seed": "tests/parity/analytics-seed.sh",
+      "threshold": 2,
+      "outside": 0.85,
+      "why": "G5.4: the Calendar's month grid (days' totals, fill bars, top projects, prompts) and today's detail. Measured 1.35%, 0.56% outside"
+    },
+    {
+      "name": "analytics.calendar.week",
+      "path": "/analytics",
+      "storage": {
+        "ia.analytics.tab": "{\"value\":\"calendar\"}",
+        "ia.analytics.calMode": "{\"value\":\"week\"}"
+      },
+      "actions": [
+        {
+          "click": [387, 69]
+        },
+        {
+          "move": [1000, 880]
+        },
+        {
+          "wait": 500
+        }
+      ],
+      "seed": "tests/parity/analytics-seed.sh",
+      "threshold": 2.3,
+      "outside": 0.35,
+      "why": "G5.4: the Calendar's week grid, a week back (Previous), opened at the first hour worked: prompting blocks and agents' lanes. Measured 1.53%, 0.23% outside"
+    },
+    {
+      "name": "analytics.context",
+      "path": "/analytics",
+      "storage": {
+        "ia.analytics.tab": "{\"value\":\"context\"}",
+        "ia.analytics.preset": "{\"value\":\"last_30\"}"
+      },
+      "seed": "tests/parity/analytics-seed.sh",
+      "threshold": 3,
+      "outside": 1.6,
+      "why": "G5.4: the Context tab: tiles, the histogram of turns' contexts, the limits table (Chromium's auto table layout), compactions. Measured 2.29%, 1.07% outside: rows a pixel apart, as the report's"
+    },
+    {
+      "name": "analytics.tokens",
+      "path": "/analytics",
+      "size": "1600x2600",
+      "storage": {
+        "ia.analytics.tab": "{\"value\":\"tokens\"}",
+        "ia.analytics.preset": "{\"value\":\"last_30\"}"
+      },
+      "seed": "tests/parity/analytics-seed.sh",
+      "threshold": 3,
+      "outside": 0.45,
+      "why": "G5.4: the Tokens tab over the last 30 days of tests/parity/analytics-seed.sh's rows, the whole page at 1600x2600: the measures, tiles, all tokens by day, the prompt cache and its hit rate by day, what they were spent on, models, tasks, reviews and their tables. Measured 2.46%, 0.30% outside (HE-141): glyph edges, and rows a pixel apart where Chromium's fractional heights round the other way"
+    },
+    {
+      "name": "analytics.tokens.cost",
+      "path": "/analytics",
+      "size": "1600x900",
+      "storage": {
+        "ia.analytics.tab": "{\"value\":\"tokens\"}",
+        "ia.analytics.preset": "{\"value\":\"last_7\"}"
+      },
+      "actions": [
+        {
+          "click": [617, 130]
+        },
+        {
+          "move": [120, 600]
+        },
+        {
+          "wait": 500
+        }
+      ],
+      "seed": "tests/parity/analytics-seed.sh",
+      "threshold": 2,
+      "outside": 0.38,
+      "why": "G5.4: the Tokens tab over the last 7 days with Cost picked in the Measure toggle (the chart's $ ticks, the weekday labels). Measured 1.36%, 0.25% outside"
+    },
+    {
+      "name": "analytics.disk",
+      "path": "/analytics",
+      "size": "1600x900",
+      "storage": {
+        "ia.analytics.tab": "{\"value\":\"disk\"}"
+      },
+      "seed": "tests/parity/analytics-seed.sh",
+      "threshold": 3,
+      "outside": 1.65,
+      "why": "G5.4: the Disk tab on the demo board: tiles (two-line hints), the project's bar and its legend, the project table opened (one project), the notes with the host's disk. Measured 2.84%, 1.10% outside: the five tiles are 115.75px tall in Chromium and 115 here, which moves everything under them a pixel or two; the 'in N ms' and free space can change between the two pages"
+    },
+    {
+      "name": "sidebar.usage",
+      "path": "/",
+      "size": "1600x900",
+      "seed": "tests/parity/usage-seed.sh",
+      "threshold": 2,
+      "outside": 0.4,
+      "why": "G5.4: the sidebar's usage panel (Usage left, the Default config, its fetch's error) over the demo board, after tests/parity/usage-seed.sh (on a fresh --demo server: it points the config at an empty folder before showing its usage, so no real login is read). Measured 1.63%, 0.27% outside: the board's own (2%, G2.2's), the panel matches but for USAGE LEFT's letter spacing (tracking-wide), which GPUI has no style for"
+    },
+    {
+      "name": "sidebar.usageGroups",
+      "path": "/",
+      "size": "1600x900",
+      "seed": "tests/parity/usage-groups-seed.sh",
+      "threshold": 2,
+      "outside": 0.4,
+      "why": "HE-150: an Antigravity config's limits in the sidebar's usage panel, under the group of models each is for, with the config's running-low icon. On a `--demo --fake-claude` server of its own with tests/parity/usage-groups-seed.sh run on it (a stand-in agy in the server's folder). Measured 1.69%, 0.29% outside: the board's own (2%, G2.2's)"
+    },
+    {
+      "name": "settings.configsAntigravity",
+      "path": "/settings/configs",
+      "seed": "tests/parity/usage-groups-seed.sh",
+      "threshold": 1.5,
+      "outside": 0.6,
+      "why": "HE-150: Settings → Agent configs with two ACP configs: Antigravity's has Show usage, the other's doesn't. On sidebar.usageGroups' server. The Antigravity command, a long path, is cut with an ellipsis. Measured 1.29%, 0.47% outside"
+    },
+    {
+      "name": "settings.hosts",
+      "path": "/settings/hosts",
+      "threshold": 1.35,
+      "outside": 0.45,
+      "why": "G5.1/G5.2: Settings → Hosts: the host row (link state, version, what it is for), Nearby hosts. On an unseeded `--demo` server. Measured 0.89%, 0.29% outside text and icons. B is the GPUI shell at the same path"
+    },
+    {
+      "name": "settings.profiles",
+      "path": "/settings/profiles",
+      "threshold": 0.7,
+      "outside": 0.05,
+      "why": "G5.1/G5.2: Settings → Profiles: the profiles by name, each host's row. On an unseeded `--demo` server. Measured 0.44%, 0.00% outside text and icons. B is the GPUI shell at the same path"
+    },
+    {
+      "name": "settings.archived",
+      "path": "/settings/archived",
+      "threshold": 0.75,
+      "outside": 0.05,
+      "why": "G5.1/G5.2: Settings → Archived projects, empty. On an unseeded `--demo` server. Measured 0.48%, 0.00% outside text and icons. B is the GPUI shell at the same path"
+    },
+    {
+      "name": "settings.plugins",
+      "path": "/settings/plugins",
+      "threshold": 1.9,
+      "outside": 0.9,
+      "why": "G5.1/G5.2: Settings → Plugins: the demo's Docs and Notes, each with its own section of settings in a frame as tall as its page (G5.5). On an unseeded `--demo` server. Measured 1.65%, 0.63% outside text and icons (1.95% and 0.97% before G5.5 drew the frames): text edges, and the cards' bottom edges a pixel apart as each frame's height rounds. B is the GPUI shell at the same path"
+    },
+    {
+      "name": "plugin.docs",
+      "path": "/docs",
+      "steps": ["wait css=iframe", "sleep 2500"],
+      "mask": ["iframe"],
+      "threshold": 1,
+      "why": "G5.5: the docs plugin's first page (a redirect to the Default profile's documents) under its header, the frame left out (`mask`): what's outside the frame. On an unseeded `--demo` server. Measured 0.76% of what's left, 0.02% outside text and icons: text edges and the sidebar's status bar"
+    },
+    {
+      "name": "plugin.docs.frame",
+      "path": "/docs",
+      "steps": ["wait css=iframe", "sleep 2500"],
+      "threshold": 0.5,
+      "why": "G5.5: the same page with the frame: the plugin's HTML in the frames layer, drawn by Chromium in both. Measured 0.15%, 0.00% outside text and icons"
+    },
+    {
+      "name": "plugin.notes",
+      "path": "/notes",
+      "steps": ["wait css=iframe", "sleep 1500"],
+      "threshold": 0.5,
+      "why": "G5.5: the example notes plugin's page, with its frame (the board's theme in the frame's :root). Measured 0.15%, 0.00% outside text and icons"
+    },
+    {
+      "name": "settings.assistant",
+      "path": "/settings/assistant",
+      "threshold": 1,
+      "outside": 0.05,
+      "why": "G5.1/G5.2: Settings → Assistant: the profile's Google card (assistant.google). On an unseeded `--demo` server. Measured 0.66%, 0.01% outside text and icons. B is the GPUI shell at the same path"
+    },
+    {
+      "name": "settings.notifications",
+      "path": "/settings/notifications",
+      "threshold": 1,
+      "outside": 0.15,
+      "why": "G5.1/G5.2: Settings → Notifications: this browser's settings. On an unseeded `--demo` server. Measured 0.65%, 0.10% outside text and icons. B is the GPUI shell at the same path"
+    },
+    {
+      "name": "settings.shortcuts",
+      "path": "/settings/shortcuts",
+      "threshold": 1.35,
+      "outside": 0.15,
+      "why": "G5.1/G5.2: Settings → Keyboard shortcuts. On an unseeded `--demo` server. Measured 0.88%, 0.08% outside text and icons. B is the GPUI shell at the same path"
+    },
+    {
+      "name": "settings.voice",
+      "path": "/settings/voice",
+      "threshold": 1.3,
+      "outside": 0.05,
+      "why": "G5.1/G5.2: Settings → Voice input: the speech models (speech.status). On an unseeded `--demo` server. Measured 0.86%, 0.01% outside text and icons. B is the GPUI shell at the same path"
+    },
+    {
+      "name": "settings.server",
+      "path": "/settings/server",
+      "threshold": 1.5,
+      "outside": 0.15,
+      "why": "G5.1/G5.2: Settings → Server (admin.status, host.info). On an unseeded `--demo` server. Measured 0.98%, 0.09% outside text and icons. B is the GPUI shell at the same path"
+    },
+    {
+      "name": "settings.network",
+      "path": "/settings/network",
+      "threshold": 0.7,
+      "outside": 0.05,
+      "why": "G5.1/G5.2: Settings → Network access: the board's URL, Phones (hub.devices.list). On an unseeded `--demo` server. Measured 0.45%, 0.00% outside text and icons. B is the GPUI shell at the same path"
+    },
+    {
+      "name": "settings.experiments",
+      "path": "/settings/experiments",
+      "threshold": 0.65,
+      "outside": 0.05,
+      "mask": ["section div.mt-5 > div:last-child [role=switch] > span"],
+      "why": "G5.1/G5.2: Settings → Experiments. On an unseeded `--demo` server. Measured 0.42%, 0.01% outside text and icons. B is the GPUI shell at the same path. G6.3 added *Use the new UI*, on in B and off in A by design (each page is the UI it names), so its switch is masked"
+    },
+    {
+      "name": "settings.host",
+      "path": "/settings/hosts",
+      "replay": ["click Configure"],
+      "threshold": 2.7,
+      "outside": 0.2,
+      "why": "G5.1/G5.2: A host's page (Configure, replayed on both pages): version, settings sync, terminal tools, SOCKS proxy, telemetry. On an unseeded `--demo` server. Measured 2.38%, 0.12% outside text and icons: over the settings' 1.5% because glyph edges in the page's long paragraphs (the layout, measured outside text, is 0.13%). B is the GPUI shell at the same path"
+    },
+    {
+      "name": "settings.push",
+      "path": "/settings/notifications",
+      "size": "1600x1100",
+      "storage": {
+        "ia.notifications": "{\"mode\":\"notify\",\"events\":{\"attention\":true,\"review\":true,\"merge\":false,\"done\":false},\"count\":true}"
+      },
+      "seed": "tests/parity/push-seed.sh",
+      "threshold": 2.5,
+      "outside": 0.6,
+      "why": "R7.11: Settings → Notifications with notifications on: the browser's permission (the test server hands out an open token, so both pages say it's a preview), Try it, Turn on push for this device and the board's other devices (two from push-seed.sh, one with its last error), each with its events. On a `--demo` server of its own (the seed changes the plain settings.notifications screen). Measured 2.01%, 0.48% outside text and icons: the rest is a pixel the permission's note puts under it (Chromium's box starts on a half pixel). B is the GPUI shell at the same path"
+    },
+    {
+      "name": "settings.host.desktop",
+      "path": "/settings/hosts",
+      "size": "1600x2100",
+      "replay": ["click Configure"],
+      "setup": [
+        ["desktop.setEnabled", { "enabled": true }],
+        ["desktop.check", null]
+      ],
+      "threshold": 2.7,
+      "outside": 0.55,
+      "why": "HE-141: a host's page, whole, on a host whose agents run and whose Cua Driver is the fake one (--fake-claude --fake-desktop), with computer use on and the driver started: its Computer use section under Server. Measured 2.18%, 0.35% outside text and icons: the paragraphs' glyph edges, and the driver's path, which Chromium breaks anywhere (break-all)"
+    },
+    {
+      "name": "settings.host.telemetry",
+      "path": "/settings/hosts",
+      "size": "1600x1500",
+      "replay": ["click Configure"],
+      "seed": "tests/parity/telemetry-seed.sh",
+      "threshold": 2.6,
+      "outside": 0.3,
+      "why": "R7.11: a host's page with its telemetry set (telemetry-seed.sh: a ClickHouse on a closed port, a user and a saved password, warnings, no agents' events): Sending, 0 waiting while nothing is queued, then Retrying with its error once the minute's metrics are. On a `--demo` server of its own (with push-seed.sh's, which this screen doesn't show), tall enough for the Telemetry section. Measured 1.95%, 0.13% outside text and icons (Sending); 2.16%, 0.21% (Retrying). B is the GPUI shell at the same path"
+    },
+    {
+      "name": "project.general",
+      "path": "/",
+      "replay": ["click Demo", "click Project settings"],
+      "threshold": 1.4,
+      "outside": 0.25,
+      "why": "G5.1/G5.2: A project's settings, General (the sidebar's project, then Project settings, replayed on both pages). On an unseeded `--demo` server. Measured 0.91%, 0.16% outside text and icons. B is the GPUI shell at the same path"
+    },
+    {
+      "name": "project.agents",
+      "path": "/",
+      "replay": ["click Demo", "click Project settings", "click Agents"],
+      "threshold": 0.75,
+      "outside": 0.05,
+      "why": "G5.1/G5.2: A project's settings, Agents. On an unseeded `--demo` server. Measured 0.47%, 0.00% outside text and icons. B is the GPUI shell at the same path"
+    },
+    {
+      "name": "project.worktrees",
+      "path": "/",
+      "replay": ["click Demo", "click Project settings", "click Worktrees"],
+      "threshold": 1.35,
+      "outside": 0.5,
+      "why": "G5.1/G5.2: A project's settings, Worktrees. On an unseeded `--demo` server. Measured 0.87%, 0.32% outside text and icons. B is the GPUI shell at the same path"
+    },
+    {
+      "name": "project.prompts",
+      "path": "/",
+      "replay": ["click Demo", "click Project settings", "click Prompts"],
+      "threshold": 2.9,
+      "outside": 1.9,
+      "why": "G5.1/G5.2: A project's settings, Prompts: the prompts (host.defaultPrompts) and the system prompt (projects.systemPrompt). On an unseeded `--demo` server. Measured 2.59%, 1.25% outside text and icons: over the settings' 1.5% because the prompts' text areas wrap a word sooner than Chromium's textareas (huntaway-editor's wrap), which moves the lines under it. B is the GPUI shell at the same path"
+    },
+    {
+      "name": "project.review",
+      "path": "/",
+      "replay": ["click Demo", "click Project settings", "click Review"],
+      "threshold": 1.4,
+      "outside": 0.25,
+      "why": "G5.1/G5.2: A project's settings, Review. On an unseeded `--demo` server. Measured 0.92%, 0.15% outside text and icons. B is the GPUI shell at the same path"
+    },
+    {
+      "name": "project.pull-requests",
+      "path": "/",
+      "replay": ["click Demo", "click Project settings", "click Pull requests"],
+      "threshold": 1.45,
+      "outside": 0.35,
+      "why": "G5.1/G5.2: A project's settings, Pull requests. On an unseeded `--demo` server. Measured 0.95%, 0.22% outside text and icons. B is the GPUI shell at the same path"
+    },
+    {
+      "name": "project.scripts",
+      "path": "/",
+      "replay": ["click Demo", "click Project settings", "click Status scripts"],
+      "threshold": 1.5,
+      "outside": 1.5,
+      "why": "G5.1/G5.2: A project's settings, Status scripts. On an unseeded `--demo` server. Measured 1.39%, 1.00% outside text and icons. B is the GPUI shell at the same path"
+    },
+    {
+      "name": "project.automations",
+      "path": "/",
+      "replay": ["click Demo", "click Project settings", "click Automations"],
+      "seed": "tests/parity/automations-seed.sh",
+      "threshold": 1.2,
+      "outside": 0.05,
+      "why": "G5.3: A project's settings, Automations: four automations (each kind of trigger; off, a webhook's, and one on with its next run a day off), on a `--demo --no-agents` server with tests/parity/automations-seed.sh run on it. Measured 0.76%, 0.01% outside text and icons: glyph edges"
+    },
+    {
+      "name": "project.automations.edit",
+      "path": "/",
+      "replay": ["click Demo", "click Project settings", "click Automations", "wheel 0", "wheel 0", "wheel 0", "wheel 0", "click Weekly dependency update"],
+      "seed": "tests/parity/automations-seed.sh",
+      "threshold": 1.5,
+      "outside": 0.3,
+      "why": "G5.3: an automation open in its editor (a daily trigger at two times on weekdays, a task to create, active hours, a precheck and a budget). The `wheel 0` steps give B's list the frames to be read before the row is clicked. Measured 1.10%, 0.14% outside: glyph edges; Chromium's time inputs space their fields a pixel apart, and its textarea has a resize grip"
+    },
+    {
+      "name": "project.automations.webhook",
+      "path": "/",
+      "replay": ["click Demo", "click Project settings", "click Automations", "wheel 0", "wheel 0", "wheel 0", "wheel 0", "click Triage new issues"],
+      "seed": "tests/parity/automations-seed.sh",
+      "threshold": 1.6,
+      "outside": 0.2,
+      "why": "G5.3: a webhook automation in its editor: its URL, the host's public address, the secret, its filters and coalescing. Measured 1.19%, 0.05% outside: glyph edges, and the URL's hint wrapping a word sooner"
+    },
+    {
+      "name": "agents.configs",
+      "path": "/settings/configs",
+      "threshold": 0.8,
+      "outside": 0.05,
+      "why": "G5.1/G5.2: Settings → Agent configs, on a host that runs agents. On a `--demo --fake-claude` server of their own (`--only '^agents\\.'`), where the host can run agents. Measured 0.53%, 0.01% outside text and icons. B is the GPUI shell at the same path"
+    },
+    {
+      "name": "agents.tools",
+      "path": "/settings/tools",
+      "threshold": 1.05,
+      "outside": 0.05,
+      "why": "G5.1/G5.2: Settings → Skills and MCP: the built-in skills (agentTools.get). On a `--demo --fake-claude` server of their own (`--only '^agents\\.'`), where the host can run agents. Measured 0.70%, 0.01% outside text and icons. B is the GPUI shell at the same path"
+    },
+    {
+      "name": "agents.profiles",
+      "path": "/settings/profiles",
+      "threshold": 0.7,
+      "outside": 0.05,
+      "why": "G5.1/G5.2: Settings → Profiles, on a host that runs agents. On a `--demo --fake-claude` server of their own (`--only '^agents\\.'`), where the host can run agents. Measured 0.46%, 0.00% outside text and icons. B is the GPUI shell at the same path"
+    },
+    {
+      "name": "agents.hosts",
+      "path": "/settings/hosts",
+      "threshold": 1.35,
+      "outside": 0.45,
+      "why": "G5.1/G5.2: Settings → Hosts, on a host that runs agents. On a `--demo --fake-claude` server of their own (`--only '^agents\\.'`), where the host can run agents. Measured 0.88%, 0.29% outside text and icons. B is the GPUI shell at the same path"
+    },
+    {
+      "name": "agents.host",
+      "path": "/settings/hosts",
+      "replay": ["click Configure"],
+      "threshold": 2.8,
+      "outside": 0.85,
+      "why": "G5.1/G5.2: A host's page on a host that runs agents: agent defaults, its configs and profiles. On a `--demo --fake-claude` server of their own (`--only '^agents\\.'`), where the host can run agents. Measured 2.54%, 0.55% outside text and icons: over the settings' 1.5% because glyph edges in the page's long paragraphs, and the agent defaults' paragraph wrapping a word sooner. B is the GPUI shell at the same path"
+    },
+    {
+      "name": "agents.profile-form",
+      "path": "/settings/profiles",
+      "replay": ["click Edit"],
+      "threshold": 1.1,
+      "outside": 0.1,
+      "why": "G5.1/G5.2: The Default profile's form (Edit, replayed on both pages), its foot sticky as ModalFooter's. On a `--demo --fake-claude` server of their own (`--only '^agents\\.'`), where the host can run agents. Measured 0.72%, 0.05% outside text and icons. B is the GPUI shell at the same path"
+    },
+    {
+      "name": "tint.profile-form",
+      "path": "/settings/profiles",
+      "size": "1600x2200",
+      "replay": ["click Edit", "click Instructions and skills"],
+      "setup": [
+        [
+          "profiles.update",
+          {
+            "id": "<Default profile's id>",
+            "patch": {
+              "tint": "#22c55e",
+              "reviewers": [
+                { "claude_config_id": null, "model": "opus", "effort": null, "skills": ["security-review"] },
+                { "claude_config_id": null, "model": null, "effort": "high" }
+              ],
+              "summarizers": [{ "claude_config_id": null, "model": "haiku", "effort": null, "name": "Short", "prompt": "Two lines." }]
+            }
+          }
+        ]
+      ],
+      "threshold": 1.7,
+      "outside": 0.55,
+      "why": "HE-141: a profile's form, nearly whole, on a board in its tint (#22c55e): the tint, the Asana account, two reviewers (one's instructions and skills open) and a summarizer with a prompt. On a `--demo --fake-claude` server of their own (`--only '^tint\\.'`). Measured 1.27%, 0.35% outside: glyph edges, and a pixel or two further down as Chromium's fractional heights round the other way; the instructions wrap a word sooner, and Chromium's text areas have a resize grip"
+    },
+    {
+      "name": "tint.board",
+      "path": "/",
+      "setup": [
+        [
+          "profiles.update",
+          {
+            "id": "<Default profile's id>",
+            "patch": {
+              "tint": "#22c55e",
+              "reviewers": [
+                { "claude_config_id": null, "model": "opus", "effort": null, "skills": ["security-review"] },
+                { "claude_config_id": null, "model": null, "effort": "high" }
+              ],
+              "summarizers": [{ "claude_config_id": null, "model": "haiku", "effort": null, "name": "Short", "prompt": "Two lines." }]
+            }
+          }
+        ]
+      ],
+      "threshold": 2,
+      "outside": 0.4,
+      "why": "HE-141: the board in its profile's tint (#22c55e): its surfaces, lines, text and accents take the hue, its statuses keep theirs. Measured 1.56%, 0.27% outside, as the stock board's"
+    },
+    {
+      "name": "agents.config-form",
+      "path": "/settings/configs",
+      "replay": ["click Edit"],
+      "threshold": 0.9,
+      "outside": 0.05,
+      "why": "G5.1/G5.2: The Default agent config's form (Edit, replayed on both pages). On a `--demo --fake-claude` server of their own (`--only '^agents\\.'`), where the host can run agents. Measured 0.59%, 0.03% outside text and icons. B is the GPUI shell at the same path"
+    },
+    {
+      "name": "thread.permission",
+      "path": "/t/TES-6",
+      "query": {
+        "page": "thread",
+        "task": "TES-6",
+        "still": "1",
+        "scrollbars": "0"
+      },
+      "clip": "[data-autoscroll]",
+      "threshold": 1.6,
+      "outside": 0.3,
+      "why": "scripts/thread-seed.sh's card threads (G3.3): the React task page's thread pane ([data-autoscroll]) against ?page=thread. A Bash call asked about, waiting: Allow, Always allow, Deny under its command. Measured 1.32%, 0.19% outside (HE-141, G3.3, SwiftShader's WebGPU)"
+    },
+    {
+      "name": "thread.question",
+      "path": "/t/TES-7",
+      "query": {
+        "page": "thread",
+        "task": "TES-7",
+        "still": "1",
+        "scrollbars": "0"
+      },
+      "clip": "[data-autoscroll]",
+      "threshold": 2.6,
+      "outside": 0.4,
+      "why": "scripts/thread-seed.sh's card threads (G3.3): the React task page's thread pane ([data-autoscroll]) against ?page=thread. Claude's AskUserQuestion with two questions, the second of several picks, each with its own answer's field. Measured 2.29%, 0.26% outside (HE-141, G3.3, SwiftShader's WebGPU)"
+    },
+    {
+      "name": "thread.plan",
+      "path": "/t/TES-8",
+      "query": {
+        "page": "thread",
+        "task": "TES-8",
+        "still": "1",
+        "scrollbars": "0"
+      },
+      "clip": "[data-autoscroll]",
+      "threshold": 2.8,
+      "outside": 0.4,
+      "why": "scripts/thread-seed.sh's card threads (G3.3): the React task page's thread pane ([data-autoscroll]) against ?page=thread. A plan presented with ExitPlanMode, waiting: the plan as Markdown, Approve into a mode, Keep planning. Measured 2.52%, 0.23% outside (HE-141, G3.3, SwiftShader's WebGPU); what's left is huntaway-markdown giving a document that starts with a list no top margin over its first item, which Chromium's prose gives 4px"
+    },
+    {
+      "name": "thread.board-question",
+      "path": "/t/TES-9",
+      "query": {
+        "page": "thread",
+        "task": "TES-9",
+        "still": "1",
+        "scrollbars": "0"
+      },
+      "clip": "[data-autoscroll]",
+      "threshold": 2.1,
+      "outside": 0.2,
+      "why": "scripts/thread-seed.sh's card threads (G3.3): the React task page's thread pane ([data-autoscroll]) against ?page=thread. The board's request_user_input: its options, an answer of one's own and Send. Measured 1.81%, 0.11% outside (HE-141, G3.3, SwiftShader's WebGPU)"
+    },
+    {
+      "name": "thread.a2ui",
+      "path": "/t/TES-10",
+      "query": {
+        "page": "thread",
+        "task": "TES-10",
+        "still": "1",
+        "scrollbars": "0"
+      },
+      "clip": "[data-autoscroll]",
+      "threshold": 2.9,
+      "outside": 1.3,
+      "why": "scripts/thread-seed.sh's card threads (G3.3): the React task page's thread pane ([data-autoscroll]) against ?page=thread. An interactive reply: Markdown, then a card of a text field, chips, a checkbox, a text area, a divider, an icon and two buttons. Measured 2.63%, 1.09% outside (HE-141, G3.3, SwiftShader's WebGPU)"
+    },
+    {
+      "name": "thread.html",
+      "path": "/t/TES-11",
+      "query": {
+        "page": "thread",
+        "task": "TES-11",
+        "still": "1",
+        "scrollbars": "0"
+      },
+      "clip": "[data-autoscroll]",
+      "threshold": 1.2,
+      "outside": 0.1,
+      "why": "scripts/thread-seed.sh's card threads (G3.3): the React task page's thread pane ([data-autoscroll]) against ?page=thread. An agent's HTML page (html_render) in its frame over the canvas, as tall as the page says. Measured 0.91%, 0.00% outside (HE-141, G3.3, SwiftShader's WebGPU); the page itself is Chromium's in both"
+    },
+    {
+      "name": "assistant",
+      "path": "/assistant/Default",
+      "seed": "tests/parity/assistant-seed.sh",
+      "threshold": 3,
+      "outside": 0.3,
+      "why": "G3.7: the profile's assistant at /assistant/<profile> (assistant.get with here), its task view full width on the Thread tab: the empty thread's notice, the composer, the key items' Working on. On a `--demo --no-agents --fake-claude` server with tests/parity/assistant-seed.sh. B is the GPUI shell at the same path. Measured 0.78%, 0.12% outside text and icons (HE-141, G3.7)"
+    },
+    {
+      "name": "assistant.memory",
+      "path": "/assistant/Default",
+      "seed": "tests/parity/assistant-seed.sh",
+      "threshold": 3,
+      "outside": 0.9,
+      "why": "G3.7: the assistant's Memory tab, USER.md open in its editor beside the list of files. On a `--demo --no-agents --fake-claude` server with tests/parity/assistant-seed.sh. B is the GPUI shell at the same path. Measured 1.18%, 0.60% outside text and icons (HE-141, G3.7)",
+      "replay": ["click Memory"]
+    },
+    {
+      "name": "assistant.brief",
+      "path": "/assistant/Default",
+      "seed": "tests/parity/assistant-seed.sh",
+      "threshold": 3,
+      "outside": 0.2,
+      "why": "G3.7: the assistant's Brief tab with no brief yet: the morning brief's template. On a `--demo --no-agents --fake-claude` server with tests/parity/assistant-seed.sh. B is the GPUI shell at the same path. Measured 0.88%, 0.06% outside text and icons (HE-141, G3.7)",
+      "replay": ["click Brief"]
+    },
+    {
+      "name": "assistant.routines",
+      "path": "/assistant/Default",
+      "seed": "tests/parity/assistant-seed.sh",
+      "threshold": 3,
+      "outside": 0.2,
+      "why": "G3.7: the assistant's Routines tab: a routine that's on (its next run a day off) and one paused. On a `--demo --no-agents --fake-claude` server with tests/parity/assistant-seed.sh. B is the GPUI shell at the same path. Measured 1.01%, 0.05% outside text and icons (HE-141, G3.7)",
+      "replay": ["click Routines"]
+    },
+    {
+      "name": "assistant.routines.edit",
+      "path": "/assistant/Default",
+      "seed": "tests/parity/assistant-seed.sh",
+      "threshold": 3,
+      "outside": 0.4,
+      "why": "G3.7: a routine opened in G5.3's editor from the Routines tab (its name clicked): Run in a fresh thread, what to do, its budget. On a `--demo --no-agents --fake-claude` server with tests/parity/assistant-seed.sh. B is the GPUI shell at the same path. Measured 1.41%, 0.20% outside text and icons (HE-141, G3.7)",
+      "replay": ["click Routines", "wheel 0", "wheel 0", "wheel 0", "wheel 0", "click Inbox check"]
+    },
+    {
+      "name": "assistant.actions",
+      "path": "/assistant/Default",
+      "seed": "tests/parity/assistant-seed.sh",
+      "threshold": 3,
+      "outside": 0.2,
+      "why": "G3.7: the assistant's Actions tab (approvalRules.log) with nothing in it yet. On a `--demo --no-agents --fake-claude` server with tests/parity/assistant-seed.sh. B is the GPUI shell at the same path. Measured 0.65%, 0.07% outside text and icons (HE-141, G3.7)",
+      "replay": ["click Actions"]
+    },
+    {
+      "name": "task.plan",
+      "path": "/profile/Default?task=DEMO-10",
+      "query": {
+        "page": "task",
+        "task": "DEMO-10",
+        "tab": "plan"
+      },
+      "steps": ["wait Plan a dark mode", "sleep 2000"],
+      "mask": ["iframe"],
+      "size": "1600x900",
+      "threshold": 2.5,
+      "outside": 0.5,
+      "why": "R7.2/G3.5: a task's plan (tasks.document): its bar (the label, the versions, Preview and Source, copy, download), the composer floating over it. The page itself is in a sandboxed frame (htmlFrame.ts), masked here (task.plan.frame has it). Measured 2.06–2.23%, 0.34–0.35% outside (the bar, and the composer's foot by the mask's edge); 2.11%, 0.34% with the GPUI page's frame (HE-141)."
+    },
+    {
+      "name": "task.plan.source",
+      "path": "/profile/Default?task=DEMO-10",
+      "query": {
+        "page": "task",
+        "task": "DEMO-10",
+        "tab": "plan"
+      },
+      "steps": ["wait Plan a dark mode", "sleep 1000"],
+      "replay": ["click Source"],
+      "size": "1600x900",
+      "threshold": 2.9,
+      "outside": 0.3,
+      "why": "R7.2/G3.5: the plan's source (Source, replayed on both pages): the HTML wrapped as `whitespace-pre-wrap` mono text under the bar, the composer over its foot. Measured 2.53–2.58%, 0.19–0.20% outside: glyph edges; the rows are wrapped as pre-wrap wraps them and laid out on Chromium's half pixels."
+    },
+    {
+      "name": "task.plan.frame",
+      "path": "/profile/Default?task=DEMO-10",
+      "query": {
+        "page": "task",
+        "task": "DEMO-10",
+        "tab": "plan"
+      },
+      "steps": ["wait Plan a dark mode", "wait css=iframe", "sleep 3000"],
+      "size": "1600x900",
+      "threshold": 1,
+      "outside": 0.3,
+      "why": "HE-141: the plan in its frame (the plan theme, frameDoc's policy and scripts), drawn by Chromium on both pages, the composer's parts cut out of the GPUI page's frame. Measured 0.77%, 0.21% outside: the bar's text, and the gradient over the frame's foot, which the GPUI page can't draw over a frame (the frames layer is over the canvas)"
+    },
+    {
+      "name": "task.diagram",
+      "path": "/profile/Default?task=DEMO-9",
+      "query": {
+        "page": "task",
+        "task": "DEMO-9",
+        "tab": "diagram"
+      },
+      "steps": ["wait css=img[alt=Diagram]", "sleep 1500"],
+      "size": "1600x900",
+      "threshold": 1.1,
+      "outside": 0.25,
+      "why": "HE-141: the demo's diagram, drawn by the page's mermaid.js on both (an image of its SVG; GPUI's a PNG of it at the screen's scale), fitted to the width, the zoom buttons over it. Measured 0.80%, 0.17% outside: label edges"
+    },
+    {
+      "name": "agents.skill-editor",
+      "path": "/settings/tools",
+      "replay": ["click New skill"],
+      "threshold": 1.5,
+      "outside": 0.5,
+      "why": "R7.2: Settings → Skills and MCP's New skill dialog (SkillEditor): the template SKILL.md in a 20-row mono text area. Measured 1.23%, 0.37% outside (its rows' half pixels). On a `--demo --fake-claude` server of their own (`--only '^agents\\.'`)."
+    },
+    {
+      "name": "agents.server-editor",
+      "path": "/settings/tools",
+      "replay": ["click Add MCP server"],
+      "threshold": 1.3,
+      "outside": 0.5,
+      "why": "R7.2: Settings → Skills and MCP's Add MCP server dialog (McpEditor), a stdio server's form. Measured 0.93%, 0.34% outside. On a `--demo --fake-claude` server of their own (`--only '^agents\\.'`)."
+    },
+    {
+      "name": "agents.source-adder",
+      "path": "/settings/tools",
+      "replay": ["click Add from git"],
+      "threshold": 1,
+      "outside": 0.1,
+      "why": "R7.2: Settings → Skills and MCP's Add from git dialog (SourceAdder). Measured 0.62%, 0.03% outside. On a `--demo --fake-claude` server of their own (`--only '^agents\\.'`)."
+    },
+    {
+      "name": "project.workflows",
+      "path": "/",
+      "replay": ["click Demo", "click Project settings", "click Workflows"],
+      "seed": "tests/parity/workflows-seed.sh",
+      "threshold": 2,
+      "why": "G5.3: a project's settings, Workflows: the project's switch, the presets and three workflows (one on), on a `--demo --no-agents` server with tests/parity/workflows-seed.sh run on it. Measured 0.76%, 0.03% outside text and icons"
+    },
+    {
+      "name": "project.workflows.canvas",
+      "path": "/",
+      "replay": ["click Demo", "click Project settings", "click Workflows", "wheel 0", "wheel 0", "wheel 0", "wheel 0", "click Work, pull request and review"],
+      "seed": "tests/parity/workflows-seed.sh",
+      "threshold": 2,
+      "why": "G5.3: a workflow with no automation in the canvas editor at 100%, its first column selected. Measured 1.36%, 0.02% outside: glyph edges, the diamonds' and lines' antialiasing"
+    },
+    {
+      "name": "project.workflows.canvas.zoomed",
+      "path": "/",
+      "replay": [
+        "click Demo",
+        "click Project settings",
+        "click Workflows",
+        "wheel 0",
+        "wheel 0",
+        "wheel 0",
+        "wheel 0",
+        "click Work, pull request and review",
+        "click Zoom out",
+        "click Zoom out"
+      ],
+      "seed": "tests/parity/workflows-seed.sh",
+      "threshold": 2,
+      "why": "G5.3: the same workflow zoomed out twice (64%): the nodes, their text and the lines laid out times the zoom. Measured 1.56%, 0.05% outside: glyphs at 8px, and the Zoom out button's tooltip GPUI shows under the pointer (Chromium's native title isn't in a screenshot)"
+    },
+    {
+      "name": "task.workflow-run",
+      "path": "/profile/Default?task=DEMO-1",
+      "query": {
+        "page": "task",
+        "task": "DEMO-1"
+      },
+      "replay": ["wheel 0", "wheel 0", "click Opinion"],
+      "seed": "tests/parity/workflows-seed.sh",
+      "threshold": 2,
+      "why": "G5.3: a workflow's run in its task's tab (WorkflowTabView): the reviewer that failed at once with no agents, and Run again; the details' list of the project's workflows beside it. Measured 1.03%, 0.18% outside: the board behind the dialog and the key items' section rules (G3.1's)"
+    },
+    {
+      "name": "project.workflows.values",
+      "path": "/",
+      "replay": ["click Demo", "click Project settings", "click Workflows", "wheel 0", "wheel 0", "wheel 0", "wheel 0", "click Label the plan"],
+      "seed": "tests/parity/workflows-seed.sh",
+      "threshold": 2,
+      "why": "G5.3: a workflow of checks, an A/B test and values (a task, a compose wired into a send) on the canvas, its start selected. Measured 1.52%, 0.03% outside: glyph edges, and the inspector's note wrapping a word sooner"
+    },
+    {
+      "name": "compare.side",
+      "path": "/profile/test",
+      "seed": "tests/parity/ui-seed-compare.sh",
+      "steps": ["wait Greet in French", "click opus", "wait Compare 3 tasks", "sleep 1500"],
+      "query": {
+        "page": "task",
+        "task": "TES-1",
+        "compare": ""
+      },
+      "threshold": 2.4,
+      "outside": 0.1,
+      "why": "R7.14: the fanout compare view (changes/Compare.tsx), side by side: the files overview, each task's summary and its diff (a bare ChangesView), opened on the React page from TES-1's model badge and on the GPUI page by the route (`&compare`). On a server started with --seed --demo --no-agents and tests/parity/ui-seed-compare.sh run on it (`--only '^compare\\.'`). Measured 2.06%, 0.01% outside: glyph edges"
+    },
+    {
+      "name": "compare.one",
+      "path": "/profile/test",
+      "seed": "tests/parity/ui-seed-compare.sh",
+      "steps": ["wait Greet in French", "click opus", "wait Compare 3 tasks", "click One at a time", "sleep 1500"],
+      "storage": {
+        "ia.compare.mode": "one"
+      },
+      "query": {
+        "page": "task",
+        "task": "TES-1",
+        "compare": ""
+      },
+      "threshold": 0.9,
+      "outside": 0.1,
+      "why": "R7.14: the compare view one at a time (the tabs, the overview with the shown task's column lit, the 340px summary and the diff). The React page gets there by a click, the GPUI page by `ia.compare.mode`. Measured 0.66%, 0.00% outside"
+    },
+    {
+      "name": "compare.pick",
+      "path": "/profile/test",
+      "seed": "tests/parity/ui-seed-compare.sh",
+      "steps": ["wait Greet in French", "click opus", "wait Compare 3 tasks", "click One at a time", "sleep 1500"],
+      "storage": {
+        "ia.compare.mode": "one"
+      },
+      "query": {
+        "page": "task",
+        "task": "TES-1",
+        "compare": ""
+      },
+      "replay": ["click Pick this one"],
+      "threshold": 2.2,
+      "outside": 0.5,
+      "why": "R7.14: Pick this one's dialog (replayed on both pages): what happens to the others, the tick boxes, the buttons. Measured 1.89%, 0.30% outside: the GPUI button's tooltip under the pointer (the React one is the browser's, not in the shot) and glyph edges"
+    },
+    {
+      "name": "learn.project",
+      "path": "/p/${HUNTAWAY_TEST_PROJECT}/learn",
+      "threshold": 1,
+      "outside": 0.2,
+      "why": "G4.3: a project's Learn page: its subject, with its levels, last sitting, guide, status and Continue. Measured 0.47%, 0.05% outside. On a `--seed --fake-claude` server of their own with tests/parity/ui-seed-learning.sh run on it (`--only '^learn\\.'`)."
+    },
+    {
+      "name": "learn.profile",
+      "path": "/profile/test/learn",
+      "threshold": 1,
+      "outside": 0.2,
+      "why": "G4.3: the profile's Learn page, its project's subject named under it. Measured 0.46%, 0.05% outside. On a `--seed --fake-claude` server of their own with tests/parity/ui-seed-learning.sh run on it (`--only '^learn\\.'`)."
+    },
+    {
+      "name": "learn.subject",
+      "path": "/p/${HUNTAWAY_TEST_PROJECT}/learn/${HUNTAWAY_TEST_SUBJECT}",
+      "mask": ["main"],
+      "threshold": 2.5,
+      "outside": 0.4,
+      "why": "G4.3: a subject's page: its thread's task view with the subject beside it (levels, build model, objectives, Remove). The thread and its composer (`main`) are G3.2's and G3.4's, compared on their screens, and masked here. Measured 1.64%, 0.10% outside. On a `--seed --fake-claude` server of their own with tests/parity/ui-seed-learning.sh run on it (`--only '^learn\\.'`)."
+    },
+    {
+      "name": "learn.guide",
+      "path": "/p/${HUNTAWAY_TEST_PROJECT}/learn/${HUNTAWAY_TEST_SUBJECT}/guide",
+      "actions": [
+        {
+          "wait": 2000
+        }
+      ],
+      "threshold": 2.7,
+      "outside": 1.3,
+      "why": "G4.3: the guide's first page: its pages beside it, a folded answer, and the exercise's code editor (huntaway-editor's CodeEditor, Monaco on the React page). Measured 1.81%, 0.87% outside. On a `--seed --fake-claude` server of their own with tests/parity/ui-seed-learning.sh run on it (`--only '^learn\\.'`)."
+    },
+    {
+      "name": "learn.guide.editor",
+      "path": "/p/${HUNTAWAY_TEST_PROJECT}/learn/${HUNTAWAY_TEST_SUBJECT}/guide/how-it-runs",
+      "actions": [
+        {
+          "wait": 2000
+        }
+      ],
+      "threshold": 1.5,
+      "outside": 0.3,
+      "why": "G4.3: a code editor on a repository file (src/add.c) at its lines, with clangd's status. Monaco underlines `<stdio.h>` (clangd's document link), which the GPUI editor doesn't. Measured 0.84%, 0.10% outside. On a `--seed --fake-claude` server of their own with tests/parity/ui-seed-learning.sh run on it (`--only '^learn\\.'`)."
+    },
+    {
+      "name": "learn.guide.hover",
+      "path": "/p/${HUNTAWAY_TEST_PROJECT}/learn/${HUNTAWAY_TEST_SUBJECT}/guide/how-it-runs",
+      "actions": [
+        {
+          "wait": 3000
+        },
+        {
+          "move": [700, 381]
+        },
+        {
+          "wait": 3000
+        }
+      ],
+      "threshold": 2,
+      "outside": 0.4,
+      "why": "G4.3: clangd's hover on `add` open over the editor, the same text in both. Needs clangd on the machine. Measured 1.07%, 0.13% outside. On a `--seed --fake-claude` server of their own with tests/parity/ui-seed-learning.sh run on it (`--only '^learn\\.'`)."
+    },
+    {
+      "name": "learn.guide.diagram",
+      "path": "/p/${HUNTAWAY_TEST_PROJECT}/learn/${HUNTAWAY_TEST_SUBJECT}/guide/diagram",
+      "actions": [
+        {
+          "wait": 3000
+        }
+      ],
+      "threshold": 2,
+      "outside": 0.6,
+      "why": "G4.3: a guide page's Mermaid diagram, drawn by the page's mermaid.js as an image on both. Measured 1.18%, 0.39% outside. On a `--seed --fake-claude` server of their own with tests/parity/ui-seed-learning.sh run on it (`--only '^learn\\.'`)."
+    },
+    {
+      "name": "learn.new",
+      "path": "/profile/test/learn",
+      "replay": ["click New subject"],
+      "threshold": 1,
+      "outside": 0.2,
+      "why": "G4.3: the profile's New subject dialog (no project first, the two model pickers, the effort's and the projects to read, HE-138). Measured 0.59%, 0.07% outside. On a `--seed --fake-claude` server of their own with tests/parity/ui-seed-learning.sh run on it (`--only '^learn\\.'`)."
+    },
+    {
+      "name": "learn.new.reads",
+      "path": "/profile/test/learn",
+      "actions": [{ "click": [1528, 23] }, { "click": [669, 670] }, { "click": [735, 670] }, { "move": [800, 800] }],
+      "threshold": 1,
+      "outside": 0.2,
+      "why": "HE-138: New subject with two projects to read picked: the last one pressed has the focus, with no ring, not Name. Measured 0.61%, 0.09% outside. On a `--seed --fake-claude` server of their own with tests/parity/ui-seed-learning.sh run on it (`--only '^learn\\.'`)."
+    },
+    {
+      "name": "learn.new.reads.phone",
+      "path": "/profile/test/learn",
+      "size": "390x844",
+      "touch": true,
+      "actions": [{ "click": [327, 20] }, { "click": [129, 658] }, { "click": [210, 658] }, { "move": [195, 800] }],
+      "threshold": 2,
+      "outside": 0.3,
+      "why": "HE-138: the same on a phone: its fields in one column. Measured 1.58%, 0.23% outside (the lines 13px text is on)."
+    },
+    {
+      "name": "spaces.section",
+      "path": "/settings/hosts",
+      "replay": ["click Configure", "wheel 0", "wheel 0", "wheel 0", "wheel 0", "wheel 0", "wheel 0", "wheel 3000"],
+      "mask": [".max-w-2xl.space-y-8 > section:not(:last-child)"],
+      "seed": "tests/parity/spaces-seed.sh",
+      "threshold": 1.5,
+      "outside": 0.25,
+      "why": "G5.5: a host's Spaces section (HostSpaces.tsx) at the foot of its page: a running Space's row, New Space, the agents' switch. The page's other sections are masked (`mask`): theirs are settings.host's. The `wheel 0` steps give spaces.status time to answer before the page is scrolled. Measured 1.01%, 0.16% outside. On a server of their own (`--only '^spaces\\.'`), started and seeded as tests/parity/spaces-seed.sh says: a home with a fake Chromium profile, the fake Docker and spacesd, a running Space Lab, a sign-in, a teleport brought in"
+    },
+    {
+      "name": "spaces.viewer",
+      "path": "/settings/hosts",
+      "replay": ["click Configure", "wheel 0", "wheel 0", "wheel 0", "wheel 0", "wheel 0", "wheel 0", "wheel 3000", "click \"Open\""],
+      "mask": ["iframe"],
+      "seed": "tests/parity/spaces-seed.sh",
+      "threshold": 1.45,
+      "outside": 0.05,
+      "why": "G5.5: a Space's viewer (SpaceViewer): New window, and spacesd's viewer through the host's relay in a frame, masked (the fake spacesd has no viewer page; the GPUI page's frame loads the same address). Measured 0.96%, 0.02% outside. On a server of their own (`--only '^spaces\\.'`), started and seeded as tests/parity/spaces-seed.sh says: a home with a fake Chromium profile, the fake Docker and spacesd, a running Space Lab, a sign-in, a teleport brought in"
+    },
+    {
+      "name": "spaces.sign-ins",
+      "path": "/settings/profiles",
+      "replay": ["click Site sign-ins"],
+      "seed": "tests/parity/spaces-seed.sh",
+      "threshold": 1.4,
+      "outside": 0.15,
+      "why": "G5.5: Settings → Profiles' Site sign-ins for the Default profile (SiteSignInsModal). Measured 0.90%, 0.07% outside: a line of its paragraph wraps a word sooner (Chromium's line is 538.5px of 542). On a server of their own (`--only '^spaces\\.'`), started and seeded as tests/parity/spaces-seed.sh says: a home with a fake Chromium profile, the fake Docker and spacesd, a running Space Lab, a sign-in, a teleport brought in"
+    },
+    {
+      "name": "spaces.sign-in-form",
+      "path": "/settings/profiles",
+      "replay": ["click Site sign-ins", "click Add sign-in"],
+      "seed": "tests/parity/spaces-seed.sh",
+      "threshold": 0.5,
+      "outside": 0.1,
+      "why": "G5.5: Add a site sign-in (SignInForm) over the list. Measured 0.20%, 0.04% outside. On a server of their own (`--only '^spaces\\.'`), started and seeded as tests/parity/spaces-seed.sh says: a home with a fake Chromium profile, the fake Docker and spacesd, a running Space Lab, a sign-in, a teleport brought in"
+    },
+    {
+      "name": "spaces.new",
+      "path": "/settings/hosts",
+      "replay": ["click Configure", "wheel 0", "wheel 0", "wheel 0", "wheel 0", "wheel 0", "wheel 0", "wheel 3000", "click New Space"],
+      "seed": "tests/parity/spaces-seed.sh",
+      "threshold": 1.5,
+      "outside": 0.2,
+      "why": "G5.5: New Space (NewSpaceModal), the host's Default config picked. Measured 1.25%, 0.10% outside, the page behind the dialog blurred on the React page (backdrop-blur), which GPUI can't. On a server of their own (`--only '^spaces\\.'`), started and seeded as tests/parity/spaces-seed.sh says: a home with a fake Chromium profile, the fake Docker and spacesd, a running Space Lab, a sign-in, a teleport brought in"
+    },
+    {
+      "name": "spaces.space-sign-in",
+      "path": "/settings/hosts",
+      "replay": ["click Configure", "wheel 0", "wheel 0", "wheel 0", "wheel 0", "wheel 0", "wheel 0", "wheel 3000", "click \"Sign in\"", "wheel 0", "wheel 0"],
+      "seed": "tests/parity/spaces-seed.sh",
+      "threshold": 1.5,
+      "outside": 0.15,
+      "why": "G5.5: a Space's Sign in (SpaceSignInModal) with the host's saved sign-in picked. Measured 1.36%, 0.06% outside, the page behind it blurred on the React page. On a server of their own (`--only '^spaces\\.'`), started and seeded as tests/parity/spaces-seed.sh says: a home with a fake Chromium profile, the fake Docker and spacesd, a running Space Lab, a sign-in, a teleport brought in"
+    },
+    {
+      "name": "spaces.teleport",
+      "path": "/settings/hosts",
+      "replay": ["click Configure", "wheel 0", "wheel 0", "wheel 0", "wheel 0", "wheel 0", "wheel 0", "wheel 3000", "click Bring sign-ins"],
+      "seed": "tests/parity/spaces-seed.sh",
+      "threshold": 2,
+      "outside": 0.1,
+      "why": "G5.5: Bring sign-ins (BringSignInsModal) with the fake Chromium profile: its sites (github.com ticked as signed in, google.com an identity provider), the wipe-after, Brought in. Measured 1.58%, 0.06% outside: over the dialogs' 1.5% because the React page blurs the host page behind it (backdrop-blur), which GPUI can't; the dialog's own share is 0.58%. On a server of their own (`--only '^spaces\\.'`), started and seeded as tests/parity/spaces-seed.sh says: a home with a fake Chromium profile, the fake Docker and spacesd, a running Space Lab, a sign-in, a teleport brought in"
+    },
+    {
+      "name": "review.done",
+      "path": "/profile/test?task=TES-4",
+      "seed": "tests/parity/ui-seed-review.sh",
+      "steps": ["wait Reviewed", "click button:text-is('review')", "wait Review again", "sleep 800"],
+      "query": {
+        "page": "task",
+        "task": "TES-4",
+        "tab": "review"
+      },
+      "threshold": 1.3,
+      "outside": 0.3,
+      "why": "G3.5: a task's Review tab after a review that passed on its second round: the headline and commit, the reviewer's summary (Markdown), Review thread and Review again, and what each round of fixes changed (checkpoints.turns). Measured 0.89% (0.88% on the Rust host), 0.13% outside. On a `--seed --fake-claude --fake-gh` server (agents on, the fake agent) with tests/parity/ui-seed-review.sh run on it (these screens need its tasks, so they run on a server of their own: --only '^(review|rewind)\\.')"
+    },
+    {
+      "name": "review.running",
+      "path": "/profile/test?task=TES-1",
+      "seed": "tests/parity/ui-seed-review.sh",
+      "steps": ["wait Reviewing", "click button:text-is('review')", "wait Review thread", "sleep 800"],
+      "query": {
+        "page": "task",
+        "task": "TES-1",
+        "tab": "review"
+      },
+      "threshold": 1.1,
+      "outside": 0.3,
+      "why": "G3.5: a review in progress (the fake reviewer works until it's stopped): Reviewing… with its spinner, the review tab's pulsing dot. Measured 0.69% (0.68%), 0.15% outside. On a `--seed --fake-claude --fake-gh` server (agents on, the fake agent) with tests/parity/ui-seed-review.sh run on it (these screens need its tasks, so they run on a server of their own: --only '^(review|rewind)\\.')"
+    },
+    {
+      "name": "review.issues",
+      "path": "/profile/test?task=TES-5",
+      "seed": "tests/parity/ui-seed-review.sh",
+      "steps": ["wait Needs fixes", "click button:text-is('review')", "wait Review again", "sleep 800"],
+      "query": {
+        "page": "task",
+        "task": "TES-5",
+        "tab": "review"
+      },
+      "threshold": 1.5,
+      "outside": 0.35,
+      "why": "G3.5: a review that still found an issue after its round of fixes: Found 1 serious issue, the numbered issues (Markdown in an outside-numbered list), the round it's on, Another round of fixes (tasks.extendReview), the key items' Status with the same button. The column is snapped as Chromium paints its fractional lines. Measured 1.12%, 0.18% outside. On a `--seed --fake-claude --fake-gh` server (agents on, the fake agent) with tests/parity/ui-seed-review.sh run on it (these screens need its tasks, so they run on a server of their own: --only '^(review|rewind)\\.')"
+    },
+    {
+      "name": "review.more-rounds",
+      "path": "/profile/test?task=TES-5",
+      "seed": "tests/parity/ui-seed-review.sh",
+      "steps": ["wait Needs fixes", "click button:text-is('details')", "wait Another round of fixes", "sleep 800"],
+      "query": {
+        "page": "task",
+        "task": "TES-5",
+        "tab": "details"
+      },
+      "threshold": 2,
+      "outside": 0.5,
+      "why": "G3.5: the Details tab's Status section of a task out of rounds of fixes (StatusSection's MoreFixRounds). Measured 1.61% (1.60%), 0.34% outside: the Details tab's own (G3.1). On a `--seed --fake-claude --fake-gh` server (agents on, the fake agent) with tests/parity/ui-seed-review.sh run on it (these screens need its tasks, so they run on a server of their own: --only '^(review|rewind)\\.')"
+    },
+    {
+      "name": "review.summary",
+      "path": "/profile/test?task=TES-4",
+      "seed": "tests/parity/ui-seed-review.sh",
+      "steps": ["wait Summary of the changes", "sleep 1000"],
+      "query": {
+        "page": "task",
+        "task": "TES-4"
+      },
+      "mask": ["[data-autoscroll]"],
+      "threshold": 1.9,
+      "outside": 0.45,
+      "why": "G3.5: the summary of the changes folded over the thread's composer (SummaryBar: its label and the start of its text). The thread's rows are G3.2's screens: masked here (the GPUI thread keeps room for its scrollbar, which headless Chromium hides). Measured 1.50% (1.48%), 0.27% outside. On a `--seed --fake-claude --fake-gh` server (agents on, the fake agent) with tests/parity/ui-seed-review.sh run on it (these screens need its tasks, so they run on a server of their own: --only '^(review|rewind)\\.')"
+    },
+    {
+      "name": "review.summary.open",
+      "path": "/profile/test?task=TES-4",
+      "seed": "tests/parity/ui-seed-review.sh",
+      "steps": ["wait Summary of the changes", "sleep 1000"],
+      "query": {
+        "page": "task",
+        "task": "TES-4"
+      },
+      "mask": ["[data-autoscroll]"],
+      "actions": [
+        {
+          "click": [370, 752]
+        },
+        {
+          "move": [1590, 890]
+        },
+        {
+          "wait": 1000
+        }
+      ],
+      "threshold": 1.9,
+      "outside": 0.4,
+      "why": "G3.5: the summary bar opened (clicked on both pages, the pointer moved off so GPUI shows no title): the summarizer's block, its Markdown, Summary thread and Summarise again. Measured 1.45% (1.44%), 0.20% outside. On a `--seed --fake-claude --fake-gh` server (agents on, the fake agent) with tests/parity/ui-seed-review.sh run on it (these screens need its tasks, so they run on a server of their own: --only '^(review|rewind)\\.')"
+    },
+    {
+      "name": "rewind.note",
+      "path": "/profile/test?task=TES-3",
+      "seed": "tests/parity/ui-seed-review.sh",
+      "steps": ["wait Keep the conversation", "sleep 1000"],
+      "query": {
+        "page": "task",
+        "task": "TES-3"
+      },
+      "threshold": 1.8,
+      "outside": 0.4,
+      "why": "G3.5: a task rewound with its conversation (checkpoints.rewind): the note over the composer with Keep the conversation, and the rewound message's mark in the thread. Measured 1.39% (1.38%), 0.22% outside: the thread's rows (G3.2). On a `--seed --fake-claude --fake-gh` server (agents on, the fake agent) with tests/parity/ui-seed-review.sh run on it (these screens need its tasks, so they run on a server of their own: --only '^(review|rewind)\\.')"
+    },
+    {
+      "name": "rewind.picker",
+      "path": "/profile/test?task=TES-2",
+      "seed": "tests/parity/ui-seed-review.sh",
+      "steps": ["wait make it blue", "sleep 500"],
+      "query": {
+        "page": "task",
+        "task": "TES-2"
+      },
+      "actions": [
+        {
+          "click": [640, 800]
+        },
+        {
+          "type": "/rewind"
+        },
+        {
+          "press": "Enter"
+        },
+        {
+          "wait": 1500
+        }
+      ],
+      "threshold": 1.5,
+      "outside": 0.3,
+      "why": "G3.5: `/rewind` typed in the composer and sent (on both pages): the messages to go back to before, newest first, the first one focused. Measured 1.12%, 0.16% outside: GPUI's 13px lines are 19px, Chromium's 19.5. On a `--seed --fake-claude --fake-gh` server (agents on, the fake agent) with tests/parity/ui-seed-review.sh run on it (these screens need its tasks, so they run on a server of their own: --only '^(review|rewind)\\.')"
+    },
+    {
+      "name": "rewind.dialog",
+      "path": "/profile/test?task=TES-2",
+      "seed": "tests/parity/ui-seed-review.sh",
+      "steps": ["wait make it blue", "sleep 500"],
+      "query": {
+        "page": "task",
+        "task": "TES-2"
+      },
+      "actions": [
+        {
+          "click": [640, 800]
+        },
+        {
+          "type": "/rewind"
+        },
+        {
+          "press": "Enter"
+        },
+        {
+          "wait": 1500
+        },
+        {
+          "press": "Enter"
+        },
+        {
+          "wait": 1000
+        }
+      ],
+      "threshold": 1.7,
+      "outside": 0.2,
+      "why": "G3.5: the newest message picked from `/rewind`'s list (Enter): Rewind to before turn 2, the conversation's checkbox on. Measured 1.31%, 0.07% outside. On a `--seed --fake-claude --fake-gh` server (agents on, the fake agent) with tests/parity/ui-seed-review.sh run on it (these screens need its tasks, so they run on a server of their own: --only '^(review|rewind)\\.')"
+    },
+    {
+      "name": "rewind.mark",
+      "path": "/profile/test?task=TES-2",
+      "seed": "tests/parity/ui-seed-review.sh",
+      "steps": ["wait make it blue", "sleep 500"],
+      "query": {
+        "page": "task",
+        "task": "TES-2"
+      },
+      "actions": [
+        {
+          "move": [950, 478]
+        },
+        {
+          "wait": 400
+        },
+        {
+          "move": [887, 478]
+        },
+        {
+          "wait": 400
+        },
+        {
+          "click": [887, 478]
+        },
+        {
+          "wait": 1200
+        }
+      ],
+      "threshold": 1.7,
+      "outside": 0.2,
+      "why": "G3.5: the rewind mark beside a user message in the thread (shown under the pointer, ItemList.tsx's RewindMark), clicked: the dialog for its turn. Measured 1.31%, 0.07% outside. On a `--seed --fake-claude --fake-gh` server (agents on, the fake agent) with tests/parity/ui-seed-review.sh run on it (these screens need its tasks, so they run on a server of their own: --only '^(review|rewind)\\.')"
+    },
+    {
+      "name": "review.context",
+      "path": "/profile/test?task=TES-4",
+      "seed": "tests/parity/ui-seed-review.sh",
+      "steps": ["wait Reviewed", "sleep 500"],
+      "query": {
+        "page": "task",
+        "task": "TES-4"
+      },
+      "replay": ["click Context"],
+      "threshold": 2.1,
+      "outside": 0.15,
+      "why": "G3.5: the header's context pill clicked: Context usage with the total (the fake agent reports a token and no window, so no bar). Measured 1.69%, 0.03% outside. On a `--seed --fake-claude --fake-gh` server (agents on, the fake agent) with tests/parity/ui-seed-review.sh run on it (these screens need its tasks, so they run on a server of their own: --only '^(review|rewind)\\.')"
+    },
+    {
+      "name": "board.phone.360",
+      "path": "/",
+      "size": "360x780",
+      "touch": true,
+      "threshold": 1.7,
+      "outside": 0.35,
+      "why": "G6.1 (HE-141): at 360×780 with touch (`touch`: Playwright's hasTouch and isMobile, so `pointer: coarse` and `hover: none` on both pages): the phone board on a smaller phone. Measured 1.34%, 0.22% outside"
+    },
+    {
+      "name": "board.phone.list",
+      "path": "/",
+      "size": "390x844",
+      "touch": true,
+      "threshold": 2.35,
+      "storage": {
+        "ia.boardView": "list"
+      },
+      "outside": 0.3,
+      "why": "G6.1 (HE-141): at 390×844 with touch (`touch`: Playwright's hasTouch and isMobile, so `pointer: coarse` and `hover: none` on both pages): the list view, each row two lines (its marks and time, then its title: `narrow:flex-wrap`, 72.5px rows) and the sections' + 36px. Measured 1.87%, 0.19% outside"
+    },
+    {
+      "name": "board.phone.filtered",
+      "path": "/",
+      "size": "390x844",
+      "touch": true,
+      "threshold": 2.4,
+      "session": {
+        "ia.board.query.profile:Default": "{\"statuses\":[\"todo\",\"in_review\"],\"kinds\":[],\"projects\":[],\"flags\":[]}"
+      },
+      "outside": 1.2,
+      "why": "G6.1 (HE-141): at 390×844 with touch (`touch`: Playwright's hasTouch and isMobile, so `pointer: coarse` and `hover: none` on both pages): two statuses filtered, the filter bar's chips under the toolbar. Measured 1.91%, 0.80% outside"
+    },
+    {
+      "name": "board.phone.filter.menu",
+      "path": "/",
+      "size": "390x844",
+      "touch": true,
+      "threshold": 4,
+      "actions": [
+        {
+          "click": [281, 105]
+        },
+        {
+          "wait": 300
+        }
+      ],
+      "outside": 0.6,
+      "why": "G6.1 (HE-141): at 390×844 with touch (`touch`: Playwright's hasTouch and isMobile, so `pointer: coarse` and `hover: none` on both pages): Filter's menu, at the button's left and running off the window's right edge as the React one does (`left-0`), `max-h-[70vh]`. Measured 3.17%, 0.40% outside: its rows of text over a dark page"
+    },
+    {
+      "name": "board.phone.sort.menu",
+      "path": "/",
+      "size": "390x844",
+      "touch": true,
+      "threshold": 2.2,
+      "actions": [
+        {
+          "click": [348, 105]
+        },
+        {
+          "wait": 300
+        }
+      ],
+      "outside": 0.4,
+      "why": "G6.1 (HE-141): at 390×844 with touch (`touch`: Playwright's hasTouch and isMobile, so `pointer: coarse` and `hover: none` on both pages): Sort's menu. Measured 1.76%, 0.26% outside"
+    },
+    {
+      "name": "board.phone.searched",
+      "path": "/",
+      "size": "390x844",
+      "touch": true,
+      "threshold": 6.4,
+      "actions": [
+        {
+          "click": [130, 105]
+        },
+        {
+          "type": "demo"
+        },
+        {
+          "wait": 300
+        }
+      ],
+      "outside": 0.6,
+      "why": "G6.1 (HE-141): at 390×844 with touch (`touch`: Playwright's hasTouch and isMobile, so `pointer: coarse` and `hover: none` on both pages): \"demo\" in the search, its hits listed: the hits' text a pixel lower than Chromium's (as on the desktop board.searched, 2.47%), over most of a phone's screen. Measured 5.12%, 0.40% outside"
+    },
+    {
+      "name": "board.phone.backlog",
+      "path": "/",
+      "size": "390x844",
+      "touch": true,
+      "threshold": 1.45,
+      "storage": {
+        "ia.board.backlog": "open"
+      },
+      "outside": 0.3,
+      "why": "G6.1 (HE-141): at 390×844 with touch (`touch`: Playwright's hasTouch and isMobile, so `pointer: coarse` and `hover: none` on both pages): the Backlog open (the phone board has no Backlog strip). Measured 1.16%, 0.20% outside"
+    },
+    {
+      "name": "board.phone.column",
+      "path": "/",
+      "size": "390x844",
+      "touch": true,
+      "threshold": 2.5,
+      "actions": [
+        {
+          "click": [70, 155]
+        },
+        {
+          "wait": 300
+        }
+      ],
+      "outside": 1.35,
+      "why": "G6.1 (HE-141): at 390×844 with touch (`touch`: Playwright's hasTouch and isMobile, so `pointer: coarse` and `hover: none` on both pages): another column picked by its tab (To do). Measured 1.99%, 0.88% outside"
+    },
+    {
+      "name": "board.phone.card-menu",
+      "path": "/",
+      "size": "390x844",
+      "touch": true,
+      "threshold": 4.6,
+      "actions": [
+        {
+          "click": [357, 215]
+        },
+        {
+          "wait": 300
+        }
+      ],
+      "outside": 1.5,
+      "why": "G6.1 (HE-141): at 390×844 with touch (`touch`: Playwright's hasTouch and isMobile, so `pointer: coarse` and `hover: none` on both pages): a card's menu from its move button, the moves with their status icons. Measured 3.67%, 0.99% outside: the React menu has Remind me, Pen, Set title…, Move to project… and Delete… under Star, which aren't built (02-ui.md, G2.2's rest), so it's taller and placed higher"
+    },
+    {
+      "name": "composer.attachment.phone",
+      "path": "/profile/Default?task=DEMO-3",
+      "size": "390x844",
+      "touch": true,
+      "threshold": 2.7,
+      "query": {
+        "page": "task",
+        "task": "DEMO-3",
+        "attach": "notes.txt"
+      },
+      "steps": [
+        "wait Something being worked on",
+        "eval (() => { const dt = new DataTransfer(); dt.items.add(new File(['hello\\n'], 'notes.txt', { type: 'text/plain' })); document.querySelector('textarea[placeholder^=\"Add extra\"]').dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true })); return true })()",
+        "wait notes.txt"
+      ],
+      "outside": 0.6,
+      "why": "G6.1 (HE-141): at 390×844 with touch (`touch`: Playwright's hasTouch and isMobile, so `pointer: coarse` and `hover: none` on both pages): a file attached in the composer, its remove button shown (`touch:opacity-100`). Measured 2.16%, 0.39% outside"
+    },
+    {
+      "name": "settings.hosts.phone",
+      "path": "/settings/hosts",
+      "size": "390x844",
+      "touch": true,
+      "threshold": 3.85,
+      "outside": 1.35,
+      "why": "G6.1 (HE-141): at 390×844 with touch (`touch`: Playwright's hasTouch and isMobile, so `pointer: coarse` and `hover: none` on both pages): Settings → Hosts, the tabs along the top (scrolling sideways). Measured 3.05%, 0.88% outside: the panel half a pixel off Chromium's under the 31.5px tabs (boxes snap one way, text another); a phone's screen is mostly text, whose glyph edges are most of the mismatch (outside text it's under the desktop screen's)"
+    },
+    {
+      "name": "settings.profiles.phone",
+      "path": "/settings/profiles",
+      "size": "390x844",
+      "touch": true,
+      "threshold": 2.4,
+      "outside": 0.75,
+      "why": "G6.1 (HE-141): at 390×844 with touch (`touch`: Playwright's hasTouch and isMobile, so `pointer: coarse` and `hover: none` on both pages): Settings → Profiles. Measured 1.90%, 0.47% outside"
+    },
+    {
+      "name": "settings.archived.phone",
+      "path": "/settings/archived",
+      "size": "390x844",
+      "touch": true,
+      "threshold": 1.5,
+      "outside": 0.05,
+      "why": "G6.1 (HE-141): at 390×844 with touch (`touch`: Playwright's hasTouch and isMobile, so `pointer: coarse` and `hover: none` on both pages): Settings → Archived projects. Measured 1.20%, 0.00% outside"
+    },
+    {
+      "name": "settings.plugins.phone",
+      "path": "/settings/plugins",
+      "size": "390x844",
+      "touch": true,
+      "threshold": 5.05,
+      "outside": 2.75,
+      "why": "G6.1 (HE-141): at 390×844 with touch (`touch`: Playwright's hasTouch and isMobile, so `pointer: coarse` and `hover: none` on both pages): Settings → Plugins, the plugins' own sections in frames a pixel lower than Chromium's. Measured 4.01%, 1.82% outside; a phone's screen is mostly text, whose glyph edges are most of the mismatch (outside text it's under the desktop screen's)"
+    },
+    {
+      "name": "settings.assistant.phone",
+      "path": "/settings/assistant",
+      "size": "390x844",
+      "touch": true,
+      "threshold": 3.15,
+      "outside": 0.5,
+      "why": "G6.1 (HE-141): at 390×844 with touch (`touch`: Playwright's hasTouch and isMobile, so `pointer: coarse` and `hover: none` on both pages): Settings → Assistant. Measured 2.51%, 0.33% outside; a phone's screen is mostly text, whose glyph edges are most of the mismatch (outside text it's under the desktop screen's)"
+    },
+    {
+      "name": "settings.notifications.phone",
+      "path": "/settings/notifications",
+      "size": "390x844",
+      "touch": true,
+      "threshold": 2.7,
+      "outside": 0.3,
+      "why": "G6.1 (HE-141): at 390×844 with touch (`touch`: Playwright's hasTouch and isMobile, so `pointer: coarse` and `hover: none` on both pages): Settings → Notifications, the count's switch with its words wrapping (centred, as a `<button>`'s). Measured 2.13%, 0.20% outside"
+    },
+    {
+      "name": "settings.shortcuts.phone",
+      "path": "/settings/shortcuts",
+      "size": "390x844",
+      "touch": true,
+      "threshold": 3.5,
+      "outside": 0.55,
+      "why": "G6.1 (HE-141): at 390×844 with touch (`touch`: Playwright's hasTouch and isMobile, so `pointer: coarse` and `hover: none` on both pages): Settings → Keyboard shortcuts, the fixed keys' rows as tall as their wrapped words. Measured 2.77%, 0.35% outside; a phone's screen is mostly text, whose glyph edges are most of the mismatch (outside text it's under the desktop screen's)"
+    },
+    {
+      "name": "settings.voice.phone",
+      "path": "/settings/voice",
+      "size": "390x844",
+      "touch": true,
+      "threshold": 4.65,
+      "outside": 0.5,
+      "why": "G6.1 (HE-141): at 390×844 with touch (`touch`: Playwright's hasTouch and isMobile, so `pointer: coarse` and `hover: none` on both pages): Settings → Voice input, each model's row as tall as its wrapped words. Measured 3.70%, 0.33% outside; a phone's screen is mostly text, whose glyph edges are most of the mismatch (outside text it's under the desktop screen's)"
+    },
+    {
+      "name": "settings.server.phone",
+      "path": "/settings/server",
+      "size": "390x844",
+      "touch": true,
+      "threshold": 4.5,
+      "outside": 1,
+      "why": "G6.1 (HE-141): at 390×844 with touch (`touch`: Playwright's hasTouch and isMobile, so `pointer: coarse` and `hover: none` on both pages): Settings → Server: paths broken where Chromium breaks them (after a / or -) differ in a few places. Measured 3.57%, 0.66% outside; a phone's screen is mostly text, whose glyph edges are most of the mismatch (outside text it's under the desktop screen's)"
+    },
+    {
+      "name": "settings.network.phone",
+      "path": "/settings/network",
+      "size": "390x844",
+      "touch": true,
+      "threshold": 1.6,
+      "outside": 0.15,
+      "why": "G6.1 (HE-141): at 390×844 with touch (`touch`: Playwright's hasTouch and isMobile, so `pointer: coarse` and `hover: none` on both pages): Settings → Network access. Measured 1.26%, 0.08% outside"
+    },
+    {
+      "name": "settings.experiments.phone",
+      "path": "/settings/experiments",
+      "size": "390x844",
+      "touch": true,
+      "threshold": 2.5,
+      "outside": 0.2,
+      "why": "G6.1 (HE-141): at 390×844 with touch (`touch`: Playwright's hasTouch and isMobile, so `pointer: coarse` and `hover: none` on both pages): Settings → Experiments. Measured 1.97%, 0.12% outside The new-UI switch is masked as on the desktop case: on in GPUI, off in React, by design.",
+      "mask": ["section div.mt-5 > div:last-child [role=switch] > span"]
+    },
+    {
+      "name": "plugin.docs.phone",
+      "path": "/docs",
+      "size": "390x844",
+      "touch": true,
+      "threshold": 2.15,
+      "steps": ["wait css=iframe", "sleep 2500"],
+      "mask": ["iframe"],
+      "outside": 0.05,
+      "why": "G6.1 (HE-141): at 390×844 with touch (`touch`: Playwright's hasTouch and isMobile, so `pointer: coarse` and `hover: none` on both pages): the docs plugin's page, its frame left out (`mask`): the header with the menu button. Measured 1.69% of what's left, 0.00% outside"
+    },
+    {
+      "name": "analytics.phone",
+      "path": "/analytics",
+      "size": "390x844",
+      "touch": true,
+      "threshold": 3.15,
+      "outside": 1.15,
+      "why": "G6.1 (HE-141): at 390×844 with touch (`touch`: Playwright's hasTouch and isMobile, so `pointer: coarse` and `hover: none` on both pages): Analytics, the rules' labels wrapping (Break after, First prompt) rather than the row running off the page. Measured 2.51%, 0.76% outside (the empty table's dashed border is drawn solid)"
+    },
+    {
+      "name": "guide",
+      "path": "/guide",
+      "size": "1600x900",
+      "threshold": 6.7,
+      "outside": 0.1,
+      "why": "G5.5 (HE-141): the guide (rust/ui/src/guide) at /guide, its first page with the pages and its sections beside it. Measured 5.34%, 0.03% outside: the layout is Chromium's to a pixel, the mismatch is text: two lines break inside inline code where Chromium breaks (`?modal=` | `<id>`) and huntaway-markdown doesn't, which moves what's under them a line, and glyph edges over a page of text"
+    },
+    {
+      "name": "guide.concepts",
+      "path": "/guide/concepts",
+      "size": "1600x900",
+      "threshold": 6,
+      "outside": 0.1,
+      "why": "G5.5 (HE-141): /guide/concepts. Measured 4.79%, 0.01% outside: glyph edges over a page of text (see `guide`)"
+    },
+    {
+      "name": "guide.agents",
+      "path": "/guide/agents",
+      "size": "1600x900",
+      "threshold": 4.15,
+      "outside": 0.1,
+      "why": "G5.5 (HE-141): /guide/agents. Measured 3.31%, 0.01% outside: glyph edges over a page of text (see `guide`)"
+    },
+    {
+      "name": "guide.phone",
+      "path": "/guide",
+      "size": "390x844",
+      "touch": true,
+      "threshold": 10,
+      "outside": 0.55,
+      "why": "G6.1 (HE-141): at 390×844 with touch (`touch`: Playwright's hasTouch and isMobile, so `pointer: coarse` and `hover: none` on both pages): the guide, its pages a menu in the header and On GitHub an icon. Measured 7.99%, 0.34% outside: text over the whole screen (see `guide`)"
+    },
+    {
+      "name": "guide.hosts.phone",
+      "path": "/guide/hosts",
+      "size": "360x780",
+      "touch": true,
+      "threshold": 7.95,
+      "outside": 0.5,
+      "why": "G6.1 (HE-141): at 360×780 with touch (`touch`: Playwright's hasTouch and isMobile, so `pointer: coarse` and `hover: none` on both pages): /guide/hosts. Measured 6.34%, 0.33% outside: text over the whole screen (see `guide`)"
+    },
+    {
+      "name": "stack.board.phone",
+      "path": "/",
+      "seed": "tests/parity/ui-seed.sh",
+      "threshold": 2.2,
+      "size": "390x844",
+      "touch": true,
+      "outside": 0.6,
+      "why": "G6.1 (HE-141): at 390×844 with touch (`touch`: Playwright's hasTouch and isMobile, so `pointer: coarse` and `hover: none` on both pages): the phone board of a ui-seed.sh board, its stack's card. Measured 1.73%, 0.37% outside"
+    },
+    {
+      "name": "graph.phone",
+      "path": "/",
+      "steps": ["click Graph", "wait Not linked to other tasks"],
+      "query": {
+        "view": "graph"
+      },
+      "seed": "tests/parity/ui-seed.sh",
+      "threshold": 9.75,
+      "size": "390x844",
+      "touch": true,
+      "outside": 5.35,
+      "why": "G6.1 (HE-141): at 390×844 with touch (`touch`: Playwright's hasTouch and isMobile, so `pointer: coarse` and `hover: none` on both pages): the graph view on a phone (ui-seed.sh), its legend's items shrunk as Chromium's flexbox shrinks them. Measured 7.80%, 3.55% outside: the header's view switch shows Board (`view=graph` doesn't light it), and GPUI wraps the legend's narrowest items a word sooner, which moves the map 18px down"
+    },
+    {
+      "name": "new-task.attachment.phone",
+      "path": "/",
+      "steps": [
+        "click New task",
+        "type Make the login page remember the last user",
+        "eval (() => { const dt = new DataTransfer(); dt.items.add(new File(['hello\\n'], 'notes.txt', { type: 'text/plain' })); document.querySelector('textarea[aria-label=Description]').dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true })); return true })()",
+        "wait notes.txt"
+      ],
+      "query": {
+        "new": "todo",
+        "text": "Make the login page remember the last user",
+        "attach": "notes.txt"
+      },
+      "seed": "tests/parity/ui-seed.sh",
+      "threshold": 3.2,
+      "size": "390x844",
+      "touch": true,
+      "outside": 0.9,
+      "why": "G6.1 (HE-141): at 390×844 with touch (`touch`: Playwright's hasTouch and isMobile, so `pointer: coarse` and `hover: none` on both pages): New task with a file attached (ui-seed.sh). Measured 2.56%, 0.57% outside"
+    },
+    {
+      "name": "thread.image",
+      "path": "/t/TES-12",
+      "query": { "page": "thread", "task": "TES-12", "still": "1", "scrollbars": "0" },
+      "clip": "[data-autoscroll]",
+      "threshold": 1.5,
+      "outside": 0.1,
+      "why": "HE-148: scripts/thread-seed.sh's thread that generates images: a call that failed and one still running, each a tool row (a finished one is images.task's). Measured 1.02%, 0.00% outside."
+    },
+    {
+      "name": "images.board",
+      "path": "/p/${HUNTAWAY_TEST_PROJECT}",
+      "seed": "scripts/images-seed.mjs",
+      "threshold": 1.3,
+      "outside": 0.3,
+      "why": "HE-148/HE-153: a project's board on a host that generates images, the Images button beside its settings'. Measured 0.85%, 0.20% outside: the board's own (G2.2). On a `--seed --demo --no-agents` server with scripts/images-seed.mjs run on it."
+    },
+    {
+      "name": "images.gallery",
+      "path": "/p/${HUNTAWAY_TEST_PROJECT}/images",
+      "seed": "scripts/images-seed.mjs",
+      "threshold": 0.8,
+      "outside": 0.1,
+      "why": "HE-148/HE-153: a project's gallery: images on their task and off it, one of a deleted task, one whose file is gone in a dashed frame. The pictures are scaled from halved copies, as GPUI has no mipmaps. Measured 0.52%, 0.06% outside. On a `--seed --demo --no-agents` server with scripts/images-seed.mjs run on it."
+    },
+    {
+      "name": "images.gallery.phone",
+      "path": "/p/${HUNTAWAY_TEST_PROJECT}/images",
+      "size": "390x844",
+      "touch": true,
+      "seed": "scripts/images-seed.mjs",
+      "threshold": 2.3,
+      "outside": 0.4,
+      "why": "HE-148/HE-153: the same on a phone, two columns. Measured 1.56%, 0.26% outside: text and icon edges, the dashes' lengths. On a `--seed --demo --no-agents` server with scripts/images-seed.mjs run on it."
+    },
+    {
+      "name": "images.gallery.empty",
+      "path": "/p/${HUNTAWAY_TEST_EMPTY_PROJECT}/images",
+      "seed": "scripts/images-seed.mjs",
+      "threshold": 0.6,
+      "outside": 0.15,
+      "why": "HE-148/HE-153: a project with no images. Measured 0.38%, 0.10% outside. On a `--seed --demo --no-agents` server with scripts/images-seed.mjs run on it."
+    },
+    {
+      "name": "images.gallery.open",
+      "path": "/p/${HUNTAWAY_TEST_PROJECT}/images",
+      "replay": ["click Open Field gate"],
+      "seed": "scripts/images-seed.mjs",
+      "threshold": 1,
+      "outside": 0.1,
+      "why": "HE-148/HE-153: an image at full size over the page, its prompt and Download under it. Measured 0.64%, 0.01% outside: the picture starts on a whole pixel, half of one from Chromium's. On a `--seed --demo --no-agents` server with scripts/images-seed.mjs run on it."
+    },
+    {
+      "name": "images.gallery.open.phone",
+      "path": "/p/${HUNTAWAY_TEST_PROJECT}/images",
+      "replay": ["click Open Field gate"],
+      "size": "390x844",
+      "touch": true,
+      "seed": "scripts/images-seed.mjs",
+      "threshold": 3,
+      "outside": 0.1,
+      "why": "HE-148/HE-153: the same on a phone. Measured 2.31%, 0.00% outside: the picture half a pixel off, as images.gallery.open's. On a `--seed --demo --no-agents` server with scripts/images-seed.mjs run on it."
+    },
+    {
+      "name": "images.gallery.remove",
+      "path": "/p/${HUNTAWAY_TEST_PROJECT}/images",
+      "replay": ["click Remove Field gate"],
+      "seed": "scripts/images-seed.mjs",
+      "threshold": 1.5,
+      "outside": 0.15,
+      "why": "HE-148/HE-153: the question before an image is removed. Measured 0.99%, 0.09% outside: the page behind it, blurred on the React page (GPUI has no backdrop blur). On a `--seed --demo --no-agents` server with scripts/images-seed.mjs run on it."
+    },
+    {
+      "name": "images.task",
+      "path": "/p/${HUNTAWAY_TEST_PROJECT}?task=${HUNTAWAY_TEST_FARM}",
+      "query": { "scrollbars": "0" },
+      "seed": "scripts/images-seed.mjs",
+      "threshold": 1.1,
+      "outside": 0.3,
+      "why": "HE-148/HE-153: a task's thread with a generated image and an edited one in place of their calls, a failed one as a call, and the Images section beside it. Measured 0.71%, 0.18% outside: the blurred board behind the dialog. On a `--seed --demo --no-agents` server with scripts/images-seed.mjs run on it."
+    },
+    {
+      "name": "images.task.phone",
+      "path": "/p/${HUNTAWAY_TEST_PROJECT}?task=${HUNTAWAY_TEST_FARM}",
+      "query": { "scrollbars": "0" },
+      "size": "390x844",
+      "touch": true,
+      "seed": "scripts/images-seed.mjs",
+      "threshold": 2.4,
+      "outside": 1.25,
+      "why": "HE-148/HE-153: the same thread on a phone, the images 208px high. Measured 1.63%, 0.82% outside: the first call's frame a pixel up. On a `--seed --demo --no-agents` server with scripts/images-seed.mjs run on it."
+    },
+    {
+      "name": "images.task.details",
+      "path": "/p/${HUNTAWAY_TEST_PROJECT}?task=${HUNTAWAY_TEST_FARM}",
+      "replay": ["click Details"],
+      "size": "1600x1500",
+      "seed": "scripts/images-seed.mjs",
+      "threshold": 2.5,
+      "outside": 0.9,
+      "why": "HE-148/HE-153: the Images section in the Details tab. Measured 1.89%, 0.60% outside: the column drifting a pixel a section (G3.1). On a `--seed --demo --no-agents` server with scripts/images-seed.mjs run on it."
+    },
+    {
+      "name": "details.worktree.new",
+      "path": "/p/${HUNTAWAY_TEST_PROJECT}?task=${HUNTAWAY_TEST_NEXT}",
+      "size": "1600x1800",
+      "seed": "scripts/details-seed.mjs",
+      "threshold": 2.8,
+      "outside": 0.95,
+      "why": "The whole Details column of a task whose worktree isn't made yet: what it merges into, the task merging into it, the one it lands after, and the worktree's Starts from field; a picture and a file attached to its description. Measured 2.00%, 0.67% outside: the column drifting a pixel a section (G3.1), seven at its end, and the board behind without the backdrop's blur. On a `--seed --demo --no-agents` server with scripts/details-seed.mjs run on it."
+    },
+    {
+      "name": "details.worktree.made",
+      "path": "/p/${HUNTAWAY_TEST_PROJECT}?task=${HUNTAWAY_TEST_MADE}",
+      "replay": ["click Details"],
+      "size": "1600x1800",
+      "seed": "scripts/details-seed.mjs",
+      "threshold": 2.8,
+      "outside": 0.9,
+      "why": "The same of a task in review with a worktree: its branch, what there is to merge, its base, what it started from and its path, broken as `break-all` breaks it; the level landing after it. Measured 1.94%, 0.58% outside: the column's drift. On a `--seed --demo --no-agents` server with scripts/details-seed.mjs run on it."
+    },
+    {
+      "name": "details.beside.thread",
+      "path": "/p/${HUNTAWAY_TEST_PROJECT}?task=${HUNTAWAY_TEST_MADE}",
+      "size": "1600x900",
+      "seed": "scripts/details-seed.mjs",
+      "threshold": 2.2,
+      "outside": 0.5,
+      "why": "That task's thread, with the key items beside it: the level landing after it, its branch and what there is to merge. Measured 1.49%, 0.31% outside. On a `--seed --demo --no-agents` server with scripts/details-seed.mjs run on it."
+    },
+    {
+      "name": "details.done.unmerged",
+      "path": "/p/${HUNTAWAY_TEST_PROJECT}",
+      "size": "1600x900",
+      "seed": "scripts/details-seed.mjs",
+      "steps": ["wait Dark colours"],
+      "actions": [{ "rclick": [1047, 382] }, { "click": [1100, 430] }, { "click": [1290, 628] }, { "wait": 1500 }, { "move": [5, 890] }],
+      "threshold": 1.8,
+      "outside": 0.5,
+      "why": "What a card's menu asks before Done (ConfirmDone's UnmergedModal) over the board: work that isn't merged, and the task merging into it. Measured 1.25%, 0.30% outside: the board behind without the backdrop's blur, and the dialog's lines of 19.5px, whole pixels in GPUI. On a `--seed --demo --no-agents` server with scripts/details-seed.mjs run on it."
+    },
+    {
+      "name": "details.thread.files",
+      "path": "/p/${HUNTAWAY_TEST_PROJECT}?task=${HUNTAWAY_TEST_PHOTOS}",
+      "size": "1600x900",
+      "seed": "scripts/details-seed.mjs",
+      "threshold": 1.3,
+      "outside": 0.4,
+      "why": "Messages with files attached (AttachmentList): text with a picture and a file, and a picture alone. Measured 0.87%, 0.23% outside: the board behind without the backdrop's blur. On a `--seed --demo --no-agents` server with scripts/details-seed.mjs run on it."
+    }
+  ]
+}

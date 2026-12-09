@@ -1,0 +1,32 @@
+[package]
+name = "huntaway-git"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+description = "Huntaway's git area (apps/server/src/git): running git, task worktrees, where a task's branch starts and what its own work is, status scripts"
+
+[dependencies]
+huntaway-store = { path = "../store" }
+huntaway-platform = { path = "../platform" }
+huntaway-protocol = { path = "../protocol" }
+huntaway-shared = { path = "../shared" }
+huntaway-board = { path = "../board" }
+huntaway-prompts = { path = "../prompts" }
+rusqlite = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+tokio = { workspace = true }
+thiserror = { workspace = true }
+tracing = { workspace = true }
+libc = "0.2"
+uuid = { workspace = true }
+# A fan-out's facts, four tasks at a time (fanout.rs).
+futures-util = "0.3"
+# Whether a preview answers, directly or through the host's SOCKS proxy (github/preview.rs).
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "socks"] }
+percent-encoding = "2"
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["test-util"] }
+tempfile = "3"
+chrono = { workspace = true }

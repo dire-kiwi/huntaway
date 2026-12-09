@@ -1,0 +1,100 @@
+agentTools.get#success	{"skills":[],"mcp_servers":[],"skill_sources":[],"profile_switches":{}}
+agentTools.project#payload	{"project_id":""}
+agentTools.project#payload	{"project_id":"\t"}
+agentTools.project#payload	{"project_id":"😀"}
+agentTools.project#payload	{"project_id":"Bk<n[)O~7<._"}
+agentTools.project#success	{"skills":[],"mcp_servers":[],"disabled_skills":[],"disabled_mcp_servers":[],"seen":{},"global_skills":[],"global_mcp_servers":[],"skill_sources":[],"profile_switches":{},"project_switches":{}}
+agentTools.updateProject#payload	{"project_id":"","patch":{}}
+agentTools.updateProject#payload	{"project_id":"Ls}b","patch":{}}
+agentTools.updateProject#payload	{"project_id":"-1","patch":{"disabled_mcp_servers":[]}}
+agentTools.updateProject#payload	{"project_id":"4294967295","patch":{}}
+agentTools.updateProject#payload	{"project_id":"\n","patch":{}}
+agentTools.updateProject#payload	{"project_id":"Q.D","patch":{"disabled_skills":["","\\FIm5|pqXL`G","-1","FQ:V [LdF8","4294967295","0","prototype","#A","-1"]}}
+agentTools.updateProject#success	{"skills":[],"mcp_servers":[],"disabled_skills":[],"disabled_mcp_servers":[],"seen":{},"global_skills":[],"global_mcp_servers":[],"skill_sources":[],"profile_switches":{},"project_switches":{}}
+agentTools.setSwitch#payload	{"scope":"profile","scope_id":"","enabled":null}
+agentTools.setSwitch#payload	{"scope":"project","scope_id":"","enabled":null}
+agentTools.setSwitch#payload	{"scope":"project","scope_id":"elz7","enabled":null}
+agentTools.setSwitch#payload	{"scope":"profile","scope_id":"\t","source_id":"hLp","enabled":true}
+agentTools.setSwitch#payload	{"scope":"profile","scope_id":"?#kq","item_id":"\u0000","enabled":null}
+agentTools.setSwitch#payload	{"scope":"project","scope_id":"HF]|FZ@%hPGp","source_id":null,"enabled":null}
+agentTools.setSwitch#payload	{"scope":"profile","scope_id":"__proto__","item_id":null,"source_id":"","enabled":null}
+agentTools.addSource#payload	{"url":""}
+agentTools.addSource#payload	{"url":"B","ref":null}
+agentTools.addSource#payload	{"url":"p8","ref":"","subdir":null}
+agentTools.addSource#payload	{"url":" ","subdir":""}
+agentTools.addSource#payload	{"url":"\n","ref":"EL~0 5AhGw_c","subdir":null}
+agentTools.addSource#payload	{"url":"&Y}.BLlsO/","ref":"\u0000","subdir":" "}
+agentTools.addSource#payload	{"url":"0","subdir":null}
+agentTools.addSource#success	{"source":{"id":"","url":"","ref":null,"subdir":null,"name":"","commit":null,"synced_at":null,"error":null,"notes":[],"created_at":""},"skills":[]}
+agentTools.addSource#success	{"source":{"id":"","url":"","ref":"","subdir":null,"name":"","commit":null,"synced_at":"","error":"","notes":[],"created_at":""},"skills":[]}
+agentTools.addSource#success	{"source":{"id":"\n","url":"+=4Zs 8G","ref":null,"subdir":null,"name":"-,@0V\\zdn+=5","commit":"4294967295","synced_at":null,"error":"6>eKZat#7C","notes":["","'/^B","3qY<:0,","2K>PSm\"l","L^t|k7ywt","I","g6y; wKwjHAA","",""],"created_at":"-1"},"skills":[]}
+agentTools.updateSource#payload	{"id":""}
+agentTools.updateSource#payload	{"id":"]n \""}
+agentTools.updateSource#payload	{"id":"0"}
+agentTools.updateSource#payload	{"id":"\u0000"}
+agentTools.updateSource#payload	{"id":"prototype"}
+agentTools.updateSource#success	{"source":{"id":"","url":"","ref":"","subdir":"","name":"","commit":"","synced_at":"","error":"","notes":[],"created_at":""},"skills":[]}
+agentTools.updateSource#success	{"source":{"id":"","url":"","ref":"","subdir":"","name":"","commit":"","synced_at":null,"error":null,"notes":[],"created_at":""},"skills":[]}
+agentTools.updateSource#success	{"source":{"id":"\u0000","url":" ","ref":"k&#q+Qc","subdir":"toString","name":" ","commit":null,"synced_at":"waBV3p9//]7+","error":null,"notes":[],"created_at":"-1"},"skills":[]}
+agentTools.removeSource#payload	{"id":""}
+agentTools.removeSource#payload	{"id":"\n"}
+agentTools.removeSource#payload	{"id":"0"}
+agentTools.removeSource#payload	{"id":"😀"}
+agentTools.removeSource#payload	{"id":"BT<C'Dx&> gJ"}
+agentTools.removeSource#payload	{"id":"\u0000"}
+agentTools.addSkill#payload	{"project_id":null,"skill":{}}
+agentTools.addSkill#payload	{"project_id":"53~e","skill":{"enabled":true}}
+agentTools.addSkill#payload	{"project_id":"~JOu","skill":{"content":""}}
+agentTools.addSkill#payload	{"project_id":null,"skill":{"content":"toString","enabled":true}}
+agentTools.addSkill#payload	{"project_id":". [p/!;8^aCc","skill":{}}
+agentTools.addSkill#success	{"id":"","project_id":null,"name":"","description":"","content":"","enabled":true,"source_id":null,"created_at":"","updated_at":""}
+agentTools.addSkill#success	{"id":"","project_id":null,"name":"","description":"","content":"","enabled":false,"source_id":"","created_at":"","updated_at":""}
+agentTools.addSkill#success	{"id":"0","project_id":"😀","name":"-1","description":"ual","content":"","enabled":true,"source_id":null,"created_at":"","updated_at":"\n"}
+agentTools.addSkill#success	{"id":":","project_id":null,"name":"","description":"\u0000","content":"6N-f","enabled":false,"source_id":null,"created_at":"-1","updated_at":"\u0000"}
+agentTools.addSkill#success	{"id":"G&zV8~N]h","project_id":")>?l","name":"[@NqJ\\.bP5sv","description":"toString","content":"","enabled":false,"source_id":null,"created_at":"@;q|rOm","updated_at":"y<1'3_spQ&8~"}
+agentTools.updateSkill#payload	{"project_id":null,"id":"","skill":{}}
+agentTools.updateSkill#payload	{"project_id":null,"id":" ","skill":{"content":";Sm","enabled":true}}
+agentTools.updateSkill#payload	{"project_id":null,"id":"Pmjn","skill":{}}
+agentTools.updateSkill#payload	{"project_id":"Wd=7","id":"","skill":{"content":"5"}}
+agentTools.updateSkill#payload	{"project_id":null,"id":"","skill":{"content":"","enabled":false}}
+agentTools.updateSkill#payload	{"project_id":null,"id":"[:*qwXTH&GKt","skill":{"content":"(ZG*lG-eQ}H","enabled":true}}
+agentTools.updateSkill#payload	{"project_id":"0","id":"-1","skill":{"content":""}}
+agentTools.updateSkill#success	{"id":"","project_id":null,"name":"","description":"","content":"","enabled":true,"source_id":"","created_at":"","updated_at":""}
+agentTools.updateSkill#success	{"id":"","project_id":null,"name":"","description":"","content":"","enabled":false,"source_id":"","created_at":"","updated_at":""}
+agentTools.updateSkill#success	{"id":"","project_id":"\u0000","name":"toString","description":"","content":"\n","enabled":false,"source_id":" ","created_at":"y $//c_V;,fY","updated_at":"😀"}
+agentTools.updateSkill#success	{"id":"#4VA","project_id":null,"name":"impChPa0)","description":"","content":"","enabled":true,"source_id":null,"created_at":"7ne<wDw{dC3","updated_at":">E!\"w,;\\+nXV"}
+agentTools.removeSkill#payload	{"project_id":"","id":""}
+agentTools.removeSkill#payload	{"project_id":null,"id":""}
+agentTools.removeSkill#payload	{"project_id":"","id":"&Of("}
+agentTools.removeSkill#payload	{"project_id":"\t","id":"Y"}
+agentTools.removeSkill#payload	{"project_id":"😀","id":"{"}
+agentTools.removeSkill#payload	{"project_id":"toString","id":"kPZ,S"}
+agentTools.addServer#payload	{"project_id":null,"server":{}}
+agentTools.addServer#payload	{"project_id":"","server":{}}
+agentTools.addServer#payload	{"project_id":null,"server":{"enabled":false,"auto_allow":false}}
+agentTools.addServer#payload	{"project_id":"","server":{"name":" ","config":1e-323,"enabled":true,"auto_allow":false}}
+agentTools.addServer#payload	{"project_id":null,"server":{"enabled":true}}
+agentTools.addServer#payload	{"project_id":null,"server":{"name":"toString"}}
+agentTools.addServer#success	{"id":"","project_id":"","name":"","config":{},"enabled":true,"auto_allow":false,"created_at":"","updated_at":""}
+agentTools.addServer#success	{"id":"","project_id":null,"name":"","config":{},"enabled":false,"auto_allow":false,"created_at":"","updated_at":""}
+agentTools.addServer#success	{"id":"","project_id":null,"name":"DBg7","config":{},"enabled":false,"auto_allow":false,"created_at":" ","updated_at":",jGD"}
+agentTools.addServer#success	{"id":"Ap~^O","project_id":null,"name":"+4P wiX4;&><","config":{"type":"stdio","command":"KMQHwU","args":[">K sUwjSegi"],"env":{},"url":"p:3[","":""},"enabled":true,"auto_allow":false,"created_at":"","updated_at":""}
+agentTools.addServer#success	{"id":"1XZ``FNrvOmx","project_id":null,"name":"😀","config":{"type":"sse","args":["0","","0"," ","","\n"," ","!JKGy","kHw","lhdgb?P!","0","\"P<Kd2vXSBfr"],"url":"__proto__","headers":{"":"prototype","P":"%","toString":"__proto__"}},"enabled":true,"auto_allow":false,"created_at":"-1","updated_at":"lx^w(FJ|9s!h"}
+agentTools.addServer#success	{"id":"J<0'%{B<^Ivd","project_id":"4294967295","name":"toString","config":{"0":-1.6427359840722009e+246,"toString":null,"tQQt#":-2.5e-323,"😀":true,"\t":"","'w5B2n0U":"DK;~jK","1=^ZE%s/9c'N":[{},[],[],{},false,{},null,"u]Cdg!d3WzoU",{},{},null,false]},"enabled":false,"auto_allow":true,"created_at":"KIWt9q'CSJv","updated_at":"constructor"}
+agentTools.updateServer#payload	{"project_id":"","id":"","server":{}}
+agentTools.updateServer#payload	{"project_id":null,"id":"","server":{"config":-3e-323}}
+agentTools.updateServer#payload	{"project_id":null,"id":"","server":{"config":null,"enabled":false}}
+agentTools.updateServer#payload	{"project_id":null,"id":"0","server":{"auto_allow":false}}
+agentTools.updateServer#payload	{"project_id":null,"id":"😀","server":{}}
+agentTools.updateServer#payload	{"project_id":null,"id":"\u0000","server":{"config":"-1"}}
+agentTools.updateServer#success	{"id":"","project_id":null,"name":"","config":{},"enabled":true,"auto_allow":false,"created_at":"","updated_at":""}
+agentTools.updateServer#success	{"id":"","project_id":null,"name":"","config":{},"enabled":false,"auto_allow":true,"created_at":"","updated_at":""}
+agentTools.updateServer#success	{"id":"😀","project_id":"","name":"\n","config":{"command":";'U"},"enabled":false,"auto_allow":true,"created_at":"","updated_at":"}m"}
+agentTools.updateServer#success	{"id":"","project_id":null,"name":"","config":{"type":"sse","command":"","url":"}"},"enabled":true,"auto_allow":true,"created_at":"","updated_at":"0"}
+agentTools.updateServer#success	{"id":"prototype","project_id":null,"name":"-~","config":{"type":"sse","env":{"0":"@v%V-fz",",'j%\"1r":";VKye81x7`","\u0000":"0","l,%Q&!i@]61B":"\n","_4jI*F,`N`%h":"._&.L\\TM;x;6",",VNm6RZmB0OZ":" ","##r|+D!yWIL[":"|0$w~uZE","":"&TD`8 ","1+N4}":"v&;iBZ.)QC","4294967295":"(1Ow^[d@N9E)","-1":"4294967295","toString":"n{&O&1%=m/}r"},"url":"{]~4aYJAc4vU","headers":{"constructor":"__proto__","#d+M};F?@Jsr":"","_ebx":"&|E_ }yz+lO+"}},"enabled":true,"auto_allow":false,"created_at":"begHD'm","updated_at":"constructor"}
+agentTools.removeServer#payload	{"project_id":"","id":""}
+agentTools.removeServer#payload	{"project_id":null,"id":""}
+agentTools.removeServer#payload	{"project_id":null,"id":" "}
+agentTools.removeServer#payload	{"project_id":null,"id":"QrU5@\""}
+agentTools.removeServer#payload	{"project_id":"prototype","id":"MoGw}7%oh`Xv"}
+agentTools.removeServer#payload	{"project_id":"ZnmIAy[_l)eA","id":",^u-tXfGJ(Q("}

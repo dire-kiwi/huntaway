@@ -1,0 +1,16 @@
+{
+  "ignore": ["boot", "boot_id", "started_at", "fiberId"],
+  "cases": [
+    { "name": "profiles.list", "method": "profiles.list", "as": "profiles" },
+    {
+      "name": "assistant.get, the one that has the brief",
+      "method": "assistant.get",
+      "payload": { "profile_id": "$profiles[name=test].id" },
+      "as": "assistant"
+    },
+    { "name": "tasks.document, the latest brief", "method": "tasks.document", "payload": { "id": "$assistant.id", "label": "brief" } },
+    { "name": "tasks.document, the first day's brief", "method": "tasks.document", "payload": { "id": "$assistant.id", "label": "brief", "version": 1 } },
+    { "name": "tasks.document, a day there's no brief of", "method": "tasks.document", "payload": { "id": "$assistant.id", "label": "brief", "version": 9 } },
+    { "name": "assistant.memory, without the brief's files", "method": "assistant.memory", "payload": { "profile_id": "$profiles[name=test].id" } }
+  ]
+}

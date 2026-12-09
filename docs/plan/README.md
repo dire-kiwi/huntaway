@@ -54,6 +54,7 @@ specification of behaviour and not of structure.
 | [14-dropped-and-open.md](14-dropped-and-open.md)   | What is left behind, the decisions taken, open questions, risks, what was not verified               |
 | [15-plugins.md](15-plugins.md)                     | HE-34: plugins: their MCP servers, pages, calls, routes and databases, and the board's services they use |
 | [16-learning.md](16-learning.md)                   | HE-125: learning subjects (a project's, or of no project): their threads, tables, RPCs, the rule for knowing one, the quiz card; HE-137: the guide on the board, its editors and language servers, questions on it; HE-138: a subject's effort and other projects to read |
+| [rust/](rust/README.md)                            | HE-141: the port to Rust, the server on tokio and the UI on GPUI and WebGPU, with the same wire, database and files: crates, the UI's gaps, parity tests and screenshot comparison, the tasks |
 | [inventory/](inventory/README.md)                  | What the old code does, area by area: eleven notes, the checklist the port is held to               |
 | [spike/](spike/README.md)                          | Code that was run against Effect 4.1.4: contracts, a server, clients, atoms, an MCP server, a test, the lint configuration |
 

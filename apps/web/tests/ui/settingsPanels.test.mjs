@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { afterAll, beforeAll, test } from "vite-plus/test"
-import { eventually, failure, routeRpc, seedBoard, startServer, withBrowser } from "./harness.mjs"
+import { eventually, failure, gate, goWithin, routeRpc, seedBoard, startServer, withBrowser } from "./harness.mjs"
 
 // The settings panels of 6.12 that no other check covers: the tabs' groups and their help, a refused profile delete, a
 // shortcut's key, and the first profile on a fresh board.
@@ -121,4 +121,36 @@ test("a fresh board asks for its first profile", async () => {
   } finally {
     fresh.stop()
   }
+})
+
+// HE-141: the GPUI page kept a tab's dialogs, drafts and errors for the tabs opened after it.
+test("a settings tab's dialog goes with the tab, and its late answer isn't the next one's", async () => {
+  await server.rpc("profiles.create", { profile: { name: "Spare" } })
+  await withBrowser(server, {}, async (ui) => {
+    const { page } = ui
+    const deletes = gate()
+    await routeRpc(page, (r) => (r.tag === "profiles.delete" ? deletes.hold() : undefined))
+    const row = page.locator("section:has(h2:text-is('Profiles')) .rounded-xl:has(> div:text-is('Spare'))")
+    const ask = async () => {
+      await row.locator("button[title='Delete']").click()
+      await ui.run(["wait css=[role=dialog] >> text=Delete profile Spare"])
+    }
+    await ui.run(["goto /settings/profiles", "wait css=h2:text-is('Profiles')"])
+    await ask()
+    await ui.run(["click css=[role=dialog] button:has-text('Delete profile')"])
+    await eventually(() => assert.equal(deletes.held(), 1))
+    await goWithin(page, "/settings/experiments")
+    await ui.run(["wait css=h2:text-is('Experiments')", "gone css=[role=dialog]"])
+    await goWithin(page, "/settings/profiles")
+    await ui.run(["wait css=h2:text-is('Profiles')", "gone css=[role=dialog]"])
+    await ask()
+    deletes.release(failure({ _tag: "Conflict", reason: "agent_running", detail: "Spare has agents running" }))
+    // Asked again, it waits for its own answer, with nothing said of the first.
+    await ui.run(["click css=[role=dialog] button:has-text('Delete profile')"])
+    await eventually(() => assert.equal(deletes.held(), 1))
+    assert.equal(await page.getByText("Spare has agents running").count(), 0)
+    deletes.release(undefined)
+    await ui.run(["gone css=[role=dialog]"])
+  })
+  await eventually(async () => assert.ok(!(await server.rpc("profiles.list")).some((p) => p.name === "Spare")))
 })

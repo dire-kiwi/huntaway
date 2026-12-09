@@ -1244,8 +1244,10 @@ As built in 8.1 and 8.2 (`apps/server/src/update/`):
   `--version` prints its version. `About` reports `updates_from` (`checkout` when there's a source checkout, else
   `releases` with `--release-updates`) and a checkout's HEAD at startup as `commit`. The launcher runs a release's own
   `node/bin/node` before `HUNTAWAY_NODE`.
-- `admin.update` takes at most the server's request body limit (16 MiB, `http/routes.ts`), not the old 256 MB: bundles
-  are incremental since HA-185.
+- `admin.update` is one RPC message, of at most 16 MiB (`MAX_MESSAGE`, `http/websocket.ts`), not the old 256 MB: bundles
+  are incremental since HA-185. A hub whose bundle would not fit (`MAX_BUNDLE`, about 12 MB before base64) sends its
+  commit and version alone, as one without a checkout does, and the host fetches the commit from its own origin; a host
+  whose origin lacks it answers that it should be pushed, or the host updated by hand.
 - Tests: the old cases in `update/*.test.ts` (a fake GitHub as an `HttpClient` layer, real `tar` and git in temp
   folders), the launcher's in `tests/e2e/launcher.test.ts`, and `tests/e2e/releases.test.ts`, which stages a release of
   this checkout from a fake GitHub on a free port, updates onto it through the launcher, refuses one that fails its

@@ -1,6 +1,7 @@
-# The Rust that stays beside the TypeScript server (apps/server): ia-shim (rust/shim), the per-run supervisor the server
-# runs agents under. The Rust server (server/src/) was removed in HA-179, and the connection broker (rust/broker) in
-# HA-339; see apps/server/PORTING.md.
+# ia-shim (rust/shim): the per-run supervisor both servers run agents under. It's a workspace of its own, apart from the
+# Rust port's (rust/Cargo.toml, HE-141), because every host that runs from a checkout builds it, as it installs and on
+# each update: with whatever Rust the machine has (1.89 or newer, stable, rustup or not), and without fetching the port's
+# dependencies, of which GPUI's alone are 670 MB of git repositories. So nothing here may need nightly.
 [workspace]
 members = ["rust/shim"]
 resolver = "3"

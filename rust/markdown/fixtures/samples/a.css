@@ -1,0 +1,5 @@
+.card:hover > a[href^="http"] {
+  color: #7c7cf8;
+  margin: 0 4px !important;
+}
+@media (max-width: 700px) { .card { display: none } }

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { afterAll, beforeAll, test } from "vite-plus/test"
-import { makeProfile, startServer, withBrowser } from "./harness.mjs"
+import { makeProfile, startServer, WAIT, withBrowser } from "./harness.mjs"
 import { fakeAdmin, release as releaseOf } from "./servers.mjs"
 
 // Release updates on Settings → Server and the sidebar (the old release-update check; docs/plan/09-frontend.md, Step 1
@@ -32,6 +32,12 @@ const restartEvents = (push) => {
   let seq = 1_000_000
   return (phase, error = null) => push({ type: "restart", phase, error, seq: ++seq })
 }
+
+/**
+ * The page reloaded: what the test left on its window is gone. Two steps' time: with WebGPU drawn in software on few
+ * CPUs, the browser takes seconds to leave the GPUI page after it asked to reload (over 10 on a loaded CI runner).
+ */
+const reloaded = (page) => page.waitForFunction(() => !window.__beforeUpdate, null, { timeout: 2 * WAIT })
 
 // HA-67: a staged release is offered in the sidebar as "v0.2.0 · Update", and its modal shows the notes and restarts
 // onto it through admin.updateRelease, following the restart's phases and reloading on the new server.
@@ -70,7 +76,7 @@ test("a staged release is offered in the sidebar, and Update restarts onto it", 
     restarted = true
     restart("restarting")
     // A new boot id reloads the page, which runs 0.2.0 and has nothing to update to.
-    await page.waitForFunction(() => !window.__beforeUpdate, null, { timeout: 10_000 })
+    await reloaded(page)
     await ui.run(["wait Settings", "gone v0.2.0 · Update"])
   })
 })
@@ -280,6 +286,6 @@ test("a restart shows its steps, says not to reload, and reloads for a server ba
     // The server comes back late: the dialog still notices, and the page reloads.
     restarted = true
     await page.clock.fastForward("00:03")
-    await page.waitForFunction(() => !window.__beforeUpdate, null, { timeout: 10_000 })
+    await reloaded(page)
   })
 })

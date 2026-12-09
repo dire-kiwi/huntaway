@@ -3,6 +3,7 @@ import { execFileSync } from "node:child_process"
 import { existsSync, writeFileSync } from "node:fs"
 import { afterAll, beforeAll, test } from "vite-plus/test"
 import { gitRepo, makeProfile, startServer, withBrowser } from "./harness.mjs"
+import { routeSockets } from "./servers.mjs"
 
 // The old tests/ui/compare.test.mjs, every step: the tasks are made and their worktrees set up with RPCs
 // (`tasks.create`, `git.setupWorktree`) where the old check called the REST API.
@@ -31,6 +32,39 @@ beforeAll(async () => {
 afterAll(() => server?.stop())
 
 const task = (t) => server.rpc("tasks.get", { id: t.id })
+
+/** A reviewer's part of a review with several. */
+const part = (thread_id, label) => ({ thread_id, label, state: "issues", summary: `**${label}** looked at \`health.txt\``, issues: ["It *never* answers"] })
+
+test("what the reviews found is Markdown", async () => {
+  const [opus, sonnet] = tasks
+  const review = {
+    thread_id: "r1",
+    state: "issues",
+    summary: "It is **nearly** there",
+    issues: ["Use `GET`", "Say *why*"],
+    head: null,
+    fixes: 0,
+    extra_rounds: 0,
+  }
+  const reviews = {
+    [opus.id]: { ...review, updated_at: new Date().toISOString(), reviewers: [] },
+    [sonnet.id]: { ...review, updated_at: new Date().toISOString(), reviewers: [part("r2", "First"), part("r3", "Second")] },
+  }
+  const dress = (t) => (reviews[t.id] ? { ...t, review: reviews[t.id] } : t)
+  await withBrowser(server, {}, async (ui) => {
+    const { page } = ui
+    await routeSockets(page, {
+      rewrite: (tag, value) => (tag === "board.watch" && value.type === "snapshot" ? { ...value, tasks: value.tasks.map(dress) } : value),
+    })
+    await ui.run([`goto /p/${project.id}?task=${opus.id}&compare`, "wait [data-compare] >> text=Compare 3 tasks from one prompt"])
+    const compare = page.locator("[data-compare]")
+    // Drawn as Markdown: its paragraphs, with none of its marks.
+    for (const text of ["It is nearly there", "Use GET", "Say why", "First looked at health.txt", "Second looked at health.txt", "It never answers"]) {
+      await compare.locator(".prose-chat p").getByText(text, { exact: true }).first().waitFor()
+    }
+  })
+})
 
 // HA-51: the tasks made from one prompt, compared side by side or one at a time, and one of them picked.
 test("compares the tasks from one prompt, and picking one completes the others but keeps uncommitted work", async () => {

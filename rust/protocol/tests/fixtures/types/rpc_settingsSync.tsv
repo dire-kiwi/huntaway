@@ -1,0 +1,19 @@
+settingsSync.get#success	{"enabled":true,"host_id":"","entries":[]}
+settingsSync.merge#payload	{"entries":[]}
+settingsSync.merge#success	{"merged":-1}
+settingsSync.merge#success	{"merged":0}
+settingsSync.merge#success	{"merged":-7}
+settingsSync.merge#success	{"merged":12}
+settingsSync.merge#success	{"merged":-15}
+settingsSync.merge#success	{"merged":57}
+settingsSync.merge#success	{"merged":64}
+settingsSync.resolve#payload	{"name":""}
+settingsSync.resolve#payload	{"name":"-dG:"}
+settingsSync.resolve#payload	{"name":"\n"}
+settingsSync.resolve#payload	{"name":"_Bs"}
+settingsSync.resolve#payload	{"name":"prototype","value":{}}
+settingsSync.resolve#payload	{"name":"prototype"}
+settingsSync.resolve#success	{"enabled":true,"host_id":"","entries":[]}
+settingsSync.resolve#success	{"enabled":false,"host_id":"","entries":[]}
+settingsSync.resolve#success	{"enabled":false,"host_id":" ","entries":[]}
+settingsSync.resolve#success	{"enabled":false,"host_id":"R+VwD","entries":[]}

@@ -1,0 +1,75 @@
+update.RestartPhase	"starting"
+update.RestartPhase	"downloading"
+update.RestartPhase	"building_server"
+update.RestartPhase	"verifying"
+update.RestartPhase	"building_ui"
+update.RestartPhase	"failed"
+update.RestartJob	{"phase":"starting","log":"","error":null}
+update.RestartJob	{"phase":"building_server","log":"","error":""}
+update.RestartJob	{"phase":"downloading","log":"G.q","error":"+#q&"}
+update.RestartJob	{"phase":"failed","log":"","error":"\u0000"}
+update.RestartJob	{"phase":"building_ui","log":"-1","error":" "}
+update.RestartJob	{"phase":"downloading","log":"\n","error":""}
+update.RestartJob	{"phase":"failed","log":"\n","error":null}
+update.RestartJob	{"phase":"building_server","log":"","error":null}
+update.StartupStep	{"step":""}
+update.StartupStep	{"step":"|:","done":1.7976931348623157e+308,"file":"-1"}
+update.StartupStep	{"step":"\n","done":6.0713919136166126e-89}
+update.StartupStep	{"step":"<_","done":3.4821406246501254e-8,"total":-4.006286881219976e-192,"file":"/u|ML/`nPDhP"}
+update.StartupStep	{"step":"(NwBcL4"}
+update.Deployed	{"commit":"","checked_at":"","error":null}
+update.Deployed	{"commit":null,"checked_at":"","error":""}
+update.Deployed	{"commit":"Vlf","checked_at":"0","error":"U"}
+update.Deployed	{"commit":"5}(o","checked_at":"r.'\"","error":null}
+update.Deployed	{"commit":null,"checked_at":"\\:)pw(?7mx&F","error":null}
+update.Deployed	{"commit":"\t","checked_at":"","error":""}
+update.ReleaseAsset	{"name":"","url":"","size":-2.0866468253477353e+220,"sha256":null}
+update.ReleaseAsset	{"name":"","url":"","size":6.4e-323,"sha256":""}
+update.ReleaseAsset	{"name":"","url":"","size":-1.4350806080550358e+107,"sha256":"\t"}
+update.ReleaseAsset	{"name":"T54k'} )e","url":"","size":-9e-323,"sha256":"\u0000"}
+update.ReleaseAsset	{"name":"","url":"4294967295","size":-7e-323,"sha256":null}
+update.ReleaseLatest	{"version":"","prerelease":false,"published_at":null,"notes":"","url":"","asset":{"name":"","url":"","size":9.026480995832429e-238,"sha256":""},"newer":false}
+update.ReleaseLatest	{"version":"","prerelease":false,"published_at":null,"notes":null,"url":"","asset":{"name":"","url":"","size":8.378687688941837e-174,"sha256":""},"newer":true}
+update.ReleaseLatest	{"version":"0","prerelease":true,"published_at":"\u0000","notes":null,"url":"I};","asset":{"name":"\t","url":"","size":-8.290717126862999e-243,"sha256":null},"newer":true}
+update.ReleaseLatest	{"version":"","prerelease":false,"published_at":",~cv","notes":"😀","url":"\t","asset":{"name":"0","url":"TCnE","size":9e-323,"sha256":""},"newer":true}
+update.ReleaseLatest	{"version":"","prerelease":true,"published_at":null,"notes":null,"url":"T[)yV/W~@aV%","asset":{"name":"J`Nm{","url":"0","size":-2.8679539465676194e+248,"sha256":null},"newer":false}
+update.ReleaseLatest	{"version":"7216y5fPFH6.","prerelease":false,"published_at":"","notes":"prototype","url":"toString","asset":{"name":"toString","url":"","size":8e-323,"sha256":null},"newer":false}
+update.DesktopShell	{"version":null,"install":"","path":null,"outdated":true,"package":null}
+update.DesktopShell	{"version":null,"install":"","path":null,"outdated":false,"package":null}
+update.DesktopShell	{"version":"","install":"","path":null,"outdated":true,"package":{"name":"\t","url":"1WJ[","size":-1.5e-323,"sha256":""}}
+update.DesktopShell	{"version":null,"install":"UtE;","path":null,"outdated":true,"package":{"name":" ","url":"","size":-3.514830176952662e+119,"sha256":"\t"}}
+update.DesktopShell	{"version":null,"install":"","path":null,"outdated":true,"package":{"name":"prototype","url":"v3'J=l\\tq_F5","size":-2.341397383785165e-242,"sha256":"F.>rna6ln."}}
+update.DesktopShell	{"version":"","install":"-","path":null,"outdated":true,"package":null}
+update.ReleaseDownload	{"version":"","phase":"installing","bytes":1e-323,"total":6.602264408471237e-258,"error":""}
+update.ReleaseDownload	{"version":"","phase":"downloading","bytes":-1.797693134862313e+308,"total":null,"error":null}
+update.ReleaseDownload	{"version":"","phase":"verifying","bytes":5.4e-323,"total":null,"error":null}
+update.ReleaseDownload	{"version":"XqL","phase":"downloading","bytes":-1.846776524944378e-151,"total":7.988683188478882e-154,"error":":"}
+update.ReleaseDownload	{"version":"","phase":"installing","bytes":-1.7976931348623143e+308,"total":-17.125659164032665,"error":"-1"}
+update.ReleaseDownload	{"version":"__proto__","phase":"verifying","bytes":1.4812908238651342e-174,"total":-9e-323,"error":null}
+update.ReleaseDownload	{"version":"constructor","phase":"verifying","bytes":4e-323,"total":null,"error":"irO1"}
+update.ReleaseStatus	{"repo":"","running":"","exe":"","latest":{"version":"","prerelease":false,"published_at":null,"notes":"","url":"","asset":{"name":"","url":"","size":-1.8321255857696396e+30,"sha256":null},"newer":false},"prereleases":false,"checked_at":null,"error":"","rate_limit_reset":null,"shell":{"version":"","install":"","path":null,"outdated":true,"package":{"name":"","url":"","size":3.5578523404204463e-125,"sha256":null}},"bundled_server":null,"staged":null,"download":{"version":"","phase":"verifying","bytes":-6.4e-323,"total":1.0310532348931463e-79,"error":""},"previous":null,"bad":[],"rollback_to":null}
+update.ReleaseStatus	{"repo":"","running":"","exe":"","latest":null,"prereleases":false,"checked_at":"","error":null,"rate_limit_reset":null,"shell":{"version":null,"install":"","path":null,"outdated":true,"package":{"name":"","url":"","size":-1.575224680665588e-157,"sha256":null}},"bundled_server":"","staged":"","download":{"version":"","phase":"installing","bytes":-4e-323,"total":-5.1831098277535106e-55,"error":""},"previous":null,"bad":[],"rollback_to":null}
+update.ReleaseStatus	{"repo":"[h3t","running":" ","exe":"","latest":{"version":"\u0000","prerelease":true,"published_at":null,"notes":"\u0000","url":"\u0000","asset":{"name":"0","url":" ","size":1.0230792128700311e+155,"sha256":null},"newer":true},"prereleases":true,"checked_at":null,"error":null,"rate_limit_reset":"","shell":null,"bundled_server":"6q","staged":"","download":{"version":"z","phase":"failed","bytes":-9e-323,"total":null,"error":null},"previous":null,"bad":[],"rollback_to":null}
+update.ReleaseStatus	{"repo":"😀","running":" ","exe":"43@g[QQ9[","latest":null,"prereleases":true,"checked_at":"prototype","error":null,"rate_limit_reset":null,"shell":{"version":"\u0000","install":"U2|","path":"4294967295","outdated":true,"package":{"name":"CD:","url":"\t","size":-1.368904269074364e-54,"sha256":null}},"bundled_server":"mX|","staged":null,"download":null,"previous":null,"bad":["\t","","Otu|o<3$fdlF","=.rB","} :[?K9G`\"$j","Z=O+oRWJnQsm","rQ8H","_"],"rollback_to":"😀"}
+update.ServiceStatus	{"unit":"","path":"","installed":false,"enabled":false,"running":false,"other":null,"linger":true,"user":""}
+update.ServiceStatus	{"unit":"","path":"","installed":true,"enabled":true,"running":true,"other":"","linger":false,"user":""}
+update.ServiceStatus	{"unit":"","path":"","installed":true,"enabled":false,"running":false,"other":null,"linger":false,"user":"0"}
+update.ServiceStatus	{"unit":"😀","path":"","installed":true,"enabled":true,"running":true,"other":null,"linger":false,"user":""}
+update.ServiceStatus	{"unit":",8k){M-\"@.J","path":"constructor","installed":false,"enabled":true,"running":false,"other":"ebwL6e`]X~`E","linger":true,"user":"~NW9@1SbyE"}
+update.ServiceStatus	{"unit":"","path":"prototype","installed":false,"enabled":false,"running":false,"other":null,"linger":false,"user":"RY]"}
+update.ServiceStatus	{"unit":"","path":"m5","installed":false,"enabled":true,"running":true,"other":"__proto__","linger":true,"user":"toString"}
+update.ServerStatus	{"boot_id":"","started_at":"","version":"","updates_from":"checkout","source_dir":null,"running_commit":"","running_agents":3.05323342608179e+137,"restart":{"phase":"building_server","log":"","error":""}}
+update.ServerStatus	{"boot_id":"","started_at":"","version":"","updates_from":"checkout","source_dir":"","running_commit":"","running_agents":-1.7976931348623145e+308,"restart":null}
+update.ServerStatus	{"boot_id":"","started_at":"","version":"d@2X","updates_from":"releases","source_dir":"0","running_commit":"JP`V","running_agents":-5.4e-323,"restart":null}
+update.ServerStatus	{"boot_id":"'[uk","started_at":"😀","version":" ","updates_from":"checkout","source_dir":null,"running_commit":null,"running_agents":2.8081242622241678e-263,"restart":null}
+update.ServerStatus	{"boot_id":"?rI3\"3Qc\\\\,H","started_at":" ","version":"-0}%UG","updates_from":"checkout","source_dir":"","running_commit":null,"running_agents":-9e-323,"restart":{"phase":"installing","log":";Ex%VnGcW|Fd","error":null},"source_branch":"","deployed_commits":["o","\u0000","toString","odbb3F8","5Ri8h","-1","","prototype","","prototype","+c3dK.o8x9*&","😀"]}
+update.UpdateRequest	{}
+update.UpdateRequest	{"commit":"(","version":""}
+update.UpdateRequest	{"bundle":""}
+update.UpdateRequest	{"commit":"-1","version":""}
+update.UpdateRequest	{"commit":"4294967295","bundle":"prototype","version":"C]vL>J&[KLl)"}
+update.UpdateRequest	{"branch":"4294967295"}
+update.UpdateResult	{"ok":true}
+update.UpdateResult	{"ok":true,"up_to_date":false,"version":"\t"}
+update.UpdateResult	{"ok":true,"up_to_date":true}
+update.UpdateResult	{"ok":true,"commit":"|mG"}

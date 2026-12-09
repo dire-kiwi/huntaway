@@ -1,0 +1,68 @@
+rpc/telemetry.TelemetryLogs	"off"
+rpc/telemetry.TelemetryLogs	"info"
+rpc/telemetry.TelemetryLogs	"warn"
+rpc/telemetry.TelemetryState	"retrying"
+rpc/telemetry.TelemetryState	"error"
+rpc/telemetry.TelemetryState	"ok"
+rpc/telemetry.TelemetryState	"off"
+rpc/telemetry.TelemetryStatus	{"url":"","database":"","user":null,"has_password":true,"logs":"warn","agents":false,"flag_url":null,"from":null,"state":"off","queued":{},"sent":0,"dropped":1,"last_ok_at":null,"last_error":null,"last_error_at":"","next_attempt_at":""}
+rpc/telemetry.TelemetryStatus	{"url":null,"database":"","user":"","has_password":true,"logs":"info","agents":true,"flag_url":null,"from":null,"state":"retrying","queued":{},"sent":1,"dropped":0,"last_ok_at":null,"last_error":"","last_error_at":"","next_attempt_at":null}
+rpc/telemetry.TelemetryStatus	{"url":"-1","database":"","user":"w+'","has_password":true,"logs":"info","agents":true,"flag_url":null,"from":null,"state":"ok","queued":{},"sent":-14,"dropped":15,"last_ok_at":null,"last_error":null,"last_error_at":"","next_attempt_at":null}
+rpc/telemetry.TelemetryStatus	{"url":null,"database":" ","user":null,"has_password":false,"logs":"warn","agents":false,"flag_url":null,"from":"flag","state":"error","queued":{},"sent":11,"dropped":5,"last_ok_at":null,"last_error":null,"last_error_at":"|/","next_attempt_at":"C}"}
+rpc/telemetry.TelemetryStatus	{"url":"","database":"toString","user":"4294967295","has_password":true,"logs":"info","agents":false,"flag_url":"\n","from":"flag","state":"error","queued":{"":-114,"😀":-3,"-1":142,"`yLAN[":29,"prototype":-2,"\t":-88,"constructor":107," ":-142},"sent":6,"dropped":143,"last_ok_at":"-1","last_error":"😀","last_error_at":"4294967295","next_attempt_at":"4294967295"}
+rpc/telemetry.TelemetryPatch	{}
+rpc/telemetry.TelemetryPatch	{"user":null}
+rpc/telemetry.TelemetryPatch	{"url":"~K 6hA:D%t","database":null,"user":null,"agents":false}
+rpc/telemetry.TelemetryTestResult	{"ok":true,"error":null}
+rpc/telemetry.TelemetryTestResult	{"ok":false,"error":""}
+rpc/telemetry.TelemetryTestResult	{"ok":false,"error":null}
+rpc/telemetry.TelemetryTestResult	{"ok":true,"error":""}
+rpc/telemetry.TelemetryTestResult	{"ok":true,"error":"\t"}
+rpc/telemetry.TelemetryTestResult	{"ok":true,"error":"0"}
+rpc/telemetry.TelemetryTestResult	{"ok":false,"error":"DF,:+A\\b~:Od"}
+rpc/telemetry.EventLoopStall	{"at":"","ms":-0.0000301330323075949}
+rpc/telemetry.EventLoopStall	{"at":"","ms":1.5e-323}
+rpc/telemetry.EventLoopStall	{"at":"5I<","ms":9.4e-323}
+rpc/telemetry.EventLoopStall	{"at":" ","ms":-928499586736463000}
+rpc/telemetry.EventLoopStall	{"at":"Jt;@}#3","ms":-1.797693134862313e+308}
+rpc/telemetry.EventLoopStall	{"at":"kmCo","ms":8e-323}
+rpc/telemetry.EventLoopStall	{"at":"`m","ms":-7.491223133476709e+158}
+rpc/telemetry.EventLoopReport	{"since":"","stall_log_ms":-3.913927553045353e+79,"delay_ms":null,"stalls":[]}
+rpc/telemetry.EventLoopReport	{"since":"","stall_log_ms":-7.4e-323,"delay_ms":null,"stalls":[]}
+rpc/telemetry.EventLoopReport	{"since":"p$GU","stall_log_ms":-3.515699409859231e+298,"delay_ms":{"count":-5,"min":3.4512627987698815e-235,"mean":2.9099970650579294e-233,"p50":7.127573570859255e+164,"p90":-3.915671609946921e-259,"p99":6e-323,"max":6.718565241360571e+261},"stalls":[{"at":"","ms":3.518163801941541e-86},{"at":"","ms":3e-323},{"at":"\n","ms":0},{"at":"JEy1","ms":-1.7976931348623151e+308}]}
+rpc/telemetry.EventLoopReport	{"since":"\t","stall_log_ms":2.143676314076443e+234,"delay_ms":null,"stalls":[{"at":"1:Uj","ms":2.5e-323},{"at":"","ms":-1.7580281441332598e-189},{"at":"","ms":7e-323},{"at":"|xR","ms":3e-323}]}
+rpc/telemetry.EventLoopReport	{"since":"4.","stall_log_ms":0,"delay_ms":{"count":3,"min":5e-323,"mean":-3e-323,"p50":-2.6844127668626043e-150,"p90":-1.4569861365280357e+253,"p99":2.5e-323,"max":4.4e-323},"stalls":[]}
+admin.telemetry#success	{"url":null,"database":"","user":null,"has_password":false,"logs":"off","agents":true,"flag_url":null,"from":"flag","state":"off","queued":{},"sent":-1,"dropped":1,"last_ok_at":null,"last_error":"","last_error_at":"","next_attempt_at":null}
+admin.telemetry#success	{"url":null,"database":"","user":"","has_password":false,"logs":"off","agents":true,"flag_url":"","from":"settings","state":"error","queued":{},"sent":-1,"dropped":0,"last_ok_at":null,"last_error":"","last_error_at":null,"next_attempt_at":""}
+admin.telemetry#success	{"url":"7^0)","database":"Tn","user":null,"has_password":true,"logs":"info","agents":false,"flag_url":null,"from":null,"state":"off","queued":{"-1":-3," ":15,"":-12,"KR3":-13},"sent":1,"dropped":-14,"last_ok_at":null,"last_error":null,"last_error_at":null,"next_attempt_at":"/&Gl"}
+admin.telemetry#success	{"url":null,"database":" ","user":"y","has_password":false,"logs":"info","agents":false,"flag_url":null,"from":"flag","state":"off","queued":{},"sent":-2,"dropped":-3,"last_ok_at":null,"last_error":null,"last_error_at":"","next_attempt_at":null}
+admin.telemetry#success	{"url":"","database":"J","user":"\\jVpLo","has_password":true,"logs":"off","agents":true,"flag_url":"","from":null,"state":"error","queued":{},"sent":-4,"dropped":-23,"last_ok_at":null,"last_error":"0","last_error_at":"iOL0gV],[Axn","next_attempt_at":null}
+admin.telemetry#success	{"url":null,"database":"4294967295","user":"0","has_password":false,"logs":"warn","agents":true,"flag_url":";6YJA^dt}8Ih","from":null,"state":"error","queued":{"":-112,"dSVr I=^n1e":4," ":-30,"YxRY":-42,"W|.4{\\2N|f":3,"-1":143,"toString":3,"9*&w":55,"l":-140,"P_XpGI":105,"😀":38,"[m5GJaig!5Ee":1},"sent":-26,"dropped":-27,"last_ok_at":"EbANKG{ToV{0","last_error":"","last_error_at":"constructor","next_attempt_at":null}
+admin.updateTelemetry#payload	{"patch":{}}
+admin.updateTelemetry#payload	{"patch":{"agents":true}}
+admin.updateTelemetry#payload	{"patch":{"password":""}}
+admin.updateTelemetry#payload	{"patch":{"url":"/*d*F&+wj`5j","logs":"warn"}}
+admin.updateTelemetry#payload	{"patch":{"url":"4294967295"}}
+admin.updateTelemetry#success	{"url":null,"database":"","user":null,"has_password":false,"logs":"info","agents":false,"flag_url":"","from":null,"state":"error","queued":{},"sent":-1,"dropped":1,"last_ok_at":"","last_error":"","last_error_at":null,"next_attempt_at":null}
+admin.updateTelemetry#success	{"url":null,"database":"","user":null,"has_password":false,"logs":"warn","agents":false,"flag_url":null,"from":null,"state":"off","queued":{},"sent":0,"dropped":-1,"last_ok_at":null,"last_error":"","last_error_at":"","next_attempt_at":null}
+admin.updateTelemetry#success	{"url":null,"database":"\n","user":"\u0000","has_password":true,"logs":"info","agents":false,"flag_url":null,"from":"settings","state":"error","queued":{"E @":-14},"sent":-16,"dropped":4,"last_ok_at":"iOo-","last_error":"#\"S","last_error_at":"\u0000","next_attempt_at":null}
+admin.updateTelemetry#success	{"url":"\u0000","database":"DrOW","user":"4a","has_password":true,"logs":"off","agents":false,"flag_url":"\t","from":"flag","state":"retrying","queued":{"\n":16},"sent":3,"dropped":12,"last_ok_at":null,"last_error":null,"last_error_at":null,"next_attempt_at":null}
+admin.updateTelemetry#success	{"url":"😀","database":" ","user":"constructor","has_password":true,"logs":"info","agents":true,"flag_url":"","from":null,"state":"retrying","queued":{"aBNN+kD":-143},"sent":-124,"dropped":101,"last_ok_at":null,"last_error":"u9+$r0Z9\"","last_error_at":null,"next_attempt_at":"M"}
+admin.testTelemetry#payload	{"patch":{}}
+admin.testTelemetry#payload	{"patch":{"logs":"off"}}
+admin.testTelemetry#payload	{"patch":{"url":"p=s(8hw1 poW","user":null,"logs":"warn","agents":false}}
+admin.testTelemetry#payload	{"patch":{"user":"-1","agents":false}}
+admin.testTelemetry#success	{"ok":true,"error":""}
+admin.testTelemetry#success	{"ok":true,"error":null}
+admin.testTelemetry#success	{"ok":false,"error":"\u0000"}
+admin.testTelemetry#success	{"ok":false,"error":null}
+admin.eventLoop#payload	{}
+admin.eventLoop#payload	{"reset":true}
+admin.eventLoop#success	{"since":"","stall_log_ms":4e-323,"delay_ms":null,"stalls":[]}
+admin.eventLoop#success	{"since":"","stall_log_ms":6652591.144534776,"delay_ms":null,"stalls":[]}
+admin.eventLoop#success	{"since":"\n","stall_log_ms":816933.7229879191,"delay_ms":null,"stalls":[{"at":"","ms":7.4e-323},{"at":"\n","ms":-8.4e-323},{"at":"","ms":-3.6853574427794034e+71}]}
+admin.eventLoop#success	{"since":"0","stall_log_ms":-1e-323,"delay_ms":{"count":0,"min":3.5e-323,"mean":1.7976931348623155e+308,"p50":9e-323,"p90":1.8827189069279313e+214,"p99":2.2827028686390932e+144,"max":-8e-323},"stalls":[{"at":">~;6","ms":-1.7976931348623131e+308},{"at":"","ms":5.4e-323},{"at":"-1","ms":1.8852737204843812e+225}]}
+admin.eventLoop#success	{"since":"\u0000","stall_log_ms":1.7976931348623155e+308,"delay_ms":{"count":-16,"min":5e-324,"mean":2.22960956493354e+141,"p50":1.0102554510299004e+265,"p90":-3e-323,"p99":-1.878475322619644e-48,"max":1e-323},"stalls":[{"at":"\u0000","ms":-5e-324},{"at":"-1","ms":-1.9138144842308675e-303},{"at":".P","ms":-3.5e-323},{"at":")E^?","ms":8e-323}]}
+admin.eventLoop#success	{"since":"-1","stall_log_ms":-4e-323,"delay_ms":null,"stalls":[{"at":"\t","ms":-4.255788660181082e+59},{"at":" ","ms":5e-324},{"at":"Aca7","ms":-3.5e-323}]}
+admin.eventLoop#success	{"since":"😀","stall_log_ms":1.7976931348623133e+308,"delay_ms":null,"stalls":[]}
+admin.eventLoop#success	{"since":"","stall_log_ms":1e-323,"delay_ms":{"count":3,"min":-3e-323,"mean":1.379513415831766e-243,"p50":3.9800629471616997e+186,"p90":8.4e-323,"p99":0,"max":-3.0839885014656383e+175},"stalls":[]}

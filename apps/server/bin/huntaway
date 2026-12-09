@@ -18,6 +18,18 @@ else src=$here/../src ext=ts; fi
 # The server goes by it for what runs it (agents' MCP helpers, and which installed release it is).
 HUNTAWAY_EXE=$self
 export HUNTAWAY_EXE
+# HE-141: HUNTAWAY_IMPL=rust runs the Rust server (huntaway-rs) in node's place, for every subcommand, the hooks
+# and `serve`'s restarts alike: $HUNTAWAY_RS_BIN, else a Rust release's huntaway-rs beside this script, else this
+# checkout's debug build (cargo build -p huntaway-server in rust/). A TypeScript release (server/ beside this script) runs its own
+# server whatever it says. It stays in the environment, so what the server runs through this script is Rust too.
+rs=
+if [ "${HUNTAWAY_IMPL:-}" = rust ] && [ "$src" = "$here/../src" -o -x "$here/huntaway-rs" ]; then
+  if [ -n "${HUNTAWAY_RS_BIN:-}" ]; then rs=$HUNTAWAY_RS_BIN
+  elif [ -x "$here/huntaway-rs" ]; then rs=$here/huntaway-rs
+  else rs=${CARGO_TARGET_DIR:-$(cd "$here/../../.." && pwd)/target}/debug/huntaway-rs; fi
+  [ -x "$rs" ] || { echo "huntaway: HUNTAWAY_IMPL=rust, but there's no $rs (cargo build -p huntaway-server in rust/)" >&2; exit 1; }
+  case "$1" in "" | serve) ;; *) exec "$rs" "$@" ;; esac
+fi
 # Node: a release's own (node/bin/node beside this script: a release runs the Node it was built and tested with, whatever
 # its environment says), else $HUNTAWAY_NODE, else on PATH, else where installers put it (an SSH host's forced command
 # runs with sshd's short PATH).
@@ -140,7 +152,12 @@ crashes=0
 while :; do
   rm -f "$dir/started"
   began=$(date +%s)
-  if [ -n "$skip_backup_once" ]; then
+  if [ -n "$rs" ] && [ -n "$skip_backup_once" ]; then
+    HUNTAWAY_SKIP_DB_BACKUP_ONCE=$skip_backup_once "$rs" "$@" <&3 3<&- &
+    skip_backup_once=
+  elif [ -n "$rs" ]; then
+    "$rs" "$@" <&3 3<&- &
+  elif [ -n "$skip_backup_once" ]; then
     HUNTAWAY_SKIP_DB_BACKUP_ONCE=$skip_backup_once "$node" $flags "$src/entry.$ext" "$@" <&3 3<&- &
     skip_backup_once=
   else
@@ -186,6 +203,10 @@ if [ "$code" = 75 ] && [ -f "$HUNTAWAY_RESTART_FILE" ] && [ -O "$HUNTAWAY_RESTAR
   rm -rf "$dir"
   unset HUNTAWAY_RESTART_FILE HUNTAWAY_SUPERVISOR_PID
   [ -n "${HUNTAWAY_MALLOC_MMAP:-}" ] && unset MALLOC_MMAP_THRESHOLD_ HUNTAWAY_MALLOC_MMAP
+  # What names this release's own files (a Rust release's plugin host and Node, scripts/package-rust.sh) isn't for
+  # what it execs: another release sets its own, a checkout finds its own, and this one may be pruned.
+  case ${HUNTAWAY_PLUGIN_HOST:-} in "$here"/*) unset HUNTAWAY_PLUGIN_HOST ;; esac
+  case ${HUNTAWAY_NODE:-} in "$here"/*) unset HUNTAWAY_NODE ;; esac
   if [ -n "$next" ] && [ -x "$next" ]; then
     exec "$next" "$@"
   fi

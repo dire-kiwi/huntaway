@@ -1,0 +1,11 @@
+permissions.pending#payload	{}
+permissions.pending#payload	{"profile_id":"-1"}
+permissions.pending#payload	{"profile_id":".2@Q"}
+permissions.pending#success	[]
+permissions.answer#payload	{"id":"","answer":{"decision":"allow_always"}}
+permissions.answer#payload	{"id":"wx","answer":{"decision":"allow_always"}}
+permissions.answer#payload	{"id":"'","answer":{"decision":"deny","answers":null,"mode":null}}
+permissions.answer#payload	{"id":"D`0ItTW?|LU~","answer":{"decision":"allow","message":"0","answers":[],"mode":null}}
+permissions.answer#success	{"status":"denied"}
+permissions.answer#success	{"status":"allowed"}
+permissions.approvals#success	[]

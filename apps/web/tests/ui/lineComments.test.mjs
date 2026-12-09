@@ -3,7 +3,7 @@ import { execFileSync } from "node:child_process"
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { afterAll, beforeAll, test } from "vite-plus/test"
-import { eventually, startServer, withBrowser } from "./harness.mjs"
+import { eventually, gate, goWithin, routeRpc, startServer, withBrowser } from "./harness.mjs"
 
 // Comments on a diff's lines for the agent (the old lineComments.test.mjs), on a test server whose agent is the fake
 // `claude`, which logs the prompts it is given. The old reviewer-prompt filter is gone with reviews (M4). HE-96: the
@@ -107,6 +107,26 @@ test("comments on a file's lines reach the agent in one message", async () => {
       ),
       prompt,
     )
+  })
+})
+
+// HE-141: on the GPUI page they stayed, for the composer to send again, if the task was left before they were sent.
+test("comments sent as the task is left are gone once they're sent", async () => {
+  await withBrowser(server, {}, async (ui) => {
+    const { page } = ui
+    const sends = gate()
+    await routeRpc(page, (r) => (r.tag === "tasks.send" ? sends.hold() : undefined))
+    await ui.run(openFile())
+    await pickThree(ui)
+    await ui.run(["press n", `wait ${DRAFT}`, "type Say it once.", "press Enter", "wait 1 comment for the agent", "click Send to the agent"])
+    await eventually(() => assert.equal(sends.held(), 1))
+    const kept = () => page.evaluate(() => Object.entries(localStorage).filter(([k, v]) => k.startsWith("ia.review.") && v.includes("Say it once.")).length)
+    assert.equal(await kept(), 1)
+    await goWithin(page, `/p/${task.project_id}`)
+    await ui.run(["gone [data-diff]"])
+    sends.release()
+    await waitFor(() => prompts().some((p) => p.includes("Say it once.")))
+    await eventually(async () => assert.equal(await kept(), 0))
   })
 })
 

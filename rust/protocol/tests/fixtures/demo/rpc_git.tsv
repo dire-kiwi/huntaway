@@ -1,0 +1,4 @@
+git.taskDiff#success	{"available":false,"reason":"not a git repository"}
+git.mergeWork#success	{"base":null,"branch":"none","worktree":"none","commits":null,"uncommitted":null}
+git.status#success	{"available":false,"reason":"not a git repository"}
+git.files#success	{"available":false,"reason":"not a git repository","files":[],"truncated":false}

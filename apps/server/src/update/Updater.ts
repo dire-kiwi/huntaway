@@ -4,7 +4,7 @@ import { SecureRandom } from "effect/crypto"
 import { Base64 } from "effect/encoding"
 import { HttpClient, HttpClientRequest } from "effect/http"
 import { ChildProcess, ChildProcessSpawner } from "effect/process"
-import { Invalid, Unavailable } from "@huntaway/contracts"
+import { Invalid, RPC_MAX_REQUEST, Unavailable } from "@huntaway/contracts"
 import type { Conflict, Deployed, ServerStatus, UpdateRequest, UpdateResult, UpdatesFrom } from "@huntaway/contracts"
 import { DataDir } from "../platform/DataDir.ts"
 import { Proc } from "../platform/Proc.ts"
@@ -26,6 +26,12 @@ const DEPLOYED_TIMEOUT = "15 seconds"
 const FETCH_TIMEOUT = "120 seconds"
 /** A build step may take this long. */
 const STEP_TIMEOUT = "30 minutes"
+
+/**
+ * The largest bundle `admin.update` can carry. It goes as base64 (4 characters for 3 bytes, none of which JSON escapes)
+ * in one message, and a host closes the connection on a message over `RPC_MAX_REQUEST`; 64 KiB are left for the rest of it.
+ */
+const MAX_BUNDLE = Math.floor((RPC_MAX_REQUEST - 64 * 1024) / 4) * 3
 
 const HealthCommit = Schema.fromJsonString(Schema.Struct({ commit: Schema.optional(Schema.NullOr(Schema.String)) }))
 
@@ -88,7 +94,8 @@ export interface UpdaterShape {
   readonly update: (request: UpdateRequest) => Effect.Effect<UpdateResult, Conflict | Invalid | Unavailable>
   /**
    * What this host, as a hub, sends a linked host that runs `hostCommit` to update it: its branch, commit and the
-   * commits after `hostCommit` as a bundle (a checkout); its commit (a deployment); and always its version.
+   * commits after `hostCommit` as a bundle (a checkout); its commit alone (a deployment, or a bundle too large for a
+   * message), which the host fetches from its own origin; and always its version.
    */
   readonly bodyFor: (hostCommit: string | null) => Effect.Effect<UpdateRequest, Unavailable>
   /** Ask `--update-from`'s deployment which commit it runs, and fetch it from origin (every 5 minutes, and for tests). */
@@ -126,7 +133,10 @@ export class Updater extends Context.Service<Updater, UpdaterShape>()("huntaway-
       const line = (dir: string, args: ReadonlyArray<string>) => Effect.map(git(dir, args), (o) => (o.ok ? o.stdout.trim() : null))
       const head = (dir: string) => line(dir, ["rev-parse", "HEAD"])
       const branchOf = (dir: string) => line(dir, ["symbolic-ref", "--short", "HEAD"])
-      const dirty = (dir: string) => Effect.map(git(dir, ["status", "--porcelain", "--untracked-files=no"]), (o) => o.stdout.trim() !== "")
+      // Without git's optional locks: `status` would take the checkout's `index.lock` to write the index back, and a server
+      // stopped meanwhile would leave it there, refusing the user's own commits.
+      const dirty = (dir: string) =>
+        Effect.map(git(dir, ["--no-optional-locks", "status", "--porcelain", "--untracked-files=no"]), (o) => o.stdout.trim() !== "")
       const hasCommit = (dir: string, commit: string) => Effect.map(git(dir, ["cat-file", "-e", `${commit}^{commit}`]), (o) => o.ok)
       const isAncestor = (dir: string, a: string, b: string) => Effect.map(git(dir, ["merge-base", "--is-ancestor", a, b]), (o) => o.ok)
 
@@ -198,7 +208,7 @@ export class Updater extends Context.Service<Updater, UpdaterShape>()("huntaway-
       /** Run a build step in `dir`, its output into the restart log. */
       const step = (dir: string, program: string, args: ReadonlyArray<string>, path: string) =>
         Effect.gen(function* () {
-          const command = `${program} ${args.join(" ")}`
+          const command = [program, ...args].join(" ")
           yield* restarts.log(`$ ${command}`)
           const failed = (e: { readonly message: string }) => new JobFailed({ reason: `failed to run ${program}: ${e.message}` })
           const handle = yield* spawner
@@ -229,6 +239,12 @@ export class Updater extends Context.Service<Updater, UpdaterShape>()("huntaway-
             // checkout with uncommitted changes, so that would stop the next one.
             yield* step(src, pnpm, [...pre, "install", "--frozen-lockfile", "--filter", "huntaway-server...", "--filter", "huntaway-web..."], path)
             yield* step(src, pnpm, [...pre, "--filter", "huntaway-web", "run", "build"], path)
+            // G6.3: the GPUI web build, which the server serves at / (rust/web/dist), when the checkout has one. A
+            // checkout without it serves the React app there, and isn't made to need cargo and wasm-bindgen.
+            if (!(yield* fs.exists(`${src}/rust/web/dist`).pipe(Effect.orElseSucceed(() => false))))
+              yield* restarts.log("no rust/web/dist: the GPUI web build isn't rebuilt (rust/web/build.sh makes it; without it the React app is served at /)")
+            else if (yield* onPath(path, "cargo")) yield* step(src, `${src}/rust/web/build.sh`, [], path)
+            else yield* restarts.log("no cargo on PATH: rust/web/dist isn't rebuilt")
             yield* restarts.phase("building_server")
             // The server runs from its sources: what's left to build is the ia-shim its agents run under.
             const server = `${src}/apps/server`
@@ -324,7 +340,11 @@ export class Updater extends Context.Service<Updater, UpdaterShape>()("huntaway-
       // to several hosts at once (HE-76), and two at once collided on its lock or read the other's.
       const bundling = yield* Semaphore.make(1)
 
-      /** The checkout's branch and commit, as a git bundle (base64) of the commits after `since` when it's an ancestor. */
+      /**
+       * The checkout's branch and commit, as a git bundle (base64) of the commits after `since` when it's an ancestor;
+       * the commit alone when the bundle is over `MAX_BUNDLE`. A host takes that too, and fetches the commit from its
+       * own origin, or says that it isn't there and to push it or update the host by hand.
+       */
       const bundleSince = (dir: string, since: string | null) =>
         Effect.gen(function* () {
           const branch = yield* branchOf(dir)
@@ -337,16 +357,23 @@ export class Updater extends Context.Service<Updater, UpdaterShape>()("huntaway-
           const path = dataDir.file("outgoing.bundle")
           const made = yield* git(dir, ["bundle", "create", path, ...revs])
           if (!made.ok) return yield* new Unavailable({ what: "update", reason: `git bundle failed: ${made.stderr.trim()}` })
-          const bytes = yield* fs.readFile(path).pipe(
+          return yield* Effect.gen(function* () {
+            const size = Number((yield* fs.stat(path)).size)
+            if (size > MAX_BUNDLE) {
+              yield* Effect.logInfo(`the update to ${commit.slice(0, 7)} is too large to send (${size} bytes): the host is told to fetch it from its origin`)
+              return { commit }
+            }
+            return { branch, commit, bundle: Base64.encode(yield* fs.readFile(path)) }
+          }).pipe(
             Effect.ensuring(fs.remove(path, { force: true }).pipe(Effect.ignore)),
             Effect.mapError((e) => new Unavailable({ what: "update", reason: `reading ${path}: ${e.message}` })),
           )
-          return { branch, commit, bundle: Base64.encode(bytes) }
         }).pipe(bundling.withPermits(1))
 
       const bodyFor = Effect.fn("Updater.bodyFor")(function* (hostCommit: string | null) {
-        // A hub with a checkout sends its code; one deployed without (a container) its commit, which the host fetches
-        // from its own origin; a release install only its version, which only a release host can go by.
+        // A hub with a checkout sends its code (its commit, when that's too large); one deployed without (a container)
+        // its commit, which the host fetches from its own origin; a release install only its version, which only a
+        // release host can go by.
         if (src !== null) return { ...(yield* bundleSince(src, hostCommit)), version: config.version }
         if (running !== null) return { commit: running, version: config.version }
         if (updatesFrom === "releases") return { version: config.version }

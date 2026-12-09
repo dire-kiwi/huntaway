@@ -1,0 +1,29 @@
+rpc/fanout.FanoutFacts	{"id":"","run_secs":1.797693134862313e+308,"runs":1,"working":false,"uncommitted":[],"uncommitted_count":0,"uncommitted_error":"","stray_commits":0,"branch":"","pushed":null}
+rpc/fanout.FanoutFacts	{"id":"","run_secs":6.4e-323,"runs":1,"working":true,"uncommitted":[],"uncommitted_count":0,"uncommitted_error":null,"stray_commits":-1,"branch":null,"pushed":""}
+rpc/fanout.FanoutFacts	{"id":"😀","run_secs":-9e-323,"runs":-14,"working":true,"uncommitted":[],"uncommitted_count":-15,"uncommitted_error":null,"stray_commits":4,"branch":"skC","pushed":""}
+rpc/fanout.FanoutFacts	{"id":"","run_secs":2.815383855823385e-132,"runs":6,"working":true,"uncommitted":[""," ","","\t"],"uncommitted_count":0,"uncommitted_error":" ","stray_commits":14,"branch":"\n","pushed":null}
+rpc/fanout.PickOutcome	{"id":"","key":"","stopped":false,"completed":true,"worktree":"none","branch":"kept","pushed_branch":"kept","pr":"kept","notes":[]}
+rpc/fanout.PickOutcome	{"id":"","key":"","stopped":true,"completed":true,"worktree":"none","branch":"none","pushed_branch":"none","pr":"none","notes":[]}
+rpc/fanout.PickOutcome	{"id":"\n","key":"8}","stopped":true,"completed":true,"worktree":"kept","branch":"kept","pushed_branch":"none","pr":"kept","notes":["","[&","\u0000","0"]}
+rpc/fanout.PickOutcome	{"id":"'!CQ`!vF<sp]","key":"]Xmw!)","stopped":false,"completed":false,"worktree":"kept","branch":"deleted","pushed_branch":"kept","pr":"kept","notes":[]}
+rpc/fanout.PickOutcome	{"id":"ng","key":"p{(mHz6vcA","stopped":false,"completed":true,"worktree":"removed","branch":"none","pushed_branch":"none","pr":"none","notes":["","~m\"XuHa9S0r8","\t","=9,M7qEb@]<(","","$oXA:JX48Q=&"," "]}
+rpc/fanout.PickFanout	{}
+rpc/fanout.PickFanout	{"discard_uncommitted":false}
+rpc/fanout.PickFanout	{"delete_branches":false}
+rpc/fanout.PickFanout	{"delete_branches":true,"discard_uncommitted":false}
+rpc/fanout.PickFanout	{"delete_branches":true,"close_prs":true}
+rpc/fanout.PickFanout	{"delete_branches":false,"close_prs":true,"discard_uncommitted":true}
+tasks.fanout#payload	{"id":""}
+tasks.fanout#payload	{"id":"c3x:"}
+tasks.fanout#payload	{"id":"c-4"}
+tasks.fanout#payload	{"id":"^G"}
+tasks.fanout#payload	{"id":"prototype"}
+tasks.fanout#success	[]
+tasks.pickFanout#payload	{"id":"","pick":{}}
+tasks.pickFanout#payload	{"id":" ","pick":{}}
+tasks.pickFanout#payload	{"id":"6","pick":{}}
+tasks.pickFanout#payload	{"id":"0","pick":{}}
+tasks.pickFanout#payload	{"id":"-1","pick":{}}
+tasks.pickFanout#payload	{"id":"q[)ni%P,Xthl","pick":{}}
+tasks.pickFanout#success	{"task":{"id":"","profile_id":"","project_id":null,"kind":"task","parent_id":"","task_type":null,"labels":[],"group_name":null,"number":0,"key":"","pen_id":"","fanout_id":"","created_by":"","position":-1.7976931348623151e+308,"work_dir":"","title":"","title_pinned":false,"description":"","status":"done","resolution":"not_done","done_at":null,"attention_reason":null,"starred":true,"remind_at":null,"reminder":"","preview_url":"","pr_url":"","pr_checks":{"url":"","head":"","outcome":"passed","failed":[],"more_failed":1,"pending":0,"passed":0,"since":""},"external_links":[],"todos":[],"tracked":[],"context":{"tokens":-1,"max_tokens":null,"compact_at":null,"model":"","updated_at":"","detail_at":null},"document_at":"","cost_usd":3.875731098557732e-18,"last_activity_at":"","created_at":"","updated_at":"","use_worktree":true,"worktree_path":"","worktree_state":"tearing_down","worktree_error":"","branch":null,"base_branch":"","start_from":null,"merges_into":"","carries":null,"restack":null,"github_stack":1,"stack_title":null,"stack_description":null,"stack_pinned":true,"stack_run":null,"merging":true,"remerge":false,"merge_approval":"approved","depends_on":[],"waiting":false,"session_id":null,"running":true,"run_started_at":null,"steerable":false,"limit_reset_at":null,"agent_wait":null,"background_work":null,"servers":[],"queued_message":null,"steering":[],"model":"","effort":null,"permission_mode":"bypassPermissions","claude_config_id":"","auto_allow":[],"review":null,"summaries":[],"rewind":{"turn":-1,"message_id":1,"session":""}},"results":[]}
+tasks.pickFanout#success	{"task":{"id":"","profile_id":"","project_id":null,"kind":"review","parent_id":"","task_type":"learning","labels":[],"group_name":"","number":1,"key":"","pen_id":"","fanout_id":null,"created_by":"","position":-1.7976931348623145e+308,"work_dir":null,"title":"","title_pinned":false,"description":"","status":"backlog","resolution":"wont_fix","done_at":"","attention_reason":null,"starred":false,"remind_at":null,"reminder":"","preview_url":null,"pr_url":"","pr_checks":null,"external_links":[],"todos":[],"tracked":[],"context":null,"document_at":"","cost_usd":8.157692454627555e-212,"last_activity_at":"","created_at":"","updated_at":"","use_worktree":true,"worktree_path":"","worktree_state":"error","worktree_error":"","branch":null,"base_branch":"","start_from":{"type":"commit","commit":""},"merges_into":"","carries":null,"restack":"conflict","github_stack":1,"stack_title":"","stack_description":"","stack_pinned":true,"stack_run":null,"merging":false,"remerge":false,"merge_approval":null,"depends_on":[],"waiting":false,"session_id":"","running":true,"run_started_at":"","steerable":true,"limit_reset_at":"","agent_wait":{"reason":"","since":"","until":"","tasks":[],"call_id":"","run_id":""},"background_work":{"run_id":"","idle":true,"tasks":[]},"servers":[],"queued_message":"","steering":[],"model":null,"effort":"max","permission_mode":null,"claude_config_id":null,"auto_allow":[],"review":null,"summaries":[],"rewind":{"turn":-1,"message_id":-1,"session":""}},"results":[]}

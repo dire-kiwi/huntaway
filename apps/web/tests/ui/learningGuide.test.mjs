@@ -9,7 +9,7 @@ import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { afterAll, beforeAll, test } from "vite-plus/test"
-import { eventually, seedAgentBoard, startServer, withBrowser } from "./harness.mjs"
+import { eventually, gate, routeRpc, seedAgentBoard, startServer, withBrowser } from "./harness.mjs"
 
 const FAKE_LSP = fileURLToPath(new URL("../../../../packages/testing/bin/fake-lsp", import.meta.url))
 const RUN = 'import { fakeDep } from "dep"\n\nexport const run = (events: ReadonlyArray<string>): number => {\n  return events.length + fakeDep\n}\n'
@@ -85,7 +85,7 @@ test("a guide read on the subject's page: its pages, an editor with its language
     // The exercise's starter, in an editor with the language server for its language.
     const editor = page.locator('[data-editor="work:exercises/first.ts"]')
     await editor.locator(".monaco-editor").first().waitFor()
-    await editor.getByText("TypeScript").waitFor()
+    await editor.getByTitle(/^TypeScript.* is running on the host: hover a name/).waitFor()
     await eventually(async () => assert.match(await shown(editor), /make this return 42/))
     // The lines the guide is about are marked.
     assert.ok((await editor.locator(".guide-lines").count()) > 0)
@@ -127,8 +127,32 @@ test("a guide read on the subject's page: its pages, an editor with its language
     const question = page.locator('[aria-label="Question C1"]')
     await question.getByText("Why the first?").waitFor()
     await question.getByTestId("guide-answer").getByText("fake answer for C1").waitFor({ timeout: TURN })
-    // Its passage is marked on the page.
-    assert.ok(await page.evaluate(() => (CSS.highlights.get("guide-asked")?.size ?? 0) + (CSS.highlights.get("guide-asked-active")?.size ?? 0) > 0))
+    // Its passage is marked on the page, and stronger while its question is pointed at.
+    const marked = (which) => page.evaluate((n) => [...(CSS.highlights.get(n) ?? [])].map(String), which)
+    await question.hover()
+    await eventually(async () => assert.deepEqual([await marked("guide-asked"), await marked("guide-asked-active")], [[], ["its first state"]]))
+    await page.mouse.move(5, 5)
+    await eventually(async () => assert.deepEqual([await marked("guide-asked"), await marked("guide-asked-active")], [["its first state"], []]))
+    // A click on the passage points at its question, and scrolls it in where it's out of sight; one beside it doesn't.
+    const size = page.viewportSize()
+    await page.setViewportSize({ width: size.width, height: 300 })
+    const passage = guide.getByText("A chart runs from its first state")
+    await passage.scrollIntoViewIfNeeded()
+    const below = async () => {
+      const b = await question.boundingBox()
+      return b.y + b.height - 300
+    }
+    await eventually(async () => assert.ok((await below()) > 0))
+    const line = await passage.boundingBox()
+    await page.mouse.click(line.x + 20, line.y + line.height / 2)
+    assert.deepEqual(await marked("guide-asked-active"), [])
+    assert.ok((await below()) > 0)
+    await page.mouse.click(line.x + 150, line.y + line.height / 2)
+    await eventually(async () => {
+      assert.deepEqual(await marked("guide-asked-active"), ["its first state"])
+      assert.ok((await below()) <= 1)
+    })
+    await page.setViewportSize(size)
     // It's under the paragraph it's about, before the next heading.
     assert.ok(
       await page.evaluate(() => {
@@ -278,6 +302,39 @@ test("a guide read on the subject's page: its pages, an editor with its language
     await page.keyboard.type(" // eight")
     await eventually(() => assert.equal(readFileSync(otherCopy, "utf8"), "export const other = 8 // eight\n"))
   })
+})
+
+// HE-141: the GPUI page lost what was typed in the last 0.7 s before the subject was left.
+test("what's typed in a guide's editor is kept as the subject is left, and there on coming back", async () => {
+  const copy = join(server.dataDir, "documents", subject.task_id, "edits/work/exercises/first.ts")
+  await withBrowser(server, { timeout: TURN }, async (ui) => {
+    const { page } = ui
+    const saves = gate()
+    await routeRpc(page, (r) => (r.tag === "learning.saveFile" ? saves.hold() : undefined))
+    await ui.run([`goto /p/${board.project.id}/learn`, "wait Demo: the language"])
+    const openGuide = () => page.getByRole("list", { name: "Subjects" }).getByRole("button", { name: "Guide" }).click()
+    await openGuide()
+    const editor = page.locator('[data-editor="work:exercises/first.ts"]')
+    await editor.getByTitle(/^TypeScript.* is running on the host: hover a name/).waitFor()
+    await eventually(async () => assert.match(await shown(editor), /make this return 42/))
+    await editor.locator(".view-line").nth(2).click()
+    await page.keyboard.press("End")
+    await page.keyboard.type(" + 42")
+    // Left at once, by the page's own history: sent as it goes, and not answered yet.
+    await page.goBack()
+    await ui.run(["wait Demo: the language", "gone [data-editor]"])
+    await eventually(() => assert.ok(saves.held() > 0))
+    assert.ok(!existsSync(copy))
+    // Opened again before it's kept, the editor has what was typed, not the file as its host still has it.
+    await openGuide()
+    await eventually(async () => assert.match(await shown(editor), /return 0 \+ 42/))
+    await eventually(() => {
+      saves.release()
+      assert.match(readFileSync(copy, "utf8"), /return 0 \+ 42/)
+    })
+    await editor.getByText("your copy").waitFor()
+  })
+  await server.rpc("learning.resetFile", { id: subject.id, file: { root: "work", path: "exercises/first.ts" } })
 })
 
 test("a subject without a guide says so on its Guide tab, and New subject takes a Docs document to work from", async () => {

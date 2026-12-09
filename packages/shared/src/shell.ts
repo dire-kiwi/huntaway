@@ -369,7 +369,7 @@ export interface Found {
 export const substitutions = (command: string): Found => {
   const chars = Array.from(command)
   const out: Found = { bodies: [], unclosed: false }
-  scanSubstitutions(chars, { i: 0 }, "Script", out)
+  scanSubstitutions(chars, { i: 0 }, "Script", 0, out)
   return out
 }
 
@@ -382,14 +382,26 @@ type Scan = "Script" | "Substitution" | "HereDoc"
 /** Reserved words and prefixes after which a command can start. */
 const PREFIXES = new Set([...RESERVED, "then", "do", "else", "elif", "!", "time", "coproc"])
 
+/**
+ * How deep substitutions are read. `runs` reads each one's body again, so the time grows with the cube of the depth: a
+ * hundred took seconds, and a hook that runs out of time lets the call through.
+ */
+const MOST_NESTED = 32
+
 /** Whether `c` ends a word: whitespace or an operator's character. */
 const separator = (c: string | undefined) => c !== undefined && (isWs(c) || ";&|()<>".includes(c))
 
 /**
  * Read `chars` from `pos.i`, adding the substitutions found to `out`, and leave `pos.i` after what was read (after the
- * closing `)` for a `Substitution`).
+ * closing `)` for a `Substitution`). `nested` is how many substitutions and here-documents it is in: past `MOST_NESTED`
+ * the rest isn't read, and counts as unclosed.
  */
-const scanSubstitutions = (chars: ReadonlyArray<string>, pos: { i: number }, scan: Scan, out: Found): void => {
+const scanSubstitutions = (chars: ReadonlyArray<string>, pos: { i: number }, scan: Scan, nested: number, out: Found): void => {
+  if (nested > MOST_NESTED) {
+    out.unclosed = true
+    pos.i = chars.length
+    return
+  }
   let double = false
   // Parentheses opened inside a substitution (subshells, `$((…))`), which its `)` isn't.
   let depth = 0
@@ -455,7 +467,7 @@ const scanSubstitutions = (chars: ReadonlyArray<string>, pos: { i: number }, sca
       word += c
       pos.i++
       const start = pos.i
-      scanSubstitutions(chars, pos, "Substitution", out)
+      scanSubstitutions(chars, pos, "Substitution", nested + 1, out)
       const end = Math.min(Math.max(pos.i - 1, start), chars.length)
       const body = chars.slice(start, end).join("")
       // `case` syntax is the easiest to misread where a substitution ends, so with what may be one in it (`case` and
@@ -552,7 +564,7 @@ const scanSubstitutions = (chars: ReadonlyArray<string>, pos: { i: number }, sca
           if ((stripTabs ? line.replace(/^\t+/, "") : line) === delimiter) break
           body.push(...Array.from(line), "\n")
         }
-        if (expanded) scanSubstitutions(body, { i: 0 }, "HereDoc", out)
+        if (expanded) scanSubstitutions(body, { i: 0 }, "HereDoc", nested + 1, out)
       }
       startsWord = true
     } else if (!double && (isWs(c) || ";&|".includes(c))) {

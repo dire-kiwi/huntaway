@@ -1,0 +1,21 @@
+# The Rust port's builds (HE-141), over the root's .cargo/config.toml (sccache, debuginfo, the test runner), which cargo
+# reads too. Cargo takes these from the folder it's run in, not from --manifest-path: run it in rust/.
+
+# profile.dev's codegen-backend is a nightly feature (rust/rust-toolchain.toml).
+[unstable]
+codegen-backend = true
+
+# The same target/ as ia-shim's workspace at the root, where the launcher, the scripts and the tests find both.
+[build]
+target-dir = "../target"
+
+# Debug builds and tests are compiled by Cranelift, which compiles several times faster than LLVM. Release builds (and
+# wasm32, which Cranelift can't target) use LLVM.
+[profile.dev]
+codegen-backend = "cranelift"
+
+# The web build (rust/web). Cranelift has no wasm32 backend, so code for wasm32 is compiled by LLVM in every profile:
+# rustc takes the last -Zcodegen-backend, and these flags come after the one profile.dev gives. Build scripts and proc
+# macros run on the host and stay on Cranelift. getrandom (through uuid, in gpui) reads the browser's crypto.
+[target.wasm32-unknown-unknown]
+rustflags = ["-Zcodegen-backend=llvm", "--cfg", 'getrandom_backend="wasm_js"']

@@ -1,7 +1,8 @@
 import assert from "node:assert/strict"
 import { createHmac } from "node:crypto"
+import { mkdirSync } from "node:fs"
 import { afterAll, beforeAll, describe, test } from "vite-plus/test"
-import { failure, pick, pickedValue, routeRpc, seedBoard, startServer, withBrowser } from "./harness.mjs"
+import { eventually, failure, pick, pickedValue, routeRpc, seedBoard, startServer, success, UI, withBrowser } from "./harness.mjs"
 
 // A project's automations in its settings (the old automations.test.mjs): a new webhook's URL and secret, its deliveries
 // shown as they come, the editor keeping what an automation was saved with, a URL that can't be renewed and a secret
@@ -17,6 +18,21 @@ afterAll(() => server?.stop())
 
 const create = (automation) => server.rpc("automations.create", { project_id: project.id, automation })
 const get = (id) => server.rpc("automations.get", { id })
+/** A model as `configs.models` lists it. */
+const model = (id, name, efforts, is_default = false) => ({ id, name, description: null, is_default, efforts, default_effort: null })
+/** The automation called `name`, as it's saved. */
+const named = async (name) => (await server.rpc("automations.list", { project_id: project.id })).automations.find((a) => a.name === name)
+/** A new automation's editor with its name filled in. */
+const openNew = async (ui, name) => {
+  await ui.run([`goto /p/${project.id}/settings/automations`, "click New automation"])
+  const dialog = ui.page.getByRole("dialog")
+  await dialog.getByPlaceholder("Weekly dependency update").fill(name)
+  return dialog
+}
+const showsNumber = (field, n) => eventually(async () => assert.equal(await field.inputValue(), n))
+const values = (fields) => fields.evaluateAll((els) => els.map((e) => e.value))
+/** A time field's text, without the AM the GPUI page's has. */
+const morning = async (field) => (await field.inputValue()).replace(/ AM$/, "")
 
 describe("automations", () => {
   // HA-12: closing the editor of a webhook it had just made blanked the page (an effect returned scrollIntoView's promise).
@@ -109,6 +125,49 @@ describe("automations", () => {
     })
   })
 
+  // The model and effort are the chosen config's own: a Codex config's as its host lists them, started over as another
+  // agent is picked.
+  test("the editor offers the chosen agent's models and efforts", async () => {
+    const config = (name, agent) => {
+      mkdirSync(`${server.dataDir}/${name}`, { recursive: true })
+      return server.rpc("configs.create", { config: { name, config_dir: `${server.dataDir}/${name}`, agent } })
+    }
+    const claude = await config("Claude", "claude")
+    const codex = await config("Codex", "codex")
+    await server.rpc("profiles.update", { id: project.profile_id, patch: { claude_config_ids: [claude.id, codex.id], default_model: "sonnet" } })
+    const models = [model("gpt-6.1-sol", "GPT-6.1 Sol", ["low", "high"], true), model("gpt-6.1-luna", "GPT-6.1 Luna", ["medium"])]
+    await withBrowser(server, {}, async (ui) => {
+      const { page } = ui
+      await routeRpc(page, (r) => (r.tag === "configs.models" && r.payload.id === codex.id ? success(models) : undefined))
+      await ui.run([`goto /p/${project.id}/settings/automations`, "click New automation", "click Weekly dependency update", "type Codex nightly"])
+      const dialog = page.getByRole("dialog")
+      const [agent, modelPicker, effort] = ["Agent config", "Model", "Effort"].map((name) => dialog.getByRole("combobox", { name }))
+      const offered = async (combobox) => {
+        await combobox.click()
+        const texts = await page.getByRole("option").allTextContents()
+        await page.keyboard.press("Escape")
+        await eventually(async () => assert.equal(await page.getByRole("option").count(), 0))
+        return texts
+      }
+      assert.deepEqual(await offered(modelPicker), ["Default model (sonnet)", "Fable", "Opus", "Sonnet", "Haiku", "Specific model…"])
+      await pick(modelPicker, "opus")
+      await pick(effort, "max")
+      await pick(agent, codex.id)
+      // Claude's picks are gone, and Codex doesn't inherit the profile's Claude model.
+      await eventually(async () => assert.equal(await modelPicker.innerText(), "Default model (gpt-6.1-sol)"))
+      assert.equal(await pickedValue(effort), "")
+      assert.deepEqual(await offered(modelPicker), ["Default model (gpt-6.1-sol)", "GPT-6.1 Sol", "GPT-6.1 Luna", "Specific model…"])
+      assert.deepEqual(await offered(effort), ["Default effort", "low effort", "high effort"])
+      await pick(modelPicker, "gpt-6.1-luna")
+      assert.deepEqual(await offered(effort), ["Default effort", "medium effort"])
+      await pick(effort, "medium")
+      await dialog.getByPlaceholder("Update dependencies ({{date}})").fill("Nightly")
+      await ui.run(["click Add automation", "gone [role=dialog]", "wait Codex nightly"])
+      const { action } = (await server.rpc("automations.list", { project_id: project.id })).automations.find((a) => a.name === "Codex nightly")
+      assert.deepEqual([action.claude_config_id, action.model, action.effort], [codex.id, "gpt-6.1-luna", "medium"])
+    })
+  })
+
   // HA-19: a failed "Make a new URL" was an unhandled rejection, and a secret was trimmed before it was saved, so a
   // GitHub secret with a space around it never matched.
   test("a webhook's URL that can't be renewed, and a secret with spaces around it, say so", async () => {
@@ -146,6 +205,203 @@ describe("automations", () => {
         body,
       })
       assert.equal(res.status, 202)
+    })
+  })
+
+  // HE-141: on the GPUI page it stayed as it was when the editor opened.
+  test("the host's public address follows its settings until it's edited", async () => {
+    await create({ name: "Addressed hook", trigger: { kind: "webhook" }, action: { kind: "create_task", title: "x" } })
+    const set = (url) => server.rpc("host.updateSettings", { patch: { public_url: url } })
+    const save = "role=button[name='Save address']"
+    await withBrowser(server, {}, async (ui) => {
+      const address = ui.page.getByRole("textbox", { name: "This host's public address" })
+      const url = ui.page.getByRole("textbox", { name: "Webhook URL", exact: true })
+      /** The field shows `typed` once the board has `saved`. */
+      const shows = (typed, saved = typed) =>
+        eventually(async () => {
+          assert.ok((await url.inputValue()).startsWith(saved))
+          assert.equal(await address.inputValue(), typed)
+        })
+      await ui.run([`goto /p/${project.id}/settings/automations`, "click Addressed hook", "wait Edit Addressed hook"])
+      for (const u of ["https://one.example", "https://two.example"]) {
+        await set(u)
+        await shows(u)
+      }
+      await ui.run([`gone ${save}`])
+      await address.fill("https://mine.example")
+      await set("https://three.example")
+      await shows("https://mine.example", "https://three.example")
+      await ui.run([`click ${save}`, `gone ${save}`])
+      assert.equal((await server.rpc("host.settings")).public_url, "https://mine.example")
+      await set("https://four.example")
+      await shows("https://four.example")
+    })
+    await set(null)
+  })
+
+  // HE-141: the GPUI page saved the time it had before.
+  test("a time that isn't one is refused, not saved as the last one", async () => {
+    await withBrowser(server, {}, async (ui) => {
+      const dialog = await openNew(ui, "Timed")
+      await dialog.getByPlaceholder("Update dependencies ({{date}})").fill("T")
+      const refused = async (why) => {
+        await ui.run(["click Add automation", `wait ${why}`])
+        assert.equal(await named("Timed"), undefined)
+      }
+      const time = dialog.getByLabel("Time", { exact: true })
+      await time.fill("")
+      await refused("of day like")
+      await time.fill("17:00")
+      await dialog.getByRole("switch", { name: "Only in active hours" }).click()
+      await dialog.getByLabel("Active until", { exact: true }).fill("")
+      await refused("of day like")
+      await dialog.getByLabel("Active until", { exact: true }).fill("18:30")
+      await ui.run(["click Once"])
+      await dialog.getByLabel("At", { exact: true }).fill("")
+      await refused("Pick a time to come.")
+      await ui.run(["click At a time of day", "click Add automation", "gone [role=dialog]"])
+      const { trigger, active_hours } = await named("Timed")
+      assert.equal(trigger.time, "17:00")
+      assert.deepEqual([active_hours.start, active_hours.end], ["08:00", "18:30"])
+    })
+  })
+
+  // The GPUI page's fields are typed in as text, where a browser's own hold only a time.
+  test.runIf(UI === "gpui")("a time is taken as it's written", async () => {
+    const year = new Date().getFullYear() + 1
+    await withBrowser(server, {}, async (ui) => {
+      const dialog = await openNew(ui, "Written")
+      await dialog.getByPlaceholder("Update dependencies ({{date}})").fill("T")
+      const time = dialog.getByLabel("Time", { exact: true })
+      await time.fill("soon")
+      await ui.run(["click Add automation", "wait of day like"])
+      await time.fill("5 PM")
+      await ui.run(["click Add automation", "gone [role=dialog]"])
+      assert.equal((await named("Written")).trigger.time, "17:00")
+
+      await ui.run(["click Written", "wait Edit Written", "click Once"])
+      const at = dialog.getByLabel("At", { exact: true })
+      await at.fill(`25 December ${year}`)
+      await ui.run(["click Save automation", "wait Pick a time to come."])
+      await at.fill(`12/25/${year} 09:00 AM`)
+      await ui.run(["click Save automation", "gone [role=dialog]"])
+      assert.equal((await named("Written")).trigger.at, new Date(year, 11, 25, 9).toISOString())
+    })
+  })
+
+  test("a specific model is typed, and picked once it's left", async () => {
+    await withBrowser(server, {}, async (ui) => {
+      const { page } = ui
+      const dialog = await openNew(ui, "Modelled")
+      await dialog.getByPlaceholder("Update dependencies ({{date}})").fill("T")
+      const picker = dialog.locator('[role=combobox][title="Model"]')
+      for (const [id, key] of [
+        ["claude-one", "Tab"],
+        ["claude-two", "Enter"],
+      ]) {
+        await pick(picker, "__custom")
+        await page.locator('input[placeholder^="model id"]:focus').waitFor()
+        await page.keyboard.press("Control+a")
+        await page.keyboard.type(id)
+        await page.keyboard.press(key)
+        await eventually(async () => assert.equal(await pickedValue(picker), id))
+      }
+      await ui.run(["click Add automation", "gone [role=dialog]"])
+      assert.equal((await named("Modelled")).action.model, "claude-two")
+    })
+  })
+
+  // HE-141: on the GPUI page a number the field can't take stayed in it, and another was saved.
+  test("a number's field shows what will be saved", async () => {
+    await withBrowser(server, {}, async (ui) => {
+      const dialog = await openNew(ui, "Numbered")
+      await dialog.getByPlaceholder("Update dependencies ({{date}})").fill("T")
+      await ui.run(["click Every…"])
+      const every = dialog.getByRole("spinbutton", { name: "Every" })
+      await every.fill("0")
+      await showsNumber(every, "1")
+      await every.fill("1.5")
+      await showsNumber(every, "1.5")
+      await pick(dialog.getByRole("combobox", { name: "Unit" }), "hours")
+      const budget = dialog.getByRole("spinbutton", { name: /Budget a day/ })
+      // Only a number's characters can be typed.
+      await budget.click()
+      await ui.page.keyboard.type("$2a.5")
+      await showsNumber(budget, "2.5")
+      await ui.run(["click Add automation", "gone [role=dialog]"])
+      const made = await named("Numbered")
+      assert.deepEqual([made.trigger.every_minutes, made.budget_usd], [90, 2.5])
+
+      await ui.run(["click Numbered", "wait Edit Numbered", "click From a webhook"])
+      const coalesce = dialog.getByRole("spinbutton", { name: /Coalesce for/ })
+      await coalesce.fill("9999")
+      await showsNumber(coalesce, "3600")
+      await coalesce.fill("")
+      await showsNumber(coalesce, "0")
+    })
+  })
+
+  // HE-141: on the GPUI page a removed condition's text showed in the next one, which was saved without it.
+  test("a webhook's conditions show what they're saved with", async () => {
+    await withBrowser(server, {}, async (ui) => {
+      const { page } = ui
+      const dialog = await openNew(ui, "Guarded")
+      await ui.run(["click From a webhook"])
+      await dialog.getByPlaceholder("Triage: {{body.issue.title}}").fill("T")
+      const paths = dialog.getByRole("textbox", { name: "Value to check" })
+      const wanted = dialog.getByRole("textbox", { name: "Filter value" })
+      const shows = (want) => eventually(async () => assert.deepEqual([await values(paths), await values(wanted)], want))
+      const remove = dialog.locator('button[title="Remove this filter"]')
+      const add = dialog.getByRole("button", { name: "Another condition" })
+      await add.click()
+      await paths.fill("body.issue.user.login")
+      await wanted.fill("ivan")
+      await remove.click()
+      await shows([[], []])
+      await add.click()
+      await shows([[""], [""]])
+
+      await paths.fill("body.aaa")
+      await wanted.fill("a")
+      await add.click()
+      await paths.nth(1).fill("body.bbb")
+      await wanted.nth(1).fill("b")
+      await remove.first().click()
+      await shows([["body.bbb"], ["b"]])
+      await ui.run(["click Add automation", "wait [data-testid=webhook-url]"])
+      // It stays open, showing what was saved.
+      await shows([["body.bbb"], ["b"]])
+      await paths.fill("body.ccc")
+      await add.click()
+      await shows([
+        ["body.ccc", ""],
+        ["b", ""],
+      ])
+      await page.getByRole("button", { name: "Save automation" }).click()
+      await ui.run(["gone [role=dialog]"])
+      assert.deepEqual((await named("Guarded")).trigger.filters, [{ path: "body.ccc", op: "equals", value: "b" }])
+    })
+  })
+
+  // HE-141: the times a new webhook had before it was one, still shown on the GPUI page once it was saved.
+  test("a saved webhook made daily shows the times it would run at", async () => {
+    await withBrowser(server, {}, async (ui) => {
+      const dialog = await openNew(ui, "Turned daily")
+      const time = dialog.getByLabel("Time", { exact: true })
+      const active = dialog.getByLabel("Active from", { exact: true })
+      const on = dialog.getByRole("switch", { name: "Only in active hours" })
+      await time.fill("17:00")
+      await on.click()
+      await active.fill("10:00")
+      await on.click()
+      await ui.run(["click From a webhook"])
+      await dialog.getByPlaceholder("Triage: {{body.issue.title}}").fill("T")
+      await ui.run(["click Add automation", "wait [data-testid=webhook-url]", "click At a time of day"])
+      await on.click()
+      assert.deepEqual([await morning(time), await morning(active)], ["09:00", "08:00"])
+      await ui.run(["click Save automation", "gone [role=dialog]"])
+      const made = await named("Turned daily")
+      assert.deepEqual([made.trigger.time, made.active_hours.start], ["09:00", "08:00"])
     })
   })
 })

@@ -2,7 +2,7 @@
 // can't be saved for a task made on its tab (HA-341): the old pens check, on a board seeded as the old demo board was.
 import assert from "node:assert/strict"
 import { afterAll, beforeAll, test } from "vite-plus/test"
-import { DEMO_TASKS, eventually, failure, routeRpc, seedBoard, startServer, tasksByTitle, withBrowser } from "./harness.mjs"
+import { DEMO_TASKS, eventually, failure, gate, goWithin, makeProfile, routeRpc, seedBoard, startServer, tasksByTitle, withBrowser } from "./harness.mjs"
 
 let server, board
 beforeAll(async () => {
@@ -154,4 +154,25 @@ test("a task made on a pen's tab that can't go in the pen says so", async () => 
     await ui.run(["goto /profile/Default", "wait Pens thread", "click New pen", "type Failing", "press Enter", "gone Create pen", `wait ${tab("Failing")}`])
     await ui.run(["click New task", "type Made on the Failing tab", "press Control+Enter", "gone Create task", "wait the pen couldn't be saved"])
   })
+})
+
+// HE-141: the GPUI page's board went on with the New pen dialog of the one before, and showed why its pen failed.
+test("a pen being named goes with its board, and its failure isn't the next board's", async () => {
+  const other = await makeProfile(server, "Other")
+  await withBrowser(server, {}, async (ui) => {
+    const { page } = ui
+    const saves = gate()
+    await routeRpc(page, (r) => (r.tag === "pens.create" && r.payload.pen.name !== "Theirs" ? saves.hold() : undefined))
+    await ui.run(["goto /profile/Default", "wait Pens thread", "click New pen", "type Refused", "press Enter"])
+    await eventually(() => assert.equal(saves.held(), 1))
+    await goWithin(page, "/profile/Other")
+    await ui.run(["gone Create pen", "click New pen", "wait Create pen", "type Theirs"])
+    saves.release(failure({ _tag: "Invalid", field: "name", reason: "that pen was refused" }))
+    await ui.run(["press Enter", "gone Create pen", `wait ${tab("Theirs")}`])
+    assert.equal(await page.getByText("that pen was refused").count(), 0)
+  })
+  assert.deepEqual(
+    (await server.rpc("pens.list", { profile_id: other.id })).map((p) => p.name),
+    ["Theirs"],
+  )
 })

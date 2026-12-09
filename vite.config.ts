@@ -199,6 +199,8 @@ export default defineConfig({
           "apps/server/src/ReadOnlyMain.ts",
           "apps/server/src/platform/ServerConfig.ts",
           "apps/desktop/src/main/main.ts",
+          // HE-141, R7.13: the plugin host the Rust server starts.
+          "apps/plugin-host/src/main.ts",
           "**/*.test.ts",
           "**/*.test.tsx",
           "packages/testing/**",
@@ -244,6 +246,6 @@ export default defineConfig({
     ],
   },
   test: {
-    projects: ["apps/server", "apps/web", "apps/desktop", "apps/mobile", "packages/*"],
+    projects: ["apps/server", "apps/plugin-host", "apps/web", "apps/desktop", "apps/mobile", "packages/*"],
   },
 })

@@ -4,7 +4,7 @@
 // and a click with that surface updated.
 import assert from "node:assert/strict"
 import { afterAll, beforeAll, test } from "vite-plus/test"
-import { eventually, seedAgentBoard, startServer, withBrowser } from "./harness.mjs"
+import { eventually, seedAgentBoard, seedThread, startServer, UI, withBrowser } from "./harness.mjs"
 
 let server, board
 beforeAll(async () => {
@@ -76,5 +76,63 @@ test("a Modal's trigger only opens it, and its fields and button work (HE-77 rev
     await page.locator("[data-a2ui-action='fake-modal']").getByText("Clicked “Save note”").waitFor()
     assert.equal(await page.getByRole("dialog").count(), 0)
     await page.getByText('Got {"name":"note","context":{"note":"Looks good"}}').waitFor()
+  })
+})
+
+// HE-141: the GPUI page gave the functions' values back unformatted, and its date fields had nothing to pick from.
+test("numbers, money and dates are formatted, and a date field's day can be typed or picked", async () => {
+  const task = await server.rpc("tasks.create", { task: { project_id: board.project.id, title: "A2UI: a booking", status: "in_review" } })
+  const block = [
+    'surface("booking")',
+    "$/cost = 1234.5",
+    '$/day = "2026-03-14T00:00:00Z"',
+    '$/at = "2026-03-14T09:30:00Z"',
+    "n = Text(formatNumber($/cost, decimals=2))",
+    'c = Text(formatCurrency($/cost, "EUR"))',
+    'd = Text(formatDate($/day, "EEEE, d MMMM yyyy"))',
+    'h = Text(formatDate($/at, "h:mm a"))',
+    's = Text(formatString("At ${/at} for ${/cost}"))',
+    'day = DateTimeInput($/day, label="Day", min="2026-03-05T00:00:00Z")',
+    'at = DateTimeInput($/at, enableTime=true, label="Start")',
+    "root = Column([n, c, d, h, s, day, at])",
+  ]
+  seedThread(server, task, [{ id: "legacy:101:0", type: "assistant_message", text: `Here:\n\n<a2ui>\n${block.join("\n")}\n</a2ui>` }])
+  await withBrowser(server, {}, async (ui) => {
+    const { page } = ui
+    await ui.run([`goto /p/${board.project.id}?task=${task.id}`])
+    const surface = page.locator("[data-a2ui-surface='booking']")
+    const says = (text) => surface.getByText(text, { exact: true }).waitFor()
+    await says("1,234.50")
+    await says("€1,234.50")
+    await says("Saturday, 14 March 2026")
+    await says("9:30 AM")
+    await says("At 2026-03-14T09:30:00Z for 1234.5")
+    const [day, at] = [surface.getByLabel("Day", { exact: true }), surface.getByLabel("Start", { exact: true })]
+    assert.equal(await day.inputValue(), "2026-03-14")
+    assert.equal(await at.inputValue(), "2026-03-14T09:30")
+    await day.fill("2026-03-20")
+    await says("Friday, 20 March 2026")
+    await at.fill("2026-03-20T16:05")
+    await says("4:05 PM")
+    // React's is the browser's own picker, which the page can't see.
+    if (UI !== "gpui") return
+    const button = (name) => page.getByRole("button", { name, exact: true })
+    await button("Show date picker").click()
+    await page.getByText("March 2026", { exact: true }).waitFor()
+    assert.equal(await button("2026-03-20").getAttribute("aria-pressed"), "true")
+    assert.ok(await button("2026-03-04").isDisabled(), "before its min")
+    await button("Next month").click()
+    await button("2026-04-02").click()
+    await says("Thursday, 2 April 2026")
+    assert.equal(await day.inputValue(), "2026-04-02")
+    assert.equal(await page.getByText("April 2026", { exact: true }).count(), 0)
+    await button("Show local date and time picker").click()
+    await button("hour 18").click()
+    await button("minute 10").click()
+    await button("2026-03-21").click()
+    await says("6:10 PM")
+    await ui.run([`shot ${process.env.TMPDIR ?? "/tmp"}/a2ui-when.png`, "press Escape"])
+    await page.getByText("March 2026", { exact: true }).waitFor({ state: "detached" })
+    assert.equal(await at.inputValue(), "2026-03-21T18:10")
   })
 })

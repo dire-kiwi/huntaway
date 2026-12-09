@@ -1,0 +1,18 @@
+hub.devices.list#success	{"devices":[],"pairing":{"pin":"","expires_at":"","tries_left":0},"current":""}
+hub.devices.list#success	{"devices":[],"pairing":{"pin":"","expires_at":"","tries_left":1},"current":""}
+hub.devices.list#success	{"devices":[{"id":"0","name":"\u0000","created_at":"😀","last_used_at":null},{"id":"0","name":"😀","created_at":" ","last_used_at":""}],"pairing":null,"current":""}
+hub.devices.list#success	{"devices":[{"id":"-^,R","name":"0","created_at":"\u0000","last_used_at":"-1"},{"id":"/c*n","name":"\n","created_at":" h?_","last_used_at":null},{"id":"😀","name":"RIw;","created_at":"G;ED","last_used_at":""},{"id":"K#%","name":"Gv_C","created_at":"{DU","last_used_at":"-1"}],"pairing":null,"current":null}
+hub.devices.list#success	{"devices":[{"id":"\t","name":"v","created_at":"0","last_used_at":null},{"id":"-.8aWmdz[<#t","name":" ","created_at":"4294967295","last_used_at":null},{"id":"7#BuOZwR<-us","name":"\n","created_at":"U}cC%>H5j","last_used_at":""},{"id":"","name":" ","created_at":"\n","last_used_at":null},{"id":"__proto__","name":"w@Gl>WV#BSBH","created_at":"constructor","last_used_at":""},{"id":"svd","name":"0!lo33v>0x8=","created_at":"constructor","last_used_at":"4294967295"},{"id":"k:~=X4RZ:1YN","name":"DrxsmJr*ZxU","created_at":"","last_used_at":null}],"pairing":{"pin":"constructor","expires_at":"","tries_left":41},"current":"LvTu <*f&y)k"}
+hub.devices.startPairing#success	{"pin":"","expires_at":"","tries_left":0}
+hub.devices.startPairing#success	{"pin":"","expires_at":"0","tries_left":7}
+hub.devices.startPairing#success	{"pin":"","expires_at":"\n","tries_left":2}
+hub.devices.startPairing#success	{"pin":"-1","expires_at":"\u0000","tries_left":7}
+hub.devices.startPairing#success	{"pin":"4294967295","expires_at":"taSLb25_7u!n","tries_left":4}
+hub.devices.startPairing#success	{"pin":"-1","expires_at":" ","tries_left":-3}
+hub.devices.startPairing#success	{"pin":"\n","expires_at":"\u0000","tries_left":-1}
+hub.devices.revoke#payload	{"id":""}
+hub.devices.revoke#payload	{"id":"Ef9"}
+hub.devices.revoke#payload	{"id":"5Y/s"}
+hub.devices.revoke#payload	{"id":"9eZS"}
+hub.devices.revoke#payload	{"id":"\n"}
+hub.devices.revoke#payload	{"id":"U6W@("}

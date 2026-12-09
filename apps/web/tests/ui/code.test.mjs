@@ -73,3 +73,27 @@ test("finds a file, looks a name up, follows a use and goes back", async () => {
     assert.match(ui.page.url(), /task=/)
   })
 })
+
+// HE-141: the GPUI page kept the filter typed the last time the outline was open.
+test("the file's symbols open unfiltered again", async () => {
+  await withBrowser(server, {}, async (ui) => {
+    const filter = ui.page.getByPlaceholder("Filter symbols")
+    await ui.run([
+      `goto /t/${task.id}`,
+      "click Code",
+      "wait role=treeitem[name='src']",
+      "press t",
+      "type util",
+      "press Enter",
+      "wait css=[data-n='0'] >> text=helper",
+    ])
+    const toggle = ui.page.getByRole("button", { name: "Symbols in this file" })
+    await toggle.click()
+    await filter.fill("nothing")
+    await toggle.click()
+    await filter.waitFor({ state: "detached" })
+    await toggle.click()
+    await filter.waitFor()
+    assert.equal(await filter.inputValue(), "")
+  })
+})

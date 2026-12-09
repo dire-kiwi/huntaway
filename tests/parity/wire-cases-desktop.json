@@ -1,0 +1,54 @@
+{
+  "ignore": ["boot", "boot_id", "started_at", "fiberId", "last_call_at", "at"],
+  "cases": [
+    { "name": "profiles.list", "method": "profiles.list", "as": "profiles" },
+    {
+      "name": "projects.list",
+      "method": "projects.list",
+      "payload": { "profile_id": "$profiles[name=Default].id" },
+      "as": "projects"
+    },
+    {
+      "name": "tasks.list, by project",
+      "method": "tasks.list",
+      "payload": { "filter": { "_tag": "ByProject", "project_id": "$projects[key=DEMO].id" } },
+      "as": "tasks"
+    },
+    { "name": "desktop.status, off", "method": "desktop.status" },
+    { "name": "desktop.status, no token", "method": "desktop.status", "token": "none" },
+    { "name": "desktop.frame, off", "method": "desktop.frame", "payload": { "task_id": "$tasks[key=DEMO-2].id" } },
+    { "name": "desktop.ops, a task that did nothing", "method": "desktop.ops", "payload": { "task_id": "$tasks[key=DEMO-2].id" } },
+    { "name": "desktop.ops, no such task", "method": "desktop.ops", "payload": { "task_id": "nope" } },
+    { "name": "desktop.ops, no task id", "method": "desktop.ops", "payload": {} },
+    { "name": "desktop.setEnabled, on", "method": "desktop.setEnabled", "payload": { "enabled": true }, "events": 0 },
+    {
+      "name": "desktop.frame, the driver not running",
+      "method": "desktop.frame",
+      "payload": { "task_id": "$tasks[key=DEMO-2].id" }
+    },
+    { "name": "desktop.check, which starts the driver", "method": "desktop.check", "transports": ["http"], "events": 0 },
+    { "name": "desktop.status, the driver running", "method": "desktop.status" },
+    {
+      "name": "desktop.frame, the whole desktop for a task that used none",
+      "method": "desktop.frame",
+      "payload": { "task_id": "$tasks[key=DEMO-2].id" },
+      "ignore": ["data"]
+    },
+    {
+      "name": "desktop.frame, a window",
+      "method": "desktop.frame",
+      "payload": { "pid": 4242, "window_id": 7 },
+      "ignore": ["data"]
+    },
+    { "name": "desktop.stop", "method": "desktop.stop", "transports": ["http"], "events": 0 },
+    { "name": "desktop.frame, stopped", "method": "desktop.frame", "payload": { "pid": 4242 } },
+    { "name": "desktop.setEnabled, off", "method": "desktop.setEnabled", "payload": { "enabled": false }, "events": 0 },
+    { "name": "desktop.uninstall, nothing installed", "method": "desktop.uninstall", "transports": ["http"], "events": 0 },
+    {
+      "name": "desktop.install, a release on an unreachable port",
+      "method": "desktop.install",
+      "transports": ["http"],
+      "events": 0
+    }
+  ]
+}

@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import { DatabaseSync } from "node:sqlite"
 import { join } from "node:path"
 import { afterAll, beforeAll, test } from "vite-plus/test"
-import { eventually, gate, makeProject, makeTask, pick, routeRpc, seedBoard, startServer, withBrowser } from "./harness.mjs"
+import { eventually, failure, gate, makeProject, makeTask, pick, routeRpc, seedBoard, startServer, withBrowser } from "./harness.mjs"
 
 // The profile's assistant (6.7; the old assistant.test.mjs): its page, its Memory tab, and its approval rules and action
 // log. The old checks called `/profiles/{id}/assistant…` and routed `POST /assistant/memory/file`; these call the
@@ -163,6 +163,35 @@ test("an edit made while the Memory tab saves stays", async () => {
   })
 })
 
+// HE-141: on the GPUI page, Save stayed off for a file whose save was answered with the tab left.
+test("a memory file's save is settled with the Memory tab left meanwhile", async () => {
+  await writeFile("MEMORY.md", "# Memory\n")
+  await withBrowser(server, {}, async (ui) => {
+    const { page } = ui
+    const saves = gate()
+    let holding = true
+    await routeRpc(page, (r) => (r.tag === "assistant.writeMemoryFile" && holding ? saves.hold() : undefined))
+    const openFile = ["click memory", "click MEMORY.md"]
+    await ui.run(["goto /assistant/Default", "wait Message your assistant", ...openFile])
+    await waitValue(page, "# Memory\n")
+    const field = page.getByRole("textbox", { name: "Edit MEMORY.md" })
+    await field.press("Control+End")
+    await page.keyboard.type("- first")
+    await page.keyboard.press("Control+s")
+    await eventually(() => assert.equal(saves.held(), 1))
+    await ui.run(["click thread", "wait Message your assistant"])
+    holding = false
+    saves.release()
+    await eventually(async () => assert.equal(await readFile("MEMORY.md"), "# Memory\n- first"))
+    await ui.run(openFile)
+    await waitValue(page, "# Memory\n- first")
+    await field.press("Control+End")
+    await page.keyboard.type(", second")
+    await page.getByRole("button", { name: "Save", exact: true }).click()
+    await eventually(async () => assert.equal(await readFile("MEMORY.md"), "# Memory\n- first, second"))
+  })
+})
+
 // HA-123: the assistant's approval rules are edited in its Details tab (HE-31; collapsed until opened, HA-326), and its
 // Actions tab lists what they asked about.
 test("the assistant's rules can be changed, and a draft isn't saved until it's saved", async () => {
@@ -285,5 +314,69 @@ test("the assistant's tracked work opens the tasks it follows in a dialog", asyn
       assert.equal(new URL(page.url()).searchParams.get("modal"), task.id)
       assert.equal(new URL(page.url()).pathname, "/assistant/Default")
     }
+  })
+})
+
+test("an item of the assistant's tracked work has a menu: its task, its link, and taking it off the list", async () => {
+  const assistant = await server.rpc("assistant.get", { profile_id: profile.id })
+  const project = await makeProject(server, profile, "Menu", "MEN")
+  const followed = await makeTask(server, project, { title: "Followed from a menu" })
+  seedTracked(assistant, [
+    { id: "a", title: "Both of them", task_id: followed.id, task_key: followed.key, url: "https://example.com/issue/1" },
+    { id: "b", title: "Neither", status: "waiting_user" },
+  ])
+  await withBrowser(server, {}, async (ui) => {
+    const { page } = ui
+    const list = page.getByRole("group", { name: "Tracked work" })
+    const items = page.locator("[role=menu] [role^=menuitem]")
+    const menuOf = async (title) => {
+      await list.getByText(title, { exact: true }).click({ button: "right" })
+      await items.first().waitFor()
+      return (await items.allInnerTexts()).map((t) => t.trim())
+    }
+    await ui.run(["goto /assistant/Default", "wait Both of them", "wait 1 waiting on you"])
+    assert.deepEqual(await list.locator("[data-status]").evaluateAll((els) => els.map((e) => e.getAttribute("data-status"))), ["working", "waiting_user"])
+    assert.deepEqual(await menuOf("Both of them"), [`Open ${followed.key}`, "Open link", "Remove from the list"])
+    await items.getByText(`Open ${followed.key}`, { exact: true }).click()
+    await page.getByRole("dialog", { name: "Task" }).getByText(followed.title, { exact: true }).first().waitFor()
+    assert.equal(new URL(page.url()).searchParams.get("modal"), followed.id)
+    await ui.run(["press Escape", "gone role=dialog[name='Task']"])
+    assert.deepEqual(await menuOf("Neither"), ["Remove from the list"])
+    await items.getByText("Remove from the list", { exact: true }).click()
+    await ui.run(["gone Neither", "wait Both of them"])
+    const left = (await server.rpc("tasks.get", { id: assistant.id })).tracked
+    assert.deepEqual(
+      left.map((i) => i.id),
+      ["a"],
+    )
+  })
+})
+
+// HE-141: the GPUI page said under the file open now why the save of the one before had failed.
+test("a memory file's failed save isn't said of the file opened since", async () => {
+  await writeFile("MEMORY.md", "# Memory\n")
+  await withBrowser(server, {}, async (ui) => {
+    const { page } = ui
+    const saves = gate()
+    await routeRpc(page, (r) => (r.tag === "assistant.writeMemoryFile" ? saves.hold() : undefined))
+    await ui.run(["goto /assistant/Default", "wait Message your assistant", "click memory", "click MEMORY.md"])
+    await waitValue(page, "# Memory\n")
+    await page.getByRole("textbox", { name: "Edit MEMORY.md" }).press("Control+End")
+    await page.keyboard.type("- refused")
+    await page.keyboard.press("Control+s")
+    await eventually(() => assert.equal(saves.held(), 1))
+    await ui.run(["click USER.md", "wait About the user"])
+    const refused = failure({ _tag: "Invalid", field: "content", reason: "that file was refused" })
+    saves.release(refused)
+    // What is read after it comes after it.
+    await ui.run(["click History", "wait Start the assistant's memory"])
+    assert.equal(await page.getByText("that file was refused").count(), 0)
+    // With its own file open, it is said.
+    await ui.run(["click MEMORY.md"])
+    await waitValue(page, "# Memory\n- refused")
+    await page.getByRole("textbox", { name: "Edit MEMORY.md" }).press("Control+s")
+    await eventually(() => assert.equal(saves.held(), 1))
+    saves.release(refused)
+    await ui.run(["wait that file was refused"])
   })
 })

@@ -1,0 +1,12 @@
+[package]
+name = "huntaway-prompts"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+description = "Every piece of text the board gives an agent (apps/server/src/prompts, agents/prompts, the MCP servers' instructions and tools), byte for byte the TypeScript's"
+
+[dependencies]
+# The facts' types deserialize, so the golden fixtures (and the agents' crate, from JSON it holds) can build them.
+serde = { version = "1", features = ["derive"] }
+# The tools' JSON Schemas, keys in the TypeScript's order.
+serde_json = { version = "1", features = ["preserve_order"] }
