@@ -4,9 +4,8 @@ import { SecureRandom } from "effect/crypto"
 import { Base64 } from "effect/encoding"
 import { HttpClient, HttpClientRequest } from "effect/http"
 import { ChildProcess, ChildProcessSpawner } from "effect/process"
-import { Invalid, Unavailable } from "@huntaway/contracts"
+import { Invalid, RPC_MAX_REQUEST, Unavailable } from "@huntaway/contracts"
 import type { Conflict, Deployed, ServerStatus, UpdateRequest, UpdateResult, UpdatesFrom } from "@huntaway/contracts"
-import { MAX_MESSAGE } from "../http/websocket.ts"
 import { DataDir } from "../platform/DataDir.ts"
 import { Proc } from "../platform/Proc.ts"
 import { ServerConfig } from "../platform/ServerConfig.ts"
@@ -30,9 +29,9 @@ const STEP_TIMEOUT = "30 minutes"
 
 /**
  * The largest bundle `admin.update` can carry. It goes as base64 (4 characters for 3 bytes, none of which JSON escapes)
- * in one message, and a host closes the connection on a message over `MAX_MESSAGE`; 64 KiB are left for the rest of it.
+ * in one message, and a host closes the connection on a message over `RPC_MAX_REQUEST`; 64 KiB are left for the rest of it.
  */
-const MAX_BUNDLE = Math.floor((MAX_MESSAGE - 64 * 1024) / 4) * 3
+const MAX_BUNDLE = Math.floor((RPC_MAX_REQUEST - 64 * 1024) / 4) * 3
 
 const HealthCommit = Schema.fromJsonString(Schema.Struct({ commit: Schema.optional(Schema.NullOr(Schema.String)) }))
 
