@@ -378,3 +378,13 @@ export function cardOnScreen(text) {
 
 /** Waits for the card with `text` to be on screen, as a column scrolls to it. */
 export const untilOnScreen = (page, text) => page.waitForFunction(cardOnScreen, text, { timeout: WAIT })
+
+/** Drops the files at `paths` on `target`, as from the desktop: the browser's own trusted events, not a script's. */
+export async function dropFiles(page, target, paths) {
+  const box = await target.boundingBox()
+  const at = { x: box.x + box.width / 2, y: box.y + box.height / 2 }
+  const cdp = await page.context().newCDPSession(page)
+  const data = { items: [], files: paths, dragOperationsMask: 1 }
+  for (const type of ["dragEnter", "dragOver", "drop"]) await cdp.send("Input.dispatchDragEvent", { type, ...at, data })
+  await cdp.detach()
+}

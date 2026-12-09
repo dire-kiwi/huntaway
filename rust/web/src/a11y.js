@@ -1047,8 +1047,12 @@ export function make_mirror(pull, request, draw) {
     listen(type, (e) => {
       if (type === "dragover" || type === "drop") e.preventDefault()
       const task = taskOf(e)
-      if (!task) send(e)
-      else if (type === "drop") dragTask(task, e)
+      if (task) {
+        if (type === "drop") dragTask(task, e)
+      } else if (!e.dataTransfer?.types.includes("Files")) {
+        // Files are taken from the document's own events (composer.rs, extras.rs), which would hear this one again.
+        send(e)
+      }
     })
   // A key passed on to gpui_web's IME textarea; false when gpui_web cancelled it. On a touch screen (gpui_web's
   // `pointer: coarse`) it leaves Enter to the textarea, for the keyboard's sake, and takes the textarea's

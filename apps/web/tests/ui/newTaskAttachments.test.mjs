@@ -1,15 +1,24 @@
 // HE-54: files attached in the new task dialog, pasted, dropped or picked, are uploaded to the host it goes on and listed
 // in its description; its draft keeps them.
 import assert from "node:assert/strict"
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
 import { afterAll, beforeAll, test } from "vite-plus/test"
-import { eventually, seedBoard, startServer, withBrowser } from "./harness.mjs"
+import { dropFiles, eventually, makeTask, seedBoard, startServer, withBrowser } from "./harness.mjs"
 
-let server, project
+let server, project, dir, files
 beforeAll(async () => {
+  dir = mkdtempSync(join(tmpdir(), "ia-drop-"))
+  files = ["one.txt", "two.txt"].map((name) => join(dir, name))
+  for (const f of files) writeFileSync(f, f)
   server = startServer()
   ;({ project } = await seedBoard(server))
 })
-afterAll(() => server?.stop())
+afterAll(() => {
+  server?.stop()
+  if (dir) rmSync(dir, { recursive: true, force: true })
+})
 
 const tasks = () => server.rpc("tasks.list", { filter: { _tag: "ByProject", project_id: project.id } })
 
@@ -40,5 +49,35 @@ test("an image pasted into a new task's description is attached to the task", as
       return made
     })
     assert.match(task.description, /^Look at this\n\nAttached files:\n- \S+\/pasted-[\d-]+\.png$/)
+  })
+})
+
+test("files dropped on a new task and on a message box are each attached once", async () => {
+  const task = await makeTask(server, project, { title: "Dropped on", status: "todo" })
+  await withBrowser(server, {}, async (ui) => {
+    const { page } = ui
+    const uploads = []
+    page.on("websocket", (ws) => ws.on("framesent", (f) => uploads.push(...(String(f.payload).match(/"attachments\.upload"/g) ?? []))))
+    // A file's chip downloads it once it's uploaded.
+    const attached = () => page.locator("[title^='Download ']").evaluateAll((els) => els.map((e) => e.title).sort())
+    const both = ["Download one.txt", "Download two.txt"]
+
+    await ui.run([`goto /p/${project.id}`, "click New task", "wait New task in Demo", "type Dropped here"])
+    await dropFiles(page, page.locator("textarea[aria-label=Description]"), files)
+    await eventually(async () => assert.deepEqual(await attached(), both))
+    await ui.run(["press Control+Enter", "gone New task in Demo"])
+    const made = await eventually(async () => {
+      const t = (await tasks()).find((t) => t.description.startsWith("Dropped here"))
+      assert.ok(t)
+      return t
+    })
+    // In whichever order their uploads ended.
+    const listed = made.description.split("\n").slice(3)
+    assert.deepEqual(listed.map((l) => l.replace(/^- .*\//, "")).sort(), ["one.txt", "two.txt"])
+    assert.equal(uploads.length, 2, "each file uploaded once")
+
+    await ui.run([`goto /t/${task.id}`, "click thread", "wait No agent has worked on this yet"])
+    await dropFiles(page, page.locator("textarea").last(), files)
+    await eventually(async () => assert.deepEqual(await attached(), both))
   })
 })
