@@ -14,7 +14,7 @@ use serde_json::{Value, json};
 const ACCEPT: &str = "application/json, text/event-stream";
 
 async fn post(url: &str, secret: &str, message: &Value, accept: &str) -> reqwest::Response {
-    reqwest::Client::new()
+    huntaway_platform::http::client()
         .post(url)
         .header("authorization", format!("Bearer {secret}"))
         .header("accept", accept)
@@ -26,7 +26,7 @@ async fn post(url: &str, secret: &str, message: &Value, accept: &str) -> reqwest
 }
 
 async fn reconnect(url: &str, secret: &str, last: &str) -> reqwest::Response {
-    reqwest::Client::new()
+    huntaway_platform::http::client()
         .get(url)
         .header("authorization", format!("Bearer {secret}"))
         .header("accept", "text/event-stream")
@@ -190,7 +190,7 @@ async fn lists_and_calls_the_boards_tools() {
     .await;
     assert_eq!(note.status(), 202);
     assert_eq!(note.text().await.unwrap(), "");
-    let client = reqwest::Client::new();
+    let client = huntaway_platform::http::client();
     let auth = format!("Bearer {secret}");
     let get = client
         .get(&url)
@@ -556,7 +556,7 @@ async fn a_call_with_half_an_emoji_in_its_arguments_is_answered() {
             b"\"}}}",
         ]
         .concat();
-        let r = reqwest::Client::new()
+        let r = huntaway_platform::http::client()
             .post(format!("{base}/api/mcp/{}/huntaway", run.id))
             .header("authorization", format!("Bearer {secret}"))
             .header("accept", ACCEPT)

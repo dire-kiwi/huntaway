@@ -68,7 +68,7 @@ impl WebPush {
     pub fn new(db: Arc<huntaway_platform::db::Db>) -> WebPush {
         WebPush {
             secrets: Secrets::new(db),
-            http: reqwest::Client::builder()
+            http: huntaway_platform::http::builder()
                 .timeout(PUSH_TIMEOUT)
                 .build()
                 .expect("an HTTP client"),

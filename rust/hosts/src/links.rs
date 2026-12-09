@@ -415,7 +415,7 @@ pub async fn probe(url: &str, token: &str) -> Result<HostInfo, RpcError> {
         + "\n";
     let unreachable = |why: String| RpcError::invalid("url", format!("can't reach {url}: {why}"));
     let ask = async {
-        let client = reqwest::Client::new();
+        let client = huntaway_platform::http::client();
         let response = client
             .post(format!("{url}/api/rpc"))
             .header("content-type", "application/ndjson")

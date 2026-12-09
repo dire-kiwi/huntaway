@@ -42,8 +42,7 @@ const SIGNATURES: &[&str] = &[
 
 /// Redirects are `ask`'s to follow, and the environment's proxies (`HTTP_PROXY`) aren't used: Node doesn't either.
 fn builder() -> ClientBuilder {
-    Client::builder()
-        .no_proxy()
+    huntaway_platform::http::builder()
         .http1_only()
         .redirect(reqwest::redirect::Policy::none())
 }

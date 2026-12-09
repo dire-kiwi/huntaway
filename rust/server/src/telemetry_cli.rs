@@ -69,7 +69,7 @@ pub async fn init(url: Option<&str>) -> i32 {
             &format!("\"{}\" isn't a ClickHouse database name", t.database),
         );
     }
-    let http = reqwest::Client::new();
+    let http = huntaway_platform::http::client();
     let run = async {
         query(
             &http,
@@ -133,7 +133,7 @@ pub async fn test(url: Option<&str>) -> i32 {
         Ok(t) => t,
         Err(code) => return code,
     };
-    let http = reqwest::Client::new();
+    let http = huntaway_platform::http::client();
     let mut failed = 0;
     for table in TABLES {
         let r = query(
@@ -235,7 +235,7 @@ pub async fn backfill(data_dir: Option<PathBuf>, url: Option<&str>, dry_run: boo
         Ok(b) => b,
         Err(e) => return fail("backfill", &e.to_string()),
     };
-    let http = reqwest::Client::new();
+    let http = huntaway_platform::http::client();
     let mut total = 0;
     for b in &batches {
         total += b.rows.len();

@@ -277,7 +277,7 @@ impl Updater {
             deployed: Mutex::new(None),
             checking: tokio::sync::Mutex::new(()),
             bundling: tokio::sync::Mutex::new(()),
-            http: reqwest::Client::new(),
+            http: huntaway_platform::http::client(),
         })
     }
 

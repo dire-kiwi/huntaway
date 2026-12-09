@@ -239,11 +239,10 @@ pub struct Spaces {
 
 impl Spaces {
     pub fn new(parts: SpacesParts) -> Arc<Spaces> {
-        let http = reqwest::Client::builder()
+        let http = huntaway_platform::http::builder()
             .redirect(reqwest::redirect::Policy::custom(|a| {
                 a.error("a Space's answers aren't followed")
             }))
-            .no_proxy()
             .build()
             .expect("an HTTP client");
         Arc::new(Spaces {

@@ -246,7 +246,7 @@ impl Releases {
             events,
             restarts,
             prereleases,
-            http: reqwest::Client::new(),
+            http: huntaway_platform::http::client(),
             last: Mutex::default(),
             checking: tokio::sync::Mutex::new(()),
             staging: Arc::new(tokio::sync::Semaphore::new(1)),

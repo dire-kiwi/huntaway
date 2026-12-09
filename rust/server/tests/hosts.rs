@@ -249,7 +249,9 @@ async fn a_hub_links_a_host_by_url_and_token_a_client_reaches_its_board_through_
         .unwrap_err();
     assert_eq!(as_link.tag(), Some("Forbidden"));
     // A ticket is used once.
-    let again = reqwest::get(format!("{}/api/relay/{ticket}", hub.url()))
+    let again = huntaway_platform::http::client()
+        .get(format!("{}/api/relay/{ticket}", hub.url()))
+        .send()
         .await
         .unwrap();
     assert_eq!(again.status().as_u16(), 404);
@@ -574,6 +576,92 @@ async fn forgetting_a_host_or_turning_its_mesh_off_cuts_the_sockets_it_has_open_
             .unwrap_or_else(|_| panic!("the socket stayed open after {method}"));
         assert!(b_to_a.call_value("host.info", Value::Null).await.is_err());
     }
+}
+
+/// The proxy in the environment, which Node's `fetch` doesn't use either, is asked for nothing on this machine or a
+/// linked host: it would be sent their tokens. This test runs itself again with one set, as that is read from the
+/// process's environment.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_environments_proxy_is_sent_no_hosts_calls() {
+    if std::env::var_os("HUNTAWAY_TEST_PROXIED").is_some() {
+        return proxied().await;
+    }
+    let proxy = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}", proxy.local_addr().unwrap());
+    let (asked, requests) = mpsc::channel();
+    std::thread::spawn(move || {
+        use std::io::{Read, Write};
+        for stream in proxy.incoming() {
+            let Ok(mut s) = stream else { return };
+            let mut head = [0; 4096];
+            let n = s.read(&mut head).unwrap_or(0);
+            let _ = asked.send(String::from_utf8_lossy(&head[..n]).into_owned());
+            let _ = s.write_all(
+                b"HTTP/1.1 502 Bad Gateway\r\ncontent-length: 0\r\nconnection: close\r\n\r\n",
+            );
+        }
+    });
+    let mut again = tokio::process::Command::new(std::env::current_exe().unwrap());
+    again
+        .args(["--exact", "the_environments_proxy_is_sent_no_hosts_calls"])
+        .env("HUNTAWAY_TEST_PROXIED", "1")
+        .env_remove("NO_PROXY")
+        .env_remove("no_proxy");
+    for name in ["HTTP_PROXY", "http_proxy", "ALL_PROXY", "all_proxy"] {
+        again.env(name, &url);
+    }
+    let out = again.output().await.unwrap();
+    let seen: Vec<String> = requests.try_iter().collect();
+    assert!(seen.is_empty(), "the proxy was asked: {seen:#?}");
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stdout)
+    );
+}
+
+/// Links a host by URL, and asks a board's MCP server through `mcp-stdio`, as an ACP agent does.
+async fn proxied() {
+    let root = tempfile::tempdir().unwrap();
+    let hub = serve(&root.path().join("hub"), "hub-token-7", None, &[], None);
+    let host = serve(&root.path().join("host"), "host-token-7", None, &[], None);
+    let added = board(&hub)
+        .await
+        .call_value(
+            "hub.hosts.add",
+            json!({"url": host.url(), "token": host.token}),
+        )
+        .await;
+    let mut bridge = tokio::process::Command::new(env!("CARGO_BIN_EXE_huntaway-rs"))
+        .args([
+            "mcp-stdio",
+            &format!("{}/api/mcp/no-run/huntaway", hub.url()),
+        ])
+        .env_remove("HUNTAWAY_EXE")
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut input = bridge.stdin.take().unwrap();
+    let line = json!({"jsonrpc": "2.0", "id": 1, "method": "ping"});
+    tokio::io::AsyncWriteExt::write_all(&mut input, format!("{line}\n").as_bytes())
+        .await
+        .unwrap();
+    // It ends with its input, so that stays open until it has answered.
+    let mut out = tokio::io::BufReader::new(bridge.stdout.take().unwrap());
+    let mut said = String::new();
+    tokio::time::timeout(
+        PATIENCE,
+        tokio::io::AsyncBufReadExt::read_line(&mut out, &mut said),
+    )
+    .await
+    .expect("the bridge never answered")
+    .unwrap();
+    drop(input);
+    bridge.wait().await.unwrap();
+    assert_eq!(added.unwrap()["id"], host.host_id);
+    // The board's own answer: this one, with no agents, has no MCP server.
+    assert!(said.contains("no such API route"), "{said}");
 }
 
 // hosts-devices.test.ts: a phone pairs by PIN, reaches the hub and its linked host as a device, and unpairing it cuts

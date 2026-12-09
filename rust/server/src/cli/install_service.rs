@@ -17,7 +17,7 @@ fn listening(port: u16) -> bool {
         return false;
     };
     rt.block_on(async {
-        reqwest::Client::new()
+        huntaway_platform::http::client()
             .get(format!("http://127.0.0.1:{port}/api/health"))
             .timeout(Duration::from_secs(2))
             .send()

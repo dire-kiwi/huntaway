@@ -257,7 +257,7 @@ async fn call(method: &str, json: Option<&str>, env: Option<&str>) -> Result<(),
             ),
         )
     };
-    let response = reqwest::Client::new()
+    let response = huntaway_platform::http::client()
         .post(&endpoint)
         .header("authorization", format!("Bearer {token}"))
         .header("content-type", "application/ndjson")

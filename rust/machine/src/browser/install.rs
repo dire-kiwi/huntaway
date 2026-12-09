@@ -201,7 +201,7 @@ async fn download(
     to: &Path,
     progress: &Mutex<Option<Installing>>,
 ) -> Result<i64, String> {
-    let client = reqwest::Client::new();
+    let client = huntaway_platform::http::client();
     let response = client
         .get(&r.url)
         .send()

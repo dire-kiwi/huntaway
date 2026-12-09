@@ -204,7 +204,7 @@ pub struct Discovery {
 impl Discovery {
     pub fn new(parts: DiscoveryParts) -> Discovery {
         let probe = parts.probe.unwrap_or_else(|| {
-            let http = reqwest::Client::new();
+            let http = huntaway_platform::http::client();
             Arc::new(move |url: String, timeout: Duration| {
                 let http = http.clone();
                 Box::pin(async move { probe(&http, &url, timeout).await })
@@ -634,7 +634,7 @@ mod tests {
             request
         });
         let got = probe(
-            &reqwest::Client::new(),
+            &huntaway_platform::http::client(),
             &format!("http://127.0.0.1:{port}//"),
             MESH_TIMEOUT,
         )

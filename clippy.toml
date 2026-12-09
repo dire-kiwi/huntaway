@@ -4,4 +4,9 @@ disallowed-methods = [
   { path = "gpui::App::open_url", reason = "open links with huntaway_widgets::links::open_url (noopener,noreferrer on the web)" },
   # GPUI's copy is a bare `navigator.clipboard.writeText` on the web, which plain HTTP has none of: it stops the page.
   { path = "gpui::App::write_to_clipboard", reason = "copy with huntaway_a11y::clipboard::copy_text (safe on plain HTTP)" },
+  # reqwest's own use the environment's proxies: a request to this machine or a linked host went there, with its token.
+  { path = "reqwest::Client::new", reason = "make clients with huntaway_platform::http" },
+  { path = "reqwest::Client::builder", reason = "make clients with huntaway_platform::http" },
+  { path = "reqwest::ClientBuilder::new", reason = "make clients with huntaway_platform::http" },
+  { path = "reqwest::get", reason = "make clients with huntaway_platform::http" },
 ]

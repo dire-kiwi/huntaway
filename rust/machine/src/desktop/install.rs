@@ -52,7 +52,7 @@ impl CuaInstall {
     pub fn new(driver: Arc<CuaDriver>) -> Arc<CuaInstall> {
         Arc::new(CuaInstall {
             driver,
-            http: reqwest::Client::new(),
+            http: huntaway_platform::http::client(),
             job: Mutex::new(None),
             ended: watch::channel(0).0,
         })

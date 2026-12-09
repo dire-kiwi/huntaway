@@ -34,9 +34,8 @@ fn json(status: StatusCode, error: &str) -> Response {
 fn client() -> &'static reqwest::Client {
     static CLIENT: std::sync::OnceLock<reqwest::Client> = std::sync::OnceLock::new();
     CLIENT.get_or_init(|| {
-        reqwest::Client::builder()
+        huntaway_platform::http::builder()
             .redirect(reqwest::redirect::Policy::none())
-            .no_proxy()
             .build()
             .expect("an HTTP client")
     })

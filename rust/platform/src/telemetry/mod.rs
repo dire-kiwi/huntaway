@@ -297,7 +297,7 @@ impl Telemetry {
             host,
             limits,
             lag,
-            http: reqwest::Client::new(),
+            http: crate::http::client(),
             port: AtomicU16::new(0),
             cfg: Mutex::new(None),
             ex: Mutex::new(Exporter {

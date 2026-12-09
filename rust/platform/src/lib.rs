@@ -15,6 +15,8 @@
 //! [`files`]: whether a program is on `PATH` (`onPath.ts`), and a file system's error as Effect words it. [`lines`]: the
 //! lines another process writes, whatever bytes are in them.
 //!
+//! [`http`]: the HTTP clients, which use none of the environment's proxies.
+//!
 //! [`socks`]: what the host's SOCKS proxy setting may be (`socks.ts`; its client comes with the preview checks).
 //!
 //! [`telemetry`]: rows for the user's ClickHouse (`Telemetry.ts`, `telemetry/`), the agents' OTLP mapping, backfill.
@@ -28,6 +30,7 @@ pub mod config;
 pub mod db;
 pub mod events;
 pub mod files;
+pub mod http;
 pub mod identity;
 pub mod import_guard;
 pub mod keyed_lock;

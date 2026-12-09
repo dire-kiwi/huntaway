@@ -51,7 +51,7 @@ async fn ssh_host(port: i64, data_dir: Option<String>) -> Result<String, String>
         .unwrap_or_else(|| format!("{data_home}/huntaway-effect"));
     let original = std::env::var("SSH_ORIGINAL_COMMAND").unwrap_or_default();
     let base = format!("http://127.0.0.1:{port}");
-    let http = reqwest::Client::new();
+    let http = huntaway_platform::http::client();
     let up = if original == "link" {
         healthy(&http, &base).await
     } else {

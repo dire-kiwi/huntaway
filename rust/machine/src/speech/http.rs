@@ -24,7 +24,7 @@ pub struct ReqwestHttp {
 impl ReqwestHttp {
     pub fn new() -> ReqwestHttp {
         ReqwestHttp {
-            client: reqwest::Client::new(),
+            client: huntaway_platform::http::client(),
         }
     }
 }

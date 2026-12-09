@@ -344,7 +344,7 @@ pub async fn run_on(
         return 1;
     }
     let bridge = Arc::new(Bridge {
-        client: reqwest::Client::new(),
+        client: huntaway_platform::http::client(),
         url: url.to_owned(),
         headers,
         session: Mutex::new(None),

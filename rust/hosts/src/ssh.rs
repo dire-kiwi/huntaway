@@ -290,7 +290,7 @@ impl Ssh {
         // Up when the host answers through it (100 tries, 100 ms apart), or ssh gave up.
         let health = format!("http://127.0.0.1:{local}/api/health");
         let up = async {
-            let client = reqwest::Client::new();
+            let client = huntaway_platform::http::client();
             for _ in 0..=100 {
                 let tried = client
                     .get(&health)

@@ -94,9 +94,8 @@ async fn board(port: u16) -> (String, String, tempfile::TempDir) {
 }
 
 fn client() -> reqwest::Client {
-    reqwest::Client::builder()
+    huntaway_platform::http::builder()
         .redirect(reqwest::redirect::Policy::none())
-        .no_proxy()
         .build()
         .unwrap()
 }

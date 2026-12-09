@@ -57,7 +57,10 @@ impl Network {
 
 impl Http for Network {
     fn send(&self, r: Request) -> Sending {
-        let client = self.client.get_or_init(reqwest::Client::new).clone();
+        let client = self
+            .client
+            .get_or_init(huntaway_platform::http::client)
+            .clone();
         let timeout = self.timeout;
         Box::pin(async move {
             let mut req = match &r.json {

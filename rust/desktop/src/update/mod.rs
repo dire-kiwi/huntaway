@@ -319,6 +319,7 @@ pub fn release_of(status: &Value, current: &str) -> Result<String, String> {
 
 fn client(timeout: Duration) -> Result<reqwest::blocking::Client, String> {
     reqwest::blocking::Client::builder()
+        .no_proxy()
         .user_agent(USER_AGENT)
         .timeout(timeout)
         .build()

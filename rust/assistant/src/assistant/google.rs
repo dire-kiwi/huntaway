@@ -339,7 +339,7 @@ pub struct ReqwestToken(pub reqwest::Client);
 
 impl Default for ReqwestToken {
     fn default() -> Self {
-        ReqwestToken(reqwest::Client::new())
+        ReqwestToken(huntaway_platform::http::client())
     }
 }
 

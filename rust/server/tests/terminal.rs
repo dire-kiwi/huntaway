@@ -79,7 +79,7 @@ async fn call(h: &Host, tag: &str, payload: Value) -> Value {
         "_tag": "Request", "id": "1", "tag": tag, "payload": payload,
         "headers": [["authorization", format!("Bearer {}", h.token)]],
     });
-    let body = reqwest::Client::new()
+    let body = huntaway_platform::http::client()
         .post(format!("http://{}/api/rpc", h.url))
         .body(format!("{line}\n"))
         .send()
@@ -188,7 +188,9 @@ async fn a_terminal_opened_on_the_rust_host_echoes_hi_over_its_socket() {
         }
     }
     // A ticket opens one socket, once: then it's a 403, before any upgrade.
-    let again = reqwest::get(format!("http://{}/api/terminal/{ticket}", h.url))
+    let again = huntaway_platform::http::client()
+        .get(format!("http://{}/api/terminal/{ticket}", h.url))
+        .send()
         .await
         .unwrap();
     assert_eq!(again.status(), reqwest::StatusCode::FORBIDDEN);

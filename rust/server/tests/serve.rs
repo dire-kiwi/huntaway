@@ -165,7 +165,7 @@ async fn post(
 #[tokio::test(flavor = "multi_thread")]
 async fn answers_rpc_over_http_as_the_ts_server() {
     let served = serve("http");
-    let client = reqwest::Client::new();
+    let client = huntaway_platform::http::client();
 
     // Every read the TS server answered, byte for byte.
     for line in READS.lines() {
@@ -306,7 +306,7 @@ async fn answers_rpc_over_http_as_the_ts_server() {
 #[tokio::test(flavor = "multi_thread")]
 async fn serves_the_http_edge_as_the_ts_server() {
     let served = serve("edge");
-    let client = reqwest::Client::new();
+    let client = huntaway_platform::http::client();
     let get = |path: &str, headers: &[(&str, &str)]| {
         let mut r = client.get(format!("{}{path}", served.url));
         for (k, v) in headers {
@@ -629,7 +629,7 @@ fn refused_as_too_deep(answer: &str) {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_request_nested_too_deep_is_a_defect_and_the_host_goes_on() {
     let mut served = serve("deep");
-    let client = reqwest::Client::new();
+    let client = huntaway_platform::http::client();
     let info = |id: &str| request_line(id, "host.info", &Value::Null, Some(TOKEN));
     for levels in [850, 1024] {
         let (status, _, text) = post(&client, &served.url, deep_request("1", levels)).await;
@@ -708,7 +708,7 @@ async fn a_folder_that_becomes_a_repository_is_seen_and_its_tasks_get_worktrees(
         .unwrap();
     drop(db);
     let served = serve_in(dir);
-    let client = reqwest::Client::new();
+    let client = huntaway_platform::http::client();
     let call = async |tag: &str, payload: Value| -> Value {
         let body = request_line("1", tag, &payload, Some(TOKEN));
         let (_, _, text) = post(&client, &served.url, body).await;

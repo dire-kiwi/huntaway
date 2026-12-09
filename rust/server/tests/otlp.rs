@@ -88,7 +88,7 @@ async fn the_receiver_takes_a_runs_events_only_with_its_own_secret() {
     let port = listener.local_addr().unwrap().port();
     let app = http::router(server.clone());
     tokio::spawn(async move { axum::serve(listener, app).await });
-    let client = reqwest::Client::new();
+    let client = huntaway_platform::http::client();
     let post = |run: &str, signal: &str, secret: String, content_type: &str, body: String| {
         client
             .post(format!(

@@ -609,12 +609,12 @@ impl Teleport {
         config_home: &Path,
     ) -> Teleport {
         // What answers on a Space's port is the Space's to choose: the server never follows it somewhere else.
-        let http = reqwest::Client::builder()
+        let http = huntaway_platform::http::builder()
             .redirect(reqwest::redirect::Policy::custom(|a| {
                 a.error("redirects are refused")
             }))
             .build()
-            .unwrap_or_default();
+            .expect("an HTTP client");
         Teleport {
             spaces,
             db,
