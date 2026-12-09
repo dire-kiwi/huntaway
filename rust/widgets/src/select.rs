@@ -362,7 +362,9 @@ impl RenderOnce for Select {
         };
 
         let list_id = format!("{}-list", self.id);
+        // Its mirror has the page's focus while it has GPUI's (after a pick, or Escape), so Tab goes on from it.
         let mut node = Node::new(Role::ComboBox)
+            .focus(&focus)
             .expanded(open)
             .disabled(self.disabled)
             .attr("aria-haspopup", "listbox")

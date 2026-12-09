@@ -618,7 +618,8 @@ export function make_mirror(pull, request, draw) {
     if (held && doc.activeElement !== held.el) {
       const a = doc.activeElement
       if (!a || a === doc.body || a === ime() || (root.contains(a) && !recOf(a)?.field)) {
-        if (!held.el.hasAttribute("tabindex")) held.el.setAttribute("tabindex", "-1")
+        // Focusable by a script only, unless it's in the Tab order already (a select's button): it stays there.
+        if (!held.el.hasAttribute("tabindex") && held.el.tabIndex < 0) held.el.setAttribute("tabindex", "-1")
         held.el.focus({ preventScroll: true })
       }
     }
@@ -1080,9 +1081,9 @@ export function make_mirror(pull, request, draw) {
     // of the React page: GPUI doesn't see it.
     if (r?.field && (r.composing || e.isComposing || e.keyCode === 229)) return
     // Enter and Space on a mirror button click it (above), or GPUI does where it has the focus itself (a click at a
-    // card's centre could be on a button in it).
+    // card's centre could be on a button in it; a select, open or not, picks or opens with them).
     const presses = e.key === "Enter" || e.key === " "
-    const own = focusable(r) && r.focused
+    const own = !!r && !r.field && r.focused
     if (!r?.field && !own && e.target instanceof HTMLButtonElement && presses) return
     const target = ime()
     if (!target) return
