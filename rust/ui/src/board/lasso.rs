@@ -90,6 +90,8 @@ pub fn selection_bar(
             .justify_center()
             .child(
                 div()
+                    // Not the cards behind it.
+                    .occlude()
                     .flex()
                     .items_center()
                     .gap(px(8.))

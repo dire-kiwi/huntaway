@@ -6,8 +6,8 @@ use std::collections::HashMap;
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, Bounds, Div, FontWeight, Hsla, IntoElement, ParentElement, Pixels, SharedString,
-    Styled, Svg, canvas, div, prelude::*, px, svg,
+    AnyElement, Bounds, Div, FontWeight, HitboxBehavior, Hsla, IntoElement, ParentElement, Pixels,
+    SharedString, Styled, Svg, canvas, div, prelude::*, px, svg,
 };
 use huntaway_a11y::A11yExt as _;
 use huntaway_widgets::theme::{self, alpha, white};
@@ -308,20 +308,21 @@ impl Places {
     }
 
     /// Over an element, as its child: `f` with where a touch's long press started on it, as a phone's browser fires
-    /// `contextmenu` on a long press (what a right click opens). Its part of the element that shows takes it.
+    /// `contextmenu` on a long press (what a right click opens). Its part of the element that shows takes it, if nothing
+    /// is over it.
     pub fn long_press(
         f: impl Fn(gpui::Point<Pixels>, &mut gpui::Window, &mut gpui::App) + 'static,
     ) -> impl IntoElement {
         let f = std::rc::Rc::new(f);
         canvas(
-            |bounds, window, _| bounds.intersect(&window.content_mask().bounds),
-            move |_, shown, window, _| {
+            |bounds, window, _| window.insert_hitbox(bounds, HitboxBehavior::Normal),
+            move |_, hitbox, window, _| {
                 let f = f.clone();
                 window.on_mouse_event(move |e: &gpui::LongPressEvent, phase, window, cx| {
                     if phase.bubble()
                         && e.phase == gpui::TouchPhase::Started
                         && !window.default_prevented()
-                        && shown.contains(&e.start_position)
+                        && hitbox.is_hovered_at(e.start_position, window)
                     {
                         window.prevent_default();
                         cx.stop_propagation();

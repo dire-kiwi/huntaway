@@ -16,7 +16,8 @@ use huntaway_a11y::{A11yExt as _, Node, Role};
 use huntaway_client::Client;
 use huntaway_client::route::Router;
 use huntaway_client::storage::Store;
-use huntaway_widgets::theme::{self, black};
+use huntaway_widgets::modal::backdrop;
+use huntaway_widgets::theme;
 use huntaway_widgets::window_controls;
 
 use super::{Mode, TaskView};
@@ -242,6 +243,7 @@ impl Render for TaskPanel {
                 frame
                     .absolute()
                     .inset_0()
+                    .occlude()
                     .child(view)
                     .a11y(frame_node("animate-slide-in-right absolute inset-0 z-30")),
             );
@@ -249,15 +251,9 @@ impl Render for TaskPanel {
             let this = cx.entity();
             root = root
                 .child(
-                    div()
-                        .id("backdrop")
-                        .absolute()
-                        .inset_0()
-                        .bg(black(0.6))
-                        .on_mouse_down(MouseButton::Left, move |_, _, cx| {
-                            this.read(cx).close(false)
-                        })
-                        .child(window_controls::no_drag()),
+                    backdrop("backdrop").on_mouse_down(MouseButton::Left, move |_, _, cx| {
+                        this.read(cx).close(false)
+                    }),
                 )
                 .child(dialog(frame, vw, vh, window, cx).occlude().child(view).a11y(frame_node(
                     "fixed inset-3 z-40 mx-auto max-w-[1400px] overflow-hidden rounded-xl border border-line shadow-2xl shadow-black/50 md:inset-x-10 md:top-[max(2rem,env(titlebar-area-height,0px))] md:bottom-8",
@@ -412,15 +408,10 @@ impl TaskPanel {
                 .absolute()
                 .inset_0()
                 .child(
-                    div()
-                        .id("modal-backdrop")
-                        .absolute()
-                        .inset_0()
-                        .bg(black(0.6))
-                        .on_mouse_down(MouseButton::Left, move |_, _, cx| {
-                            this.read(cx).close(true)
-                        })
-                        .child(window_controls::no_drag()),
+                    backdrop("modal-backdrop").on_mouse_down(
+                        MouseButton::Left,
+                        move |_, _, cx| this.read(cx).close(true),
+                    ),
                 )
                 .child(boxed.occlude().child(view).a11y(
                     Node::new(Role::Dialog).name("Task").attr(

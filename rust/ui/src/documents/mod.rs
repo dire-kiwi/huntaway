@@ -1073,6 +1073,7 @@ impl DocumentView {
                 .absolute()
                 .right(px(12.))
                 .bottom(px(inset + 12.))
+                .occlude()
                 .flex()
                 .items_center()
                 .gap(px(2.))
@@ -1270,6 +1271,7 @@ impl Render for DocumentView {
                 d.child(
                     div()
                         .id("doc-summary")
+                        .occlude()
                         .ml_auto()
                         .flex()
                         .items_center()
@@ -1313,6 +1315,7 @@ impl Render for DocumentView {
             .child(
                 div()
                     .id("doc-thread")
+                    .occlude()
                     .when(reply.is_none(), |d| d.ml_auto())
                     .flex()
                     .items_center()
@@ -1329,11 +1332,16 @@ impl Render for DocumentView {
         let weak = cx.entity().downgrade();
         let overlay = div()
             .flex_none()
-            .children(reply_box.map(|b| b.relative().child(parts.mark(PART_REPLY, weak.clone()))))
+            .children(reply_box.map(|b| {
+                b.relative()
+                    .occlude()
+                    .child(parts.mark(PART_REPLY, weak.clone()))
+            }))
             .child(row)
             .child(
                 div()
                     .relative()
+                    .occlude()
                     .child(self.composer.clone())
                     .child(parts.mark(PART_COMPOSER, weak.clone())),
             );

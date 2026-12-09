@@ -337,6 +337,8 @@ pub struct Paint<'a> {
     pub selections: &'a [Option<Range<usize>>],
     pub selection_color: Hsla,
     pub marks: &'a [PassageMark],
+    /// The document's: not scrolled through what's over it.
+    pub hitbox: &'a gpui::Hitbox,
 }
 
 fn paint_node(
@@ -406,9 +408,12 @@ fn paint_node(
                 let max = (content - inner.size.width).max(0.);
                 if max > 0. {
                     let scroll = style.scroll_x.clone();
-                    let area = snap(inner);
+                    let (area, hitbox) = (snap(inner), p.hitbox.clone());
                     window.on_mouse_event(move |e: &ScrollEvent, phase, window, cx| {
-                        if phase != DispatchPhase::Bubble || !area.contains(&e.position) {
+                        if phase != DispatchPhase::Bubble
+                            || !area.contains(&e.position)
+                            || !hitbox.should_handle_scroll(window)
+                        {
                             return;
                         }
                         let d = e.delta.pixel_delta(px(20.));
@@ -874,6 +879,7 @@ impl Element for Document {
             selections: &self.selections,
             selection_color: self.selection_color,
             marks: &self.marks,
+            hitbox: &prepainted.hitbox,
         };
         let o = point(bounds.origin.x.as_f32(), bounds.origin.y.as_f32());
         let laid = prepainted.laid.clone();

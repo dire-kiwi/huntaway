@@ -972,6 +972,8 @@ impl Render for BrowserStream {
                     .left(px(12.))
                     .right(px(12.))
                     .bottom(px(12.))
+                    // Its Dismiss isn't a click in the page behind it.
+                    .occlude()
                     .flex()
                     .items_start()
                     .gap(px(8.))

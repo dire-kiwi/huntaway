@@ -507,6 +507,8 @@ impl TerminalPane {
             div()
                 .absolute()
                 .inset_0()
+                // The terminal behind it doesn't hear its presses.
+                .occlude()
                 .flex()
                 .flex_col()
                 .items_center()

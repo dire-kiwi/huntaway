@@ -4,7 +4,7 @@
 // HE-30: a task opens in a dialog over the board, which collapses into that panel and expands back.
 import assert from "node:assert/strict"
 import { afterAll, beforeAll, test } from "vite-plus/test"
-import { seedBoard, startServer, withBrowser } from "./harness.mjs"
+import { goWithin, seedBoard, startServer, withBrowser } from "./harness.mjs"
 
 let server, board
 beforeAll(async () => {
@@ -52,5 +52,38 @@ test("a task opens in a dialog over the board, which collapses into the side pan
     assert.equal(await panelOf(), "side")
     await ui.run(["click Expand into a dialog", "wait role=button[name='Collapse into the side panel']", "press Escape", "gone Close (Esc)"])
     assert.equal(new URL(page.url()).search, "")
+  })
+})
+
+const centre = async (what) => {
+  const b = await what.boundingBox()
+  return [b.x + b.width / 2, b.y + b.height / 2]
+}
+
+// HE-141: on the GPUI page the press that closed the dialog also went to what was under it.
+test("a press beside a task's dialog closes it, and does nothing to what's under it", async () => {
+  await withBrowser(server, { size: "1900x1000" }, async (ui) => {
+    const { page } = ui
+    const { id } = board.tasks[0]
+    const at = () => new URL(page.url()).pathname + new URL(page.url()).search
+    const home = `/p/${board.project.id}`
+    await ui.run([`goto ${home}`, `wait css=[data-task='${id}']`])
+    const settings = await centre(page.getByRole("button", { name: "Settings", exact: true }))
+    const newTask = await centre(page.getByRole("button", { name: /^New task/ }).first())
+    // Over the board, and over whatever page is open.
+    for (const open of ["task", "modal"])
+      for (const [x, y] of [settings, newTask]) {
+        await goWithin(page, `${home}?${open}=${id}`)
+        await ui.run(["wait css=h1:has-text('A task in the panel')"])
+        await page.mouse.click(x, y)
+        await ui.run(["gone css=h1:has-text('A task in the panel')"])
+        assert.equal(at(), home, open)
+        assert.equal(await page.getByRole("dialog").count(), 0, open)
+      }
+    // Both do what they do with nothing over them.
+    await page.mouse.click(...newTask)
+    await ui.run(["wait Create task", "press Escape", "gone Create task"])
+    await page.mouse.click(...settings)
+    await ui.run(["wait role=heading[name='Settings']"])
   })
 })

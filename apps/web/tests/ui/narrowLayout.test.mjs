@@ -11,7 +11,20 @@
 // before it (its click found the card in the column it had left the page on).
 import assert from "node:assert/strict"
 import { afterAll, beforeAll, test } from "vite-plus/test"
-import { cardOnScreen, DEMO_TASKS, makeTask, seedAgentBoard, startServer, tasksByTitle, untilOnScreen, updateTask, withBrowser } from "./harness.mjs"
+import {
+  cardOnScreen,
+  DEMO_TASKS,
+  goWithin,
+  makeProject,
+  makeTask,
+  seedAgentBoard,
+  startServer,
+  tasksByTitle,
+  UI,
+  untilOnScreen,
+  updateTask,
+  withBrowser,
+} from "./harness.mjs"
 
 const PHONE = { size: "390x844", touch: true }
 const TODO = "Edit this task's title and description"
@@ -262,5 +275,66 @@ test("on a phone a card's menu reaches every item with a submenu open in place",
     await reachable(page, menu.getByRole("menuitemradio", { name: "New pen…" }))
     await reachable(page, menu.getByRole("menuitemradio", { name: "Delete…" }))
     await ui.run(["press Escape", "gone role=menu"])
+  })
+})
+
+// HE-141: on the GPUI page a press on what covers the board (an open task, the drawer) also went to the card behind it.
+test("on a phone a press on an open task or the drawer isn't one on the card behind it", async () => {
+  // A column of cards down the whole screen, and a task of another column, open over it.
+  const project = await makeProject(server, board.profile, "Crowd", "CRW")
+  for (let i = 1; i <= 14; i++) await makeTask(server, project, { title: `Behind ${i}` })
+  const open = await makeTask(server, project, { title: "Open over them", status: "in_review" })
+  await withBrowser(server, PHONE, async (ui) => {
+    const { page } = ui
+    const at = () => new URL(page.url()).pathname + new URL(page.url()).search
+    const menus = page.getByRole("menu")
+    const cdp = await page.context().newCDPSession(page)
+    const touch = (type, points) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: points })
+    await ui.run([`goto /p/${project.id}`, "click role=tab[name=/^To do/]"])
+    await untilOnScreen(page, "Behind 3")
+    const boxes = []
+    for (const i of [3, 4, 5]) boxes.push(await page.locator("[data-task]", { hasText: `Behind ${i}` }).boundingBox())
+    const points = boxes.map((b) => ({ x: Math.round(b.x + b.width / 2), y: Math.round(b.y + b.height / 2) }))
+
+    // A long press on a card opens its menu: how long that takes here. The GPUI page tells one itself; for React's it's
+    // the browser's `contextmenu`, which a headless Chromium's touches don't make.
+    const longPress = async (until) => {
+      const started = Date.now()
+      await touch("touchStart", [points[0]])
+      await until()
+      await touch("touchEnd", [])
+      return Date.now() - started
+    }
+    const held = UI === "gpui" ? await longPress(() => menus.waitFor()) : 0
+    if (held) await ui.run(["press Escape", "gone role=menu"])
+
+    const task = `/p/${project.id}?task=${open.id}`
+    await goWithin(page, task)
+    await ui.run(["wait css=h1:has-text('Open over them')", "click thread"])
+    for (const p of points) await page.touchscreen.tap(p.x, p.y)
+    // Anything a tap opened is there by the time the tabs have shown another and back.
+    await ui.run(["click details", "wait Description", "click thread"])
+    assert.equal(at(), task, "the taps opened no other task")
+    // Held on the thread for twice as long as opened the card's menu.
+    if (held) {
+      await longPress(() => page.waitForTimeout(2 * held))
+      await ui.run(["click details", "wait Description"])
+      assert.equal(await menus.count(), 0, "the card behind has no menu open")
+    }
+    await ui.run(["click role=button[name='Back']", "wait role=tablist[name='Columns']"])
+
+    // The drawer's items, each with a card behind it.
+    for (const [item, path] of [
+      ["Analytics", "/analytics"],
+      ["Guide", "/guide"],
+    ]) {
+      await ui.run([`goto /p/${project.id}`])
+      await untilOnScreen(page, "Behind 3")
+      await ui.run(["click Menu", `wait role=button[name='${item}'s]`])
+      const box = await page.getByRole("button", { name: item, exact: true }).boundingBox()
+      await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2)
+      await ui.run([`gone role=button[name='${item}'s]`])
+      assert.ok(at().startsWith(path), `${item} went to ${at()}`)
+    }
   })
 })

@@ -86,6 +86,18 @@ pub fn overlay_shown() -> bool {
     n > 0 && OVERLAY.with(std::cell::Cell::get) == n
 }
 
+/// What's dimmed behind a panel over the page (`absolute inset-0 bg-black/60`): nothing under it hears the mouse or a
+/// touch. A GPUI element without `occlude()` lets them through to what it covers, unlike a page's.
+pub fn backdrop(id: impl Into<ElementId>) -> gpui::Stateful<gpui::Div> {
+    div()
+        .id(id)
+        .absolute()
+        .inset_0()
+        .bg(black(0.6))
+        .occlude()
+        .child(crate::window_controls::no_drag())
+}
+
 /// A dialog titled `title`, `max_width` wide at most (Tailwind's `max-w-lg`, 512px, by default).
 #[derive(IntoElement)]
 pub struct Modal {
@@ -646,6 +658,46 @@ mod tests {
         cx.simulate_keystrokes("ctrl-enter");
         cx.simulate_keystrokes("escape");
         assert_eq!(counts(cx), (1, 3, 1));
+    }
+
+    /// A button with a backdrop over it, until that's pressed.
+    #[derive(Default)]
+    struct Covered {
+        open: bool,
+        pressed: usize,
+    }
+
+    impl Render for Covered {
+        fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+            div()
+                .size_full()
+                .child(
+                    div()
+                        .id("under")
+                        .size(px(40.))
+                        .debug_selector(|| "under".into())
+                        .on_click(cx.listener(|c, _, _, _| c.pressed += 1)),
+                )
+                .when(self.open, |d| {
+                    d.child(backdrop("over").on_click(cx.listener(|c, _, _, cx| {
+                        c.open = false;
+                        cx.notify();
+                    })))
+                })
+        }
+    }
+
+    #[gpui::test]
+    fn a_press_on_a_backdrop_is_not_one_on_what_it_covers(cx: &mut TestAppContext) {
+        let (covered, cx) = cx.add_window_view(|_, _| Covered {
+            open: true,
+            ..Covered::default()
+        });
+        cx.run_until_parked();
+        press("under", cx);
+        covered.read_with(cx, |c, _| assert_eq!((c.open, c.pressed), (false, 0)));
+        press("under", cx);
+        covered.read_with(cx, |c, _| assert_eq!(c.pressed, 1));
     }
 
     /// Closed while what it confirmed is on its way (Escape, or the page left): that goes on to its end.

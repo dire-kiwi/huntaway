@@ -8,8 +8,9 @@ use gpui::{
 };
 use huntaway_client::route::{self, Route};
 use huntaway_widgets::controls::IconButton;
+use huntaway_widgets::modal::backdrop;
 use huntaway_widgets::text::page;
-use huntaway_widgets::theme::{self, black};
+use huntaway_widgets::theme;
 use huntaway_widgets::window_controls;
 use huntaway_widgets::{Icon, icon};
 
@@ -833,14 +834,7 @@ fn task_placeholder(app: &Entity<AppState>, task_id: &str, cx: &App) -> impl Int
         .flex()
         .items_center()
         .justify_center()
-        .child(
-            div()
-                .id("task-backdrop")
-                .absolute()
-                .inset_0()
-                .bg(black(0.6))
-                .on_click(backdrop_close),
-        )
+        .child(backdrop("task-backdrop").on_click(backdrop_close))
         .child(
             div()
                 .id("task-panel")
@@ -1110,22 +1104,15 @@ impl Render for Shell {
                     .when(narrow && drawer_open, |d| {
                         let w = (f32::from(window.viewport_size().width) * 0.85).min(300.);
                         let app = app_entity.clone();
-                        d.child(
-                            div()
-                                .id("drawer-backdrop")
-                                .absolute()
-                                .inset_0()
-                                .bg(black(0.6))
-                                .on_click(move |_, _, cx| {
-                                    app.update(cx, |a, cx| {
-                                        a.drawer_open = false;
-                                        cx.notify();
-                                    })
-                                })
-                                .child(window_controls::no_drag()),
-                        )
+                        d.child(backdrop("drawer-backdrop").on_click(move |_, _, cx| {
+                            app.update(cx, |a, cx| {
+                                a.drawer_open = false;
+                                cx.notify();
+                            })
+                        }))
                         .child(
                             div()
+                                .occlude()
                                 .absolute()
                                 .top_0()
                                 .bottom_0()
