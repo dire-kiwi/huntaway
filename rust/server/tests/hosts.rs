@@ -849,7 +849,7 @@ async fn a_hub_links_a_host_over_ssh_and_follows_it_through_a_tunnel() {
     let fake = root.path().join("ssh");
     let env = root.path().join("fake-ssh.env");
     let log = root.path().join("fake-ssh.log");
-    std::fs::write(
+    huntaway_platform::proc::write_executable(
         &fake,
         format!(
             "#!/bin/sh\nFAKE_SSH_ENV={} FAKE_SSH_LOG={} exec {ssh} \"$@\"\n",
@@ -858,8 +858,6 @@ async fn a_hub_links_a_host_over_ssh_and_follows_it_through_a_tunnel() {
         ),
     )
     .unwrap();
-    use std::os::unix::fs::PermissionsExt;
-    std::fs::set_permissions(&fake, std::fs::Permissions::from_mode(0o755)).unwrap();
     std::fs::write(
         &env,
         format!(

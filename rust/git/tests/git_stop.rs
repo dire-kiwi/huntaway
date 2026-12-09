@@ -3,7 +3,6 @@
 //! first on PATH says it started, and on SIGTERM writes to a FIFO the test reads: no sleeps.
 
 use std::ffi::CString;
-use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 use std::time::Duration;
 
@@ -27,7 +26,7 @@ fn fake_git(dir: &Path, wait_up: bool) -> (Git, std::path::PathBuf, std::path::P
     }
     fifo(&term);
     let script = bin.join("git");
-    std::fs::write(
+    huntaway_platform::proc::write_executable(
         &script,
         format!(
             "#!/bin/sh\ntrap 'kill $! 2>/dev/null; echo term > {term}; exit 0' TERM\nsleep 1000 &\necho up > {up}\nwait $!\n",
@@ -36,7 +35,6 @@ fn fake_git(dir: &Path, wait_up: bool) -> (Git, std::path::PathBuf, std::path::P
         ),
     )
     .unwrap();
-    std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
     let path = format!(
         "{}:{}",
         bin.display(),
@@ -59,8 +57,11 @@ async fn git_whose_caller_stops_waiting_gets_sigterm() {
     let dir = tempfile::tempdir().unwrap();
     let (git, up, term) = fake_git(dir.path(), true);
     let wd = dir.path().to_str().unwrap().to_owned();
-    let running = tokio::spawn(async move { git.run(&wd, &["commit", "-m", "x"]).await });
-    assert_eq!(read(up).await.trim(), "up");
+    let mut running = tokio::spawn(async move { git.run(&wd, &["commit", "-m", "x"]).await });
+    tokio::select! {
+        up = read(up) => assert_eq!(up.trim(), "up"),
+        ended = &mut running => panic!("the fake git ended: {ended:?}"),
+    }
     // A client's interrupt, or its socket closing, aborts the request's task.
     running.abort();
     assert_eq!(read(term).await.trim(), "term");

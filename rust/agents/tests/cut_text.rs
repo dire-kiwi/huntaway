@@ -3,7 +3,6 @@
 //! takes them as the TypeScript's does, the half character read as U+FFFD. A JSON-RPC answer that still doesn't read
 //! fails its request rather than leaving it waiting.
 
-use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 use std::sync::Arc;
 
@@ -159,7 +158,7 @@ fn answering(dir: &Path, name: &str, answers: &str) -> String {
     let file = dir.join(format!("{name}.answers"));
     std::fs::write(&file, answers).unwrap();
     let path = dir.join(name);
-    std::fs::write(
+    huntaway_platform::proc::write_executable(
         &path,
         format!(
             "#!/bin/sh\nexec 4<'{}'\nwhile read -r _; do\n  while read -r out <&4 && [ \"$out\" != -- ]; do printf '%s\\n' \"$out\"; done\ndone\n",
@@ -167,7 +166,6 @@ fn answering(dir: &Path, name: &str, answers: &str) -> String {
         ),
     )
     .unwrap();
-    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
     path.to_string_lossy().into_owned()
 }
 

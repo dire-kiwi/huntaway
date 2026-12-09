@@ -627,10 +627,8 @@ fn a_rebuild_builds_the_profile_the_launcher_runs() {
 
 /// A program for a rebuild's step that does nothing and succeeds.
 fn succeeds(path: &Path) {
-    use std::os::unix::fs::PermissionsExt;
     std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-    std::fs::write(path, "#!/bin/sh\nexit 0\n").unwrap();
-    std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755)).unwrap();
+    huntaway_platform::proc::write_executable(path, "#!/bin/sh\nexit 0\n").unwrap();
 }
 
 /// A rebuild of `src` with stand-ins for pnpm and cargo, and `rs_bin`: the commands it ran (its log's `$ ` lines),
