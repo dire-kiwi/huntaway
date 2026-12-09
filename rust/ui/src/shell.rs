@@ -100,7 +100,21 @@ impl Shell {
             }
         })
         .detach();
-        let subs = vec![cx.observe(&app, |_, _, cx| cx.notify())];
+        let subs = vec![
+            cx.observe(&app, |_, _, cx| cx.notify()),
+            // Keys 1-9 with nothing on the page focused (what was went with the frame it was in), which `on_key` doesn't
+            // hear. The page has the keyboard from then on, so the key held down is heard there, and left alone.
+            cx.observe_keystrokes(|this, e, window, cx| {
+                let m = &e.keystroke.modifiers;
+                if m.control || m.platform || m.alt || this.focus.contains_focused(window, cx) {
+                    return;
+                }
+                let key = e.keystroke.key_char.as_ref().unwrap_or(&e.keystroke.key);
+                if this.digit(key, window, cx) && !this.focus.contains_focused(window, cx) {
+                    window.focus(&this.focus, cx);
+                }
+            }),
+        ];
         Self {
             app,
             sidebar,
@@ -194,11 +208,12 @@ impl Shell {
         if k.modifiers.control || k.modifiers.platform || k.modifiers.alt || e.is_held {
             return;
         }
-        // As a page's keys skip what's typed in a field: a text field (or the code editor) has the keyboard.
-        let in_field = window
-            .context_stack()
-            .iter()
-            .any(|c| c.contains("TextInput") || c.contains(huntaway_editor::code::CODE_CONTEXT));
+        // As a page's keys skip what's typed in a field: a text field, the code editor or a terminal has the keyboard.
+        let in_field = window.context_stack().iter().any(|c| {
+            c.contains("TextInput")
+                || c.contains(huntaway_editor::code::CODE_CONTEXT)
+                || c.contains("Terminal")
+        });
         let key = k.key_char.clone().unwrap_or_else(|| k.key.clone());
         if k.key == "escape" {
             // The board's Filter menu closes first (`useDismiss`), and the Escape goes no further.
@@ -237,6 +252,10 @@ impl Shell {
             return;
         }
         if in_field {
+            return;
+        }
+        if self.digit(&key, window, cx) {
+            cx.stop_propagation();
             return;
         }
         if key == self.shortcut("search", cx) {
@@ -292,6 +311,29 @@ impl Shell {
         cx.stop_propagation();
         // At the page it was last on, as clicking it in the sidebar opens (HE-64).
         self.app.update(cx, |a, cx| a.switch_profile(&next, cx));
+    }
+
+    /// Keys 1-9 answer the latest question card on screen, wherever on the page the keyboard is. Not one behind a
+    /// dialog, a picture or a page over the whole window, or the comparison (whose keys 1-9 are its own).
+    fn digit(&self, key: &str, window: &mut Window, cx: &mut App) -> bool {
+        let Some(n) = key.parse().ok().filter(|n| (1..=9).contains(n)) else {
+            return false;
+        };
+        use huntaway_widgets::modal;
+        let comparing = self.app.read(cx).router.panel().is_some_and(|p| p.compare);
+        if modal::any_open() || modal::overlay_shown() {
+            return false;
+        }
+        let only = self
+            .task_panel
+            .as_ref()
+            .and_then(|p| p.read(cx).modal_thread(cx));
+        match only {
+            Some(None) => false,
+            None if comparing => false,
+            Some(only) => crate::thread::digit(n, only.as_ref(), window, cx),
+            None => crate::thread::digit(n, None, window, cx),
+        }
     }
 
     /// The board the route shows, made anew when it's another board.

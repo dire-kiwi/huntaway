@@ -196,6 +196,7 @@ impl ThreadView {
         let list = ListState::new(0, ListAlignment::Top, px(1000.)).measure_all();
         list.set_follow_mode(FollowMode::Tail);
         let this = cx.entity().downgrade();
+        THREADS.with(|t| t.borrow_mut().push(this.clone()));
         list.set_scroll_handler(move |_, _window, cx| {
             // Later: the list's state is borrowed while it tells of a scroll.
             let this = this.clone();
@@ -881,6 +882,41 @@ thread_local! {
     static SCROLLBARS: std::cell::Cell<bool> = const { std::cell::Cell::new(true) };
     /// The thread whose subagent's own thread is shown, which Escape goes back from first.
     static VIEWING: RefCell<Option<WeakEntity<ThreadView>>> = const { RefCell::new(None) };
+    /// The threads there are, for keys 1-9.
+    static THREADS: RefCell<Vec<WeakEntity<ThreadView>>> = const { RefCell::new(Vec::new()) };
+}
+
+/// Key `n` (1-9), pressed anywhere on the page but in a field: it picks in the latest card that takes it of the threads
+/// on screen (requestCards.tsx' `onDigit`), or of `only`, the thread of the task in a dialog over the page. True if a
+/// card took it.
+pub fn digit(
+    n: usize,
+    only: Option<&Entity<ThreadView>>,
+    window: &mut Window,
+    cx: &mut App,
+) -> bool {
+    let threads = THREADS.with(|t| {
+        let mut t = t.borrow_mut();
+        t.retain(|v| v.upgrade().is_some());
+        t.iter().filter_map(WeakEntity::upgrade).collect::<Vec<_>>()
+    });
+    let latest = threads
+        .into_iter()
+        .filter(|v| only.is_none_or(|o| o == v))
+        .filter_map(|v| {
+            let t = v.read(cx);
+            // Not the main conversation's while a subagent's is shown in its place.
+            if t.viewing.is_some() || !t.keys.is_rendered(window) {
+                return None;
+            }
+            t.digit(n).map(|(id, pick)| (id, v, pick))
+        })
+        .max_by_key(|(id, ..)| *id);
+    let Some((_, view, pick)) = latest else {
+        return false;
+    };
+    view.update(cx, |v, cx| pick(v, window, cx));
+    true
 }
 
 /// Escape, before the task panel closes: back from a subagent's own thread, if one is shown. True if it went back.
@@ -1005,23 +1041,6 @@ impl Render for ThreadView {
                     }
                 }),
             )
-            .on_key_down(cx.listener(|v, e: &gpui::KeyDownEvent, window, cx| {
-                // Keys 1-9 pick in the latest card that takes them, unless they're typed in a field.
-                let k = &e.keystroke;
-                if k.modifiers.control
-                    || k.modifiers.alt
-                    || k.modifiers.platform
-                    || e.is_held
-                    || !v.keys.is_focused(window)
-                {
-                    return;
-                }
-                if let Some(n) = k.key.parse::<usize>().ok().filter(|n| (1..=9).contains(n))
-                    && v.digit(n, window, cx)
-                {
-                    cx.stop_propagation();
-                }
-            }))
             .children(full)
             .child(
                 scope.wrap(

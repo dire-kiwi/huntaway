@@ -2034,7 +2034,7 @@ impl TaskView {
     }
 
     /// The task's thread, once it's been made ([`Self::thread_entity`]).
-    fn shown_thread(&self, cx: &App) -> Option<Entity<crate::thread::ThreadView>> {
+    pub(super) fn shown_thread(&self, cx: &App) -> Option<Entity<crate::thread::ThreadView>> {
         self.thread
             .as_ref()
             .and_then(|(_, v)| v.clone().downcast::<slots::ThreadPlaceholder>().ok())

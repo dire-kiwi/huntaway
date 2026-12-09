@@ -605,21 +605,10 @@ impl ThreadView {
         self.page_event(id, event, cx);
     }
 
-    /// Keys 1–9 pick in the latest card waiting for one (requestCards.tsx' `useDigitKeys`).
-    pub(super) fn digit(&mut self, n: usize, window: &mut Window, cx: &mut Context<Self>) -> bool {
-        let latest = self
-            .model
-            .items
-            .iter()
-            .rev()
-            .find_map(|row| self.digit_card(row, n));
-        match latest {
-            Some(pick) => {
-                pick(self, window, cx);
-                true
-            }
-            None => false,
-        }
+    /// What key `n` does in the latest card waiting for one (requestCards.tsx' `useDigitKeys`), with its message's id.
+    pub(super) fn digit(&self, n: usize) -> Option<(i64, Pick)> {
+        let mut rows = self.model.items.iter().rev();
+        rows.find_map(|row| self.digit_card(row, n))
     }
 }
 
@@ -627,14 +616,18 @@ impl ThreadView {
 type OnPick = Option<Box<dyn Fn(&mut Window, &mut App)>>;
 
 /// What a key pressed in a card does to the thread.
-type Pick = Box<dyn FnOnce(&mut ThreadView, &mut Window, &mut Context<ThreadView>)>;
+pub(super) type Pick = Box<dyn FnOnce(&mut ThreadView, &mut Window, &mut Context<ThreadView>)>;
 
 impl ThreadView {
     /// What key `n` does in `row`'s card, if it's one that takes keys and waits.
-    fn digit_card(&self, row: &Row, n: usize) -> Option<Pick> {
+    fn digit_card(&self, row: &Row, n: usize) -> Option<(i64, Pick)> {
         match row {
-            Row::Permission { key, data } => self.ask_digit(key, data, n),
-            Row::Question { key, id, request } => self.question_digit(key, *id, request, n),
+            Row::Permission { key, data } => {
+                Some((key.parse().unwrap_or(0), self.ask_digit(key, data, n)?))
+            }
+            Row::Question { key, id, request } => {
+                Some((*id, self.question_digit(key, *id, request, n)?))
+            }
             _ => None,
         }
     }

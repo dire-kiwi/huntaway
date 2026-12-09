@@ -102,6 +102,15 @@ impl TaskPanel {
         self.on_drawn = Some(Box::new(f));
     }
 
+    /// The thread of the task in a dialog over the page, if one is: the only one whose cards take keys 1-9 then.
+    /// `Some(None)` while it has none.
+    pub fn modal_thread(
+        &self,
+        cx: &gpui::App,
+    ) -> Option<Option<Entity<crate::thread::ThreadView>>> {
+        self.modal.as_ref().map(|v| v.read(cx).shown_thread(cx))
+    }
+
     /// The view for `task_id` in `slot`, made again for another task and told its mode.
     fn view_for(
         &mut self,

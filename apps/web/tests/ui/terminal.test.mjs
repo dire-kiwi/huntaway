@@ -76,8 +76,10 @@ for (const tool of [false, true])
       // carries no size).
       await eventually(() => assert.ok(resizes[0]?.before >= 1 && resizes[0].after.length >= 1, "the size is sent on open and again after the first output"))
       assert.ok(resizes[0].after[0].cols > 0 && resizes[0].after[0].rows > 0)
-      await page.locator(".xterm-helper-textarea").press("a")
-      await eventually(() => assert.ok(input.includes("a"), "keyboard input reaches the session"))
+      // The page's own keys (the search's, the next profile's, a question's answer) are the terminal's here.
+      await page.locator(".xterm-helper-textarea").focus()
+      for (const key of ["a", "/", "]", "1", "b"]) await page.keyboard.press(key)
+      await eventually(() => assert.equal(input.join(""), "a/]1b", "keyboard input reaches the session"))
       await ui.run(["click thread"])
       await page.waitForTimeout(100)
       await ui.run([tool ? '[title="lazygit (open)"]' : "terminal"].map((t) => `click ${t}`))
