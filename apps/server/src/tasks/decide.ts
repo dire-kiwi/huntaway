@@ -382,6 +382,11 @@ export const decideUpdate = (before: Task, patch: TaskPatch, facts: UpdateFacts,
     }
     // Opened by the user, or marked new again.
     if (patch.review_unread !== undefined) columns.review_unread = patch.review_unread
+    // Settled out of the thread inbox, or brought back, independently of the task's kanban status (HE-160).
+    if (patch.settled !== undefined) {
+      if (patch.settled && (before.settled_at === null || before.settled_at === undefined)) columns.settled_at = now
+      else if (!patch.settled && before.settled_at !== null && before.settled_at !== undefined) columns.settled_at = null
+    }
 
     // A setup that failed before making the branch left nothing to tear down, so it can be put right and set up again.
     const unmade =

@@ -200,6 +200,7 @@ export const TaskRow = Schema.Struct({
   auto_allow: JsonColumn(Schema.Array(Schema.String), []),
   review: JsonColumn(Schema.NullOr(Review), null),
   review_unread: Bit,
+  settled_at: Time,
   summaries: JsonColumn(Schema.Array(ChangeSummary), []),
   rewind: JsonColumn(Schema.NullOr(Rewind), null),
   project_key: Text,

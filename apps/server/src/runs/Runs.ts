@@ -343,6 +343,7 @@ export class Runs extends Context.Service<Runs, RunsShape>()("huntaway-server/ru
                     attention_reason: null,
                     waiting: false,
                     limit_reset_at: null,
+                    ...(before.settled_at != null ? { settled_at: null } : {}),
                     ...(before.kind === "task" ? { status: before.merging ? ("ready_for_merge" as const) : ("in_progress" as const) } : {}),
                   }),
             }
@@ -473,6 +474,7 @@ export class Runs extends Context.Service<Runs, RunsShape>()("huntaway-server/ru
                 at,
               )
               yield* labelled(task)
+              if (task.settled_at != null) yield* tasks.write(id, { settled_at: null }, at)
             }),
           )
           yield* input.writeSteers(id)
@@ -484,6 +486,7 @@ export class Runs extends Context.Service<Runs, RunsShape>()("huntaway-server/ru
             Effect.gen(function* () {
               yield* tasks.enqueue(id, rowOf(message), at)
               yield* labelled(task)
+              if (task.settled_at != null) yield* tasks.write(id, { settled_at: null }, at)
               return yield* publish(id)
             }),
           )

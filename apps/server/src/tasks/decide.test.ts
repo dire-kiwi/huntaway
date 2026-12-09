@@ -351,6 +351,30 @@ describe("decideUpdate: moving between columns", () => {
     assert.isTrue(after(back, deriveColumns(back, { status: "in_review" }, NOW)).review_unread)
   })
 
+  it("settles and unsettles a task independently of its kanban status (HE-160)", () => {
+    const inReview = task({ status: "in_review", settled_at: null })
+    const settled = moved(inReview, { settled: true })
+    assert.strictEqual(settled.settled_at, NOW)
+    assert.strictEqual(settled.status, "in_review")
+
+    // Settling an already settled task is a no-op (keeps its original settled_at).
+    const settledAgain = ok(update(settled, { settled: true }))
+    assert.deepStrictEqual(settledAgain, {})
+
+    // Moving kanban status on a settled task does not unsettle it; moving an unsettled task to done does not settle it.
+    const movedDone = moved(settled, { status: "done" })
+    assert.strictEqual(movedDone.status, "done")
+    assert.strictEqual(movedDone.settled_at, NOW)
+    const doneUnsettled = moved(inReview, { status: "done" })
+    assert.strictEqual(doneUnsettled.status, "done")
+    assert.strictEqual(doneUnsettled.settled_at, null)
+
+    // Unsettling clears settled_at without changing kanban status.
+    const restored = moved(movedDone, { settled: false })
+    assert.strictEqual(restored.settled_at, null)
+    assert.strictEqual(restored.status, "done")
+  })
+
   it("refuses Ready for merge while the agent runs", () => {
     conflict(update(task(), { status: "ready_for_merge" }, { ...work, running: true }), "agent_running", "still running")
     conflict(update(task({ running: true }), { status: "ready_for_merge" }, work), "agent_running")

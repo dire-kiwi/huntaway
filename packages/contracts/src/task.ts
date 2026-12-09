@@ -486,6 +486,11 @@ export const Task = Schema.Struct({
    * and cleared by opening it (`review_unread: false`) or by moving it out. Absent from older servers.
    */
   review_unread: Schema.optional(Schema.Boolean),
+  /**
+   * When the user settled this task out of the thread inbox (HE-160), independently of its kanban column: null while
+   * active in the inbox. Cleared automatically on new agent/thread activity. Absent from older servers.
+   */
+  settled_at: Schema.optional(Schema.NullOr(Timestamp)),
   /** One from each summarizer; possibly empty. */
   summaries: Schema.Array(ChangeSummary),
   rewind: Schema.NullOr(Rewind),
@@ -553,6 +558,8 @@ export const TaskPatch = Schema.Struct({
   remerge: Schema.optional(Schema.Boolean),
   /** false: the user has seen it in In review (opened it), so it isn't marked new there any more. */
   review_unread: Schema.optional(Schema.Boolean),
+  /** true: settle the task out of the thread inbox; false: bring it back to the inbox. Independent of its kanban status (HE-160). */
+  settled: Schema.optional(Schema.Boolean),
 })
 export interface TaskPatch extends Schema.Schema.Type<typeof TaskPatch> {}
 

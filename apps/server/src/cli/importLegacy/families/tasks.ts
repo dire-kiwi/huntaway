@@ -382,6 +382,7 @@ export const convertTask = (
     limit_reset_at: t.limit_reset_at,
     model_fallback: null,
     review_unread: 0,
+    settled_at: null,
     output_style: null,
     agent_wait: null,
     background_work: null,

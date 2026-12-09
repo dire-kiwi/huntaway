@@ -1,6 +1,7 @@
 import { useAtomValue } from "@effect/atom-react"
 import { Atom } from "effect/reactivity"
 import { cameFrom, hasPanel, href, type Panel, panelUrl, parse, parsePanel, parseModal, pluginQuery, type Route, stateFrom, withoutModal } from "../router"
+import { layoutModeAtom } from "./prefs"
 import { registry } from "./registry"
 
 // The page's route as an atom over the History API (docs/plan/09-frontend.md, The web app's own state), with the
@@ -82,6 +83,7 @@ export function useTaskModal(): string | null {
  * `/t/<id>`, which moves on to the task's board once it is known.
  */
 export function openTask(taskId: string, options: { readonly expanded?: boolean; readonly replace?: boolean } = {}): void {
+  if (registry.get(layoutModeAtom) === "threads") return navigate({ name: "task", taskId }, options.replace === true)
   const path = window.location.pathname
   if (!hasPanel(parse(path))) return navigate({ name: "task", taskId }, options.replace === true)
   const expanded = options.expanded ?? parsePanel(window.location.search)?.expanded ?? true

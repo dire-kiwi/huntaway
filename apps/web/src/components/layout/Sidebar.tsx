@@ -1,9 +1,11 @@
+import { useAtom } from "@effect/atom-react"
 import { clsx } from "clsx"
 import { Plus, Settings, Star, X } from "lucide-react"
-import { useMemo, useState } from "react"
+import { useCallback, useMemo, useState } from "react"
 import { useDrawer } from "../../narrow"
 import { type Route } from "../../router"
-import { navigate } from "../../state/route"
+import { inboxProjectAtom, layoutModeAtom, type LayoutMode } from "../../state/prefs"
+import { navigate, usePanel } from "../../state/route"
 import { profileNames } from "../boardHelpers"
 import { ArchiveProjectModal } from "../settings/ArchivedProjects"
 import { NewProjectModal } from "../settings/NewProjectModal"
@@ -16,10 +18,13 @@ import { AssistantEntry } from "./sidebar/AssistantEntry"
 import { ContextMenu, IconButton } from "../ui"
 import { GroupNameModal } from "./sidebar/GroupNameModal"
 import { HostProjects } from "./sidebar/HostProjects"
+import { LayoutModeToggle } from "./sidebar/LayoutModeToggle"
 import { MarkedTasks } from "./sidebar/MarkedTasks"
 import { NavItem } from "./sidebar/NavItem"
 import { ProfileNav } from "./sidebar/ProfileNav"
 import { ProjectRow, type RowProps } from "./sidebar/ProjectRow"
+import { ThreadSidebar } from "./sidebar/ThreadSidebar"
+import { partitionInbox, profileInboxTasks } from "./sidebar/inboxModel"
 import { useActiveProfile } from "./sidebar/useActiveProfile"
 import { useCollapsedGroups } from "./sidebar/useCollapsedGroups"
 import { useGroupActions } from "./sidebar/useGroupActions"
@@ -29,6 +34,7 @@ import { useProjectMarks } from "./sidebar/useProjectMarks"
 import { useProjectMenus } from "./sidebar/useProjectMenus"
 import { usePageShortcuts } from "./usePageShortcuts"
 import { useSidebarStats } from "./sidebar/useSidebarStats"
+import { useReminderClock } from "../task/Reminders"
 import { useBoard } from "../../state/board"
 import { WindowControlsSpace } from "./WindowControls"
 
@@ -39,6 +45,8 @@ export function Sidebar({ route, drawer }: { route: Route; drawer?: boolean | un
   const projects = useBoard((s) => s.projects)
   const tasks = useBoard((s) => s.tasks)
   const connected = useBoard((s) => s.connected)
+  const panel = usePanel()
+  const [mode, setMode] = useAtom(layoutModeAtom)
   const { collapsed, setCollapsedGroup } = useCollapsedGroups()
   const marks = useProjectMarks()
   const { hidden, showHidden, setShowHidden, isPinned, isFavorite } = marks
@@ -51,6 +59,49 @@ export function Sidebar({ route, drawer }: { route: Route; drawer?: boolean | un
   const taskList = useMemo(() => Object.values(tasks), [tasks])
   const { active, switchTo } = useActiveProfile({ route, routeTask, names, profiles, projects, taskList, profileOf, isPinned })
   usePageShortcuts(active, switchTo)
+  const [inboxProject, setInboxProject] = useAtom(inboxProjectAtom(active ?? ""))
+  const pinnedProjectKeys = useMemo(() => new Set(projects.filter((p) => isPinned(p)).map((p) => `${p.host_id}:${p.id}`)), [projects, isPinned])
+  const activeProfileIds = useMemo(
+    () => new Set(active ? profiles.filter((p) => p.name === active).map((p) => `${p.host_id}:${p.id}`) : []),
+    [profiles, active],
+  )
+  const inboxScoped = useMemo(() => profileInboxTasks(taskList, activeProfileIds, pinnedProjectKeys), [taskList, activeProfileIds, pinnedProjectKeys])
+  const inboxNow = useReminderClock(inboxScoped)
+  const inboxStats = useMemo(() => {
+    const b = partitionInbox(inboxScoped, {
+      now: inboxNow,
+      sort: "priority",
+      projectFilter: null,
+      search: "",
+      projectOf: () => undefined,
+    })
+    return {
+      count: b.active.length,
+      attention: b.active.filter((t) => t.status === "needs_attention").length,
+    }
+  }, [inboxScoped, inboxNow])
+
+  const onSwitchMode = useCallback(
+    (next: LayoutMode) => {
+      if (next === mode) return
+      setMode(next)
+      if (next === "threads") {
+        if (panel?.taskId) navigate({ name: "task", taskId: panel.taskId })
+        else if (route.name === "board") {
+          const p = projects.find((x) => x.id === route.projectId)
+          if (p) setInboxProject(`${p.host_id}:${p.id}`)
+        }
+      } else if (route.name === "task") {
+        // Switching back to kanban from an open thread lands cleanly on the board rather than opening a modal over it.
+        const filtered = inboxProject ? projects.find((p) => `${p.host_id}:${p.id}` === inboxProject || p.id === inboxProject) : undefined
+        if (filtered) navigate({ name: "board", projectId: filtered.id })
+        else if (active !== undefined) navigate({ name: "profile", profile: active })
+        else if (routeTask?.project_id) navigate({ name: "board", projectId: routeTask.project_id })
+      }
+    },
+    [mode, setMode, panel, route, projects, setInboxProject, inboxProject, active, routeTask],
+  )
+
   const { shown, favoriteList, groups, grouped } = useProjectLists({ hosts, projects, taskList, active, profileOf, marks })
   const { naming, setNaming, groupErr, setGroupErr, leaveGroup, trySetGroup, saveName } = useGroupActions({ route, collapsed, setCollapsedGroup })
   const { menu, setMenu, archiving, setArchiving, projectMenu, groupMenu } = useProjectMenus({
@@ -65,6 +116,22 @@ export function Sidebar({ route, drawer }: { route: Route; drawer?: boolean | un
   const [adding, setAdding] = useState(false)
   const learnProject = route.name === "learn" ? route.projectId : null
   const row: RowProps = { stats: stats.by, hosts, grouped, active, activeProject, learnProject, profileOf, isPinned, isFavorite, projectMenu }
+
+  if (mode === "threads") {
+    return (
+      <ThreadSidebar
+        route={route}
+        drawer={drawer}
+        names={names}
+        active={active}
+        switchTo={switchTo}
+        byProfile={stats.byProfile}
+        mode={mode}
+        onSwitchMode={onSwitchMode}
+        pinnedProjectKeys={pinnedProjectKeys}
+      />
+    )
+  }
 
   return (
     <aside className={clsx("flex h-full shrink-0 flex-col border-r border-line bg-panel", drawer ? "w-full" : "w-60")}>
@@ -81,6 +148,11 @@ export function Sidebar({ route, drawer }: { route: Route; drawer?: boolean | un
             <X size={18} />
           </IconButton>
         )}
+      </div>
+
+      {/* HE-160: switch between thread-first inbox sidebar and kanban board view. */}
+      <div className="px-2 pb-2.5">
+        <LayoutModeToggle mode={mode} onChange={onSwitchMode} inboxCount={inboxStats.count} attentionCount={inboxStats.attention} />
       </div>
 
       {/* 6.7: the active profile's assistant, above the profiles. */}

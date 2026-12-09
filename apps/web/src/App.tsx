@@ -10,6 +10,7 @@ import { Board, GroupBoard, ProfileBoard } from "./components/board/Board"
 import { profileNames, useProfileName } from "./components/boardHelpers"
 import { ChunkBoundary, ChunkError } from "./components/layout/ChunkError"
 import { Sidebar } from "./components/layout/Sidebar"
+import { ThreadWorkspace } from "./components/layout/ThreadWorkspace"
 import { RehearsalBanner } from "./components/layout/RehearsalBanner"
 import { UnhandledErrors } from "./components/layout/UnhandledErrors"
 import { DragStrip } from "./components/layout/WindowControls"
@@ -20,6 +21,7 @@ import { markdownViewAtom } from "./components/task/thread/Markdown"
 import { useDrawer, useNarrow } from "./narrow"
 import { boardTaskUrl, groupTaskUrl, hasPanel, href, profileTaskUrl } from "./router"
 import { useBoard } from "./state/board"
+import { layoutModeAtom } from "./state/prefs"
 import { navigate, usePanel, useRoute, useTaskModal } from "./state/route"
 
 // 6.11: the compare view of the tasks made from one prompt, in a chunk of its own.
@@ -52,6 +54,8 @@ export function App() {
   const route = useRoute()
   const panel = usePanel()
   const modal = useTaskModal()
+  const layoutMode = useAtomValue(layoutModeAtom)
+  const threadsMode = layoutMode === "threads"
   const viewsResult = useAtomValue(taskViewsAtom)
   const views = AsyncResult.getOrElse(viewsResult, () => undefined)
   // The task's views didn't load (the network, or a build that changed under this tab): say so, with Reload, rather than
@@ -77,7 +81,8 @@ export function App() {
   // Any other task in no project (a scratch task) beside its profile's board.
   const routeProfile = useProfileName(routeTask)
 
-  // Tasks open beside their board, so a task's own page moves there once its project is known.
+  // In kanban mode, tasks open beside their board, so a task's own page moves there once its project is known.
+  // In thread-first mode (HE-160), tasks stay directly on `/t/<id>` beside the thread inbox sidebar.
   useEffect(() => {
     if (!routeTask) return
     // A profile's assistant has a page of its own; its routines' threads are on no board.
@@ -86,7 +91,6 @@ export function App() {
       return
     }
     if (isRoutine(routeTask)) return
-    if (routeGroup !== undefined) return navigate(groupTaskUrl(routeTask.host_id, routeGroup, routeTask.id), { replace: true })
     // HE-130: a learning subject's thread is on its subject's page: its project's, or (HE-135, in no project) its profile's.
     if (isLearningThread(routeTask) && routeTask.learning_subject_id) {
       if (routeTask.project_id)
@@ -95,14 +99,24 @@ export function App() {
         return navigate(href({ name: "profileLearn", profile: routeProfile, subject: routeTask.learning_subject_id }), { replace: true })
       return
     }
+    if (threadsMode) return
+    if (routeGroup !== undefined) return navigate(groupTaskUrl(routeTask.host_id, routeGroup, routeTask.id), { replace: true })
     if (routeTask.kind === "task" && !routeTask.project_id && routeProfile !== undefined)
       return navigate(profileTaskUrl(routeProfile, routeTask.id), { replace: true })
     if (routeTask.project_id) navigate(boardTaskUrl(routeTask.project_id, routeTask.id), { replace: true })
-  }, [routeTask, routeGroup, routeProfile])
+  }, [routeTask, routeGroup, routeProfile, threadsMode])
+
+  // In thread-first mode, a link carrying `?task=<id>` on a board route opens that thread directly.
+  const panelTask = panel?.taskId
+  const panelOnBoard = hasPanel(route)
+  useEffect(() => {
+    if (threadsMode && panelOnBoard && panelTask !== undefined) {
+      navigate({ name: "task", taskId: panelTask }, { replace: true })
+    }
+  }, [threadsMode, panelOnBoard, panelTask])
 
   // The narrow layout's drawer closes once it's taken you somewhere, and when the window gets wide enough for the sidebar.
   const page = `${route.name}:${"profile" in route ? route.profile : ""}:${"projectId" in route ? route.projectId : ""}:${"taskId" in route ? route.taskId : ""}`
-  const panelTask = panel?.taskId
   useEffect(() => useDrawer.getState().setOpen(false), [page, panelTask, narrow])
   useEffect(() => {
     if (!drawerOpen) return undefined
@@ -172,9 +186,16 @@ export function App() {
           <div className="h-full min-w-0">
             <ChunkBoundary resetKey={page}>
               <Suspense fallback={<PageLoading />}>
-                {route.name === "profile" && <ProfileBoard key={route.profile} profile={route.profile} />}
-                {route.name === "board" && <Board projectId={route.projectId} />}
-                {route.name === "group" && <GroupBoard hostId={route.hostId} group={route.group} />}
+                {route.name === "profile" &&
+                  (threadsMode ? (
+                    <ThreadWorkspace key={route.profile} profile={route.profile} />
+                  ) : (
+                    <ProfileBoard key={route.profile} profile={route.profile} />
+                  ))}
+                {route.name === "board" &&
+                  (threadsMode ? <ThreadWorkspace key={route.projectId} projectId={route.projectId} /> : <Board projectId={route.projectId} />)}
+                {route.name === "group" &&
+                  (threadsMode ? <ThreadWorkspace key={`${route.hostId}:${route.group}`} /> : <GroupBoard hostId={route.hostId} group={route.group} />)}
                 {route.name === "task" && (views ? <views.TaskView taskId={route.taskId} /> : viewsFailed ? <ChunkError /> : <PageLoading />)}
                 {route.name === "assistant" && <AssistantPage key={route.profile} profile={route.profile} />}
                 {route.name === "projectSettings" && <ProjectSettings key={route.projectId} projectId={route.projectId} tab={route.tab} />}
@@ -199,9 +220,9 @@ export function App() {
               </Suspense>
             </ChunkBoundary>
           </div>
-          {panel && hasPanel(route) && views && <views.TaskPanel panel={panel} />}
+          {!threadsMode && panel && hasPanel(route) && views && <views.TaskPanel panel={panel} />}
         </div>
-        {panel?.compare === true && hasPanel(route) && (
+        {!threadsMode && panel?.compare === true && hasPanel(route) && (
           <ChunkBoundary resetKey={panel.taskId}>
             <Suspense fallback={null}>
               <CompareView taskId={panel.taskId} />

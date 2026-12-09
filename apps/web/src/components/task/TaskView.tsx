@@ -1,3 +1,4 @@
+import { useAtomValue } from "@effect/atom-react"
 import {
   backgroundIdle,
   canRunAgents,
@@ -28,6 +29,8 @@ import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } 
 import { boardTaskUrl, groupTaskUrl, href, profileTaskUrl, type Panel } from "../../router"
 import { closeTask, closeTaskModal, navigate, setPanelExpanded } from "../../state/route"
 import { board, useBoard } from "../../state/board"
+import { inboxProjectAtom, inboxSortAtom, layoutModeAtom, pinnedProjectsAtom } from "../../state/prefs"
+import { registry } from "../../state/registry"
 import { exitError, runExit, useAction } from "../../state/mutation"
 import { useVisible } from "../../state/visibility"
 import { isGroupTask, useHost, useProfileName, useProject } from "../boardHelpers"
@@ -39,8 +42,10 @@ import { AgentsPill } from "../layout/AgentsPill"
 import { AssistantHostPicker } from "./AssistantHostPicker"
 import { ContextPill } from "./Context"
 import { TaskTypeBadge } from "./documentInfo"
-import { ReminderButton, StarButton, useCanMark } from "./Reminders"
-import { Button, IconButton } from "../ui"
+import { ReminderButton, SettleButton, StarButton, useCanMark } from "./Reminders"
+import { Button, IconButton, MenuButton } from "../ui"
+import { nextInboxTaskId, NO_PROJECT_FILTER, partitionInbox, profileInboxTasks } from "../layout/sidebar/inboxModel"
+import { nowMillis } from "../../state/clock"
 import { DetailsSide } from "./view/details/Details"
 import { KeyItems } from "./view/details/KeyItems"
 import { SubagentsSection } from "./view/details/SubagentsSection"
@@ -217,6 +222,8 @@ export function TaskView({ taskId, mode = "page", aside, extra }: { taskId: stri
   const project = useProject(task?.project_id)
   const host = useHost(task?.host_id)
   const profileName = useProfileName(task)
+  const layoutMode = useAtomValue(layoutModeAtom)
+  const threadsMode = layoutMode === "threads"
   const agents = canRunAgents(host)
   const [rootRef, wide, width] = useWide()
   // The controls beside the title, while they fit there; else in a row of their own.
@@ -347,7 +354,13 @@ export function TaskView({ taskId, mode = "page", aside, extra }: { taskId: stri
     if (tab === toolTab(t.id)) setTab("thread")
   }
   // From another board (a group's or profile's), its own board opens with this task still beside it.
+  // In thread-first mode, clicking a task's project filters the thread inbox to that project.
   const toProject = () => {
+    if (threadsMode && !assistant && !routine && !learning) {
+      if (project && profileName !== undefined) registry.set(inboxProjectAtom(profileName), `${project.host_id}:${project.id}`)
+      else if (profileScratch && profileName !== undefined) registry.set(inboxProjectAtom(profileName), NO_PROJECT_FILTER)
+      return
+    }
     if (group !== undefined) navigate(mode === "page" ? href({ name: "group", hostId: task.host_id, group }) : groupTaskUrl(task.host_id, group, task.id))
     else if (profileScratch && profileName) navigate(mode === "page" ? href({ name: "profile", profile: profileName }) : profileTaskUrl(profileName, task.id))
     else if (assistant && profileName) navigate({ name: "profile", profile: profileName })
@@ -445,9 +458,33 @@ export function TaskView({ taskId, mode = "page", aside, extra }: { taskId: stri
     !isTerminalTab(tab)
   const keyItems = side && shown !== "details" && !pensThread
 
+  const canSettle = canMark && task.kind === "task" && !assistant && !routine && !pensThread && !learning && !task.parent_id
+  const onSettledChange = (settled: boolean) => {
+    if (!settled || !threadsMode || mode !== "page") return
+    const state = board.get()
+    const profileIds = new Set(
+      profileName ? state.profiles.filter((p) => p.name === profileName).map((p) => `${p.host_id}:${p.id}`) : [`${task.host_id}:${task.profile_id}`],
+    )
+    const pinnedSet = new Set(registry.get(pinnedProjectsAtom))
+    const scoped = profileInboxTasks(Object.values(state.tasks), profileIds, pinnedSet)
+    const projectFilter = registry.get(inboxProjectAtom(profileName ?? ""))
+    const sort = registry.get(inboxSortAtom)
+    const buckets = partitionInbox(scoped, {
+      now: nowMillis(),
+      sort,
+      projectFilter,
+      search: "",
+      projectOf: (t) => state.projects.find((p) => p.host_id === t.host_id && p.id === t.project_id),
+    })
+    const nextId = nextInboxTaskId(buckets.active, task.id)
+    if (nextId !== null) navigate({ name: "task", taskId: nextId })
+    else if (profileName !== undefined) navigate({ name: "profile", profile: profileName })
+  }
+
   const controls = (
     <>
       {assistant && profileName && <AssistantHostPicker profile={profileName} onError={setMarkErr} />}
+      {canSettle && <SettleButton task={task} onError={setMarkErr} onChanged={onSettledChange} />}
       {canMark && <ReminderButton task={task} onError={setMarkErr} />}
       {/* HE-112: the subagents are in the key items' column where it's shown. */}
       {!keyItems && <AgentsPill task={task} onReveal={() => setTab("thread")} />}
@@ -514,14 +551,18 @@ export function TaskView({ taskId, mode = "page", aside, extra }: { taskId: stri
     <div ref={rootRef} className="flex h-full min-h-0 flex-col">
       <header className={clsx("shrink-0 border-b border-line", mode === "page" && "drag")}>
         <div ref={titleRowRef} className="flex h-12 items-center gap-2 px-3">
-          {(mode === "page" || narrow) && (
-            <IconButton
-              className="no-drag narrow:-ml-1.5"
-              title="Back"
-              onClick={mode === "page" ? back : mode === "modal" ? () => closeTaskModal() : () => closeTask()}
-            >
-              <ChevronLeft size={narrow ? 20 : 16} />
-            </IconButton>
+          {mode === "page" && threadsMode ? (
+            <MenuButton />
+          ) : (
+            (mode === "page" || narrow) && (
+              <IconButton
+                className="no-drag narrow:-ml-1.5"
+                title="Back"
+                onClick={mode === "page" ? back : mode === "modal" ? () => closeTaskModal() : () => closeTask()}
+              >
+                <ChevronLeft size={narrow ? 20 : 16} />
+              </IconButton>
+            )
           )}
           <button className={clsx("no-drag shrink-0 text-[12.5px] text-muted hover:text-fg narrow:hidden", mode !== "page" && "pl-1")} onClick={toProject}>
             {group !== undefined ? (
