@@ -494,11 +494,7 @@ export class Permissions extends Context.Service<Permissions, PermissionsShape>(
             yield* approvalChanged(row, true)
             return yield* writeTask(
               r.task.id,
-              (t) => ({
-                attention_reason: r.attention,
-                ...(t.settled_at != null ? { settled_at: null } : {}),
-                ...(t.kind === "task" ? { status: "needs_attention" } : {}),
-              }),
+              (t) => ({ attention_reason: r.attention, ...(t.kind === "task" ? { status: "needs_attention" } : {}) }),
               Actor.board,
             )
           }),

@@ -159,8 +159,7 @@ export class RunEnds extends Context.Service<RunEnds, RunEndsShape>()("huntaway-
             if (yield* repo.laterThan(run)) return null
             const before = yield* tasks.get(run.task_id)
             if (before === null) return null
-            const next = before.settled_at != null ? { ...columns, settled_at: null } : columns
-            const after = yield* write(before, next, yield* nowTimestamp)
+            const after = yield* write(before, columns, yield* nowTimestamp)
             return after === null ? null : { before, after }
           }),
         )
@@ -181,11 +180,7 @@ export class RunEnds extends Context.Service<RunEnds, RunEndsShape>()("huntaway-
             Effect.gen(function* () {
               const before = yield* tasks.get(task)
               if (before === null || before.status !== "in_progress" || before.running) return null
-              const after = yield* write(
-                before,
-                { status: "needs_attention", attention_reason: todoReason(items), ...(before.settled_at != null ? { settled_at: null } : {}) },
-                yield* nowTimestamp,
-              )
+              const after = yield* write(before, { status: "needs_attention", attention_reason: todoReason(items) }, yield* nowTimestamp)
               return after === null ? null : { before, after }
             }),
           ),

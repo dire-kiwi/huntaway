@@ -3,7 +3,7 @@ import { clsx } from "clsx"
 import { Plus, Settings, Star, X } from "lucide-react"
 import { useCallback, useMemo, useState } from "react"
 import { useDrawer } from "../../narrow"
-import { type Route } from "../../router"
+import { taskCompareUrl, type Route } from "../../router"
 import { inboxProjectAtom, layoutModeAtom, type LayoutMode } from "../../state/prefs"
 import { navigate, usePanel } from "../../state/route"
 import { profileNames } from "../boardHelpers"
@@ -86,7 +86,7 @@ export function Sidebar({ route, drawer }: { route: Route; drawer?: boolean | un
       if (next === mode) return
       setMode(next)
       if (next === "threads") {
-        if (panel?.taskId) navigate({ name: "task", taskId: panel.taskId })
+        if (panel?.taskId) navigate(panel.compare === true ? taskCompareUrl(panel.taskId) : { name: "task", taskId: panel.taskId })
         else if (route.name === "board") {
           const p = projects.find((x) => x.id === route.projectId)
           if (p) setInboxProject(`${p.host_id}:${p.id}`)

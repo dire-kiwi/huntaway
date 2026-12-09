@@ -78,3 +78,45 @@ test("switches between kanban and thread-first sidebar, settles threads independ
     await sidebar.getByText("Something being worked on").waitFor()
   })
 })
+
+test("deleting the open thread from the sidebar navigates away, and compare view opens in threads mode", async () => {
+  const fanA = await server.rpc("tasks.create", {
+    task: { project_id: board.project.id, title: "Fanout option A", status: "in_review", fanout_id: "fan-threads-1" },
+  })
+  await server.rpc("tasks.create", {
+    task: { project_id: board.project.id, title: "Fanout option B", status: "in_review", fanout_id: "fan-threads-1" },
+  })
+  const doomed = await server.rpc("tasks.create", {
+    task: { project_id: board.project.id, title: "Thread to delete", status: "needs_attention" },
+  })
+
+  await withBrowser(server, {}, async (ui) => {
+    const { page } = ui
+    await ui.run(["goto /", "wait Something being worked on"])
+    await page.getByRole("button", { name: /^Threads/ }).click()
+
+    const sidebar = page.getByRole("complementary", { name: "Thread inbox" })
+
+    // Open Compare view from the thread's Details tab in threads mode.
+    await sidebar.getByText("Fanout option A").click()
+    await page.getByRole("heading", { name: "Fanout option A" }).waitFor()
+    await page.getByRole("button", { name: "details", exact: true }).click()
+    await page.getByRole("button", { name: /Compare all 2/ }).click()
+    await page.locator("[data-compare]").waitFor()
+    await page.waitForURL((u) => u.pathname === `/t/${fanA.id}` && u.search === "?compare")
+    await page.keyboard.press("Escape")
+    await page.locator("[data-compare]").waitFor({ state: "hidden" })
+    await page.waitForURL((u) => u.pathname === `/t/${fanA.id}` && u.search === "")
+
+    // Delete the currently open thread from the sidebar context menu: must move to the next thread, not "Task not found.".
+    await sidebar.getByText("Thread to delete").click()
+    await page.getByRole("heading", { name: "Thread to delete" }).waitFor()
+    await sidebar.getByText("Thread to delete").click({ button: "right" })
+    await page.locator("[role=menu]").getByText("Delete…").click()
+    await page.getByRole("button", { name: "Delete", exact: true }).click()
+    await page.waitForURL((u) => u.pathname !== `/t/${doomed.id}`)
+    await eventually(async () => {
+      assert.equal(await page.getByText("Task not found.").count(), 0)
+    })
+  })
+})

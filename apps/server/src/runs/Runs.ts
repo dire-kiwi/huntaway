@@ -336,14 +336,15 @@ export class Runs extends Context.Service<Runs, RunsShape>()("huntaway-server/ru
               steerable: !compact,
               // A queued message sent as the last run ends carries on the same stretch of work.
               ...(before.running ? {} : { run_started_at: at }),
-              // A compaction never moves the card.
+              // A compaction never moves the card (or disturbs its settled state).
               ...(compact
-                ? {}
+                ? before.settled_at != null
+                  ? { settled_at: before.settled_at }
+                  : {}
                 : {
                     attention_reason: null,
                     waiting: false,
                     limit_reset_at: null,
-                    ...(before.settled_at != null ? { settled_at: null } : {}),
                     ...(before.kind === "task" ? { status: before.merging ? ("ready_for_merge" as const) : ("in_progress" as const) } : {}),
                   }),
             }

@@ -167,6 +167,12 @@ export function parsePanel(search: string): Panel | null {
 /** The task open in a dialog over the page (`modal=<id>`), beside the side panel's task if there is one. */
 export const parseModal = (search: string): string | null => new URLSearchParams(search).get("modal")
 
+/** Whether the compare view is open over a task's own page (`/t/<id>?compare`, HE-160). */
+export const parseCompare = (search: string): boolean => new URLSearchParams(search).has("compare")
+
+/** `/t/<id>?compare`: the compare view open over a task's page in thread-first mode. */
+export const taskCompareUrl = (taskId: string): string => `${href({ name: "task", taskId })}?compare`
+
 /** The board's own query parameters (the side panel's, the task dialog's), which a plugin's page isn't given. */
 const BOARD_PARAMS = ["task", "side", "compare", "modal"]
 

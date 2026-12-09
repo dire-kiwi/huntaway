@@ -19,10 +19,10 @@ import { TokenScreen } from "./components/settings/TokenScreen"
 import { startToolKeepalive } from "./components/task/terminalTools"
 import { markdownViewAtom } from "./components/task/thread/Markdown"
 import { useDrawer, useNarrow } from "./narrow"
-import { boardTaskUrl, groupTaskUrl, hasPanel, href, profileTaskUrl } from "./router"
+import { boardTaskUrl, groupTaskUrl, hasPanel, href, profileTaskUrl, taskCompareUrl } from "./router"
 import { useBoard } from "./state/board"
 import { layoutModeAtom } from "./state/prefs"
-import { navigate, usePanel, useRoute, useTaskModal } from "./state/route"
+import { navigate, useCompareFlag, usePanel, useRoute, useTaskModal } from "./state/route"
 
 // 6.11: the compare view of the tasks made from one prompt, in a chunk of its own.
 const CompareView = lazy(() => import("./components/changes/Compare").then((m) => ({ default: m.CompareView })))
@@ -53,6 +53,7 @@ export function App() {
   const loaded = useBoard((s) => s.loaded)
   const route = useRoute()
   const panel = usePanel()
+  const compareFlag = useCompareFlag()
   const modal = useTaskModal()
   const layoutMode = useAtomValue(layoutModeAtom)
   const threadsMode = layoutMode === "threads"
@@ -106,14 +107,15 @@ export function App() {
     if (routeTask.project_id) navigate(boardTaskUrl(routeTask.project_id, routeTask.id), { replace: true })
   }, [routeTask, routeGroup, routeProfile, threadsMode])
 
-  // In thread-first mode, a link carrying `?task=<id>` on a board route opens that thread directly.
+  // In thread-first mode, a link carrying `?task=<id>` (and optional `&compare`) on a board route opens that thread directly.
   const panelTask = panel?.taskId
+  const panelCompare = panel?.compare === true
   const panelOnBoard = hasPanel(route)
   useEffect(() => {
     if (threadsMode && panelOnBoard && panelTask !== undefined) {
-      navigate({ name: "task", taskId: panelTask }, { replace: true })
+      navigate(panelCompare ? taskCompareUrl(panelTask) : href({ name: "task", taskId: panelTask }), { replace: true })
     }
-  }, [threadsMode, panelOnBoard, panelTask])
+  }, [threadsMode, panelOnBoard, panelTask, panelCompare])
 
   // The narrow layout's drawer closes once it's taken you somewhere, and when the window gets wide enough for the sidebar.
   const page = `${route.name}:${"profile" in route ? route.profile : ""}:${"projectId" in route ? route.projectId : ""}:${"taskId" in route ? route.taskId : ""}`
@@ -222,10 +224,10 @@ export function App() {
           </div>
           {!threadsMode && panel && hasPanel(route) && views && <views.TaskPanel panel={panel} />}
         </div>
-        {!threadsMode && panel?.compare === true && hasPanel(route) && (
-          <ChunkBoundary resetKey={panel.taskId}>
+        {((!threadsMode && panel?.compare === true && hasPanel(route)) || (route.name === "task" && compareFlag)) && (
+          <ChunkBoundary resetKey={route.name === "task" ? route.taskId : (panel?.taskId ?? "")}>
             <Suspense fallback={null}>
-              <CompareView taskId={panel.taskId} />
+              <CompareView taskId={route.name === "task" ? route.taskId : (panel?.taskId ?? "")} />
             </Suspense>
           </ChunkBoundary>
         )}

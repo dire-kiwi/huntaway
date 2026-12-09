@@ -26,7 +26,7 @@ import { type Route } from "../../../router"
 import { useBoard } from "../../../state/board"
 import { exitError, runExit } from "../../../state/mutation"
 import { inboxOpenSectionsAtom, inboxProjectAtom, inboxSortAtom, type LayoutMode } from "../../../state/prefs"
-import { navigate, usePanel } from "../../../state/route"
+import { navigate, openCompare, usePanel } from "../../../state/route"
 import { scratchHost } from "../../boardHelpers"
 import { ProfileAvatar } from "../../board/Board"
 import { useConfirmDone } from "../../board/ConfirmDone"
@@ -282,6 +282,9 @@ export function ThreadSidebar({
             })),
         ]
         const movable = menuTask.kind === "task" && !taskFacts(menuTask).lasting
+        const siblings = menuTask.fanout_id
+          ? Object.values(tasks).filter((t) => t.kind === "task" && t.host_id === menuTask.host_id && t.fanout_id === menuTask.fanout_id).length
+          : 0
         return [
           settleItem(menuTask, setErr, false, (next) => {
             if (next && openId === menuTask.id) {
@@ -295,6 +298,7 @@ export function ThreadSidebar({
           reminderMenu(menuTask, () => setPicking(menuTask), setErr),
           titleItem(() => setRenaming(menuTask), true),
           ...(movable ? [moveItem(() => setMoving(menuTask))] : []),
+          ...(siblings > 1 ? [{ label: `Compare all ${siblings} from its prompt`, onSelect: () => openCompare(menuTask.id) }] : []),
           ...(proj
             ? [
                 {
@@ -630,7 +634,19 @@ export function ThreadSidebar({
       {picking && <ReminderModal task={picking} onClose={() => setPicking(null)} />}
       {renaming && <TitleModal task={renaming} onClose={() => setRenaming(null)} />}
       {moving && <MoveTaskModal task={moving} onClose={() => setMoving(null)} />}
-      {deleting && <DeleteTaskModal task={deleting} mode="board" onClose={() => setDeleting(null)} />}
+      {deleting && (
+        <DeleteTaskModal
+          task={deleting}
+          mode="board"
+          onClose={() => setDeleting(null)}
+          onDeleted={() => {
+            if (openId !== deleting.id) return
+            const nextId = nextInboxTaskId(buckets.active, deleting.id)
+            if (nextId !== null) navigate({ name: "task", taskId: nextId }, true)
+            else if (active !== undefined) navigate({ name: "profile", profile: active }, true)
+          }}
+        />
+      )}
       {doneDialog}
       {todosDialog}
       {addingProject && <NewProjectModal profile={active} onClose={() => setAddingProject(false)} />}

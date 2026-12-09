@@ -59,9 +59,9 @@ export function CardMenu({
       title={menu.move ? `Move ${key} to` : key}
       items={[
         ...(menu.move ? moves : [{ label: "Move to", items: moves }]),
-        settleItem(menuTask, setDropErr, true),
-        starItem(menuTask, setDropErr),
+        starItem(menuTask, setDropErr, true),
         reminderMenu(menuTask, () => setPicking(menuTask), setDropErr),
+        settleItem(menuTask, setDropErr),
         ...penMenu(menuTask, picked, setDropErr, newPen),
         titleItem(() => setRenaming(menuTask), true),
         ...(movable(menuTask) ? [moveItem(() => setMoving(menuTask))] : []),
