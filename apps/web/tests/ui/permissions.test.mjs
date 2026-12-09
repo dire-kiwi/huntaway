@@ -93,9 +93,9 @@ test("a request_user_input question is answered with a key, as the user's messag
 
 // Keys 1-9 are "anywhere" keys: no click in the thread first, however the task was opened.
 test("a question is answered with a key as soon as its task is open", async () => {
-  const ask = (title, more = "") => asking(title, `Please fake-ask-question${more}`)
-  const next = await ask("Opened from another")
-  const [linked, carded] = [await ask("Opened by link", `, as ${next.key} does`), await ask("Opened by card")]
+  const next = await asking("Opened from another", "Please fake-ask-question")
+  const linked = await asking("Opened by link", `Please fake-ask-question, as ${next.key} does`)
+  const carded = await asking("Opened by card", "Please fake-ask-question")
   await withBrowser(server, {}, async (ui) => {
     const answered = (key, said) => ui.run([`press ${key}`, `wait css=[data-thread] >> text=/AskUserQuestion: allow .*"${said}"/`])
     await ui.run([`goto /p/${board.project.id}?task=${linked.id}`, "wait Claude asks"])

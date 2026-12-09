@@ -59,7 +59,7 @@ test("files dropped on a new task and on a message box are each attached once", 
     const uploads = []
     page.on("websocket", (ws) => ws.on("framesent", (f) => uploads.push(...(String(f.payload).match(/"attachments\.upload"/g) ?? []))))
     // A file's chip downloads it once it's uploaded.
-    const attached = () => page.locator("[title^='Download ']").evaluateAll((els) => els.map((e) => e.title).sort())
+    const attached = () => page.locator("[title^='Download ']").evaluateAll((els) => els.map((e) => e.title).toSorted())
     const both = ["Download one.txt", "Download two.txt"]
 
     await ui.run([`goto /p/${project.id}`, "click New task", "wait New task in Demo", "type Dropped here"])
@@ -67,13 +67,13 @@ test("files dropped on a new task and on a message box are each attached once", 
     await eventually(async () => assert.deepEqual(await attached(), both))
     await ui.run(["press Control+Enter", "gone New task in Demo"])
     const made = await eventually(async () => {
-      const t = (await tasks()).find((t) => t.description.startsWith("Dropped here"))
-      assert.ok(t)
-      return t
+      const found = (await tasks()).find((t) => t.description.startsWith("Dropped here"))
+      assert.ok(found)
+      return found
     })
     // In whichever order their uploads ended.
     const listed = made.description.split("\n").slice(3)
-    assert.deepEqual(listed.map((l) => l.replace(/^- .*\//, "")).sort(), ["one.txt", "two.txt"])
+    assert.deepEqual(listed.map((l) => l.replace(/^- .*\//, "")).toSorted(), ["one.txt", "two.txt"])
     assert.equal(uploads.length, 2, "each file uploaded once")
 
     await ui.run([`goto /t/${task.id}`, "click thread", "wait No agent has worked on this yet"])
