@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process"
 import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, symlinkSync, unlinkSync, writeFileSync, existsSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { assert, layer } from "@effect/vitest"
-import { DateTime, Effect, Fiber, Result, Schema, Stream } from "effect"
+import { DateTime, Effect, Fiber, Option, Result, Schema, Stream } from "effect"
 import { TestClock } from "effect/testing"
 import { SqlClient } from "effect/sql"
 import { ProfileId, RunId, TaskId, Timestamp } from "@huntaway/contracts"
@@ -19,6 +19,8 @@ import { MEMORY_FILE, USER_FILE } from "../prompts/memory.ts"
 import { Permissions, SKIPPED } from "../permissions/Permissions.ts"
 import { AgentConfigs } from "../profiles/AgentConfigs.ts"
 import { Profiles } from "../profiles/Profiles.ts"
+import { ProfileRepo } from "../profiles/ProfileRepo.ts"
+import { Pens } from "../tasks/Pens.ts"
 import { AssistantLaunch } from "../runs/AssistantLaunch.ts"
 import { LaunchFacts } from "../runs/LaunchFacts.ts"
 import { Runs } from "../runs/Runs.ts"
@@ -655,28 +657,91 @@ layer(TestBoard({ exe: "/opt/huntaway/bin/huntaway" }))("Assistant on another ag
     }),
   )
 
-  it.effect("HE-162: one that hasn't started a conversation starts it on the agent its profile picks now", () =>
+  it.effect("HE-162: one that hasn't started a conversation follows its profile's pick when that changes", () =>
     Effect.gen(function* () {
       const configs = yield* AgentConfigs
       const claude = yield* configs.create({ name: "claude-first" }).pipe(Effect.orDie)
       const codex = yield* configs.create({ name: "codex-later", agent: "codex" }).pipe(Effect.orDie)
       const profiles = yield* Profiles
       const p = yield* profiles.create({ name: "later", claude_config_ids: [claude.id, codex.id] }).pipe(Effect.orDie)
-      // Opened (on Claude Code, the default) before the profile moved it to Codex.
+      // Opened (on Claude Code, the default) before the profile moved it to Codex: the move re-picks it.
       const { task: a } = yield* opened(p)
       assert.strictEqual(a.claude_config_id, claude.id)
       yield* profiles.update(p.id, { assistant_config_id: codex.id, assistant_model: "gpt-6.1-sol" }).pipe(Effect.orDie)
+      const repo = yield* TaskRepo
+      const moved = (yield* repo.get(a.id)) ?? assert.fail("no assistant")
+      assert.deepStrictEqual([moved.claude_config_id, moved.model], [codex.id, "gpt-6.1-sol"])
       const run = yield* fakeAgent({ task: a.id })
       const prepared = yield* (yield* LaunchFacts).launch(run.run, "Hello").pipe(Effect.orDie)
       assert.deepStrictEqual([prepared.runStart?.runtime, prepared.runStart?.model], ["codex", "gpt-6.1-sol"])
-      const after = (yield* (yield* TaskRepo).get(a.id)) ?? assert.fail("no assistant")
-      assert.deepStrictEqual([after.claude_config_id, after.model], [codex.id, "gpt-6.1-sol"])
-      // `/new` picks again too, before any conversation.
-      const q = yield* profiles.create({ name: "new-later", claude_config_ids: [claude.id, codex.id] }).pipe(Effect.orDie)
+      // One with a conversation keeps its agent until `/new`.
+      const q = yield* profiles.create({ name: "talking", claude_config_ids: [claude.id, codex.id] }).pipe(Effect.orDie)
       const { task: b } = yield* opened(q)
-      yield* profiles.update(q.id, { assistant_config_id: codex.id, assistant_model: "gpt-6.1-sol" }).pipe(Effect.orDie)
+      yield* repo.write(b.id, { session_id: "s1" }, b.created_at)
+      yield* profiles.update(q.id, { assistant_config_id: codex.id }).pipe(Effect.orDie)
+      assert.strictEqual((yield* repo.get(b.id))?.claude_config_id, claude.id)
       const fresh = yield* (yield* Runs).newSession(b.id).pipe(Effect.orDie)
-      assert.deepStrictEqual([fresh.claude_config_id, fresh.model], [codex.id, "gpt-6.1-sol"])
+      assert.deepStrictEqual([fresh.claude_config_id, fresh.model], [codex.id, null])
+    }),
+  )
+
+  it.effect("HE-162: a config picked on the thread itself stands at launch, and through the profile's unrelated saves", () =>
+    Effect.gen(function* () {
+      const configs = yield* AgentConfigs
+      const claude = yield* configs.create({ name: "claude-own" }).pipe(Effect.orDie)
+      const codex = yield* configs.create({ name: "codex-own", agent: "codex" }).pipe(Effect.orDie)
+      const profiles = yield* Profiles
+      // No pick for its assistant or threads: Claude Code, the first.
+      const p = yield* profiles.create({ name: "own-pick", claude_config_ids: [claude.id, codex.id] }).pipe(Effect.orDie)
+      const tasks = yield* Tasks
+      const facts = yield* LaunchFacts
+      const { task: a } = yield* opened(p)
+      const pens = yield* (yield* Pens).thread(p.id).pipe(Effect.orDie)
+      for (const thread of [a, pens]) {
+        // Picked in its Details before its first message.
+        yield* tasks.update(thread.id, { claude_config_id: codex.id }, Actor.user).pipe(Effect.orDie)
+        yield* profiles.update(p.id, { tint: "#336699", claude_config_ids: [claude.id, codex.id], assistant_config_id: null }).pipe(Effect.orDie)
+        const run = yield* fakeAgent({ task: thread.id })
+        const prepared = yield* facts.launch(run.run, "Hello").pipe(Effect.orDie)
+        assert.strictEqual(prepared.runStart?.runtime, "codex", thread.task_type ?? "")
+        assert.strictEqual((yield* (yield* TaskRepo).get(thread.id))?.claude_config_id, codex.id)
+      }
+    }),
+  )
+
+  it.effect("HE-162: a config deleted takes the assistant's model and effort for it, and its unstarted assistant moves", () =>
+    Effect.gen(function* () {
+      const configs = yield* AgentConfigs
+      const claude = yield* configs.create({ name: "claude-stays" }).pipe(Effect.orDie)
+      const codex = yield* configs.create({ name: "codex-goes", agent: "codex" }).pipe(Effect.orDie)
+      const profiles = yield* Profiles
+      const p = yield* profiles
+        .create({
+          name: "deleted",
+          claude_config_ids: [claude.id, codex.id],
+          assistant_config_id: codex.id,
+          assistant_model: "gpt-6.1-sol",
+          assistant_effort: "xhigh",
+        })
+        .pipe(Effect.orDie)
+      const { task: a } = yield* opened(p)
+      assert.deepStrictEqual([a.claude_config_id, a.model], [codex.id, "gpt-6.1-sol"])
+      yield* configs.delete(codex.id).pipe(Effect.orDie)
+      const after = Option.getOrNull(yield* (yield* ProfileRepo).get(p.id)) ?? assert.fail("no profile")
+      assert.deepStrictEqual(
+        [after.claude_config_ids, after.assistant_config_id, after.assistant_model, after.assistant_effort],
+        [[claude.id], null, null, null],
+      )
+      const moved = (yield* (yield* TaskRepo).get(a.id)) ?? assert.fail("no assistant")
+      assert.deepStrictEqual([moved.claude_config_id, moved.model, moved.effort], [claude.id, null, null])
+      const run = yield* fakeAgent({ task: a.id })
+      const prepared = yield* (yield* LaunchFacts).launch(run.run, "Hello").pipe(Effect.orDie)
+      assert.deepStrictEqual([prepared.runStart?.runtime, prepared.runStart?.model], ["claude", ""])
+      // On the same agent, a deleted config leaves them.
+      const claude2 = yield* configs.create({ name: "claude-goes" }).pipe(Effect.orDie)
+      yield* profiles.update(p.id, { claude_config_ids: [claude.id, claude2.id], assistant_config_id: claude2.id, assistant_model: "opus" }).pipe(Effect.orDie)
+      yield* configs.delete(claude2.id).pipe(Effect.orDie)
+      assert.strictEqual(Option.getOrNull(yield* (yield* ProfileRepo).get(p.id))?.assistant_model, "opus")
     }),
   )
 })

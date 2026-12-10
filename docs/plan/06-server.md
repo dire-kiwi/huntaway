@@ -1071,9 +1071,12 @@ an MCP server.
   thread's own (the assistant's, for a routine) when it was on the same agent, else the defaults (a Claude alias isn't
   passed to Codex). `Profiles.update` clears the model and effort when the assistant's config moves to another agent,
   unless they're given too; they sync between hosts as `assistant_model` and `assistant_effort`. An assistant (or pens
-  thread) whose conversation hasn't started is moved to its profile's pick when it launches, if that's another agent
-  (the old `repick_threads`; another config of the same agent may be a usage-limit switch's), and `/new` re-picks
-  before a first conversation too. Compaction and resume are each agent's own: Claude Code's sessions are compacted
+  thread) whose conversation hasn't started and isn't running follows its profile's pick when that pick changes (the old
+  `repick_threads`): `Profiles.update`, a config's deletion and settings sync ask `profiles/ThreadRepick.ts`, which
+  `Runs` registers with (`startsChanged` says which threads), so a config picked on the thread itself stands until
+  then; `/new` re-picks before a first conversation too. The model and effort are cleared on every path that moves the
+  assistant to another agent (`assistantAgentMoved`: `Profiles.update`, `AgentConfigRepo.delete`, settings sync's
+  `configOn`), and the profile form drops them whenever the agent its assistant starts on changes. Compaction and resume are each agent's own: Claude Code's sessions are compacted
   when idle, Codex compacts itself, an ACP agent can't be compacted (a `/compact` is refused) and one that can't resume
   its session starts a new one with a warning, told the whole prompt and memory again.
   A routine thread's turn commits the workspace too (the old server waited for the assistant's next turn). The brief's

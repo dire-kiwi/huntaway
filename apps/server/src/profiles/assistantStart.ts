@@ -29,3 +29,49 @@ export const assistantStart = (input: {
     effort: input.profile?.assistant_effort ?? kept?.effort ?? null,
   }
 }
+
+/** What of a profile picks the config its assistant (or its pens' threads) starts on. */
+export interface ConfigPick {
+  readonly claude_config_ids: ReadonlyArray<string>
+  readonly assistant_config_id: string | null
+}
+
+/** The config a profile's assistant starts on: its pick, if it still has it, else its first; null for none. */
+export const assistantConfigOf = (p: ConfigPick): string | null =>
+  p.claude_config_ids.find((c) => c === p.assistant_config_id) ?? p.claude_config_ids[0] ?? null
+
+/**
+ * Whether a change of the profile's configs moves its assistant to another agent (`agents` says each config's; one it
+ * doesn't know is taken as Claude Code's): its model and effort, picked for the other agent, go then. One helper for every
+ * path that changes them (`Profiles.update`, a config's deletion, settings sync).
+ */
+export const assistantAgentMoved = (before: ConfigPick, after: ConfigPick, agents: ReadonlyMap<string, Agent>): boolean => {
+  const agent = (p: ConfigPick) => {
+    const id = assistantConfigOf(p)
+    return id === null ? agentOf(null) : (agents.get(id) ?? agentOf(null))
+  }
+  return agent(before) !== agent(after)
+}
+
+/** Which of a profile's threads start a conversation on something else now: the assistant's and its routines', the pens'. */
+export interface Repick {
+  readonly assistant: boolean
+  readonly threads: boolean
+}
+
+type StartPicks = ConfigPick & Pick<Profile, "threads_config_id" | "assistant_model" | "assistant_effort">
+
+/**
+ * What a change of the profile changes of what its threads start with (the old `repick_threads`): the config its
+ * assistant starts on, or the model or effort it picks for it; the config its pens' threads start on.
+ */
+export const startsChanged = (before: StartPicks, after: StartPicks): Repick => {
+  const threadsOf = (p: StartPicks) => assistantConfigOf({ claude_config_ids: p.claude_config_ids, assistant_config_id: p.threads_config_id })
+  return {
+    assistant:
+      assistantConfigOf(before) !== assistantConfigOf(after) ||
+      (before.assistant_model ?? null) !== (after.assistant_model ?? null) ||
+      (before.assistant_effort ?? null) !== (after.assistant_effort ?? null),
+    threads: threadsOf(before) !== threadsOf(after),
+  }
+}

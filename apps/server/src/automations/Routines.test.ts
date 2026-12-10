@@ -242,8 +242,10 @@ describe("routines", () => {
     board(
       Effect.gen(function* () {
         const p = yield* profile("harness")
-        // On Claude Code (no config of its own), with Claude's opus.
-        yield* assistantOf(p)
+        // On Claude Code (no config of its own), with Claude's opus, in a conversation (so it keeps them when the
+        // profile moves its assistant).
+        const assistant = yield* assistantOf(p)
+        yield* (yield* TaskRepo).write(assistant.id, { session_id: "talking" }, AT)
         const configs = yield* AgentConfigs
         const claude = yield* configs.create({ name: "claude-162" }).pipe(Effect.orDie)
         const codex = yield* configs.create({ name: "codex-162", agent: "codex" }).pipe(Effect.orDie)

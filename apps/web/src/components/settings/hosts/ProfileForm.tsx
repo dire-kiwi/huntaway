@@ -1,5 +1,5 @@
 import { canRunAgents, type HostAgentConfig as ClaudeConfig, type HostProfile as Profile, mutate } from "@huntaway/client"
-import { AgentConfigId, type Effort, LinkId, type ProfilePatch, type Reviewer } from "@huntaway/contracts"
+import { type Agent, AgentConfigId, type Effort, LinkId, type ProfilePatch, type Reviewer } from "@huntaway/contracts"
 import { Effect, Exit } from "effect"
 import { Loader2 } from "lucide-react"
 import { useState } from "react"
@@ -14,6 +14,7 @@ import { Group } from "../parts"
 import { TintField } from "./TintField"
 import { AsanaAccount } from "../../task/ExternalLinks"
 import { AccessPicker, AssistantHostSelect, AssistantModelEffort, GithubAccountSelect, HostSelect, OutputStyleInput, ThreadConfigSelect } from "./profileFields"
+import { assistantAgent, assistantPicksNow } from "./assistantPick"
 
 // Every host takes every field (docs/plan/09-frontend.md), so the old API gates are gone, and a profile's
 // summarizers are always a list. A profile has agent configs, never a folder of its own: with none on the host yet, the
@@ -58,8 +59,12 @@ export function ProfileForm({
   const [telemetryTitles, setTelemetryTitles] = useState(initial?.telemetry_titles ?? true)
   const [assistantHost, setAssistantHost] = useState(initial?.assistant_host ?? "")
   const [assistantConfig, setAssistantConfig] = useState(initial?.assistant_config_id ?? "")
-  const [assistantModel, setAssistantModel] = useState(initial?.assistant_model ?? "")
-  const [assistantEffort, setAssistantEffort] = useState<Effort | null>(initial?.assistant_effort ?? null)
+  // HE-162: what's picked for the assistant, and for which agent (null: the one it started on as saved).
+  const [assistantPicks, setAssistantPicks] = useState<{ model: string; effort: Effort | null; agent: Agent | undefined | null }>({
+    model: initial?.assistant_model ?? "",
+    effort: initial?.assistant_effort ?? null,
+    agent: null,
+  })
   const [threadsConfig, setThreadsConfig] = useState(initial?.threads_config_id ?? "")
   // undefined until a colour is picked, so the board shows this one only from then.
   const [tint, setTint] = useState<string | null | undefined>(undefined)
@@ -80,14 +85,18 @@ export function ProfileForm({
   const threadPick = (id: string): AgentConfigId | null => (ownConfigs.some((c) => c.id === id) ? AgentConfigId.make(id) : null)
   /** HE-162: the config the assistant starts with (the profile's pick, else its first), whose agent its model is for. */
   const assistantStartsOn = (id: string) => ownConfigs.find((c) => c.id === threadPick(id)) ?? ownConfigs[0]
-  const pickAssistantConfig = (id: string) => {
-    // A model and effort picked for another agent don't carry over.
-    if (assistantStartsOn(id)?.agent !== assistantStartsOn(assistantConfig)?.agent) {
-      setAssistantModel("")
-      setAssistantEffort(null)
-    }
-    setAssistantConfig(id)
-  }
+  const assistantNow = assistantAgent(ownConfigs, threadPick(assistantConfig))
+  const savedAgent = assistantAgent(
+    (initial?.claude_config_ids ?? []).flatMap((id) => hostConfigs.filter((c) => c.id === id)),
+    initial?.assistant_config_id,
+  )
+  // A model and effort picked for another agent don't carry over, however the agent changed.
+  const { model: assistantModel, effort: assistantEffort } = assistantPicksNow(
+    { ...assistantPicks, agent: assistantPicks.agent === null ? savedAgent : assistantPicks.agent },
+    assistantNow,
+  )
+  const pickAssistant = (fields: { model?: string; effort?: Effort | null }) =>
+    setAssistantPicks({ model: assistantModel, effort: assistantEffort, ...fields, agent: assistantNow })
   const submit = (): void => {
     if (busy) return
     const save = Effect.gen(function* () {
@@ -195,15 +204,15 @@ export function ProfileForm({
                 </>
               }
             >
-              <ThreadConfigSelect configs={ownConfigs} value={threadPick(assistantConfig) ?? ""} onChange={pickAssistantConfig} />
+              <ThreadConfigSelect configs={ownConfigs} value={threadPick(assistantConfig) ?? ""} onChange={setAssistantConfig} />
               <AssistantModelEffort
                 hostId={host}
                 config={assistantStartsOn(assistantConfig)}
                 model={assistantModel}
                 effort={assistantEffort ?? ""}
                 inherited={[model, hostModel]}
-                onModel={setAssistantModel}
-                onEffort={setAssistantEffort}
+                onModel={(m) => pickAssistant({ model: m })}
+                onEffort={(e) => pickAssistant({ effort: e })}
               />
             </Field>
             <Field

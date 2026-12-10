@@ -1,7 +1,7 @@
 import { Cause, Clock, Context, Effect, Exit, Fiber, FiberMap, FileSystem, Layer, Option, Ref, Schedule, Schema } from "effect"
 import { SecureRandom } from "effect/crypto"
-import { DocumentLabel, RunId, threadKindOf } from "@huntaway/contracts"
-import type { NewTask, ProjectId, Task, TaskId, Timestamp } from "@huntaway/contracts"
+import { DocumentLabel, RunId, TaskId, threadKindOf } from "@huntaway/contracts"
+import type { NewTask, ProjectId, Task, Timestamp } from "@huntaway/contracts"
 import { AgentTools } from "../agents/AgentTools.ts"
 import { styleNamed, styleOf } from "../agents/agentTools/outputStyles.ts"
 import { ContextMeter } from "../agents/ContextMeter.ts"
@@ -11,10 +11,11 @@ import { Titles } from "../agents/Titles.ts"
 import { Checkpoints } from "../git/Checkpoints.ts"
 import { AgentConfigRepo } from "../profiles/AgentConfigRepo.ts"
 import { ProfileRepo } from "../profiles/ProfileRepo.ts"
+import { ThreadRepick } from "../profiles/ThreadRepick.ts"
 import { Usage } from "../profiles/Usage.ts"
 import { isResetDue } from "../profiles/usage/limits.ts"
 import { Actor, Changes } from "../platform/Changes.ts"
-import { nowTimestamp, toJson } from "../platform/columns.ts"
+import { nowTimestamp, rowsOf, toJson } from "../platform/columns.ts"
 import { Db } from "../platform/Db.ts"
 import { Events } from "../platform/Events.ts"
 import { KeyedLock } from "../platform/KeyedLock.ts"
@@ -141,6 +142,9 @@ interface Registered {
   readonly after: Task
 }
 
+/** HE-162: a profile's threads in no project with no conversation, for `ThreadRepick`. */
+const idRows = rowsOf(Schema.Struct({ id: TaskId, task_type: Schema.NullOr(Schema.String) }))
+
 export class Runs extends Context.Service<Runs, RunsShape>()("huntaway-server/runs/Runs") {
   /** Tasks waiting for a usage limit carry on once it resets: every 30 seconds, as long as the server runs. */
   static readonly limitResets = Layer.effectDiscard(
@@ -170,6 +174,8 @@ export class Runs extends Context.Service<Runs, RunsShape>()("huntaway-server/ru
       const random = yield* SecureRandom.SecureRandom
       const config = yield* ServerConfig
       const facts = yield* LaunchFacts
+      // HE-162
+      const threadRepick = yield* ThreadRepick
       const requests = yield* AgentRequests
       const dependencies = yield* Dependencies
       const background = yield* BackgroundWork
@@ -929,6 +935,38 @@ export class Runs extends Context.Service<Runs, RunsShape>()("huntaway-server/ru
           }),
         )
       })
+
+      /**
+       * HE-162: the profile's threads that haven't started a conversation and aren't running start on what it picks for
+       * them now (`ThreadRepick`, which `Profiles.update` asks once its picks have changed): the assistant and its routine
+       * threads, with the model and effort for their agent, and the pens' threads.
+       */
+      const repickLocked = Effect.fnUntraced(function* (id: TaskId) {
+        const task = yield* tasks.get(id)
+        if (task === null || task.session_id !== null || task.running || (yield* liveRun(id)) !== null) return
+        const picked = yield* facts.threadStart(task)
+        if (picked === undefined) return
+        const same =
+          picked.claude_config_id === task.claude_config_id &&
+          (picked.model === undefined || picked.model === task.model) &&
+          (picked.effort === undefined || picked.effort === task.effort)
+        if (same) return
+        const at = yield* nowTimestamp
+        const after = yield* db.tx(write(task, picked, at))
+        yield* changes.offer({ _tag: "TaskChanged", before: task, after, cause: Actor.board })
+      })
+      yield* threadRepick.register(
+        Effect.fnUntraced(function* (profile, which) {
+          const types = new Set([...(which.assistant ? ["assistant", "routine"] : []), ...(which.threads ? ["pens", "pen"] : [])])
+          const found = yield* idRows(
+            db.sql`SELECT id, task_type FROM tasks WHERE profile_id = ${profile} AND project_id IS NULL AND kind = 'task' AND session_id IS NULL`,
+          )
+          for (const row of found) {
+            if (!types.has(row.task_type ?? "")) continue
+            yield* withLock(row.id, repickLocked(row.id)).pipe(Effect.catchCause((cause) => Effect.logWarning(`task=${row.id} re-picking its config`, cause)))
+          }
+        }),
+      )
 
       return Runs.of({
         send,

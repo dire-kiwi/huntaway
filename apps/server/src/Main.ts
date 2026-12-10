@@ -244,6 +244,7 @@ import { AgentConfigs } from "./profiles/AgentConfigs.ts"
 import { Asana } from "./profiles/Asana.ts"
 import { ConfigArchives } from "./profiles/ConfigArchives.ts"
 import { ProfileRepo } from "./profiles/ProfileRepo.ts"
+import { ThreadRepick } from "./profiles/ThreadRepick.ts"
 import { Profiles } from "./profiles/Profiles.ts"
 import { Usage } from "./profiles/Usage.ts"
 import { ProjectRepo } from "./projects/ProjectRepo.ts"
@@ -404,7 +405,8 @@ const ProfilesLive = Layer.mergeAll(Profiles.ensureFromConfig, Profiles.folders)
   Layer.provideMerge(Layer.mergeAll(Profiles.layer, Usage.layer, ConfigArchives.layer)),
   Layer.provideMerge(AgentConfigs.layer),
   // 6.11: Asana (connecting a profile, its search) and config archives.
-  Layer.provideMerge(Layer.mergeAll(ProfileRepo.layer, AgentConfigRepo.layer, Asana.layer)),
+  // HE-162: `ThreadRepick`, which `Runs` registers with.
+  Layer.provideMerge(Layer.mergeAll(ProfileRepo.layer, AgentConfigRepo.layer, Asana.layer, ThreadRepick.layer)),
   Layer.provideMerge(SettingsLive),
 )
 const ProjectsLive = Projects.layer.pipe(Layer.provideMerge(ProjectRepo.layer), Layer.provideMerge(ProfilesLive))

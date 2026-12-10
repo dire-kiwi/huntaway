@@ -10,7 +10,7 @@ import { ServerConfig } from "../platform/ServerConfig.ts"
 import { nowTimestamp } from "../platform/columns.ts"
 import { AgentConfigRepo } from "./AgentConfigRepo.ts"
 import { AgentConfigs } from "./AgentConfigs.ts"
-import { agentOf } from "./assistantStart.ts"
+import { assistantAgentMoved, startsChanged } from "./assistantStart.ts"
 // 6.11: connecting Asana, and a profile's Asana search.
 import { Asana, AsanaOff, asanaLabel, taskGid } from "./Asana.ts"
 import type { AsanaFailed } from "./Asana.ts"
@@ -31,6 +31,7 @@ import {
 import { removeUnusedDir } from "./dataFolders.ts"
 import { SettingsRepo } from "../settings/SettingsRepo.ts"
 import { ProfileRepo } from "./ProfileRepo.ts"
+import { ThreadRepick } from "./ThreadRepick.ts"
 import type { ProfileColumns } from "./ProfileRepo.ts"
 
 export class ProfileNotFound extends Schema.TaggedError<ProfileNotFound, { readonly brand: unique symbol }>()("ProfileNotFound", { id: Schema.String }) {}
@@ -67,6 +68,7 @@ export class Profiles extends Context.Service<Profiles, ProfilesShape>()("huntaw
     Effect.gen(function* () {
       const repo = yield* ProfileRepo
       const configRepo = yield* AgentConfigRepo
+      const threadRepick = yield* ThreadRepick
       const settingsRepo = yield* SettingsRepo
       const configs = yield* AgentConfigs
       const db = yield* Db
@@ -150,7 +152,7 @@ export class Profiles extends Context.Service<Profiles, ProfilesShape>()("huntaw
         const cloneDir = yield* ifGiven(patch.clone_dir, (v) => checkCloneDir(v, config.home))
         const tint = yield* ifGiven(patch.tint, checkTint)
         yield* configs.refresh()
-        return yield* db.tx(
+        const saved = yield* db.tx(
           Effect.gen(function* () {
             const current = yield* getProfile(id)
             const known = yield* configIds
@@ -174,14 +176,12 @@ export class Profiles extends Context.Service<Profiles, ProfilesShape>()("huntaw
             const assistantConfig = yield* threadConfig("assistant_config_id")
             // HE-162: the assistant's model and effort were picked for its config's agent: one on another agent (or none
             // that falls back to the default on another) clears them, unless they're given too.
-            const assistantAgentOf = Effect.fnUntraced(function* (picked: AgentConfigId | null, of: ReadonlyArray<AgentConfigId>) {
-              const starts = of.find((c) => c === picked) ?? of[0]
-              return agentOf(starts === undefined ? null : Option.getOrNull(yield* configRepo.get(starts)))
-            })
-            const agentChanged =
-              (assistantConfig !== undefined || ids !== undefined) &&
-              (yield* assistantAgentOf(current.assistant_config_id, current.claude_config_ids)) !==
-                (yield* assistantAgentOf(assistantConfig === undefined ? current.assistant_config_id : assistantConfig, has))
+            const agents = new Map((yield* configRepo.list).map((c) => [String(c.id), c.agent] as const))
+            const agentChanged = assistantAgentMoved(
+              current,
+              { claude_config_ids: has, assistant_config_id: assistantConfig === undefined ? current.assistant_config_id : assistantConfig },
+              agents,
+            )
             const columns: ProfileColumns = {
               name,
               default_model: patch.default_model === undefined ? undefined : blank(patch.default_model),
@@ -210,9 +210,12 @@ export class Profiles extends Context.Service<Profiles, ProfilesShape>()("huntaw
             yield* repo.update(id, columns)
             if (name !== undefined && name !== current.name) yield* repo.renamed(id, current.name)
             yield* configs.emitChanged
-            return yield* getProfile(id)
+            return { before: current, after: yield* getProfile(id) }
           }),
         )
+        // HE-162: its threads that haven't started a conversation follow what changed of its picks.
+        yield* threadRepick.repick(id, startsChanged(saved.before, saved.after))
+        return saved.after
       })
 
       const remove = Effect.fn("Profiles.delete")(function* (id: ProfileId) {

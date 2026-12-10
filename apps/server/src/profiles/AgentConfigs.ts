@@ -10,7 +10,9 @@ import { expandTilde } from "../settings/Folders.ts"
 import { AgentConfigRepo } from "./AgentConfigRepo.ts"
 import type { AgentConfigColumns, AgentConfigRow } from "./AgentConfigRepo.ts"
 import { refuseWhileRunning } from "./checks.ts"
+import { startsChanged } from "./assistantStart.ts"
 import { ProfileRepo } from "./ProfileRepo.ts"
+import { ThreadRepick } from "./ThreadRepick.ts"
 
 export class AgentConfigNotFound extends Schema.TaggedError<AgentConfigNotFound, { readonly brand: unique symbol }>()("AgentConfigNotFound", {
   id: Schema.String,
@@ -93,6 +95,7 @@ export class AgentConfigs extends Context.Service<AgentConfigs, AgentConfigsShap
     Effect.gen(function* () {
       const repo = yield* AgentConfigRepo
       const profiles = yield* ProfileRepo
+      const threadRepick = yield* ThreadRepick
       const db = yield* Db
       const events = yield* Events
       const fs = yield* FileSystem.FileSystem
@@ -190,14 +193,21 @@ export class AgentConfigs extends Context.Service<AgentConfigs, AgentConfigsShap
 
       const remove = Effect.fn("AgentConfigs.delete")(function* (id: AgentConfigId) {
         yield* refresh()
-        yield* db.tx(
+        const [before, after] = yield* db.tx(
           Effect.gen(function* () {
             yield* getRow(id)
             yield* refuseWhileRunning(yield* repo.running(id), () => "agents are running with this config; stop them first")
+            const was = yield* profiles.list
             yield* repo.delete(id)
             yield* emitChanged
+            return [was, yield* profiles.list] as const
           }),
         )
+        // HE-162: the threads of the profiles whose picks it changed, that haven't started a conversation, follow them.
+        for (const p of after) {
+          const was = before.find((b) => b.id === p.id)
+          if (was !== undefined) yield* threadRepick.repick(p.id, startsChanged(was, p))
+        }
       })
 
       const forDir = (name: string, dir: string) =>

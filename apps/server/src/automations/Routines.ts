@@ -130,9 +130,9 @@ export class Routines extends Context.Service<Routines, RoutinesShape>()("huntaw
       // The host's zone; a test gives its own (`DateTime.CurrentTimeZone`).
       const zone = Option.getOrElse(yield* Effect.serviceOption(DateTime.CurrentTimeZone), DateTime.zoneMakeLocal)
 
-      /** The agent config `config` runs (Claude Code for none). */
+      /** The agent config `config` runs (Claude Code for none); null for one that's gone. */
       const agentFor = (config: AgentConfigId | null) =>
-        config === null ? Effect.succeed(agentOf(null)) : Effect.map(agentConfigs.get(config), (c) => agentOf(Option.getOrNull(c)))
+        config === null ? Effect.succeed(agentOf(null)) : Effect.map(agentConfigs.get(config), (c) => (Option.isSome(c) ? c.value.agent : null))
 
       const changed = (a: Pick<StoredAutomation, "id" | "project_id" | "profile_id">) =>
         events.emit({ type: "automations_changed", project_id: a.project_id, profile_id: a.profile_id, automation_id: a.id })
@@ -147,10 +147,11 @@ export class Routines extends Context.Service<Routines, RoutinesShape>()("huntaw
           // the model and effort for that config's agent: the profile's for its assistant, else the assistant's own when
           // it runs the same agent.
           const config = profile?.assistant_config_id ?? assistant.claude_config_id
+          const had = yield* agentFor(assistant.claude_config_id)
           const start = assistantStart({
             profile,
-            agent: yield* agentFor(config),
-            was: { agent: yield* agentFor(assistant.claude_config_id), model: assistant.model, effort: assistant.effort },
+            agent: (yield* agentFor(config)) ?? agentOf(null),
+            was: had === null ? null : { agent: had, model: assistant.model, effort: assistant.effort },
           })
           const made = yield* db.tx(
             Effect.gen(function* () {

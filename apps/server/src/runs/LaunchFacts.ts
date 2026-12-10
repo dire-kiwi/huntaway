@@ -692,26 +692,15 @@ export class LaunchFacts extends Context.Service<LaunchFacts, LaunchFactsShape>(
         if (key !== "assistant_config_id") return { claude_config_id } satisfies ThreadStart
         // HE-162: the assistant's model and effort for the agent it starts on; what it had, if that was for the same agent.
         const now = claude_config_id === null ? null : Option.getOrNull(yield* configs.get(claude_config_id))
-        const was = { agent: agentOf(yield* configOf(task)), model: task.model, effort: task.effort }
+        // What it had was for its own config's agent; with that config gone, for an agent no longer known.
+        const gone = task.claude_config_id !== null && Option.isNone(yield* configs.get(task.claude_config_id))
+        const was = gone ? null : { agent: agentOf(yield* configOf(task)), model: task.model, effort: task.effort }
         return { claude_config_id, ...assistantStart({ profile, agent: agentOf(now), was }) } satisfies ThreadStart
       })
 
       /** A run's launch, by its thread's config's agent: Claude's, Codex's or an ACP agent's. */
       const launch = Effect.fn("LaunchFacts.launch")(function* (run: Run, text: string) {
-        let task = yield* load(run.task_id)
-        // HE-162: the assistant (or a pens thread) whose conversation hasn't started starts it on the agent its profile
-        // picks now (the old `repick_threads`), if the profile has moved it to another agent since it was made (another
-        // config of the same agent may be a usage-limit switch's, `Runs`).
-        if (task.session_id === null && run.kind === "prompt") {
-          const start = yield* threadStart(task)
-          if (start !== undefined && start.claude_config_id !== task.claude_config_id) {
-            const now = start.claude_config_id === null ? null : Option.getOrNull(yield* configs.get(start.claude_config_id))
-            if (agentOf(now) !== agentOf(yield* configOf(task))) {
-              yield* tasks.write(task.id, start, run.created_at)
-              task = yield* load(task.id)
-            }
-          }
-        }
+        const task = yield* load(run.task_id)
         const cfg = yield* configOf(task)
         if (cfg === null || cfg.agent === "claude") return yield* claude(run, text)
         // A thread created while its profile had no configs takes the default it has now, and keeps it with its
