@@ -431,6 +431,24 @@ describe("Threads.watch", () => {
     ),
   )
 
+  it.effect("a since resume while a reply is mid-stream sends the preview text so far at offset 0 before later chunks (HE-159)", () =>
+    run(
+      Effect.gen(function* () {
+        const threads = yield* Threads
+        const task = yield* newTask
+        yield* threads.notice(task, "info", "before")
+        yield* threads.preview(task, "Hel")
+        yield* threads.preview(task, "lo ")
+        // Watcher resumes from seq 1 while the reply is streaming: receives offset-0 preview so far, then the next chunk.
+        const resumed = yield* subscribed(task, 2, { since: 1 })
+        yield* threads.preview(task, "world")
+        const got = yield* Fiber.join(resumed)
+        assert.deepStrictEqual(got.map(brief), ["preview 0 Hello ", "preview 6 world"])
+        assert.strictEqual(isPreview(got[0]) ? got[0].item_id : null, isPreview(got[1]) ? got[1].item_id : undefined)
+      }),
+    ),
+  )
+
   it("coalescePreviews merges contiguous previews of the same item and keeps separate items apart (HE-159)", () => {
     const t = TaskId.make("t-1")
     const out = coalescePreviews([
