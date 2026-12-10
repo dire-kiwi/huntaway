@@ -21,5 +21,7 @@ export const Capability = {
   devicePairing: "device_pairing",
   /** It keeps a gallery of generated images for each project (`images.*`, HE-148). */
   images: "images",
+  /** Each project has an assistant of its own (`project_id` on the `assistant.*` calls, HE-163). */
+  projectAssistants: "project_assistants",
 } as const
 export type Capability = (typeof Capability)[keyof typeof Capability]

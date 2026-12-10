@@ -3,6 +3,7 @@ import { Effect } from "effect"
 import { SqlClient } from "effect/sql"
 import { TaskId } from "@huntaway/contracts"
 import { gitRepo, tempDir, TestBoard } from "@huntaway/testing"
+import { Assistant } from "../assistant/Assistant.ts"
 import { DataDir } from "../platform/DataDir.ts"
 import { Actor } from "../platform/Changes.ts"
 import { AgentConfigs } from "../profiles/AgentConfigs.ts"
@@ -44,6 +45,28 @@ describe("Prompts", () => {
       assert.isTrue(text.endsWith('\n\nYour profile on the board is "me". Your board tools also reach these profiles\' boards: work.'), text)
       // Codex in plan mode is told so.
       assert.isTrue((yield* prompts.system(task.id, { codex: true, permission_mode: "plan" })).includes("You are in plan mode"))
+    }).pipe(Effect.scoped, Effect.provide(TestBoard())),
+  )
+
+  it.effect("tells a project's own assistant its project, its repository and its open tasks (HE-163)", () =>
+    Effect.gen(function* () {
+      const prompts = yield* Prompts
+      const tasks = yield* Tasks
+      const { me, project } = yield* board
+      yield* tasks.create({ project_id: project.id, title: "Fix the board" }, Actor.user)
+      const done = yield* tasks.create({ project_id: project.id, title: "Old work" }, Actor.user)
+      yield* tasks.update(done.id, { status: "done" }, Actor.user)
+      const a = yield* (yield* Assistant).get({ profile: me.id, project: project.id })
+      const text = yield* prompts.system(a.id, { codex: false, permission_mode: "default" })
+      assert.isTrue(text.startsWith(`You are the assistant of the project Web (key WEB) on this Huntaway profile: one long-lasting conversation`), text)
+      assert.include(text, `The project's repository is ${project.repo_path}`)
+      assert.include(text, "- WEB-1: Fix the board (todo)")
+      assert.notInclude(text, "Old work")
+      assert.include(text, "`create_task` in project WEB")
+      assert.include(text, "Don't change the repository, commit, push, open or merge pull requests yourself.")
+      // The profile's own assistant is told what it always was.
+      const own = yield* (yield* Assistant).get(me.id)
+      assert.isTrue((yield* prompts.system(own.id, { codex: false, permission_mode: "default" })).startsWith("You are the personal assistant of this Huntaway profile"))
     }).pipe(Effect.scoped, Effect.provide(TestBoard())),
   )
 

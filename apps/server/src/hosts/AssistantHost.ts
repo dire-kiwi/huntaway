@@ -2,6 +2,7 @@ import { Context, Effect, Layer, Option } from "effect"
 import { Conflict, HostId, LinkId, NotFound, PROTOCOL, Unavailable } from "@huntaway/contracts"
 import type { AssistantTask, Invalid, ProfileId, Task } from "@huntaway/contracts"
 import { Assistant } from "../assistant/Assistant.ts"
+import type { Owner } from "../assistant/Assistant.ts"
 import { Identity } from "../platform/Identity.ts"
 import { ProfileRepo } from "../profiles/ProfileRepo.ts"
 import type { SendRefused } from "../runs/Runs.ts"
@@ -19,14 +20,16 @@ import { LinkRepo } from "./LinkRepo.ts"
 //
 // The link is the one the hub keeps (`LinkConnections`): a host dialling in under the id of an assistant host the hub
 // dials is refused when it attaches (08-hosts.md, the trust rules), so the user's messages never reach a stand-in.
+//
+// A project's own assistant (HE-163) is on the project's host, whatever host its profile names: always this one's.
 
 type Errors = NotFound | Invalid | Conflict | Unavailable
 
 export interface AssistantHostShape {
   /** The profile's assistant where it runs (made there the first time it's asked for), with that host's id. */
-  readonly get: (profile: ProfileId, here: boolean) => Effect.Effect<AssistantTask, Errors>
+  readonly get: (owner: Owner, here: boolean) => Effect.Effect<AssistantTask, Errors>
   /** Sends the user's message to the profile's assistant where it runs, as `Assistant.send` does there. */
-  readonly send: (profile: ProfileId, text: string, here: boolean) => Effect.Effect<AssistantTask, Errors | TaskNotFound | SendRefused>
+  readonly send: (owner: Owner, text: string, here: boolean) => Effect.Effect<AssistantTask, Errors | TaskNotFound | SendRefused>
 }
 
 export class AssistantHost extends Context.Service<AssistantHost, AssistantHostShape>()("huntaway-server/hosts/AssistantHost") {
@@ -65,9 +68,9 @@ export class AssistantHost extends Context.Service<AssistantHost, AssistantHostS
         return { live, profile: there.id, unreachable }
       })
 
-      const get = Effect.fn("AssistantHost.get")(function* (profile: ProfileId, here: boolean) {
-        const there = here ? null : yield* elsewhere(profile)
-        if (there === null) return mine(yield* assistant.get(profile, true))
+      const get = Effect.fn("AssistantHost.get")(function* (owner: Owner, here: boolean) {
+        const there = here || typeof owner !== "string" ? null : yield* elsewhere(owner)
+        if (there === null) return mine(yield* assistant.get(owner, true))
         return yield* there.live.client("assistant.get", { profile_id: there.profile, here: true }).pipe(
           Effect.catchTags({
             RpcClientError: (e) => Effect.fail(there.unreachable(e)),
@@ -77,9 +80,9 @@ export class AssistantHost extends Context.Service<AssistantHost, AssistantHostS
         )
       })
 
-      const send = Effect.fn("AssistantHost.send")(function* (profile: ProfileId, text: string, here: boolean) {
-        const there = here ? null : yield* elsewhere(profile)
-        if (there === null) return mine(yield* assistant.send(profile, text, true))
+      const send = Effect.fn("AssistantHost.send")(function* (owner: Owner, text: string, here: boolean) {
+        const there = here || typeof owner !== "string" ? null : yield* elsewhere(owner)
+        if (there === null) return mine(yield* assistant.send(owner, text, true))
         return yield* there.live.client("assistant.send", { profile_id: there.profile, text, here: true }).pipe(
           Effect.catchTags({
             RpcClientError: (e) => Effect.fail(there.unreachable(e)),
@@ -104,8 +107,8 @@ export class AssistantHost extends Context.Service<AssistantHost, AssistantHostS
       const identity = yield* Identity
       const mine = (task: Task): AssistantTask => Object.assign({ host_id: HostId.make(identity.hostId) }, task)
       return AssistantHost.of({
-        get: (profile) => Effect.map(assistant.get(profile, true), mine),
-        send: (profile, text) => Effect.map(assistant.send(profile, text, true), mine),
+        get: (owner) => Effect.map(assistant.get(owner, true), mine),
+        send: (owner, text) => Effect.map(assistant.send(owner, text, true), mine),
       })
     }),
   )

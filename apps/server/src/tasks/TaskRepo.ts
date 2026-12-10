@@ -133,6 +133,7 @@ export const TaskRow = Schema.Struct({
   created_by: Schema.NullOr(TaskId),
   lead_id: Schema.NullOr(TaskId),
   learning_subject_id: Schema.NullOr(SubjectId),
+  assistant_project_id: Schema.NullOr(ProjectId),
   task_type: Schema.NullOr(TaskType),
   labels: JsonColumn(Schema.Array(DocumentLabel), []),
   work_dir: Text,

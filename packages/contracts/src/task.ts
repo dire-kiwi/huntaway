@@ -379,6 +379,11 @@ export const Task = Schema.Struct({
    * older servers.
    */
   learning_subject_id: Schema.optional(Schema.NullOr(SubjectId)),
+  /**
+   * HE-163: the project an assistant (`task_type` `assistant`) is the assistant of; null for the profile's own assistant
+   * and every other task. The assistant stays in no project (`project_id` null), off every board. Absent from older servers.
+   */
+  assistant_project_id: Schema.optional(Schema.NullOr(ProjectId)),
   /** Order within (project, status, kind). */
   position: Schema.Finite,
   /** Where its agent works when not where its kind and project say: absolute, or relative to the data folder. */

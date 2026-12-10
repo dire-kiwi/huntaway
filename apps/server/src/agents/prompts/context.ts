@@ -1,6 +1,7 @@
 import type { DocumentFile } from "../../prompts/documentGuide.ts"
 import type { Github, StackLevel } from "../../prompts/codeTask.ts"
 import type { SetBrief } from "../../prompts/setNote.ts"
+import type { AssistantProject } from "../../prompts/assistant.ts"
 import { keyLetter } from "@huntaway/contracts"
 import type { Profile, Project, Task, ThreadKind } from "@huntaway/contracts"
 
@@ -90,6 +91,8 @@ export interface PromptContext {
   readonly tmp: string | null
   /** For the assistant and its routines, its memory as its files say now, last. "" until plan task 6.7 (`Memory`). */
   readonly memory: string
+  /** HE-163: for a project's own assistant, its project and that project's open tasks; null (or unset) for any other. */
+  readonly assistantProject?: AssistantProject | null | undefined
 }
 
 /**
