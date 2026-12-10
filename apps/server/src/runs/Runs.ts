@@ -336,9 +336,11 @@ export class Runs extends Context.Service<Runs, RunsShape>()("huntaway-server/ru
               steerable: !compact,
               // A queued message sent as the last run ends carries on the same stretch of work.
               ...(before.running ? {} : { run_started_at: at }),
-              // A compaction never moves the card.
+              // A compaction never moves the card (or disturbs its settled state).
               ...(compact
-                ? {}
+                ? before.settled_at != null
+                  ? { settled_at: before.settled_at }
+                  : {}
                 : {
                     attention_reason: null,
                     waiting: false,
@@ -473,6 +475,7 @@ export class Runs extends Context.Service<Runs, RunsShape>()("huntaway-server/ru
                 at,
               )
               yield* labelled(task)
+              if (task.settled_at != null) yield* tasks.write(id, { settled_at: null }, at)
             }),
           )
           yield* input.writeSteers(id)
@@ -484,6 +487,7 @@ export class Runs extends Context.Service<Runs, RunsShape>()("huntaway-server/ru
             Effect.gen(function* () {
               yield* tasks.enqueue(id, rowOf(message), at)
               yield* labelled(task)
+              if (task.settled_at != null) yield* tasks.write(id, { settled_at: null }, at)
               return yield* publish(id)
             }),
           )

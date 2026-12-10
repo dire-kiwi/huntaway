@@ -65,3 +65,19 @@ export const browserUrlAtom = Atom.family((key: string) => storedBare(`ia.browse
 
 /** HE-90: whether the Code tab's tree shows what git ignores (`ia.code.ignored`). */
 export const codeIgnoredAtom = storedBare("ia.code.ignored", Flag, "0")
+
+/** HE-160: the top-level layout mode (`ia.layoutMode`): the kanban board or the thread-first inbox sidebar. */
+export const LayoutMode = Schema.Literals(["kanban", "threads"])
+export type LayoutMode = typeof LayoutMode.Type
+export const layoutModeAtom = storedBare("ia.layoutMode", LayoutMode, "kanban")
+
+/** HE-160: how the thread-first inbox orders active threads (`ia.inbox.sort`). */
+export const InboxSort = Schema.Literals(["priority", "recent"])
+export type InboxSort = typeof InboxSort.Type
+export const inboxSortAtom = storedBare("ia.inbox.sort", InboxSort, "priority")
+
+/** HE-160: which sections of the thread-first inbox sidebar are open (`ia.inbox.openSections`). */
+export const inboxOpenSectionsAtom = stored("ia.inbox.openSections", Keys, ["pinned", "inbox"])
+
+/** HE-160: the project filter selected in the thread-first sidebar (`ia.inbox.project.<profile>`): null is all projects, "none" is scratch/projectless. */
+export const inboxProjectAtom = Atom.family((profile: string) => storedBare(`ia.inbox.project.${profile}`, Schema.String, null))

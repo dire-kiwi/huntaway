@@ -121,6 +121,19 @@ export const deriveColumns = (before: Task, columns: TaskColumns, now: Timestamp
     if (into && before.status !== "in_review") out.review_unread = true
     else if (!into && before.review_unread === true) out.review_unread = false
   }
+  // A settled task resurfaces in the thread inbox when it enters Needs attention, gets a new attention reason,
+  // or starts/stops a run, unless the write explicitly preserves or sets `settled_at` (HE-160).
+  const wasSettled = before.settled_at !== null && before.settled_at !== undefined
+  if (wasSettled && !changes(columns, "settled_at")) {
+    const intoAttention = changes(columns, "status") && after().status === "needs_attention" && before.status !== "needs_attention"
+    const newAttention =
+      changes(columns, "attention_reason") &&
+      columns.attention_reason !== null &&
+      columns.attention_reason !== undefined &&
+      columns.attention_reason !== before.attention_reason
+    const runActivity = changes(columns, "running") && columns.running !== before.running
+    if (intoAttention || newAttention || runActivity) out.settled_at = null
+  }
   return out
 }
 
@@ -379,9 +392,24 @@ export const decideUpdate = (before: Task, patch: TaskPatch, facts: UpdateFacts,
       if (before.agent_wait !== null && status !== before.status) columns.agent_wait = { ...before.agent_wait, moved_to: status }
       // The user moving it into In review has seen it there (HE-65).
       if (status === "in_review" && (actor._tag === "User" || actor._tag === "Device")) columns.review_unread = false
+      // A user's kanban move leaves settled state independent unless `patch.settled` asks to change it (HE-160).
+      if (
+        status === "needs_attention" &&
+        before.status !== "needs_attention" &&
+        patch.settled === undefined &&
+        (actor._tag === "User" || actor._tag === "Device") &&
+        before.settled_at != null
+      ) {
+        columns.settled_at = before.settled_at
+      }
     }
     // Opened by the user, or marked new again.
     if (patch.review_unread !== undefined) columns.review_unread = patch.review_unread
+    // Settled out of the thread inbox, or brought back, independently of the task's kanban status (HE-160).
+    if (patch.settled !== undefined) {
+      if (patch.settled && (before.settled_at === null || before.settled_at === undefined)) columns.settled_at = now
+      else if (!patch.settled && before.settled_at !== null && before.settled_at !== undefined) columns.settled_at = null
+    }
 
     // A setup that failed before making the branch left nothing to tear down, so it can be put right and set up again.
     const unmade =

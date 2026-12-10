@@ -45,3 +45,21 @@ test("a fresh task dropped into In progress on the board starts its agent", asyn
     await eventually(() => assert.ok(logged("Say hi from the drop."), "the agent was started with the task"))
   })
 })
+
+// HE-160: moving a fresh task to In progress from the thread sidebar's context menu starts its agent too.
+test("Kanban status -> In progress from the thread sidebar starts a fresh task's agent", async () => {
+  const task = await server.rpc("tasks.create", {
+    task: { project_id: board.project.id, title: "Sidebar start me", description: "Say hi from the sidebar." },
+  })
+  await withBrowser(server, {}, async (ui) => {
+    const { page } = ui
+    await ui.run([`goto /p/${board.project.id}`, "wait Sidebar start me"])
+    await page.getByRole("button", { name: /^Threads/ }).click()
+    const sidebar = page.getByRole("complementary", { name: "Thread inbox" })
+    await sidebar.getByText("Sidebar start me").click({ button: "right" })
+    await page.locator("[role=menu]").getByText("Kanban status").hover()
+    await page.locator("[role=menu]").getByText("In progress").click()
+    await eventually(() => assert.ok(logged("Say hi from the sidebar."), "the agent was started with the task"))
+  })
+  await eventually(async () => assert.equal((await server.rpc("tasks.get", { id: task.id })).status, "in_review"))
+})

@@ -351,6 +351,48 @@ describe("decideUpdate: moving between columns", () => {
     assert.isTrue(after(back, deriveColumns(back, { status: "in_review" }, NOW)).review_unread)
   })
 
+  it("settles and unsettles a task independently of its kanban status (HE-160)", () => {
+    const inReview = task({ status: "in_review", settled_at: null })
+    const settled = moved(inReview, { settled: true })
+    assert.strictEqual(settled.settled_at, NOW)
+    assert.strictEqual(settled.status, "in_review")
+
+    // Settling an already settled task is a no-op (keeps its original settled_at).
+    const settledAgain = ok(update(settled, { settled: true }))
+    assert.deepStrictEqual(settledAgain, {})
+
+    // Moving kanban status on a settled task by the user does not unsettle it (including Needs attention);
+    // moving an unsettled task to done does not settle it.
+    const movedAttentionByUser = moved(settled, { status: "needs_attention" })
+    assert.strictEqual(movedAttentionByUser.status, "needs_attention")
+    assert.strictEqual(movedAttentionByUser.settled_at, NOW)
+    const movedDone = moved(settled, { status: "done" })
+    assert.strictEqual(movedDone.status, "done")
+    assert.strictEqual(movedDone.settled_at, NOW)
+    const doneUnsettled = moved(inReview, { status: "done" })
+    assert.strictEqual(doneUnsettled.status, "done")
+    assert.strictEqual(doneUnsettled.settled_at, null)
+
+    // System/board writes that flag Needs attention, update attention_reason, or start/stop a run unsettle it.
+    assert.isNull(after(settled, deriveColumns(settled, { status: "needs_attention", attention_reason: "PR closed unmerged" }, NOW)).settled_at)
+    assert.isNull(after(movedAttentionByUser, deriveColumns(movedAttentionByUser, { attention_reason: "New conflict" }, NOW)).settled_at)
+    assert.isNull(after(settled, deriveColumns(settled, { running: true }, NOW)).settled_at)
+    const settledRunning = task({ status: "in_progress", running: true, settled_at: NOW })
+    assert.isNull(after(settledRunning, deriveColumns(settledRunning, { running: false, status: "in_review" }, NOW)).settled_at)
+    // A compaction explicitly preserving settled_at keeps a settled task settled across running toggles.
+    assert.strictEqual(after(settled, deriveColumns(settled, { running: true, settled_at: NOW }, NOW)).settled_at, NOW)
+    assert.strictEqual(after(settledRunning, deriveColumns(settledRunning, { running: false, settled_at: NOW }, NOW)).settled_at, NOW)
+    // An agent moving a settled task to Needs attention also unsettles it.
+    assert.isNull(moved(settled, { status: "needs_attention" }, {}, agent).settled_at)
+    // Explicitly settling in the same write keeps it settled.
+    assert.strictEqual(moved(inReview, { status: "needs_attention", settled: true }).settled_at, NOW)
+
+    // Unsettling clears settled_at without changing kanban status.
+    const restored = moved(movedDone, { settled: false })
+    assert.strictEqual(restored.settled_at, null)
+    assert.strictEqual(restored.status, "done")
+  })
+
   it("refuses Ready for merge while the agent runs", () => {
     conflict(update(task(), { status: "ready_for_merge" }, { ...work, running: true }), "agent_running", "still running")
     conflict(update(task({ running: true }), { status: "ready_for_merge" }, work), "agent_running")

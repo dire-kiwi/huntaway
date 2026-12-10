@@ -1,5 +1,4 @@
 import {
-  canRunAgents,
   dependencyQueued,
   hostStatuses,
   limitQueued,
@@ -14,7 +13,7 @@ import { clsx } from "clsx"
 import { useState } from "react"
 import { useNow } from "../../../../state/clock"
 import { exitError, useMutation } from "../../../../state/mutation"
-import { moveTask, useProject } from "../../../boardHelpers"
+import { moveTask, shouldStartOnMove, useProject } from "../../../boardHelpers"
 import { useConfirmDone } from "../../../board/ConfirmDone"
 import { useConfirmTodos, type TaskUpdateOptions } from "../../../board/ConfirmTodos"
 import { useSetWait } from "../../../board/SetWait"
@@ -61,8 +60,7 @@ export function StatusSection({ task, host }: { task: Task; host: Host | undefin
       return moveTask(task, { ...anyway, status }).then(
         () => {
           // Moving a fresh task into In progress starts its agent, with the empty message (the old client's `moveTask`).
-          const starts = status === "in_progress" && task.status !== "in_progress" && !task.session_id && !task.running && canRunAgents(host)
-          if (starts) void send(task.host_id, { id: task.id, text: "" }).then(failed)
+          if (shouldStartOnMove(task, status, host)) void send(task.host_id, { id: task.id, text: "" }).then(failed)
         },
         (e: unknown) => setErr(errorText(e)),
       )

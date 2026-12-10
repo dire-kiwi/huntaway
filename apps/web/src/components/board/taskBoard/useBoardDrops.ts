@@ -1,6 +1,6 @@
 import { useState, type DragEvent } from "react"
 import { Effect } from "effect"
-import { canRunAgents, isArchived, mutate, type HostTask as Task } from "@huntaway/client"
+import { isArchived, mutate, type HostTask as Task } from "@huntaway/client"
 import type { Resolution, Status } from "@huntaway/contracts"
 import type { TaskUpdateOptions } from "../ConfirmTodos"
 import { attempt, inTab, moveToPen, type PenTab } from "../penModel"
@@ -12,7 +12,7 @@ import { dropPosition } from "../taskOrder"
 import type { Drops } from "./DropColumn"
 import { FROM_REMINDERS, type DropTarget } from "./model"
 import type { BoardStacks } from "./useBoardStacks"
-import { moveTaskEffect } from "../../boardHelpers"
+import { moveTaskEffect, shouldStartOnMove } from "../../boardHelpers"
 import { board } from "../../../state/board"
 import { nowMillis } from "../../../state/clock"
 import { exitError, runExit } from "../../../state/mutation"
@@ -150,9 +150,7 @@ export function useBoardDrops({
         { concurrency: "unbounded" },
       )
       // Moving a fresh task into In progress starts its agent, with the empty message (the old client's `moveTask`).
-      const host = board.get().hosts.find((h) => h.id === task.host_id)
-      const starts = status === "in_progress" && task.status !== "in_progress" && !task.session_id && !task.running && canRunAgents(host)
-      if (starts) yield* mutate("tasks.send", task.host_id, { id: task.id, text: "" })
+      if (shouldStartOnMove(task, status)) yield* mutate("tasks.send", task.host_id, { id: task.id, text: "" })
     })
     return runExit(drop).then((exit) => {
       const failed = exitError(exit)

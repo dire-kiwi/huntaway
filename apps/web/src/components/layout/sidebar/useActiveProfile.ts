@@ -25,8 +25,10 @@ export function useActiveProfile({
   profiles,
   projects,
   taskList,
+  tasksById,
   profileOf,
   isPinned,
+  threadsMode = false,
 }: {
   route: Route
   routeTask: Task | undefined
@@ -34,8 +36,10 @@ export function useActiveProfile({
   profiles: ReadonlyArray<Profile>
   projects: ReadonlyArray<Project>
   taskList: ReadonlyArray<Task>
+  tasksById?: Readonly<Record<string, Task>> | undefined
   profileOf: ProfileOf
   isPinned: (p: Project) => boolean
+  threadsMode?: boolean | undefined
 }) {
   const [savedProfile, setSavedProfile] = useState(loadActiveProfile)
 
@@ -52,8 +56,13 @@ export function useActiveProfile({
   /** The profile page `r` needs instead of `current` (`activeProfile`'s `needs`). */
   const needsAt = (r: Route, task: Task | undefined) => (current: string) => {
     if (r.name === "profile" || r.name === "assistant" || r.name === "profileLearn") return r.profile
+    // In thread-first mode (or for a task in no project), the open thread always belongs to its own profile.
+    if (r.name === "task" && task !== undefined) {
+      const owner = profileOf(task)
+      if (threadsMode || !task.project_id) return owner !== current ? owner : undefined
+    }
     const open = openProjectsAt(r, task)
-    const listed = open.some((p) => profileOf(p) === current || isPinned(p))
+    const listed = open.some((p) => profileOf(p) === current || (!threadsMode && isPinned(p)))
     if (r.name === "group") {
       // A profile lists a group for its projects in it, and for its group tasks in it (which can
       // stay after its own projects leave the group), so either keeps it.
@@ -81,11 +90,13 @@ export function useActiveProfile({
   const known =
     route.name === "profile" || route.name === "assistant" || route.name === "profileLearn"
       ? route.profile === active
-      : route.name === "board" || route.name === "projectSettings" || route.name === "learn" || route.name === "images"
-        ? openProjects.length > 0
-        : route.name === "group"
-          ? loaded
-          : route.name === "plugin"
+      : route.name === "task"
+        ? threadsMode && routeTask !== undefined && profileOf(routeTask) === active
+        : route.name === "board" || route.name === "projectSettings" || route.name === "learn" || route.name === "images"
+          ? openProjects.length > 0
+          : route.name === "group"
+            ? loaded
+            : route.name === "plugin"
   useEffect(() => {
     if (active !== undefined && known) saveProfilePlace(active, url)
   }, [active, known, url])
@@ -95,6 +106,11 @@ export function useActiveProfile({
   // kept page the sidebar would move off the profile at (a project since unpinned, moved or deleted) opens its board.
   const keeps = (name: string, place: string): boolean => {
     const r = parse(place.split("?")[0] ?? "")
+    if (r.name === "task") {
+      if (!threadsMode) return false
+      const keptTask = tasksById?.[r.taskId]
+      return keptTask !== undefined && profileOf(keptTask) === name
+    }
     if ((r.name === "board" || r.name === "projectSettings") && !projects.some((p) => p.id === r.projectId)) return false
     return activeProfile(names, name, needsAt(r, undefined)) === name
   }

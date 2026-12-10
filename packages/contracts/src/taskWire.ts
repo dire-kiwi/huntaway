@@ -118,6 +118,7 @@ export const TASK_DEFAULTS = {
   auto_allow: EMPTY_AUTO_ALLOW,
   review: null,
   review_unread: false,
+  settled_at: null,
   summaries: EMPTY_SUMMARIES,
   rewind: null,
 } as const
@@ -190,6 +191,7 @@ const optionalTaskFields = {
   auto_allow: Schema.optionalKey(Schema.Array(Schema.String)),
   review: Schema.optionalKey(Schema.NullOr(Review)),
   review_unread: Schema.optionalKey(Schema.Boolean),
+  settled_at: Schema.optionalKey(Schema.NullOr(Timestamp)),
   summaries: Schema.optionalKey(Schema.Array(ChangeSummary)),
   rewind: Schema.optionalKey(Schema.NullOr(Rewind)),
   detail_omitted: Schema.optionalKey(Schema.Boolean),
@@ -302,6 +304,7 @@ const OPTIONAL_KEYS: ReadonlyArray<OptionalKey> = [
   "auto_allow",
   "review",
   "review_unread",
+  "settled_at",
   "summaries",
   "rewind",
   "detail_omitted",

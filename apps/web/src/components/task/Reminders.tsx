@@ -1,8 +1,8 @@
 import { clsx } from "clsx"
 import { Cause, Exit } from "effect"
-import { Bell, BellRing, Star } from "lucide-react"
+import { Bell, BellRing, Check, RotateCcw, Star } from "lucide-react"
 import { useEffect, useState, type FormEvent, type MouseEvent } from "react"
-import { saveMarks as saveTaskMarks, type HostTask as Task } from "@huntaway/client"
+import { isSettled, saveMarks as saveTaskMarks, type HostTask as Task } from "@huntaway/client"
 import type { TaskPatch } from "@huntaway/contracts"
 import { fromLocalInput, isDue, nextDue, reminderLabel, reminderPresets, toLocalInput } from "../ui/reminders"
 
@@ -17,7 +17,7 @@ export function useCanMark(task: Task | undefined): boolean {
   return !!task
 }
 
-type Marks = Pick<TaskPatch, "starred" | "remind_at" | "reminder">
+type Marks = Pick<TaskPatch, "starred" | "remind_at" | "reminder" | "settled">
 
 /** The save of a change to the task's star or reminder (`tasks.update`), shown at once; the saved task comes in as an event. */
 const marksSaved = (task: Task, patch: Marks) => saveTaskMarks(task, patch)
@@ -87,6 +87,20 @@ export const starItem = (task: Task, onError: (msg: string) => void, divider = f
   onSelect: () => void saveMarks(task, { starred: !task.starred }).catch((e: unknown) => onError(errorText(e))),
 })
 
+/** The settle / unsettle item for a task's menu (HE-160), independent of its kanban column. */
+export const settleItem = (task: Task, onError: (msg: string) => void, divider = false, onChanged?: (settled: boolean) => void): MenuItem => {
+  const settled = isSettled(task)
+  return {
+    label: settled ? "Move back to inbox" : "Settle",
+    divider,
+    onSelect: () => {
+      const next = !settled
+      onChanged?.(next)
+      void saveMarks(task, { settled: next }).catch((e: unknown) => onError(errorText(e)))
+    },
+  }
+}
+
 /** Sets the task's reminder to a time picked, with a note on what it's for. */
 export function ReminderModal({ task, onClose }: { task: Task; onClose: () => void }) {
   const [at, setAt] = useState(() => toLocalInput(task.remind_at ? millisOf(task.remind_at) : (reminderPresets(nowMillis())[2]?.at ?? nowMillis())))
@@ -132,6 +146,40 @@ export function StarButton({ task, onError }: { task: Task; onError: (msg: strin
     >
       <Star size={14} fill={task.starred ? "currentColor" : "none"} />
     </IconButton>
+  )
+}
+
+/** Settles or unsettles a task out of the thread inbox, independently of its kanban column (HE-160). */
+export function SettleButton({
+  task,
+  onError,
+  onChanged,
+}: {
+  task: Task
+  onError: (msg: string) => void
+  onChanged?: ((settled: boolean) => void) | undefined
+}) {
+  const settled = isSettled(task)
+  const toggle = () => {
+    const next = !settled
+    onChanged?.(next)
+    void saveMarks(task, { settled: next }).catch((e: unknown) => onError(errorText(e)))
+  }
+  return (
+    <Button
+      size="sm"
+      className={clsx(settled && "border-st-done/35 bg-st-done/[0.08] text-st-done hover:bg-st-done/15")}
+      title={
+        settled
+          ? "Settled in the thread inbox (kanban status unchanged). Click to move back to inbox"
+          : "Settle thread out of the inbox without changing its kanban status"
+      }
+      aria-pressed={settled}
+      onClick={toggle}
+    >
+      {settled ? <RotateCcw size={12} /> : <Check size={12} />}
+      <span>{settled ? "Unsettle" : "Settle"}</span>
+    </Button>
   )
 }
 

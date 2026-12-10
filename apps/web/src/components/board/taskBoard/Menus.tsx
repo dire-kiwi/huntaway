@@ -6,7 +6,7 @@ import { openCompare } from "../../../state/route"
 import { moveItem } from "../../layout/MoveTaskModal"
 import { titleItem } from "../../layout/TitleModal"
 import { taskFacts } from "../../task/view/details/taskFacts"
-import { reminderMenu, starItem } from "../../task/Reminders"
+import { reminderMenu, settleItem, starItem } from "../../task/Reminders"
 import { ContextMenu, RESOLUTION_LABELS, StatusIcon, useClock } from "../../ui"
 import { penItems, penMenu } from "../Pens"
 import type { BoardMenus } from "./useBoardMenus"
@@ -61,6 +61,7 @@ export function CardMenu({
         ...(menu.move ? moves : [{ label: "Move to", items: moves }]),
         starItem(menuTask, setDropErr, true),
         reminderMenu(menuTask, () => setPicking(menuTask), setDropErr),
+        settleItem(menuTask, setDropErr),
         ...penMenu(menuTask, picked, setDropErr, newPen),
         titleItem(() => setRenaming(menuTask), true),
         ...(movable(menuTask) ? [moveItem(() => setMoving(menuTask))] : []),

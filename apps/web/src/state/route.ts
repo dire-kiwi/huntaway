@@ -1,6 +1,22 @@
 import { useAtomValue } from "@effect/atom-react"
 import { Atom } from "effect/reactivity"
-import { cameFrom, hasPanel, href, type Panel, panelUrl, parse, parsePanel, parseModal, pluginQuery, type Route, stateFrom, withoutModal } from "../router"
+import {
+  cameFrom,
+  hasPanel,
+  href,
+  type Panel,
+  panelUrl,
+  parse,
+  parseCompare,
+  parsePanel,
+  parseModal,
+  pluginQuery,
+  type Route,
+  stateFrom,
+  taskCompareUrl,
+  withoutModal,
+} from "../router"
+import { layoutModeAtom } from "./prefs"
 import { registry } from "./registry"
 
 // The page's route as an atom over the History API (docs/plan/09-frontend.md, The web app's own state), with the
@@ -77,11 +93,17 @@ export function useTaskModal(): string | null {
   return useAtomValue(searchAtom, parseModal)
 }
 
+/** Whether `?compare` is set on the current URL (for opening Compare over `/t/<id>` in thread-first mode). */
+export function useCompareFlag(): boolean {
+  return useAtomValue(searchAtom, parseCompare)
+}
+
 /**
  * Opens a task over the current page: in a dialog, or in the side panel if the open task was collapsed into it. Off the boards, goes to
  * `/t/<id>`, which moves on to the task's board once it is known.
  */
 export function openTask(taskId: string, options: { readonly expanded?: boolean; readonly replace?: boolean } = {}): void {
+  if (registry.get(layoutModeAtom) === "threads") return navigate({ name: "task", taskId }, options.replace === true)
   const path = window.location.pathname
   if (!hasPanel(parse(path))) return navigate({ name: "task", taskId }, options.replace === true)
   const expanded = options.expanded ?? parsePanel(window.location.search)?.expanded ?? true
@@ -107,14 +129,16 @@ export function setPanelExpanded(expanded: boolean): void {
 
 /** Compares the tasks made from the same prompt as `taskId`, over the page with the task open beside it. */
 export function openCompare(taskId: string): void {
+  if (registry.get(layoutModeAtom) === "threads") return navigate(taskCompareUrl(taskId))
   const path = window.location.pathname
-  if (!hasPanel(parse(path))) return navigate({ name: "task", taskId })
+  if (!hasPanel(parse(path))) return navigate(taskCompareUrl(taskId))
   navigate(panelUrl(path, { taskId, expanded: parsePanel(window.location.search)?.expanded ?? true, compare: true }))
 }
 
 export function closeCompare(): void {
   const panel = parsePanel(window.location.search)
-  if (panel) navigate(panelUrl(window.location.pathname, { ...panel, compare: false }))
+  if (panel) return navigate(panelUrl(window.location.pathname, { ...panel, compare: false }))
+  if (parseCompare(window.location.search)) navigate(window.location.pathname)
 }
 
 /** Closes the side panel's task. */

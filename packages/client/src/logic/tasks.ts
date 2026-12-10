@@ -67,6 +67,9 @@ export const rejoinsMerge = (t: Pick<Task, "remerge" | "status">): boolean => t.
 /** It came into In review and the user hasn't opened it since (HE-65): the board marks it until they do. */
 export const unreadInReview = (t: Pick<Task, "status" | "review_unread">): boolean => t.status === "in_review" && t.review_unread === true
 
+/** Settled out of the thread-first inbox (HE-160), independently of its kanban column. */
+export const isSettled = (t: Pick<Task, "settled_at">): boolean => t.settled_at !== null && t.settled_at !== undefined
+
 /** Its agent is running but waiting for something (the `wait` tool), not working. */
 export const agentWaiting = (t: Pick<Task, "running" | "agent_wait">): Task["agent_wait"] => (t.running ? t.agent_wait : null)
 

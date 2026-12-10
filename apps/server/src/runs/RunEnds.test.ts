@@ -433,4 +433,40 @@ describe("after a restart", () => {
       }),
     ),
   )
+
+  it.effect("a settled task stays settled across a compact run's start and end, while a prompt run un-settles it (HE-160)", () =>
+    run(
+      Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient
+        const runs = yield* Runs
+        const id = yield* newTask({ status: "in_review", running: false, session: "s1" })
+        const settledAt = Timestamp.make("2026-12-10T01:00:00.000Z")
+        yield* sql`UPDATE tasks SET settled_at = ${settledAt} WHERE id = ${id}`.pipe(Effect.orDie)
+
+        // Start a compaction on the settled task: it stays settled while compacting and after compaction ends.
+        const started = yield* runs.send(id, { text: "/compact", source: "user" })
+        assert.strictEqual(started.running, true)
+        assert.strictEqual(started.settled_at, settledAt)
+        const compactRun = Option.getOrThrow(yield* (yield* RunRepo).latest(id))
+        assert.strictEqual(compactRun.kind, "compact")
+        yield* (yield* RunEnds).ended({
+          _tag: "RunExited",
+          run: compactRun.id,
+          task: id,
+          exit: { code: 0, signal: null },
+          errorTail: "",
+        })
+        const afterCompact = yield* task(id)
+        assert.deepStrictEqual([afterCompact.running, afterCompact.status, afterCompact.settled_at], [false, "in_review", settledAt])
+
+        // A prompt run ending on a settled task un-settles it so it returns to the inbox.
+        const promptTask = yield* running({ task: yield* newTask({ status: "in_progress" }) })
+        yield* sql`UPDATE tasks SET settled_at = ${settledAt} WHERE id = ${promptTask.task}`.pipe(Effect.orDie)
+        yield* output(promptTask.agent, [result("success")])
+        yield* ended(promptTask.agent)
+        const afterPrompt = yield* task(promptTask.task)
+        assert.deepStrictEqual([afterPrompt.running, afterPrompt.status, afterPrompt.settled_at], [false, "in_review", null])
+      }),
+    ),
+  )
 })
