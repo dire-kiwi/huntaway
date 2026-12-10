@@ -613,15 +613,12 @@ export class Runs extends Context.Service<Runs, RunsShape>()("huntaway-server/ru
         }
         if (task.session_id === null) return task
         const at = yield* nowTimestamp
-        // The assistant and the pens threads start it with the config their profile picks for them now.
-        const picked = yield* facts.threadConfig(task)
+        // The assistant and the pens threads start it with the config their profile picks for them now (and the
+        // assistant with the model and effort for its agent, HE-162).
+        const picked = yield* facts.threadStart(task)
         const done = yield* db.tx(
           Effect.gen(function* () {
-            const after = yield* write(
-              task,
-              { session_id: null, rewind: null, context: null, ...(picked === undefined ? {} : { claude_config_id: picked }) },
-              at,
-            )
+            const after = yield* write(task, { session_id: null, rewind: null, context: null, ...picked }, at)
             yield* threads.notice(id, "info", "The next message starts a new conversation with the agent")
             yield* meter.clear(id)
             return after

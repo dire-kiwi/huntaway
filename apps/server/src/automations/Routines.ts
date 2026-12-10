@@ -1,12 +1,14 @@
 import { Context, DateTime, Effect, Layer, Option } from "effect"
 import { SecureRandom } from "effect/crypto"
 import { TaskId, Timestamp } from "@huntaway/contracts"
-import type { AssistantMode, AutomationId, Notice, RunOutcome, Task } from "@huntaway/contracts"
+import type { AgentConfigId, AssistantMode, AutomationId, Notice, RunOutcome, Task } from "@huntaway/contracts"
 import { Actor } from "../platform/Changes.ts"
 import type { Change } from "../platform/Changes.ts"
 import { nowTimestamp } from "../platform/columns.ts"
 import { Db } from "../platform/Db.ts"
 import { Events } from "../platform/Events.ts"
+import { AgentConfigRepo } from "../profiles/AgentConfigRepo.ts"
+import { agentOf, assistantStart } from "../profiles/assistantStart.ts"
 import { ProfileRepo } from "../profiles/ProfileRepo.ts"
 import { outcomeOf } from "../runs/finish.ts"
 import { RunRepo } from "../runs/RunRepo.ts"
@@ -119,6 +121,7 @@ export class Routines extends Context.Service<Routines, RoutinesShape>()("huntaw
       const runRepo = yield* RunRepo
       const tasks = yield* TaskRepo
       const profiles = yield* ProfileRepo
+      const agentConfigs = yield* AgentConfigRepo
       const threads = yield* Threads
       const readers = yield* ThreadReaders
       const events = yield* Events
@@ -126,6 +129,10 @@ export class Routines extends Context.Service<Routines, RoutinesShape>()("huntaw
       const random = yield* SecureRandom.SecureRandom
       // The host's zone; a test gives its own (`DateTime.CurrentTimeZone`).
       const zone = Option.getOrElse(yield* Effect.serviceOption(DateTime.CurrentTimeZone), DateTime.zoneMakeLocal)
+
+      /** The agent config `config` runs (Claude Code for none). */
+      const agentFor = (config: AgentConfigId | null) =>
+        config === null ? Effect.succeed(agentOf(null)) : Effect.map(agentConfigs.get(config), (c) => agentOf(Option.getOrNull(c)))
 
       const changed = (a: Pick<StoredAutomation, "id" | "project_id" | "profile_id">) =>
         events.emit({ type: "automations_changed", project_id: a.project_id, profile_id: a.profile_id, automation_id: a.id })
@@ -136,6 +143,15 @@ export class Routines extends Context.Service<Routines, RoutinesShape>()("huntaw
           const id = TaskId.make(yield* random.uuidV4().pipe(Effect.orDie))
           const at = yield* nowTimestamp
           const profile = Option.getOrNull(yield* profiles.get(assistant.profile_id))
+          // Each is a new conversation: with the config the profile picks for its assistant, if it picks one, and (HE-162)
+          // the model and effort for that config's agent: the profile's for its assistant, else the assistant's own when
+          // it runs the same agent.
+          const config = profile?.assistant_config_id ?? assistant.claude_config_id
+          const start = assistantStart({
+            profile,
+            agent: yield* agentFor(config),
+            was: { agent: yield* agentFor(assistant.claude_config_id), model: assistant.model, effort: assistant.effort },
+          })
           const made = yield* db.tx(
             Effect.gen(function* () {
               yield* tasks.insert(
@@ -155,10 +171,9 @@ export class Routines extends Context.Service<Routines, RoutinesShape>()("huntaw
                     work_dir: assistant.work_dir,
                     permission_mode: assistant.permission_mode,
                     title_pinned: true,
-                    model: assistant.model,
-                    effort: assistant.effort,
-                    // Each is a new conversation: with the config the profile picks for its assistant, if it picks one.
-                    claude_config_id: profile?.assistant_config_id ?? assistant.claude_config_id,
+                    model: start.model,
+                    effort: start.effort,
+                    claude_config_id: config,
                   },
                 },
                 at,

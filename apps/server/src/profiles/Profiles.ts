@@ -10,6 +10,7 @@ import { ServerConfig } from "../platform/ServerConfig.ts"
 import { nowTimestamp } from "../platform/columns.ts"
 import { AgentConfigRepo } from "./AgentConfigRepo.ts"
 import { AgentConfigs } from "./AgentConfigs.ts"
+import { agentOf } from "./assistantStart.ts"
 // 6.11: connecting Asana, and a profile's Asana search.
 import { Asana, AsanaOff, asanaLabel, taskGid } from "./Asana.ts"
 import type { AsanaFailed } from "./Asana.ts"
@@ -124,6 +125,8 @@ export class Profiles extends Context.Service<Profiles, ProfilesShape>()("huntaw
               require_pr_approval: input.require_pr_approval ?? false,
               assistant_host: assistantHost,
               assistant_config_id: yield* checkThreadConfig("assistant_config_id", input.assistant_config_id, ids),
+              assistant_model: blank(input.assistant_model),
+              assistant_effort: input.assistant_effort ?? null,
               threads_config_id: yield* checkThreadConfig("threads_config_id", input.threads_config_id, ids),
               tint,
             })
@@ -168,6 +171,17 @@ export class Profiles extends Context.Service<Profiles, ProfilesShape>()("huntaw
               patch[key] !== undefined
                 ? checkThreadConfig(key, patch[key], has)
                 : Effect.succeed(current[key] !== null && !has.includes(current[key]) ? null : undefined)
+            const assistantConfig = yield* threadConfig("assistant_config_id")
+            // HE-162: the assistant's model and effort were picked for its config's agent: one on another agent (or none
+            // that falls back to the default on another) clears them, unless they're given too.
+            const assistantAgentOf = Effect.fnUntraced(function* (picked: AgentConfigId | null, of: ReadonlyArray<AgentConfigId>) {
+              const starts = of.find((c) => c === picked) ?? of[0]
+              return agentOf(starts === undefined ? null : Option.getOrNull(yield* configRepo.get(starts)))
+            })
+            const agentChanged =
+              (assistantConfig !== undefined || ids !== undefined) &&
+              (yield* assistantAgentOf(current.assistant_config_id, current.claude_config_ids)) !==
+                (yield* assistantAgentOf(assistantConfig === undefined ? current.assistant_config_id : assistantConfig, has))
             const columns: ProfileColumns = {
               name,
               default_model: patch.default_model === undefined ? undefined : blank(patch.default_model),
@@ -187,7 +201,9 @@ export class Profiles extends Context.Service<Profiles, ProfilesShape>()("huntaw
               summarizers: patch.summarizers === undefined ? undefined : yield* reviewersValue(patch.summarizers, { ...list, summarizers: true }),
               claude_config_ids: ids,
               assistant_host: assistantHost,
-              assistant_config_id: yield* threadConfig("assistant_config_id"),
+              assistant_config_id: assistantConfig,
+              assistant_model: patch.assistant_model !== undefined ? blank(patch.assistant_model) : agentChanged ? null : undefined,
+              assistant_effort: patch.assistant_effort !== undefined ? patch.assistant_effort : agentChanged ? null : undefined,
               threads_config_id: yield* threadConfig("threads_config_id"),
               tint,
             }

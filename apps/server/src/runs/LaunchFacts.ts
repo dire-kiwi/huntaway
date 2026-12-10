@@ -1,7 +1,7 @@
 import { Config, Context, Effect, FileSystem, Layer, Option, Redacted } from "effect"
 import { SecureRandom } from "effect/crypto"
 import { threadKindOf } from "@huntaway/contracts"
-import type { AgentConfigId, PermissionMode, Project, Rewind, Task, TaskId } from "@huntaway/contracts"
+import type { AgentConfigId, Effort, PermissionMode, Project, Rewind, Task, TaskId } from "@huntaway/contracts"
 import { audienceOf } from "@huntaway/shared"
 import type { LaunchSpec } from "../agents/AgentDriver.ts"
 import { ApprovalRules } from "../agents/ApprovalRules.ts"
@@ -30,6 +30,7 @@ import { Listening } from "../platform/Listening.ts"
 import { Telemetry } from "../platform/Telemetry.ts"
 import { AgentConfigRepo } from "../profiles/AgentConfigRepo.ts"
 import type { AgentConfigRow } from "../profiles/AgentConfigRepo.ts"
+import { agentOf, assistantStart } from "../profiles/assistantStart.ts"
 import { ProfileRepo } from "../profiles/ProfileRepo.ts"
 import { ProjectRepo } from "../projects/ProjectRepo.ts"
 import { HostSettings } from "../settings/HostSettings.ts"
@@ -92,6 +93,13 @@ const threadConfigKey = (task: Task): "assistant_config_id" | "threads_config_id
   return null
 }
 
+/** The columns a new conversation of the assistant's or the pens' threads starts with. */
+export interface ThreadStart {
+  readonly claude_config_id: AgentConfigId | null
+  readonly model?: string | null
+  readonly effort?: Effort | null
+}
+
 export interface LaunchFactsShape {
   /** Everything a run is launched with, by its thread's config's agent (Claude's, Codex's: 5.2, or an ACP agent's: HE-69). */
   readonly launch: (run: Run, text: string) => Effect.Effect<Prepared, TaskNotFound | LaunchRefused | WorktreeFailed | WorkspaceRefused>
@@ -102,10 +110,11 @@ export interface LaunchFactsShape {
   /** A task's documents folder. */
   readonly documentsOf: (task: TaskId) => string
   /**
-   * The config a new conversation of the assistant's or the pens' threads starts with (the old `thread_config`): the one
-   * its profile picks, if still one of its configs, else its first; undefined for other threads (they keep theirs).
+   * What a new conversation of the assistant's or the pens' threads starts with (the old `thread_config`): the config
+   * its profile picks, if still one of its configs, else its first; for the assistant and its routines, the model and
+   * effort for that config's agent too (HE-162, `assistantStart`). Undefined for other threads (they keep theirs).
    */
-  readonly threadConfig: (task: Task) => Effect.Effect<AgentConfigId | null | undefined>
+  readonly threadStart: (task: Task) => Effect.Effect<ThreadStart | undefined>
   /**
    * 6.1: where the thread's agent works (its worktree while that is there), and what of its config a program run there
    * gets: the config folder (`CLAUDE_CONFIG_DIR`, `CODEX_HOME` for a Codex config, `GEMINI_HOME` for an ACP one) and its
@@ -684,13 +693,18 @@ export class LaunchFacts extends Context.Service<LaunchFacts, LaunchFactsShape>(
         return cfg.agent === "acp" ? yield* acp(run, text, cfg) : yield* codex(run, text, cfg)
       })
 
-      const threadConfig = Effect.fnUntraced(function* (task: Task) {
+      const threadStart = Effect.fnUntraced(function* (task: Task) {
         const key = threadConfigKey(task)
         if (key === null) return undefined
         const available = yield* tasks.configs(task.profile_id, null)
         const profile = Option.getOrNull(yield* profiles.get(task.profile_id))
         const picked = profile?.[key] ?? null
-        return available.find((id) => id === picked) ?? available[0] ?? null
+        const claude_config_id = available.find((id) => id === picked) ?? available[0] ?? null
+        if (key !== "assistant_config_id") return { claude_config_id } satisfies ThreadStart
+        // HE-162: the assistant's model and effort for the agent it starts on; what it had, if that was for the same agent.
+        const now = claude_config_id === null ? null : Option.getOrNull(yield* configs.get(claude_config_id))
+        const was = { agent: agentOf(yield* configOf(task)), model: task.model, effort: task.effort }
+        return { claude_config_id, ...assistantStart({ profile, agent: agentOf(now), was }) } satisfies ThreadStart
       })
 
       // 6.1: a task's terminal works where its agent does, with its config.
@@ -709,7 +723,7 @@ export class LaunchFacts extends Context.Service<LaunchFacts, LaunchFactsShape>(
         return { cwd, env }
       })
 
-      return LaunchFacts.of({ launch, claude, config: configOf, documentsOf: (task) => dataDir.documents(task), threadConfig, workEnv })
+      return LaunchFacts.of({ launch, claude, config: configOf, documentsOf: (task) => dataDir.documents(task), threadStart, workEnv })
     }),
   )
 }

@@ -1,5 +1,5 @@
 import { canRunAgents, type HostAgentConfig as ClaudeConfig, type HostProfile as Profile, mutate } from "@huntaway/client"
-import { AgentConfigId, LinkId, type ProfilePatch, type Reviewer } from "@huntaway/contracts"
+import { AgentConfigId, type Effort, LinkId, type ProfilePatch, type Reviewer } from "@huntaway/contracts"
 import { Effect, Exit } from "effect"
 import { Loader2 } from "lucide-react"
 import { useState } from "react"
@@ -13,7 +13,7 @@ import { Button, Field, Input, ModalFooter, Toggle, ToggleField } from "../../ui
 import { Group } from "../parts"
 import { TintField } from "./TintField"
 import { AsanaAccount } from "../../task/ExternalLinks"
-import { AccessPicker, AssistantHostSelect, GithubAccountSelect, HostSelect, OutputStyleInput, ThreadConfigSelect } from "./profileFields"
+import { AccessPicker, AssistantHostSelect, AssistantModelEffort, GithubAccountSelect, HostSelect, OutputStyleInput, ThreadConfigSelect } from "./profileFields"
 
 // Every host takes every field (docs/plan/09-frontend.md), so the old API gates are gone, and a profile's
 // summarizers are always a list. A profile has agent configs, never a folder of its own: with none on the host yet, the
@@ -58,6 +58,8 @@ export function ProfileForm({
   const [telemetryTitles, setTelemetryTitles] = useState(initial?.telemetry_titles ?? true)
   const [assistantHost, setAssistantHost] = useState(initial?.assistant_host ?? "")
   const [assistantConfig, setAssistantConfig] = useState(initial?.assistant_config_id ?? "")
+  const [assistantModel, setAssistantModel] = useState(initial?.assistant_model ?? "")
+  const [assistantEffort, setAssistantEffort] = useState<Effort | null>(initial?.assistant_effort ?? null)
   const [threadsConfig, setThreadsConfig] = useState(initial?.threads_config_id ?? "")
   // undefined until a colour is picked, so the board shows this one only from then.
   const [tint, setTint] = useState<string | null | undefined>(undefined)
@@ -69,12 +71,23 @@ export function ProfileForm({
   const onBoardHost = useBoard((s) => !!s.hosts.find((h) => h.id === host)?.local)
   const placing = onBoardHost && (assistantHosts.length > 0 || !!initial?.assistant_host)
   const hostConfigs = useBoard(useShallow((s) => s.claudeConfigs.filter((c) => c.host_id === host)))
+  const hostModel = useBoard((s) => s.hostSettings[host]?.default_model)
   const reviewExtras = useReviewerExtras(host)
   // With no configs on the host yet, the directory typed here becomes the first.
   const pick = hostConfigs.length > 0
   // The assistant's and the threads' come from the profile's own configs: one taken off it goes back to the default.
   const ownConfigs = configIds.map((id) => hostConfigs.find((c) => c.id === id)).filter((c): c is ClaudeConfig => !!c)
   const threadPick = (id: string): AgentConfigId | null => (ownConfigs.some((c) => c.id === id) ? AgentConfigId.make(id) : null)
+  /** HE-162: the config the assistant starts with (the profile's pick, else its first), whose agent its model is for. */
+  const assistantStartsOn = (id: string) => ownConfigs.find((c) => c.id === threadPick(id)) ?? ownConfigs[0]
+  const pickAssistantConfig = (id: string) => {
+    // A model and effort picked for another agent don't carry over.
+    if (assistantStartsOn(id)?.agent !== assistantStartsOn(assistantConfig)?.agent) {
+      setAssistantModel("")
+      setAssistantEffort(null)
+    }
+    setAssistantConfig(id)
+  }
   const submit = (): void => {
     if (busy) return
     const save = Effect.gen(function* () {
@@ -99,7 +112,14 @@ export function ProfileForm({
         require_pr_approval: prApproval,
         ...(tint !== undefined ? { tint } : {}),
         ...(placing ? { assistant_host: assistantHost ? LinkId.make(assistantHost) : null } : {}),
-        ...(pick ? { assistant_config_id: threadPick(assistantConfig), threads_config_id: threadPick(threadsConfig) } : {}),
+        ...(pick
+          ? {
+              assistant_config_id: threadPick(assistantConfig),
+              assistant_model: assistantModel.trim() || null,
+              assistant_effort: assistantEffort,
+              threads_config_id: threadPick(threadsConfig),
+            }
+          : {}),
       }
       if (initial) {
         const patch: ProfilePatch = { name: name.trim(), ...fields, telemetry, telemetry_titles: telemetryTitles }
@@ -170,12 +190,21 @@ export function ProfileForm({
               label="Assistant agent"
               help={
                 <>
-                  The config the assistant and its routines start a conversation with. A thread that has started keeps its agent until you send{" "}
-                  <code>/new</code> in it.
+                  The config the assistant and its routines start a conversation with (Claude Code, Codex or an ACP agent), and the model and effort for that
+                  agent. A thread that has started keeps its agent until you send <code>/new</code> in it.
                 </>
               }
             >
-              <ThreadConfigSelect configs={ownConfigs} value={threadPick(assistantConfig) ?? ""} onChange={setAssistantConfig} />
+              <ThreadConfigSelect configs={ownConfigs} value={threadPick(assistantConfig) ?? ""} onChange={pickAssistantConfig} />
+              <AssistantModelEffort
+                hostId={host}
+                config={assistantStartsOn(assistantConfig)}
+                model={assistantModel}
+                effort={assistantEffort ?? ""}
+                inherited={[model, hostModel]}
+                onModel={setAssistantModel}
+                onEffort={setAssistantEffort}
+              />
             </Field>
             <Field
               label="Threads agent"
