@@ -1,14 +1,15 @@
 import { assert, describe, it } from "@effect/vitest"
 import { assistantOwner, assistantProjectOf, isProfileAssistant } from "@huntaway/client"
+import { ProfileId, ProjectId } from "@huntaway/contracts"
 import { href, parse } from "../../src/router"
 
 // HE-163: a project's own assistant: its page's route, and how the board tells it from the profile's.
 
-const thread = (task_type: "assistant" | "routine" | null, assistant_project_id: string | null) => ({
+const thread = (task_type: "assistant" | "routine" | null, project: string | null) => ({
   kind: "task" as const,
   task_type,
-  profile_id: "me",
-  assistant_project_id,
+  profile_id: ProfileId.make("me"),
+  assistant_project_id: project === null ? null : ProjectId.make(project),
 })
 
 describe("a project's assistant", () => {
@@ -28,7 +29,7 @@ describe("a project's assistant", () => {
   })
 
   it("names its project in the assistant calls", () => {
-    assert.deepStrictEqual(assistantOwner(thread("assistant", null)), { profile_id: "me" })
-    assert.deepStrictEqual(assistantOwner(thread("assistant", "web")), { profile_id: "me", project_id: "web" })
+    assert.deepStrictEqual(assistantOwner(thread("assistant", null)), { profile_id: ProfileId.make("me") })
+    assert.deepStrictEqual(assistantOwner(thread("assistant", "web")), { profile_id: ProfileId.make("me"), project_id: ProjectId.make("web") })
   })
 })
