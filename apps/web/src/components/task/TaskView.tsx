@@ -4,6 +4,7 @@ import {
   canRunAgents,
   dependencyQueued,
   documentsOnly,
+  assistantProjectOf,
   isAssistant,
   isLearningThread,
   isPenThreads,
@@ -220,6 +221,8 @@ export function TaskView({ taskId, mode = "page", aside, extra }: { taskId: stri
   const task = boardTask ?? sought.task
   const loaded = useBoard((s) => s.loaded)
   const project = useProject(task?.project_id)
+  // HE-163: the project a project's own assistant is for (it's in no project itself).
+  const ownProject = useProject(task ? assistantProjectOf(task) : null)
   const host = useHost(task?.host_id)
   const profileName = useProfileName(task)
   const layoutMode = useAtomValue(layoutModeAtom)
@@ -316,8 +319,10 @@ export function TaskView({ taskId, mode = "page", aside, extra }: { taskId: stri
   ]
   // The aside's own tab, where there's no room for its column.
   if (aside !== undefined && !wide) tabs.push("objectives")
-  // 6.7: the assistant's morning brief, its memory files and routines.
-  if (assistant) tabs.push("brief", "memory", "routines")
+  // 6.7: the assistant's morning brief, its memory files and routines; a project's (HE-163) has its memory, the brief and
+  // the routines being the profile's assistant's.
+  const projectAssistant = task.kind === "task" ? assistantProjectOf(task) : null
+  if (assistant) tabs.push(...(projectAssistant === null ? (["brief", "memory", "routines"] as const) : (["memory"] as const)))
   // A project that uses workflows has no reviews of the board's (HA-277): a workflow's steps add their own tabs (a
   // Review one, say). Unless one of the board's is still running, from before it switched.
   const boardReviews = !project?.use_workflows || task.review?.state === "running"
@@ -363,6 +368,7 @@ export function TaskView({ taskId, mode = "page", aside, extra }: { taskId: stri
     }
     if (group !== undefined) navigate(mode === "page" ? href({ name: "group", hostId: task.host_id, group }) : groupTaskUrl(task.host_id, group, task.id))
     else if (profileScratch && profileName) navigate(mode === "page" ? href({ name: "profile", profile: profileName }) : profileTaskUrl(profileName, task.id))
+    else if (projectAssistant !== null) navigate({ name: "board", projectId: projectAssistant })
     else if (assistant && profileName) navigate({ name: "profile", profile: profileName })
     else if (routine && profileName) navigate({ name: "assistant", profile: profileName })
     else if (learning && project) navigate({ name: "learn", projectId: project.id })
@@ -482,7 +488,7 @@ export function TaskView({ taskId, mode = "page", aside, extra }: { taskId: stri
 
   const controls = (
     <>
-      {assistant && profileName && <AssistantHostPicker profile={profileName} onError={setMarkErr} />}
+      {assistant && projectAssistant === null && profileName && <AssistantHostPicker profile={profileName} onError={setMarkErr} />}
       {canSettle && <SettleButton task={task} onError={setMarkErr} onChanged={onSettledChange} />}
       {canMark && <ReminderButton task={task} onError={setMarkErr} />}
       {/* HE-112: the subagents are in the key items' column where it's shown. */}
@@ -542,9 +548,11 @@ export function TaskView({ taskId, mode = "page", aside, extra }: { taskId: stri
         ? navigate({ name: "group", hostId: task.host_id, group })
         : learning && profileName
           ? navigate({ name: "profileLearn", profile: profileName })
-          : (profileScratch || assistant) && profileName
-            ? navigate({ name: "profile", profile: profileName })
-            : history.back()
+          : projectAssistant !== null
+            ? navigate({ name: "board", projectId: projectAssistant })
+            : (profileScratch || assistant) && profileName
+              ? navigate({ name: "profile", profile: profileName })
+              : history.back()
 
   return (
     <div ref={rootRef} className="flex h-full min-h-0 flex-col">
@@ -570,6 +578,8 @@ export function TaskView({ taskId, mode = "page", aside, extra }: { taskId: stri
               </span>
             ) : profileScratch ? (
               <span title="A scratch task: in no project, on its profile's board">{profileName}</span>
+            ) : projectAssistant !== null ? (
+              <span title={`${ownProject?.name ?? "The project"}'s own assistant: back to its board`}>{ownProject?.name ?? profileName}</span>
             ) : assistant ? (
               <span title="The profile's assistant: in no project, and off the board">{profileName}</span>
             ) : routine ? (

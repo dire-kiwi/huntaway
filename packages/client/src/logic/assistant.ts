@@ -1,8 +1,24 @@
+import { ProfileId, ProjectId } from "@huntaway/contracts"
 import type { ApprovalRule, Host, Profile, RuleDecision, Task } from "@huntaway/contracts"
 import { decide } from "@huntaway/shared"
 
 /** A profile's assistant thread: off the board, keyed `A-<n>`. */
 export const isAssistant = (t: Pick<Task, "kind" | "task_type">): boolean => t.kind === "task" && t.task_type === "assistant"
+
+/** The profile's own assistant, not a project's (HE-163). */
+export const isProfileAssistant = (t: Pick<Task, "kind" | "task_type" | "assistant_project_id">): boolean => isAssistant(t) && !t.assistant_project_id
+
+/** HE-163: the project an assistant is the assistant of; null for the profile's own, and for any other task. */
+export const assistantProjectOf = (t: Pick<Task, "kind" | "task_type" | "assistant_project_id">): string | null =>
+  isAssistant(t) ? (t.assistant_project_id ?? null) : null
+
+/** Whose assistant `t` is, as the `assistant.*` calls name it: its profile, and its project for a project's (HE-163). */
+export const assistantOwner = (
+  t: Pick<Task, "profile_id" | "kind" | "task_type" | "assistant_project_id">,
+): { readonly profile_id: ProfileId; readonly project_id?: ProjectId } => {
+  const project = assistantProjectOf(t)
+  return project === null ? { profile_id: ProfileId.make(t.profile_id) } : { profile_id: ProfileId.make(t.profile_id), project_id: ProjectId.make(project) }
+}
 
 /** A routine's run of the assistant: a thread under it (`parent_id`), off the board, keyed `A-<n>` too. */
 export const isRoutine = (t: Pick<Task, "kind" | "task_type">): boolean => t.kind === "task" && t.task_type === "routine"

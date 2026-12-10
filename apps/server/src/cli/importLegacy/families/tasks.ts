@@ -340,6 +340,8 @@ export const convertTask = (
     lead_id: null,
     // HE-127: nor learning.
     learning_subject_id: null,
+    // HE-163: nor project assistants.
+    assistant_project_id: null,
     set_branch: null,
     task_type: taskType,
     labels,

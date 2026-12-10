@@ -56,9 +56,10 @@ const fanoutState = (board: HostBoard, id: string): string => {
     .join(",")
 }
 
-/** Whether a profile's assistant is running a turn (its memory changes with its turns). */
-const assistantRunning = (board: HostBoard, profile: string): string => {
-  for (const t of board.tasks.values()) if (t.profile_id === profile && isAssistant(t)) return String(t.running)
+/** Whether a profile's assistant (or HE-163 its project's) is running a turn (its memory changes with its turns). */
+const assistantRunning = (board: HostBoard, profile: string, project?: string): string => {
+  for (const t of board.tasks.values())
+    if (t.profile_id === profile && isAssistant(t) && (t.assistant_project_id ?? undefined) === project) return String(t.running)
   return ""
 }
 
@@ -99,9 +100,9 @@ export const triggers: { readonly [M in keyof Methods]?: BoardTrigger<M> } = {
   // A task's documents (the assistant's brief), as one of them changes (its `document_at`).
   "tasks.document": (board, p) => board.tasks.get(p.id)?.document_at ?? "",
   // The assistant's memory, as a turn of its starts and ends (it may have changed its files).
-  "assistant.memory": (board, p) => assistantRunning(board, p.profile_id),
-  "assistant.memoryFile": (board, p) => assistantRunning(board, p.profile_id),
-  "assistant.memoryHistory": (board, p) => assistantRunning(board, p.profile_id),
+  "assistant.memory": (board, p) => assistantRunning(board, p.profile_id, p.project_id),
+  "assistant.memoryFile": (board, p) => assistantRunning(board, p.profile_id, p.project_id),
+  "assistant.memoryHistory": (board, p) => assistantRunning(board, p.profile_id, p.project_id),
   // HE-130: a project's or a profile's subjects, and a subject's detail, on each `learning` event about them (a subject
   // made, changed or removed, a question asked, answered or marked).
   "learning.subjects": (board, p) => board.learning.get(p.project_id ?? p.profile_id ?? "") ?? 0,

@@ -26,7 +26,9 @@ export class About extends Context.Service<About, AboutShape>()("huntaway-server
     const dataDir = yield* DataDir
     const settings = yield* SettingsRepo
     const capabilities: ReadonlyArray<string> =
-      rehearsal === null ? [Capability.settingsSync, Capability.mesh, Capability.devicePairing, Capability.images] : [Capability.readOnly]
+      rehearsal === null
+        ? [Capability.settingsSync, Capability.mesh, Capability.devicePairing, Capability.images, Capability.projectAssistants]
+        : [Capability.readOnly]
     // The commit it runs: a checkout's HEAD when it started, else the release's or the deployment's (`ServerConfig`).
     const proc = yield* Proc
     const head =

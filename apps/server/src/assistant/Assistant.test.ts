@@ -7,7 +7,7 @@ import { TestClock } from "effect/testing"
 import { SqlClient } from "effect/sql"
 import { ProfileId, RunId, TaskId, Timestamp } from "@huntaway/contracts"
 import type { Profile, Task } from "@huntaway/contracts"
-import { fakeAgent, TestBoard } from "@huntaway/testing"
+import { fakeAgent, gitRepo, TestBoard } from "@huntaway/testing"
 import { ContextStatsRepo } from "../agents/ContextStatsRepo.ts"
 import { Prompts } from "../agents/Prompts.ts"
 import { Routines } from "../automations/Routines.ts"
@@ -20,6 +20,7 @@ import { Permissions, SKIPPED } from "../permissions/Permissions.ts"
 import { AgentConfigs } from "../profiles/AgentConfigs.ts"
 import { Profiles } from "../profiles/Profiles.ts"
 import { ProfileRepo } from "../profiles/ProfileRepo.ts"
+import { Projects } from "../projects/Projects.ts"
 import { Pens } from "../tasks/Pens.ts"
 import { AssistantLaunch } from "../runs/AssistantLaunch.ts"
 import { LaunchFacts } from "../runs/LaunchFacts.ts"
@@ -107,6 +108,68 @@ layer(board)("Assistant", (it) => {
       const [n] = yield* sql<{ readonly n: number }>`SELECT COUNT(*) AS n FROM tasks WHERE profile_id = ${q.id} AND task_type = 'assistant'`
       assert.strictEqual(n?.n, 1)
       assert.strictEqual((yield* Effect.flip(assistant.get(ProfileId.make("nope"))))._tag, "NotFound")
+    }),
+  )
+
+  it.effect("each project has an assistant of its own, made once on first open, apart from the profile's (HE-163)", () =>
+    Effect.gen(function* () {
+      const assistant = yield* Assistant
+      const projects = yield* Projects
+      const p = yield* profile("projects")
+      const web = yield* projects.create({ profile_id: p.id, name: "Web", key: "WEB", repo_path: yield* gitRepo }).pipe(Effect.orDie)
+      const api = yield* projects.create({ profile_id: p.id, name: "Api", key: "API", repo_path: yield* gitRepo }).pipe(Effect.orDie)
+      const forWeb = { profile: p.id, project: web.id }
+      assert.isNull(yield* assistant.find(forWeb))
+      const w = yield* assistant.get(forWeb)
+      assert.deepStrictEqual(
+        [w.title, w.task_type, w.project_id, w.assistant_project_id, w.key, w.work_dir],
+        ["Web assistant", "assistant", null, web.id, "A-1", `assistants/${w.id}`],
+      )
+      // Its own workspace and memory files.
+      const root = (yield* DataDir).root
+      assert.isTrue(readFileSync(`${root}/assistants/${w.id}/${MEMORY_FILE}`, "utf8").length > 0)
+      assert.isTrue(existsSync(gitDir(`${root}/assistants/${w.id}`)))
+      // The profile's own assistant and the other project's are others, each made once.
+      const own = yield* assistant.get(p.id)
+      const a = yield* assistant.get({ profile: p.id, project: api.id })
+      assert.strictEqual(new Set([w.id, own.id, a.id]).size, 3)
+      assert.deepStrictEqual([own.assistant_project_id ?? null, own.title, own.key], [null, "Assistant", "A-2"])
+      assert.strictEqual((yield* assistant.find(p.id))?.id, own.id)
+      const all = yield* Effect.forEach([1, 2, 3], () => assistant.get(forWeb), { concurrency: 3 })
+      assert.deepStrictEqual([...new Set(all.map((t) => t.id))], [w.id])
+      // Its memory is its own workspace's.
+      const memory = yield* assistant.memory(forWeb).pipe(Effect.orDie)
+      assert.deepStrictEqual([memory.task_id, memory.dir], [w.id, `${root}/assistants/${w.id}`])
+      yield* assistant.writeMemoryFile(forWeb, MEMORY_FILE, "# Web notes\n", null, true).pipe(Effect.orDie)
+      assert.notInclude((yield* assistant.memoryFile(p.id, MEMORY_FILE, null).pipe(Effect.orDie)).content, "Web notes")
+      // A message goes to its thread.
+      const sent = yield* assistant.send(forWeb, "What's open?").pipe(Effect.orDie)
+      assert.strictEqual(sent.id, w.id)
+      // Not a project of another profile's, nor an archived one.
+      const q = yield* profile("projects-other")
+      assert.strictEqual((yield* Effect.flip(assistant.get({ profile: q.id, project: web.id })))._tag, "NotFound")
+      yield* projects.update(api.id, { archived: true }).pipe(Effect.orDie)
+      yield* (yield* SqlClient.SqlClient)`DELETE FROM tasks WHERE id = ${a.id}`
+      assert.strictEqual((yield* Effect.flip(assistant.get({ profile: p.id, project: api.id })))._tag, "Invalid")
+    }),
+  )
+
+  it.effect("a project's assistant goes with its project (HE-163)", () =>
+    Effect.gen(function* () {
+      const assistant = yield* Assistant
+      const projects = yield* Projects
+      const p = yield* profile("gone")
+      const web = yield* projects.create({ profile_id: p.id, name: "Web", key: "WEB", repo_path: yield* gitRepo }).pipe(Effect.orDie)
+      const w = yield* assistant.get({ profile: p.id, project: web.id })
+      const own = yield* assistant.get(p.id)
+      // Not while its agent runs.
+      const repo = yield* TaskRepo
+      yield* repo.write(w.id, { running: true }, w.created_at)
+      assert.strictEqual((yield* Effect.flip(projects.delete(web.id)))._tag, "Conflict")
+      yield* repo.write(w.id, { running: false }, w.created_at)
+      yield* projects.delete(web.id).pipe(Effect.orDie)
+      assert.isNull(yield* repo.get(w.id))
+      assert.isNotNull(yield* repo.get(own.id))
     }),
   )
 
