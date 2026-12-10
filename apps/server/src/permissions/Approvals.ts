@@ -40,6 +40,7 @@ export const AGENT_FIELDS: ReadonlyArray<string> = [
   "key",
   "base_branch",
   "model",
+  "output_style",
   "start_prompt",
   "review_prompt",
   "merge_prompt",
@@ -50,15 +51,24 @@ export const AGENT_FIELDS: ReadonlyArray<string> = [
   "summarizers",
   "use_workflows",
   "group_name",
+  "pull_requests",
+  "watch_pull_requests",
+  "pr_preview_url",
+  "merge_approval",
+  "require_pr_approval",
+  "done_when_merged",
+  "archived",
 ]
 
 /**
  * The settings it only changes once the user approves: they run commands on the host, decide what agents may do without
- * asking, move where the work happens, or bring the repository's ignored files (secrets, say) into worktrees.
- * (`move_repo` is not a setting: it goes with `repo_path`, and says to move the folder there.)
+ * asking, pick which accounts or agent configs run, move where the work happens, or bring the repository's ignored files
+ * (secrets, say) into worktrees. (`move_repo` is not a setting: it goes with `repo_path`, and says to move the folder there.)
  */
 export const APPROVAL_FIELDS: ReadonlyArray<string> = [
   "permission_mode",
+  "github_account",
+  "claude_config_ids",
   "setup_script",
   "teardown_script",
   "copy_files",
@@ -72,7 +82,7 @@ export const APPROVAL_FIELDS: ReadonlyArray<string> = [
 ]
 
 /** The order changes are shown and listed in: the old API's order of a project's fields. */
-const FIELD_ORDER: ReadonlyArray<keyof Project> = [
+const FIELD_ORDER: ReadonlyArray<string> = [
   "name",
   "key",
   "repo_path",
@@ -84,6 +94,9 @@ const FIELD_ORDER: ReadonlyArray<keyof Project> = [
   "use_worktrees",
   "permission_mode",
   "model",
+  "output_style",
+  "claude_config_ids",
+  "github_account",
   "worktrees_root",
   "auto_review",
   "review_rounds",
@@ -95,6 +108,13 @@ const FIELD_ORDER: ReadonlyArray<keyof Project> = [
   "merge_prompt",
   "group_name",
   "use_workflows",
+  "pull_requests",
+  "watch_pull_requests",
+  "pr_preview_url",
+  "merge_approval",
+  "require_pr_approval",
+  "done_when_merged",
+  "archived",
   "copy_files",
   "link_folders",
 ]
@@ -156,6 +176,7 @@ export interface ApprovalsShape {
 const isRecord = Predicate.isObject
 
 const field = (v: unknown, key: string): unknown => (isRecord(v) && !Array.isArray(v) ? v[key] : undefined)
+const projectValue = (proj: Project, k: string): unknown => (k === "archived" ? proj.archived_at !== null : (field(proj, k) ?? null))
 const text = (v: unknown, key: string, fallback: string): string => {
   const s = field(v, key)
   return typeof s === "string" ? s : fallback
@@ -329,7 +350,7 @@ export class Approvals extends Context.Service<Approvals, ApprovalsShape>()("hun
         // What would change, found by making the change and rolling it back, so it's judged on what the project would
         // be, however each setting is stored. Checked before asking, so the user only sees changes that can be made.
         const after = yield* projects.preview(p.id, patch)
-        const changed: Array<string> = FIELD_ORDER.filter((k) => Object.hasOwn(patch, k) && !sameJson(p[k], after[k]))
+        const changed: Array<string> = FIELD_ORDER.filter((k) => Object.hasOwn(patch, k) && !sameJson(projectValue(p, k), projectValue(after, k)))
         // A new repository path has to be the project's folder, or where it can move to.
         if (changed.includes("repo_path")) {
           yield* relocation.check(p, after.repo_path, moveRepo === true)
@@ -343,7 +364,7 @@ export class Approvals extends Context.Service<Approvals, ApprovalsShape>()("hun
         const changes = changed.map((k) =>
           k === "move_repo"
             ? { field: k, from: false, to: true, needs_approval: true }
-            : { field: k, from: field(p, k) ?? null, to: field(after, k) ?? null, needs_approval: APPROVAL_FIELDS.includes(k) },
+            : { field: k, from: projectValue(p, k), to: projectValue(after, k), needs_approval: APPROVAL_FIELDS.includes(k) },
         )
         return { asks, input: { project: projectRef(p), task: yield* askedBy(asker), changes, apply, reason: r.reason } }
       })

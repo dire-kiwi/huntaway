@@ -1,5 +1,6 @@
 import type { ThreadKind } from "@huntaway/contracts"
 import { assistant } from "../../prompts/assistant.ts"
+import { configChangesNote } from "../../prompts/boardTools.ts"
 import { codeTask } from "../../prompts/codeTask.ts"
 import { codexPlanMode } from "../../prompts/codexPlanMode.ts"
 import { desktopNote } from "../../prompts/desktopNote.ts"
@@ -126,6 +127,8 @@ export const instructions = (base: string, kind: ThreadKind, c: PromptContext): 
   if (c.browserTools) s += browserNote(c.codex)
   if (c.a2ui && !isUnderTask(kind)) s += a2uiNote(c.codex)
   if (c.tmp !== null) s += tempFolder(c.tmp, isUnderTask(kind))
+  // HE-164: regular agents can't change Huntaway config; tell them to ask the assistant instead.
+  if (!isUnderTask(kind) && kind._tag !== "Assistant" && kind._tag !== "Routine") s += configChangesNote
   // Which profiles' boards it can't use, so it asks rather than make a project that may be there.
   if (!isUnderTask(kind)) {
     const others = c.profiles.filter((p) => p.id !== c.profile.id)

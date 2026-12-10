@@ -1,20 +1,19 @@
 import { Effect, Schema } from "effect"
 import { Tool } from "effect/ai"
-import { AgentConfigId, PermissionMode, Status } from "@huntaway/contracts"
+import { AgentConfigId, PermissionMode, Status, WatchPullRequests } from "@huntaway/contracts"
 import type { Profile, Project, ProjectPatch, Reviewer } from "@huntaway/contracts"
 import { projectMerge, projectReview, projectStart } from "../../agents/prompts/project.ts"
-import { Approvals } from "../../permissions/Approvals.ts"
 import { toJson } from "../../platform/columns.ts"
 import { ProjectRepo } from "../../projects/ProjectRepo.ts"
 import { makeReach } from "../resolve.ts"
 import type { Reach } from "../resolve.ts"
 import { ApprovalKind, Blank, ForPlanning, ForReviewers, Rerunnable, ToolError } from "../tool.ts"
-import { asker, boardTool, given, Json, PROJECT_ONE, ProfileArg, told } from "./common.ts"
+import { boardTool, given, Json, PROJECT_ONE, ProfileArg } from "./common.ts"
 import type { JsonObject } from "./common.ts"
 
-// The board's project tools (docs/plan/inventory/03-mcp.md 2.5, 2.6; the old mcp/schemas/projects.ts, mcp/tools/
-// projects.ts and resolve.ts `project_json`, `project_settings_json`): `list_projects`, `get_project`, and the two that
-// ask the user first, through `Approvals`: `update_project` (its risky settings) and `create_project`.
+// The board's project tools (docs/plan/inventory/03-mcp.md 2.5, 2.6; HE-164): `list_projects` and `get_project` stay
+// read-only on `huntaway`, while `update_project` and `create_project` are registered on the dedicated `settings` MCP
+// server (`settings.ts`) for the assistant's settings agent.
 
 export const ListProjects = Tool.make("list_projects", {
   description:
@@ -66,10 +65,9 @@ export const UpdateProject = Tool.make("update_project", {
     "title and description; review_prompt tells the reviewer what to look for when the task moves to in_review, after where its " +
     "changes are (the board adds how to report the verdict); merge_prompt tells the agent how to merge when the task moves to " +
     "ready_for_merge, after which branch to merge into which (the board adds asking the user if it can't, stepping out of the merge queue to make changes, and setting the task to " +
-    "done). An empty string resets a prompt, base_branch, model or permission_mode to the default. Only change these when the user asks. " +
-    "Changing permission_mode, a script, repo_path (and move_repo), use_worktrees or worktrees_root asks the user to approve the whole change first " +
-    "(say why in reason): the call waits for their answer, and if they don't approve it nothing changes. A project's agent configs " +
-    "can only be changed by the user.",
+    "done). An empty string resets a prompt, base_branch, model, output_style, github_account, pr_preview_url or permission_mode to the default. Only change these when asked. " +
+    "Changing permission_mode, github_account, claude_config_ids, a script, repo_path (and move_repo), use_worktrees or worktrees_root asks the user to approve the whole change first " +
+    "(say why in reason): the call waits for their answer, and if they don't approve it nothing changes.",
   parameters: Schema.Struct({
     project_id: Schema.optionalKey(Schema.String.annotate({ description: PROJECT_ONE })),
     profile: Schema.optionalKey(ProfileArg),
@@ -82,6 +80,19 @@ export const UpdateProject = Tool.make("update_project", {
     ),
     base_branch: Schema.optionalKey(Schema.String.annotate({ description: "The branch new task branches start from and merge into" })),
     model: Schema.optionalKey(Schema.String.annotate({ description: "The model the project's agents use, over the profile's and host's default" })),
+    output_style: Schema.optionalKey(
+      Schema.String.annotate({ description: "The output style its Claude tasks use, over the profile's default; empty string follows the profile" }),
+    ),
+    claude_config_ids: Schema.optionalKey(
+      Schema.NullOr(Schema.Array(Schema.String)).annotate({
+        description: "Needs approval. Agent config ids the project's tasks can use (overrides the profile's); null or [] follows the profile",
+      }),
+    ),
+    github_account: Schema.optionalKey(
+      Schema.String.annotate({
+        description: "Needs approval. GitHub account its gh tools act as (login, or HOST/LOGIN); empty string follows the profile",
+      }),
+    ),
     start_prompt: Schema.optionalKey(Schema.String),
     review_prompt: Schema.optionalKey(Schema.String),
     merge_prompt: Schema.optionalKey(Schema.String),
@@ -137,6 +148,25 @@ export const UpdateProject = Tool.make("update_project", {
         description:
           "Whether the project's workflows take its tasks across the board instead of the board's own handling: tasks entering columns start them, and auto_review, review_rounds, reviewers, auto_summary and summarizers don't run (turning it on moves them into a workflow, unless one that's on has an in_review step already). Off, its workflows only run by hand (run_workflow).",
       }),
+    ),
+    pull_requests: Schema.optionalKey(Schema.Boolean.annotate({ description: "Whether agents open a pull request when the repository is on GitHub" })),
+    watch_pull_requests: Schema.optionalKey(
+      WatchPullRequests.annotate({ description: "Which news of an In review task's pull request wakes its agent: off, failures, or all" }),
+    ),
+    pr_preview_url: Schema.optionalKey(
+      Schema.String.annotate({ description: "Preview URL template for pull requests, with {pr} for the PR number; empty string clears it" }),
+    ),
+    merge_approval: Schema.optionalKey(
+      Schema.NullOr(Schema.Boolean).annotate({ description: "Whether merges wait for the user's approval of a summary; null follows the profile" }),
+    ),
+    require_pr_approval: Schema.optionalKey(
+      Schema.NullOr(Schema.Boolean).annotate({ description: "Whether Ready for merge needs an approving review on GitHub; null follows the profile" }),
+    ),
+    done_when_merged: Schema.optionalKey(
+      Schema.Boolean.annotate({ description: "Move a task in In review or Needs attention to Done when its pull request is merged on GitHub" }),
+    ),
+    archived: Schema.optionalKey(
+      Schema.Boolean.annotate({ description: "Archive the project (true, refused while one of its agents runs) or unarchive it (false)" }),
     ),
     auto_summary: Schema.optionalKey(
       Schema.Boolean.annotate({ description: "Once a task's review passes, have an agent summarise its changes for the user to read before merging" }),
@@ -203,7 +233,13 @@ export const projectPatch = Effect.fnUntraced(function* (params: typeof UpdatePr
   // A blank one goes back to the default.
   if (params.base_branch !== undefined) patch.base_branch = given(params.base_branch)
   if (params.model !== undefined) patch.model = given(params.model)
+  if (params.output_style !== undefined) patch.output_style = given(params.output_style)
+  if (params.github_account !== undefined) patch.github_account = given(params.github_account)
+  if (params.pr_preview_url !== undefined) patch.pr_preview_url = given(params.pr_preview_url)
   if (params.permission_mode !== undefined) patch.permission_mode = params.permission_mode === "" ? null : params.permission_mode
+  if (params.claude_config_ids !== undefined) {
+    patch.claude_config_ids = params.claude_config_ids === null ? null : params.claude_config_ids.map((id) => AgentConfigId.make(id))
+  }
   for (const k of ["start_prompt", "review_prompt", "merge_prompt", "setup_script", "teardown_script", "status_script", "group_name"] as const) {
     const v = params[k]
     if (v !== undefined) patch[k] = v
@@ -212,10 +248,13 @@ export const projectPatch = Effect.fnUntraced(function* (params: typeof UpdatePr
     const v = params[k]
     if (v !== undefined) patch[k] = v
   }
-  for (const k of ["auto_review", "auto_summary", "use_workflows", "use_worktrees", "move_repo"] as const) {
+  for (const k of ["auto_review", "auto_summary", "use_workflows", "use_worktrees", "move_repo", "pull_requests", "done_when_merged", "archived"] as const) {
     const v = params[k]
     if (v !== undefined) patch[k] = v
   }
+  if (params.watch_pull_requests !== undefined) patch.watch_pull_requests = params.watch_pull_requests
+  if (params.merge_approval !== undefined) patch.merge_approval = params.merge_approval
+  if (params.require_pr_approval !== undefined) patch.require_pr_approval = params.require_pr_approval
   if (params.review_rounds !== undefined) patch.review_rounds = params.review_rounds
   if (params.reviewers !== undefined) patch.reviewers = params.reviewers === null ? [] : params.reviewers.map(reviewer)
   if (params.summarizers !== undefined) patch.summarizers = params.summarizers === null ? [] : params.summarizers.map(reviewer)
@@ -252,6 +291,9 @@ export const projectSettingsJson = (reach: Reach, p: Project, board: Profile): J
   former_keys: p.former_keys,
   base_branch: p.base_branch,
   model: p.model,
+  output_style: p.output_style ?? null,
+  claude_config_ids: p.claude_config_ids,
+  github_account: p.github_account,
   permission_mode: p.permission_mode,
   use_worktrees: p.use_worktrees,
   worktrees_root: p.worktrees_root,
@@ -268,6 +310,9 @@ export const projectSettingsJson = (reach: Reach, p: Project, board: Profile): J
   pull_requests: p.pull_requests,
   watch_pull_requests: p.watch_pull_requests,
   pr_preview_url: p.pr_preview_url,
+  merge_approval: p.merge_approval,
+  require_pr_approval: p.require_pr_approval,
+  done_when_merged: p.done_when_merged,
   reviewers: p.reviewers,
   auto_summary: p.auto_summary,
   summarizers: p.summarizers,
@@ -281,11 +326,10 @@ export const projectSettingsJson = (reach: Reach, p: Project, board: Profile): J
   merge_prompt: { instructions: projectMerge(p), default: p.merge_prompt === null },
 })
 
-/** The project tools' handlers, in the order runs are shown them. */
+/** Read-only project tools registered on the `huntaway` board server (`update_project` and `create_project` are on `settings`). */
 export const projectTools = Effect.gen(function* () {
   const reach = yield* makeReach
   const projects = yield* ProjectRepo
-  const approvals = yield* Approvals
 
   const listProjects = boardTool(ListProjects, (params, caller) =>
     Effect.gen(function* () {
@@ -308,44 +352,15 @@ export const projectTools = Effect.gen(function* () {
     }),
   )
 
-  const updateProject = boardTool(
-    UpdateProject,
-    (params, caller) =>
-      Effect.gen(function* () {
-        const profile = given(params.profile)
-        // Read only when the call hasn't asked before: a retried call carries on with the approval it asked for, and
-        // the project it was for, whatever has changed since.
-        const request = Effect.gen(function* () {
-          const patch = yield* projectPatch(params)
-          return { project: yield* reach.projectOrOwn(caller, given(params.project_id), profile), patch, reason: given(params.reason) }
-        })
-        const p = yield* approvals.updateProject(asker(caller), request)
-        const board = yield* reach.profile(p.profile_id)
-        if (board === null) return yield* ToolError.notFound("profile")
-        return projectSettingsJson(reach, p, board)
-      }).pipe(told),
-    // An explicit null reviewers or summarizers goes back to the profile's; any other null is "not given".
-    { keepNulls: true, prepare: (args) => Object.fromEntries(Object.entries(args).filter(([k, v]) => v !== null || NULLABLE.has(k))) },
-  )
-
-  const createProject = boardTool(CreateProject, (params, caller) =>
-    Effect.gen(function* () {
-      const profile = given(params.profile)
-      // Read only when the call hasn't asked before (a retried call carries on with the approval it asked for).
-      const request = Effect.gen(function* () {
-        const boards = yield* reach.pickBoards(caller, profile)
-        const board = profile !== null ? boards[0] : boards.find((b) => b.id === caller.profile.id)
-        if (board === undefined) return yield* ToolError.notFound(`profile ${caller.profile.name} on host ${reach.hostName}`)
-        return { board, name: given(params.name), repo_path: params.repo_path, reason: given(params.reason) }
-      })
-      const p = yield* approvals.createProject(asker(caller), request)
-      const board = yield* reach.profile(p.profile_id)
-      if (board === null) return yield* ToolError.notFound("profile")
-      return projectJson(reach, p, board)
-    }).pipe(told),
-  )
-
-  return { listProjects, getProject, updateProject, createProject }
+  return { listProjects, getProject }
 })
 
-const NULLABLE: ReadonlySet<string> = new Set(["reviewers", "summarizer", "summarizers"])
+/** Fields of `update_project` where an explicit null means "reset to profile default" rather than "not given". */
+export const PROJECT_NULLABLE: ReadonlySet<string> = new Set([
+  "reviewers",
+  "summarizer",
+  "summarizers",
+  "claude_config_ids",
+  "merge_approval",
+  "require_pr_approval",
+])

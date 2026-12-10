@@ -9,7 +9,6 @@ import type { Profile, Task } from "@huntaway/contracts"
 import { fakeAgent, TestMcp } from "@huntaway/testing"
 import type { FakeAgent } from "@huntaway/testing"
 import { AgentTools } from "../agents/AgentTools.ts"
-import { NOT_THE_ASSISTANT } from "../mcp/tools/connections.ts"
 import { agentOf, agentOn, call, err, ok, profile, project, task } from "../mcp/tools/tests/board.ts"
 import { Questions, SETTLED } from "../permissions/Questions.ts"
 import { RunRepo } from "../runs/RunRepo.ts"
@@ -212,7 +211,7 @@ describe("request_connection", () => {
       const a = yield* agentOf(p)
       // A project's agent can't.
       const worker = yield* agentOn(yield* task(ha, "Worker"))
-      assert.strictEqual(err(yield* call(worker, "request_connection", { connection: "google", reason: "x" })), NOT_THE_ASSISTANT)
+      assert.include(err(yield* call(worker, "request_connection", { connection: "google", reason: "x" })), "only available to the profile's assistant")
       assert.include(err(yield* call(a, "request_connection", { connection: "slack", reason: "x" })), "schema")
       assert.strictEqual(err(yield* call(a, "request_connection", { connection: "google", reason: " " })), "request_connection needs a reason")
 

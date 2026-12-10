@@ -7,7 +7,7 @@ import { Permissions } from "../../permissions/Permissions.ts"
 import { TaskRepo } from "../../tasks/TaskRepo.ts"
 import { readGraph } from "../../workflows/read.ts"
 import { Workflows } from "../../workflows/Workflows.ts"
-import { agentOn, at, call, err, grant, ok, profile, project, str, task } from "./tests/board.ts"
+import { agentOf, agentOn, at, call, err, grant, ok, profile, project, str, task } from "./tests/board.ts"
 
 // The workflow tools (the old mcp/tools/workflows.test.ts): an agent lists, creates, changes, runs and deletes a
 // project's workflows, the changes that make one do something asked of the user first (an approval of kind `automation`
@@ -59,15 +59,21 @@ const graphOf = (g: unknown) => {
 }
 
 describe("workflow tools", () => {
-  it.effect("agents create, change, run and delete workflows once the user approves", () =>
+  it.effect("the assistant creates, changes, runs and deletes workflows once the user approves; regular tasks are refused", () =>
     Effect.gen(function* () {
       const p = yield* profile("personal")
       const kiw = yield* project(p, "kiwicd", "KIW")
       const caller = yield* task(kiw, "Caller")
-      const me = yield* agentOn(caller)
+      const worker = yield* agentOn(caller)
+      const me = yield* agentOf(p)
       const workflows = yield* Workflows
       const own = Effect.map(workflows.list(kiw.id), (all) => all.length)
-      const args = { name: "Park", graph: MOVE_GRAPH, reason: "Park tasks" }
+      const args = { project_id: "KIW", name: "Park", graph: MOVE_GRAPH, reason: "Park tasks" }
+
+      // HE-164: regular task agents cannot read or change workflows; they are told to ask the assistant.
+      assert.include(err(yield* call(worker, "list_workflows", { project_id: "KIW" })), "only available to the profile's assistant")
+      assert.include(err(yield* call(worker, "create_workflow", args)), "only available to the profile's assistant")
+      assert.strictEqual(yield* pendingApprovals, 0)
 
       // Denied: nothing is made. The approval (an `automation` request whose input has `workflow`, which the board lists
       // as a workflow's) shows the workflow.
@@ -78,22 +84,22 @@ describe("workflow tools", () => {
       assert.deepStrictEqual([approval.kind, approval.tool_name, at(shown, "op"), at(shown, "reason")], ["workflow", "create_workflow", "create", "Park tasks"])
       const nodes = at(shown, "workflow", "graph", "nodes")
       assert.deepStrictEqual([at(shown, "workflow", "name"), Array.isArray(nodes) ? nodes.length : null], ["Park", 2])
-      assert.strictEqual((yield* (yield* TaskRepo).get(caller.id))?.attention_reason, "Approve a workflow?")
+      assert.strictEqual((yield* (yield* TaskRepo).get(me.run.task_id))?.attention_reason, "Approve a workflow?")
       // A graph that doesn't check out isn't asked about.
       const bad = { nodes: MOVE_GRAPH.nodes, edges: [...MOVE_GRAPH.edges, { from: "t", port: "nope", to: "m" }] }
-      assert.include(err(yield* call(me, "create_workflow", { name: "Bad", graph: bad }, "c2")), "has no port nope")
+      assert.include(err(yield* call(me, "create_workflow", { project_id: "KIW", name: "Bad", graph: bad }, "c2")), "has no port nope")
       assert.strictEqual(yield* pendingApprovals, 0)
       // Approved: it's made as it was shown.
       ;({ result } = yield* answered(me, "create_workflow", args, "c3", true))
       const made = ok(result)
       assert.deepStrictEqual([made["name"], made["enabled"], yield* own], ["Park", true, 1])
-      const listed = ok(yield* call(me, "list_workflows", {}, "c4"))
+      const listed = ok(yield* call(me, "list_workflows", { project_id: "KIW" }, "c4"))
       const first = Array.isArray(listed["workflows"]) ? listed["workflows"][0] : null
       assert.deepStrictEqual([at(listed, "project", "key"), at(first, "id")], ["KIW", made["id"]])
       const id = str(made, "id")
 
       // Turning it off or renaming it isn't asked about; turning it on is.
-      const off = ok(yield* call(me, "update_workflow", { workflow_id: "park", enabled: false, name: "Parking" }, "c5"))
+      const off = ok(yield* call(me, "update_workflow", { project_id: "KIW", workflow_id: "park", enabled: false, name: "Parking" }, "c5"))
       assert.deepStrictEqual([off["enabled"], off["name"]], [false, "Parking"])
       assert.strictEqual(yield* pendingApprovals, 0)
       assert.include(err(yield* call(me, "update_workflow", { workflow_id: id, enabled: false }, "c6")), "nothing to change")
@@ -104,7 +110,7 @@ describe("workflow tools", () => {
 
       // Run by hand on a task of its project, on or off.
       const target = yield* task(kiw, "Target")
-      const run = ok(yield* call(me, "run_workflow", { workflow_id: "Parking", task_id: target.key }, "c8"))
+      const run = ok(yield* call(me, "run_workflow", { project_id: "KIW", workflow_id: "Parking", task_id: target.key }, "c8"))
       assert.deepStrictEqual([run["state"], run["workflow_name"], run["source"]], ["done", "Parking", "manual"])
       assert.strictEqual((yield* (yield* TaskRepo).get(target.id))?.status, "backlog")
       // get_task shows the task's latest runs.
@@ -127,7 +133,7 @@ describe("workflow tools", () => {
     }).pipe(Effect.provide(TestMcp())),
   )
 
-  it.effect("agents only reach workflows on boards they can use", () =>
+  it.effect("the assistant only reaches workflows on boards it can use", () =>
     Effect.gen(function* () {
       const mine = yield* profile("personal")
       const work = yield* profile("work")
@@ -137,7 +143,7 @@ describe("workflow tools", () => {
       const graph = yield* graphOf(MOVE_GRAPH)
       const theirs = yield* workflows.create({ project_id: sec.id, name: "Park", graph })
       const hidden = yield* task(sec, "Hidden")
-      const me = yield* agentOn(yield* task(kiw, "Caller"))
+      const me = yield* agentOf(mine)
       // Each is told what it names isn't found.
       const notFound = (tool: string, args: unknown, what: string) =>
         Effect.gen(function* () {

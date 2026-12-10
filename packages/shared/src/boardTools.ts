@@ -2,6 +2,32 @@
 // what can't import the server's MCP area (the ACP adapter, which tells the board's tools by name when an agent doesn't
 // say which server a call is on) knows them too. An area that adds a tool adds its name here.
 
+/** HE-164: the dedicated MCP server for managing Huntaway's global and per-project settings (assistant only). */
+export const SETTINGS_SERVER = "settings"
+
+/** HE-164: every tool of the `settings` MCP server, in `tools/list`'s order. */
+export const SETTINGS_TOOLS: ReadonlyArray<string> = [
+  "get_host_settings",
+  "update_host_settings",
+  "list_profiles",
+  "update_profile",
+  "get_approval_rules",
+  "set_approval_rules",
+  "list_projects",
+  "get_project",
+  "update_project",
+  "create_project",
+  "get_agent_tools",
+  "update_project_agent_tools",
+  "set_agent_tool_switch",
+  "add_skill",
+  "update_skill",
+  "remove_skill",
+  "add_mcp_server",
+  "update_mcp_server",
+  "remove_mcp_server",
+]
+
 /** Every tool of the board's server, in `tools/list`'s order. */
 export const BOARD_TOOLS: ReadonlyArray<string> = [
   "request_user_input",
@@ -29,8 +55,6 @@ export const BOARD_TOOLS: ReadonlyArray<string> = [
   "a2ui_rules",
   "a2ui_check",
   "get_project",
-  "update_project",
-  "create_project",
   "list_automations",
   "create_automation",
   "update_automation",
@@ -59,17 +83,27 @@ export const BOARD_TOOLS: ReadonlyArray<string> = [
 ]
 
 /**
- * Which of the board's tools a run is offered (HE-128): a review thread's the reviewers' only; a learning thread's the
- * learning ones (`learning_get`, `quiz_ask`, `quiz_prepare`, `quiz_hint`, `quiz_mark`, `learning_finish`, and HE-137's `guide_publish`
- * and `guide_answer`) besides all the rest; any other thread's
- * all but those two groups.
+ * Which of the board's tools a run is offered (HE-128, HE-164):
+ * - `review`: a review thread's — the reviewers' tools only;
+ * - `assistant`: the profile's assistant (and its routines) — includes the assistant's own tools, automations and workflows;
+ * - `learning`: a learning thread's — the regular thread tools plus the learning ones;
+ * - `thread`: any other regular task thread — board read/task/pen/wait/question tools, without assistant-only or config tools.
  */
-export type ToolAudience = "review" | "learning" | "thread"
+export type ToolAudience = "review" | "learning" | "assistant" | "thread"
 
 /** A task's runs' audience. */
 export const audienceOf = (task: { readonly kind: string; readonly task_type: string | null }): ToolAudience =>
-  task.kind === "review" ? "review" : task.task_type === "learning" ? "learning" : "thread"
+  task.kind === "review"
+    ? "review"
+    : task.task_type === "learning"
+      ? "learning"
+      : task.task_type === "assistant" || task.task_type === "routine"
+        ? "assistant"
+        : "thread"
 
-/** A run's audience as its launch recorded it (`mcp-run.json`'s `review` and `learning`). */
-export const recordedAudience = (settings: { readonly review: boolean; readonly learning?: boolean | undefined }): ToolAudience =>
-  settings.review ? "review" : settings.learning === true ? "learning" : "thread"
+/** A run's audience as its launch recorded it (`mcp-run.json`'s `review`, `learning`, and `assistant`). */
+export const recordedAudience = (settings: {
+  readonly review: boolean
+  readonly learning?: boolean | undefined
+  readonly assistant?: boolean | undefined
+}): ToolAudience => (settings.review ? "review" : settings.learning === true ? "learning" : settings.assistant === true ? "assistant" : "thread")

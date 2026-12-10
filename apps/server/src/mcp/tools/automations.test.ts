@@ -71,6 +71,9 @@ const nudge = (t: string) => ({
   action: { kind: "send_to_task", task_id: t, message: "Anything new?" },
 })
 
+const wh = (name: string) => ({ project_id: "KIW", ...webhookArgs(name) })
+const nudgeKiw = (taskRef: string) => ({ project_id: "KIW", ...nudge(taskRef) })
+
 /** The board's server stops while call `id` asks the user: the call is left executing, its approval pending. */
 const cutShort = (agent: FakeAgent, tool: string, args: unknown, id: string) =>
   Effect.gen(function* () {
@@ -79,25 +82,31 @@ const cutShort = (agent: FakeAgent, tool: string, args: unknown, id: string) =>
   }).pipe(Effect.provide(TestMcpOver()))
 
 describe("automation tools", () => {
-  it.effect("agents create automations only once the user approves", () =>
+  it.effect("the assistant creates automations only once the user approves; regular tasks are refused", () =>
     Effect.gen(function* () {
       const p = yield* profile("personal")
       const kiw = yield* project(p, "kiwicd", "KIW")
       const oth = yield* project(p, "other", "OTH")
-      // Even a thread that may do anything without asking asks first.
       const caller = yield* task(kiw, "Caller")
-      yield* setTask(caller.id, { permission_mode: "bypassPermissions" })
-      const me = yield* agentOn(caller)
+      const worker = yield* agentOn(caller)
+      // Even an assistant thread in bypass mode asks first.
+      const me = yield* agentOf(p)
+      yield* setTask(me.run.task_id, { permission_mode: "bypassPermissions" })
       const elsewhere = yield* task(oth, "Elsewhere")
 
+      // HE-164: regular task agents cannot read or change automations.
+      assert.include(err(yield* call(worker, "list_automations", { project_id: "KIW" })), "only available to the profile's assistant")
+      assert.include(err(yield* call(worker, "create_automation", wh("Triage"))), "only available to the profile's assistant")
+      assert.strictEqual(yield* pendingApprovals, 0)
+
       // Denied: nothing is made.
-      let { result, approval } = yield* answered(me, "create_automation", webhookArgs("Triage"), "c1", false)
+      let { result, approval } = yield* answered(me, "create_automation", wh("Triage"), "c1", false)
       assert.include(err(result), `didn't approve creating the automation "Triage", so nothing was created`)
       assert.lengthOf(yield* automationsOf(kiw.id), 0)
       // The approval shows what would run, and who asked.
       assert.deepStrictEqual([approval.kind, approval.tool_name], ["automation", "create_automation"])
       const shown = input(approval)
-      assert.deepStrictEqual([at(shown, "op"), at(shown, "project", "key"), at(shown, "task", "key")], ["create", "KIW", "KIW-1"])
+      assert.deepStrictEqual([at(shown, "op"), at(shown, "project", "key"), at(shown, "task", "key")], ["create", "KIW", "A-1"])
       assert.strictEqual(at(shown, "reason"), "Triage new issues")
       assert.deepStrictEqual([at(shown, "automation", "name"), at(shown, "automation", "enabled"), at(shown, "automation", "signed")], ["Triage", true, true])
       assert.strictEqual(at(shown, "automation", "trigger", "kind"), "webhook")
@@ -105,10 +114,10 @@ describe("automation tools", () => {
         [at(shown, "automation", "action", "title"), at(shown, "automation", "action", "start"), at(shown, "automation", "action", "status")],
         ["Triage: {{body.issue.title}}", true, "todo"],
       )
-      assert.strictEqual((yield* (yield* TaskRepo).get(caller.id))?.attention_reason, "Approve an automation?")
+      assert.strictEqual((yield* (yield* TaskRepo).get(me.run.task_id))?.attention_reason, "Approve an automation?")
 
       // Approved: it's made as it was shown, with a new secret that's returned once.
-      ;({ result } = yield* answered(me, "create_automation", webhookArgs("Triage"), "c2", true))
+      ;({ result } = yield* answered(me, "create_automation", wh("Triage"), "c2", true))
       const made = ok(result)
       assert.isUndefined(made["approval_note"])
       const [stored] = yield* automationsOf(kiw.id)
@@ -119,18 +128,21 @@ describe("automation tools", () => {
       assert.isString(made["webhook_note"])
       // With the host's public address, the full URL.
       yield* (yield* HostSettings).update({ public_url: "https://board.example.com" }).pipe(Effect.orDie)
-      const listed = ok(yield* call(me, "list_automations", {}, "c3"))
+      const listed = ok(yield* call(me, "list_automations", { project_id: "KIW" }, "c3"))
       assert.strictEqual(at(first(listed, "automations"), "webhook_url"), `https://board.example.com${stored === undefined ? "" : hookPath(stored)}`)
       assert.isUndefined(at(first(listed, "automations"), "secret"))
 
       // A message goes to a task named by key, and only one of the project's own.
-      assert.include(err(yield* call(me, "create_automation", nudge(elsewhere.key), "c4")), "only send messages to tasks in its own project")
-      assert.include(err(yield* call(me, "create_automation", nudge("KIW-99"), "c5")), "not found")
+      assert.include(err(yield* call(me, "create_automation", nudgeKiw(elsewhere.key), "c4")), "only send messages to tasks in its own project")
+      assert.include(err(yield* call(me, "create_automation", nudgeKiw("KIW-99"), "c5")), "not found")
       // Bad settings are refused before the user is asked.
-      assert.include(err(yield* call(me, "create_automation", { ...nudge("KIW-1"), trigger: { kind: "interval", every_minutes: 1 } }, "c6")), "every_minutes")
-      assert.include(err(yield* call(me, "create_automation", { ...nudge("KIW-1"), generate_secret: true }, "c7")), "only a webhook")
+      assert.include(
+        err(yield* call(me, "create_automation", { ...nudgeKiw("KIW-1"), trigger: { kind: "interval", every_minutes: 1 } }, "c6")),
+        "every_minutes",
+      )
+      assert.include(err(yield* call(me, "create_automation", { ...nudgeKiw("KIW-1"), generate_secret: true }, "c7")), "only a webhook")
       assert.strictEqual(yield* pendingApprovals, 0)
-      ;({ approval } = yield* answered(me, "create_automation", nudge("KIW-1"), "c8", true))
+      ;({ approval } = yield* answered(me, "create_automation", nudgeKiw("KIW-1"), "c8", true))
       const view = at(input(approval), "automation")
       assert.deepStrictEqual([at(view, "target", "key"), at(view, "target", "title")], ["KIW-1", "Caller"])
       assert.deepStrictEqual(at(view, "trigger"), { kind: "daily", time: "09:00", weekdays: ["mon", "fri"] })
@@ -139,12 +151,11 @@ describe("automation tools", () => {
     }).pipe(Effect.provide(TestMcp())),
   )
 
-  it.effect("agents change, run and delete automations", () =>
+  it.effect("the assistant changes, runs and deletes automations", () =>
     Effect.gen(function* () {
       const p = yield* profile("personal")
       const kiw = yield* project(p, "kiwicd", "KIW")
-      const caller = yield* task(kiw, "Caller")
-      const me = yield* agentOn(caller)
+      const me = yield* agentOf(p)
       const automations = yield* Automations
       const body = {
         name: "Weekly",
@@ -158,7 +169,7 @@ describe("automation tools", () => {
       )
 
       // Turning it off or renaming it isn't asked about.
-      const res = ok(yield* call(me, "update_automation", { automation_id: "weekly", enabled: false, name: "Weekly deps" }, "c1"))
+      const res = ok(yield* call(me, "update_automation", { project_id: "KIW", automation_id: "weekly", enabled: false, name: "Weekly deps" }, "c1"))
       assert.deepStrictEqual([res["enabled"], res["name"]], [false, "Weekly deps"])
       assert.strictEqual(yield* pendingApprovals, 0)
       assert.include(err(yield* call(me, "update_automation", { automation_id: a.id, enabled: false }, "c2")), "nothing to change")
@@ -183,7 +194,7 @@ describe("automation tools", () => {
       assert.isTrue(now.action.kind === "create_task" && now.action.title === "Bump deps" && now.action.status === "backlog")
 
       // Run now makes its task.
-      const ran = ok(yield* call(me, "run_automation", { automation_id: "Deps" }, "c5"))
+      const ran = ok(yield* call(me, "run_automation", { project_id: "KIW", automation_id: "Deps" }, "c5"))
       assert.strictEqual(ran["status"], "ok", String(ran["detail"]))
       assert.strictEqual((yield* (yield* TaskRepo).get(String(ran["task_id"])))?.title, "Bump deps")
 
@@ -200,8 +211,8 @@ describe("automation tools", () => {
       assert.include(err(result), `didn't approve deleting the automation "Weekly"`)
       assert.deepStrictEqual([at(input(approval), "op"), at(input(approval), "reason")], ["delete", "Not needed"])
       assert.lengthOf(yield* automationsOf(kiw.id), 1)
-      assert.strictEqual((yield* (yield* TaskRepo).get(caller.id))?.attention_reason, "Delete an automation?")
-      ;({ result } = yield* answered(me, "delete_automation", { automation_id: "Weekly" }, "c8", true))
+      assert.strictEqual((yield* (yield* TaskRepo).get(me.run.task_id))?.attention_reason, "Delete an automation?")
+      ;({ result } = yield* answered(me, "delete_automation", { project_id: "KIW", automation_id: "Weekly" }, "c8", true))
       assert.strictEqual(ok(result)["deleted"], true)
       assert.lengthOf(yield* automationsOf(kiw.id), 0)
     }).pipe(Effect.provide(TestMcp())),
@@ -213,8 +224,13 @@ describe("automation tools", () => {
       const p = yield* profile("personal")
       const kiw = yield* project(p, "kiwicd", "KIW")
       const caller = yield* task(kiw, "Caller")
-      const me = yield* agentOn(caller)
-      const args = { name: "Release", trigger: { kind: "interval", every_minutes: 60 }, action: { kind: "create_task", title: "Release", effort: "low" } }
+      const me = yield* agentOf(p)
+      const args = {
+        project_id: "KIW",
+        name: "Release",
+        trigger: { kind: "interval", every_minutes: 60 },
+        action: { kind: "create_task", title: "Release", effort: "low" },
+      }
 
       // Created: with the model picked, and the effort the agent asked for, as a field left out stays.
       let { result } = yield* answered(me, "create_automation", args, "c1", true, { automation: { model: " opus " } })
@@ -245,7 +261,12 @@ describe("automation tools", () => {
       assert.include(at(refused, "reason"), "effort must be one of")
       yield* answer(q.request_id, false)
       err(yield* Fiber.join(pending))
-      const message = { name: "Nudge", trigger: { kind: "interval", every_minutes: 60 }, action: { kind: "send_to_task", task_id: caller.key, message: "Hi" } }
+      const message = {
+        project_id: "KIW",
+        name: "Nudge",
+        trigger: { kind: "interval", every_minutes: 60 },
+        action: { kind: "send_to_task", task_id: caller.key, message: "Hi" },
+      }
       const nudging = yield* Effect.forkChild(call(me, "create_automation", message, "c4"))
       const n = yield* asked("c4")
       const wrong = yield* Effect.flip(
@@ -258,15 +279,15 @@ describe("automation tools", () => {
     }).pipe(Effect.provide(TestMcp())),
   )
 
-  it.effect("agents only reach automations on boards they can use", () =>
+  it.effect("the assistant only reaches automations on boards it can use", () =>
     Effect.gen(function* () {
       const mine = yield* profile("personal")
       const work = yield* profile("work")
-      const kiw = yield* project(mine, "kiwicd", "KIW")
+      yield* project(mine, "kiwicd", "KIW")
       const sec = yield* project(work, "secret", "SEC")
       const body = { name: "Nightly", trigger: { kind: "daily" as const, time: "02:00" }, action: { kind: "create_task" as const, title: "Nightly" } }
       const theirs = yield* (yield* Automations).create({ _tag: "Project", id: sec.id }, body)
-      const me = yield* agentOn(yield* task(kiw, "Caller"))
+      const me = yield* agentOf(mine)
       // Not found here, as if it weren't there (so linked hosts are asked instead).
       const notFound = (tool: string, args: unknown) =>
         Effect.gen(function* () {
@@ -284,7 +305,7 @@ describe("automation tools", () => {
       assert.strictEqual(yield* pendingApprovals, 0)
       // A task of theirs can't be messaged from an automation here, by id either.
       const hidden = yield* task(sec, "Hidden")
-      const msg = { name: "x", trigger: body.trigger, action: { kind: "send_to_task", task_id: hidden.id, message: "hi" } }
+      const msg = { project_id: "KIW", name: "x", trigger: body.trigger, action: { kind: "send_to_task", task_id: hidden.id, message: "hi" } }
       assert.include(err(yield* call(me, "create_automation", msg)), `task ${hidden.id} not found in KIW`)
       // Once their board lets this profile's agents in, its automations are there to use.
       yield* grant(work, ["personal"])
@@ -298,25 +319,25 @@ describe("automation tools", () => {
     Effect.gen(function* () {
       const p = yield* profile("personal")
       const kiw = yield* project(p, "kiwicd", "KIW")
-      const me = yield* agentOn(yield* task(kiw, "Caller"))
+      const me = yield* agentOf(p)
       const asks = Effect.flatMap(SqlClient.SqlClient, (sql) =>
         sql<{ readonly n: number }>`SELECT COUNT(*) AS n FROM permission_requests WHERE kind = 'automation'`.pipe(Effect.orDie),
       ).pipe(Effect.map((rows) => rows[0]?.n ?? 0))
       // The server restarts while the user is asked; retried (even with other arguments), the call waits for the same
       // answer and makes what it asked about, once.
-      yield* cutShort(me, "create_automation", webhookArgs("Triage"), "c1")
-      const { result } = yield* answered(me, "create_automation", webhookArgs("Other"), "c1", true).pipe(Effect.provide(TestMcpOver()))
+      yield* cutShort(me, "create_automation", wh("Triage"), "c1")
+      const { result } = yield* answered(me, "create_automation", wh("Other"), "c1", true).pipe(Effect.provide(TestMcpOver()))
       assert.strictEqual(ok(result)["name"], "Triage")
       assert.deepStrictEqual([yield* asks, (yield* automationsOf(kiw.id)).length], [1, 1])
       // Denied before the retry: nothing is made.
-      const second = yield* cutShort(me, "create_automation", webhookArgs("Second"), "c2")
+      const second = yield* cutShort(me, "create_automation", wh("Second"), "c2")
       yield* answer(second, false)
-      assert.include(err(yield* call(me, "create_automation", webhookArgs("Second"), "c2").pipe(Effect.provide(TestMcpOver()))), "didn't approve")
+      assert.include(err(yield* call(me, "create_automation", wh("Second"), "c2").pipe(Effect.provide(TestMcpOver()))), "didn't approve")
       assert.lengthOf(yield* automationsOf(kiw.id), 1)
       // Approved before the retry: it may have been made as the server stopped, so it isn't made again.
-      const third = yield* cutShort(me, "create_automation", webhookArgs("Third"), "c3")
+      const third = yield* cutShort(me, "create_automation", wh("Third"), "c3")
       yield* answer(third, true)
-      assert.include(err(yield* call(me, "create_automation", webhookArgs("Third"), "c3").pipe(Effect.provide(TestMcpOver()))), "interrupted")
+      assert.include(err(yield* call(me, "create_automation", wh("Third"), "c3").pipe(Effect.provide(TestMcpOver()))), "interrupted")
       assert.lengthOf(yield* automationsOf(kiw.id), 1)
       assert.strictEqual(yield* asks, 3)
     }).pipe(Effect.provide(TestMcp())),
@@ -339,11 +360,11 @@ describe("automation tools", () => {
       assert.deepStrictEqual([at(input(approval), "profile", "id"), at(input(approval), "project") ?? null], [p.id, null])
       assert.strictEqual(at(input(approval), "automation", "action", "kind"), "message_assistant")
       assert.deepStrictEqual([made["profile_id"], made["project_id"]], [p.id, null])
-      // The assistant lists its routines without saying so; a project's agent asks for them.
+      // The assistant lists its routines without saying so; a project's agent is refused.
       assert.strictEqual(at(first(ok(yield* call(mine, "list_automations", {}, "c2")), "routines"), "name"), "Call Sam")
       const worker = yield* agentOn(yield* task(kiw, "Worker"))
-      assert.deepStrictEqual(at(ok(yield* call(worker, "list_automations", {}, "c3")), "automations"), [])
-      assert.strictEqual(at(first(ok(yield* call(worker, "list_automations", { routines: true }, "c3b")), "routines"), "name"), "Call Sam")
+      assert.include(err(yield* call(worker, "list_automations", {}, "c3")), "only available to the profile's assistant")
+      assert.include(err(yield* call(worker, "list_automations", { routines: true }, "c3b")), "only available to the profile's assistant")
       // Changing what it does asks; by name among the routines.
       const changed = yield* answered(mine, "update_automation", { automation_id: "call sam", precheck: "test -f flag", budget_usd: 0.5 }, "c4", true)
       assert.strictEqual(ok(changed.result)["precheck"], "test -f flag")

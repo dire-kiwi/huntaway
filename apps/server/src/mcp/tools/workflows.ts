@@ -8,7 +8,7 @@ import { WorkflowApprovals } from "../../workflows/WorkflowApprovals.ts"
 import { WorkflowEngine } from "../../workflows/WorkflowEngine.ts"
 import { Workflows } from "../../workflows/Workflows.ts"
 import { makeReach } from "../resolve.ts"
-import { ApprovalKind, ForPlanning, ownThread, Rerunnable, ToolError } from "../tool.ts"
+import { ApprovalKind, AssistantOnly, ForPlanning, ownThread, Rerunnable, ToolError } from "../tool.ts"
 import type { McpCaller } from "../tool.ts"
 import { boardTool, given, Json, MAX_HOPS, nextHops, PROJECT_ONE, ProfileArg, told, tooManyHops } from "./common.ts"
 
@@ -127,6 +127,7 @@ export const ListWorkflows = Tool.make("list_workflows", {
 })
   .annotate(Rerunnable, true)
   .annotate(ForPlanning, true)
+  .annotate(AssistantOnly, true)
 
 export const CreateWorkflow = Tool.make("create_workflow", {
   description: `Add a workflow to a project, such as a review that sends the issues it finds back to the task's agent, or a summary shown in a tab of the task. Only when the user asks for one. ${ASKS}`,
@@ -139,7 +140,9 @@ export const CreateWorkflow = Tool.make("create_workflow", {
     reason: o(reasonArg),
   }),
   success: Json,
-}).annotate(ApprovalKind, "automation")
+})
+  .annotate(ApprovalKind, "automation")
+  .annotate(AssistantOnly, true)
 
 export const UpdateWorkflow = Tool.make("update_workflow", {
   description: `Change a project's workflow; leave out what to keep (graph replaces the whole graph). Turning it off or renaming it is done straight away; any other change, including turning it on, asks the user. ${ASKS} Runs in progress go on with the graph they started with.`,
@@ -153,7 +156,9 @@ export const UpdateWorkflow = Tool.make("update_workflow", {
     reason: o(reasonArg),
   }),
   success: Json,
-}).annotate(ApprovalKind, "automation")
+})
+  .annotate(ApprovalKind, "automation")
+  .annotate(AssistantOnly, true)
 
 export const DeleteWorkflow = Tool.make("delete_workflow", {
   description: `Delete a project's workflow, stopping its runs in progress (their threads stay with their tasks). Only when the user asks for it. ${ASKS}`,
@@ -164,7 +169,9 @@ export const DeleteWorkflow = Tool.make("delete_workflow", {
     reason: o(Schema.String.annotate({ description: "Why, shown to the user when they're asked to confirm" })),
   }),
   success: Json,
-}).annotate(ApprovalKind, "automation")
+})
+  .annotate(ApprovalKind, "automation")
+  .annotate(AssistantOnly, true)
 
 export const RunWorkflow = Tool.make("run_workflow", {
   description:
@@ -176,7 +183,7 @@ export const RunWorkflow = Tool.make("run_workflow", {
     profile: o(ProfileArg),
   }),
   success: Json,
-})
+}).annotate(AssistantOnly, true)
 
 /** A graph an agent gave, read as the board keeps it (its kinds' defaults, the old kinds as column nodes). */
 const graphOf = (v: unknown): Effect.Effect<WorkflowGraph, ToolError> => {

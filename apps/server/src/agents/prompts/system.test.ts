@@ -5,6 +5,7 @@ import type { DocumentFile } from "../../prompts/documentGuide.ts"
 import type { SetBrief, SetMember } from "../../prompts/setNote.ts"
 import { githubNote } from "../../prompts/github.ts"
 import { BUILDER_KEPT_FROM, LEARNING_BUILDER, learningBuilder } from "../../prompts/learning.ts"
+import { SETTINGS_AGENT, SETTINGS_AGENT_KEPT_FROM, settingsAgentDef } from "../../prompts/settingsAgent.ts"
 import { GuideAnswer, GuidePublish, LearningFinish, LearningGet, LearningSet, QuizAsk, QuizHint, QuizMark, QuizPrepare } from "../../mcp/tools/learning.ts"
 import type { PromptContext, PromptProject, PromptTask } from "./context.ts"
 import { systemPromptGoldens } from "./fixtures/systemPrompts.ts"
@@ -554,5 +555,56 @@ describe("systemPrompt", () => {
     assert.isTrue(text.includes("Refer any stack management to it") && text.includes("`send_to_task` (task WEB-9)"), text)
     assertParagraphs(text)
     assert.isFalse(base(thread()).includes("stack as a whole"))
+  })
+
+  it("regular agents are told to ask the assistant for Huntaway config changes, while the assistant delegates to its settings subagent (HE-164)", () => {
+    const regular = [
+      thread(),
+      thread({ task_type: "scratch", project_id: null, number: 1 }),
+      thread({ work_dir: "documents/t1", labels: ["plan"] }),
+      thread({ project_id: null, group_name: "Shop", number: 1 }),
+      thread({ project_id: null, task_type: "pens", number: 3 }),
+      thread({ project_id: null, task_type: "pen", number: 4, pen_id: PenId.make("p1") }),
+      thread({ task_type: "stack", parent_id: TaskId.make("bottom"), number: 9, use_worktree: false }),
+      learning,
+    ]
+    for (const t of regular) {
+      const text = told(t)
+      assert.include(text, "You can't change Huntaway's global or project settings, workflows or automations yourself")
+      assert.include(text, "ask the profile's assistant instead")
+      assert.include(text, "`include_assistant: true`")
+      assertParagraphs(text)
+    }
+
+    // Assistant on Claude Code delegates global and per-project settings to its dedicated `settings` subagent.
+    const assistantClaude = told(thread({ project_id: null, task_type: "assistant", number: 1, work_dir: "assistants/t1" }))
+    assert.include(assistantClaude, `delegate to your dedicated \`${SETTINGS_AGENT}\` subagent`)
+    assert.include(assistantClaude, "dedicated `settings` MCP server")
+    assert.notInclude(assistantClaude, "You can't change Huntaway's global or project settings")
+    assertParagraphs(assistantClaude)
+
+    // Assistant on Codex/ACP uses the `settings` MCP server directly.
+    const assistantCodex = told(thread({ project_id: null, task_type: "assistant", number: 1 }), { codex: true })
+    assert.include(assistantCodex, "You have the dedicated `settings` MCP server for managing Huntaway's global settings")
+    assert.notInclude(assistantCodex, `delegate to your dedicated \`${SETTINGS_AGENT}\` subagent`)
+    assert.notInclude(assistantCodex, "You can't change Huntaway's global or project settings")
+    assertParagraphs(assistantCodex)
+
+    // Routines and threads under a task (review/summary/workflow) do not get the regular-agent config-changes note.
+    const routineText = told(thread({ project_id: null, task_type: "routine", number: 2, parent_id: TaskId.make("a1") }))
+    assert.notInclude(routineText, "You can't change Huntaway's global or project settings")
+    const reviewText = told(thread({ kind: "review", parent_id: TaskId.make("t3"), number: 0 }))
+    assert.notInclude(reviewText, "You can't change Huntaway's global or project settings")
+
+    // The dedicated settings subagent's own prompt is well-formatted and covers global and project settings.
+    const def = settingsAgentDef()
+    assert.include(def.description, "`settings` MCP server")
+    assert.include(def.prompt, "`get_host_settings`")
+    assert.include(def.prompt, "`update_project`")
+    assert.include(def.prompt, "`get_agent_tools`")
+    assert.include(def.prompt, "`list_profiles`")
+    assert.include(def.prompt, "`get_approval_rules`")
+    assert.include(SETTINGS_AGENT_KEPT_FROM, "request_user_input")
+    assertParagraphs(def.prompt)
   })
 })

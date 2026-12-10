@@ -4,6 +4,7 @@ import { forMode } from "@huntaway/shared"
 import type { Rules } from "@huntaway/shared"
 import { toJson } from "../../platform/columns.ts"
 import { BUILDER_KEPT_FROM, LEARNING_BUILDER, learningBuilder } from "../../prompts/learning.ts"
+import { SETTINGS_AGENT, SETTINGS_AGENT_KEPT_FROM, settingsAgentDef } from "../../prompts/settingsAgent.ts"
 import { LEARNING_SKILLS } from "../BuiltinSkills.ts"
 import type { LaunchSpec, McpRunSettings } from "../AgentDriver.ts"
 import { claudeDisallowed, claudeHook, ghHook, hookSettings, needsPromptTool } from "../rules.ts"
@@ -25,6 +26,7 @@ import {
   spacesAllowed,
   spacesDisallowed,
   BROWSER_SERVER,
+  SETTINGS_SERVER,
   usesServer,
 } from "./access.ts"
 import type { RunTools } from "./access.ts"
@@ -81,6 +83,8 @@ export interface ServedServers {
   readonly spaces?: boolean | undefined
   /** HE-62: the task's own web browser (Chrome can run on this host). None when missing. */
   readonly browser?: boolean | undefined
+  /** HE-164: the dedicated `settings` MCP server (served only to the profile's assistant). None when missing. */
+  readonly settings?: boolean | undefined
   /** HE-34: the plugins' servers (docs/plan/15-plugins.md), by their plugins' ids. None when missing. */
   readonly plugins?: ReadonlyArray<PluginServer> | undefined
 }
@@ -212,7 +216,12 @@ const ghTool = (t: string) => `mcp__${GH_SERVER}__${t}`
 const expand = (path: string, home: string) => (path === "~" ? home : path.startsWith("~/") ? `${home}${path.slice(1)}` : path)
 
 /** The run's `mcpServers` entries for the board's servers: HTTP, with the run's secret (a Codex run's too). */
-export const boardServers = (input: Pick<ClaudeLaunchInput, "mcp" | "tools">, servers: ServedServers, inProcess: boolean): Record<string, unknown> => {
+export const boardServers = (
+  input: Pick<ClaudeLaunchInput, "mcp" | "tools">,
+  servers: ServedServers,
+  inProcess: boolean,
+  includeSettings = false,
+): Record<string, unknown> => {
   const headers = { Authorization: `Bearer ${input.mcp.secret}` }
   const url = (name: string) => `${input.mcp.url}${name}`
   const out: Record<string, unknown> = {}
@@ -221,6 +230,10 @@ export const boardServers = (input: Pick<ClaudeLaunchInput, "mcp" | "tools">, se
   if (servers.desktop) out[DESKTOP_SERVER] = { type: "http", url: url(DESKTOP_SERVER), headers, timeout: DESKTOP_TIMEOUT_MS }
   if (servers.spaces === true) out[SPACES_SERVER] = { type: "http", url: url(SPACES_SERVER), headers, timeout: SPACES_TIMEOUT_MS }
   if (servers.browser === true) out[BROWSER_SERVER] = { type: "http", url: url(BROWSER_SERVER), headers, timeout: BROWSER_TIMEOUT_MS }
+  // HE-164: on Codex and ACP (which lack Claude Code's `--agents` per-subagent MCP servers), the assistant gets `settings` in `mcp.json`.
+  if (includeSettings && servers.settings === true) {
+    out[SETTINGS_SERVER] = { type: "http", url: url(SETTINGS_SERVER), headers, timeout: BOARD_TIMEOUT_MS }
+  }
   // HE-34: the plugins' (already narrowed to the run's, `pluginServers`).
   for (const p of servers.plugins ?? []) out[p.name] = { type: "http", url: url(p.name), headers }
   // The project's own (which may replace any but the board's).
@@ -229,15 +242,39 @@ export const boardServers = (input: Pick<ClaudeLaunchInput, "mcp" | "tools">, se
 }
 
 /**
- * `mcp-run.json`, with `spaces` and `browser` only for a run that has the server, and `learning` only for a learning
- * thread's (so any other run is written as before).
+ * `mcp-run.json`, with `spaces`, `browser`, `learning`, `assistant`, and `settings` only for runs that have them (so
+ * any other run is written as before).
  */
 export const mcpRun = (settings: McpRunSettings, servers: ServedServers, task?: { readonly task_type?: string | null | undefined }): McpRunSettings => ({
   ...settings,
   ...(servers.spaces === true ? { spaces: true } : {}),
   ...(servers.browser === true ? { browser: true } : {}),
   ...(task?.task_type === "learning" && !settings.review ? { learning: true } : {}),
+  ...((task?.task_type === "assistant" || task?.task_type === "routine") && !settings.review ? { assistant: true } : {}),
+  ...(servers.settings === true ? { settings: true } : {}),
 })
+
+/**
+ * HE-164: `--agents`' definition of the assistant's dedicated `settings` subagent, with its own `settings` MCP server
+ * attached inline so only that subagent receives the settings tools.
+ */
+export const settingsAgents = (mcp: { readonly url: string; readonly secret: string }): Effect.Effect<string> =>
+  toJson({
+    [SETTINGS_AGENT]: {
+      ...settingsAgentDef(),
+      disallowedTools: SETTINGS_AGENT_KEPT_FROM.map((tool) => `mcp__${BOARD_SERVER}__${tool}`),
+      mcpServers: [
+        {
+          [SETTINGS_SERVER]: {
+            type: "http",
+            url: `${mcp.url}${SETTINGS_SERVER}`,
+            headers: { Authorization: `Bearer ${mcp.secret}` },
+            timeout: BOARD_TIMEOUT_MS,
+          },
+        },
+      ],
+    },
+  })
 
 /**
  * HE-134: `--agents`' definition of a learning subject's builder (docs/plan/16-learning.md, "Two models"): on the model
@@ -266,11 +303,13 @@ export const claudeLaunch = (input: ClaudeLaunchInput): Effect.Effect<LaunchSpec
     let prompt = takesInput ? `${yield* userInput(input.promptId, input.prompt)}\n` : input.prompt
     if (inProcess) prompt = `${yield* initializeLine(input.run, input.mcp.manifest)}\n${prompt}`
 
+    const hasSettings = takesInput && !review && task.task_type === "assistant" && input.served.settings === true
     const servers: ServedServers = {
       gh: usesServer(tools, GH_SERVER, input.served.gh),
       desktop: usesServer(tools, DESKTOP_SERVER, input.served.desktop),
       spaces: usesServer(tools, SPACES_SERVER, input.served.spaces === true),
       browser: usesServer(tools, BROWSER_SERVER, input.served.browser === true),
+      settings: hasSettings,
       plugins: pluginServers(tools, input.served),
     }
     const args = ["-p", "--output-format", "stream-json", "--verbose", "--include-partial-messages"]
@@ -305,6 +344,8 @@ export const claudeLaunch = (input: ClaudeLaunchInput): Effect.Effect<LaunchSpec
     if (servers.spaces === true) args.push(...spacesAllowed())
     // HE-62: the task's own browser, a sandboxed web page, asks nothing.
     if (servers.browser === true) args.push(`mcp__${BROWSER_SERVER}`)
+    // HE-164: the assistant's dedicated settings server (risky writes ask via Huntaway's own approval cards).
+    if (servers.settings === true) args.push(`mcp__${SETTINGS_SERVER}`)
     for (const p of servers.plugins ?? []) if (p.preApproved) args.push(`mcp__${p.name}`)
     const ownGh = Object.hasOwn(tools.mcp_servers, GH_SERVER)
     if (!ownGh) args.push(...ghAllowed(task).map(ghTool))
@@ -331,6 +372,8 @@ export const claudeLaunch = (input: ClaudeLaunchInput): Effect.Effect<LaunchSpec
     // HE-134: a learning subject's builder, on the model its guide and questions are built on.
     const builder = input.builder ?? null
     if (builder !== null) args.push("--agents", yield* builderAgents(builder.model, builder.inProject))
+    // HE-164: the assistant's dedicated settings subagent, with its own `settings` MCP server.
+    else if (hasSettings) args.push("--agents", yield* settingsAgents(input.mcp))
     const addDirs = [
       ...input.addDirs,
       ...(tools.skills_dir === null ? [] : [tools.skills_dir]),
