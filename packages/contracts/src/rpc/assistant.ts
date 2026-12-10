@@ -3,7 +3,7 @@ import { Rpc, RpcGroup } from "effect/rpc"
 import { BriefFeedback, BriefRating, GoogleStatus, MemoryDiff, MemoryFileContent, MemoryHistory, MemoryOverview, MemoryWrite } from "../assistant.ts"
 import { Automation, Weekday } from "../automation.ts"
 import { Conflict, Invalid, NotFound, Unavailable } from "../errors.ts"
-import { HostId, ProfileId, TaskId } from "../ids.ts"
+import { HostId, ProfileId, ProjectId, TaskId } from "../ids.ts"
 import { Auth, RequiredScope } from "../session.ts"
 import { Task } from "../task.ts"
 
@@ -17,8 +17,14 @@ import { Task } from "../task.ts"
 // `no_profile` when it has none), and answer with that host's task and its `host_id`. `here` asks a host for its own
 // assistant, whatever its profile says (the old `?local=1`): what the hub asks of the assistant's host, and what a
 // board asks of the host it found the assistant on (`assistantHome` in @huntaway/client).
+//
+// HE-163: with `project_id`, the methods up to `importMemory` are about that project's own assistant (one of the
+// profile's projects), on the project's host: it's never sent to the profile's assistant host. Only a host with the
+// `project_assistants` capability knows it; an older one would answer with the profile's.
 
 const profile = { profile_id: ProfileId }
+/** The profile's assistant, or (HE-163) its project `project_id`'s. */
+const owner = { ...profile, project_id: Schema.optionalKey(ProjectId) }
 const here = { here: Schema.optionalKey(Schema.Boolean) }
 
 /** The profile's assistant, with the host it's on. */
@@ -27,18 +33,15 @@ export interface AssistantTask extends Schema.Schema.Type<typeof AssistantTask> 
 const Errors = Schema.Union([NotFound, Invalid, Conflict, Unavailable])
 
 export class AssistantRpcs extends RpcGroup.make(
-  /** The profile's assistant, made the first time it's asked for. */
-  Rpc.make("assistant.get", { payload: { ...profile, ...here }, success: AssistantTask, error: Errors }).annotate(RequiredScope, "read"),
+  /** The profile's assistant (or its project's), made the first time it's asked for. */
+  Rpc.make("assistant.get", { payload: { ...owner, ...here }, success: AssistantTask, error: Errors }).annotate(RequiredScope, "read"),
   /** Sends the user's message to the assistant (starting its agent or steering it), settling its pending questions. */
-  Rpc.make("assistant.send", { payload: { ...profile, ...here, text: Schema.String }, success: AssistantTask, error: Errors }).annotate(
-    RequiredScope,
-    "operate",
-  ),
+  Rpc.make("assistant.send", { payload: { ...owner, ...here, text: Schema.String }, success: AssistantTask, error: Errors }).annotate(RequiredScope, "operate"),
   /** Its workspace's files, and how much of each a run is told. */
-  Rpc.make("assistant.memory", { payload: profile, success: MemoryOverview, error: Errors }).annotate(RequiredScope, "read"),
+  Rpc.make("assistant.memory", { payload: owner, success: MemoryOverview, error: Errors }).annotate(RequiredScope, "read"),
   /** A file in its workspace, now or as it was in commit `rev`. */
   Rpc.make("assistant.memoryFile", {
-    payload: { ...profile, path: Schema.String, rev: Schema.optionalKey(Schema.NullOr(Schema.String)) },
+    payload: { ...owner, path: Schema.String, rev: Schema.optionalKey(Schema.NullOr(Schema.String)) },
     success: MemoryFileContent,
     error: Errors,
   }).annotate(RequiredScope, "read"),
@@ -49,7 +52,7 @@ export class AssistantRpcs extends RpcGroup.make(
    */
   Rpc.make("assistant.writeMemoryFile", {
     payload: {
-      ...profile,
+      ...owner,
       path: Schema.String,
       content: Schema.String,
       expected: Schema.optionalKey(Schema.NullOr(Schema.String)),
@@ -60,23 +63,23 @@ export class AssistantRpcs extends RpcGroup.make(
   }).annotate(RequiredScope, "operate"),
   /** The workspace's commits (or a file's), newest first, the last 200. */
   Rpc.make("assistant.memoryHistory", {
-    payload: { ...profile, path: Schema.optionalKey(Schema.NullOr(Schema.String)) },
+    payload: { ...owner, path: Schema.optionalKey(Schema.NullOr(Schema.String)) },
     success: MemoryHistory,
     error: Errors,
   }).annotate(RequiredScope, "read"),
   /** What a commit changed (in one file). */
   Rpc.make("assistant.memoryDiff", {
-    payload: { ...profile, rev: Schema.String, path: Schema.optionalKey(Schema.NullOr(Schema.String)) },
+    payload: { ...owner, rev: Schema.String, path: Schema.optionalKey(Schema.NullOr(Schema.String)) },
     success: MemoryDiff,
     error: Errors,
   }).annotate(RequiredScope, "read"),
   /** Puts a file back as it was in a commit, committed as the user's (what it says now is committed first). */
-  Rpc.make("assistant.restoreMemory", { payload: { ...profile, path: Schema.String, rev: Schema.String }, success: MemoryWrite, error: Errors }).annotate(
+  Rpc.make("assistant.restoreMemory", { payload: { ...owner, path: Schema.String, rev: Schema.String }, success: MemoryWrite, error: Errors }).annotate(
     RequiredScope,
     "operate",
   ),
   /** Sends another assistant's answer to the import prompt to the assistant, as data, to fold into its memory. */
-  Rpc.make("assistant.importMemory", { payload: { ...profile, text: Schema.String }, success: Task, error: Errors }).annotate(RequiredScope, "operate"),
+  Rpc.make("assistant.importMemory", { payload: { ...owner, text: Schema.String }, success: Task, error: Errors }).annotate(RequiredScope, "operate"),
   /** Whether Google is connected for the assistant here; `check` also tries the account's refresh token with Google. */
   Rpc.make("assistant.google", { payload: { ...profile, check: Schema.optionalKey(Schema.Boolean) }, success: GoogleStatus, error: Errors }).annotate(
     RequiredScope,

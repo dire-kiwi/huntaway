@@ -35,6 +35,7 @@ const baseTask = (over: Partial<Task> = {}): Task => ({
   created_by: null,
   lead_id: null,
   learning_subject_id: null,
+  assistant_project_id: null,
   position: 1,
   work_dir: null,
   title: "Initial title",

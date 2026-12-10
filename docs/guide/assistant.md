@@ -177,6 +177,24 @@ Google server's tools you'd read as a message shows that message, in the assista
 
 Anything else, an event's deletion or reply included, is the usual card, as everything is with the experiment off.
 
+## A project's assistant
+
+Each project has an assistant of its own too: the same kind of lasting conversation, about that project. Open it with
+the robot icon beside the project in the sidebar (it shows when you point at the project's row, and stays while its
+assistant works or needs you), with the same icon on the project board's header, or, in the threads view, beside the
+project filter once a project is picked. It opens full width at `/p/<project>/assistant`, as the profile's does.
+
+It's made the first time it's opened (`assistant.get` with `project_id`), keyed `A-<n>` with the profile's assistant
+(numbered in the order they were made), and its agent works in a workspace of its own, `<data dir>/assistants/<task id>`,
+with its own `USER.md`, `MEMORY.md`, daily logs and topic notes, and their history beside it; its **Memory** tab edits
+them. It's told its project: its name and key, its repository and base branch, and its open tasks when the conversation
+started (`list_tasks` gives them as they are). It creates and follows the project's tasks with the board tools, and
+like the profile's assistant it doesn't change the repository, commit, push or merge; it may read the repository.
+
+It runs on the profile's **Assistant agent**, as the profile's does, and on the project's host whatever host the
+profile's assistant runs on. The morning brief, routines and Google set-up stay the profile assistant's. It goes with
+its project, and a project's host from before project assistants doesn't show the icon.
+
 ## Google for the assistant
 
 The assistant reaches Gmail, Calendar and Drive through a Google Workspace MCP server on

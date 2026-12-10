@@ -1408,6 +1408,12 @@ What is left, a task each:
   case; the brief and the ratings answered with `routeRpc`) and `routines.test.mjs` (both old cases, on
   `--fake-claude`: a run makes its thread only where agents run, so the report is the fake agent's, not a failure).
   `assistantHost.test.mjs` came with 7.4 (HE-8). Not ported: `reminders.test.mjs` (a task's reminders, not the assistant's).
+- **HE-163:** a project's own assistant is `/p/<project>/assistant` (`ProjectAssistantPage`, `useProjectAssistant` in
+  `task/assistant.ts`), the same `TaskView` with a Memory tab (no Brief or Routines, which are the profile's), reached
+  from a Bot icon beside each project in the sidebar (`ProjectRow`, shown on hover like the Learn icon), on the project
+  board's header, and beside the thread sidebar's project filter. `isProfileAssistant`, `assistantProjectOf` and
+  `assistantOwner` (`@huntaway/client`) tell the two apart and name the project in the `assistant.*` calls. Checked by
+  `tests/ui/projectAssistant.test.mjs` and `tests/unit/projectAssistant.test.ts`.
 
 ### The task view's key items and Details tab (HE-31)
 

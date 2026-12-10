@@ -71,11 +71,11 @@ export interface ProjectRepoShape {
   readonly get: (id: ProjectId) => Effect.Effect<Option.Option<Project>>
   readonly insert: (id: ProjectId, createdAt: Timestamp, columns: ProjectColumns) => Effect.Effect<void>
   readonly update: (id: ProjectId, columns: ProjectColumns) => Effect.Effect<void>
-  /** How many of its tasks have an agent running. */
+  /** How many of its tasks (and its own assistant, HE-163) have an agent running. */
   readonly running: (id: ProjectId) => Effect.Effect<number>
   /** The number its next task gets (for the system prompt's preview, which takes none). */
   readonly nextNumber: (id: ProjectId) => Effect.Effect<number>
-  /** Delete the project and its tasks, review threads first, then the row. */
+  /** Delete the project and its tasks, review threads first, and its assistant (HE-163), then the row. */
   readonly delete: (id: ProjectId) => Effect.Effect<void>
   // 6.11: what `Relocation` and the fingerprint recorder read and write.
   /** What its repository was when last seen (`repo_root`): its root commits, `git`, "" or null. */
@@ -124,6 +124,8 @@ export class ProjectRepo extends Context.Service<ProjectRepo, ProjectRepoShape>(
         Effect.gen(function* () {
           yield* sql`DELETE FROM tasks WHERE project_id = ${id} AND kind = 'review'`
           yield* sql`DELETE FROM tasks WHERE project_id = ${id}`
+          // HE-163: its own assistant, in no project (the column cascades too).
+          yield* sql`DELETE FROM tasks WHERE assistant_project_id = ${id}`
           yield* sql`DELETE FROM projects WHERE id = ${id}`
         }).pipe(Effect.orDie)
 
@@ -133,7 +135,7 @@ export class ProjectRepo extends Context.Service<ProjectRepo, ProjectRepoShape>(
         insert,
         update,
         running: (id) =>
-          sql<{ readonly n: number }>`SELECT COUNT(*) AS n FROM tasks WHERE project_id = ${id} AND running = 1`.pipe(
+          sql<{ readonly n: number }>`SELECT COUNT(*) AS n FROM tasks WHERE (project_id = ${id} OR assistant_project_id = ${id}) AND running = 1`.pipe(
             Effect.map((rows) => rows[0]?.n ?? 0),
             Effect.orDie,
           ),

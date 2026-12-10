@@ -1,5 +1,5 @@
 import { Context, Effect, Layer, Option } from "effect"
-import { DocumentLabel, threadKindOf } from "@huntaway/contracts"
+import { DocumentLabel, isOnBoard, threadKindOf } from "@huntaway/contracts"
 import { TaskId } from "@huntaway/contracts"
 import type { Agent, PermissionMode, ProjectId, Task, ThreadKind, ThreadKindFields } from "@huntaway/contracts"
 import { GithubRemote } from "../github/GithubRemote.ts"
@@ -8,6 +8,7 @@ import { taskBase } from "../git/worktree/stacks.ts"
 import { isMerged } from "../tasks/checks.ts"
 import { DataDir } from "../platform/DataDir.ts"
 import { ServerConfig } from "../platform/ServerConfig.ts"
+import type { AssistantProject } from "../prompts/assistant.ts"
 import type { DocumentFile } from "../prompts/documentGuide.ts"
 import type { LostWork } from "../prompts/lostBackground.ts"
 import { penBrief } from "../prompts/penBrief.ts"
@@ -111,7 +112,7 @@ const documentsOf = (folder: string, task: Pick<Task, "kind" | "labels">): Reado
 const documentFile: { readonly [L in DocumentLabel]: string } = { plan: "plan.html", artifact: "artifact.html", diagram: "diagram.mmd" }
 
 /** A thread as its prompts read it. */
-type ContextTask = PromptTask & ThreadKindFields & Pick<Task, "profile_id">
+type ContextTask = PromptTask & ThreadKindFields & Pick<Task, "profile_id"> & { readonly assistant_project_id?: Task["assistant_project_id"] }
 
 /** Trimmed, or null when blank. */
 const set = (s: string | null | undefined) => {
@@ -247,6 +248,17 @@ export class Prompts extends Context.Service<Prompts, PromptsShape>()("huntaway-
         return brief
       })
 
+      /** HE-163: the project a project's own assistant is for, with its open tasks (those on its board not done). */
+      const assistantProjectOf = Effect.fnUntraced(function* (id: ProjectId) {
+        const project = yield* projectOf(id)
+        if (project === null) return null
+        const open = (yield* taskRepo.projectTasks(id))
+          .filter((t) => t.status !== "done" && isOnBoard(threadKindOf(t)))
+          .map((t) => ({ key: t.key, title: t.title, status: t.status.replaceAll("_", " ") }))
+        const told: AssistantProject = { name: project.name, key: project.key, repo_path: project.repo_path, base_branch: project.base_branch, open }
+        return told
+      })
+
       /** The facts every thread's prompts read. */
       const contextOf = Effect.fnUntraced(function* (task: ContextTask, kind: ThreadKind, run: RunTold, stackLevel: StackLevel | null = null) {
         const project = yield* projectOf(task.project_id)
@@ -259,6 +271,7 @@ export class Prompts extends Context.Service<Prompts, PromptsShape>()("huntaway-
             : []
         // What the project's agent tools leave of the board's own servers (6.4).
         const tools = yield* agentTools.preview(task)
+        const forProject = kind._tag === "Assistant" ? (task.assistant_project_id ?? null) : null
         const context: PromptContext = {
           ...OFF,
           tmp: run.tmp ?? null,
@@ -298,6 +311,8 @@ export class Prompts extends Context.Service<Prompts, PromptsShape>()("huntaway-
           builder: kind._tag === "Learning" && !run.codex ? yield* taskRepo.learningBuildModel(task.id) : null,
           // HE-138: and reads its subject's other projects.
           learningProjects: kind._tag === "Learning" ? yield* taskRepo.learningProjects(task.id) : [],
+          // HE-163: a project's own assistant is told its project.
+          assistantProject: forProject === null ? null : yield* assistantProjectOf(forProject),
           github: yield* githubOf(task, project),
           // The board serves gh (4.4), and docs when the docs plugin runs (HE-42), unless the project has its own server of
           // that name or turns it off (6.4).

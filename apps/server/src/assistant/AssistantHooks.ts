@@ -35,7 +35,7 @@ export const AssistantHooks = Layer.effectDiscard(
 
     yield* (yield* RoutineHost).register({
       assistant: (profile) =>
-        assistant.get(profile).pipe(Effect.mapError((e) => new RoutineHostError({ reason: e._tag === "Unavailable" ? e.reason : `no ${e.what} ${e.id}` }))),
+        assistant.get(profile).pipe(Effect.mapError((e) => new RoutineHostError({ reason: e._tag === "NotFound" ? `no ${e.what} ${e.id}` : e.reason }))),
       workspace: (t) => memory.checked(t).pipe(Effect.mapError((e) => new RoutineHostError({ reason: `the assistant's workspace: ${e.reason}` }))),
       google: (profile) => google.line(profile),
     })

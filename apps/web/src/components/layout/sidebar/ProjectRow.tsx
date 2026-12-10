@@ -1,9 +1,9 @@
 import { useAtomValue } from "@effect/atom-react"
 import { clsx } from "clsx"
-import { GraduationCap, Pin } from "lucide-react"
+import { Bot, GraduationCap, Pin } from "lucide-react"
 import type { MouseEvent } from "react"
-import { experimentsAtom, hostHasExperiment, type HostProject as Project } from "@huntaway/client"
-import type { Host } from "@huntaway/contracts"
+import { assistantProjectOf, experimentsAtom, hostHas, hostHasExperiment, type HostProject as Project } from "@huntaway/client"
+import { Capability, type Host } from "@huntaway/contracts"
 import { useBoard } from "../../../state/board"
 import { navigate } from "../../../state/route"
 import { ProfileAvatar } from "../../board/Board"
@@ -23,6 +23,8 @@ export type RowProps = {
   activeProject: string | null | undefined
   /** HE-130: the project whose Learn page (or a subject's) is open. */
   learnProject?: string | null | undefined
+  /** HE-163: the project whose own assistant is open. */
+  assistantProject?: string | null | undefined
   profileOf: ProfileOf
   isPinned: (p: Project) => boolean
   isFavorite: (p: Project) => boolean
@@ -39,6 +41,7 @@ export function ProjectRow({
   active,
   activeProject,
   learnProject,
+  assistantProject,
   profileOf,
   isPinned,
   isFavorite,
@@ -56,12 +59,23 @@ export function ProjectRow({
     pin && (owner !== active ? `In ${owner}, pinned to every profile's sidebar` : "Pinned to every profile's sidebar"),
   ].filter(Boolean)
   const learnOpen = learnProject === p.id
+  // HE-163: its own assistant, on a host that has project assistants.
+  const assistantOpen = assistantProject === p.id
+  const assists = hostHas(
+    hosts.find((h) => h.id === p.host_id),
+    Capability.projectAssistants,
+  )
+  // What it's doing, if it's been opened: "attention" when it needs the user, "running" while it works.
+  const assistantState = useBoard((b) => {
+    const t = Object.values(b.tasks).find((x) => x.host_id === p.host_id && assistantProjectOf(x) === p.id)
+    return t?.status === "needs_attention" ? "attention" : t?.running ? "running" : ""
+  })
   return (
     <div className="group flex min-w-0 flex-1 items-center">
       <NavItem
         className={clsx("min-w-0 flex-1", dim && "opacity-60")}
         title={notes.length ? notes.join("\n") : undefined}
-        active={activeProject === p.id && !learnOpen}
+        active={activeProject === p.id && !learnOpen && !assistantOpen}
         onClick={() => navigate({ name: "board", projectId: p.id })}
         onContextMenu={(e) => projectMenu(e, p)}
         icon={
@@ -80,6 +94,34 @@ export function ProjectRow({
       >
         {p.name}
       </NavItem>
+      {/* HE-163: its own assistant: shown on hover, while it's open or working or needs the user, and always on a phone. */}
+      {assists && (
+        <button
+          type="button"
+          title={`${p.name}'s assistant: a lasting conversation about this project, its tasks and its open work${
+            assistantState === "attention" ? " (it needs your attention)" : assistantState === "running" ? " (it's working)" : ""
+          }`}
+          aria-label={`${p.name}'s assistant`}
+          aria-current={assistantOpen || undefined}
+          onClick={() => navigate({ name: "projectAssistant", projectId: p.id })}
+          className={clsx(
+            "relative ml-0.5 flex h-8 w-7 shrink-0 items-center justify-center rounded-md narrow:h-10 narrow:opacity-100",
+            assistantOpen
+              ? "bg-raised text-accent"
+              : clsx(
+                  "text-faint hover:bg-white/[0.04] hover:text-fg focus-visible:opacity-100",
+                  assistantState !== "" ? "opacity-100" : "opacity-0 group-hover:opacity-100",
+                ),
+          )}
+        >
+          <Bot size={14} />
+          {assistantState === "attention" ? (
+            <span className="absolute top-1.5 right-1 h-1.5 w-1.5 rounded-full bg-st-attention" />
+          ) : assistantState === "running" ? (
+            <span className="absolute top-1.5 right-1 h-1.5 w-1.5 animate-pulse rounded-full bg-accent" />
+          ) : null}
+        </button>
+      )}
       {/* HE-130: its Learn page, while the `learning` experiment is on: shown on hover, while it's open, and always on a phone. */}
       {learning && (
         <button

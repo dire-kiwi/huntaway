@@ -1,4 +1,4 @@
-import { isAssistant } from "@huntaway/client"
+import { isProfileAssistant } from "@huntaway/client"
 import { Bot } from "lucide-react"
 import type { Route } from "../../../router"
 import { useBoard } from "../../../state/board"
@@ -14,7 +14,7 @@ import { Badge, NavItem } from "./NavItem"
 export function AssistantEntry({ route, profile }: { route: Route; profile: string }) {
   const home = useAssistantHome(profile)
   const task = useBoard((s) =>
-    home?.profileId ? Object.values(s.tasks).find((t) => isAssistant(t) && t.host_id === home.hostId && t.profile_id === home.profileId) : undefined,
+    home?.profileId ? Object.values(s.tasks).find((t) => isProfileAssistant(t) && t.host_id === home.hostId && t.profile_id === home.profileId) : undefined,
   )
   const hostName = useBoard((s) => s.hosts.find((h) => h.id === home?.hostId)?.name ?? "its host")
   if (!home) return null

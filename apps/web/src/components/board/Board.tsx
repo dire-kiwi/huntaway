@@ -1,5 +1,5 @@
 import { clsx } from "clsx"
-import { Folder, FolderGit2, Images, Settings2 } from "lucide-react"
+import { Bot, Folder, FolderGit2, Images, Settings2 } from "lucide-react"
 import { useAtom } from "@effect/atom-react"
 import { Effect } from "effect"
 import { useCallback, useMemo, useState } from "react"
@@ -67,6 +67,15 @@ export function Board({ projectId }: { projectId: string }) {
           </div>
           <div className="no-drag ml-auto flex items-center gap-1.5">
             {controls}
+            {/* HE-163: the project's own assistant. */}
+            {hostHas(host, Capability.projectAssistants) && (
+              <IconButton
+                title={`${project.name}'s assistant: a lasting conversation about this project, its tasks and its open work`}
+                onClick={() => navigate({ name: "projectAssistant", projectId })}
+              >
+                <Bot size={15} />
+              </IconButton>
+            )}
             {/* HE-148 */}
             {hostHas(host, Capability.images) && (
               <IconButton title="Generated images" onClick={() => navigate({ name: "images", projectId })}>

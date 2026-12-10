@@ -1026,6 +1026,22 @@ As built in 6.3 (HE-7), published documents. **Replaced in HE-42**: published do
 git folder outside it, no symlinks, a lock per workspace), `Tracked`, `Brief`. Google stays a set-up helper around
 an MCP server.
 
+#### Project assistants (HE-163)
+
+Each project can have an assistant of its own: the profile's kind of thread, made the same way (`Assistant.get`, in one
+transaction that looks first), so the workspace, `Memory`, `AssistantHooks`, tracked work, board tools and the config it
+runs on (`LaunchFacts.threadConfigKey`: the profile's `assistant_config_id`, so a harness picked for the profile's
+assistant, HE-162, is picked for these too) are the same code. It stays in no project (`project_id` null, off every
+board, keyed `A-<n>` with the profile's), and `tasks.assistant_project_id` names its project (migration
+`2026-12-11-project-assistants`: one profile assistant per profile, one assistant per project, the column cascading
+with the project; `ProjectRepo.delete` deletes it and `running` counts it). `Assistant`'s methods take an `Owner`: the
+profile id (as before), or `{ profile, project }` for a project of that profile that isn't archived. The `assistant.*`
+thread and memory calls take `project_id`; a project's assistant is never sent to the profile's assistant host
+(`AssistantHost`), being on the project's. `Prompts` gives it `assistantProject` (the project, its repository, and its
+open tasks on the board), and `prompts/assistant.ts` tells it that in place of the profile assistant's opening, without
+the routines paragraph (routines wake the profile's). Hosts report the `project_assistants` capability; the web shows
+the icon only on hosts that have it.
+
 #### As built in 6.7 (HE-7)
 
 - **Files** (`assistant/`): `Assistant.ts` (get or make the profile's assistant in one transaction that looks first;
