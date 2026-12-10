@@ -1,12 +1,13 @@
 import { useAtom, useAtomValue } from "@effect/atom-react"
-import { isSettled, keyPrefix, mutate, STATUSES, type HostProject as Project, type HostTask as Task } from "@huntaway/client"
-import { Resolution, type Status } from "@huntaway/contracts"
+import { hostHas, isSettled, keyPrefix, mutate, STATUSES, type HostProject as Project, type HostTask as Task } from "@huntaway/client"
+import { Capability, Resolution, type Status } from "@huntaway/contracts"
 import { clsx } from "clsx"
 import { Effect, Schema } from "effect"
 import {
   Archive,
   ArrowDownWideNarrow,
   Bell,
+  Bot,
   ChartColumn,
   CheckCircle2,
   ChevronRight,
@@ -165,6 +166,11 @@ export function ThreadSidebar({
     profileProjects.some((p) => `${p.host_id}:${p.id}` === projectFilter || p.id === projectFilter)
       ? projectFilter
       : null
+
+  // HE-163: the project picked in the filter, whose own assistant opens beside it (on a host that has project assistants).
+  const pickedProject = profileProjects.find((p) => `${p.host_id}:${p.id}` === validFilter || p.id === validFilter)
+  const pickedHost = useBoard((s) => s.hosts.find((h) => h.id === pickedProject?.host_id))
+  const assistantFor = pickedProject && hostHas(pickedHost, Capability.projectAssistants) ? pickedProject : undefined
 
   const buckets = useMemo(
     () => partitionInbox(scopedTasks, { now, sort, projectFilter: validFilter, search, projectOf }),
@@ -467,6 +473,16 @@ export function ThreadSidebar({
               <option value={NO_PROJECT_FILTER}>Scratch / no project ({countsByProject.noProject})</option>
             )}
           </Select>
+          {assistantFor && (
+            <IconButton
+              className="h-7 w-7 shrink-0 border border-line bg-bg/70"
+              title={`${assistantFor.name}'s assistant: a lasting conversation about this project, its tasks and its open work`}
+              aria-label={`${assistantFor.name}'s assistant`}
+              onClick={() => navigate({ name: "projectAssistant", projectId: assistantFor.id })}
+            >
+              <Bot size={13} />
+            </IconButton>
+          )}
           <IconButton
             className="h-7 w-7 shrink-0 border border-line bg-bg/70"
             title={

@@ -1,5 +1,5 @@
 import { useAtomMount, useAtomValue } from "@effect/atom-react"
-import { isAssistant, isGroupTask, isLearningThread, isRoutine } from "@huntaway/client"
+import { assistantProjectOf, isAssistant, isGroupTask, isLearningThread, isRoutine } from "@huntaway/client"
 import { Effect } from "effect"
 import { AsyncResult, Atom } from "effect/reactivity"
 import { clsx } from "clsx"
@@ -35,6 +35,7 @@ const Guide = lazy(() => import("./components/settings/Guide").then((m) => ({ de
 const HostPage = lazy(() => import("./components/settings/HostPage").then((m) => ({ default: m.HostPage })))
 const Onboarding = lazy(() => import("./components/settings/Onboarding").then((m) => ({ default: m.Onboarding })))
 const AssistantPage = lazy(() => import("./components/task/AssistantPage").then((m) => ({ default: m.AssistantPage })))
+const ProjectAssistantPage = lazy(() => import("./components/task/ProjectAssistantPage").then((m) => ({ default: m.ProjectAssistantPage })))
 const PluginPage = lazy(() => import("./components/plugins/PluginPage").then((m) => ({ default: m.PluginPage })))
 // HE-130: the Learn pages and a subject's page.
 const ProjectLearnPage = lazy(() => import("./components/learning/LearnPage").then((m) => ({ default: m.ProjectLearnPage })))
@@ -87,7 +88,9 @@ export function App() {
   // In thread-first mode (HE-160), tasks stay directly on `/t/<id>` beside the thread inbox sidebar.
   useEffect(() => {
     if (!routeTask) return
-    // A profile's assistant has a page of its own; its routines' threads are on no board.
+    // A profile's assistant has a page of its own, and so has a project's (HE-163); its routines' threads are on no board.
+    const assistantProject = assistantProjectOf(routeTask)
+    if (assistantProject !== null) return navigate(href({ name: "projectAssistant", projectId: assistantProject }), { replace: true })
     if (isAssistant(routeTask)) {
       if (routeProfile !== undefined) navigate(`/assistant/${encodeURIComponent(routeProfile)}`, { replace: true })
       return
@@ -223,6 +226,7 @@ export function App() {
                   (threadsMode ? <ThreadWorkspace key={`${route.hostId}:${route.group}`} /> : <GroupBoard hostId={route.hostId} group={route.group} />)}
                 {route.name === "task" && (views ? <views.TaskView taskId={route.taskId} /> : viewsFailed ? <ChunkError /> : <PageLoading />)}
                 {route.name === "assistant" && <AssistantPage key={route.profile} profile={route.profile} />}
+                {route.name === "projectAssistant" && <ProjectAssistantPage key={route.projectId} projectId={route.projectId} />}
                 {route.name === "projectSettings" && <ProjectSettings key={route.projectId} projectId={route.projectId} tab={route.tab} />}
                 {route.name === "settings" && <Settings tab={route.tab} />}
                 {route.name === "analytics" && <Analytics profile={route.profile ?? null} />}

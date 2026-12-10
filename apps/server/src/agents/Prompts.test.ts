@@ -66,7 +66,9 @@ describe("Prompts", () => {
       assert.include(text, "Don't change the repository, commit, push, open or merge pull requests yourself.")
       // The profile's own assistant is told what it always was.
       const own = yield* (yield* Assistant).get(me.id)
-      assert.isTrue((yield* prompts.system(own.id, { codex: false, permission_mode: "default" })).startsWith("You are the personal assistant of this Huntaway profile"))
+      assert.isTrue(
+        (yield* prompts.system(own.id, { codex: false, permission_mode: "default" })).startsWith("You are the personal assistant of this Huntaway profile"),
+      )
     }).pipe(Effect.scoped, Effect.provide(TestBoard())),
   )
 

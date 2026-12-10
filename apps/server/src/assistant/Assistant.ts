@@ -1,7 +1,18 @@
 import { Context, Effect, Layer, Option, Schema } from "effect"
 import { SecureRandom } from "effect/crypto"
 import { Conflict, Invalid, NotFound, TaskId, Unavailable } from "@huntaway/contracts"
-import type { MemoryCommit, MemoryDiff, MemoryFileContent, MemoryOverview, MemoryWrite, Profile, ProfileId, Project, ProjectId, Task } from "@huntaway/contracts"
+import type {
+  MemoryCommit,
+  MemoryDiff,
+  MemoryFileContent,
+  MemoryOverview,
+  MemoryWrite,
+  Profile,
+  ProfileId,
+  Project,
+  ProjectId,
+  Task,
+} from "@huntaway/contracts"
 import { Permissions } from "../permissions/Permissions.ts"
 import { Questions } from "../permissions/Questions.ts"
 import { nowTimestamp, rowsOf } from "../platform/columns.ts"

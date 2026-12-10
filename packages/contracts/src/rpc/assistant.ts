@@ -36,10 +36,7 @@ export class AssistantRpcs extends RpcGroup.make(
   /** The profile's assistant (or its project's), made the first time it's asked for. */
   Rpc.make("assistant.get", { payload: { ...owner, ...here }, success: AssistantTask, error: Errors }).annotate(RequiredScope, "read"),
   /** Sends the user's message to the assistant (starting its agent or steering it), settling its pending questions. */
-  Rpc.make("assistant.send", { payload: { ...owner, ...here, text: Schema.String }, success: AssistantTask, error: Errors }).annotate(
-    RequiredScope,
-    "operate",
-  ),
+  Rpc.make("assistant.send", { payload: { ...owner, ...here, text: Schema.String }, success: AssistantTask, error: Errors }).annotate(RequiredScope, "operate"),
   /** Its workspace's files, and how much of each a run is told. */
   Rpc.make("assistant.memory", { payload: owner, success: MemoryOverview, error: Errors }).annotate(RequiredScope, "read"),
   /** A file in its workspace, now or as it was in commit `rev`. */

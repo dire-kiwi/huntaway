@@ -46,7 +46,7 @@ export function useActiveProfile({
   // The sidebar lists the projects of one profile (and the pinned ones): the profile whose board
   // is open, else the one picked last. Opening a project it doesn't list moves to its profile.
   const openProjectsAt = (r: Route, task: Task | undefined) =>
-    r.name === "board" || r.name === "projectSettings" || r.name === "learn" || r.name === "images"
+    r.name === "board" || r.name === "projectSettings" || r.name === "learn" || r.name === "images" || r.name === "projectAssistant"
       ? projects.filter((p) => p.id === r.projectId)
       : task?.project_id
         ? projects.filter((p) => p.host_id === task.host_id && p.id === task.project_id)
@@ -92,7 +92,7 @@ export function useActiveProfile({
       ? route.profile === active
       : route.name === "task"
         ? threadsMode && routeTask !== undefined && profileOf(routeTask) === active
-        : route.name === "board" || route.name === "projectSettings" || route.name === "learn" || route.name === "images"
+        : route.name === "board" || route.name === "projectSettings" || route.name === "learn" || route.name === "images" || route.name === "projectAssistant"
           ? openProjects.length > 0
           : route.name === "group"
             ? loaded

@@ -2,8 +2,8 @@
 // Edit them, see each file's history and restore a version, or import what another assistant knows about you
 // (`assistant.memory`, `memoryFile`, `writeMemoryFile`, `memoryHistory`, `memoryDiff`, `restoreMemory`, `importMemory`).
 import { useAtomRefresh, useAtomSet, useAtomValue } from "@effect/atom-react"
-import { mutate, query, type HostTask as Task, type QueryResult } from "@huntaway/client"
-import { ProfileId, type MemoryCommit, type MemoryFileInfo } from "@huntaway/contracts"
+import { assistantOwner, mutate, query, type HostTask as Task, type QueryResult } from "@huntaway/client"
+import type { MemoryCommit, MemoryFileInfo } from "@huntaway/contracts"
 import { clsx } from "clsx"
 import { Cause, Exit } from "effect"
 import { AsyncResult, Atom } from "effect/reactivity"
@@ -43,16 +43,17 @@ const fileStates = Atom.family((_key: string) => Atom.make(UNTOUCHED).pipe(Atom.
 /** A memory file of a task's assistant. */
 interface FileRef {
   readonly host: string
-  readonly profile: string
+  /** Whose assistant: its profile, and its project for a project's (HE-163). */
+  readonly owner: ReturnType<typeof assistantOwner>
   readonly path: string
   /** What its state is kept by: host, task and path. */
   readonly key: string
 }
 
-const fileRef = (task: Task, path: string): FileRef => ({ host: task.host_id, profile: task.profile_id, path, key: `${task.host_id}:${task.id}:${path}` })
+const fileRef = (task: Task, path: string): FileRef => ({ host: task.host_id, owner: assistantOwner(task), path, key: `${task.host_id}:${task.id}:${path}` })
 
 /** What's in the file now, read again as the assistant's turns start and end, and after a change of its memory. */
-const fileRead = (f: FileRef) => query("assistant.memoryFile", f.host, { profile_id: ProfileId.make(f.profile), path: f.path })
+const fileRead = (f: FileRef) => query("assistant.memoryFile", f.host, { ...f.owner, path: f.path })
 
 /** A file that isn't there yet: nothing to read (its base is null). */
 const NO_FILE: Atom.Atom<QueryResult<"assistant.memoryFile">> = Atom.make(AsyncResult.initial())
@@ -70,7 +71,7 @@ function saveFile(f: FileRef, exists: boolean, content: string, base: string | n
   if (registry.get(atom).saving) return Promise.resolve(null)
   registry.update(atom, (s) => ({ ...s, saving: true, conflict: false }))
   const write = mutate("assistant.writeMemoryFile", f.host, {
-    profile_id: ProfileId.make(f.profile),
+    ...f.owner,
     path: f.path,
     content,
     expected: base,
@@ -101,7 +102,7 @@ const TITLES: Record<MemoryFileInfo["kind"], string> = { user: "About you", memo
 
 export function MemoryView({ task, onShowThread }: { task: Task; onShowThread: () => void }) {
   // Read again whenever a turn starts or ends, as the assistant may have changed its files, and after a change of them.
-  const read = useAtomValue(query("assistant.memory", task.host_id, { profile_id: ProfileId.make(task.profile_id) }))
+  const read = useAtomValue(query("assistant.memory", task.host_id, assistantOwner(task)))
   const overview = resultValue(read)
   const error = resultError(read)
   const [path, setPath] = useState("USER.md")
@@ -250,7 +251,7 @@ function FileEditor({
   const fileAtom = exists ? fileRead(ref) : NO_FILE
   const read = useAtomValue(fileAtom)
   const refresh = useAtomRefresh(fileAtom)
-  const refreshList = useAtomRefresh(query("assistant.memory", task.host_id, { profile_id: ProfileId.make(task.profile_id) }))
+  const refreshList = useAtomRefresh(query("assistant.memory", task.host_id, assistantOwner(task)))
   const readValue = resultValue(read)
   const there = !exists ? null : readValue?.content
   const shown = state.written && state.written.over === readValue ? state.written.content : there
@@ -390,7 +391,7 @@ function FileEditor({
 
 function HistoryList({ task, path, viewing, onView }: { task: Task; path: string; viewing: MemoryCommit | undefined; onView: (c: MemoryCommit) => void }) {
   // Read again as the file is (the assistant's turns, a change of the memory).
-  const read = useAtomValue(query("assistant.memoryHistory", task.host_id, { profile_id: ProfileId.make(task.profile_id), path }))
+  const read = useAtomValue(query("assistant.memoryHistory", task.host_id, { ...assistantOwner(task), path }))
   const commits = resultValue(read)?.commits
   const error = resultError(read)
   return (
@@ -446,15 +447,15 @@ function CommitView({
   onBack: () => void
   onRestored: (content: string) => void
 }) {
-  const profile_id = ProfileId.make(task.profile_id)
-  const read = useAtomValue(query("assistant.memoryDiff", task.host_id, { profile_id, rev: commit.sha, path }))
+  const owner = assistantOwner(task)
+  const read = useAtomValue(query("assistant.memoryDiff", task.host_id, { ...owner, rev: commit.sha, path }))
   const diff = resultValue(read)?.diff
   const [restoring, restoreMemory] = useMutation("assistant.restoreMemory")
   const busy = restoring.busy
   const error = restoring.error ?? resultError(read)
   const restore = () => {
     if (busy || (dirty && !window.confirm(`Restoring drops the changes you haven't saved to ${path}.`))) return
-    void restoreMemory(task.host_id, { profile_id, path, rev: commit.sha }).then((exit) => {
+    void restoreMemory(task.host_id, { ...owner, path, rev: commit.sha }).then((exit) => {
       if (Exit.isSuccess(exit)) onRestored(exit.value.content)
     })
   }
@@ -514,7 +515,7 @@ function ImportDialog({ task, prompt, onClose, onSent }: { task: Task; prompt: s
   const [{ busy, error }, importMemory] = useMutation("assistant.importMemory")
   const send = () => {
     if (!text.trim() || busy) return
-    void importMemory(task.host_id, { profile_id: ProfileId.make(task.profile_id), text }).then((exit) => {
+    void importMemory(task.host_id, { ...assistantOwner(task), text }).then((exit) => {
       if (Exit.isSuccess(exit)) onSent()
     })
   }

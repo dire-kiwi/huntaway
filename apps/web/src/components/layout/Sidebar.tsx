@@ -125,7 +125,8 @@ export function Sidebar({ route, drawer }: { route: Route; drawer?: boolean | un
   // Add project (6.11).
   const [adding, setAdding] = useState(false)
   const learnProject = route.name === "learn" ? route.projectId : null
-  const row: RowProps = { stats: stats.by, hosts, grouped, active, activeProject, learnProject, profileOf, isPinned, isFavorite, projectMenu }
+  const assistantProject = route.name === "projectAssistant" ? route.projectId : null
+  const row: RowProps = { stats: stats.by, hosts, grouped, active, activeProject, learnProject, assistantProject, profileOf, isPinned, isFavorite, projectMenu }
 
   if (mode === "threads") {
     return (
