@@ -89,21 +89,22 @@ export function useSubmit(p: {
   // A draft brought back (by Add another) has its files and Asana tasks where its own tokens send it, so they're put
   // back after the move there above has dropped those of where the dialog was.
   // So is the note of the task just created, which the move drops.
-  const [restoring, setRestoring] = useState<{ draft: Draft; made: { key: string; title: string } } | null>(null)
-  const onRestore = useRef((_back: { draft: Draft; made: { key: string; title: string } }) => {})
+  const [restoring, setRestoring] = useState<{ draft: Draft | null; made: { key: string; title: string } | null } | null>(null)
+  const onRestore = useRef((_back: { draft: Draft | null; made: { key: string; title: string } | null }) => {})
   useLayoutEffect(() => {
     onRestore.current = ({ draft: theirs, made }) => {
       setRestoring(null)
       attach.clear()
-      setLinks(theirs.links ?? [])
-      setPending(theirs.fanout ?? null)
-      attach.restore(theirs.files)
-      setCreated(made)
+      setLinks(theirs?.links ?? [])
+      setPending(theirs?.fanout ?? null)
+      if (theirs?.files.length) attach.restore(theirs.files)
+      if (made !== null) setCreated(made)
     }
   })
   useEffect(() => {
     if (restoring) onRestore.current(restoring)
   }, [restoring])
+  const restoreDraft = (theirs: Draft | null) => setRestoring({ draft: theirs, made: null })
 
   // Ctrl+Enter in an `in:` being typed takes it as it is first (and what it brings, from the next render on), so what's
   // created is what the text says.
@@ -270,5 +271,5 @@ export function useSubmit(p: {
     submitNow.current()
   }, [settling])
 
-  return { busy, err, created, submit, whenLoaded }
+  return { busy, err, created, submit, whenLoaded, restoreDraft }
 }

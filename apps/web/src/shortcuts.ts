@@ -6,10 +6,20 @@
 import { useSyncExternalStore } from "react"
 import { parseJson, toJson } from "./components/ui/json"
 
+const MAC = /Mac|iPhone|iPad/.test(globalThis.navigator?.platform ?? "")
+
+/** The fixed Ctrl/Cmd+K chord that opens project search from anywhere. */
+export const PROJECT_SEARCH_CHORD = MAC ? "⌘K" : "Ctrl+K"
+
+/** Whether a key press is the Ctrl+K / Cmd+K chord for project search. */
+export const isProjectSearchChord = (e: KeyboardEvent) => (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && !e.isComposing && e.key.toLowerCase() === "k"
+
 export const SHORTCUTS = [
   { id: "profile.next", group: "Anywhere", label: "Next profile", key: "p" },
   { id: "profile.previous", group: "Anywhere", label: "Previous profile", key: "P" },
   { id: "assistant", group: "Anywhere", label: "Open the profile's assistant", key: "a" },
+  { id: "project.search", group: "Anywhere", label: "Search projects", key: "g" },
+  { id: "task.new", group: "Anywhere", label: "New task", key: "c" },
   { id: "search", group: "Board", label: "Go to the search field", key: "/" },
   { id: "triage.next", group: "Triage view", label: "Next task", key: "j" },
   { id: "triage.previous", group: "Triage view", label: "Previous task", key: "k" },
@@ -23,13 +33,14 @@ export type ShortcutKeys = Record<ShortcutId, string>
 /** The keys that are what they are: for the settings page's list. */
 export const FIXED_SHORTCUTS: { group: string; label: string; keys: string }[] = [
   { group: "Anywhere", label: "Close the open dialog, menu, panel or task", keys: "Esc" },
-  { group: "Anywhere", label: "Submit a dialog or an editor", keys: /Mac|iPhone|iPad/.test(globalThis.navigator?.platform ?? "") ? "⌘↵" : "Ctrl+Enter" },
+  { group: "Anywhere", label: "Search projects", keys: PROJECT_SEARCH_CHORD },
+  { group: "Anywhere", label: "Submit a dialog or an editor", keys: MAC ? "⌘↵" : "Ctrl+Enter" },
   { group: "Anywhere", label: "Pick an answer on the latest question card", keys: "1–9" },
   // HE-89: in a message field (components/task/Dictation.tsx).
   {
     group: "Anywhere",
     label: "Dictate into the message field: press to start and again to finish, or hold while you speak",
-    keys: /Mac|iPhone|iPad/.test(globalThis.navigator?.platform ?? "") ? "⌘⇧D" : "Ctrl+Shift+D",
+    keys: MAC ? "⌘⇧D" : "Ctrl+Shift+D",
   },
   { group: "Triage view", label: "Open the task's thread", keys: "Enter" },
   { group: "Compare view, one at a time", label: "Next or previous task", keys: "→ ←" },
@@ -41,6 +52,8 @@ export const DEFAULT_SHORTCUTS: ShortcutKeys = {
   "profile.next": "p",
   "profile.previous": "P",
   assistant: "a",
+  "project.search": "g",
+  "task.new": "c",
   search: "/",
   "triage.next": "j",
   "triage.previous": "k",
@@ -52,7 +65,7 @@ export const DEFAULT_SHORTCUTS: ShortcutKeys = {
 export const isShortcutKey = (key: unknown): key is string => typeof key === "string" && Array.from(key).length === 1 && key.trim() !== ""
 
 /** Where a shortcut's key is live: the compare view is over the page, and the search field is in every view of a board, the triage view too. */
-const place = (id: ShortcutId) => (id.startsWith("compare.") ? "compare" : id.startsWith("profile.") || id === "assistant" ? "anywhere" : "board")
+const place = (id: ShortcutId) => (id.startsWith("compare.") ? "compare" : SHORTCUTS.find((s) => s.id === id)?.group === "Anywhere" ? "anywhere" : "board")
 /** Whether two shortcuts are live at once: one that works anywhere is, with every other. */
 const together = (a: ShortcutId, b: ShortcutId) => place(a) === place(b) || place(a) === "anywhere" || place(b) === "anywhere"
 

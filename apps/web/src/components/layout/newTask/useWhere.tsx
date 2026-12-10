@@ -4,7 +4,7 @@ import type { HostProfile as Profile, HostProject as Project } from "@huntaway/c
 import { lastValue, placeWords, resolveTokens, type Vocab } from "../taskTokens"
 import { useHost } from "../../boardHelpers"
 import { SCRATCH_TYPE } from "../../task/documentInfo"
-import { draftKey, groupTarget, loadDraft, PROJECT_KEY, scratchTarget } from "./draft"
+import { draftKey, groupTarget, loadDraft, PROJECT_KEY, scratchTarget, type Draft } from "./draft"
 import type { EditorText } from "./useEditorText"
 import { GROUP_WORD, NONE_WORD, typeWord, type NewTaskType } from "./words"
 import { useBoard } from "../../../state/board"
@@ -17,13 +17,15 @@ export interface Opened {
   scratch?: Profile | null | undefined
   /** The pen it goes in, if it was opened on a pen's tab or row. */
   pen?: string | undefined
+  /** Keep `initial` instead of restoring a saved scratch/group choice from `PROJECT_KEY`. */
+  preferInitial?: boolean | undefined
 }
 
 export type Origin = ReturnType<typeof useOrigin>
 export type Where = ReturnType<typeof useWhere>
 
 /** Where the task goes without an `in:`, and the draft kept there. */
-export function useOrigin({ initial, projects, groupName, scratch }: Opened) {
+export function useOrigin({ initial, projects, groupName, scratch, preferInitial }: Opened) {
   const hosts = useBoard((s) => s.hosts)
   // A group task goes in the first project's profile and host, and remembers its options per group.
   const group = initial ? groupName : undefined
@@ -32,8 +34,8 @@ export function useOrigin({ initial, projects, groupName, scratch }: Opened) {
   // It's kept by id, so it's the project as the board has it now (a refresh can find a repository became git's).
   const [base, setBase] = useState(() => ({
     projectId: initial?.id,
-    noProject: !!scratch && (!initial || localStorage.getItem(PROJECT_KEY) === scratchTarget(scratch)),
-    asGroup: !!group && !!initial && localStorage.getItem(PROJECT_KEY) === groupTarget(initial.host_id, group),
+    noProject: !!scratch && (!initial || (!preferInitial && localStorage.getItem(PROJECT_KEY) === scratchTarget(scratch))),
+    asGroup: !!group && !!initial && !preferInitial && localStorage.getItem(PROJECT_KEY) === groupTarget(initial.host_id, group),
   }))
   const baseProject = (initial?.id === base.projectId ? initial : projects?.find((p) => p.id === base.projectId)) ?? initial
   const basePref =
@@ -44,8 +46,8 @@ export function useOrigin({ initial, projects, groupName, scratch }: Opened) {
         : (baseProject?.id ?? "")
   // The draft is kept where the dialog starts, wherever its tokens send the task, so it comes back with them.
   const draft = draftKey(basePref)
-  const [saved] = useState(() => loadDraft(draft))
-  return { hosts, group, base, setBase, baseProject, draft, saved }
+  const [saved, setSaved] = useState<Draft | null>(() => loadDraft(draft))
+  return { hosts, group, base, setBase, baseProject, draft, saved, setSaved }
 }
 
 /** Where it goes (by an `in:`, or a type that goes elsewhere) and the types it can be there. */

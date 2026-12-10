@@ -21,6 +21,7 @@ export function Editor({
   where: { noProject, asGroup, target },
   tok: { tokens, taskType, docType },
   attach,
+  autoFocus = true,
 }: {
   ed: EditorText
   completion: Completion
@@ -28,6 +29,7 @@ export function Editor({
   where: Where
   tok: Tokens
   attach: AttachmentDraft
+  autoFocus?: boolean | undefined
 }) {
   const { description, setDescription, input, caret, setCaret, focused, setFocused, setClosedAt, completing, found, edit } = ed
   // `@` lists projects and tasks to put the key of (HA-303), as the agent of the profile it goes in names them.
@@ -103,7 +105,7 @@ export function Editor({
       </div>
       <textarea
         ref={input}
-        autoFocus
+        autoFocus={autoFocus}
         rows={8}
         spellCheck={false}
         aria-label="Description"

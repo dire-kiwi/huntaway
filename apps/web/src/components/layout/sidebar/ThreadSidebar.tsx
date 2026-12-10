@@ -23,6 +23,7 @@ import {
 import { useCallback, useMemo, useState, type MouseEvent, type ReactNode } from "react"
 import { useDrawer } from "../../../narrow"
 import { type Route } from "../../../router"
+import { PROJECT_SEARCH_CHORD, useShortcutKeys } from "../../../shortcuts"
 import { deletedTasksAtom, useBoard } from "../../../state/board"
 import { exitError, runExit } from "../../../state/mutation"
 import { inboxOpenSectionsAtom, inboxProjectAtom, inboxSortAtom, type LayoutMode } from "../../../state/prefs"
@@ -95,6 +96,7 @@ export function ThreadSidebar({
   profileOf,
   mode,
   onSwitchMode,
+  onOpenProjectSearch,
 }: {
   route: Route
   drawer?: boolean | undefined
@@ -104,7 +106,9 @@ export function ThreadSidebar({
   profileOf: ProfileOf
   mode: LayoutMode
   onSwitchMode: (next: LayoutMode) => void
+  onOpenProjectSearch: () => void
 }) {
+  const keys = useShortcutKeys()
   const profiles = useBoard((s) => s.profiles)
   const hosts = useBoard((s) => s.hosts)
   const projects = useBoard((s) => s.projects)
@@ -361,7 +365,13 @@ export function ThreadSidebar({
         />
         <div className="no-drag ml-auto flex items-center gap-1">
           {canAddTask && (
-            <Button size="sm" variant="primary" title="Start a new thread" onClick={() => setAddingTask(true)} className="h-7 gap-1 px-2 text-[11.5px]">
+            <Button
+              size="sm"
+              variant="primary"
+              title={`Start a new thread (${keys["task.new"]})`}
+              onClick={() => setAddingTask(true)}
+              className="h-7 gap-1 px-2 text-[11.5px]"
+            >
               <Plus size={13} />
               <span>New</span>
             </Button>
@@ -478,6 +488,14 @@ export function ThreadSidebar({
             onClick={() => setSort(sort === "priority" ? "recent" : "priority")}
           >
             {sort === "priority" ? <ArrowDownWideNarrow size={13} /> : <Clock size={13} />}
+          </IconButton>
+          <IconButton
+            className="h-7 w-7 shrink-0 border border-line bg-bg/70"
+            title={`Search projects (${keys["project.search"]} or ${PROJECT_SEARCH_CHORD})`}
+            aria-label="Search projects"
+            onClick={onOpenProjectSearch}
+          >
+            <Search size={13} />
           </IconButton>
           <IconButton
             className="h-7 w-7 shrink-0 border border-line bg-bg/70"
@@ -672,6 +690,8 @@ export function ThreadSidebar({
           project={defaultNewProject}
           projects={targets.length > 1 || scratch ? targets : undefined}
           scratch={scratch}
+          preferInitial={filteredProjectObj !== undefined}
+          autoOpenProject
           status="todo"
           onClose={() => setAddingTask(false)}
           onCreated={(made) => {

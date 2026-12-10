@@ -1,14 +1,18 @@
+import { useMemo } from "react"
 import { type HostProfile as Profile, type HostProject as Project, type HostTask as Task } from "@huntaway/client"
 import type { Status } from "@huntaway/contracts"
 import { DraftAttachments } from "../task/Attachments"
 import { asanaLink, AsanaPicker } from "../task/ExternalLinks"
 import { Modal } from "../ui"
+import { removeTokens } from "./taskTokens"
 import { submitBlocks } from "./newTask/blocks"
+import { draftKey, groupTarget, loadDraft, scratchTarget } from "./newTask/draft"
 import { Editor, Legend } from "./newTask/Editor"
 import { Footer } from "./newTask/Footer"
 import { Notes } from "./newTask/Notes"
 import { AlsoIn } from "./newTask/AlsoIn"
 import { OptionsRow } from "./newTask/OptionsRow"
+import { ProjectPicker, type PlaceChoice } from "./newTask/ProjectPicker"
 import { ReadsAs } from "./newTask/ReadsAs"
 import { useAgentChoice } from "./newTask/useAgentChoice"
 import { useCompletion } from "./newTask/useCompletion"
@@ -35,6 +39,8 @@ export function NewTaskModal({
   status = "todo",
   onCreated,
   pen,
+  autoOpenProject = false,
+  preferInitial = false,
 }: {
   /** Where it goes. Without one, it can only be a scratch task (`scratch`). */
   project?: Project | undefined
@@ -53,11 +59,50 @@ export function NewTaskModal({
    * in it, as `onCreated` hears only of its lead (HE-120).
    */
   pen?: string | undefined
+  /** Open and focus the project picker automatically on mount (global new task button or new task shortcut, HE-161). */
+  autoOpenProject?: boolean | undefined
+  /** Start at `project` rather than restoring a saved scratch/group target from `PROJECT_KEY`. */
+  preferInitial?: boolean | undefined
 }) {
-  const opened = { initial, projects, groupName, scratch, pen }
+  const opened = { initial, projects, groupName, scratch, pen, preferInitial }
   // Where the dialog starts and its draft, the text, where its `in:` (or type) sends it, and what it runs with there.
   const origin = useOrigin(opened)
-  const ed = useEditorText(origin.saved)
+  const { group, hosts } = origin
+  const hostCount = hosts.length
+  const placeChoices = useMemo<PlaceChoice[]>(() => {
+    const list: PlaceChoice[] = (projects ?? []).map((p) => ({
+      kind: "project",
+      project: p,
+      value: `p:${p.host_id}:${p.id}`,
+      key: p.key,
+      label: p.name,
+      host: hostCount > 1 ? hosts.find((h) => h.id === p.host_id)?.name : undefined,
+      group: p.group_name ?? undefined,
+    }))
+    if (group) {
+      list.push({
+        kind: "group",
+        group,
+        value: `group:${group}`,
+        label: `Group task (${group})`,
+        hint: "Plans across the group",
+      })
+    }
+    if (scratch) {
+      list.push({
+        kind: "scratch",
+        profile: scratch,
+        value: `scratch:${scratch.host_id}:${scratch.id}`,
+        label: `No project (${scratch.name})`,
+        hint: "Scratch task",
+      })
+    }
+    return list
+  }, [projects, group, hosts, hostCount, scratch])
+  const hasProjectChoice = placeChoices.length > 1
+  const autoOpen = autoOpenProject && hasProjectChoice
+
+  const ed = useEditorText(origin.saved, !autoOpen)
   const place = useWhere(opened, origin, ed)
   const agent = useAgentChoice(place)
   const tok = useTokens(place, agent, ed, origin.saved)
@@ -68,15 +113,13 @@ export function NewTaskModal({
   const completion = useCompletion(opened, origin, ed, place, agent, tok)
   const layout = useEditorLayout(ed, completion)
 
-  const { group, hosts } = origin
   const { project, noProject, asGroup, host } = place
   const { noun, docType } = tok
   const { attach, pickingLink, setPickingLink, links, setLinks } = kept
-  const { description, input, edit } = ed
+  const { description, input, edit, focusEditor } = ed
   const { target } = place
   const { text } = tok
   const { submit } = submission
-  const hostCount = hosts.length
   const where = noProject
     ? scratch?.name
     : asGroup
@@ -84,6 +127,64 @@ export function NewTaskModal({
         ? `the ${group} group`
         : group
       : `${project?.name}${hostCount > 1 && projects?.some((p) => p.host_id !== project?.host_id) ? ` (${host?.name})` : ""}`
+
+  const selectedPlaceValue =
+    noProject && scratch
+      ? `scratch:${scratch.host_id}:${scratch.id}`
+      : asGroup && group
+        ? `group:${group}`
+        : project
+          ? `p:${project.host_id}:${project.id}`
+          : ""
+
+  const onPickPlace = (choice: PlaceChoice) => {
+    const nextBase =
+      choice.kind === "project"
+        ? { projectId: choice.project.id, noProject: false, asGroup: false }
+        : choice.kind === "group"
+          ? { projectId: origin.base.projectId ?? initial?.id, noProject: false, asGroup: true }
+          : { projectId: origin.base.projectId ?? initial?.id, noProject: true, asGroup: false }
+    const nextPref =
+      choice.kind === "scratch"
+        ? scratchTarget(choice.profile)
+        : choice.kind === "group"
+          ? groupTarget(origin.baseProject?.host_id ?? initial?.host_id ?? "", choice.group)
+          : choice.project.id
+    const nextDraftKey = draftKey(nextPref)
+    const inTokens = tok.tokens.filter((t) => t.prefix === "in:" && t.value !== undefined)
+    const hasInToken = inTokens.length > 0
+    const pristine =
+      !hasInToken &&
+      description === (origin.saved?.description ?? "") &&
+      attach.files.length === (origin.saved?.files.length ?? 0) &&
+      links.length === (origin.saved?.links?.length ?? 0)
+
+    if (nextDraftKey === origin.draft && !hasInToken) {
+      origin.setBase(nextBase)
+      focusEditor()
+      return
+    }
+
+    if (pristine) {
+      const theirs = loadDraft(nextDraftKey)
+      origin.setBase(nextBase)
+      origin.setSaved(theirs)
+      const nextText = theirs?.description ?? ""
+      edit(nextText, nextText.length)
+      submission.restoreDraft(theirs)
+      return
+    }
+
+    if (origin.saved === null && origin.draft !== nextDraftKey) localStorage.removeItem(origin.draft)
+    origin.setBase(nextBase)
+    origin.setSaved(null)
+    if (hasInToken) {
+      const nextText = removeTokens(description, inTokens)
+      edit(nextText, nextText.length)
+    } else {
+      focusEditor()
+    }
+  }
 
   return (
     <Modal
@@ -108,7 +209,10 @@ export function NewTaskModal({
           submit()
         }}
       >
-        <Editor ed={ed} completion={completion} layout={layout} where={place} tok={tok} attach={attach} />
+        {hasProjectChoice && (
+          <ProjectPicker choices={placeChoices} selectedValue={selectedPlaceValue} autoOpen={autoOpen} onPick={onPickPlace} onFocusEditor={focusEditor} />
+        )}
+        <Editor ed={ed} completion={completion} layout={layout} where={place} tok={tok} attach={attach} autoFocus={!autoOpen} />
         <DraftAttachments draft={attach} hostId={target.host_id} />
         <ReadsAs opened={opened} origin={origin} where={place} agent={agent} tok={tok} />
         <Legend completion={completion} />
