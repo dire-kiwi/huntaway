@@ -10,15 +10,26 @@ import { PublicHandlers } from "./public.ts"
 // browser that asks, only with `--open-token`, and on a loopback-only server only for a loopback `Host` header, so a page
 // on another site that rebinds its name to 127.0.0.1 can't read it.
 
-/** What `public.openToken` answers a request with `Host: host` (none for undefined) on a server started with `config`. */
-const ask = (config: Partial<ServerConfigShape>, host: string | undefined) =>
+/**
+ * What `public.openToken` answers requests with each of `hosts` as their `Host` header (none for undefined) on one server
+ * started with `config`: one board for them all, as building a board is most of the time a request takes.
+ */
+const askEach = (config: Partial<ServerConfigShape>, hosts: ReadonlyArray<string | undefined>) =>
   Effect.gen(function* () {
     const client = yield* RpcTest.makeClient(PublicRpcs)
-    return yield* client["public.openToken"](undefined, { headers: host === undefined ? {} : { host } }).pipe(
-      Effect.map((r) => r.token),
-      Effect.catchTag("NotFound", () => Effect.succeed(null)),
+    return yield* Effect.forEach(
+      hosts,
+      (host) =>
+        client["public.openToken"](undefined, { headers: host === undefined ? {} : { host } }).pipe(
+          Effect.map((r): string | null => r.token),
+          Effect.catchTag("NotFound", () => Effect.succeed(null)),
+        ),
+      { concurrency: 1 },
     )
   }).pipe(Effect.scoped, Effect.provide(PublicHandlers.pipe(Layer.provideMerge(TestBoard(config)))))
+
+/** What `public.openToken` answers a request with `Host: host` on a server started with `config`. */
+const ask = (config: Partial<ServerConfigShape>, host: string | undefined) => Effect.map(askEach(config, [host]), (answers) => answers[0] ?? null)
 
 describe("public.openToken", () => {
   it.effect("is not there without --open-token", () =>
@@ -37,13 +48,12 @@ describe("public.openToken", () => {
 
   it.effect("on a loopback-only server, gives it only for a loopback Host header", () =>
     Effect.gen(function* () {
+      const loopback = ["127.0.0.1:7878", "localhost:80", "LOCALHOST", "[::1]:9", "127.0.0.1"]
+      const others = ["attacker.example:7878", "127.0.0.1.evil.test", "localhost.evil.test:1", "", undefined]
       for (const bind of ["127.0.0.1", "localhost", "::1", "127.0.0.2"]) {
-        for (const host of ["127.0.0.1:7878", "localhost:80", "LOCALHOST", "[::1]:9", "127.0.0.1"]) {
-          assert.strictEqual(yield* ask({ openToken: true, host: bind }, host), "test-token", `${bind} ${host}`)
-        }
-        for (const host of ["attacker.example:7878", "127.0.0.1.evil.test", "localhost.evil.test:1", "", undefined]) {
-          assert.isNull(yield* ask({ openToken: true, host: bind }, host), `${bind} ${host}`)
-        }
+        const answers = yield* askEach({ openToken: true, host: bind }, [...loopback, ...others])
+        loopback.forEach((host, i) => assert.strictEqual(answers[i], "test-token", `${bind} ${host}`))
+        others.forEach((host, i) => assert.isNull(answers[loopback.length + i], `${bind} ${host}`))
       }
     }),
   )
