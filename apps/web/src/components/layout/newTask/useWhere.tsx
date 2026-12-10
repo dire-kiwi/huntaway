@@ -44,10 +44,12 @@ export function useOrigin({ initial, projects, groupName, scratch, preferInitial
       : base.asGroup && group && baseProject
         ? groupTarget(baseProject.host_id, group)
         : (baseProject?.id ?? "")
-  // The draft is kept where the dialog starts, wherever its tokens send the task, so it comes back with them.
-  const draft = draftKey(basePref)
+  // The draft key can stay on the origin when moving non-pristine text to a target that already has its own saved draft
+  // (HE-161), so switching projects via the dropdown never overwrites another project's saved draft.
+  const [draftPref, setDraftPref] = useState(basePref)
+  const draft = draftKey(draftPref)
   const [saved, setSaved] = useState<Draft | null>(() => loadDraft(draft))
-  return { hosts, group, base, setBase, baseProject, draft, saved, setSaved }
+  return { hosts, group, base, setBase, baseProject, draft, setDraftPref, saved, setSaved }
 }
 
 /** Where it goes (by an `in:`, or a type that goes elsewhere) and the types it can be there. */

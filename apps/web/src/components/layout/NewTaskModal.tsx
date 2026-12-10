@@ -168,6 +168,7 @@ export function NewTaskModal({
     if (pristine) {
       const theirs = loadDraft(nextDraftKey)
       origin.setBase(nextBase)
+      origin.setDraftPref(nextPref)
       origin.setSaved(theirs)
       const nextText = theirs?.description ?? ""
       edit(nextText, nextText.length)
@@ -175,7 +176,15 @@ export function NewTaskModal({
       return
     }
 
-    if (origin.saved === null && origin.draft !== nextDraftKey) localStorage.removeItem(origin.draft)
+    const targetHasDraft = nextDraftKey !== origin.draft && loadDraft(nextDraftKey) !== null
+    if (!targetHasDraft && nextDraftKey !== origin.draft) {
+      // Moving non-pristine text to a project with no draft: move the draft to the new key and remove the old one so
+      // edits already carried over don't stay behind at the old key.
+      localStorage.removeItem(origin.draft)
+      origin.setDraftPref(nextPref)
+    }
+    // If the target already has its own saved draft, keep `draftPref` on the current key (as `in:` tokens do) so the
+    // target's saved draft is never overwritten.
     origin.setBase(nextBase)
     origin.setSaved(null)
     if (hasInToken) {

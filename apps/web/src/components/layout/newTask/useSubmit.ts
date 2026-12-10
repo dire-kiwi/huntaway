@@ -45,7 +45,7 @@ export function useSubmit(p: {
 }) {
   const { status, onClose, onCreated } = p
   const { projects } = p.opened
-  const { group, setBase, draft } = p.origin
+  const { group, setBase, draft, setDraftPref, setSaved } = p.origin
   const { setClosedAt, edit, description } = p.ed
   const { heldBack, prefId, target, noProject, asGroup, project, inProject } = p.where
   const { setModel, setEffort, setConfigPref, model, config, pickConfig, efforts } = p.agent
@@ -205,7 +205,11 @@ export function useSubmit(p: {
       // already there comes back, rather than being written over.
       const there = projects?.length ? draftKey(prefId) : draft
       const theirs = there !== draft ? loadDraft(there) : null
-      if (projects?.length) setBase({ projectId: project?.id, noProject, asGroup })
+      if (projects?.length) {
+        setBase({ projectId: project?.id, noProject, asGroup })
+        setDraftPref(prefId)
+        setSaved(theirs)
+      }
       attach.clear()
       if (theirs) {
         edit(theirs.description, theirs.description.length)

@@ -164,3 +164,57 @@ test("switching project via the dropdown preserves untouched drafts and works wi
     await page.locator("[data-modal] input[role='combobox'][aria-label='Project']").waitFor()
   })
 })
+
+test("moving non-pristine text via the dropdown preserves target drafts and clears edited origin drafts", async () => {
+  await withBrowser(server, {}, async (ui) => {
+    const { page } = ui
+
+    // 1. Target already has a saved draft: moving typed text to that target via the dropdown must NOT overwrite its draft.
+    await ui.run([`goto /p/${shop.id}`, "wait Shop welcome task", "click New task", "wait Reads as", "type Shop draft kept", "press Escape", "gone Reads as"])
+    await ui.run([`goto /p/${api.id}`, "wait API health endpoint", "press c", "wait Reads as", "press Escape", "type API text typed first"])
+    await page.locator("[data-modal] button[role='combobox'][aria-label='Project']").click()
+    await page.keyboard.type("shop")
+    await page.keyboard.press("Enter")
+    await page.getByText("New task in Shop").waitFor()
+    assert.equal(await page.locator("textarea").inputValue(), "API text typed first")
+    const keptShopDraft = await page.evaluate((k) => JSON.parse(localStorage.getItem(k) ?? "null")?.description, `ia.newTask.draft.${shop.id}`)
+    assert.equal(keptShopDraft, "Shop draft kept", "picking a target with an existing draft must not overwrite it")
+
+    // Submitting creates the task in Shop, clears API's origin draft, and leaves Shop's saved draft intact.
+    await page.keyboard.press("Control+Enter")
+    await page.getByText("Reads as").waitFor({ state: "hidden" })
+    await eventually(async () => {
+      assert.ok(
+        (await tasksIn(server, shop)).find((t) => t.description === "API text typed first"),
+        "task created in Shop",
+      )
+    })
+    assert.equal(await page.evaluate((k) => localStorage.getItem(k), `ia.newTask.draft.${api.id}`), null, "origin draft cleared on submit")
+    await ui.run([`goto /p/${shop.id}`, "wait Shop welcome task", "click New task", "wait Reads as"])
+    assert.equal(await page.locator("textarea").inputValue(), "Shop draft kept", "Shop's saved draft comes back intact")
+    // Clear Shop's draft for the second scenario.
+    await ui.run(["press Control+a", "press Backspace", "press Escape", "gone Reads as"])
+
+    // 2. Origin opened on a saved draft, edited, then moved to a target with no draft and submitted: origin draft must be removed.
+    await ui.run([`goto /p/${api.id}`, "wait API health endpoint", "click New task", "wait Reads as", "type API saved", "press Escape", "gone Reads as"])
+    await ui.run(["press c", "wait Reads as", "press Escape"])
+    await page.keyboard.type(" and edited")
+    await page.locator("[data-modal] button[role='combobox'][aria-label='Project']").click()
+    await page.keyboard.type("shop")
+    await page.keyboard.press("Enter")
+    await page.getByText("New task in Shop").waitFor()
+    assert.equal(await page.locator("textarea").inputValue(), "API saved and edited")
+    await page.keyboard.press("Control+Enter")
+    await page.getByText("Reads as").waitFor({ state: "hidden" })
+
+    await eventually(async () => {
+      assert.ok(
+        (await tasksIn(server, shop)).find((t) => t.description === "API saved and edited"),
+        "edited draft created in Shop",
+      )
+    })
+    assert.equal(await page.evaluate((k) => localStorage.getItem(k), `ia.newTask.draft.${api.id}`), null, "old origin draft removed when moved")
+    await ui.run([`goto /p/${api.id}`, "wait API health endpoint", "click New task", "wait Reads as"])
+    assert.equal(await page.locator("textarea").inputValue(), "", "reopening New task on API starts empty")
+  })
+})
