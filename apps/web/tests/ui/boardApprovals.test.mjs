@@ -39,16 +39,10 @@ test("a deletion shows what goes, and is made once confirmed", async () => {
 })
 
 test("a project change shows each setting; denied, nothing changes", async () => {
-  const change = { setup_script: "npm ci", model: "opus", reason: "Faster setup" }
-  const task = await asking("Asks to change", `fake-board-call update_project ${JSON.stringify(change)}`)
+  const change = { project_id: board.project.key, setup_script: "npm ci", model: "opus", reason: "Faster setup" }
+  await server.rpc("assistant.send", { profile_id: board.profile.id, text: `fake-settings-call update_project ${JSON.stringify(change)}` })
   await withBrowser(server, {}, async (ui) => {
-    await ui.run([
-      `goto /p/${board.project.id}?task=${task.id}`,
-      "wait Change the project Demo",
-      "wait Faster setup",
-      "wait Setup script",
-      "wait needs approval",
-    ])
+    await ui.run(["goto /assistant/Default", "wait Change the project Demo", "wait Faster setup", "wait Setup script", "wait needs approval"])
     await ui.run(['click role=button[name="Deny"s]', "wait denied", "wait text=/didn't approve changing setup_script/"])
   })
   const project = await server.rpc("projects.get", { id: board.project.id })
