@@ -1,6 +1,19 @@
 import { assert, describe, it } from "@effect/vitest"
 import { Effect, Schema } from "effect"
-import { applyTaskDelta, BoardMessage, compactTask, diffTask, expandTask, ProfileId, ProjectId, TaskId, Timestamp } from "../src/index.ts"
+import {
+  applyTaskDelta,
+  BoardMessage,
+  CompactTask,
+  compactTask,
+  diffTask,
+  expandTask,
+  ProfileId,
+  ProjectId,
+  Task as TaskSchema,
+  TaskDelta as TaskDeltaSchema,
+  TaskId,
+  Timestamp,
+} from "../src/index.ts"
 import type { CompactBoardSnapshot, Task, TaskDelta } from "../src/index.ts"
 
 const AT = Timestamp.make("2026-11-12T00:00:00.000Z")
@@ -86,6 +99,7 @@ const baseTask = (over: Partial<Task> = {}): Task => ({
   auto_allow: [],
   review: null,
   review_unread: false,
+  settled_at: null,
   summaries: [],
   rewind: null,
   ...over,
@@ -116,6 +130,7 @@ describe("taskWire (HE-159)", () => {
     const rich = baseTask({
       description: "Full spec",
       starred: true,
+      settled_at: AT,
       running: true,
       use_worktree: true,
       worktree_state: "ready",
@@ -125,20 +140,40 @@ describe("taskWire (HE-159)", () => {
     })
     const richCompact = compactTask(rich)
     assert.strictEqual(richCompact.starred, true)
+    assert.strictEqual(richCompact.settled_at, AT)
     assert.strictEqual(richCompact.detail_omitted, true)
     assert.deepStrictEqual(expandTask(richCompact), rich)
+  })
+
+  it("covers every Task field in CompactTask and TaskDelta", () => {
+    const taskKeys = Object.keys(TaskSchema.fields)
+    const compactKeys = new Set(Object.keys(CompactTask.fields))
+    const deltaKeys = new Set(Object.keys(TaskDeltaSchema.fields))
+    assert.deepStrictEqual(
+      taskKeys.filter((k) => !compactKeys.has(k)),
+      [],
+    )
+    assert.deepStrictEqual(
+      taskKeys.filter((k) => k !== "id" && !deltaKeys.has(k)),
+      [],
+    )
   })
 
   it("diffTask produces only changed fields and applyTaskDelta reconstructs next", () => {
     const before = baseTask({ description: "Long markdown description", starred: false, detail_omitted: true })
     assert.isNull(diffTask(before, before))
 
-    const after = baseTask({ description: "Long markdown description", starred: true, status: "in_progress", updated_at: LATER })
+    const after = baseTask({ description: "Long markdown description", starred: true, settled_at: LATER, status: "in_progress", updated_at: LATER })
     const delta = diffTask(before, after)
     assert.isNotNull(delta)
-    const expected: TaskDelta = { status: "in_progress", starred: true, updated_at: LATER, detail_omitted: false }
+    const expected: TaskDelta = { status: "in_progress", starred: true, settled_at: LATER, updated_at: LATER, detail_omitted: false }
     assert.deepStrictEqual(delta, expected)
     assert.deepStrictEqual(applyTaskDelta(before, delta), after)
+
+    const unsettled = baseTask({ description: "Long markdown description", starred: true, settled_at: null, status: "in_progress", updated_at: LATER })
+    const unsettleDelta = diffTask(after, unsettled)
+    assert.deepStrictEqual(unsettleDelta, { settled_at: null })
+    assert.deepStrictEqual(applyTaskDelta(after, unsettleDelta ?? {}), unsettled)
   })
 
   it.effect("BoardMessage decodes CompactBoardSnapshot and TaskPatched via Schema", () =>
