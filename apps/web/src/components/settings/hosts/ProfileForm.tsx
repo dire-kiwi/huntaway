@@ -185,7 +185,7 @@ export function ProfileForm({
           <OutputStyleInput value={outputStyle} placeholder="Claude Code's settings" onChange={setOutputStyle} />
         </Field>
         {pick && ownConfigs.length > 0 && (
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-2 items-start gap-3">
             <Field
               label="Assistant agent"
               help={
