@@ -101,7 +101,7 @@ test("a set made on a pen's tab is all in that pen", async () => {
   await withBrowser(server, {}, async (ui) => {
     const { page } = ui
     await ui.run(["goto /profile/Default", "click New pen", "type Release", "press Enter", "gone Create pen", "wait role=tab[name=/^Release/]"])
-    await ui.run(["click New task", "wait Reads as", "type Write the release notes."])
+    await ui.run(["click New task", "wait Reads as", "press Escape", "type Write the release notes."])
     await page.getByRole("switch", { name: "Also in other projects" }).click()
     for (const b of await alsoIn(page).getByRole("button").all()) await b.click()
     await page.getByRole("textbox", { name: "Set title" }).fill("Release notes")

@@ -19,6 +19,7 @@ import { LassoPath, SelectionBar, useClearSelection, useLasso } from "./Lasso"
 import { GraphView } from "./GraphView"
 import { Button, ContextMenu, IconButton } from "../ui"
 import { useNarrow } from "../../narrow"
+import { useShortcutKeys } from "../../shortcuts"
 import { NewTaskModal } from "../layout/NewTaskModal"
 import { PROJECT_KEY } from "../layout/newTask/draft"
 import type { CardsProps } from "./taskBoard/Cards"
@@ -64,6 +65,7 @@ export function TaskBoard({
   onCreated,
   pen,
   lanes,
+  autoOpenProject = false,
 }: {
   /** Which board it is, to keep its search and filters by (each board has its own; give it as the `key` too). */
   boardKey: string
@@ -103,6 +105,8 @@ export function TaskBoard({
    * for each, across the columns. A task dropped in a row goes in its pen.
    */
   lanes?: PenLanes | undefined
+  /** Open the New task modal with the project dropdown automatically active (for the profile/global board, HE-161). */
+  autoOpenProject?: boolean | undefined
 }) {
   const choices = targets ?? projects
   const project = choices[0]
@@ -303,6 +307,7 @@ export function TaskBoard({
           scratch={scratch}
           pen={newLane?.name ?? pen}
           status={newIn}
+          autoOpenProject={autoOpenProject}
           onClose={() => {
             setNewIn(null)
             setNewLane(null)
@@ -320,8 +325,16 @@ export function TaskBoard({
 
 /** A board's New task button: just its + in the narrow layout. */
 export function NewTaskButton({ onClick }: { onClick: () => void }) {
+  const keys = useShortcutKeys()
   return (
-    <Button size="sm" variant="primary" onClick={onClick} aria-label="New task" className="narrow:h-9 narrow:w-9 narrow:px-0">
+    <Button
+      size="sm"
+      variant="primary"
+      onClick={onClick}
+      aria-label="New task"
+      title={`New task (${keys["task.new"]})`}
+      className="narrow:h-9 narrow:w-9 narrow:px-0"
+    >
       <Plus size={14} /> <span className="narrow:hidden">New task</span>
     </Button>
   )

@@ -309,8 +309,8 @@ Rules:
 - Deep links from outside: push notifications (`/…` path or `open-task` message), agents' doc links, the shell's `openWindow(path)`.
 - Multi-window: each tab or shell window is an independent app instance with its own socket and store. The window title is `<profile> · Huntaway` when there are several profiles.
 
-Keyboard shortcuts (`shortcuts.ts`), changeable: `p`/`P` next/previous profile, `a` assistant, `/` search, `j`/`k`
-triage next/previous, `]`/`[` compare next/previous. Fixed: Esc, Ctrl/⌘+Enter submit, 1–9 answer the latest question
+Keyboard shortcuts (`shortcuts.ts`), changeable: `p`/`P` next/previous profile, `a` assistant, `g` search projects, `c` new task, `/` search, `j`/`k`
+triage next/previous, `]`/`[` compare next/previous. Fixed: Esc, Ctrl/⌘+K search projects, Ctrl/⌘+Enter submit, 1–9 answer the latest question
 card (or go to a task in Compare), Enter in triage, arrows in Compare, `?` in Changes. A shortcut fires only when
 `forPage(e)`: no modifier, target not in a field, no `[data-modal]`/`[data-task-modal]` open.
 

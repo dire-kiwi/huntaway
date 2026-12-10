@@ -102,6 +102,7 @@ test("in: puts a task in another project, and its draft keeps the tokens", async
       "wait Checkout rework",
       "click New task",
       "wait Reads as",
+      "press Escape",
       "type in:SHOP",
       "press Enter",
       "wait New task in Shop",
@@ -127,6 +128,7 @@ test("Enter after a bare in: starts a new line, and leaves where the task goes",
       "wait Checkout rework",
       "click New task",
       "wait Reads as",
+      "press Escape",
       "type in:SHOP",
       "press Enter",
       "wait New task in Shop",
@@ -147,6 +149,7 @@ test("Enter after a bare in: starts a new line, and leaves where the task goes",
     await ui.run([
       "click New task",
       "wait Reads as",
+      "press Escape",
       "type Also in:",
       "wait role=option[name=/Shopfront/]",
       "press ArrowDown",
@@ -179,6 +182,7 @@ test("a draft typed before the profile board's projects load comes back", async 
     await ui.run([
       "click New task",
       "wait Reads as",
+      "press Escape",
       "type in:SHOP",
       "press Enter",
       "wait New task in Shop",
@@ -212,6 +216,7 @@ test("Ctrl+Enter takes the token being typed, even when it's the start of anothe
       "goto /profile/Default",
       "click New task",
       "wait Reads as",
+      "press Escape",
       "type Fix totals in:SHOP",
       "wait role=option[name=/Shopfront/]",
       "press Control+Enter",
@@ -227,7 +232,7 @@ test("Ctrl+Enter takes the token being typed, even when it's the start of anothe
 test("in:none is no project even with a project keyed NONE", async () => {
   await withBrowser(server, {}, async (ui) => {
     const { page } = ui
-    await ui.run(["goto /profile/Default", "click New task", "wait Reads as", "type in:non", "wait role=option[name=/Nonesuch/]"])
+    await ui.run(["goto /profile/Default", "click New task", "wait Reads as", "press Escape", "type in:non", "wait role=option[name=/Nonesuch/]"])
     assert.match(await page.locator("role=option[name=/Nonesuch/]").innerText(), /^in:NONE\.\S+/)
     await ui.run(["click role=option[name=/No project/]", "wait New scratch task in Default", "type Just a question", "press Control+Enter", "gone Reads as"])
   })
@@ -261,6 +266,7 @@ test("with Add another, the next task's draft follows the task created somewhere
       "goto /profile/Default",
       "click New task",
       "wait Reads as",
+      "press Escape",
       "type in:SHOPF",
       "press Space",
       "type /plan First task",
@@ -293,6 +299,7 @@ test("a draft saved where Add another creates a task comes back rather than bein
       "goto /profile/Default",
       "click New task",
       "wait Reads as",
+      "press Escape",
       "type in:SHOPF",
       "press Space",
       "type First task",
@@ -375,6 +382,7 @@ describe("with another host", () => {
         ...profileBoard(shopfront),
         "click New task",
         "wait New task in Shopfront",
+        "press Escape",
         "type in:DEMO.re",
         "press Enter",
         "wait New task in Demo (remote)",
@@ -393,6 +401,7 @@ describe("with another host", () => {
         ...profileBoard(project),
         "click New task",
         "wait New task in Shop",
+        "press Escape",
         "type in:SHOPF",
         "press Space",
         "type First local task",
@@ -418,6 +427,7 @@ describe("with another host", () => {
         ...profileBoard(shopfront),
         "click New task",
         "wait New task in Shopfront",
+        "press Escape",
         "type in:REM",
         "wait role=option[name=/Faraway/]",
         "press Space",

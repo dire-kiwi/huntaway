@@ -127,6 +127,8 @@ export function ThreadWorkspace({ profile, projectId }: { profile?: string | und
           project={defaultProject}
           projects={targets.length > 1 || scratch ? targets : undefined}
           scratch={scratch}
+          preferInitial={filteredProject !== undefined}
+          autoOpenProject
           status="todo"
           onClose={() => setAdding(false)}
           onCreated={(made) => {
