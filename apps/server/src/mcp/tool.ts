@@ -12,8 +12,8 @@ import type { Run } from "../runs/Run.ts"
 // them. Tool names, argument names and descriptions are copied from the old server exactly: prompts, approval rules
 // and agents' habits depend on them.
 
-/** The board's own MCP servers: its own tools, GitHub through `gh`, the host's desktop, its Spaces. */
-export const BuiltInServer = Schema.Literals(["huntaway", "gh", "desktop", "spaces", "browser"])
+/** The board's own MCP servers: its own tools, GitHub through `gh`, the host's desktop, its Spaces, its browser, and its settings server. */
+export const BuiltInServer = Schema.Literals(["huntaway", "gh", "desktop", "spaces", "browser", "settings"])
 export type BuiltInServer = typeof BuiltInServer.Type
 
 /**
@@ -34,6 +34,8 @@ export const Blank = Schema.String.pipe(Schema.refine((s): s is "" => s === "", 
 
 /** The board's own server. */
 export const BOARD_SERVER: ServerName = "huntaway"
+/** HE-164: the dedicated settings server, served to the profile's assistant only. */
+export const SETTINGS_SERVER: ServerName = "settings"
 
 /**
  * A call of it found executing after a restart may run again (docs/plan/inventory/03-mcp.md 2.4): it only reads,
@@ -56,6 +58,13 @@ export const ReviewersOnly = Context.Reference<boolean>("huntaway-server/mcp/too
  * refuse any other caller themselves: a run can call a tool it wasn't offered by its name.
  */
 export const LearningOnly = Context.Reference<boolean>("huntaway-server/mcp/tool/LearningOnly", { defaultValue: () => false })
+
+/**
+ * HE-164: offered to the profile's assistant (and its routines) only: assistant-specific tools (`request_connection`,
+ * `track_work`, `untrack_work`, `list_tracked_work`, `suggest_task_actions`) and board automation/workflow tools.
+ * Refused per call for regular task agents in `ToolCalls`, with guidance to ask the assistant for config changes.
+ */
+export const AssistantOnly = Context.Reference<boolean>("huntaway-server/mcp/tool/AssistantOnly", { defaultValue: () => false })
 
 /**
  * A thread in plan mode may call it: it only reads the board until its plan is approved. Checked per call, because a

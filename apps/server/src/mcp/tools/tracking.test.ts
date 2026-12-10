@@ -128,11 +128,11 @@ describe("tracked work", () => {
       yield* sql`UPDATE tasks SET tracked = ${json} WHERE id = ${a.run.task_id}`.pipe(Effect.orDie)
       assert.include(err(yield* call(a, "track_work", { title: "one more" })), "the most it keeps")
 
-      // A project's agent has no list.
+      // A project's agent has no list (refused at the AssistantOnly gate too).
       const worker = yield* task(ha, "Worker")
       const w = yield* agentOn(worker)
-      assert.include(err(yield* call(w, "list_tracked_work", {})), "the profile's assistant's")
-      assert.include(err(yield* call(w, "track_work", { title: "x" })), "the profile's assistant's")
+      assert.include(err(yield* call(w, "list_tracked_work", {})), "only available to the profile's assistant")
+      assert.include(err(yield* call(w, "track_work", { title: "x" })), "only available to the profile's assistant")
       assert.deepStrictEqual(yield* stored(worker.id), [])
 
       // A routine's thread keeps the assistant's list.

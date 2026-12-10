@@ -69,18 +69,20 @@ describe("the board's tools on a whole server", () => {
           )
       const listed = yield* rpc(1, "tools/list", {})
       const names = (listed.result.tools ?? []).map((t) => t.name)
-      assert.deepStrictEqual(names.slice(0, 10), [
+      assert.deepStrictEqual(names.slice(0, 8), [
         "request_user_input",
         "finish_work",
-        "request_connection",
-        "track_work",
-        "untrack_work",
-        "list_tracked_work",
         "wait",
         "background_wait",
         "list_projects",
         "list_tasks",
+        "get_task",
+        "get_task_field",
       ])
+      assert.isFalse(names.includes("update_project"))
+      assert.isFalse(names.includes("create_project"))
+      assert.isFalse(names.includes("create_automation"))
+      assert.isFalse(names.includes("create_workflow"))
 
       const created = yield* Schema.decodeEffect(Summary)(
         textOf(yield* rpc(2, "tools/call", { name: "create_task", arguments: { title: "From an agent", type: "scratch", start: false } })),

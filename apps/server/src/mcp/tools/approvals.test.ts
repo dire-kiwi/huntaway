@@ -11,7 +11,7 @@ import { ProjectRepo } from "../../projects/ProjectRepo.ts"
 import { Projects } from "../../projects/Projects.ts"
 import { TaskRepo } from "../../tasks/TaskRepo.ts"
 import { Tasks } from "../../tasks/Tasks.ts"
-import { agentOf, agentOn, at, call, err, ok, profile, project, setTask, task } from "./tests/board.ts"
+import { agentOf, agentOn, at, call, err, ok, profile, project, setTask, settingsCall, task } from "./tests/board.ts"
 
 // The board's changes that always ask (the old mcp/tools/approvals.test.ts and projects.test.ts, and dispatch.test.ts's
 // "an ask rule on the whole board leaves tools that ask for themselves to ask once"), as an agent calls them through
@@ -51,6 +51,22 @@ const answered = (agent: FakeAgent, tool: string, args: unknown, id: string, all
     yield* answer(approval.request_id, allow)
     return { result: yield* Fiber.join(running), approval }
   })
+
+/** Call `id` of `agent` on `settings`, answered `allow` by the user once it asks: what it gave, and what it asked. */
+const settingsAnswered = (agent: FakeAgent, tool: string, args: unknown, id: string, allow: boolean) =>
+  Effect.gen(function* () {
+    const running = yield* Effect.forkChild(settingsCall(agent, tool, args, id))
+    const approval = yield* asked(id)
+    yield* answer(approval.request_id, allow)
+    return { result: yield* Fiber.join(running), approval }
+  })
+
+/** The board's server stops while a `settings` call `id` asks the user: the call is left executing, its approval pending. */
+const settingsCutShort = (agent: FakeAgent, tool: string, args: unknown, id: string) =>
+  Effect.gen(function* () {
+    yield* Effect.forkChild(settingsCall(agent, tool, args, id))
+    return (yield* asked(id)).request_id
+  }).pipe(Effect.provide(TestMcpOver()))
 
 /** What an approval asked to do, as JSON. */
 const input = (a: Approval): unknown => a.input
@@ -178,42 +194,55 @@ describe("delete_task", () => {
 })
 
 describe("update_project", () => {
-  it.effect("changes how agents are prompted without asking; a new repo_path is refused before asking", () =>
+  it.effect("changes how agents are prompted without asking; a new repo_path is refused before asking; regular tasks are refused", () =>
     Effect.gen(function* () {
       const p = yield* profile("personal")
       const kiw = yield* project(p, "kiwicd", "KIW")
-      const me = yield* agentOn(yield* task(kiw, "Caller"))
-      let v = ok(yield* call(me, "update_project", { merge_prompt: "Squash-merge it.", review_rounds: 3 }))
+      const worker = yield* agentOn(yield* task(kiw, "Caller"))
+      // HE-164: regular tasks cannot call update_project on huntaway or settings.
+      assert.include(err(yield* call(worker, "update_project", { project_id: "KIW", merge_prompt: "x" })), "unknown tool update_project")
+      assert.include(err(yield* settingsCall(worker, "update_project", { project_id: "KIW", merge_prompt: "x" })), "only available to the profile's assistant")
+      const me = yield* agentOf(p)
+      let v = ok(yield* settingsCall(me, "update_project", { project_id: "KIW", merge_prompt: "Squash-merge it.", review_rounds: 3 }))
       assert.deepStrictEqual(v["merge_prompt"], { instructions: "Squash-merge it.", default: false })
       assert.deepStrictEqual([at(v, "start_prompt", "default"), v["review_rounds"]], [true, 3])
       // An empty string goes back to the default.
-      v = ok(yield* call(me, "update_project", { project_id: "KIW", merge_prompt: "", name: "Kiwi CD", model: "opus" }))
+      v = ok(yield* settingsCall(me, "update_project", { project_id: "KIW", merge_prompt: "", name: "Kiwi CD", model: "opus" }))
       assert.deepStrictEqual([at(v, "merge_prompt", "default"), v["name"], v["model"]], [true, "Kiwi CD", "opus"])
-      assert.isNull(ok(yield* call(me, "update_project", { model: "" }))["model"])
+      assert.isNull(ok(yield* settingsCall(me, "update_project", { project_id: "KIW", model: "" }))["model"])
       // Setting a risky one to what it already is asks nothing.
-      yield* call(me, "update_project", { setup_script: "", use_worktrees: true })
+      yield* settingsCall(me, "update_project", { project_id: "KIW", setup_script: "", use_worktrees: true })
       assert.strictEqual(yield* pendingApprovals, 0)
-      assert.include(err(yield* call(me, "update_project", { name: " " })), "name can't be blank")
-      assert.include(err(yield* call(me, "update_project", {})), "nothing to change")
+      assert.include(err(yield* settingsCall(me, "update_project", { project_id: "KIW", name: " " })), "name can't be blank")
+      assert.include(err(yield* settingsCall(me, "update_project", { project_id: "KIW" })), "nothing to change")
       // Reviewers: blanks dropped, configs checked, an empty list (or null) back to the profile's.
-      v = ok(yield* call(me, "update_project", { reviewers: [{ model: " opus ", effort: "" }] }))
+      v = ok(yield* settingsCall(me, "update_project", { project_id: "KIW", reviewers: [{ model: " opus ", effort: "" }] }))
       assert.deepStrictEqual(v["reviewers"], [{ claude_config_id: null, model: "opus", effort: null }])
-      assert.include(err(yield* call(me, "update_project", { reviewers: [{ claude_config_id: "nope" }] })), "nope")
-      assert.deepStrictEqual(ok(yield* call(me, "update_project", { reviewers: null }))["reviewers"], [])
+      assert.include(err(yield* settingsCall(me, "update_project", { project_id: "KIW", reviewers: [{ claude_config_id: "nope" }] })), "nope")
+      assert.deepStrictEqual(ok(yield* settingsCall(me, "update_project", { project_id: "KIW", reviewers: null }))["reviewers"], [])
       // A summarizer of its own (the one, or several), and back to the profile's with null.
-      v = ok(yield* call(me, "update_project", { summarizer: { model: "sonnet" } }))
+      v = ok(yield* settingsCall(me, "update_project", { project_id: "KIW", summarizer: { model: "sonnet" } }))
       assert.strictEqual(at(nth(v["summarizers"], 0), "model"), "sonnet")
-      v = ok(yield* call(me, "update_project", { summarizers: [{ name: "A" }, { name: "B", skills: ["tldr"] }] }))
+      v = ok(yield* settingsCall(me, "update_project", { project_id: "KIW", summarizers: [{ name: "A" }, { name: "B", skills: ["tldr"] }] }))
       assert.deepStrictEqual(at(nth(v["summarizers"], 1), "skills"), ["tldr"])
-      assert.deepStrictEqual(ok(yield* call(me, "update_project", { summarizer: null }))["summarizers"], [])
-      assert.strictEqual(ok(yield* call(me, "update_project", { group_name: "Kiwi" }))["group_name"], "Kiwi")
-      assert.isNull(ok(yield* call(me, "update_project", { group_name: "" }))["group_name"])
+      assert.deepStrictEqual(ok(yield* settingsCall(me, "update_project", { project_id: "KIW", summarizer: null }))["summarizers"], [])
+      assert.strictEqual(ok(yield* settingsCall(me, "update_project", { project_id: "KIW", group_name: "Kiwi" }))["group_name"], "Kiwi")
+      assert.isNull(ok(yield* settingsCall(me, "update_project", { project_id: "KIW", group_name: "" }))["group_name"])
       // A repository path it can't have is refused before the user is asked.
-      assert.include(err(yield* call(me, "update_project", { repo_path: "/nowhere" })), "/nowhere isn't a folder")
-      assert.include(err(yield* call(me, "update_project", { repo_path: "/nowhere/deeper", move_repo: true })), "/nowhere/deeper's parent folder doesn't exist")
-      assert.include(err(yield* call(me, "update_project", { move_repo: true })), "move_repo needs a new repo_path")
-      assert.include(err(yield* call(me, "update_project", { repo_path: kiw.repo_path, move_repo: true })), "move_repo needs a new repo_path")
-      assert.include(err(yield* call(me, "update_project", { status_scripts: { later: "x" } })), 'unknown status "later" in status_scripts')
+      assert.include(err(yield* settingsCall(me, "update_project", { project_id: "KIW", repo_path: "/nowhere" })), "/nowhere isn't a folder")
+      assert.include(
+        err(yield* settingsCall(me, "update_project", { project_id: "KIW", repo_path: "/nowhere/deeper", move_repo: true })),
+        "/nowhere/deeper's parent folder doesn't exist",
+      )
+      assert.include(err(yield* settingsCall(me, "update_project", { project_id: "KIW", move_repo: true })), "move_repo needs a new repo_path")
+      assert.include(
+        err(yield* settingsCall(me, "update_project", { project_id: "KIW", repo_path: kiw.repo_path, move_repo: true })),
+        "move_repo needs a new repo_path",
+      )
+      assert.include(
+        err(yield* settingsCall(me, "update_project", { project_id: "KIW", status_scripts: { later: "x" } })),
+        'unknown status "later" in status_scripts',
+      )
       assert.strictEqual(yield* pendingApprovals, 0)
       assert.strictEqual(Option.getOrThrow(yield* (yield* ProjectRepo).get(kiw.id)).repo_path, kiw.repo_path)
     }).pipe(Effect.provide(TestMcp())),
@@ -224,39 +253,38 @@ describe("update_project", () => {
       const p = yield* profile("personal")
       const kiw = yield* project(p, "kiwicd", "KIW")
       // Even a thread that may do anything without asking asks for these.
-      const caller = yield* task(kiw, "Caller")
-      yield* setTask(caller.id, { permission_mode: "bypassPermissions" })
-      const me = yield* agentOn(caller)
+      const me = yield* agentOf(p)
+      yield* setTask(me.run.task_id, { permission_mode: "bypassPermissions" })
       const projects = yield* Projects
-      const change = { permission_mode: "bypassPermissions", setup_script: "npm ci", base_branch: "develop", reason: "Faster setup" }
+      const change = { project_id: "KIW", permission_mode: "bypassPermissions", setup_script: "npm ci", base_branch: "develop", reason: "Faster setup" }
 
       // Denied: nothing changes, and the agent hears why.
-      let { result, approval } = yield* answered(me, "update_project", change, "c1", false)
+      let { result, approval } = yield* settingsAnswered(me, "update_project", change, "c1", false)
       assert.include(err(result), "didn't approve changing setup_script, permission_mode, so nothing was changed")
       let stored = yield* projects.get(kiw.id)
       assert.deepStrictEqual([stored.permission_mode, stored.setup_script, stored.base_branch], [null, "", "main"])
-      assert.deepStrictEqual([approval.kind, approval.tool_name, approval.task_id], ["project", "update_project", caller.id])
+      assert.deepStrictEqual([approval.kind, approval.tool_name, approval.task_id], ["project", "update_project", me.run.task_id])
       const shown = input(approval)
-      assert.deepStrictEqual([at(shown, "project", "key"), at(shown, "task", "key"), at(shown, "reason")], ["KIW", "KIW-1", "Faster setup"])
+      assert.deepStrictEqual([at(shown, "project", "key"), at(shown, "task", "key"), at(shown, "reason")], ["KIW", "A-1", "Faster setup"])
       const changes = at(shown, "changes")
       const field = (f: string) => (Array.isArray(changes) ? changes.find((c) => at(c, "field") === f) : undefined)
       assert.deepStrictEqual(field("permission_mode"), { field: "permission_mode", from: null, to: "bypassPermissions", needs_approval: true })
       assert.strictEqual(at(field("base_branch"), "needs_approval"), false)
 
       // A changed thread mode doesn't settle it either; approved, the whole call is made.
-      const running = yield* Effect.forkChild(call(me, "update_project", change, "c2"))
+      const running = yield* Effect.forkChild(settingsCall(me, "update_project", change, "c2"))
       const a2 = yield* asked("c2")
-      yield* setTask(caller.id, { permission_mode: "dontAsk" })
-      yield* (yield* Permissions).applyMode(caller.id)
+      yield* setTask(me.run.task_id, { permission_mode: "dontAsk" })
+      yield* (yield* Permissions).applyMode(me.run.task_id)
       yield* answer(a2.request_id, true)
       const v = ok(yield* Fiber.join(running))
       assert.deepStrictEqual([v["permission_mode"], v["setup_script"], v["base_branch"]], ["bypassPermissions", "npm ci", "develop"])
-      assert.deepStrictEqual((yield* (yield* TaskRepo).get(caller.id))?.auto_allow, [])
+      assert.deepStrictEqual((yield* (yield* TaskRepo).get(me.run.task_id))?.auto_allow, [])
 
       // Only what differs is shown and made: a setting the call leaves as it was isn't written back over a change made
       // while the user decides.
-      const again = { permission_mode: "bypassPermissions", setup_script: "npm install" }
-      const running3 = yield* Effect.forkChild(call(me, "update_project", again, "c5"))
+      const again = { project_id: "KIW", permission_mode: "bypassPermissions", setup_script: "npm install" }
+      const running3 = yield* Effect.forkChild(settingsCall(me, "update_project", again, "c5"))
       const a3 = yield* asked("c5")
       yield* projects.update(kiw.id, { permission_mode: "default" })
       yield* answer(a3.request_id, true)
@@ -268,8 +296,8 @@ describe("update_project", () => {
 
       // Settings given in another form than they're kept in, but that come to what they are (a blank column script is
       // none, no reviewers is the profile's), aren't changes, so nothing is asked.
-      const same = { status_scripts: { done: "  " }, reviewers: [], use_worktrees: true, repo_path: kiw.repo_path }
-      const left = ok(yield* call(me, "update_project", same, "c6"))
+      const same = { project_id: "KIW", status_scripts: { done: "  " }, reviewers: [], use_worktrees: true, repo_path: kiw.repo_path }
+      const left = ok(yield* settingsCall(me, "update_project", same, "c6"))
       assert.deepStrictEqual([left["status_scripts"], left["reviewers"]], [{}, []])
       assert.strictEqual(yield* pendingApprovals, 0)
     }).pipe(Effect.provide(TestMcp())),
@@ -279,18 +307,18 @@ describe("update_project", () => {
     Effect.gen(function* () {
       const p = yield* profile("personal")
       const kiw = yield* project(p, "kiwicd", "KIW")
-      const me = yield* agentOn(yield* task(kiw, "Caller"))
-      const change = { copy_files: ".env", link_folders: "models" }
-      const denied = yield* answered(me, "update_project", change, "c1", false)
+      const me = yield* agentOf(p)
+      const change = { project_id: "KIW", copy_files: ".env", link_folders: "models" }
+      const denied = yield* settingsAnswered(me, "update_project", change, "c1", false)
       assert.include(err(denied.result), "didn't approve changing copy_files, link_folders")
       const fields = at(input(denied.approval), "changes")
       assert.deepStrictEqual(Array.isArray(fields) ? fields.map((c) => at(c, "field")) : [], ["copy_files", "link_folders"])
       const stored = yield* (yield* Projects).get(kiw.id)
       assert.deepStrictEqual([stored.copy_files, stored.link_folders], ["", ""])
-      const v = ok((yield* answered(me, "update_project", change, "c2", true)).result)
+      const v = ok((yield* settingsAnswered(me, "update_project", change, "c2", true)).result)
       assert.deepStrictEqual([v["copy_files"], v["link_folders"]], [".env", "models"])
       // Checked as the board checks them, before asking.
-      assert.include(err(yield* call(me, "update_project", { link_folders: "../elsewhere" }, "c3")), "link_folders: ../elsewhere")
+      assert.include(err(yield* settingsCall(me, "update_project", { project_id: "KIW", link_folders: "../elsewhere" }, "c3")), "link_folders: ../elsewhere")
       assert.strictEqual(yield* pendingApprovals, 0)
     }).pipe(Effect.provide(TestMcp())),
   )
@@ -299,71 +327,69 @@ describe("update_project", () => {
     Effect.gen(function* () {
       const p = yield* profile("personal")
       const kiw = yield* project(p, "kiwicd", "KIW")
-      const me = yield* agentOn(yield* task(kiw, "Caller"))
+      const me = yield* agentOf(p)
       const projects = yield* Projects
       // The server stops while the user is asked about the script (the name is as it was).
-      const change = { name: "kiwicd", setup_script: "npm ci" }
-      yield* cutShort(me, "update_project", change, "c1")
+      const change = { project_id: "KIW", name: "kiwicd", setup_script: "npm ci" }
+      yield* settingsCutShort(me, "update_project", change, "c1")
       // Meanwhile the user renames the project and sets the script themselves.
       yield* projects.update(kiw.id, { name: "Kiwi", setup_script: "npm ci" })
       // Redelivered, the call waits for the same approval and makes only what it showed.
-      const { result, approval } = yield* answered(me, "update_project", change, "c1", true).pipe(Effect.provide(TestMcpOver()))
+      const { result, approval } = yield* settingsAnswered(me, "update_project", change, "c1", true).pipe(Effect.provide(TestMcpOver()))
       assert.strictEqual(ok(result)["name"], "Kiwi")
       const shown = at(input(approval), "changes")
       assert.strictEqual(Array.isArray(shown) ? shown.length : 0, 1)
       assert.strictEqual(yield* pendingApprovals, 0)
 
       // Answered already: a denial stands, without asking again.
-      const r2 = yield* cutShort(me, "update_project", { setup_script: "make" }, "c2")
+      const r2 = yield* settingsCutShort(me, "update_project", { project_id: "KIW", setup_script: "make" }, "c2")
       yield* answer(r2, false)
       yield* projects.update(kiw.id, { setup_script: "" })
-      const e = yield* Effect.map(call(me, "update_project", { setup_script: "make" }, "c2"), err).pipe(Effect.provide(TestMcpOver()))
+      const e = yield* Effect.map(settingsCall(me, "update_project", { project_id: "KIW", setup_script: "make" }, "c2"), err).pipe(
+        Effect.provide(TestMcpOver()),
+      )
       assert.include(e, "didn't approve changing setup_script")
       assert.strictEqual((yield* projects.get(kiw.id)).setup_script, "")
 
       // Approved before the retry: the change may have been made as the server stopped, so it isn't made again.
-      const r3 = yield* cutShort(me, "update_project", { setup_script: "make" }, "c3")
+      const r3 = yield* settingsCutShort(me, "update_project", { project_id: "KIW", setup_script: "make" }, "c3")
       yield* answer(r3, true)
-      const e3 = yield* Effect.map(call(me, "update_project", { setup_script: "make" }, "c3"), err).pipe(Effect.provide(TestMcpOver()))
+      const e3 = yield* Effect.map(settingsCall(me, "update_project", { project_id: "KIW", setup_script: "make" }, "c3"), err).pipe(
+        Effect.provide(TestMcpOver()),
+      )
       assert.include(e3, "interrupted")
       assert.strictEqual((yield* projects.get(kiw.id)).setup_script, "")
       // There's no tool to delete a project.
-      assert.include(err(yield* call(me, "delete_project", { project_id: "KIW" }, "c4")), "delete_project")
+      assert.include(err(yield* settingsCall(me, "delete_project", { project_id: "KIW" }, "c4")), "delete_project")
     }).pipe(Effect.provide(TestMcp())),
   )
 
-  it.effect("deleting the asking thread, or the project the change is for, settles its approval", () =>
+  it.effect("deleting the project the change is for settles its approval", () =>
     Effect.gen(function* () {
       const p = yield* profile("personal")
-      const kiw = yield* project(p, "kiwicd", "KIW")
       const oth = yield* project(p, "other", "OTH")
-      const asker = yield* task(kiw, "Asker")
-      const otherAsker = yield* agentOn(yield* task(kiw, "Other asker"))
-      const running = yield* Effect.forkChild(call(yield* agentOn(asker), "update_project", { setup_script: "make" }, "c1"))
-      yield* asked("c1")
-      yield* (yield* Tasks).delete(asker.id, { deleteBranch: false }, Actor.user)
-      assert.include(err(yield* Fiber.join(running)), "Request expired")
-      assert.strictEqual(yield* pendingApprovals, 0)
-      // The project the change is for is deleted, from another project's thread.
-      const running2 = yield* Effect.forkChild(call(otherAsker, "update_project", { project_id: "OTH", setup_script: "make" }, "c2"))
+      const me = yield* agentOf(p)
+      const running = yield* Effect.forkChild(settingsCall(me, "update_project", { project_id: "OTH", setup_script: "make" }, "c2"))
       yield* asked("c2")
       yield* (yield* Projects).delete(oth.id)
-      assert.include(err(yield* Fiber.join(running2)), "Request expired")
+      assert.include(err(yield* Fiber.join(running)), "Request expired")
       assert.strictEqual(yield* pendingApprovals, 0)
     }).pipe(Effect.provide(TestMcp())),
   )
 })
 
 describe("create_project", () => {
-  it.effect("adds a folder only once the user approves it, where the user saw it", () =>
+  it.effect("adds a folder only once the user approves it, where the user saw it; regular tasks are refused", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem
       const p = yield* profile("personal")
       const kiw = yield* project(p, "kiwicd", "KIW")
-      // Even a thread that may do anything without asking asks first.
-      const caller = yield* task(kiw, "Caller")
-      yield* setTask(caller.id, { permission_mode: "bypassPermissions" })
-      const me = yield* agentOn(caller)
+      const worker = yield* agentOn(yield* task(kiw, "Caller"))
+      assert.include(err(yield* call(worker, "create_project", { repo_path: "/tmp/nope" })), "unknown tool create_project")
+      assert.include(err(yield* settingsCall(worker, "create_project", { repo_path: "/tmp/nope" })), "only available to the profile's assistant")
+      // Even an assistant thread that may do anything without asking asks first.
+      const me = yield* agentOf(p)
+      yield* setTask(me.run.task_id, { permission_mode: "bypassPermissions" })
       const root = yield* fs.realPath(yield* tempDir).pipe(Effect.orDie)
       const home = `${root}/home`
       yield* fs.makeDirectory(home).pipe(Effect.orDie)
@@ -374,19 +400,19 @@ describe("create_project", () => {
 
       // Denied: no project, and no folder made.
       const fresh = `${root}/new/site`
-      const denied = yield* answered(me, "create_project", { repo_path: fresh, name: "Site", reason: "The user asked for one" }, "c1", false)
+      const denied = yield* settingsAnswered(me, "create_project", { repo_path: fresh, name: "Site", reason: "The user asked for one" }, "c1", false)
       assert.include(err(denied.result), `didn't approve adding ${fresh} as a project, so nothing was added`)
       assert.deepStrictEqual([yield* count, yield* fs.exists(`${root}/new`).pipe(Effect.orDie)], [1, false])
       assert.deepStrictEqual([denied.approval.kind, denied.approval.tool_name], ["project", "create_project"])
       const shown = input(denied.approval)
       assert.deepStrictEqual([at(shown, "op"), at(shown, "repo_path"), at(shown, "exists"), at(shown, "git")], ["create", fresh, false, false])
       assert.deepStrictEqual([at(shown, "project", "name"), at(shown, "project", "key"), at(shown, "board")], ["Site", "SIT", "personal"])
-      assert.deepStrictEqual([at(shown, "task", "key"), at(shown, "reason"), at(shown, "permission_mode")], ["KIW-1", "The user asked for one", "default"])
-      assert.strictEqual((yield* (yield* TaskRepo).get(caller.id))?.attention_reason, "Add a project?")
+      assert.deepStrictEqual([at(shown, "task", "key"), at(shown, "reason"), at(shown, "permission_mode")], ["A-1", "The user asked for one", "default"])
+      assert.strictEqual((yield* (yield* TaskRepo).get(me.run.task_id))?.attention_reason, "Add a project?")
 
       // Approved: it's added where the user saw, with symlinks and `..` resolved first.
       yield* fs.symlink(home, `${root}/link`).pipe(Effect.orDie)
-      const approved = yield* answered(me, "create_project", { repo_path: `${root}/link/../link` }, "c2", true)
+      const approved = yield* settingsAnswered(me, "create_project", { repo_path: `${root}/link/../link` }, "c2", true)
       const v = ok(approved.result)
       const asked2 = input(approved.approval)
       assert.deepStrictEqual([at(asked2, "repo_path"), at(asked2, "exists"), at(asked2, "project", "name")], [home, true, "home"])
@@ -395,18 +421,18 @@ describe("create_project", () => {
 
       // Paths that aren't plainly somewhere aren't asked about.
       for (const bad of ["relative/path", "/nonexistent-ia/../x"]) {
-        const e = err(yield* call(me, "create_project", { repo_path: bad }, `bad-${bad}`))
+        const e = err(yield* settingsCall(me, "create_project", { repo_path: bad }, `bad-${bad}`))
         assert.isTrue(e.includes("absolute path") || e.includes("can be created"), `${bad}: ${e}`)
       }
-      assert.include(err(yield* call(me, "create_project", { repo_path: "" }, "c3")), "create_project needs repo_path")
+      assert.include(err(yield* settingsCall(me, "create_project", { repo_path: "" }, "c3")), "create_project needs repo_path")
       yield* fs.writeFileString(`${root}/file`, "").pipe(Effect.orDie)
-      assert.include(err(yield* call(me, "create_project", { repo_path: `${root}/file` }, "c4")), "is not a directory")
+      assert.include(err(yield* settingsCall(me, "create_project", { repo_path: `${root}/file` }, "c4")), "is not a directory")
       assert.strictEqual(yield* pendingApprovals, 0)
 
       // Cut short by a restart while the user is asked, the retried call waits for the same answer.
       const later = `${root}/later`
-      yield* cutShort(me, "create_project", { repo_path: later }, "m1")
-      const retried = yield* answered(me, "create_project", { repo_path: later }, "m1", true).pipe(Effect.provide(TestMcpOver()))
+      yield* settingsCutShort(me, "create_project", { repo_path: later }, "m1")
+      const retried = yield* settingsAnswered(me, "create_project", { repo_path: later }, "m1", true).pipe(Effect.provide(TestMcpOver()))
       assert.strictEqual(ok(retried.result)["repo_path"], later)
       assert.strictEqual(yield* count, 3)
       assert.strictEqual((yield* fs.stat(later).pipe(Effect.orDie)).type, "Directory")

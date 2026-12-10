@@ -5,7 +5,7 @@ import { SUGGESTIONS_CODE, TaskId, TaskSuggestions, Timestamp } from "@huntaway/
 import type { Status } from "@huntaway/contracts"
 import { fakeAgent, TestMcp } from "@huntaway/testing"
 import { Actor } from "../platform/Changes.ts"
-import { NOT_THE_ASSISTANT, POSTED } from "../mcp/tools/suggestions.ts"
+import { POSTED } from "../mcp/tools/suggestions.ts"
 import { agentOf, agentOn, call, err, ok, profile, project, setTask, task } from "../mcp/tools/tests/board.ts"
 import { Questions, SETTLED } from "../permissions/Questions.ts"
 import { TaskRepo } from "../tasks/TaskRepo.ts"
@@ -178,7 +178,7 @@ describe("suggest_task_actions", () => {
       yield* task(ha, "One")
       const a = yield* agentOf(p)
       const worker = yield* agentOn(yield* task(ha, "Worker"))
-      assert.strictEqual(err(yield* call(worker, "suggest_task_actions", one({}))), NOT_THE_ASSISTANT)
+      assert.include(err(yield* call(worker, "suggest_task_actions", one({}))), "only available to the profile's assistant")
       assert.include(err(yield* call(a, "suggest_task_actions", one({ actions: ["archive"] }))), "schema")
       assert.include(err(yield* call(a, "suggest_task_actions", one({ actions: ["done", "merge", "backlog", "remind", "delete"] }))), "schema")
       assert.include(err(yield* call(a, "suggest_task_actions", { suggestions: [] })), "schema")
