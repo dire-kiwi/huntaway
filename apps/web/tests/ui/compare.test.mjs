@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
 import { execFileSync } from "node:child_process"
 import { existsSync, writeFileSync } from "node:fs"
+import { DatabaseSync } from "node:sqlite"
 import { afterAll, beforeAll, test } from "vite-plus/test"
 import { gitRepo, makeProfile, startServer, withBrowser } from "./harness.mjs"
 
@@ -95,4 +96,31 @@ test("compares the tasks from one prompt, and picking one completes the others b
   })
   assert.equal((await task(haiku)).worktree_state, "none")
   assert.ok(!existsSync(haiku.wt))
+
+  // HE-159: a done fan-out candidate whose review was omitted from the compact snapshot still hydrates and shows its verdict.
+  const review = {
+    thread_id: "rev-opus",
+    state: "passed",
+    head: "abc1234",
+    summary: "Health check looks solid.",
+    issues: [],
+    verdict: "pass",
+    fixes: 0,
+    extra_rounds: 0,
+    updated_at: new Date().toISOString(),
+    reviewers: [],
+  }
+  const db = new DatabaseSync(`${server.dataDir}/board.db`)
+  try {
+    db.prepare("UPDATE tasks SET review = ? WHERE id = ?").run(JSON.stringify(review), opus.id)
+  } finally {
+    db.close()
+  }
+  await withBrowser(server, {}, async (ui) => {
+    await ui.run([
+      `goto /p/${project.id}?task=${sonnet.id}&compare`,
+      `wait section[aria-label="SHOP-1"] >> text=No serious issues`,
+      `wait section[aria-label="SHOP-1"] >> text=Health check looks solid.`,
+    ])
+  })
 })

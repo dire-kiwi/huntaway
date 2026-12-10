@@ -9,6 +9,7 @@ import {
   emptyThreadView,
   olderPage,
   PAGE_ITEMS,
+  reloadThread,
   sendingAtom,
   sendMessage,
   threadAtom,
@@ -135,6 +136,21 @@ describe("threadAtom", () => {
       yield* Effect.addFinalizer(() => Effect.sync(unmount))
       const failed = yield* until(registry, threadAtom(ref), (v) => v.failed !== null)
       expect(failed.snap).toBeNull()
+    }).pipe(Effect.scoped),
+  )
+
+  it.effect("caches the last snapshot when a subscription closes so reopening resumes with since (HE-159)", () =>
+    Effect.gen(function* () {
+      const { thread, registry, ref } = yield* setup(replies(2))
+      yield* until(registry, threadAtom(ref), (v) => v.snap !== null)
+      yield* thread.emit({ type: "item.added", item: message("m2", "Reply 2") })
+      yield* until(registry, threadAtom(ref), (v) => v.snap?.seq === 1)
+      // Force the live subscription to close and rebuild (simulating idle TTL expiry on task switch).
+      registry.refresh(reloadThread(ref))
+      yield* thread.emit({ type: "item.added", item: message("m3", "Reply 3") })
+      const reopened = yield* until(registry, threadAtom(ref), (v) => v.snap?.seq === 2)
+      expect(texts(reopened.snap?.items)).toEqual(["Reply 0", "Reply 1", "Reply 2", "Reply 3"])
+      expect(thread.watches).toEqual([undefined, 1])
     }).pipe(Effect.scoped),
   )
 })

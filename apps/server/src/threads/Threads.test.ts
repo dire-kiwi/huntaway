@@ -13,7 +13,7 @@ import { TaskRepo } from "../tasks/TaskRepo.ts"
 import { Tasks } from "../tasks/Tasks.ts"
 import { WriteNo } from "./model.ts"
 import { ThreadStore } from "./ThreadStore.ts"
-import { Threads } from "./Threads.ts"
+import { coalescePreviews, Threads } from "./Threads.ts"
 
 // Threads on the whole board's services: the board's writes (the old write.test.ts, for what a write is now: items
 // written directly, with write numbers), the thread's state from its task, `watch` and `page` (the old live.test.ts),
@@ -430,6 +430,38 @@ describe("Threads.watch", () => {
       }),
     ),
   )
+
+  it.effect("a since resume while a reply is mid-stream sends the preview text so far at offset 0 before later chunks (HE-159)", () =>
+    run(
+      Effect.gen(function* () {
+        const threads = yield* Threads
+        const task = yield* newTask
+        yield* threads.notice(task, "info", "before")
+        yield* threads.preview(task, "Hel")
+        yield* threads.preview(task, "lo ")
+        // Watcher resumes from seq 1 while the reply is streaming: receives offset-0 preview so far, then the next chunk.
+        const resumed = yield* subscribed(task, 2, { since: 1 })
+        yield* threads.preview(task, "world")
+        const got = yield* Fiber.join(resumed)
+        assert.deepStrictEqual(got.map(brief), ["preview 0 Hello ", "preview 6 world"])
+        assert.strictEqual(isPreview(got[0]) ? got[0].item_id : null, isPreview(got[1]) ? got[1].item_id : undefined)
+      }),
+    ),
+  )
+
+  it("coalescePreviews merges contiguous previews of the same item and keeps separate items apart (HE-159)", () => {
+    const t = TaskId.make("t-1")
+    const out = coalescePreviews([
+      { type: "preview", thread_id: t, seq: 1, item_id: "stream:1", offset: 0, text: "Hel" },
+      { type: "preview", thread_id: t, seq: 1, item_id: "stream:1", offset: 3, text: "lo " },
+      { type: "preview", thread_id: t, seq: 1, item_id: "stream:1", offset: 6, text: "world" },
+      { type: "preview", thread_id: t, seq: 2, item_id: "stream:2", offset: 0, text: "Next" },
+    ])
+    assert.deepStrictEqual(out, [
+      { type: "preview", thread_id: t, seq: 1, item_id: "stream:1", offset: 0, text: "Hello world" },
+      { type: "preview", thread_id: t, seq: 2, item_id: "stream:2", offset: 0, text: "Next" },
+    ])
+  })
 
   it.effect("a thread's hub is made with its first watcher and goes with its last", () =>
     run(

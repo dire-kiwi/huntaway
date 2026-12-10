@@ -1,6 +1,6 @@
 import * as NodeHttpServerRequest from "@effect/platform-node/NodeHttpServerRequest"
 import * as NodeWS from "@effect/platform-node/NodeWS"
-import { Array as Arr, Effect, Layer } from "effect"
+import { Array as Arr, Deferred, Effect, Layer } from "effect"
 import type { Duration } from "effect"
 import { RPC_MAX_MESSAGE } from "@huntaway/contracts"
 import { HttpServerRequest } from "effect/http"
@@ -13,10 +13,11 @@ import { Socket } from "effect/socket"
 // peer as fast as it sends and keeps whatever the slow side has not taken in memory. Here each write also waits for the
 // connection under the slow side to drain, so a slow reader slows the sender, in both directions.
 //
-// A piped socket is never compressed (HE-71). With permessage-deflate, `ws.send` queues a frame for zlib and the
-// connection's buffer stays empty until it is deflated, so the wait for a drain doesn't see it: a sender faster than
-// zlib is read as fast as it sends, into that queue. The listeners offer deflate (`http/websocket.ts`), so `accept`
-// takes the extension out of the request before it upgrades, and `dial` doesn't offer it.
+// A piped socket is uncompressed by default (`accept`, `dial`), keeping binary/media streams (terminals, JPEG browser
+// frames) free of zlib overhead. For RPC sockets (`compress: true`, `speaksRpc`), `permessage-deflate` IS negotiated on
+// both ends: `dial` awaits `ws.send(frame, cb)` and `acceptWith({ compress: true })` awaits the server socket's `uncork`
+// after each deflated frame lands on the TCP transport, before checking `writableNeedDrain`, so back-pressure still
+// bounds memory across both zlib's queue and the TCP send buffer (HE-159).
 //
 // A listener takes a message of at most 16 MiB (`http/websocket.ts`), but an RPC answer can be far longer (a big
 // board's snapshot). A pipe into a peer's listener (an answer to its request for a socket) is told to `split` an RPC
@@ -75,10 +76,15 @@ export interface Transport {
   off(event: "drain" | "close" | "pause", listener: () => void): unknown
 }
 
-/** One end of a pipe: the socket, and the connection under it once it is open. */
+/** One end of a pipe: the socket, the connection under it once it is open, and an optional flush-aware writer. */
 export interface Pipeable {
   readonly socket: Socket.Socket
   readonly transport: () => Transport | undefined
+  /**
+   * Writes `frames` and waits until every frame has cleared any permessage-deflate queue onto the underlying transport,
+   * so `drained(transport())` sees the real TCP buffer. Undefined for uncompressed sockets, which use `socket.writer`.
+   */
+  readonly writeFlushed?: (frames: ReadonlyArray<string | Uint8Array>) => Effect.Effect<void, Socket.SocketError>
 }
 
 /** Waits until `transport` has room again (or has closed). */
@@ -99,19 +105,87 @@ const drained = (transport: Transport | undefined): Effect.Effect<void> =>
         return Effect.sync(stop)
       })
 
-/** The websocket this request upgrades to, as one end of a pipe. */
-export const accept: Effect.Effect<Pipeable, HttpServerError.HttpServerError, HttpServerRequest.HttpServerRequest> = Effect.gen(function* () {
-  const request = yield* HttpServerRequest.HttpServerRequest
-  const incoming = NodeHttpServerRequest.toIncomingMessage(request)
-  // `ws` negotiates from the headers of the request it is given, as the upgrade happens.
-  delete incoming.headers["sec-websocket-extensions"]
-  const socket = yield* request.upgrade
-  return { socket, transport: () => incoming.socket }
-})
+const writeError = (cause: unknown) => new Socket.SocketError({ reason: new Socket.SocketWriteError({ cause }) })
+
+/**
+ * The websocket this request upgrades to, as one end of a pipe. Uncompressed by default; with `compress: true` (for
+ * RPC streams), keeps `sec-websocket-extensions` so `permessage-deflate` is negotiated and waits for each deflated
+ * frame to hit the TCP socket (`uncork`) before pulling the next batch.
+ */
+export const acceptWith = (
+  options: { readonly compress?: boolean } = {},
+): Effect.Effect<Pipeable, HttpServerError.HttpServerError, HttpServerRequest.HttpServerRequest> =>
+  Effect.gen(function* () {
+    const request = yield* HttpServerRequest.HttpServerRequest
+    const incoming = NodeHttpServerRequest.toIncomingMessage(request)
+    const compress = options.compress === true
+    if (!compress) {
+      // `ws` negotiates from the headers of the request it is given, as the upgrade happens.
+      delete incoming.headers["sec-websocket-extensions"]
+    }
+    const offeredDeflate =
+      compress &&
+      typeof incoming.headers["sec-websocket-extensions"] === "string" &&
+      incoming.headers["sec-websocket-extensions"].includes("permessage-deflate")
+    const socket = yield* request.upgrade
+    if (!offeredDeflate) return { socket, transport: () => incoming.socket }
+
+    // Server frames with a non-empty payload are unmasked (`[header, payload]`), so `ws`'s `Sender.sendFrame` always
+    // calls `cork` -> `write(header)` -> `write(payload)` -> `uncork` once zlib finishes deflating each frame.
+    const rawSocket = incoming.socket
+    let flushed = 0
+    let waiter: (() => void) | undefined
+    const wake = () => {
+      const fn = waiter
+      waiter = undefined
+      fn?.()
+    }
+    const rawUncork = rawSocket.uncork.bind(rawSocket)
+    rawSocket.uncork = () => {
+      rawUncork()
+      flushed += 1
+      wake()
+    }
+    rawSocket.once("close", wake)
+
+    const waitFlushed = (target: number): Effect.Effect<void> =>
+      flushed >= target || rawSocket.destroyed
+        ? Effect.void
+        : Effect.callback<void>((resume) => {
+            const check = () => {
+              if (flushed >= target || rawSocket.destroyed) resume(Effect.void)
+              else waiter = check
+            }
+            waiter = check
+            return Effect.sync(() => {
+              if (waiter === check) waiter = undefined
+            })
+          })
+
+    const writeFlushed = (frames: ReadonlyArray<string | Uint8Array>): Effect.Effect<void, Socket.SocketError> =>
+      Effect.scoped(
+        Effect.gen(function* () {
+          const writer = yield* socket.writer
+          let expected = flushed
+          for (const frame of frames) {
+            const len = typeof frame === "string" ? frame.length : frame.byteLength
+            if (len > 0) expected += 1
+          }
+          if (Arr.isReadonlyArrayNonEmpty(frames)) yield* writer.writeAll(frames)
+          yield* waitFlushed(expected)
+        }),
+      )
+
+    return { socket, transport: () => rawSocket, writeFlushed }
+  })
+
+/** The websocket this request upgrades to, uncompressed, as one end of a pipe. */
+export const accept: Effect.Effect<Pipeable, HttpServerError.HttpServerError, HttpServerRequest.HttpServerRequest> = acceptWith()
 
 /**
  * A websocket to `url` with `headers` on its upgrade request, as one end of a pipe. It connects when the pipe first
- * reads it, within `openTimeout`; `onOpen` is given the connection under it.
+ * reads it, within `openTimeout`; `onOpen` is given the connection under it. With `compress: true` (for RPC streams),
+ * negotiates `permessage-deflate` and awaits `ws.send(frame, cb)` so back-pressure covers zlib's queue too.
  */
 export const dial = (
   url: string,
@@ -121,19 +195,24 @@ export const dial = (
     readonly protocols?: ReadonlyArray<string>
     readonly openTimeout?: Duration.Input
     readonly onOpen?: (transport: Transport) => void
+    /** Negotiate `permessage-deflate` (matching the listeners' 1 KiB threshold) with callback-paced back-pressure. */
+    readonly compress?: boolean
   } = {},
 ) =>
   Effect.gen(function* () {
     // Set by `ws` once the upgrade is answered; read by the writes after.
     const under: { current: Transport | undefined } = { current: undefined }
+    const readyWs = yield* Deferred.make<NodeWS.WebSocket>()
+    const compress = options.compress === true
     const socket = yield* Socket.fromWebSocket(
       Effect.acquireRelease(
         Effect.sync(() => {
           const ws = new NodeWS.WebSocket(url, [...(options.protocols ?? [])], {
             headers: { ...options.headers },
-            perMessageDeflate: false,
+            perMessageDeflate: compress ? { threshold: 1024 } : false,
             maxPayload: RPC_MAX_MESSAGE,
           })
+          Deferred.doneUnsafe(readyWs, Effect.succeed(ws))
           ws.once("upgrade", (response) => {
             under.current = response.socket
             options.onOpen?.(response.socket)
@@ -146,7 +225,51 @@ export const dial = (
       ),
       { openTimeout: options.openTimeout ?? "30 seconds" },
     )
-    return { socket, transport: () => under.current } satisfies Pipeable
+    const writeFlushed = compress
+      ? (frames: ReadonlyArray<string | Uint8Array>): Effect.Effect<void, Socket.SocketError> =>
+          Effect.flatMap(Deferred.await(readyWs), (ws) =>
+            Effect.forEach(
+              frames,
+              (frame) =>
+                Effect.callback<void, Socket.SocketError>((resume) => {
+                  const sendNow = () => {
+                    if (ws.readyState !== 1) return resume(Effect.fail(writeError("socket closed")))
+                    ws.send(frame, (err) => {
+                      if (err !== undefined && err !== null) resume(Effect.fail(writeError(err)))
+                      else resume(Effect.void)
+                    })
+                  }
+                  if (ws.readyState >= 2) return resume(Effect.fail(writeError("socket closed")))
+                  if (ws.readyState === 1) return sendNow()
+                  const onOpen = () => {
+                    ws.off("close", onClose)
+                    ws.off("error", onErr)
+                    sendNow()
+                  }
+                  const onClose = () => {
+                    ws.off("open", onOpen)
+                    ws.off("error", onErr)
+                    resume(Effect.fail(writeError("socket closed before open")))
+                  }
+                  const onErr = (err: Error) => {
+                    ws.off("open", onOpen)
+                    ws.off("close", onClose)
+                    resume(Effect.fail(writeError(err)))
+                  }
+                  ws.once("open", onOpen)
+                  ws.once("close", onClose)
+                  ws.once("error", onErr)
+                  return Effect.sync(() => {
+                    ws.off("open", onOpen)
+                    ws.off("close", onClose)
+                    ws.off("error", onErr)
+                  })
+                }),
+              { concurrency: 1, discard: true },
+            ),
+          )
+      : undefined
+    return { socket, transport: () => under.current, ...(writeFlushed === undefined ? {} : { writeFlushed }) } satisfies Pipeable
   })
 
 /** How a pipe ended: the close code and reason one side gave, passed on to the other. */
@@ -176,7 +299,8 @@ const forward = (from: Pipeable, to: Pipeable, onWrite: (bytes: number) => Effec
       for (;;) {
         const pulled = yield* reader.pull
         const frames = split === undefined ? pulled : Arr.flatMap(pulled, (frame) => splitFrame(frame, split))
-        yield* writer.writeAll(frames)
+        if (to.writeFlushed !== undefined) yield* to.writeFlushed(frames)
+        else yield* writer.writeAll(frames)
         yield* onWrite(frames.reduce((n, frame) => n + (typeof frame === "string" ? frame.length : frame.byteLength), 0))
         yield* drained(to.transport())
       }

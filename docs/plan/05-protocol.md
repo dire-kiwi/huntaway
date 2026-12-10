@@ -165,8 +165,13 @@ transaction, instead of in every client.
 
 ```ts
 Rpc.make("board.watch", {
-  payload: { since: Schema.optional(Schema.Struct({ boot: Schema.String, seq: Schema.Int })), events_only: Schema.optional(Schema.Boolean) },
-  success: Schema.Union([BoardSnapshot, BoardEvent]),
+  payload: {
+    since: Schema.optional(Schema.Struct({ boot: Schema.String, seq: Schema.Int })),
+    events_only: Schema.optional(Schema.Boolean),
+    compact: Schema.optional(Schema.Boolean),
+    deltas: Schema.optional(Schema.Boolean),
+  },
+  success: Schema.Union([BoardSnapshot, CompactBoardSnapshot, BoardEvent]),
   stream: true
 })
 ```
@@ -191,9 +196,21 @@ events beat stale loads, a deleted task stays deleted) have nothing left to guar
 per project and kind on every reconnect.
 
 The snapshot holds every task of the host but routine threads, archived projects' tasks included (the client keeps
-them off the board, and unarchiving a project then shows them with no load beside it; HE-3). Its size is measured at M2
-([10-testing.md](10-testing.md#measurements)); if it proves too large, the payload gains a filter (`profile_id`,
-"not archived").
+them off the board, and unarchiving a project then shows them with no load beside it; HE-3). With `compact: true`
+(HE-159, backwards-compatible on `PROTOCOL = 1`), the server instead sends a `CompactBoardSnapshot` (`type: "snapshot"`,
+`compact: true`): archived projects' tasks and non-running `kind === "review"` threads are omitted, `status === "done"`
+tasks drop `review`/`summaries` with `detail_omitted: true` (lazily hydrated via `tasks.get` if opened), default task
+fields (`null`, `false`, `""`, `[]`, `0`, `"none"`) are omitted (`packages/contracts/src/taskWire.ts`), and unarchiving
+a project ends the stream with `resync`. With `deltas: true`, subsequent updates to tasks already sent on the stream
+arrive as `task_patch` field-level diffs (`diffTask` / `applyTaskDelta`) instead of repeating the whole `Task`.
+
+Wire compression (HE-159): direct RPC websockets and relayed RPC websockets (`speaksRpc`) negotiate `permessage-deflate`
+with bounded backpressure (`apps/server/src/hosts/pipe.ts`); binary/media relays (terminals, browser viewer, Spaces)
+stay uncompressed. Plain HTTP API responses (`POST /api/rpc` NDJSON and JSON >= 1 KiB, excluding `text/event-stream`)
+compress via `ResponseCompression` (`br` q4 / `gzip` / `deflate`), while precompressed UI assets remain served directly.
+`threads.watch` coalesces contiguous `preview` chunks queued in the same subscriber batch (`Threads.ts`), clients keep a
+bounded in-memory thread snapshot cache (`MAX_CACHED_THREADS = 20`) to resume with `since`, and `desktop.frame` accepts
+`if_none_match` (SHA-256 hash) to reply `{ frame: null, unchanged: true }` when the screen has not changed.
 
 ### A thread
 

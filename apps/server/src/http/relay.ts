@@ -1,7 +1,7 @@
 import { Clock, Duration, Effect, Option } from "effect"
 import { HttpRouter, HttpServerResponse } from "effect/http"
 import { Relay } from "../hosts/Relay.ts"
-import { accept, pipe } from "../hosts/pipe.ts"
+import { acceptWith, pipe } from "../hosts/pipe.ts"
 
 /**
  * `GET /api/relay/<ticket>` (docs/plan/08-hosts.md, Relay): the ticket alone is the auth. A bad or used ticket is a
@@ -21,7 +21,7 @@ export const RelayRoute = HttpRouter.use(
         if (taken._tag === "Failure") return HttpServerResponse.jsonUnsafe({ error: `host ${taken.failure.host_name} is offline` }, { status: 503 })
         const opened = taken.success
         if (Option.isNone(opened)) return HttpServerResponse.jsonUnsafe({ error: "no such relay ticket, or it was used or has expired" }, { status: 404 })
-        const client = yield* accept
+        const client = yield* acceptWith({ compress: opened.value.compress })
         const host = yield* opened.value.end
         const left = Duration.millis(Math.max(0, opened.value.expires - (yield* Clock.currentTimeMillis)))
         yield* Effect.raceFirst(pipe(client, host).pipe(Effect.timeoutOption(left)), opened.value.revoked)

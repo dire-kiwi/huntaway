@@ -69,7 +69,10 @@ export class Hubs extends Context.Service<
           if (!STREAM_PATH.test(request.path) || hubToken === null) return
           const sealed = yield* seal.seal(identity.token, request.session)
           const here = yield* dial(wsUrl(local, request.path), { headers: { [LINK_HEADER]: hub.host_id, [SESSION_HEADER]: sealed } })
-          const there = yield* dial(wsUrl(url, `/api/link/stream/${request.id}`), { headers: { authorization: `Bearer ${hubToken}` } })
+          const there = yield* dial(wsUrl(url, `/api/link/stream/${request.id}`), {
+            headers: { authorization: `Bearer ${hubToken}` },
+            compress: speaksRpc(request.path),
+          })
           yield* pipe(there, here, speaksRpc(request.path) ? { split: SPLIT_AT } : {})
         })
 

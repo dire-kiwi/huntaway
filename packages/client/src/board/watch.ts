@@ -60,9 +60,10 @@ export const watchBoard = (host: HostId, initial: HostBoard | undefined): Stream
             const prev = board
             board = next
             if (loaded) yield* Queue.offer(queue, board)
-            if (message.type === "task" && loaded && message.seq > liveFrom) {
-              const was = prev.tasks.get(message.task.id)
-              const now = next.tasks.get(message.task.id)
+            if ((message.type === "task" || message.type === "task_patch") && loaded && message.seq > liveFrom) {
+              const id = message.type === "task" ? message.task.id : message.id
+              const was = prev.tasks.get(id)
+              const now = next.tasks.get(id)
               if (now !== undefined && now !== was) liveTaskChanged(was, now)
             }
           }
@@ -77,9 +78,9 @@ export const watchBoard = (host: HostId, initial: HostBoard | undefined): Stream
           // can fail), as a quiet board's reconnect does.
           let going = false
           const resume = loaded && !fresh ? { boot: board.boot, seq: board.seq } : undefined
-          const since = resume === undefined ? {} : { since: resume }
+          const watchPayload = { ...(resume === undefined ? {} : { since: resume }), compact: true, deltas: true }
           fresh = false
-          const exit = yield* client("board.watch", since).pipe(
+          const exit = yield* client("board.watch", watchPayload).pipe(
             Stream.runForEach((message) => {
               if (message.type !== "hello" || (resume !== undefined && message.boot === resume.boot && message.seq === resume.seq)) going = true
               return apply(message)

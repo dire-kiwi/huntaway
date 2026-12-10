@@ -1,5 +1,5 @@
 import { ByteSize, Effect, FileSystem, Layer, Path } from "effect"
-import { HttpIncomingMessage, HttpRouter, type HttpServerError, HttpServerRequest, HttpServerResponse, HttpStaticServer } from "effect/http"
+import { HttpIncomingMessage, HttpMiddleware, HttpRouter, type HttpServerError, HttpServerRequest, HttpServerResponse, HttpStaticServer } from "effect/http"
 import { ServerConfig } from "../platform/ServerConfig.ts"
 import { About } from "../settings/About.ts"
 
@@ -146,3 +146,40 @@ const servePrecompressed = (
 export const MAX_BODY = ByteSize.mebibytes(16)
 
 export const BodyLimit = HttpRouter.middleware((app) => Effect.provideService(app, HttpIncomingMessage.MaxBodySize, MAX_BODY), { global: true })
+
+/**
+ * Whether an HTTP response content type should be compressed dynamically: JSON, NDJSON (HTTP RPC), text, JS, XML,
+ * SVG and WASM, never SSE streams (`text/event-stream`). Precompressed UI files already set `content-encoding`, so the
+ * middleware leaves them alone.
+ */
+export const isCompressibleType = (contentType: string): boolean => {
+  const semi = contentType.indexOf(";")
+  const type = (semi === -1 ? contentType : contentType.slice(0, semi)).trim().toLowerCase()
+  if (type === "text/event-stream") return false
+  if (type.startsWith("text/")) return true
+  if (
+    type === "application/x-ndjson" ||
+    type === "application/json" ||
+    type === "application/javascript" ||
+    type === "application/xml" ||
+    type === "image/svg+xml" ||
+    type === "application/wasm"
+  )
+    return true
+  return type.endsWith("+json") || type.endsWith("+xml")
+}
+
+/**
+ * Dynamic HTTP response compression for `/api/rpc` (NDJSON) and other compressible responses of at least 1 KiB
+ * (HE-159). Brotli at quality 4 balances ratio and low CPU; responses that already carry `content-encoding` (such as
+ * `StaticUi`'s precompressed `.br`/`.gz` files) or `text/event-stream` are passed through untouched.
+ */
+export const ResponseCompression = HttpRouter.middleware(
+  HttpMiddleware.compression({
+    algorithms: ["br", "gzip", "deflate"],
+    minSize: 1024,
+    compressible: isCompressibleType,
+    levels: { br: 4, gzip: 6, deflate: 6 },
+  }),
+  { global: true },
+)

@@ -56,7 +56,7 @@ import { DesktopButton, DesktopPane, useDesktopOn } from "./Desktop"
 // HE-62: the task's browser.
 import { BrowserButton, BrowserPane, useBrowserShare } from "./Browser"
 // 6.7: a routine's thread, which the board's snapshot leaves out.
-import { useSoughtTask } from "./view/useSoughtTask"
+import { useHydratedTask, useSoughtTask } from "./view/useSoughtTask"
 // 6.6: a workflow's tabs and runs.
 import { isWorkflowTab, useWorkflowRuns, workflowRunning, workflowTab, workflowTabs } from "./Workflows"
 import { WindowControlsSpace } from "../layout/WindowControls"
@@ -210,7 +210,7 @@ export interface ExtraTab {
  * for the column (a learning subject's objectives, on the subject's page: HE-130). `extra`: a tab of the caller's.
  */
 export function TaskView({ taskId, mode = "page", aside, extra }: { taskId: string; mode?: Mode; aside?: ReactNode; extra?: ExtraTab }) {
-  const boardTask = useBoard((s) => s.tasks[taskId])
+  const boardTask = useHydratedTask(useBoard((s) => s.tasks[taskId]))
   const sought = useSoughtTask(taskId, !!boardTask)
   const task = boardTask ?? sought.task
   const loaded = useBoard((s) => s.loaded)

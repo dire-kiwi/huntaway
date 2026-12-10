@@ -106,7 +106,7 @@ import { PrWatchRepo } from "./github/PrWatchRepo.ts"
 import { PullRequests } from "./github/PullRequests.ts"
 import { LinkRepo } from "./hosts/LinkRepo.ts"
 import { RpcNdjsonServer, websocketOptions } from "./http/websocket.ts"
-import { ApiNotFound, BodyLimit, HealthRoute, StaticUi } from "./http/routes.ts"
+import { ApiNotFound, BodyLimit, HealthRoute, ResponseCompression, StaticUi } from "./http/routes.ts"
 import { MergeGate } from "./merge/MergeGate.ts"
 import { Merges } from "./merge/Merges.ts"
 import { MergeTargets } from "./merge/MergeTargets.ts"
@@ -446,7 +446,15 @@ export const ReadOnlyRpc = Layer.mergeAll(
 ).pipe(Layer.provide(ReadOnlyHandlers), Layer.provide(RpcNdjsonServer))
 
 /** The routes: the RPC, the health and the UI. No webhook, MCP, hook, OTLP, relay, link-stream or terminal path. */
-export const ReadOnlyRoutes = Layer.mergeAll(ReadOnlyRpc, HealthRoute, ApiNotFound, StaticUi, HttpRouter.cors({ maxAge: 86400 }), BodyLimit)
+export const ReadOnlyRoutes = Layer.mergeAll(
+  ReadOnlyRpc,
+  HealthRoute,
+  ApiNotFound,
+  StaticUi,
+  HttpRouter.cors({ maxAge: 86400 }),
+  BodyLimit,
+  ResponseCompression,
+)
 
 /**
  * The whole read-only server, on `config.host` (which `bin.ts` makes 127.0.0.1 unless `--host` or `HUNTAWAY_HOST` was

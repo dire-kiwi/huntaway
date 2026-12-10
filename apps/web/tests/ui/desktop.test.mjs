@@ -62,6 +62,22 @@ test("the desktop view shows the window the agent used and what it did there", a
       "wait window 7 of pid 4242",
       "wait css=img[alt='What the agent sees']",
     ])
+    // HE-159: keep the desktop pane open across several alternating frames of the fake driver (A -> B -> A) and verify
+    // it does not loop or crash the page.
+    const seen = new Set()
+    let prev = null
+    let transitions = 0
+    await eventually(async () => {
+      const src = await ui.page.locator("img[alt='What the agent sees']").getAttribute("src")
+      assert.ok(src?.startsWith("data:image/"), "expected desktop frame image")
+      if (src !== prev) {
+        seen.add(src)
+        if (prev !== null) transitions += 1
+        prev = src
+      }
+      assert.ok(seen.size >= 2 && transitions >= 2, `waiting for alternating frames (seen=${seen.size}, transitions=${transitions})`)
+    }, 10_000)
+    assert.deepEqual(ui.errors, [])
     // Closed, the thread has the room again.
     await ui.run(["click [title='Close the desktop view'] >> nth=0", "gone What it did"])
   })

@@ -1,7 +1,7 @@
 import { Deferred, Effect, Option, Redacted } from "effect"
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http"
 import { LinkConnections } from "../hosts/LinkConnections.ts"
-import { accept } from "../hosts/pipe.ts"
+import { acceptWith } from "../hosts/pipe.ts"
 import { Identity } from "../platform/Identity.ts"
 import { bearer, sameSecret } from "../rpc/AuthLive.ts"
 
@@ -29,9 +29,9 @@ export const LinkStreamRoute = HttpRouter.use(
         const params = yield* HttpRouter.params
         const waiting = yield* connections.arrived(params["id"] ?? "")
         if (Option.isNone(waiting)) return HttpServerResponse.jsonUnsafe({ error: "no such request for a socket" }, { status: 404 })
-        const end = yield* accept
+        const end = yield* acceptWith({ compress: waiting.value.compress })
         const done = yield* Deferred.make<void>()
-        yield* Deferred.succeed(waiting.value, { end, done })
+        yield* Deferred.succeed(waiting.value.handoff, { end, done })
         yield* Deferred.await(done)
         return HttpServerResponse.empty()
       }).pipe(Effect.catchTag("HttpServerError", () => Effect.succeed(HttpServerResponse.empty({ status: 400 })))),

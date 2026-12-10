@@ -15,6 +15,7 @@ import { openTask } from "../../state/route"
 import { useProject, useShallow } from "../boardHelpers"
 import { turnStat, useTurns } from "./turns"
 import { Markdown } from "./thread/Markdown"
+import { useHydratedTask } from "./view/useSoughtTask"
 import { Button, CARD_BADGE, resultError, resultValue, Wide } from "../ui"
 import { localeString } from "../ui/dates"
 import { preloadable } from "../ui/preloadable"
@@ -198,9 +199,10 @@ function ReviewerPart({ part, thread, current }: { part: ReviewerRun; thread: Ta
 
 /** A task's review in the compare view (6.11, changes/Compare): its headline, which opens its thread, and what it found. */
 export function ReviewVerdict({ task }: { task: Task }) {
-  const r = task.review
+  const hydrated = useHydratedTask(task) ?? task
+  const r = hydrated.review
   const threads = useThreads(r)
-  if (!r) return <div className="text-faint">Not reviewed yet</div>
+  if (!r) return <div className="text-faint">{hydrated.detail_omitted ? "Loading review…" : "Not reviewed yet"}</div>
   const d = describeReview(r, threads)
   const parts = reviewParts(r)
   return (
@@ -254,7 +256,8 @@ export function MoreFixRounds({ task, className }: { task: Task; className?: str
 }
 
 /** A task's review tab: the latest review and a way to run one. `threadId` is the review thread it's shown beside, if any. */
-export function ReviewSummary({ task, threadId }: { task: Task; threadId?: string | undefined }) {
+export function ReviewSummary({ task: rawTask, threadId }: { task: Task; threadId?: string | undefined }) {
+  const task = useHydratedTask(rawTask) ?? rawTask
   const r = task.review
   const threads = useThreads(r)
   const rounds = useProject(task.project_id)?.review_rounds
@@ -377,7 +380,8 @@ export function SummaryBar({ task }: { task: Task }) {
  * The summaries of a task's changes written once its review passed, one from each summarizer, and a way to write them:
  * in the bar at the bottom of its thread (SummaryBar). With `threadId`, just that summarizer's.
  */
-export function ChangeSummaryView({ task, threadId }: { task: Task; threadId?: string | undefined }) {
+export function ChangeSummaryView({ task: rawTask, threadId }: { task: Task; threadId?: string | undefined }) {
+  const task = useHydratedTask(rawTask) ?? rawTask
   const all = task.summaries
   const list = threadId ? all.filter((s) => s.thread_id === threadId) : all
   const auto = useProject(task.project_id)?.auto_summary

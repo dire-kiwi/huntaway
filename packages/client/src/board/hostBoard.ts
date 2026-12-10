@@ -1,9 +1,11 @@
+import { applyTaskDelta, expandTask, isCompactSnapshot } from "@huntaway/contracts"
 import type {
   AgentConfig,
   Approval,
   BoardEvent,
   BoardMessage,
   BoardSnapshot,
+  CompactBoardSnapshot,
   HostId,
   HostSettings,
   Pen,
@@ -196,11 +198,12 @@ export function applyBoardEvent(board: HostBoard, message: BoardMessage): HostBo
   return applyEvent(board, message)
 }
 
-/** The board as a snapshot has it, with the objects it repeats kept. */
-function fromSnapshot(board: HostBoard, message: BoardSnapshot): HostBoard {
+/** The board as a snapshot (full or compact) has it, with the objects it repeats kept. */
+function fromSnapshot(board: HostBoard, message: BoardSnapshot | CompactBoardSnapshot): HostBoard {
   const h = board.host_id
   const usage = new Map(message.usage.map((u) => [u.config_id, keep(board.usage.get(u.config_id), tag(h, u))]))
-  const tasks = new Map(message.tasks.map((t) => [t.id, keep(board.tasks.get(t.id), tag(h, t))]))
+  const fullTasks: ReadonlyArray<Task> = isCompactSnapshot(message) ? message.tasks.map(expandTask) : message.tasks
+  const tasks = new Map(fullTasks.map((t) => [t.id, keep(board.tasks.get(t.id), tag(h, t))]))
   return {
     ...board,
     seq: message.seq,
@@ -234,6 +237,14 @@ function applyEvent(board: HostBoard, message: Exclude<BoardEvent, { readonly ty
     case "task": {
       const task = keep(board.tasks.get(message.task.id), tag(h, message.task))
       if (board.tasks.get(task.id) === task) return next
+      return { ...next, tasks: new Map(board.tasks).set(task.id, task) }
+    }
+    case "task_patch": {
+      const prev = board.tasks.get(message.id)
+      if (prev === undefined) return next
+      const patched = applyTaskDelta(prev, message.patch)
+      const task = keep(prev, tag(h, patched))
+      if (prev === task) return next
       return { ...next, tasks: new Map(board.tasks).set(task.id, task) }
     }
     case "task_deleted": {
