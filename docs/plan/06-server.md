@@ -1073,7 +1073,7 @@ an MCP server.
   unless they're given too; they sync between hosts as `assistant_model` and `assistant_effort`. An assistant (or pens
   thread) whose conversation hasn't started and isn't running follows its profile's pick when that pick changes (the old
   `repick_threads`): `Profiles.update`, a config's deletion and settings sync ask `profiles/ThreadRepick.ts`, which
-  `Runs` registers with (`startsChanged` says which threads), so a config picked on the thread itself stands until
+  `runs/ThreadRepicks.ts` registers with (`startsChanged` says which threads), so a config picked on the thread itself stands until
   then; `/new` re-picks before a first conversation too. The model and effort are cleared on every path that moves the
   assistant to another agent (`assistantAgentMoved`: `Profiles.update`, `AgentConfigRepo.delete`, settings sync's
   `configOn`), and the profile form drops them whenever the agent its assistant starts on changes. Compaction and resume are each agent's own: Claude Code's sessions are compacted

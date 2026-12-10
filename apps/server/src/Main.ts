@@ -88,6 +88,7 @@ import { Memory } from "./assistant/Memory.ts"
 import { Tracked } from "./assistant/Tracked.ts"
 import { AssistantHandlers } from "./rpc/assistant.ts"
 import { AssistantLaunch } from "./runs/AssistantLaunch.ts"
+import { ThreadRepicks } from "./runs/ThreadRepicks.ts"
 import { AcpQueriesLive } from "./agents/acp/AcpQueriesLive.ts"
 import { AcpQueries } from "./agents/AcpQueries.ts"
 import { CodexQueriesLive } from "./agents/codex/CodexQueriesLive.ts"
@@ -405,7 +406,7 @@ const ProfilesLive = Layer.mergeAll(Profiles.ensureFromConfig, Profiles.folders)
   Layer.provideMerge(Layer.mergeAll(Profiles.layer, Usage.layer, ConfigArchives.layer)),
   Layer.provideMerge(AgentConfigs.layer),
   // 6.11: Asana (connecting a profile, its search) and config archives.
-  // HE-162: `ThreadRepick`, which `Runs` registers with.
+  // HE-162: `ThreadRepick`, which `runs/ThreadRepicks.ts` registers with.
   Layer.provideMerge(Layer.mergeAll(ProfileRepo.layer, AgentConfigRepo.layer, Asana.layer, ThreadRepick.layer)),
   Layer.provideMerge(SettingsLive),
 )
@@ -498,7 +499,7 @@ export const runsLayer = <E, R>(output: Layer.Layer<RunOutput, E, R>) =>
  * The runs area: the commands (`Runs`) and what a launch is made of, the follower with the Claude line handler, what
  * the server writes to a run's input, and the registry the areas below answer agents' requests through.
  */
-const RunsArea = Runs.layer.pipe(
+const RunsArea = Layer.merge(Runs.layer, ThreadRepicks /* HE-162 */).pipe(
   Layer.provideMerge(LaunchFacts.layer),
   Layer.provideMerge(RunFollower.layer),
   // The line handler: Codex runs' lines to the Codex handler (5.2), the others to Claude's.

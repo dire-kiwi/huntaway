@@ -4,13 +4,13 @@ import type { Repick } from "./assistantStart.ts"
 
 // HE-162: the profile's threads that haven't started a conversation follow its picks (the old `api/profiles.ts
 // repick_threads`). What a thread starts with is decided in `runs/` (`LaunchFacts.threadStart`), which sits above
-// profiles, so `Runs` registers the re-pick here when its layer is built; `Profiles.update`, a config's deletion and
+// profiles, so `runs/ThreadRepicks.ts` registers the re-pick here when it is built; `Profiles.update`, a config's deletion and
 // settings sync ask for it when they change what the assistant's or the pens' threads start with. Only then: a config
-// picked on a thread itself (its Details) stands until its profile's pick changes. Until `Runs` registers (and on the
+// picked on a thread itself (its Details) stands until its profile's pick changes. Until it registers (and on the
 // read-only server), nothing is re-picked.
 
 export interface ThreadRepickShape {
-  /** `Runs`' re-pick, from now on. */
+  /** The runs area's re-pick, from now on. */
   readonly register: (repick: (profile: ProfileId, which: Repick) => Effect.Effect<void>) => Effect.Effect<void>
   /** The profile's threads with no conversation, not running, of the kinds in `which`, start on its picks now. */
   readonly repick: (profile: ProfileId, which: Repick) => Effect.Effect<void>
