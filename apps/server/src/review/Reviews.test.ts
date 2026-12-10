@@ -17,6 +17,8 @@ import { RunEnds } from "../runs/RunEnds.ts"
 import { RunOutput } from "../runs/RunOutput.ts"
 import type { RunRepo } from "../runs/RunRepo.ts"
 import { Runs } from "../runs/Runs.ts"
+import { LaunchFacts } from "../runs/LaunchFacts.ts"
+import { AgentConfigs } from "../profiles/AgentConfigs.ts"
 import { TaskRepo } from "../tasks/TaskRepo.ts"
 import { ThreadReaders } from "../threads/ThreadReaders.ts"
 import { Threads } from "../threads/Threads.ts"
@@ -60,6 +62,8 @@ type Env =
   | ThreadReaders
   | RunRepo
   | RunDir
+  | AgentConfigs
+  | LaunchFacts
 
 const run = <A, E>(effect: Effect.Effect<A, E, Env>, config: Partial<ServerConfigShape> = {}) => effect.pipe(Effect.scoped, Effect.provide(TestBoard(config)))
 
@@ -977,6 +981,57 @@ describe("summaries", () => {
         assert.notStrictEqual((yield* reviewOf)?.reviewers[0]?.thread_id, thread?.id)
         yield* settle
       }),
+    ),
+  )
+})
+
+// HE-162: reviewers and summarizers can be on any agent the board runs: each picks a config (Claude Code's, Codex's or an
+// ACP agent's) with a model and effort for it, and its thread is launched by that config's agent.
+describe("reviewers and summarizers on any agent", () => {
+  it.effect("a reviewer or summarizer on Codex or an ACP agent reviews and summarises in a thread launched on it", () =>
+    run(
+      Effect.gen(function* () {
+        yield* reviewable()
+        const configs = yield* AgentConfigs
+        const codex = yield* configs.create({ name: "codex", agent: "codex" }).pipe(Effect.orDie)
+        const acp = yield* configs.create({ name: "gemini", agent: "acp" }).pipe(Effect.orDie)
+        yield* setProject({
+          reviewers: yield* json([R({ claude_config_id: codex.id, model: "gpt-6.1-sol", effort: "high" }), R({ claude_config_id: acp.id, model: "gem-3" })]),
+          summarizers: yield* json([R({ claude_config_id: codex.id, model: "gpt-6.1-sol", effort: "low" })]),
+        })
+        yield* (yield* Reviews).start(TASK, true)
+        const threads = (yield* threadsOf(null)).toSorted((x, y) => x.title.localeCompare(y.title))
+        assert.deepStrictEqual(
+          threads.map((t) => [t.claude_config_id, t.model, t.effort]),
+          [
+            [codex.id, "gpt-6.1-sol", "high"],
+            [acp.id, "gem-3", null],
+          ],
+        )
+        const facts = yield* LaunchFacts
+        for (const [thread, runtime] of [
+          [threads[0], "codex"],
+          [threads[1], "acp"],
+        ] as const) {
+          assert.isDefined(thread)
+          if (thread === undefined) continue
+          const prepared = yield* facts.launch((yield* reviewer(thread.id)).run, "Review it").pipe(Effect.orDie)
+          assert.deepStrictEqual([prepared.runStart?.runtime, prepared.runStart?.model], [runtime, thread.model])
+        }
+        yield* settle
+        // A summary, on Codex too.
+        yield* setTask(TASK, { status: "in_review" })
+        yield* (yield* Summaries).start(TASK, true)
+        const [summary] = yield* threadsOf("summary")
+        assert.isDefined(summary)
+        if (summary === undefined) return
+        assert.deepStrictEqual([summary.claude_config_id, summary.model, summary.effort], [codex.id, "gpt-6.1-sol", "low"])
+        const prepared = yield* facts.launch((yield* reviewer(summary.id)).run, "Summarise it").pipe(Effect.orDie)
+        assert.deepStrictEqual([prepared.runStart?.runtime, prepared.runStart?.effort], ["codex", "low"])
+        yield* settle
+      }),
+      // Started by its launcher, which Codex's and ACP agents' runs go through.
+      { exe: "/opt/huntaway/bin/huntaway" },
     ),
   )
 })

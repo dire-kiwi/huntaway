@@ -10,6 +10,7 @@ import { ServerConfig } from "../platform/ServerConfig.ts"
 import { nowTimestamp } from "../platform/columns.ts"
 import { AgentConfigRepo } from "./AgentConfigRepo.ts"
 import { AgentConfigs } from "./AgentConfigs.ts"
+import { assistantAgentMoved, startsChanged } from "./assistantStart.ts"
 // 6.11: connecting Asana, and a profile's Asana search.
 import { Asana, AsanaOff, asanaLabel, taskGid } from "./Asana.ts"
 import type { AsanaFailed } from "./Asana.ts"
@@ -30,6 +31,7 @@ import {
 import { removeUnusedDir } from "./dataFolders.ts"
 import { SettingsRepo } from "../settings/SettingsRepo.ts"
 import { ProfileRepo } from "./ProfileRepo.ts"
+import { ThreadRepick } from "./ThreadRepick.ts"
 import type { ProfileColumns } from "./ProfileRepo.ts"
 
 export class ProfileNotFound extends Schema.TaggedError<ProfileNotFound, { readonly brand: unique symbol }>()("ProfileNotFound", { id: Schema.String }) {}
@@ -66,6 +68,7 @@ export class Profiles extends Context.Service<Profiles, ProfilesShape>()("huntaw
     Effect.gen(function* () {
       const repo = yield* ProfileRepo
       const configRepo = yield* AgentConfigRepo
+      const threadRepick = yield* ThreadRepick
       const settingsRepo = yield* SettingsRepo
       const configs = yield* AgentConfigs
       const db = yield* Db
@@ -124,6 +127,8 @@ export class Profiles extends Context.Service<Profiles, ProfilesShape>()("huntaw
               require_pr_approval: input.require_pr_approval ?? false,
               assistant_host: assistantHost,
               assistant_config_id: yield* checkThreadConfig("assistant_config_id", input.assistant_config_id, ids),
+              assistant_model: blank(input.assistant_model),
+              assistant_effort: input.assistant_effort ?? null,
               threads_config_id: yield* checkThreadConfig("threads_config_id", input.threads_config_id, ids),
               tint,
             })
@@ -147,7 +152,7 @@ export class Profiles extends Context.Service<Profiles, ProfilesShape>()("huntaw
         const cloneDir = yield* ifGiven(patch.clone_dir, (v) => checkCloneDir(v, config.home))
         const tint = yield* ifGiven(patch.tint, checkTint)
         yield* configs.refresh()
-        return yield* db.tx(
+        const saved = yield* db.tx(
           Effect.gen(function* () {
             const current = yield* getProfile(id)
             const known = yield* configIds
@@ -168,6 +173,15 @@ export class Profiles extends Context.Service<Profiles, ProfilesShape>()("huntaw
               patch[key] !== undefined
                 ? checkThreadConfig(key, patch[key], has)
                 : Effect.succeed(current[key] !== null && !has.includes(current[key]) ? null : undefined)
+            const assistantConfig = yield* threadConfig("assistant_config_id")
+            // HE-162: the assistant's model and effort were picked for its config's agent: one on another agent (or none
+            // that falls back to the default on another) clears them, unless they're given too.
+            const agents = new Map((yield* configRepo.list).map((c) => [String(c.id), c.agent] as const))
+            const agentChanged = assistantAgentMoved(
+              current,
+              { claude_config_ids: has, assistant_config_id: assistantConfig === undefined ? current.assistant_config_id : assistantConfig },
+              agents,
+            )
             const columns: ProfileColumns = {
               name,
               default_model: patch.default_model === undefined ? undefined : blank(patch.default_model),
@@ -187,16 +201,21 @@ export class Profiles extends Context.Service<Profiles, ProfilesShape>()("huntaw
               summarizers: patch.summarizers === undefined ? undefined : yield* reviewersValue(patch.summarizers, { ...list, summarizers: true }),
               claude_config_ids: ids,
               assistant_host: assistantHost,
-              assistant_config_id: yield* threadConfig("assistant_config_id"),
+              assistant_config_id: assistantConfig,
+              assistant_model: patch.assistant_model !== undefined ? blank(patch.assistant_model) : agentChanged ? null : undefined,
+              assistant_effort: patch.assistant_effort !== undefined ? patch.assistant_effort : agentChanged ? null : undefined,
               threads_config_id: yield* threadConfig("threads_config_id"),
               tint,
             }
             yield* repo.update(id, columns)
             if (name !== undefined && name !== current.name) yield* repo.renamed(id, current.name)
             yield* configs.emitChanged
-            return yield* getProfile(id)
+            return { before: current, after: yield* getProfile(id) }
           }),
         )
+        // HE-162: its threads that haven't started a conversation follow what changed of its picks.
+        yield* threadRepick.repick(id, startsChanged(saved.before, saved.after))
+        return saved.after
       })
 
       const remove = Effect.fn("Profiles.delete")(function* (id: ProfileId) {

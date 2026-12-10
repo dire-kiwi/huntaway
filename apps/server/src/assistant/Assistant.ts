@@ -19,6 +19,8 @@ import { nowTimestamp, rowsOf } from "../platform/columns.ts"
 import { Db } from "../platform/Db.ts"
 import { Events } from "../platform/Events.ts"
 import { Identity } from "../platform/Identity.ts"
+import { AgentConfigRepo } from "../profiles/AgentConfigRepo.ts"
+import { agentOf, assistantStart } from "../profiles/assistantStart.ts"
 import { ProfileRepo } from "../profiles/ProfileRepo.ts"
 import { ProjectRepo } from "../projects/ProjectRepo.ts"
 import { Runs } from "../runs/Runs.ts"
@@ -111,6 +113,7 @@ export class Assistant extends Context.Service<Assistant, AssistantShape>()("hun
       const db = yield* Db
       const tasks = yield* TaskRepo
       const profiles = yield* ProfileRepo
+      const agentConfigs = yield* AgentConfigRepo
       const projects = yield* ProjectRepo
       const identity = yield* Identity
       const events = yield* Events
@@ -152,6 +155,9 @@ export class Assistant extends Context.Service<Assistant, AssistantShape>()("hun
         const at = yield* nowTimestamp
         const configs = yield* tasks.configs(p.id, null)
         const config = configs.find((c) => c === p.assistant_config_id) ?? configs[0] ?? null
+        // HE-162: on the agent that config runs, with the model and effort the profile picks for its assistant.
+        const cfg = config === null ? null : Option.getOrNull(yield* agentConfigs.get(config))
+        const start = assistantStart({ profile: p, agent: agentOf(cfg), was: null })
         const made = yield* db.tx(
           Effect.gen(function* () {
             const there = yield* find(ownerOf(p.id, project?.id))
@@ -173,6 +179,8 @@ export class Assistant extends Context.Service<Assistant, AssistantShape>()("hun
                   // Its title stays: it isn't renamed after the user's prompts.
                   title_pinned: true,
                   claude_config_id: config,
+                  model: start.model,
+                  effort: start.effort,
                   assistant_project_id: project?.id ?? null,
                 },
               },

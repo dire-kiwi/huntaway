@@ -1,10 +1,14 @@
 import { useAtomValue } from "@effect/atom-react"
 import { agentSuffix, canRunAgents, holdsProjects, type HostAgentConfig as ClaudeConfig, query } from "@huntaway/client"
+import { Effort } from "@huntaway/contracts"
 import { BUILT_IN_OUTPUT_STYLES } from "@huntaway/shared"
+import { Schema } from "effect"
 import { clsx } from "clsx"
 import { useId } from "react"
 import { profileNames, useShallow } from "../../boardHelpers"
+import { effortOptions, inheritedModel, modelOptions, modelPlaceholder, useAgentModels } from "../../../agents"
 import { useBoard } from "../../../state/board"
+import { ModelPicker } from "../../layout/newTask/ModelPicker"
 import { Input, resultError, resultValue, Select } from "../../ui"
 
 // The fields of a profile's form (docs/plan/09-frontend.md). gh's accounts are 6.11's `profiles.githubAccounts`.
@@ -42,6 +46,57 @@ export function ThreadConfigSelect({ configs, value, onChange }: { configs: Read
         </option>
       ))}
     </Select>
+  )
+}
+
+const isEffort = Schema.is(Effort)
+const pickerClass = "h-8 min-w-0 flex-1 rounded-md border border-line bg-panel px-2 text-[13px] outline-none"
+
+/**
+ * HE-162: the model and effort the assistant and its routines start a conversation with, from those its config's agent
+ * offers (Claude's aliases, or a Codex or ACP config's models); "" for the defaults.
+ */
+export function AssistantModelEffort({
+  hostId,
+  config,
+  model,
+  effort,
+  inherited,
+  onModel,
+  onEffort,
+}: {
+  hostId: string
+  /** The config the assistant starts with (the profile's pick, else its first). */
+  config: ClaudeConfig | undefined
+  model: string
+  effort: string
+  /** The profile's and the host's default models, which the assistant takes when it has none. */
+  inherited: ReadonlyArray<string | null | undefined>
+  onModel: (model: string) => void
+  onEffort: (effort: Effort | null) => void
+}) {
+  const models = useAgentModels(hostId, config)
+  const hostEffort = useBoard((s) => s.hostSettings[hostId]?.default_effort)
+  return (
+    <div className="mt-1.5 flex gap-2">
+      <ModelPicker
+        title="Assistant model"
+        value={model}
+        options={modelOptions(config, models)}
+        placeholder={modelPlaceholder(config)}
+        inherited={inheritedModel(config, models, ...inherited)}
+        className={pickerClass}
+        onChange={onModel}
+      />
+      <Select className={pickerClass} title="Assistant effort" value={effort} onChange={(v) => onEffort(isEffort(v) ? v : null)}>
+        <option value="">{hostEffort ? `Default effort (${hostEffort})` : "Default effort"}</option>
+        {[...new Set([...effortOptions(config, models, model), ...(effort ? [effort] : [])])].map((e) => (
+          <option key={e} value={e}>
+            {e} effort
+          </option>
+        ))}
+      </Select>
+    </div>
   )
 }
 

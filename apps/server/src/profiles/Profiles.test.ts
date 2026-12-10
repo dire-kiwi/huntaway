@@ -248,6 +248,42 @@ describe("Profiles", () => {
     }).pipe(Effect.provide(TestBoard())),
   )
 
+  it.effect("HE-162: its assistant's model and effort are for its assistant config's agent, and go when that changes", () =>
+    Effect.gen(function* () {
+      const profiles = yield* Profiles
+      const configs = yield* AgentConfigs
+      const claude = yield* configs.create({ name: "claude" })
+      const claude2 = yield* configs.create({ name: "claude2" })
+      const codex = yield* configs.create({ name: "codex", agent: "codex" })
+      // None by default.
+      const p = yield* profiles.create({ name: "work", claude_config_ids: [claude.id, claude2.id, codex.id] })
+      assert.deepStrictEqual([p.assistant_model, p.assistant_effort], [null, null])
+      // Picked with a Codex config (blank is none).
+      const onCodex = yield* profiles.update(p.id, { assistant_config_id: codex.id, assistant_model: " gpt-6.1-sol ", assistant_effort: "xhigh" })
+      assert.deepStrictEqual([onCodex.assistant_config_id, onCodex.assistant_model, onCodex.assistant_effort], [codex.id, "gpt-6.1-sol", "xhigh"])
+      assert.strictEqual((yield* profiles.update(p.id, { assistant_model: "  " })).assistant_model, null)
+      yield* profiles.update(p.id, { assistant_model: "gpt-6.1-sol" })
+      // Other changes keep them.
+      assert.strictEqual((yield* profiles.update(p.id, { default_model: "opus", claude_config_ids: [codex.id, claude.id] })).assistant_model, "gpt-6.1-sol")
+      // Another config on Claude Code clears them; another of the same agent keeps them.
+      const back = yield* profiles.update(p.id, { claude_config_ids: [claude.id, claude2.id, codex.id], assistant_config_id: claude.id })
+      assert.deepStrictEqual([back.assistant_model, back.assistant_effort], [null, null])
+      yield* profiles.update(p.id, { assistant_model: "opus", assistant_effort: "high" })
+      const same = yield* profiles.update(p.id, { assistant_config_id: claude2.id })
+      assert.deepStrictEqual([same.assistant_model, same.assistant_effort], ["opus", "high"])
+      // Given with the change, they're the ones given.
+      const given = yield* profiles.update(p.id, { assistant_config_id: codex.id, assistant_model: "o5", assistant_effort: null })
+      assert.deepStrictEqual([given.assistant_model, given.assistant_effort], ["o5", null])
+      // Its config dropped, the assistant goes back to the default (Claude Code here): picked for Codex, they go too.
+      const dropped = yield* profiles.update(p.id, { claude_config_ids: [claude.id] })
+      assert.deepStrictEqual([dropped.assistant_config_id, dropped.assistant_model], [null, null])
+      // The default is "none picked" (the first): one picked as Codex's default on a Codex-first profile stays.
+      const first = yield* profiles.create({ name: "codexfirst", claude_config_ids: [codex.id, claude.id], assistant_model: "o5" })
+      assert.strictEqual((yield* profiles.update(first.id, { assistant_config_id: codex.id })).assistant_model, "o5")
+      assert.strictEqual(yield* tag(profiles.update(first.id, { assistant_config_id: claude2.id })), "Invalid")
+    }).pipe(Effect.provide(TestBoard())),
+  )
+
   it.effect("takes no assistant host but this one, as no host is linked yet", () =>
     Effect.gen(function* () {
       const profiles = yield* Profiles

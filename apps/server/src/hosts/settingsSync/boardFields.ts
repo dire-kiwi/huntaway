@@ -8,7 +8,9 @@ import { nowTimestamp } from "../../platform/columns.ts"
 import { AgentConfigRepo } from "../../profiles/AgentConfigRepo.ts"
 import type { AgentConfigRow } from "../../profiles/AgentConfigRepo.ts"
 import { checkTint, reviewersValue } from "../../profiles/checks.ts"
+import { assistantAgentMoved, startsChanged } from "../../profiles/assistantStart.ts"
 import { ProfileRepo } from "../../profiles/ProfileRepo.ts"
+import { ThreadRepick } from "../../profiles/ThreadRepick.ts"
 import type { ProfileColumns } from "../../profiles/ProfileRepo.ts"
 
 // What else of the board is the same on every host (HE-46; docs/plan/08-hosts.md, The mesh): settings sync as an
@@ -79,6 +81,7 @@ const withConfigs = <C>(list: ReadonlyArray<Reviewer | typeof SyncedReviewer.Typ
 export const makeBoardFields = Effect.gen(function* () {
   const profiles = yield* ProfileRepo
   const configs = yield* AgentConfigRepo
+  const threadRepick = yield* ThreadRepick
   const tools = yield* AgentToolsRepo
   const builtins = yield* BuiltinSkills
   const random = yield* SecureRandom.SecureRandom
@@ -159,6 +162,25 @@ export const makeBoardFields = Effect.gen(function* () {
    * host has no config of the name is waited for. Taken off, the assistant's and threads' config go back to the default
    * if it was theirs, as `Profiles.update` does.
    */
+  /**
+   * HE-162: a config taken on or off the profile, as `Profiles.update` does it: its assistant's model and effort go if
+   * that moves it to another agent, and its threads that haven't started a conversation follow its picks.
+   */
+  const takeOnOrOff = Effect.fnUntraced(function* (
+    row: Profile,
+    columns: { readonly claude_config_ids: ReadonlyArray<AgentConfigId>; readonly assistant_config_id?: null; readonly threads_config_id?: null },
+  ) {
+    const agents = new Map((yield* configs.list).map((c) => [String(c.id), c.agent] as const))
+    const after = {
+      claude_config_ids: columns.claude_config_ids,
+      assistant_config_id: columns.assistant_config_id === undefined ? row.assistant_config_id : null,
+    }
+    const moved = assistantAgentMoved(row, after, agents)
+    yield* profiles.update(row.id, { ...columns, ...(moved ? { assistant_model: null, assistant_effort: null } : {}) })
+    const saved = Option.getOrNull(yield* profiles.get(row.id))
+    if (saved !== null) yield* threadRepick.repick(row.id, startsChanged(row, saved))
+  })
+
   const configOn = (p: Profile, config: string): BoardField => {
     const current = Effect.map(profiles.get(p.id), Option.getOrNull)
     return {
@@ -179,13 +201,13 @@ export const makeBoardFields = Effect.gen(function* () {
             const id = c.id(config)
             if (id === null) return yield* Effect.fail(`there's no config ${config} on this host`)
             if (has.includes(AgentConfigId.make(id))) return yield* Effect.void
-            return yield* profiles.update(row.id, { claude_config_ids: [...has, AgentConfigId.make(id)] })
+            return yield* takeOnOrOff(row, { claude_config_ids: [...has, AgentConfigId.make(id)] })
           }
           if (v !== null) return yield* Effect.fail("must be true or null")
           const left = has.filter((id) => c.name(id) !== config)
           if (left.length === has.length) return yield* Effect.void
           const stays = (id: AgentConfigId | null) => id === null || left.includes(id)
-          return yield* profiles.update(row.id, {
+          return yield* takeOnOrOff(row, {
             claude_config_ids: left,
             ...(stays(row.assistant_config_id) ? {} : { assistant_config_id: null }),
             ...(stays(row.threads_config_id) ? {} : { threads_config_id: null }),

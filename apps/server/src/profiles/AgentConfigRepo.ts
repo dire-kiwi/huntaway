@@ -3,6 +3,7 @@ import { SqlSchema } from "effect/sql"
 import { Agent, AgentConfigId, Timestamp } from "@huntaway/contracts"
 import { Db } from "../platform/Db.ts"
 import { Bit, encodeColumns, JsonColumn, toJson } from "../platform/columns.ts"
+import { assistantAgentMoved } from "./assistantStart.ts"
 
 /** An `agent_configs` row as the wire's `AgentConfig` without `settings_api_url` (read from its folder). Keys are not selected: only whether it has them. */
 export const AgentConfigRow = Schema.Struct({
@@ -117,10 +118,24 @@ export class AgentConfigRepo extends Context.Service<AgentConfigRepo, AgentConfi
 
       const remove = (id: AgentConfigId) =>
         Effect.gen(function* () {
+          // HE-162: each config's agent, read before it goes, for the assistants it moves to another agent.
+          const agents = new Map(
+            (yield* sql<{ readonly id: string; readonly agent: Agent }>`SELECT id, agent FROM agent_configs`).map((c) => [c.id, c.agent] as const),
+          )
           yield* sql`DELETE FROM agent_configs WHERE id = ${id}`
-          for (const p of yield* sql<{ readonly id: string; readonly ids: string }>`SELECT id, claude_config_ids AS ids FROM profiles`) {
+          for (const p of yield* sql<{
+            readonly id: string
+            readonly ids: string
+            readonly assistant: string | null
+          }>`SELECT id, claude_config_ids AS ids, assistant_config_id AS assistant FROM profiles`) {
             const list = yield* decodeIds(p.ids)
-            if (list.includes(id)) yield* sql`UPDATE profiles SET claude_config_ids = ${yield* toJson(list.filter((x) => x !== id))} WHERE id = ${p.id}`
+            if (!list.includes(id) && p.assistant !== id) continue
+            const left = list.filter((x) => x !== id)
+            yield* sql`UPDATE profiles SET claude_config_ids = ${yield* toJson(left)} WHERE id = ${p.id}`
+            // Its assistant's model and effort were picked for the agent it no longer starts on.
+            const before = { claude_config_ids: list, assistant_config_id: p.assistant }
+            const after = { claude_config_ids: left, assistant_config_id: p.assistant === id ? null : p.assistant }
+            if (assistantAgentMoved(before, after, agents)) yield* sql`UPDATE profiles SET assistant_model = NULL, assistant_effort = NULL WHERE id = ${p.id}`
           }
           yield* sql`UPDATE profiles SET assistant_config_id = NULL WHERE assistant_config_id = ${id}`
           yield* sql`UPDATE profiles SET threads_config_id = NULL WHERE threads_config_id = ${id}`

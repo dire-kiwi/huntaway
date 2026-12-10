@@ -1,7 +1,7 @@
 import { Context, Effect, Layer, Redacted, Schema } from "effect"
 import type { Option } from "effect"
 import { SqlSchema } from "effect/sql"
-import { AgentConfigId, LinkId, ProfileId, Reviewer, Timestamp } from "@huntaway/contracts"
+import { AgentConfigId, Effort, LinkId, ProfileId, Reviewer, Timestamp } from "@huntaway/contracts"
 import type { Profile, ProjectId, TaskId } from "@huntaway/contracts"
 import { Db } from "../platform/Db.ts"
 import { Bit, encodeColumns, JsonColumn } from "../platform/columns.ts"
@@ -26,6 +26,8 @@ export const ProfileRow = Schema.Struct({
   require_pr_approval: Bit,
   assistant_host: Schema.NullOr(LinkId),
   assistant_config_id: Schema.NullOr(AgentConfigId),
+  assistant_model: Schema.NullOr(Schema.String),
+  assistant_effort: Schema.NullOr(Effort),
   threads_config_id: Schema.NullOr(AgentConfigId),
   telemetry: Bit,
   telemetry_titles: Bit,

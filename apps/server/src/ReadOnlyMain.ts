@@ -133,6 +133,7 @@ import { AgentConfigRepo } from "./profiles/AgentConfigRepo.ts"
 import { AgentConfigs } from "./profiles/AgentConfigs.ts"
 import { Asana } from "./profiles/Asana.ts"
 import { ProfileRepo } from "./profiles/ProfileRepo.ts"
+import { ThreadRepick } from "./profiles/ThreadRepick.ts"
 import { Profiles } from "./profiles/Profiles.ts"
 import { Usage } from "./profiles/Usage.ts"
 import { ProjectRepo } from "./projects/ProjectRepo.ts"
@@ -261,7 +262,7 @@ export const ReadOnlyPlatform = Layer.mergeAll(Events.layer, Changes.layer, Keye
 const SettingsArea = Layer.mergeAll(About.readOnly, HostSettings.layer, Folders.layer).pipe(Layer.provideMerge(SettingsRepo.layer))
 const ProfilesArea = Layer.mergeAll(Profiles.layer, Usage.layer).pipe(
   Layer.provideMerge(AgentConfigs.layer),
-  Layer.provideMerge(Layer.mergeAll(ProfileRepo.layer, AgentConfigRepo.layer, Asana.layer)),
+  Layer.provideMerge(Layer.mergeAll(ProfileRepo.layer, AgentConfigRepo.layer, Asana.layer, ThreadRepick.layer)),
   Layer.provideMerge(SettingsArea),
 )
 const TasksArea = Layer.merge(Pens.layer, StackThreads.layer).pipe(

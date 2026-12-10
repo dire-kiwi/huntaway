@@ -304,6 +304,9 @@ export const convertProfile = (
     require_pr_approval: bit(old.require_pr_approval),
     assistant_host: old.assistant_host,
     assistant_config_id: old.assistant_config_id,
+    // HE-162: the old board had none (its assistant took the thread's and the defaults).
+    assistant_model: null,
+    assistant_effort: null,
     threads_config_id: old.threads_config_id,
     telemetry: bit(old.telemetry),
     telemetry_titles: bit(old.telemetry_titles, 1),

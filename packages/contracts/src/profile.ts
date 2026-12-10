@@ -1,6 +1,7 @@
 import { Schema } from "effect"
 import { AgentConfigId, LinkId, ProfileId } from "./ids.ts"
 import { Reviewer } from "./project.ts"
+import { Effort } from "./task.ts"
 import { Timestamp } from "./time.ts"
 
 // A profile (huntaway's apps/server/src/wire/profiles.ts): one person's board on a host, with its own agent logins.
@@ -42,6 +43,13 @@ export const Profile = Schema.Struct({
   assistant_host: Schema.NullOr(LinkId),
   /** The config its assistant and routines start a conversation with; null for the default. */
   assistant_config_id: Schema.NullOr(AgentConfigId),
+  /**
+   * HE-162: the model its assistant and routines start a conversation with, one the assistant config's agent offers
+   * (Claude's alias or id, a Codex or ACP model); null for the defaults. Absent from older servers.
+   */
+  assistant_model: Schema.optional(Schema.NullOr(Schema.String)),
+  /** HE-162: the same for the effort; null for the default. Absent from older servers. */
+  assistant_effort: Schema.optional(Schema.NullOr(Effort)),
   /** The same for its pens thread and its pens' threads. */
   threads_config_id: Schema.NullOr(AgentConfigId),
   /** Its tasks' events go to the host's telemetry store. */
@@ -75,6 +83,8 @@ export const NewProfile = Schema.Struct({
   assistant_host: Schema.optional(Schema.NullOr(LinkId)),
   /** Among `claude_config_ids`. */
   assistant_config_id: Schema.optional(Schema.NullOr(AgentConfigId)),
+  assistant_model: Schema.optional(Schema.NullOr(Schema.String)),
+  assistant_effort: Schema.optional(Schema.NullOr(Effort)),
   threads_config_id: Schema.optional(Schema.NullOr(AgentConfigId)),
   tint: Schema.optional(Schema.NullOr(Schema.String)),
 })
@@ -99,8 +109,13 @@ export const ProfilePatch = Schema.Struct({
   require_pr_approval: Schema.optional(Schema.Boolean),
   claude_config_ids: Schema.optional(Schema.Array(AgentConfigId)),
   assistant_host: Schema.optional(Schema.NullOr(LinkId)),
-  /** A config it no longer has goes back to the default. */
+  /**
+   * A config it no longer has goes back to the default. One whose agent differs from the one before clears the
+   * assistant's model and effort, unless they're given too (they were picked for the other agent).
+   */
   assistant_config_id: Schema.optional(Schema.NullOr(AgentConfigId)),
+  assistant_model: Schema.optional(Schema.NullOr(Schema.String)),
+  assistant_effort: Schema.optional(Schema.NullOr(Effort)),
   threads_config_id: Schema.optional(Schema.NullOr(AgentConfigId)),
   telemetry: Schema.optional(Schema.Boolean),
   telemetry_titles: Schema.optional(Schema.Boolean),

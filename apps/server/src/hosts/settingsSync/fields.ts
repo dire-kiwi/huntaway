@@ -1,5 +1,5 @@
 import { Effect, Option, Schema } from "effect"
-import { ApprovalRule, EXPERIMENTS, experimentKey, HostEffort, PermissionMode, TerminalTool } from "@huntaway/contracts"
+import { ApprovalRule, Effort, EXPERIMENTS, experimentKey, HostEffort, PermissionMode, TerminalTool } from "@huntaway/contracts"
 import type { Profile, ProfileId } from "@huntaway/contracts"
 import { ApprovalRules } from "../../agents/ApprovalRules.ts"
 import { ApprovalRulesRepo } from "../../agents/ApprovalRulesRepo.ts"
@@ -63,6 +63,8 @@ const oneOf =
   (v: unknown): Effect.Effect<string | null, Refused> =>
     v === null || (typeof v === "string" && list.includes(v)) ? Effect.succeed(v) : refuse(`must be one of ${list.join(", ")}`)
 
+const isEffort = Schema.is(Effort)
+
 const bool = (v: unknown): Effect.Effect<boolean, Refused> => (typeof v === "boolean" ? Effect.succeed(v) : refuse("must be true or false"))
 
 const decodeTools = Schema.decodeUnknownEffect(Schema.fromJsonString(Schema.Array(TerminalTool)))
@@ -109,6 +111,18 @@ const PROFILE: ReadonlyArray<readonly [string, ProfileField]> = [
     {
       read: (p) => p.default_output_style,
       columns: (v) => Effect.map(stringOrNull(v), (s) => ({ default_output_style: s?.trim() ? s.trim() : null })),
+    },
+  ],
+  // HE-162: as its assistant's config does (`boardFields`).
+  [
+    "assistant_model",
+    { read: (p) => p.assistant_model ?? null, columns: (v) => Effect.map(stringOrNull(v), (s) => ({ assistant_model: s?.trim() ? s.trim() : null })) },
+  ],
+  [
+    "assistant_effort",
+    {
+      read: (p) => p.assistant_effort ?? null,
+      columns: (v) => Effect.map(oneOf(Effort.literals)(v), (e) => ({ assistant_effort: isEffort(e) ? e : null })),
     },
   ],
   [

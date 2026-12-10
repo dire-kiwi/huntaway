@@ -118,6 +118,8 @@ PK `id`. No indexes. Trigger `agent_tool_switches_profile` deletes its switches.
 | require_pr_approval | INTEGER NOT NULL DEFAULT 0 | |
 | assistant_host | TEXT | link id of the host the assistant runs on; null = this host |
 | assistant_config_id | TEXT | config new assistant/routine conversations start with |
+| assistant_model | TEXT | HE-162: model new assistant/routine conversations start with, for that config's agent (null: defaults) |
+| assistant_effort | TEXT | HE-162: the same for effort |
 | threads_config_id | TEXT | same for pens thread and pen threads |
 | telemetry | INTEGER NOT NULL DEFAULT 0 | send this profile's task events |
 | telemetry_titles | INTEGER NOT NULL DEFAULT 1 | with titles |

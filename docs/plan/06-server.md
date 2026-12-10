@@ -1078,6 +1078,23 @@ the icon only on hosts that have it.
   failing, an assistant host before M7).
 - **Decided.** A new assistant's `work_dir` is `assistants/<id>` (relative, as before); `checked` takes that or the
   importer's absolute form. Its config is the profile's `assistant_config_id` if it still has it, else its first.
+- **As built (HE-162): the assistant on any agent.** The profile's `assistant_config_id` may be a Claude Code, Codex or
+  ACP config, and `LaunchFacts.launch` goes by its agent as for any thread (the assistant's prompt, its memory, its
+  workspace, routines' reports and the board's servers are given to all three). The profile also has `assistant_model`
+  and `assistant_effort`, picked in Settings → Profiles beside the assistant's agent from what that config's agent
+  offers. `profiles/assistantStart.ts` decides what a new conversation starts with (the assistant made, `/new`, and
+  each fresh routine thread): the profile's config, and the profile's model and effort when it picks them, else the
+  thread's own (the assistant's, for a routine) when it was on the same agent, else the defaults (a Claude alias isn't
+  passed to Codex). `Profiles.update` clears the model and effort when the assistant's config moves to another agent,
+  unless they're given too; they sync between hosts as `assistant_model` and `assistant_effort`. An assistant (or pens
+  thread) whose conversation hasn't started and isn't running follows its profile's pick when that pick changes (the old
+  `repick_threads`): `Profiles.update`, a config's deletion and settings sync ask `profiles/ThreadRepick.ts`, which
+  `runs/ThreadRepicks.ts` registers with (`startsChanged` says which threads), so a config picked on the thread itself stands until
+  then; `/new` re-picks before a first conversation too. The model and effort are cleared on every path that moves the
+  assistant to another agent (`assistantAgentMoved`: `Profiles.update`, `AgentConfigRepo.delete`, settings sync's
+  `configOn`), and the profile form drops them whenever the agent its assistant starts on changes. Compaction and resume are each agent's own: Claude Code's sessions are compacted
+  when idle, Codex compacts itself, an ACP agent can't be compacted (a `/compact` is refused) and one that can't resume
+  its session starts a new one with a warning, told the whole prompt and memory again.
   A routine thread's turn commits the workspace too (the old server waited for the assistant's next turn). The brief's
   document is refused (`NotFound`) for any task but the assistant.
 - **Left out.** Moving a workspace's own `.git` (HA-160): dropped (14-dropped-and-open.md). The assistant on a host of
