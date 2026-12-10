@@ -8,6 +8,8 @@ import { fakeAgent, tempDir } from "@huntaway/testing"
 import { TestClock } from "effect/testing"
 import { Actor } from "../platform/Changes.ts"
 import { DataDir } from "../platform/DataDir.ts"
+import { AgentConfigs } from "../profiles/AgentConfigs.ts"
+import { Profiles } from "../profiles/Profiles.ts"
 import type { ServerConfigShape } from "../platform/ServerConfig.ts"
 import { RunRepo } from "../runs/RunRepo.ts"
 import { TaskRepo } from "../tasks/TaskRepo.ts"
@@ -232,6 +234,39 @@ describe("routines", () => {
         // Off the board: not among the profile's tasks.
         const listed = yield* (yield* Tasks).list({ _tag: "ByProfile", profile_id: p.id, include_assistant: true })
         assert.isFalse(listed.some((t) => t.id === thread.id))
+      }),
+    ),
+  )
+
+  it.effect("HE-162: a fresh run starts on the profile's assistant config, with the model and effort for its agent", () =>
+    board(
+      Effect.gen(function* () {
+        const p = yield* profile("harness")
+        // On Claude Code (no config of its own), with Claude's opus.
+        yield* assistantOf(p)
+        const configs = yield* AgentConfigs
+        const claude = yield* configs.create({ name: "claude-162" }).pipe(Effect.orDie)
+        const codex = yield* configs.create({ name: "codex-162", agent: "codex" }).pipe(Effect.orDie)
+        const profiles = yield* Profiles
+        yield* profiles.update(p.id, { claude_config_ids: [claude.id, codex.id], assistant_config_id: codex.id }).pipe(Effect.orDie)
+        const threadOf = (name: string) =>
+          Effect.gen(function* () {
+            const a = yield* routine(p, { name, trigger: { kind: "cron", expr: "0 8 * * *" }, action: { kind: "message_assistant", message: "Check" } })
+            const r = yield* runNow(a.id)
+            assert.strictEqual(r.status, "ok", r.detail ?? "")
+            return (yield* (yield* TaskRepo).get(r.task_id ?? "")) ?? assert.fail("no thread")
+          })
+        // Codex, without the assistant's Claude model.
+        const first = yield* threadOf("Codex")
+        assert.deepStrictEqual([first.claude_config_id, first.model, first.effort], [codex.id, null, null])
+        // The profile's model and effort for it.
+        yield* profiles.update(p.id, { assistant_model: "gpt-6.1-sol", assistant_effort: "low" }).pipe(Effect.orDie)
+        const second = yield* threadOf("Codex, picked")
+        assert.deepStrictEqual([second.claude_config_id, second.model, second.effort], [codex.id, "gpt-6.1-sol", "low"])
+        // Back on Claude Code: the assistant's own model, as before.
+        yield* profiles.update(p.id, { assistant_config_id: claude.id }).pipe(Effect.orDie)
+        const third = yield* threadOf("Claude")
+        assert.deepStrictEqual([third.claude_config_id, third.model, third.effort], [claude.id, "opus", null])
       }),
     ),
   )

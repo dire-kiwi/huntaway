@@ -611,11 +611,11 @@ export class Runs extends Context.Service<Runs, RunsShape>()("huntaway-server/ru
         if ((yield* liveRun(id)) !== null) {
           return yield* new SendRefused({ reason: "agent_running", detail: "The agent is running: stop it before starting a new conversation" })
         }
-        if (task.session_id === null) return task
-        const at = yield* nowTimestamp
         // The assistant and the pens threads start it with the config their profile picks for them now (and the
-        // assistant with the model and effort for its agent, HE-162).
+        // assistant with the model and effort for its agent, HE-162), even before their first conversation.
         const picked = yield* facts.threadStart(task)
+        if (task.session_id === null && picked === undefined) return task
+        const at = yield* nowTimestamp
         const done = yield* db.tx(
           Effect.gen(function* () {
             const after = yield* write(task, { session_id: null, rewind: null, context: null, ...picked }, at)

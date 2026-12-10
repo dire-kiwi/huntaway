@@ -17,9 +17,11 @@ import { DataDir } from "../platform/DataDir.ts"
 import { Events } from "../platform/Events.ts"
 import { MEMORY_FILE, USER_FILE } from "../prompts/memory.ts"
 import { Permissions, SKIPPED } from "../permissions/Permissions.ts"
+import { AgentConfigs } from "../profiles/AgentConfigs.ts"
 import { Profiles } from "../profiles/Profiles.ts"
 import { AssistantLaunch } from "../runs/AssistantLaunch.ts"
 import { LaunchFacts } from "../runs/LaunchFacts.ts"
+import { Runs } from "../runs/Runs.ts"
 import { TurnHooks } from "../runs/TurnHooks.ts"
 import { TaskRepo } from "../tasks/TaskRepo.ts"
 import { Tasks } from "../tasks/Tasks.ts"
@@ -154,6 +156,48 @@ layer(board)("Assistant", (it) => {
       assert.deepStrictEqual(yield* Fiber.join(told), { behavior: "deny", message: SKIPPED })
       // The message went to the agent.
       assert.include(json(yield* agent.input), "Never mind that")
+    }),
+  )
+
+  it.effect("HE-162: it starts on its profile's assistant config, whatever its agent, with the model and effort for it; /new picks again", () =>
+    Effect.gen(function* () {
+      const configs = yield* AgentConfigs
+      const claude = yield* configs.create({ name: "claude-162" }).pipe(Effect.orDie)
+      const codex = yield* configs.create({ name: "codex-162", agent: "codex" }).pipe(Effect.orDie)
+      const profiles = yield* Profiles
+      const p = yield* profiles
+        .create({
+          name: "harness",
+          claude_config_ids: [claude.id, codex.id],
+          assistant_config_id: codex.id,
+          assistant_model: "gpt-6.1-sol",
+          assistant_effort: "high",
+        })
+        .pipe(Effect.orDie)
+      const a = yield* (yield* Assistant).get(p.id)
+      assert.deepStrictEqual([a.claude_config_id, a.model, a.effort], [codex.id, "gpt-6.1-sol", "high"])
+      // It runs on Codex (`LaunchFacts.launch` goes by its config's agent).
+      assert.strictEqual((yield* (yield* LaunchFacts).config(a))?.agent, "codex")
+      const repo = yield* TaskRepo
+      const runs = yield* Runs
+      const talked = (session: string, fields: { readonly model?: string | null; readonly effort?: "max" | null } = {}) =>
+        repo.write(a.id, { session_id: session, ...fields }, a.created_at)
+      // Moved to Claude Code (which clears the model and effort picked for Codex): a conversation that has started keeps
+      // its agent and model until `/new`, which starts on Claude Code with the defaults, not Codex's model.
+      yield* talked("s1")
+      yield* profiles.update(p.id, { assistant_config_id: claude.id }).pipe(Effect.orDie)
+      assert.strictEqual((yield* repo.get(a.id))?.claude_config_id, codex.id)
+      const fresh = yield* runs.newSession(a.id).pipe(Effect.orDie)
+      assert.deepStrictEqual([fresh.session_id, fresh.claude_config_id, fresh.model, fresh.effort], [null, claude.id, null, null])
+      // On the same agent, with none picked on the profile, the thread's own carry over (as before HE-162).
+      yield* talked("s2", { model: "sonnet", effort: "max" })
+      const again = yield* runs.newSession(a.id).pipe(Effect.orDie)
+      assert.deepStrictEqual([again.claude_config_id, again.model, again.effort], [claude.id, "sonnet", "max"])
+      // The profile's pick wins.
+      yield* profiles.update(p.id, { assistant_model: "opus" }).pipe(Effect.orDie)
+      yield* talked("s3")
+      const third = yield* runs.newSession(a.id).pipe(Effect.orDie)
+      assert.deepStrictEqual([third.model, third.effort], ["opus", "max"])
     }),
   )
 
@@ -579,6 +623,60 @@ layer(TestBoard({ dataDir: importedInto }))("Assistant, on an imported board", (
       assert.isTrue(existsSync(`${oldFolder}/assistants/${a.id}`))
       const elsewhere = mkdtempSync(`${tmpdir()}/huntaway-elsewhere-`)
       assert.strictEqual((yield* Effect.flip(memory.checked(yield* at(`${elsewhere}/assistants/${a.id}`))))._tag, "Unavailable")
+    }),
+  )
+})
+
+// A board started by its launcher, which Codex's and ACP agents' runs go through.
+layer(TestBoard({ exe: "/opt/huntaway/bin/huntaway" }))("Assistant on another agent", (it) => {
+  it.effect("HE-162: on Codex or an ACP agent, its runs work in its workspace with its prompt, memory and board tools", () =>
+    Effect.gen(function* () {
+      const configs = yield* AgentConfigs
+      for (const agent of ["codex", "acp"] as const) {
+        const cfg = yield* configs.create({ name: `${agent}-launch`, agent }).pipe(Effect.orDie)
+        const p = yield* (yield* Profiles).create({ name: `on-${agent}`, claude_config_ids: [cfg.id], assistant_model: "the-model" }).pipe(Effect.orDie)
+        const { task: a, dir } = yield* opened(p)
+        writeFileSync(`${dir}/${USER_FILE}`, "# About the user\n- Their name is Robin\n")
+        const run = yield* fakeAgent({ task: a.id })
+        const prepared = yield* (yield* LaunchFacts).launch(run.run, "Hello").pipe(Effect.orDie)
+        assert.strictEqual(prepared.runStart?.runtime, agent)
+        assert.strictEqual(prepared.runStart?.model, "the-model")
+        assert.strictEqual(prepared.spec.cwd, dir)
+        const spec = json(agent === "codex" ? prepared.spec.codex : prepared.spec.acp)
+        // Its own prompt (for an agent other than Claude Code), with its memory.
+        assert.include(spec, "personal assistant of this Huntaway profile")
+        assert.include(spec, "Their name is Robin")
+        // The board's tools (Codex's as its dynamic tools, an ACP agent's over HTTP), and the board's other servers.
+        const all = json(prepared.spec)
+        if (agent === "codex") assert.include(spec, '"board_tools":{"type":"namespace","name":"huntaway"')
+        else assert.include(all, `/api/mcp/${run.run.id}/huntaway`)
+        assert.include(all, `/api/mcp/${run.run.id}/browser`)
+      }
+    }),
+  )
+
+  it.effect("HE-162: one that hasn't started a conversation starts it on the agent its profile picks now", () =>
+    Effect.gen(function* () {
+      const configs = yield* AgentConfigs
+      const claude = yield* configs.create({ name: "claude-first" }).pipe(Effect.orDie)
+      const codex = yield* configs.create({ name: "codex-later", agent: "codex" }).pipe(Effect.orDie)
+      const profiles = yield* Profiles
+      const p = yield* profiles.create({ name: "later", claude_config_ids: [claude.id, codex.id] }).pipe(Effect.orDie)
+      // Opened (on Claude Code, the default) before the profile moved it to Codex.
+      const { task: a } = yield* opened(p)
+      assert.strictEqual(a.claude_config_id, claude.id)
+      yield* profiles.update(p.id, { assistant_config_id: codex.id, assistant_model: "gpt-6.1-sol" }).pipe(Effect.orDie)
+      const run = yield* fakeAgent({ task: a.id })
+      const prepared = yield* (yield* LaunchFacts).launch(run.run, "Hello").pipe(Effect.orDie)
+      assert.deepStrictEqual([prepared.runStart?.runtime, prepared.runStart?.model], ["codex", "gpt-6.1-sol"])
+      const after = (yield* (yield* TaskRepo).get(a.id)) ?? assert.fail("no assistant")
+      assert.deepStrictEqual([after.claude_config_id, after.model], [codex.id, "gpt-6.1-sol"])
+      // `/new` picks again too, before any conversation.
+      const q = yield* profiles.create({ name: "new-later", claude_config_ids: [claude.id, codex.id] }).pipe(Effect.orDie)
+      const { task: b } = yield* opened(q)
+      yield* profiles.update(q.id, { assistant_config_id: codex.id, assistant_model: "gpt-6.1-sol" }).pipe(Effect.orDie)
+      const fresh = yield* (yield* Runs).newSession(b.id).pipe(Effect.orDie)
+      assert.deepStrictEqual([fresh.claude_config_id, fresh.model], [codex.id, "gpt-6.1-sol"])
     }),
   )
 })

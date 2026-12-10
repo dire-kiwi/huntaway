@@ -682,17 +682,6 @@ export class LaunchFacts extends Context.Service<LaunchFacts, LaunchFactsShape>(
         return prepared
       })
 
-      /** A run's launch, by its thread's config's agent: Claude's, Codex's or an ACP agent's. */
-      const launch = Effect.fn("LaunchFacts.launch")(function* (run: Run, text: string) {
-        const task = yield* load(run.task_id)
-        const cfg = yield* configOf(task)
-        if (cfg === null || cfg.agent === "claude") return yield* claude(run, text)
-        // A thread created while its profile had no configs takes the default it has now, and keeps it with its
-        // conversation.
-        if (task.claude_config_id === null && task.session_id === null) yield* tasks.write(task.id, { claude_config_id: cfg.id }, run.created_at)
-        return cfg.agent === "acp" ? yield* acp(run, text, cfg) : yield* codex(run, text, cfg)
-      })
-
       const threadStart = Effect.fnUntraced(function* (task: Task) {
         const key = threadConfigKey(task)
         if (key === null) return undefined
@@ -705,6 +694,30 @@ export class LaunchFacts extends Context.Service<LaunchFacts, LaunchFactsShape>(
         const now = claude_config_id === null ? null : Option.getOrNull(yield* configs.get(claude_config_id))
         const was = { agent: agentOf(yield* configOf(task)), model: task.model, effort: task.effort }
         return { claude_config_id, ...assistantStart({ profile, agent: agentOf(now), was }) } satisfies ThreadStart
+      })
+
+      /** A run's launch, by its thread's config's agent: Claude's, Codex's or an ACP agent's. */
+      const launch = Effect.fn("LaunchFacts.launch")(function* (run: Run, text: string) {
+        let task = yield* load(run.task_id)
+        // HE-162: the assistant (or a pens thread) whose conversation hasn't started starts it on the agent its profile
+        // picks now (the old `repick_threads`), if the profile has moved it to another agent since it was made (another
+        // config of the same agent may be a usage-limit switch's, `Runs`).
+        if (task.session_id === null && run.kind === "prompt") {
+          const start = yield* threadStart(task)
+          if (start !== undefined && start.claude_config_id !== task.claude_config_id) {
+            const now = start.claude_config_id === null ? null : Option.getOrNull(yield* configs.get(start.claude_config_id))
+            if (agentOf(now) !== agentOf(yield* configOf(task))) {
+              yield* tasks.write(task.id, start, run.created_at)
+              task = yield* load(task.id)
+            }
+          }
+        }
+        const cfg = yield* configOf(task)
+        if (cfg === null || cfg.agent === "claude") return yield* claude(run, text)
+        // A thread created while its profile had no configs takes the default it has now, and keeps it with its
+        // conversation.
+        if (task.claude_config_id === null && task.session_id === null) yield* tasks.write(task.id, { claude_config_id: cfg.id }, run.created_at)
+        return cfg.agent === "acp" ? yield* acp(run, text, cfg) : yield* codex(run, text, cfg)
       })
 
       // 6.1: a task's terminal works where its agent does, with its config.
