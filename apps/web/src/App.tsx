@@ -3,7 +3,7 @@ import { isAssistant, isGroupTask, isLearningThread, isRoutine } from "@huntaway
 import { Effect } from "effect"
 import { AsyncResult, Atom } from "effect/reactivity"
 import { clsx } from "clsx"
-import { lazy, Suspense, useEffect } from "react"
+import { lazy, Suspense, useEffect, useRef } from "react"
 import { Loader2 } from "lucide-react"
 import { activeProfile, loadActiveProfile } from "./activeProfile"
 import { Board, GroupBoard, ProfileBoard } from "./components/board/Board"
@@ -20,7 +20,7 @@ import { startToolKeepalive } from "./components/task/terminalTools"
 import { markdownViewAtom } from "./components/task/thread/Markdown"
 import { useDrawer, useNarrow } from "./narrow"
 import { boardTaskUrl, groupTaskUrl, hasPanel, href, profileTaskUrl, taskCompareUrl } from "./router"
-import { useBoard } from "./state/board"
+import { deletedTasksAtom, useBoard } from "./state/board"
 import { layoutModeAtom } from "./state/prefs"
 import { navigate, useCompareFlag, usePanel, useRoute, useTaskModal } from "./state/route"
 
@@ -64,6 +64,7 @@ export function App() {
   const viewsFailed = AsyncResult.isFailure(viewsResult)
   useAtomMount(markdownViewAtom)
   const routeTask = useBoard((s) => (route.name === "task" ? s.tasks[route.taskId] : undefined))
+  const deletedTasks = useAtomValue(deletedTasksAtom)
   const narrow = useNarrow()
   const drawerOpen = useDrawer((d) => d.open)
   // 6.1: the terminal tools this board has open are kept while the app is open.
@@ -106,6 +107,28 @@ export function App() {
       return navigate(profileTaskUrl(routeProfile, routeTask.id), { replace: true })
     if (routeTask.project_id) navigate(boardTaskUrl(routeTask.project_id, routeTask.id), { replace: true })
   }, [routeTask, routeGroup, routeProfile, threadsMode])
+
+  // In thread-first mode, if the open task disappears from the board (deleted from Details, sidebar, or another tab),
+  // leave `/t/<deleted>` cleanly for the profile's inbox instead of staying on "Task not found." (HE-160).
+  const seenRouteTask = useRef<{ readonly id: string; readonly profile: string | undefined } | null>(null)
+  const routeTaskId = route.name === "task" ? route.taskId : null
+  const routeTaskGone = routeTaskId !== null && (routeTask === undefined || deletedTasks.includes(routeTaskId))
+  useEffect(() => {
+    if (routeTaskId === null) {
+      seenRouteTask.current = null
+      return
+    }
+    if (!routeTaskGone) {
+      seenRouteTask.current = { id: routeTaskId, profile: routeProfile }
+      return
+    }
+    if (!threadsMode || !loaded) return
+    const wasThis = seenRouteTask.current?.id === routeTaskId
+    if (wasThis || deletedTasks.includes(routeTaskId)) {
+      const target = (wasThis ? seenRouteTask.current?.profile : undefined) ?? homeProfile
+      if (target !== undefined) navigate({ name: "profile", profile: target }, { replace: true })
+    }
+  }, [threadsMode, loaded, routeTaskId, routeTaskGone, routeProfile, deletedTasks, homeProfile])
 
   // In thread-first mode, a link carrying `?task=<id>` (and optional `&compare`) on a board route opens that thread directly.
   const panelTask = panel?.taskId

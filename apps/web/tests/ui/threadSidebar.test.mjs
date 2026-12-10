@@ -167,3 +167,40 @@ test("threads view stays strictly per profile and remembers each profile's open 
     assert.equal(await sidebar.getByText("Second work thread").count(), 0)
   })
 })
+
+test("deleting the open thread from its Details tab in threads mode advances cleanly without Task not found", async () => {
+  const soloProfile = await makeProfile(server, "solo")
+  const soloProject = await makeProject(server, soloProfile, "SoloApp", "SOL")
+  const first = await server.rpc("tasks.create", {
+    task: { project_id: soloProject.id, title: "Delete me from details", status: "needs_attention" },
+  })
+  const second = await server.rpc("tasks.create", {
+    task: { project_id: soloProject.id, title: "Next thread after details delete", status: "in_review" },
+  })
+
+  await withBrowser(server, {}, async (ui) => {
+    const { page } = ui
+    await ui.run([`goto /profile/solo`, "wait Delete me from details"])
+
+    // Switch to Threads view: top thread ("Delete me from details") opens automatically.
+    await page.getByRole("button", { name: /^Threads/ }).click()
+    await page.waitForURL((u) => u.pathname === `/t/${first.id}`)
+    await page.getByRole("heading", { name: "Delete me from details" }).waitFor()
+
+    // Delete the open thread from its own Details tab: advances straight to the second thread.
+    await page.getByRole("button", { name: "details", exact: true }).click()
+    await page.getByRole("button", { name: "Delete task" }).click()
+    await page.getByRole("button", { name: "Delete", exact: true }).click()
+    await page.waitForURL((u) => u.pathname === `/t/${second.id}`)
+    await page.getByRole("heading", { name: "Next thread after details delete" }).waitFor()
+    assert.equal(await page.getByText("Task not found.").count(), 0)
+
+    // Delete the last remaining active thread from Details: lands cleanly on Inbox zero (no bounce back).
+    await page.getByRole("button", { name: "details", exact: true }).click()
+    await page.getByRole("button", { name: "Delete task" }).click()
+    await page.getByRole("button", { name: "Delete", exact: true }).click()
+    await page.waitForURL((u) => u.pathname === "/profile/solo")
+    await page.getByRole("heading", { name: "No active threads" }).waitFor()
+    assert.equal(await page.getByText("Task not found.").count(), 0)
+  })
+})

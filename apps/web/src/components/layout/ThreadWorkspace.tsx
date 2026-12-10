@@ -3,7 +3,7 @@ import type { HostProject as Project, HostTask as Task } from "@huntaway/client"
 import { CheckCircle2, Inbox, Kanban, Plus } from "lucide-react"
 import { useCallback, useEffect, useMemo, useState } from "react"
 import { activeProfile, loadActiveProfile } from "../../activeProfile"
-import { useBoard } from "../../state/board"
+import { deletedTasksAtom, useBoard } from "../../state/board"
 import { inboxProjectAtom, inboxSortAtom, layoutModeAtom } from "../../state/prefs"
 import { navigate } from "../../state/route"
 import { profileNames, scratchHost } from "../boardHelpers"
@@ -27,6 +27,7 @@ export function ThreadWorkspace({ profile, projectId }: { profile?: string | und
   const loaded = useBoard((s) => s.loaded)
   const [, setMode] = useAtom(layoutModeAtom)
   const sort = useAtomValue(inboxSortAtom)
+  const deletedTasks = useAtomValue(deletedTasksAtom)
   const [adding, setAdding] = useState(false)
 
   const resolvedProfile = useMemo(() => {
@@ -57,7 +58,7 @@ export function ThreadWorkspace({ profile, projectId }: { profile?: string | und
   }, [projects])
   const projectOf = useCallback((t: Task) => (t.project_id ? projectByKey.get(`${t.host_id}:${t.project_id}`) : undefined), [projectByKey])
 
-  const allTasks = useMemo(() => Object.values(tasks), [tasks])
+  const allTasks = useMemo(() => Object.values(tasks).filter((t) => !deletedTasks.includes(t.id)), [tasks, deletedTasks])
   const scoped = useMemo(() => profileInboxTasks(allTasks, profileIds), [allTasks, profileIds])
   const now = useReminderClock(scoped)
 

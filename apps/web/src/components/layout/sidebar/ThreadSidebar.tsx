@@ -1,4 +1,4 @@
-import { useAtom } from "@effect/atom-react"
+import { useAtom, useAtomValue } from "@effect/atom-react"
 import { isSettled, keyPrefix, mutate, STATUSES, type HostProject as Project, type HostTask as Task } from "@huntaway/client"
 import { Resolution, type Status } from "@huntaway/contracts"
 import { clsx } from "clsx"
@@ -23,7 +23,7 @@ import {
 import { useCallback, useMemo, useState, type MouseEvent, type ReactNode } from "react"
 import { useDrawer } from "../../../narrow"
 import { type Route } from "../../../router"
-import { useBoard } from "../../../state/board"
+import { deletedTasksAtom, useBoard } from "../../../state/board"
 import { exitError, runExit } from "../../../state/mutation"
 import { inboxOpenSectionsAtom, inboxProjectAtom, inboxSortAtom, type LayoutMode } from "../../../state/prefs"
 import { navigate, openCompare, usePanel } from "../../../state/route"
@@ -152,7 +152,8 @@ export function ThreadSidebar({
 
   const projectOf = useCallback((t: Task): Project | undefined => (t.project_id ? projectByKey.get(`${t.host_id}:${t.project_id}`) : undefined), [projectByKey])
 
-  const allTasks = useMemo(() => Object.values(tasks), [tasks])
+  const deletedTasks = useAtomValue(deletedTasksAtom)
+  const allTasks = useMemo(() => Object.values(tasks).filter((t) => !deletedTasks.includes(t.id)), [tasks, deletedTasks])
   const scopedTasks = useMemo(() => profileInboxTasks(allTasks, profileIds), [allTasks, profileIds])
   const now = useReminderClock(allTasks)
   const profileCounts = useMemo(() => inboxCountsByProfile(allTasks, profileOf, now), [allTasks, profileOf, now])
