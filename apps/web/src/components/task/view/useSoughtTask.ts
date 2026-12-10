@@ -55,10 +55,19 @@ export function useSoughtTask(taskId: string, onBoard: boolean): { readonly task
  */
 export function useHydratedTask(boardTask: Task | undefined): Task | undefined {
   const needsDetail = boardTask?.detail_omitted === true
-  const detail = resultValue(useAtomValue(needsDetail ? query("tasks.get", boardTask.host_id, { id: boardTask.id }) : NO_DETAIL))
+  const result = useAtomValue(needsDetail ? query("tasks.get", boardTask.host_id, { id: boardTask.id }) : NO_DETAIL)
+  const detail = resultValue(result)
+  const failed = resultError(result) !== null
   return useMemo(() => {
-    if (!boardTask || !needsDetail || detail === undefined) return boardTask
-    const { detail_omitted: _omitted, ...rest } = boardTask
-    return { ...rest, review: detail.review, summaries: detail.summaries }
-  }, [boardTask, needsDetail, detail])
+    if (!boardTask || !needsDetail) return boardTask
+    if (detail !== undefined) {
+      const { detail_omitted: _omitted, ...rest } = boardTask
+      return { ...rest, review: detail.review, summaries: detail.summaries }
+    }
+    if (failed) {
+      const { detail_omitted: _omitted, ...rest } = boardTask
+      return rest
+    }
+    return boardTask
+  }, [boardTask, needsDetail, detail, failed])
 }

@@ -16,6 +16,7 @@ import { Button, cost, IconButton } from "../../ui"
 import { PanelButtons, useControlsFit, useWide, type Mode } from "./layout"
 import { Row, Section } from "./details/Section"
 import { SubagentsSection } from "./details/SubagentsSection"
+import { useHydratedTask } from "./useSoughtTask"
 import { WindowControlsSpace } from "../../layout/WindowControls"
 
 const NO_REVIEW = <div className="rounded-xl border border-dashed border-line p-6 text-center text-[13px] text-muted">No review has run yet.</div>
@@ -24,7 +25,8 @@ const NO_SUMMARY = <div className="rounded-xl border border-dashed border-line p
 
 /** A review thread: the reviewer's conversation, beside the review it's working on. */
 export function ReviewThreadView({ thread, mode }: { thread: Task; mode: Mode }) {
-  const parent = useBoard((s) => (thread.parent_id ? s.tasks[thread.parent_id] : undefined))
+  const boardParent = useBoard((s) => (thread.parent_id ? s.tasks[thread.parent_id] : undefined))
+  const parent = useHydratedTask(boardParent)
   const project = useProject(thread.project_id)
   const [rootRef, wide, width] = useWide()
   // The pills and Stop beside the title while they fit (in the side panel they often don't); else in a row of their own.

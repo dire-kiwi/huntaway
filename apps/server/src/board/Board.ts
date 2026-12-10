@@ -43,7 +43,8 @@ export const slimSnapshotTasks = (tasks: ReadonlyArray<Task>, archivedProjectIds
   for (const t of tasks) {
     if (t.project_id !== null && archivedProjectIds.has(t.project_id)) continue
     if (t.kind === "review" && !t.running) continue
-    if (t.status === "done" && (t.review !== null || t.summaries.length > 0)) {
+    const hasRunningReview = t.review?.state === "running" || t.summaries.some((s) => s.state === "running")
+    if (t.status === "done" && !hasRunningReview && (t.review !== null || t.summaries.length > 0)) {
       out.push(Object.assign({}, t, { review: null, summaries: [], detail_omitted: true }))
     } else {
       out.push(t)
@@ -127,6 +128,12 @@ export class Board extends Context.Service<Board, BoardShape>()("huntaway-server
               replay = watching.replay
               if (compact) {
                 for (const id of yield* archivedIdsNow) archivedIds.add(id)
+                // On a compact replay, we do not know which projects were archived when the client took its earlier
+                // compact snapshot (omitting their tasks). Treat any project appearing as unarchived in the replay as
+                // possibly previously archived so `transformEvent` yields `resync` and the client reloads its tasks.
+                for (const e of replay) {
+                  if (e.type === "project" && e.project.archived_at === null) archivedIds.add(e.project.id)
+                }
               }
             } else {
               const snap = yield* snapshot(watching.seq)

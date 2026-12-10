@@ -144,4 +144,44 @@ layer(TestBoard())("Board", (it) => {
       yield* (yield* Reactor).idle
     }),
   )
+
+  it.effect("compact resume across project unarchive emits resync so omitted tasks are reloaded (HE-159)", () =>
+    Effect.gen(function* () {
+      const board = yield* Board
+      const profiles = yield* Profiles
+      const projects = yield* Projects
+      const tasks = yield* Tasks
+      const profile = yield* profiles.create({ name: "resume-unarchive" })
+      const active = yield* projects.create({ profile_id: profile.id, repo_path: yield* tempDir, name: "Active" })
+      const archived = yield* projects.create({ profile_id: profile.id, repo_path: yield* tempDir, name: "Archived" })
+      const hidden = yield* tasks.create({ project_id: archived.id, title: "Hidden while archived" }, Actor.user)
+      const visible = yield* tasks.create({ project_id: active.id, title: "Visible task" }, Actor.user)
+      yield* projects.update(archived.id, { archived: true })
+
+      // Initial compact snapshot omits the archived project's task, then the stream drops.
+      const [hello, snap] = yield* board.watch(undefined, { compact: true, deltas: true }).pipe(Stream.take(2), Stream.runCollect)
+      assert.strictEqual(hello?.type, "hello")
+      assert.strictEqual(snap?.type, "snapshot")
+      if (hello?.type !== "hello" || snap?.type !== "snapshot") return
+      assert.notInclude(
+        snap.tasks.map((t) => t.id),
+        hidden.id,
+      )
+
+      // While disconnected, a task in the active project changes (normal compact replay still works without resync).
+      yield* tasks.update(visible.id, { starred: true }, Actor.user)
+      const normalResume = yield* board.watch({ boot: hello.boot, seq: snap.seq }, { compact: true, deltas: true }).pipe(Stream.take(2), Stream.runCollect)
+      assert.strictEqual(normalResume[0]?.type, "hello")
+      assert.strictEqual(normalResume[1]?.type, "task")
+
+      // While disconnected again, the previously archived project is unarchived.
+      yield* projects.update(archived.id, { archived: false })
+
+      // Resuming with compact=true across that unarchive must end the stream with `resync`.
+      const resumed = yield* board.watch({ boot: hello.boot, seq: snap.seq }, { compact: true, deltas: true }).pipe(Stream.runCollect)
+      assert.strictEqual(resumed[0]?.type, "hello")
+      assert.strictEqual(resumed.at(-1)?.type, "resync")
+      yield* (yield* Reactor).idle
+    }),
+  )
 })
