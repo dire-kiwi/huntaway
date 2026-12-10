@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { afterAll, beforeAll, test } from "vite-plus/test"
-import { column, DEMO_TASKS, eventually, seedBoard, startServer, tasksByTitle, withBrowser } from "./harness.mjs"
+import { column, DEMO_TASKS, eventually, makeProfile, makeProject, seedBoard, startServer, tasksByTitle, withBrowser } from "./harness.mjs"
 
 let server, board
 beforeAll(async () => {
@@ -118,5 +118,52 @@ test("deleting the open thread from the sidebar navigates away, and compare view
     await eventually(async () => {
       assert.equal(await page.getByText("Task not found.").count(), 0)
     })
+  })
+})
+
+test("threads view stays strictly per profile and remembers each profile's open thread", async () => {
+  const workProfile = await makeProfile(server, "work")
+  const workProject = await makeProject(server, workProfile, "WorkApp", "WRK")
+  const workTask = await server.rpc("tasks.create", {
+    task: { project_id: workProject.id, title: "Work profile thread", status: "needs_attention" },
+  })
+  const workSecond = await server.rpc("tasks.create", {
+    task: { project_id: workProject.id, title: "Second work thread", status: "in_review" },
+  })
+
+  await withBrowser(server, {}, async (ui) => {
+    const { page } = ui
+    await ui.run(["goto /", "wait Something being worked on"])
+
+    // Pin the work project in Kanban mode to verify it does not bleed work tasks into Default's Threads inbox.
+    await page.evaluate((key) => localStorage.setItem("ia.pinnedProjects", JSON.stringify([key])), `${workProject.host_id ?? "local"}:${workProject.id}`)
+    await page.reload()
+    await ui.run(["wait Something being worked on"])
+
+    // Switch to Threads view on Default: only Default's threads appear, never work's.
+    await page.getByRole("button", { name: /^Threads/ }).click()
+    const sidebar = page.getByRole("complementary", { name: "Thread inbox" })
+    await sidebar.getByText("Finished work to look over").waitFor()
+    assert.equal(await sidebar.getByText("Work profile thread").count(), 0)
+
+    // Pick a specific thread in Default.
+    await sidebar.getByText("Finished work to look over").click()
+    await page.getByRole("heading", { name: "Finished work to look over" }).waitFor()
+
+    // Switch to the work profile in Threads view: sidebar and main pane switch to work's threads only.
+    await sidebar.getByRole("tab", { name: /^w work/i }).click()
+    await sidebar.getByText("Work profile thread").waitFor()
+    await sidebar.getByText("Second work thread").waitFor()
+    assert.equal(await sidebar.getByText("Finished work to look over").count(), 0)
+    await page.waitForURL((u) => u.pathname === `/t/${workTask.id}`)
+
+    // Settle the open work thread: advances to the second work thread and updates work's unsettled count.
+    await page.getByRole("button", { name: "Settle", exact: true }).click()
+    await page.waitForURL((u) => u.pathname === `/t/${workSecond.id}`)
+
+    // Switch back to Default: returns straight to the thread we had open in Default.
+    await sidebar.getByRole("tab", { name: /^D Default/i }).click()
+    await page.getByRole("heading", { name: "Finished work to look over" }).waitFor()
+    assert.equal(await sidebar.getByText("Second work thread").count(), 0)
   })
 })

@@ -2,6 +2,7 @@ import { describe, expect, it } from "@effect/vitest"
 import { DateTime } from "effect"
 import { HostId, ProfileId, ProjectId, TaskId, Timestamp } from "@huntaway/contracts"
 import {
+  inboxCountsByProfile,
   nextInboxTaskId,
   NO_PROJECT_FILTER,
   partitionInbox,
@@ -117,16 +118,34 @@ describe("inboxModel", () => {
     expect(bySearch.active.map((t) => t.id)).toEqual(["b"])
   })
 
-  it("excludes assistant, pen, learning, and review sub-threads from profileInboxTasks", () => {
+  it("scopes profileInboxTasks strictly to the active profile and excludes system/review sub-threads", () => {
+    const otherProfile = ProfileId.make("prof-2")
     const tasks = [
       makeTask("normal"),
+      makeTask("other-profile", { profile_id: otherProfile, project_id: PROJ_B }),
       makeTask("assistant", { task_type: "assistant" }),
       makeTask("pen", { task_type: "pen" }),
       makeTask("learning", { task_type: "learning" }),
       makeTask("review", { kind: "review", parent_id: TaskId.make("normal") }),
     ]
-    const scoped = profileInboxTasks(tasks, new Set([`${HOST}:${PROFILE}`]), new Set())
+    const scoped = profileInboxTasks(tasks, new Set([`${HOST}:${PROFILE}`]))
     expect(scoped.map((t) => t.id)).toEqual(["normal"])
+  })
+
+  it("computes per-profile unsettled active and attention counts excluding settled, snoozed, and backlog", () => {
+    const otherProfile = ProfileId.make("prof-2")
+    const tasks = [
+      makeTask("p1-att", { status: "needs_attention" }),
+      makeTask("p1-todo", { status: "todo" }),
+      makeTask("p1-settled", { status: "needs_attention", settled_at: Timestamp.make("2026-12-10T11:00:00.000Z") }),
+      makeTask("p1-backlog", { status: "backlog" }),
+      makeTask("p1-snoozed", { status: "todo", remind_at: Timestamp.make("2026-12-10T15:00:00.000Z") }),
+      makeTask("p2-open", { profile_id: otherProfile, status: "in_review" }),
+    ]
+    expect(inboxCountsByProfile(tasks, (t) => (t.profile_id === PROFILE ? "personal" : "work"), NOW)).toEqual({
+      personal: { active: 2, attention: 1 },
+      work: { active: 1, attention: 0 },
+    })
   })
 
   it("picks the next or previous active thread when settling the open thread", () => {

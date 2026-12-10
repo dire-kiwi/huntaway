@@ -77,17 +77,29 @@ export function matchesInboxSearch(task: InboxTask, rawQuery: string, projectNam
   )
 }
 
-/** The tasks visible in the active profile's inbox (the profile's own tasks plus tasks in pinned projects). */
-export function profileInboxTasks<T extends InboxTask>(
+/** The tasks visible in the active profile's inbox (strictly scoped to that profile's own tasks). */
+export function profileInboxTasks<T extends InboxTask>(tasks: ReadonlyArray<T>, profileIds: ReadonlySet<string>): Array<T> {
+  return tasks.filter((t) => isInboxTask(t) && profileIds.has(`${t.host_id}:${t.profile_id}`))
+}
+
+/** Per-profile counts of unsettled active threads (excluding snoozed, backlog, and settled), by profile name. */
+export function inboxCountsByProfile<T extends InboxTask>(
   tasks: ReadonlyArray<T>,
-  profileIds: ReadonlySet<string>,
-  pinnedProjectKeys: ReadonlySet<string>,
-): Array<T> {
-  return tasks.filter((t) => {
-    if (!isInboxTask(t)) return false
-    if (profileIds.has(`${t.host_id}:${t.profile_id}`)) return true
-    return t.project_id !== null && pinnedProjectKeys.has(`${t.host_id}:${t.project_id}`)
-  })
+  profileOf: (t: T) => string | undefined,
+  now: number,
+): Record<string, { active: number; attention: number }> {
+  const counts: Record<string, { active: number; attention: number }> = {}
+  for (const t of tasks) {
+    if (!isInboxTask(t) || isSettled(t)) continue
+    if (t.remind_at !== null && !isDue(t, now)) continue
+    if (t.status === "backlog") continue
+    const name = profileOf(t)
+    if (!name) continue
+    const entry = (counts[name] ??= { active: 0, attention: 0 })
+    entry.active++
+    if (t.status === "needs_attention" || isDue(t, now)) entry.attention++
+  }
+  return counts
 }
 
 export interface InboxBuckets<T extends InboxTask = HostTask> {

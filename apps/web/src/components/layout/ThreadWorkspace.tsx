@@ -2,10 +2,11 @@ import { useAtom, useAtomValue } from "@effect/atom-react"
 import type { HostProject as Project, HostTask as Task } from "@huntaway/client"
 import { CheckCircle2, Inbox, Kanban, Plus } from "lucide-react"
 import { useCallback, useEffect, useMemo, useState } from "react"
+import { activeProfile, loadActiveProfile } from "../../activeProfile"
 import { useBoard } from "../../state/board"
-import { inboxProjectAtom, inboxSortAtom, layoutModeAtom, pinnedProjectsAtom } from "../../state/prefs"
+import { inboxProjectAtom, inboxSortAtom, layoutModeAtom } from "../../state/prefs"
 import { navigate } from "../../state/route"
-import { scratchHost } from "../boardHelpers"
+import { profileNames, scratchHost } from "../boardHelpers"
 import { useReminderClock } from "../task/Reminders"
 import { Button, MenuButton } from "../ui"
 import { NewTaskModal } from "./NewTaskModal"
@@ -26,7 +27,6 @@ export function ThreadWorkspace({ profile, projectId }: { profile?: string | und
   const loaded = useBoard((s) => s.loaded)
   const [, setMode] = useAtom(layoutModeAtom)
   const sort = useAtomValue(inboxSortAtom)
-  const pinnedKeys = useAtomValue(pinnedProjectsAtom)
   const [adding, setAdding] = useState(false)
 
   const resolvedProfile = useMemo(() => {
@@ -35,19 +35,15 @@ export function ThreadWorkspace({ profile, projectId }: { profile?: string | und
       const p = projects.find((x) => x.id === projectId)
       if (p) return profiles.find((pr) => pr.host_id === p.host_id && pr.id === p.profile_id)?.name
     }
-    return profiles[0]?.name
+    return activeProfile(profileNames(profiles), loadActiveProfile())
   }, [profile, projectId, projects, profiles])
 
   const projectFilter = useAtomValue(inboxProjectAtom(resolvedProfile ?? ""))
-  const pinnedSet = useMemo(() => new Set(pinnedKeys), [pinnedKeys])
   const profileIds = useMemo(
     () => new Set(resolvedProfile ? profiles.filter((p) => p.name === resolvedProfile).map((p) => `${p.host_id}:${p.id}`) : []),
     [profiles, resolvedProfile],
   )
-  const profileProjects = useMemo(
-    () => projects.filter((p) => profileIds.has(`${p.host_id}:${p.profile_id}`) || pinnedSet.has(`${p.host_id}:${p.id}`)),
-    [projects, profileIds, pinnedSet],
-  )
+  const profileProjects = useMemo(() => projects.filter((p) => profileIds.has(`${p.host_id}:${p.profile_id}`)), [projects, profileIds])
   const targets = useMemo(() => profileProjects.filter((p) => hosts.some((h) => h.id === p.host_id && h.connected)), [profileProjects, hosts])
   const scratch = useMemo(
     () => (resolvedProfile ? scratchHost(resolvedProfile, { profiles, hosts, hostSettings }) : null),
@@ -62,7 +58,7 @@ export function ThreadWorkspace({ profile, projectId }: { profile?: string | und
   const projectOf = useCallback((t: Task) => (t.project_id ? projectByKey.get(`${t.host_id}:${t.project_id}`) : undefined), [projectByKey])
 
   const allTasks = useMemo(() => Object.values(tasks), [tasks])
-  const scoped = useMemo(() => profileInboxTasks(allTasks, profileIds, pinnedSet), [allTasks, profileIds, pinnedSet])
+  const scoped = useMemo(() => profileInboxTasks(allTasks, profileIds), [allTasks, profileIds])
   const now = useReminderClock(scoped)
 
   const validFilter =

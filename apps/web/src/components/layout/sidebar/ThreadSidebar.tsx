@@ -48,7 +48,8 @@ import { LayoutModeToggle } from "./LayoutModeToggle"
 import { NavItem } from "./NavItem"
 import { LearnEntry, PluginEntries } from "./PluginEntries"
 import { ThreadInboxItem } from "./ThreadInboxItem"
-import { nextInboxTaskId, NO_PROJECT_FILTER, partitionInbox, profileInboxTasks } from "./inboxModel"
+import { inboxCountsByProfile, nextInboxTaskId, NO_PROJECT_FILTER, partitionInbox, profileInboxTasks } from "./inboxModel"
+import type { ProfileOf } from "./useProfileOf"
 
 const SETTLED_PAGE_SIZE = 25
 
@@ -91,20 +92,18 @@ export function ThreadSidebar({
   names,
   active,
   switchTo,
-  byProfile,
+  profileOf,
   mode,
   onSwitchMode,
-  pinnedProjectKeys,
 }: {
   route: Route
   drawer?: boolean | undefined
   names: string[]
   active: string | undefined
   switchTo: (name: string) => void
-  byProfile: Record<string, Partial<Record<Status, number>>>
+  profileOf: ProfileOf
   mode: LayoutMode
   onSwitchMode: (next: LayoutMode) => void
-  pinnedProjectKeys: ReadonlySet<string>
 }) {
   const profiles = useBoard((s) => s.profiles)
   const hosts = useBoard((s) => s.hosts)
@@ -119,6 +118,12 @@ export function ThreadSidebar({
   const [projectFilter, setProjectFilter] = useAtom(inboxProjectAtom(active ?? ""))
   const [search, setSearch] = useState("")
   const [settledLimit, setSettledLimit] = useState(SETTLED_PAGE_SIZE)
+  const [seenProfile, setSeenProfile] = useState(active)
+  if (seenProfile !== active) {
+    setSeenProfile(active)
+    setSearch("")
+    setSettledLimit(SETTLED_PAGE_SIZE)
+  }
   const [addingTask, setAddingTask] = useState(false)
   const [addingProject, setAddingProject] = useState(false)
   const [err, setErr] = useState<string | null>(null)
@@ -133,10 +138,7 @@ export function ThreadSidebar({
 
   const profileIds = useMemo(() => new Set(active ? profiles.filter((p) => p.name === active).map((p) => `${p.host_id}:${p.id}`) : []), [profiles, active])
 
-  const profileProjects = useMemo(
-    () => projects.filter((p) => profileIds.has(`${p.host_id}:${p.profile_id}`) || pinnedProjectKeys.has(`${p.host_id}:${p.id}`)),
-    [projects, profileIds, pinnedProjectKeys],
-  )
+  const profileProjects = useMemo(() => projects.filter((p) => profileIds.has(`${p.host_id}:${p.profile_id}`)), [projects, profileIds])
 
   const targets = useMemo(() => profileProjects.filter((p) => hosts.some((h) => h.id === p.host_id && h.connected)), [profileProjects, hosts])
 
@@ -151,8 +153,9 @@ export function ThreadSidebar({
   const projectOf = useCallback((t: Task): Project | undefined => (t.project_id ? projectByKey.get(`${t.host_id}:${t.project_id}`) : undefined), [projectByKey])
 
   const allTasks = useMemo(() => Object.values(tasks), [tasks])
-  const scopedTasks = useMemo(() => profileInboxTasks(allTasks, profileIds, pinnedProjectKeys), [allTasks, profileIds, pinnedProjectKeys])
-  const now = useReminderClock(scopedTasks)
+  const scopedTasks = useMemo(() => profileInboxTasks(allTasks, profileIds), [allTasks, profileIds])
+  const now = useReminderClock(allTasks)
+  const profileCounts = useMemo(() => inboxCountsByProfile(allTasks, profileOf, now), [allTasks, profileOf, now])
 
   // Validate stored project filter against the current profile's projects.
   const validFilter =
@@ -373,27 +376,38 @@ export function ThreadSidebar({
         <LayoutModeToggle mode={mode} onChange={onSwitchMode} inboxCount={unfilteredBuckets.active.length} attentionCount={attentionCount} />
       </div>
 
-      {/* Multi-profile switcher + Assistant */}
+      {/* Multi-profile switcher: threads inbox is scoped per profile */}
       {names.length > 1 && (
         <div className="flex shrink-0 items-center gap-1 overflow-x-auto px-2.5 pb-2 [scrollbar-width:none]" role="tablist" aria-label="Profiles">
           {names.map((name) => {
             const current = name === active
-            const att = byProfile[name]?.needs_attention ?? 0
+            const counts = profileCounts[name] ?? { active: 0, attention: 0 }
             return (
               <button
                 key={name}
                 type="button"
                 role="tab"
                 aria-selected={current}
+                title={current ? `${name}'s threads (${counts.active} in inbox)` : `Switch to ${name}'s threads (${counts.active} in inbox)`}
                 onClick={() => switchTo(name)}
                 className={clsx(
-                  "flex shrink-0 items-center gap-1.5 rounded-md px-2 py-1 text-[11.5px] font-medium transition-colors",
-                  current ? "bg-raised text-fg" : "text-muted hover:bg-white/[0.04] hover:text-fg",
+                  "flex shrink-0 items-center gap-1.5 rounded-md border px-2 py-1 text-[11.5px] font-medium transition-colors",
+                  current ? "border-line-strong bg-raised text-fg" : "border-transparent text-muted hover:bg-white/[0.04] hover:text-fg",
                 )}
               >
                 <ProfileAvatar name={name} muted={!current} className="h-4 w-4 text-[9px]" />
                 <span>{name}</span>
-                {att > 0 && <span className="h-1.5 w-1.5 rounded-full bg-st-attention" title={`${att} need attention`} />}
+                {counts.active > 0 && (
+                  <span
+                    className={clsx(
+                      "rounded-full px-1.5 py-0.5 text-[10px] leading-none font-semibold tabular-nums",
+                      counts.attention > 0 ? "bg-st-attention/20 text-amber-300" : "bg-white/[0.07] text-muted",
+                    )}
+                    title={counts.attention > 0 ? `${counts.attention} need attention` : `${counts.active} in inbox`}
+                  >
+                    {counts.active}
+                  </span>
+                )}
               </button>
             )
           })}

@@ -57,15 +57,25 @@ export function Sidebar({ route, drawer }: { route: Route; drawer?: boolean | un
   const activeProject = "projectId" in route ? route.projectId : routeTask?.project_id
   const names = profileNames(profiles)
   const taskList = useMemo(() => Object.values(tasks), [tasks])
-  const { active, switchTo } = useActiveProfile({ route, routeTask, names, profiles, projects, taskList, profileOf, isPinned })
+  const { active, switchTo } = useActiveProfile({
+    route,
+    routeTask,
+    names,
+    profiles,
+    projects,
+    taskList,
+    tasksById: tasks,
+    profileOf,
+    isPinned,
+    threadsMode: mode === "threads",
+  })
   usePageShortcuts(active, switchTo)
   const [inboxProject, setInboxProject] = useAtom(inboxProjectAtom(active ?? ""))
-  const pinnedProjectKeys = useMemo(() => new Set(projects.filter((p) => isPinned(p)).map((p) => `${p.host_id}:${p.id}`)), [projects, isPinned])
   const activeProfileIds = useMemo(
     () => new Set(active ? profiles.filter((p) => p.name === active).map((p) => `${p.host_id}:${p.id}`) : []),
     [profiles, active],
   )
-  const inboxScoped = useMemo(() => profileInboxTasks(taskList, activeProfileIds, pinnedProjectKeys), [taskList, activeProfileIds, pinnedProjectKeys])
+  const inboxScoped = useMemo(() => profileInboxTasks(taskList, activeProfileIds), [taskList, activeProfileIds])
   const inboxNow = useReminderClock(inboxScoped)
   const inboxStats = useMemo(() => {
     const b = partitionInbox(inboxScoped, {
@@ -125,10 +135,9 @@ export function Sidebar({ route, drawer }: { route: Route; drawer?: boolean | un
         names={names}
         active={active}
         switchTo={switchTo}
-        byProfile={stats.byProfile}
+        profileOf={profileOf}
         mode={mode}
         onSwitchMode={onSwitchMode}
-        pinnedProjectKeys={pinnedProjectKeys}
       />
     )
   }

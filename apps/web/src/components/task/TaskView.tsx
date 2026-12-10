@@ -29,7 +29,7 @@ import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } 
 import { boardTaskUrl, groupTaskUrl, href, profileTaskUrl, type Panel } from "../../router"
 import { closeTask, closeTaskModal, navigate, setPanelExpanded } from "../../state/route"
 import { board, useBoard } from "../../state/board"
-import { inboxProjectAtom, inboxSortAtom, layoutModeAtom, pinnedProjectsAtom } from "../../state/prefs"
+import { inboxProjectAtom, inboxSortAtom, layoutModeAtom } from "../../state/prefs"
 import { registry } from "../../state/registry"
 import { exitError, runExit, useAction } from "../../state/mutation"
 import { useVisible } from "../../state/visibility"
@@ -465,8 +465,7 @@ export function TaskView({ taskId, mode = "page", aside, extra }: { taskId: stri
     const profileIds = new Set(
       profileName ? state.profiles.filter((p) => p.name === profileName).map((p) => `${p.host_id}:${p.id}`) : [`${task.host_id}:${task.profile_id}`],
     )
-    const pinnedSet = new Set(registry.get(pinnedProjectsAtom))
-    const scoped = profileInboxTasks(Object.values(state.tasks), profileIds, pinnedSet)
+    const scoped = profileInboxTasks(Object.values(state.tasks), profileIds)
     const projectFilter = registry.get(inboxProjectAtom(profileName ?? ""))
     const sort = registry.get(inboxSortAtom)
     const buckets = partitionInbox(scoped, {
