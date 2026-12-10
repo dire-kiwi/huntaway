@@ -4,9 +4,9 @@ import { brotliCompressSync, gzipSync } from "node:zlib"
 import { NodeHttpServer } from "@effect/platform-node"
 import { assert, describe, it } from "@effect/vitest"
 import { Effect, Layer } from "effect"
-import { HttpClient, HttpClientRequest, HttpRouter } from "effect/http"
+import { HttpClient, HttpClientRequest, HttpRouter, HttpServerResponse } from "effect/http"
 import { TestPlatform } from "@huntaway/testing"
-import { acceptsEncoding, StaticUi } from "./routes.ts"
+import { acceptsEncoding, isCompressibleType, ResponseCompression, StaticUi } from "./routes.ts"
 
 // The built UI's precompressed files (HE-71): the build writes `.br` and `.gz` beside each text file, and the server
 // sends the one the browser accepts, as the file's own type, with its own ETag.
@@ -99,5 +99,54 @@ describe("the UI's precompressed files", () => {
     assert.isFalse(acceptsEncoding("gzip;q=0, *", "gzip"))
     assert.isFalse(acceptsEncoding("identity", "br"))
     assert.isFalse(acceptsEncoding(undefined, "br"))
+  })
+})
+
+const bigNdjson = `{"ok":true,"text":"${"huntaway wire reduction ".repeat(120)}"}\n`
+const compressedApi = HttpRouter.serve(
+  Layer.mergeAll(
+    HttpRouter.use((router) =>
+      Effect.all(
+        [
+          router.add("GET", "/api/ndjson", HttpServerResponse.text(bigNdjson, { contentType: "application/x-ndjson" })),
+          router.add("GET", "/api/small", HttpServerResponse.text('{"ok":true}\n', { contentType: "application/x-ndjson" })),
+          router.add("GET", "/api/sse", HttpServerResponse.text(`data: ${"x".repeat(2048)}\n\n`, { contentType: "text/event-stream" })),
+        ],
+        { concurrency: 1, discard: true },
+      ),
+    ),
+    ResponseCompression,
+  ),
+  { disableListenLog: true, disableLogger: true },
+).pipe(Layer.provideMerge(NodeHttpServer.layerTest))
+
+describe("ResponseCompression", () => {
+  it.effect("compresses NDJSON responses >= 1 KiB with br or gzip and skips small and SSE responses", () =>
+    Effect.gen(function* () {
+      const br = yield* get("/api/ndjson", { "accept-encoding": "br, gzip" })
+      assert.strictEqual(br.status, 200)
+      assert.strictEqual(br.headers["content-encoding"], "br")
+      assert.strictEqual(br.text, bigNdjson)
+
+      const gz = yield* get("/api/ndjson", { "accept-encoding": "gzip" })
+      assert.strictEqual(gz.status, 200)
+      assert.strictEqual(gz.headers["content-encoding"], "gzip")
+      assert.strictEqual(gz.text, bigNdjson)
+
+      const small = yield* get("/api/small", { "accept-encoding": "br, gzip" })
+      assert.strictEqual(small.headers["content-encoding"], undefined)
+      assert.strictEqual(small.text, '{"ok":true}\n')
+
+      const sse = yield* get("/api/sse", { "accept-encoding": "br, gzip" })
+      assert.strictEqual(sse.headers["content-encoding"], undefined)
+    }).pipe(Effect.provide(compressedApi)),
+  )
+
+  it("classifies compressible content types and excludes event streams", () => {
+    assert.isTrue(isCompressibleType("application/x-ndjson"))
+    assert.isTrue(isCompressibleType("application/json; charset=utf-8"))
+    assert.isTrue(isCompressibleType("text/plain"))
+    assert.isFalse(isCompressibleType("text/event-stream"))
+    assert.isFalse(isCompressibleType("image/png"))
   })
 })

@@ -403,4 +403,35 @@ describe("the desktop server", () => {
       }),
     ),
   )
+
+  it.effect("desktop.frame returns a content hash and omits unchanged frames when if_none_match matches (HE-159)", () =>
+    withDesktop(() =>
+      Effect.gen(function* () {
+        const desktop = yield* Desktop
+        const agent = yield* fakeAgent()
+        yield* desktopCall(agent, "act", step)
+        const first = yield* desktop.frame({ task_id: agent.run.task_id })
+        assert.isNotNull(first.frame)
+        const hash = first.frame?.hash
+        assert.isString(hash)
+        // Cached within FRAME_MS: matching if_none_match skips resending the base64 image.
+        const cachedHit = yield* desktop.frame({ task_id: agent.run.task_id, if_none_match: hash })
+        assert.isNull(cachedHit.frame)
+        assert.strictEqual(cachedHit.unchanged, true)
+        // Non-matching hash within FRAME_MS receives the full frame.
+        const miss = yield* desktop.frame({ task_id: agent.run.task_id, if_none_match: "different" })
+        assert.isNotNull(miss.frame)
+        assert.strictEqual(miss.frame?.hash, hash)
+        // Past FRAME_MS: fake-cua-driver rotates its screenshot, so a genuinely changed frame arrives with a new hash,
+        // and polling with the new hash again returns unchanged: true.
+        yield* TestClock.adjust("1 second")
+        const changed = yield* desktop.frame({ task_id: agent.run.task_id, if_none_match: hash })
+        assert.isNotNull(changed.frame)
+        assert.notStrictEqual(changed.frame?.hash, hash)
+        const secondHit = yield* desktop.frame({ task_id: agent.run.task_id, if_none_match: changed.frame?.hash })
+        assert.isNull(secondHit.frame)
+        assert.strictEqual(secondHit.unchanged, true)
+      }),
+    ),
+  )
 })

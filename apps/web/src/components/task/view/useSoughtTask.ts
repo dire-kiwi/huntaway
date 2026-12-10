@@ -1,7 +1,8 @@
 import { useAtomValue } from "@effect/atom-react"
-import { query, type HostTask as Task } from "@huntaway/client"
+import { query, type HostTask as Task, type QueryResult } from "@huntaway/client"
 import { HostId, TaskId } from "@huntaway/contracts"
-import { Atom } from "effect/reactivity"
+import { AsyncResult, Atom } from "effect/reactivity"
+import { useMemo } from "react"
 import { useBoard } from "../../../state/board"
 import { resultError, resultValue } from "../../ui"
 
@@ -12,6 +13,7 @@ interface Sought {
 }
 
 const NOT_SOUGHT: Atom.Atom<Sought> = Atom.make({ task: undefined, seeking: false })
+const NO_DETAIL: Atom.Atom<QueryResult<"tasks.get">> = Atom.make<QueryResult<"tasks.get">>(AsyncResult.initial())
 
 /**
  * What the connected hosts have of a task (`<task id>\n<host>\n…`): one `tasks.get` query per host, and once each has
@@ -45,4 +47,27 @@ export function useSoughtTask(taskId: string, onBoard: boolean): { readonly task
   )
   const sought = useAtomValue(onBoard || !loaded ? NOT_SOUGHT : soughtAtom(hosts === "" ? taskId : `${taskId}\n${hosts}`))
   return { task: onBoard ? undefined : sought.task, seeking: !onBoard && loaded && sought.seeking }
+}
+
+/**
+ * Hydrates heavy detail fields (`review`, `summaries`) via `tasks.get` when a compact board snapshot omitted them for a
+ * done task (`detail_omitted: true`, HE-159). Returns `boardTask` unchanged for complete tasks.
+ */
+export function useHydratedTask(boardTask: Task | undefined): Task | undefined {
+  const needsDetail = boardTask?.detail_omitted === true
+  const result = useAtomValue(needsDetail ? query("tasks.get", boardTask.host_id, { id: boardTask.id }) : NO_DETAIL)
+  const detail = resultValue(result)
+  const failed = resultError(result) !== null
+  return useMemo(() => {
+    if (!boardTask || !needsDetail) return boardTask
+    if (detail !== undefined) {
+      const { detail_omitted: _omitted, ...rest } = boardTask
+      return { ...rest, review: detail.review, summaries: detail.summaries }
+    }
+    if (failed) {
+      const { detail_omitted: _omitted, ...rest } = boardTask
+      return rest
+    }
+    return boardTask
+  }, [boardTask, needsDetail, detail, failed])
 }

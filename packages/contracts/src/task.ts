@@ -494,6 +494,11 @@ export const Task = Schema.Struct({
   /** One from each summarizer; possibly empty. */
   summaries: Schema.Array(ChangeSummary),
   rewind: Schema.NullOr(Rewind),
+  /**
+   * True when a compact board snapshot omitted heavy detail fields (`review`, `summaries`) for a done task; clients
+   * hydrate the full task via `tasks.get` if the user opens it (HE-159). Absent when complete.
+   */
+  detail_omitted: Schema.optional(Schema.Boolean),
 })
 export interface Task extends Schema.Schema.Type<typeof Task> {}
 

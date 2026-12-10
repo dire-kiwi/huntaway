@@ -1,5 +1,6 @@
 import * as NodeServices from "@effect/platform-node/NodeServices"
 import { assert, describe, it } from "@effect/vitest"
+import { expandTask, isCompactSnapshot } from "@huntaway/contracts"
 import { Effect, FileSystem, Stream } from "effect"
 import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http"
 import { RpcClient } from "effect/rpc"
@@ -41,7 +42,9 @@ describe("webhooks over HTTP", () => {
         const watch = yield* RpcClient.make(CliRpcs)
         return yield* watch["board.watch"]({}).pipe(
           Stream.flatMap((m) =>
-            Stream.fromIterable(m.type === "snapshot" ? m.tasks : m.type === "task" ? [m.task] : []).pipe(Stream.filter((t) => t.title.startsWith("Issue:"))),
+            Stream.fromIterable(m.type === "snapshot" ? (isCompactSnapshot(m) ? m.tasks.map(expandTask) : m.tasks) : m.type === "task" ? [m.task] : []).pipe(
+              Stream.filter((t) => t.title.startsWith("Issue:")),
+            ),
           ),
           Stream.runHead,
         )

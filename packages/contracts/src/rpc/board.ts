@@ -20,6 +20,10 @@ export class BoardRpcs extends RpcGroup.make(
     payload: {
       since: Schema.optional(Schema.Struct({ boot: Schema.String, seq: Schema.Int })),
       events_only: Schema.optional(Schema.Boolean),
+      /** HE-159: send a `CompactBoardSnapshot` (pruned archived-project/idle-review tasks, slimmed done tasks, omitted defaults). */
+      compact: Schema.optional(Schema.Boolean),
+      /** HE-159: send `task_patch` field-level deltas for subsequent updates to tasks already sent on this stream. */
+      deltas: Schema.optional(Schema.Boolean),
     },
     success: BoardMessage,
     stream: true,

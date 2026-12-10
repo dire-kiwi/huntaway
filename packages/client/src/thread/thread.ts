@@ -109,6 +109,7 @@ interface Live {
   readonly preview: SubscriptionRef.SubscriptionRef<Preview | null>
   /** Loads the page before the window's start and puts it in; nothing while one loads or there is none. */
   readonly older: Effect.Effect<void, CallError<"threads.page">>
+  readonly onSnapshot: (snap: Snapshot) => void
 }
 
 /** One message of `threads.watch` folded into a subscription's view and preview, each changed only if it changes. */
@@ -116,6 +117,7 @@ const applyTo = (live: Live, message: ThreadMessage): Effect.Effect<void> =>
   Effect.andThen(
     SubscriptionRef.updateSome(live.view, (v) => {
       const next = applyThreadMessage(v, message)
+      if (next.snap !== null && next.failed === null) live.onSnapshot(next.snap)
       return next === v ? Option.none() : Option.some(next)
     }),
     SubscriptionRef.updateSome(live.preview, (p) => {
@@ -167,14 +169,35 @@ const parseKey = (key: string): { readonly host: HostId; readonly task: TaskId }
 /** How long a thread nobody shows stays subscribed, so going back to it soon shows it at once (the old KEEP_MS). */
 const KEEP = "10 seconds"
 
+/**
+ * How many recently viewed threads keep their last snapshot in memory after their live subscription closes (HE-159):
+ * returning to a task later resumes `threads.watch` with `since: snap.seq` instead of re-downloading the full window.
+ */
+const MAX_CACHED_THREADS = 20
+
+const threadCacheAtom = Atom.make(() => new Map<string, Snapshot>()).pipe(Atom.keepAlive)
+
+const rememberThread = (cache: Map<string, Snapshot>, key: string, snap: Snapshot): void => {
+  cache.delete(key)
+  cache.set(key, snap)
+  while (cache.size > MAX_CACHED_THREADS) {
+    const oldest = cache.keys().next()
+    if (oldest.done === true) break
+    cache.delete(oldest.value)
+  }
+}
+
 const liveByKey = Atom.family((key: string) => {
   const { host, task } = parseKey(key)
   return hostRuntime(host)
-    .atom(
+    .atom((get) =>
       Effect.gen(function* () {
         const client = yield* HostClient
-        const view = yield* SubscriptionRef.make(emptyThreadView)
+        const cache = get.once(threadCacheAtom)
+        const cached = cache.get(key)
+        const view = yield* SubscriptionRef.make<ThreadView>(cached === undefined ? emptyThreadView : { ...emptyThreadView, snap: cached })
         const preview = yield* SubscriptionRef.make<Preview | null>(null)
+        const onSnapshot = (snap: Snapshot) => rememberThread(cache, key, snap)
         const older = Effect.gen(function* () {
           // Taken in one step, so two calls do not both load the same page.
           const before = yield* SubscriptionRef.modify(view, (v): readonly [number | undefined, ThreadView] =>
@@ -184,9 +207,13 @@ const liveByKey = Atom.family((key: string) => {
           const page = yield* client("threads.page", { task_id: task, before, limit: PAGE_ITEMS }).pipe(
             Effect.onError(() => SubscriptionRef.update(view, (v) => ({ ...v, loading: false }))),
           )
-          yield* SubscriptionRef.update(view, (v) => ({ ...v, loading: false, snap: v.snap === null ? null : withOlderPage(v.snap, page) }))
+          yield* SubscriptionRef.update(view, (v) => {
+            const snap = v.snap === null ? null : withOlderPage(v.snap, page)
+            if (snap !== null) onSnapshot(snap)
+            return { ...v, loading: false, snap }
+          })
         })
-        const live: Live = { view, preview, older }
+        const live: Live = { view, preview, older, onSnapshot }
         yield* Effect.forkScoped(watchThread(task, live))
         return live
       }),

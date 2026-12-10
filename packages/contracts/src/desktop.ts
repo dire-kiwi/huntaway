@@ -70,11 +70,17 @@ export const DesktopFrame = Schema.Struct({
   pid: Schema.NullOr(Schema.Int),
   window_id: Schema.NullOr(Schema.Int),
   at: Timestamp,
+  /** SHA-256 hex digest of `data`, for `if_none_match` deduplication on subsequent polls (HE-159). */
+  hash: Schema.optional(Schema.String),
 })
 export interface DesktopFrame extends Schema.Schema.Type<typeof DesktopFrame> {}
 
-/** A frame, or why there is none. */
-export const DesktopFrameResult = Schema.Struct({ frame: Schema.NullOr(DesktopFrame), reason: Schema.optional(Schema.String) })
+/** A frame, or why there is none (`unchanged: true` when it matched the caller's `if_none_match`). */
+export const DesktopFrameResult = Schema.Struct({
+  frame: Schema.NullOr(DesktopFrame),
+  reason: Schema.optional(Schema.String),
+  unchanged: Schema.optional(Schema.Boolean),
+})
 export interface DesktopFrameResult extends Schema.Schema.Type<typeof DesktopFrameResult> {}
 
 /** `running`, then `ok` or `failed`; `interrupted` for one that was running when the server stopped. */

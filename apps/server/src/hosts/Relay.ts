@@ -11,6 +11,7 @@ import { LinkConnections, sharedWith, STREAM_PATH } from "./LinkConnections.ts"
 import type { Live } from "./LinkConnections.ts"
 import { LinkRepo } from "./LinkRepo.ts"
 import { Mesh } from "./Mesh.ts"
+import { speaksRpc } from "./pipe.ts"
 import type { Pipeable } from "./pipe.ts"
 
 // The relay (docs/plan/08-hosts.md, Relay): a client asks its hub for a ticket to another host, then opens
@@ -63,10 +64,11 @@ interface Ticket {
   readonly device: DeviceId | null
 }
 
-/** A relay a client may now open: the socket to the host, and when its session ends. */
+/** A relay a client may now open: the socket to the host, whether to negotiate deflate (RPC), and when its session ends. */
 export interface Opened {
   /** For the scope of the relay. */
   readonly end: Effect.Effect<Pipeable, HostOffline, Scope.Scope>
+  readonly compress: boolean
   readonly expires: number
   /**
    * Done once the relay must end before then: the link its session came over went, or no longer lets it in, or the
@@ -221,7 +223,7 @@ export class Relay extends Context.Service<
           const { ticket } = yield* live
             .client("hub.hosts.openRelay", { host_id: host, path: t.path, as })
             .pipe(Effect.mapError(() => new HostOffline({ host_id: host, host_name: host })))
-          return yield* live.open(`/api/relay/${ticket}`, t.session)
+          return yield* live.open(`/api/relay/${ticket}`, t.session, speaksRpc(t.path))
         })
 
       const take = Effect.fn("Relay.take")(function* (ticket: string) {
@@ -237,11 +239,12 @@ export class Relay extends Context.Service<
         // Its link's connection gone, or that link no longer letting it in: as good as used.
         if (found.guard !== null && !(yield* holds(found.guard))) return Option.none<Opened>()
         const target = found.target
+        const compress = speaksRpc(found.path)
         const ends = found.device === null ? revoked(found.guard) : Effect.raceFirst(revoked(found.guard), devices.revoked(found.device))
-        const opened = (end: Opened["end"]) => Option.some<Opened>({ end, expires: found.session.exp, revoked: ends })
+        const opened = (end: Opened["end"]) => Option.some<Opened>({ end, compress, expires: found.session.exp, revoked: ends })
         if (target._tag === "Link") {
           const live = yield* connections.live(target.host)
-          return opened(live.open(found.path, found.session))
+          return opened(live.open(found.path, found.session, compress))
         }
         if (target._tag === "Mesh") {
           yield* connections.live(target.hop)
