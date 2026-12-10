@@ -379,6 +379,9 @@ describe("decideUpdate: moving between columns", () => {
     assert.isNull(after(settled, deriveColumns(settled, { running: true }, NOW)).settled_at)
     const settledRunning = task({ status: "in_progress", running: true, settled_at: NOW })
     assert.isNull(after(settledRunning, deriveColumns(settledRunning, { running: false, status: "in_review" }, NOW)).settled_at)
+    // A compaction explicitly preserving settled_at keeps a settled task settled across running toggles.
+    assert.strictEqual(after(settled, deriveColumns(settled, { running: true, settled_at: NOW }, NOW)).settled_at, NOW)
+    assert.strictEqual(after(settledRunning, deriveColumns(settledRunning, { running: false, settled_at: NOW }, NOW)).settled_at, NOW)
     // An agent moving a settled task to Needs attention also unsettles it.
     assert.isNull(moved(settled, { status: "needs_attention" }, {}, agent).settled_at)
     // Explicitly settling in the same write keeps it settled.

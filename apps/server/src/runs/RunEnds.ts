@@ -159,7 +159,12 @@ export class RunEnds extends Context.Service<RunEnds, RunEndsShape>()("huntaway-
             if (yield* repo.laterThan(run)) return null
             const before = yield* tasks.get(run.task_id)
             if (before === null) return null
-            const after = yield* write(before, columns, yield* nowTimestamp)
+            // A compaction never disturbs a settled task's inbox state (HE-160), matching `Runs.register`.
+            const next =
+              run.kind === "compact" && before.settled_at != null && !Object.hasOwn(columns, "settled_at")
+                ? { ...columns, settled_at: before.settled_at }
+                : columns
+            const after = yield* write(before, next, yield* nowTimestamp)
             return after === null ? null : { before, after }
           }),
         )
