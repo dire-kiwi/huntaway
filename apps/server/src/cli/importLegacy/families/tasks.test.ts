@@ -1,7 +1,8 @@
 import * as NodeServices from "@effect/platform-node/NodeServices"
 import { SqliteClient } from "@effect/sql-sqlite-node"
 import { describe, expect, it } from "@effect/vitest"
-import { Effect, FileSystem, Layer, Option, Result, Schema } from "effect"
+import { DateTime, Effect, FileSystem, Layer, Option, Result, Schema } from "effect"
+import { TestClock } from "effect/testing"
 import { ChangeSummary, PrChecks, ProfileId, Review, TaskId, Todo } from "@huntaway/contracts"
 import { makeLegacyBoard } from "@huntaway/testing"
 import type { LegacyBoard } from "@huntaway/testing"
@@ -19,12 +20,14 @@ import type { OldQueue, TaskFacts } from "./tasks.ts"
 
 const OLD = "/old/data"
 const T0 = "2026-01-01T00:00:00.000Z"
+const NOW = DateTime.makeUnsafe("2026-01-10T00:00:00.000Z")
 const facts: TaskFacts = {
   oldDataDir: OLD,
   projects: new Map([
     ["j1", { key: "PRJ", scratch_path: "/home/u/scratch/prj" }],
     ["j2", { key: "REL", scratch_path: "scratch/rel" }],
   ]),
+  now: NOW,
 }
 
 /** `value` read with `schema`, or a thrown failure. */
@@ -180,6 +183,20 @@ describe("convertTask", () => {
       `${OLD}/scratch/rel`,
     ])
     expect(columnsOf({ kind: "scratch", project_id: null })["work_dir"]).toBe(`${OLD}/profiles/p1/scratch`)
+  })
+
+  it("settles done tasks and legacy chats finished at least two days before the import, leaving recent and open tasks unsettled", () => {
+    expect(columnsOf({ status: "done", done_at: "2026-01-07T23:59:59.000Z" })["settled_at"]).toBe("2026-01-07T23:59:59.000Z")
+    expect(columnsOf({ status: "done", done_at: "2026-01-08T00:00:00.000Z" })["settled_at"]).toBe("2026-01-08T00:00:00.000Z")
+    // Falls back to updated_at when done_at is null, and accepts SQLite UTC format.
+    expect(columnsOf({ status: "done", done_at: null, updated_at: T0 })["settled_at"]).toBe(T0)
+    expect(columnsOf({ status: "done", done_at: "2026-01-01 00:00:00" })["settled_at"]).toBe("2026-01-01 00:00:00")
+    // Legacy scratch chats become done tasks and settle on their finished time too.
+    expect(columnsOf({ kind: "scratch", updated_at: T0 })["settled_at"]).toBe(T0)
+    // Done within the last two days or not done stays unsettled.
+    expect(columnsOf({ status: "done", done_at: "2026-01-08T00:00:01.000Z" })["settled_at"]).toBeNull()
+    expect(columnsOf({ kind: "scratch", updated_at: "2026-01-09T00:00:00.000Z" })["settled_at"]).toBeNull()
+    expect(columnsOf({ status: "in_review", updated_at: T0 })["settled_at"]).toBeNull()
   })
 
   it("keeps a config that names no config, and drops an effort or mode the new board does not have", () => {
@@ -361,6 +378,7 @@ const repos = (file: string) =>
 describe("import-legacy tasks-pens", () => {
   it.effect("imports tasks, their queues and pens, which the server reads", () =>
     Effect.gen(function* () {
+      yield* TestClock.setTime(DateTime.toEpochMillis(NOW))
       const fs = yield* FileSystem.FileSystem
       const tmp = yield* fs.makeTempDirectoryScoped()
       yield* seed(`${tmp}/old`)
@@ -398,13 +416,15 @@ describe("import-legacy tasks-pens", () => {
           { text: "", source: "automation", automation_run_id: "ar1", hops: 0 },
         ])
         const chat = yield* tasks.get("chat")
-        expect([chat?.key, chat?.task_type, chat?.project_id, chat?.status, chat?.work_dir]).toStrictEqual([
+        expect([chat?.key, chat?.task_type, chat?.project_id, chat?.status, chat?.work_dir, chat?.settled_at]).toStrictEqual([
           "S-1",
           "scratch",
           null,
           "done",
           "/nonexistent/scratch",
+          T0,
         ])
+        expect(sp?.settled_at).toBeNull()
         const doc = yield* tasks.get("doc")
         expect([doc?.task_type, doc?.labels, doc?.work_dir, doc?.claude_config_id]).toStrictEqual([
           null,

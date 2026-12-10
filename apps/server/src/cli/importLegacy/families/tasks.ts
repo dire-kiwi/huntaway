@@ -1,4 +1,4 @@
-import { Effect, Schema, Struct } from "effect"
+import { DateTime, Effect, Option, Schema, Struct } from "effect"
 import {
   Carries,
   ChangeSummary,
@@ -201,11 +201,13 @@ export const queueOf = (q: OldQueue): ReadonlyArray<QueuedRow> => {
 
 // ---- a task -----------------------------------------------------------------------------------------------------
 
-/** What the conversion knows besides the task rows: the old data folder and the old projects. */
+/** What the conversion knows besides the task rows: the old data folder, the old projects, and the import time. */
 export interface TaskFacts {
   readonly oldDataDir: string
   /** The old projects' keys and scratch folders, by id. */
   readonly projects: ReadonlyMap<string, { readonly key: string; readonly scratch_path: string }>
+  /** When the import runs; done tasks finished at least two days before this start settled. */
+  readonly now: DateTime.Utc
 }
 
 /** A task as it is written: its key for the report, its columns (JSON values as values), and its queue. */
@@ -260,6 +262,14 @@ const oldKey = (t: OldTask, facts: TaskFacts) => {
 
 const bit = (n: number) => (n !== 0 ? 1 : 0)
 
+const SQLITE_UTC = /^(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2}:\d{2}(?:\.\d+)?)$/u
+
+/** Parses an ISO-8601 or SQLite UTC timestamp (`YYYY-MM-DD HH:MM:SS`), as SQLite's `datetime(...)` reads both. */
+const parseTimestamp = (s: string): Option.Option<DateTime.Utc> => {
+  const m = SQLITE_UTC.exec(s)
+  return DateTime.make(m !== null ? `${m[1]}T${m[2]}Z` : s)
+}
+
 /** One old task as the new board keeps it, with the notes it gives. `subprojects` are the ids of the old subprojects. */
 export const convertTask = (
   t: OldTask,
@@ -311,6 +321,13 @@ export const convertTask = (
   const queued = queue.some((q) => q.text !== "")
   const interrupted = kind === "task" && t.status === "in_progress" && !queued && !chat
   const status = chat ? "done" : interrupted ? "needs_attention" : t.status
+  const doneAt = chat ? (t.done_at ?? t.updated_at) : t.done_at
+  const finishedAt = status === "done" ? (doneAt ?? t.updated_at) : null
+  const cutoff = DateTime.subtract(facts.now, { days: 2 })
+  const settledAt =
+    finishedAt !== null && Option.match(parseTimestamp(finishedAt), { onNone: () => false, onSome: (at) => DateTime.isLessThanOrEqualTo(at, cutoff) })
+      ? finishedAt
+      : null
   const columns: Record<string, unknown> = {
     id: t.id,
     profile_id: t.profile_id,
@@ -337,7 +354,7 @@ export const convertTask = (
     description: t.description,
     status,
     resolution: chat ? (t.resolution ?? "done") : t.resolution,
-    done_at: chat ? (t.done_at ?? t.updated_at) : t.done_at,
+    done_at: doneAt,
     attention_reason: interrupted ? INTERRUPTED : t.attention_reason,
     starred: bit(t.starred),
     remind_at: t.remind_at,
@@ -382,7 +399,7 @@ export const convertTask = (
     limit_reset_at: t.limit_reset_at,
     model_fallback: null,
     review_unread: 0,
-    settled_at: null,
+    settled_at: settledAt,
     output_style: null,
     agent_wait: null,
     background_work: null,
@@ -523,9 +540,11 @@ export const tasksPens: Family = {
         const result = decodeProject(r)
         return result._tag === "Success" ? [result.success] : []
       })
+      const now = yield* Option.match(DateTime.make(io.ctx.now), { onNone: () => DateTime.now, onSome: Effect.succeed })
       const facts: TaskFacts = {
         oldDataDir: io.ctx.oldDataDir,
         projects: new Map(projects.map((p) => [p.id, { key: p.key, scratch_path: p.scratch_path }])),
+        now,
       }
 
       const oldPens = yield* io.old.rows("pens")

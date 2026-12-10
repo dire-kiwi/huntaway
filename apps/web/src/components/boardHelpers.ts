@@ -12,7 +12,7 @@ import {
   type HostProject as Project,
   type HostTask as Task,
 } from "@huntaway/client"
-import type { Task as WireTask, TaskPatch } from "@huntaway/contracts"
+import type { Host, Status, Task as WireTask, TaskPatch } from "@huntaway/contracts"
 import { Cause, Effect } from "effect"
 import type { AsyncResult } from "effect/reactivity"
 import { useMemo, useRef } from "react"
@@ -83,6 +83,18 @@ export const moveTaskEffect = (task: { readonly host_id: string; readonly id: st
   Effect.callback<WireTask, CallError<"tasks.update">>((resume) =>
     startMove(task, patch, (result) => resume(result._tag === "Success" ? Effect.succeed(result.value) : Effect.failCause(result.cause))),
   )
+
+/**
+ * Whether moving `task` to `status` should also start its agent with the empty message: a fresh task entering
+ * In progress on a host that can run agents (the old client's `moveTask`).
+ */
+export function shouldStartOnMove(
+  task: Pick<Task, "host_id" | "status" | "session_id" | "running">,
+  status: Status,
+  host: Host | undefined = board.get().hosts.find((h) => h.id === task.host_id),
+): boolean {
+  return status === "in_progress" && task.status !== "in_progress" && !task.session_id && !task.running && canRunAgents(host)
+}
 
 /**
  * Where new work goes by default: this host if it can run agents, else the first one that can; of those, one that holds

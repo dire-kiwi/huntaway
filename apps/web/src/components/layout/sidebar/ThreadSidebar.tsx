@@ -27,7 +27,7 @@ import { deletedTasksAtom, useBoard } from "../../../state/board"
 import { exitError, runExit } from "../../../state/mutation"
 import { inboxOpenSectionsAtom, inboxProjectAtom, inboxSortAtom, type LayoutMode } from "../../../state/prefs"
 import { navigate, openCompare, usePanel } from "../../../state/route"
-import { scratchHost } from "../../boardHelpers"
+import { moveTaskEffect, scratchHost, shouldStartOnMove } from "../../boardHelpers"
 import { ProfileAvatar } from "../../board/Board"
 import { useConfirmDone } from "../../board/ConfirmDone"
 import { useConfirmTodos } from "../../board/ConfirmTodos"
@@ -239,6 +239,7 @@ export function ThreadSidebar({
   }, [])
 
   const moveStatus = (task: Task, status: Status, resolution?: Resolution) => {
+    if (task.status === status && (status !== "done" || task.resolution === resolution)) return
     const move = Effect.gen(function* () {
       const anyway = yield* Effect.promise(() => confirmTodos(task, status))
       if (!anyway) return
@@ -249,7 +250,8 @@ export function ThreadSidebar({
         ...(resolution ? { resolution } : {}),
         ...anyway,
       }
-      yield* mutate("tasks.update", task.host_id, { id: task.id, patch })
+      yield* moveTaskEffect(task, patch)
+      if (shouldStartOnMove(task, status)) yield* mutate("tasks.send", task.host_id, { id: task.id, text: "" })
     })
     void runExit(move).then((exit) => {
       const msg = exitError(exit)
