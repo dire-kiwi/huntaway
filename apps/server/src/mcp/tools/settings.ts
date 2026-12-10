@@ -2,7 +2,7 @@ import { Effect } from "effect"
 import type { Tool } from "effect/ai"
 import { AgentConfigId, EXPERIMENTS, LinkId } from "@huntaway/contracts"
 import type { AgentToolSwitch, ApprovalRulesUpdate, HostSettingsPatch, McpServerInput, ProfilePatch, Reviewer, SkillInput } from "@huntaway/contracts"
-import { SETTINGS_TOOLS, asciiLower } from "@huntaway/shared"
+import { SETTINGS_TOOLS } from "@huntaway/shared"
 import { AgentTools } from "../../agents/AgentTools.ts"
 import type { ToolConflict, ToolInvalid, ToolNotFound } from "../../agents/AgentTools.ts"
 import { ApprovalRules } from "../../agents/ApprovalRules.ts"
@@ -49,7 +49,15 @@ export const ASSISTANT_ONLY_SETTINGS =
   "The settings MCP server is only available to the profile's assistant. Ask the assistant for any Huntaway config changes."
 
 const RISKY_HOST_FIELDS: ReadonlySet<string> = new Set(["default_permission_mode", "terminal_tools", "public_url", "socks_proxy", "role"])
-const RISKY_PROFILE_FIELDS: ReadonlySet<string> = new Set(["agent_access", "github_account", "claude_config_ids"])
+const RISKY_PROFILE_FIELDS: ReadonlySet<string> = new Set([
+  "agent_access",
+  "github_account",
+  "claude_config_ids",
+  "assistant_host",
+  "assistant_config_id",
+  "threads_config_id",
+  "clone_dir",
+])
 const PROFILE_NULLABLE: ReadonlySet<string> = new Set(["reviewers", "summarizers"])
 
 type SettingsServiceError = ServiceError | ToolNotFound | ToolInvalid | ToolConflict
@@ -133,16 +141,17 @@ export const settingsTools = Effect.gen(function* () {
   const askApproval = (caller: LocalCaller, toolName: string, input: Readonly<Record<string, unknown>>) =>
     hooks.askRule(caller, `mcp__${SETTINGS_SERVER}__${toolName}`, input, null)
 
-  /** Resolves a profile on this host by id or name (defaults to the caller's own profile). */
+  /** Resolves a reachable profile on this host by id or name (own profile first, plus those granting `agent_access`). */
   const resolveProfile = Effect.fnUntraced(function* (caller: LocalCaller, ref: string | undefined) {
-    const all = yield* profiles.list
     const wanted = given(ref)
     if (wanted === null) {
-      const own = all.find((p) => p.id === caller.task.profile_id)
+      const own = (yield* reach.boards(caller)).find((p) => p.id === caller.task.profile_id)
       if (own === undefined) return yield* ToolError.notFound("profile")
       return own
     }
-    const found = all.find((p) => p.id === wanted || asciiLower(p.name) === asciiLower(wanted))
+    if (wanted === "all") return yield* ToolError.notFound("profile all")
+    const picked = yield* reach.pickBoards(caller, wanted)
+    const found = picked[0]
     if (found === undefined) return yield* ToolError.notFound(`profile ${wanted}`)
     return found
   })
@@ -207,7 +216,7 @@ export const settingsTools = Effect.gen(function* () {
   )
 
   const listProfiles = settingsTool(ListProfiles, (_params, caller) =>
-    Effect.map(profiles.list, (all) => all.map((p) => Object.assign({}, p, { is_own: p.id === caller.task.profile_id }))),
+    Effect.map(reach.boards(caller), (all) => all.map((p) => Object.assign({}, p, { is_own: p.id === caller.task.profile_id }))),
   )
 
   const updateProfile = settingsTool(

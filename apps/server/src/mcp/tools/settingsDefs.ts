@@ -68,7 +68,7 @@ export const UpdateHostSettings = Tool.make("update_host_settings", {
 
 export const ListProfiles = Tool.make("list_profiles", {
   description:
-    "List all profiles on this host with their settings (default model, output style, agent configs, agent access, GitHub account, clone dir, reviewers, summarizers, merge/PR approval defaults, assistant/threads configs, telemetry, tint).",
+    "List the profiles on this host that this assistant can reach (its own profile and any profiles granting agent_access) with their settings (default model, output style, agent configs, agent access, GitHub account, clone dir, reviewers, summarizers, merge/PR approval defaults, assistant/threads configs, telemetry, tint).",
   parameters: Schema.Struct({}),
   success: Json,
 })
@@ -78,9 +78,11 @@ export const ListProfiles = Tool.make("list_profiles", {
 
 export const UpdateProfile = Tool.make("update_profile", {
   description:
-    "Update a profile's settings (defaults to your own profile); leave out fields to keep. An empty string clears default_model, default_output_style, github_account, clone_dir, assistant_host, assistant_config_id, threads_config_id or tint to null. Changing agent_access, github_account or claude_config_ids asks the user to approve first (explain why in reason).",
+    "Update a reachable profile's settings (defaults to your own profile); leave out fields to keep. An empty string clears default_model, default_output_style, github_account, clone_dir, assistant_host, assistant_config_id, threads_config_id or tint to null. Changing agent_access, github_account, claude_config_ids, assistant_host, assistant_config_id, threads_config_id or clone_dir asks the user to approve first (explain why in reason).",
   parameters: Schema.Struct({
-    profile: Schema.optionalKey(Schema.String.annotate({ description: "Profile id or name; defaults to your own profile" })),
+    profile: Schema.optionalKey(
+      Schema.String.annotate({ description: "Profile id or name (must be your own or grant agent_access); defaults to your own profile" }),
+    ),
     name: Schema.optionalKey(Schema.String.annotate({ description: "Profile display name" })),
     default_model: Schema.optionalKey(Schema.String.annotate({ description: "Profile default model; empty string clears" })),
     default_output_style: Schema.optionalKey(Schema.String.annotate({ description: "Profile default Claude output style; empty string clears" })),
@@ -90,7 +92,7 @@ export const UpdateProfile = Tool.make("update_profile", {
     github_account: Schema.optionalKey(
       Schema.String.annotate({ description: "Needs approval. GitHub login (or HOST/LOGIN) for gh tools; empty string clears" }),
     ),
-    clone_dir: Schema.optionalKey(Schema.String.annotate({ description: "Default folder for cloning repositories; empty string clears" })),
+    clone_dir: Schema.optionalKey(Schema.String.annotate({ description: "Needs approval. Default folder for cloning repositories; empty string clears" })),
     asana_enabled: Schema.optionalKey(Schema.Boolean.annotate({ description: "Whether Asana integration is enabled for this profile" })),
     limit_wait: Schema.optionalKey(Schema.Boolean.annotate({ description: "Wait in In progress when a run hits its usage limit and resume on reset" })),
     limit_switch: Schema.optionalKey(Schema.Boolean.annotate({ description: "Start new tasks on the next config with usage remaining" })),
@@ -106,12 +108,14 @@ export const UpdateProfile = Tool.make("update_profile", {
       Schema.Array(Schema.String).annotate({ description: "Needs approval. Agent config ids this profile can use (first is default)" }),
     ),
     assistant_host: Schema.optionalKey(
-      Schema.String.annotate({ description: "Linked host id where this profile's assistant runs; empty string for this host" }),
+      Schema.String.annotate({ description: "Needs approval. Linked host id where this profile's assistant runs; empty string for this host" }),
     ),
     assistant_config_id: Schema.optionalKey(
-      Schema.String.annotate({ description: "Agent config id for the assistant and routines; empty string for default" }),
+      Schema.String.annotate({ description: "Needs approval. Agent config id for the assistant and routines; empty string for default" }),
     ),
-    threads_config_id: Schema.optionalKey(Schema.String.annotate({ description: "Agent config id for pens threads; empty string for default" })),
+    threads_config_id: Schema.optionalKey(
+      Schema.String.annotate({ description: "Needs approval. Agent config id for pens threads; empty string for default" }),
+    ),
     telemetry: Schema.optionalKey(Schema.Boolean.annotate({ description: "Send this profile's task events to telemetry" })),
     telemetry_titles: Schema.optionalKey(Schema.Boolean.annotate({ description: "Include task titles in telemetry" })),
     tint: Schema.optionalKey(Schema.String.annotate({ description: "Theme tint as #rrggbb; empty string clears to stock theme" })),

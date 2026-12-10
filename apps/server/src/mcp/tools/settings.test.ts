@@ -7,8 +7,9 @@ import { fakeAgent, TestMcp } from "@huntaway/testing"
 import type { FakeAgent } from "@huntaway/testing"
 import { McpHooks } from "../McpHooks.ts"
 import { Permissions } from "../../permissions/Permissions.ts"
+import { Profiles } from "../../profiles/Profiles.ts"
 import { HostSettings } from "../../settings/HostSettings.ts"
-import { agentOf, agentOn, at, err, list, ok, profile, project, setTask, settingsCall, str, task } from "./tests/board.ts"
+import { agentOf, agentOn, at, err, grant, list, ok, profile, project, setTask, settingsCall, str, task } from "./tests/board.ts"
 
 const AT = "2026-11-12T00:00:00.000Z"
 
@@ -136,16 +137,36 @@ describe("settings MCP tools (HE-164)", () => {
     }).pipe(Effect.provide(testMcp())),
   )
 
-  it.effect("lists and updates profiles and approval rules; risky profile fields and rule writes ask for approval", () =>
+  it.effect("enforces agent_access across profiles, asks approval on risky profile fields, and manages approval rules", () =>
     Effect.gen(function* () {
       const p = yield* profile("personal")
       const work = yield* profile("work")
       const me = yield* agentOf(p)
 
-      const profiles = list(yield* settingsCall(me, "list_profiles", {}))
-      assert.strictEqual(profiles.length, 2)
-      assert.strictEqual(profiles.find((x) => x["name"] === "personal")?.["is_own"], true)
-      assert.strictEqual(profiles.find((x) => x["name"] === "work")?.["is_own"], false)
+      // Another profile that hasn't granted agent_access is hidden from list_profiles and refused by every profile tool.
+      const beforeGrant = list(yield* settingsCall(me, "list_profiles", {}))
+      assert.strictEqual(beforeGrant.length, 1)
+      assert.strictEqual(beforeGrant[0]?.["name"], "personal")
+      assert.strictEqual(beforeGrant[0]?.["is_own"], true)
+
+      for (const blocked of [
+        yield* settingsCall(me, "update_profile", { profile: work.name, name: "Hijacked", default_model: "opus" }),
+        yield* settingsCall(me, "update_profile", { profile: work.id, agent_access: ["personal"] }),
+        yield* settingsCall(me, "get_approval_rules", { profile: work.name }),
+        yield* settingsCall(me, "set_approval_rules", { profile: work.name, rules: [{ tool: "Bash", decision: "allow" }] }),
+        yield* settingsCall(me, "set_agent_tool_switch", { scope: "profile", scope_id: work.name, item_id: "s1", enabled: false }),
+      ]) {
+        assert.include(err(blocked), "doesn't let agents in profile personal use it")
+      }
+      assert.strictEqual((yield* (yield* Profiles).get(work.id).pipe(Effect.orDie)).name, "work")
+      assert.strictEqual(yield* pendingCount, 0)
+
+      // Once `work` grants agent_access to `personal`, it becomes reachable.
+      yield* grant(work, ["personal"])
+      const afterGrant = list(yield* settingsCall(me, "list_profiles", {}))
+      assert.strictEqual(afterGrant.length, 2)
+      assert.strictEqual(afterGrant.find((x) => x["name"] === "personal")?.["is_own"], true)
+      assert.strictEqual(afterGrant.find((x) => x["name"] === "work")?.["is_own"], false)
 
       // Safe profile fields apply immediately.
       const safe = ok(yield* settingsCall(me, "update_profile", { default_model: "sonnet", merge_approval: true, tint: "#7c7cf8" }))
@@ -154,11 +175,23 @@ describe("settings MCP tools (HE-164)", () => {
       assert.strictEqual(safe["tint"], "#7c7cf8")
       assert.strictEqual(yield* pendingCount, 0)
 
-      // Risky profile fields ask the user first.
-      const deniedProfile = yield* answered(me, "update_profile", { profile: work.name, agent_access: ["personal"], reason: "Cross-board access" }, false)
+      // Risky profile fields ask the user first: agent_access, clone_dir, assistant_host, assistant_config_id, threads_config_id.
+      const deniedProfile = yield* answered(me, "update_profile", { profile: work.name, agent_access: ["*"], reason: "Open access" }, false)
       assert.include(err(deniedProfile.result), "denied")
-      const approvedProfile = yield* answered(me, "update_profile", { profile: work.name, agent_access: ["personal"], reason: "Cross-board access" }, true)
-      assert.deepStrictEqual(ok(approvedProfile.result)["agent_access"], ["personal"])
+      const approvedProfile = yield* answered(me, "update_profile", { profile: work.name, agent_access: ["personal", "lab"], reason: "Share" }, true)
+      assert.deepStrictEqual(ok(approvedProfile.result)["agent_access"], ["lab", "personal"])
+
+      for (const riskyPatch of [
+        { clone_dir: "/tmp/clones", reason: "Change clone folder" },
+        { assistant_host: "other-host", reason: "Move assistant" },
+        { assistant_config_id: "cfg-1", reason: "Switch assistant login" },
+        { threads_config_id: "cfg-2", reason: "Switch threads login" },
+      ]) {
+        const denied = yield* answered(me, "update_profile", riskyPatch, false)
+        assert.include(err(denied.result), "denied")
+      }
+      const approvedCloneDir = yield* answered(me, "update_profile", { clone_dir: "/tmp/clones", reason: "Set clone dir" }, true)
+      assert.strictEqual(ok(approvedCloneDir.result)["clone_dir"], "/tmp/clones")
 
       // Approval rules: reading is free; writing always asks approval.
       const initialRules = ok(yield* settingsCall(me, "get_approval_rules", {}))
