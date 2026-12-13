@@ -1,14 +1,6 @@
 #!/usr/bin/env bash
-# Checks a release package that scripts/package-server.sh made, as the release workflow does before it ships it:
-#
-#   scripts/release-check.sh <release dir> [<version>]
-#
-# - `huntaway --version` prints `huntaway <version>` (default: build.json's), which a host installing it checks;
-# - the server is compiled to .js (no .ts in server/src or server/migrations);
-# - the packaged server starts on 127.0.0.1, on a free port (--port 0), on a fresh data folder under $TMPDIR, with no
-#   agents, and answers /api/health with this version and build.json's commit, and serves the UI from ui/;
-# - the approval hook answers through the packaged huntaway, and how long it takes.
-# It stops the server it started, by its PID, whatever happens, and removes its data folder.
+# Smoke-test a release directory built by scripts/package-server.sh.
+# Usage: scripts/release-check.sh <release dir> [<version>]
 set -euo pipefail
 
 rel=$(cd "${1:?usage: $0 <release dir> [<version>]}" && pwd)
@@ -54,7 +46,6 @@ kill -TERM "$pid"
 wait "$pid" || true
 pid=
 
-# The approval hook through the launcher, as an agent CLI starts it: with no rules it lets the call through.
 input='{"tool_name":"Bash","tool_input":{"command":"ls"},"session_id":"s","cwd":"/"}'
 times=
 for _ in 1 2 3 4 5; do

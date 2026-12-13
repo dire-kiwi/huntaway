@@ -4,25 +4,16 @@
 import { clsx } from "clsx"
 import { GitMerge } from "lucide-react"
 import { useState, type ReactNode } from "react"
-import { useShallow, type State } from "../boardHelpers"
-import { documentsOnly, isMerged, isScratch, keyPrefix, STATUSES, type HostProject as Project, type HostTask as Task } from "@huntaway/client"
+import { useShallow } from "../boardHelpers"
+import { documentsOnly, isMerged, isScratch, type HostProject as Project, type HostTask as Task } from "@huntaway/client"
 import { TaskId } from "@huntaway/contracts"
 import { openTask } from "../../state/route"
 
 import { Button, CARD_BADGE, ProgressCount, Select, Wide } from "../ui"
-import { LinkedTaskRow, stackedBelowId, useOpenLevels, useStackState, useStacksOn } from "./StackedOn"
+import { keyOf, LinkedTaskRow, shortKeyNode, stackedBelowId, statusLabel, useOpenLevels, useStackState } from "./StackedOn"
+import { taskIndex } from "./stacks"
 import { board, useBoard } from "../../state/board"
 import { useMutation } from "../../state/mutation"
-
-type StoreState = State
-
-const keyOf = (t: Task, project?: Project | null) => `${keyPrefix(t, project ?? undefined)}-${t.number}`
-const statusLabel = (t: Task) => (isMerged(t) ? "merged" : t.status === "done" ? "closed" : (STATUSES.find((s) => s.id === t.status)?.label ?? t.status))
-
-/** Whether the task's host takes merges_into: every host on this server does. */
-export function useMergesIntoOn(_hostId: string | undefined): boolean {
-  return true
-}
 
 /**
  * The first task the task's work goes to that isn't merged (as the server's db.first_target): what it merges into, or
@@ -53,37 +44,16 @@ export function useTargetState(task: Task): { st: TargetState; goneId: string | 
 }
 
 const EMPTY: Task[] = []
-
-/** The tasks merging into each task, by its id, in number order; each list kept as it was while it's the same tasks. */
-const incomingIndex = (() => {
-  let tasks: Record<string, Task> | undefined
-  let last: Record<string, Task[]> = {}
-  return (s: StoreState) => {
-    if (s.tasks === tasks) return last
-    tasks = s.tasks
-    const next: Record<string, Task[]> = {}
-    for (const t of Object.values(tasks)) if (t.kind === "task" && t.merges_into) (next[t.merges_into] ??= []).push(t)
-    for (const [id, list] of Object.entries(next)) {
-      list.sort((a, b) => a.number - b.number)
-      const before = last[id]
-      if (before && before.length === list.length && before.every((t, i) => t === list[i])) next[id] = before
-    }
-    last = next
-    return last
-  }
-})()
+const incomingIndex = taskIndex((t) => (t.kind === "task" ? (t.merges_into ?? null) : null))
 
 /** The tasks that merge into task `id`, done ones too. */
 export function useIncoming(id: string): Task[] {
-  return useBoard((s) => incomingIndex(s)[id] ?? EMPTY)
+  return useBoard((s) => incomingIndex(s.tasks)[id] ?? EMPTY)
 }
 
-/**
- * The open tasks whose work goes to task `id` (as the server's db.reaching): those merging into it that aren't done, and
- * those merging into one of its merged ones, and so on.
- */
-function reachingOf(id: string, s: StoreState): Task[] {
-  const index = incomingIndex(s)
+/** Open tasks whose work goes to task `id` (direct or via merged intermediates). */
+function reachingOf(id: string, tasks: Record<string, Task>): Task[] {
+  const index = incomingIndex(tasks)
   const out: Task[] = []
   const seen = new Set([id])
   const walk = (to: string, depth: number) => {
@@ -101,11 +71,11 @@ function reachingOf(id: string, s: StoreState): Task[] {
 
 /** The open tasks whose work goes to task `id` (see reachingOf). */
 export function useReaching(id: string | null): Task[] {
-  return useBoard(useShallow((s) => (id ? reachingOf(id, s) : EMPTY)))
+  return useBoard(useShallow((s) => (id ? reachingOf(id, s.tasks) : EMPTY)))
 }
 
 /** The open tasks whose work goes to task `id`, as read from the store now (for a confirm). */
-export const openIncomingNow = (id: string) => reachingOf(id, board.get())
+export const openIncomingNow = (id: string) => reachingOf(id, board.get().tasks)
 
 /** "HA-3", "HA-3 and HA-4", "HA-3, HA-4 and HA-5". */
 export function keyList(tasks: Task[], project?: Project | null) {
@@ -115,26 +85,14 @@ export function keyList(tasks: Task[], project?: Project | null) {
 
 /** On a card: the task it merges into ("→ HA-12"), that it's merged into it, or that its merge waits as that one was closed or deleted. Opens that task. */
 export function MergesIntoBadge({ task, project, compact }: { task: Task; project?: Project | undefined; compact?: boolean | undefined }) {
-  const on = useMergesIntoOn(task.host_id)
   const target = useBoard((s) => (task.merges_into ? s.tasks[task.merges_into] : undefined))
   const { st, gone } = useTargetState(task)
-  if (!on || !task.merges_into) return null
+  if (!task.merges_into) return null
   const merged = task.status === "done" && isMerged(task)
-  // Closed itself, it isn't going anywhere.
   if (task.status === "done" && !merged) return null
   const held = !merged && (st === "closed" || st === "deleted")
   const key = target ? keyOf(target, project) : null
-  // "HA-12", or "12" on a narrow card.
-  const shortKey = target ? (
-    compact ? (
-      <span>
-        <Wide>{keyPrefix(target, project)}-</Wide>
-        {target.number}
-      </span>
-    ) : (
-      key
-    )
-  ) : null
+  const shortKey = shortKeyNode(target, project, compact)
   const label = merged ? (
     <>
       {compact ? <Wide>merged into </Wide> : "merged into "}
@@ -177,9 +135,8 @@ export function MergesIntoBadge({ task, project, compact }: { task: Task; projec
 
 /** On the card of a task others merge into: how many of them are merged ("2/3 merged"), each with where it stands in its title. */
 export function IncomingBadge({ task, project, compact }: { task: Task; project?: Project | undefined; compact?: boolean | undefined }) {
-  const on = useMergesIntoOn(task.host_id)
   const incoming = useIncoming(task.id)
-  if (!on || !incoming.length) return null
+  if (!incoming.length) return null
   const progress = { done: incoming.filter(isMerged).length, total: incoming.length }
   const all = progress.done === progress.total
   const title = `Merging into this task's branch:\n${incoming.map((t) => `${keyOf(t, project)} ${t.title} (${statusLabel(t)})`).join("\n")}`
@@ -331,15 +288,13 @@ export function IncomingSection({ task, project }: { task: Task; project?: Proje
  * was closed without being merged, or deleted): its card's reason sends you here.
  */
 export function WithHeldChoice({ task, project, children }: { task: Task; project?: Project | null | undefined; children: ReactNode }) {
-  const on = useMergesIntoOn(task.host_id)
-  const stacksOn = useStacksOn(task.host_id)
   const target = useTargetState(task)
   // A stack level whose level below was closed or deleted (API 142) is held the same way.
   const stack = useStackState(task)
   const byTarget = target.st === "closed" || target.st === "deleted"
-  const byStack = stacksOn && (stack.st === "closed" || stack.st === "deleted")
+  const byStack = stack.st === "closed" || stack.st === "deleted"
   const goneId = byTarget ? target.goneId : byStack ? stack.belowId : null
-  if (!on || task.status === "done" || !goneId) return children
+  if (task.status === "done" || !goneId) return children
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div className="mx-auto w-full max-w-3xl shrink-0 px-5 pt-4 narrow:px-3">

@@ -1,33 +1,7 @@
 #!/usr/bin/env bash
-# Puts together a release of the server from this checkout: a folder that runs on its own (its own Node, no install
-# step), as the server tarball and the desktop app's resources carry it, and the tarball. Carried over from
-# dire-kiwi/huntaway-legacy (scripts/package-server.sh at f2298f0c) for the new server (docs/plan/02-repository.md, Releases).
-#
-#   scripts/package-server.sh <out dir> [<node binary>]
-#
-#   <out dir>/huntaway          apps/server/bin/huntaway, which runs server/src/entry.js (and so bin.js) with the Node in node/
-#   <out dir>/build.json        {"version": …, "commit": …}: what the server reports itself as
-#   <out dir>/ia-shim           target/release/ia-shim (cargo build --release --locked -p ia-shim, which this runs)
-#   <out dir>/ui/               apps/web/dist (pnpm build, which this runs)
-#   <out dir>/skills/           skills/: the board's built-in skills (HE-129, agents/BuiltinSkills.ts), each a folder
-#                               with its SKILL.md
-#   <out dir>/node/bin/node     <node binary> (default: the node on PATH; the binary a version manager's shim runs),
-#                               with Node's LICENSE
-#   <out dir>/server/           package.json; src/ and migrations/ compiled to .js (no tests); node_modules/ with the
-#                               production dependencies, @huntaway/shared, @huntaway/contracts, @huntaway/plugin
-#                               (HE-34: the plugin API and its example, which a demo board runs) and @huntaway/a2ui
-#                               (HE-77: interactive replies' board tools) compiled to .js too
-#   <out dir>/electron/         only with HUNTAWAY_SHELL_DIR: the desktop shell's *.cjs from that folder, and
-#                               shell.json {"electron": <apps/desktop's Electron version>, "boot": 1}, which an
-#                               installed desktop app loads once it has updated to this release (the release
-#                               workflow's tarball)
-#
-# and beside <out dir>, huntaway-server-<version>-<os>-<arch>.tar.gz (one top folder of that name) and its .sha256.
-# <os> is linux or mac, <arch> x64 or arm64: the packaged Node's.
-#
-# VERSION sets the version (default: apps/server/package.json's), HUNTAWAY_BUILD_COMMIT the commit (default: HEAD).
-# Needs the workspace's dependencies (`pnpm install`) and cargo. Nothing in the package is a symbolic or hard link,
-# which installing a release refuses.
+# Package a standalone server release (<out dir>, tarball, and .sha256) with bundled Node, UI, skills, and ia-shim.
+# Usage: scripts/package-server.sh <out dir> [<node binary>]
+# Env: VERSION (default apps/server/package.json), HUNTAWAY_BUILD_COMMIT (default HEAD), HUNTAWAY_SHELL_DIR (optional).
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -35,8 +9,7 @@ server="$root/apps/server"
 out=${1:?usage: $0 <out dir> [<node binary>]}
 node_bin=${2:-$(command -v node || true)}
 [[ -x $node_bin ]] || { echo "no node at $node_bin" >&2; exit 1; }
-# The Node binary itself, not a version manager's shim for it (Vite+'s node on the release runners is its own `vp`
-# binary: packaged, it ran the runner's Node, HA-270). A shim run as node runs the real one, whose path is execPath.
+# Resolve through any version-manager shim to the real Node binary.
 node_bin=$("$node_bin" -p process.execPath)
 tsc="$root/node_modules/typescript/bin/tsc"
 [[ -x $tsc ]] || { echo "install the dependencies first: pnpm install" >&2; exit 1; }
@@ -63,11 +36,7 @@ cp -R "$root/apps/web/dist" "$out/ui"
 cp -R "$root/skills" "$out/skills"
 printf '{ "version": "%s", "commit": "%s" }\n' "$version" "$commit" > "$out/build.json"
 
-# The server and the four workspace packages it runs, compiled to .js by TypeScript's own compiler (TypeScript 7's
-# tsc, which emits): types and comments stripped, imports of ./x.ts rewritten to ./x.js, the layout of the sources
-# kept. Node then runs it as it is: run as .ts, every process (the server, and each agent's hooks) would load Node's
-# TypeScript stripper, and Node strips nothing under node_modules, where the packages go. It type-checks too, so a
-# type error fails the package. Tests and their helpers (tests/ folders) are left out.
+# Compile server and workspace packages to JS (no tests).
 cat > "$scratch/tsconfig.json" <<EOF
 {
   "extends": "$root/tsconfig.base.json",
@@ -93,17 +62,12 @@ node -e 'const fs = require("node:fs"); const p = JSON.parse(fs.readFileSync(pro
   p.version = process.argv[2]; delete p.devDependencies; delete p.scripts;
   fs.writeFileSync(process.argv[3], JSON.stringify(p, null, 2) + "\n")' "$server/package.json" "$version" "$out/server/package.json"
 
-# The production dependencies, at the lockfile's versions, as plain folders (the hoisted layout, with no links): pnpm
-# deploy copies the package with them into a scratch folder, whose node_modules is kept. What Node never loads goes:
-# TypeScript sources and declarations (Node strips no types under node_modules), source maps, pnpm's own files. Copied
-# rather than moved: pnpm hard-links its files from its store, and a file in two packages would go in the tarball as a
-# hard link, which installing a release refuses (cp -R makes each a file of its own).
+# Deploy hoisted prod dependencies; copy (not move) so pnpm store hard-links become regular files.
 (cd "$root" && pnpm --filter huntaway-server deploy --prod --config.inject-workspace-packages=true --config.node-linker=hoisted "$scratch/deploy" > /dev/null)
 modules="$out/server/node_modules"
 cp -R "$scratch/deploy/node_modules" "$modules"
 rm -rf "$modules/.bin" "$modules/.pnpm" "$modules/.modules.yaml" "$modules"/.pnpm-workspace-state* "$modules/@types" "$modules/undici-types"
 find "$modules" -type f \( -name '*.ts' -o -name '*.mts' -o -name '*.cts' -o -name '*.map' -o -name '*.tsbuildinfo' \) -delete
-# The workspace packages export ./src/*.ts: theirs compiled, and their exports pointed at the .js.
 for pkg in shared contracts plugin a2ui; do
   dir="$modules/@huntaway/$pkg"
   [[ -d $dir ]] || { echo "pnpm deploy left out @huntaway/$pkg" >&2; exit 1; }
@@ -136,15 +100,10 @@ links=$(find "$out" -type l -o -type f -links +1)
 got=$("$out/huntaway" --version)
 [[ $got == "huntaway $version" ]] || { echo "the package's huntaway --version says '$got', not 'huntaway $version'" >&2; exit 1; }
 
-# The tarball: one top folder named for the release, whatever <out dir> is called (tar -h follows the link to it;
-# the package has no other).
 parent=$(dirname "$out")
 tarball="$parent/$name.tar.gz"
 ln -s "$out" "$scratch/$name"
 tar -C "$scratch" -chzf "$tarball" "$name"
-# What installing a release checks (docs/plan/inventory/05-hosts-update.md, section 9): one top folder, no absolute or
-# .. entries, only files and folders, and huntaway, ia-shim and ui/index.html in it. And, for the board's own sake, its
-# built-in skills (HE-129): a release without them has learning threads without their skills.
 entries=$(tar -tzf "$tarball")
 awk -v top="$name" '$0 !~ "^" top "(/|$)" || $0 ~ /(^|\/)\.\.(\/|$)/ { print "an entry outside " top "/: " $0; bad = 1 }
   END { exit bad }' <<< "$entries" >&2 || exit 1

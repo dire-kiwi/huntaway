@@ -1,13 +1,7 @@
 import { toJson } from "../ui/json"
 import { linksInNewTabs, noWebRtc } from "./htmlFrame"
 
-/**
- * Sizes an <ia-html>'s frame to its content (not the window, which the frame sets): it reports the
- * body's extent, overflow included, to the plan's frame (iaHtmlHeight). Chromium doesn't update the
- * rendering of an offscreen frame of another origin, so observers of size don't fire there until it's
- * scrolled to: it also reports when the page has loaded and when the DOM changes. It runs in the
- * component's frame, as source (in the board with linksInNewTabs, as frames in a plan's frame can't load other pages).
- */
+/** Reports an <ia-html> frame's body height to its parent frame on resize, DOM changes, load, and transitions. Runs as source. */
 export function fitFrame() {
   let last = -1
   const post = () => {
@@ -31,23 +25,15 @@ export function fitFrame() {
   for (const type of ["load", "transitionend", "animationend"]) addEventListener(type, post)
 }
 
-/**
- * Turns each <ia-html>'s <template> into a page of its own: a sandboxed frame (srcdoc) sized to fit
- * its content, with the theme's colours and fonts. So its HTML, CSS and scripts work as in any page
- * (scripts share a scope, run in order, see DOMContentLoaded and load, inline handlers work), and
- * neither its styles nor its scripts touch the plan. `popups`: whether its frame may open them (in a downloaded plan;
- * in the board its links ask the board, see linksInNewTabs). It runs in the plan's frame, as source (so it can't use
- * anything from outside).
- */
+/** Turns each <ia-html>'s <template> into a sized sandboxed srcdoc iframe with the plan's theme variables. Runs as source. */
 function iaHtml(fit: string, popups: boolean) {
-  const vars = ["--bg", "--panel", "--panel-2", "--raised", "--line", "--line-strong", "--fg", "--heading", "--muted", "--faint", "--accent", "--accent-bg"]
-  vars.push("--ok", "--ok-bg", "--warn", "--warn-bg", "--danger", "--danger-bg", "--info", "--info-bg", "--font-sans", "--font-mono")
   const style = getComputedStyle(document.documentElement)
-  const theme = vars.map((v) => `${v}:${style.getPropertyValue(v).trim()}`).join(";")
-  // Written out so that the plan's own <script> holding this isn't closed by it.
-  const end = String.fromCharCode(60) + "/script>"
-  const sizer = `<script>${fit}${end}`
-  // The body contains what's positioned absolutely, and the margins of what's in it, so its extent is the content's.
+  const theme =
+    "bg panel panel-2 raised line line-strong fg heading muted faint accent accent-bg ok ok-bg warn warn-bg danger danger-bg info info-bg font-sans font-mono"
+      .split(" ")
+      .map((v) => `--${v}:${style.getPropertyValue(`--${v}`).trim()}`)
+      .join(";")
+  const sizer = `<script>${fit}${String.fromCharCode(60)}/script>`
   const head = `<!doctype html><meta charset="utf-8"><style>:root{color-scheme:dark;${theme}}html,body{margin:0;background:transparent}body{position:relative;display:flow-root;color:var(--fg);font:16px/1.6 var(--font-sans)}</style>${sizer}\n`
   addEventListener("message", (e) => {
     if (typeof e.data?.iaHtmlHeight !== "number") return
@@ -72,8 +58,7 @@ function iaHtml(fit: string, popups: boolean) {
 
 type Control = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement
 
-/** Ask the board to render Mermaid with its bundled library, outside this opaque-origin sandbox.
- *  Only images come back; the plan doesn't need a CDN or access to the board's origin. Runs as source. */
+/** Renders <ia-diagram><pre> Mermaid blocks via the parent frame and swaps in inert SVG data-URI images. Runs as source. */
 function iaDiagrams() {
   const pending = new Map<string, { host: Element; pre: HTMLElement; status: HTMLElement }>()
   addEventListener("message", (e) => {
@@ -82,16 +67,12 @@ function iaDiagrams() {
     if (!entry) return
     const { host, pre, status } = entry
     if (typeof e.data.image === "string" && e.data.image.startsWith("data:image/svg+xml;")) {
-      const img = document.createElement("img")
-      img.alt = host.getAttribute("title") || "Diagram"
-      img.src = e.data.image
+      const img = Object.assign(document.createElement("img"), { alt: host.getAttribute("title") || "Diagram", src: e.data.image })
       img.style.width = "100%"
       if (typeof e.data.width === "number" && e.data.width > 0) img.style.maxWidth = `${e.data.width}px`
       status.replaceWith(img)
     } else if (typeof e.data.error === "string") {
-      status.className = "ia-diagram-error"
-      status.setAttribute("role", "alert")
-      status.textContent = `Mermaid: ${e.data.error}`
+      Object.assign(status, { className: "ia-diagram-error", textContent: `Mermaid: ${e.data.error}` }).setAttribute("role", "alert")
       pre.hidden = false
     } else return
     host.removeAttribute("aria-busy")
@@ -102,8 +83,7 @@ function iaDiagrams() {
     const host = pre.parentElement
     if (!host) continue
     const id = prefix + i
-    const status = document.createElement("p")
-    status.textContent = "Drawing diagram…"
+    const status = Object.assign(document.createElement("p"), { textContent: "Drawing diagram…" })
     status.setAttribute("role", "status")
     host.setAttribute("aria-busy", "true")
     pre.hidden = true
@@ -113,27 +93,31 @@ function iaDiagrams() {
   }
 }
 
-/**
- * A plan's questions: turns each <ia-question> into its form fields, and reports every named field
- * in the plan (with its question and answer) to the board (iaForm, see planAnswers.ts) when the plan
- * loads and as the user answers, with `touched` on those the user changed. `saved` is the answers
- * the user hasn't sent yet, put back in; `readOnly` (an earlier version) disables the fields; `key`
- * (iaFormKey) says which document the reports are about. Each
- * field also has its `initial` value and answer, as the plan has them. The board sends iaFormSent
- * (with the names of the fields it sent as they are) when it has sent the answers, and iaFormReset to
- * go back to the plan's own.
- * It runs in the plan's frame, as source (so it can't use anything from outside).
- */
+/** Turns <ia-question> elements into form fields and reports all named fields to the parent frame (iaForm). Runs as source. */
 function iaForm(saved: Record<string, { readonly v: ReadonlyArray<string>; readonly o?: string | undefined }>, readOnly: boolean, key: string | null) {
-  // (The helpers below use constants of this function's: it runs as source, so they can't be outside it.)
+  const doc = document
   const OTHER = "\u0000other"
   const SPACES = /\s+/g
   const PICKED = ["selected", "checked"]
   const CHECKABLE = new Set(["radio", "checkbox"])
-  const doc = document
+  const SKIP = new Set(["submit", "button", "reset", "image", "file", "hidden", "password"])
+  const OTHER_KEY = "iaOther"
   const clean = (s: string | null | undefined) => (s ?? "").replace(SPACES, " ").trim()
+  const el = <K extends "div" | "label" | "input" | "span" | "select" | "textarea">(
+    tag: K,
+    props: Partial<HTMLElementTagNameMap[K]> = {},
+    ...children: (Node | string)[]
+  ): HTMLElementTagNameMap[K] => {
+    const node = Object.assign(doc.createElement(tag), props)
+    node.append(...children)
+    return node
+  }
+  const checkable = (c: Control): c is HTMLInputElement => c instanceof HTMLInputElement && CHECKABLE.has(c.type)
+  const fieldName = (n: unknown) =>
+    n instanceof HTMLInputElement ? n.name || n.dataset[OTHER_KEY] || "" : n instanceof HTMLSelectElement || n instanceof HTMLTextAreaElement ? n.name : ""
+
   let unnamed = 0
-  for (const q of document.querySelectorAll("ia-question")) {
+  for (const q of doc.querySelectorAll("ia-question")) {
     const options = [...q.querySelectorAll(":scope > option")]
     const name = q.getAttribute("name") || `question-${++unnamed}`
     const asked = q.getAttribute("title") ?? q.getAttribute("label") ?? ""
@@ -141,24 +125,14 @@ function iaForm(saved: Record<string, { readonly v: ReadonlyArray<string>; reado
     if (!["radio", "checkbox", "select", "text", "textarea", "number", "date"].includes(type)) type = options.length ? "radio" : "text"
     q.setAttribute("name", name)
     q.setAttribute("type", type)
-    // Shown as its heading rather than as a tooltip over all of it.
     q.removeAttribute("title")
     q.setAttribute("data-question", asked)
-    const body = document.createElement("div")
-    body.className = "ia-answer"
+    const body = el("div", { className: "ia-answer" })
     const selected = (o: Element) => PICKED.some((a) => o.hasAttribute(a))
     const valueOf = (o: Element) => o.getAttribute("value") ?? clean(o.textContent)
-    if (type === "radio" || type === "checkbox") {
-      const choice = (value: string, content: Node[], checked: boolean) => {
-        const label = document.createElement("label")
-        const input = document.createElement("input")
-        input.type = type
-        input.name = name
-        input.value = value
-        input.defaultChecked = checked
-        const text = document.createElement("span")
-        text.append(...content)
-        label.append(input, text)
+    if (CHECKABLE.has(type)) {
+      const choice = (value: string, content: (Node | string)[], checked: boolean) => {
+        const label = el("label", {}, el("input", { type, name, value, defaultChecked: checked }), el("span", {}, ...content))
         body.append(label)
         return label
       }
@@ -167,13 +141,9 @@ function iaForm(saved: Record<string, { readonly v: ReadonlyArray<string>; reado
         o.remove()
       }
       if (q.hasAttribute("other")) {
-        const label = choice(OTHER, [document.createTextNode(q.getAttribute("other") || "Other")], false)
-        const text = document.createElement("input")
-        text.type = "text"
-        text.className = "ia-other"
-        text.dataset.iaOther = name
-        text.placeholder = q.getAttribute("placeholder") ?? ""
-        // Typing in it picks it.
+        const label = choice(OTHER, [q.getAttribute("other") || "Other"], false)
+        const text = el("input", { type: "text", className: "ia-other", placeholder: q.getAttribute("placeholder") ?? "" })
+        text.dataset[OTHER_KEY] = name
         text.addEventListener("input", () => {
           const box = label.querySelector("input")
           if (box && text.value.trim()) box.checked = true
@@ -181,8 +151,7 @@ function iaForm(saved: Record<string, { readonly v: ReadonlyArray<string>; reado
         label.append(text)
       }
     } else if (type === "select") {
-      const select = document.createElement("select")
-      select.name = name
+      const select = el("select", { name })
       if (!options.some(selected)) select.append(new Option(q.getAttribute("placeholder") ?? "Choose…", "", true, true))
       for (const o of options) {
         select.append(new Option(clean(o.textContent), valueOf(o), selected(o), selected(o)))
@@ -190,28 +159,16 @@ function iaForm(saved: Record<string, { readonly v: ReadonlyArray<string>; reado
       }
       body.append(select)
     } else {
-      const input = document.createElement(type === "textarea" ? "textarea" : "input")
-      input.name = name
-      if (input instanceof HTMLInputElement) input.type = type
-      else input.rows = Number(q.getAttribute("rows")) || 3
-      input.placeholder = q.getAttribute("placeholder") ?? ""
-      input.defaultValue = q.getAttribute("value") ?? ""
-      body.append(input)
+      const common = { name, placeholder: q.getAttribute("placeholder") ?? "", defaultValue: q.getAttribute("value") ?? "" }
+      body.append(type === "textarea" ? el("textarea", { ...common, rows: Number(q.getAttribute("rows")) || 3 }) : el("input", { ...common, type }))
     }
-    if (asked) {
-      const head = document.createElement("div")
-      head.className = "ia-ask"
-      head.textContent = asked
-      q.prepend(head)
-    }
+    if (asked) q.prepend(el("div", { className: "ia-ask" }, asked))
     q.append(body)
   }
 
-  const SKIP = new Set(["submit", "button", "reset", "image", "file", "hidden", "password"])
-  const checkable = (c: Control): c is HTMLInputElement => c instanceof HTMLInputElement && CHECKABLE.has(c.type)
   const groups = () => {
     const all = new Map<string, Control[]>()
-    for (const c of document.querySelectorAll<Control>("input[name], select[name], textarea[name]")) {
+    for (const c of doc.querySelectorAll<Control>("input[name], select[name], textarea[name]")) {
       if (c instanceof HTMLInputElement && SKIP.has(c.type)) continue
       const list = all.get(c.name) ?? []
       list.push(c)
@@ -219,7 +176,7 @@ function iaForm(saved: Record<string, { readonly v: ReadonlyArray<string>; reado
     }
     return all
   }
-  const otherBox = (name: string) => [...doc.querySelectorAll<HTMLInputElement>("input[data-ia-other]")].find((i) => i.dataset.iaOther === name)
+  const otherBox = (name: string) => [...doc.querySelectorAll<HTMLInputElement>("input[data-ia-other]")].find((i) => i.dataset[OTHER_KEY] === name)
   const question = (c: Control) =>
     clean(
       c.closest("[data-question]")?.getAttribute("data-question") ||
@@ -262,13 +219,11 @@ function iaForm(saved: Record<string, { readonly v: ReadonlyArray<string>; reado
     if (other) other.value = value.o ?? ""
   }
 
-  // As the plan has them, before the user's answers go in.
   const initial = new Map([...groups()].map(([name, controls]) => [name, read(name, controls)]))
   const touched = new Set(Object.keys(saved))
   for (const [name, controls] of groups()) if (saved[name]) write(name, controls, saved[name])
-  if (readOnly) for (const c of document.querySelectorAll<Control>("input, select, textarea")) c.disabled = true
+  if (readOnly) for (const c of doc.querySelectorAll<Control>("input, select, textarea")) c.disabled = true
 
-  // `dropped`: fields the user put back as the plan has them, whose saved answers go.
   const report = (user: boolean, dropped: string[] = []) => {
     const fields = [...groups()].flatMap(([name, controls]) => {
       const first = controls[0]
@@ -281,29 +236,22 @@ function iaForm(saved: Record<string, { readonly v: ReadonlyArray<string>; reado
     parent.postMessage({ iaForm: fields, iaFormUser: user, iaFormKey: key, iaFormDropped: dropped }, "*")
   }
   const changed = (e: Event) => {
-    const t = e.target
-    if (!(t instanceof HTMLInputElement || t instanceof HTMLSelectElement || t instanceof HTMLTextAreaElement)) return
-    const name = t.name || (t instanceof HTMLInputElement ? t.dataset.iaOther : "")
+    const name = fieldName(e.target)
     if (!name) return
     touched.add(name)
     report(true)
   }
-  document.addEventListener("input", changed)
-  document.addEventListener("change", changed)
-  // A <form> of the plan's own would load its action in the frame.
-  document.addEventListener("submit", (e) => e.preventDefault())
-  // A <form>'s reset button puts its fields back as the plan has them, without input or change events: once it has
-  // (after the event), they're no longer the user's answers.
-  document.addEventListener("reset", (e) => {
+  doc.addEventListener("input", changed)
+  doc.addEventListener("change", changed)
+  doc.addEventListener("submit", (e) => e.preventDefault())
+  doc.addEventListener("reset", (e) => {
     const form = e.target
     if (!(form instanceof HTMLFormElement)) return
     requestAnimationFrame(() => {
-      // A plan's own handler can call the reset off (say, when the user declines to), leaving the fields as they were.
       if (e.defaultPrevented) return
       const names = new Set<string>()
       for (const c of form.elements) {
-        if (!(c instanceof HTMLInputElement || c instanceof HTMLSelectElement || c instanceof HTMLTextAreaElement)) continue
-        const name = c.name || (c instanceof HTMLInputElement ? c.dataset.iaOther : "")
+        const name = fieldName(c)
         if (name) names.add(name)
       }
       if (!names.size) return
@@ -313,11 +261,10 @@ function iaForm(saved: Record<string, { readonly v: ReadonlyArray<string>; reado
   })
   addEventListener("message", (e) => {
     if (e.source !== parent) return
-    // The names of the fields whose answers were sent as they are now.
     if (Array.isArray(e.data?.iaFormSent)) for (const name of e.data.iaFormSent) touched.delete(name)
     if (e.data?.iaFormReset) {
       touched.clear()
-      for (const c of document.querySelectorAll<Control>("input, select, textarea")) {
+      for (const c of doc.querySelectorAll<Control>("input, select, textarea")) {
         if (checkable(c)) c.checked = c.defaultChecked
         else if (c instanceof HTMLSelectElement) for (const o of c.options) o.selected = o.defaultSelected
         else c.value = c.defaultValue
@@ -328,17 +275,12 @@ function iaForm(saved: Record<string, { readonly v: ReadonlyArray<string>; reado
   report(false)
 }
 
-/**
- * Whether a plan is a whole page of its own (as plans were before the theme), shown as it is rather
- * than in the theme, whose colours would fight its own.
- */
+/** Whether a plan is already a whole HTML page (shown as-is rather than wrapped in the plan theme). */
 export const isWholePage = (html: string) => /^\s*(<!--[\s\S]*?-->\s*)*<(!doctype|html)\b/i.test(html)
 
-/**
- * A plan's content (not a whole page) as a page in the plan theme (planTheme.css), with the
- * components' scripts. `form` is what its questions start with (see iaForm), and `board` is set for
- * the board's frame (HtmlFrame), where an <ia-html>'s links ask the board to open them.
- */
+const esc = (v: unknown) => toJson(v).replace(/</g, "\\u003c")
+
+/** Wraps a plan's HTML fragment in the plan theme stylesheet and component scripts. */
 export function themedPlan(
   html: string,
   css: string,
@@ -349,12 +291,10 @@ export function themedPlan(
     board?: boolean
   } = {},
 ): string {
-  // Inside a <script>, so what the user typed mustn't close it.
-  const answers = toJson(form.answers ?? {}).replace(/</g, "\\u003c")
   const fit = form.board ? `(${String(noWebRtc)})();(${String(fitFrame)})();(${String(linksInNewTabs)})()` : `(${String(fitFrame)})()`
   return (
     `<!doctype html><meta charset="utf-8"><style>${css}</style>\n${html}\n` +
-    `<script>(${String(iaForm)})(${answers}, ${String(!!form.readOnly)}, ${toJson(form.key ?? null).replace(/</g, "\\u003c")})</script>\n` +
+    `<script>(${String(iaForm)})(${esc(form.answers ?? {})}, ${String(!!form.readOnly)}, ${esc(form.key ?? null)})</script>\n` +
     `<script>(${String(iaHtml)})(${toJson(fit)}, ${String(!form.board)})</script>\n<script>(${String(iaDiagrams)})()</script>`
   )
 }

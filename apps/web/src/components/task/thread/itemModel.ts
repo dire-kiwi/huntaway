@@ -537,8 +537,3 @@ export function itemModel(taskId: string, snap: Shown, running: boolean): Thread
   models.set(taskId, { snap, running, model })
   return model
 }
-
-/** Drops the models of the threads that aren't shown any more. */
-export function forgetItemModels(keep: (taskId: string) => boolean) {
-  for (const id of models.keys()) if (!keep(id)) models.delete(id)
-}

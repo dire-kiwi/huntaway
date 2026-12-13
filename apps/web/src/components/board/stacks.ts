@@ -28,6 +28,27 @@ export interface Stack {
 
 const byNumber = (a: Task, b: Task) => a.number - b.number
 
+/** Memoized index of tasks by derived key, sorted by number, keeping equal array references stable. */
+export function taskIndex(keyOf: (t: Task) => string | null): (tasks: Record<string, Task>) => Record<string, Task[]> {
+  let prev: Record<string, Task> | undefined
+  let last: Record<string, Task[]> = {}
+  return (tasks) => {
+    if (tasks === prev) return last
+    prev = tasks
+    const next: Record<string, Task[]> = {}
+    for (const t of Object.values(tasks)) {
+      const k = keyOf(t)
+      if (k) (next[k] ??= []).push(t)
+    }
+    for (const [id, list] of Object.entries(next)) {
+      list.sort(byNumber)
+      const before = last[id]
+      if (before && before.length === list.length && before.every((t, i) => t === list[i])) next[id] = before
+    }
+    return (last = next)
+  }
+}
+
 /**
  * The stacks among `tasks` (a board's, done and archived ones too): from each task that isn't a level on another of
  * them, up through what lands after it. Where two tasks land after the same level (the bottom too), the main line goes
@@ -235,12 +256,6 @@ export function byStatus<T>(f: (s: Status) => T): Record<Status, T> {
     ready_for_merge: f("ready_for_merge"),
     done: f("done"),
   }
-}
-
-/** Where a spread stack's level is: its place in the main line ("2 of 3"), or beside it. */
-export function placeIn(s: Stack, t: Task): { n: number; of: number; beside: boolean } {
-  const i = s.main.indexOf(t)
-  return i >= 0 ? { n: i + 1, of: s.main.length, beside: false } : { n: s.beside.indexOf(t) + 1, of: s.main.length, beside: true }
 }
 
 /**

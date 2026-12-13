@@ -3,7 +3,6 @@ import {
   AGENTS,
   agentInfo,
   agentOf,
-  agentSuffix,
   canRunAgents,
   mutate,
   usageKey,
@@ -14,13 +13,12 @@ import { HostId, type Agent, type AgentConfig, type AgentConfigPatch } from "@hu
 import { isAntigravity } from "@huntaway/shared"
 import { clsx } from "clsx"
 import { Exit } from "effect"
-import { Copy, Loader2, Plus, Trash2, TriangleAlert } from "lucide-react"
+import { Copy, Loader2, Plus, Trash2 } from "lucide-react"
 import { useMemo, useState } from "react"
 import { useShallow } from "../boardHelpers"
 import { board, useBoard } from "../../state/board"
 import { exitError, runExit, useAction, useMutation } from "../../state/mutation"
-import { Button, Field, Input, Modal, ModalFooter, Select, useConfirm } from "../ui"
-import { usageAlert } from "../ui/usageConfigs"
+import { Button, Field, Input, Modal, ModalFooter, useConfirm } from "../ui"
 import { CopyLoginModal, type CopyRequest } from "./hosts/CopyLoginModal"
 import { PanelHeading } from "./parts"
 
@@ -566,51 +564,5 @@ export function ConfigPicker({ hostId, value, onChange }: { hostId: string; valu
       </button>
       {adding && <ConfigModal host={hostId} onClose={() => setAdding(false)} onCreated={(c) => onChange([...picked, c.id])} />}
     </div>
-  )
-}
-
-/** Which of several agent configs a thread uses. */
-export function ConfigSelect({
-  configs,
-  value,
-  onChange,
-  className,
-}: {
-  configs: ReadonlyArray<ClaudeConfig>
-  value: string
-  onChange: (id: string) => void
-  className?: string | undefined
-}) {
-  const usage = useBoard((s) => s.usage)
-  // Which are running low or out, so another can be picked before the work starts.
-  const alert = (c: ClaudeConfig): ReturnType<typeof usageAlert> => usageAlert(usage[usageKey(c.host_id, c.id)])
-  return (
-    <Select className={className} title="Agent config" value={value} onChange={onChange}>
-      {configs.map((c) => (
-        <option key={c.id} value={c.id}>
-          {c.name}
-          {agentSuffix(c)}
-          {alert(c) ? ` · ${alert(c)?.short}` : ""}
-        </option>
-      ))}
-    </Select>
-  )
-}
-
-/** A warning that `config` is running low on usage, or out of it, by where it's picked. */
-export function ConfigUsageNote({ config, className }: { config: ClaudeConfig | undefined; className?: string | undefined }) {
-  const u = useBoard((s) => (config ? s.usage[usageKey(config.host_id, config.id)] : undefined))
-  const alert = usageAlert(u)
-  if (!config || !alert) return null
-  return (
-    <span
-      data-usage-alert={alert.level}
-      className={clsx("flex items-center gap-1 text-[11.5px]", alert.level === "out" ? "text-red-300" : "text-st-attention", className)}
-    >
-      <TriangleAlert size={12} className="shrink-0" />
-      <span>
-        {config.name}: {alert.text}
-      </span>
-    </span>
   )
 }

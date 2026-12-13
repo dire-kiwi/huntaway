@@ -1,8 +1,4 @@
-// What an agent is told of interactive replies (HE-77), and the check of a reply's blocks it can run first. The rules
-// are the board's own (where a block goes, how a click comes back, updating a surface) followed by the A2UI Express
-// contract and the components, as `@a2ui/agent`'s prompt generator writes them for the board's catalogs. They are ~20 KB,
-// so a run's system prompt says only that they exist (the server's `a2uiNote`), and the `a2ui_rules` board tool gives
-// them when the agent wants to make one.
+// Interactive reply rules served by `a2ui_rules`, plus helpers for surface IDs and parser errors.
 import { ExpressFormat } from "@a2ui/agent"
 import type { CatalogApi } from "@a2ui/web_core"
 import { ACTION_FENCE } from "./message.ts"

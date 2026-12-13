@@ -1,7 +1,6 @@
 import { Context, Duration, Effect, Layer, Schema, Stream } from "effect"
 import type { PlatformError, Scope } from "effect"
 import { ChildProcess, ChildProcessSpawner } from "effect/process"
-import { isReadingGit, refusedCommand } from "./ReadOnly.ts"
 
 /**
  * `bash -c WATCHDOG <name> <command> <args…>` runs the command with its stdin taken from the server's pipe: when that
@@ -83,22 +82,4 @@ export class Proc extends Context.Service<Proc, ProcShape>()("huntaway-server/pl
   })
 
   static readonly layer = Layer.effect(Proc, Proc.make)
-
-  /**
-   * A read-only server's (docs/plan/06-server.md, A read-only server): `git` with a reading subcommand
-   * (`platform/ReadOnly.ts`) under `GIT_OPTIONAL_LOCKS=0`; anything else fails without starting, as unavailable on a
-   * read-only server. It is built over the read-only spawner, which refuses the same for what spawns without `Proc`.
-   */
-  static readonly readOnly = Layer.effect(
-    Proc,
-    Effect.gen(function* () {
-      const proc = yield* Proc.make
-      return Proc.of({
-        run: (command, args, options = {}) =>
-          isReadingGit(command, args)
-            ? proc.run(command, args, { ...options, env: { ...options.env, GIT_OPTIONAL_LOCKS: "0" } })
-            : Effect.fail(new ProcFailed({ command: [command, ...args].join(" ").slice(0, 200), reason: `unavailable: ${refusedCommand(command, args)}` })),
-      })
-    }),
-  )
 }

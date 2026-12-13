@@ -6,23 +6,25 @@
 import { clsx } from "clsx"
 import { ArrowUpFromLine, Layers } from "lucide-react"
 import type { ReactNode } from "react"
-import { useShallow, type State } from "../boardHelpers"
+import { useShallow } from "../boardHelpers"
 import { isMerged, keyPrefix, STATUSES, type HostProject as Project, type HostTask as Task } from "@huntaway/client"
 import { openTask } from "../../state/route"
 
 import { CARD_BADGE, StatusIcon, Wide } from "../ui"
-import { stackedBelowId } from "./stacks"
+import { stackedBelowId, taskIndex } from "./stacks"
 import { board, useBoard } from "../../state/board"
-
-type StoreState = State
 
 export const keyOf = (t: Task, project?: Project | null) => `${keyPrefix(t, project ?? undefined)}-${t.number}`
 export const statusLabel = (t: Task) => (isMerged(t) ? "merged" : t.status === "done" ? "closed" : (STATUSES.find((s) => s.id === t.status)?.label ?? t.status))
-
-/** Whether the task's host has stack levels: every host on this server does. */
-export function useStacksOn(_hostId: string | undefined): boolean {
-  return true
-}
+export const shortKeyNode = (t: Task | undefined, project?: Project | null, compact?: boolean) =>
+  !t ? null : compact ? (
+    <span>
+      <Wide>{keyPrefix(t, project ?? undefined)}-</Wide>
+      {t.number}
+    </span>
+  ) : (
+    keyOf(t, project)
+  )
 
 export { stackedBelowId }
 
@@ -71,9 +73,8 @@ export function useStackState(task: Task): { st: StackState; belowId: string | n
  * below to be merged, or the board's restack of it. Null when it doesn't.
  */
 export function useStackWait(task: Task, project?: Project | null): string | null {
-  const on = useStacksOn(task.host_id)
   const { st, below } = useStackState(task)
-  if (!on || task.status !== "ready_for_merge") return null
+  if (task.status !== "ready_for_merge") return null
   const key = below ? keyOf(below, project) : "the task below"
   const by = restacker(task)
   if (st === "open")
@@ -84,62 +85,27 @@ export function useStackWait(task: Task, project?: Project | null): string | nul
 }
 
 const EMPTY: Task[] = []
-
-/** The stack levels on each task, by its id, in number order; each list kept as it was while it's the same tasks. */
-const levelsIndex = (() => {
-  let tasks: Record<string, Task> | undefined
-  let last: Record<string, Task[]> = {}
-  return (s: StoreState) => {
-    if (s.tasks === tasks) return last
-    tasks = s.tasks
-    const next: Record<string, Task[]> = {}
-    for (const t of Object.values(tasks)) {
-      const below = stackedBelowId(t)
-      if (below) (next[below] ??= []).push(t)
-    }
-    for (const [id, list] of Object.entries(next)) {
-      list.sort((a, b) => a.number - b.number)
-      const before = last[id]
-      if (before && before.length === list.length && before.every((t, i) => t === list[i])) next[id] = before
-    }
-    last = next
-    return last
-  }
-})()
+const levelsIndex = taskIndex(stackedBelowId)
 
 /** The stack levels on task `id`, done ones too. */
 export function useLevels(id: string | null): Task[] {
-  return useBoard((s) => (id ? (levelsIndex(s)[id] ?? EMPTY) : EMPTY))
+  return useBoard((s) => (id ? (levelsIndex(s.tasks)[id] ?? EMPTY) : EMPTY))
 }
 
 /** The open stack levels on task `id` (as the server's db.stacked_levels). */
 export function useOpenLevels(id: string | null): Task[] {
-  return useBoard(useShallow((s) => (id ? (levelsIndex(s)[id] ?? EMPTY).filter((t) => t.status !== "done") : EMPTY)))
+  return useBoard(useShallow((s) => (id ? (levelsIndex(s.tasks)[id] ?? EMPTY).filter((t) => t.status !== "done") : EMPTY)))
 }
 
 /** The open stack levels on task `id`, as read from the store now (for a confirm). */
-export const openLevelsNow = (id: string) => (levelsIndex(board.get())[id] ?? EMPTY).filter((t) => t.status !== "done")
+export const openLevelsNow = (id: string) => (levelsIndex(board.get().tasks)[id] ?? EMPTY).filter((t) => t.status !== "done")
 
-/**
- * On a card: the task it's stacked on on GitHub ("⧉ stacked on HA-12") or lands after ("after HA-12"), and once it's
- * in Ready for merge, that it waits for it; that it's being restacked, or couldn't be; or that the one below was closed
- * or deleted. Opens that task.
- */
+/** Card badge for a stack level's relation to the task below it. */
 export function StackedOnBadge({ task, project, compact }: { task: Task; project?: Project | undefined; compact?: boolean | undefined }) {
-  const on = useStacksOn(task.host_id)
   const { st, below } = useStackState(task)
-  if (!on || st === "none" || st === "merged" || task.status === "done") return null
+  if (st === "none" || st === "merged" || task.status === "done") return null
   const key = below ? keyOf(below, project) : null
-  const shortKey = below ? (
-    compact ? (
-      <span>
-        <Wide>{keyPrefix(below, project)}-</Wide>
-        {below.number}
-      </span>
-    ) : (
-      key
-    )
-  ) : null
+  const shortKey = shortKeyNode(below, project, compact)
   const held = st === "closed" || st === "deleted"
   const waits = st === "open" && task.status === "ready_for_merge"
   const label =
@@ -191,9 +157,8 @@ export function StackedOnBadge({ task, project, compact }: { task: Task; project
  * "2 after"), each with where it stands in its title.
  */
 export function LevelsBadge({ task, project, compact }: { task: Task; project?: Project | undefined; compact?: boolean | undefined }) {
-  const on = useStacksOn(task.host_id)
   const levels = useOpenLevels(task.id)
-  if (!on || !levels.length || task.status === "done") return null
+  if (!levels.length || task.status === "done") return null
   const stacked = levels.every(onGitHub)
   const title = `Landing after this task:\n${levels
     .map((t) => `${keyOf(t, project)} ${t.title} (${statusLabel(t)}${onGitHub(t) ? ", stacked on it on GitHub" : ""})`)

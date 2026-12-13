@@ -8,10 +8,8 @@ import { StartupError } from "./StartupError.ts"
  * the one place the server's own environment is read.
  */
 export const serveFlags = {
-  // No default here: a rehearsal (a read-only server) listens on 127.0.0.1 unless told otherwise, any other on 0.0.0.0
-  // (`serveArgs`).
   host: Flag.String("host").pipe(
-    Flag.withDescription("Address to listen on (default 0.0.0.0; 127.0.0.1 for a read-only rehearsal)"),
+    Flag.withDescription("Address to listen on (default 0.0.0.0)"),
     Flag.withFallbackConfig(Config.String("HUNTAWAY_HOST")),
     Flag.optional,
   ),
@@ -178,7 +176,7 @@ export type ServeFlags = Omit<ServeArgs, "host"> & { readonly host: Option.Optio
 /** The default listening address. */
 export const DEFAULT_HOST = "0.0.0.0"
 
-/** `flags` with the address they give, else `defaultHost` (`DEFAULT_HOST`; a rehearsal's is 127.0.0.1). */
+/** `flags` with the address they give, else `defaultHost` (`DEFAULT_HOST`). */
 export const serveArgs = (flags: ServeFlags, defaultHost: string = DEFAULT_HOST): ServeArgs => ({
   ...flags,
   host: Option.getOrElse(flags.host, () => defaultHost),

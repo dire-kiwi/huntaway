@@ -14,10 +14,6 @@ export * from "./fakePush.ts"
 // 6.3
 export * from "./fakeClickHouse.ts"
 export * from "./fakeSpacePort.ts"
-// 9.1: an old board for the importer.
-export * from "./legacyBoard.ts"
-// 9.1: an imported folder (a rehearsal's or a switch's), for the guard and the read-only server.
-export * from "./rehearsal.ts"
 // HE-37: a fake Docker CLI and a fake spacesd, for the spaces server.
 export * from "./fakeDocker.ts"
 export * from "./fakeSpacesd.ts"

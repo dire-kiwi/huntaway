@@ -83,9 +83,6 @@ export class AcpModelsScript extends Context.Service<
   }
 >()("huntaway-server/agents/AcpQueries/AcpModelsScript") {}
 
-/** A read-only server's answer: it starts no agent. */
-const noAgent = () => Effect.fail(new AcpUnavailable({ reason: "a read-only server starts no agent" }))
-
 export class AcpQueries extends Context.Service<AcpQueries, AcpQueriesShape>()("huntaway-server/agents/AcpQueries") {
   /** `Usage` (in `profiles/`, above this area) reads an Antigravity config's limits through these. */
   static readonly registered = Layer.effectDiscard(
@@ -93,15 +90,6 @@ export class AcpQueries extends Context.Service<AcpQueries, AcpQueriesShape>()("
       const queries = yield* AcpQueries
       const usage = yield* Usage
       yield* usage.provideLimits("acp", (config) => Effect.map(queries.limits(config), (limits) => ({ plan: null, limits })))
-    }),
-  )
-
-  /** A read-only server's: no agent is started, so an ACP config's models are unavailable. */
-  static readonly readOnly = Layer.effect(
-    AcpQueries,
-    Effect.gen(function* () {
-      const repo = yield* AgentConfigRepo
-      return AcpQueries.of({ models: noAgent, configModels: acpConfigModelsWith(repo, noAgent), limits: noAgent })
     }),
   )
 

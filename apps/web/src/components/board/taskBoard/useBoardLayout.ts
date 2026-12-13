@@ -35,5 +35,3 @@ export function useBoardLayout() {
 
   return { root, setRoot, wide, roomy, kanbanRef, onKanbanWheel }
 }
-
-export type BoardLayout = ReturnType<typeof useBoardLayout>

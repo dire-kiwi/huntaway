@@ -11,12 +11,6 @@ const Keys = Schema.Array(Schema.String)
 const OpenClosed = Schema.Literals(["open", "closed"])
 const Flag = Schema.Literals(["0", "1"])
 
-/** The profile picked last, whose projects the sidebar lists (`ia.activeProfile`). */
-export const activeProfileAtom = storedBare("ia.activeProfile", Schema.String, null)
-
-/** The last profile tint shown, applied before profiles load (`ia.tint`). */
-export const tintAtom = storedBare("ia.tint", Schema.String, null)
-
 /** How the boards show their tasks (`ia.boardView`). */
 export const boardViewAtom = storedBare("ia.boardView", Schema.Literals(["board", "list", "triage", "graph"]), "board")
 
@@ -37,9 +31,6 @@ export const stacksAtom = storedBare("ia.board.stacks", Schema.Literals(["gather
 
 /** The stacks gathered (true) or spread (false) on their own since the switch was last flipped (`ia.board.stackViews`). */
 export const stackViewsAtom = stored("ia.board.stackViews", Schema.Record(Schema.String, Schema.Boolean), {})
-
-/** The triage view's closed sections (`ia.triage.closed`). */
-export const triageClosedAtom = stored("ia.triage.closed", Keys, ["start", "working"])
 
 /** The sidebar's collapsed sections (`ia.sidebar.collapsedSections`). */
 export const collapsedSectionsAtom = stored("ia.sidebar.collapsedSections", Keys, [])

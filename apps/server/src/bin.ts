@@ -80,36 +80,6 @@ const rpcCommand = Command.make(
   ),
 )
 
-// 9.1: the importer of an old board.
-const importLegacyCommand = Command.make(
-  "import-legacy",
-  {
-    from: Flag.String("from").pipe(Flag.withDescription("The old server's data folder (e.g. ~/.local/share/issue-agent); only read")),
-    dataDir: serveFlags.dataDir,
-    check: Flag.Boolean("check").pipe(
-      Flag.withDescription("Check the import against the old database and exit 1 if the report has a failure; on a folder already imported, check it alone"),
-      Flag.withDefault(false),
-    ),
-    force: Flag.Boolean("force").pipe(Flag.withDescription("Record live runs as interrupted instead of refusing"), Flag.withDefault(false)),
-    rehearsal: Flag.Boolean("rehearsal").pipe(
-      Flag.withDescription("Beside a running old server: a board with no identity or credentials of the old host's, which only a read-only server opens"),
-      Flag.withDefault(false),
-    ),
-    replace: Flag.Boolean("replace").pipe(
-      Flag.withDescription(
-        "The new folder has a board already, to be replaced: with its server stopped, set it aside under replaced-<time>/ in that folder and import in its place",
-      ),
-      Flag.withDefault(false),
-    ),
-    database: Flag.String("db").pipe(Flag.withDescription("Which old database file, when the old folder has more than one"), Flag.optional),
-  },
-  (args) =>
-    Effect.flatMap(
-      Effect.promise(() => import("./cli/importLegacy.ts")),
-      (m) => m.importLegacyMain(args),
-    ),
-).pipe(Command.withDescription("Import an old Huntaway board's data folder into a new one (docs/guide/switching.md)"))
-
 const sshHostCommand = Command.make(
   "ssh-host",
   {
@@ -187,16 +157,7 @@ const googleAuthCommand = Command.make(
 
 const huntaway = Command.make("huntaway", serveFlags, serve).pipe(
   Command.withDescription("Huntaway: a kanban board for orchestrating Claude Code and Codex agents"),
-  Command.withSubcommands([
-    serveCommand,
-    tokenCommand,
-    rpcCommand,
-    importLegacyCommand,
-    sshHostCommand,
-    installServiceCommand,
-    telemetryCommand,
-    googleAuthCommand,
-  ]),
+  Command.withSubcommands([serveCommand, tokenCommand, rpcCommand, sshHostCommand, installServiceCommand, telemetryCommand, googleAuthCommand]),
 )
 
 const program =

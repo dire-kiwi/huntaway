@@ -1,100 +1,26 @@
-import { Option, Schema } from "effect"
+import { Effect, Schema } from "effect"
 import { Atom } from "effect/reactivity"
 import type { ComposerDraft } from "@huntaway/client"
-import { ExternalLink } from "@huntaway/contracts"
-import { stored, storedBare } from "./storage"
+import { stored, storedWithUnsaved } from "./storage"
 
-// User work that must not be lost, and the new task dialog's remembered choices (inventory 10, section 3.3), under the
-// old keys. The new task dialog (layout/newTask), the task's composer and the Changes tab's line comments (4.2) keep
-// drafts here, and the plan view (6.2) its unsent answers.
+// User work that must not be lost: composer drafts, Changes tab line comments, quiz drafts, and plan answer types.
 
-/** A file attached to a draft: enough to fetch it again. */
 const AttachmentRef = Schema.Struct({ id: Schema.String, name: Schema.String, path: Schema.String })
+const ComposerDraftSchema = Schema.NullOr(
+  Schema.Struct({
+    text: Schema.String,
+    files: Schema.Array(AttachmentRef).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
+  }),
+)
 
-/** A set of tasks from one prompt of which only some were made: what the rest are made with when it is tried again. */
-const PendingFanout = Schema.Struct({ id: Schema.NullOr(Schema.String), made: Schema.Array(Schema.String), efforts: Schema.Array(Schema.String) })
-
-/**
- * What has been written for a new task and not created yet (`ia.newTask.draft.<project, group or scratch target>`).
- * `v: 2` since `in:` replaced `@` for where it goes; an older draft's text is upgraded by the dialog.
- */
-export const NewTaskDraft = Schema.Struct({
-  v: Schema.optional(Schema.Literal(2)),
-  description: Schema.String,
-  files: Schema.Array(AttachmentRef),
-  links: Schema.optional(Schema.Array(ExternalLink)),
-  fanout: Schema.optional(Schema.NullOr(PendingFanout)),
-})
-export type NewTaskDraft = typeof NewTaskDraft.Type
-
-export const newTaskDraftAtom = Atom.family((target: string) => stored(`ia.newTask.draft.${target}`, Schema.NullOr(NewTaskDraft), null))
-
-/** The project (or group or scratch target) last picked for a new task (`ia.newTask.project`). */
-export const newTaskProjectAtom = storedBare("ia.newTask.project", Schema.String, null)
-
-/** The "Add another" toggle between dialogs (`ia.newTask.addAnother`). */
-export const addAnotherAtom = storedBare("ia.newTask.addAnother", Schema.Literals(["0", "1"]), "0")
-
-/** "Start agent now", per project (`ia.startAgent.<project>`). */
-export const startAgentAtom = Atom.family((project: string) => storedBare(`ia.startAgent.${project}`, Schema.Literals(["0", "1"]), "0"))
-
-/** The model, effort and agent config last picked for a new task in a project; null leaves it to the project. */
-export const newTaskModelAtom = Atom.family((project: string) => storedBare(`ia.newTask.model.${project}`, Schema.String, null))
-export const newTaskEffortAtom = Atom.family((project: string) => storedBare(`ia.newTask.effort.${project}`, Schema.String, null))
-export const newTaskConfigAtom = Atom.family((project: string) => storedBare(`ia.newTask.claudeConfig.${project}`, Schema.String, null))
-
-const ComposerDraftJson = Schema.fromJsonString(Schema.Struct({ text: Schema.String, files: Schema.optional(Schema.Array(AttachmentRef)) }))
-const decodeComposerDraft = Schema.decodeUnknownOption(ComposerDraftJson)
-const encodeComposerDraft = Schema.encodeOption(ComposerDraftJson)
-
-/** The key a task's composer draft is kept under (`ia.composer.draft.<host>:<task>`), as the old composer kept it. */
+/** The key a task's composer draft is kept under (`ia.composer.draft.<host>:<task>`). */
 export const composerDraftKey = (task: { readonly host_id: string; readonly id: string }): string => `ia.composer.draft.${task.host_id}:${task.id}`
 
-/**
- * Whether the browser could not keep a composer's draft (its storage full or turned off): the composer warns that it is
- * only kept until the page closes.
- */
-export const composerUnsavedAtom = Atom.family((_key: string) => Atom.make(false).pipe(Atom.keepAlive))
-
-function loadComposerDraft(key: string): ComposerDraft | null {
-  let raw: string | null = null
-  try {
-    raw = window.localStorage.getItem(key)
-  } catch {
-    return null
-  }
-  return Option.match(decodeComposerDraft(raw), { onNone: () => null, onSome: (d) => ({ text: d.text, files: d.files ?? [] }) })
-}
-
-/** Keeps a composer's draft in the browser's storage (none removes it): false when the browser could not. */
-function saveComposerDraft(key: string, draft: ComposerDraft | null): boolean {
-  try {
-    if (draft === null) window.localStorage.removeItem(key)
-    else
-      window.localStorage.setItem(
-        key,
-        Option.getOrElse(encodeComposerDraft({ text: draft.text, files: draft.files }), () => ""),
-      )
-    return true
-  } catch {
-    return false
-  }
-}
-
-/**
- * What has been written to a task's agent and not sent (under `composerDraftKey`), so another tab or task, or a reload,
- * does not lose it. Kept for the page's life, so a draft the browser could not keep is still here when its composer
- * opens again; a send takes what it sent off it (`sendMessage` in @huntaway/client). An empty one is not stored.
- */
-export const composerDraftAtom = Atom.family((key: string) =>
-  Atom.writable(
-    () => loadComposerDraft(key),
-    (ctx, value: ComposerDraft | null) => {
-      const empty = value === null || (value.text.trim() === "" && value.files.length === 0)
-      ctx.set(composerUnsavedAtom(key), !saveComposerDraft(key, empty ? null : value))
-      ctx.setSelf(value)
-    },
-  ).pipe(Atom.keepAlive),
+/** Unsent composer drafts and whether browser storage rejected keeping them; an empty draft is not stored. */
+export const [composerDraftAtom, composerUnsavedAtom] = storedWithUnsaved<ComposerDraft | null, typeof ComposerDraftSchema.Encoded>(
+  ComposerDraftSchema,
+  null,
+  (v) => v === null || (v.text.trim() === "" && v.files.length === 0),
 )
 
 const Side = Schema.Literals(["old", "new"])
@@ -121,60 +47,19 @@ export const LineReview = Schema.Struct({ comments: Schema.Array(LineComment), d
 export type LineReview = typeof LineReview.Type
 
 const EMPTY_REVIEW: LineReview = { comments: [], drafts: [] }
-const LineReviewJson = Schema.fromJsonString(LineReview)
-const decodeReview = Schema.decodeUnknownOption(LineReviewJson)
-const encodeReview = Schema.encodeOption(LineReviewJson)
 
-/** The key a task's line comments are kept under (`ia.review.<host>:<task>`), as the old Changes tab kept them. */
+/** The key a task's line comments are kept under (`ia.review.<host>:<task>`). */
 export const lineReviewKey = (hostId: string, taskId: string): string => `ia.review.${hostId}:${taskId}`
 
-/** Whether the browser could not keep a task's line comments: they are only kept until the page closes. */
-export const lineReviewUnsavedAtom = Atom.family((_key: string) => Atom.make(false).pipe(Atom.keepAlive))
+/** A task's line comments and drafts, and whether browser storage rejected keeping them; an empty review is not stored. */
+export const [lineReviewAtom, lineReviewUnsavedAtom] = storedWithUnsaved(LineReview, EMPTY_REVIEW, (v) => v.comments.length === 0 && v.drafts.length === 0)
 
-/**
- * A task's line comments (the Changes tab's, HA-10) and the ones being written, under `lineReviewKey`, so another tab or
- * task, or a reload, does not lose them; kept for the page's life, so ones the browser could not keep are still here.
- * Another tab's changes are read again as the browser says the key changed. An empty review is not stored.
- */
-export const lineReviewAtom = Atom.family((key: string) =>
-  Atom.writable(
-    () => {
-      let raw: string | null = null
-      try {
-        raw = window.localStorage.getItem(key)
-      } catch {
-        return EMPTY_REVIEW
-      }
-      return Option.getOrElse(decodeReview(raw), () => EMPTY_REVIEW)
-    },
-    (ctx, value: LineReview) => {
-      let kept = true
-      try {
-        if (value.comments.length === 0 && value.drafts.length === 0) window.localStorage.removeItem(key)
-        else
-          window.localStorage.setItem(
-            key,
-            Option.getOrElse(encodeReview(value), () => ""),
-          )
-      } catch {
-        kept = false
-      }
-      ctx.set(lineReviewUnsavedAtom(key), !kept)
-      ctx.setSelf(value)
-    },
-  ).pipe(Atom.keepAlive),
-)
-
-/**
- * HE-130: a quiz card's answer not sent yet (`ia.quiz.draft.<question id>`): the text or code typed, or a Pick
- * question's option. By the question, not the card, so the card the agent opens again with a hint, and a card drawn
- * again (the thread shown again after the Objectives tab), start from it. Null once it's answered, or nothing's typed.
- */
+/** HE-130: a quiz card's unsent answer (`ia.quiz.draft.<question id>`), null once answered or empty. */
 export const quizDraftAtom = Atom.family((question: string) => stored(`ia.quiz.draft.${question}`, Schema.NullOr(Schema.String), null))
 
-/** A plan question's value, as its frame reads and restores it: what's chosen or typed, and an "Other" choice's text. */
+/** A plan question's value: what's chosen or typed, and an "Other" choice's text. */
 export const PlanValue = Schema.Struct({ v: Schema.Array(Schema.String), o: Schema.optional(Schema.String) })
 export type PlanValue = typeof PlanValue.Type
 
-/** The answers to a plan's questions, by the question's name, as its frame puts them back in. */
+/** The answers to a plan's questions, by the question's name. */
 export type PlanAnswers = Record<string, PlanValue>

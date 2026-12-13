@@ -31,9 +31,6 @@ export interface InheritedModels {
   profile?: string | null | undefined
 }
 
-/** Whether `r` is the task's config with the default model and effort. */
-export const isDefaultReviewer = (r: Reviewer | null | undefined): boolean => !r || (!r.claude_config_id && !r.model && !r.effort)
-
 /** Who a reviewer is, e.g. "Codex · gpt-5.1 · high effort". */
 export function reviewerLabel(r: Reviewer, configs: ReadonlyArray<Pick<ClaudeConfig, "id" | "name">>): string {
   const config = r.claude_config_id ? (configs.find((c) => c.id === r.claude_config_id)?.name ?? "Deleted config (uses the task's)") : "The task's config"

@@ -1,12 +1,4 @@
-// A thread's A2UI surfaces (HE-77, docs/plan/09-frontend.md, Interactive replies): one renderer state for the whole
-// thread, so a later reply can change a surface an earlier one drew (`surface("<id>", update=true)`). It is derived
-// from the thread's replies and the user's action messages, in order: each closed block is parsed against the
-// inference catalogs (the board's, with its macros), lowered by `transform` (the macro expander) and applied to the
-// renderer's processor. When the thread's start changes (an older page loaded, a rewind), it is rebuilt from scratch.
-//
-// What each block shows: the surfaces it was the last to draw (an earlier copy says it was updated below, or removed
-// when a later block deletes it), or why it drew nothing. A surface is answered when the user's action message for it
-// comes after the last block that drew it: it stays drawn, locked, until the agent draws it again.
+// A thread's A2UI surfaces: one renderer state across replies and user action messages, in order.
 import { ExpressFormat, RendererState } from "@a2ui/agent"
 import type { ActionPayload, Catalog, CatalogApi, ComponentApi, SurfaceModel } from "@a2ui/web_core"
 import { MessageProcessor } from "@a2ui/web_core"
@@ -51,7 +43,7 @@ export interface ThreadSurfacesOptions<T extends ComponentApi> {
   readonly render: ReadonlyArray<Catalog<T>>
   /** The catalogs a block is written against (with the macros' sidecar catalog, when there are macros). */
   readonly inference: ReadonlyArray<CatalogApi>
-  /** Lowers a block's messages for the renderer (`MacroExpander.transformToTransport`); by default as they are. */
+  /** Lowers a block's messages for the renderer; identity by default. */
   readonly transform?: ((messages: ReadonlyArray<unknown>) => ReadonlyArray<unknown>) | undefined
 }
 
