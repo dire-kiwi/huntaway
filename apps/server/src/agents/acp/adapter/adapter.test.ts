@@ -614,4 +614,42 @@ describe("acp-run", () => {
       ),
     30_000,
   )
+
+  it.live(
+    "an agent that crashes mid-turn drains and fails any watched subagents still running (HE-170)",
+    () =>
+      Effect.acquireUseRelease(
+        Effect.sync(() => mkdtempSync(join(tmpdir(), "acp-sub-crash-"))),
+        (home) =>
+          Effect.gen(function* () {
+            const r = yield* withBoard("fake-subagent fake-crash", () => undefined, {}, { GEMINI_HOME: home, FAKE_ACP_SUBAGENT_RUNNING: "1" })
+            assert.strictEqual(r.code, 1)
+            allDecode(r.out)
+            const subStart = byMethod(r.out, "thread/started").find((v) => at(v, "params", "thread", "parentThreadId") !== undefined)
+            const rawSubId = at(subStart, "params", "thread", "id")
+            const subId = typeof rawSubId === "string" ? rawSubId : ""
+            assert.match(subId, /^sub-/u)
+            // Transcript items written before the crash are drained before failing.
+            const childItems = byMethod(r.out, "item/completed")
+              .filter((v) => at(v, "params", "threadId") === subId)
+              .map((v) => at(v, "params", "item", "tool") ?? at(v, "params", "item", "command"))
+              .filter((x) => x !== undefined)
+            assert.deepStrictEqual(childItems, ["Read", "echo hi"])
+            // The still-running watched subagent is closed as errored before turn/completed fails.
+            const failedIdx = r.out.findIndex(
+              (v) =>
+                at(v, "method") === "item/completed" &&
+                at(v, "params", "item", "type") === "collabAgentToolCall" &&
+                at(v, "params", "item", "agentsStates", subId, "status") === "errored",
+            )
+            const turnEndIdx = r.out.findIndex((v) => at(v, "method") === "turn/completed")
+            assert.isAtLeast(failedIdx, 0)
+            assert.isAtLeast(turnEndIdx, 0)
+            assert.isBelow(failedIdx, turnEndIdx)
+            assert.deepStrictEqual(turnStatuses(r.out), ["failed"])
+          }),
+        (home) => Effect.sync(() => rmSync(home, { recursive: true, force: true })),
+      ),
+    30_000,
+  )
 })

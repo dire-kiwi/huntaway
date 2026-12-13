@@ -327,9 +327,9 @@ const runTurn = async (id: unknown, text: string) => {
           content: `Created At: t1\nCompleted At: t2\nCreated the following subagent:\n${JSON.stringify({ conversationId: subId, logAbsoluteUri: `file://${childLog}` })}\n`,
         })}\n`,
       )
-      appendFileSync(
-        childLog,
-        `${JSON.stringify({ step_index: 0, type: "SYSTEM_MESSAGE", status: "DONE", content: "Inspect fake.txt" })}\n${JSON.stringify({
+      const childSteps: Array<unknown> = [
+        { step_index: 0, type: "SYSTEM_MESSAGE", status: "DONE", content: "Inspect fake.txt" },
+        {
           step_index: 1,
           type: "PLANNER_RESPONSE",
           status: "DONE",
@@ -339,36 +339,30 @@ const runTurn = async (id: unknown, text: string) => {
             { name: "read_file", args: { Path: '"/w/fake.txt"' } },
             { name: "run_command", args: { CommandLine: '"echo hi"' } },
           ],
-        })}\n${JSON.stringify({
-          step_index: 2,
-          type: "GENERIC",
-          status: "DONE",
-          content: "Created At: t1\nCompleted At: t2\n1: hello",
-        })}\n${JSON.stringify({
+        },
+        { step_index: 2, type: "GENERIC", status: "DONE", content: "Created At: t1\nCompleted At: t2\n1: hello" },
+        {
           step_index: 3,
           type: "GENERIC",
           status: "DONE",
           exit_code: 0,
           content: "Created At: t1\nCompleted At: t2\nCommand exited with code 0.\n\nCommand output:\nhi\n",
-        })}\n${JSON.stringify({
-          step_index: 4,
-          type: "PLANNER_RESPONSE",
-          status: "DONE",
-          model: "gemini-3.5-flash-lite",
-          tool_calls: [{ name: "send_message", args: { Recipient: JSON.stringify(session), Message: '"Subagent finished cleanly."' } }],
-        })}\n${JSON.stringify({
-          step_index: 5,
-          type: "GENERIC",
-          status: "DONE",
-          content: `Message sent to "${session}".`,
-        })}\n${JSON.stringify({
-          step_index: 6,
-          type: "PLANNER_RESPONSE",
-          status: "DONE",
-          model: "gemini-3.5-flash-lite",
-          content: "Subagent finished cleanly.",
-        })}\n`,
-      )
+        },
+      ]
+      if (env.FAKE_ACP_SUBAGENT_RUNNING !== "1") {
+        childSteps.push(
+          {
+            step_index: 4,
+            type: "PLANNER_RESPONSE",
+            status: "DONE",
+            model: "gemini-3.5-flash-lite",
+            tool_calls: [{ name: "send_message", args: { Recipient: JSON.stringify(session), Message: '"Subagent finished cleanly."' } }],
+          },
+          { step_index: 5, type: "GENERIC", status: "DONE", content: `Message sent to "${session}".` },
+          { step_index: 6, type: "PLANNER_RESPONSE", status: "DONE", model: "gemini-3.5-flash-lite", content: "Subagent finished cleanly." },
+        )
+      }
+      appendFileSync(childLog, `${childSteps.map((s) => JSON.stringify(s)).join("\n")}\n`)
     }
     update({
       sessionUpdate: "tool_call_update",

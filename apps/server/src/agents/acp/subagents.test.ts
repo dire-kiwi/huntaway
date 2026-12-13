@@ -832,4 +832,181 @@ describe("Antigravity transcript parsing and child-thread translation (HE-170)",
     // No fallback generic `acp` tool call is emitted for `update_steps`.
     assert.strictEqual(h.items.filter((i) => i.type === "tool_call" && i.name === "update_steps").length, 0)
   })
+
+  it.live("reconciles late-linking parallel subagents without losing or swapping them (HE-170)", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem
+      const home = yield* fs.makeTempDirectoryScoped({ prefix: "acp-sub-reconcile-" })
+      const writeJsonl = (path: string, steps: ReadonlyArray<unknown>) => fs.writeFileString(path, `${steps.map((s) => jsonText(s)).join("\n")}\n`)
+
+      // Case 1 (Lost): A completes before its transcript step is on disk; B completes when both A and B are on disk.
+      const parent1Dir = `${home}/antigravity-cli/brain/sess-lost/.system_generated/logs`
+      const childADir = `${home}/antigravity-cli/brain/sub-lost-a/.system_generated/logs`
+      const childBDir = `${home}/antigravity-cli/brain/sub-lost-b/.system_generated/logs`
+      yield* fs.makeDirectory(parent1Dir, { recursive: true })
+      yield* fs.makeDirectory(childADir, { recursive: true })
+      yield* fs.makeDirectory(childBDir, { recursive: true })
+
+      const watcher1 = yield* makeSubagentWatcher({ fs, seed: "r1", sessionId: "sess-lost", homes: [home] })
+      const inputA = { role: "Alpha", typeName: "research", prompt: "Inspect module A", model: null, workspace: null }
+      const inputB = { role: "Beta", typeName: "research", prompt: "Inspect module B", model: null, workspace: null }
+
+      // A's invoke_subagent finishes before the parent transcript file exists.
+      const regA = yield* watcher1.registerSpawn("ca", "r1:sub:ca", inputA)
+      assert.deepStrictEqual(regA, { threadId: "r1:sub:ca", conversationId: null, linked: false, others: [] })
+
+      // Now both A and B appear on disk, along with their child transcripts.
+      yield* writeJsonl(`${parent1Dir}/transcript_full.jsonl`, [
+        {
+          step_index: 1,
+          type: "PLANNER_RESPONSE",
+          status: "DONE",
+          tool_calls: [
+            { name: "invoke_subagent", args: { Role: "Alpha", TypeName: "research", Prompt: "Inspect module A" } },
+            { name: "invoke_subagent", args: { Role: "Beta", TypeName: "research", Prompt: "Inspect module B" } },
+          ],
+        },
+        {
+          step_index: 2,
+          type: "GENERIC",
+          status: "DONE",
+          content: `Created the following subagent:\n${jsonText({ conversationId: "sub-lost-a", logAbsoluteUri: `file://${childADir}/transcript.jsonl` })}\n`,
+        },
+        {
+          step_index: 3,
+          type: "GENERIC",
+          status: "DONE",
+          content: `Created the following subagent:\n${jsonText({ conversationId: "sub-lost-b", logAbsoluteUri: `file://${childBDir}/transcript.jsonl` })}\n`,
+        },
+      ])
+      yield* writeJsonl(`${childADir}/transcript_full.jsonl`, [
+        { step_index: 0, type: "SYSTEM_MESSAGE", status: "DONE", content: "Inspect module A" },
+        {
+          step_index: 1,
+          type: "PLANNER_RESPONSE",
+          status: "DONE",
+          tool_calls: [{ name: "send_message", args: { Recipient: "sess-lost", Message: "Report from Alpha." } }],
+        },
+        { step_index: 2, type: "GENERIC", status: "DONE", content: 'Message sent to "sess-lost".' },
+        { step_index: 3, type: "PLANNER_RESPONSE", status: "DONE", content: "Done." },
+      ])
+      yield* writeJsonl(`${childBDir}/transcript_full.jsonl`, [
+        { step_index: 0, type: "SYSTEM_MESSAGE", status: "DONE", content: "Inspect module B" },
+        {
+          step_index: 1,
+          type: "PLANNER_RESPONSE",
+          status: "DONE",
+          tool_calls: [{ name: "send_message", args: { Recipient: "sess-lost", Message: "Report from Beta." } }],
+        },
+        { step_index: 2, type: "GENERIC", status: "DONE", content: 'Message sent to "sess-lost".' },
+        { step_index: 3, type: "PLANNER_RESPONSE", status: "DONE", content: "Done." },
+      ])
+
+      // B registers and reconciles A as well so A is never left stranded in unlinkedCalls/unclaimedSpawns.
+      const regB = yield* watcher1.registerSpawn("cb", "r1:sub:cb", inputB)
+      assert.deepStrictEqual(regB, {
+        threadId: "sub-lost-b",
+        conversationId: "sub-lost-b",
+        linked: true,
+        others: [{ toolCallId: "ca", conversationId: "sub-lost-a" }],
+      })
+
+      const h1 = new Harness()
+      h1.out(subagentStartedLines({ parentThreadId: "sess-lost", threadId: "r1:sub:ca", input: inputA, itemId: "r1:tool:ca" }))
+      h1.out(subagentStartedLines({ parentThreadId: "sess-lost", threadId: "sub-lost-b", input: inputB, itemId: "r1:tool:cb" }))
+      const polled1 = yield* watcher1.poll
+      h1.out(polled1.lines)
+      const cardA = h1.items.find((i): i is ToolCall => i.type === "tool_call" && i.id === "codex-agent-r1:sub:ca")
+      const cardB = h1.items.find((i): i is ToolCall => i.type === "tool_call" && i.id === "codex-agent-sub-lost-b")
+      assert.strictEqual(cardA?.subagent?.summary, "Report from Alpha.")
+      assert.strictEqual(cardB?.subagent?.summary, "Report from Beta.")
+      assert.isFalse(yield* watcher1.active)
+      assert.strictEqual(yield* watcher1.pollInterval, "1 second")
+
+      // Case 2 (Swapped): B completes when only A's spawn is on disk; B must NOT steal A's conversationId.
+      const parent2Dir = `${home}/antigravity-cli/brain/sess-swap/.system_generated/logs`
+      const swapADir = `${home}/antigravity-cli/brain/sub-swap-a/.system_generated/logs`
+      const swapBDir = `${home}/antigravity-cli/brain/sub-swap-b/.system_generated/logs`
+      yield* fs.makeDirectory(parent2Dir, { recursive: true })
+      yield* fs.makeDirectory(swapADir, { recursive: true })
+      yield* fs.makeDirectory(swapBDir, { recursive: true })
+
+      const parent2Log = `${parent2Dir}/transcript_full.jsonl`
+      const step1 = {
+        step_index: 1,
+        type: "PLANNER_RESPONSE",
+        status: "DONE",
+        tool_calls: [
+          { name: "invoke_subagent", args: { Role: "Alpha", TypeName: "research", Prompt: "Inspect module A" } },
+          { name: "invoke_subagent", args: { Role: "Beta", TypeName: "research", Prompt: "Inspect module B" } },
+        ],
+      }
+      const step2 = {
+        step_index: 2,
+        type: "GENERIC",
+        status: "DONE",
+        content: `Created the following subagent:\n${jsonText({ conversationId: "sub-swap-a", logAbsoluteUri: `file://${swapADir}/transcript.jsonl` })}\n`,
+      }
+      const step3 = {
+        step_index: 3,
+        type: "GENERIC",
+        status: "DONE",
+        content: `Created the following subagent:\n${jsonText({ conversationId: "sub-swap-b", logAbsoluteUri: `file://${swapBDir}/transcript.jsonl` })}\n`,
+      }
+      yield* writeJsonl(parent2Log, [step1, step2])
+      yield* writeJsonl(`${swapADir}/transcript_full.jsonl`, [
+        { step_index: 0, type: "SYSTEM_MESSAGE", status: "DONE", content: "Inspect module A" },
+        {
+          step_index: 1,
+          type: "PLANNER_RESPONSE",
+          status: "DONE",
+          tool_calls: [{ name: "send_message", args: { Recipient: "sess-swap", Message: "Only Alpha" } }],
+        },
+        { step_index: 2, type: "GENERIC", status: "DONE", content: 'Message sent to "sess-swap".' },
+        { step_index: 3, type: "PLANNER_RESPONSE", status: "DONE", content: "Done." },
+      ])
+      yield* writeJsonl(`${swapBDir}/transcript_full.jsonl`, [
+        { step_index: 0, type: "SYSTEM_MESSAGE", status: "DONE", content: "Inspect module B" },
+        {
+          step_index: 1,
+          type: "PLANNER_RESPONSE",
+          status: "DONE",
+          tool_calls: [{ name: "send_message", args: { Recipient: "sess-swap", Message: "Only Beta" } }],
+        },
+        { step_index: 2, type: "GENERIC", status: "DONE", content: 'Message sent to "sess-swap".' },
+        { step_index: 3, type: "PLANNER_RESPONSE", status: "DONE", content: "Done." },
+      ])
+
+      const watcher2 = yield* makeSubagentWatcher({ fs, seed: "r2", sessionId: "sess-swap", homes: [home] })
+      // B registers first while only A's spawn is on disk: must stay unlinked rather than grabbing sub-swap-a.
+      const swapRegB = yield* watcher2.registerSpawn("cb", "r2:sub:cb", inputB)
+      assert.deepStrictEqual(swapRegB, { threadId: "r2:sub:cb", conversationId: null, linked: false, others: [] })
+      // A registers next and gets its own sub-swap-a.
+      const swapRegA = yield* watcher2.registerSpawn("ca", "r2:sub:ca", inputA)
+      assert.deepStrictEqual(swapRegA, { threadId: "sub-swap-a", conversationId: "sub-swap-a", linked: true, others: [] })
+      // Now B's spawn is flushed to disk; poll reconciles B with sub-swap-b.
+      yield* writeJsonl(parent2Log, [step1, step2, step3])
+      const h2 = new Harness()
+      h2.out(subagentStartedLines({ parentThreadId: "sess-swap", threadId: "r2:sub:cb", input: inputB, itemId: "r2:tool:cb" }))
+      h2.out(subagentStartedLines({ parentThreadId: "sess-swap", threadId: "sub-swap-a", input: inputA, itemId: "r2:tool:ca" }))
+      const polled2 = yield* watcher2.poll
+      assert.deepStrictEqual(polled2.linked, [{ toolCallId: "cb", conversationId: "sub-swap-b" }])
+      h2.out(polled2.lines)
+      const swapCardA = h2.items.find((i): i is ToolCall => i.type === "tool_call" && i.id === "codex-agent-sub-swap-a")
+      const swapCardB = h2.items.find((i): i is ToolCall => i.type === "tool_call" && i.id === "codex-agent-r2:sub:cb")
+      assert.strictEqual(swapCardA?.subagent?.summary, "Only Alpha")
+      assert.strictEqual(swapCardB?.subagent?.summary, "Only Beta")
+
+      // Fallback still links when neither role nor prompt can be compared.
+      const parent3Dir = `${home}/antigravity-cli/brain/sess-anon/.system_generated/logs`
+      yield* fs.makeDirectory(parent3Dir, { recursive: true })
+      yield* writeJsonl(`${parent3Dir}/transcript_full.jsonl`, [
+        { step_index: 1, type: "PLANNER_RESPONSE", status: "DONE", tool_calls: [{ name: "invoke_subagent", args: {} }] },
+        { step_index: 2, type: "GENERIC", status: "DONE", content: `Created the following subagent:\n${jsonText({ conversationId: "sub-anon-1" })}\n` },
+      ])
+      const watcher3 = yield* makeSubagentWatcher({ fs, seed: "r3", sessionId: "sess-anon", homes: [home] })
+      const anonReg = yield* watcher3.registerSpawn("c1", "r3:sub:c1", { role: null, typeName: "self", prompt: null, model: null, workspace: null })
+      assert.deepStrictEqual(anonReg, { threadId: "sub-anon-1", conversationId: "sub-anon-1", linked: true, others: [] })
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+  )
 })

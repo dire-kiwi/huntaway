@@ -31,16 +31,23 @@ export interface SubagentWatcherOptions {
   readonly homes: ReadonlyArray<string>
 }
 
+export interface LinkedSubagent {
+  readonly toolCallId: string
+  readonly conversationId: string
+}
+
 export interface SpawnRegistration {
   readonly threadId: string
   readonly conversationId: string | null
   readonly linked: boolean
+  /** Previously unlinked calls reconciled against newly discovered parent spawns during this registration. */
+  readonly others: ReadonlyArray<LinkedSubagent>
 }
 
 export interface PollResult {
   readonly lines: ReadonlyArray<SubagentLine>
   /** Previously unlinked `invoke_subagent` calls that just matched a `conversationId` from `transcript.jsonl`. */
-  readonly linked: ReadonlyArray<{ readonly toolCallId: string; readonly conversationId: string }>
+  readonly linked: ReadonlyArray<LinkedSubagent>
 }
 
 export interface SubagentWatcher {
@@ -58,8 +65,8 @@ export interface SubagentWatcher {
   readonly active: Effect.Effect<boolean>
   /** Poll interval: `"200 millis"` while any subagent is running/pending, `"1 second"` while completed subagents exist, or `null` when none exist. */
   readonly pollInterval: Effect.Effect<"200 millis" | "1 second" | null>
-  /** Final poll plus closing any subagents still marked running when the adapter exits. */
-  readonly finish: Effect.Effect<ReadonlyArray<SubagentLine>>
+  /** Final poll plus closing any subagents still marked running when the adapter exits (`"failed"` on agent crash). */
+  readonly finish: (outcome?: "normal" | "failed") => Effect.Effect<PollResult>
 }
 
 interface FileCursor {
@@ -114,9 +121,18 @@ const promptsMatch = (a: string | null, b: string | null): boolean => {
   return false
 }
 
-/** Whether `spawn` matches `call` by role and prompt (for out-of-order parallel spawns). */
-const matchesInput = (a: SubagentLaunchInput, b: SubagentLaunchInput): boolean =>
-  (a.role !== null && a.role === b.role && (a.prompt === null || b.prompt === null || promptsMatch(a.prompt, b.prompt))) || promptsMatch(a.prompt, b.prompt)
+/** Whether two launch inputs share at least one comparable field (prompt or role). */
+const canCompare = (a: SubagentLaunchInput, b: SubagentLaunchInput): boolean => (a.prompt !== null && b.prompt !== null) || (a.role !== null && b.role !== null)
+
+/** Whether two comparable launch inputs match by role and prompt (allowing compact-transcript prefix matches). */
+const matchesInput = (a: SubagentLaunchInput, b: SubagentLaunchInput): boolean => {
+  const sameRole = a.role !== null && b.role !== null && a.role === b.role
+  if (a.prompt !== null && b.prompt !== null) {
+    if (!promptsMatch(a.prompt, b.prompt)) return false
+    return a.role === null || b.role === null || sameRole
+  }
+  return sameRole
+}
 
 export const makeSubagentWatcher = (options: SubagentWatcherOptions): Effect.Effect<SubagentWatcher> =>
   Effect.sync(() => {
@@ -253,18 +269,40 @@ export const makeSubagentWatcher = (options: SubagentWatcherOptions): Effect.Eff
       return { spawns, messages }
     })
 
-    const takeUnlinked = (input: SubagentLaunchInput): UnlinkedCall | null => {
-      if (unlinkedCalls.length === 0) return null
-      const exact = unlinkedCalls.findIndex((c) => matchesInput(c.input, input))
-      const idx = exact >= 0 ? exact : 0
-      return unlinkedCalls.splice(idx, 1)[0] ?? null
+    const takeMatchingUnclaimed = (input: SubagentLaunchInput, allowFallback: boolean): ParentSpawn | null => {
+      const idx = unclaimedSpawns.findIndex((s) => (allowFallback ? !canCompare(input, s.input) : canCompare(input, s.input) && matchesInput(input, s.input)))
+      if (idx < 0) return null
+      return unclaimedSpawns.splice(idx, 1)[0] ?? null
     }
 
-    const takeUnclaimed = (input: SubagentLaunchInput): ParentSpawn | null => {
-      if (unclaimedSpawns.length === 0) return null
-      const exact = unclaimedSpawns.findIndex((s) => matchesInput(s.input, input))
-      const idx = exact >= 0 ? exact : 0
-      return unclaimedSpawns.splice(idx, 1)[0] ?? null
+    const reconcilePass = (allowFallback: boolean, out: Array<LinkedSubagent>): void => {
+      let i = 0
+      while (i < unlinkedCalls.length) {
+        const call = unlinkedCalls[i]
+        if (call === undefined) break
+        const spawn = takeMatchingUnclaimed(call.input, allowFallback)
+        if (spawn === null) {
+          i++
+          continue
+        }
+        unlinkedCalls.splice(i, 1)
+        addTracked({
+          conversationId: spawn.created.conversationId,
+          threadId: call.threadId,
+          parentThreadId: sessionId,
+          parentConversationId: sessionId,
+          logPath: spawn.created.logPath,
+          model: call.input.model ?? spawn.input.model,
+        })
+        out.push({ toolCallId: call.toolCallId, conversationId: spawn.created.conversationId })
+      }
+    }
+
+    const reconcile = (): ReadonlyArray<LinkedSubagent> => {
+      const linked: Array<LinkedSubagent> = []
+      reconcilePass(false, linked)
+      reconcilePass(true, linked)
+      return linked
     }
 
     /** Poll one tracked subagent (and any newly spawned nested children) for new Codex lines. */
@@ -343,7 +381,13 @@ export const makeSubagentWatcher = (options: SubagentWatcherOptions): Effect.Eff
         const { spawns, messages } = yield* pollParent
         for (const s of spawns) unclaimedSpawns.push(s)
         for (const m of messages) pendingMessages.push(m)
-        const matched = takeUnclaimed(input)
+        const others: Array<LinkedSubagent> = []
+        // First pass: exact role/prompt matches for previously unlinked calls, then this call.
+        reconcilePass(false, others)
+        let matched = takeMatchingUnclaimed(input, false)
+        // Second pass: fall back only where role and prompt can't be compared on either side.
+        reconcilePass(true, others)
+        if (matched === null) matched = takeMatchingUnclaimed(input, true)
         if (matched !== null) {
           const convId = matched.created.conversationId
           addTracked({
@@ -352,35 +396,20 @@ export const makeSubagentWatcher = (options: SubagentWatcherOptions): Effect.Eff
             parentThreadId: sessionId,
             parentConversationId: sessionId,
             logPath: matched.created.logPath,
-            model: input.model,
+            model: input.model ?? matched.input.model,
           })
-          return { threadId: convId, conversationId: convId, linked: true }
+          return { threadId: convId, conversationId: convId, linked: true, others }
         }
         unlinkedCalls.push({ toolCallId, threadId: fallbackThreadId, input })
-        return { threadId: fallbackThreadId, conversationId: null, linked: false }
+        return { threadId: fallbackThreadId, conversationId: null, linked: false, others }
       })
 
     const poll: Effect.Effect<PollResult> = Effect.gen(function* () {
       const lines: Array<SubagentLine> = []
-      const linked: Array<{ readonly toolCallId: string; readonly conversationId: string }> = []
       const { spawns, messages } = yield* pollParent
+      for (const s of spawns) unclaimedSpawns.push(s)
       for (const m of messages) pendingMessages.push(m)
-      for (const spawn of spawns) {
-        const call = takeUnlinked(spawn.input)
-        if (call !== null) {
-          addTracked({
-            conversationId: spawn.created.conversationId,
-            threadId: call.threadId,
-            parentThreadId: sessionId,
-            parentConversationId: sessionId,
-            logPath: spawn.created.logPath,
-            model: call.input.model ?? spawn.input.model,
-          })
-          linked.push({ toolCallId: call.toolCallId, conversationId: spawn.created.conversationId })
-        } else {
-          unclaimedSpawns.push(spawn)
-        }
-      }
+      const linked = reconcile()
       for (const msg of pendingMessages.splice(0)) {
         const entry = tracked.get(msg.sender)
         if (entry === undefined || msg.content === "") continue
@@ -439,18 +468,19 @@ export const makeSubagentWatcher = (options: SubagentWatcherOptions): Effect.Eff
     const active = Effect.sync(isFast)
     const pollInterval = Effect.sync((): "200 millis" | "1 second" | null => (isFast() ? "200 millis" : tracked.size > 0 ? "1 second" : null))
 
-    const finish = Effect.gen(function* () {
-      const { lines } = yield* poll
-      const out: Array<SubagentLine> = [...lines]
-      for (const entry of tracked.values()) {
-        if (entry.state.status === "running") {
-          const endStatus = entry.state.summary !== null ? "completed" : "stopped"
-          entry.state = { ...entry.state, status: endStatus }
-          out.push(subagentStatusLine(entry.state.parentThreadId, entry.state.threadId, `${entry.state.itemPrefix}:finish`, endStatus, entry.state.summary))
+    const finish = (outcome: "normal" | "failed" = "normal"): Effect.Effect<PollResult> =>
+      Effect.gen(function* () {
+        const { lines, linked } = yield* poll
+        const out: Array<SubagentLine> = [...lines]
+        for (const entry of tracked.values()) {
+          if (entry.state.status === "running") {
+            const endStatus = outcome === "failed" ? "failed" : entry.state.summary !== null ? "completed" : "stopped"
+            entry.state = { ...entry.state, status: endStatus }
+            out.push(subagentStatusLine(entry.state.parentThreadId, entry.state.threadId, `${entry.state.itemPrefix}:finish`, endStatus, entry.state.summary))
+          }
         }
-      }
-      return out
-    })
+        return { lines: out, linked }
+      })
 
     return { seedExisting, registerSpawn, poll, wake, markKilled, active, pollInterval, finish }
   })

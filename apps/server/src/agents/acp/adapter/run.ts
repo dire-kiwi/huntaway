@@ -278,6 +278,7 @@ export const runAdapter = (
             if (name === INVOKE_SUBAGENT && status === "completed") {
               const fallback = `${seed}:sub:${u.fields.toolCallId}`
               const reg = yield* subagents.registerSpawn(u.fields.toolCallId, fallback, parseSubagentInput(rawInput))
+              for (const link of reg.others) state = markSubagentWatched(state, link.toolCallId, link.conversationId)
               const enriched: SessionUpdate =
                 reg.conversationId !== null && (u.fields.rawOutput === undefined || u.fields.rawOutput === null)
                   ? { _tag: u._tag, fields: { ...u.fields, rawOutput: { conversationId: reg.conversationId } } }
@@ -315,11 +316,16 @@ export const runAdapter = (
       })
 
     /** The adapter is done: drain remaining subagent updates and complete any trailing text. */
-    const finish = Effect.gen(function* () {
-      const remaining = yield* subagents.finish
-      if (remaining.length > 0) yield* emit(remaining)
-      yield* step(settle(state))
-    })
+    const drainSubagents = (outcome: "normal" | "failed") =>
+      Effect.gen(function* () {
+        const remaining = yield* subagents.finish(outcome)
+        for (const link of remaining.linked) state = markSubagentWatched(state, link.toolCallId, link.conversationId)
+        if (remaining.lines.length > 0) yield* emit(remaining.lines)
+      })
+    const finish = Effect.andThen(
+      drainSubagents("normal"),
+      Effect.suspend(() => step(settle(state))),
+    )
 
     while (true) {
       const got = yield* Queue.take(events).pipe(Effect.orElseSucceed((): Event => ({ k: "agent", v: null })))
@@ -348,9 +354,11 @@ export const runAdapter = (
         const m = got.v
         if (m === null) {
           const reason = yield* exitedReason(agent, state.turnId !== null ? "before the turn ended" : "while the run was waiting for input")
-          // What the board was asked is no longer wanted, and the turn going failed.
+          // What the board was asked is no longer wanted, running subagents are settled, and the turn going failed.
           yield* dropPending
+          yield* drainSubagents("failed")
           if (state.turnId !== null) yield* step(endTurn(state, { _tag: "Failed", message: reason }))
+          else yield* step(settle(state))
           return yield* fail(reason)
         }
         if (m._tag === "Response") {
