@@ -1,12 +1,13 @@
-import { Clock, Effect, FileSystem, Layer, Ref, Schema } from "effect"
+import { Clock, Effect, FileSystem, Layer, Ref, Result, Schema } from "effect"
 import type { AgentModel } from "@huntaway/contracts"
 import { commandLine, isAntigravity } from "@huntaway/shared"
 import { Proc } from "../../platform/Proc.ts"
 import { ServerConfig } from "../../platform/ServerConfig.ts"
 import { AgentConfigRepo } from "../../profiles/AgentConfigRepo.ts"
 import type { AgentConfigRow } from "../../profiles/AgentConfigRepo.ts"
-import { AcpQueries, AcpUnavailable, acpConfigModelsWith, modelsFromListing, signInReason } from "../AcpQueries.ts"
+import { AcpQueries, AcpUnavailable, acpConfigModelsWith, modelsFromListing, signInReason, titleFromTurn } from "../AcpQueries.ts"
 import { acpHomeEnv, configDir } from "../configEnv.ts"
+import type { TitleAnswer } from "../TitleModel.ts"
 import { AcpSpec } from "./spec.ts"
 import { antigravityLimits } from "./usage.ts"
 
@@ -26,6 +27,7 @@ import { antigravityLimits } from "./usage.ts"
 /** How long the models are kept. */
 const MODELS_FOR_MS = 600_000
 const QUERY_TIMEOUT = "30 seconds"
+const TITLE_TIMEOUT = "60 seconds"
 /** `acp-run --list-models`' exit code for an agent that isn't signed in. */
 const SIGNED_OUT = 3
 
@@ -139,6 +141,55 @@ export const AcpQueriesLive = Layer.effect(
       return read ?? (yield* new AcpUnavailable({ reason: "Antigravity's limits didn't read" }))
     })
 
-    return AcpQueries.of({ models, configModels: acpConfigModelsWith(repo, models), limits })
+    const title = Effect.fn("AcpQueries.title")(function* (cfg: AgentConfigRow, instructions: string, input: string) {
+      if (config.exe === null)
+        return {
+          reply: Result.fail("this server wasn't started by its launcher (bin/huntaway), so it can't ask an ACP agent"),
+          spent: null,
+        } satisfies TitleAnswer
+      const exe = config.exe
+      const run = yield* Effect.scoped(
+        Effect.gen(function* () {
+          const dir = yield* fs.makeTempDirectoryScoped({ directory: config.tmpDir, prefix: "huntaway-acp-" })
+          const { program, args } = commandLine(cfg.command)
+          const spec: AcpSpec = {
+            cwd: dir,
+            program,
+            args,
+            session_id: null,
+            model: null,
+            effort: null,
+            cheap_model: true,
+            mode: "default",
+            system_prompt: instructions,
+            input: false,
+            requests_on_output: false,
+            mcp_servers: [],
+          }
+          const file = `${dir}/spec.json`
+          yield* fs.writeFileString(file, yield* encodeSpec(spec))
+          return yield* proc.run(exe, ["acp-run", file], {
+            cwd: dir,
+            timeout: TITLE_TIMEOUT,
+            env: { ...config.agentEnv, ...acpHomeEnv(cfg, config.home) },
+            stdin: input,
+          })
+        }),
+      ).pipe(Effect.result)
+      if (Result.isFailure(run)) {
+        const e = run.failure
+        return { reply: Result.fail(e._tag === "ProcFailed" ? e.reason : e.message), spent: null } satisfies TitleAnswer
+      }
+      const out = run.success
+      const turn = titleFromTurn(out.stdout)
+      if (out.code === SIGNED_OUT) return { reply: Result.fail(signInReason(cfg.command)), spent: turn.spent } satisfies TitleAnswer
+      if (out.code !== 0)
+        return { reply: Result.fail(turn.error ?? (lastLine(out.stderr) || `acp-run exited with ${out.code}`)), spent: turn.spent } satisfies TitleAnswer
+      if (turn.error !== null) return { reply: Result.fail(turn.error), spent: turn.spent } satisfies TitleAnswer
+      if (!turn.completed) return { reply: Result.fail("acp-run exited before writing a title"), spent: turn.spent } satisfies TitleAnswer
+      return { reply: Result.succeed(turn.title), spent: turn.spent } satisfies TitleAnswer
+    })
+
+    return AcpQueries.of({ models, configModels: acpConfigModelsWith(repo, models), limits, title })
   }),
 )

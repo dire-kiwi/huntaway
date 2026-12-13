@@ -1317,7 +1317,9 @@ was the reference for the protocol and Antigravity's dialect.
   title names an MCP call.
 - **Elsewhere**: an ACP run's tokens are `countAcp` (Codex's counting, runtime `acp`, no rollout file, each run on its
   own: the adapter's totals start at zero every run, a resumed session's too); it never reviews
-  its own waits; its titles are written by Claude Code as when there's no config; no window restarts, and no usage limits but Antigravity's (below);
+  its own waits; its titles are written by its own agent (`AcpQueries.title`, HE-168: a one-off `huntaway acp-run`
+  turn in a fresh temp folder with `cheap_model: true`, no MCP servers and `mode: "default"`, picking the session's
+  cheapest model and lowest effort, tokens recorded with runtime `acp`); no window restarts, and no usage limits but Antigravity's (below);
   no Claude skills (`AgentTools.taskSkills` gives none); its prompts are the non-Claude texts (`codex: true` and `acp`:
   no Codex `wait` or apps notes); `host.info`'s `agent_clis` has `acp` when `agy` is on the PATH.
 - **Antigravity's plan limits** (HE-150): `AcpQueries.limits` runs `agy usage --json` (1.5.22 and later) for a config with

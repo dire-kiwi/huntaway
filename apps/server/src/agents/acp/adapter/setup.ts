@@ -8,9 +8,11 @@ import { AcpError, METHOD_NOT_FOUND } from "../rpc.ts"
 import type { AcpAgent, AgentMessage } from "../rpc.ts"
 import {
   asksNothing,
+  cheapModel,
   currentMode,
   effortChoice,
   fullAccess,
+  lowestEffort,
   modeChoice,
   modelChoice,
   reportsModes,
@@ -253,9 +255,10 @@ export const applySettings = (agent: AcpAgent, opened: Opened, spec: AcpSpec) =>
   Effect.gen(function* () {
     let session = opened.session
     const warnings: Array<Line> = []
+    const cheap = spec.cheap_model === true
     for (const set of [
-      (s: SessionResponse) => apply(agent, opened.sessionId, s, modelChoice(s, spec.model)),
-      (s: SessionResponse) => apply(agent, opened.sessionId, s, effortChoice(s, spec.effort)),
+      (s: SessionResponse) => apply(agent, opened.sessionId, s, modelChoice(s, spec.model ?? (cheap ? cheapModel(s) : null))),
+      (s: SessionResponse) => apply(agent, opened.sessionId, s, effortChoice(s, spec.effort ?? (cheap ? lowestEffort(s) : null))),
       (s: SessionResponse) => applyMode(agent, opened, s, spec.mode),
     ]) {
       const r = yield* set(session)
