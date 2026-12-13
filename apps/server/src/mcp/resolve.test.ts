@@ -23,7 +23,7 @@ describe("resolve", () => {
       const projects = yield* Projects
       yield* projects.update(old.id, { archived: true })
       deep(keys(yield* m.list("list_projects", {}), "key"), ["personal:API", "personal:IA", "personal:OS", "personal:WEB"])
-      deep(keys(yield* m.list("list_tasks", { project_id: "all" }), "key"), ["personal:IA-1", "personal:OS-1"])
+      deep(sorted(keys(yield* m.list("list_tasks", { project_id: "all" }), "key")), ["personal:IA-1", "personal:OS-1"])
       deep([(yield* m.ok("get_project", { project_id: "OLD" }))["archived"], (yield* m.ok("get_project", { project_id: "IA" }))["archived"]], [true, false])
       inc(yield* m.err("create_task", { project_id: "OLD", title: "more", start: false }), "is archived")
 
