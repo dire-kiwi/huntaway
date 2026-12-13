@@ -32,7 +32,7 @@ describe.skipIf(shim === null)("an ACP agent's run on a whole server", () => {
         Effect.gen(function* () {
           const watched = yield* foldThread(socket, task.id, http)
           const ended = yield* waitTask(socket, (t) => t.id === task.id && !t.running && t.status === "in_review")
-          assert.isTrue((yield* http["tasks.send"]({ id: task.id, text: "fake-ask-permission\nfake-board-call list_projects {}" })).running)
+          assert.isTrue((yield* http["tasks.send"]({ id: task.id, text: "fake-ask-permission\nfake-board-call list_projects {}\nfake-subagent" })).running)
           const state = yield* Fiber.join(watched)
           yield* Fiber.join(ended)
           return state
@@ -47,7 +47,14 @@ describe.skipIf(shim === null)("an ACP agent's run on a whole server", () => {
       const board = items.find((i) => i.type === "tool_call" && i.name === "list_projects")
       assert.deepStrictEqual(board?.type === "tool_call" ? [board.kind, board.server, board.status] : null, ["mcp", "huntaway", "completed"])
       assert.include(board?.type === "tool_call" ? (board.result?.content ?? "") : "", "Web")
-      const reply = items.find((i) => i.type === "assistant_message")
+      const sub = items.find((i) => i.type === "tool_call" && i.kind === "subagent")
+      assert.deepStrictEqual(
+        sub?.type === "tool_call" ? [sub.name, sub.title, sub.subagent?.status, sub.subagent?.agent_type, sub.subagent?.model, sub.subagent?.summary] : null,
+        ["Agent", "Code Reader", "completed", "research", "gemini-3.5-flash-lite", "Subagent finished cleanly."],
+      )
+      const childNames = items.filter((i) => i.parent_id === sub?.id).map((i) => (i.type === "tool_call" ? `${i.type}:${i.name}:${i.status}` : i.type))
+      assert.deepStrictEqual(childNames, ["reasoning", "tool_call:Read:completed", "tool_call:Bash:completed", "assistant_message"])
+      const reply = items.find((i) => i.type === "assistant_message" && i.parent_id === undefined)
       assert.notStrictEqual(reply?.type === "assistant_message" ? reply.text : "", "")
       assert.deepStrictEqual(
         seen?.requests.map((r) => [r.type, r.resolution?.outcome, r.metadata?.["agent"], r.metadata?.["codex"] !== undefined]),

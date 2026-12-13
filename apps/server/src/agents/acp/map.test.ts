@@ -3,6 +3,7 @@ import { applyEvents, initialState as threadState, TaskId, Timestamp } from "@hu
 import type { Item, SavedEvent, Snapshot, ToolCall } from "@huntaway/contracts"
 import { commandLine, commandWords } from "@huntaway/shared"
 import { Option, Result } from "effect"
+import { todosAfter } from "../../threads/Threads.ts"
 import { jsonText } from "../claude/tools.ts"
 import { field } from "../codex/items.ts"
 import { decodeLine } from "../codex/lines.ts"
@@ -248,6 +249,94 @@ describe("ACP to Codex lines", () => {
     const tot = { inputTokens: 130, cachedInputTokens: 30, outputTokens: 20, reasoningOutputTokens: 5, totalTokens: 150 }
     const zero = { inputTokens: 0, cachedInputTokens: 0, outputTokens: 0, reasoningOutputTokens: 0, totalTokens: 0 }
     eq([usage.at(-1), usage[0]], [usageOf(tot, { ...tot, totalTokens: 5000 }), usageOf(zero, { ...zero, totalTokens: 5000 })])
+  })
+
+  it("maps Antigravity update_steps tool calls to TodoWrite plans and updates Task.todos", () => {
+    const r = makeRun()
+    r.turn()
+    const initialSteps = [
+      { title: "Check config", status: "in_progress" },
+      { title: "Run tests", status: "pending" },
+      { title: "Skip lint", status: "skipped" },
+      { title: "Handle failure", status: "failed" },
+    ]
+    r.acp({
+      sessionUpdate: "tool_call",
+      toolCallId: "call_1",
+      name: "update_steps",
+      kind: "other",
+      title: "Run update_steps",
+      status: "in_progress",
+      rawInput: { steps: initialSteps },
+    })
+    assert.strictEqual(r.items().length, 0)
+
+    r.acp({
+      sessionUpdate: "tool_call_update",
+      toolCallId: "call_1",
+      name: "update_steps",
+      kind: "other",
+      title: "Run update_steps",
+      status: "completed",
+      rawInput: { steps: initialSteps },
+    })
+    assert.strictEqual(r.items().filter((i) => i.type === "tool_call" && i.server === "acp").length, 0)
+    assert.deepStrictEqual(r.call("TodoWrite").todos, [
+      { text: "Check config", status: "in_progress" },
+      { text: "Run tests", status: "pending" },
+      { text: "Skip lint", status: "completed" },
+      { text: "Handle failure", status: "pending" },
+    ])
+    assert.deepStrictEqual(todosAfter(r.items()), [
+      { text: "Check config", status: "in_progress" },
+      { text: "Run tests", status: "pending" },
+      { text: "Skip lint", status: "completed" },
+      { text: "Handle failure", status: "pending" },
+    ])
+
+    r.acp({
+      sessionUpdate: "tool_call",
+      toolCallId: "call_bad",
+      name: "update_steps",
+      kind: "other",
+      title: "Run update_steps",
+      status: "in_progress",
+      rawInput: { steps: [{ title: "Broken", status: "pending" }] },
+    })
+    r.acp({ sessionUpdate: "tool_call_update", toolCallId: "call_bad", status: "failed" })
+    assert.strictEqual(r.call("TodoWrite").todos?.length, 4)
+
+    const doneSteps = [
+      { title: "Check config", status: "done" },
+      { title: "Run tests", status: "done" },
+      { title: "Skip lint", status: "skipped" },
+    ]
+    r.acp({
+      sessionUpdate: "tool_call",
+      toolCallId: "call_2",
+      name: "update_steps",
+      kind: "other",
+      title: "Run update_steps",
+      status: "in_progress",
+      rawInput: { steps: doneSteps },
+    })
+    r.acp({ sessionUpdate: "tool_call_update", toolCallId: "call_2", status: "completed" })
+    assert.strictEqual(r.items().filter((i) => i.type === "tool_call" && i.kind === "todo").length, 1)
+    assert.deepStrictEqual(r.call("TodoWrite").todos, [
+      { text: "Check config", status: "completed" },
+      { text: "Run tests", status: "completed" },
+      { text: "Skip lint", status: "completed" },
+    ])
+    assert.deepStrictEqual(todosAfter(r.items()), [])
+
+    const asked = askPermission(r.state(), 99, {
+      toolCall: { toolCallId: "call_perm", name: "update_steps", kind: "other", title: "Run update_steps", rawInput: { steps: doneSteps } },
+      options: [{ optionId: "allow", kind: "allow_once", name: "Allow" }],
+    })
+    const req = asked.lines.find((l) => l["method"] === "acp/requestPermission")
+    assert.isDefined(req)
+    const classified = classify({ id: 99, method: "acp/requestPermission", params: req?.["params"], item: req?.["item"] })
+    assert.strictEqual(classified._tag === "Prompt" ? classified.tool_name : classified._tag, "TodoWrite")
   })
 
   it("Antigravity questions, acp/requestPermission fallbacks, stop reasons, and cached tokens", () => {

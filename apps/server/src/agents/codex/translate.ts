@@ -241,6 +241,7 @@ const map = (out: Out, method: string, p: unknown, emittedAtMs: number | null): 
         subagentStarted(out, id, sender, {
           prompt: field(thread, "preview"),
           description: field(thread, "agentNickname"),
+          title: field(thread, "title"),
           subagent_type: strField(thread, "agentRole") ?? strField(spawn, "agent_role"),
         })
       }
@@ -349,14 +350,21 @@ const subagentStarted = (
   out: Out,
   thread: string,
   sender: string | null,
-  meta: { readonly prompt?: unknown; readonly description?: unknown; readonly model?: unknown; readonly subagent_type?: unknown },
+  meta: {
+    readonly prompt?: unknown
+    readonly description?: unknown
+    readonly title?: unknown
+    readonly model?: unknown
+    readonly subagent_type?: unknown
+  },
 ): void => {
   const ctx = out.ctx
   if (thread === ctx.session) return
   const id = subagentId(thread)
   const parent = sender !== null && sender !== ctx.session ? subagentId(sender) : undefined
   const prompt = typeof meta.prompt === "string" ? meta.prompt : ""
-  const description = truncate(prompt === "" ? (typeof meta.description === "string" ? meta.description : "") : prompt, DESCRIPTION_MAX)
+  const title = textOf(meta.title)
+  const description = truncate(title ?? (prompt === "" ? (typeof meta.description === "string" ? meta.description : "") : prompt), DESCRIPTION_MAX)
   const had = out.call(id)
   if (had === undefined && out.has(id)) return
   const it: ToolCall = had ?? {

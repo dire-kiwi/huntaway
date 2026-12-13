@@ -75,6 +75,8 @@ const ACP_TOOL_MAP: Readonly<Record<string, string>> = {
   fetch: "WebFetch",
   execute: "Bash",
   think: "Think",
+  invoke_subagent: "Agent",
+  update_steps: "TodoWrite",
 }
 
 export const acpTool = (tool: string): string => {

@@ -2,7 +2,7 @@ import { Effect, FileSystem, Option, Queue, Random } from "effect"
 import type { Cause, Scope, Stream } from "effect"
 import type { ChildProcessSpawner } from "effect/process"
 import { toJson } from "../../../platform/columns.ts"
-import { forwardUntilNull, inputOf, parseJson, readAdapterInput, replayUserMessage } from "../../adapterSupport.ts"
+import { forwardUntilNull, inputOf, isRecord, parseJson, readAdapterInput, replayUserMessage } from "../../adapterSupport.ts"
 import type { AdapterInput } from "../../adapterSupport.ts"
 import { field, strField } from "../../codex/items.ts"
 import {
@@ -11,6 +11,7 @@ import {
   cancelled,
   endTurn,
   initialState,
+  markSubagentWatched,
   modelLine,
   outcomeFor,
   rejected,
@@ -23,12 +24,15 @@ import {
 } from "../map.ts"
 import type { AcpState, Pending, Step, TurnEnd } from "../map.ts"
 import { decodePermission, decodePrompt, sessionUpdate } from "../protocol.ts"
+import type { SessionUpdate } from "../protocol.ts"
 import { acpAgent, INVALID_PARAMS } from "../rpc.ts"
 import type { AgentMessage } from "../rpc.ts"
 import { currentModel, fullAccess } from "../session.ts"
 import { specFromJson } from "../spec.ts"
+import { INVOKE_SUBAGENT, MANAGE_SUBAGENTS, SEND_MESSAGE, parseSubagentInput } from "../subagents.ts"
 import type { AdapterError } from "./setup.ts"
 import { agentServers, applySettings, errorText, exitedReason, fail, initialize, openSession, redactor, redactStrings, refuse } from "./setup.ts"
+import { makeSubagentWatcher } from "./subagents.ts"
 
 export { inputOf }
 
@@ -38,6 +42,8 @@ export interface AdapterIo {
   readonly warn: (text: string) => Effect.Effect<void>
   readonly version: string
   readonly exe: string | null
+  /** Candidate `.gemini` home folders where Antigravity writes `brain/<id>/.system_generated/logs/transcript.jsonl`. */
+  readonly transcriptHomes?: ReadonlyArray<string> | undefined
 }
 
 const CANCEL_GRACE = "10 seconds"
@@ -47,6 +53,7 @@ type Event =
   | { readonly k: "agent"; readonly v: AgentMessage | null }
   | { readonly k: "line"; readonly v: AdapterInput | null }
   | { readonly k: "grace"; readonly turn: string }
+  | { readonly k: "subagents" }
 
 const makeSeed = Effect.gen(function* () {
   const a = yield* Random.nextIntBetween(0, 2 ** 31)
@@ -77,11 +84,14 @@ export const runAdapter = (
     const mcp = agentServers(spec.mcp_servers, init.agentCapabilities?.mcpCapabilities?.http === true, io.exe)
     const opened = yield* openSession(agent, init, spec, mcp.servers)
     const sessionId = opened.sessionId
+    const seed = yield* makeSeed
     let state: AcpState = initialState(
-      yield* makeSeed,
+      seed,
       sessionId,
       spec.mcp_servers.map((s) => s.name),
     )
+    const subagents = yield* makeSubagentWatcher({ fs, seed, sessionId, homes: io.transcriptHomes ?? [] })
+    if (!opened.fresh) yield* subagents.seedExisting
     yield* emit([threadStarted(state), ...opened.warnings, ...mcp.warnings.map(warning)])
     const settings = yield* applySettings(agent, opened, spec)
     yield* emit([...settings.warnings, modelLine(state, currentModel(settings.session) ?? spec.model ?? "")])
@@ -134,13 +144,103 @@ export const runAdapter = (
         return yield* agent.respond(m.id, outcome)
       })
 
-    const finish = Effect.suspend(() => step(settle(state)))
+    const pollSubagents = Effect.gen(function* () {
+      const res = yield* subagents.poll
+      for (const link of res.linked) state = markSubagentWatched(state, link.toolCallId, link.conversationId)
+      if (res.lines.length > 0) yield* emit(res.lines)
+    })
+
+    let pollingSubagents = false
+    const ensureSubagentPolling = Effect.gen(function* () {
+      if (pollingSubagents || (yield* subagents.pollInterval) === null) return
+      pollingSubagents = true
+      yield* Effect.gen(function* () {
+        while (true) {
+          const interval = yield* subagents.pollInterval
+          if (interval === null) break
+          yield* Effect.sleep(interval)
+          yield* Queue.offer(events, { k: "subagents" })
+        }
+        pollingSubagents = false
+      }).pipe(Effect.forkScoped)
+    })
+
+    const onSessionUpdate = (u: SessionUpdate) =>
+      Effect.gen(function* () {
+        if (u._tag === "ToolCall" || u._tag === "ToolCallUpdate") {
+          const prev = state.tools.get(u.fields.toolCallId)
+          if (prev?.done !== true) {
+            const name = (u.fields.name ?? prev?.fields.name ?? "").trim()
+            const status = u.fields.status ?? prev?.fields.status
+            const rawInput = u.fields.rawInput ?? prev?.fields.rawInput
+            if (name === INVOKE_SUBAGENT && status === "completed") {
+              const fallback = `${seed}:sub:${u.fields.toolCallId}`
+              const reg = yield* subagents.registerSpawn(u.fields.toolCallId, fallback, parseSubagentInput(rawInput))
+              for (const link of reg.others) state = markSubagentWatched(state, link.toolCallId, link.conversationId)
+              const enriched: SessionUpdate =
+                reg.conversationId !== null && (u.fields.rawOutput === undefined || u.fields.rawOutput === null)
+                  ? { _tag: u._tag, fields: { ...u.fields, rawOutput: { conversationId: reg.conversationId } } }
+                  : u
+              yield* step(update(state, enriched))
+              if (reg.conversationId !== null) state = markSubagentWatched(state, u.fields.toolCallId, reg.conversationId)
+              yield* pollSubagents
+              yield* ensureSubagentPolling
+              return
+            }
+            if (name === SEND_MESSAGE && status === "completed") {
+              yield* step(update(state, u))
+              const recipient = isRecord(rawInput) ? (strField(rawInput, "Recipient") ?? strField(rawInput, "recipient")) : null
+              if (recipient !== null) {
+                yield* subagents.wake(recipient)
+                yield* ensureSubagentPolling
+              }
+              return
+            }
+            if (name === MANAGE_SUBAGENTS && status === "completed") {
+              yield* step(update(state, u))
+              if (isRecord(rawInput)) {
+                const action = strField(rawInput, "Action") ?? strField(rawInput, "action")
+                if (action === "kill_all") {
+                  yield* pollSubagents
+                  const closed = yield* subagents.markKilled("all")
+                  if (closed.length > 0) yield* emit(closed)
+                } else if (action === "kill" && Array.isArray(rawInput["ConversationIds"])) {
+                  const ids = rawInput["ConversationIds"].filter((x: unknown): x is string => typeof x === "string")
+                  if (ids.length > 0) {
+                    yield* pollSubagents
+                    const closed = yield* subagents.markKilled(ids)
+                    if (closed.length > 0) yield* emit(closed)
+                  }
+                }
+              }
+              return
+            }
+          }
+        }
+        yield* step(update(state, u))
+      })
+
+    const drainSubagents = (outcome: "normal" | "failed") =>
+      Effect.gen(function* () {
+        const remaining = yield* subagents.finish(outcome)
+        for (const link of remaining.linked) state = markSubagentWatched(state, link.toolCallId, link.conversationId)
+        if (remaining.lines.length > 0) yield* emit(remaining.lines)
+      })
+    const finish = Effect.andThen(
+      drainSubagents("normal"),
+      Effect.suspend(() => step(settle(state))),
+    )
 
     while (true) {
       const got = yield* Queue.take(events).pipe(Effect.orElseSucceed((): Event => ({ k: "agent", v: null })))
+      if (got.k === "subagents") {
+        yield* pollSubagents
+        continue
+      }
       if (got.k === "grace") {
         if (state.turnId !== got.turn) continue
         yield* agent.kill
+        yield* pollSubagents
         yield* step(endTurn(state, { _tag: "Stopped", stopReason: "cancelled", usage: null }))
         yield* emit([warning("The agent didn't stop within 10 seconds of being cancelled, so it was stopped.")])
         if (held.length > 0) {
@@ -158,7 +258,9 @@ export const runAdapter = (
         if (m === null) {
           const reason = yield* exitedReason(agent, state.turnId !== null ? "before the turn ended" : "while the run was waiting for input")
           yield* dropPending
+          yield* drainSubagents("failed")
           if (state.turnId !== null) yield* step(endTurn(state, { _tag: "Failed", message: reason }))
+          else yield* step(settle(state))
           return yield* fail(reason)
         }
         if (m._tag === "Response") {
@@ -174,6 +276,7 @@ export const runAdapter = (
                   onSome: (r): TurnEnd => ({ _tag: "Stopped", stopReason: r.stopReason ?? "end_turn", usage: r.usage ?? null }),
                 })
           yield* dropPending
+          yield* pollSubagents
           yield* step(endTurn(state, end))
           if (held.length > 0) {
             const taken = held
@@ -187,7 +290,7 @@ export const runAdapter = (
           if (of !== null && of !== sessionId) continue
           const u = Option.getOrUndefined(sessionUpdate(field(m.params, "update")))
           if (u === undefined) yield* io.warn(`skipping a session/update the adapter couldn't read: ${yield* toJson(m.params)}`)
-          else yield* step(update(state, u))
+          else yield* onSessionUpdate(u)
         } else if (m.method === "session/request_permission") {
           yield* onPermission(m)
         } else yield* refuse(agent, m)
