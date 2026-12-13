@@ -184,6 +184,9 @@ export const settingsTools = Effect.gen(function* () {
       if (params.default_permission_mode !== undefined) {
         patch.default_permission_mode = params.default_permission_mode === "" ? null : params.default_permission_mode
       }
+      if (params.image_generator !== undefined) {
+        patch.image_generator = params.image_generator === "" ? null : params.image_generator
+      }
       if (params.scratch_host !== undefined) {
         const s = given(params.scratch_host)
         patch.scratch_host = s === null ? null : LinkId.make(s)

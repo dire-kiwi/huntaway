@@ -15,6 +15,7 @@ import type { Caller } from "../mcp/tools/tests/calls.ts"
 import { AgentConfigs } from "../profiles/AgentConfigs.ts"
 import { Profiles } from "../profiles/Profiles.ts"
 import { Projects } from "../projects/Projects.ts"
+import { HostSettings } from "../settings/HostSettings.ts"
 import { Attachments } from "../tasks/Attachments.ts"
 import { TaskRepo } from "../tasks/TaskRepo.ts"
 import { TaskTmp } from "../tasks/TaskTmp.ts"
@@ -57,9 +58,135 @@ const withAntigravity = <A, E, R>(
     return yield* body(dir).pipe(Effect.scoped, Effect.provide(TestBoard({ exe: `${dir}/huntaway`, home: dir, antigravityBin: `${dir}/agy` })))
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer))
 
+/** A fake `codex` binary answering `codex app-server` JSON-RPC for GPT Image tests (HE-167). */
+const fakeCodex = (
+  dir: string,
+  how: "image" | "saved-path" | "nothing" | "signed-out" | "no-capability" | "usage-limit" | "text-file" = "image",
+) => `#!/usr/bin/env node
+const readline = require("node:readline");
+const fs = require("node:fs");
+const path = require("node:path");
+const logPath = "${dir}/codex-seen.jsonl";
+const how = "${how}";
+const send = (m) => process.stdout.write(JSON.stringify(m) + "\\n");
+const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d]);
+const record = (entry) => fs.appendFileSync(logPath, JSON.stringify({ codexHome: process.env.CODEX_HOME ?? "", ...entry }) + "\\n");
+
+const rl = readline.createInterface({ input: process.stdin });
+rl.on("line", (line) => {
+  if (!line.trim()) return;
+  const msg = JSON.parse(line);
+  record({ method: msg.method, params: msg.params });
+  if (msg.method === "initialize") return send({ id: msg.id, result: { userAgent: "fake-codex" } });
+  if (msg.method === "initialized") return;
+  if (msg.method === "account/read") {
+    return send({ id: msg.id, result: how === "signed-out" ? { account: null, requiresOpenaiAuth: true } : { account: { type: "chatgpt" }, requiresOpenaiAuth: true } });
+  }
+  if (msg.method === "modelProvider/capabilities/read") {
+    return send({ id: msg.id, result: { imageGeneration: how !== "no-capability", webSearch: true } });
+  }
+  if (msg.method === "config/read") {
+    return send({ id: msg.id, result: { config: { mcp_servers: { extra: { command: "x" } } } } });
+  }
+  if (msg.method === "thread/start") {
+    return send({ id: msg.id, result: { thread: { id: "codex-th-1" }, model: "gpt-test" } });
+  }
+  if (msg.method === "turn/start") {
+    const input = Array.isArray(msg.params?.input) ? msg.params.input : [];
+    const localImg = input.find((p) => p && p.type === "localImage");
+    if (localImg && typeof localImg.path === "string" && fs.existsSync(localImg.path)) {
+      record({ staged: path.basename(localImg.path) + ":" + fs.statSync(localImg.path).size });
+    }
+    send({ id: msg.id, result: { turn: { id: "turn-1" } } });
+    if (how === "image") {
+      send({
+        method: "item/completed",
+        params: {
+          threadId: "codex-th-1",
+          item: { type: "imageGeneration", id: "ig-1", status: "completed", result: png.toString("base64"), failure: null },
+        },
+      });
+    } else if (how === "saved-path") {
+      const saved = path.join("${dir}", "codex-saved.png");
+      fs.writeFileSync(saved, png);
+      send({
+        method: "item/completed",
+        params: {
+          threadId: "codex-th-1",
+          item: { type: "imageGeneration", id: "ig-1", status: "completed", fileId: "f-1", savedPath: saved, failure: null },
+        },
+      });
+    } else if (how === "text-file") {
+      send({
+        method: "item/completed",
+        params: {
+          threadId: "codex-th-1",
+          item: { type: "imageGeneration", id: "ig-1", status: "completed", result: Buffer.from("not an image").toString("base64"), failure: null },
+        },
+      });
+    } else if (how === "usage-limit") {
+      send({
+        method: "item/completed",
+        params: {
+          threadId: "codex-th-1",
+          item: { type: "imageGeneration", id: "ig-1", status: "failed", result: "", failure: { type: "usageLimitExceeded", limitId: "img", resetsAt: null } },
+        },
+      });
+    } else if (how === "nothing") {
+      send({
+        method: "item/completed",
+        params: { threadId: "codex-th-1", item: { type: "agentMessage", text: "I cannot draw that." } },
+      });
+    }
+    send({ method: "turn/completed", params: { threadId: "codex-th-1", turn: { id: "turn-1", status: "completed" } } });
+  }
+});
+`
+
+/** The board on a host whose fake Codex does `codexHow`, optionally alongside Antigravity. */
+const withGenerators = <A, E, R>(
+  body: (dir: string) => Effect.Effect<A, E, R>,
+  {
+    antigravity = false,
+    codex = true,
+    codexHow = "image",
+  }: { readonly antigravity?: boolean; readonly codex?: boolean; readonly codexHow?: Parameters<typeof fakeCodex>[1] } = {},
+) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem
+    const dir = yield* tempDir
+    if (antigravity) {
+      yield* fs.writeFileString(`${dir}/huntaway`, launcher(dir, "image"))
+      yield* fs.chmod(`${dir}/huntaway`, 0o755)
+      yield* fs.writeFileString(`${dir}/agy`, "")
+    }
+    if (codex) {
+      yield* fs.writeFileString(`${dir}/codex`, fakeCodex(dir, codexHow))
+      yield* fs.chmod(`${dir}/codex`, 0o755)
+    }
+    return yield* body(dir).pipe(
+      Effect.scoped,
+      Effect.provide(
+        TestBoard({
+          home: dir,
+          ...(antigravity ? { exe: `${dir}/huntaway`, antigravityBin: `${dir}/agy` } : {}),
+          ...(codex ? { codexBin: `${dir}/codex` } : {}),
+        }),
+      ),
+    )
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer))
+
 const Said = Schema.Struct({ content: Schema.Array(Schema.Unknown), isError: Schema.optional(Schema.Boolean) })
+const InitAnswer = Schema.Struct({ result: Schema.Struct({ instructions: Schema.String }) })
 const TextPart = Schema.Struct({ type: Schema.Literal("text"), text: Schema.String })
 const ImagePart = Schema.Struct({ type: Schema.Literal("image"), mimeType: Schema.String, data: Schema.String })
+
+const serverInstructions = (c: Pick<Caller, "agent">) =>
+  Effect.gen(function* () {
+    const answer = yield* (yield* McpServers).answer("images", "thread", { id: 1, method: "initialize", params: {} }, null, c.agent.run.id)
+    if (!Schema.is(InitAnswer)(answer)) return assert.fail("no initialize instructions")
+    return answer.result.instructions
+  })
 
 const call = (c: Pick<Caller, "agent">, tool: string, args: unknown) =>
   Effect.gen(function* () {
@@ -363,6 +490,140 @@ describe("images", () => {
             assert.deepStrictEqual(yield* (yield* Images).list(yield* projectOf(c)), [])
           }),
         { how },
+      ),
+    )
+
+  it.live("generates and edits images with GPT Image via Codex when only Codex is installed (HE-167)", () =>
+    withGenerators((dir) =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem
+        const c = yield* caller("ivan", "Board")
+        const project = yield* projectOf(c)
+        const servers = yield* McpServers
+        assert.deepStrictEqual(yield* servers.defined, [
+          { name: "images", preApproved: true, tools: ["generate_image", "edit_image", "list_images", "get_image", "attach_image"] },
+        ])
+        const instructions = yield* serverInstructions(c)
+        assert.include(instructions, "GPT Image (Codex)")
+
+        const said = yield* call(c, "generate_image", { ...BARN, aspect_ratio: "16:9" })
+        assert.isFalse(said.error, said.text)
+        assert.deepStrictEqual(said.images, ["image/png"])
+        const file = generatedImage(said.text) ?? assert.fail(said.text)
+        assert.strictEqual(file.name, "red-barn.png")
+
+        // Edit the generated gallery image with Codex.
+        const edited = yield* call(c, "edit_image", {
+          id: AttachmentId.make(file.id),
+          title: "Snowy barn",
+          prompt: "add falling snow",
+          aspect_ratio: "1:1",
+        })
+        assert.isFalse(edited.error, edited.text)
+        assert.deepStrictEqual(edited.images, ["image/png"])
+        assert.strictEqual((yield* (yield* Images).list(project)).length, 2)
+
+        const seen = yield* fs.readFileString(`${dir}/codex-seen.jsonl`)
+        assert.include(seen, '"features.image_generation":true')
+        assert.include(seen, '"features.shell_tool":false')
+        assert.include(seen, '"extra":{"enabled":false}')
+        assert.include(seen, "Aspect ratio: 16:9.")
+        assert.include(seen, BARN.prompt)
+        assert.include(seen, '"staged":"source.png:12"')
+        assert.include(seen, '"type":"localImage"')
+        assert.include(seen, "add falling snow")
+      }),
+    ),
+  )
+
+  it.live("uses the profile's Codex config CODEX_HOME and supports savedPath fallback (HE-167)", () =>
+    withGenerators(
+      (dir) =>
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem
+          const c = yield* caller("ivan", "Board")
+          const codexCfg = yield* (yield* AgentConfigs).create({ name: "codex-work", agent: "codex", config_dir: `${dir}/codex-work` })
+          yield* (yield* Profiles).update(c.profile.id, { claude_config_ids: [codexCfg.id] })
+          const said = yield* call(c, "generate_image", BARN)
+          assert.isFalse(said.error, said.text)
+          assert.deepStrictEqual(said.images, ["image/png"])
+          const seen = yield* fs.readFileString(`${dir}/codex-seen.jsonl`)
+          assert.include(seen, `"codexHome":"${dir}/codex-work"`)
+        }),
+      { codexHow: "saved-path" },
+    ),
+  )
+
+  it.live("switches between Antigravity and GPT Image via host setting and per-call override (HE-167)", () =>
+    withGenerators(
+      (dir) =>
+        Effect.gen(function* () {
+          const c = yield* caller("ivan", "Board")
+          const settings = yield* HostSettings
+
+          // Automatic prefers Antigravity (returns jpeg).
+          assert.include(yield* serverInstructions(c), 'Antigravity by default, or GPT Image (Codex) (pass `generator: "gpt_image"`)')
+          const auto = yield* call(c, "generate_image", BARN)
+          assert.isFalse(auto.error, auto.text)
+          assert.deepStrictEqual(auto.images, ["image/jpeg"])
+
+          // Per-call override to gpt_image (returns png).
+          const overrideGpt = yield* call(c, "generate_image", { ...BARN, generator: "gpt_image" })
+          assert.isFalse(overrideGpt.error, overrideGpt.text)
+          assert.deepStrictEqual(overrideGpt.images, ["image/png"])
+
+          // Host setting switched to gpt_image makes GPT Image the default.
+          yield* settings.update({ image_generator: "gpt_image" })
+          assert.include(yield* serverInstructions(c), 'GPT Image (Codex) by default, or Antigravity (pass `generator: "antigravity"`)')
+          const defaultGpt = yield* call(c, "generate_image", BARN)
+          assert.isFalse(defaultGpt.error, defaultGpt.text)
+          assert.deepStrictEqual(defaultGpt.images, ["image/png"])
+
+          // Per-call override back to antigravity.
+          const overrideAgy = yield* call(c, "generate_image", { ...BARN, generator: "antigravity" })
+          assert.isFalse(overrideAgy.error, overrideAgy.text)
+          assert.deepStrictEqual(overrideAgy.images, ["image/jpeg"])
+
+          // Ensure both backends actually ran.
+          const fs = yield* FileSystem.FileSystem
+          assert.isTrue(yield* fs.exists(`${dir}/seen`))
+          assert.isTrue(yield* fs.exists(`${dir}/codex-seen.jsonl`))
+        }),
+      { antigravity: true, codex: true },
+    ),
+  )
+
+  it.live("refuses an explicit generator override when that generator isn't installed (HE-167)", () =>
+    withGenerators(
+      () =>
+        Effect.gen(function* () {
+          const c = yield* caller("ivan", "Board")
+          const said = yield* call(c, "generate_image", { ...BARN, generator: "antigravity" })
+          assert.isTrue(said.error)
+          assert.include(said.text, "Antigravity CLI")
+        }),
+      { antigravity: false, codex: true },
+    ),
+  )
+
+  for (const [codexHow, says] of [
+    ["signed-out", "codex login"],
+    ["no-capability", "doesn't support image generation"],
+    ["usage-limit", "usage limit exceeded"],
+    ["nothing", "made no image. It said: I cannot draw that."],
+    ["text-file", "isn't an image"],
+  ] as const)
+    it.live(`says why Codex made no image: ${codexHow} (HE-167)`, () =>
+      withGenerators(
+        () =>
+          Effect.gen(function* () {
+            const c = yield* caller("ivan", "Board")
+            const said = yield* call(c, "generate_image", BARN)
+            assert.isTrue(said.error)
+            assert.include(said.text, says)
+            assert.deepStrictEqual(yield* (yield* Images).list(yield* projectOf(c)), [])
+          }),
+        { codexHow },
       ),
     )
 })
