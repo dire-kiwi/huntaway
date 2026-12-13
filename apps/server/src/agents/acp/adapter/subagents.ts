@@ -1,16 +1,19 @@
 import { Effect } from "effect"
 import type { FileSystem } from "effect"
 import {
+  fullTranscriptPath,
   initialParentTranscriptState,
   initialSubagentTranscriptState,
+  isFullTranscript,
   parseTranscriptLine,
-  siblingTranscriptPath,
+  siblingTranscriptPaths,
   stepParentTranscript,
   stepSubagentTranscript,
   subagentClosedLine,
   subagentStartedLines,
   subagentStatusLine,
   transcriptPaths,
+  truncatedPrefix,
 } from "../subagents.ts"
 import type { ParentSpawn, ParentTranscriptState, SubagentLaunchInput, SubagentLine, SubagentTranscriptState } from "../subagents.ts"
 
@@ -51,22 +54,27 @@ export interface SubagentWatcher {
   readonly wake: (id: string) => Effect.Effect<void>
   /** Mark killed subagent(s) stopped after a parent `manage_subagents` kill. */
   readonly markKilled: (ids: ReadonlyArray<string> | "all") => Effect.Effect<void>
-  /** Whether any subagent or pending spawn needs periodic polling. */
+  /** Whether any subagent or pending spawn is actively running (fast poll). */
   readonly active: Effect.Effect<boolean>
+  /** Poll interval: `"200 millis"` while any subagent is running/pending, `"1 second"` while completed subagents exist, or `null` when none exist. */
+  readonly pollInterval: Effect.Effect<"200 millis" | "1 second" | null>
   /** Final poll plus closing any subagents still marked running when the adapter exits. */
   readonly finish: Effect.Effect<ReadonlyArray<SubagentLine>>
 }
 
 interface FileCursor {
   path: string | null
+  full: boolean
   offset: number
 }
 
 interface Tracked {
   readonly conversationId: string
+  /** Optional `logAbsoluteUri` path reported by `Created the following subagent:` (usually compact `transcript.jsonl`). */
+  readonly hintPath: string | null
   cursor: FileCursor
   state: SubagentTranscriptState
-  /** Re-poll once after a parent `send_message` even if its last known status wasn't `running`. */
+  /** Re-poll fast after a parent `send_message` even if its last known status wasn't `running`. */
   woken: boolean
   /** Counter for unique parent-message status line ids. */
   noteSeq: number
@@ -95,15 +103,26 @@ const readAppended = (fs: FileSystem.FileSystem, cursor: FileCursor): Effect.Eff
       .filter((l) => l.trim() !== "")
   })
 
+/** Whether two prompts match, allowing a compact-transcript prompt truncated with `\n<truncated N bytes>` to match by prefix. */
+const promptsMatch = (a: string | null, b: string | null): boolean => {
+  if (a === null || b === null) return false
+  if (a === b) return true
+  const ap = truncatedPrefix(a)
+  if (ap !== null && ap !== "" && b.startsWith(ap)) return true
+  const bp = truncatedPrefix(b)
+  if (bp !== null && bp !== "" && a.startsWith(bp)) return true
+  return false
+}
+
 /** Whether `spawn` matches `call` by role and prompt (for out-of-order parallel spawns). */
 const matchesInput = (a: SubagentLaunchInput, b: SubagentLaunchInput): boolean =>
-  (a.role !== null && a.role === b.role && (a.prompt === null || b.prompt === null || a.prompt === b.prompt)) || (a.prompt !== null && a.prompt === b.prompt)
+  (a.role !== null && a.role === b.role && (a.prompt === null || b.prompt === null || promptsMatch(a.prompt, b.prompt))) || promptsMatch(a.prompt, b.prompt)
 
 export const makeSubagentWatcher = (options: SubagentWatcherOptions): Effect.Effect<SubagentWatcher> =>
   Effect.sync(() => {
     const { fs, seed, sessionId, homes } = options
     const parentCandidates = transcriptPaths(sessionId, homes)
-    const parentCursor: FileCursor = { path: null, offset: 0 }
+    const parentCursor: FileCursor = { path: null, full: false, offset: 0 }
     let parentState: ParentTranscriptState = initialParentTranscriptState
 
     /** Spawns discovered in the parent transcript not yet claimed by an ACP `invoke_subagent` `tool_call_update`. */
@@ -115,26 +134,52 @@ export const makeSubagentWatcher = (options: SubagentWatcherOptions): Effect.Eff
     /** Active or historical subagents tracked by their Antigravity `conversationId`. */
     const tracked = new Map<string, Tracked>()
 
-    /** Locate the parent transcript file on disk once it exists. */
+    /** Locate the parent transcript file on disk once it exists, preferring `transcript_full.jsonl`. */
     const findParent = Effect.gen(function* () {
       if (parentCursor.path !== null) return parentCursor.path
       for (const p of parentCandidates) {
         if (yield* fs.exists(p).pipe(Effect.orElseSucceed(() => false))) {
           parentCursor.path = p
+          parentCursor.full = isFullTranscript(p)
           return p
         }
       }
       return null
     })
 
-    const resolveLogPath = (conversationId: string, logPath: string | null): string | null => {
-      if (logPath !== null) return logPath
-      if (parentCursor.path !== null) {
-        const sib = siblingTranscriptPath(parentCursor.path, conversationId)
-        if (sib !== null) return sib
+    /** Candidate transcript paths for a subagent, checking every `transcript_full.jsonl` before `transcript.jsonl`. */
+    const subagentCandidates = (conversationId: string, hintPath: string | null): ReadonlyArray<string> => {
+      const fulls: Array<string> = []
+      const compacts: Array<string> = []
+      const add = (p: string | null) => {
+        if (p === null) return
+        if (isFullTranscript(p)) {
+          if (!fulls.includes(p)) fulls.push(p)
+        } else {
+          const full = fullTranscriptPath(p)
+          if (full !== null && !fulls.includes(full)) fulls.push(full)
+          if (!compacts.includes(p)) compacts.push(p)
+        }
       }
-      return transcriptPaths(conversationId, homes)[0] ?? null
+      add(hintPath)
+      if (parentCursor.path !== null) for (const p of siblingTranscriptPaths(parentCursor.path, conversationId)) add(p)
+      for (const p of transcriptPaths(conversationId, homes)) add(p)
+      return [...fulls, ...compacts]
     }
+
+    /** Locate a subagent's transcript on disk once it exists, preferring `transcript_full.jsonl`. */
+    const ensureCursor = (entry: Tracked): Effect.Effect<string | null> =>
+      Effect.gen(function* () {
+        if (entry.cursor.path !== null && (entry.cursor.full || entry.cursor.offset > 0)) return entry.cursor.path
+        for (const p of subagentCandidates(entry.conversationId, entry.hintPath)) {
+          if (yield* fs.exists(p).pipe(Effect.orElseSucceed(() => false))) {
+            entry.cursor.path = p
+            entry.cursor.full = isFullTranscript(p)
+            return p
+          }
+        }
+        return entry.cursor.path
+      })
 
     const addTracked = (args: {
       readonly conversationId: string
@@ -148,7 +193,8 @@ export const makeSubagentWatcher = (options: SubagentWatcherOptions): Effect.Eff
       if (existing !== undefined) return existing
       const entry: Tracked = {
         conversationId: args.conversationId,
-        cursor: { path: resolveLogPath(args.conversationId, args.logPath), offset: 0 },
+        hintPath: args.logPath,
+        cursor: { path: null, full: false, offset: 0 },
         state: initialSubagentTranscriptState({
           conversationId: args.conversationId,
           threadId: args.threadId,
@@ -167,12 +213,12 @@ export const makeSubagentWatcher = (options: SubagentWatcherOptions): Effect.Eff
     /** Advance one tracked subagent silently (used when seeding a resumed session's prior history). */
     const seedTracked = (entry: Tracked): Effect.Effect<void> =>
       Effect.gen(function* () {
-        if (entry.cursor.path === null) entry.cursor.path = resolveLogPath(entry.conversationId, null)
+        yield* ensureCursor(entry)
         const rawLines = yield* readAppended(fs, entry.cursor)
         for (const raw of rawLines) {
           const step = parseTranscriptLine(raw)
           if (step === null) continue
-          const res = stepSubagentTranscript(entry.state, step)
+          const res = stepSubagentTranscript(entry.state, step, entry.cursor.full)
           entry.state = res.state
           for (const nested of res.spawned) {
             const child = addTracked({
@@ -199,7 +245,7 @@ export const makeSubagentWatcher = (options: SubagentWatcherOptions): Effect.Eff
       for (const raw of rawLines) {
         const step = parseTranscriptLine(raw)
         if (step === null) continue
-        const res = stepParentTranscript(parentState, step)
+        const res = stepParentTranscript(parentState, step, parentCursor.full)
         parentState = res.state
         spawns.push(...res.spawns)
         messages.push(...res.messages)
@@ -224,14 +270,14 @@ export const makeSubagentWatcher = (options: SubagentWatcherOptions): Effect.Eff
     /** Poll one tracked subagent (and any newly spawned nested children) for new Codex lines. */
     const pollOne = (entry: Tracked, out: Array<SubagentLine>): Effect.Effect<void> =>
       Effect.gen(function* () {
-        if (entry.cursor.path === null) entry.cursor.path = resolveLogPath(entry.conversationId, null)
+        yield* ensureCursor(entry)
         const rawLines = yield* readAppended(fs, entry.cursor)
         if (rawLines.length > 0) entry.woken = false
         const spawnedNow: Array<Tracked> = []
         for (const raw of rawLines) {
           const step = parseTranscriptLine(raw)
           if (step === null) continue
-          const res = stepSubagentTranscript(entry.state, step)
+          const res = stepSubagentTranscript(entry.state, step, entry.cursor.full)
           entry.state = res.state
           out.push(...res.lines)
           for (const nested of res.spawned) {
@@ -353,8 +399,9 @@ export const makeSubagentWatcher = (options: SubagentWatcherOptions): Effect.Eff
           }
         }
       }
-      // Snapshot values so nested spawns appended during `pollOne` don't duplicate iteration.
-      const toPoll = [...tracked.values()].filter((e) => e.state.status === "running" || e.woken)
+      // Check every tracked subagent (completed ones too, so late wake-ups from timers, background tasks or messages
+      // are picked up); snapshot values so nested spawns appended during `pollOne` don't duplicate iteration.
+      const toPoll = [...tracked.values()]
       for (const entry of toPoll) yield* pollOne(entry, lines)
       return { lines, linked }
     })
@@ -388,7 +435,9 @@ export const makeSubagentWatcher = (options: SubagentWatcherOptions): Effect.Eff
         }
       })
 
-    const active = Effect.sync(() => unlinkedCalls.length > 0 || [...tracked.values()].some((e) => e.state.status === "running" || e.woken))
+    const isFast = () => unlinkedCalls.length > 0 || [...tracked.values()].some((e) => e.state.status === "running" || e.woken)
+    const active = Effect.sync(isFast)
+    const pollInterval = Effect.sync((): "200 millis" | "1 second" | null => (isFast() ? "200 millis" : tracked.size > 0 ? "1 second" : null))
 
     const finish = Effect.gen(function* () {
       const { lines } = yield* poll
@@ -403,5 +452,5 @@ export const makeSubagentWatcher = (options: SubagentWatcherOptions): Effect.Eff
       return out
     })
 
-    return { seedExisting, registerSpawn, poll, wake, markKilled, active, finish }
+    return { seedExisting, registerSpawn, poll, wake, markKilled, active, pollInterval, finish }
   })

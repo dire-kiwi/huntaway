@@ -253,11 +253,13 @@ export const runAdapter = (
 
     let pollingSubagents = false
     const ensureSubagentPolling = Effect.gen(function* () {
-      if (pollingSubagents || !(yield* subagents.active)) return
+      if (pollingSubagents || (yield* subagents.pollInterval) === null) return
       pollingSubagents = true
       yield* Effect.gen(function* () {
-        while (yield* subagents.active) {
-          yield* Effect.sleep("200 millis")
+        while (true) {
+          const interval = yield* subagents.pollInterval
+          if (interval === null) break
+          yield* Effect.sleep(interval)
           yield* Queue.offer(events, { k: "subagents" })
         }
         pollingSubagents = false

@@ -135,21 +135,38 @@ export const parseCreatedSubagent = (raw: unknown): CreatedSubagent | null => {
   return null
 }
 
-/** Where Antigravity writes a conversation's `transcript.jsonl`, under each candidate `.gemini` home. */
-export const transcriptPaths = (sessionId: string, homes: ReadonlyArray<string>): ReadonlyArray<string> =>
-  /^[A-Za-z0-9_-]+$/u.test(sessionId)
-    ? [...new Set(homes.map((h) => h.trim().replace(/\/+$/u, "")).filter((h) => h !== ""))].flatMap((base) =>
-        ["antigravity-cli", "antigravity-acp"].map((app) => `${base}/${app}/brain/${sessionId}/.system_generated/logs/transcript.jsonl`),
-      )
-    : []
-
-/** Sibling transcript path for `conversationId`, derived from a parent transcript's path (`.../brain/<parent>/...`). */
-export const siblingTranscriptPath = (parentTranscriptPath: string, conversationId: string): string | null => {
-  if (!/^[A-Za-z0-9_-]+$/u.test(conversationId)) return null
-  const idx = parentTranscriptPath.lastIndexOf("/brain/")
-  if (idx < 0) return null
-  return `${parentTranscriptPath.slice(0, idx)}/brain/${conversationId}/.system_generated/logs/transcript.jsonl`
+/** Where Antigravity writes a conversation's transcripts, preferring `transcript_full.jsonl` over `transcript.jsonl`. */
+export const transcriptPaths = (sessionId: string, homes: ReadonlyArray<string>): ReadonlyArray<string> => {
+  if (!/^[A-Za-z0-9_-]+$/u.test(sessionId)) return []
+  const dirs = [...new Set(homes.map((h) => h.trim().replace(/\/+$/u, "")).filter((h) => h !== ""))].flatMap((base) =>
+    ["antigravity-cli", "antigravity-acp"].map((app) => `${base}/${app}/brain/${sessionId}/.system_generated/logs`),
+  )
+  return [...dirs.map((d) => `${d}/transcript_full.jsonl`), ...dirs.map((d) => `${d}/transcript.jsonl`)]
 }
+
+/** Sibling `transcript_full.jsonl` for a `transcript.jsonl` path (or the path itself if already full); null otherwise. */
+export const fullTranscriptPath = (path: string): string | null => {
+  if (path.endsWith("/transcript_full.jsonl") || path === "transcript_full.jsonl") return path
+  if (path.endsWith("/transcript.jsonl")) return `${path.slice(0, -"/transcript.jsonl".length)}/transcript_full.jsonl`
+  if (path === "transcript.jsonl") return "transcript_full.jsonl"
+  return null
+}
+
+/** Whether `path` points to Antigravity's untruncated `transcript_full.jsonl` (whose `tool_calls[].args` are already decoded). */
+export const isFullTranscript = (path: string): boolean => path.endsWith("/transcript_full.jsonl") || path === "transcript_full.jsonl"
+
+/** Sibling transcript paths for `conversationId` derived from a parent transcript path, full first then compact. */
+export const siblingTranscriptPaths = (parentTranscriptPath: string, conversationId: string): ReadonlyArray<string> => {
+  if (!/^[A-Za-z0-9_-]+$/u.test(conversationId)) return []
+  const idx = parentTranscriptPath.lastIndexOf("/brain/")
+  if (idx < 0) return []
+  const dir = `${parentTranscriptPath.slice(0, idx)}/brain/${conversationId}/.system_generated/logs`
+  return [`${dir}/transcript_full.jsonl`, `${dir}/transcript.jsonl`]
+}
+
+/** Sibling compact transcript path for `conversationId`, derived from a parent transcript's path (`.../brain/<parent>/...`). */
+export const siblingTranscriptPath = (parentTranscriptPath: string, conversationId: string): string | null =>
+  siblingTranscriptPaths(parentTranscriptPath, conversationId)[1] ?? null
 
 // ---------- Codex-shaped subagent lines ----------
 
@@ -271,22 +288,110 @@ const decodeStep = Schema.decodeUnknownOption(Schema.fromJsonString(TranscriptSt
 /** Parse one JSONL line from Antigravity's `transcript.jsonl`; null for blank or unreadable lines. */
 export const parseTranscriptLine = (line: string): TranscriptStep | null => (line.trim() === "" ? null : Option.getOrNull(decodeStep(line)))
 
+const TRUNCATED_SUFFIX = /\n<truncated \d+ bytes>$/u
+
 /**
- * Antigravity's `transcript.jsonl` stores each `tool_calls[i].args` value as a JSON-encoded string (e.g. `"\"ls\""`,
- * `"5000"`, `"false"`). Unwrap each string value when it parses as JSON, keeping plain values as-is.
+ * Unescape a JSON-encoded string from compact `transcript.jsonl` that Antigravity cut off mid-string (e.g.
+ * `"Line 1\\nLine 2\n<truncated 1178 bytes>`), preserving any trailing `<truncated N bytes>` marker.
  */
-export const decodeTranscriptArgs = (raw: unknown): Readonly<Record<string, unknown>> => {
+export const unescapeTruncatedJsonString = (raw: string): string => {
+  if (!raw.startsWith('"')) return raw
+  const match = TRUNCATED_SUFFIX.exec(raw)
+  const suffix = match?.[0] ?? ""
+  const body = raw.slice(1, match === null ? raw.length : match.index)
+  let out = ""
+  for (let i = 0; i < body.length; i++) {
+    const ch = body[i]
+    if (ch !== "\\") {
+      if (ch === '"' && suffix === "" && i === body.length - 1) break
+      out += ch
+      continue
+    }
+    const next = body[i + 1]
+    if (next === undefined) break
+    switch (next) {
+      case '"':
+        out += '"'
+        i++
+        break
+      case "\\":
+        out += "\\"
+        i++
+        break
+      case "/":
+        out += "/"
+        i++
+        break
+      case "b":
+        out += "\b"
+        i++
+        break
+      case "f":
+        out += "\f"
+        i++
+        break
+      case "n":
+        out += "\n"
+        i++
+        break
+      case "r":
+        out += "\r"
+        i++
+        break
+      case "t":
+        out += "\t"
+        i++
+        break
+      case "u": {
+        const hex = body.slice(i + 2, i + 6)
+        if (/^[0-9a-fA-F]{4}$/u.test(hex)) {
+          out += String.fromCharCode(Number.parseInt(hex, 16))
+          i += 5
+        } else {
+          // Cut off mid-\uXXXX escape at the truncation point.
+          i = body.length
+        }
+        break
+      }
+      default:
+        out += next
+        i++
+        break
+    }
+  }
+  return out + suffix
+}
+
+/**
+ * Decode `tool_calls[i].args`. In `transcript_full.jsonl` (`full === true`), values are already decoded JSON values
+ * and strings must not be JSON-parsed. In compact `transcript.jsonl` (`full === false`), each value is a JSON-encoded
+ * string (possibly truncated past ~2 KB with `\n<truncated N bytes>`).
+ */
+export const decodeTranscriptArgs = (raw: unknown, full = false): Readonly<Record<string, unknown>> => {
   if (!isRecord(raw)) return {}
+  if (full) return raw
   const out: Record<string, unknown> = {}
   for (const [k, v] of Object.entries(raw)) {
     if (typeof v === "string") {
       const parsed = Option.getOrUndefined(decodeJson(v))
-      out[k] = parsed === undefined ? v : parsed
+      out[k] = parsed === undefined ? unescapeTruncatedJsonString(v) : parsed
     } else {
       out[k] = v
     }
   }
   return out
+}
+
+/** Prefix before Antigravity's `\n<truncated N bytes>` marker, or null if `text` is not truncated. */
+export const truncatedPrefix = (text: string): string | null => {
+  const match = TRUNCATED_SUFFIX.exec(text)
+  return match === null ? null : text.slice(0, match.index)
+}
+
+/** Extract the background task id from a `RUNNING` `GENERIC` step (e.g. `Tool is running as a background task with task id: ...`). */
+export const parseBackgroundTaskId = (content: string): string | null => {
+  const m = /Tool is running as a background task with task id:\s*(\S+)/u.exec(content)
+  return m?.[1]?.trim() || null
 }
 
 /** Strip Antigravity's `Created At:` / `Completed At:` header lines from a `GENERIC` tool result. */
@@ -335,6 +440,7 @@ export const initialParentTranscriptState: ParentTranscriptState = { lastStep: -
 export const stepParentTranscript = (
   state: ParentTranscriptState,
   step: TranscriptStep,
+  full = false,
 ): {
   readonly state: ParentTranscriptState
   readonly spawns: ReadonlyArray<ParentSpawn>
@@ -343,7 +449,7 @@ export const stepParentTranscript = (
   if (step.step_index <= state.lastStep) return { state, spawns: [], messages: [] }
   const nextBase: ParentTranscriptState = { ...state, lastStep: step.step_index }
   if (step.type === "PLANNER_RESPONSE") {
-    const calls = (step.tool_calls ?? []).map((tc) => ({ name: tc.name, args: decodeTranscriptArgs(tc.args) }))
+    const calls = (step.tool_calls ?? []).map((tc) => ({ name: tc.name, args: decodeTranscriptArgs(tc.args, full) }))
     return { state: { ...nextBase, pending: calls }, spawns: [], messages: [] }
   }
   if (step.type === "GENERIC") {
@@ -372,6 +478,8 @@ type PendingSubagentCall =
       readonly itemId: string
       readonly itemType: "commandExecution" | "mcpToolCall" | "dynamicToolCall"
       readonly startedItem: Readonly<Record<string, unknown>>
+      /** Daemon commands (`IsDaemon: true`) stay running intentionally and should not hold the subagent open. */
+      readonly isDaemon: boolean
     }
 
 export interface SubagentTranscriptState {
@@ -386,6 +494,10 @@ export interface SubagentTranscriptState {
   readonly model: string | null
   readonly summary: string | null
   readonly pending: ReadonlyArray<PendingSubagentCall>
+  /** Non-daemon background tasks (e.g. `run_command` / `schedule` returning `GENERIC` `RUNNING`) still awaited by this subagent. */
+  readonly backgroundTasks: ReadonlySet<string>
+  /** Nested child subagent conversationIds started by this subagent that haven't messaged back or been killed yet. */
+  readonly activeChildren: ReadonlySet<string>
 }
 
 export const initialSubagentTranscriptState = (args: {
@@ -401,6 +513,8 @@ export const initialSubagentTranscriptState = (args: {
   status: "running",
   summary: null,
   pending: [],
+  backgroundTasks: new Set(),
+  activeChildren: new Set(),
 })
 
 const mapSubagentTool = (
@@ -547,6 +661,7 @@ const childItemLine = (threadId: string, method: "item/started" | "item/complete
 export const stepSubagentTranscript = (
   state: SubagentTranscriptState,
   step: TranscriptStep,
+  full = false,
 ): {
   readonly state: SubagentTranscriptState
   readonly lines: ReadonlyArray<SubagentLine>
@@ -561,6 +676,25 @@ export const stepSubagentTranscript = (
   const n = step.step_index
 
   if (step.type === "SYSTEM_MESSAGE") {
+    const incoming = typeof step.content === "string" ? parseIncomingMessage(step.content) : null
+    if (incoming !== null) {
+      if (incoming.sender === "system" && incoming.content.includes("background tasks have been stopped")) {
+        next = { ...next, backgroundTasks: new Set(), activeChildren: new Set() }
+      } else {
+        // A NotificationTimeoutSeconds ping says "is still running"; only clear the task once it finishes.
+        const stillRunning = /\bis still running\b/iu.test(incoming.content)
+        if (!stillRunning && next.backgroundTasks.has(incoming.sender)) {
+          const tasks = new Set(next.backgroundTasks)
+          tasks.delete(incoming.sender)
+          next = { ...next, backgroundTasks: tasks }
+        }
+        if (next.activeChildren.has(incoming.sender)) {
+          const children = new Set(next.activeChildren)
+          children.delete(incoming.sender)
+          next = { ...next, activeChildren: children }
+        }
+      }
+    }
     // A new incoming message after this subagent had finished wakes it back up.
     if (n > 0 && next.status !== "running") {
       next = { ...next, status: "running", summary: null }
@@ -596,7 +730,7 @@ export const stepSubagentTranscript = (
     const calls = step.tool_calls ?? []
     const pending: Array<PendingSubagentCall> = []
     calls.forEach((tc, i) => {
-      const args = decodeTranscriptArgs(tc.args)
+      const args = decodeTranscriptArgs(tc.args, full)
       if (tc.name === SEND_MESSAGE && firstStr(args, ["Recipient", "recipient"]) === next.parentConversationId) {
         const message = firstRawStr(args, ["Message", "message"])
         if (message !== null && message.trim() !== "") {
@@ -612,18 +746,37 @@ export const stepSubagentTranscript = (
       }
       if (tc.name === MANAGE_SUBAGENTS) {
         const action = firstStr(args, ["Action", "action"])
-        if (action === "kill_all") killed = "all"
-        else if (action === "kill" && Array.isArray(args["ConversationIds"]) && killed !== "all") {
-          for (const id of args["ConversationIds"]) if (typeof id === "string" && id.trim() !== "") killed.push(id.trim())
+        if (action === "kill_all") {
+          killed = "all"
+          next = { ...next, activeChildren: new Set() }
+        } else if (action === "kill" && Array.isArray(args["ConversationIds"])) {
+          const children = new Set(next.activeChildren)
+          for (const id of args["ConversationIds"]) {
+            if (typeof id === "string" && id.trim() !== "") {
+              const trimmed = id.trim()
+              if (killed !== "all") killed.push(trimmed)
+              children.delete(trimmed)
+            }
+          }
+          next = { ...next, activeChildren: children }
+        }
+      }
+      if (tc.name === "manage_task" && firstStr(args, ["Action", "action"]) === "kill") {
+        const taskId = firstStr(args, ["TaskId", "taskId", "task_id"])
+        if (taskId !== null && next.backgroundTasks.has(taskId)) {
+          const tasks = new Set(next.backgroundTasks)
+          tasks.delete(taskId)
+          next = { ...next, backgroundTasks: tasks }
         }
       }
       const itemId = `${next.itemPrefix}:tool:${n}:${i}`
       const mapped = mapSubagentTool(itemId, tc.name, args)
       lines.push(childItemLine(next.threadId, "item/started", mapped.item))
-      pending.push({ kind: "tool", itemId, itemType: mapped.itemType, startedItem: mapped.item })
+      pending.push({ kind: "tool", itemId, itemType: mapped.itemType, startedItem: mapped.item, isDaemon: args["IsDaemon"] === true })
     })
     next = { ...next, pending }
 
+    const waiting = next.backgroundTasks.size > 0 || next.activeChildren.size > 0
     const content = rawStr(step.content)
     if (content !== null && content.trim() !== "") {
       // Avoid duplicating a trailing message that repeats the report already emitted from `send_message`.
@@ -631,7 +784,8 @@ export const stepSubagentTranscript = (
       if (!duplicateReport) {
         lines.push(childItemLine(next.threadId, "item/completed", { type: "agentMessage", id: `${next.itemPrefix}:msg:${n}`, text: content }))
       }
-      if (calls.length === 0 && next.summary === null) next = { ...next, summary: content }
+      // Don't treat an idle waiting message ("Waiting for vp check to finish.") as the final report.
+      if (calls.length === 0 && !waiting && next.summary === null) next = { ...next, summary: content }
     }
 
     const st = step.status ?? ""
@@ -641,7 +795,7 @@ export const stepSubagentTranscript = (
     } else if (st === "CANCELED" || st === "CANCELLED") {
       next = { ...next, status: "stopped" }
       lines.push(subagentStatusLine(next.parentThreadId, next.threadId, `${next.itemPrefix}:end:${n}`, "stopped", next.summary))
-    } else if (st === "DONE" && calls.length === 0) {
+    } else if (st === "DONE" && calls.length === 0 && !waiting) {
       next = { ...next, status: "completed" }
       lines.push(subagentStatusLine(next.parentThreadId, next.threadId, `${next.itemPrefix}:end:${n}`, "completed", next.summary))
     }
@@ -656,12 +810,27 @@ export const stepSubagentTranscript = (
       if (typeof step.content === "string") {
         const created = parseCreatedSubagent(stripStepHeader(step.content))
         if (created !== null) {
+          const children = new Set(next.activeChildren)
+          children.add(created.conversationId)
+          next = { ...next, activeChildren: children }
           spawned.push({ created, input: head.input })
           return { state: next, lines, spawned, killed }
         }
       }
-      // Failed nested invoke_subagent: show nothing more (or emit failed spawnAgent under this subagent).
       return { state: next, lines, spawned, killed }
+    }
+    if (!head.isDaemon) {
+      const bgId =
+        typeof step.content === "string"
+          ? (parseBackgroundTaskId(step.content) ?? (step.status === "RUNNING" ? `running:${n}` : null))
+          : step.status === "RUNNING"
+            ? `running:${n}`
+            : null
+      if (bgId !== null) {
+        const tasks = new Set(next.backgroundTasks)
+        tasks.add(bgId)
+        next = { ...next, backgroundTasks: tasks }
+      }
     }
     lines.push(childItemLine(next.threadId, "item/completed", completeSubagentTool(head, step)))
     return { state: next, lines, spawned, killed }

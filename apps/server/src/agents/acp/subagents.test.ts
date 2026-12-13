@@ -1,21 +1,26 @@
+import * as NodeServices from "@effect/platform-node/NodeServices"
 import { assert, describe, it } from "@effect/vitest"
 import { applyEvents, initialState as threadState, TaskId, Timestamp } from "@huntaway/contracts"
 import type { Item, SavedEvent, Snapshot, ToolCall } from "@huntaway/contracts"
-import { Option, Result } from "effect"
+import { Effect, FileSystem, Option, Result } from "effect"
 import { jsonText } from "../claude/tools.ts"
 import { decodeLine } from "../codex/lines.ts"
 import type { CodexLine } from "../codex/lines.ts"
 import { classify } from "../codex/requests.ts"
 import { emptyState, numbered, translate } from "../codex/translate.ts"
-import type { CodexState } from "../codex/translate.ts"
+import type { CodexEffect, CodexState } from "../codex/translate.ts"
+import { makeSubagentWatcher } from "./adapter/subagents.ts"
 import { answerPermission, askPermission, endTurn, initialState, markSubagentWatched, startTurn, threadStarted, update } from "./map.ts"
 import type { AcpState, Line, Pending } from "./map.ts"
 import { decodePermission, sessionUpdate } from "./protocol.ts"
 import {
   decodeTranscriptArgs,
   fileUriToPath,
+  fullTranscriptPath,
   initialParentTranscriptState,
   initialSubagentTranscriptState,
+  isFullTranscript,
+  parseBackgroundTaskId,
   parseCreatedSubagent,
   parseIncomingMessage,
   parseTranscriptLine,
@@ -24,9 +29,11 @@ import {
   stepSubagentTranscript,
   subagentStartedLines,
   transcriptPaths,
+  unescapeTruncatedJsonString,
 } from "./subagents.ts"
 
 const at = Timestamp.make("2026-12-13T03:45:00.000Z")
+const truncJson = (s: string, keep: number) => `${jsonText(s).slice(0, keep)}\n<truncated ${s.length - keep} bytes>`
 
 class Harness {
   state: AcpState = initialState("r1", "sess-1")
@@ -35,6 +42,7 @@ class Harness {
   session: string | null = null
   writeNo = 0
   readonly lines: Array<CodexLine> = []
+  readonly effects: Array<CodexEffect> = []
 
   constructor() {
     this.out([threadStarted(this.state)])
@@ -58,6 +66,7 @@ class Harness {
       for (const e of t.events) {
         this.snapshot = applyEvents(this.snapshot, [{ ...e, thread_id: TaskId.make("t"), seq: this.snapshot.seq + 1 } satisfies SavedEvent])
       }
+      this.effects.push(...t.effects)
       for (const e of t.effects) if (e._tag === "SessionStarted") this.session = e.sessionId
     }
   }
@@ -213,9 +222,17 @@ describe("Antigravity transcript parsing and child-thread translation (HE-170)",
     assert.strictEqual(fileUriToPath("file:///tmp/a%20b/t.jsonl"), "/tmp/a b/t.jsonl")
     assert.strictEqual(fileUriToPath("https://example.com/x"), null)
     assert.deepStrictEqual(transcriptPaths("sess-1", ["/home/u/.gemini", "/home/u/.gemini/"]), [
+      "/home/u/.gemini/antigravity-cli/brain/sess-1/.system_generated/logs/transcript_full.jsonl",
+      "/home/u/.gemini/antigravity-acp/brain/sess-1/.system_generated/logs/transcript_full.jsonl",
       "/home/u/.gemini/antigravity-cli/brain/sess-1/.system_generated/logs/transcript.jsonl",
       "/home/u/.gemini/antigravity-acp/brain/sess-1/.system_generated/logs/transcript.jsonl",
     ])
+    assert.strictEqual(
+      fullTranscriptPath("/home/u/.gemini/antigravity-cli/brain/s/.system_generated/logs/transcript.jsonl"),
+      "/home/u/.gemini/antigravity-cli/brain/s/.system_generated/logs/transcript_full.jsonl",
+    )
+    assert.isTrue(isFullTranscript("/x/transcript_full.jsonl"))
+    assert.isFalse(isFullTranscript("/x/transcript.jsonl"))
     assert.strictEqual(
       siblingTranscriptPath("/home/u/.gemini/antigravity-cli/brain/parent/.system_generated/logs/transcript.jsonl", "child-1"),
       "/home/u/.gemini/antigravity-cli/brain/child-1/.system_generated/logs/transcript.jsonl",
@@ -226,6 +243,21 @@ describe("Antigravity transcript parsing and child-thread translation (HE-170)",
       IsDaemon: false,
       raw: "plain",
     })
+    // Full transcripts already have decoded values; strings that look like JSON must not be parsed.
+    assert.deepStrictEqual(decodeTranscriptArgs({ Message: '"quoted"', Flag: "true", Count: 5000, Nested: { ok: true } }, true), {
+      Message: '"quoted"',
+      Flag: "true",
+      Count: 5000,
+      Nested: { ok: true },
+    })
+    assert.strictEqual(
+      unescapeTruncatedJsonString('"Wave 1B complete.\\n\\n### Summary\\n\\"quoted\\"\\u0021\\\n<truncated 1178 bytes>'),
+      'Wave 1B complete.\n\n### Summary\n"quoted"!\n<truncated 1178 bytes>',
+    )
+    assert.strictEqual(
+      parseBackgroundTaskId("Created At: t\nTool is running as a background task with task id: sub-1/task-82\nTask Description: vp check\n"),
+      "sub-1/task-82",
+    )
     assert.deepStrictEqual(
       parseIncomingMessage(
         "<SYSTEM_MESSAGE>\n[Message] timestamp=2026-12-13T03:35:37Z sender=sub-123 priority=MESSAGE_PRIORITY_HIGH content=Line 1\nLine 2\n</SYSTEM_MESSAGE>",
@@ -374,4 +406,365 @@ describe("Antigravity transcript parsing and child-thread translation (HE-170)",
     const bash = kids.find((i): i is ToolCall => i.type === "tool_call" && i.name === "Bash")
     assert.deepStrictEqual([bash?.command, bash?.result?.content, bash?.result?.exit_code], ["echo hi", "hi\n", 0])
   })
+
+  it.live("keeps a subagent running across a RUNNING background command and idle wait, then streams later work and final report", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem
+      const home = yield* fs.makeTempDirectoryScoped({ prefix: "acp-sub-bg-" })
+      const parentDir = `${home}/antigravity-cli/brain/sess-1/.system_generated/logs`
+      const childDir = `${home}/antigravity-cli/brain/sub-bg/.system_generated/logs`
+      yield* fs.makeDirectory(parentDir, { recursive: true })
+      yield* fs.makeDirectory(childDir, { recursive: true })
+      const parentLog = `${parentDir}/transcript_full.jsonl`
+      const childCompact = `${childDir}/transcript.jsonl`
+      const childFull = `${childDir}/transcript_full.jsonl`
+
+      const append = (path: string, steps: ReadonlyArray<unknown>) => fs.writeFileString(path, `${steps.map((s) => jsonText(s)).join("\n")}\n`, { flag: "a" })
+
+      yield* append(parentLog, [
+        {
+          step_index: 1,
+          type: "PLANNER_RESPONSE",
+          status: "DONE",
+          tool_calls: [{ name: "invoke_subagent", args: { Role: "Checker", TypeName: "self", Prompt: "Run vp check and report." } }],
+        },
+        {
+          step_index: 2,
+          type: "GENERIC",
+          status: "DONE",
+          content: `Created At: t\nCompleted At: t\nCreated the following subagent:\n${jsonText({ conversationId: "sub-bg", logAbsoluteUri: `file://${childCompact}` })}\n`,
+        },
+      ])
+
+      const h = new Harness()
+      const watcher = yield* makeSubagentWatcher({ fs, seed: "r1", sessionId: "sess-1", homes: [home] })
+      const reg = yield* watcher.registerSpawn("c1", "r1:sub:c1", {
+        role: "Checker",
+        typeName: "self",
+        prompt: "Run vp check and report.",
+        model: null,
+        workspace: null,
+      })
+      assert.strictEqual(reg.conversationId, "sub-bg")
+      h.out(
+        subagentStartedLines({
+          parentThreadId: "sess-1",
+          threadId: "sub-bg",
+          input: { role: "Checker", typeName: "self", prompt: "Run vp check and report.", model: null, workspace: null },
+          itemId: "r1:tool:c1",
+        }),
+      )
+
+      // Step 81-83: background command starts (GENERIC RUNNING), then subagent goes idle waiting for it.
+      yield* append(childFull, [
+        { step_index: 0, type: "SYSTEM_MESSAGE", status: "DONE", content: "Run vp check and report." },
+        {
+          step_index: 81,
+          type: "PLANNER_RESPONSE",
+          status: "DONE",
+          model: "gemini-4-neon-high",
+          tool_calls: [{ name: "run_command", args: { CommandLine: "effect-tsgo vp check", WaitMsBeforeAsync: 10000 } }],
+        },
+        {
+          step_index: 82,
+          type: "GENERIC",
+          status: "RUNNING",
+          content: "Created At: t\nTool is running as a background task with task id: sub-bg/task-82\nTask Description: effect-tsgo vp check\n",
+        },
+        {
+          step_index: 83,
+          type: "PLANNER_RESPONSE",
+          status: "DONE",
+          model: "gemini-4-neon-high",
+          content: "Waiting for `effect-tsgo vp check` to finish.",
+        },
+      ])
+      // Also write compact file to prove sibling transcript_full.jsonl is preferred.
+      yield* append(childCompact, [{ step_index: 0, type: "SYSTEM_MESSAGE", status: "DONE", content: "compact" }])
+
+      const p1 = yield* watcher.poll
+      h.out(p1.lines)
+      // Must NOT complete early or emit SubagentEnded while waiting on its background task.
+      assert.isTrue(yield* watcher.active)
+      assert.strictEqual(yield* watcher.pollInterval, "200 millis")
+      const mid = h.items.find((i): i is ToolCall => i.type === "tool_call" && i.id === "codex-agent-sub-bg")
+      assert.strictEqual(mid?.subagent?.status, "running")
+      assert.isUndefined(mid?.subagent?.summary)
+      assert.strictEqual(h.effects.filter((e) => e._tag === "SubagentEnded").length, 0)
+
+      // NotificationTimeoutSeconds "still running" ping must not clear the background task either.
+      yield* append(childFull, [
+        {
+          step_index: 84,
+          type: "SYSTEM_MESSAGE",
+          status: "DONE",
+          content:
+            '<SYSTEM_MESSAGE>\n[Message] timestamp=t sender=sub-bg/task-82 priority=MESSAGE_PRIORITY_HIGH content=Task id "sub-bg/task-82" is still running.\n</SYSTEM_MESSAGE>',
+        },
+        { step_index: 85, type: "PLANNER_RESPONSE", status: "DONE", content: "Still waiting." },
+      ])
+      h.out((yield* watcher.poll).lines)
+      assert.strictEqual(h.items.find((i): i is ToolCall => i.type === "tool_call" && i.id === "codex-agent-sub-bg")?.subagent?.status, "running")
+      assert.strictEqual(h.effects.filter((e) => e._tag === "SubagentEnded").length, 0)
+
+      // Background task finishes, waking the subagent for more work and its real final report.
+      yield* append(childFull, [
+        {
+          step_index: 86,
+          type: "SYSTEM_MESSAGE",
+          status: "DONE",
+          content:
+            '<SYSTEM_MESSAGE>\n[Message] timestamp=t sender=sub-bg/task-82 priority=MESSAGE_PRIORITY_HIGH content=Task id "sub-bg/task-82" finished with result:\nCommand exited with code 0.\n</SYSTEM_MESSAGE>',
+        },
+        {
+          step_index: 87,
+          type: "PLANNER_RESPONSE",
+          status: "DONE",
+          model: "gemini-4-neon-high",
+          tool_calls: [{ name: "read_file", args: { Path: "/w/summary.txt" } }],
+        },
+        { step_index: 88, type: "GENERIC", status: "DONE", content: "Created At: t\nCompleted At: t\n1: all green" },
+        {
+          step_index: 89,
+          type: "PLANNER_RESPONSE",
+          status: "DONE",
+          model: "gemini-4-neon-high",
+          tool_calls: [{ name: "send_message", args: { Recipient: "sess-1", Message: "vp check passed and summary.txt verified." } }],
+        },
+        { step_index: 90, type: "GENERIC", status: "DONE", content: 'Message sent to "sess-1".' },
+        { step_index: 91, type: "PLANNER_RESPONSE", status: "DONE", model: "gemini-4-neon-high", content: "Reported back." },
+      ])
+      h.out((yield* watcher.poll).lines)
+
+      const done = h.items.find((i): i is ToolCall => i.type === "tool_call" && i.id === "codex-agent-sub-bg")
+      assert.strictEqual(done?.subagent?.status, "completed")
+      assert.strictEqual(done?.subagent?.summary, "vp check passed and summary.txt verified.")
+      assert.strictEqual(h.effects.filter((e) => e._tag === "SubagentEnded").length, 1)
+      assert.isTrue(h.items.some((i) => i.parent_id === "codex-agent-sub-bg" && i.type === "tool_call" && i.name === "Read"))
+
+      // Even after completion, watcher keeps a slower poll interval and catches any unexpected later wake-up.
+      assert.isFalse(yield* watcher.active)
+      assert.strictEqual(yield* watcher.pollInterval, "1 second")
+      yield* append(childFull, [
+        {
+          step_index: 92,
+          type: "SYSTEM_MESSAGE",
+          status: "DONE",
+          content: "<SYSTEM_MESSAGE>\n[Message] timestamp=t sender=timer-1 priority=MESSAGE_PRIORITY_HIGH content=Late wake-up\n</SYSTEM_MESSAGE>",
+        },
+        {
+          step_index: 93,
+          type: "PLANNER_RESPONSE",
+          status: "DONE",
+          tool_calls: [{ name: "send_message", args: { Recipient: "sess-1", Message: "Late follow-up report." } }],
+        },
+        { step_index: 94, type: "GENERIC", status: "DONE", content: 'Message sent to "sess-1".' },
+        { step_index: 95, type: "PLANNER_RESPONSE", status: "DONE", content: "Late follow-up report." },
+      ])
+      h.out((yield* watcher.poll).lines)
+      const afterWake = h.items.find((i): i is ToolCall => i.type === "tool_call" && i.id === "codex-agent-sub-bg")
+      assert.strictEqual(afterWake?.subagent?.status, "completed")
+      assert.strictEqual(afterWake?.subagent?.summary, "Late follow-up report.")
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+  )
+
+  it.live("reads >2 KB reports and prompts cleanly from transcript_full.jsonl, and handles truncated compact transcript.jsonl fallback", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem
+      const home = yield* fs.makeTempDirectoryScoped({ prefix: "acp-sub-long-" })
+      const longPromptA = `Audit module A:\n${"A".repeat(2600)}\nEnd A.`
+      const longPromptB = `Audit module B:\n${"B".repeat(2600)}\nEnd B.`
+      const longReport = `Wave 1B complete (HE-166).\n\n### LOC Summary\n${"- item line\n".repeat(220)}Final total: 1234 LOC.`
+      assert.isAbove(longPromptA.length, 2500)
+      assert.isAbove(longReport.length, 2500)
+
+      // 1) Full transcript present: sibling transcript_full.jsonl is read untruncated with already-decoded args.
+      const parentDir = `${home}/antigravity-cli/brain/sess-full/.system_generated/logs`
+      const childADir = `${home}/antigravity-cli/brain/sub-a/.system_generated/logs`
+      const childBDir = `${home}/antigravity-cli/brain/sub-b/.system_generated/logs`
+      const nestedDir = `${home}/antigravity-cli/brain/sub-nested/.system_generated/logs`
+      for (const d of [parentDir, childADir, childBDir, nestedDir]) yield* fs.makeDirectory(d, { recursive: true })
+
+      const writeJsonl = (path: string, steps: ReadonlyArray<unknown>) => fs.writeFileString(path, `${steps.map((s) => jsonText(s)).join("\n")}\n`)
+
+      yield* writeJsonl(`${parentDir}/transcript_full.jsonl`, [
+        {
+          step_index: 1,
+          type: "PLANNER_RESPONSE",
+          status: "DONE",
+          tool_calls: [
+            { name: "invoke_subagent", args: { Role: "Auditor", TypeName: "research", Prompt: longPromptA } },
+            { name: "invoke_subagent", args: { Role: "Auditor", TypeName: "research", Prompt: longPromptB } },
+          ],
+        },
+        {
+          step_index: 2,
+          type: "GENERIC",
+          status: "DONE",
+          content: `Created the following subagent:\n${jsonText({ conversationId: "sub-a", logAbsoluteUri: `file://${childADir}/transcript.jsonl` })}\n`,
+        },
+        {
+          step_index: 3,
+          type: "GENERIC",
+          status: "DONE",
+          content: `Created the following subagent:\n${jsonText({ conversationId: "sub-b", logAbsoluteUri: `file://${childBDir}/transcript.jsonl` })}\n`,
+        },
+      ])
+      // Compact transcript_full.jsonl sibling for sub-a has >2 KB report and a >2 KB nested subagent prompt.
+      yield* writeJsonl(`${childADir}/transcript.jsonl`, [
+        { step_index: 0, type: "SYSTEM_MESSAGE", status: "DONE", content: "truncated" },
+        {
+          step_index: 1,
+          type: "PLANNER_RESPONSE",
+          status: "DONE",
+          tool_calls: [
+            {
+              name: "send_message",
+              args: { Recipient: '"sess-full"', Message: `"${longReport.slice(0, 120).replaceAll("\n", "\\n")}\n<truncated 2500 bytes>` },
+            },
+          ],
+          truncated_fields: ["tool_calls"],
+        },
+      ])
+      yield* writeJsonl(`${childADir}/transcript_full.jsonl`, [
+        { step_index: 0, type: "SYSTEM_MESSAGE", status: "DONE", content: longPromptA },
+        {
+          step_index: 1,
+          type: "PLANNER_RESPONSE",
+          status: "DONE",
+          model: "gemini-3.5-flash",
+          tool_calls: [{ name: "invoke_subagent", args: { Role: "Deep Dive", TypeName: "research", Prompt: longPromptB } }],
+        },
+        {
+          step_index: 2,
+          type: "GENERIC",
+          status: "DONE",
+          content: `Created the following subagent:\n${jsonText({ conversationId: "sub-nested", logAbsoluteUri: `file://${nestedDir}/transcript.jsonl` })}\n`,
+        },
+        {
+          step_index: 3,
+          type: "SYSTEM_MESSAGE",
+          status: "DONE",
+          content: "<SYSTEM_MESSAGE>\n[Message] timestamp=t sender=sub-nested priority=MESSAGE_PRIORITY_HIGH content=Nested ok\n</SYSTEM_MESSAGE>",
+        },
+        {
+          step_index: 4,
+          type: "PLANNER_RESPONSE",
+          status: "DONE",
+          model: "gemini-3.5-flash",
+          tool_calls: [{ name: "send_message", args: { Recipient: "sess-full", Message: longReport } }],
+        },
+        { step_index: 5, type: "GENERIC", status: "DONE", content: 'Message sent to "sess-full".' },
+        { step_index: 6, type: "PLANNER_RESPONSE", status: "DONE", model: "gemini-3.5-flash", content: "Done." },
+      ])
+
+      const watcherFull = yield* makeSubagentWatcher({ fs, seed: "r1", sessionId: "sess-full", homes: [home] })
+      // Register B BEFORE A (out-of-order completion of parallel spawns with identical Role "Auditor"): must match by prompt, not swap!
+      const regB = yield* watcherFull.registerSpawn("call_b", "r1:sub:call_b", {
+        role: "Auditor",
+        typeName: "research",
+        prompt: longPromptB,
+        model: null,
+        workspace: null,
+      })
+      const regA = yield* watcherFull.registerSpawn("call_a", "r1:sub:call_a", {
+        role: "Auditor",
+        typeName: "research",
+        prompt: longPromptA,
+        model: null,
+        workspace: null,
+      })
+      assert.strictEqual(regB.conversationId, "sub-b")
+      assert.strictEqual(regA.conversationId, "sub-a")
+
+      const h = new Harness()
+      h.out(
+        subagentStartedLines({
+          parentThreadId: "sess-full",
+          threadId: "sub-a",
+          input: { role: "Auditor", typeName: "research", prompt: longPromptA, model: null, workspace: null },
+          itemId: "r1:tool:call_a",
+        }),
+      )
+      h.out((yield* watcherFull.poll).lines)
+
+      const subA = h.items.find((i): i is ToolCall => i.type === "tool_call" && i.id === "codex-agent-sub-a")
+      assert.strictEqual(subA?.subagent?.status, "completed")
+      assert.strictEqual(subA?.subagent?.summary, longReport)
+      const reply = h.items.find((i) => i.parent_id === "codex-agent-sub-a" && i.type === "assistant_message")
+      assert.strictEqual(reply?.type === "assistant_message" ? reply.text : null, longReport)
+      const nested = h.items.find((i): i is ToolCall => i.type === "tool_call" && i.id === "codex-agent-sub-nested")
+      assert.strictEqual(nested?.metadata?.["prompt"], longPromptB)
+
+      // 2) Compact-only fallback (no transcript_full.jsonl): truncated >2 KB prompt still matches by prefix and truncated >2 KB report unescapes cleanly.
+      const compactParentDir = `${home}/antigravity-cli/brain/sess-compact/.system_generated/logs`
+      const compactChildDir = `${home}/antigravity-cli/brain/sub-compact-b/.system_generated/logs`
+      yield* fs.makeDirectory(compactParentDir, { recursive: true })
+      yield* fs.makeDirectory(compactChildDir, { recursive: true })
+      yield* writeJsonl(`${compactParentDir}/transcript.jsonl`, [
+        {
+          step_index: 1,
+          type: "PLANNER_RESPONSE",
+          status: "DONE",
+          tool_calls: [
+            { name: "invoke_subagent", args: { Role: '"Auditor"', TypeName: '"research"', Prompt: truncJson(longPromptA, 1800) } },
+            { name: "invoke_subagent", args: { Role: '"Auditor"', TypeName: '"research"', Prompt: truncJson(longPromptB, 1800) } },
+          ],
+          truncated_fields: ["tool_calls"],
+        },
+        {
+          step_index: 2,
+          type: "GENERIC",
+          status: "DONE",
+          content: `Created the following subagent:\n${jsonText({ conversationId: "sub-compact-a" })}\n`,
+        },
+        {
+          step_index: 3,
+          type: "GENERIC",
+          status: "DONE",
+          content: `Created the following subagent:\n${jsonText({ conversationId: "sub-compact-b", logAbsoluteUri: `file://${compactChildDir}/transcript.jsonl` })}\n`,
+        },
+      ])
+      yield* writeJsonl(`${compactChildDir}/transcript.jsonl`, [
+        { step_index: 0, type: "SYSTEM_MESSAGE", status: "DONE", content: "prompt" },
+        {
+          step_index: 1,
+          type: "PLANNER_RESPONSE",
+          status: "DONE",
+          tool_calls: [{ name: "send_message", args: { Recipient: '"sess-compact"', Message: truncJson(longReport, 1800) } }],
+          truncated_fields: ["tool_calls"],
+        },
+        { step_index: 2, type: "GENERIC", status: "DONE", content: 'Message sent to "sess-compact".' },
+        { step_index: 3, type: "PLANNER_RESPONSE", status: "DONE", content: "Done." },
+      ])
+
+      const watcherCompact = yield* makeSubagentWatcher({ fs, seed: "r2", sessionId: "sess-compact", homes: [home] })
+      // Register B before A again: prefix match on truncated prompt must match sub-compact-b, not swap to sub-compact-a!
+      const compactB = yield* watcherCompact.registerSpawn("cb", "r2:sub:cb", {
+        role: "Auditor",
+        typeName: "research",
+        prompt: longPromptB,
+        model: null,
+        workspace: null,
+      })
+      assert.strictEqual(compactB.conversationId, "sub-compact-b")
+
+      const hc = new Harness()
+      hc.out(
+        subagentStartedLines({
+          parentThreadId: "sess-compact",
+          threadId: "sub-compact-b",
+          input: { role: "Auditor", typeName: "research", prompt: longPromptB, model: null, workspace: null },
+          itemId: "r2:tool:cb",
+        }),
+      )
+      hc.out((yield* watcherCompact.poll).lines)
+      const subCompact = hc.items.find((i): i is ToolCall => i.type === "tool_call" && i.id === "codex-agent-sub-compact-b")
+      const summary = subCompact?.subagent?.summary ?? ""
+      assert.isTrue(summary.startsWith("Wave 1B complete (HE-166).\n\n### LOC Summary\n"))
+      assert.isFalse(summary.startsWith('"'))
+      assert.notInclude(summary, "\\n")
+      assert.match(summary, /\n<truncated \d+ bytes>$/u)
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+  )
 })
