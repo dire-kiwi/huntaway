@@ -14,14 +14,13 @@ describe("Backup", () => {
       const fs = yield* FileSystem.FileSystem
       const root = yield* fs.makeTempDirectoryScoped()
       const steps = yield* Ref.make<ReadonlyArray<StartupStep>>([])
-      const record = (step: StartupStep) => Ref.update(steps, (all) => [...all, step])
       yield* Effect.gen(function* () {
         const sql = (yield* Db).sql
         yield* sql`CREATE TABLE t (x BLOB)`
         yield* sql`INSERT INTO t VALUES (zeroblob(100000))`
         yield* (yield* Backup).beforeMigrate("2026-01-01-a", "2026-01-02-b")
       }).pipe(
-        Effect.provideService(StartupProgress, record),
+        Effect.provideService(StartupProgress, (step: StartupStep) => Ref.update(steps, (all) => [...all, step])),
         Effect.provide(
           Backup.layer.pipe(
             Layer.provideMerge(Db.layerMemory),
@@ -31,11 +30,8 @@ describe("Backup", () => {
         ),
       )
       const [step, ...more] = yield* Ref.get(steps)
-      assert.strictEqual(more.length, 0)
-      assert.strictEqual(step?.step, "backup")
-      assert.isTrue((step?.total ?? 0) > 100_000)
+      assert.deepStrictEqual([more.length, step?.step, (step?.total ?? 0) > 100_000, yield* fs.exists(step?.file ?? "")], [0, "backup", true, true])
       assert.match(step?.file ?? "", /\/backups\/board-2026-01-01-a-to-2026-01-02-b-.*Z\.db$/)
-      assert.isTrue(yield* fs.exists(step?.file ?? ""))
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
   )
 })

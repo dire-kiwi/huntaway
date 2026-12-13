@@ -19,20 +19,12 @@ export interface Caller {
 export const caller = (name = "p", projectName?: string) =>
   Effect.gen(function* () {
     const p = yield* profile(name)
-    const t =
-      projectName === undefined
-        ? yield* assistant(p)
-        : (yield* task(
-            yield* project(
-              p,
-              projectName,
-              projectName
-                .replace(/[^A-Za-z]/g, "")
-                .slice(0, 3)
-                .toUpperCase() || "PRJ",
-            ),
-            `${name}'s task`,
-          )).id
+    const key =
+      projectName
+        ?.replace(/[^A-Za-z]/g, "")
+        .slice(0, 3)
+        .toUpperCase() || "PRJ"
+    const t = projectName === undefined ? yield* assistant(p) : (yield* task(yield* project(p, projectName, key), `${name}'s task`)).id
     return { profile: p, task: t, agent: yield* fakeAgent({ task: t }) } satisfies Caller
   })
 

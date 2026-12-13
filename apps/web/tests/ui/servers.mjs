@@ -1,18 +1,5 @@
-// What the server and host checks fake (hostRelease, hostUpdate, releaseUpdate): a host's `admin.*` and what the hub
-// says of its hosts, where the old checks routed `/api/admin/*`, `/api/h/<host>/admin/*` and `/api/hosts` with
-// `page.route`. A test server never reaches GitHub or a real release, and its Rebuild & restart would rebuild this
-// checkout: every `admin.*` call that would start one is answered here.
 import { success } from "./harness.mjs"
 
-/**
- * Sits between the page and its servers on every RPC socket: the page's own (`/api/rpc`) and the relays to linked hosts
- * (`/api/relay/<ticket>`). `handle(request, via)` (`via` "rpc" or "relay") returns undefined to let a request through,
- * or an answer (`success(…)`, `failure(…)`) to give instead. `rewrite(tag, value, via)` may change what the server
- * answers to a request of `tag` (each of a stream's values), returning the value to give. Every request is recorded in
- * `calls` (`{ tag, payload, via }`). `push(event)` sends the page an event on its own board stream (`board.watch`):
- * give it a `seq` past the board's (1_000_000 and up), after which the server's own events are behind it and dropped.
- * Call it before the page opens.
- */
 export async function routeSockets(page, { handle = () => undefined, rewrite = (_tag, value, _via) => value } = {}) {
   const calls = []
   const sockets = []
@@ -37,7 +24,6 @@ export async function routeSockets(page, { handle = () => undefined, rewrite = (
     ws.onMessage((message) => {
       for (const line of String(message).split("\n").filter(Boolean)) {
         const r = JSON.parse(line)
-        // The page's acknowledgement of a chunk this gave it, which its server never sent.
         if (r._tag === "Ack" && r.requestId === at.watch && at.acks > 0) {
           at.acks--
           continue
@@ -68,7 +54,6 @@ export async function routeSockets(page, { handle = () => undefined, rewrite = (
 
 const ago = (s) => new Date(Date.now() - s * 1000).toISOString()
 
-/** A release block of `admin.status`: a server with `--release-updates` running 0.1.0, with 0.2.0 staged. */
 export function release(over = {}) {
   return {
     repo: "dire-kiwi/huntaway",
@@ -98,7 +83,6 @@ export function release(over = {}) {
   }
 }
 
-/** An `admin.status` answer: a server started an hour ago with no checkout, then `over`. */
 export const serverStatus = (over = {}) => ({
   boot_id: "b1",
   started_at: ago(3600),
@@ -111,12 +95,6 @@ export const serverStatus = (over = {}) => ({
   ...over,
 })
 
-/**
- * Answers `admin.status` (with `state()` over `serverStatus`), `admin.checkRelease`, `admin.updateRelease`,
- * `admin.rollback`, `admin.restart` and `admin.update` on the sockets `via` says (the page's own, "rpc", or the relays
- * to linked hosts, "relay"), recording what they were sent, and the `host.updateSettings` patches that go through.
- * `rewrite` is routeSockets'.
- */
 export async function fakeAdmin(page, via, state, { rewrite } = {}) {
   const calls = { check: 0, update: [], rollback: 0, restart: [], settings: [] }
   const { push } = await routeSockets(page, {

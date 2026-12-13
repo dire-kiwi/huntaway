@@ -792,6 +792,12 @@ export class Permissions extends Context.Service<Permissions>()("huntaway-server
           Stream.runHead,
           Effect.flatMap((found) => (Option.isSome(found) ? Effect.succeed(found.value) : Effect.never)),
         ),
+      notAsking: (call: string) =>
+        SubscriptionRef.changes(waiters).pipe(
+          Stream.filter((all) => ![...all.values()].some((w) => w.call === call)),
+          Stream.runHead,
+          Effect.asVoid,
+        ),
     }
   }),
 }) {

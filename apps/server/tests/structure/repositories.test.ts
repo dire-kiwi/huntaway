@@ -2,33 +2,24 @@ import { describe, expect, it } from "vite-plus/test"
 import { imports, isTest, listFiles, member, parse, parseFailure, resolveImport, walk } from "./sources.ts"
 import type { Import } from "./sources.ts"
 
-// docs/effect.md, Structural tests, rule 10: a repository (`*Repo.ts`, `*Store.ts`, files under a `store/` folder)
-// imports no process, network or file-system module and does not sleep, so a transaction (database statements and
-// pure code only, docs/plan/12-conventions.md, Concurrency and state) cannot contain a wait. Reads apps/server/src.
-
-const isRepository = (path: string) => !isTest(path) && (/(?:Repo|Store)\.tsx?$/.test(path) || path.includes("/store/"))
-
-/** Modules that do I/O: processes, sockets, HTTP, the file system. */
+const isRepository = (p: string) => !isTest(p) && (/(?:Repo|Store)\.tsx?$/.test(p) || p.includes("/store/"))
 const ioModule =
   /^(?:effect\/(?:process|http|socket|FileSystem)|@effect\/platform-node|(?:node:)?(?:fs|fs\/promises|child_process|net|http|https|http2|dgram|tls))(?:\/|$)/
-
-/** Services that do I/O, imported by name from the `effect` barrel or elsewhere. */
 const ioServices = new Set(["FileSystem", "ChildProcess", "ChildProcessSpawner", "HttpClient", "Socket"])
 
-const ioImport = (path: string, imported: Import): string | undefined => {
-  if (ioModule.test(imported.specifier)) return imported.specifier
-  const names = imported.names.filter((name) => ioServices.has(name))
-  if (names.length > 0) return `${names.join(", ")} from ${imported.specifier}`
-  if (resolveImport(path, imported.specifier) === "apps/server/src/platform/Proc.ts") return imported.specifier
-  return undefined
+const ioImport = (path: string, i: Import): string | undefined => {
+  if (ioModule.test(i.specifier)) return i.specifier
+  const names = i.names.filter((n) => ioServices.has(n))
+  if (names.length > 0) return `${names.join(", ")} from ${i.specifier}`
+  return resolveImport(path, i.specifier) === "apps/server/src/platform/Proc.ts" ? i.specifier : undefined
 }
 
 const violations = (path: string): ReadonlyArray<string> => {
   const parsed = parse(path)
   if (parsed.program === undefined) return parseFailure(parsed)
-  const found = imports(path).flatMap((imported) => {
-    const io = ioImport(path, imported)
-    return io === undefined ? [] : [`${path}:${imported.line}: a repository imports ${io}`]
+  const found = imports(path).flatMap((i) => {
+    const io = ioImport(path, i)
+    return io === undefined ? [] : [`${path}:${i.line}: a repository imports ${io}`]
   })
   walk(parsed.program, (node) => {
     const name = member(node)

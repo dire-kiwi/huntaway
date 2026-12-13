@@ -329,7 +329,7 @@ export class ToolCalls extends Context.Service<ToolCalls>()("huntaway-server/mcp
               return taken === undefined ? [undefined, new Map([...all, [input.call_id, mine]])] : [taken, all]
             },
           )
-          if (found === undefined) yield* FiberSet.run(fibers, Effect.interruptible(execute(input, mine)), { startImmediately: false })
+          if (found === undefined) yield* FiberSet.run(fibers, Effect.interruptible(execute(input, mine)))
           return found
         }),
       )

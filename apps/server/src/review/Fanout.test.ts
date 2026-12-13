@@ -1,6 +1,7 @@
 import * as NodeServices from "@effect/platform-node/NodeServices"
 import { assert, describe, it } from "@effect/vitest"
 import { Effect, FileSystem, Layer } from "effect"
+import type { Scope } from "effect"
 import { SqlClient } from "effect/sql"
 import type { Task, TaskId } from "@huntaway/contracts"
 import { fakeGitHub, git, tempDir, TestBoard } from "@huntaway/testing"
@@ -15,37 +16,42 @@ import { Tasks } from "../tasks/Tasks.ts"
 import { Threads } from "../threads/Threads.ts"
 import { Fanout, FanoutStopWait } from "./Fanout.ts"
 
-// The old review/fanout.test.ts: comparing tasks made from one prompt and picking one, on the whole board's services
-// with real worktrees, a bare `origin`, and the fake GitHub for closing pull requests.
-
 process.env["GIT_CONFIG_GLOBAL"] = "/dev/null"
 process.env["GIT_CONFIG_NOSYSTEM"] = "1"
 
 const ME = { host: "github.com", login: "me", token: "tok-me", active: true }
+type Env = Layer.Success<ReturnType<typeof TestBoard>> | Scope.Scope
+const eq = <T>(a: T, b: T, m?: string) => assert.deepStrictEqual(a, b, m)
+const is = <T>(a: T, b: T, m?: string) => assert.strictEqual(a, b, m)
 
 const fsDo = <A, E>(f: (fs: FileSystem.FileSystem) => Effect.Effect<A, E>) => Effect.flatMap(FileSystem.FileSystem, (fs) => f(fs).pipe(Effect.orDie))
 const exists = (p: string) => fsDo((fs) => fs.exists(p))
 const write = (p: string, text: string) => fsDo((fs) => fs.writeFileString(p, text))
-/** Whether `dir`'s repository has `ref` (the helper's git dies on a failure, which is taken as no). */
+const commit = (dir: string, msg: string) =>
+  git(dir, ["add", "."]).pipe(Effect.andThen(git(dir, ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", msg])))
 const hasRef = (dir: string, ref: string) =>
-  Effect.map(Effect.exit(git(dir, ["rev-parse", "--verify", "--quiet", ref])), (e) => e._tag === "Success" && e.value !== "")
+  Effect.exit(git(dir, ["rev-parse", "--verify", "--quiet", ref])).pipe(Effect.map((e) => e._tag === "Success" && e.value !== ""))
 const reload = (id: TaskId) => Effect.flatMap(TaskRepo, (r) => r.get(id)).pipe(Effect.map((t) => t ?? null))
 const notices = (id: TaskId) =>
-  Effect.map(Effect.flatMap(Threads, (t) => t.stored(id)).pipe(Effect.orDie), (s) => s.entries.flatMap((e) => (e.item.type === "notice" ? [e.item.text] : [])))
+  Effect.flatMap(Threads, (t) => t.stored(id)).pipe(
+    Effect.orDie,
+    Effect.map((s) => s.entries.flatMap((e) => (e.item.type === "notice" ? [e.item.text] : []))),
+  )
+const pick = (id: TaskId, opts: Parameters<Fanout["Service"]["pick"]>[1] = {}) =>
+  Effect.flatMap(Fanout, (f) => f.pick(id, opts)).pipe(Effect.map((r) => r.results))
+const facts = (id: TaskId) => Effect.flatMap(Fanout, (f) => f.facts(id))
+const at = <T>(xs: ReadonlyArray<T>, i: number): T => xs[i] ?? assert.fail(`no element ${i}`)
+const pushOrigin = (t: Task) => git(t.worktree_path ?? "", ["push", "-q", "-u", "origin", t.branch ?? ""])
 
-/** `body` on a board whose gh is the fake GitHub (`me` its account), agents given 300 ms to stop. */
-const onBoard = <A, E, R>(body: (fake: FakeGitHub) => Effect.Effect<A, E, R>) =>
-  Effect.gen(function* () {
-    const fake = yield* fakeGitHub({ accounts: [ME] })
-    return yield* body(fake).pipe(
-      Effect.provide(Layer.merge(TestBoard({ ghBin: fake.bin }), Layer.succeed(FanoutStopWait, { for: "300 millis", every: "20 millis" }))),
-    )
-  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer))
+const test = (name: string, f: (fake: FakeGitHub) => Generator<Effect.Effect<unknown, object | string, Env>, void, never>) =>
+  it.live(name, () =>
+    Effect.flatMap(fakeGitHub({ accounts: [ME] }), (fake) =>
+      Effect.gen(() => f(fake)).pipe(
+        Effect.provide(Layer.merge(TestBoard({ ghBin: fake.bin }), Layer.succeed(FanoutStopWait, { for: "300 millis", every: "20 millis" }))),
+      ),
+    ).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+  )
 
-/**
- * A repository (on master, pushed to a bare `origin`) with three tasks made from one prompt, each with a worktree and a
- * commit of its own: the folder everything is in, and the tasks.
- */
 const fannedOut = Effect.gen(function* () {
   const root = yield* tempDir
   const [repo, origin] = [`${root}/repo`, `${root}/origin.git`]
@@ -53,8 +59,7 @@ const fannedOut = Effect.gen(function* () {
   yield* git(root, ["init", "-q", "--bare", "-b", "master", origin])
   yield* git(repo, ["init", "-q", "-b", "master"])
   yield* write(`${repo}/readme`, "hi\n")
-  yield* git(repo, ["add", "."])
-  yield* git(repo, ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "init"])
+  yield* commit(repo, "init")
   yield* git(repo, ["remote", "add", "origin", origin])
   yield* git(repo, ["push", "-q", "-u", "origin", "master"])
   const profile = yield* (yield* Profiles).create({ name: "p" }).pipe(Effect.orDie)
@@ -65,233 +70,142 @@ const fannedOut = Effect.gen(function* () {
     const ready = yield* (yield* Worktrees).setup(t.id).pipe(Effect.orDie)
     const wt = ready.worktree_path ?? ""
     yield* write(`${wt}/${model}`, `${model}\n`)
-    yield* git(wt, ["add", "."])
-    yield* git(wt, ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", model])
+    yield* commit(wt, model)
     tasks.push(ready)
   }
-  return { root, repo, origin, profile, tasks }
+  return { root, repo, origin, profile, tasks, a: at(tasks, 0), b: at(tasks, 1), c: at(tasks, 2) }
 })
 
-const at = <T>(xs: ReadonlyArray<T>, i: number): T => {
-  const x = xs[i]
-  if (x === undefined) throw new Error(`no element ${i}`)
-  return x
-}
-
 describe("Fanout", () => {
-  // lists_how_long_each_ran_and_what_is_uncommitted
-  it.live("lists how long each ran and what is uncommitted", () =>
-    onBoard(() =>
-      Effect.gen(function* () {
-        const { tasks } = yield* fannedOut
-        const [a, b, c] = [at(tasks, 0), at(tasks, 1), at(tasks, 2)]
-        const wt = b.worktree_path ?? ""
-        yield* write(`${wt}/loose`, "x")
-        yield* git(wt, ["push", "-q", "-u", "origin", b.branch ?? ""])
-        const sql = yield* SqlClient.SqlClient
-        yield* sql`INSERT INTO runs (id, task_id, kind, status, created_at, ended_at) VALUES
-          ('r1', ${a.id}, 'prompt', 'exited', '2026-01-01T10:00:00.000Z', '2026-01-01T10:01:30.000Z'),
-          ('r2', ${a.id}, 'prompt', 'exited', '2026-01-01T11:00:00.000Z', '2026-01-01T11:00:30.000Z')`
-        const got = yield* (yield* Fanout).facts(c.id)
-        assert.deepStrictEqual(
-          got.map((f) => f.id),
-          tasks.map((t) => t.id),
-        )
-        assert.deepStrictEqual([Math.round(at(got, 0).run_secs), at(got, 0).runs], [120, 2])
-        assert.deepStrictEqual([at(got, 1).uncommitted, at(got, 1).uncommitted_count], [["?? loose"], 1])
-        assert.strictEqual(at(got, 1).pushed, `origin/${b.branch}`)
-        assert.deepStrictEqual([at(got, 0).uncommitted, at(got, 0).pushed, at(got, 0).branch], [[], null, a.branch])
-      }),
-    ),
-  )
+  test("lists how long each ran and what is uncommitted", function* () {
+    const { tasks, a, b, c } = yield* fannedOut
+    const wt = b.worktree_path ?? ""
+    yield* write(`${wt}/loose`, "x")
+    yield* git(wt, ["push", "-q", "-u", "origin", b.branch ?? ""])
+    const sql = yield* SqlClient.SqlClient
+    yield* sql`INSERT INTO runs (id, task_id, kind, status, created_at, ended_at) VALUES
+      ('r1', ${a.id}, 'prompt', 'exited', '2026-01-01T10:00:00.000Z', '2026-01-01T10:01:30.000Z'),
+      ('r2', ${a.id}, 'prompt', 'exited', '2026-01-01T11:00:00.000Z', '2026-01-01T11:00:30.000Z')`
+    const got = yield* facts(c.id)
+    const [g0, g1] = [at(got, 0), at(got, 1)]
+    eq(
+      got.map((f) => f.id),
+      tasks.map((t) => t.id),
+    )
+    eq([Math.round(g0.run_secs), g0.runs, g0.uncommitted, g0.pushed, g0.branch], [120, 2, [], null, a.branch])
+    eq([g1.uncommitted, g1.uncommitted_count, g1.pushed], [["?? loose"], 1, `origin/${b.branch}`])
+  })
 
-  // picking_one_completes_the_others_and_keeps_uncommitted_work
-  it.live("picking one completes the others and keeps uncommitted work", () =>
-    onBoard(() =>
-      Effect.gen(function* () {
-        const fanout = yield* Fanout
-        const { repo, tasks } = yield* fannedOut
-        const [a, b, c] = [at(tasks, 0), at(tasks, 1), at(tasks, 2)]
-        const cWt = c.worktree_path ?? ""
-        yield* write(`${cWt}/draft`, "not committed")
-        let r = (yield* fanout.pick(a.id, {})).results
-        assert.strictEqual(r.length, 2)
-        assert.deepStrictEqual([at(r, 0).key, at(r, 0).completed, at(r, 0).worktree, at(r, 0).branch, at(r, 0).pr], ["X-2", true, "removed", "kept", "none"])
-        assert.deepStrictEqual([at(r, 1).completed, at(r, 1).worktree], [true, "kept"])
-        assert.include(at(r, 1).notes[0] ?? "", "uncommitted")
-        for (const t of [b, c]) {
-          const now = yield* reload(t.id)
-          assert.deepStrictEqual([now?.status, now?.resolution], ["done", "not_done"])
-        }
-        // Picked, it stays as it was; the others' commits are still on their branches.
-        assert.strictEqual((yield* reload(a.id))?.status, a.status)
-        assert.isTrue(yield* exists(a.worktree_path ?? ""))
-        assert.isFalse(yield* exists(b.worktree_path ?? ""))
-        assert.isTrue(yield* exists(`${cWt}/draft`))
-        assert.isTrue(yield* hasRef(repo, `refs/heads/${b.branch}`))
-        assert.isTrue((yield* notices(b.id)).some((n) => n.includes("X-1, made from the same prompt, was picked")))
+  test("picking one completes the others and keeps uncommitted work", function* () {
+    const { repo, a, b, c } = yield* fannedOut
+    const cWt = c.worktree_path ?? ""
+    yield* write(`${cWt}/draft`, "not committed")
+    let r = yield* pick(a.id)
+    eq([r.length, at(r, 0).key, at(r, 0).completed, at(r, 0).worktree, at(r, 0).branch, at(r, 0).pr], [2, "X-2", true, "removed", "kept", "none"])
+    eq([at(r, 1).completed, at(r, 1).worktree], [true, "kept"])
+    assert.include(at(r, 1).notes[0] ?? "", "uncommitted")
+    for (const t of [b, c]) {
+      const now = yield* reload(t.id)
+      eq([now?.status, now?.resolution], ["done", "not_done"])
+    }
+    eq(
+      [(yield* reload(a.id))?.status, yield* exists(a.worktree_path ?? ""), yield* exists(b.worktree_path ?? ""), yield* exists(`${cWt}/draft`)],
+      [a.status, true, false, true],
+    )
+    assert.isTrue(yield* hasRef(repo, `refs/heads/${b.branch}`))
+    assert.isTrue((yield* notices(b.id)).some((n) => n.includes("X-1, made from the same prompt, was picked")))
+    eq([(yield* Effect.flip(pick(b.id)))._tag, (yield* reload(a.id))?.status], ["Conflict", a.status])
+    r = yield* pick(a.id, { delete_branches: true, discard_uncommitted: true })
+    eq([at(r, 0).completed, at(r, 0).worktree, at(r, 0).branch], [false, "none", "deleted"])
+    eq([at(r, 1).worktree, at(r, 1).branch, at(r, 1).notes, yield* exists(cWt)], ["removed", "deleted", [], false])
+    for (const t of [b, c]) eq([yield* hasRef(repo, `refs/heads/${t.branch}`), (yield* reload(t.id))?.branch], [false, null])
+    assert.isTrue(yield* hasRef(repo, `refs/heads/${a.branch}`))
+  })
 
-        // A task completed as not done isn't picked over the one that was, until it's moved out of Done.
-        assert.strictEqual((yield* Effect.flip(fanout.pick(b.id, {})))._tag, "Conflict")
-        assert.strictEqual((yield* reload(a.id))?.status, a.status)
+  test("deletes pushed branches and closes pull requests only when asked, as the task's account", function* (fake) {
+    const { repo, origin, profile, a, b, c } = yield* fannedOut
+    yield* (yield* Profiles).update(profile.id, { github_account: "me" })
+    for (const t of [b, c]) yield* pushOrigin(t)
+    const pr = "https://github.com/o/r/pull/7"
+    yield* (yield* Tasks).change(b.id, () => ({ pr_url: pr }), Actor.board)
+    const closes = Effect.map(fake.calls, (cs) => cs.filter((x) => x.args[0] === "pr" && x.args[1] === "close"))
+    let r = yield* pick(a.id, { delete_branches: true })
+    const b1 = `refs/heads/${b.branch}`
+    eq([at(r, 0).branch, at(r, 0).pushed_branch, at(r, 0).pr, at(r, 1).branch, at(r, 1).pushed_branch], ["kept", "kept", "kept", "deleted", "deleted"])
+    assert.include(at(r, 0).notes[0] ?? "", "its pull request is still open")
+    eq([yield* hasRef(origin, b1), yield* hasRef(repo, b1), yield* hasRef(origin, `refs/heads/${c.branch}`), yield* closes], [true, true, false, []])
+    is(at(yield* facts(a.id), 1).pushed, `origin/${b.branch}`)
 
-        // Asked again to discard what's uncommitted and delete the branches: the ones done already are cleaned up too.
-        r = (yield* fanout.pick(a.id, { delete_branches: true, discard_uncommitted: true })).results
-        assert.deepStrictEqual([at(r, 0).completed, at(r, 0).worktree, at(r, 0).branch], [false, "none", "deleted"])
-        assert.deepStrictEqual([at(r, 1).worktree, at(r, 1).branch, at(r, 1).notes], ["removed", "deleted", []])
-        assert.isFalse(yield* exists(cWt))
-        for (const t of [b, c]) {
-          assert.isFalse(yield* hasRef(repo, `refs/heads/${t.branch}`))
-          assert.strictEqual((yield* reload(t.id))?.branch, null)
-        }
-        assert.isTrue(yield* hasRef(repo, `refs/heads/${a.branch}`))
-      }),
-    ),
-  )
+    yield* fake.update((s) => ({ ...s, routes: { [`pr close ${pr}`]: { stdout: "" } } }))
+    r = yield* pick(a.id, { close_prs: true, delete_branches: true })
+    const cache = `${(yield* ServerConfig).cacheDir}/huntaway/gh-account`
+    eq([at(r, 0).pr, at(r, 0).branch, at(r, 0).pushed_branch, at(r, 0).notes], ["closed", "deleted", "deleted", []])
+    eq(
+      (yield* closes).map((x) => [x.args.join(" "), x.as]),
+      [[`pr close ${pr}`, "me"]],
+    )
+    eq(
+      [yield* hasRef(origin, b1), yield* hasRef(repo, b1), yield* hasRef(repo, `refs/heads/${a.branch}`), yield* fsDo((fs) => fs.readDirectory(cache))],
+      [false, false, true, []],
+    )
+  })
 
-  // deletes_pushed_branches_and_closes_pull_requests_only_when_asked, and HA-262's closing_a_pull_request_as_an_account_leaves_no_copy_of_its_token
-  it.live("deletes pushed branches and closes pull requests only when asked, as the task's account", () =>
-    onBoard((fake) =>
-      Effect.gen(function* () {
-        const fanout = yield* Fanout
-        const { repo, origin, profile, tasks } = yield* fannedOut
-        const [a, b, c] = [at(tasks, 0), at(tasks, 1), at(tasks, 2)]
-        yield* (yield* Profiles).update(profile.id, { github_account: "me" })
-        for (const t of [b, c]) yield* git(t.worktree_path ?? "", ["push", "-q", "-u", "origin", t.branch ?? ""])
-        const pr = "https://github.com/o/r/pull/7"
-        yield* (yield* Tasks).change(b.id, () => ({ pr_url: pr }), Actor.board)
-        const closes = Effect.map(fake.calls, (cs) => cs.filter((x) => x.args[0] === "pr" && x.args[1] === "close"))
+  test("deletes a pushed branch that couldn't be deleted by picking again", function* () {
+    const { repo, origin, a, b } = yield* fannedOut
+    yield* pushOrigin(b)
+    const hook = `${origin}/hooks/pre-receive`
+    yield* write(hook, "#!/bin/sh\necho no deleting >&2\nexit 1\n")
+    yield* fsDo((fs) => fs.chmod(hook, 0o755))
+    const b1 = `refs/heads/${b.branch}`
+    let r = at(yield* pick(a.id, { delete_branches: true }), 0)
+    eq([r.worktree, r.branch, r.pushed_branch, yield* hasRef(repo, b1), yield* hasRef(origin, b1)], ["removed", "kept", "kept", true, true])
+    assert.include(r.notes[0] ?? "", "no deleting")
+    yield* fsDo((fs) => fs.remove(hook))
+    r = at(yield* pick(a.id, { delete_branches: true }), 0)
+    eq([r.branch, r.pushed_branch, r.notes, yield* hasRef(repo, b1), yield* hasRef(origin, b1)], ["deleted", "deleted", [], false, false])
+  })
 
-        // Branches deleted, pull requests kept open: the pull request's branch is kept, here and where it's pushed.
-        let r = (yield* fanout.pick(a.id, { delete_branches: true })).results
-        assert.deepStrictEqual([at(r, 0).branch, at(r, 0).pushed_branch, at(r, 0).pr], ["kept", "kept", "kept"])
-        assert.include(at(r, 0).notes[0] ?? "", "its pull request is still open")
-        assert.deepStrictEqual([at(r, 1).branch, at(r, 1).pushed_branch], ["deleted", "deleted"])
-        const b1 = `refs/heads/${b.branch}`
-        assert.isTrue((yield* hasRef(origin, b1)) && (yield* hasRef(repo, b1)))
-        assert.isFalse(yield* hasRef(origin, `refs/heads/${c.branch}`))
-        assert.deepStrictEqual(yield* closes, [])
-        // So the board still offers to delete it.
-        assert.strictEqual(at(yield* fanout.facts(a.id), 1).pushed, `origin/${b.branch}`)
+  test("doesn't delete the branch a task's branch tracks under another name", function* () {
+    const { repo, origin, a, b } = yield* fannedOut
+    yield* git(b.worktree_path ?? "", ["push", "-q", "-u", "origin", "HEAD:refs/heads/release"])
+    yield* pick(a.id, { delete_branches: true })
+    assert.isTrue(yield* hasRef(origin, "refs/heads/release"), "the branch it tracked was deleted")
+    assert.isFalse(yield* hasRef(repo, `refs/heads/${b.branch}`), "its own branch is still deleted")
+  })
 
-        // HA-51 review: asked to close it on a later pick, it's closed (the fake has no such pull request: a route says
-        // it closed), and then its branch goes too, from both.
-        yield* fake.update((s) => ({ ...s, routes: { [`pr close ${pr}`]: { stdout: "" } } }))
-        r = (yield* fanout.pick(a.id, { close_prs: true, delete_branches: true })).results
-        assert.deepStrictEqual([at(r, 0).pr, at(r, 0).branch, at(r, 0).pushed_branch, at(r, 0).notes], ["closed", "deleted", "deleted", []])
-        const closed = yield* closes
-        assert.deepStrictEqual(
-          closed.map((x) => [x.args.join(" "), x.as]),
-          [[`pr close ${pr}`, "me"]],
-        )
-        assert.isFalse((yield* hasRef(origin, b1)) || (yield* hasRef(repo, b1)))
-        assert.isTrue(yield* hasRef(repo, `refs/heads/${a.branch}`))
-        // HA-262: the account's gh config (its token) isn't left on disk.
-        const cache = `${(yield* ServerConfig).cacheDir}/huntaway/gh-account`
-        assert.deepStrictEqual(yield* fsDo((fs) => fs.readDirectory(cache)), [])
-      }),
-    ),
-  )
+  test("keeps a worktree with commits on no branch", function* () {
+    const { a, b } = yield* fannedOut
+    const wt = b.worktree_path ?? ""
+    yield* git(wt, ["checkout", "-q", "--detach"])
+    yield* write(`${wt}/loose`, "x")
+    yield* commit(wt, "detached")
+    const f = yield* facts(a.id)
+    const r = yield* pick(a.id, { delete_branches: true, discard_uncommitted: true, close_prs: true })
+    eq([at(f, 1).stray_commits, at(f, 1).uncommitted_count, at(f, 2).stray_commits, yield* exists(`${wt}/loose`)], [1, 0, 0, true])
+    eq([at(r, 0).completed, at(r, 0).worktree, at(r, 0).branch, at(r, 1).worktree, at(r, 1).branch], [true, "kept", "kept", "removed", "deleted"])
+    assert.include(at(r, 0).notes[0] ?? "", "1 commit on no branch")
+  })
 
-  // HA-51 review: a_pushed_branch_that_cant_be_deleted_is_deleted_by_picking_again
-  it.live("deletes a pushed branch that couldn't be deleted by picking again", () =>
-    onBoard(() =>
-      Effect.gen(function* () {
-        const fanout = yield* Fanout
-        const { repo, origin, tasks } = yield* fannedOut
-        const [a, b] = [at(tasks, 0), at(tasks, 1)]
-        yield* git(b.worktree_path ?? "", ["push", "-q", "-u", "origin", b.branch ?? ""])
-        const hook = `${origin}/hooks/pre-receive`
-        yield* write(hook, "#!/bin/sh\necho no deleting >&2\nexit 1\n")
-        yield* fsDo((fs) => fs.chmod(hook, 0o755))
-        let r = at((yield* fanout.pick(a.id, { delete_branches: true })).results, 0)
-        assert.deepStrictEqual([r.worktree, r.branch, r.pushed_branch], ["removed", "kept", "kept"])
-        assert.include(r.notes[0] ?? "", "no deleting")
-        const b1 = `refs/heads/${b.branch}`
-        assert.isTrue((yield* hasRef(repo, b1)) && (yield* hasRef(origin, b1)))
-        yield* fsDo((fs) => fs.remove(hook))
-        r = at((yield* fanout.pick(a.id, { delete_branches: true })).results, 0)
-        assert.deepStrictEqual([r.branch, r.pushed_branch, r.notes], ["deleted", "deleted", []])
-        assert.isFalse((yield* hasRef(repo, b1)) || (yield* hasRef(origin, b1)))
-      }),
-    ),
-  )
+  test("leaves one whose agent doesn't stop as it is", function* () {
+    const { a, b } = yield* fannedOut
+    yield* (yield* Tasks).change(b.id, () => ({ running: true }), Actor.board)
+    const r = yield* pick(a.id, { delete_branches: true, discard_uncommitted: true, close_prs: true })
+    eq(
+      [at(r, 0).completed, at(r, 0).worktree, at(r, 0).branch, (yield* reload(b.id))?.status, yield* exists(b.worktree_path ?? "")],
+      [false, "kept", "kept", b.status, true],
+    )
+    eq([at(r, 1).completed, at(r, 1).worktree], [true, "removed"])
+    assert.include(at(r, 0).notes[0] ?? "", "didn't stop in time")
+  })
 
-  // HA-341: a_branch_tracking_another_branch_doesnt_get_that_branch_deleted
-  it.live("doesn't delete the branch a task's branch tracks under another name", () =>
-    onBoard(() =>
-      Effect.gen(function* () {
-        const { repo, origin, tasks } = yield* fannedOut
-        const [a, b] = [at(tasks, 0), at(tasks, 1)]
-        yield* git(b.worktree_path ?? "", ["push", "-q", "-u", "origin", "HEAD:refs/heads/release"])
-        yield* (yield* Fanout).pick(a.id, { delete_branches: true })
-        assert.isTrue(yield* hasRef(origin, "refs/heads/release"), "the branch it tracked was deleted")
-        assert.isFalse(yield* hasRef(repo, `refs/heads/${b.branch}`), "its own branch is still deleted")
-      }),
-    ),
-  )
-
-  // HA-51 review: a_worktree_with_commits_on_no_branch_is_kept
-  it.live("keeps a worktree with commits on no branch", () =>
-    onBoard(() =>
-      Effect.gen(function* () {
-        const fanout = yield* Fanout
-        const { tasks } = yield* fannedOut
-        const [a, b] = [at(tasks, 0), at(tasks, 1)]
-        const wt = b.worktree_path ?? ""
-        yield* git(wt, ["checkout", "-q", "--detach"])
-        yield* write(`${wt}/loose`, "x")
-        yield* git(wt, ["add", "."])
-        yield* git(wt, ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "detached"])
-        const f = yield* fanout.facts(a.id)
-        assert.deepStrictEqual([at(f, 1).stray_commits, at(f, 1).uncommitted_count, at(f, 2).stray_commits], [1, 0, 0])
-        const r = (yield* fanout.pick(a.id, { delete_branches: true, discard_uncommitted: true, close_prs: true })).results
-        assert.deepStrictEqual([at(r, 0).completed, at(r, 0).worktree, at(r, 0).branch], [true, "kept", "kept"])
-        assert.include(at(r, 0).notes[0] ?? "", "1 commit on no branch")
-        assert.isTrue(yield* exists(`${wt}/loose`))
-        assert.deepStrictEqual([at(r, 1).worktree, at(r, 1).branch], ["removed", "deleted"])
-      }),
-    ),
-  )
-
-  // one_whose_agent_does_not_stop_is_left_as_it_is
-  it.live("leaves one whose agent doesn't stop as it is", () =>
-    onBoard(() =>
-      Effect.gen(function* () {
-        const { tasks } = yield* fannedOut
-        const [a, b] = [at(tasks, 0), at(tasks, 1)]
-        // A task marked running whose run never ends (no agent to stop).
-        yield* (yield* Tasks).change(b.id, () => ({ running: true }), Actor.board)
-        const r = (yield* (yield* Fanout).pick(a.id, { delete_branches: true, discard_uncommitted: true, close_prs: true })).results
-        assert.deepStrictEqual([at(r, 0).completed, at(r, 0).worktree, at(r, 0).branch], [false, "kept", "kept"])
-        assert.include(at(r, 0).notes[0] ?? "", "didn't stop in time")
-        assert.strictEqual((yield* reload(b.id))?.status, b.status)
-        assert.isTrue(yield* exists(b.worktree_path ?? ""))
-        assert.deepStrictEqual([at(r, 1).completed, at(r, 1).worktree], [true, "removed"])
-      }),
-    ),
-  )
-
-  // only_the_profiles_own_tasks_are_picked_over
-  it.live("picks over the profile's own tasks only", () =>
-    onBoard(() =>
-      Effect.gen(function* () {
-        const fanout = yield* Fanout
-        const { root, tasks } = yield* fannedOut
-        const a = at(tasks, 0)
-        // Another profile's task with the same fanout id.
-        const other = yield* (yield* Profiles).create({ name: "q" })
-        const p = yield* (yield* Projects).create({ profile_id: other.id, name: "y", repo_path: `${root}/other`, key: "Y", use_worktrees: false })
-        const theirs = yield* (yield* Tasks).create({ project_id: p.id, title: "Theirs", fanout_id: "f-1" }, Actor.user)
-        assert.strictEqual((yield* fanout.facts(a.id)).length, 3)
-        assert.strictEqual((yield* fanout.pick(a.id, {})).results.length, 2)
-        assert.strictEqual((yield* reload(theirs.id))?.status, theirs.status)
-        // And theirs alone has nothing to be picked over.
-        assert.strictEqual((yield* Effect.flip(fanout.pick(theirs.id, {})))._tag, "FanoutRefused")
-        // A task that wasn't made from one prompt with others isn't compared.
-        const alone = yield* (yield* Tasks).create({ project_id: p.id, title: "Alone" }, Actor.user)
-        assert.strictEqual((yield* Effect.flip(fanout.facts(alone.id)))._tag, "FanoutRefused")
-      }),
-    ),
-  )
+  test("picks over the profile's own tasks only", function* () {
+    const { root, a } = yield* fannedOut
+    const other = yield* (yield* Profiles).create({ name: "q" })
+    const p = yield* (yield* Projects).create({ profile_id: other.id, name: "y", repo_path: `${root}/other`, key: "Y", use_worktrees: false })
+    const tasks = yield* Tasks
+    const theirs = yield* tasks.create({ project_id: p.id, title: "Theirs", fanout_id: "f-1" }, Actor.user)
+    const alone = yield* tasks.create({ project_id: p.id, title: "Alone" }, Actor.user)
+    eq([(yield* facts(a.id)).length, (yield* pick(a.id)).length, (yield* reload(theirs.id))?.status], [3, 2, theirs.status])
+    eq([(yield* Effect.flip(pick(theirs.id)))._tag, (yield* Effect.flip(facts(alone.id)))._tag], ["FanoutRefused", "FanoutRefused"])
+  })
 })

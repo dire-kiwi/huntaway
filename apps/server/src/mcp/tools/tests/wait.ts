@@ -1,5 +1,5 @@
 import { assert } from "@effect/vitest"
-import { Effect, FileSystem, Layer, Option, Ref, Result, Stream } from "effect"
+import { Effect, Fiber, FileSystem, Layer, Option, Ref, Result, Stream } from "effect"
 import { TaskId, Timestamp } from "@huntaway/contracts"
 import type { Project, Task } from "@huntaway/contracts"
 import { TestBoard } from "@huntaway/testing"
@@ -16,6 +16,7 @@ import { TaskRepo } from "../../../tasks/TaskRepo.ts"
 import { Wait } from "../../Wait.ts"
 import { CommandApproval } from "../../wait/CommandApproval.ts"
 import type { CommandAnswer, CommandInput } from "../../wait/CommandApproval.ts"
+import { call, ok } from "./board.ts"
 
 export const approvalOf = (asked: Ref.Ref<ReadonlyArray<CommandInput>>, answer: (input: CommandInput) => CommandAnswer = () => ({ allowed: true })) =>
   Layer.succeed(CommandApproval, CommandApproval.of({ ask: (_caller, input) => Ref.update(asked, (all) => [...all, input]).pipe(Effect.as(answer(input))) }))
@@ -39,8 +40,7 @@ export const waitingOn = (id: string) =>
 
 export const change = (id: string, columns: TaskColumns) =>
   Effect.gen(function* () {
-    const repo = yield* TaskRepo
-    const events = yield* Events
+    const [repo, events] = [yield* TaskRepo, yield* Events]
     yield* (yield* Db).tx(
       Effect.gen(function* () {
         yield* repo.write(TaskId.make(id), columns, yield* nowTimestamp)
@@ -72,6 +72,15 @@ export const review = (thread: string, state: "running" | "passed" | "issues" | 
 })
 
 export const feed = (agent: FakeAgent, line: unknown, end: number) =>
+  Effect.flatMap(toJson(line), (json) => Effect.flatMap(RunOutput, (out) => out.handle(agent.run, json, end)))
+
+export const waitThen = <E, R>(agent: FakeAgent, id: string, args: unknown, then: (shown: Task) => Effect.Effect<unknown, E, R>, callId?: string) =>
   Effect.gen(function* () {
-    yield* (yield* RunOutput).handle(agent.run, yield* toJson(line), end)
+    const waiting = yield* waitingOn(id)
+    const f = yield* Effect.forkChild(call(agent, "wait", args, callId))
+    yield* then(yield* waiting)
+    return yield* Fiber.join(f)
   })
+
+export const waitOk = <E, R>(agent: FakeAgent, id: string, args: unknown, then: (shown: Task) => Effect.Effect<unknown, E, R>, callId?: string) =>
+  Effect.map(waitThen(agent, id, args, then, callId), ok)

@@ -8,8 +8,7 @@ describe("KeyedLock", () => {
       const locks = yield* KeyedLock
       const log = yield* Ref.make<ReadonlyArray<string>>([])
       const note = (s: string) => Ref.update(log, (l) => [...l, s])
-      const release = yield* Deferred.make<void>()
-      const held = yield* Deferred.make<void>()
+      const [release, held] = [yield* Deferred.make<void>(), yield* Deferred.make<void>()]
       const first = yield* locks
         .withLock(["task", "a"])(Effect.andThen(Deferred.succeed(held, undefined), Effect.andThen(Deferred.await(release), note("first done"))))
         .pipe(Effect.forkChild)
@@ -29,8 +28,7 @@ describe("KeyedLock", () => {
     Effect.gen(function* () {
       const locks = yield* KeyedLock
       yield* locks.withLock(["project", "p"])(Effect.fail("boom")).pipe(Effect.ignore)
-      const value = yield* locks.withLock(["project", "p"])(Effect.succeed(1))
-      assert.strictEqual(value, 1)
+      assert.strictEqual(yield* locks.withLock(["project", "p"])(Effect.succeed(1)), 1)
     }).pipe(Effect.provide(KeyedLock.layer)),
   )
 })

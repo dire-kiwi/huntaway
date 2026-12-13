@@ -30,17 +30,17 @@ export const setTask = (id: string, columns: Readonly<Record<string, string | nu
 
 export const assistant = (p: Profile) =>
   Effect.gen(function* () {
-    const sql = yield* SqlClient.SqlClient
     const id = TaskId.make(yield* (yield* SecureRandom.SecureRandom).uuidV4())
-    yield* sql`INSERT INTO tasks (id, profile_id, title, status, task_type, number, last_activity_at, created_at, updated_at)
+    yield* (yield* SqlClient.SqlClient)`INSERT INTO tasks (id, profile_id, title, status, task_type, number, last_activity_at, created_at, updated_at)
       VALUES (${id}, ${p.id}, 'Assistant', 'todo', 'assistant', 1, ${AT}, ${AT}, ${AT})`
     return id
   }).pipe(Effect.orDie)
 
 export const agentOf = (p: Profile) =>
   Effect.gen(function* () {
-    const sql = yield* SqlClient.SqlClient
-    const found = yield* sql<{ readonly id: TaskId }>`SELECT id FROM tasks WHERE profile_id = ${p.id} AND task_type = 'assistant'`.pipe(Effect.orDie)
+    const found = yield* (yield* SqlClient.SqlClient)<{
+      readonly id: TaskId
+    }>`SELECT id FROM tasks WHERE profile_id = ${p.id} AND task_type = 'assistant'`.pipe(Effect.orDie)
     return yield* fakeAgent({ task: found[0]?.id ?? (yield* assistant(p)) })
   })
 export const agentOn = (t: Task) => fakeAgent({ task: t.id })
@@ -50,12 +50,23 @@ export const callServer = (agent: FakeAgent, server: "huntaway" | "settings", to
     const call_id = CallId.make(id ?? (yield* (yield* SecureRandom.SecureRandom).uuidV4()))
     return yield* (yield* ToolCalls).call({ call_id, run: agent.run.id, server, tool, args })
   })
-
-/** A call of `tool` by `agent` on the `huntaway` server, through `ToolCalls`, with a fresh call id unless `id` is given. */
 export const call = (agent: FakeAgent, tool: string, args: unknown, id?: string) => callServer(agent, "huntaway", tool, args, id)
-
-/** A call of `tool` by `agent` on the `settings` server, through `ToolCalls`, with a fresh call id unless `id` is given. */
 export const settingsCall = (agent: FakeAgent, tool: string, args: unknown, id?: string) => callServer(agent, "settings", tool, args, id)
+
+export const bound = (agent: FakeAgent, server: "huntaway" | "settings" = "huntaway") => ({
+  call: (tool: string, args: unknown, id?: string) => callServer(agent, server, tool, args, id),
+  ok: (tool: string, args: unknown, id?: string) => Effect.map(callServer(agent, server, tool, args, id), ok),
+  err: (tool: string, args: unknown, id?: string) => Effect.map(callServer(agent, server, tool, args, id), err),
+  list: (tool: string, args: unknown, id?: string) => Effect.map(callServer(agent, server, tool, args, id), list),
+})
+
+export const boardSetup = (key = "KIW", name = "kiwicd") =>
+  Effect.gen(function* () {
+    const p = yield* profile("personal")
+    const proj = yield* project(p, name, key)
+    const me = yield* agentOf(p)
+    return { p, proj, me, m: bound(me), s: bound(me, "settings") }
+  })
 
 const AnObject = Schema.Record(Schema.String, Schema.Unknown)
 const Objects = Schema.Array(AnObject)
@@ -68,7 +79,12 @@ export const err = (result: ToolResult): string => (result._tag === "Err" ? resu
 export const keys = (rows: ReadonlyArray<Readonly<Record<string, unknown>>>, field: string) => rows.map((r) => `${String(r["profile"])}:${String(r[field])}`)
 export const at = (v: unknown, ...path: ReadonlyArray<string>): unknown =>
   path.reduce<unknown>((x, k) => (typeof x === "object" && x !== null && !Array.isArray(x) ? Object.entries(x).find(([n]) => n === k)?.[1] : undefined), v)
+export const nth = (v: unknown, i = 0): unknown => (Array.isArray(v) ? v[i] : undefined)
+export const pick = (v: unknown, ...fields: ReadonlyArray<string>) => fields.map((f) => at(v, ...f.split(".")))
 export const byText = (a: unknown, b: unknown) => String(a).localeCompare(String(b))
 export const str = (v: Readonly<Record<string, unknown>>, field: string): string =>
   typeof v[field] === "string" ? v[field] : assert.fail(`${field} is not a string: ${String(v[field])}`)
 export const idOf = (v: Readonly<Record<string, unknown>>) => TaskId.make(str(v, "id"))
+export const eq = <T>(a: T, b: T, msg?: string) => assert.strictEqual(a, b, msg)
+export const deep = <T>(a: T, b: T, msg?: string) => assert.deepStrictEqual(a, b, msg)
+export const inc = (a: string, b: string, msg?: string) => assert.include(a, b, msg)

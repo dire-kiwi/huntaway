@@ -1,54 +1,37 @@
-import { assert, describe, it } from "@effect/vitest"
+import { describe, it } from "@effect/vitest"
 import { Result } from "effect"
-import { PenId, ProjectId, TaskId } from "@huntaway/contracts"
+import { PenId, ProjectId } from "@huntaway/contracts"
 import type { ThreadKindFields } from "@huntaway/contracts"
+import { task as row } from "../merge/tests/rows.ts"
 import { canBeInPen, checkPenName, nextPenColor, penColorOf, penWanted, reordered } from "./penChecks.ts"
+import { deq, eq, isFalse, isTrue } from "./tests/helpers.ts"
 
-/** A task with only what the rules read. */
-const task = (fields: Partial<ThreadKindFields>): ThreadKindFields => ({
-  id: TaskId.make("t"),
-  kind: "task",
-  task_type: null,
-  project_id: null,
-  parent_id: null,
-  group_name: null,
-  pen_id: null,
-  labels: [],
-  work_dir: null,
-  use_worktree: false,
-  ...fields,
-})
+const task = (fields: Partial<ThreadKindFields>): ThreadKindFields => row("t", { project_id: null, use_worktree: false, ...fields })
 
 describe("pen rules", () => {
-  it("keep a name trimmed, its spaces collapsed, not blank and at most 60 characters", () => {
-    assert.deepStrictEqual(checkPenName("  This   week \t"), Result.succeed("This week"))
-    assert.isTrue(Result.isFailure(checkPenName(" \n ")))
-    assert.isTrue(Result.isSuccess(checkPenName("x".repeat(60))))
-    assert.isTrue(Result.isFailure(checkPenName("x".repeat(61))))
-  })
-
-  it("give a new pen the first colour none has, else the first of those fewest have", () => {
-    assert.strictEqual(nextPenColor([]), "blue")
-    assert.strictEqual(nextPenColor(["blue", "blue", "orange"]), "green")
-    assert.strictEqual(penColorOf(""), "blue")
-    assert.strictEqual(penColorOf("teal"), "teal")
-  })
-
-  it("move a pen's tab to its place, clamped to the ends", () => {
+  it("validates names, picks colours, reorders tabs, and checks pen eligibility", () => {
+    deq(checkPenName("  This   week \t"), Result.succeed("This week"))
+    isTrue(Result.isFailure(checkPenName(" \n ")))
+    isTrue(Result.isSuccess(checkPenName("x".repeat(60))))
+    isTrue(Result.isFailure(checkPenName("x".repeat(61))))
+    eq(nextPenColor([]), "blue")
+    eq(nextPenColor(["blue", "blue", "orange"]), "green")
+    eq(penColorOf(""), "blue")
+    eq(penColorOf("teal"), "teal")
     const pens = ["a", "b", "c"].map((id) => ({ id }))
-    const order = (id: string, index: number) => reordered(pens, id, index).map((p) => p.id)
-    assert.deepStrictEqual(order("c", 0), ["c", "a", "b"])
-    assert.deepStrictEqual(order("a", 1), ["b", "a", "c"])
-    assert.deepStrictEqual(order("a", 99), ["b", "c", "a"])
-    assert.deepStrictEqual(order("b", -3), ["b", "a", "c"])
-    assert.deepStrictEqual(order("b", 1.7), ["a", "b", "c"])
-  })
-
-  it("put only a task on the board in a pen; any task can be taken out", () => {
+    for (const [id, index, want] of [
+      ["c", 0, ["c", "a", "b"]],
+      ["a", 1, ["b", "a", "c"]],
+      ["a", 99, ["b", "c", "a"]],
+      ["b", -3, ["b", "a", "c"]],
+      ["b", 1.7, ["a", "b", "c"]],
+    ] as const)
+      deq(
+        reordered(pens, id, index).map((p) => p.id),
+        want,
+      )
     const code = task({ project_id: ProjectId.make("p") })
-    assert.isTrue(canBeInPen(code))
-    assert.isTrue(canBeInPen(task({})))
-    assert.isTrue(canBeInPen(task({ group_name: "Shop" })))
+    for (const on of [code, task({}), task({ group_name: "Shop" })]) isTrue(canBeInPen(on))
     for (const off of [
       task({ kind: "review" }),
       task({ task_type: "assistant" }),
@@ -56,16 +39,21 @@ describe("pen rules", () => {
       task({ task_type: "pens" }),
       task({ task_type: "pen" }),
     ]) {
-      assert.isFalse(canBeInPen(off))
-      assert.isTrue(Result.isFailure(penWanted(off, { pen: "Today" })))
-      assert.deepStrictEqual(penWanted(off, { pen: " " }), Result.succeed({ _tag: "Out" }))
+      isFalse(canBeInPen(off))
+      isTrue(Result.isFailure(penWanted(off, { pen: "Today" })))
+      deq(penWanted(off, { pen: " " }), Result.succeed({ _tag: "Out" }))
     }
-    assert.deepStrictEqual(penWanted(code, {}), Result.succeed({ _tag: "Keep" }))
-    assert.deepStrictEqual(penWanted(code, { pen: null }), Result.succeed({ _tag: "Out" }))
-    assert.deepStrictEqual(penWanted(code, { pen_id: null }), Result.succeed({ _tag: "Out" }))
-    assert.deepStrictEqual(penWanted(code, { pen: " Today " }), Result.succeed({ _tag: "ByName", name: "Today" }))
-    // The name wins over the id.
-    assert.deepStrictEqual(penWanted(code, { pen: "Today", pen_id: PenId.make("p1") }), Result.succeed({ _tag: "ByName", name: "Today" }))
-    assert.deepStrictEqual(penWanted(code, { pen_id: PenId.make("p1") }), Result.succeed({ _tag: "ById", id: PenId.make("p1") }))
+    for (const [patch, want] of [
+      [{}, { _tag: "Keep" }],
+      [{ pen: null }, { _tag: "Out" }],
+      [{ pen_id: null }, { _tag: "Out" }],
+      [{ pen: " Today " }, { _tag: "ByName", name: "Today" }],
+      [
+        { pen: "Today", pen_id: PenId.make("p1") },
+        { _tag: "ByName", name: "Today" },
+      ],
+      [{ pen_id: PenId.make("p1") }, { _tag: "ById", id: PenId.make("p1") }],
+    ] as const)
+      deq(penWanted(code, patch), Result.succeed(want))
   })
 })

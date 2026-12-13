@@ -81,7 +81,7 @@ export class InReview extends Context.Service<InReview>()("huntaway-server/revie
     })
 
     const check = Effect.fnUntraced(function* (task: Task, mode: WatchPullRequests, w: Watched, now: number) {
-      const failed = (e: string, reader = w.reader) =>
+      const failed = (e: string, nextReader = w.reader) =>
         Effect.gen(function* () {
           const failures = w.failures + 1
           yield* Effect.logWarning(`task=${task.id} pr=${w.url} failures=${failures}: watching a pull request in review: ${e}`)
@@ -90,7 +90,7 @@ export class InReview extends Context.Service<InReview>()("huntaway-server/revie
               .notice(task.id, "warning", `Watching its pull request while the task is in review failed ${GIVE_UP} times in a row; still trying`, e)
               .pipe(Effect.ignore)
           }
-          return { ...w, reader, failures, next: now + Math.min(POLL_MILLIS * 2 ** Math.min(failures, 4), POLL_MILLIS * 10) } satisfies Watched
+          return { ...w, reader: nextReader, failures, next: now + Math.min(POLL_MILLIS * 2 ** Math.min(failures, 4), POLL_MILLIS * 10) } satisfies Watched
         })
       let reader = w.reader
       if (reader === null) {
@@ -102,7 +102,7 @@ export class InReview extends Context.Service<InReview>()("huntaway-server/revie
         reader = made.success
       }
       const read = yield* Effect.result(prWatch.read(reader))
-      if (Result.isFailure(read)) return yield* failed(read.failure.reason, reader)
+      if (Result.isFailure(read)) return yield* failed(read.failure.reason)
       const pr = read.success
       const key = targetKey(reader.target)
       const next = pr.state !== "open" ? now + NEVER : now + POLL_MILLIS

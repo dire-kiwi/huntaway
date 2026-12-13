@@ -203,7 +203,7 @@ interface Simple {
   readonly outputs: ReadonlyArray<string>
 }
 
-const eachSimple = (command: string, visit: (simple: Simple) => boolean): boolean => {
+const eachSimple = (command: string, visit: (simple: Simple) => boolean, wordOnlyOutput = false): boolean => {
   const tokens = tokenize(command)
   let words: Array<string> = []
   let heredocs: Array<string> = []
@@ -213,8 +213,16 @@ const eachSimple = (command: string, visit: (simple: Simple) => boolean): boolea
     if (t?.t === "Word") words.push(t.w)
     else if (t?.t === "HereDoc") heredocs.push(t.body)
     else if (t?.t === "Output") {
-      const target = tokens[k++]
-      if (target?.t === "Word") outputs.push(target.w)
+      if (wordOnlyOutput) {
+        const next = tokens[k]
+        if (next?.t === "Word") {
+          k++
+          outputs.push(next.w)
+        }
+      } else {
+        const target = tokens[k++]
+        if (target?.t === "Word") outputs.push(target.w)
+      }
     } else if (t?.t === "Input") {
       if (tokens[k]?.t === "Word") k++
     } else {
@@ -235,18 +243,22 @@ const RESERVED = new Set(["if", "then", "else", "elif", "while", "until", "do", 
 const runs = (command: string, program: string, depth: number): boolean => {
   const found = substitutions(command)
   if (found.unclosed || (depth < 3 && found.bodies.some((body) => runs(body, program, depth + 1)))) return true
-  return eachSimple(command, ({ words, heredocs }) => {
-    const split: Array<string> = []
-    const i = commandIndex(words, split)
-    if (depth < 3 && split.some((script) => runs(script, program, depth + 1))) return true
-    const at = words[i]
-    const name = at !== undefined ? basename(at) : null
-    const args = words.slice(i + 1)
-    if (name === program) return true
-    if (depth >= 3) return false
-    if (name === "bash" || name === "sh" || name === "zsh") return shellScripts(args, heredocs).some((s) => runs(s, program, depth + 1))
-    return name === "eval" && runs(args.join(" "), program, depth + 1)
-  })
+  return eachSimple(
+    command,
+    ({ words, heredocs }) => {
+      const split: Array<string> = []
+      const i = commandIndex(words, split)
+      if (depth < 3 && split.some((script) => runs(script, program, depth + 1))) return true
+      const at = words[i]
+      const name = at !== undefined ? basename(at) : null
+      const args = words.slice(i + 1)
+      if (name === program) return true
+      if (depth >= 3) return false
+      if (name === "bash" || name === "sh" || name === "zsh") return shellScripts(args, heredocs).some((s) => runs(s, program, depth + 1))
+      return name === "eval" && runs(args.join(" "), program, depth + 1)
+    },
+    true,
+  )
 }
 
 export const runsProgram = (command: string, program: string): boolean => runs(command, program, 0)

@@ -3,9 +3,6 @@ import type { HostAgentConfig } from "@huntaway/client"
 import { type Agent, AgentConfigId, HostId, Timestamp } from "@huntaway/contracts"
 import { effortOptions, inheritedModel, modelOptions, modelPlaceholder, ownModelPick, type AgentModel } from "../../src/agents"
 
-// What the pickers offer for each agent (HE-69): Claude's aliases for Claude Code, the listed models for Codex and an ACP
-// agent, which skip Claude's when inheriting one.
-
 const config = (agent: Agent): HostAgentConfig => ({
   host_id: HostId.make("host-1"),
   id: AgentConfigId.make(`config-${agent}`),
@@ -21,27 +18,24 @@ const config = (agent: Agent): HostAgentConfig => ({
   has_management_key: false,
   created_at: Timestamp.make("2026-11-21T09:00:00.000Z"),
 })
-
 const GEMINI: ReadonlyArray<AgentModel> = [
   { id: "gemini-pro", name: "Gemini Pro", is_default: false, efforts: [], default_effort: null },
   { id: "gemini-flash", name: "", is_default: true, efforts: ["low", "high"], default_effort: "low" },
 ]
-
-// A Cursor-style agent's one model, with its own `thought_level` values.
 const listing = (efforts: ReadonlyArray<string>): ReadonlyArray<AgentModel> => [
   { id: "cursor", name: "Cursor", is_default: true, efforts, default_effort: null },
 ]
 
 describe("agents' models", () => {
   it("a new task keeps a Claude-named model its ACP config lists, and drops one left from a Claude config", () => {
-    const antigravity: ReadonlyArray<AgentModel> = [
-      ...GEMINI,
-      { id: "claude-opus-4-6", name: "Claude Opus", is_default: false, efforts: [], default_effort: null },
-    ]
-    expect(ownModelPick("claude-opus-4-6", antigravity)).toBe("claude-opus-4-6")
-    expect(ownModelPick("gemini-pro", antigravity)).toBe("gemini-pro")
-    expect(["opus", "claude-sonnet-4-5"].map((m) => ownModelPick(m, antigravity))).toEqual(["", ""])
-    expect(ownModelPick("opus", null)).toBe("")
+    const ag: ReadonlyArray<AgentModel> = [...GEMINI, { id: "claude-opus-4-6", name: "Claude Opus", is_default: false, efforts: [], default_effort: null }]
+    expect([
+      ownModelPick("claude-opus-4-6", ag),
+      ownModelPick("gemini-pro", ag),
+      ownModelPick("opus", ag),
+      ownModelPick("claude-sonnet-4-5", ag),
+      ownModelPick("opus", null),
+    ]).toEqual(["claude-opus-4-6", "gemini-pro", "", "", ""])
   })
 
   it("an ACP config offers the models it lists, not Claude's aliases", () => {

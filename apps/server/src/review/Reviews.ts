@@ -378,7 +378,8 @@ export class Reviews extends Context.Service<Reviews>()("huntaway-server/review/
           yield* r.notice(id, "warning", "Review stopped")
           yield* leave(id)
         }
-        return { stopped: agent || reviewing || (yield* summaries.stop(id, false)) }
+        const summarising = yield* summaries.stop(id, false)
+        return { stopped: agent || reviewing || summarising }
       }),
       extend,
       reconcileAll,

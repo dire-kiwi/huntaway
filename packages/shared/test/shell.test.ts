@@ -86,6 +86,7 @@ const YES = [
   "eval gh api user",
   "eval 'gh api user'",
   'eval "echo x; gh api user"',
+  "echo body | tee >(gh pr comment 1 -F -)",
 ]
 
 const NO = [

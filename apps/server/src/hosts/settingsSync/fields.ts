@@ -462,7 +462,6 @@ export const makeFields = Effect.gen(function* () {
           const prefix = profilePrefix(p.name)
           const current = profiles.get(p.id)
           out.push(
-            exists(p.name),
             ...PROFILE.map(([key, field]): Field => ({
               name: prefix + key,
               read: Effect.map(current, Option.match({ onNone: () => null, onSome: (row) => field.read(row) ?? null })),
@@ -490,6 +489,7 @@ export const makeFields = Effect.gen(function* () {
           )
           const cfgNames = new Set([...p.claude_config_ids.flatMap((id) => c.name(id) ?? []), ...namesBetween(known, `${prefix}config/`)])
           for (const config of [...cfgNames].filter((name) => c.id(name) !== null).toSorted()) out.push(configOn(p, config))
+          out.push(exists(p.name))
         }
         for (const name of namesBetween(known, "profile/", `/${EXISTS}`)) if (!seenProfiles.has(name)) out.push(exists(name))
         const seenConfigs = new Set<string>()
