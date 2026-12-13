@@ -69,10 +69,9 @@ tools exist from M0, because every later task is built with them.
 | `scripts/test-server.sh`         | Same name and behaviour: a server from this worktree on a free port with a fresh data folder, `--seed`, `--demo`, `--fake-claude`, `--no-agents`, `restart`, `stop`. It prints and saves `export HUNTAWAY_TEST_URL=…` lines (`_TOKEN`, `_PID`, `_DATA_DIR`, `_ENV`, and with `--seed` `_PROFILE`, `_PROJECT`, `_REPO`) |
 | `scripts/ia-api`                 | `huntaway rpc <method> [json]` and `huntaway dev new-task \| start \| send \| task \| thread \| pending \| approve-all \| wait-idle`, with the same exit codes (0, 2 needs attention, 124 timeout) and the same refusal to touch anything but a test server |
 | `scripts/ui-check.mjs`           | Carried over: the step language (`goto`, `click`, `type`, `press`, `wait`, `gone`, `shot`…) and the module API are unchanged |
-| `scripts/ui-profile.mjs`, `event-loop-probe.mjs` | Carried over, pointed at the new server                                                                         |
-| `scripts/wire-eval.mjs`          | Wire-traffic evaluation harness (HE-159): boots isolated Host + linked Hub test servers behind TCP byte-counting proxies, seeds deterministic board/thread data, measures live TCP wire bytes across direct/relayed/HTTP paths, and evaluates an offline encoding/optimization matrix (`--save`, `--compare`, `--scale`) |
-| `scripts/copy-live-board.sh`     | Same purpose, one more step: snapshot an old board's database, scrub it as now (paths under `/nonexistent`, no configs, links, automations, PR watches, sign-ins or telemetry), then `import-legacy` it into a `--no-agents` test server. It still refuses any folder `test-server.sh` did not make. Looking at a real board's import without scrubbing is a [rehearsal](11-migration.md#rehearsal), which is read-only |
 | `IA_SERVER=… pnpm dev`           | `HUNTAWAY_SERVER=… pnpm dev`                                                                                              |
+
+*(One-off benchmark and migration helpers — `scripts/ui-profile.mjs`, `scripts/event-loop-probe.mjs`, `scripts/wire-eval.mjs`, `scripts/copy-live-board.sh`, `scripts/fake-claude-flood.mjs`, and `scripts/measure-vs-old.mjs` — were retired in HE-166 after the measurements below were recorded.)*
 
 The rules around them are unchanged and go into the new `CLAUDE.md`: never a fixed port, never the live daemon,
 build in the worktree, test agent runs with a cheap model and the default permission mode, look at UI changes in a

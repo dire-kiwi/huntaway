@@ -233,6 +233,26 @@ describe.skipIf(systemChrome === null)("a task's browser", () => {
           const opening = yield* browsers.page(task, url).pipe(Effect.forkChild)
           yield* fs.readFileString(`${dir}/started`)
           const reaping = yield* browsers.reap.pipe(Effect.forkChild)
+          const other = (yield* fakeAgent()).run.task_id
+          const { sock, fiber: attached } = yield* attach(other, "desktop", { width: 1, height: 1, url: null })
+          const navigated = yield* Deferred.make<void>()
+          yield* Effect.gen(function* () {
+            for (;;) {
+              const f = yield* Queue.take(sock.sent)
+              if (typeof f !== "string") continue
+              const m = Option.getOrThrow(decodeCmd(f))
+              yield* sock.send(jsonText({ id: m.id, result: {} }))
+              if (m.method === "Page.getFrameTree") {
+                yield* sock.send(jsonText({ method: "Page.frameNavigated", params: { frame: { id: "F", url: "http://127.0.0.1:9/elsewhere" } } }))
+                yield* Deferred.succeed(navigated, undefined)
+              }
+            }
+          }).pipe(Effect.forkScoped)
+          yield* Deferred.await(navigated)
+          for (let i = 0; i < 100 && (yield* browsers.state(other))?.url !== "http://127.0.0.1:9/elsewhere"; i++) yield* Effect.sleep("10 millis")
+          assert.deepStrictEqual([(yield* browsers.state(other))?.backend, (yield* browsers.state(other))?.url], ["desktop", "http://127.0.0.1:9/elsewhere"])
+          yield* sock.hangUp
+          yield* Fiber.join(attached)
           yield* fs.writeFileString(`${dir}/go`, "go\n")
           yield* Fiber.join(opening)
           yield* Fiber.join(reaping)

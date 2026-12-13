@@ -37,14 +37,12 @@ them in service units and deploy scripts.)
 The other commands: `huntaway token` prints the board's token (`--hub` the hub token), `huntaway install-service`
 runs the server as a service (see _Running a host as a service_ in `hosts.md`), `huntaway ssh-host` is the forced
 command of a hub's SSH key (see `hosts.md`), `huntaway telemetry` sets up telemetry (below), `huntaway google-auth`
-signs a headless host in to Google (see `assistant.md`), `huntaway import-legacy` moves a board over from the old
-server (see `switching.md`), and `huntaway --version` prints the version. `huntaway rpc <method> [json]` calls a
+signs a headless host in to Google (see `assistant.md`), and `huntaway --version` prints the version. `huntaway rpc <method> [json]` calls a
 test server's RPC (`huntaway rpc --list` names the methods); it refuses anything but a test server started by
 `scripts/test-server.sh`.
 
-This server has a data folder and a port of its own, so it can run beside an old Huntaway server (port 7878,
-`~/.local/share/huntaway` or `~/.local/share/issue-agent`) without touching it. It doesn't read the old server's
-database: `switching.md` has how to move a board over.
+This server has a data folder and a port of its own (`~/.local/share/huntaway-effect`, port 7879), so it never touches
+the old Huntaway server's files (port 7878, `~/.local/share/huntaway` or `~/.local/share/issue-agent`).
 
 ## Agents survive restarts
 
@@ -84,8 +82,7 @@ schema), the server copies it to `<data dir>/backups/board-<from>-to-<to>-<time>
 copies; _Release builds_ in `desktop.md` has what happens when the copy can't be made.
 
 This server never opens the old server's files (`huntaway-2.db`, `huntaway.db`, `issue-agent.db`), and the old
-server's choice between them (`IA_NEW_DB_FILE`, `--recopy-db`, **Copy again**) is gone. A board is moved over once,
-with `huntaway import-legacy` (see `switching.md`), which reads the old file and leaves it as it was.
+server's choice between them (`IA_NEW_DB_FILE`, `--recopy-db`, **Copy again**) is gone.
 
 ## Restarting after a merge
 
@@ -216,4 +213,4 @@ Failures back off up to 5 minutes; one that's the setup's (a wrong password, a m
 hour and shows on the Telemetry section, as do the rows waiting. Past 200,000 rows or 100 MB waiting, the oldest are
 dropped and counted, as are rows ClickHouse can't read. Turning telemetry off deletes the rows still waiting; what's
 already in ClickHouse stays there. Test servers and PR previews never send anything, as they're never given a
-ClickHouse; `scripts/copy-live-board.sh` takes the live board's out of the copy it gives a test server.
+ClickHouse.

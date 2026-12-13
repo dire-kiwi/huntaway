@@ -23,8 +23,7 @@ Setting `serverUrl` makes the desktop app a client of a remote server instead of
 An `http:` one counts as a secure page in the app, so it can show notifications.
 
 The app's folder, port and data folder are not the old Huntaway app's (`~/.config/huntaway`, 7878,
-`~/.local/share/huntaway`), so the two can be installed side by side and this one never finds the old board. After a
-board has been moved over on the old port, give this app that port: see `switching.md`.
+`~/.local/share/huntaway`), so the two can be installed side by side and this one never finds the old board.
 
 ## Windows
 

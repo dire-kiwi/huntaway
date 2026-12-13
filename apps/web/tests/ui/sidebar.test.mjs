@@ -187,8 +187,8 @@ describe("archive, hide, and guide", () => {
         await page.locator('main a:text("docs/threads.md")').first().getAttribute("href"),
         "https://github.com/dire-kiwi/huntaway-legacy/blob/master/docs/threads.md",
       )
-      await run(['click role=navigation[name="Guide pages"] >> text=Switching from the old server', "wait The rehearsal"])
-      assert.equal(new URL(page.url()).pathname, "/guide/switching")
+      await run(['click role=navigation[name="Guide pages"] >> text=Running a server', "wait Agents survive restarts"])
+      assert.equal(new URL(page.url()).pathname, "/guide/server")
       await run(["goto /", "click role=button[name=/Guide/]", "wait Using the board"])
       assert.equal(new URL(page.url()).pathname, "/guide")
       await run(["goto /guide/nope", "wait has no page"])

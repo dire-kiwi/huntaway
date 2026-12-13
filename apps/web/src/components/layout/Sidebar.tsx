@@ -42,7 +42,7 @@ export function Sidebar({ route, drawer }: { route: Route; drawer?: boolean | un
   const keys = useShortcutKeys()
   const [mode, setMode] = useAtom(layoutModeAtom)
   const [searchingProjects, setSearchingProjects] = useState(false)
-  const [creatingTask, setCreatingTask] = useState(false)
+  const [creatingTask, setCreatingTask] = useState<null | "shortcut" | "threadsButton">(null)
   const [adding, setAdding] = useState(false)
   const marks = useProjectMarks()
   const { hidden, showHidden, setShowHidden, isPinned, isFavorite } = marks
@@ -83,7 +83,10 @@ export function Sidebar({ route, drawer }: { route: Route; drawer?: boolean | un
 
   const openProjectSearch = useCallback(() => setSearchingProjects(true), [])
   const openGlobalNewTask = useCallback(() => {
-    if (canGlobalAdd) setCreatingTask(true)
+    if (canGlobalAdd) setCreatingTask("shortcut")
+  }, [canGlobalAdd])
+  const openThreadsNewTask = useCallback(() => {
+    if (canGlobalAdd) setCreatingTask("threadsButton")
   }, [canGlobalAdd])
 
   usePageShortcuts(active, switchTo, { onProjectSearch: openProjectSearch, onNewTask: openGlobalNewTask })
@@ -142,12 +145,13 @@ export function Sidebar({ route, drawer }: { route: Route; drawer?: boolean | un
     mode === "threads" && inboxProject && inboxProject !== NO_PROJECT_FILTER
       ? globalTargets.find((p) => `${p.host_id}:${p.id}` === inboxProject || p.id === inboxProject)
       : undefined
-  const shortcutInitialProject =
-    routeProjectTarget ??
-    filteredInboxTarget ??
-    (globalTargets.length > 1 ? globalTargets.find((p) => p.id === localStorage.getItem(PROJECT_KEY)) : undefined) ??
-    globalTargets[0]
-  const shortcutPreferInitial = routeProjectTarget !== undefined || filteredInboxTarget !== undefined
+  const lastUsedTarget = globalTargets.length > 1 ? globalTargets.find((p) => p.id === localStorage.getItem(PROJECT_KEY)) : undefined
+  const modalInitialProject =
+    creatingTask === "threadsButton"
+      ? (filteredInboxTarget ?? lastUsedTarget ?? globalTargets[0])
+      : (routeProjectTarget ?? filteredInboxTarget ?? lastUsedTarget ?? globalTargets[0])
+  const modalPreferInitial =
+    creatingTask === "threadsButton" ? filteredInboxTarget !== undefined : routeProjectTarget !== undefined || filteredInboxTarget !== undefined
 
   const globalModals = (
     <>
@@ -167,17 +171,17 @@ export function Sidebar({ route, drawer }: { route: Route; drawer?: boolean | un
         />
       )}
       {adding && <NewProjectModal profile={active} onClose={() => setAdding(false)} />}
-      {creatingTask &&
+      {creatingTask !== null &&
         canGlobalAdd &&
         createPortal(
           <NewTaskModal
-            project={shortcutInitialProject}
+            project={modalInitialProject}
             projects={globalTargets.length > 1 || globalScratch ? globalTargets : undefined}
             scratch={globalScratch}
-            preferInitial={shortcutPreferInitial}
+            preferInitial={modalPreferInitial}
             autoOpenProject
             status="todo"
-            onClose={() => setCreatingTask(false)}
+            onClose={() => setCreatingTask(null)}
             onCreated={(made) => {
               if (mode === "threads" && made[0]) navigate({ name: "task", taskId: made[0].id })
             }}
@@ -201,7 +205,7 @@ export function Sidebar({ route, drawer }: { route: Route; drawer?: boolean | un
           onSwitchMode={onSwitchMode}
           onOpenProjectSearch={openProjectSearch}
           canAddTask={canGlobalAdd}
-          onNewTask={openGlobalNewTask}
+          onNewTask={openThreadsNewTask}
           onAddProject={() => setAdding(true)}
         />
         {globalModals}

@@ -117,6 +117,7 @@ export class Browsers extends Context.Service<Browsers>()("huntaway-server/brows
     let nextPane = 0
     let nextChrome = 0
     let scratches = 0
+    let startingHeadless = 0
     const lock = yield* Semaphore.make(1)
     const chromeLock = yield* Semaphore.make(1)
     const profileDir = `${config.dataDir}/browser/profile`
@@ -255,35 +256,59 @@ export class Browsers extends Context.Service<Browsers>()("huntaway-server/brows
       })
 
     const headlessOf = (task: TaskId, url: string | undefined) =>
-      lock.withPermits(1)(
-        Effect.gen(function* () {
-          const tab = yield* tabOf(task)
-          const proxy = (yield* settings.get).socks_proxy ?? null
-          if (
-            tab.headless !== null &&
-            running !== null &&
-            running.id === tab.headless.chrome &&
-            running.proxy === proxy &&
-            (yield* running.chrome.cdp.status) === null
-          )
-            return { h: tab.headless, load: null }
-          if (tab.headless !== null) yield* Scope.close(tab.headless.scope, Exit.void)
-          const was = (yield* SubscriptionRef.get(tab.info)).url
+      Effect.gen(function* () {
+        const proxy = (yield* settings.get).socks_proxy ?? null
+        const check = yield* lock.withPermits(1)(
+          Effect.gen(function* () {
+            const tab = yield* tabOf(task)
+            if (tab.desktop !== null) return { _tag: "desktop" as const, page: tab.desktop.page }
+            if (
+              tab.headless !== null &&
+              running !== null &&
+              running.id === tab.headless.chrome &&
+              running.proxy === proxy &&
+              (yield* running.chrome.cdp.status) === null
+            )
+              return { _tag: "ready" as const, h: tab.headless }
+            if (tab.headless !== null) {
+              const old = tab.headless
+              tab.headless = null
+              yield* Scope.close(old.scope, Exit.void)
+            }
+            startingHeadless++
+            return { _tag: "start" as const, tab, was: (yield* SubscriptionRef.get(tab.info)).url }
+          }),
+        )
+        if (check._tag === "desktop") return check
+        if (check._tag === "ready") return { _tag: "headless" as const, h: check.h, load: null }
+        return yield* Effect.gen(function* () {
           const r = yield* chrome
-          const { targetId, page } = yield* createTargetPage(r.chrome.cdp)
-          yield* setSize(page, yield* SubscriptionRef.get(tab.size))
+          const { targetId, page: p } = yield* createTargetPage(r.chrome.cdp)
+          yield* setSize(p, yield* SubscriptionRef.get(check.tab.size))
           const scope = yield* Scope.fork(r.scope)
-          yield* track(task, page, tab.info, true).pipe(Scope.provide(scope))
+          yield* track(task, p, check.tab.info, true).pipe(Scope.provide(scope))
           const gone = yield* Deferred.make<void>()
           yield* Scope.addFinalizer(
             scope,
             Effect.andThen(r.chrome.cdp.send("Target.closeTarget", { targetId }).pipe(Effect.ignore), Deferred.succeed(gone, undefined)),
           )
-          const h: Headless = { chrome: r.id, targetId, page, scope, gone }
-          tab.headless = h
-          return { h, load: was !== BLANK && keptAddress(was) ? was : url || null }
-        }),
-      )
+          const h: Headless = { chrome: r.id, targetId, page: p, scope, gone }
+          return yield* lock.withPermits(1)(
+            Effect.gen(function* () {
+              if (check.tab.desktop !== null) {
+                yield* Scope.close(scope, Exit.void)
+                return { _tag: "desktop" as const, page: check.tab.desktop.page }
+              }
+              if (check.tab.headless !== null && running !== null && running.id === check.tab.headless.chrome && (yield* running.chrome.cdp.status) === null) {
+                yield* Scope.close(scope, Exit.void)
+                return { _tag: "headless" as const, h: check.tab.headless, load: null }
+              }
+              check.tab.headless = h
+              return { _tag: "headless" as const, h, load: check.was !== BLANK && keptAddress(check.was) ? check.was : url || null }
+            }),
+          )
+        }).pipe(Effect.ensuring(Effect.sync(() => void startingHeadless--)))
+      })
 
     const page = (task: TaskId, url?: string) =>
       Effect.gen(function* () {
@@ -291,10 +316,11 @@ export class Browsers extends Context.Service<Browsers>()("huntaway-server/brows
         yield* touch(task)
         const tab = tabs.get(task)
         if (tab?.desktop != null) return { page: tab.desktop.page, backend: "desktop" as const }
-        const { h, load } = yield* headlessOf(task, url)
+        const got = yield* headlessOf(task, url)
         yield* touch(task)
-        if (load !== null) yield* navigate(h.page, load).pipe(Effect.catchTag("PageRefused", () => Effect.void))
-        return { page: h.page, backend: "headless" as const }
+        if (got._tag === "desktop") return { page: got.page, backend: "desktop" as const }
+        if (got.load !== null) yield* navigate(got.h.page, got.load).pipe(Effect.catchTag("PageRefused", () => Effect.void))
+        return { page: got.h.page, backend: "headless" as const }
       })
 
     const closeHeadless = (task: TaskId) =>
@@ -315,7 +341,7 @@ export class Browsers extends Context.Service<Browsers>()("huntaway-server/brows
       for (const [task, t] of tabs) if (t.headless !== null && t.viewers === 0 && now - t.usedAt > 30 * 60_000) yield* closeHeadless(task)
       yield* withBothLocks(
         Effect.gen(function* () {
-          if ([...tabs.values()].some((t) => t.headless !== null) || scratches > 0 || running === null) return
+          if ([...tabs.values()].some((t) => t.headless !== null) || scratches > 0 || startingHeadless > 0 || running === null) return
           const r = running
           running = null
           yield* Scope.close(r.scope, Exit.void)
@@ -343,9 +369,10 @@ export class Browsers extends Context.Service<Browsers>()("huntaway-server/brows
 
     const scratch = <A, E, R>(use: (page: CdpPage) => Effect.Effect<A, E, R>): Effect.Effect<A, E | ChromeUnavailable | CdpError, R> =>
       Effect.acquireUseRelease(
-        lock.withPermits(1)(Effect.tap(chrome, () => Effect.sync(() => void scratches++))),
-        (r) =>
+        Effect.sync(() => void scratches++),
+        () =>
           Effect.gen(function* () {
+            const r = yield* chrome
             const { targetId, page: p } = yield* createTargetPage(r.chrome.cdp)
             return yield* use(p).pipe(Effect.ensuring(r.chrome.cdp.send("Target.closeTarget", { targetId }).pipe(Effect.ignore)))
           }),

@@ -657,7 +657,6 @@ export function useNewTask(props: NewTaskProps) {
     }
     if (!hasContent || busy || attach.uploading || submitBlock) return
     if (modelsLoading) return setWhenLoaded(true)
-    if (whenLoaded) setWhenLoaded(false)
     setErr(null)
     const fanoutId = pending ? pending.id : fanout ? newFanoutId() : null
     const shared = fanoutId ? { fanout_id: fanoutId } : {}
@@ -763,12 +762,17 @@ export function useNewTask(props: NewTaskProps) {
   }
 
   const submitNow = useRef(submit)
+  const submitLoaded = useRef(() => {})
   useLayoutEffect(() => {
     submitNow.current = submit
+    submitLoaded.current = () => {
+      setWhenLoaded(false)
+      submit()
+    }
   })
   const loadedNow = whenLoaded && !modelsLoading
   useEffect(() => {
-    if (loadedNow) submitNow.current()
+    if (loadedNow) submitLoaded.current()
   }, [loadedNow])
   useEffect(() => {
     const justSwitched = switched.current

@@ -62,11 +62,8 @@ export class Auth extends RpcMiddleware.Service<Auth, { provides: Session }>()("
   session and fails with `Forbidden` when the scope is missing. A structural test fails on an RPC without one.
 - **Who gets what.** The board token: every scope but `link`. A link: `link`, and, when it relays for a client, that
   client's scopes and no more. A paired device (`read` and `operate` only) is the third kind of session: a phone
-  that paired by PIN (HE-91, [08-hosts.md](08-hosts.md#paired-devices)). On a
-  [read-only server](06-server.md#a-read-only-server) (a rehearsal of an import) every session has `read` and no
-  more, whatever it presents, and `host.info` says `read_only: true`. Read-only narrows a session's scopes; it does not
-  open the board: the board token is still required, there is no open token, and the hub token and relayed sessions
-  are refused (9.1). A rehearsal listens on loopback (127.0.0.1) unless `--host` says otherwise.
+  that paired by PIN (HE-91, [08-hosts.md](08-hosts.md#paired-devices)). (The read-only rehearsal mode built in 9.1 was
+  retired with `import-legacy` in HE-166.)
 - **What each scope covers.** `read`: lists, gets, subscriptions, thread pages. `operate`: create and change tasks,
   send messages, answer prompts and questions, stop runs, start reviews, attachments. `git`: the Changes tab's writes,
   worktree setup and teardown, rewind. `terminal`: terminals and the desktop viewer. `settings`: profiles, projects,

@@ -13,7 +13,6 @@ export const GUIDE_PAGES = [
   { page: "browser", title: "A task's browser" },
   { page: "images", title: "Generated images" },
   { page: "desktop", title: "The desktop app and releases" },
-  { page: "switching", title: "Switching from the old server" },
   { page: "mobile", title: "Phones" },
 ] as const
 

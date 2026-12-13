@@ -9,6 +9,7 @@ import {
   gate,
   makeProfile,
   makeProject,
+  pick,
   replies,
   routeRpc,
   seedAgentBoard,
@@ -509,6 +510,45 @@ describe("thread sidebar", () => {
       await page.waitForURL((u) => u.pathname === "/profile/solo")
       await heading(page, "No active threads")
       assert.equal(await page.getByText("Task not found.").count(), 0)
+    })
+  })
+
+  test("threads sidebar New button uses inbox filter or last-used project, while the shortcut prefers the open thread's project", async () => {
+    const prof = await makeProfile(ctx.server, "pickproj")
+    const projA = await makeProject(ctx.server, prof, "Alpha", "ALP")
+    const projB = await makeProject(ctx.server, prof, "Beta", "BET")
+    const taskA = await ctx.task({ title: "Alpha thread", status: "needs_attention" }, projA)
+    const taskB = await ctx.task({ title: "Beta thread", status: "in_review" }, projB)
+    await ctx.open(async (ui) => {
+      const { page } = ui
+      await ui.run(["goto /profile/pickproj", "wait Beta thread"])
+      await page.getByRole("button", { name: /^Threads/ }).click()
+      const sidebar = sidebarOf(page)
+      await sidebar.getByText("Beta thread").click()
+      await page.waitForURL((u) => u.pathname === `/t/${taskB.id}`)
+      const filter = sidebar.getByRole("combobox", { name: "Filter by project" })
+      const closeDialog = async () => {
+        await btn(page.getByRole("dialog"), "Cancel").click()
+        await ui.run(["gone role=dialog"])
+      }
+      await pick(filter, { label: /Alpha/ })
+      await btn(sidebar, "New").click()
+      await page.getByRole("dialog").getByText("New task in Alpha").waitFor()
+      await closeDialog()
+      await page.keyboard.press("c")
+      await page.getByRole("dialog").getByText("New task in Beta").waitFor()
+      await closeDialog()
+
+      await pick(filter, { label: /All projects/ })
+      await sidebar.getByText("Alpha thread").click()
+      await page.waitForURL((u) => u.pathname === `/t/${taskA.id}`)
+      await page.evaluate((id) => localStorage.setItem("ia.newTask.project", id), projB.id)
+      await btn(sidebar, "New").click()
+      await page.getByRole("dialog").getByText("New task in Beta").waitFor()
+      await closeDialog()
+      await page.keyboard.press("c")
+      await page.getByRole("dialog").getByText("New task in Alpha").waitFor()
+      await closeDialog()
     })
   })
 })

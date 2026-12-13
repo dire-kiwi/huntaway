@@ -1,5 +1,9 @@
 # 11. Moving an existing board over
 
+> **Retired (HE-166):** The legacy migration tooling described below (`huntaway import-legacy`, `ImportGuard`,
+> `ReadOnlyMain`, `scripts/switch-board.sh`, `scripts/copy-live-board.sh`, and `docs/guide/switching.md`) was removed
+> once all boards had moved over from the legacy server. This document is kept as a historical record of the M9 switch.
+
 The new server does not read the old database. A one-off importer converts it, and the switch is made per machine,
 with the old server's folder left exactly as it was so that going back is one command. The importer is written last
 (M9), when the schema has stopped moving.

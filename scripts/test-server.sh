@@ -213,7 +213,7 @@ restart() {
   local pid port token
   port="$(sed -n 's/^export HUNTAWAY_TEST_URL=.*:\([0-9]*\)$/\1/p' "$dir/env")"
   pid="$(cat "$dir/server.pid" 2>/dev/null || true)"
-  [[ -n $pid ]] && owns "$pid" "$dir" && stop_pid "$pid"
+  if [[ -n $pid ]] && owns "$pid" "$dir"; then stop_pid "$pid"; fi
   cat "$dir/server.log" >> "$dir/server.prev.log"
   launch "$dir" "$port" || { echo "restart failed; the old log is $dir/server.prev.log" >&2; exit 1; }
   write_env "$dir"
@@ -224,7 +224,7 @@ stop() {
   dir="$(data_dir "${1:-}")"
   local pid
   pid="$(cat "$dir/server.pid" 2>/dev/null || true)"
-  [[ -n $pid ]] && owns "$pid" "$dir" && stop_pid "$pid"
+  if [[ -n $pid ]] && owns "$pid" "$dir"; then stop_pid "$pid"; fi
   for run in "$dir"/runs/*/; do
     [[ -d $run ]] || continue
     local shim agent

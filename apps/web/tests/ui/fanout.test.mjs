@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import { execFileSync } from "node:child_process"
 import { mkdirSync } from "node:fs"
 import { describe, test } from "vite-plus/test"
-import { failure, gate, gitRepo, routeRpc, success, withBoard } from "./harness.mjs"
+import { failure, gate, gitRepo, pick, routeRpc, success, withBoard } from "./harness.mjs"
 
 const MODELS = [{ id: "gpt-5.5", name: "GPT-5.5", description: null, is_default: true, efforts: ["low", "medium", "high", "xhigh"], default_effort: null }]
 const boom = failure({ _tag: "Invalid", field: "title", reason: "boom" })
@@ -300,5 +300,34 @@ describe("multiple codex configs", () => {
       await ui.run(["press Control+Enter", "gone Reads as"])
     })
     assert.equal((await byDesc(ctx, "Work down")).find((t) => t.model === "gpt-5.5").claude_config_id, ctx.configs.Personal.id)
+  })
+
+  test("a failed model load clears queued submit so switching projects doesn't create tasks unasked", async () => {
+    const zebra = await ctx.rpc("projects.create", {
+      project: { profile_id: ctx.profile.id, name: "Zebra", repo_path: gitRepo(`${ctx.server.dataDir}/zebra`), key: "ZEB" },
+    })
+    await ctx.rpc("projects.update", { id: zebra.id, patch: { claude_config_ids: [ctx.configs.Personal.id, ctx.configs.Claude.id] } })
+    await ctx.open(async (ui) => {
+      const held = gate()
+      const down = failure({ _tag: "Unavailable", what: "codex", reason: "signed out" })
+      const calls = await routeRpc(ui.page, (r) =>
+        isModels(r, ctx.configs.Work) ? held.hold() : isModels(r, ctx.configs.Personal) ? success(cfgModels) : undefined,
+      )
+      await ui.run([
+        `goto /profile/${encodeURIComponent(ctx.profile.name)}`,
+        "click New task",
+        "click css=textarea",
+        "type Probe !gpt-5.5 !opus",
+        "wait text=/Loading .*Work.*'s models/",
+        "press Control+Enter",
+        "wait It's created once they're in",
+      ])
+      held.release(down)
+      await ui.run(["wait Couldn't load Work's models", "gone It's created once they're in"])
+      await pick(ui.page.getByRole("combobox", { name: "Project" }), { label: /Zebra/ })
+      await ui.run(["gone Couldn't load Work's models", "sleep 200", "wait Create 2 tasks"])
+      assert.equal(creates(calls), 0)
+    })
+    assert.deepEqual([await byDesc(ctx, "Probe", ctx.project), await byDesc(ctx, "Probe", zebra)], [[], []])
   })
 })
