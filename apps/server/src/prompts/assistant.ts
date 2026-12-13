@@ -1,18 +1,12 @@
 import { boardTools } from "./boardTools.ts"
 import { delegation } from "./delegation.ts"
 
-// What the profile's assistant is told (huntaway's agent/runner/prompt.ts system_prompt, the assistant's branch). Plan
-// task 2.5; the assistant itself is plan task 6.7. HE-163: a project's own assistant is told the same, but for its
-// project: which project, its repository and its open work, and that its routines are the profile assistant's.
-
-/** One of a project's open tasks, as its assistant is told it. */
 export interface OpenTask {
   readonly key: string
   readonly title: string
   readonly status: string
 }
 
-/** HE-163: the project a project's assistant is for, and its open tasks when its conversation started. */
 export interface AssistantProject {
   readonly name: string
   readonly key: string
@@ -21,22 +15,17 @@ export interface AssistantProject {
   readonly open: ReadonlyArray<OpenTask>
 }
 
-/** How many of a project's open tasks its assistant is told by name. */
 export const MAX_OPEN_TOLD = 40
 
 export interface AssistantFacts {
   readonly number: number
   readonly id: string
-  /** Its workspace, as its `work_dir` says (relative to the data folder), if it has one. */
   readonly workDir: string | null
   readonly codex: boolean
-  /** HE-69: it runs on an ACP agent (with `codex`, which is any agent but Claude Code). */
   readonly acp?: boolean | undefined
-  /** HE-163: a project's own assistant's project; null (or unset) for the profile's. */
   readonly project?: AssistantProject | null | undefined
 }
 
-/** What a project's assistant is told of its project's open tasks. */
 const openWork = (p: AssistantProject): string => {
   if (p.open.length === 0) return `When this conversation started, ${p.name} had no open tasks.`
   const shown = p.open.slice(0, MAX_OPEN_TOLD).map((t) => `- ${t.key}: ${t.title} (${t.status})`)
@@ -48,7 +37,6 @@ const openWork = (p: AssistantProject): string => {
   )
 }
 
-/** HE-163: what a project's own assistant is told, the profile's assistant's prompt for one project. */
 const projectAssistant = (t: AssistantFacts, p: AssistantProject): string => {
   const dir = t.workDir ?? "its own folder"
   const base = p.base_branch === null || p.base_branch === "" ? "" : ` (base branch ${p.base_branch})`

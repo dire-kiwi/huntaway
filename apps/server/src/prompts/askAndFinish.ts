@@ -1,10 +1,3 @@
-// How an agent asks the user for input, then how it finishes: with a summary of `done` (huntaway's
-// agent/runner/prompt.ts ask_and_finish). Plan task 2.5.
-//
-// The last paragraph is the wording that made agents ask most often when they should, and least when they shouldn't, of
-// those tried on the ends of real turns (HA-198): without it they left their questions in their summaries, and the tasks
-// went to "In review" as if they were finished. Keep it as it is.
-
 export const askAndFinish = (done: string): string =>
   "If you are blocked or need a decision or information from the user, call `request_user_input` with your question " +
   '(and its `options`, when the choices are known), then end your turn. The task is flagged "Needs attention", and ' +

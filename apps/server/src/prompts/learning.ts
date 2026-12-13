@@ -1,43 +1,17 @@
 import { boardTools } from "./boardTools.ts"
 
-// What a learning subject's thread is told (HE-129, docs/plan/16-learning.md "The thread"): it teaches and quizzes the
-// user on one subject, by the two skills the board gives every learning thread (`learning-guide`, `learning-quiz`, built
-// in: `agents/BuiltinSkills.ts`), with the board's learning tools (HE-128, `mcp/tools/learning.ts`) keeping the record.
-// The skills say how; this says where the thread is, what it has, and what it isn't. Name a tool here only as
-// `mcp/tools/learning.ts` names it.
-//
-// A subject is a part of a project, whose repository the thread reads, or (HE-135, `project` null) of no project: then
-// there is no repository, and the thread teaches from sources it finds and reads. What is said of a subject of a
-// project is word for word what HE-129 said.
-
 export interface LearningFacts {
-  /** Its own key, e.g. `HE-12`. */
   readonly key: string
   readonly id: string
-  /** The subject, as the thread's title has it. */
   readonly subject: string
-  /** Its project; null for a subject of no project (HE-135). */
   readonly project: { readonly name: string; readonly key: string; readonly id: string; readonly repo_path: string } | null
-  /** HE-69: an ACP agent is given no skills. */
   readonly acp: boolean
-  /**
-   * HE-134: the model the subject's guide and questions are built on, when the thread has the `learning-builder`
-   * subagent for it (a Claude Code run of a subject with a `build_model`); null (or left out) when the thread builds them
-   * itself.
-   */
   readonly builder?: string | null | undefined
-  /** HE-138: other projects of the board the user gave the subject, whose repositories the thread reads too. */
   readonly reads?: ReadonlyArray<{ readonly name: string; readonly key: string; readonly id: string; readonly repo_path: string }> | undefined
 }
 
-/** HE-134: the subagent a learning thread on Claude Code has while its subject has a `build_model` (docs/plan/16-learning.md, "Two models"). */
 export const LEARNING_BUILDER = "learning-builder"
 
-/**
- * HE-134: what a thread with a builder is told of it: the thread talks with the user, and the builder (another model)
- * does what the skills call surveying, writing and preparing. A prepared question's answer goes from the builder to the
- * board (`quiz_prepare`) and never through what the builder returns, which the thread keeps as a client is sent it.
- */
 const withBuilder = (model: string, inProject: boolean): string =>
   `The subject's guide and its questions are built on another model than yours, ${model}, which you have as the ` +
   `subagent \`${LEARNING_BUILDER}\`. You talk with the user: you ask what the skills have you ask, show what is ` +
@@ -64,14 +38,8 @@ const withBuilder = (model: string, inProject: boolean): string =>
   `started, continue the builder you have rather than start another: it has read ${inProject ? "the code" : "the sources"} already. Don't write a ` +
   "guide or prepare a question yourself unless the builder can't be started, and tell the user if that happens.\n\n"
 
-/** HE-134: whether the thread has a builder: its subject builds on a model of its own, and its agent takes subagents (an ACP agent has none). */
 const hasBuilder = (t: LearningFacts): t is LearningFacts & { readonly builder: string } => typeof t.builder === "string" && !t.acp
 
-/**
- * HE-134: the `learning-builder` subagent as Claude Code is given it (`--agents`): what it's for, and what it is told.
- * `inProject`: its subject is a part of a project, whose repository it reads; else (HE-135) it has none, and works from
- * sources it finds, as its thread does.
- */
 export const learningBuilder = (model: string, inProject = true): { readonly description: string; readonly prompt: string; readonly model: string } => ({
   description:
     "Builds this learning subject's material, on the model the user chose for that: surveys the subject and proposes " +
@@ -120,14 +88,8 @@ export const learningBuilder = (model: string, inProject = true): { readonly des
   model,
 })
 
-/**
- * HE-134: the board's tools that are the thread's own, which its builder is kept from. It keeps `learning_get`,
- * `learning_set`, `quiz_prepare`, the tool it hands each question to the board with, and (HE-137) `guide_publish`: it
- * writes the guide. `guide_answer` is the thread's: what it says is said to the user.
- */
 export const BUILDER_KEPT_FROM: ReadonlyArray<string> = ["quiz_ask", "quiz_hint", "quiz_mark", "learning_finish", "guide_answer", "request_user_input"]
 
-/** HE-138: what a thread is told of the other projects its subject reads; nothing when there are none. */
 const otherProjects = (t: LearningFacts): string => {
   const reads = t.reads ?? []
   if (reads.length === 0) return ""

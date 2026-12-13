@@ -1,14 +1,9 @@
 import { boardTools } from "./boardTools.ts"
 
-// What a routine's thread is told (huntaway's agent/runner/prompt.ts system_prompt, the routine's branch). Plan task 2.5;
-// routines themselves are plan task 6.5.
-
 export interface RoutineFacts {
   readonly number: number
   readonly id: string
-  /** The assistant's thread it runs under. */
   readonly parentId: string
-  /** The assistant's workspace, as its `work_dir` says, if it has one. */
   readonly workDir: string | null
 }
 

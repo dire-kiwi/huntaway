@@ -1,10 +1,6 @@
 import { documentGuide, documentsNamed, publishGuide } from "./documentGuide.ts"
 import type { DocumentFile } from "./documentGuide.ts"
 
-// What a task's agent is told about the documents its labels ask for, besides its other work: nothing without labels
-// (huntaway's agent/documents.ts labels_prompt). Plan task 2.5; documents are plan task 6.2. HE-122: published with the
-// docs server.
-
 export const labels = (files: ReadonlyArray<DocumentFile>): string => {
   if (files.length === 0) return ""
   const names = files.map(([l]) => l)

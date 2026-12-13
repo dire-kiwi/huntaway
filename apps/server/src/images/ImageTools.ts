@@ -1,10 +1,11 @@
-import { Effect, FileSystem, Layer, Option } from "effect"
+import { Effect, FileSystem, Layer, Option, Schema } from "effect"
 import { Base64 } from "effect/encoding"
-import type { AttachmentId, ProjectImage, RunId, Task } from "@huntaway/contracts"
-import { IMAGES_SERVER } from "@huntaway/shared"
-import { text } from "../desktop/cua.ts"
+import { AspectRatio, AttachmentId } from "@huntaway/contracts"
+import type { ProjectImage, RunId, Task } from "@huntaway/contracts"
+import { EDIT_IMAGE_TOOL, GENERATE_IMAGE_TOOL, IMAGES_SERVER } from "@huntaway/shared"
 import { localToolHandler, McpServers } from "../mcp/McpServers.ts"
 import { ToolError } from "../mcp/tool.ts"
+import { contentTool, lookTool, opt, optBool, textContent as text } from "../mcp/toolHelpers.ts"
 import { RunRepo } from "../runs/RunRepo.ts"
 import { Attachments, mime } from "../tasks/Attachments.ts"
 import { TaskRepo } from "../tasks/TaskRepo.ts"
@@ -12,33 +13,80 @@ import { TaskTmp } from "../tasks/TaskTmp.ts"
 import { ImageModel } from "./ImageModel.ts"
 import { Images } from "./Images.ts"
 import type { ImageSource, StoredImage } from "./Images.ts"
-import { AttachImage, EditImage, GenerateImage, GetImage, IMAGES_INSTRUCTIONS, ListImages } from "./tools.ts"
 
-// HE-148: the `images` server, defined as a plugin's is (`McpServers.define`), so every agent's launch (Claude Code,
-// Codex, an ACP agent) gives it to its runs without knowing of it, and a project turns it off by its name. Offered to the
-// threads that are in a project, but reviews, when there's an Antigravity account to use.
+export const IMAGES_INSTRUCTIONS =
+  "`images` generates and edits images (illustrations, icons, textures, backgrounds, concept art) with the user's Antigravity account, " +
+  "whatever agent you are. Each image goes in your project's gallery on the board, where the user sees every task's, and is attached to your " +
+  "task. `generate_image` makes one from a description, `edit_image` edits an existing gallery image (by `id`) or a file in your workspace, " +
+  "temp folder or task attachments (by `path`) into a new gallery image; both show you the result and put a copy in your temp folder, which " +
+  "you can copy into the repository if the work needs it there. `list_images` and `get_image` find and fetch images the project already has. " +
+  "Not for charts, diagrams or screenshots, which code draws exactly."
 
-/** The most images `list_images` lists. */
+const idArg = AttachmentId.annotate({ description: "The image's id, from generate_image, edit_image or list_images." })
+const attachArg = optBool("Whether it's attached to your task (default true). False keeps it in the gallery only: a draft, or one of several tries.")
+const titleArg = (d: string) => Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(100)).annotate({ description: d })
+const promptArg = (d: string) => Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(8000)).annotate({ description: d })
+
+export const GenerateImage = contentTool(
+  GENERATE_IMAGE_TOOL,
+  "Generate one image from a description. It takes about half a minute, up to a few minutes, and uses the user's Antigravity quota, so " +
+    "make what the task needs. The user sees the image in your thread in place of this call. To edit an existing image, use edit_image.",
+  {
+    prompt: promptArg("What the image shows: the subject, its setting, the style, colours, composition, and any text in it (in quotes)."),
+    title: titleArg("A short name for it in the gallery, which also names its file."),
+    aspect_ratio: opt(AspectRatio.annotate({ description: "Width to height. Left out, the image model picks." })),
+    attach: attachArg,
+  },
+)
+
+export const EditImage = contentTool(
+  EDIT_IMAGE_TOOL,
+  "Edit an existing image according to a description, saving the result as a new image in the project's gallery (the original stays as " +
+    "it was). Give either id (an image in the project's gallery, from generate_image, edit_image or list_images) or path (an image file " +
+    "in your workspace, temp folder or task attachments). It takes about half a minute, up to a few minutes, and uses the user's " +
+    "Antigravity quota. The user sees the edited image in your thread in place of this call.",
+  {
+    id: opt(AttachmentId.annotate({ description: "The id of an image in the project's gallery to edit. Give either id or path." })),
+    path: opt(
+      Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(1000)).annotate({
+        description: "Path to an image file to edit (absolute, or relative to your workspace). Give either id or path.",
+      }),
+    ),
+    prompt: promptArg("What to change in the image: what to add, remove, restyle or adjust, and what to keep."),
+    title: titleArg("A short name for the edited image in the gallery, which also names its file."),
+    aspect_ratio: opt(AspectRatio.annotate({ description: "Width to height. Left out, the image model keeps or picks one." })),
+    attach: attachArg,
+  },
+)
+
+export const ListImages = lookTool(
+  "list_images",
+  "The images in your project's gallery, the newest first: each one's id, title, prompt, and the task that generated it.",
+  {},
+)
+export const GetImage = lookTool("get_image", "Look at an image in your project's gallery, and get a copy of its file in your temp folder.", { id: idArg })
+export const AttachImage = contentTool(
+  "attach_image",
+  "Attach an image your task generated to the task, or take it off the task (it stays in the gallery).",
+  { id: idArg, attached: optBool("False takes it off. Default true.") },
+  { rerunnable: true },
+)
+
 const LISTED = 50
-/** The largest image an answer shows its agent, in base64: models refuse a larger one, and its whole thread with it. */
 const MAX_SHOWN = 5 * 1024 * 1024
-
 const refuse = (message: string) => Effect.fail(ToolError.other(message))
 
-/** An image as `list_images` says it. */
 const line = (image: ProjectImage, key: string | null, own: boolean) => {
   const by = image.task_id === null ? "a deleted task" : own ? `your task${image.attached ? ", attached" : ", not attached"}` : (key ?? "another task")
   const prompt = image.prompt.replace(/\s+/g, " ")
   return `${image.id}  ${image.title} (${image.name}, by ${by}, ${image.created_at.slice(0, 10)})\n  ${prompt.length > 200 ? `${prompt.slice(0, 199)}…` : prompt}`
 }
 
-/** The caller's project: a run can call a tool it wasn't offered by its name. */
 const projectOf = (task: Task) =>
   task.project_id === null || task.kind === "review"
     ? refuse("The images tools are for a project's tasks, not a review or a thread in no project.")
     : Effect.succeed(task.project_id)
 
-/** An image as a tool's answer: the agent sees it (unless it's too large to), with what's said of it. */
 const shown = (image: ProjectImage, data: string, said: ReadonlyArray<string | null>) => ({
   content: [
     ...(data.length > MAX_SHOWN ? [] : [{ type: "image", data, mimeType: mime(image.name) }]),
@@ -58,22 +106,20 @@ export const ImageTools = Layer.effectDiscard(
     const tmp = yield* TaskTmp
     const fs = yield* FileSystem.FileSystem
 
-    const offered = (task: Task) => (task.project_id === null || task.kind === "review" ? Effect.succeed(false) : model.available(task))
     const offeredRun = Effect.fnUntraced(function* (id: RunId) {
       const run = Option.getOrNull(yield* runs.get(id))
       const task = run === null ? null : yield* tasks.get(run.task_id)
-      return task !== null && (yield* offered(task))
+      return task !== null && task.project_id !== null && task.kind !== "review" && (yield* model.available(task))
     })
 
-    /** The image, if it's in the caller's project. */
     const own = Effect.fnUntraced(function* (task: Task, id: AttachmentId) {
       const project = yield* projectOf(task)
       const image = yield* images.get(id).pipe(Effect.catchTag("ImageNotFound", () => Effect.succeed(null)))
-      if (image === null || image.project_id !== project) return yield* refuse(`There's no image ${id} in your project's gallery (list_images lists them).`)
-      return image
+      return image === null || image.project_id !== project
+        ? yield* refuse(`There's no image ${id} in your project's gallery (list_images lists them).`)
+        : image
     })
 
-    /** A copy of the file in the task's temp folder, which its agent reads and copies from without asking. Its path, or null. */
     const copied = Effect.fnUntraced(function* (task: Task, image: ProjectImage, bytes: Uint8Array) {
       const dir = yield* tmp.ensure(task)
       if (dir === null) return null
@@ -85,11 +131,12 @@ export const ImageTools = Layer.effectDiscard(
       )
     })
 
-    const present = Effect.fnUntraced(function* (task: Task, made: StoredImage, attached: boolean) {
+    const runMake = Effect.fnUntraced(function* (task: Task, attached: boolean, make: Effect.Effect<StoredImage, { readonly reason: string }>) {
+      yield* projectOf(task)
+      const made = yield* make.pipe(Effect.mapError((e) => ToolError.other(e.reason)))
       return shown(made.image, Base64.encode(made.bytes), [
         `Image ${made.image.id} is in the project's gallery${attached ? " and attached to your task" : ""}. The user sees it in your thread, in place of this call.`,
         copyAt(yield* copied(task, made.image, made.bytes)),
-        // How the thread finds the image (`generatedImage`), and what keeps its file for the thread.
         `(Kept as ${made.path}.)`,
       ])
     })
@@ -98,60 +145,51 @@ export const ImageTools = Layer.effectDiscard(
     yield* servers.define(IMAGES_SERVER, {
       title: "huntaway-images",
       instructions: (run) => Effect.map(offeredRun(run), (yes) => (yes ? IMAGES_INSTRUCTIONS : null)),
-      offers: (run) => offeredRun(run),
-      // Its tools write only the gallery and the task's temp folder.
+      offers: offeredRun,
       preApproved: true,
       maxRequestBytes: 1024 * 1024,
     })
     yield* servers.add(IMAGES_SERVER, [
-      localToolHandler(GenerateImage, (a, caller) =>
-        Effect.gen(function* () {
-          yield* projectOf(caller.task)
-          const attached = a.attach !== false
-          const made = yield* images
-            .generate(caller.task, { title: a.title, prompt: a.prompt, aspect_ratio: a.aspect_ratio ?? null, attached })
-            .pipe(Effect.mapError((e) => ToolError.other(e.reason)))
-          return yield* present(caller.task, made, attached)
-        }),
+      localToolHandler(GenerateImage, (a, { task }) =>
+        runMake(
+          task,
+          a.attach !== false,
+          images.generate(task, { title: a.title, prompt: a.prompt, aspect_ratio: a.aspect_ratio ?? null, attached: a.attach !== false }),
+        ),
       ),
-      localToolHandler(EditImage, (a, caller) =>
+      localToolHandler(EditImage, (a, { task }) =>
         Effect.gen(function* () {
-          yield* projectOf(caller.task)
-          let source: ImageSource
+          yield* projectOf(task)
           if (a.id !== undefined && a.path !== undefined)
             return yield* refuse("Give either id (an image in the project's gallery) or path (a local image file), not both.")
-          if (a.id !== undefined) source = { _tag: "Gallery", id: a.id }
-          else if (a.path !== undefined) source = { _tag: "File", path: a.path }
-          else return yield* refuse("Give either id (an image in the project's gallery) or path (a local image file).")
+          const source: ImageSource | null = a.id !== undefined ? { _tag: "Gallery", id: a.id } : a.path !== undefined ? { _tag: "File", path: a.path } : null
+          if (source === null) return yield* refuse("Give either id (an image in the project's gallery) or path (a local image file).")
           const attached = a.attach !== false
-          const made = yield* images
-            .edit(caller.task, { source, title: a.title, prompt: a.prompt, aspect_ratio: a.aspect_ratio ?? null, attached })
-            .pipe(Effect.mapError((e) => ToolError.other(e.reason)))
-          return yield* present(caller.task, made, attached)
+          return yield* runMake(task, attached, images.edit(task, { source, title: a.title, prompt: a.prompt, aspect_ratio: a.aspect_ratio ?? null, attached }))
         }),
       ),
-      localToolHandler(ListImages, (_a, caller) =>
+      localToolHandler(ListImages, (_a, { task }) =>
         Effect.gen(function* () {
-          const all = yield* images.list(yield* projectOf(caller.task))
+          const all = yield* images.list(yield* projectOf(task))
           if (all.length === 0) return text("The project's gallery has no images yet.")
           const listed = all.slice(0, LISTED)
           const keys = new Map((yield* tasks.getMany(listed.flatMap((i) => (i.task_id === null ? [] : [i.task_id])))).map((t) => [t.id, t.key]))
-          const lines = listed.map((i) => line(i, i.task_id === null ? null : (keys.get(i.task_id) ?? null), i.task_id === caller.task.id))
+          const lines = listed.map((i) => line(i, i.task_id === null ? null : (keys.get(i.task_id) ?? null), i.task_id === task.id))
           return text([...lines, ...(all.length > LISTED ? [`(The newest ${LISTED} of ${all.length}.)`] : [])].join("\n"))
         }),
       ),
-      localToolHandler(GetImage, (a, caller) =>
+      localToolHandler(GetImage, (a, { task }) =>
         Effect.gen(function* () {
-          const image = yield* own(caller.task, a.id)
+          const image = yield* own(task, a.id)
           const file = yield* attachments.get(image.id, image.name).pipe(Effect.mapError(() => ToolError.other(`The file of image ${a.id} is gone.`)))
           const bytes = yield* Effect.orDie(Effect.fromResult(Base64.decode(file.data)))
-          return shown(image, file.data, [`${image.title}: ${image.prompt}`, copyAt(yield* copied(caller.task, image, bytes))])
+          return shown(image, file.data, [`${image.title}: ${image.prompt}`, copyAt(yield* copied(task, image, bytes))])
         }),
       ),
-      localToolHandler(AttachImage, (a, caller) =>
+      localToolHandler(AttachImage, (a, { task }) =>
         Effect.gen(function* () {
-          const image = yield* own(caller.task, a.id)
-          if (image.task_id !== caller.task.id) return yield* refuse("An image is attached only to the task that generated it, and that isn't yours.")
+          const image = yield* own(task, a.id)
+          if (image.task_id !== task.id) return yield* refuse("An image is attached only to the task that generated it, and that isn't yours.")
           const attached = a.attached !== false
           yield* images.attach(a.id, attached).pipe(Effect.mapError(() => ToolError.other(`Image ${a.id} is gone.`)))
           return text(attached ? "It's attached to your task." : "It's off your task, and still in the gallery.")

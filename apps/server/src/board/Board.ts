@@ -14,30 +14,16 @@ import { HostSettings } from "../settings/HostSettings.ts"
 import { PenRepo } from "../tasks/PenRepo.ts"
 import { TaskRepo } from "../tasks/TaskRepo.ts"
 
-/** Options for `Board.watch` wire reduction (HE-159). */
 export interface WatchOptions {
-  /** Send a `CompactBoardSnapshot` (pruned archived-project/idle-review tasks, slimmed done tasks, omitted defaults). */
   readonly compact?: boolean | undefined
-  /** Send `task_patch` field-level deltas for subsequent updates to tasks already sent on this stream. */
   readonly deltas?: boolean | undefined
 }
 
 export interface BoardShape {
-  /** Everything the board holds for this host, read in one transaction, as at `seq`. */
   readonly snapshot: (seq: number) => Effect.Effect<BoardSnapshot>
-  /**
-   * `board.watch` (docs/plan/05-protocol.md, The board): `hello`, then the events after `since` when this boot can
-   * replay them, else a snapshot; then every event. Ends with `resync` if the subscriber falls too far behind. `"events"`
-   * (`events_only`): `hello` and then only the events after it.
-   */
   readonly watch: (since: Since | "events" | undefined, options?: WatchOptions) => Stream.Stream<BoardMessage>
 }
 
-/**
- * Prepares the task list of a compact snapshot (pure): drops archived projects' tasks and non-running `kind === "review"`
- * threads, and trims heavy `review`/`summaries` fields on `status === "done"` tasks (marking them `detail_omitted: true`
- * so the task view hydrates them lazily via `tasks.get` if opened).
- */
 export const slimSnapshotTasks = (tasks: ReadonlyArray<Task>, archivedProjectIds: ReadonlySet<ProjectId>): ReadonlyArray<Task> => {
   const out: Array<Task> = []
   for (const t of tasks) {
@@ -53,7 +39,6 @@ export const slimSnapshotTasks = (tasks: ReadonlyArray<Task>, archivedProjectIds
   return out
 }
 
-/** The board's subscription. It reads every area, so its area (`board/`) sits below them all, above `lifecycle/` (a read-only server serves it without the reactor). */
 export class Board extends Context.Service<Board, BoardShape>()("huntaway-server/board/Board") {
   static readonly layer = Layer.effect(
     Board,
@@ -128,9 +113,6 @@ export class Board extends Context.Service<Board, BoardShape>()("huntaway-server
               replay = watching.replay
               if (compact) {
                 for (const id of yield* archivedIdsNow) archivedIds.add(id)
-                // On a compact replay, we do not know which projects were archived when the client took its earlier
-                // compact snapshot (omitting their tasks). Treat any project appearing as unarchived in the replay as
-                // possibly previously archived so `transformEvent` yields `resync` and the client reloads its tasks.
                 for (const e of replay) {
                   if (e.type === "project" && e.project.archived_at === null) archivedIds.add(e.project.id)
                 }
@@ -194,8 +176,6 @@ export class Board extends Context.Service<Board, BoardShape>()("huntaway-server
                   return event
                 }
                 if (archivedIds.has(event.project.id)) {
-                  // A project whose tasks were omitted from the compact snapshot was just unarchived: ask the client to
-                  // resync so it receives that project's tasks cleanly.
                   archivedIds.delete(event.project.id)
                   return { type: "resync", seq: event.seq }
                 }

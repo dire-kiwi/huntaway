@@ -1,17 +1,11 @@
-// What a pen's thread is told of its pen as it is when the run starts, for the end of its instructions (huntaway's
-// agent/pens.ts pen_brief). Plan task 2.5.
-
 export interface PenBriefTask {
-  /** E.g. `WEB-12`. */
   readonly key: string
   readonly status: string
   readonly running: boolean
-  /** Its project's name, `another project` for one not the profile's, or `no project`. */
   readonly project: string
   readonly title: string
 }
 
-/** The pen, or null once it is deleted. */
 export const penBrief = (
   pen: { readonly name: string; readonly id: string; readonly active: boolean; readonly tasks: ReadonlyArray<PenBriefTask> } | null,
 ): string => {

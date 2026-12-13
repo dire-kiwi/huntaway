@@ -1,31 +1,20 @@
 import { clip, cutChars, quote } from "./quote.ts"
 
-// What a reviewer is asked (huntaway's review.ts prompt, user_said, and the skills line of start_locked). Plan task 4.6.
-
-/** Where the work is: on the branch (`own_start` when it starts after where it left its base branch), or elsewhere. */
 export type ReviewWork = { readonly kind: "branch"; readonly own_start: boolean } | { readonly kind: "elsewhere"; readonly last_message: string | null }
 
-/** What the user told the task's agent: (what the agent said before, the user's message), oldest first, and how many earlier ones were left out. */
 export interface UserReplies {
   readonly replies: ReadonlyArray<readonly [said: string | null, text: string]>
   readonly earlier: number
 }
 
-/** How much of the agent's last message goes in the prompt. */
 export const LAST_MESSAGE_CHARS = 6000
-/** How much of each message the user sent goes in, of what the agent said before it, and of all of them (the latest). */
 export const REPLY_CHARS = 2000
 export const REPLY_CONTEXT_CHARS = 1500
 export const REPLIES_CHARS = 12000
-/** How many of the user's latest messages are read for the prompt, at most. */
 export const REPLIES = 100
 
 const bytes = (s: string) => new TextEncoder().encode(s).length
 
-/**
- * The prompt's part on what the user told the task's agent, so reviewers don't raise again what they've decided. The
- * latest messages, up to `REPLIES_CHARS`, after earlier ones left out if `earlier`.
- */
 export const userSaid = (replies: UserReplies["replies"], earlier: boolean): string => {
   const parts: Array<string> = []
   let len = 0
@@ -54,24 +43,19 @@ export const userSaid = (replies: UserReplies["replies"], earlier: boolean): str
 }
 
 export interface ReviewFacts {
-  /** The task's key, e.g. `WEB-12`. */
   readonly key: string
   readonly title: string
   readonly description: string
   readonly pr_url: string | null
   readonly branch: string
   readonly base: string | null
-  /** The commit reviewed, shortened. */
   readonly commit: string
   readonly work: ReviewWork
-  /** The serious issues the previous review found, which the agent was asked to fix. */
   readonly fixed: ReadonlyArray<string>
   readonly replies: UserReplies
-  /** What to look for: the reviewer's, the project's, or `DEFAULT_REVIEW`, with `reviewSkills` after it. */
   readonly instructions: string
 }
 
-/** `instructions` say what to look for; the rest locates the work, says what the user decided, and how to report. */
 export const review = (t: ReviewFacts): string => {
   const { branch, base, commit, work } = t
   let p = `Review the work on task ${t.key}: "${t.title}".\n`
@@ -117,7 +101,6 @@ export const review = (t: ReviewFacts): string => {
   return p
 }
 
-/** The skills a reviewer uses, after its instructions (`/name`, or `$name` on Codex). */
 export const reviewSkills = (skills: ReadonlyArray<string>, codex: boolean): string => {
   if (skills.length === 0) return ""
   const named = skills.map((s) => `\`${codex ? "$" : "/"}${s}\``)

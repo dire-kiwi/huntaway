@@ -2,9 +2,6 @@ import { askAndFinish } from "./askAndFinish.ts"
 import { boardTools } from "./boardTools.ts"
 import { coordinate } from "./coordinate.ts"
 
-// What a group task is told: it plans work across its group's projects (huntaway's agent/runner/prompt.ts
-// system_prompt, the group branch). Plan task 2.5.
-
 export interface GroupFacts {
   readonly number: number
   readonly title: string

@@ -3,18 +3,10 @@ import { GitHubAccess, GitHubUnavailable, noGitHubStacks, PullRequestView } from
 import { Gh } from "./Gh.ts"
 import { GhStacks } from "./GhStacks.ts"
 
-// What the git area needs of GitHub (`GitHubAccess`, git/GitHubAccess.ts), as `Gh` runs it: an HTTPS fetch as a task's
-// account, and a pull request read as it (huntaway's gh_mcp.authenticate_fetch, and git/worktree/start.ts's `gh pr
-// view` of a task that starts from a pull request).
-
 const FIELDS = "state,headRefName,baseRefName,headRefOid,isCrossRepository,url"
-
-/** What gh says when there's no such pull request (rather than that it couldn't ask). */
 const NONE = /no pull requests? found|could not resolve to a pullrequest/i
-
 const decodeView = Schema.decodeOption(Schema.fromJsonString(PullRequestView))
 
-/** What the git area needs of GitHub, as `gh` runs it, without GitHub's stacks (`noGitHubStacks`). */
 const accessOf = (gh: Gh["Service"]) =>
   GitHubAccess.of({
     fetchEnv: gh.fetchEnv,
@@ -34,7 +26,6 @@ const accessOf = (gh: Gh["Service"]) =>
 
 export const GitHubAccessLive = Layer.effect(GitHubAccess, Effect.map(Gh, accessOf))
 
-/** 4.8: `GitHubAccessLive` with GitHub's stacks (`GhStacks`), which a restack waits for, retargets and links: Main's. */
 export const GitHubAccessStacked = Layer.effect(
   GitHubAccess,
   Effect.gen(function* () {

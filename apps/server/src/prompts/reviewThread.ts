@@ -1,12 +1,7 @@
-// What a thread under a task is told: a reviewer, a summarizer, or a workflow's agent step (huntaway's
-// agent/runner/prompt.ts system_prompt, the review branch). Plan task 2.5; the threads are made by plan tasks 4.6 and 6.6.
-
 export interface ReviewThreadFacts {
   readonly role: "review" | "summary" | "workflow"
-  /** The task's key, e.g. `WEB-12` (`T-0` when the task is gone). */
   readonly key: string
   readonly title: string
-  /** The task's worktree, when it is ready. */
   readonly worktree: { readonly path: string | null; readonly branch: string | null } | null
 }
 

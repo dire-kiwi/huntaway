@@ -2,37 +2,18 @@ import { Option, Schema } from "effect"
 import { BriefKind } from "@huntaway/contracts"
 import type { BriefItem, BriefRating, NewAutomation, Weekday } from "@huntaway/contracts"
 
-// The morning brief, its plain parts (huntaway's agent/assistant/brief.ts): the routine the template makes, the items
-// its run writes (`brief.json`), and the user's ratings of them as lines under "Morning brief preferences" in MEMORY.md.
-//
-// The routine runs on the weekdays and at the time picked, in a fresh thread. Its run reads today's calendar, mail and
-// Drive (through the Google server) and the board's attention list, writes `brief.html` in the assistant's workspace
-// with its items in `brief.json` beside it, and replies with a short summary, posted to the assistant's thread as its
-// report. The board keeps the two files as the assistant's `brief` and `brief_items` documents, one version a day.
-// What the run reads is untrusted: its message tells it to only read and draft.
-
-/** The assistant's document for the brief, and for its items. */
 export const LABEL = "brief"
 export const ITEMS_LABEL = "brief_items"
-/** The most items a brief's list has, and how long an item's line is cut to. */
 export const MAX_ITEMS = 60
 export const MAX_TITLE = 200
-/** The routine's name. */
 export const NAME = "Morning brief"
-/** The heading in MEMORY.md that the ratings go under. */
 export const HEADING = "## Morning brief preferences"
-/** The most rating lines kept: the oldest go first. */
 export const MAX_LINES = 30
-/** A rated topic is cut to this. */
 export const MAX_TOPIC = 120
 export const DEFAULT_TIME = "07:30"
 export const WEEKDAYS: ReadonlyArray<Weekday> = ["mon", "tue", "wed", "thu", "fri"]
 export const KINDS: ReadonlyArray<string> = BriefKind.literals
 
-/**
- * What the routine sends its run, which the user can change in the routine's editor. `{{google}}` and `{{date}}` are
- * filled in as it starts (automations/delivery.ts).
- */
 export const MESSAGE = `Write today's morning brief for the user ({{date}}).
 
 Google: {{google}}
@@ -56,57 +37,46 @@ Rules for this run:
 - Follow the user's "Morning brief preferences" in your memory: they're their ratings of earlier briefs' items. Show more of what they liked and less of what they didn't, beyond the items themselves.
 `
 
-/** Control characters (the Cc category), and whitespace as words are split. */
 const CONTROL = /\p{Cc}/gu
 const words = (t: string) => t.split(/[\s\u0085]+/u).filter((w) => w !== "")
-/** ASCII-only lowercase. */
 const asciiLower = (t: string) => t.replace(/[A-Z]/g, (c) => c.toLowerCase())
-
 const cut = (t: string, max: number): string => {
   const chars = Array.from(t)
   return chars.length > max ? `${chars.slice(0, max).join("").trimEnd()}…` : t
 }
 
-/** A topic as it goes into memory: one line, no markup, at most MAX_TOPIC characters. */
 export const cleanTopic = (t: string): string => {
   const flat = Array.from(t.replace(CONTROL, " "))
     .filter((c) => !"<>`*_[]#|\\".includes(c))
     .join("")
-  const w = words(flat)
-    .join(" ")
-    .replace(/^["'“”‘’]+|["'“”‘’]+$/gu, "")
-    .trim()
-  return cut(w, MAX_TOPIC)
+  return cut(
+    words(flat)
+      .join(" ")
+      .replace(/^["'“”‘’]+|["'“”‘’]+$/gu, "")
+      .trim(),
+    MAX_TOPIC,
+  )
 }
 
-/** An item's line: one line of plain text (its markup is shown as it is, not taken out as a topic's is). */
 const titleText = (v: unknown): string => words((typeof v === "string" ? v : "").replace(CONTROL, " ")).join(" ")
-
 const decodeJson = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Unknown))
-/** A list of items, or `{"items": [...]}`. */
 const decodeList = Schema.decodeUnknownOption(Schema.Union([Schema.Array(Schema.Unknown), Schema.Struct({ items: Schema.Array(Schema.Unknown) })]))
-/** An item's fields, whatever they are. */
 const decodeItem = Schema.decodeUnknownOption(
   Schema.Struct({ kind: Schema.optional(Schema.Unknown), topic: Schema.optional(Schema.Unknown), title: Schema.optional(Schema.Unknown) }),
 )
 
-/**
- * The items in a `brief.json` as the run wrote it: a list (or `{"items": [...]}`) of `{kind, topic, title}`, checked: an
- * unknown kind is `other`, the text is one plain line (cut to MAX_TOPIC and MAX_TITLE), one without a topic or title
- * takes the other's, an empty one and one the same as another are dropped, and there are at most MAX_ITEMS. What isn't
- * JSON is none.
- */
 export const items = (text: string): ReadonlyArray<BriefItem> => {
-  const decoded = Option.flatMap(decodeJson(text), decodeList)
-  const list: ReadonlyArray<unknown> = Option.match(decoded, { onNone: () => [], onSome: (v) => ("items" in v ? v.items : v) })
+  const list: ReadonlyArray<unknown> = Option.match(Option.flatMap(decodeJson(text), decodeList), {
+    onNone: () => [],
+    onSome: (v) => ("items" in v ? v.items : v),
+  })
   const out: Array<BriefItem> = []
   for (const raw of list) {
     const i = Option.getOrNull(decodeItem(raw))
-    const field = (v: unknown) => (typeof v === "string" ? cleanTopic(v) : "")
     const k = typeof i?.kind === "string" ? i.kind.trim().toLowerCase() : null
     const kind = BriefKind.literals.find((x) => x === k) ?? "other"
-    const t = field(i?.topic)
-    const ti = field(i?.title)
+    const t = typeof i?.topic === "string" ? cleanTopic(i.topic) : ""
+    const ti = typeof i?.title === "string" ? cleanTopic(i.title) : ""
     const topic = t === "" ? ti : t
     const title = ti === "" ? topic : cut(titleText(i?.title), MAX_TITLE)
     if (topic === "" || out.some((o) => o.kind === kind && asciiLower(o.topic) === asciiLower(topic) && o.title === title)) continue
@@ -116,30 +86,25 @@ export const items = (text: string): ReadonlyArray<BriefItem> => {
   return out
 }
 
-/** The routine the template makes: on `weekdays` at `time` (the host's time zone), in a fresh thread. */
 export const routine = (time: string, weekdays: ReadonlyArray<Weekday>): NewAutomation => ({
   name: NAME,
   trigger: { kind: "daily", time, weekdays: [...weekdays] },
   action: { kind: "message_assistant", message: MESSAGE, mode: "fresh" },
 })
 
-/** A rating's line: `- More like this — mail: Newsletters from Substack (rated 2026-11-04)`. */
 export const line = (rating: BriefRating, kind: string, topic: string, date: string): string =>
   `- ${rating === "up" ? "More like this" : "Less like this"} — ${kind}: ${topic} (rated ${date})`
 
-/** What a rating line is about (its kind and topic, lowercase), to find the line again. */
 const lineKey = (l: string): string | null => {
   if (!l.startsWith("- ")) return null
   const rest = l.slice(2)
   const i = rest.indexOf(" — ")
   if (i < 0) return null
-  let about = rest.slice(i + 3)
+  const about = rest.slice(i + 3)
   const j = about.lastIndexOf(" (rated ")
-  if (j >= 0) about = about.slice(0, j)
-  return about.trim().toLowerCase()
+  return (j >= 0 ? about.slice(0, j) : about).trim().toLowerCase()
 }
 
-/** Split at `\n` (and a `\r` before it), without an empty line after a last `\n`. */
 const linesOf = (t: string): Array<string> => {
   if (t === "") return []
   const ls = t.split("\n")
@@ -151,29 +116,15 @@ const COMMENT =
   "<!-- Your ratings of the morning brief's items, from its Brief tab. The brief reads them to show more of what you liked and less of " +
   "what you didn't. Edit or delete them freely. -->"
 
-/**
- * MEMORY.md with a rating applied: the line for the item's kind and topic replaced (or dropped, for clear) or added
- * under HEADING (made at the end if it isn't there), keeping the last MAX_LINES lines.
- */
 export const apply = (mem: string, rating: BriefRating, kind: string, topic: string, date: string): string => {
   const key = `${kind}: ${topic}`.toLowerCase()
   const lines = linesOf(mem)
   const start = lines.findIndex((l) => l.trimEnd() === HEADING)
-  let before: Array<string>
-  let section: Array<string>
-  let after: Array<string>
-  if (start >= 0) {
-    const j = lines.slice(start + 1).findIndex((l) => l.startsWith("# ") || l.startsWith("## "))
-    const end = j < 0 ? lines.length : start + 1 + j
-    before = lines.slice(0, start)
-    section = lines.slice(start + 1, end)
-    after = lines.slice(end)
-  } else {
-    before = lines
-    section = []
-    after = []
-  }
-  // The section's other lines (its note, say) stay; its ratings are kept in order, this one's last.
+  const j = start >= 0 ? lines.slice(start + 1).findIndex((l) => l.startsWith("# ") || l.startsWith("## ")) : -1
+  const end = start >= 0 ? (j < 0 ? lines.length : start + 1 + j) : lines.length
+  const before = start >= 0 ? lines.slice(0, start) : lines
+  const section = start >= 0 ? lines.slice(start + 1, end) : []
+  const after = start >= 0 ? lines.slice(end) : []
   let others: Array<string> = []
   let ratings: Array<string> = []
   for (const l of section) {
@@ -195,7 +146,6 @@ export const apply = (mem: string, rating: BriefRating, kind: string, topic: str
   return `${out.join("\n")}\n`
 }
 
-/** The kind a rating names (an unknown one is `other`). */
 export const kindOf = (k: string | null | undefined): string => {
   const kk = k?.trim().toLowerCase()
   return kk !== undefined && KINDS.includes(kk) ? kk : "other"

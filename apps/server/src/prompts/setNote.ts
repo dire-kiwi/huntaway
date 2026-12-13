@@ -1,33 +1,22 @@
 import type { Status } from "@huntaway/contracts"
 
-// HE-118: what a set's tasks are told of their set (docs/plan/07-agents.md, Work across repositories): the whole set,
-// then for the lead where it works and what it hands on, and for the others that the lead does the set's work.
-
-/** A task of the set as its agents are told of it. */
 export interface SetMember {
   readonly key: string
   readonly title: string
   readonly project: string
   readonly repository: string
-  /** Its worktree, once it's set up. */
   readonly worktree: string | null
-  /** Its branch once git has it, else the set's branch it's to be made on. */
   readonly branch: string | null
   readonly base: string | null
   readonly status: Status
-  /** It was closed without being merged. */
   readonly closed: boolean
   readonly lead: boolean
-  /** The task being told. */
   readonly self: boolean
-  /** The lead's run was given its worktree as it started (always false for the lead and for a follower's run). */
   readonly granted: boolean
 }
 
-/** The set as the run of one of its tasks is told of it, the lead first. */
 export interface SetBrief {
   readonly members: ReadonlyArray<SetMember>
-  /** The run's agent takes no other folders (an ACP agent): the lead is given none of the others' worktrees. */
   readonly noDirs: boolean
 }
 
@@ -50,7 +39,6 @@ const line = (m: SetMember): string => {
   return `- ${m.key}${who === "" ? "" : ` (${who})`}: project ${m.project}, repository ${m.repository}, ${where}${branch}; ${column}${given}`
 }
 
-/** What a task of a set is told of it, as a paragraph after its own; "" for a set of one. */
 export const setNote = (set: SetBrief): string => {
   const lead = set.members.find((m) => m.lead)
   const self = set.members.find((m) => m.self)

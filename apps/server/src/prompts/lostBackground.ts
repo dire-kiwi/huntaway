@@ -1,7 +1,3 @@
-// What a session's next prompt is told of the background work the end of its last run stopped, or left running (HA-409),
-// which it never heard about (huntaway's agent/runner/background.ts note). Plan task 2.5; the background work is plan task 2.8.
-
-/** One piece of work: `shell`, `subagent` or `other`, and its command or description; `running` if it was left running (HA-409). */
 export interface LostWork {
   readonly kind: string
   readonly label: string
@@ -14,7 +10,6 @@ const lines = (lost: ReadonlyArray<LostWork>, running: boolean) =>
     .map((l) => `- ${l.kind}: ${l.label}\n`)
     .join("")
 
-/** Ends with a blank line, as it goes before the prompt. */
 export const lostBackground = (lost: ReadonlyArray<LostWork>): string => {
   const stopped = lines(lost, false)
   const left = lines(lost, true)

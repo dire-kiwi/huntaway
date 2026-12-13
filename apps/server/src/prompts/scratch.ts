@@ -1,22 +1,15 @@
 import { askAndFinish } from "./askAndFinish.ts"
 import { boardTools } from "./boardTools.ts"
 
-// What a scratch task is told (huntaway's agent/runner/prompt.ts system_prompt, the scratch branch), without the legacy
-// subproject paragraph (subprojects are gone). Plan task 2.5.
-
 export interface ScratchFacts {
-  /** Its key, e.g. `S-3` or `WEB-12`. */
   readonly key: string
   readonly title: string
   readonly id: string
-  /** It has a folder of its own given (a scratch chat's, which may be shared) rather than the task's own. */
   readonly sharedFolder: boolean
-  /** The project it reads, if it is in one. */
   readonly project: { readonly name: string; readonly key: string; readonly id: string; readonly repo_path: string } | null
 }
 
 export const scratch = (t: ScratchFacts): string => {
-  // One from a scratch chat works in the chat's folder, which may be shared.
   const dir = t.sharedFolder ? "a scratch folder, for notes and experiments" : "the task's own folder, for notes and experiments, where you can write freely"
   const p = t.project
   const place =

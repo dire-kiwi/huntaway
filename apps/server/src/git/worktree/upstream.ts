@@ -5,26 +5,18 @@ import { lines, plural } from "../paths.ts"
 import { fail } from "./failed.ts"
 import type { WorktreeFailed } from "./failed.ts"
 
-// The branch a base branch follows, fetching it, and where a new task branch starts from it (huntaway's
-// git/worktree/upstream.ts; inventory 04, section 2.3). Functions over `Git` for `TaskBase` and `Worktrees`.
-
-/** The branch a base branch follows. */
 export interface Upstream {
   readonly remote: string
-  /** Its ref on the remote (`refs/heads/master`). */
   readonly merge: string
-  /** Where it's fetched to (`refs/remotes/origin/master`), or a local branch for an upstream in the repository itself (remote `.`). */
   readonly tracking: string
 }
 
-/** Its short name, e.g. `origin/master`. */
 export const upstreamName = (up: Upstream): string => {
   if (up.tracking.startsWith("refs/remotes/")) return up.tracking.slice("refs/remotes/".length)
   if (up.tracking.startsWith("refs/heads/")) return up.tracking.slice("refs/heads/".length)
   return up.tracking
 }
 
-/** The repository's remotes. */
 const remotes = (g: GitShape, repo: string) =>
   g.ok(repo, ["remote"]).pipe(
     Effect.map((out) =>
@@ -35,30 +27,19 @@ const remotes = (g: GitShape, repo: string) =>
     Effect.orElseSucceed((): ReadonlyArray<string> => []),
   )
 
-/** The remote and branch `name` stands for when it's a remote's name, a slash and a branch. */
 export const remoteBranch = Effect.fnUntraced(function* (g: GitShape, repo: string, name: string) {
   const i = name.indexOf("/")
   if (i <= 0 || i === name.length - 1) return null
   const remote = name.slice(0, i)
-  const rest = name.slice(i + 1)
-  return (yield* remotes(g, repo)).includes(remote) ? ([remote, rest] as const) : null
+  return (yield* remotes(g, repo)).includes(remote) ? ([remote, name.slice(i + 1)] as const) : null
 })
 
-/**
- * The branch base branch `base` follows: its upstream or, for one without (pushed without `-u`, say, or only on the
- * remote), the branch of the same name on `origin` (or the only remote), if that was fetched before or there's no local
- * branch. A remote's branch named with it (`upstream/feature`, with no local branch of that name) is that branch on that
- * remote, fetched or not. None for a tag, a commit or `HEAD`.
- */
-export const upstream = Effect.fnUntraced(function* (g: GitShape, repo: string, base: string) {
+export const upstream = Effect.fnUntraced(function* (g: GitShape, repo: string, base: string): Effect.fn.Return<Upstream | null> {
   const local = `refs/heads/${base}`
   const hasLocal = (yield* g.commit(repo, local)) !== null
   if (!hasLocal) {
     const rb = yield* remoteBranch(g, repo, base)
-    if (rb !== null) {
-      const found: Upstream = { tracking: `refs/remotes/${base}`, remote: rb[0], merge: `refs/heads/${rb[1]}` }
-      return found
-    }
+    if (rb !== null) return { tracking: `refs/remotes/${base}`, remote: rb[0], merge: `refs/heads/${rb[1]}` }
   }
   if (hasLocal) {
     const config = (key: string) =>
@@ -73,27 +54,18 @@ export const upstream = Effect.fnUntraced(function* (g: GitShape, repo: string, 
         Effect.map((s) => s.trim()),
         Effect.orElseSucceed(() => ""),
       )
-      if (tracking === "") return null
-      const found: Upstream = { remote, merge, tracking }
-      return found
+      return tracking === "" ? null : { remote, merge, tracking }
     }
   } else if (base === "HEAD" || (yield* g.commit(repo, base)) !== null) return null
   const all = yield* remotes(g, repo)
   const remote = all.includes("origin") ? "origin" : all.length === 1 ? (all[0] ?? null) : null
   if (remote === null) return null
   const tracking = `refs/remotes/${remote}/${base}`
-  if (hasLocal && (yield* g.commit(repo, tracking)) === null) return null
-  const found: Upstream = { remote, merge: local, tracking }
-  return found
+  return hasLocal && (yield* g.commit(repo, tracking)) === null ? null : { remote, merge: local, tracking }
 })
 
-/** How long a fetch may take, authenticating included. */
 const FETCH_LIMIT = "60 seconds"
 
-/**
- * `git fetch --quiet --no-tags <remote> <what…>`, authenticated as `account` for an HTTPS GitHub remote
- * (`GitHubAccess.fetchEnv`), stopped after a minute.
- */
 const fetchFrom = (
   g: GitShape,
   gh: GitHubAccessShape,
@@ -119,11 +91,9 @@ const fetchFrom = (
     ),
   )
 
-/** Fetch `up` (unless it's in the repository itself). */
 export const fetchUpstream = (g: GitShape, gh: GitHubAccessShape, repo: string, up: Upstream, account: string | null): Effect.Effect<void, WorktreeFailed> =>
   up.remote === "." ? Effect.void : fetchFrom(g, gh, repo, up.remote, [`+${up.merge}:${up.tracking}`], account, `git fetch ${up.remote}`)
 
-/** Fetch base branch `base`'s upstream (see `upstream`), returning its name (e.g. `origin/master`), or null when it has none. */
 export const fetchBase = Effect.fnUntraced(function* (g: GitShape, gh: GitHubAccessShape, repo: string, base: string, account: string | null) {
   const up = yield* upstream(g, repo, base)
   if (up === null) return null
@@ -131,49 +101,27 @@ export const fetchBase = Effect.fnUntraced(function* (g: GitShape, gh: GitHubAcc
   return upstreamName(up)
 })
 
-/**
- * Fetch commit `sha` (in full) from `remote`, as a pull request's head or a commit a task starts from, so it's in the
- * repository; the branch made from it keeps it.
- */
 export const fetchCommit = Effect.fnUntraced(function* (g: GitShape, gh: GitHubAccessShape, repo: string, remote: string, sha: string, account: string | null) {
-  if ((yield* g.commit(repo, sha)) !== null) return
-  yield* fetchFrom(g, gh, repo, remote, [sha], account, `git fetch ${remote} ${sha}`, ["--no-write-fetch-head"])
+  if ((yield* g.commit(repo, sha)) === null) yield* fetchFrom(g, gh, repo, remote, [sha], account, `git fetch ${remote} ${sha}`, ["--no-write-fetch-head"])
 })
 
-/**
- * What a task branched from base branch `base` is compared with to find its own work: the newer of the local branch and
- * its upstream as last fetched, as `startPoint` picks (the upstream when they've diverged), without fetching. The
- * upstream when there's no local branch, and `base` as is when it has no upstream or that was never fetched.
- */
 export const compareRef = Effect.fnUntraced(function* (g: GitShape, repo: string, base: string) {
   const up = yield* upstream(g, repo, base)
   if (up === null) return base
   const theirs = yield* g.commit(repo, up.tracking)
   if (theirs === null) return base
   const ours = yield* g.commit(repo, `refs/heads/${base}`)
-  if (ours !== null && (yield* g.isAncestor(repo, theirs, ours))) return base
-  return upstreamName(up)
+  return ours !== null && (yield* g.isAncestor(repo, theirs, ours)) ? base : upstreamName(up)
 })
 
-/** A thread event: level, text and detail. */
 export type Note = readonly ["info" | "warn" | "error", string, string | null]
 
-/** Where a new task branch starts. */
 export interface Start {
-  /** The commit, or `base` as given when it has no upstream. */
   readonly rev: string
-  /** What it is, for the task log: `master` or `origin/master`. */
   readonly from: string
   readonly notes: ReadonlyArray<Note>
 }
 
-/**
- * Where a task branch from base branch `base` starts: the newer of the local branch and its upstream (fetched first), so
- * it starts from the latest commit even when the local branch is behind and can't be fast-forwarded (it's checked out
- * with changes in the way, say). The local branch is fast-forwarded when it can be. When the two have diverged it's the
- * upstream, which is where the task's pull request goes; when the local branch is ahead (with commits that aren't
- * pushed), it's the local branch. If the fetch fails, it goes by the last one.
- */
 export const startPoint = Effect.fnUntraced(function* (g: GitShape, gh: GitHubAccessShape, repo: string, base: string, account: string | null) {
   const notes: Array<Note> = []
   const start = (rev: string, from: string): Start => ({ rev, from, notes })

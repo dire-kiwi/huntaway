@@ -1,152 +1,66 @@
-// What the host's server says to a Space's spacesd (HE-35), plainly: one gRPC-Web call, `SystemService.CreateViewerTicket`
-// (Cua's `libs/cua/proto/cua/env/v1/system.proto`), whose request and answer are written and read here by hand rather
-// than with a protobuf library for one small message each way. Plus what the relay changes in spacesd's answers so its
-// viewer works inside the board. No I/O here.
+import { Effect, Option, Schema } from "effect"
+import { FetchHttpClient, HttpClientRequest } from "effect/http"
+import type { HttpClient } from "effect/http"
+import { isRecord } from "../desktop/cua.ts"
+import { truncate } from "../git/paths.ts"
+import { bytesOf, headerRefusal, intOf, pbBytes, pbFrame, pbKey, readFields, unframeRaw, varint } from "./teleport/wire.ts"
 
-/** The gRPC-Web path of the call. */
 export const CREATE_VIEWER_TICKET = "/cua.env.v1.SystemService/CreateViewerTicket"
-
-/** `SessionPolicy`: a viewer that only watches, or one whose input may activate windows. */
 export const POLICY_VIEW_ONLY = 1
 export const POLICY_ALLOW_ACTIVATION = 3
+export const SANDBOX = "sandbox allow-scripts allow-forms allow-popups allow-downloads allow-pointer-lock"
+export const NO_REDIRECTS: RequestInit = { redirect: "error" }
 
-const varint = (n: number): ReadonlyArray<number> => {
-  const out: Array<number> = []
-  let v = Math.max(0, Math.floor(n))
-  while (v >= 0x80) {
-    out.push((v % 0x80) | 0x80)
-    v = Math.floor(v / 0x80)
-  }
-  out.push(v)
-  return out
-}
+const encoder = new TextEncoder()
+const decoder = new TextDecoder()
 
-const field = (no: number, wire: number) => varint(no * 8 + wire)
-
-const bytesField = (no: number, value: ReadonlyArray<number>) => [...field(no, 2), ...varint(value.length), ...value]
-
-/**
- * `CreateViewerTicketRequest { ttl = 1 (Duration: seconds = 1), policy = 2, clipboard = 3, files_root = 4 }` in a
- * gRPC-Web frame (a zero flag byte and the message's length, big-endian).
- */
 export const viewerTicketRequest = (o: {
   readonly ttlSeconds: number
   readonly policy: number
   readonly clipboard: boolean
   readonly filesRoot: string
-}): Uint8Array => {
-  const message = [
-    ...bytesField(1, [...field(1, 0), ...varint(o.ttlSeconds)]),
-    ...field(2, 0),
+}): Uint8Array =>
+  pbFrame([
+    ...pbBytes(1, [...pbKey(1, 0), ...varint(o.ttlSeconds)]),
+    ...pbKey(2, 0),
     ...varint(o.policy),
-    ...(o.clipboard ? [...field(3, 0), 1] : []),
-    ...(o.filesRoot === "" ? [] : bytesField(4, [...new TextEncoder().encode(o.filesRoot)])),
-  ]
-  const n = message.length
-  return Uint8Array.from([0, (n >>> 24) & 0xff, (n >>> 16) & 0xff, (n >>> 8) & 0xff, n & 0xff, ...message])
-}
+    ...(o.clipboard ? [...pbKey(3, 0), 1] : []),
+    ...(o.filesRoot === "" ? [] : pbBytes(4, encoder.encode(o.filesRoot))),
+  ])
 
-/** What is read of `CreateViewerTicketResponse`. */
-export interface ViewerTicket {
-  readonly ticket: string
-  /** Seconds since the epoch; 0 when it wasn't said. */
-  readonly expiresAt: number
-}
+export type ViewerTicket = { readonly ticket: string; readonly expiresAt: number }
 
-/** The message's fields: varints by number and length-delimited ones' bytes by number. Null if it doesn't parse. */
-const readFields = (b: Uint8Array): { readonly ints: Map<number, number>; readonly bytes: Map<number, Uint8Array> } | null => {
-  const ints = new Map<number, number>()
-  const bytes = new Map<number, Uint8Array>()
-  let i = 0
-  const readVarint = (): number | null => {
-    let v = 0
-    let mul = 1
-    for (;;) {
-      const x = b[i++]
-      if (x === undefined) return null
-      v += (x & 0x7f) * mul
-      if (x < 0x80) return v
-      mul *= 0x80
-    }
-  }
-  while (i < b.length) {
-    const key = readVarint()
-    if (key === null) return null
-    const no = Math.floor(key / 8)
-    switch (key % 8) {
-      case 0: {
-        const v = readVarint()
-        if (v === null) return null
-        ints.set(no, v)
-        break
-      }
-      case 2: {
-        const len = readVarint()
-        if (len === null || i + len > b.length) return null
-        bytes.set(no, b.subarray(i, i + len))
-        i += len
-        break
-      }
-      case 1:
-        i += 8
-        break
-      case 5:
-        i += 4
-        break
-      default:
-        return null
-    }
-  }
-  return { ints, bytes }
-}
-
-/** `grpc-message`'s text, percent-decoded as gRPC sends it, or as it came when it isn't valid ("100% denied"). */
-const percentDecoded = (text: string): string => {
-  try {
-    return decodeURIComponent(text)
-  } catch {
-    return text
-  }
-}
-
-/** The ticket in a gRPC-Web answer to `CreateViewerTicket` (its first data frame), or why there is none. */
 export const parseViewerTicket = (body: Uint8Array): ViewerTicket | string => {
-  // Frames: a flag byte (0x80 for the trailers), four bytes of length, the payload.
-  let at = 0
-  let message: Uint8Array | null = null
-  let trailers = ""
-  while (at + 5 <= body.length) {
-    const flag = body[at] ?? 0
-    // Unsigned, so a length with its top bit set can't go negative and stall the loop (the answer is the Space's).
-    const len = (body[at + 1] ?? 0) * 0x1000000 + (body[at + 2] ?? 0) * 0x10000 + (body[at + 3] ?? 0) * 0x100 + (body[at + 4] ?? 0)
-    if (at + 5 + len > body.length) return "spacesd's answer didn't parse"
-    const payload = body.subarray(at + 5, at + 5 + len)
-    if ((flag & 0x80) === 0) message ??= payload
-    else trailers = new TextDecoder().decode(payload)
-    at += 5 + len
-  }
-  const status = /grpc-status:\s*(\d+)/u.exec(trailers)?.[1]
-  if (status !== undefined && status !== "0") {
-    const said = /grpc-message:\s*(.*)/u.exec(trailers)?.[1]?.trim()
-    return `spacesd refused a viewer ticket (${status}${said === undefined || said === "" ? "" : `: ${percentDecoded(said)}`})`
-  }
-  if (message === null) return "spacesd answered without a viewer ticket"
-  const fields = readFields(message)
-  const ticket = fields?.bytes.get(1)
-  if (fields === null || ticket === undefined || ticket.length === 0) return "spacesd's viewer ticket didn't parse"
-  const expires = fields.bytes.get(2)
-  return { ticket: new TextDecoder().decode(ticket), expiresAt: expires === undefined ? 0 : (readFields(expires)?.ints.get(1) ?? 0) }
+  const r = unframeRaw(body)
+  if ("bad" in r) return "spacesd's answer didn't parse"
+  if ("refused" in r) return `spacesd refused a viewer ticket (${r.refused})`
+  if (r.message === null) return "spacesd answered without a viewer ticket"
+  const fields = readFields(r.message)
+  const ticket = fields === null ? null : bytesOf(fields, 1)
+  if (fields === null || ticket === null || ticket.length === 0) return "spacesd's viewer ticket didn't parse"
+  const exp = bytesOf(fields, 2)
+  const expFields = exp === null ? null : readFields(exp)
+  return { ticket: decoder.decode(ticket), expiresAt: expFields === null ? 0 : intOf(expFields, 1) }
 }
 
-/** A gRPC-Web answer's status when it came in the headers (a call refused before any frame). */
 export const headerStatus = (headers: Readonly<Record<string, string | undefined>>): string | null => {
-  const status = headers["grpc-status"]
-  if (status === undefined || status === "0") return null
-  const said = headers["grpc-message"]
-  return `spacesd refused a viewer ticket (${status}${said === undefined ? "" : `: ${percentDecoded(said)}`})`
+  const r = headerRefusal(headers)
+  return r === null ? null : `spacesd refused a viewer ticket (${r})`
 }
 
-/** Headers that are about one connection, not the message, and are never passed on by the relay. */
+export const postGrpc = (http: HttpClient.HttpClient, port: number, token: string, path: string, body: Uint8Array) =>
+  http
+    .execute(
+      HttpClientRequest.post(`http://127.0.0.1:${port}${path}`).pipe(
+        HttpClientRequest.setHeaders({ authorization: `Bearer ${token}`, "x-grpc-web": "1", accept: "application/grpc-web+proto" }),
+        HttpClientRequest.bodyUint8Array(body, "application/grpc-web+proto"),
+      ),
+    )
+    .pipe(
+      Effect.provideService(FetchHttpClient.RequestInit, NO_REDIRECTS),
+      Effect.flatMap((r) => Effect.map(r.arrayBuffer, (buf) => ({ status: r.status, headers: r.headers, body: new Uint8Array(buf) }))),
+    )
+
 const HOP_BY_HOP = new Set([
   "connection",
   "keep-alive",
@@ -158,11 +72,10 @@ const HOP_BY_HOP = new Set([
   "upgrade",
   "host",
   "content-length",
-  // The relay's HTTP client decodes the body, so it isn't encoded any more.
   "content-encoding",
 ])
+const DROPPED = new Set(["set-cookie", "set-cookie2", "service-worker-allowed", "clear-site-data"])
 
-/** The headers of a request the relay passes on to spacesd: without the hop-by-hop ones and the board's cookies. */
 export const requestHeaders = (headers: Readonly<Record<string, string | undefined>>): Record<string, string> =>
   Object.fromEntries(
     Object.entries(headers).flatMap(([k, v]) => {
@@ -171,46 +84,103 @@ export const requestHeaders = (headers: Readonly<Record<string, string | undefin
     }),
   )
 
-/**
- * The sandbox every relayed answer is put in, whichever way it is opened (the board's frame, a window of its own): an
- * opaque origin, without `allow-same-origin`. What answers on a Space's port is whatever runs in the Space (its user has
- * sudo), so it must never run as the board's origin, where it could read the board's token.
- */
-export const SANDBOX = "sandbox allow-scripts allow-forms allow-popups allow-downloads allow-pointer-lock"
+export const sandboxedCsp = (csp: string | null): string =>
+  [
+    ...(csp ?? "").split(",").flatMap((policy) => {
+      const kept = policy
+        .split(";")
+        .map((d) => d.trim())
+        .filter((d) => d !== "" && !/^(sandbox|frame-ancestors)(\s|$)/iu.test(d))
+      return kept.length === 0 ? [] : [kept.join("; ")]
+    }),
+    `frame-ancestors 'self'; ${SANDBOX}`,
+  ].join(", ")
 
-/** Headers an answer from a Space may not set on the board's origin. */
-const DROPPED = new Set(["set-cookie", "set-cookie2", "service-worker-allowed", "clear-site-data"])
-
-/**
- * The Space's CSP (or none) with no `sandbox` or `frame-ancestors` left in it, and the relay's own as a policy of its own
- * after it. A header holds several policies separated by commas (and repeated headers are joined with them), each
- * enforced on its own, and a policy's second `sandbox` is ignored: so the Space's are split into policies and each is
- * stripped, and no `sandbox` but the relay's is left anywhere.
- */
-export const sandboxedCsp = (csp: string | null): string => {
-  const policies = (csp ?? "").split(",").flatMap((policy) => {
-    const kept = policy
-      .split(";")
-      .map((d) => d.trim())
-      .filter((d) => d !== "" && !/^(sandbox|frame-ancestors)(\s|$)/iu.test(d))
-    return kept.length === 0 ? [] : [kept.join("; ")]
-  })
-  return [...policies, `frame-ancestors 'self'; ${SANDBOX}`].join(", ")
-}
-
-/**
- * The headers of spacesd's answer as the relay gives them: without the hop-by-hop ones or any that would change the
- * board's origin (cookies, service workers, clearing its storage), a redirect kept under the relay's path (`prefix`),
- * and always sandboxed (`sandboxedCsp`).
- */
 export const responseHeaders = (headers: Readonly<Record<string, string | undefined>>, prefix: string): Record<string, string> => {
-  const csps = Object.entries(headers).flatMap(([k, v]) => (k.toLowerCase() === "content-security-policy" && v !== undefined ? [v] : []))
-  const csp = csps.length === 0 ? null : csps.join(", ")
-  const passed = Object.entries(headers).flatMap(([k, v]): ReadonlyArray<readonly [string, string]> => {
+  const csps: Array<string> = []
+  const passed: Array<readonly [string, string]> = []
+  for (const [k, v] of Object.entries(headers)) {
     const key = k.toLowerCase()
-    if (v === undefined || HOP_BY_HOP.has(key) || DROPPED.has(key) || key === "content-security-policy") return []
-    if (key === "location" && v.startsWith("/") && !v.startsWith("//")) return [[key, `${prefix}${v}`]]
-    return [[key, v]]
-  })
-  return Object.fromEntries([...passed, ["content-security-policy", sandboxedCsp(csp)]])
+    if (v === undefined) continue
+    if (key === "content-security-policy") csps.push(v)
+    else if (!HOP_BY_HOP.has(key) && !DROPPED.has(key)) passed.push([key, key === "location" && v.startsWith("/") && !v.startsWith("//") ? `${prefix}${v}` : v])
+  }
+  return Object.fromEntries([...passed, ["content-security-policy", sandboxedCsp(csps.length === 0 ? null : csps.join(", "))]])
 }
+
+// Embedded Cua Driver MCP protocol helpers (spacesd /mcp).
+export const MCP_PATH = "/mcp"
+export const MCP_PROTOCOL = "2025-06-18"
+export const INITIALIZE = { protocolVersion: MCP_PROTOCOL, capabilities: {}, clientInfo: { name: "huntaway", version: "1" } }
+export const HIDDEN_TOOLS: ReadonlySet<string> = new Set([
+  "create_space",
+  "fork_space",
+  "list_spaces",
+  "delete_space",
+  "stop_space",
+  "start_space",
+  "space_bash",
+  "share_tcp_port",
+  "list_tcp_shares",
+  "stop_tcp_share",
+])
+const Json = Schema.fromJsonString(Schema.Unknown)
+const encodeJson = Schema.encodeOption(Json)
+const decodeJson = Schema.decodeUnknownOption(Json)
+const encodePretty = Schema.encodeOption(Schema.fromJsonString(Schema.Unknown, { space: 2 }))
+export const notification = (method: string): string => Option.getOrElse(encodeJson({ jsonrpc: "2.0", method }), () => "{}")
+export const requestBody = (id: number, method: string, params: unknown): string =>
+  Option.getOrElse(encodeJson({ jsonrpc: "2.0", id, method, params }), () => "{}")
+export type DriverAnswer = { readonly result: unknown } | { readonly error: string }
+export const parseAnswer = (contentType: string, body: string, id: number): DriverAnswer => {
+  const messages: Array<unknown> = contentType.includes("text/event-stream")
+    ? body.split(/\r?\n\r?\n/u).flatMap((event) => {
+        const data = event
+          .split(/\r?\n/u)
+          .filter((l) => l.startsWith("data:"))
+          .map((l) => l.slice(5).trimStart())
+          .join("\n")
+        return data === "" ? [] : Option.toArray(decodeJson(data))
+      })
+    : Option.toArray(decodeJson(body))
+  for (const m of messages.flatMap((x) => (Array.isArray(x) ? x : [x]))) {
+    if (!isRecord(m) || m["id"] !== id) continue
+    const error = m["error"]
+    if (isRecord(error)) return { error: `Cua Driver: ${typeof error["message"] === "string" ? error["message"] : "error"}` }
+    return "result" in m ? { result: m["result"] } : { error: "Cua Driver answered without a result" }
+  }
+  return { error: "Cua Driver's answer didn't parse" }
+}
+export const DriverTool = Schema.Struct({
+  name: Schema.String,
+  description: Schema.optional(Schema.String),
+  inputSchema: Schema.optional(Schema.Unknown),
+  annotations: Schema.optional(Schema.Struct({ readOnlyHint: Schema.optional(Schema.Boolean) })),
+})
+export type DriverTool = typeof DriverTool.Type
+const decodeList = Schema.decodeUnknownOption(Schema.Struct({ tools: Schema.Array(Schema.Unknown) }))
+const decodeTool = Schema.decodeUnknownOption(DriverTool)
+export const driverTools = (result: unknown): ReadonlyArray<DriverTool> =>
+  Option.match(decodeList(result), {
+    onNone: () => [],
+    onSome: (l) => l.tools.flatMap((t) => Option.toArray(decodeTool(t))).filter((t) => !HIDDEN_TOOLS.has(t.name)),
+  })
+export const readOnly = (tool: DriverTool): boolean => tool.annotations?.readOnlyHint === true
+const argsOf = (tool: DriverTool): ReadonlyArray<string> => {
+  const s = tool.inputSchema
+  const props = isRecord(s) && isRecord(s["properties"]) ? Object.keys(s["properties"]) : []
+  const req = isRecord(s) && Array.isArray(s["required"]) ? s["required"].filter((r): r is string => typeof r === "string") : []
+  return [...req.filter((r) => props.includes(r)), ...props.filter((p) => !req.includes(p) && p !== "session").toSorted()]
+}
+export const toolsSummary = (tools: ReadonlyArray<DriverTool>): string =>
+  tools
+    .map(
+      (t) =>
+        `- ${t.name}${readOnly(t) ? " (read-only)" : ""}(${argsOf(t).join(", ")}): ${truncate(((t.description ?? "").split("\n")[0] ?? "").split(/(?<=\.)\s/u)[0] ?? "", 160)}`,
+    )
+    .join("\n")
+export const toolDetail = (tool: DriverTool): string =>
+  `${tool.name}${readOnly(tool) ? " (read-only)" : ""}\n\n${tool.description ?? ""}\n\nArguments (JSON Schema):\n${truncate(
+    Option.getOrElse(encodePretty(tool.inputSchema ?? {}), () => "{}"),
+    30_000,
+  )}`

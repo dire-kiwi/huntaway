@@ -1,24 +1,18 @@
 import { Effect, Result, Schema } from "effect"
-import { Tool } from "effect/ai"
 import { Effort, Status } from "@huntaway/contracts"
-import type { Project, Workflow, WorkflowGraph } from "@huntaway/contracts"
-import { readGraph } from "../../workflows/read.ts"
+import type { WorkflowGraph } from "@huntaway/contracts"
 import { MAX_ROUNDS } from "../../workflows/graph.ts"
+import { readGraph } from "../../workflows/read.ts"
 import { WorkflowApprovals } from "../../workflows/WorkflowApprovals.ts"
 import { WorkflowEngine } from "../../workflows/WorkflowEngine.ts"
 import { Workflows } from "../../workflows/Workflows.ts"
 import { makeReach } from "../resolve.ts"
-import { ApprovalKind, ForPlanning, ownThread, Rerunnable, ToolError } from "../tool.ts"
+import { ToolError } from "../tool.ts"
 import type { McpCaller } from "../tool.ts"
-import { boardTool, given, Json, MAX_HOPS, nextHops, PROJECT_ONE, ProfileArg, told, tooManyHops } from "./common.ts"
+import { ann, boardDef, opt, optBool, optStr, optStrArr, PLAN_READ, str } from "../toolHelpers.ts"
+import { boardTool, given, MAX_HOPS, nextHops, optProfile, optProject, threadTool, told, tooManyHops } from "./common.ts"
 
-// The workflow tools (docs/plan/inventory/06-integrations.md 7; the old mcp/schemas/workflows.ts and mcp/tools/
-// workflows.ts): listing, creating, changing, deleting and running a project's workflows. Creating one, changing what it
-// does or turning it on, and deleting one ask the user first (`WorkflowApprovals`).
-
-const workflowRef = Schema.String.annotate({ description: "The workflow's id, or its name in project_id (see list_workflows)" })
-const projectArg = Schema.String.annotate({ description: PROJECT_ONE })
-
+const workflowRef = str("The workflow's id, or its name in project_id (see list_workflows)")
 const GRAPH =
   "The workflow's nodes and the edges between them: a task's way across the board, column by column. A run starts at a column node (or at the start, " +
   "for a run by hand) and follows edges out of the port each node ends on. A node runs once every node with an edge into it has finished and one of those " +
@@ -60,7 +54,6 @@ const GRAPH =
   "The kinds from before column nodes, {kind: 'trigger', on: 'status', status}, {kind: 'trigger', on: 'finished'} and {kind: 'set_status', status}, are read as column nodes. " +
   "Each node has an id (letters, digits, - and _), and x and y for where the editor draws it; a data node can have a label, the name the editor shows it by."
 
-const o = Schema.optionalKey
 const NodeArg = Schema.Struct({
   id: Schema.String,
   kind: Schema.Literals([
@@ -77,116 +70,86 @@ const NodeArg = Schema.Struct({
     "compose",
     "join",
     "switch",
-    // From before column nodes, read as column nodes (`readGraph`), as GRAPH says.
     "set_status",
   ]),
-  on: o(Schema.Literals(["manual", "status", "finished"])),
-  status: o(Status),
-  check: o(Schema.Literals(["changed", "has_commits", "has_pr", "task_type", "label"])),
-  value: o(Schema.String),
-  name: o(Schema.String),
-  prompt: o(Schema.String),
-  output: o(Schema.Literals(["text", "verdict"])),
-  claude_config_id: o(Schema.String),
-  model: o(Schema.String),
-  effort: o(Effort),
-  skills: o(Schema.Array(Schema.String)),
-  disabled_mcp_servers: o(Schema.Array(Schema.String)),
-  tab: o(Schema.String),
-  input_only: o(Schema.Boolean),
-  keep_conversation: o(Schema.Boolean),
-  weights: o(Schema.Array(Schema.Finite.check(Schema.isBetween({ minimum: 0, maximum: 1000 }))).check(Schema.isMinLength(2), Schema.isMaxLength(8))),
-  each_run: o(Schema.Boolean),
-  done_when: o(Schema.Literals(["run_end", "finish"])),
-  title: o(Schema.String),
-  body: o(Schema.String),
-  draft: o(Schema.Boolean),
-  text: o(Schema.String),
-  which: o(Schema.Literals(["start", "review", "merge"])),
-  template: o(Schema.String),
-  separator: o(Schema.String),
-  count: o(Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 8 }))),
-  message: o(Schema.String),
-  max_rounds: o(Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: MAX_ROUNDS }))),
-  join: o(Schema.Literals(["any", "all"])),
-  label: o(Schema.String),
-  x: o(Schema.Finite),
-  y: o(Schema.Finite),
+  on: opt(Schema.Literals(["manual", "status", "finished"])),
+  status: opt(Status),
+  check: opt(Schema.Literals(["changed", "has_commits", "has_pr", "task_type", "label"])),
+  value: optStr(),
+  name: optStr(),
+  prompt: optStr(),
+  output: opt(Schema.Literals(["text", "verdict"])),
+  claude_config_id: optStr(),
+  model: optStr(),
+  effort: opt(Effort),
+  skills: optStrArr(),
+  disabled_mcp_servers: optStrArr(),
+  tab: optStr(),
+  input_only: optBool(),
+  keep_conversation: optBool(),
+  weights: opt(Schema.Array(Schema.Finite.check(Schema.isBetween({ minimum: 0, maximum: 1000 }))).check(Schema.isMinLength(2), Schema.isMaxLength(8))),
+  each_run: optBool(),
+  done_when: opt(Schema.Literals(["run_end", "finish"])),
+  title: optStr(),
+  body: optStr(),
+  draft: optBool(),
+  text: optStr(),
+  which: opt(Schema.Literals(["start", "review", "merge"])),
+  template: optStr(),
+  separator: optStr(),
+  count: opt(Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 8 }))),
+  message: optStr(),
+  max_rounds: opt(Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: MAX_ROUNDS }))),
+  join: opt(Schema.Literals(["any", "all"])),
+  label: optStr(),
+  x: opt(Schema.Finite),
+  y: opt(Schema.Finite),
 })
-const EdgeArg = Schema.Struct({ from: Schema.String, port: Schema.String, to: Schema.String, input: o(Schema.String) })
-const GraphArg = Schema.Struct({ nodes: Schema.Array(NodeArg), edges: Schema.Array(EdgeArg) }).annotate({ description: GRAPH })
+const EdgeArg = Schema.Struct({ from: Schema.String, port: Schema.String, to: Schema.String, input: optStr() })
+const GraphArg = ann(Schema.Struct({ nodes: Schema.Array(NodeArg), edges: Schema.Array(EdgeArg) }), GRAPH)
 
 const ASKS = "It asks the user to approve it first (say why in reason): the call waits for their answer, and if they don't approve it nothing changes."
-const reasonArg = Schema.String.annotate({ description: "Why, shown to the user when they're asked to approve it" })
+const reason = optStr("Why, shown to the user when they're asked to approve it")
+const scope = { project_id: optProject, profile: optProfile }
 
-export const ListWorkflows = Tool.make("list_workflows", {
-  description:
-    "List a project's workflows: graphs of a task's columns and the steps between them (conditions, agent steps that review or report on a task's work, pull requests, messages to the task's agent) that run on its tasks as they move across the board, or by hand. Each comes with its graph.",
-  parameters: Schema.Struct({ project_id: o(projectArg), profile: o(ProfileArg) }),
-  success: Json,
-})
-  .annotate(Rerunnable, true)
-  .annotate(ForPlanning, true)
+export const ListWorkflows = boardDef(
+  "list_workflows",
+  "List a project's workflows: graphs of a task's columns and the steps between them (conditions, agent steps that review or report on a task's work, pull requests, messages to the task's agent) that run on its tasks as they move across the board, or by hand. Each comes with its graph.",
+  scope,
+  PLAN_READ,
+)
 
-export const CreateWorkflow = Tool.make("create_workflow", {
-  description: `Add a workflow to a project, such as a review that sends the issues it finds back to the task's agent, or a summary shown in a tab of the task. Only when the user asks for one. ${ASKS}`,
-  parameters: Schema.Struct({
-    project_id: o(projectArg),
-    profile: o(ProfileArg),
-    name: Schema.String,
-    graph: GraphArg,
-    enabled: o(Schema.Boolean.annotate({ description: "On straight away (default true)" })),
-    reason: o(reasonArg),
-  }),
-  success: Json,
-}).annotate(ApprovalKind, "automation")
+export const CreateWorkflow = boardDef(
+  "create_workflow",
+  `Add a workflow to a project, such as a review that sends the issues it finds back to the task's agent, or a summary shown in a tab of the task. Only when the user asks for one. ${ASKS}`,
+  { ...scope, name: Schema.String, graph: GraphArg, enabled: optBool("On straight away (default true)"), reason },
+  { approval: "automation" },
+)
 
-export const UpdateWorkflow = Tool.make("update_workflow", {
-  description: `Change a project's workflow; leave out what to keep (graph replaces the whole graph). Turning it off or renaming it is done straight away; any other change, including turning it on, asks the user. ${ASKS} Runs in progress go on with the graph they started with.`,
-  parameters: Schema.Struct({
-    workflow_id: workflowRef,
-    project_id: o(projectArg),
-    profile: o(ProfileArg),
-    name: o(Schema.String),
-    graph: o(GraphArg),
-    enabled: o(Schema.Boolean),
-    reason: o(reasonArg),
-  }),
-  success: Json,
-}).annotate(ApprovalKind, "automation")
+export const UpdateWorkflow = boardDef(
+  "update_workflow",
+  `Change a project's workflow; leave out what to keep (graph replaces the whole graph). Turning it off or renaming it is done straight away; any other change, including turning it on, asks the user. ${ASKS} Runs in progress go on with the graph they started with.`,
+  { workflow_id: workflowRef, ...scope, name: optStr(), graph: opt(GraphArg), enabled: optBool(), reason },
+  { approval: "automation" },
+)
 
-export const DeleteWorkflow = Tool.make("delete_workflow", {
-  description: `Delete a project's workflow, stopping its runs in progress (their threads stay with their tasks). Only when the user asks for it. ${ASKS}`,
-  parameters: Schema.Struct({
-    workflow_id: workflowRef,
-    project_id: o(projectArg),
-    profile: o(ProfileArg),
-    reason: o(Schema.String.annotate({ description: "Why, shown to the user when they're asked to confirm" })),
-  }),
-  success: Json,
-}).annotate(ApprovalKind, "automation")
+export const DeleteWorkflow = boardDef(
+  "delete_workflow",
+  `Delete a project's workflow, stopping its runs in progress (their threads stay with their tasks). Only when the user asks for it. ${ASKS}`,
+  { workflow_id: workflowRef, ...scope, reason: optStr("Why, shown to the user when they're asked to confirm") },
+  { approval: "automation" },
+)
 
-export const RunWorkflow = Tool.make("run_workflow", {
-  description:
-    "Run a workflow on one of its project's tasks now, on or off and whatever its trigger, with fresh rounds. Returns the run as it is once its first steps started: its state and each node's (get_task shows the task's latest runs later).",
-  parameters: Schema.Struct({
-    workflow_id: workflowRef,
-    task_id: Schema.String.annotate({ description: "The task to run it on: an id or key of a task in the workflow's project" }),
-    project_id: o(projectArg),
-    profile: o(ProfileArg),
-  }),
-  success: Json,
-})
+export const RunWorkflow = boardDef(
+  "run_workflow",
+  "Run a workflow on one of its project's tasks now, on or off and whatever its trigger, with fresh rounds. Returns the run as it is once its first steps started: its state and each node's (get_task shows the task's latest runs later).",
+  { workflow_id: workflowRef, task_id: str("The task to run it on: an id or key of a task in the workflow's project"), ...scope },
+)
 
-/** A graph an agent gave, read as the board keeps it (its kinds' defaults, the old kinds as column nodes). */
 const graphOf = (v: unknown): Effect.Effect<WorkflowGraph, ToolError> => {
   const g = readGraph(v)
   return Result.isSuccess(g) ? Effect.succeed(g.success) : Effect.fail(ToolError.other(`graph: ${g.failure}`))
 }
-
-/** The workflow tools' handlers. */
-/** Who the user is asked for: the calling agent's own thread (an agent on another host has none here, M7's). */
-const askerOf = (caller: McpCaller, tool: string) => Effect.map(ownThread(caller, tool), (c) => ({ run: c.run, call_id: c.call_id }))
 
 export const workflowTools = Effect.gen(function* () {
   const reach = yield* makeReach
@@ -194,7 +157,6 @@ export const workflowTools = Effect.gen(function* () {
   const approvals = yield* WorkflowApprovals
   const engine = yield* WorkflowEngine
 
-  /** The workflow an agent names in `workflow_id`: its id, or its name in `project_id` (or the agent's own project). */
   const resolve = Effect.fnUntraced(function* (caller: McpCaller, ref: string, projectId: string | null, profile: string | null) {
     const r = ref.trim()
     const byId = yield* Effect.result(workflows.get(r))
@@ -217,49 +179,57 @@ export const workflowTools = Effect.gen(function* () {
     }),
   )
 
-  const createWorkflow = boardTool(CreateWorkflow, (params, caller) =>
-    Effect.gen(function* () {
-      // Read only when the call hasn't asked before (a retried call carries on with the approval it asked for).
-      const request = Effect.gen(function* () {
-        const project: Project = yield* reach.projectOrOwn(caller, given(params.project_id), given(params.profile))
-        return { project, name: params.name, graph: yield* graphOf(params.graph), enabled: params.enabled ?? true, reason: given(params.reason) }
-      })
-      const w: Workflow = yield* approvals.create(yield* askerOf(caller, "create_workflow"), request).pipe(told)
-      return w
-    }),
+  const createWorkflow = threadTool(CreateWorkflow, (params, caller) =>
+    approvals
+      .create(
+        { run: caller.run, call_id: caller.call_id },
+        Effect.gen(function* () {
+          return {
+            project: yield* reach.projectOrOwn(caller, given(params.project_id), given(params.profile)),
+            name: params.name,
+            graph: yield* graphOf(params.graph),
+            enabled: params.enabled ?? true,
+            reason: given(params.reason),
+          }
+        }),
+      )
+      .pipe(told),
   )
 
-  const updateWorkflow = boardTool(UpdateWorkflow, (params, caller) =>
-    Effect.gen(function* () {
-      const request = Effect.gen(function* () {
-        const [workflow, project] = yield* resolve(caller, params.workflow_id, given(params.project_id), given(params.profile))
-        return {
+  const updateWorkflow = threadTool(UpdateWorkflow, (params, caller) =>
+    approvals
+      .update(
+        { run: caller.run, call_id: caller.call_id },
+        Effect.gen(function* () {
+          const [workflow, project] = yield* resolve(caller, params.workflow_id, given(params.project_id), given(params.profile))
+          return {
+            workflow,
+            project,
+            name: params.name ?? null,
+            graph: params.graph === undefined ? null : yield* graphOf(params.graph),
+            enabled: params.enabled ?? null,
+            reason: given(params.reason),
+          }
+        }),
+      )
+      .pipe(told),
+  )
+
+  const deleteWorkflow = threadTool(DeleteWorkflow, (params, caller) =>
+    approvals
+      .delete(
+        { run: caller.run, call_id: caller.call_id },
+        Effect.map(resolve(caller, params.workflow_id, given(params.project_id), given(params.profile)), ([workflow, project]) => ({
           workflow,
           project,
-          name: params.name ?? null,
-          graph: params.graph === undefined ? null : yield* graphOf(params.graph),
-          enabled: params.enabled ?? null,
           reason: given(params.reason),
-        }
-      })
-      const w: Workflow = yield* approvals.update(yield* askerOf(caller, "update_workflow"), request).pipe(told)
-      return w
-    }),
-  )
-
-  const deleteWorkflow = boardTool(DeleteWorkflow, (params, caller) =>
-    Effect.gen(function* () {
-      const request = Effect.gen(function* () {
-        const [workflow, project] = yield* resolve(caller, params.workflow_id, given(params.project_id), given(params.profile))
-        return { workflow, project, reason: given(params.reason) }
-      })
-      return yield* approvals.delete(yield* askerOf(caller, "delete_workflow"), request).pipe(told)
-    }),
+        })),
+      )
+      .pipe(told),
   )
 
   const runWorkflow = boardTool(RunWorkflow, (params, caller) =>
     Effect.gen(function* () {
-      // Its steps' prompts are the workflow's, at 0 hops; but an agent past the limit doesn't wake more agents this way.
       if (nextHops(caller) > MAX_HOPS) return yield* ToolError.other(tooManyHops("The workflow wasn't run"))
       const profile = given(params.profile)
       const [w, p] = yield* resolve(caller, params.workflow_id, given(params.project_id), profile)

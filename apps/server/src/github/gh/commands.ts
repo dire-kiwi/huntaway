@@ -1,28 +1,17 @@
 import { Result } from "effect"
 import { refuse } from "@huntaway/shared"
 
-// The commands the gh tools run (docs/plan/inventory/03-mcp.md 2.10; huntaway's mcp/gh_mcp.ts `command`, `merges`,
-// `branch_name`, `pr_from_url`, `clip`): a tool call's arguments as gh's (or git's), flags always `--flag=value` so a
-// value starting with `-` isn't taken for a flag, and positional targets never starting with `-`. Plain functions.
-
-/** A command to run for a tool call. */
 export interface Command {
   readonly program: "gh" | "git"
   readonly args: ReadonlyArray<string>
-  /** Exit codes that aren't failures (`gh pr checks` exits 8 while checks are pending). */
   readonly okCodes: ReadonlyArray<number>
-  /** The call's `repo`, given to gh as `GH_REPO`: not every gh command takes `--repo` (`gh api` doesn't). */
   readonly repo: string | null
 }
 
-const fail = (why: string): Result.Result<Command, string> => Result.fail(why)
-
-/** A tool call's arguments, as the agent gave them (decoded by the tool's schema). */
 export type ToolArgs = Readonly<Record<string, unknown>>
-
+const fail = (why: string): Result.Result<Command, string> => Result.fail(why)
 const digits = (s: string) => /^[0-9]*$/.test(s)
 
-/** `a[k]` trimmed, or null when it isn't a string or is blank. */
 export const trimmedArg = (a: ToolArgs, k: string): string | null => {
   const v = a[k]
   if (typeof v !== "string") return null
@@ -30,14 +19,9 @@ export const trimmedArg = (a: ToolArgs, k: string): string | null => {
   return t === "" ? null : t
 }
 
-/** The command a call to `tool` runs, or why its arguments won't do. */
 export const command = (tool: string, a: ToolArgs): Result.Result<Command, string> => {
   const s = (k: string) => trimmedArg(a, k)
-  // Bodies keep their whitespace.
-  const text = (k: string): string | null => {
-    const v = a[k]
-    return typeof v === "string" ? v : null
-  }
+  const text = (k: string): string | null => (typeof a[k] === "string" ? a[k] : null)
   const yes = (k: string) => a[k] === true
   const args: Array<string> = []
   const flag = (f: string, v: string | null) => {
@@ -73,9 +57,10 @@ export const command = (tool: string, a: ToolArgs): Result.Result<Command, strin
       args.push("pr", "view")
       const bad = target("pr")
       if (bad !== null) return fail(bad)
-      let fields = "number,title,state,isDraft,url,author,headRefName,baseRefName,mergeable,mergeStateStatus,reviewDecision,statusCheckRollup,body"
-      if (yes("comments")) fields += ",comments,reviews"
-      flag("json", fields)
+      flag(
+        "json",
+        `number,title,state,isDraft,url,author,headRefName,baseRefName,mergeable,mergeStateStatus,reviewDecision,statusCheckRollup,body${yes("comments") ? ",comments,reviews" : ""}`,
+      )
       return gh()
     }
     case "pr_list": {
@@ -118,12 +103,9 @@ export const command = (tool: string, a: ToolArgs): Result.Result<Command, strin
       flag("title", s("title"))
       flag("body", text("body"))
       flag("base", s("base"))
-      if (args.length === before) return fail("nothing to change: give a title, body or base")
-      return gh()
+      return args.length === before ? fail("nothing to change: give a title, body or base") : gh()
     }
     case "pr_merge": {
-      // `--repo` keeps gh from cleaning up locally (switching branches, deleting the head branch and any worktree it's
-      // checked out in), so `Gh.run` resolves the PR to its number and repository first.
       args.push("pr", "merge")
       const number = s("pr")
       const repo = s("repo")
@@ -131,9 +113,7 @@ export const command = (tool: string, a: ToolArgs): Result.Result<Command, strin
       args.push(number)
       flag("repo", repo)
       const m = s("method") ?? "merge"
-      if (m === "merge") args.push("--merge")
-      else if (m === "squash") args.push("--squash")
-      else if (m === "rebase") args.push("--rebase")
+      if (m === "merge" || m === "squash" || m === "rebase") args.push(`--${m}`)
       else return fail(`unknown merge method ${m}`)
       if (yes("auto")) args.push("--auto")
       if (yes("delete_branch")) args.push("--delete-branch")
@@ -143,9 +123,7 @@ export const command = (tool: string, a: ToolArgs): Result.Result<Command, strin
       args.push("issue", "view")
       const bad = target("issue")
       if (bad !== null) return fail(bad)
-      let fields = "number,title,state,url,author,assignees,labels,createdAt,body"
-      if (yes("comments")) fields += ",comments"
-      flag("json", fields)
+      flag("json", `number,title,state,url,author,assignees,labels,createdAt,body${yes("comments") ? ",comments" : ""}`)
       return gh()
     }
     case "issue_list": {
@@ -161,8 +139,7 @@ export const command = (tool: string, a: ToolArgs): Result.Result<Command, strin
       if (title === null) return fail("title is required")
       flag("title", title)
       flag("body", text("body") ?? "")
-      const labels = a["labels"]
-      if (Array.isArray(labels)) for (const l of labels) if (typeof l === "string") flag("label", l)
+      if (Array.isArray(a["labels"])) for (const l of a["labels"]) if (typeof l === "string") flag("label", l)
       return gh()
     }
     case "run_list": {
@@ -191,10 +168,8 @@ export const command = (tool: string, a: ToolArgs): Result.Result<Command, strin
       flag("method", s("method"))
       const fields = a["fields"]
       if (typeof fields === "object" && fields !== null && !Array.isArray(fields)) {
-        const entries: ReadonlyArray<readonly [string, unknown]> = Object.entries(fields)
-        for (const [k, v] of entries.toSorted(([x], [y]) => (x < y ? -1 : x > y ? 1 : 0))) {
+        for (const [k, v] of Object.entries(fields).toSorted(([x], [y]) => (x < y ? -1 : x > y ? 1 : 0))) {
           if (typeof v === "string") args.push("--raw-field", `${k}=${v}`)
-          // -F reads `@file` values from disk; JSON scalars never start with `@`.
           else if (typeof v === "number" || typeof v === "boolean") args.push("--field", `${k}=${String(v)}`)
           else if (v === null) args.push("--field", `${k}=null`)
           else return fail(`field ${k}: only strings, numbers, booleans and null (use graphql variables or a string for more)`)
@@ -213,8 +188,7 @@ export const command = (tool: string, a: ToolArgs): Result.Result<Command, strin
       }
       if (args.length === 0) return fail("args is empty")
       const refused = refuse(args)
-      if (refused !== null) return fail(refused)
-      return gh()
+      return refused !== null ? fail(refused) : gh()
     }
     case "git_push": {
       args.push("push")
@@ -222,9 +196,7 @@ export const command = (tool: string, a: ToolArgs): Result.Result<Command, strin
       const remote = s("remote") ?? "origin"
       const branch = s("branch") ?? "HEAD"
       if (remote.startsWith("-") || branch.startsWith("-")) return fail("bad remote or branch")
-      // A branch name, not a refspec: `+HEAD:refs/heads/master` would force-push master.
       if (!branchName(branch)) return fail("branch must be a branch name")
-      // HEAD pushes the current branch under its own name, and -u makes it the upstream.
       args.push("-u", remote, branch)
       return Result.succeed({ program: "git", args, okCodes: [0], repo: null })
     }
@@ -233,11 +205,6 @@ export const command = (tool: string, a: ToolArgs): Result.Result<Command, strin
   }
 }
 
-/**
- * Whether git_push's `branch` is a branch name git would take (`git check-ref-format --branch`) rather than a refspec:
- * a leading `+` forces the push and a `:` names another ref to push to. A `+` further in is part of the name
- * (`feature/c++`).
- */
 export const branchName = (branch: string): boolean =>
   branch.length > 0 &&
   !"-+/".includes(branch[0] ?? "") &&
@@ -245,11 +212,9 @@ export const branchName = (branch: string): boolean =>
   !branch.endsWith(".") &&
   branch !== "@" &&
   !["..", "//", "@{"].some((x) => branch.includes(x)) &&
-  // Whitespace, control characters (C0, DEL and C1), and those git takes for something else.
   !hasRefChars(branch) &&
   branch.split("/").every((part) => !part.startsWith(".") && !part.endsWith(".lock"))
 
-/** Whether `s` has whitespace, control characters (C0, DEL and C1), or characters git takes for something else in a ref. */
 const hasRefChars = (s: string): boolean => {
   for (const c of s) {
     const n = c.codePointAt(0) ?? 0
@@ -258,7 +223,6 @@ const hasRefChars = (s: string): boolean => {
   return false
 }
 
-/** A PR's number and `[HOST/]OWNER/REPO`, from its URL. */
 export const prFromUrl = (url: string): readonly [string, string] | null => {
   const t = url.trim()
   const rest = t.startsWith("https://") ? t.slice(8) : t.startsWith("http://") ? t.slice(7) : null
@@ -272,27 +236,16 @@ export const prFromUrl = (url: string): readonly [string, string] | null => {
 
 const mentionsMerge = (call: string) => call.toLowerCase().includes("merge")
 
-/**
- * Whether call `a` to `tool` may merge a pull request: pr_merge, `gh pr merge`, or GitHub's API (REST or GraphQL) with
- * "merge" anywhere in the call, or with a request read from a file, which can't be seen. It errs on the side of asking
- * the board: a call that only reads (a PR's mergeability, say) is refused too while a merge waits for approval, and
- * pr_view has that.
- */
 export const merges = (tool: string, a: ToolArgs, json: string): boolean => {
   switch (tool) {
     case "pr_merge":
       return true
-    // Wherever its words are: flags (and their values) can come between a command and its subcommand
-    // (`pr --repo o/r merge`), so any call with both words counts.
     case "gh": {
-      const list = a["args"]
-      const args: ReadonlyArray<string> = Array.isArray(list) ? list.filter((x): x is string => typeof x === "string") : []
+      const args = Array.isArray(a["args"]) ? a["args"].filter((x): x is string => typeof x === "string") : []
       const has = (w: string) => args.some((x) => x.toLowerCase() === w)
-      // `--input FILE` (or `-`) is the request body, and `-F key=@FILE` a field's value.
       const fromFile = args.some((x) => x.startsWith("--input") || x.startsWith("@") || x.includes("=@"))
       return (has("pr") && has("merge")) || (has("api") && (fromFile || mentionsMerge(args.join(" "))))
     }
-    // Its string fields are sent as they are (--raw-field), never read from files: `json` is the call's arguments as JSON.
     case "api":
       return mentionsMerge(json)
     default:
@@ -300,17 +253,13 @@ export const merges = (tool: string, a: ToolArgs, json: string): boolean => {
   }
 }
 
-/** Output beyond this (in bytes) is cut from the middle. */
 export const MAX_OUTPUT = 60_000
-
 const encoder = new TextEncoder()
 const decoder = new TextDecoder()
 
-/** Keep the start and end of long output (a log's failure is usually at the end). */
 export const clip = (s: string): string => {
   const b = encoder.encode(s)
   if (b.length <= MAX_OUTPUT) return s
-  // Back up to a char boundary (a byte that isn't a UTF-8 continuation byte).
   const floor = (start: number) => {
     let i = start
     while (i > 0 && ((b[i] ?? 0) & 0xc0) === 0x80) i--
@@ -321,7 +270,6 @@ export const clip = (s: string): string => {
   return `${decoder.decode(b.subarray(0, head))}\n\n[… ${tail - head} bytes cut …]\n\n${decoder.decode(b.subarray(tail))}`
 }
 
-/** A process's end as Rust's `ExitStatus` shows it (`exit status: 1`, `signal: 9 (SIGKILL)`). */
 export const exitStatus = (code: number | null, signal: string | null): string => {
   if (code !== null) return `exit status: ${code}`
   const numbers: Readonly<Record<string, number>> = { SIGHUP: 1, SIGINT: 2, SIGQUIT: 3, SIGABRT: 6, SIGKILL: 9, SIGSEGV: 11, SIGPIPE: 13, SIGTERM: 15 }

@@ -1,12 +1,10 @@
 import type { ThreadKind } from "@huntaway/contracts"
+import { a2uiNote } from "../../prompts/a2uiNote.ts"
 import { assistant } from "../../prompts/assistant.ts"
+import { browserNote } from "../../prompts/browserNote.ts"
 import { codeTask } from "../../prompts/codeTask.ts"
 import { codexPlanMode } from "../../prompts/codexPlanMode.ts"
 import { desktopNote } from "../../prompts/desktopNote.ts"
-import { spacesNote } from "../../prompts/spacesNote.ts"
-import { stackThread } from "../../prompts/stackThread.ts"
-import { browserNote } from "../../prompts/browserNote.ts"
-import { a2uiNote } from "../../prompts/a2uiNote.ts"
 import { docsNote } from "../../prompts/docsNote.ts"
 import { documentsOnly } from "../../prompts/documentsOnly.ts"
 import { codexGithubNote, githubNote } from "../../prompts/github.ts"
@@ -19,18 +17,14 @@ import { profilesNote } from "../../prompts/profilesNote.ts"
 import { reviewThread } from "../../prompts/reviewThread.ts"
 import { routine } from "../../prompts/routine.ts"
 import { scratch } from "../../prompts/scratch.ts"
+import { spacesNote } from "../../prompts/spacesNote.ts"
+import { stackThread } from "../../prompts/stackThread.ts"
 import { tempFolder } from "../../prompts/tempFolder.ts"
 import { keyPrefix } from "./context.ts"
 import type { PromptContext } from "./context.ts"
 
-// What a run is told on top of its agent's own system prompt (huntaway's agent/runner/prompt.ts system_prompt and
-// instructions): Claude Code's `--append-system-prompt-file`, or Codex's developer instructions. The old function's
-// branch per kind of thread is a table over `ThreadKind`.
-
-/** What goes before a task's number in its key: its project's, else the letter for its kind. */
 const keyOf = (kind: ThreadKind, c: PromptContext, number: number) => `${keyPrefix(kind, c.task, c.project)}-${number}`
 
-/** A thread under a task: told of that task, and of its worktree when it is ready. */
 const underTask =
   (role: "review" | "summary" | "workflow") =>
   (_: ThreadKind, c: PromptContext): string =>
@@ -41,7 +35,6 @@ const underTask =
       worktree: c.parent?.worktree_ready === true ? { path: c.parent.worktree_path, branch: c.parent.branch } : null,
     })
 
-/** Each kind's own prompt, from who it is to how it finishes. */
 const ownPrompt: { readonly [Tag in ThreadKind["_tag"]]: (kind: ThreadKind, c: PromptContext) => string } = {
   Code: (_, c) =>
     codeTask({
@@ -96,26 +89,14 @@ const ownPrompt: { readonly [Tag in ThreadKind["_tag"]]: (kind: ThreadKind, c: P
   WorkflowStep: underTask("workflow"),
 }
 
-/** Whether it is a thread under a task (a reviewer, a summarizer, a workflow's step). */
 const isUnderTask = (kind: ThreadKind) => kind._tag === "Review" || kind._tag === "Summary" || kind._tag === "WorkflowStep"
+const grants = (profile: PromptContext["profiles"][number], name: string) => profile.name === name || profile.agent_access.some((n) => n === "*" || n === name)
 
-/**
- * What a thread's agent is told, in paragraphs separated by blank lines (`instructions` adds more): its kind's own
- * prompt, then what its labels ask for (a task that makes only documents was told already).
- */
 export const basePrompt = (kind: ThreadKind, c: PromptContext): string => {
   const own = ownPrompt[kind._tag](kind, c)
   return kind._tag === "Document" ? own : own + labels(c.docs)
 }
 
-/** Whether `profile` lets the agents of the profile named `name` in. */
-const grants = (profile: PromptContext["profiles"][number], name: string) => profile.name === name || profile.agent_access.some((n) => n === "*" || n === name)
-
-/**
- * What a run is told after `base`: Codex's plan mode, GitHub, the docs, desktop and spaces servers, its temp folder, which
- * profiles' boards it reaches, a pen thread's pen, a stack thread's stack and the assistant's memory (last), each when it
- * applies.
- */
 export const instructions = (base: string, kind: ThreadKind, c: PromptContext): string => {
   let s = base
   if (c.codex && c.plan) s += codexPlanMode
@@ -127,17 +108,12 @@ export const instructions = (base: string, kind: ThreadKind, c: PromptContext): 
   if (c.browserTools) s += browserNote(c.codex)
   if (c.a2ui && !isUnderTask(kind)) s += a2uiNote(c.codex)
   if (c.tmp !== null) s += tempFolder(c.tmp, isUnderTask(kind))
-  // Which profiles' boards it can't use, so it asks rather than make a project that may be there.
   if (!isUnderTask(kind)) {
     const others = c.profiles.filter((p) => p.id !== c.profile.id)
     const names = (ps: typeof others) => ps.map((p) => p.name)
     s += profilesNote(c.profile.name, names(others.filter((p) => grants(p, c.profile.name))), names(others.filter((p) => !grants(p, c.profile.name))))
   }
-  s += c.pen
-  s += c.stackBrief
-  s += c.memory
-  return s
+  return s + c.pen + c.stackBrief + c.memory
 }
 
-/** The whole of what a run of a thread of `kind` is told on top of its agent's own system prompt. */
 export const systemPrompt = (kind: ThreadKind, c: PromptContext): string => instructions(basePrompt(kind, c), kind, c)

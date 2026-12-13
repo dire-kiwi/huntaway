@@ -1,8 +1,5 @@
 import { SPACES_SERVER } from "./servers.ts"
 
-// What a run with the board's `spaces` server is told about it, beside the server's own instructions (HE-37). `host`:
-// the host's name, whose Spaces they are.
-
 export const spacesNote = (codex: boolean, host: string): string => {
   const n = SPACES_SERVER
   const t = (x: string) => (codex ? `\`${n}.${x}\`` : `mcp__${n}__${x}`)

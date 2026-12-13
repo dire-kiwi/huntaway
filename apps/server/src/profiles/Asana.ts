@@ -1,19 +1,12 @@
 import { Context, Effect, Layer, Option, Schema } from "effect"
 import { HttpClient, HttpClientRequest } from "effect/http"
 import type { AsanaTask } from "@huntaway/contracts"
+import { field, str } from "../platform/json.ts"
 import { ServerConfig } from "../platform/ServerConfig.ts"
 
-// 6.11: Asana, for linking a task to the Asana task it's for (the old `integrations/asana.ts`). A profile connects with
-// a personal access token (`profiles.update`'s `asana_token`, checked here with `me`); the link dialog finds tasks with
-// Asana's typeahead search across the user's workspaces, or by a pasted task URL. The link itself is the task's
-// `external_links`. Asana's address is `ServerConfig.asanaUrl`, so tests and test servers talk to a fake.
-
-/** How many tasks a search finds at most in each workspace (Asana's typeahead takes up to 100). */
 const SEARCH_RESULTS = 25
-
 const TASK_FIELDS = "name,completed,permalink_url,notes,assignee.name,projects.name,workspace.name"
 
-/** Why a call to Asana failed, in words for the user. `Unauthorized`: Asana turned the token down. */
 export class AsanaFailed extends Schema.TaggedError<AsanaFailed, { readonly brand: unique symbol }>()("AsanaFailed", {
   kind: Schema.Literals(["Unauthorized", "NotFound", "Other"]),
   message: Schema.String,
@@ -30,21 +23,14 @@ const failed = (kind: "Unauthorized" | "NotFound" | "Other", other = "") =>
           : `Asana: ${other}`,
   })
 
-/** Asana is off for the profile, or it isn't connected. */
 export class AsanaOff extends Schema.TaggedError<AsanaOff, { readonly brand: unique symbol }>()("AsanaOff", { reason: Schema.String }) {}
-
-/** The Asana user a token belongs to. */
 export interface AsanaUser {
   readonly name: string
   readonly email: string | null
-  /** Workspace gids. */
   readonly workspaces: ReadonlyArray<string>
 }
-
-/** How the profile shows who it's connected as. */
 export const asanaLabel = (u: AsanaUser): string => (u.email !== null && u.email !== "" && u.email !== u.name ? `${u.name} (${u.email})` : u.name)
 
-// What Asana answers, read leniently: a field of the wrong kind is as good as missing.
 const Text = Schema.optional(Schema.NullOr(Schema.Unknown))
 const ApiTask = Schema.Struct({
   gid: Schema.String,
@@ -59,11 +45,9 @@ const ApiTask = Schema.Struct({
 const ApiUser = Schema.Struct({ name: Text, email: Text, workspaces: Text })
 const Envelope = Schema.Struct({ data: Schema.optional(Schema.Unknown), errors: Schema.optional(Schema.Unknown) })
 
-const str = (v: unknown): string | null => (typeof v === "string" ? v : null)
-const nameOf = (v: unknown): string | null => (typeof v === "object" && v !== null && "name" in v ? str(v.name) : null)
-const gidOf = (v: unknown): string | null => (typeof v === "object" && v !== null && "gid" in v ? str(v.gid) : null)
+const nameOf = (v: unknown) => str(field(v, "name"))
+const gidOf = (v: unknown) => str(field(v, "gid"))
 
-/** An Asana task from what the API answered, or null for one without a gid. */
 export const asanaTask = (v: unknown): AsanaTask | null =>
   Option.match(Schema.decodeUnknownOption(ApiTask)(v), {
     onNone: () => null,
@@ -79,14 +63,8 @@ export const asanaTask = (v: unknown): AsanaTask | null =>
     }),
   })
 
-/** `s` if it's a gid (digits). */
 const asGid = (s: string | undefined) => (s !== undefined && /^[0-9]+$/.test(s) ? s : null)
 
-/**
- * The task an Asana task URL (or a bare gid of 10 digits or more) names: `https://app.asana.com/0/<project>/<task>`
- * (`/f` after it, or `/0/<project>/<task>/<subtask>`), or the newer
- * `https://app.asana.com/1/<workspace>/project/<project>/task/<task>`.
- */
 export const taskGid = (q: string): string | null => {
   if (new TextEncoder().encode(q).length >= 10) {
     const g = asGid(q)
@@ -106,84 +84,69 @@ export const taskGid = (q: string): string | null => {
   return null
 }
 
-export interface AsanaShape {
-  /** Who a token belongs to, which also checks it. */
-  readonly me: (token: string) => Effect.Effect<AsanaUser, AsanaFailed>
-  readonly task: (token: string, gid: string) => Effect.Effect<AsanaTask, AsanaFailed>
-  /**
-   * The tasks a search finds: the task a pasted URL (or gid) names, or else those whose names match `q` in each of the
-   * user's workspaces (with `q` empty, those Asana ranks first), open ones first.
-   */
-  readonly search: (token: string, q: string) => Effect.Effect<ReadonlyArray<AsanaTask>, AsanaFailed>
-}
+export class Asana extends Context.Service<Asana>()("huntaway-server/profiles/Asana", {
+  make: Effect.gen(function* () {
+    const client = yield* HttpClient.HttpClient
+    const config = yield* ServerConfig
 
-/** Asana's API, as the profile's token. */
-export class Asana extends Context.Service<Asana, AsanaShape>()("huntaway-server/profiles/Asana") {
-  static readonly layer = Layer.effect(
-    Asana,
-    Effect.gen(function* () {
-      const client = yield* HttpClient.HttpClient
-      const config = yield* ServerConfig
-
-      /** Asana's `data` for a GET of `path`, or why there's none. */
-      const get = (token: string, path: string, query: ReadonlyArray<readonly [string, string]>) =>
-        Effect.gen(function* () {
-          if (!URL.canParse(`${config.asanaUrl}${path}`)) return yield* failed("Other", `bad URL ${config.asanaUrl}${path}`)
-          const url = new URL(`${config.asanaUrl}${path}`)
-          for (const [k, v] of query) url.searchParams.append(k, v)
-          const res = yield* client.execute(HttpClientRequest.get(url.toString(), { headers: { authorization: `Bearer ${token}` } })).pipe(
-            Effect.timeoutOrElse({ duration: "15 seconds", orElse: () => Effect.fail(failed("Other", "Asana took more than 15 seconds")) }),
-            Effect.mapError((e) => (Schema.is(AsanaFailed)(e) ? e : failed("Other", e.message))),
-          )
-          const body = yield* res.json.pipe(
-            Effect.flatMap(Schema.decodeUnknownEffect(Envelope)),
-            Effect.orElseSucceed(() => ({ data: undefined, errors: undefined })),
-          )
-          if (res.status >= 200 && res.status <= 299) return body.data ?? null
-          if (res.status === 401) return yield* failed("Unauthorized")
-          if (res.status === 403 || res.status === 404) return yield* failed("NotFound")
-          const first: unknown = Array.isArray(body.errors) ? body.errors[0] : undefined
-          const message = typeof first === "object" && first !== null && "message" in first ? str(first.message) : null
-          return yield* failed("Other", message ?? `HTTP ${res.status}`)
-        }).pipe(Effect.scoped)
-
-      const me = Effect.fn("Asana.me")(function* (token: string) {
-        const v = Option.getOrNull(Schema.decodeUnknownOption(ApiUser)(yield* get(token, "/users/me", [["opt_fields", "name,email,workspaces"]])))
-        return {
-          name: str(v?.name) ?? "",
-          email: str(v?.email),
-          workspaces: Array.isArray(v?.workspaces) ? v.workspaces.map(gidOf).filter((g): g is string => g !== null) : [],
-        }
-      })
-
-      const task = Effect.fn("Asana.task")(function* (token: string, gid: string) {
-        const t = asanaTask(yield* get(token, `/tasks/${gid}`, [["opt_fields", TASK_FIELDS]]))
-        if (t === null) return yield* failed("NotFound")
-        return t
-      })
-
-      const search = Effect.fn("Asana.search")(function* (token: string, given: string) {
-        const q = given.trim()
-        const gid = taskGid(q)
-        if (gid !== null) return [yield* task(token, gid)]
-        const user = yield* me(token)
-        const found = yield* Effect.forEach(
-          user.workspaces,
-          (w) =>
-            get(token, `/workspaces/${w}/typeahead`, [
-              ["resource_type", "task"],
-              ["query", q],
-              ["count", String(SEARCH_RESULTS)],
-              ["opt_fields", TASK_FIELDS],
-            ]),
-          { concurrency: 4 },
+    const get = (token: string, path: string, query: ReadonlyArray<readonly [string, string]>) =>
+      Effect.gen(function* () {
+        if (!URL.canParse(`${config.asanaUrl}${path}`)) return yield* failed("Other", `bad URL ${config.asanaUrl}${path}`)
+        const url = new URL(`${config.asanaUrl}${path}`)
+        for (const [k, v] of query) url.searchParams.append(k, v)
+        const res = yield* client.execute(HttpClientRequest.get(url.toString(), { headers: { authorization: `Bearer ${token}` } })).pipe(
+          Effect.timeoutOrElse({ duration: "15 seconds", orElse: () => Effect.fail(failed("Other", "Asana took more than 15 seconds")) }),
+          Effect.mapError((e) => (Schema.is(AsanaFailed)(e) ? e : failed("Other", e.message))),
         )
-        const tasks = found.flatMap((list) => (Array.isArray(list) ? list.map(asanaTask).filter((t): t is AsanaTask => t !== null) : []))
-        // Stable, so each workspace's keep Asana's order.
-        return tasks.toSorted((a, b) => Number(a.completed) - Number(b.completed))
-      })
+        const body = yield* res.json.pipe(
+          Effect.flatMap(Schema.decodeUnknownEffect(Envelope)),
+          Effect.orElseSucceed(() => ({ data: undefined, errors: undefined })),
+        )
+        if (res.status >= 200 && res.status <= 299) return body.data ?? null
+        if (res.status === 401) return yield* failed("Unauthorized")
+        if (res.status === 403 || res.status === 404) return yield* failed("NotFound")
+        const message = str(field(Array.isArray(body.errors) ? body.errors[0] : undefined, "message"))
+        return yield* failed("Other", message ?? `HTTP ${res.status}`)
+      }).pipe(Effect.scoped)
 
-      return Asana.of({ me, task, search })
-    }),
-  )
+    const me = Effect.fn("Asana.me")(function* (token: string): Effect.fn.Return<AsanaUser, AsanaFailed> {
+      const v = Option.getOrNull(Schema.decodeUnknownOption(ApiUser)(yield* get(token, "/users/me", [["opt_fields", "name,email,workspaces"]])))
+      return {
+        name: str(v?.name) ?? "",
+        email: str(v?.email),
+        workspaces: Array.isArray(v?.workspaces) ? v.workspaces.map(gidOf).filter((g): g is string => g !== null) : [],
+      }
+    })
+
+    const task = Effect.fn("Asana.task")(function* (token: string, gid: string): Effect.fn.Return<AsanaTask, AsanaFailed> {
+      const t = asanaTask(yield* get(token, `/tasks/${gid}`, [["opt_fields", TASK_FIELDS]]))
+      if (t === null) return yield* failed("NotFound")
+      return t
+    })
+
+    const search = Effect.fn("Asana.search")(function* (token: string, given: string): Effect.fn.Return<ReadonlyArray<AsanaTask>, AsanaFailed> {
+      const q = given.trim()
+      const gid = taskGid(q)
+      if (gid !== null) return [yield* task(token, gid)]
+      const user = yield* me(token)
+      const found = yield* Effect.forEach(
+        user.workspaces,
+        (w) =>
+          get(token, `/workspaces/${w}/typeahead`, [
+            ["resource_type", "task"],
+            ["query", q],
+            ["count", String(SEARCH_RESULTS)],
+            ["opt_fields", TASK_FIELDS],
+          ]),
+        { concurrency: 4 },
+      )
+      return found
+        .flatMap((list) => (Array.isArray(list) ? list.map(asanaTask).filter((t): t is AsanaTask => t !== null) : []))
+        .toSorted((a, b) => Number(a.completed) - Number(b.completed))
+    })
+
+    return { me, task, search }
+  }),
+}) {
+  static readonly layer = Layer.effect(this, this.make)
 }

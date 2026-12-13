@@ -3,25 +3,18 @@ import { boardTools } from "./boardTools.ts"
 import { documentGuide, documentsNamed, publishGuide } from "./documentGuide.ts"
 import type { DocumentFile } from "./documentGuide.ts"
 
-// What a task that makes only documents is told (huntaway's agent/runner/prompt.ts system_prompt, the documents-only
-// branch, with agent/documents.ts system_prompt): a plan, artifact or diagram task from before they were labels. Plan
-// task 2.5. HE-122: the documents are published with the docs server.
-
 export interface DocumentsOnlyFacts {
-  /** Its key, e.g. `WEB-12`. */
   readonly key: string
   readonly title: string
   readonly id: string
   readonly files: ReadonlyArray<DocumentFile>
   readonly project: { readonly name: string; readonly repo_path: string } | null
-  /** The group it is for, when it is in no project, and the group's projects. */
   readonly group: {
     readonly name: string
     readonly projects: ReadonlyArray<{ readonly name: string; readonly key: string; readonly repo_path: string }>
   } | null
 }
 
-/** What it is told to write and where, after who it is and where (agent/documents.ts system_prompt). */
 const writes = (t: DocumentsOnlyFacts): string => {
   const { project, group, files } = t
   let s: string

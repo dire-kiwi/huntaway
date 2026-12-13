@@ -8,11 +8,6 @@ const int = (v: string | undefined, fallback: number) => {
   return Number.isFinite(n) && n > 0 ? Math.round(n) : fallback
 }
 
-/**
- * `GET /api/browser/<ticket>?width=&height=&url=` (HE-62; docs/plan/05-protocol.md, Plain HTTP): a task's browser as a
- * websocket, opened by a ticket from `browser.open`: a viewer of its headless page's stream, or the desktop app's pane
- * handing its <webview> to the server (`Browsers.serve`). A bad ticket is answered before the upgrade.
- */
 export const BrowserRoute = HttpRouter.use(
   Effect.fn(function* (router) {
     const browsers = yield* Browsers

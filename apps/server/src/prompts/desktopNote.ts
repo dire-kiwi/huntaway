@@ -1,9 +1,5 @@
 import { DESKTOP_SERVER } from "./servers.ts"
 
-// What a run with the board's desktop server is told about it, beside the server's own instructions (huntaway's
-// agent/runner/access.ts desktop_note). `host`: the host's name, whose desktop it is. Plan task 2.5; computer use is plan
-// task 6.10.
-
 export const desktopNote = (codex: boolean, host: string): string => {
   const n = DESKTOP_SERVER
   const t = (x: string) => (codex ? `\`${n}.${x}\`` : `mcp__${n}__${x}`)

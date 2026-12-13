@@ -9,13 +9,8 @@ import { Profiles } from "../profiles/Profiles.ts"
 import { Projects } from "../projects/Projects.ts"
 import { Tasks } from "../tasks/Tasks.ts"
 
-// The demo board (huntaway's demo.ts): sample data for a fresh deployment started with `--demo` (PR previews and test
-// servers), so the board can be tried without setting anything up. It is seeded through the areas' own methods, as a
-// user would make it. Published documents are the docs plugin's (HE-42), so the demo has none.
-
 export const DEMO_README = "# Demo\n\nA scratch folder for the demo project that this preview creates on its first start.\n"
 
-/** The demo project's tasks: title, description, status. */
 const TASKS: ReadonlyArray<readonly [string, string, Status]> = [
   ["Try dragging this card to another column", "Cards can be dragged between columns and reordered within one.", "todo"],
   ["Edit this task's title and description", "Open the card and change it. Everything here is scratch data.", "todo"],
@@ -26,7 +21,6 @@ const TASKS: ReadonlyArray<readonly [string, string, Status]> = [
   ["An idea for later", "Backlog items come first on the board, in a column that starts collapsed.", "backlog"],
 ]
 
-/** The todo list of the task at work, as its agent's latest TodoWrite left it: its card lists the first five and counts the rest. */
 export const DEMO_TODOS: ReadonlyArray<Todo> = [
   { text: "Read how the board stores tasks", status: "completed" },
   { text: "Add the new column and its migration", status: "completed" },
@@ -37,7 +31,6 @@ export const DEMO_TODOS: ReadonlyArray<Todo> = [
   { text: "Open a pull request", status: "pending" },
 ]
 
-/** Tasks with a label that asks for a document, each with one version of it: (label, title, description, document). */
 const DOCUMENTS: ReadonlyArray<readonly [DocumentLabel, string, string, string]> = [
   [
     "diagram",
@@ -162,12 +155,6 @@ flowchart TD
   ],
 ]
 
-/**
- * Seeds the demo board, unless this host has profiles already (it is only for a fresh data folder): a "Default"
- * profile on the `~/.claude` config, a "Demo" project (key `DEMO`) in `<data dir>/demo` with its README, its sample
- * tasks in each column (the one at work with its todo list, and one done a week ago, so archived), a plan, a diagram and
- * an artifact with a version of each (6.2), and a scratch task.
- */
 export const seedDemo = Effect.gen(function* () {
   const profiles = yield* Profiles
   const projects = yield* Projects
@@ -190,7 +177,6 @@ export const seedDemo = Effect.gen(function* () {
   )
   const working = created.find((t) => t.status === "in_progress")
   if (working !== undefined) yield* tasks.change(working.id, () => ({ todos: DEMO_TODOS }), Actor.board)
-  // Done for longer than the board keeps it in Done, so it's archived.
   const old = yield* tasks.create(
     {
       project_id: project.id,
@@ -202,14 +188,12 @@ export const seedDemo = Effect.gen(function* () {
   )
   const weekAgo = Timestamp.make(DateTime.formatIso(DateTime.subtract(yield* DateTime.now, { days: 7 })))
   yield* tasks.change(old.id, () => ({ done_at: weekAgo }), Actor.board)
-  // 6.2: kept as an agent's turn would have kept them.
   for (const [label, title, description, document] of DOCUMENTS) {
     const task = yield* tasks.create({ project_id: project.id, title, description, status: "in_review", labels: [label] }, Actor.board)
     yield* fs.makeDirectory(documents.folder(task.id), { recursive: true })
     yield* fs.writeFileString(`${documents.folder(task.id)}/${DOCUMENT_FILE[label]}`, document)
     yield* documents.turnEnded(task.id)
   }
-  // A scratch task, in no project, on the profile's board.
   yield* tasks.create(
     {
       profile_id: profile.id,
@@ -222,7 +206,6 @@ export const seedDemo = Effect.gen(function* () {
   yield* Effect.logInfo(`seeded the demo project in ${repo}`)
 }).pipe(Effect.orDie, Effect.withSpan("Demo.seed"))
 
-/** Startup, after every area is built and before `Recovery`: the demo board, with `--demo`. */
 export const DemoLive = Layer.effectDiscard(
   Effect.gen(function* () {
     const config = yield* ServerConfig

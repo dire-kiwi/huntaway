@@ -15,12 +15,6 @@ import type { CodexModel, CodexSkill } from "./queries.ts"
 import { appServer, errorText } from "./rpc.ts"
 import type { AppServer, AppServerError } from "./rpc.ts"
 
-// `CodexQueries` against the real `codex app-server` (huntaway's agent/codex/queries.ts): each question is a
-// short-lived app-server with the config's `CODEX_HOME`, killed when it has answered or after 20 seconds (60 for a
-// title). The models are cached for 10 minutes and the skills for a minute, per config folder (and folder asked about),
-// in memory: lost on a restart, as before.
-
-/** How long the models and the skills are kept. */
 const MODELS_FOR_MS = 600_000
 const SKILLS_FOR_MS = 60_000
 const QUERY_TIMEOUT = "20 seconds"
@@ -42,7 +36,6 @@ export const CodexQueriesLive = Layer.effect(
 
     const homeOf = (cfg: AgentConfigRow) => configDir(cfg, config.home)
 
-    /** An app-server for `cfg`, in `cwd`, for as long as the scope lasts, its handshake done. */
     const start = (cfg: AgentConfigRow, cwd: string): Effect.Effect<AppServer, AppServerError, Scope.Scope> =>
       Effect.gen(function* () {
         const server = yield* appServer({
@@ -55,7 +48,6 @@ export const CodexQueriesLive = Layer.effect(
         return server
       }).pipe(Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner))
 
-    /** `work` against a short-lived app-server, given up after `QUERY_TIMEOUT`. */
     const query = <A>(cfg: AgentConfigRow, work: (server: AppServer) => Effect.Effect<A, AppServerError>) =>
       Effect.scoped(Effect.flatMap(start(cfg, config.tmpDir), work)).pipe(
         Effect.timeoutOrElse({
@@ -65,17 +57,14 @@ export const CodexQueriesLive = Layer.effect(
         Effect.mapError((e) => (e._tag === "CodexUnavailable" ? e : new CodexUnavailable({ reason: errorText(e) }))),
       )
 
-    /** A fresh cache entry, if there is one. */
     const fresh = <A>(cache: Ref.Ref<ReadonlyMap<string, Cached<A>>>, key: string, forMs: number) =>
       Effect.gen(function* () {
         const hit = (yield* Ref.get(cache)).get(key)
-        const now = yield* Clock.currentTimeMillis
-        return hit !== undefined && now - hit.at < forMs ? hit.value : null
+        return hit !== undefined && (yield* Clock.currentTimeMillis) - hit.at < forMs ? hit.value : null
       })
     const keep = <A>(cache: Ref.Ref<ReadonlyMap<string, Cached<A>>>, key: string, value: A) =>
       Effect.flatMap(Clock.currentTimeMillis, (at) => Ref.update(cache, (all) => new Map([...all, [key, { at, value }]])))
 
-    /** The models of `cfg` in a reply to `model/list`, kept. */
     const saveModels = Effect.fnUntraced(function* (cfg: AgentConfigRow, reply: unknown) {
       const list = parseModels(reply)
       yield* keep(models, homeOf(cfg), list)
@@ -83,37 +72,29 @@ export const CodexQueriesLive = Layer.effect(
     })
 
     const listModels = Effect.fn("CodexQueries.models")(function* (cfg: AgentConfigRow) {
-      const hit = yield* fresh(models, homeOf(cfg), MODELS_FOR_MS)
-      if (hit !== null) return hit
-      const reply = yield* query(cfg, (server) => server.request("model/list", {}))
-      return yield* saveModels(cfg, reply)
+      return (yield* fresh(models, homeOf(cfg), MODELS_FOR_MS)) ?? (yield* saveModels(cfg, yield* query(cfg, (s) => s.request("model/list", {}))))
     })
 
     const listSkills = Effect.fn("CodexQueries.skills")(function* (cfg: AgentConfigRow, cwd: string | null) {
       const key = `${homeOf(cfg)}\0${cwd ?? ""}`
       const hit = yield* fresh(skills, key, SKILLS_FOR_MS)
       if (hit !== null) return hit
-      const reply = yield* query(cfg, (server) => server.request("skills/list", { cwds: cwd === null ? [] : [cwd] }))
-      const list = parseSkills(reply)
+      const list = parseSkills(yield* query(cfg, (s) => s.request("skills/list", { cwds: cwd === null ? [] : [cwd] })))
       yield* keep(skills, key, list)
       return list
     })
 
     const readLimits = Effect.fn("CodexQueries.rateLimits")(function* (cfg: AgentConfigRow) {
-      const reply = yield* query(cfg, (server) => server.request("account/rateLimits/read", null))
-      const rl = field(reply, "rateLimits")
+      const rl = field(yield* query(cfg, (s) => s.request("account/rateLimits/read", null)), "rateLimits")
       return { plan: planType(rl), limits: rateLimits(rl) }
     })
 
-    /** A title: a cheap model, at low effort, in an ephemeral thread with no tools and none of the user's MCP servers. */
     const writeTitle = (cfg: AgentConfigRow, cwd: string, instructions: string, input: string, spent: Ref.Ref<Spent | null>) =>
       Effect.gen(function* () {
         const server = yield* start(cfg, cwd)
-        // Config overrides merge maps, so an empty map alone would keep the user's servers.
         const read = yield* server.request("config/read", { includeLayers: false, cwd })
-        const cached = yield* fresh(models, homeOf(cfg), MODELS_FOR_MS)
         const list =
-          cached ??
+          (yield* fresh(models, homeOf(cfg), MODELS_FOR_MS)) ??
           (yield* server.request("model/list", {}).pipe(
             Effect.flatMap((reply) => saveModels(cfg, reply)),
             Effect.catch((e) => Effect.logWarning(`codex: listing models for a title: ${errorText(e)}`).pipe(Effect.as([]))),
@@ -141,14 +122,12 @@ export const CodexQueriesLive = Layer.effect(
         })
         const thread = strField(field(started, "thread"), "id")
         if (thread === null) return Result.fail("no title thread id")
-        const m = strField(started, "model")
-        const model = m !== null && m !== "" ? m : "codex"
+        const model = strField(started, "model") || "codex"
         yield* server.request("turn/start", { threadId: thread, effort: pick.effort, input: [{ type: "text", text: input, text_elements: [] }] })
         let title = ""
         while (true) {
           const msg = yield* server.next
           if (msg === null) return Result.fail("codex app-server exited before writing a title")
-          // A title never needs tools or approvals.
           if ("id" in msg) {
             yield* server.respondError(msg["id"], "Tools are unavailable while writing a task title")
             continue
@@ -156,13 +135,10 @@ export const CodexQueriesLive = Layer.effect(
           const p = msg["params"]
           if (strField(p, "threadId") !== thread) continue
           const method = msg["method"]
-          // Its thread's totals so far: Codex sends the last of them just before `turn/completed`.
           if (method === "thread/tokenUsage/updated") yield* Ref.set(spent, spentFromCodex(model, field(p, "tokenUsage")))
           else if (method === "item/completed" && strField(field(p, "item"), "type") === "agentMessage") title = strField(field(p, "item"), "text") ?? ""
-          else if (method === "turn/completed") {
-            const turn = field(p, "turn")
-            return strField(turn, "status") === "completed" ? Result.succeed(title) : Result.fail("codex title turn failed")
-          }
+          else if (method === "turn/completed")
+            return strField(field(p, "turn"), "status") === "completed" ? Result.succeed(title) : Result.fail("codex title turn failed")
         }
       }).pipe(Effect.scoped)
 

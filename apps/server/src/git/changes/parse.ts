@@ -1,18 +1,11 @@
 import type { GitCommit, GitFile, GitStash } from "@huntaway/contracts"
 import { lines } from "../paths.ts"
 
-// What the Changes tab reads of git's output, and the checks of what it is given (huntaway's git/git_view.ts; inventory
-// 04, section 2.8). Plain functions: the service running git is `../ChangesTab.ts`.
-
-/** Past this a file's diff isn't sent, and only the whole file can be staged; a commit's or stash's is cut here. */
 export const MAX_DIFF = 4 * 1024 * 1024
-/** Files listed at most (an untracked folder that should have been ignored can hold many). */
 export const MAX_FILES = 5000
-/** Commits listed on the branch, and from its base before it. */
 export const MAX_COMMITS = 300
 export const BASE_COMMITS = 30
 
-/** Rust's `str::splitn`: at most `n` parts, the last holding the rest. */
 export const splitn = (s: string, n: number, sep: string): Array<string> => {
   const parts: Array<string> = []
   let rest = s
@@ -26,12 +19,8 @@ export const splitn = (s: string, n: number, sep: string): Array<string> => {
   return parts
 }
 
-/** `str::parse::<i64>()`, or 0. */
 const toInt = (s: string): number => (/^[+-]?\d+$/.test(s) ? Number(s) : 0)
-
 const parseU32 = (s: string): number => (/^\+?\d+$/.test(s) && Number(s) <= 0xffffffff ? Number(s) : 0)
-
-/** One side of a porcelain v2 `XY`, as `--short` shows it. */
 const side = (c: string) => (c === "." ? " " : c)
 
 export interface Status {
@@ -44,11 +33,6 @@ export interface Status {
   readonly truncated: boolean
 }
 
-/**
- * `git status --porcelain=v2 -z --branch`. Each file has its index (`x`) and working tree (`y`) state as `git status
- * --short` shows them: `M`, `A`, `D`, `R`, `C`, `T`, a space for unchanged, `??` for untracked, and the two sides of a
- * conflict (`UU`, `AA`, …).
- */
 export const parseStatus = (out: string): Status => {
   let head: string | null = null
   let branch: string | null = null
@@ -75,7 +59,6 @@ export const parseStatus = (out: string): Status => {
       }
       continue
     }
-    // Ordinary (1), renamed or copied (2, followed by the path it came from), unmerged (u), untracked (?).
     let xy: string
     let path: string
     let orig: string | null = null
@@ -103,35 +86,26 @@ export const parseStatus = (out: string): Status => {
   return { head, branch, upstream, ahead, behind, files, truncated }
 }
 
-/** `git log` with `LOG_FORMAT`'s lines. */
-export const parseLog = (out: string, onBranch: boolean, unpushed: ReadonlySet<string>): Array<GitCommit> => {
-  const commits: Array<GitCommit> = []
-  for (const l of lines(out)) {
+export const parseLog = (out: string, onBranch: boolean, unpushed: ReadonlySet<string>): Array<GitCommit> =>
+  lines(out).flatMap((l) => {
     const parts = splitn(l, 4, "\x1f")
-    if (parts.length !== 4) continue
+    if (parts.length !== 4) return []
     const [sha = "", author = "", time = "", subject = ""] = parts
-    commits.push({ sha, author, time: toInt(time), subject, on_branch: onBranch, unpushed: unpushed.has(sha) })
-  }
-  return commits
-}
+    return [{ sha, author, time: toInt(time), subject, on_branch: onBranch, unpushed: unpushed.has(sha) }]
+  })
 
 export const LOG_FORMAT = "--format=%H%x1f%an%x1f%at%x1f%s"
 export const STASH_FORMAT = "--format=%H%x1f%ct%x1f%gs"
 export const SHOW_FORMAT = "--format=%H%x1f%an%x1f%ae%x1f%at%x1f%B"
 
-/** `git stash list` with `STASH_FORMAT`'s lines, numbered as git numbers them. */
-export const parseStashes = (out: string): Array<GitStash> => {
-  const list: Array<GitStash> = []
-  lines(out).forEach((l, index) => {
+export const parseStashes = (out: string): Array<GitStash> =>
+  lines(out).flatMap((l, index) => {
     const parts = splitn(l, 3, "\x1f")
-    if (parts.length !== 3) return
+    if (parts.length !== 3) return []
     const [sha = "", time = "", subject = ""] = parts
-    list.push({ index, sha, time: toInt(time), subject })
+    return [{ index, sha, time: toInt(time), subject }]
   })
-  return list
-}
 
-/** A commit's metadata (`SHOW_FORMAT`), or null when it isn't that. */
 export const parseShown = (out: string) => {
   const parts = splitn(out, 5, "\x1f")
   if (parts.length !== 5) return null
@@ -139,7 +113,6 @@ export const parseShown = (out: string) => {
   return { sha, author, email, time: toInt(time), message: message.trimEnd() }
 }
 
-/** The paths in `git apply --numstat -z`: `added\tdeleted\tpath`, or for a rename an empty path followed by where it's from and to. */
 export const numstatPaths = (out: string): Array<string> => {
   const paths: Array<string> = []
   const records = out.split("\0")
@@ -153,27 +126,21 @@ export const numstatPaths = (out: string): Array<string> => {
   return paths
 }
 
-/** Which of `paths` are in `out`, a NUL-separated list of paths. */
 export const listed = (out: string, paths: ReadonlyArray<string>): Array<string> => {
   const have = new Set(out.split("\0"))
   return paths.filter((p) => have.has(p))
 }
 
-/** Why `p` isn't a path in the repository from its top (empty, absolute, or leaving it), or null when it is. */
 export const badPath = (p: string): string | null =>
   p === "" || p.startsWith("/") || p.split("/").some((c) => c === "..") ? `not a path in the repository: ${p}` : null
 
-/** Why `rev` isn't a commit given by its hash (so never taken for an option or a path), or null when it is. */
 export const badRev = (rev: string): string | null => (rev.length < 4 || rev.length > 64 || !/^[0-9a-fA-F]+$/.test(rev) ? `not a commit hash: ${rev}` : null)
 
-/** Why `p` (a path from the repository's top) isn't in the project's `folder` (`web/`, with its slash), or null when it is. */
 export const outsideFolder = (p: string, folder: string): string | null =>
   p.startsWith(folder) || p === folder.replace(/\/+$/, "") ? null : `${p} isn't in the project's folder (${folder})`
 
-/** A git command on `paths`, taken literally (not for commands that run others, as `stash`'s `git clean -- :/` would be taken literally too). */
 export const withPaths = (args: ReadonlyArray<string>, paths: ReadonlyArray<string>): Array<string> => ["--literal-pathspecs", ...args, "--", ...paths]
 
-/** The files git says the repository is in the middle of something with, in its git folder, and what. */
 export const REPO_STATES = [
   ["rebase-merge", "rebasing"],
   ["rebase-apply", "rebasing"],

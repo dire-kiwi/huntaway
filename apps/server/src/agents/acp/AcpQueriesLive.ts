@@ -10,37 +10,12 @@ import { acpHomeEnv, configDir } from "../configEnv.ts"
 import { AcpSpec } from "./spec.ts"
 import { antigravityLimits } from "./usage.ts"
 
-// `AcpQueries` against the agent itself (HE-69): `<launcher> acp-run --list-models <spec.json>`, a spec with a fresh temp
-// folder as its working directory, the config's command line and home, and nothing else, given up after 30 seconds. It
-// prints one JSON line (`ModelListing`) and exits 0, or exits 3 when the agent needs a sign-in. The models are kept 10
-// minutes per config, in memory.
-//
-// HE-150: an Antigravity config's plan limits are `agy usage --json`'s, its official command: Google flags accounts whose
-// quota is read from its internal API. The account has to be the one the config's runs use. `agy` (seen with 1.5.25)
-// keeps one sign-in in the OS's keyring, whatever its home, and only without a keyring (or over SSH) a file in its home;
-// `agy acp` takes that home from `GEMINI_HOME`, but `agy usage` only from `HOME`. So a config with a folder of its own is
-// asked about with a `HOME` made for the question, holding a copy of the folder's sign-in if it has one: `agy` then
-// chooses between the keyring and the file as it does for a run. On a Mac the keychain is found through `HOME`, so a
-// folder without a sign-in file is asked about with the user's own.
-
-/** How long the models are kept. */
 const MODELS_FOR_MS = 600_000
 const QUERY_TIMEOUT = "30 seconds"
-/** `acp-run --list-models`' exit code for an agent that isn't signed in. */
 const SIGNED_OUT = 3
-
-interface Cached {
-  readonly at: number
-  readonly value: ReadonlyArray<AgentModel>
-}
-
 const encodeSpec = Schema.encodeEffect(Schema.fromJsonString(AcpSpec))
-
-/** The sign-in `agy` keeps in its home without a keyring: the ACP server's, and the CLI's (the one `agy usage` reads). */
 const TOKEN = "antigravity-oauth-token"
 const TOKENS = [`antigravity-acp/${TOKEN}`, `antigravity-cli/${TOKEN}`] as const
-
-/** The last line of what it said, for a failure's reason. */
 const lastLine = (text: string): string => text.trim().split("\n").at(-1)?.trim().slice(0, 300) ?? ""
 
 export const AcpQueriesLive = Layer.effect(
@@ -50,29 +25,30 @@ export const AcpQueriesLive = Layer.effect(
     const proc = yield* Proc
     const fs = yield* FileSystem.FileSystem
     const repo = yield* AgentConfigRepo
-    const cache = yield* Ref.make<ReadonlyMap<string, Cached>>(new Map())
+    const cache = yield* Ref.make<ReadonlyMap<string, { readonly at: number; readonly value: ReadonlyArray<AgentModel> }>>(new Map())
 
-    /** Asks the agent, in a temp folder that goes once it has answered. */
     const ask = (cfg: AgentConfigRow, exe: string) =>
       Effect.scoped(
         Effect.gen(function* () {
           const dir = yield* fs.makeTempDirectoryScoped({ directory: config.tmpDir, prefix: "huntaway-acp-" })
           const { program, args } = commandLine(cfg.command)
-          const spec: AcpSpec = {
-            cwd: dir,
-            program,
-            args,
-            session_id: null,
-            model: null,
-            effort: null,
-            mode: "default",
-            system_prompt: "",
-            input: false,
-            requests_on_output: false,
-            mcp_servers: [],
-          }
           const file = `${dir}/spec.json`
-          yield* fs.writeFileString(file, yield* encodeSpec(spec))
+          yield* fs.writeFileString(
+            file,
+            yield* encodeSpec({
+              cwd: dir,
+              program,
+              args,
+              session_id: null,
+              model: null,
+              effort: null,
+              mode: "default",
+              system_prompt: "",
+              input: false,
+              requests_on_output: false,
+              mcp_servers: [],
+            }),
+          )
           return yield* proc.run(exe, ["acp-run", "--list-models", file], {
             cwd: dir,
             timeout: QUERY_TIMEOUT,
@@ -83,9 +59,8 @@ export const AcpQueriesLive = Layer.effect(
 
     const models = Effect.fn("AcpQueries.models")(function* (cfg: AgentConfigRow) {
       const key = `${cfg.id}\0${cfg.command ?? ""}\0${cfg.config_dir}`
-      const now = yield* Clock.currentTimeMillis
       const hit = (yield* Ref.get(cache)).get(key)
-      if (hit !== undefined && now - hit.at < MODELS_FOR_MS) return hit.value
+      if (hit !== undefined && (yield* Clock.currentTimeMillis) - hit.at < MODELS_FOR_MS) return hit.value
       if (config.exe === null)
         return yield* new AcpUnavailable({ reason: "this server wasn't started by its launcher (bin/huntaway), so it can't ask an ACP agent" })
       const out = yield* ask(cfg, config.exe)
@@ -98,7 +73,7 @@ export const AcpQueriesLive = Layer.effect(
       return list
     })
 
-    /** The home to ask about `cfg`'s account with: the user's (null), or one in `dir` with the sign-in of its folder. */
+    // agy usage reads HOME rather than GEMINI_HOME; isolate custom config_dir token into a temp HOME.
     const usageHome = Effect.fnUntraced(function* (cfg: AgentConfigRow, dir: string) {
       const folder = configDir(cfg, config.home).replace(/\/+$/, "")
       if (folder === `${config.home}/.gemini`) return null
@@ -116,7 +91,6 @@ export const AcpQueriesLive = Layer.effect(
       const { program } = commandLine(cfg.command)
       const out = yield* Effect.scoped(
         Effect.gen(function* () {
-          // Only the user can read it, and it goes once `agy` has answered.
           const dir = yield* fs.makeTempDirectoryScoped({ directory: config.tmpDir, prefix: "huntaway-agy-" })
           const home = yield* usageHome(cfg, dir)
           return yield* proc.run(program, ["usage", "--json"], {
@@ -135,8 +109,7 @@ export const AcpQueriesLive = Layer.effect(
             : lastLine(out.stderr) || `agy usage exited with ${out.code}`
         return yield* new AcpUnavailable({ reason })
       }
-      const read = antigravityLimits(out.stdout)
-      return read ?? (yield* new AcpUnavailable({ reason: "Antigravity's limits didn't read" }))
+      return antigravityLimits(out.stdout) ?? (yield* new AcpUnavailable({ reason: "Antigravity's limits didn't read" }))
     })
 
     return AcpQueries.of({ models, configModels: acpConfigModelsWith(repo, models), limits })

@@ -17,15 +17,8 @@ import { asProfile, asProject, asTask, makeHosts } from "./host.ts"
 import { InstalledPlugins } from "./InstalledPlugins.ts"
 import { IMPORTABLE, start, startMessage } from "./start.ts"
 
-// HE-34: the plugins this host runs (docs/plan/15-plugins.md). Built once as the server starts, in the order they are
-// installed: each one's database, migrations and `make` (`start.ts`), then its MCP server defined with `McpServers`
-// (its tools wrapped as the board's are, so `ToolCalls` runs them). A plugin that fails to start is kept with its
-// error, and has none of its parts. Its pages, calls and routes are reached through here.
-
-/** The largest MCP request a plugin's server takes unless it says otherwise. */
 export const PLUGIN_BODY_LIMIT = 32 * 1024 * 1024
 
-/** A plugin as this host has it: its parts, or why it has none. */
 interface Loaded {
   readonly plugin: Plugin
   readonly parts: PluginParts | null
@@ -34,7 +27,6 @@ interface Loaded {
 
 const failed = (plugin: string) => (e: PluginError) => new PluginFailed({ plugin, reason: e.reason, message: e.message })
 
-/** A session as a plugin sees it. */
 export const pluginSession = (s: SessionShape): PluginSession => ({ kind: s.kind, device_id: s.device_id, scopes: [...s.scopes] })
 
 const info = (l: Loaded): PluginInfo => ({
@@ -51,11 +43,8 @@ const info = (l: Loaded): PluginInfo => ({
 
 export interface PluginsShape {
   readonly list: Effect.Effect<ReadonlyArray<PluginInfo>>
-  /** One of a plugin's pages for a session (`plugins.page`). */
   readonly page: (request: PluginPageRequest, session: SessionShape) => Effect.Effect<PluginPage, NotFound | PluginFailed>
-  /** One of a plugin's calls for a session (`plugins.call`), refused when the session lacks the method's scope. */
   readonly call: (plugin: string, method: string, payload: unknown, session: SessionShape) => Effect.Effect<unknown, NotFound | Forbidden | PluginFailed>
-  /** Every started plugin's HTTP routes, with its id. */
   readonly routes: ReadonlyArray<{ readonly plugin: string; readonly route: PluginRoute }>
 }
 
@@ -73,7 +62,6 @@ export class Plugins extends Context.Service<Plugins, PluginsShape>()("huntaway-
       const projects = yield* ProjectRepo
       const host = yield* makeHosts
 
-      /** Reading a table the board lists for the plugin (`IMPORTABLE`), for its migrations. */
       const importer = (plugin: string) => {
         const tables = IMPORTABLE[plugin] ?? []
         return {
@@ -85,7 +73,6 @@ export class Plugins extends Context.Service<Plugins, PluginsShape>()("huntaway-
         }
       }
 
-      /** What a plugin is told of the run an agent's call or `initialize` came from. */
       const contextOf = Effect.fnUntraced(function* (caller: LocalCaller) {
         const project = caller.task.project_id === null ? Option.none() : yield* projects.get(caller.task.project_id)
         const out: RunContext = {
@@ -114,7 +101,6 @@ export class Plugins extends Context.Service<Plugins, PluginsShape>()("huntaway-
         return out
       })
 
-      /** A plugin's tool as the board runs it: for an agent on this host, if its run is offered it. */
       const registered = (t: PluginTool): RegisteredTool => ({
         tool: t.tool,
         args: toolArguments(t.tool),

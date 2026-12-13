@@ -1,18 +1,13 @@
 import { Context, Effect, Layer, Ref, Schema } from "effect"
+import { Tool } from "effect/ai"
 import type { RunId } from "@huntaway/contracts"
 import type { ToolAudience } from "@huntaway/shared"
-import { Tool } from "effect/ai"
 import { ServerConfig } from "../platform/ServerConfig.ts"
 import { askedProtocol, METHOD_NOT_FOUND, rpcError, rpcResult } from "./jsonrpc.ts"
 import type { RpcResponse } from "./jsonrpc.ts"
 import { annotation, BOARD_SERVER, ForReviewers, isBuiltInServer, LearningOnly, listed, ownThread, ReviewersOnly, ToolError, toolArguments } from "./tool.ts"
 import type { BuiltInServer, ListedTool, LocalCaller, McpCaller, ServerName, ToolArguments, ToolHandler } from "./tool.ts"
 
-// The board's MCP servers (docs/plan/07-agents.md, Board tools): which tools each has, with their handlers, and the
-// part of the protocol that calls nothing (`initialize`, `ping`, `tools/list`). Areas register their tools' handlers
-// with `McpServers.register` (3.2 the board's, M4 gh's…); `ToolCalls` runs the calls.
-
-/** Sent with `initialize`; Claude Code adds it to the agent's system prompt. Copied word for word. */
 export const INSTRUCTIONS =
   "Tools for the Huntaway board, a kanban board where each task is worked by its own Claude agent. " +
   "The board has a profile for each Claude login (e.g. work, personal), each with its own projects and tasks. Besides your own " +
@@ -25,15 +20,12 @@ export const INSTRUCTIONS =
   "smaller tasks that are each reviewed and merged on their own and then land together, create them with merges_into that " +
   "task (new subprojects can't be made any more); group related tasks, across projects too, in a pen."
 
-/** The gh server's (huntaway's mcp/gh_mcp.ts), copied word for word; a run with a GitHub account is told which (`ghInstructions`). */
 export const GH_INSTRUCTIONS =
   "GitHub through the gh CLI, run outside any sandbox with the user's GitHub login. Use these tools instead of running gh in Bash (where it may not reach GitHub or its login, or act as the wrong account), and git_push instead of `git push` if that fails. They work in your working directory's repository by default; pass repo (OWNER/REPO) for another one, or dir to run in another checkout. pr_* tools take a pull request number, URL or branch, defaulting to the current branch's PR. For anything else, call the gh tool with gh's arguments."
 
-/** What the gh server tells a run whose tools act as `account`. */
 export const ghInstructions = (account: string | null): string =>
   account === null ? GH_INSTRUCTIONS : `${GH_INSTRUCTIONS} They act as the GitHub account ${account}.`
 
-/** 6.10: the desktop server's (huntaway's mcp/desktop_mcp.ts), copied word for word. */
 export const DESKTOP_INSTRUCTIONS =
   "`desktop` drives native apps on the desktop of the computer you run on, through Cua Driver. Use it only when the " +
   "shell, files or other tools can't do the job. Find the app with `windows` (or `apps`, then `launch`), `read` its " +
@@ -46,7 +38,6 @@ export const DESKTOP_INSTRUCTIONS =
   "leave it as you found it (close the windows you opened, not theirs). If the screen is locked or another task is " +
   "using the desktop, stop and say so; don't try to unlock it."
 
-/** HE-37: the spaces server's. */
 export const SPACES_INSTRUCTIONS =
   "`spaces` gives you Spaces: Linux desktops (Ubuntu with XFCE, Firefox and Chromium) in Docker on the board's host, each " +
   "with its own Cua Driver. `create_space` makes one and waits for it (with `reuse`, the default, one of that name is used " +
@@ -58,7 +49,6 @@ export const SPACES_INSTRUCTIONS =
   "To sign in to a website in a Space, `space_sign_in` types a password the user saved on the board, once they approve; " +
   "never ask the user for a password."
 
-/** HE-62: the browser server's. */
 export const BROWSER_INSTRUCTIONS =
   "`browser` is your task's own web browser, which the user sees beside your thread on the board (streamed, or as a pane " +
   "of their desktop app). It runs on the board's host, so `localhost` and its ports are the ones your shell's servers " +
@@ -67,7 +57,6 @@ export const BROWSER_INSTRUCTIONS =
   "JavaScript in the page; `screenshot` shows it. Take a new snapshot after the page changes. Use it to check web work " +
   "you make, or to read a page the user points you to."
 
-/** What each server says it is in `initialize` (`serverInfo.name`, `instructions`). gh's name the run's account (`ghInstructions`). */
 export const SERVER_INFO: { readonly [S in BuiltInServer]: { readonly name: string; readonly instructions: string | null } } = {
   huntaway: { name: "huntaway", instructions: INSTRUCTIONS },
   gh: { name: "huntaway-gh", instructions: GH_INSTRUCTIONS },
@@ -76,16 +65,12 @@ export const SERVER_INFO: { readonly [S in BuiltInServer]: { readonly name: stri
   browser: { name: "huntaway-browser", instructions: BROWSER_INSTRUCTIONS },
 }
 
-/** A tool with its handler, over JSON: what `ToolCalls` runs. */
 export interface RegisteredTool {
   readonly tool: Tool.Any
-  /** Its argument names and required ones, for the argument check. */
   readonly args: ToolArguments
-  /** The handler, given the checked arguments: decodes them with the tool's schema and encodes its result as JSON. */
   readonly run: (args: Readonly<Record<string, unknown>>, caller: McpCaller) => Effect.Effect<unknown, ToolError>
 }
 
-/** The schemas of a tool a server can run: its parameters decode, and its result encodes, with no services. */
 interface HandledConfig {
   readonly parameters: Schema.Top & { readonly DecodingServices: never }
   readonly success: Schema.Top & { readonly EncodingServices: never }
@@ -93,10 +78,6 @@ interface HandledConfig {
   readonly failureMode: Tool.FailureMode
 }
 
-/**
- * `tool`'s handler, `handle`, as a server runs it: the arguments decoded with the tool's parameters schema (an argument
- * of the wrong type is an error that says so), the result encoded with its success schema.
- */
 export const toolHandler = <Config extends HandledConfig>(
   tool: Tool.Tool<string, Config, unknown>,
   handle: ToolHandler<Tool.Tool<string, Config, unknown>>,
@@ -115,10 +96,6 @@ export const toolHandler = <Config extends HandledConfig>(
   }
 }
 
-/**
- * `toolHandler` for a tool of a server only this host's runs are given (the desktop's, 6.10): its caller is an agent on
- * this host, with its run and thread; any other is refused as a thread tool is (M7's callers from other hosts).
- */
 export const localToolHandler = <Config extends HandledConfig>(
   tool: Tool.Tool<string, Config, unknown>,
   handle: (
@@ -127,192 +104,117 @@ export const localToolHandler = <Config extends HandledConfig>(
   ) => Effect.Effect<Tool.Success<Tool.Tool<string, Config, unknown>>, ToolError>,
 ): RegisteredTool => toolHandler(tool, (params, caller) => Effect.flatMap(ownThread(caller, tool.name), (local) => handle(params, local)))
 
-/**
- * A tool as a server lists it. The board's servers but its own say whether each only reads (`readOnlyHint`): Codex
- * runs those without asking.
- */
 const listedOn = (server: ServerName, tool: Tool.Any): ListedTool =>
   server === BOARD_SERVER ? listed(tool) : { ...listed(tool), annotations: { readOnlyHint: Context.get(tool.annotations, Tool.Readonly) } }
 
-/**
- * The tools a server offers a run: on the board's own, a review thread's run the reviewers' tools, a learning thread's
- * all but the reviewers' only, and any other run all but those and the learning threads' only (`ToolAudience`). The
- * other servers offer every run all of theirs (a reviewer's gh writes are the CLI's to refuse, as before).
- */
-const offered = (server: ServerName, registered: RegisteredTool, audience: ToolAudience) => {
-  if (server !== BOARD_SERVER) return true
-  if (audience === "review") return annotation(registered.tool, ForReviewers)
-  if (annotation(registered.tool, ReviewersOnly)) return false
-  return audience === "learning" || !annotation(registered.tool, LearningOnly)
-}
+const offered = (server: ServerName, { tool }: RegisteredTool, audience: ToolAudience) =>
+  server !== BOARD_SERVER
+    ? true
+    : audience === "review"
+      ? annotation(tool, ForReviewers)
+      : !annotation(tool, ReviewersOnly) && (audience === "learning" || !annotation(tool, LearningOnly))
 
-/**
- * HE-34: a server that isn't one of the board's own (a plugin's, docs/plan/15-plugins.md): what it says of itself, and
- * what it offers each run.
- */
 export interface DefinedServer {
-  /** `serverInfo.name` in `initialize`. */
   readonly title: string
-  /** `initialize`'s instructions for run `run`. */
   readonly instructions: (run: RunId) => Effect.Effect<string | null>
-  /** Whether run `run` is offered `tool` (`tools/list`). */
   readonly offers: (run: RunId, tool: string) => Effect.Effect<boolean>
-  /** Its tools are called without asking. */
   readonly preApproved: boolean
-  /** The largest request it takes, in bytes. */
   readonly maxRequestBytes: number
 }
 
-export interface McpServersShape {
-  /** HE-34: a server of a plugin's, before its tools are added. A name already defined is replaced. */
-  readonly define: (server: ServerName, definition: DefinedServer) => Effect.Effect<void>
-  /** The servers defined (`define`) that have tools and whose gate (`serveWhen`), if any, says so, in the order they were defined: what launches add to runs. */
-  readonly defined: Effect.Effect<ReadonlyArray<{ readonly name: ServerName; readonly preApproved: boolean; readonly tools: ReadonlyArray<string> }>>
-  /** Whether the board serves `server`: one of its own, or one defined. */
-  readonly known: (server: ServerName) => Effect.Effect<boolean>
-  /** A defined server's largest request, in bytes (null for the board's own: the transport's own limit). */
-  readonly maxRequestBytes: (server: ServerName) => Effect.Effect<number | null>
-  /** Adds tools to a server, after the ones it has (the order `tools/list` shows them in). A name already there is replaced. */
-  readonly add: (server: ServerName, tools: ReadonlyArray<RegisteredTool>) => Effect.Effect<void>
-  /**
-   * 6.10: whether runs get a server is asked of `gate` at each launch (the desktop's: computer use is on and there is a
-   * driver). A server with no gate is served once it has tools.
-   */
-  readonly serveWhen: (server: ServerName, gate: Effect.Effect<boolean>) => Effect.Effect<void>
-  /** Whether a run launched now gets the server: it has tools, and its gate (if any) says so. */
-  readonly serves: (server: ServerName) => Effect.Effect<boolean>
-  /** A server's tool by name. */
-  readonly find: (server: ServerName, name: string) => Effect.Effect<RegisteredTool | undefined>
-  /**
-   * The tools a server offers a run (`tools/list`): a review thread's the reviewers' tools, a learning thread's the
-   * learning ones too (`offered`); a defined server's those it offers `run` (all, without one).
-   */
-  readonly tools: (server: ServerName, audience: ToolAudience, run?: RunId) => Effect.Effect<ReadonlyArray<ListedTool>>
-  /** A server's answer to `initialize` for a client that asks for `protocol` (gh's naming the run's GitHub account). */
-  readonly initializeResult: (server: ServerName, protocol: string, account?: string | null) => Readonly<Record<string, unknown>>
-  /** The answer to a request that calls nothing: `initialize`, `ping`, `tools/list`; anything else but `tools/call` is -32601. */
-  readonly answer: (
-    server: ServerName,
-    audience: ToolAudience,
-    request: { readonly id: string | number; readonly method: string; readonly params: unknown },
-    account?: string | null,
-    /** The run asking: a defined server's instructions and tools are its. */
-    run?: RunId,
-  ) => Effect.Effect<RpcResponse>
-}
+export class McpServers extends Context.Service<McpServers>()("huntaway-server/mcp/McpServers", {
+  make: Effect.gen(function* () {
+    const config = yield* ServerConfig
+    const registry = yield* Ref.make<Readonly<Record<ServerName, ReadonlyArray<RegisteredTool>>>>({
+      huntaway: [],
+      gh: [],
+      desktop: [],
+      spaces: [],
+      browser: [],
+    })
+    const definitions = yield* Ref.make<ReadonlyMap<ServerName, DefinedServer>>(new Map())
+    const gates = yield* Ref.make<Readonly<Record<ServerName, Effect.Effect<boolean>>>>({})
 
-export class McpServers extends Context.Service<McpServers, McpServersShape>()("huntaway-server/mcp/McpServers") {
-  static readonly layer = Layer.effect(
-    McpServers,
-    Effect.gen(function* () {
-      const config = yield* ServerConfig
-      const registry = yield* Ref.make<Readonly<Record<ServerName, ReadonlyArray<RegisteredTool>>>>({
-        huntaway: [],
-        gh: [],
-        desktop: [],
-        spaces: [],
-        browser: [],
-      })
-      const definitions = yield* Ref.make<ReadonlyMap<ServerName, DefinedServer>>(new Map())
+    const toolsOf = (server: ServerName) => Effect.map(Ref.get(registry), (all) => all[server] ?? [])
+    const find = (server: ServerName, name: string) => Effect.map(toolsOf(server), (all) => all.find((r) => r.tool.name === name))
+    const tools = Effect.fnUntraced(function* (server: ServerName, audience: ToolAudience, run?: RunId) {
+      const all = (yield* toolsOf(server)).filter((r) => offered(server, r, audience))
+      const def = (yield* Ref.get(definitions)).get(server)
+      const mine = def === undefined || run === undefined ? all : yield* Effect.filter(all, (r) => def.offers(run, r.tool.name), { concurrency: 1 })
+      return mine.map((r) => listedOn(server, r.tool))
+    })
 
-      const gates = yield* Ref.make<Readonly<Record<ServerName, Effect.Effect<boolean>>>>({})
+    const resultOf = (protocol: string, name: string, instructions: string | null): Readonly<Record<string, unknown>> => ({
+      protocolVersion: protocol,
+      capabilities: { tools: {} },
+      serverInfo: { name, version: config.version },
+      ...(instructions === null ? {} : { instructions }),
+    })
+    const initializeResult = (server: ServerName, protocol: string, account: string | null = null) =>
+      !isBuiltInServer(server)
+        ? resultOf(protocol, server, null)
+        : resultOf(protocol, SERVER_INFO[server].name, server === "gh" ? ghInstructions(account) : SERVER_INFO[server].instructions)
+    const initialize = Effect.fnUntraced(function* (server: ServerName, protocol: string, account: string | null, run: RunId | undefined) {
+      const def = (yield* Ref.get(definitions)).get(server)
+      return def === undefined
+        ? initializeResult(server, protocol, account)
+        : resultOf(protocol, def.title, run === undefined ? null : yield* def.instructions(run))
+    })
 
-      const toolsOf = (server: ServerName) => Effect.map(Ref.get(registry), (all) => all[server] ?? [])
-      const find = (server: ServerName, name: string) => Effect.map(toolsOf(server), (all) => all.find((r) => r.tool.name === name))
-      const tools = Effect.fnUntraced(function* (server: ServerName, audience: ToolAudience, run?: RunId) {
-        const all = (yield* toolsOf(server)).filter((r) => offered(server, r, audience))
-        const definition = (yield* Ref.get(definitions)).get(server)
-        const mine =
-          definition === undefined || run === undefined ? all : yield* Effect.filter(all, (r) => definition.offers(run, r.tool.name), { concurrency: 1 })
-        return mine.map((r) => listedOn(server, r.tool))
-      })
-
-      const resultOf = (protocol: string, name: string, instructions: string | null) => {
-        const result = { protocolVersion: protocol, capabilities: { tools: {} }, serverInfo: { name, version: config.version } }
-        return instructions === null ? result : { ...result, instructions }
-      }
-      const initializeResult = (server: ServerName, protocol: string, account: string | null = null) => {
-        if (!isBuiltInServer(server)) return resultOf(protocol, server, null)
-        const info = SERVER_INFO[server]
-        return resultOf(protocol, info.name, server === "gh" ? ghInstructions(account) : info.instructions)
-      }
-      /** `initialize`'s answer: a defined server's with its instructions for the run. */
-      const initialize = Effect.fnUntraced(function* (server: ServerName, protocol: string, account: string | null, run: RunId | undefined) {
-        const definition = (yield* Ref.get(definitions)).get(server)
-        if (definition === undefined) return initializeResult(server, protocol, account)
-        return resultOf(protocol, definition.title, run === undefined ? null : yield* definition.instructions(run))
-      })
-
-      return McpServers.of({
-        define: (server, definition) => Ref.update(definitions, (all) => new Map(all).set(server, definition)),
-        defined: Effect.gen(function* () {
-          const all = yield* Ref.get(registry)
-          const defs = yield* Ref.get(definitions)
-          const open = yield* Ref.get(gates)
-          const served = yield* Effect.filter(
-            [...defs].filter(([name]) => (all[name] ?? []).length > 0),
-            ([name]) => open[name] ?? Effect.succeed(true),
-            { concurrency: 1 },
-          )
-          return served.map(([name, d]) => ({ name, preApproved: d.preApproved, tools: (all[name] ?? []).map((r) => r.tool.name) }))
+    return {
+      define: (server: ServerName, definition: DefinedServer) => Ref.update(definitions, (all) => new Map(all).set(server, definition)),
+      defined: Effect.gen(function* () {
+        const [all, defs, open] = [yield* Ref.get(registry), yield* Ref.get(definitions), yield* Ref.get(gates)]
+        const served = yield* Effect.filter(
+          [...defs].filter(([name]) => (all[name] ?? []).length > 0),
+          ([name]) => open[name] ?? Effect.succeed(true),
+          { concurrency: 1 },
+        )
+        return served.map(([name, d]) => ({ name, preApproved: d.preApproved, tools: (all[name] ?? []).map((r) => r.tool.name) }))
+      }),
+      known: (server: ServerName) => (isBuiltInServer(server) ? Effect.succeed(true) : Effect.map(Ref.get(definitions), (all) => all.has(server))),
+      maxRequestBytes: (server: ServerName) => Effect.map(Ref.get(definitions), (all) => all.get(server)?.maxRequestBytes ?? null),
+      add: (server: ServerName, added: ReadonlyArray<RegisteredTool>) =>
+        Ref.update(registry, (all) => {
+          const names = new Set(added.map((r) => r.tool.name))
+          return { ...all, [server]: [...(all[server] ?? []).filter((r) => !names.has(r.tool.name)), ...added] }
         }),
-        known: (server) => (isBuiltInServer(server) ? Effect.succeed(true) : Effect.map(Ref.get(definitions), (all) => all.has(server))),
-        maxRequestBytes: (server) => Effect.map(Ref.get(definitions), (all) => all.get(server)?.maxRequestBytes ?? null),
-        add: (server, added) =>
-          Ref.update(registry, (all) => {
-            const names = new Set(added.map((r) => r.tool.name))
-            return { ...all, [server]: [...(all[server] ?? []).filter((r) => !names.has(r.tool.name)), ...added] }
-          }),
-        serveWhen: (server, gate) => Ref.update(gates, (all) => ({ ...all, [server]: gate })),
-        serves: (server) =>
-          Effect.gen(function* () {
-            if (((yield* Ref.get(registry))[server] ?? []).length === 0) return false
-            const gate = (yield* Ref.get(gates))[server]
-            return gate === undefined ? true : yield* gate
-          }),
-        find,
-        tools,
-        initializeResult,
-        answer: Effect.fn("McpServers.answer")(function* (server, audience, request, account, run) {
-          switch (request.method) {
-            case "initialize":
-              return rpcResult(request.id, yield* initialize(server, askedProtocol(request.params), account ?? null, run))
-            case "ping":
-              return rpcResult(request.id, {})
-            case "tools/list":
-              return rpcResult(request.id, { tools: yield* tools(server, audience, run) })
-            // Plugins' servers answer these with none (HE-34), as the hosted docs server does.
-            case "resources/list":
-              return !isBuiltInServer(server)
-                ? rpcResult(request.id, { resources: [] })
-                : rpcError(request.id, METHOD_NOT_FOUND, `method not found: ${request.method}`)
-            case "prompts/list":
-              return !isBuiltInServer(server)
-                ? rpcResult(request.id, { prompts: [] })
-                : rpcError(request.id, METHOD_NOT_FOUND, `method not found: ${request.method}`)
-            default:
-              return rpcError(request.id, METHOD_NOT_FOUND, `method not found: ${request.method}`)
-          }
+      serveWhen: (server: ServerName, gate: Effect.Effect<boolean>) => Ref.update(gates, (all) => ({ ...all, [server]: gate })),
+      serves: (server: ServerName) =>
+        Effect.gen(function* () {
+          if (((yield* Ref.get(registry))[server] ?? []).length === 0) return false
+          const gate = (yield* Ref.get(gates))[server]
+          return gate === undefined ? true : yield* gate
         }),
-      })
-    }),
-  )
-
-  /**
-   * A layer that adds tools and their handlers to a server, built where the handlers' services are: one per area
-   * (`McpServers.register("huntaway", Effect.gen(function* () { const tasks = yield* Tasks; return [toolHandler(GetTask,
-   * …)] }))`), merged in `Main.ts`. The order of the list is the order runs are shown the tools in.
-   */
+      find,
+      tools,
+      initializeResult,
+      answer: Effect.fn("McpServers.answer")(function* (
+        server: ServerName,
+        audience: ToolAudience,
+        request: { readonly id: string | number; readonly method: string; readonly params: unknown },
+        account?: string | null,
+        run?: RunId,
+      ): Effect.fn.Return<RpcResponse> {
+        if (request.method === "initialize") return rpcResult(request.id, yield* initialize(server, askedProtocol(request.params), account ?? null, run))
+        if (request.method === "ping") return rpcResult(request.id, {})
+        if (request.method === "tools/list") return rpcResult(request.id, { tools: yield* tools(server, audience, run) })
+        if (!isBuiltInServer(server) && (request.method === "resources/list" || request.method === "prompts/list"))
+          return rpcResult(request.id, request.method === "resources/list" ? { resources: [] } : { prompts: [] })
+        return rpcError(request.id, METHOD_NOT_FOUND, `method not found: ${request.method}`)
+      }),
+    }
+  }),
+}) {
+  static readonly layer = Layer.effect(McpServers, McpServers.make)
   static readonly register = <E = never, R = never>(
     server: ServerName,
     tools: ReadonlyArray<RegisteredTool> | Effect.Effect<ReadonlyArray<RegisteredTool>, E, R>,
   ) =>
-    // Fresh: every `McpServers` it is built over gets the tools (a test builds its own over the board's).
     Layer.fresh(
       Layer.effectDiscard(
         Effect.gen(function* () {
-          const servers = yield* McpServers
-          yield* servers.add(server, Effect.isEffect(tools) ? yield* tools : tools)
+          yield* (yield* McpServers).add(server, Effect.isEffect(tools) ? yield* tools : tools)
         }),
       ),
     )

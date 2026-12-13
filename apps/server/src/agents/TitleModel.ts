@@ -1,38 +1,36 @@
 import { Context, Deferred, Effect, Exit, Layer, Option, Redacted, Ref, Result, Schema } from "effect"
-import type { Agent } from "@huntaway/contracts"
+import type { Agent, Task } from "@huntaway/contracts"
 import { DataDir } from "../platform/DataDir.ts"
 import { Proc } from "../platform/Proc.ts"
 import { ServerConfig } from "../platform/ServerConfig.ts"
-import type { AgentConfigRow } from "../profiles/AgentConfigRepo.ts"
 import { AgentConfigRepo } from "../profiles/AgentConfigRepo.ts"
+import type { AgentConfigRow } from "../profiles/AgentConfigRepo.ts"
+import type { TaskRepo } from "../tasks/TaskRepo.ts"
 import { CodexQueries } from "./CodexQueries.ts"
 import { claudeCallEnv } from "./configEnv.ts"
-import type { Spent } from "./tokens/calls.ts"
 import { spentFromClaude } from "./tokens/calls.ts"
+import type { Spent } from "./tokens/calls.ts"
 import { field } from "./tokens/counts.ts"
 
-// The model call behind task titles (huntaway's agent/title.ts `call_model`): Haiku through `claude -p`, with the
-// task's config, away from its repository. Replaceable, so tests never call a model (`TitleModel.layerScripted`).
-
-/** What a call gave: its reply as it is (not yet cleaned to a title), or why it failed; and what it used, when it says, failed or not. */
 export interface TitleAnswer {
   readonly reply: Result.Result<string, string>
   readonly spent: Spent | null
 }
 
-export interface TitleModelShape {
-  /** Ask the model of `config` (none: Claude Code's default folder) for a reply to `input` under `system`. */
-  readonly ask: (config: AgentConfigRow | null, system: string, input: string) => Effect.Effect<TitleAnswer>
-}
-
-/** How long a title may take. */
 export const TITLE_TIMEOUT = "60 seconds"
-
 const ResultJson = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Unknown))
 
-// ---- the script tests answer from -------------------------------------------------------------------------------
+/** The config a task runs on: its own, else (with no conversation yet) its project's or profile's first. */
+export const taskAgentConfig = Effect.fnUntraced(function* (configs: AgentConfigRepo["Service"], tasks: TaskRepo["Service"], task: Task) {
+  if (task.claude_config_id !== null) {
+    const own = yield* configs.get(task.claude_config_id)
+    if (Option.isSome(own)) return own.value
+  } else if (task.session_id !== null) return null
+  const project = task.project_id === null ? null : yield* tasks.project(task.project_id)
+  const [first] = yield* tasks.configs(task.profile_id, project)
+  return first === undefined ? null : Option.getOrNull(yield* configs.get(first))
+})
 
-/** A reply for a coming call: given once `gate` (if any) is done; `took` (if any) is done as a call takes it. */
 interface Queued {
   readonly reply: string
   readonly gate: Deferred.Deferred<void> | null
@@ -40,40 +38,35 @@ interface Queued {
 }
 
 interface ScriptState {
-  /** The reply when no queued one is left; null fails the call. */
   readonly reply: string | null
-  /** Replies for the next calls, in turn, before `reply`: each once its gate (if any) opens. */
   readonly queued: ReadonlyArray<Queued>
-  /** What each call was asked (its input). */
   readonly asked: ReadonlyArray<string>
-  /** The agent each call would have gone to. */
   readonly runtimes: ReadonlyArray<Agent>
-  /** What each call says it used. */
   readonly spent: Spent | null
 }
 
-export interface TitleScriptShape {
-  readonly ask: TitleModelShape["ask"]
-  /** The reply once the queued ones are used up; null makes calls fail. */
-  readonly setReply: (reply: string | null) => Effect.Effect<void>
-  /** A reply for a coming call, given once `gate` (if any) is done; `took` (if any) is done as a call takes it. */
-  readonly push: (reply: string, options?: { readonly gate?: Deferred.Deferred<void>; readonly took?: Deferred.Deferred<void> }) => Effect.Effect<void>
-  readonly setSpent: (spent: Spent | null) => Effect.Effect<void>
-  readonly asked: Effect.Effect<ReadonlyArray<string>>
-  readonly runtimes: Effect.Effect<ReadonlyArray<Agent>>
-}
+type Ask = (config: AgentConfigRow | null, system: string, input: string) => Effect.Effect<TitleAnswer>
 
-/** Stands in for the model in tests (the old `title.TEST`): what it is asked, and what it replies. */
-export class TitleScript extends Context.Service<TitleScript, TitleScriptShape>()("huntaway-server/agents/TitleModel/TitleScript") {}
+export class TitleScript extends Context.Service<
+  TitleScript,
+  {
+    readonly ask: Ask
+    readonly setReply: (reply: string | null) => Effect.Effect<void>
+    readonly push: (reply: string, options?: { readonly gate?: Deferred.Deferred<void>; readonly took?: Deferred.Deferred<void> }) => Effect.Effect<void>
+    readonly setSpent: (spent: Spent | null) => Effect.Effect<void>
+    readonly asked: Effect.Effect<ReadonlyArray<string>>
+    readonly runtimes: Effect.Effect<ReadonlyArray<Agent>>
+  }
+>()("huntaway-server/agents/TitleModel/TitleScript") {}
 
 const makeScript = Effect.gen(function* () {
   const state = yield* Ref.make<ScriptState>({ reply: null, queued: [], asked: [], runtimes: [], spent: null })
-  const ask = (cfg: AgentConfigRow | null, _system: string, input: string) =>
+  const ask: Ask = (cfg, _system, input) =>
     Effect.gen(function* () {
-      const s = yield* Ref.modify(state, (now): readonly [ScriptState, ScriptState] => {
-        const next = { ...now, queued: now.queued.slice(1), asked: [...now.asked, input], runtimes: [...now.runtimes, cfg?.agent ?? "claude"] }
-        return [now, next]
-      })
+      const s = yield* Ref.modify(state, (now): readonly [ScriptState, ScriptState] => [
+        now,
+        { ...now, queued: now.queued.slice(1), asked: [...now.asked, input], runtimes: [...now.runtimes, cfg?.agent ?? "claude"] },
+      ])
       const queued = s.queued[0]
       if (queued !== undefined) {
         if (queued.took !== null) yield* Deferred.done(queued.took, Exit.void)
@@ -93,13 +86,7 @@ const makeScript = Effect.gen(function* () {
   })
 })
 
-export class TitleModel extends Context.Service<TitleModel, TitleModelShape>()("huntaway-server/agents/TitleModel") {
-  /**
-   * `claude -p --model haiku --output-format json` with no tools, no MCP servers, no session kept and no slash commands,
-   * the input on stdin, in the data folder, with the config's folder and proxy; killed after 60 seconds. A Codex config's
-   * title is its cheapest model's, in an ephemeral thread (`CodexQueries.title`, 5.3). An ACP config's is asked as with
-   * no config (HE-69): Claude Code's default folder.
-   */
+export class TitleModel extends Context.Service<TitleModel, { readonly ask: Ask }>()("huntaway-server/agents/TitleModel") {
   static readonly layer = Layer.effect(
     TitleModel,
     Effect.gen(function* () {
@@ -110,18 +97,27 @@ export class TitleModel extends Context.Service<TitleModel, TitleModelShape>()("
       const codex = yield* CodexQueries
 
       const ask = Effect.fn("TitleModel.ask")(function* (given: AgentConfigRow | null, system: string, input: string) {
-        // A Codex config's title comes from its own cheapest model (5.3).
         if (given !== null && given.agent === "codex") return yield* codex.title(given, dataDir.root, system, input)
-        // An ACP agent has no one-off calls the board can make: its title is Claude Code's, as without a config.
         const cfg = given !== null && given.agent === "acp" ? null : given
-        const args = ["-p", "--model", "haiku", "--output-format", "json", "--tools", "", "--strict-mcp-config"]
-        args.push("--no-session-persistence", "--disable-slash-commands", "--system-prompt", system)
+        const args = [
+          "-p",
+          "--model",
+          "haiku",
+          "--output-format",
+          "json",
+          "--tools",
+          "",
+          "--strict-mcp-config",
+          "--no-session-persistence",
+          "--disable-slash-commands",
+          "--system-prompt",
+          system,
+        ]
         const apiKey = cfg === null ? null : (yield* configs.keys(cfg.id)).api_key
         const env = { ...config.agentEnv, ...(cfg === null ? {} : claudeCallEnv(cfg, apiKey === null ? null : Redacted.value(apiKey), config.home)) }
         const run = yield* proc.run(config.claudeBin, args, { cwd: dataDir.root, env, stdin: input, timeout: TITLE_TIMEOUT }).pipe(Effect.result)
         if (Result.isFailure(run)) return { reply: Result.fail(run.failure.reason), spent: null } satisfies TitleAnswer
         const out = run.success
-        // Its `result`, with the title and the tokens it took.
         const parsed = ResultJson(out.stdout)
         const result = Option.isSome(parsed) && field(parsed.value, "type") === "result" ? parsed.value : null
         const spent = result === null ? null : spentFromClaude(result)
@@ -137,7 +133,6 @@ export class TitleModel extends Context.Service<TitleModel, TitleModelShape>()("
     }),
   )
 
-  /** For tests: a model that answers from `TitleScript`. */
   static readonly layerScripted = Layer.effect(
     TitleModel,
     Effect.map(Effect.service(TitleScript), (script) => TitleModel.of({ ask: script.ask })),
