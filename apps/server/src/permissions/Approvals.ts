@@ -23,6 +23,7 @@ export const AGENT_FIELDS: ReadonlyArray<string> = [
   "key",
   "base_branch",
   "model",
+  "output_style",
   "start_prompt",
   "review_prompt",
   "merge_prompt",
@@ -33,9 +34,18 @@ export const AGENT_FIELDS: ReadonlyArray<string> = [
   "summarizers",
   "use_workflows",
   "group_name",
+  "pull_requests",
+  "watch_pull_requests",
+  "pr_preview_url",
+  "merge_approval",
+  "require_pr_approval",
+  "done_when_merged",
+  "archived",
 ]
 export const APPROVAL_FIELDS: ReadonlyArray<string> = [
   "permission_mode",
+  "github_account",
+  "claude_config_ids",
   "setup_script",
   "teardown_script",
   "copy_files",
@@ -47,7 +57,7 @@ export const APPROVAL_FIELDS: ReadonlyArray<string> = [
   "use_worktrees",
   "worktrees_root",
 ]
-const FIELD_ORDER: ReadonlyArray<keyof Project> = [
+const FIELD_ORDER: ReadonlyArray<string> = [
   "name",
   "key",
   "repo_path",
@@ -59,6 +69,9 @@ const FIELD_ORDER: ReadonlyArray<keyof Project> = [
   "use_worktrees",
   "permission_mode",
   "model",
+  "output_style",
+  "claude_config_ids",
+  "github_account",
   "worktrees_root",
   "auto_review",
   "review_rounds",
@@ -70,6 +83,13 @@ const FIELD_ORDER: ReadonlyArray<keyof Project> = [
   "merge_prompt",
   "group_name",
   "use_workflows",
+  "pull_requests",
+  "watch_pull_requests",
+  "pr_preview_url",
+  "merge_approval",
+  "require_pr_approval",
+  "done_when_merged",
+  "archived",
   "copy_files",
   "link_folders",
 ]
@@ -93,6 +113,8 @@ export interface DeletionRequest {
 export type Deleted =
   | { readonly deleted: true; readonly key: string; readonly title: string }
   | { readonly deleted: false; readonly key: string; readonly note: string }
+
+const projectValue = (proj: Project, k: string): unknown => (k === "archived" ? proj.archived_at !== null : (field(proj, k) ?? null))
 
 export const sameJson = (a: unknown, b: unknown): boolean => {
   if (a === b) return true
@@ -211,7 +233,7 @@ export class Approvals extends Context.Service<Approvals>()("huntaway-server/per
       if (Object.keys(patch).length === 0 && moveRepo === undefined) return yield* new Invalid({ field: "patch", reason: "nothing to change" })
       const p = r.project
       const after = yield* projects.preview(p.id, patch)
-      const changed: Array<string> = FIELD_ORDER.filter((k) => Object.hasOwn(patch, k) && !sameJson(p[k], after[k]))
+      const changed: Array<string> = FIELD_ORDER.filter((k) => Object.hasOwn(patch, k) && !sameJson(projectValue(p, k), projectValue(after, k)))
       if (changed.includes("repo_path")) {
         yield* relocation.check(p, after.repo_path, moveRepo === true)
         if (moveRepo === true) changed.push("move_repo")
@@ -220,7 +242,7 @@ export class Approvals extends Context.Service<Approvals>()("huntaway-server/per
       const changes = changed.map((k) =>
         k === "move_repo"
           ? { field: k, from: false, to: true, needs_approval: true }
-          : { field: k, from: field(p, k) ?? null, to: field(after, k) ?? null, needs_approval: APPROVAL_FIELDS.includes(k) },
+          : { field: k, from: projectValue(p, k), to: projectValue(after, k), needs_approval: APPROVAL_FIELDS.includes(k) },
       )
       return {
         asks: changed.some((k) => APPROVAL_FIELDS.includes(k)),

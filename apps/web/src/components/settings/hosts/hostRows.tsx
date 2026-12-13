@@ -1,6 +1,6 @@
 import { useAtomValue } from "@effect/atom-react"
 import { EFFORTS, MODEL_ALIASES, mutate, PERMISSION_MODES, query } from "@huntaway/client"
-import { HostEffort, PermissionMode, type Host, type HostSettingsPatch, type SyncEntry, type TerminalTool } from "@huntaway/contracts"
+import { HostEffort, ImageGenerator, PermissionMode, type Host, type HostSettingsPatch, type SyncEntry, type TerminalTool } from "@huntaway/contracts"
 import { Effect, Exit, Schema } from "effect"
 import { Atom, type AtomRegistry } from "effect/reactivity"
 import { Plus, Trash2 } from "lucide-react"
@@ -12,6 +12,7 @@ import { Button, Field, IconButton, Input, localeString, resultError, resultValu
 const selCls = "h-8 w-full rounded-md border border-line bg-panel px-2 text-[13px] outline-none"
 const isEffort = Schema.is(HostEffort)
 const isMode = Schema.is(PermissionMode)
+const isImageGenerator = Schema.is(ImageGenerator)
 
 export function AgentDefaultsRow({ host, showName }: { host: Pick<Host, "id" | "name">; showName: boolean }) {
   const settings = useBoard((s) => s.hostSettings[host.id])
@@ -23,7 +24,7 @@ export function AgentDefaultsRow({ host, showName }: { host: Pick<Host, "id" | "
   return (
     <div className="rounded-xl border border-line px-4 py-3">
       {showName && <div className="mb-2 text-[12.5px] font-medium">{host.name}</div>}
-      <div className="grid grid-cols-3 gap-3">
+      <div className="grid grid-cols-2 gap-3">
         <Field label="Model">
           {custom ? (
             <Input
@@ -78,6 +79,18 @@ export function AgentDefaultsRow({ host, showName }: { host: Pick<Host, "id" | "
                 {m.label}
               </option>
             ))}
+          </Select>
+        </Field>
+        <Field label="Image generator">
+          <Select
+            className={selCls}
+            value={settings.image_generator ?? ""}
+            title="Which backend the images MCP server uses by default"
+            onChange={(v) => save({ image_generator: isImageGenerator(v) ? v : null })}
+          >
+            <option value="">Automatic</option>
+            <option value="antigravity">Antigravity</option>
+            <option value="gpt_image">GPT Image (Codex)</option>
           </Select>
         </Field>
       </div>

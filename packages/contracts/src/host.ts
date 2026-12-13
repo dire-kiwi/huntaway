@@ -1,6 +1,7 @@
 import { Schema } from "effect"
 import { ExperimentId } from "./experiments.ts"
 import { HostId, LinkId } from "./ids.ts"
+import { ImageGenerator } from "./image.ts"
 import { NullBool, NullInt, NullStr, OptBool, OptKeyBool, OptKeyNullStr, OptKeyStr, OptNullStr, OptStr, StrArr } from "./schema.ts"
 import { PermissionMode } from "./task.ts"
 import { Timestamp } from "./time.ts"
@@ -18,6 +19,7 @@ export const HostSettings = Schema.Struct({
   default_model: NullStr,
   default_effort: Schema.NullOr(HostEffort),
   default_permission_mode: Schema.NullOr(PermissionMode),
+  image_generator: Schema.optionalKey(Schema.NullOr(ImageGenerator)),
   scratch_host: Schema.NullOr(LinkId),
   terminal_tools: Schema.Array(TerminalTool),
   public_url: NullStr,
@@ -33,6 +35,8 @@ export const HostSettingsPatch = Schema.Struct({
   default_model: OptNullStr,
   default_effort: Schema.optional(Schema.NullOr(HostEffort)),
   default_permission_mode: Schema.optional(Schema.NullOr(PermissionMode)),
+  /** Which backend generates and edits images (`antigravity` or `gpt_image`); null clears to automatic. */
+  image_generator: Schema.optional(Schema.NullOr(ImageGenerator)),
   scratch_host: Schema.optional(Schema.NullOr(LinkId)),
   terminal_tools: Schema.optional(Schema.Array(Schema.Struct({ id: OptStr, name: Schema.String, command: Schema.String }))),
   public_url: OptNullStr,

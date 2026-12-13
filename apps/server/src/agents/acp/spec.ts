@@ -32,6 +32,7 @@ export const AcpSpec = Schema.Struct({
   session_id: Schema.NullOr(Schema.String),
   model: Schema.NullOr(Schema.String),
   effort: Schema.NullOr(Schema.String),
+  cheap_model: Schema.optionalKey(Schema.Boolean),
   mode: Schema.String,
   system_prompt: Schema.String,
   input: Schema.Boolean,

@@ -28,6 +28,7 @@ import { grants } from "./resolve.ts"
 import {
   annotation,
   ApprovalKind,
+  AssistantOnly,
   BOARD_SERVER,
   checkArgs,
   ForPlanning,
@@ -160,6 +161,10 @@ export class ToolCalls extends Context.Service<ToolCalls>()("huntaway-server/mcp
       if (server === BOARD_SERVER) {
         if (task.kind === "review" && !annotation(registered.tool, ForReviewers))
           return yield* ToolError.other(`${tool} isn't available to reviewers: they can only read the board and submit_review`)
+        if (annotation(registered.tool, AssistantOnly) && !(task.kind === "task" && (task.task_type === "assistant" || task.task_type === "routine")))
+          return yield* ToolError.other(
+            `${tool} is only available to the profile's assistant. Ask the assistant (or the user) for any board or project configuration changes.`,
+          )
         if (caller.mode === "plan" && !annotation(registered.tool, ForPlanning))
           return yield* ToolError.other(
             `${tool} isn't available in plan mode: until the user approves your plan (present it with ExitPlanMode), you can only read the board, wait and request_user_input`,

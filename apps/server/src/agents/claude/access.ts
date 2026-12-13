@@ -1,4 +1,4 @@
-import { BOARD_SERVER_NAMES } from "@huntaway/shared"
+import { BOARD_SERVER_NAMES, SETTINGS_SERVER, SETTINGS_TOOLS } from "@huntaway/shared"
 import type { PermissionMode, Task } from "@huntaway/contracts"
 
 export const BOARD_SERVER = BOARD_SERVER_NAMES[0] ?? "huntaway"
@@ -8,6 +8,7 @@ export const DOCS_SERVER = "docs"
 export const DESKTOP_SERVER = "desktop"
 export const SPACES_SERVER = "spaces"
 export const BROWSER_SERVER = "browser"
+export { SETTINGS_SERVER, SETTINGS_TOOLS }
 export const CHROME_SERVER = "claude-in-chrome"
 
 export const GH_READ_ONLY: ReadonlyArray<string> = ["pr_view", "pr_list", "pr_checks", "pr_diff", "issue_view", "issue_list", "run_list", "run_view"]

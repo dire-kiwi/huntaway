@@ -17,6 +17,7 @@ export const spentFromClaude = (result: unknown): Spent => {
 
 export const spentFromCodex = (model: string, usage: unknown): Spent => ({ runtime: "codex", models: { [model]: countsFromCodex(field(usage, "total")) } })
 
+export const spentFromAcp = (model: string, usage: unknown): Spent => ({ runtime: "acp", models: { [model]: countsFromCodex(field(usage, "total")) } })
 export const spentFromClaudeStream = (stdout: string): Spent | null => {
   const lines = stdout.split("\n")
   for (let i = lines.length - 1; i >= 0; i--) {

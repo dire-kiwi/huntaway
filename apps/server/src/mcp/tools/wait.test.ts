@@ -60,7 +60,12 @@ describe("wait", () => {
     Effect.gen(function* () {
       const tools = yield* (yield* McpServers).tools("huntaway", "thread")
       assert.deepStrictEqual(
-        tools.slice(0, 8).map((t) => t.name),
+        tools.slice(0, 6).map((t) => t.name),
+        ["request_user_input", "finish_work", "wait", "background_wait", "list_projects", "list_tasks"],
+      )
+      const assistant = yield* (yield* McpServers).tools("huntaway", "assistant")
+      assert.deepStrictEqual(
+        assistant.slice(0, 8).map((t) => t.name),
         ["request_user_input", "finish_work", "request_connection", "track_work", "untrack_work", "list_tracked_work", "wait", "background_wait"],
       )
       const wait = tools.find((t) => t.name === "wait")

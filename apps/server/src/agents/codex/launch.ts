@@ -3,7 +3,17 @@ import type { Task } from "@huntaway/contracts"
 import { forMode } from "@huntaway/shared"
 import type { Rules } from "@huntaway/shared"
 import type { LaunchSpec } from "../AgentDriver.ts"
-import { BROWSER_SERVER, DESKTOP_SERVER, desktopDisallowed, GH_SERVER, GH_WRITES, SPACES_SERVER, spacesDisallowed, toolPrefix } from "../claude/access.ts"
+import {
+  BROWSER_SERVER,
+  DESKTOP_SERVER,
+  desktopDisallowed,
+  GH_SERVER,
+  GH_WRITES,
+  SETTINGS_SERVER,
+  SPACES_SERVER,
+  spacesDisallowed,
+  toolPrefix,
+} from "../claude/access.ts"
 import { activeServed, baseLaunchEnv, boardServers, mcpRun, userInput } from "../claude/launch.ts"
 import type { CommonLaunchInput } from "../claude/launch.ts"
 import { boardTools } from "./requests.ts"
@@ -56,7 +66,7 @@ export const codexLaunch = (input: CodexLaunchInput): Effect.Effect<CodexLaunch,
     const decided = codexPolicy(rules, policy(input.permissionMode, review))
     if ("refused" in decided) return yield* new LaunchRefused({ reason: decided.refused })
     const [approvalPolicy, approvalsReviewer, sandbox] = decided.policy
-    const servers = activeServed(tools, input.served)
+    const servers = activeServed(tools, input.served, takesInput && !review && task.task_type === "assistant")
     const ownGh = Object.hasOwn(tools.mcp_servers, GH_SERVER)
     const disabled: Record<string, ReadonlyArray<string>> = {}
     if (review && !ownGh) disabled[GH_SERVER] = GH_WRITES
@@ -96,6 +106,8 @@ export const codexLaunch = (input: CodexLaunchInput): Effect.Effect<CodexLaunch,
           ...Object.keys(tools.mcp_servers).filter((n) => tools.allowed.includes(toolPrefix(n))),
           ...(servers.plugins ?? []).filter((p) => p.preApproved).map((p) => p.name),
           ...(servers.browser === true ? [BROWSER_SERVER] : []),
+          // HE-164: the assistant's dedicated settings server (risky writes ask via Huntaway's own approval cards).
+          ...(servers.settings === true ? [SETTINGS_SERVER] : []),
         ],
         disabled_mcp_tools: disabled,
         review_waits: approvalsReviewer === "auto_review" && !dynamic,
@@ -119,7 +131,7 @@ export const codexLaunch = (input: CodexLaunchInput): Effect.Effect<CodexLaunch,
         input: takesInput,
         promptId: null,
         systemPrompt: null,
-        mcpServers: boardServers(input, servers, inProcess),
+        mcpServers: boardServers(input, servers, inProcess, true),
         mcpRun: mcpRun({ cwd: input.cwd, github_account: input.githubAccount, review, in_process: inProcess, desktop: servers.desktop }, servers, task),
         codex,
       },

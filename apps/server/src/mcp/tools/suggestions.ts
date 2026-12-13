@@ -5,7 +5,7 @@ import { Suggestions } from "../../assistant/Suggestions.ts"
 import { ACTION_MEANINGS, cardTitle, MAX_ACTIONS, MAX_SUGGESTIONS, suggestionRow } from "../../assistant/suggestionText.ts"
 import { TaskRepo } from "../../tasks/TaskRepo.ts"
 import { makeReach } from "../resolve.ts"
-import { ToolError } from "../tool.ts"
+import { AssistantOnly, ToolError } from "../tool.ts"
 import { ann, boardDefOf, optStr, str } from "../toolHelpers.ts"
 import { assistantOwner, threadTool } from "./common.ts"
 
@@ -42,7 +42,7 @@ export const SuggestTaskActions = boardDefOf(
     ),
   },
   Schema.Struct({ ok: Schema.Boolean, count: Schema.Finite, note: Schema.String }),
-)
+).annotate(AssistantOnly, true)
 
 export const POSTED =
   "The board shows your suggestions as a card in the assistant's thread; the user picks on each task when they're ready, and the board does it. " +

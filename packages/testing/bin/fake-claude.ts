@@ -5,6 +5,7 @@ import { readFileSync, writeFileSync } from "node:fs"
 import { dirname, join, resolve } from "node:path"
 import { fakeA2uiDone, fakeA2uiReply } from "./fake-a2ui.ts"
 import { fakeQuiz, isFakeQuiz } from "./fake-quiz.ts"
+import { callFakeSettings } from "./fake-settings.ts"
 import * as lib from "./lib.ts"
 import type { Json } from "./lib.ts"
 
@@ -336,11 +337,14 @@ const callTool = async (name: string, toolArgs: unknown): Promise<{ readonly tex
 const callBoard = async (text: string) => {
   for (const raw of text.split(/\r?\n/)) {
     const line = raw.trim()
-    if (!line.startsWith("fake-board-call ")) continue
-    const after = line.slice(16).trim()
+    const prefix = line.startsWith("fake-board-call ") ? "fake-board-call " : line.startsWith("fake-settings-call ") ? "fake-settings-call " : null
+    if (prefix === null) continue
+    const after = line.slice(prefix.length).trim()
     const space = after.search(/\s/)
     const [name, rest] = space < 0 ? [after, ""] : [after.slice(0, space), after.slice(space).trim()]
-    await callTool(name, rest === "" ? {} : parse(rest))
+    const toolArgs = rest === "" ? {} : parse(rest)
+    if (prefix === "fake-settings-call ") await callSettingsTool(name, toolArgs)
+    else await callTool(name, toolArgs)
   }
 }
 
@@ -384,6 +388,16 @@ const merge = async (text: string) => {
   }
   answers.push(merged.ok ? `merged ${branch} into ${base}` : `couldn't merge: ${merged.out}`)
   if (merged.ok && env.HUNTAWAY_TASK_ID !== undefined) await callTool("update_task", { task_id: env.HUNTAWAY_TASK_ID, status: "done" })
+}
+
+/** Calls a tool on the HTTP `settings` MCP server attached inline to the `settings` subagent in `--agents`. */
+const callSettingsTool = async (name: string, toolArgs: unknown) => {
+  const tool = `toolu_${hex(12)}`
+  rpc += 1
+  say([{ type: "tool_use", id: tool, name: `mcp__settings__${name}`, input: toolArgs }])
+  const { text, isError } = await callFakeSettings(opt("--agents"), rpc, name, toolArgs)
+  answers.push(`settings ${name}: ${text.split(/\s+/).filter(Boolean).join(" ").slice(0, 300)}`)
+  toolResult(tool, text, null, isError)
 }
 
 const subagent = () => {

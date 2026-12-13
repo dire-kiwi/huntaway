@@ -1,7 +1,17 @@
 import { assert, describe, it } from "@effect/vitest"
 import { Effect } from "effect"
 import { TaskId } from "@huntaway/contracts"
-import { BROWSER_TOOLS, DESKTOP_READS, GH_READ_ONLY, GH_WRITES, noRunTools, SPACES_ASKS_ITSELF, SPACES_READS } from "../claude/access.ts"
+import {
+  BROWSER_TOOLS,
+  DESKTOP_READS,
+  GH_READ_ONLY,
+  GH_WRITES,
+  noRunTools,
+  SETTINGS_SERVER,
+  SETTINGS_TOOLS,
+  SPACES_ASKS_ITSELF,
+  SPACES_READS,
+} from "../claude/access.ts"
 import { acpLaunch, acpServers } from "./launch.ts"
 import type { AcpLaunchInput } from "./launch.ts"
 import { isApprovedMcp } from "./spec.ts"
@@ -195,4 +205,27 @@ describe("an ACP agent's run's launch", () => {
   it("turns mcp.json's entries into ACP's, leaving out what it can't give", () => {
     assert.deepStrictEqual(acpServers({ a: { command: "x" }, b: null, c: { type: "http" }, d: "no" }), [{ name: "a", command: "x", args: [], env: [] }])
   })
+
+  it.effect("HE-164: gives the assistant the dedicated settings MCP server, and withholds it from regular tasks", () =>
+    Effect.gen(function* () {
+      const asst = yield* launch({
+        task: { id: TaskId.make("t1"), kind: "task", task_type: "assistant", session_id: null },
+        served: { gh: true, desktop: false, settings: true },
+      })
+      assert.isDefined(asst.spec.mcpServers?.[SETTINGS_SERVER])
+      assert.isTrue(asst.acp.mcp_servers.some((s) => s.name === SETTINGS_SERVER))
+      assert.deepStrictEqual(asst.acp.approved_mcp?.[SETTINGS_SERVER], SETTINGS_TOOLS)
+      assert.strictEqual(asst.spec.mcpRun?.assistant, true)
+      assert.strictEqual(asst.spec.mcpRun?.settings, true)
+
+      const regular = yield* launch({
+        task: { id: TaskId.make("t1"), kind: "task", task_type: null, session_id: null },
+        served: { gh: true, desktop: false, settings: true },
+      })
+      assert.isUndefined(regular.spec.mcpServers?.[SETTINGS_SERVER])
+      assert.isFalse(regular.acp.mcp_servers.some((s) => s.name === SETTINGS_SERVER))
+      assert.isUndefined(regular.acp.approved_mcp?.[SETTINGS_SERVER])
+      assert.isUndefined(regular.spec.mcpRun?.settings)
+    }),
+  )
 })

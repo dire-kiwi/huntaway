@@ -1,15 +1,14 @@
 import { Effect, Schema } from "effect"
-import { AgentConfigId, PermissionMode, Status } from "@huntaway/contracts"
+import { AgentConfigId, PermissionMode, Status, WatchPullRequests } from "@huntaway/contracts"
 import type { Profile, Project, ProjectPatch, Reviewer } from "@huntaway/contracts"
 import { projectMerge, projectReview, projectStart } from "../../agents/prompts/project.ts"
-import { Approvals } from "../../permissions/Approvals.ts"
 import { toJson } from "../../platform/columns.ts"
 import { ProjectRepo } from "../../projects/ProjectRepo.ts"
 import { makeReach } from "../resolve.ts"
 import type { Reach } from "../resolve.ts"
 import { Blank, ToolError } from "../tool.ts"
 import { boardDef, optAnn, optBool, optStr, optStrArr, READ_FLAGS, str } from "../toolHelpers.ts"
-import { asker, boardTool, given, optProfile, optProject, told } from "./common.ts"
+import { boardTool, given, optProfile, optProject } from "./common.ts"
 import type { JsonObject } from "./common.ts"
 
 const agentRefFields = { claude_config_id: optStr(), model: optStr(), effort: optStr() }
@@ -37,10 +36,9 @@ export const UpdateProject = boardDef(
     "title and description; review_prompt tells the reviewer what to look for when the task moves to in_review, after where its " +
     "changes are (the board adds how to report the verdict); merge_prompt tells the agent how to merge when the task moves to " +
     "ready_for_merge, after which branch to merge into which (the board adds asking the user if it can't, stepping out of the merge queue to make changes, and setting the task to " +
-    "done). An empty string resets a prompt, base_branch, model or permission_mode to the default. Only change these when the user asks. " +
-    "Changing permission_mode, a script, repo_path (and move_repo), use_worktrees or worktrees_root asks the user to approve the whole change first " +
-    "(say why in reason): the call waits for their answer, and if they don't approve it nothing changes. A project's agent configs " +
-    "can only be changed by the user.",
+    "done). An empty string resets a prompt, base_branch, model, output_style, github_account, pr_preview_url or permission_mode to the default. Only change these when asked. " +
+    "Changing permission_mode, github_account, claude_config_ids, a script, repo_path (and move_repo), use_worktrees or worktrees_root asks the user to approve the whole change first " +
+    "(say why in reason): the call waits for their answer, and if they don't approve it nothing changes.",
   {
     project_id: optProject,
     profile: optProfile,
@@ -50,6 +48,12 @@ export const UpdateProject = boardDef(
     ),
     base_branch: optStr("The branch new task branches start from and merge into"),
     model: optStr("The model the project's agents use, over the profile's and host's default"),
+    output_style: optStr("The output style its Claude tasks use, over the profile's default; empty string follows the profile"),
+    claude_config_ids: optAnn(
+      Schema.NullOr(Schema.Array(Schema.String)),
+      "Needs approval. Agent config ids the project's tasks can use (overrides the profile's); null or [] follows the profile",
+    ),
+    github_account: optStr("Needs approval. GitHub account its gh tools act as (login, or HOST/LOGIN); empty string follows the profile"),
     start_prompt: optStr(),
     review_prompt: optStr(),
     merge_prompt: optStr(),
@@ -88,6 +92,13 @@ export const UpdateProject = boardDef(
     move_repo: optBool(
       "Needs approval. With repo_path, move the repository folder from where it is now to repo_path, rather than pointing the project at a folder that has already moved. The project's agents must not be running.",
     ),
+    pull_requests: optBool("Whether agents open a pull request when the repository is on GitHub"),
+    watch_pull_requests: optAnn(WatchPullRequests, "Which news of an In review task's pull request wakes its agent: off, failures, or all"),
+    pr_preview_url: optStr("Preview URL template for pull requests, with {pr} for the PR number; empty string clears it"),
+    merge_approval: optAnn(Schema.NullOr(Schema.Boolean), "Whether merges wait for the user's approval of a summary; null follows the profile"),
+    require_pr_approval: optAnn(Schema.NullOr(Schema.Boolean), "Whether Ready for merge needs an approving review on GitHub; null follows the profile"),
+    done_when_merged: optBool("Move a task in In review or Needs attention to Done when its pull request is merged on GitHub"),
+    archived: optBool("Archive the project (true, refused while one of its agents runs) or unarchive it (false)"),
     use_worktrees: optBool("Needs approval. Whether new tasks get a git worktree of their own"),
     worktrees_root: optStr("Needs approval. The folder tasks' worktrees go in"),
     reason: optStr("Why you're making the change, shown to the user when it needs their approval"),
@@ -142,7 +153,7 @@ const STR_PATCH_KEYS = [
   "link_folders",
   "worktrees_root",
 ] as const
-const BOOL_PATCH_KEYS = ["auto_review", "auto_summary", "use_workflows", "use_worktrees", "move_repo"] as const
+const BOOL_PATCH_KEYS = ["auto_review", "auto_summary", "use_workflows", "use_worktrees", "move_repo", "pull_requests", "done_when_merged", "archived"] as const
 
 export const projectPatch = Effect.fnUntraced(function* (params: typeof UpdateProject.parametersSchema.Type) {
   const patch: { -readonly [K in keyof ProjectPatch]?: ProjectPatch[K] } = {}
@@ -154,9 +165,17 @@ export const projectPatch = Effect.fnUntraced(function* (params: typeof UpdatePr
   }
   if (params.base_branch !== undefined) patch.base_branch = given(params.base_branch)
   if (params.model !== undefined) patch.model = given(params.model)
+  if (params.output_style !== undefined) patch.output_style = given(params.output_style)
+  if (params.github_account !== undefined) patch.github_account = given(params.github_account)
+  if (params.pr_preview_url !== undefined) patch.pr_preview_url = given(params.pr_preview_url)
   if (params.permission_mode !== undefined) patch.permission_mode = params.permission_mode === "" ? null : params.permission_mode
+  if (params.claude_config_ids !== undefined)
+    patch.claude_config_ids = params.claude_config_ids === null ? null : params.claude_config_ids.map((id) => AgentConfigId.make(id))
   for (const k of STR_PATCH_KEYS) if (params[k] !== undefined) patch[k] = params[k]
   for (const k of BOOL_PATCH_KEYS) if (params[k] !== undefined) patch[k] = params[k]
+  if (params.watch_pull_requests !== undefined) patch.watch_pull_requests = params.watch_pull_requests
+  if (params.merge_approval !== undefined) patch.merge_approval = params.merge_approval
+  if (params.require_pr_approval !== undefined) patch.require_pr_approval = params.require_pr_approval
   if (params.review_rounds !== undefined) patch.review_rounds = params.review_rounds
   if (params.reviewers !== undefined) patch.reviewers = params.reviewers === null ? [] : params.reviewers.map(reviewer)
   if (params.summarizers !== undefined) patch.summarizers = params.summarizers === null ? [] : params.summarizers.map(reviewer)
@@ -181,6 +200,8 @@ const SETTINGS_KEYS = [
   "former_keys",
   "base_branch",
   "model",
+  "claude_config_ids",
+  "github_account",
   "permission_mode",
   "use_worktrees",
   "worktrees_root",
@@ -197,6 +218,9 @@ const SETTINGS_KEYS = [
   "pull_requests",
   "watch_pull_requests",
   "pr_preview_url",
+  "merge_approval",
+  "require_pr_approval",
+  "done_when_merged",
   "reviewers",
   "auto_summary",
   "summarizers",
@@ -215,6 +239,7 @@ export const projectJson = (reach: Reach, p: Project, board: Profile): JsonObjec
 export const projectSettingsJson = (reach: Reach, p: Project, board: Profile): JsonObject => ({
   ...projectJson(reach, p, board),
   ...Object.fromEntries(SETTINGS_KEYS.map((k) => [k, p[k]])),
+  output_style: p.output_style ?? null,
   profile_reviewers: board.reviewers,
   profile_summarizers: board.summarizers,
   archived: p.archived_at !== null,
@@ -226,7 +251,6 @@ export const projectSettingsJson = (reach: Reach, p: Project, board: Profile): J
 export const projectTools = Effect.gen(function* () {
   const reach = yield* makeReach
   const projects = yield* ProjectRepo
-  const approvals = yield* Approvals
 
   const boardOf = (p: Project) =>
     Effect.filterOrFail(
@@ -252,40 +276,14 @@ export const projectTools = Effect.gen(function* () {
     }),
   )
 
-  const updateProject = boardTool(
-    UpdateProject,
-    (params, caller) =>
-      Effect.gen(function* () {
-        const p = yield* approvals.updateProject(
-          asker(caller),
-          Effect.gen(function* () {
-            return {
-              patch: yield* projectPatch(params),
-              project: yield* reach.projectOrOwn(caller, given(params.project_id), given(params.profile)),
-              reason: given(params.reason),
-            }
-          }),
-        )
-        return projectSettingsJson(reach, p, yield* boardOf(p))
-      }).pipe(told),
-    { keepNulls: ["reviewers", "summarizer", "summarizers"] },
-  )
-
-  const createProject = boardTool(CreateProject, (params, caller) =>
-    Effect.gen(function* () {
-      const profile = given(params.profile)
-      const p = yield* approvals.createProject(
-        asker(caller),
-        Effect.gen(function* () {
-          const boards = yield* reach.pickBoards(caller, profile)
-          const board = profile !== null ? boards[0] : boards.find((b) => b.id === caller.profile.id)
-          if (board === undefined) return yield* ToolError.notFound(`profile ${caller.profile.name} on host ${reach.hostName}`)
-          return { board, name: given(params.name), repo_path: params.repo_path, reason: given(params.reason) }
-        }),
-      )
-      return projectJson(reach, p, yield* boardOf(p))
-    }).pipe(told),
-  )
-
-  return { listProjects, getProject, updateProject, createProject }
+  return { listProjects, getProject }
 })
+
+export const PROJECT_NULLABLE: ReadonlySet<string> = new Set([
+  "reviewers",
+  "summarizer",
+  "summarizers",
+  "claude_config_ids",
+  "merge_approval",
+  "require_pr_approval",
+])

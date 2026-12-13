@@ -4,19 +4,22 @@ import type { CallId, PermissionMode, Profile, Task } from "@huntaway/contracts"
 import { toJson } from "../platform/columns.ts"
 import type { Run } from "../runs/Run.ts"
 
-export const BuiltInServer = Schema.Literals(["huntaway", "gh", "desktop", "spaces", "browser"])
+export const BuiltInServer = Schema.Literals(["huntaway", "gh", "desktop", "spaces", "browser", "settings"])
 export type BuiltInServer = typeof BuiltInServer.Type
 export const ServerName = Schema.String.check(Schema.isPattern(/^[a-z][a-z0-9_]{0,31}$/))
 export type ServerName = typeof ServerName.Type
 export const isBuiltInServer = Schema.is(BuiltInServer)
 export const Blank = Schema.String.pipe(Schema.refine((s): s is "" => s === "", { expected: "an empty string", toJsonSchema: () => ({ maxLength: 0 }) }))
 export const BOARD_SERVER: ServerName = "huntaway"
+/** HE-164: the dedicated settings server, served to the profile's assistant only. */
+export const SETTINGS_SERVER: ServerName = "settings"
 
 const flag = (name: string) => Context.Reference<boolean>(`huntaway-server/mcp/tool/${name}`, { defaultValue: () => false })
 export const Rerunnable = flag("Rerunnable")
 export const ForReviewers = flag("ForReviewers")
 export const ReviewersOnly = flag("ReviewersOnly")
 export const LearningOnly = flag("LearningOnly")
+export const AssistantOnly = flag("AssistantOnly")
 export const ForPlanning = flag("ForPlanning")
 export const ApprovalKind = Context.Reference<"project" | "delete_task" | "automation" | null>("huntaway-server/mcp/tool/ApprovalKind", {
   defaultValue: () => null,

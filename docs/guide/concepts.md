@@ -829,7 +829,7 @@
   A stack has a title and a short description of what the whole of it is for, kept on its bottom
   task (`stack_title`, `stack_description`; null on every other task). A model writes them, as task
   titles are written (the bottom's agent and login: Haiku for Claude, Codex's cheap model for Codex,
-  counted as title calls), from the levels' titles and descriptions in landing order: when a
+  the agent's cheap model for ACP, counted as title calls), from the levels' titles and descriptions in landing order: when a
   stack forms, and when a level is added, removed, or has its title or description changed, a few
   seconds after the last change, one stack at a time, and only when what they'd be written from has
   changed. Not for a stack whose tasks are all done. `tasks.updateStack` (on any task of the

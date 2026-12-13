@@ -4,6 +4,7 @@ import { forMode } from "@huntaway/shared"
 import type { Rules } from "@huntaway/shared"
 import { toJson } from "../../platform/columns.ts"
 import { BUILDER_KEPT_FROM, LEARNING_BUILDER, learningBuilder } from "../../prompts/learning.ts"
+import { SETTINGS_AGENT, SETTINGS_AGENT_KEPT_FROM, settingsAgentDef } from "../../prompts/settingsAgent.ts"
 import { expandHome } from "../adapterSupport.ts"
 import type { LaunchSpec, McpRunSettings } from "../AgentDriver.ts"
 import { LEARNING_SKILLS } from "../BuiltinSkills.ts"
@@ -23,6 +24,7 @@ import {
   ghAllowed,
   REVIEW_ALLOWED,
   REVIEW_DISALLOWED,
+  SETTINGS_SERVER,
   SPACES_SERVER,
   spacesAllowed,
   spacesDisallowed,
@@ -58,6 +60,7 @@ export interface ServedServers {
   readonly desktop: boolean
   readonly spaces?: boolean | undefined
   readonly browser?: boolean | undefined
+  readonly settings?: boolean | undefined
   readonly plugins?: ReadonlyArray<PluginServer> | undefined
 }
 
@@ -70,11 +73,12 @@ export interface PluginServer {
 export const pluginServers = (tools: RunTools, served: ServedServers): ReadonlyArray<PluginServer> =>
   (served.plugins ?? []).filter((p) => usesServer(tools, p.name, true))
 
-export const activeServed = (tools: RunTools, served: ServedServers): ServedServers => ({
+export const activeServed = (tools: RunTools, served: ServedServers, settings = false): ServedServers => ({
   gh: usesServer(tools, GH_SERVER, served.gh),
   desktop: usesServer(tools, DESKTOP_SERVER, served.desktop),
   spaces: usesServer(tools, SPACES_SERVER, served.spaces === true),
   browser: usesServer(tools, BROWSER_SERVER, served.browser === true),
+  settings: settings && served.settings === true,
   plugins: pluginServers(tools, served),
 })
 
@@ -154,7 +158,12 @@ const toolNames = (manifest: BoardManifest): ReadonlyArray<string> =>
 
 const ghTool = (t: string) => `mcp__${GH_SERVER}__${t}`
 
-export const boardServers = (input: Pick<ClaudeLaunchInput, "mcp" | "tools">, servers: ServedServers, inProcess: boolean): Record<string, unknown> => {
+export const boardServers = (
+  input: Pick<ClaudeLaunchInput, "mcp" | "tools">,
+  servers: ServedServers,
+  inProcess: boolean,
+  includeSettings = false,
+): Record<string, unknown> => {
   const headers = { Authorization: `Bearer ${input.mcp.secret}` }
   const url = (name: string) => `${input.mcp.url}${name}`
   const out: Record<string, unknown> = {}
@@ -163,6 +172,7 @@ export const boardServers = (input: Pick<ClaudeLaunchInput, "mcp" | "tools">, se
   if (servers.desktop) out[DESKTOP_SERVER] = { type: "http", url: url(DESKTOP_SERVER), headers, timeout: DESKTOP_TIMEOUT_MS }
   if (servers.spaces === true) out[SPACES_SERVER] = { type: "http", url: url(SPACES_SERVER), headers, timeout: SPACES_TIMEOUT_MS }
   if (servers.browser === true) out[BROWSER_SERVER] = { type: "http", url: url(BROWSER_SERVER), headers, timeout: BROWSER_TIMEOUT_MS }
+  if (includeSettings && servers.settings === true) out[SETTINGS_SERVER] = { type: "http", url: url(SETTINGS_SERVER), headers, timeout: BOARD_TIMEOUT_MS }
   for (const p of servers.plugins ?? []) out[p.name] = { type: "http", url: url(p.name), headers }
   for (const [name, server] of Object.entries(input.tools.mcp_servers)) if (name !== BOARD_SERVER) out[name] = server
   return out
@@ -173,7 +183,27 @@ export const mcpRun = (settings: McpRunSettings, servers: ServedServers, task?: 
   ...(servers.spaces === true ? { spaces: true } : {}),
   ...(servers.browser === true ? { browser: true } : {}),
   ...(task?.task_type === "learning" && !settings.review ? { learning: true } : {}),
+  ...((task?.task_type === "assistant" || task?.task_type === "routine") && !settings.review ? { assistant: true } : {}),
+  ...(servers.settings === true ? { settings: true } : {}),
 })
+
+export const settingsAgents = (mcp: { readonly url: string; readonly secret: string }): Effect.Effect<string> =>
+  toJson({
+    [SETTINGS_AGENT]: {
+      ...settingsAgentDef(),
+      disallowedTools: SETTINGS_AGENT_KEPT_FROM.map((tool) => `mcp__${BOARD_SERVER}__${tool}`),
+      mcpServers: [
+        {
+          [SETTINGS_SERVER]: {
+            type: "http",
+            url: `${mcp.url}${SETTINGS_SERVER}`,
+            headers: { Authorization: `Bearer ${mcp.secret}` },
+            timeout: BOARD_TIMEOUT_MS,
+          },
+        },
+      ],
+    },
+  })
 
 export const builderAgents = (model: string, inProject = true): Effect.Effect<string> =>
   toJson({
@@ -193,7 +223,7 @@ export const claudeLaunch = (input: ClaudeLaunchInput): Effect.Effect<LaunchSpec
     let prompt = takesInput ? `${yield* userInput(input.promptId, input.prompt)}\n` : input.prompt
     if (inProcess) prompt = `${yield* initializeLine(input.run, input.mcp.manifest)}\n${prompt}`
 
-    const servers = activeServed(tools, input.served)
+    const servers = activeServed(tools, input.served, takesInput && !review && task.task_type === "assistant")
     const args = ["-p", "--output-format", "stream-json", "--verbose", "--include-partial-messages"]
     if (takesInput) args.push("--input-format", "stream-json", "--replay-user-messages")
     args.push("--append-system-prompt-file", `${input.runDir}/system-prompt.md`, "--permission-mode", input.permissionMode)
@@ -216,6 +246,8 @@ export const claudeLaunch = (input: ClaudeLaunchInput): Effect.Effect<LaunchSpec
     if (servers.desktop) args.push(...desktopAllowed())
     if (servers.spaces === true) args.push(...spacesAllowed())
     if (servers.browser === true) args.push(`mcp__${BROWSER_SERVER}`)
+    // HE-164: the assistant's dedicated settings server (risky writes ask via Huntaway's own approval cards).
+    if (servers.settings === true) args.push(`mcp__${SETTINGS_SERVER}`)
     for (const p of servers.plugins ?? []) if (p.preApproved) args.push(`mcp__${p.name}`)
     const ownGh = Object.hasOwn(tools.mcp_servers, GH_SERVER)
     if (!ownGh) args.push(...ghAllowed(task).map(ghTool))
@@ -238,7 +270,7 @@ export const claudeLaunch = (input: ClaudeLaunchInput): Effect.Effect<LaunchSpec
     if (input.effort !== null) args.push("--effort", claudeEffort(input.effort))
     if (takesInput && !review && usesServer(tools, CHROME_SERVER, input.chrome === true)) args.push("--chrome")
     if (input.builder != null) args.push("--agents", yield* builderAgents(input.builder.model, input.builder.inProject))
-
+    else if (servers.settings === true) args.push("--agents", yield* settingsAgents(input.mcp))
     const addDirs = [
       ...input.addDirs,
       ...(tools.skills_dir === null ? [] : [tools.skills_dir]),

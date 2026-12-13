@@ -1,6 +1,7 @@
 import type { ThreadKind } from "@huntaway/contracts"
 import { a2uiNote } from "../../prompts/a2uiNote.ts"
 import { assistant } from "../../prompts/assistant.ts"
+import { configChangesNote } from "../../prompts/boardTools.ts"
 import { browserNote } from "../../prompts/browserNote.ts"
 import { codeTask } from "../../prompts/codeTask.ts"
 import { codexPlanMode } from "../../prompts/codexPlanMode.ts"
@@ -108,6 +109,7 @@ export const instructions = (base: string, kind: ThreadKind, c: PromptContext): 
   if (c.browserTools) s += browserNote(c.codex)
   if (c.a2ui && !isUnderTask(kind)) s += a2uiNote(c.codex)
   if (c.tmp !== null) s += tempFolder(c.tmp, isUnderTask(kind))
+  if (!isUnderTask(kind) && kind._tag !== "Assistant" && kind._tag !== "Routine") s += configChangesNote
   if (!isUnderTask(kind)) {
     const others = c.profiles.filter((p) => p.id !== c.profile.id)
     const names = (ps: typeof others) => ps.map((p) => p.name)

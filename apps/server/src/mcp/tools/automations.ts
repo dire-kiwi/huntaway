@@ -10,7 +10,7 @@ import { MIN_INTERVAL_MINUTES } from "../../automations/model.ts"
 import { ProfileRepo } from "../../profiles/ProfileRepo.ts"
 import { isAssistants } from "../../tasks/checks.ts"
 import { makeReach } from "../resolve.ts"
-import { ToolError } from "../tool.ts"
+import { AssistantOnly, ToolError } from "../tool.ts"
 import type { LocalCaller } from "../tool.ts"
 import { ann, boardDef, opt, optAnn, optBool, optInt, optNullStr, optStr, PLAN_READ, str } from "../toolHelpers.ts"
 import { given, optProfile, optProject, threadTool, told } from "./common.ts"
@@ -91,7 +91,7 @@ export const ListAutomations = boardDef(
   "List a project's automations, or with routines=true your profile's routines: what starts each one (an interval, a time of day, a cron expression, a time or a webhook), what it does (create a task or message one, or wake the assistant), whether it's on, when it next runs, its latest run and what its runs cost. The time zone the times are in comes with them.",
   scopeFields,
   PLAN_READ,
-)
+).annotate(AssistantOnly, true)
 
 export const CreateAutomation = boardDef(
   "create_automation",
@@ -110,7 +110,7 @@ export const CreateAutomation = boardDef(
     ...guardFields,
   },
   { approval: "automation" },
-)
+).annotate(AssistantOnly, true)
 
 export const UpdateAutomation = boardDef(
   "update_automation",
@@ -129,14 +129,14 @@ export const UpdateAutomation = boardDef(
     ...guardFields,
   },
   { approval: "automation" },
-)
+).annotate(AssistantOnly, true)
 
 export const DeleteAutomation = boardDef(
   "delete_automation",
   `Delete a project's automation (its run history goes with it; the tasks it made stay). Only when the user asks for it. ${ASKS}`,
   { automation_id: AutomationRef, ...scopeFields, reason: optStr("Why, shown to the user when they're asked to confirm") },
   { approval: "automation" },
-)
+).annotate(AssistantOnly, true)
 
 export const RunAutomation = boardDef(
   "run_automation",
@@ -147,7 +147,7 @@ export const RunAutomation = boardDef(
     payload: optAnn(Schema.Unknown, "For a webhook: the test delivery's JSON body"),
     event: optStr("For a webhook: the test delivery's event (X-GitHub-Event), e.g. issues"),
   },
-)
+).annotate(AssistantOnly, true)
 
 type TriggerParams = typeof TriggerArg.Type
 type ActionParams = typeof ActionArg.Type

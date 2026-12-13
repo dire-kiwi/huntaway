@@ -7,7 +7,7 @@ import { WorkflowApprovals } from "../../workflows/WorkflowApprovals.ts"
 import { WorkflowEngine } from "../../workflows/WorkflowEngine.ts"
 import { Workflows } from "../../workflows/Workflows.ts"
 import { makeReach } from "../resolve.ts"
-import { ToolError } from "../tool.ts"
+import { AssistantOnly, ToolError } from "../tool.ts"
 import type { McpCaller } from "../tool.ts"
 import { ann, boardDef, opt, optBool, optStr, optStrArr, PLAN_READ, str } from "../toolHelpers.ts"
 import { boardTool, given, MAX_HOPS, nextHops, optProfile, optProject, threadTool, told, tooManyHops } from "./common.ts"
@@ -117,34 +117,34 @@ export const ListWorkflows = boardDef(
   "List a project's workflows: graphs of a task's columns and the steps between them (conditions, agent steps that review or report on a task's work, pull requests, messages to the task's agent) that run on its tasks as they move across the board, or by hand. Each comes with its graph.",
   scope,
   PLAN_READ,
-)
+).annotate(AssistantOnly, true)
 
 export const CreateWorkflow = boardDef(
   "create_workflow",
   `Add a workflow to a project, such as a review that sends the issues it finds back to the task's agent, or a summary shown in a tab of the task. Only when the user asks for one. ${ASKS}`,
   { ...scope, name: Schema.String, graph: GraphArg, enabled: optBool("On straight away (default true)"), reason },
   { approval: "automation" },
-)
+).annotate(AssistantOnly, true)
 
 export const UpdateWorkflow = boardDef(
   "update_workflow",
   `Change a project's workflow; leave out what to keep (graph replaces the whole graph). Turning it off or renaming it is done straight away; any other change, including turning it on, asks the user. ${ASKS} Runs in progress go on with the graph they started with.`,
   { workflow_id: workflowRef, ...scope, name: optStr(), graph: opt(GraphArg), enabled: optBool(), reason },
   { approval: "automation" },
-)
+).annotate(AssistantOnly, true)
 
 export const DeleteWorkflow = boardDef(
   "delete_workflow",
   `Delete a project's workflow, stopping its runs in progress (their threads stay with their tasks). Only when the user asks for it. ${ASKS}`,
   { workflow_id: workflowRef, ...scope, reason: optStr("Why, shown to the user when they're asked to confirm") },
   { approval: "automation" },
-)
+).annotate(AssistantOnly, true)
 
 export const RunWorkflow = boardDef(
   "run_workflow",
   "Run a workflow on one of its project's tasks now, on or off and whatever its trigger, with fresh rounds. Returns the run as it is once its first steps started: its state and each node's (get_task shows the task's latest runs later).",
   { workflow_id: workflowRef, task_id: str("The task to run it on: an id or key of a task in the workflow's project"), ...scope },
-)
+).annotate(AssistantOnly, true)
 
 const graphOf = (v: unknown): Effect.Effect<WorkflowGraph, ToolError> => {
   const g = readGraph(v)

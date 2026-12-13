@@ -515,120 +515,143 @@ describe("task tools", () => {
     }).pipe(Effect.provide(TestMcp())),
   )
 
-  it.effect("the board's server lists its tools in the old order, a reviewer only the reviewers', a learning thread the learning ones too", () =>
-    Effect.gen(function* () {
-      const servers = yield* McpServers
-      const board = (yield* servers.tools("huntaway", "thread")).map((t) => t.name).filter((n) => !n.startsWith("test_") && n !== "wait")
-      assert.deepStrictEqual(board, [
-        "request_user_input",
-        "finish_work",
-        // HE-28
-        "request_connection",
-        "track_work",
-        "untrack_work",
-        "list_tracked_work",
-        "background_wait",
-        "list_projects",
-        "list_tasks",
-        "get_task",
-        "get_task_field",
-        "create_task",
-        "update_task",
-        "delete_task",
-        "list_pens",
-        "create_pen",
-        "update_pen",
-        "delete_pen",
-        "send_to_task",
-        // HE-61
-        "suggest_task_actions",
-        "a2ui_rules",
-        "a2ui_check",
-        "get_project",
-        "update_project",
-        "create_project",
-        // 6.5
-        "list_automations",
-        "create_automation",
-        "update_automation",
-        "delete_automation",
-        "run_automation",
-        // 6.6
-        "list_workflows",
-        "create_workflow",
-        "update_workflow",
-        "delete_workflow",
-        "run_workflow",
-        // HE-128: for any task of a subject's project.
-        "learning_set",
-      ])
-      // HE-128: a learning thread's run has its subject's tools too.
-      const learning = (yield* servers.tools("huntaway", "learning")).map((t) => t.name).filter((n) => !n.startsWith("test_") && n !== "wait")
-      // HE-137: its guide's two with them.
-      const subjectTools = [
-        "learning_get",
-        "learning_set",
-        "quiz_ask",
-        "quiz_prepare",
-        "quiz_hint",
-        "quiz_mark",
-        "learning_finish",
-        "guide_publish",
-        "guide_answer",
-      ]
-      assert.deepStrictEqual(learning.slice(-subjectTools.length), subjectTools)
-      assert.deepStrictEqual(
-        learning.filter((n) => n === "learning_set" || !subjectTools.includes(n)),
-        board,
-      )
-      // Every tool's input is a JSON Schema object: Claude Code drops the whole server's list when one isn't.
-      for (const tool of yield* servers.tools("huntaway", "thread")) {
-        assert.strictEqual(at(tool.inputSchema, "type"), "object", tool.name)
-        assert.isUndefined(at(tool.inputSchema, "not"), tool.name)
-        // Gemini refuses every request with a tool that has an empty string among an enum's values (`Blank`).
-        assert.notMatch(yield* toJson(tool.inputSchema), /"enum":\[(?:[^\]]*,)?""[,\]]/u, tool.name)
-      }
-      const reviewers = (yield* servers.tools("huntaway", "review"))
-        .map((t) => t.name)
-        .filter((n) => !n.startsWith("test_") && n !== "wait" && n !== "submit_test_review")
-      assert.deepStrictEqual(reviewers, [
-        "request_user_input",
-        "background_wait",
-        "list_projects",
-        "list_tasks",
-        "get_task",
-        "get_task_field",
-        "get_project",
-        "submit_review",
-      ])
-      // As the agent is shown it: names, descriptions and argument names as before.
-      const create = (yield* servers.tools("huntaway", "thread")).find((t) => t.name === "create_task")
-      // HE-117 adds also_in.
-      assert.deepStrictEqual(Object.keys(Object(at(create?.inputSchema, "properties"))).toSorted(byText), [
-        "also_in",
-        "depends_on",
-        "description",
-        "effort",
-        "labels",
-        "merges_into",
-        "model",
-        "pen",
-        "profile",
-        "project_id",
-        "remind_at",
-        "reminder",
-        "resolution",
-        "starred",
-        "start",
-        "start_from",
-        "status",
-        "subproject",
-        "title",
-        "type",
-        "use_worktree",
-      ])
-      assert.deepStrictEqual(create?.inputSchema["required"], ["title"])
-    }).pipe(Effect.provide(TestMcp())),
+  it.effect(
+    "the board's server lists tightened tools for regular threads, assistant tools for the assistant, reviewers' only for reviewers, and learning tools for learning threads",
+    () =>
+      Effect.gen(function* () {
+        const servers = yield* McpServers
+        const board = (yield* servers.tools("huntaway", "thread")).map((t) => t.name).filter((n) => !n.startsWith("test_") && n !== "wait")
+        assert.deepStrictEqual(board, [
+          "request_user_input",
+          "finish_work",
+          "background_wait",
+          "list_projects",
+          "list_tasks",
+          "get_task",
+          "get_task_field",
+          "create_task",
+          "update_task",
+          "delete_task",
+          "list_pens",
+          "create_pen",
+          "update_pen",
+          "delete_pen",
+          "send_to_task",
+          "a2ui_rules",
+          "a2ui_check",
+          "get_project",
+          // HE-128: for any task of a subject's project.
+          "learning_set",
+        ])
+        // HE-164: the profile's assistant (and routines) get the assistant-only tools, automations and workflows too.
+        const assistant = (yield* servers.tools("huntaway", "assistant")).map((t) => t.name).filter((n) => !n.startsWith("test_") && n !== "wait")
+        assert.deepStrictEqual(assistant, [
+          "request_user_input",
+          "finish_work",
+          // HE-28
+          "request_connection",
+          "track_work",
+          "untrack_work",
+          "list_tracked_work",
+          "background_wait",
+          "list_projects",
+          "list_tasks",
+          "get_task",
+          "get_task_field",
+          "create_task",
+          "update_task",
+          "delete_task",
+          "list_pens",
+          "create_pen",
+          "update_pen",
+          "delete_pen",
+          "send_to_task",
+          // HE-61
+          "suggest_task_actions",
+          "a2ui_rules",
+          "a2ui_check",
+          "get_project",
+          // 6.5
+          "list_automations",
+          "create_automation",
+          "update_automation",
+          "delete_automation",
+          "run_automation",
+          // 6.6
+          "list_workflows",
+          "create_workflow",
+          "update_workflow",
+          "delete_workflow",
+          "run_workflow",
+          "learning_set",
+        ])
+        // HE-128: a learning thread's run has its subject's tools too.
+        const learning = (yield* servers.tools("huntaway", "learning")).map((t) => t.name).filter((n) => !n.startsWith("test_") && n !== "wait")
+        // HE-137: its guide's two with them.
+        const subjectTools = [
+          "learning_get",
+          "learning_set",
+          "quiz_ask",
+          "quiz_prepare",
+          "quiz_hint",
+          "quiz_mark",
+          "learning_finish",
+          "guide_publish",
+          "guide_answer",
+        ]
+        assert.deepStrictEqual(learning.slice(-subjectTools.length), subjectTools)
+        assert.deepStrictEqual(
+          learning.filter((n) => n === "learning_set" || !subjectTools.includes(n)),
+          board,
+        )
+        // Every tool's input is a JSON Schema object: Claude Code drops the whole server's list when one isn't.
+        for (const tool of [...(yield* servers.tools("huntaway", "assistant")), ...(yield* servers.tools("settings", "assistant"))]) {
+          assert.strictEqual(at(tool.inputSchema, "type"), "object", tool.name)
+          assert.isUndefined(at(tool.inputSchema, "not"), tool.name)
+          // Gemini refuses every request with a tool that has an empty string among an enum's values (`Blank`).
+          assert.notMatch(yield* toJson(tool.inputSchema), /"enum":\[(?:[^\]]*,)?""[,\]]/u, tool.name)
+        }
+        const reviewers = (yield* servers.tools("huntaway", "review"))
+          .map((t) => t.name)
+          .filter((n) => !n.startsWith("test_") && n !== "wait" && n !== "submit_test_review")
+        assert.deepStrictEqual(reviewers, [
+          "request_user_input",
+          "background_wait",
+          "list_projects",
+          "list_tasks",
+          "get_task",
+          "get_task_field",
+          "get_project",
+          "submit_review",
+        ])
+        // As the agent is shown it: names, descriptions and argument names as before.
+        const create = (yield* servers.tools("huntaway", "thread")).find((t) => t.name === "create_task")
+        // HE-117 adds also_in.
+        assert.deepStrictEqual(Object.keys(Object(at(create?.inputSchema, "properties"))).toSorted(byText), [
+          "also_in",
+          "depends_on",
+          "description",
+          "effort",
+          "labels",
+          "merges_into",
+          "model",
+          "pen",
+          "profile",
+          "project_id",
+          "remind_at",
+          "reminder",
+          "resolution",
+          "starred",
+          "start",
+          "start_from",
+          "status",
+          "subproject",
+          "title",
+          "type",
+          "use_worktree",
+        ])
+        assert.deepStrictEqual(create?.inputSchema["required"], ["title"])
+      }).pipe(Effect.provide(TestMcp())),
   )
 
   it.effect("agents arrange tasks in pens and list them", () =>

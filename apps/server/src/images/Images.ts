@@ -1,6 +1,6 @@
 import { Context, Effect, FileSystem, Layer, Option, Path, Schema } from "effect"
 import { Base64 } from "effect/encoding"
-import type { AspectRatio, AttachmentId, ProjectId, ProjectImage, Task } from "@huntaway/contracts"
+import type { AspectRatio, AttachmentId, ImageGenerator, ProjectId, ProjectImage, Task } from "@huntaway/contracts"
 import { DataDir } from "../platform/DataDir.ts"
 import { Db } from "../platform/Db.ts"
 import { Events } from "../platform/Events.ts"
@@ -20,6 +20,7 @@ export interface ImageRequest {
   readonly prompt: string
   readonly aspect_ratio: AspectRatio | null
   readonly attached: boolean
+  readonly generator?: ImageGenerator | null
 }
 export type ImageSource = { readonly _tag: "Gallery"; readonly id: AttachmentId } | { readonly _tag: "File"; readonly path: string }
 export interface EditImageRequest extends ImageRequest {
@@ -124,8 +125,8 @@ export class Images extends Context.Service<Images>()("huntaway-server/images/Im
       const project = task.project_id
       if (project === null) return yield* fail("Images are kept in a project's gallery, and this thread is in no project.")
       const made = source
-        ? yield* model.edit(task, yield* readSource(task, project, source), request.prompt, request.aspect_ratio)
-        : yield* model.generate(task, request.prompt, request.aspect_ratio)
+        ? yield* model.edit(task, yield* readSource(task, project, source), request.prompt, request.aspect_ratio, request.generator ?? null)
+        : yield* model.generate(task, request.prompt, request.aspect_ratio, request.generator ?? null)
       return yield* keep(task, project, request, made)
     })
 

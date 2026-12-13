@@ -358,4 +358,48 @@ describe("MCP over HTTP", () => {
       assert.notStrictEqual((yield* post(run.path("gh"), run.secret, sizeCall("A".repeat(40 << 20)), "application/json")).status, 200)
     }).pipe(Effect.provide(served(TestMcp()))),
   )
+
+  it.effect("HE-164: serves the settings MCP server only to runs launched with settings: true, and hides AssistantOnly board tools from regular runs", () =>
+    Effect.gen(function* () {
+      const regular = yield* running()
+      assert.strictEqual((yield* post(regular.path("settings"), regular.secret, init)).status, 404)
+      const regularTools = names((yield* body(yield* post(regular.path(), regular.secret, { jsonrpc: "2.0", id: 1, method: "tools/list" }))).result)
+      assert.include(regularTools, "list_tasks")
+      assert.include(regularTools, "get_task")
+      assert.include(regularTools, "list_projects")
+      assert.include(regularTools, "get_project")
+      for (const hidden of [
+        "update_project",
+        "create_project",
+        "list_workflows",
+        "create_workflow",
+        "list_automations",
+        "create_automation",
+        "track_work",
+        "request_connection",
+        "suggest_task_actions",
+      ]) {
+        assert.notInclude(regularTools, hidden)
+      }
+
+      const asst = yield* running({ assistant: true, settings: true })
+      const asstBoardTools = names((yield* body(yield* post(asst.path(), asst.secret, { jsonrpc: "2.0", id: 1, method: "tools/list" }))).result)
+      assert.include(asstBoardTools, "list_workflows")
+      assert.include(asstBoardTools, "list_automations")
+      assert.include(asstBoardTools, "track_work")
+      assert.notInclude(asstBoardTools, "update_project")
+      assert.notInclude(asstBoardTools, "create_project")
+
+      const initRes = yield* body(yield* post(asst.path("settings"), asst.secret, init))
+      const InitializeResult = Schema.Struct({ serverInfo: Schema.Struct({ name: Schema.String }) })
+      const info = yield* Schema.decodeUnknownEffect(InitializeResult)(initRes.result).pipe(Effect.orDie)
+      assert.strictEqual(info.serverInfo.name, "huntaway-settings")
+      const settingsTools = names((yield* body(yield* post(asst.path("settings"), asst.secret, { jsonrpc: "2.0", id: 2, method: "tools/list" }))).result)
+      assert.include(settingsTools, "get_host_settings")
+      assert.include(settingsTools, "update_host_settings")
+      assert.include(settingsTools, "update_project")
+      assert.include(settingsTools, "create_project")
+      assert.include(settingsTools, "get_agent_tools")
+    }).pipe(Effect.provide(served(TestMcp()))),
+  )
 })

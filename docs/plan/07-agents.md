@@ -512,6 +512,21 @@ come from the `agent-threads` project, whose protocol this is.
 The board is the MCP server for every run it starts. Four servers: `huntaway` (33 tools), `gh` (17), `docs` (9),
 `desktop` (11). Inventory 03 has every tool with its arguments and who may call it.
 
+- **Dedicated `settings` server and tightened `huntaway` tools (HE-164)**: `mcp/tools/settings.ts` registers a
+  dedicated `settings` MCP server (`huntaway-settings`, 19 tools) for managing global Huntaway settings (host
+  defaults, experiments, profiles, approval rules, global skills and MCP servers) and per-project settings (including
+  `update_project` and `create_project`, moved off `huntaway`, plus per-project skills and MCP servers). It is only
+  served to the profile's assistant (`mcp-run.json` `settings: true`): on Claude Code it is attached inline to the
+  assistant's dedicated `settings` subagent (`--agents`, `prompts/settingsAgent.ts`) rather than top-level `mcp.json`;
+  on Codex and ACP it is attached to the assistant's `mcp.json`. On `huntaway`, configuration and assistant-only tools
+  (`list_workflows`/`create_workflow`/`update_workflow`/`delete_workflow`/`run_workflow`,
+  `list_automations`/`create_automation`/`update_automation`/`delete_automation`/`run_automation`,
+  `track_work`/`untrack_work`/`list_tracked_work`, `request_connection`, `suggest_task_actions`) are annotated
+  `AssistantOnly` so regular task threads keep task/project reads and task operations (`list_projects`, `get_project`,
+  `list_tasks`, `get_task`, `create_task`, `update_task`, `delete_task`, `send_to_task`, `wait`, `request_user_input`,
+  pens) and are instructed in their system prompt (`prompts/boardTools.ts` `configChangesNote`) to ask the profile's
+  assistant for any Huntaway config changes.
+
 ### Definitions
 
 A tool is defined once, with `Tool.make` from `effect/ai`, in `mcp/tools/<area>.ts`:
@@ -1302,7 +1317,9 @@ was the reference for the protocol and Antigravity's dialect.
   title names an MCP call.
 - **Elsewhere**: an ACP run's tokens are `countAcp` (Codex's counting, runtime `acp`, no rollout file, each run on its
   own: the adapter's totals start at zero every run, a resumed session's too); it never reviews
-  its own waits; its titles are written by Claude Code as when there's no config; no window restarts, and no usage limits but Antigravity's (below);
+  its own waits; its titles are written by its own agent (`AcpQueries.title`, HE-168: a one-off `huntaway acp-run`
+  turn in a fresh temp folder with `cheap_model: true`, no MCP servers and `mode: "default"`, picking the session's
+  cheapest model and lowest effort, tokens recorded with runtime `acp`); no window restarts, and no usage limits but Antigravity's (below);
   no Claude skills (`AgentTools.taskSkills` gives none); its prompts are the non-Claude texts (`codex: true` and `acp`:
   no Codex `wait` or apps notes); `host.info`'s `agent_clis` has `acp` when `agy` is on the PATH.
 - **Antigravity's plan limits** (HE-150): `AcpQueries.limits` runs `agy usage --json` (1.5.22 and later) for a config with
@@ -1634,31 +1651,44 @@ to the extension through the native messaging host Claude Code installs. It is n
 - **Checks.** `launch.test.ts` (the flag when asked; none for a review, a compaction, a project that turns it off, or
   when off).
 
-### Generated images (HE-148)<a id="generated-images"></a>
+### Generated images (HE-148 / HE-153 / HE-167)<a id="generated-images"></a>
 
-Agents generate images with the user's Antigravity account, each project has a gallery of them, and an image is attached
-to the task that generated it.
+Agents generate and edit images with the user's Antigravity account or with GPT Image via the user's Codex account, each
+project has a gallery of them, and an image is attached to the task that generated it.
 
-- **Decided: any agent's run, not only Antigravity's.** The `images` server is the board's, so a Claude, Codex or ACP run
+- **Decided: any agent's run, not only Antigravity's or Codex's.** The `images` server is the board's, so a Claude, Codex or ACP run
   has it alike. It is defined as a plugin's is (`McpServers.define`, `serveWhen`), so no launch knows of it, and a project
   turns it off by its name; `McpServers.defined` now leaves out a server whose gate is closed. The one thing a launch
   adds is Codex's `tool_timeout_sec` (900: its default is a minute, and an image takes about that).
-- **The account** (`ImageModel`): the first config of the project's, else the profile's, that runs Antigravity
-  (`isAntigravity`: an ACP config whose program is `agy` or `antigravity`); else the host's own CLI
-  (`HUNTAWAY_ANTIGRAVITY_BIN`, default `agy`). With neither, the server isn't offered.
-- **One image is one turn of Antigravity** through `huntaway acp-run` in a temp folder of its own, with no MCP servers and
+- **Backends and selection** (`ImageModel`, `images/codex.ts`, `HostSettings.image_generator`):
+  - **Antigravity (`"antigravity"`)**: the first config of the project's, else the profile's, that runs Antigravity
+    (`isAntigravity`: an ACP config whose program is `agy` or `antigravity`); else the host's own CLI
+    (`HUNTAWAY_ANTIGRAVITY_BIN`, default `agy`).
+  - **GPT Image via Codex (`"gpt_image"`, HE-167)**: requires the host's `codex` CLI (`HUNTAWAY_CODEX_BIN`, default `codex`),
+    using the `CODEX_HOME` of the first `codex` config of the project's or profile's, else the host's own `codex`.
+  - `HostSettings.image_generator` (`"antigravity" | "gpt_image" | null`, synced across hosts in `settingsSync/fields.ts`,
+    editable in Host → Agent defaults and via `update_host_settings`) chooses the default (`null` is Automatic: Antigravity
+    first, else GPT Image; a preferred backend falls back when only the other is installed). Passing `generator` on
+    `generate_image` or `edit_image` is strict and fails if that backend isn't installed.
+  - With neither backend installed, the server isn't offered.
+- **Antigravity turns**: one turn of Antigravity through `huntaway acp-run` in a temp folder of its own, with no MCP servers and
   `input: false`, so the adapter declines what it asks permission for (it asks nothing to generate an image). Five minutes
-  at most, three at a time on a host. The file is read from the session's folder,
+  at most, three at a time on a host (shared semaphore across backends). The file is read from the session's folder,
   `<home>/antigravity-cli/brain/<session id>/` (seen on `agy` 1.5.25, which writes there under `~/.gemini` whatever
   `GEMINI_HOME` says, so both are looked in): never from a path in the reply, which is the model's text. Its kind is told
   by its bytes. The folder isn't an interface Antigravity promises: if it moves, the tool says no image was made, with
   the reply.
-- **Tools** (`images/tools.ts`): `generate_image {prompt, title, aspect_ratio?, attach?}`, `edit_image {id? | path?, prompt, title, aspect_ratio?, attach?}`
-  (HE-153), `list_images`, `get_image` and `attach_image`, all within the caller's project, and refused to reviews (and
+- **GPT Image (Codex) turns (HE-167)**: one ephemeral, read-only turn of `codex app-server` (`agents/codex/rpc.ts`) in a
+  temp folder of its own, checking `account/read` (for signed-out accounts) and `modelProvider/capabilities/read` (for
+  `imageGeneration`), disabling every configured MCP server (`config/read`) and shell/patch/web_search/multi_agent/apps
+  while setting `features.image_generation = true`. Edits stage the source bytes in the temp dir and pass a `localImage`
+  user input alongside the edit prompt. The generated image is taken from the completed `imageGeneration` item's base64
+  `result` (falling back to `savedPath` if `result` is absent), bounded by `MAX_BYTES` and verified by magic bytes.
+- **Tools** (`images/tools.ts`): `generate_image {prompt, title, aspect_ratio?, generator?, attach?}`, `edit_image {id? | path?, prompt, title, aspect_ratio?, generator?, attach?}`
+  (HE-153 / HE-167), `list_images`, `get_image` and `attach_image`, all within the caller's project, and refused to reviews (and
   workflow steps, which are review threads) and threads in no project. `edit_image` accepts either a gallery image `id`
   in the caller's project or a `path` resolved within the task's workspace, temp folder, documents folder or task
-  attachments; the source bytes are staged in the Antigravity turn's temporary working directory and passed to
-  Antigravity's `image-generator` subagent, saving the edited image as a new gallery entry. An answer shows the agent
+  attachments, saving the edited image as a new gallery entry. An answer shows the agent
   the image (up to 5 MB of base64) and names a copy in the task's temp folder. They run without asking: they write the
   gallery and that folder only. `generate_image` and `edit_image` aren't `Rerunnable`.
 - **Kept** as an attachment, and a row of `project_images` with the attachment's id: `project_id` (deleted with it),
@@ -1667,10 +1697,10 @@ to the task that generated it.
 - **RPCs**: `images.list {project_id}`, `images.ofTask {task_id}` (read), `images.attach {id, attached}`,
   `images.remove {id}` (operate), and the board event `images {project_id}`. A host that has them says `images` in its
   capabilities, which the web asks before showing any of it.
-- **The web**: [09-frontend.md](09-frontend.md#generated-images). The phone app shows the call as any tool's.
+- **The web**: [09-frontend.md](09-frontend.md#generated-images). Host → Agent defaults selects `image_generator`. The phone app shows the call as any tool's.
 - **Not done**: multi-image references in a single call, and generating or editing one from the gallery without an agent.
-- **Checks.** `images/antigravity.test.ts`, `images/Images.test.ts` (the whole board, with a stand-in for `acp-run`),
-  `apps/web/tests/ui/images.test.mjs`, and one real image through a run's `images` server on a test server (61 seconds).
+- **Checks.** `images/antigravity.test.ts`, `images/codex.test.ts`, `images/Images.test.ts` (the whole board, with stand-ins for `acp-run` and `codex app-server`),
+  `apps/web/tests/ui/images.test.mjs`, and real image generation/editing through `codex app-server`.
 
 ### As built in 4.8 (HE-5): stack titles
 

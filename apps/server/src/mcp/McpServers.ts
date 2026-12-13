@@ -5,7 +5,19 @@ import type { ToolAudience } from "@huntaway/shared"
 import { ServerConfig } from "../platform/ServerConfig.ts"
 import { askedProtocol, METHOD_NOT_FOUND, rpcError, rpcResult } from "./jsonrpc.ts"
 import type { RpcResponse } from "./jsonrpc.ts"
-import { annotation, BOARD_SERVER, ForReviewers, isBuiltInServer, LearningOnly, listed, ownThread, ReviewersOnly, ToolError, toolArguments } from "./tool.ts"
+import {
+  annotation,
+  AssistantOnly,
+  BOARD_SERVER,
+  ForReviewers,
+  isBuiltInServer,
+  LearningOnly,
+  listed,
+  ownThread,
+  ReviewersOnly,
+  ToolError,
+  toolArguments,
+} from "./tool.ts"
 import type { BuiltInServer, ListedTool, LocalCaller, McpCaller, ServerName, ToolArguments, ToolHandler } from "./tool.ts"
 
 export const INSTRUCTIONS =
@@ -57,12 +69,21 @@ export const BROWSER_INSTRUCTIONS =
   "JavaScript in the page; `screenshot` shows it. Take a new snapshot after the page changes. Use it to check web work " +
   "you make, or to read a page the user points you to."
 
+export const SETTINGS_INSTRUCTIONS =
+  "`settings` manages Huntaway's global and per-project configuration on this host: host defaults and experiments " +
+  "(`get_host_settings`, `update_host_settings`), profiles (`list_profiles`, `update_profile`), profile approval rules " +
+  "(`get_approval_rules`, `set_approval_rules`), projects (`list_projects`, `get_project`, `update_project`, `create_project`), " +
+  "and global or per-project skills and MCP servers (`get_agent_tools`, `update_project_agent_tools`, `set_agent_tool_switch`, " +
+  "`add_skill`, `update_skill`, `remove_skill`, `add_mcp_server`, `update_mcp_server`, `remove_mcp_server`). " +
+  "Inspect the current settings before changing them, only change what was asked for, and note that security-sensitive " +
+  "changes ask the user to approve them first (give a clear `reason`)."
 export const SERVER_INFO: { readonly [S in BuiltInServer]: { readonly name: string; readonly instructions: string | null } } = {
   huntaway: { name: "huntaway", instructions: INSTRUCTIONS },
   gh: { name: "huntaway-gh", instructions: GH_INSTRUCTIONS },
   desktop: { name: "huntaway-desktop", instructions: DESKTOP_INSTRUCTIONS },
   spaces: { name: "huntaway-spaces", instructions: SPACES_INSTRUCTIONS },
   browser: { name: "huntaway-browser", instructions: BROWSER_INSTRUCTIONS },
+  settings: { name: "huntaway-settings", instructions: SETTINGS_INSTRUCTIONS },
 }
 
 export interface RegisteredTool {
@@ -107,12 +128,14 @@ export const localToolHandler = <Config extends HandledConfig>(
 const listedOn = (server: ServerName, tool: Tool.Any): ListedTool =>
   server === BOARD_SERVER ? listed(tool) : { ...listed(tool), annotations: { readOnlyHint: Context.get(tool.annotations, Tool.Readonly) } }
 
-const offered = (server: ServerName, { tool }: RegisteredTool, audience: ToolAudience) =>
-  server !== BOARD_SERVER
-    ? true
-    : audience === "review"
-      ? annotation(tool, ForReviewers)
-      : !annotation(tool, ReviewersOnly) && (audience === "learning" || !annotation(tool, LearningOnly))
+const offered = (server: ServerName, { tool }: RegisteredTool, audience: ToolAudience) => {
+  if (server !== BOARD_SERVER) return true
+  if (audience === "review") return annotation(tool, ForReviewers)
+  if (annotation(tool, ReviewersOnly)) return false
+  if (annotation(tool, LearningOnly)) return audience === "learning"
+  if (annotation(tool, AssistantOnly)) return audience === "assistant"
+  return true
+}
 
 export interface DefinedServer {
   readonly title: string
@@ -131,6 +154,7 @@ export class McpServers extends Context.Service<McpServers>()("huntaway-server/m
       desktop: [],
       spaces: [],
       browser: [],
+      settings: [],
     })
     const definitions = yield* Ref.make<ReadonlyMap<ServerName, DefinedServer>>(new Map())
     const gates = yield* Ref.make<Readonly<Record<ServerName, Effect.Effect<boolean>>>>({})

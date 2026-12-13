@@ -5,7 +5,7 @@ import { RunRepo } from "../../runs/RunRepo.ts"
 import { TaskRepo } from "../../tasks/TaskRepo.ts"
 import { WriteNo } from "../../threads/model.ts"
 import { ThreadReaders } from "../../threads/ThreadReaders.ts"
-import { ToolError } from "../tool.ts"
+import { AssistantOnly, ToolError } from "../tool.ts"
 import { ann, boardDefOf, optNullStr, PLAN_READ, str } from "../toolHelpers.ts"
 import { assistantOwner, threadTool } from "./common.ts"
 
@@ -25,7 +25,7 @@ export const RequestConnection = boardDefOf(
   },
   Schema.Struct({ ok: Schema.Boolean, connected: Schema.Boolean, account: optNullStr(), problem: optNullStr(), note: Schema.String }),
   PLAN_READ,
-)
+).annotate(AssistantOnly, true)
 
 export const connectionTools = Effect.gen(function* () {
   const connections = yield* Connections

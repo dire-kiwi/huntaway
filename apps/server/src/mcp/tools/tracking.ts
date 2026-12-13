@@ -10,7 +10,7 @@ import { TaskRepo } from "../../tasks/TaskRepo.ts"
 import { Tasks } from "../../tasks/Tasks.ts"
 import { makeAcross } from "../acrossHosts.ts"
 import { makeReach } from "../resolve.ts"
-import { ToolError } from "../tool.ts"
+import { AssistantOnly, ToolError } from "../tool.ts"
 import type { LocalCaller } from "../tool.ts"
 import { boardDef, optAnn, optBool, optStr, optStrArr, PLAN_READ } from "../toolHelpers.ts"
 import { assistantOwner, threadTool, told } from "./common.ts"
@@ -37,7 +37,7 @@ export const TrackWork = boardDef(
     ),
     url: optStr("A document, pull request or other page it's about (an http(s) URL); an empty string clears it"),
   },
-)
+).annotate(AssistantOnly, true)
 
 export const UntrackWork = boardDef(
   "untrack_work",
@@ -48,7 +48,7 @@ export const UntrackWork = boardDef(
     done: optBool("Also remove every item that is done (or whose task is), but not failed ones"),
   },
   { rerunnable: true },
-)
+).annotate(AssistantOnly, true)
 
 export const ListTrackedWork = boardDef(
   "list_tracked_work",
@@ -56,7 +56,7 @@ export const ListTrackedWork = boardDef(
     "url and times, and for one that follows a board task, that task's key, title and live status. Read it after a restart or compaction to pick up where you were.",
   {},
   PLAN_READ,
-)
+).annotate(AssistantOnly, true)
 
 const OtherTask = Schema.Struct({
   id: Schema.String,

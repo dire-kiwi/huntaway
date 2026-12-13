@@ -140,6 +140,7 @@ import { McpServers } from "./mcp/McpServers.ts"
 import { ToolCalls } from "./mcp/ToolCalls.ts"
 import { BoardTools } from "./mcp/tools/board.ts"
 import { GhTools } from "./mcp/tools/gh.ts"
+import { SettingsTools } from "./mcp/tools/settings.ts"
 import { McpCodexRegistered } from "./mcp/transport/codex.ts"
 import { McpControlLive, McpControlRegistered } from "./mcp/transport/control.ts"
 import { McpHttpRoute } from "./mcp/transport/http.ts"
@@ -371,7 +372,7 @@ const RunsArea = Layer.merge(Runs.layer, ThreadRepicks).pipe(
 
 export const mcpLayer = <E, R>(hooks: Layer.Layer<McpHooks, E, R>) =>
   Layer.mergeAll(McpControlRegistered, McpCodexRegistered).pipe(
-    Layer.provideMerge(Layer.mergeAll(Layer.fresh(McpControlLive), BoardTools, GhTools)),
+    Layer.provideMerge(Layer.mergeAll(Layer.fresh(McpControlLive), BoardTools, GhTools, SettingsTools)),
     Layer.provideMerge(Layer.fresh(ToolCalls.layer)),
     Layer.provideMerge(Layer.mergeAll(Layer.fresh(McpServers.layer), McpCallRepo.layer, hooks)),
   )

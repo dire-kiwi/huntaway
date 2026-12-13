@@ -3,8 +3,9 @@ import { Effect, Schema } from "effect"
 import { TaskId } from "@huntaway/contracts"
 import type { PermissionMode } from "@huntaway/contracts"
 import type { Rules } from "@huntaway/shared"
+import { SETTINGS_AGENT, SETTINGS_AGENT_KEPT_FROM } from "../../prompts/settingsAgent.ts"
 import { defaultRuleSet } from "../rules.ts"
-import { noRunTools, toolPrefix } from "./access.ts"
+import { noRunTools, SETTINGS_SERVER, toolPrefix } from "./access.ts"
 import { launchGoldens } from "./fixtures/launchSpecs.ts"
 import type { LaunchGolden } from "./fixtures/launchSpecs.ts"
 import { claudeLaunch, initializeLine, recordedEffort } from "./launch.ts"
@@ -264,4 +265,91 @@ describe("claudeLaunch", () => {
   it("keeps the effort its agent was given", () => {
     assert.deepStrictEqual([recordedEffort("minimal"), recordedEffort("ultra"), recordedEffort("high"), recordedEffort(null)], ["low", "max", "high", ""])
   })
+
+  it.effect("HE-164: gives the assistant a dedicated settings subagent with its own settings MCP server, and hides it from regular runs", () =>
+    Effect.gen(function* () {
+      const base = goldenOf("a task's first run")
+      const assistantSpec = yield* claudeLaunch(
+        inputOf(base, {
+          task: { id: TaskId.make("TASK"), kind: "task", task_type: "assistant", merging: false, session_id: null },
+          served: { gh: true, desktop: false, settings: true },
+        }),
+      )
+      // The `settings` MCP server is NOT attached to the assistant's top-level mcp.json; it lives inline on the `settings` subagent.
+      assert.isUndefined(assistantSpec.mcpServers?.[SETTINGS_SERVER])
+      assert.strictEqual(assistantSpec.mcpRun?.assistant, true)
+      assert.strictEqual(assistantSpec.mcpRun?.settings, true)
+      // Pre-approved via `--allowedTools ... mcp__settings`.
+      const allowedIdx = assistantSpec.args.indexOf("--allowedTools")
+      assert.isTrue(allowedIdx >= 0)
+      assert.include(assistantSpec.args.slice(allowedIdx + 1), `mcp__${SETTINGS_SERVER}`)
+      // `--agents` defines the `settings` subagent with its inline HTTP `settings` MCP server and disallowed assistant-conversation tools.
+      const agentsIdx = assistantSpec.args.indexOf("--agents")
+      assert.isTrue(agentsIdx >= 0)
+      const parsed = yield* Schema.decodeEffect(
+        Schema.fromJsonString(
+          Schema.Record(
+            Schema.String,
+            Schema.Struct({
+              description: Schema.String,
+              prompt: Schema.String,
+              disallowedTools: Schema.Array(Schema.String),
+              mcpServers: Schema.Array(
+                Schema.Record(
+                  Schema.String,
+                  Schema.Struct({
+                    type: Schema.String,
+                    url: Schema.String,
+                    headers: Schema.Record(Schema.String, Schema.String),
+                    timeout: Schema.Finite,
+                  }),
+                ),
+              ),
+            }),
+          ),
+        ),
+      )(assistantSpec.args[agentsIdx + 1] ?? "").pipe(Effect.orDie)
+      const settingsAgent = parsed[SETTINGS_AGENT]
+      assert.isDefined(settingsAgent)
+      assert.include(settingsAgent.prompt, "`get_host_settings`")
+      assert.deepStrictEqual(
+        settingsAgent.disallowedTools,
+        SETTINGS_AGENT_KEPT_FROM.map((name) => `mcp__huntaway__${name}`),
+      )
+      assert.strictEqual(settingsAgent.mcpServers.length, 1)
+      const entry = settingsAgent.mcpServers[0]?.[SETTINGS_SERVER]
+      assert.deepStrictEqual(entry, {
+        type: "http",
+        url: "/api/mcp/RUN/settings",
+        headers: { Authorization: "Bearer SECRET" },
+        timeout: 86_400_000,
+      })
+
+      // Regular task, routine, review, and assistant compaction never get the settings subagent or settings server.
+      for (const other of [
+        inputOf(base, {
+          task: { id: TaskId.make("TASK"), kind: "task", task_type: null, merging: false, session_id: null },
+          served: { gh: true, desktop: false, settings: true },
+        }),
+        inputOf(base, {
+          task: { id: TaskId.make("TASK"), kind: "task", task_type: "routine", merging: false, session_id: null },
+          served: { gh: true, desktop: false, settings: true },
+        }),
+        inputOf(base, {
+          task: { id: TaskId.make("TASK"), kind: "review", task_type: null, merging: false, session_id: null },
+          served: { gh: true, desktop: false, settings: true },
+        }),
+        inputOf(base, {
+          kind: "compact",
+          task: { id: TaskId.make("TASK"), kind: "task", task_type: "assistant", merging: false, session_id: "S1" },
+          served: { gh: true, desktop: false, settings: true },
+        }),
+      ]) {
+        const spec = yield* claudeLaunch(other)
+        assert.isFalse(spec.args.includes("--agents"))
+        assert.isUndefined(spec.mcpServers?.[SETTINGS_SERVER])
+        assert.isUndefined(spec.mcpRun?.settings)
+      }
+    }),
+  )
 })

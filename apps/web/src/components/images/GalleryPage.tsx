@@ -27,9 +27,9 @@ export function GalleryPage({ projectId }: { projectId: string }) {
           <Images size={15} className="text-accent" /> Images
         </h1>
         <Help label="Images" className="no-drag">
-          Images this project&apos;s tasks generated. Any task&apos;s agent (Claude Code, Codex or an ACP agent) can make them, with the Antigravity account on
-          the project&apos;s host: ask for one in the task. An image is attached to the task that made it, which shows it too; the paperclip takes it off or
-          puts it back.
+          Images this project&apos;s tasks generated. Any task&apos;s agent (Claude Code, Codex or an ACP agent) can make them, with the Antigravity or Codex
+          (GPT Image) account on the project&apos;s host: ask for one in the task. An image is attached to the task that made it, which shows it too; the
+          paperclip takes it off or puts it back.
         </Help>
       </header>
       <div className="min-h-0 flex-1 overflow-y-auto">

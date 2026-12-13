@@ -5,6 +5,7 @@ import { AgentConfigId, Timestamp } from "@huntaway/contracts"
 import { TestPlatform, tempDir } from "@huntaway/testing"
 import { AgentConfigRepo } from "../profiles/AgentConfigRepo.ts"
 import type { AgentConfigRow } from "../profiles/AgentConfigRepo.ts"
+import { AcpQueries } from "./AcpQueries.ts"
 import { CodexQueries } from "./CodexQueries.ts"
 import { TitleModel } from "./TitleModel.ts"
 
@@ -50,6 +51,7 @@ const ask = (bin: string, cfg: AgentConfigRow | null) =>
   }).pipe(
     Effect.provide(
       TitleModel.layer.pipe(
+        Layer.provideMerge(AcpQueries.layerTest),
         Layer.provideMerge(CodexQueries.layerTest),
         Layer.provideMerge(AgentConfigRepo.layer),
         Layer.provideMerge(TestPlatform({ claudeBin: bin })),
@@ -104,12 +106,12 @@ describe("TitleModel", () => {
       // A Codex config's title is Codex's (`CodexQueries.title`, whose test layer writes none): claude is not called.
       answer = yield* ask(`${notResult}/claude`, config({ agent: "codex" }))
       assert.isTrue(Result.isFailure(answer.reply))
-      // HE-69: an ACP config's is Claude Code's, in its default folder, as with no config.
+      // HE-168: an ACP config's title is the ACP agent's (`AcpQueries.title`, whose test layer writes none): claude is not called.
       const fs = yield* FileSystem.FileSystem
       const acp = yield* withClaude('{"type":"result","is_error":false,"result":"From Claude."}')
       answer = yield* ask(`${acp}/claude`, config({ agent: "acp", config_dir: "~/.gemini-work" }))
-      assert.deepStrictEqual(answer.reply, Result.succeed("From Claude."))
-      assert.notInclude(yield* fs.readFileString(`${acp}/seen`).pipe(Effect.orDie), "gemini")
+      assert.deepStrictEqual(answer.reply, Result.fail("no ACP titles in tests"))
+      assert.isFalse(yield* fs.exists(`${acp}/seen`).pipe(Effect.orDie))
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
   )
 })

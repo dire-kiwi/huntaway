@@ -120,8 +120,10 @@ export const McpControlRegistered = Layer.effectDiscard(
     yield* requests.provideServers({
       manifest: control.manifest,
       served: Effect.map(
-        Effect.all([servers.serves("desktop"), servers.serves("spaces"), servers.serves("browser"), servers.defined], { concurrency: 1 }),
-        ([desktop, spaces, browser, plugins]) => ({ gh: true, desktop, spaces, browser, plugins }),
+        Effect.all([servers.serves("desktop"), servers.serves("spaces"), servers.serves("browser"), servers.serves("settings"), servers.defined], {
+          concurrency: 1,
+        }),
+        ([desktop, spaces, browser, settings, plugins]) => ({ gh: true, desktop, spaces, browser, settings, plugins }),
       ),
     })
   }),

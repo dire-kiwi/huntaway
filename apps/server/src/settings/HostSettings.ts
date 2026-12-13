@@ -1,6 +1,6 @@
 import { Context, Effect, Layer, Option, Schema } from "effect"
 import { SecureRandom } from "effect/crypto"
-import { EXPERIMENTS, experimentKey, HostEffort, HostRole, Invalid, LinkId, PermissionMode, TerminalTool } from "@huntaway/contracts"
+import { EXPERIMENTS, experimentKey, HostEffort, HostRole, ImageGenerator, Invalid, LinkId, PermissionMode, TerminalTool } from "@huntaway/contracts"
 import type { HostSettings as Settings, HostSettingsPatch } from "@huntaway/contracts"
 import { JsonColumn, toJson } from "../platform/columns.ts"
 import { Db } from "../platform/Db.ts"
@@ -12,6 +12,7 @@ const KEY = {
   default_model: "default_model",
   default_effort: "default_effort",
   default_permission_mode: "default_permission_mode",
+  image_generator: "image_generator",
   scratch_host: "scratch_host",
   terminal_tools: "terminal_tools",
   public_url: "public_url",
@@ -64,6 +65,7 @@ export class HostSettings extends Context.Service<HostSettings>()("huntaway-serv
         default_model: text(KEY.default_model),
         default_effort: pick(HostEffort, text(KEY.default_effort)),
         default_permission_mode: pick(PermissionMode, text(KEY.default_permission_mode)),
+        image_generator: pick(ImageGenerator, text(KEY.image_generator)),
         scratch_host: pick(LinkId, text(KEY.scratch_host)),
         terminal_tools: Option.getOrElse(Schema.decodeOption(TerminalTools)(text(KEY.terminal_tools)), () => []),
         public_url: text(KEY.public_url),
@@ -89,6 +91,7 @@ export class HostSettings extends Context.Service<HostSettings>()("huntaway-serv
             [KEY.default_model]: patch.default_model,
             [KEY.default_effort]: patch.default_effort,
             [KEY.default_permission_mode]: patch.default_permission_mode,
+            [KEY.image_generator]: patch.image_generator,
             [KEY.scratch_host]: patch.scratch_host,
             [KEY.public_url]: publicUrl,
             [KEY.socks_proxy]: socksProxy,

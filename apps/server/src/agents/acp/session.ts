@@ -99,3 +99,32 @@ export const modelList = (session: SessionResponse): ModelList => {
     default_effort: current(effort),
   }
 }
+
+/** Words in a model's id, name or description that mark a cheap/fast model, the lightest tier, or a superseded one. */
+const CHEAP = /\b(?:flash|haiku|mini|nano|lite|small|spark|fast|faster|affordable|efficient|cheap|cheaper|lightweight)\b/i
+const LITE = /\b(?:lite|nano)\b/i
+const OLD = /\b(?:older|legacy|deprecated|previous)\b/i
+const LOWEST_EFFORTS = ["none", "minimal", "low"] as const
+
+const modelText = (m: ModelList["models"][number]) => `${m.id} ${m.name} ${m.description ?? ""}`.replaceAll("_", " ")
+
+/**
+ * The cheapest model a session offers (for titles, HE-168): lightest current cheap model first, current before the
+ * rest within a tier, else null (keep the session's own model).
+ */
+export const cheapModel = (session: SessionResponse): string | null => {
+  const list = modelList(session)
+  const rank = (m: ModelList["models"][number]) => {
+    const t = modelText(m)
+    return (OLD.test(t) ? 4 : 0) + (LITE.test(t) ? 0 : 2) + (m.id === list.current ? 0 : 1)
+  }
+  const cheap = list.models.filter((m) => CHEAP.test(modelText(m))).toSorted((a, b) => rank(a) - rank(b))
+  return cheap[0]?.id ?? null
+}
+
+/** The lowest effort a session's `thought_level` option offers (for titles, HE-168), or null if it has none. */
+export const lowestEffort = (session: SessionResponse): string | null => {
+  const { efforts } = modelList(session)
+  if (efforts.length === 0) return null
+  return LOWEST_EFFORTS.find((e) => efforts.includes(e)) ?? efforts[0] ?? null
+}

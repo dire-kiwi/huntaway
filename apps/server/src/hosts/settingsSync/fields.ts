@@ -7,6 +7,7 @@ import {
   EXPERIMENTS,
   experimentKey,
   HostEffort,
+  ImageGenerator,
   McpServerId,
   PermissionMode,
   ProfileId,
@@ -107,6 +108,7 @@ const GLOBAL: ReadonlyArray<readonly [string, (v: unknown) => Effect.Effect<stri
   ["default_model", stringOrNull],
   ["default_effort", oneOf(HostEffort.literals)],
   ["default_permission_mode", oneOf(PermissionMode.literals)],
+  ["image_generator", oneOf(ImageGenerator.literals)],
   ["release_prereleases", oneOf(["true"])],
   [
     "terminal_tools",

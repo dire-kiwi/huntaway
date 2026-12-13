@@ -49,6 +49,8 @@ const McpRunFile = Schema.Struct({
   spaces: Schema.optional(Schema.Unknown),
   browser: Schema.optional(Schema.Unknown),
   learning: Schema.optional(Schema.Unknown),
+  assistant: Schema.optional(Schema.Unknown),
+  settings: Schema.optional(Schema.Unknown),
 })
 
 const McpRunStrict = Schema.Struct({
@@ -60,6 +62,8 @@ const McpRunStrict = Schema.Struct({
   spaces: Schema.optional(Schema.Boolean),
   browser: Schema.optional(Schema.Boolean),
   learning: Schema.optional(Schema.Boolean),
+  assistant: Schema.optional(Schema.Boolean),
+  settings: Schema.optional(Schema.Boolean),
 })
 
 export type RunMarker = "reap" | "orphan"
@@ -288,6 +292,8 @@ export class RunDir extends Context.Service<RunDir>()("huntaway-server/runs/RunD
                   ...(v.spaces === true ? { spaces: true } : {}),
                   ...(v.browser === true ? { browser: true } : {}),
                   ...(v.learning === true ? { learning: true } : {}),
+                  ...(v.assistant === true ? { assistant: true } : {}),
+                  ...(v.settings === true ? { settings: true } : {}),
                 },
           ),
         ),

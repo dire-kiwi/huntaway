@@ -5,6 +5,9 @@ import { Timestamp } from "./time.ts"
 export const AspectRatio = Schema.Literals(["1:1", "16:9", "9:16", "4:3", "3:4"])
 export type AspectRatio = typeof AspectRatio.Type
 
+export const ImageGenerator = Schema.Literals(["antigravity", "gpt_image"])
+export type ImageGenerator = typeof ImageGenerator.Type
+
 export const ProjectImage = Schema.Struct({
   id: AttachmentId,
   project_id: ProjectId,

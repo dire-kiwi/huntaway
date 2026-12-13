@@ -96,24 +96,41 @@ export const formerKeysAfter = (before: Pick<KeyedProject, "key" | "former_keys"
   before.key,
 ]
 
-// --- Board MCP tools ---
+// --- Board & Settings MCP tools ---
+
+export const SETTINGS_SERVER = "settings"
+
+export const SETTINGS_TOOLS: ReadonlyArray<string> = (
+  "get_host_settings update_host_settings list_profiles update_profile get_approval_rules set_approval_rules " +
+  "list_projects get_project update_project create_project get_agent_tools update_project_agent_tools set_agent_tool_switch " +
+  "add_skill update_skill remove_skill add_mcp_server update_mcp_server remove_mcp_server"
+).split(" ")
 
 export const BOARD_TOOLS: ReadonlyArray<string> = (
   "request_user_input finish_work request_connection track_work untrack_work list_tracked_work wait background_wait " +
   "list_projects list_tasks get_task get_task_field create_task update_task delete_task list_pens create_pen update_pen delete_pen " +
-  "send_to_task suggest_task_actions a2ui_rules a2ui_check get_project update_project create_project " +
+  "send_to_task suggest_task_actions a2ui_rules a2ui_check get_project " +
   "list_automations create_automation update_automation delete_automation run_automation " +
   "list_workflows create_workflow update_workflow delete_workflow run_workflow submit_review " +
   "learning_get learning_set quiz_ask quiz_prepare quiz_hint quiz_mark learning_finish guide_publish guide_answer html_preview html_render"
 ).split(" ")
 
-export type ToolAudience = "review" | "learning" | "thread"
+export type ToolAudience = "review" | "learning" | "assistant" | "thread"
 
 export const audienceOf = (task: { readonly kind: string; readonly task_type: string | null }): ToolAudience =>
-  task.kind === "review" ? "review" : task.task_type === "learning" ? "learning" : "thread"
+  task.kind === "review"
+    ? "review"
+    : task.task_type === "learning"
+      ? "learning"
+      : task.task_type === "assistant" || task.task_type === "routine"
+        ? "assistant"
+        : "thread"
 
-export const recordedAudience = (settings: { readonly review: boolean; readonly learning?: boolean | undefined }): ToolAudience =>
-  settings.review ? "review" : settings.learning === true ? "learning" : "thread"
+export const recordedAudience = (settings: {
+  readonly review: boolean
+  readonly learning?: boolean | undefined
+  readonly assistant?: boolean | undefined
+}): ToolAudience => (settings.review ? "review" : settings.learning === true ? "learning" : settings.assistant === true ? "assistant" : "thread")
 
 // --- Browser URL ---
 

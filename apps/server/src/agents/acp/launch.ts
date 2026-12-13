@@ -11,6 +11,8 @@ import {
   GH_READ_ONLY,
   GH_SERVER,
   GH_WRITES,
+  SETTINGS_SERVER,
+  SETTINGS_TOOLS,
   SPACES_ASKS_ITSELF,
   SPACES_READS,
   SPACES_SERVER,
@@ -59,6 +61,7 @@ const ghApproved = (kind: Task["kind"], mode: PermissionMode): ReadonlyArray<str
 const approvedMcp = (servers: ServedServers, tools: RunTools, kind: Task["kind"], mode: PermissionMode): ApprovedMcp => {
   const out: Record<string, "all" | ReadonlyArray<string>> = {}
   if (servers.browser === true) out[BROWSER_SERVER] = BROWSER_TOOLS
+  if (servers.settings === true) out[SETTINGS_SERVER] = SETTINGS_TOOLS
   for (const p of servers.plugins ?? []) if (p.preApproved && p.tools !== undefined && p.tools.length > 0) out[p.name] = p.tools
   if (servers.gh && !Object.hasOwn(tools.mcp_servers, GH_SERVER)) out[GH_SERVER] = ghApproved(kind, mode)
   if (servers.desktop) out[DESKTOP_SERVER] = DESKTOP_READS
@@ -83,8 +86,8 @@ export const acpLaunch = (input: AcpLaunchInput): Effect.Effect<AcpLaunch, Launc
       return yield* new LaunchRefused({ reason: "this server wasn't started by its launcher (bin/huntaway), so it can't run an ACP agent" })
     if (input.kind === "compact") return yield* new LaunchRefused({ reason: "an ACP agent's conversation can't be compacted" })
     const review = task.kind === "review"
-    const servers = activeServed(tools, input.served)
-    const mcpServers = boardServers(input, servers, false)
+    const servers = activeServed(tools, input.served, !review && task.task_type === "assistant")
+    const mcpServers = boardServers(input, servers, false, true)
     const { program, args } = commandLine(input.command)
     const acp: AcpSpec = {
       cwd: input.cwd,
