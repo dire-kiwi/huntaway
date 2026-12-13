@@ -422,6 +422,20 @@ describe("Runs.stop", () => {
     yield* (yield* RunInput).settled(agent.run.id, "stop")
     assert.deepStrictEqual([yield* agent.inputClosed, STOP_GRACE], [true, "10 seconds"])
   })
+
+  boardTest("a send racing with turnEnded either keeps input open for the steer or queues the message", function* () {
+    const input = yield* RunInput
+    for (let i = 0; i < 10; i++) {
+      const { task: id, agent } = yield* running()
+      const row = yield* agent.row
+      yield* Effect.all(i % 2 === 0 ? [send(id, "right at turn end"), input.turnEnded(row)] : [input.turnEnded(row), send(id, "right at turn end")], {
+        concurrency: "unbounded",
+      })
+      const [t, closed] = [yield* task(id), yield* agent.inputClosed]
+      if (closed) assert.deepStrictEqual([t.steering.length, t.queued_message], [0, "right at turn end"])
+      else assert.deepStrictEqual([t.steering.length, t.queued_message], [1, null])
+    }
+  })
 })
 
 describe("a Claude run's output", () => {

@@ -8,6 +8,7 @@ import { Changes } from "../platform/Changes.ts"
 import { nowTimestamp, toJson } from "../platform/columns.ts"
 import { Db } from "../platform/Db.ts"
 import { Events } from "../platform/Events.ts"
+import { KeyedLock } from "../platform/KeyedLock.ts"
 import { fromAgent, TaskRepo } from "../tasks/TaskRepo.ts"
 import { Threads } from "../threads/Threads.ts"
 import { detachable, kindOf, listed, notTakenIn } from "./background.ts"
@@ -42,6 +43,7 @@ export class RunInput extends Context.Service<RunInput>()("huntaway-server/runs/
     const tasks = yield* TaskRepo
     const threads = yield* Threads
     const events = yield* Events
+    const locks = yield* KeyedLock
     const shim = yield* Shim
     const prompts = yield* Prompts
     const background = yield* BackgroundWork
@@ -213,30 +215,34 @@ export class RunInput extends Context.Service<RunInput>()("huntaway-server/runs/
       })
 
     const turnEnded: (run: Run) => Effect.Effect<void> = Effect.fn("RunInput.turnEnded")(function* (run: Run) {
-      yield* steerQueued(run)
-      const waiting = yield* tasks.steers(run.task_id, run.id)
-      if (waiting.length > 0) {
-        yield* closeUnlessTakenIn(
-          run,
-          waiting.map((s) => s.id),
-        )
-        return
-      }
-      if ((yield* background.tasks(run.id)).length > 0) {
-        yield* background.setEnded(run.id, null)
-        if (yield* stopping(run.id)) yield* closeAndKill(run.id)
-        else yield* detachLater(run)
-        return
-      }
-      const ended = yield* background.ended(run.id)
-      if (ended !== null) {
-        yield* background.setEnded(run.id, null)
-        if (notTakenIn(ended).length > 0 && (yield* asksOnOutput(run)) && !(yield* stopping(run.id))) {
-          yield* closeUnlessTurnStarts(run, FOLLOW_UP_GRACE)
-          return
-        }
-      }
-      yield* closeInput(run.id)
+      yield* locks.withLock(["task", run.task_id])(
+        Effect.gen(function* () {
+          yield* steerQueued(run)
+          const waiting = yield* tasks.steers(run.task_id, run.id)
+          if (waiting.length > 0) {
+            yield* closeUnlessTakenIn(
+              run,
+              waiting.map((s) => s.id),
+            )
+            return
+          }
+          if ((yield* background.tasks(run.id)).length > 0) {
+            yield* background.setEnded(run.id, null)
+            if (yield* stopping(run.id)) yield* closeAndKill(run.id)
+            else yield* detachLater(run)
+            return
+          }
+          const ended = yield* background.ended(run.id)
+          if (ended !== null) {
+            yield* background.setEnded(run.id, null)
+            if (notTakenIn(ended).length > 0 && (yield* asksOnOutput(run)) && !(yield* stopping(run.id))) {
+              yield* closeUnlessTurnStarts(run, FOLLOW_UP_GRACE)
+              return
+            }
+          }
+          yield* closeInput(run.id)
+        }),
+      )
     })
 
     const backgroundChanged = Effect.fn("RunInput.backgroundChanged")(function* (run: Run, given: ReadonlyArray<unknown>) {
