@@ -12,7 +12,7 @@ import { TaskTmp } from "../tasks/TaskTmp.ts"
 import { ImageModel } from "./ImageModel.ts"
 import { Images } from "./Images.ts"
 import type { ImageSource, StoredImage } from "./Images.ts"
-import { AttachImage, EditImage, GenerateImage, GetImage, IMAGES_INSTRUCTIONS, ListImages } from "./tools.ts"
+import { AttachImage, EditImage, GenerateImage, GetImage, imagesInstructions, ListImages } from "./tools.ts"
 
 // HE-148: the `images` server, defined as a plugin's is (`McpServers.define`), so every agent's launch (Claude Code,
 // Codex, an ACP agent) gives it to its runs without knowing of it, and a project turns it off by its name. Offered to the
@@ -58,12 +58,13 @@ export const ImageTools = Layer.effectDiscard(
     const tmp = yield* TaskTmp
     const fs = yield* FileSystem.FileSystem
 
-    const offered = (task: Task) => (task.project_id === null || task.kind === "review" ? Effect.succeed(false) : model.available(task))
-    const offeredRun = Effect.fnUntraced(function* (id: RunId) {
+    const generatorsForRun = Effect.fnUntraced(function* (id: RunId) {
       const run = Option.getOrNull(yield* runs.get(id))
       const task = run === null ? null : yield* tasks.get(run.task_id)
-      return task !== null && (yield* offered(task))
+      if (task === null || task.project_id === null || task.kind === "review") return []
+      return yield* model.generators(task)
     })
+    const offeredRun = (id: RunId) => Effect.map(generatorsForRun(id), (gens) => gens.length > 0)
 
     /** The image, if it's in the caller's project. */
     const own = Effect.fnUntraced(function* (task: Task, id: AttachmentId) {
@@ -97,7 +98,7 @@ export const ImageTools = Layer.effectDiscard(
     yield* servers.serveWhen(IMAGES_SERVER, model.installed)
     yield* servers.define(IMAGES_SERVER, {
       title: "huntaway-images",
-      instructions: (run) => Effect.map(offeredRun(run), (yes) => (yes ? IMAGES_INSTRUCTIONS : null)),
+      instructions: (run) => Effect.map(generatorsForRun(run), (gens) => (gens.length > 0 ? imagesInstructions(gens) : null)),
       offers: (run) => offeredRun(run),
       // Its tools write only the gallery and the task's temp folder.
       preApproved: true,
@@ -109,7 +110,13 @@ export const ImageTools = Layer.effectDiscard(
           yield* projectOf(caller.task)
           const attached = a.attach !== false
           const made = yield* images
-            .generate(caller.task, { title: a.title, prompt: a.prompt, aspect_ratio: a.aspect_ratio ?? null, attached })
+            .generate(caller.task, {
+              title: a.title,
+              prompt: a.prompt,
+              aspect_ratio: a.aspect_ratio ?? null,
+              attached,
+              generator: a.generator ?? null,
+            })
             .pipe(Effect.mapError((e) => ToolError.other(e.reason)))
           return yield* present(caller.task, made, attached)
         }),
@@ -125,7 +132,14 @@ export const ImageTools = Layer.effectDiscard(
           else return yield* refuse("Give either id (an image in the project's gallery) or path (a local image file).")
           const attached = a.attach !== false
           const made = yield* images
-            .edit(caller.task, { source, title: a.title, prompt: a.prompt, aspect_ratio: a.aspect_ratio ?? null, attached })
+            .edit(caller.task, {
+              source,
+              title: a.title,
+              prompt: a.prompt,
+              aspect_ratio: a.aspect_ratio ?? null,
+              attached,
+              generator: a.generator ?? null,
+            })
             .pipe(Effect.mapError((e) => ToolError.other(e.reason)))
           return yield* present(caller.task, made, attached)
         }),

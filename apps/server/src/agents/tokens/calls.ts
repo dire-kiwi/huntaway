@@ -23,6 +23,9 @@ export const spentFromClaude = (result: unknown): Spent => {
 /** From the latest `tokenUsage` of a Codex thread started with `model`. */
 export const spentFromCodex = (model: string, usage: unknown): Spent => ({ runtime: "codex", models: { [model]: countsFromCodex(field(usage, "total")) } })
 
+/** From the latest `tokenUsage` of an ACP session started with `model`. */
+export const spentFromAcp = (model: string, usage: unknown): Spent => ({ runtime: "acp", models: { [model]: countsFromCodex(field(usage, "total")) } })
+
 const decodeJson = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Unknown))
 
 /** From the last `result` in Claude Code's stream-json output, if it has one. */

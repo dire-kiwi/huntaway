@@ -5,6 +5,7 @@ import { Proc } from "../platform/Proc.ts"
 import { ServerConfig } from "../platform/ServerConfig.ts"
 import type { AgentConfigRow } from "../profiles/AgentConfigRepo.ts"
 import { AgentConfigRepo } from "../profiles/AgentConfigRepo.ts"
+import { AcpQueries } from "./AcpQueries.ts"
 import { CodexQueries } from "./CodexQueries.ts"
 import { claudeCallEnv } from "./configEnv.ts"
 import type { Spent } from "./tokens/calls.ts"
@@ -97,8 +98,8 @@ export class TitleModel extends Context.Service<TitleModel, TitleModelShape>()("
   /**
    * `claude -p --model haiku --output-format json` with no tools, no MCP servers, no session kept and no slash commands,
    * the input on stdin, in the data folder, with the config's folder and proxy; killed after 60 seconds. A Codex config's
-   * title is its cheapest model's, in an ephemeral thread (`CodexQueries.title`, 5.3). An ACP config's is asked as with
-   * no config (HE-69): Claude Code's default folder.
+   * title is its cheapest model's, in an ephemeral thread (`CodexQueries.title`, 5.3). An ACP config's is its cheapest
+   * model's, in a one-off `acp-run` session with no MCP servers (`AcpQueries.title`, HE-168).
    */
   static readonly layer = Layer.effect(
     TitleModel,
@@ -108,16 +109,17 @@ export class TitleModel extends Context.Service<TitleModel, TitleModelShape>()("
       const dataDir = yield* DataDir
       const configs = yield* AgentConfigRepo
       const codex = yield* CodexQueries
+      const acp = yield* AcpQueries
 
       const ask = Effect.fn("TitleModel.ask")(function* (given: AgentConfigRow | null, system: string, input: string) {
         // A Codex config's title comes from its own cheapest model (5.3).
         if (given !== null && given.agent === "codex") return yield* codex.title(given, dataDir.root, system, input)
-        // An ACP agent has no one-off calls the board can make: its title is Claude Code's, as without a config.
-        const cfg = given !== null && given.agent === "acp" ? null : given
+        // An ACP config's title comes from its own cheapest model (HE-168).
+        if (given !== null && given.agent === "acp") return yield* acp.title(given, system, input)
         const args = ["-p", "--model", "haiku", "--output-format", "json", "--tools", "", "--strict-mcp-config"]
         args.push("--no-session-persistence", "--disable-slash-commands", "--system-prompt", system)
-        const apiKey = cfg === null ? null : (yield* configs.keys(cfg.id)).api_key
-        const env = { ...config.agentEnv, ...(cfg === null ? {} : claudeCallEnv(cfg, apiKey === null ? null : Redacted.value(apiKey), config.home)) }
+        const apiKey = given === null ? null : (yield* configs.keys(given.id)).api_key
+        const env = { ...config.agentEnv, ...(given === null ? {} : claudeCallEnv(given, apiKey === null ? null : Redacted.value(apiKey), config.home)) }
         const run = yield* proc.run(config.claudeBin, args, { cwd: dataDir.root, env, stdin: input, timeout: TITLE_TIMEOUT }).pipe(Effect.result)
         if (Result.isFailure(run)) return { reply: Result.fail(run.failure.reason), spent: null } satisfies TitleAnswer
         const out = run.success

@@ -1,6 +1,6 @@
 import { Context, Effect, FileSystem, Layer, Option, Path, Schema } from "effect"
 import { Base64 } from "effect/encoding"
-import type { AspectRatio, AttachmentId, ProjectId, ProjectImage, Task, TaskId } from "@huntaway/contracts"
+import type { AspectRatio, AttachmentId, ImageGenerator, ProjectId, ProjectImage, Task, TaskId } from "@huntaway/contracts"
 import { DataDir } from "../platform/DataDir.ts"
 import { Db } from "../platform/Db.ts"
 import { Events } from "../platform/Events.ts"
@@ -24,6 +24,7 @@ export interface ImageRequest {
   readonly prompt: string
   readonly aspect_ratio: AspectRatio | null
   readonly attached: boolean
+  readonly generator?: ImageGenerator | null
 }
 
 /** What `Images.edit` starts from: an image in the project's gallery, or a local file the task may read. */
@@ -160,7 +161,7 @@ export class Images extends Context.Service<Images, ImagesShape>()("huntaway-ser
       const generate = Effect.fn("Images.generate")(function* (task: Task, request: ImageRequest) {
         const project = task.project_id
         if (project === null) return yield* new ImageFailed({ reason: "Images are kept in a project's gallery, and this thread is in no project." })
-        const made = yield* model.generate(task, request.prompt, request.aspect_ratio)
+        const made = yield* model.generate(task, request.prompt, request.aspect_ratio, request.generator ?? null)
         return yield* keep(task, project, request, made)
       })
 
@@ -168,7 +169,7 @@ export class Images extends Context.Service<Images, ImagesShape>()("huntaway-ser
         const project = task.project_id
         if (project === null) return yield* new ImageFailed({ reason: "Images are kept in a project's gallery, and this thread is in no project." })
         const source = yield* readSource(task, project, request.source)
-        const made = yield* model.edit(task, source, request.prompt, request.aspect_ratio)
+        const made = yield* model.edit(task, source, request.prompt, request.aspect_ratio, request.generator ?? null)
         return yield* keep(task, project, request, made)
       })
 

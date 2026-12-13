@@ -16,7 +16,7 @@ import { unifiedDiff } from "./diff.ts"
 import { answerPermission, askPermission, endTurn, initialState, modelLine, outcomeFor, settle, startTurn, threadStarted, turnTokens, update } from "./map.ts"
 import type { AcpState, Line, Pending } from "./map.ts"
 import { decodePermission, sessionUpdate } from "./protocol.ts"
-import { currentModel, effortChoice, fullAccess, modeCandidates, modeChoice, modelChoice, modelList } from "./session.ts"
+import { cheapModel, currentModel, effortChoice, fullAccess, lowestEffort, modeCandidates, modeChoice, modelChoice, modelList } from "./session.ts"
 import type { SessionResponse } from "./protocol.ts"
 
 // The ACP mapping (map.ts) case by case, and through the board's Codex side: every line it makes decodes as a Codex run's
@@ -767,6 +767,20 @@ describe("command lines", () => {
   })
 })
 
+const withModels = (
+  current: string,
+  models: ReadonlyArray<{ readonly value: string; readonly name?: string; readonly description?: string }>,
+  efforts: ReadonlyArray<string> = [],
+): SessionResponse => ({
+  sessionId: "s",
+  configOptions: [
+    { id: "model", category: "model", type: "select", currentValue: current, options: models },
+    ...(efforts.length === 0
+      ? []
+      : [{ id: "thinking", category: "thought_level", type: "select", currentValue: efforts.at(-1) ?? "", options: efforts.map((value) => ({ value })) }]),
+  ],
+})
+
 describe("ACP sessions' settings", () => {
   const session: SessionResponse = {
     sessionId: "s",
@@ -898,6 +912,38 @@ describe("ACP sessions' settings", () => {
       efforts: ["low", "high"],
       default_effort: "low",
     })
+  })
+
+  it("picks the cheapest model and lowest effort for titles", () => {
+    assert.strictEqual(
+      cheapModel(
+        withModels("gemini-4-neon", [
+          { value: "gemini-4-neon", name: "Gemini 4 Neon" },
+          { value: "gemini-3-flash", name: "Gemini 3 Flash" },
+          { value: "gemini-3-flash_lite", name: "Gemini 3 Flash Lite" },
+        ]),
+      ),
+      "gemini-3-flash_lite",
+    )
+    // Current cheap model beats a superseded lighter one; among equal tiers, the current or first listed wins.
+    assert.strictEqual(
+      cheapModel(
+        withModels("gemini-3-pro", [
+          { value: "gemini-3-pro", name: "Gemini 3 Pro" },
+          { value: "gemini-2.5-flash-lite", name: "Gemini 2.5 Flash Lite", description: "Older lightweight model" },
+          { value: "gemini-3-flash", name: "Gemini 3 Flash" },
+          { value: "claude-haiku-4-5", name: "Claude Haiku 4.5" },
+        ]),
+      ),
+      "gemini-3-flash",
+    )
+    assert.strictEqual(cheapModel(withModels("gemini-4-neon", [{ value: "gemini-4-neon" }, { value: "gemini-3-pro" }])), null)
+    assert.strictEqual(cheapModel({ sessionId: "s" }), null)
+    assert.strictEqual(lowestEffort(withModels("m", [{ value: "m" }], ["none", "low", "high"])), "none")
+    assert.strictEqual(lowestEffort(withModels("m", [{ value: "m" }], ["minimal", "low", "high"])), "minimal")
+    assert.strictEqual(lowestEffort(withModels("m", [{ value: "m" }], ["low", "high"])), "low")
+    assert.strictEqual(lowestEffort(withModels("m", [{ value: "m" }], ["medium", "high"])), "medium")
+    assert.strictEqual(lowestEffort(withModels("m", [{ value: "m" }], [])), null)
   })
 })
 

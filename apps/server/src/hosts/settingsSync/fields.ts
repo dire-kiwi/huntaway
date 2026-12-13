@@ -1,5 +1,5 @@
 import { Effect, Option, Schema } from "effect"
-import { ApprovalRule, Effort, EXPERIMENTS, experimentKey, HostEffort, PermissionMode, TerminalTool } from "@huntaway/contracts"
+import { ApprovalRule, Effort, EXPERIMENTS, experimentKey, HostEffort, ImageGenerator, PermissionMode, TerminalTool } from "@huntaway/contracts"
 import type { Profile, ProfileId } from "@huntaway/contracts"
 import { ApprovalRules } from "../../agents/ApprovalRules.ts"
 import { ApprovalRulesRepo } from "../../agents/ApprovalRulesRepo.ts"
@@ -75,6 +75,7 @@ const GLOBAL: ReadonlyArray<readonly [string, (v: unknown) => Effect.Effect<stri
   ["default_model", stringOrNull],
   ["default_effort", oneOf(HostEffort.literals)],
   ["default_permission_mode", oneOf(PermissionMode.literals)],
+  ["image_generator", oneOf(ImageGenerator.literals)],
   ["release_prereleases", oneOf(["true"])],
   [
     "terminal_tools",

@@ -1,6 +1,6 @@
 import { assert, describe, it } from "@effect/vitest"
 import { jsonText } from "../claude/tools.ts"
-import { spentFromClaude, spentFromClaudeStream, spentFromCodex } from "./calls.ts"
+import { spentFromAcp, spentFromClaude, spentFromClaudeStream, spentFromCodex } from "./calls.ts"
 import { counts } from "./counts.ts"
 
 // The old agent/tokens/calls.test.ts's "reads what a call used". Its report case is ../SideCalls.test.ts.
@@ -38,5 +38,6 @@ describe("spentFrom…", () => {
     const u = { total: { inputTokens: 900, cachedInputTokens: 800, outputTokens: 20, reasoningOutputTokens: 12 }, last: {} }
     const cx = counts({ input: 100, output: 20, cache_read: 800, reasoning: 12 })
     assert.deepStrictEqual(spentFromCodex("gpt-6.1-mini", u), { runtime: "codex", models: { "gpt-6.1-mini": cx } })
+    assert.deepStrictEqual(spentFromAcp("gemini-3-flash", u), { runtime: "acp", models: { "gemini-3-flash": cx } })
   })
 })

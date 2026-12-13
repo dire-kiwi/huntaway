@@ -6,6 +6,10 @@ import { Timestamp } from "./time.ts"
 export const AspectRatio = Schema.Literals(["1:1", "16:9", "9:16", "4:3", "3:4"])
 export type AspectRatio = typeof AspectRatio.Type
 
+/** HE-167: which backend generates and edits images (`images` MCP server): Antigravity (`agy`) or GPT Image (Codex). */
+export const ImageGenerator = Schema.Literals(["antigravity", "gpt_image"])
+export type ImageGenerator = typeof ImageGenerator.Type
+
 /**
  * HE-148: an image an agent generated, in its project's gallery. Its file is an attachment (`attachments.get` with `id`
  * and `name`), so the image has its attachment's id.
