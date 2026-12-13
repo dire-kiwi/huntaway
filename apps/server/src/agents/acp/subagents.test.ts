@@ -27,6 +27,7 @@ import {
   siblingTranscriptPath,
   stepParentTranscript,
   stepSubagentTranscript,
+  subagentClosedLine,
   subagentStartedLines,
   transcriptPaths,
   unescapeTruncatedJsonString,
@@ -1007,6 +1008,200 @@ describe("Antigravity transcript parsing and child-thread translation (HE-170)",
       const watcher3 = yield* makeSubagentWatcher({ fs, seed: "r3", sessionId: "sess-anon", homes: [home] })
       const anonReg = yield* watcher3.registerSpawn("c1", "r3:sub:c1", { role: null, typeName: "self", prompt: null, model: null, workspace: null })
       assert.deepStrictEqual(anonReg, { threadId: "sub-anon-1", conversationId: "sub-anon-1", linked: true, others: [] })
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+  )
+
+  it.live("manage_subagents kill_all and kill emit thread/closed for nested and resumed-session subagents (HE-170)", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem
+      const home = yield* fs.makeTempDirectoryScoped({ prefix: "acp-sub-kill-" })
+      const writeJsonl = (path: string, steps: ReadonlyArray<unknown>) => fs.writeFileString(path, `${steps.map((s) => jsonText(s)).join("\n")}\n`)
+
+      // Case 1 (Nested): main starts A (running) and Done (completed); A starts nested B (running).
+      // Main calls kill_all: both A and nested B get thread/closed, while Done stays completed.
+      const parentDir = `${home}/antigravity-cli/brain/sess-1/.system_generated/logs`
+      const childADir = `${home}/antigravity-cli/brain/sub-a/.system_generated/logs`
+      const childBDir = `${home}/antigravity-cli/brain/sub-b/.system_generated/logs`
+      const childDoneDir = `${home}/antigravity-cli/brain/sub-done/.system_generated/logs`
+      yield* fs.makeDirectory(parentDir, { recursive: true })
+      yield* fs.makeDirectory(childADir, { recursive: true })
+      yield* fs.makeDirectory(childBDir, { recursive: true })
+      yield* fs.makeDirectory(childDoneDir, { recursive: true })
+
+      yield* writeJsonl(`${parentDir}/transcript_full.jsonl`, [
+        {
+          step_index: 1,
+          type: "PLANNER_RESPONSE",
+          status: "DONE",
+          tool_calls: [
+            { name: "invoke_subagent", args: { Role: "Lead", TypeName: "self", Prompt: "Start nested" } },
+            { name: "invoke_subagent", args: { Role: "Quick", TypeName: "research", Prompt: "Finish fast" } },
+          ],
+        },
+        {
+          step_index: 2,
+          type: "GENERIC",
+          status: "DONE",
+          content: `Created the following subagent:\n${jsonText({ conversationId: "sub-a", logAbsoluteUri: `file://${childADir}/transcript.jsonl` })}\n`,
+        },
+        {
+          step_index: 3,
+          type: "GENERIC",
+          status: "DONE",
+          content: `Created the following subagent:\n${jsonText({ conversationId: "sub-done", logAbsoluteUri: `file://${childDoneDir}/transcript.jsonl` })}\n`,
+        },
+      ])
+      yield* writeJsonl(`${childADir}/transcript_full.jsonl`, [
+        { step_index: 0, type: "SYSTEM_MESSAGE", status: "DONE", content: "Start nested" },
+        {
+          step_index: 1,
+          type: "PLANNER_RESPONSE",
+          status: "DONE",
+          tool_calls: [{ name: "invoke_subagent", args: { Role: "Nested Worker", TypeName: "research", Prompt: "Do nested work" } }],
+        },
+        {
+          step_index: 2,
+          type: "GENERIC",
+          status: "DONE",
+          content: `Created the following subagent:\n${jsonText({ conversationId: "sub-b", logAbsoluteUri: `file://${childBDir}/transcript.jsonl` })}\n`,
+        },
+      ])
+      yield* writeJsonl(`${childBDir}/transcript_full.jsonl`, [{ step_index: 0, type: "SYSTEM_MESSAGE", status: "DONE", content: "Do nested work" }])
+      yield* writeJsonl(`${childDoneDir}/transcript_full.jsonl`, [
+        { step_index: 0, type: "SYSTEM_MESSAGE", status: "DONE", content: "Finish fast" },
+        { step_index: 1, type: "PLANNER_RESPONSE", status: "DONE", content: "All done." },
+      ])
+
+      const h1 = new Harness()
+      h1.turn()
+      const watcher1 = yield* makeSubagentWatcher({ fs, seed: "r1", sessionId: "sess-1", homes: [home] })
+      const regA = yield* watcher1.registerSpawn("ca", "r1:sub:ca", { role: "Lead", typeName: "self", prompt: "Start nested", model: null, workspace: null })
+      h1.acp({
+        sessionUpdate: "tool_call_update",
+        toolCallId: "ca",
+        name: "invoke_subagent",
+        kind: "other",
+        status: "completed",
+        rawInput: { Role: "Lead", TypeName: "self", Prompt: "Start nested" },
+        rawOutput: { conversationId: regA.conversationId },
+      })
+      h1.state = markSubagentWatched(h1.state, "ca", regA.conversationId ?? "")
+      const regDone = yield* watcher1.registerSpawn("cd", "r1:sub:cd", {
+        role: "Quick",
+        typeName: "research",
+        prompt: "Finish fast",
+        model: null,
+        workspace: null,
+      })
+      h1.acp({
+        sessionUpdate: "tool_call_update",
+        toolCallId: "cd",
+        name: "invoke_subagent",
+        kind: "other",
+        status: "completed",
+        rawInput: { Role: "Quick", TypeName: "research", Prompt: "Finish fast" },
+        rawOutput: { conversationId: regDone.conversationId },
+      })
+      h1.state = markSubagentWatched(h1.state, "cd", regDone.conversationId ?? "")
+      h1.out((yield* watcher1.poll).lines)
+
+      const subStatus = (h: Harness, id: string) => h.items.find((i): i is ToolCall => i.type === "tool_call" && i.id === `codex-agent-${id}`)?.subagent?.status
+      assert.strictEqual(subStatus(h1, "sub-a"), "running")
+      assert.strictEqual(subStatus(h1, "sub-b"), "running")
+      assert.strictEqual(subStatus(h1, "sub-done"), "completed")
+
+      // Main agent runs manage_subagents kill_all: both watched running subagents (direct A and nested B) are closed;
+      // the already-completed subagent stays completed.
+      h1.acp({
+        sessionUpdate: "tool_call_update",
+        toolCallId: "mk1",
+        name: "manage_subagents",
+        kind: "other",
+        status: "completed",
+        rawInput: { Action: "kill_all" },
+      })
+      const closed1 = yield* watcher1.markKilled("all")
+      assert.deepStrictEqual(closed1, [subagentClosedLine("sub-a"), subagentClosedLine("sub-b")])
+      h1.out(closed1)
+      assert.strictEqual(subStatus(h1, "sub-a"), "stopped")
+      assert.strictEqual(subStatus(h1, "sub-b"), "stopped")
+      assert.strictEqual(subStatus(h1, "sub-done"), "completed")
+
+      // Explicit `kill` on a parent also stops its running nested descendants.
+      const watcherNestedKill = yield* makeSubagentWatcher({ fs, seed: "r1b", sessionId: "sess-1", homes: [home] })
+      yield* watcherNestedKill.registerSpawn("ca", "r1b:sub:ca", { role: "Lead", typeName: "self", prompt: "Start nested", model: null, workspace: null })
+      yield* watcherNestedKill.poll
+      const closedSubtree = yield* watcherNestedKill.markKilled(["sub-a"])
+      assert.deepStrictEqual(closedSubtree, [subagentClosedLine("sub-a"), subagentClosedLine("sub-b")])
+
+      // Case 2 (Resumed session): an earlier run's subagent is seeded as completed, woken via send_message,
+      // then killed by main's manage_subagents kill_all -> thread/closed is emitted and it settles to stopped.
+      const resumedParentDir = `${home}/antigravity-cli/brain/sess-resumed/.system_generated/logs`
+      const oldSubDir = `${home}/antigravity-cli/brain/old-sub-1/.system_generated/logs`
+      yield* fs.makeDirectory(resumedParentDir, { recursive: true })
+      yield* fs.makeDirectory(oldSubDir, { recursive: true })
+      const oldSubLog = `${oldSubDir}/transcript_full.jsonl`
+      yield* writeJsonl(`${resumedParentDir}/transcript_full.jsonl`, [
+        {
+          step_index: 1,
+          type: "PLANNER_RESPONSE",
+          status: "DONE",
+          tool_calls: [{ name: "invoke_subagent", args: { Role: "Old Worker", TypeName: "research", Prompt: "Old job" } }],
+        },
+        {
+          step_index: 2,
+          type: "GENERIC",
+          status: "DONE",
+          content: `Created the following subagent:\n${jsonText({ conversationId: "old-sub-1", logAbsoluteUri: `file://${oldSubDir}/transcript.jsonl` })}\n`,
+        },
+      ])
+      const oldSteps: Array<unknown> = [
+        { step_index: 0, type: "SYSTEM_MESSAGE", status: "DONE", content: "Old job" },
+        { step_index: 1, type: "PLANNER_RESPONSE", status: "DONE", content: "First run done." },
+      ]
+      yield* writeJsonl(oldSubLog, oldSteps)
+
+      const watcher2 = yield* makeSubagentWatcher({ fs, seed: "r2", sessionId: "sess-resumed", homes: [home] })
+      yield* watcher2.seedExisting
+
+      // The board already has the card for old-sub-1 from the earlier run.
+      const h2 = new Harness()
+      h2.state = initialState("r2", "sess-resumed")
+      h2.turn()
+      h2.out(
+        subagentStartedLines({
+          parentThreadId: "sess-resumed",
+          threadId: "old-sub-1",
+          input: { role: "Old Worker", typeName: "research", prompt: "Old job", model: null, workspace: null },
+          itemId: "r1:tool:old",
+        }),
+      )
+      // Main sends a message waking old-sub-1; its transcript records the incoming SYSTEM_MESSAGE so watcher emits running.
+      yield* watcher2.wake("old-sub-1")
+      oldSteps.push({
+        step_index: 2,
+        type: "SYSTEM_MESSAGE",
+        status: "DONE",
+        content: "[Message] sender=sess-resumed content=Please check one more thing.",
+      })
+      yield* writeJsonl(oldSubLog, oldSteps)
+      h2.out((yield* watcher2.poll).lines)
+      assert.strictEqual(subStatus(h2, "old-sub-1"), "running")
+
+      // Main calls kill_all: old-sub-1 isn't in map.ts's state.subagents (it came from an earlier run),
+      // so markKilled("all") must return thread/closed for it.
+      h2.acp({
+        sessionUpdate: "tool_call_update",
+        toolCallId: "mk2",
+        name: "manage_subagents",
+        kind: "other",
+        status: "completed",
+        rawInput: { Action: "kill_all" },
+      })
+      const closed2 = yield* watcher2.markKilled("all")
+      assert.deepStrictEqual(closed2, [subagentClosedLine("old-sub-1")])
+      h2.out(closed2)
+      assert.strictEqual(subStatus(h2, "old-sub-1"), "stopped")
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
   )
 })

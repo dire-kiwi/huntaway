@@ -59,8 +59,8 @@ export interface SubagentWatcher {
   readonly poll: Effect.Effect<PollResult>
   /** Wake a tracked (or historical) subagent after a parent `send_message` targets it. */
   readonly wake: (id: string) => Effect.Effect<void>
-  /** Mark killed subagent(s) stopped after a parent `manage_subagents` kill. */
-  readonly markKilled: (ids: ReadonlyArray<string> | "all") => Effect.Effect<void>
+  /** Mark killed subagent(s) (and their descendants) stopped after a parent `manage_subagents` kill, returning `thread/closed` lines for those that were running. */
+  readonly markKilled: (ids: ReadonlyArray<string> | "all") => Effect.Effect<ReadonlyArray<SubagentLine>>
   /** Whether any subagent or pending spawn is actively running (fast poll). */
   readonly active: Effect.Effect<boolean>
   /** Poll interval: `"200 millis"` while any subagent is running/pending, `"1 second"` while completed subagents exist, or `null` when none exist. */
@@ -305,6 +305,25 @@ export const makeSubagentWatcher = (options: SubagentWatcherOptions): Effect.Eff
       return linked
     }
 
+    /** Stop `roots` and all their tracked descendants, emitting `thread/closed` for each entry that was running. */
+    const stopSubtree = (roots: ReadonlyArray<Tracked>, out: Array<SubagentLine>): void => {
+      const queue = [...roots]
+      const visited = new Set<string>()
+      while (queue.length > 0) {
+        const entry = queue.shift()
+        if (entry === undefined || visited.has(entry.conversationId)) continue
+        visited.add(entry.conversationId)
+        entry.woken = false
+        if (entry.state.status === "running") {
+          entry.state = { ...entry.state, status: "stopped" }
+          out.push(subagentClosedLine(entry.state.threadId))
+        }
+        for (const child of tracked.values()) {
+          if (child.state.parentConversationId === entry.conversationId) queue.push(child)
+        }
+      }
+    }
+
     /** Poll one tracked subagent (and any newly spawned nested children) for new Codex lines. */
     const pollOne = (entry: Tracked, out: Array<SubagentLine>): Effect.Effect<void> =>
       Effect.gen(function* () {
@@ -342,20 +361,18 @@ export const makeSubagentWatcher = (options: SubagentWatcherOptions): Effect.Eff
             }
           }
           if (res.killed === "all") {
-            for (const other of tracked.values()) {
-              if (other.state.parentConversationId === entry.conversationId && other.state.status === "running") {
-                other.state = { ...other.state, status: "stopped" }
-                out.push(subagentClosedLine(other.state.threadId))
-              }
-            }
-          } else {
-            for (const id of res.killed) {
-              const target = tracked.get(id)
-              if (target !== undefined && target.state.status === "running") {
-                target.state = { ...target.state, status: "stopped" }
-                out.push(subagentClosedLine(target.state.threadId))
-              }
-            }
+            stopSubtree(
+              [...tracked.values()].filter((other) => other.state.parentConversationId === entry.conversationId),
+              out,
+            )
+          } else if (res.killed.length > 0) {
+            stopSubtree(
+              res.killed.flatMap((id) => {
+                const target = tracked.get(id)
+                return target === undefined ? [] : [target]
+              }),
+              out,
+            )
           }
         }
         for (const child of spawnedNow) yield* pollOne(child, out)
@@ -445,23 +462,21 @@ export const makeSubagentWatcher = (options: SubagentWatcherOptions): Effect.Eff
         }
       })
 
-    const markKilled = (ids: ReadonlyArray<string> | "all") =>
+    const markKilled = (ids: ReadonlyArray<string> | "all"): Effect.Effect<ReadonlyArray<SubagentLine>> =>
       Effect.sync(() => {
+        const out: Array<SubagentLine> = []
         if (ids === "all") {
-          for (const entry of tracked.values()) {
-            if (entry.state.status === "running") entry.state = { ...entry.state, status: "stopped" }
-            entry.woken = false
-          }
-          return
+          stopSubtree([...tracked.values()], out)
+          return out
         }
+        const roots: Array<Tracked> = []
         for (const id of ids) {
           for (const entry of tracked.values()) {
-            if (entry.conversationId === id || entry.state.threadId === id) {
-              if (entry.state.status === "running") entry.state = { ...entry.state, status: "stopped" }
-              entry.woken = false
-            }
+            if (entry.conversationId === id || entry.state.threadId === id) roots.push(entry)
           }
         }
+        stopSubtree(roots, out)
+        return out
       })
 
     const isFast = () => unlinkedCalls.length > 0 || [...tracked.values()].some((e) => e.state.status === "running" || e.woken)

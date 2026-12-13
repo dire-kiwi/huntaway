@@ -302,10 +302,17 @@ export const runAdapter = (
               yield* step(update(state, u))
               if (isRecord(rawInput)) {
                 const action = strField(rawInput, "Action") ?? strField(rawInput, "action")
-                if (action === "kill_all") yield* subagents.markKilled("all")
-                else if (action === "kill" && Array.isArray(rawInput["ConversationIds"])) {
+                if (action === "kill_all") {
+                  yield* pollSubagents
+                  const closed = yield* subagents.markKilled("all")
+                  if (closed.length > 0) yield* emit(closed)
+                } else if (action === "kill" && Array.isArray(rawInput["ConversationIds"])) {
                   const ids = rawInput["ConversationIds"].filter((x: unknown): x is string => typeof x === "string")
-                  if (ids.length > 0) yield* subagents.markKilled(ids)
+                  if (ids.length > 0) {
+                    yield* pollSubagents
+                    const closed = yield* subagents.markKilled(ids)
+                    if (closed.length > 0) yield* emit(closed)
+                  }
                 }
               }
               return

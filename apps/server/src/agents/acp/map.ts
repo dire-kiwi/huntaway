@@ -506,7 +506,11 @@ const subagentControlLines = (state: AcpState, tool: Tool): ReadonlyArray<Line> 
   if (f.status !== "completed" || !isRecord(f.rawInput)) return []
   if (isManageSubagents(f)) {
     const action = firstStr(f.rawInput, ["Action", "action"])
-    if (action === "kill_all") return [...state.subagents.values()].map((sub) => subagentClosedLine(sub.threadId))
+    if (action === "kill_all") {
+      // Watched subagents are closed by the transcript watcher (`markKilled("all")`) so completed ones stay
+      // completed and nested/resumed subagents are closed too.
+      return [...state.subagents.values()].filter((sub) => !sub.watched).map((sub) => subagentClosedLine(sub.threadId))
+    }
     if (action === "kill" && Array.isArray(f.rawInput["ConversationIds"])) {
       const out: Array<Line> = []
       for (const rawId of f.rawInput["ConversationIds"]) {
