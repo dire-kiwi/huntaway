@@ -7,8 +7,6 @@ import { fakeHost } from "./fakeHost.ts"
 import { registryFor, until } from "./registry.ts"
 
 const T1 = TaskId.make("task-1")
-const AT = Timestamp.make("2026-12-10T12:00:00.000Z")
-
 const makeFrame = (data: string, hash: string): DesktopFrame => ({
   mime: "image/png",
   data,
@@ -16,7 +14,7 @@ const makeFrame = (data: string, hash: string): DesktopFrame => ({
   height: 64,
   pid: 4242,
   window_id: 7,
-  at: AT,
+  at: Timestamp.make("2026-12-10T12:00:00.000Z"),
   hash,
 })
 
@@ -37,43 +35,32 @@ describe("desktopFrameAtom", () => {
       let step = 0
       a.on("desktop.frame", (payload) =>
         Effect.sync(() => {
-          const hash =
+          seenHashes.push(
             typeof payload === "object" && payload !== null && "if_none_match" in payload && typeof payload.if_none_match === "string"
               ? payload.if_none_match
-              : undefined
-          seenHashes.push(hash)
+              : undefined,
+          )
           return sequence[step++] ?? { frame: null, unchanged: true }
         }),
       )
-
       const registry = yield* registryFor(a)
       yield* until(registry, boardAtom, (b) => b.loaded)
       const atom = desktopFrameAtom(a.id, T1)
       expect(desktopFrameAtom(a.id, T1)).toBe(atom)
       registry.mount(atom)
-
-      const r1 = yield* until(registry, atom, (r) => AsyncResult.isSuccess(r) && r.value.frame?.hash === "hash-a")
-      expect(AsyncResult.getOrThrow(r1)).toEqual({ frame: frameA, reason: null })
-
-      registry.refresh(atom)
-      const r2 = yield* until(registry, atom, (r) => AsyncResult.isSuccess(r) && r.value.frame?.hash === "hash-b")
-      expect(AsyncResult.getOrThrow(r2)).toEqual({ frame: frameB, reason: null })
-
-      // Returning to frame A must cleanly show A with if_none_match="hash-b", not bounce back to B.
-      registry.refresh(atom)
-      const r3 = yield* until(registry, atom, (r) => AsyncResult.isSuccess(r) && r.value.frame?.hash === "hash-a")
-      expect(AsyncResult.getOrThrow(r3)).toEqual({ frame: frameA, reason: null })
-
-      // Unchanged reply keeps frame A with no reason.
-      registry.refresh(atom)
-      yield* until(registry, atom, (r) => AsyncResult.isSuccess(r) && seenHashes.length === 4)
-      expect(AsyncResult.getOrThrow(registry.get(atom))).toEqual({ frame: frameA, reason: null })
-
-      // Driver stopped keeps frame A and surfaces the reason.
-      registry.refresh(atom)
-      const r5 = yield* until(registry, atom, (r) => AsyncResult.isSuccess(r) && r.value.reason === "Driver stopped.")
-      expect(AsyncResult.getOrThrow(r5)).toEqual({ frame: frameA, reason: "Driver stopped." })
-
+      const next = (
+        check: (r: AsyncResult.AsyncResult<{ readonly frame: DesktopFrame | null; readonly reason: string | null }, unknown>) => boolean,
+        refresh = true,
+      ) =>
+        Effect.gen(function* () {
+          if (refresh) registry.refresh(atom)
+          return AsyncResult.getOrThrow(yield* until(registry, atom, check))
+        })
+      expect(yield* next((r) => AsyncResult.isSuccess(r) && r.value.frame?.hash === "hash-a", false)).toEqual({ frame: frameA, reason: null })
+      expect(yield* next((r) => AsyncResult.isSuccess(r) && r.value.frame?.hash === "hash-b")).toEqual({ frame: frameB, reason: null })
+      expect(yield* next((r) => AsyncResult.isSuccess(r) && r.value.frame?.hash === "hash-a")).toEqual({ frame: frameA, reason: null })
+      expect(yield* next((r) => AsyncResult.isSuccess(r) && seenHashes.length === 4)).toEqual({ frame: frameA, reason: null })
+      expect(yield* next((r) => AsyncResult.isSuccess(r) && r.value.reason === "Driver stopped.")).toEqual({ frame: frameA, reason: "Driver stopped." })
       expect(seenHashes).toEqual([undefined, "hash-a", "hash-b", "hash-a", "hash-a"])
     }).pipe(Effect.scoped),
   )

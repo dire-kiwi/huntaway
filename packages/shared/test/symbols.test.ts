@@ -1,40 +1,28 @@
 import { assert, describe, it } from "vite-plus/test"
 import { definesName, isName, isSymbolName, occurrences, outline, wordAt } from "../src/symbols.ts"
 
-// HE-79: the Code tab's search-based symbols.
-
 describe("symbols", () => {
-  it("a symbol's name: a name's characters, not a keyword", () => {
-    for (const s of ["foo", "Foo_bar", "$el", "_", "naïve", "x1"]) assert.isTrue(isSymbolName(s), s)
+  it("validates symbol names, words at offset, and occurrences", () => {
+    for (const s of ["foo", "Foo_bar", "$el", "_", "naïve", "x1", "type", "match", "of", "from", "register", "delete", "select", "module", "default", "self"])
+      assert.isTrue(isSymbolName(s), s)
     for (const s of ["", "1x", "a-b", "if", "return", "const", "a.b", "x".repeat(201)]) assert.isFalse(isSymbolName(s), s)
-    // Keywords of only some languages are names.
-    for (const s of ["type", "match", "of", "from", "register", "delete", "select", "module", "default", "self"]) assert.isTrue(isSymbolName(s), s)
-    // The server looks any name up; the client decides what's a keyword.
     assert.isTrue(isName("if"))
     assert.isFalse(isName("a b"))
-  })
-
-  it("the word clicked, and where a name is in a line", () => {
     const line = "  const fooBar = baz(fooBar.$x) // if"
-    assert.deepStrictEqual(wordAt(line, 10), { name: "fooBar", start: 8 })
-    assert.deepStrictEqual(wordAt(line, 8), { name: "fooBar", start: 8 })
-    assert.deepStrictEqual(wordAt(line, 14), { name: "fooBar", start: 8 })
+    for (const at of [8, 10, 14]) assert.deepStrictEqual(wordAt(line, at), { name: "fooBar", start: 8 })
     assert.deepStrictEqual(wordAt(line, 29), { name: "$x", start: 28 })
-    assert.isNull(wordAt(line, 15))
-    assert.isNull(wordAt(line, 4), "a keyword")
-    assert.isNull(wordAt(line, line.length), "a keyword at the end")
-    assert.deepStrictEqual(occurrences(line, "fooBar"), [8, 21])
-    // A member's name, a keyword elsewhere: `Option.match`, `Effect.catch`, `Foo::new`.
+    for (const at of [4, 15, line.length]) assert.isNull(wordAt(line, at))
     assert.deepStrictEqual(wordAt("Option.match(x)", 9), { name: "match", start: 7 })
     assert.deepStrictEqual(wordAt("  Effect.catch((e) => e)", 11), { name: "catch", start: 9 })
     assert.deepStrictEqual(wordAt("Foo::new()", 6), { name: "new", start: 5 })
     assert.isNull(wordAt("} catch (e) {", 4))
+    assert.deepStrictEqual(occurrences(line, "fooBar"), [8, 21])
     assert.deepStrictEqual(occurrences("fooBarX fooBar_ $fooBar fooBar", "fooBar"), [24])
     assert.deepStrictEqual(occurrences("a $x b$x", "$x"), [2])
   })
 
-  it("the lines that define a name, in each language", () => {
-    const defines: ReadonlyArray<readonly [string, string, string]> = [
+  it("distinguishes definitions from uses across languages", () => {
+    for (const [path, line, name] of [
       ["a.ts", "export function parse(text: string) {", "parse"],
       ["a.ts", "export async function* parse() {", "parse"],
       ["a.ts", "export const parse = (s: string) => s", "parse"],
@@ -63,9 +51,9 @@ describe("symbols", () => {
       ["A.java", "  public static Ast parse(String text) {", "parse"],
       ["Makefile", "CFLAGS := -O2", "CFLAGS"],
       ["a.sh", "LIMIT=5", "LIMIT"],
-    ]
-    for (const [path, line, name] of defines) assert.isTrue(definesName(line, name, path), `${path}: ${line}`)
-    const uses: ReadonlyArray<readonly [string, string, string]> = [
+    ] as const)
+      assert.isTrue(definesName(line, name, path), `${path}: ${line}`)
+    for (const [path, line, name] of [
       ["a.ts", 'import { parse } from "./parse"', "parse"],
       ["a.ts", 'export { parse } from "./parse"', "parse"],
       ["a.ts", "  const ast = parse(text)", "parse"],
@@ -84,11 +72,11 @@ describe("symbols", () => {
       ["a.ts", "// export function parse(text) {", "parse"],
       ["a.ts", " * class Parser {", "Parser"],
       ["a.py", "# def parse(text):", "parse"],
-    ]
-    for (const [path, line, name] of uses) assert.isFalse(definesName(line, name, path), `${path}: ${line}`)
+    ] as const)
+      assert.isFalse(definesName(line, name, path), `${path}: ${line}`)
   })
 
-  it("a file's outline: its definitions, but not a function's locals", () => {
+  it("builds file outlines excluding function locals", () => {
     const text = [
       'import { x } from "y"',
       "// const notThis = 1",

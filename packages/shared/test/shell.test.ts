@@ -1,10 +1,6 @@
 import { assert, describe, it } from "vite-plus/test"
 import { commandChangesCode, runsProgram, substitutions, tokenize } from "../src/shell.ts"
 
-// huntaway's git/changes/tests.test.ts (the Rust server's git/changes/tests.rs): the commands are its, in the same
-// order. Its tool-call cases (an edit is all or nothing, a denied command never ran) go with `changesCode`, the git
-// area's, which reads a tool call and its result and asks `commandChangesCode` about a Bash command.
-
 const YES = [
   "gh pr view",
   "a && gh x",
@@ -129,13 +125,9 @@ const NO = [
   "eval echo gh",
 ]
 
-const bash = (command: string) => commandChangesCode(command)
-const words = (c: string) => tokenize(c).flatMap((t) => (t.t === "Word" ? [t.w] : []))
-
 describe("the shell reader", () => {
   it("substitutions end where bash ends them", () => {
-    // Each `$(…)` as bash reads it, whatever the rest of the command would make of it.
-    const cases: ReadonlyArray<readonly [string, string]> = [
+    for (const [command, body] of [
       ['echo "$(case x in y) echo esac;; x) gh;; esac) tail"', "case x in y) echo esac;; x) gh;; esac"],
       ['echo "$(case x in x|esac) gh;; esac)"', "case x in x|esac) gh;; esac"],
       ['echo "$(time -p case x in x) a;; esac; b)"', "time -p case x in x) a;; esac; b"],
@@ -143,10 +135,9 @@ describe("the shell reader", () => {
       ['echo "$(echo case in x) $(b)"', "echo case in x"],
       ["echo \"$(echo time case x in x) ' $(b) '\"", "echo time case x in x"],
       ['echo "$(echo do case x in x) $(b)"', "echo do case x in x"],
-    ]
-    for (const [command, body] of cases) {
+    ] as const) {
       const found = substitutions(command)
-      assert.isTrue(!found.unclosed && found.bodies.some((b) => b === body), `${command}: ${JSON.stringify(found)}`)
+      assert.isTrue(!found.unclosed && found.bodies.includes(body), `${command}: ${JSON.stringify(found)}`)
     }
   })
 
@@ -155,54 +146,54 @@ describe("the shell reader", () => {
     for (const c of NO) assert.isFalse(runsProgram(c, "gh"), c)
   })
 
-  it("commits, pushes and new pull requests change code", () => {
-    // Wrappers' option values can be any text (this used to panic).
-    assert.isTrue(!bash("env -C/tmp/项目 pwd") && !bash("sudo -u用户 ls"))
-    assert.isTrue(bash("env -C/tmp/项目 git commit -am fix"))
-    assert.isTrue(bash("cd ../deploy && git add -A && git commit -m 'Pin images'"))
-    assert.isTrue(bash("git -C /src/deploy push -u origin x"))
-    assert.isTrue(bash("git -C '/src/deploy repo' commit -am fix"))
-    assert.isTrue(bash("git -c user.name='Huntaway' commit -am fix"))
-    assert.isTrue(bash('git -c "user.name=Huntaway" -C /src/x commit -am fix'))
-    assert.isTrue(bash("timeout 60 git push"))
-    assert.isTrue(bash("gh pr create --fill"))
-    assert.isTrue(bash("bash -lc 'cd /src/x && git commit -am fix'"))
-    assert.isFalse(bash("git status && git log --oneline -5"))
-    assert.isFalse(bash("git log --grep 'git commit'"))
-    assert.isFalse(bash("gh pr view 4 --json url"))
-    assert.isFalse(bash("echo 'git commit' # git push"))
-    // A command that failed may have written first: the git area's `changesCode` asks about it all the same.
-    assert.isTrue(bash("sed -i 's/old/new/' /src/deploy/src/main.rs && false"))
+  it("detects code-changing commands, writes, and here-documents", () => {
+    for (const c of [
+      "env -C/tmp/项目 git commit -am fix",
+      "cd ../deploy && git add -A && git commit -m 'Pin images'",
+      "git -C /src/deploy push -u origin x",
+      "git -C '/src/deploy repo' commit -am fix",
+      "git -c user.name='Huntaway' commit -am fix",
+      'git -c "user.name=Huntaway" -C /src/x commit -am fix',
+      "timeout 60 git push",
+      "gh pr create --fill",
+      "bash -lc 'cd /src/x && git commit -am fix'",
+      "sed -i 's/old/new/' /src/deploy/src/main.rs && false",
+      "sed -i 's/old/new/' /src/deploy/src/main.rs",
+      "sed -Ei.bak 's/a/b/' x.rs",
+      "perl -pi -e 's/a/b/' x.rs",
+      "echo hi > /src/deploy/README.md",
+      "cat >> notes.md <<'EOF'\nhi\nEOF",
+      "printf x | tee src/a.rs",
+      "patch -p1 < fix.diff",
+      "cp /tmp/a.rs /src/deploy/a.rs",
+      "cat <<EOF\ngit commit\nEOF\ngit push",
+      "cat > /src/deploy/a.yml <<'EOF'\nkey: value\nEOF",
+      "bash <<'EOF'\ncd /src/deploy\ngit commit -am x\nEOF",
+    ])
+      assert.isTrue(commandChangesCode(c), c)
+    for (const c of [
+      "env -C/tmp/项目 pwd",
+      "sudo -u用户 ls",
+      "git status && git log --oneline -5",
+      "git log --grep 'git commit'",
+      "gh pr view 4 --json url",
+      "echo 'git commit' # git push",
+      "sed -n '1,20p' src/main.rs",
+      "timeout 900 cargo test > /tmp/test.log 2>&1; tail -30 /tmp/test.log",
+      "ls 2>/dev/null || echo none >&2",
+      "grep -rn 'a > b' src",
+      "cp a.rs /tmp/a.rs && rm -rf /tmp/x",
+      "cargo build &>/dev/null",
+      "cat <<'EOF'\ngit commit -am x\nrm -rf src\na > b\nEOF",
+      "gh pr comment 4 --body-file - <<-EOF\n\tgit push\n\tEOF\necho done",
+      "git log --format=%s <<< 'git commit'",
+    ])
+      assert.isFalse(commandChangesCode(c), c)
   })
 
-  it("shell writes change code, except to scratch places", () => {
-    assert.isTrue(bash("sed -i 's/old/new/' /src/deploy/src/main.rs"))
-    assert.isTrue(bash("sed -Ei.bak 's/a/b/' x.rs"))
-    assert.isTrue(bash("perl -pi -e 's/a/b/' x.rs"))
-    assert.isTrue(bash("echo hi > /src/deploy/README.md"))
-    assert.isTrue(bash("cat >> notes.md <<'EOF'\nhi\nEOF"))
-    assert.isTrue(bash("printf x | tee src/a.rs"))
-    assert.isTrue(bash("patch -p1 < fix.diff"))
-    assert.isTrue(bash("cp /tmp/a.rs /src/deploy/a.rs"))
-    assert.isFalse(bash("sed -n '1,20p' src/main.rs"))
-    assert.isFalse(bash("timeout 900 cargo test > /tmp/test.log 2>&1; tail -30 /tmp/test.log"))
-    assert.isFalse(bash("ls 2>/dev/null || echo none >&2"))
-    assert.isFalse(bash("grep -rn 'a > b' src"))
-    assert.isFalse(bash("cp a.rs /tmp/a.rs && rm -rf /tmp/x"))
-    assert.isFalse(bash("cargo build &>/dev/null"))
-  })
-
-  it("here-documents are data unless given to a shell", () => {
-    assert.isFalse(bash("cat <<'EOF'\ngit commit -am x\nrm -rf src\na > b\nEOF"))
-    assert.isFalse(bash("gh pr comment 4 --body-file - <<-EOF\n\tgit push\n\tEOF\necho done"))
-    assert.isTrue(bash("cat <<EOF\ngit commit\nEOF\ngit push"))
-    assert.isTrue(bash("cat > /src/deploy/a.yml <<'EOF'\nkey: value\nEOF"))
-    assert.isTrue(bash("bash <<'EOF'\ncd /src/deploy\ngit commit -am x\nEOF"))
-    assert.isFalse(bash("git log --format=%s <<< 'git commit'"))
-  })
-
-  it("quotes and escapes are removed", () => {
-    assert.deepStrictEqual(words(`a 'b c' "d \\"e\\"" f\\ g ''`), ["a", "b c", 'd "e"', "f g", ""])
+  it("removes quotes and escapes during tokenization", () => {
+    const words = tokenize(`a 'b c' "d \\"e\\"" f\\ g ''`).flatMap((t) => (t.t === "Word" ? [t.w] : []))
+    assert.deepStrictEqual(words, ["a", "b c", 'd "e"', "f g", ""])
     assert.deepStrictEqual(tokenize("a&&b 2>x"), [{ t: "Word", w: "a" }, { t: "Control" }, { t: "Word", w: "b" }, { t: "Output" }, { t: "Word", w: "x" }])
   })
 })

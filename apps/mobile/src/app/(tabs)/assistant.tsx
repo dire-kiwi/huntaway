@@ -3,22 +3,19 @@ import { assistantHome, query, taskAtom } from "@huntaway/client"
 import { ProfileId } from "@huntaway/contracts"
 import { Cause } from "effect"
 import { AsyncResult } from "effect/reactivity"
-import { KeyboardAvoidingView, Platform, View } from "react-native"
+import { View } from "react-native"
 import { Composer } from "../../components/composer"
 import { ThreadView } from "../../components/thread"
-import { Empty, s } from "../../components/ui"
-import { errorText } from "../../state/action"
+import { Empty, KeyboardView, s } from "../../components/ui"
 import { useBoard, useProfile } from "../../state/board"
-
-// The shown profile's assistant: found where the board keeps it (`assistantHome`, possibly another host), asked for
-// there (`assistant.get`, which makes it the first time), then its thread and a composer, as a task's.
+import { errorText } from "../../state/core"
 
 function AssistantThread({ host, taskId }: { readonly host: string; readonly taskId: string }) {
   const task = useAtomValue(taskAtom({ host_id: host, id: taskId }))
   if (task === undefined) return <Empty icon="sparkles-outline" title="Opening your assistant…" />
   return (
     <>
-      <View style={{ flex: 1 }}>
+      <View style={s.flex1}>
         <ThreadView host={host} task={task} emptyTitle="Ask your assistant anything." />
       </View>
       <Composer host={host} taskId={taskId} running={task.running} queued={task.queued_message} placeholder="Ask your assistant" />
@@ -40,7 +37,7 @@ export default function AssistantScreen() {
   const hosts = useBoard((b) => b.hosts)
   const home = profile === null ? undefined : assistantHome(profiles, hosts, profile)
   return (
-    <KeyboardAvoidingView style={s.screen} behavior={Platform.OS === "ios" ? "padding" : undefined} keyboardVerticalOffset={Platform.OS === "ios" ? 90 : 0}>
+    <KeyboardView offset={90}>
       {home === undefined ? (
         <Empty title={profile === null ? "Loading the board…" : "No host has this profile."} />
       ) : home.profileId === undefined ? (
@@ -48,6 +45,6 @@ export default function AssistantScreen() {
       ) : (
         <AssistantOf key={`${home.hostId}/${home.profileId}`} host={home.hostId} profileId={home.profileId} />
       )}
-    </KeyboardAvoidingView>
+    </KeyboardView>
   )
 }

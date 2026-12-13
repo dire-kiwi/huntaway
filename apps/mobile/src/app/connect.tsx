@@ -2,67 +2,61 @@ import { useAtomRefresh, useAtomValue } from "@effect/atom-react"
 import { AsyncResult } from "effect/reactivity"
 import { router } from "expo-router"
 import { useState } from "react"
-import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, TextInput, View } from "react-native"
-import { Button, ErrorText, s, Section } from "../components/ui"
-import { BOARD_PORT, type FoundBoard, parsePort, pinOf } from "../logic/discovery"
-import { insecure, parseBoardLink } from "../logic/link"
-import { connect, connectionAtom } from "../state/connection"
-import { boardsOnNetworkAtom } from "../state/discovery"
+import { ActivityIndicator, Pressable, ScrollView, Text, View } from "react-native"
+import { Button, ErrorText, Input, KeyboardView, s, Section } from "../components/ui"
+import { BOARD_PORT, type BoardLink, type FoundBoard, insecure, parseBoardLink, parsePort, pinOf } from "../logic/connect"
+import { boardsOnNetworkAtom, connect, connectionAtom } from "../state/board"
 import { colors } from "../theme"
 
-// Connect (HE-91): the boards on the phone's network, found by asking its Wi-Fi; one is picked and paired with by the
-// PIN its Settings → Network access shows. Or a board's address typed in (one on Tailscale, another port, an older
-// board), with a PIN, or the board's own link with its token. The board must answer before it is kept.
-
-/** Goes back to where the app was, now that it is connected. */
-const leave = () => {
-  if (router.canGoBack()) router.back()
-  else router.replace("/")
-}
-
-/** A board found on the network: tapped, it asks for the PIN its board shows (an older board takes its link instead). */
-function FoundRow({ board, open, onOpen }: { readonly board: FoundBoard; readonly open: boolean; readonly onOpen: () => void }) {
-  const [pin, setPin] = useState("")
+function useConnect() {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const digits = pinOf(pin)
-  const pair = () => {
-    if (digits === null) return
+  const run = (link: BoardLink, pin: string | null = null) => {
     setBusy(true)
     setError(null)
     connect(
-      { url: board.url, token: "" },
+      link,
       (why) => {
         setBusy(false)
         if (why !== null) return setError(why)
-        leave()
+        if (router.canGoBack()) router.back()
+        else router.replace("/")
       },
-      digits,
+      pin,
     )
   }
+  return { busy, error, setError, run }
+}
+
+function FoundRow(p: { readonly board: FoundBoard; readonly open: boolean; readonly onOpen: () => void }) {
+  const [pin, setPin] = useState("")
+  const { busy, error, run } = useConnect()
+  const digits = pinOf(pin)
+  const pair = () => {
+    if (digits !== null) run({ url: p.board.url, token: "" }, digits)
+  }
   return (
-    <View style={[s.card, open && { borderColor: colors.accent }]}>
-      <Pressable accessibilityRole="button" accessibilityLabel={`Board ${board.name}`} onPress={onOpen} style={{ gap: 2 }}>
-        <Text style={s.title}>{board.name}</Text>
-        <Text style={s.faint}>{board.url.replace(/^http:\/\//, "")}</Text>
+    <View style={[s.card, p.open && { borderColor: colors.accent }]}>
+      <Pressable accessibilityRole="button" accessibilityLabel={`Board ${p.board.name}`} onPress={p.onOpen} style={{ gap: 2 }}>
+        <Text style={s.title}>{p.board.name}</Text>
+        <Text style={s.faint}>{p.board.url.replace(/^http:\/\//, "")}</Text>
       </Pressable>
-      {open &&
-        (board.pairs ? (
+      {p.open &&
+        (p.board.pairs ? (
           <View style={{ gap: 8, paddingTop: 6 }}>
             <Text style={s.muted}>On the board, open Settings → Network access, choose Pair a phone, and type the PIN it shows.</Text>
-            <TextInput
-              style={[s.input, { fontSize: 22, letterSpacing: 6, textAlign: "center" }]}
+            <Input
+              style={{ fontSize: 22, letterSpacing: 6, textAlign: "center" }}
               value={pin}
               onChangeText={setPin}
               onSubmitEditing={pair}
               placeholder="000 000"
-              placeholderTextColor={colors.faint}
               keyboardType="number-pad"
               maxLength={7}
               autoFocus
               accessibilityLabel="PIN"
             />
-            {error !== null && <ErrorText>{error}</ErrorText>}
+            {error && <ErrorText>{error}</ErrorText>}
             <Button title="Pair" kind="primary" busy={busy} disabled={digits === null} onPress={pair} />
           </View>
         ) : (
@@ -74,11 +68,9 @@ function FoundRow({ board, open, onOpen }: { readonly board: FoundBoard; readonl
   )
 }
 
-/** The boards on the phone's network, on the port given. */
 function OnThisNetwork() {
   const [portText, setPortText] = useState(String(BOARD_PORT))
-  const port = parsePort(portText) ?? BOARD_PORT
-  const atom = boardsOnNetworkAtom(port)
+  const atom = boardsOnNetworkAtom(parsePort(portText) ?? BOARD_PORT)
   const result = useAtomValue(atom)
   const again = useAtomRefresh(atom)
   const [open, setOpen] = useState<string | null>(null)
@@ -103,8 +95,8 @@ function OnThisNetwork() {
         )}
         <View style={[s.row, { justifyContent: "flex-end" }]}>
           <Text style={s.faint}>Port</Text>
-          <TextInput
-            style={[s.input, { minHeight: 32, width: 76, paddingHorizontal: 8, fontSize: 13 }]}
+          <Input
+            style={{ minHeight: 32, width: 76, paddingHorizontal: 8, fontSize: 13 }}
             value={portText}
             onChangeText={setPortText}
             keyboardType="number-pad"
@@ -117,29 +109,23 @@ function OnThisNetwork() {
   )
 }
 
-/** A board by its address: with a PIN it pairs, with its link's token (or none, for an open board) it connects. */
+const Field = ({ label, ...props }: { label: string } & Parameters<typeof Input>[0]) => (
+  <View style={{ gap: 6 }}>
+    <Text style={s.label}>{label}</Text>
+    <Input autoCapitalize="none" autoCorrect={false} accessibilityLabel={label} {...props} />
+  </View>
+)
+
 function ByAddress() {
   const connection = useAtomValue(connectionAtom)
   const [link, setLink] = useState(connection._tag === "board" ? connection.link.url : "")
   const [secret, setSecret] = useState("")
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  const { busy, error, setError, run } = useConnect()
   const parsed = parseBoardLink(link)
   const pin = pinOf(secret)
   const go = () => {
     if ("error" in parsed) return setError(parsed.error)
-    setBusy(true)
-    setError(null)
-    const token = parsed.token === "" && pin === null ? secret.trim() : parsed.token
-    connect(
-      { url: parsed.url, token },
-      (why) => {
-        setBusy(false)
-        if (why !== null) return setError(why)
-        leave()
-      },
-      parsed.token === "" ? pin : null,
-    )
+    run({ url: parsed.url, token: parsed.token === "" && pin === null ? secret.trim() : parsed.token }, parsed.token === "" ? pin : null)
   }
   return (
     <>
@@ -149,35 +135,15 @@ function ByAddress() {
           For a board on Tailscale, another network or another port: its address, then the PIN it shows in Settings → Network access. Its link from there
           (Reveal, then Copy), token and all, works too.
         </Text>
-        <View style={{ gap: 6 }}>
-          <Text style={s.label}>Board link or address</Text>
-          <TextInput
-            style={s.input}
-            value={link}
-            onChangeText={setLink}
-            placeholder="http://my-computer:7879"
-            placeholderTextColor={colors.faint}
-            autoCapitalize="none"
-            autoCorrect={false}
-            keyboardType="url"
-            accessibilityLabel="Board link or address"
-          />
-        </View>
+        <Field label="Board link or address" value={link} onChangeText={setLink} placeholder="http://my-computer:7879" keyboardType="url" />
         {!("error" in parsed) && parsed.token === "" && (
-          <View style={{ gap: 6 }}>
-            <Text style={s.label}>PIN or token</Text>
-            <TextInput
-              style={s.input}
-              value={secret}
-              onChangeText={setSecret}
-              placeholder="The PIN the board shows, or empty if it hands out its token"
-              placeholderTextColor={colors.faint}
-              autoCapitalize="none"
-              autoCorrect={false}
-              secureTextEntry={secret !== "" && pin === null}
-              accessibilityLabel="PIN or token"
-            />
-          </View>
+          <Field
+            label="PIN or token"
+            value={secret}
+            onChangeText={setSecret}
+            placeholder="The PIN the board shows, or empty if it hands out its token"
+            secureTextEntry={secret !== "" && pin === null}
+          />
         )}
         {!("error" in parsed) && insecure(parsed.url) && (
           <Text style={[s.faint, { color: colors.amber }]}>
@@ -185,7 +151,7 @@ function ByAddress() {
             Tailscale.
           </Text>
         )}
-        {error !== null && <ErrorText>{error}</ErrorText>}
+        {error && <ErrorText>{error}</ErrorText>}
         <Button
           title={!("error" in parsed) && parsed.token === "" && pin !== null ? "Pair" : "Connect"}
           kind="primary"
@@ -200,11 +166,11 @@ function ByAddress() {
 
 export default function ConnectScreen() {
   return (
-    <KeyboardAvoidingView style={s.screen} behavior={Platform.OS === "ios" ? "padding" : undefined}>
+    <KeyboardView>
       <ScrollView contentContainerStyle={{ paddingBottom: 32, gap: 4 }} keyboardShouldPersistTaps="handled">
         <OnThisNetwork />
         <ByAddress />
       </ScrollView>
-    </KeyboardAvoidingView>
+    </KeyboardView>
   )
 }

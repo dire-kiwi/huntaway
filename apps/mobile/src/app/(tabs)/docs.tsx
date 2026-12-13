@@ -5,13 +5,8 @@ import { useState } from "react"
 import { ActivityIndicator, ScrollView, View } from "react-native"
 import { PluginFrame } from "../../components/pluginFrame"
 import { Chip, Empty, s } from "../../components/ui"
-import { useBoard, useProfile } from "../../state/board"
-import { openPage } from "../../state/open"
+import { openPage, useBoard, useProfile } from "../../state/board"
 import { colors, space } from "../../theme"
-
-// Docs (HE-99): the shown profile's documents, which are the docs plugin's pages (docs/plan/15-plugins.md): its home
-// page for the profile, in a frame; a document opens over it (app/page.tsx). A plugin keeps its documents per host, so
-// a profile on several hosts says which host's are shown.
 
 function DocsOf({ host, profileId }: { readonly host: string; readonly profileId: string }) {
   const plugins = useAtomValue(query("plugins.list", host, undefined))

@@ -1,5 +1,5 @@
 import { Cause, Effect, Exit, Option, Predicate, Schema, Stream, SubscriptionRef } from "effect"
-import { AsyncResult, Atom } from "effect/reactivity"
+import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity"
 import {
   applyEvent,
   HostId,
@@ -7,6 +7,7 @@ import {
   type Preview,
   previewAfter,
   type Snapshot,
+  type Task,
   TaskId,
   ThreadEvent,
   type ThreadMessage,
@@ -15,76 +16,52 @@ import {
   type Unavailable,
   withPage,
 } from "@huntaway/contracts"
-import type { CallError } from "../rpc.ts"
+import { afterSend, type AttachmentRef, splitAttachments } from "../logic.ts"
+import { callRpc, type CallError } from "../rpc.ts"
 import { HostClient } from "../session/HostClient.ts"
 import { HostSession } from "../session/HostSession.ts"
 import { hostRuntime } from "../session/sessions.ts"
 
-// A task's thread as the page shows it (docs/plan/09-frontend.md, Threads): a window of its last items from
-// `threads.watch`, folded with the contract's reducer, and older pages put in front of it with `threads.page`. The
-// server subscribes before it reads the window, so there is nothing to hold, no gap to catch up on and no resync: the
-// old itemThreads.ts's load generations are gone. A dropped connection subscribes again from the last event it had
-// (`since`), and the server replays what was missed or sends a fresh window. The reply being written (`preview`) is
-// kept apart, so a token changes only what shows it.
-
-/** A task's thread on a host: task ids are unique per host only. */
 export interface ThreadRef {
   readonly host_id: string
   readonly task_id: string
 }
 
-/** How many items a thread's first window has, and each older page (the old WINDOW_ITEMS and PAGE_ITEMS). */
 export const WINDOW_ITEMS = 300
 export const PAGE_ITEMS = 200
 
-/** What a thread view has: what itemThreads.ts's `ItemThread` was. */
 export interface ThreadView {
-  /** The window, with the older pages loaded into it; null until the first snapshot has come. */
   readonly snap: Snapshot | null
-  /** An older page is loading. */
   readonly loading: boolean
-  /** Why the thread cannot be shown (its task is not on its host, or the host cannot be reached), or null. */
   readonly failed: string | null
-  /** How many events of a type this build does not know have come (counted in the window's `seq`, otherwise ignored). */
   readonly unknown: number
 }
 
-/** A thread before its first snapshot. */
 export const emptyThreadView: ThreadView = { snap: null, loading: false, failed: null, unknown: 0 }
 
 const isKnown = Schema.is(ThreadEvent)
-
 const isSnapshotMessage = (m: ThreadMessage): m is ThreadSnapshot => m.type === "snapshot" && "items" in m
 const isPreviewMessage = (m: ThreadMessage): m is ThreadPreview => m.type === "preview" && "offset" in m
 
-/** A snapshot message's window, without the stream's own fields. */
-const windowOf = (m: ThreadSnapshot): Snapshot => ({
-  thread: m.thread,
-  items: m.items,
-  requests: m.requests,
-  seq: m.seq,
-  ...(m.start === undefined ? {} : { start: m.start }),
-  ...(m.context === undefined ? {} : { context: m.context }),
-})
-
-/**
- * A view after one message of `threads.watch` (pure): a snapshot replaces the window (and the pages loaded into it);
- * an event is folded into it with `applyEvent`, and one of a type this build does not know is counted. Previews do not
- * change the view (`previewAfter` folds them).
- */
 export const applyThreadMessage = (view: ThreadView, message: ThreadMessage): ThreadView => {
-  if (isSnapshotMessage(message)) return { ...view, snap: windowOf(message), failed: null }
+  if (isSnapshotMessage(message)) {
+    const snap: Snapshot = {
+      thread: message.thread,
+      items: message.items,
+      requests: message.requests,
+      seq: message.seq,
+      ...(message.start === undefined ? {} : { start: message.start }),
+      ...(message.context === undefined ? {} : { context: message.context }),
+    }
+    return { ...view, snap, failed: null }
+  }
   if (isPreviewMessage(message)) return view
   const unknown = isKnown(message) ? view.unknown : view.unknown + 1
   const snap = view.snap === null ? null : applyEvent(view.snap, message)
   return snap === view.snap && unknown === view.unknown ? view : { ...view, snap, unknown }
 }
 
-/**
- * The window with `page` (the items before its start) put in front of it (pure). What the window has already, its
- * context items and its requests, stays as the events have left it: the page's copies of them are older.
- */
-export const withOlderPage = (snap: Snapshot, page: ItemPage): Snapshot => {
+const withOlderPage = (snap: Snapshot, page: ItemPage): Snapshot => {
   const items = new Map(snap.items.map((i) => [i.id, i]))
   const requests = new Map(snap.requests.map((r) => [r.id, r]))
   return withPage(snap, {
@@ -94,7 +71,6 @@ export const withOlderPage = (snap: Snapshot, page: ItemPage): Snapshot => {
   })
 }
 
-/** Why a subscription ended, as the loop below acts on it. */
 const ending = (cause: Cause.Cause<unknown>): "interrupted" | { readonly final: string } | { readonly error: string } => {
   if (Cause.hasInterruptsOnly(cause)) return "interrupted"
   const error = Option.getOrUndefined(Cause.findErrorOption(cause))
@@ -103,16 +79,13 @@ const ending = (cause: Cause.Cause<unknown>): "interrupted" | { readonly final: 
   return { error: error instanceof Error ? error.message : Cause.pretty(cause) }
 }
 
-/** One thread's subscription: its view and its preview, which the watch and older pages change. */
 interface Live {
   readonly view: SubscriptionRef.SubscriptionRef<ThreadView>
   readonly preview: SubscriptionRef.SubscriptionRef<Preview | null>
-  /** Loads the page before the window's start and puts it in; nothing while one loads or there is none. */
   readonly older: Effect.Effect<void, CallError<"threads.page">>
   readonly onSnapshot: (snap: Snapshot) => void
 }
 
-/** One message of `threads.watch` folded into a subscription's view and preview, each changed only if it changes. */
 const applyTo = (live: Live, message: ThreadMessage): Effect.Effect<void> =>
   Effect.andThen(
     SubscriptionRef.updateSome(live.view, (v) => {
@@ -126,15 +99,10 @@ const applyTo = (live: Live, message: ThreadMessage): Effect.Effect<void> =>
     }),
   )
 
-/**
- * Watches `task`'s thread into `view` and `preview` until interrupted. A subscription that drops waits for the
- * connection and subscribes again from the window's `seq`. One the host refuses (no such task) ends it, failed.
- */
 const watchThread = (task: TaskId, live: Live): Effect.Effect<void, never, HostClient | HostSession> =>
   Effect.gen(function* () {
     const client = yield* HostClient
     const session = yield* HostSession
-    // Subscribe after the atom that runs this has been built, not while it is (as the board's stream does).
     yield* Effect.yieldNow
     while (true) {
       const { snap } = yield* SubscriptionRef.get(live.view)
@@ -151,40 +119,24 @@ const watchThread = (task: TaskId, live: Live): Effect.Effect<void, never, HostC
         if (why === "interrupted") return yield* Effect.interrupt
         if ("final" in why) return yield* SubscriptionRef.update(live.view, (v) => ({ ...v, failed: why.final }))
       }
-      // Again once connected; not at once when this one never got going, so a host that keeps ending it is not asked
-      // in a loop.
       yield* session.connected.await
       if (!heard) yield* Effect.sleep("1 second")
     }
   })
 
-/** `"<host>\0<task>"`: the families below are keyed by a string, so the same thread is the same atom. */
 const refKey = (ref: ThreadRef): string => `${ref.host_id}\u0000${ref.task_id}`
-
-const parseKey = (key: string): { readonly host: HostId; readonly task: TaskId } => {
-  const [host = "", task = ""] = key.split("\u0000")
-  return { host: HostId.make(host), task: TaskId.make(task) }
+const parseKey = (key: string) => {
+  const [host_id = "", task_id = ""] = key.split("\u0000")
+  return { host_id, task_id, host: HostId.make(host_id), task: TaskId.make(task_id) }
 }
-
-/** How long a thread nobody shows stays subscribed, so going back to it soon shows it at once (the old KEEP_MS). */
-const KEEP = "10 seconds"
-
-/**
- * How many recently viewed threads keep their last snapshot in memory after their live subscription closes (HE-159):
- * returning to a task later resumes `threads.watch` with `since: snap.seq` instead of re-downloading the full window.
- */
-const MAX_CACHED_THREADS = 20
 
 const threadCacheAtom = Atom.make(() => new Map<string, Snapshot>()).pipe(Atom.keepAlive)
 
 const rememberThread = (cache: Map<string, Snapshot>, key: string, snap: Snapshot): void => {
   cache.delete(key)
   cache.set(key, snap)
-  while (cache.size > MAX_CACHED_THREADS) {
-    const oldest = cache.keys().next()
-    if (oldest.done === true) break
-    cache.delete(oldest.value)
-  }
+  const oldest = cache.size > 20 ? cache.keys().next() : undefined
+  if (oldest !== undefined && oldest.done !== true) cache.delete(oldest.value)
 }
 
 const liveByKey = Atom.family((key: string) => {
@@ -199,7 +151,6 @@ const liveByKey = Atom.family((key: string) => {
         const preview = yield* SubscriptionRef.make<Preview | null>(null)
         const onSnapshot = (snap: Snapshot) => rememberThread(cache, key, snap)
         const older = Effect.gen(function* () {
-          // Taken in one step, so two calls do not both load the same page.
           const before = yield* SubscriptionRef.modify(view, (v): readonly [number | undefined, ThreadView] =>
             v.loading || v.snap?.start === undefined || v.snap.start === 0 ? [undefined, v] : [v.snap.start, { ...v, loading: true }],
           )
@@ -218,18 +169,16 @@ const liveByKey = Atom.family((key: string) => {
         return live
       }),
     )
-    .pipe(Atom.setIdleTTL(KEEP))
+    .pipe(Atom.setIdleTTL("10 seconds"))
 })
 
 const viewByKey = Atom.family((key: string) =>
   hostRuntime(parseKey(key).host).subscriptionRef((get) => Effect.map(get.result(liveByKey(key)), (live) => live.view)),
 )
-
 const previewByKey = Atom.family((key: string) =>
   hostRuntime(parseKey(key).host).subscriptionRef((get) => Effect.map(get.result(liveByKey(key)), (live) => live.preview)),
 )
 
-/** Why a thread's host could not be reached, as the view says it. */
 const failure = (cause: Cause.Cause<unknown>): string => {
   const error = Option.getOrUndefined(Cause.findErrorOption(cause))
   return Predicate.isTagged(error, "Unavailable") && Predicate.hasProperty(error, "reason") && typeof error.reason === "string"
@@ -241,16 +190,9 @@ const threadByKey = Atom.family((key: string) =>
   Atom.make((get): ThreadView => {
     const result = get(viewByKey(key))
     if (AsyncResult.isSuccess(result)) return result.value
-    if (AsyncResult.isFailure(result)) return { ...emptyThreadView, failed: failure(result.cause) }
-    return emptyThreadView
+    return AsyncResult.isFailure(result) ? { ...emptyThreadView, failed: failure(result.cause) } : emptyThreadView
   }),
 )
-
-/**
- * A task's thread: a window of its last items, followed live, with the older pages `olderPage` has loaded. Subscribed
- * while something reads it and for ten seconds after.
- */
-export const threadAtom = (ref: ThreadRef): Atom.Atom<ThreadView> => threadByKey(refKey(ref))
 
 const threadPreviewByKey = Atom.family((key: string) =>
   Atom.make((get): Preview | null => {
@@ -259,20 +201,78 @@ const threadPreviewByKey = Atom.family((key: string) =>
   }),
 )
 
-/**
- * The reply being written in a task's thread, as streamed so far (the old deltas.ts): an atom of its own, so a token
- * changes only what shows it. Null when there is none. It comes with the thread's subscription (`threadAtom`).
- */
-export const threadPreviewAtom = (ref: ThreadRef): Atom.Atom<Preview | null> => threadPreviewByKey(refKey(ref))
-
 const olderByKey = Atom.family((key: string) => Atom.fn<void>()((_, get) => Effect.flatMap(get.result(liveByKey(key)), (live) => live.older)))
 
-/**
- * Loads the page of a thread's items before its window's start (`threads.page`, `PAGE_ITEMS` of them) and puts it in
- * front. The view's `loading` says while it does; nothing happens when there is nothing before, or a page is loading.
- */
+export const threadAtom = (ref: ThreadRef): Atom.Atom<ThreadView> => threadByKey(refKey(ref))
+export const threadPreviewAtom = (ref: ThreadRef): Atom.Atom<Preview | null> => threadPreviewByKey(refKey(ref))
 export const olderPage = (ref: ThreadRef): Atom.AtomResultFn<void, void, CallError<"threads.page"> | Unavailable | Cause.NoSuchElementError> =>
   olderByKey(refKey(ref))
-
-/** Subscribes to a thread again from scratch (a failed one, when asked to try again). */
 export const reloadThread = (ref: ThreadRef): Atom.Atom<unknown> => liveByKey(refKey(ref))
+
+// --- Composer send & unqueue ---
+
+export interface ComposerDraft {
+  readonly text: string
+  readonly files: ReadonlyArray<AttachmentRef>
+}
+
+export interface SendMessage {
+  readonly body: string
+  readonly sent: string
+  readonly files: ReadonlyArray<AttachmentRef>
+  readonly draft: Atom.Writable<ComposerDraft | null>
+  readonly onSent?: (() => void) | undefined
+  readonly queue?: boolean | undefined
+}
+
+const draftAfterSend = (draft: ComposerDraft, sent: string, files: ReadonlyArray<AttachmentRef>): ComposerDraft | null => {
+  const next = { text: afterSend(draft.text, sent), files: draft.files.filter((f) => !files.some((x) => x.id === f.id)) }
+  return next.text.trim() === "" && next.files.length === 0 ? null : next
+}
+
+export const draftWithQueued = (draft: ComposerDraft | null, queued: string): ComposerDraft | null => {
+  const { text, files } = splitAttachments(queued.trim())
+  if (text === "" && files.length === 0) return draft
+  const own = draft?.text ?? ""
+  return { text: own.trim() ? (text ? `${text}\n\n${own}` : own) : text, files: [...files, ...(draft?.files ?? [])] }
+}
+
+const inFlightByKey = Atom.family((_key: string) => Atom.make(0).pipe(Atom.keepAlive))
+export const sendingAtom = (ref: ThreadRef): Atom.Atom<number> => inFlightByKey(refKey(ref))
+
+const sendByKey = Atom.family((key: string) => {
+  const { host_id, task } = parseKey(key)
+  const count = inFlightByKey(key)
+  return Atom.fn<SendMessage>()(
+    Effect.fnUntraced(function* (message) {
+      const registry = yield* AtomRegistry.AtomRegistry
+      registry.update(count, (n) => n + 1)
+      const updated = yield* callRpc(host_id, "tasks.send", {
+        id: task,
+        text: message.body,
+        ...(message.queue === true ? { queue: true } : {}),
+      }).pipe(Effect.ensuring(Effect.sync(() => registry.update(count, (n) => Math.max(0, n - 1)))))
+      const draft = registry.get(message.draft)
+      if (draft !== null) registry.set(message.draft, draftAfterSend(draft, message.sent, message.files))
+      message.onSent?.()
+      return updated
+    }),
+    { concurrent: true },
+  ).pipe(Atom.keepAlive)
+})
+
+const dropByKey = Atom.family((key: string) => {
+  const { host_id, task } = parseKey(key)
+  return Atom.fn<Atom.Writable<ComposerDraft | null>>()(
+    Effect.fnUntraced(function* (draft) {
+      const registry = yield* AtomRegistry.AtomRegistry
+      const updated = yield* callRpc(host_id, "tasks.dropQueued", { id: task })
+      registry.set(draft, draftWithQueued(registry.get(draft), updated.queued_message ?? ""))
+      return updated
+    }),
+  ).pipe(Atom.keepAlive)
+})
+
+export const sendMessage = (ref: ThreadRef): Atom.AtomResultFn<SendMessage, Task, CallError<"tasks.send">> => sendByKey(refKey(ref))
+export const unqueueMessage = (ref: ThreadRef): Atom.AtomResultFn<Atom.Writable<ComposerDraft | null>, Task, CallError<"tasks.dropQueued">> =>
+  dropByKey(refKey(ref))

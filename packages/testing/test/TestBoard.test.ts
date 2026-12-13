@@ -8,8 +8,7 @@ import { tempDir, TestBoard } from "../src/TestBoard.ts"
 describe("TestBoard", () => {
   it.effect("builds the whole server on an in-memory database and a temp data folder", () =>
     Effect.gen(function* () {
-      const about = yield* About
-      const info = yield* about.info
+      const info = yield* (yield* About).info
       assert.strictEqual(info.read_only, false)
       assert.isTrue(info.data_dir.includes("huntaway-test-"))
     }).pipe(Effect.provide(TestBoard()), Effect.scoped),
@@ -29,8 +28,6 @@ describe("TestBoard", () => {
     }).pipe(Effect.provide(NodeServices.layer)),
   )
 
-  // HE-121: a test's scope closes before the board it runs on, whose fibers (a run's launch adding its worktree) may
-  // still run git in a repository the test made.
   it.effect("a temp folder made on a test board outlives the test's scope and goes with the board", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem

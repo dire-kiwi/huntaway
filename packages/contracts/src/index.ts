@@ -1,96 +1,43 @@
 export * from "./agentConfig.ts"
-// 6.4: skills and MCP servers.
 export * from "./agentTools.ts"
 export * from "./approval.ts"
-// 6.7: the assistant.
 export * from "./assistant.ts"
 export * from "./attachment.ts"
-// 6.5
 export * from "./automation.ts"
 export * from "./capabilities.ts"
-// The RPC serialization, with room for a big board's snapshot.
-export * from "./rpc/serialization.ts"
-// 6.10: computer use.
 export * from "./desktop.ts"
-// HE-91: paired devices.
 export * from "./device.ts"
-export * from "./rpc/devices.ts"
-// HE-35: Spaces.
-export * from "./space.ts"
-// HE-49: teleport sign-ins into a Space.
-export * from "./teleport.ts"
 export * from "./dirs.ts"
 export * from "./errors.ts"
 export * from "./events.ts"
 export * from "./experiments.ts"
 export * from "./host.ts"
 export * from "./ids.ts"
-export * from "./link.ts"
-// HE-127: learning subjects.
-export * from "./learning.ts"
-// HE-137: a subject's guide on the board: its pages, the files its editors show, the questions asked on it.
-export * from "./learningGuide.ts"
-export * from "./rpc/learningGuide.ts"
-export * from "./rpc/learning.ts"
-// HE-148: the images agents generated.
 export * from "./image.ts"
-export * from "./rpc/images.ts"
+export * from "./learning.ts"
+export * from "./learningGuide.ts"
+export * from "./link.ts"
 export * from "./pen.ts"
-// HE-34: plugins.
 export * from "./plugin.ts"
-export * from "./rpc/plugins.ts"
-// HE-89: dictation.
-export * from "./speech.ts"
-export * from "./rpc/speech.ts"
 export * from "./profile.ts"
 export * from "./project.ts"
-export * from "./rpc/agentTools.ts"
-// 6.7
-export * from "./rpc/assistant.ts"
 export * from "./push.ts"
-export * from "./rpc/admin.ts"
+export * from "./rpc/agents.ts"
 export * from "./rpc/analytics.ts"
-export * from "./rpc/approvalRules.ts"
-// 6.11: Asana, config archives, fan-outs, adding a project from GitHub.
-export * from "./rpc/asana.ts"
-export * from "./rpc/configArchives.ts"
-export * from "./rpc/fanout.ts"
-export * from "./rpc/githubRepos.ts"
-export * from "./rpc/attachments.ts"
-// 6.5
-export * from "./rpc/automations.ts"
 export * from "./rpc/board.ts"
-export * from "./rpc/checkpoints.ts"
-// 6.10: computer use.
-export * from "./rpc/desktop.ts"
-// HE-35: Spaces.
-export * from "./rpc/spaces.ts"
-// HE-49: teleport.
-export * from "./rpc/teleport.ts"
 export * from "./rpc/git.ts"
-export * from "./rpc/host.ts"
-export * from "./rpc/hub.ts"
 export * from "./rpc/HostRpcs.ts"
-export * from "./rpc/link.ts"
-export * from "./rpc/pens.ts"
-export * from "./rpc/permissions.ts"
-export * from "./rpc/profiles.ts"
-export * from "./rpc/projects.ts"
-export * from "./rpc/push.ts"
-export * from "./rpc/settingsSync.ts"
+export * from "./rpc/interactive.ts"
+export * from "./rpc/network.ts"
 export * from "./rpc/tasks.ts"
-// 6.1
-export * from "./rpc/terminal.ts"
-export * from "./rpc/browser.ts"
-export * from "./rpc/taskDocuments.ts"
-export * from "./rpc/telemetry.ts"
-export * from "./rpc/threads.ts"
-export * from "./rpc/tools.ts"
-export * from "./rpc/workflows.ts"
+export * from "./rpc/workspace.ts"
 export * from "./session.ts"
 export * from "./settingsSync.ts"
+export * from "./space.ts"
+export * from "./speech.ts"
 export * from "./task.ts"
 export * from "./taskWire.ts"
+export * from "./teleport.ts"
 export * from "./thread/Command.ts"
 export * from "./thread/Event.ts"
 export * from "./thread/Item.ts"

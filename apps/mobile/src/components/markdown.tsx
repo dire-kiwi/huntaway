@@ -1,18 +1,14 @@
-import type { Nodes, Parents, Root, RootContent } from "mdast"
+import type { Nodes, Parents, Root } from "mdast"
 import { fromMarkdown } from "mdast-util-from-markdown"
 import { gfmFromMarkdown } from "mdast-util-gfm"
 import { gfm } from "micromark-extension-gfm"
 import { createContext, memo, type ReactNode, useContext } from "react"
 import { Platform, ScrollView, StyleSheet, Text, View } from "react-native"
-import { openMessageLink } from "../state/open"
+import { openMessageLink } from "../state/board"
 import { colors } from "../theme"
 
-// Markdown as React Native views (the old app's markdown.tsx): parsed with mdast-util-from-markdown (GitHub's flavour),
-// as the web board's is, and drawn here, so there is no web view or HTML. Images aren't fetched; a link to one of the
-// board's documents or tasks opens in the app (HE-99), any other in the browser.
-
-/** What the text is in, when that is over the screen (a sheet): closed when a link opens something in the app under it. */
 const Leave = createContext<(() => void) | undefined>(undefined)
+const mono = Platform.select({ ios: "Menlo", default: "monospace" })
 
 function Link({ url, children }: { readonly url: string; readonly children: ReactNode }) {
   const leave = useContext(Leave)
@@ -36,13 +32,9 @@ export function parseMarkdown(text: string): Root {
   }
 }
 
-const mono = Platform.select({ ios: "Menlo", default: "monospace" })
+const inline = (nodes: ReadonlyArray<Nodes>, key: string): Array<ReactNode> => nodes.map((n, i) => inlineNode(n, `${key}${i}`))
 
-const childrenOf = (n: Nodes): ReadonlyArray<RootContent> => ("children" in n ? n.children : [])
-
-function inline(nodes: ReadonlyArray<Nodes>, key: string): Array<ReactNode> {
-  return nodes.map((n, i) => inlineNode(n, `${key}${i}`))
-}
+const INLINE_STYLE = { strong: "strong", emphasis: "em", delete: "del" } as const
 
 function inlineNode(n: Nodes, k: string): ReactNode {
   if (n.type === "text" || n.type === "html") return n.value
@@ -60,15 +52,21 @@ function inlineNode(n: Nodes, k: string): ReactNode {
         {inline(n.children, k)}
       </Link>
     )
-  const style = n.type === "strong" ? st.strong : n.type === "emphasis" ? st.em : n.type === "delete" ? st.del : undefined
-  return style === undefined ? (
-    inline(childrenOf(n), k)
-  ) : (
-    <Text key={k} style={style}>
-      {inline(childrenOf(n), k)}
+  const kids = "children" in n ? inline(n.children, k) : []
+  const key = n.type === "strong" || n.type === "emphasis" || n.type === "delete" ? INLINE_STYLE[n.type] : undefined
+  return key ? (
+    <Text key={k} style={st[key]}>
+      {kids}
     </Text>
+  ) : (
+    kids
   )
 }
+
+const bulletOf = (checked: boolean | null | undefined, n: number | null): string =>
+  checked === true ? "☑" : checked === false ? "☐" : n === null ? "•" : `${n}.`
+
+const blocks = (parent: Parents, key: string): Array<ReactNode> => parent.children.map((c, i) => block(c, `${key}.${i}`))
 
 function block(n: Nodes, key: string): ReactNode {
   if (n.type === "paragraph" || n.type === "html")
@@ -126,18 +124,6 @@ function block(n: Nodes, key: string): ReactNode {
   return "children" in n ? <View key={key}>{blocks(n, key)}</View> : null
 }
 
-/** A list item's marker: its checkbox, its number, or a bullet. */
-const bulletOf = (checked: boolean | null | undefined, n: number | null): string => {
-  if (checked === true) return "☑"
-  if (checked === false) return "☐"
-  return n === null ? "•" : `${n}.`
-}
-
-function blocks(parent: Parents, key: string): Array<ReactNode> {
-  return parent.children.map((c, i) => block(c, `${key}.${i}`))
-}
-
-/** Markdown text, drawn. `onLeave`: a link in it opened a document or a task in the app (a sheet it is in closes). */
 export const Markdown = memo(function Markdown({ text, onLeave }: { readonly text: string; readonly onLeave?: () => void }) {
   return (
     <Leave.Provider value={onLeave}>

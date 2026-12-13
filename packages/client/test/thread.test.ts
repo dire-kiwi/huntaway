@@ -20,175 +20,100 @@ import {
 import { fakeHost } from "./fakeHost.ts"
 import { fakeThread, message } from "./fakeThread.ts"
 import { task } from "./fixtures.ts"
-import { registryFor, until } from "./registry.ts"
+import { mount, registryFor, until } from "./registry.ts"
 
 const T1 = TaskId.make("task-1")
-
-/** `n` replies, `Reply 0` first. */
 const replies = (n: number, from = 0): ReadonlyArray<Item> => Array.from({ length: n }, (_, i) => message(`m${from + i}`, `Reply ${from + i}`))
-
-/** The texts of the thread's items, in order. */
 const texts = (items: ReadonlyArray<Item> | undefined): ReadonlyArray<string> => (items ?? []).map((i) => ("text" in i ? i.text : i.id))
+const preview = (offset: number, text: string, item_id = "stream:1"): ThreadMessage => ({ type: "preview", thread_id: T1, seq: 0, item_id, offset, text })
 
-/** A thread of `items` on a fake host, and a registry whose atoms reach it, with the thread's view mounted. */
 const setup = (items: ReadonlyArray<Item> = []) =>
   Effect.gen(function* () {
     const host = yield* fakeHost("host-a")
     const thread = fakeThread(host, T1, items)
     const registry = yield* registryFor(host)
     const ref = { host_id: host.id, task_id: T1 }
-    const unmount = registry.mount(threadAtom(ref))
-    yield* Effect.addFinalizer(() => Effect.sync(unmount))
+    yield* mount(registry, threadAtom(ref))
     return { host, thread, registry, ref }
   })
 
-describe("threadAtom", () => {
-  it.effect("shows a window of the thread's last items, then its events as they come", () =>
+describe("threadAtom & preview", () => {
+  it.effect("streams window, live updates, unknown events, drops, cache resume, and previews", () =>
     Effect.gen(function* () {
       const { thread, registry, ref } = yield* setup(replies(3))
+      yield* mount(registry, threadPreviewAtom(ref))
       const first = yield* until(registry, threadAtom(ref), (v) => v.snap !== null)
-      expect(texts(first.snap?.items)).toEqual(["Reply 0", "Reply 1", "Reply 2"])
-      expect(thread.watches).toEqual([undefined])
+      expect([texts(first.snap?.items), thread.watches]).toEqual([["Reply 0", "Reply 1", "Reply 2"], [undefined]])
       yield* thread.emit({ type: "item.added", item: message("m3", "Reply 3") })
       const next = yield* until(registry, threadAtom(ref), (v) => v.snap?.items.length === 4)
-      expect(texts(next.snap?.items).at(-1)).toBe("Reply 3")
-      // What the event left as it was keeps its identity, so its row does not draw again.
-      expect(next.snap?.items[0]).toBe(first.snap?.items[0])
+      expect([texts(next.snap?.items).at(-1), next.snap?.items[0] === first.snap?.items[0]]).toEqual(["Reply 3", true])
       yield* thread.emit({ type: "item.updated", item_id: "m1", patch: { text: "Reply 1, edited" } })
       const edited = yield* until(registry, threadAtom(ref), (v) => v.snap?.seq === 2)
       expect(texts(edited.snap?.items)).toEqual(["Reply 0", "Reply 1, edited", "Reply 2", "Reply 3"])
+
+      yield* thread.send(preview(0, "Hel"))
+      yield* thread.send(preview(3, "lo"))
+      yield* thread.send(preview(3, "lo, world"))
+      yield* until(registry, threadPreviewAtom(ref), (p) => p?.text === "Hello, world")
+      expect(registry.get(threadAtom(ref))).toBe(edited)
+      yield* thread.send(preview(0, "Next", "stream:2"))
+      yield* until(registry, threadPreviewAtom(ref), (p) => p?.text === "Next")
+      yield* thread.emit({ type: "item.added", item: message("m4", "Next one") })
+      yield* until(registry, threadPreviewAtom(ref), (p) => p === null)
+
+      yield* thread.send({ type: "thread.renamed", thread_id: T1, seq: 4 })
+      const counted = yield* until(registry, threadAtom(ref), (v) => v.unknown === 1)
+      expect(counted.snap?.seq).toBe(4)
+
+      yield* thread.drop
+      yield* thread.emit({ type: "item.added", item: message("m5", "Reply 5") })
+      const back = yield* until(registry, threadAtom(ref), (v) => v.snap?.seq === 5)
+      expect([texts(back.snap?.items).at(-1), thread.watches]).toEqual(["Reply 5", [undefined, 4]])
+
+      registry.refresh(reloadThread(ref))
+      yield* thread.emit({ type: "item.added", item: message("m6", "Reply 6") })
+      const reopened = yield* until(registry, threadAtom(ref), (v) => v.snap?.seq === 6)
+      expect([texts(reopened.snap?.items).at(-1), thread.watches]).toEqual(["Reply 6", [undefined, 4, 5]])
     }).pipe(Effect.scoped),
   )
 
-  it.effect("asks for a window of WINDOW_ITEMS, and loads the pages before it a page at a time", () =>
+  it.effect("pages older items on demand and updates items inside loaded pages", () =>
     Effect.gen(function* () {
       const { thread, registry, ref } = yield* setup(replies(WINDOW_ITEMS + PAGE_ITEMS + 100))
       const first = yield* until(registry, threadAtom(ref), (v) => v.snap !== null)
-      expect(first.snap?.start).toBe(PAGE_ITEMS + 100)
-      expect(first.snap?.items.length).toBe(WINDOW_ITEMS)
+      expect([first.snap?.start, first.snap?.items.length]).toEqual([PAGE_ITEMS + 100, WINDOW_ITEMS])
       const older = olderPage(ref)
-      const unmount = registry.mount(older)
-      yield* Effect.addFinalizer(() => Effect.sync(unmount))
+      yield* mount(registry, older)
       registry.set(older, undefined)
       const paged = yield* until(registry, threadAtom(ref), (v) => v.snap?.start === 100 && !v.loading)
-      expect(texts(paged.snap?.items)[0]).toBe("Reply 100")
-      expect(paged.snap?.items.length).toBe(WINDOW_ITEMS + PAGE_ITEMS)
+      expect([texts(paged.snap?.items)[0], paged.snap?.items.length]).toEqual(["Reply 100", WINDOW_ITEMS + PAGE_ITEMS])
       registry.set(older, undefined)
       const whole = yield* until(registry, threadAtom(ref), (v) => v.snap?.start === undefined && !v.loading)
-      expect(texts(whole.snap?.items)[0]).toBe("Reply 0")
-      expect(thread.pages).toEqual([PAGE_ITEMS + 100, 100])
-      // There is nothing before the first item: nothing is asked.
+      expect([texts(whole.snap?.items)[0], thread.pages]).toEqual(["Reply 0", [PAGE_ITEMS + 100, 100]])
       registry.set(older, undefined)
       yield* until(registry, older, (r) => r._tag === "Success" && !r.waiting)
       expect(thread.pages).toEqual([PAGE_ITEMS + 100, 100])
-    }).pipe(Effect.scoped),
-  )
-
-  it.effect("an event for an item of a page loaded since changes it there", () =>
-    Effect.gen(function* () {
-      const { thread, registry, ref } = yield* setup(replies(WINDOW_ITEMS + 10))
-      yield* until(registry, threadAtom(ref), (v) => v.snap !== null)
-      const older = olderPage(ref)
-      const unmount = registry.mount(older)
-      yield* Effect.addFinalizer(() => Effect.sync(unmount))
-      registry.set(older, undefined)
-      yield* until(registry, threadAtom(ref), (v) => v.snap !== null && v.snap.start === undefined && v.snap.items.length === WINDOW_ITEMS + 10)
       yield* thread.emit({ type: "item.updated", item_id: "m2", patch: { text: "An old one, edited" } })
       const after = yield* until(registry, threadAtom(ref), (v) => v.snap?.seq === 1)
       expect(texts(after.snap?.items)[2]).toBe("An old one, edited")
     }).pipe(Effect.scoped),
   )
 
-  it.effect("a dropped subscription continues from the last event it had, with what it missed", () =>
+  it.effect("fails cleanly on missing task and ignores events before snapshot", () =>
     Effect.gen(function* () {
-      const { thread, registry, ref } = yield* setup(replies(2))
-      yield* until(registry, threadAtom(ref), (v) => v.snap !== null)
-      yield* thread.emit({ type: "item.added", item: message("m2", "Reply 2") })
-      yield* until(registry, threadAtom(ref), (v) => v.snap?.seq === 1)
-      yield* thread.drop
-      // While it was away.
-      yield* thread.emit({ type: "item.added", item: message("m3", "Reply 3") })
-      const back = yield* until(registry, threadAtom(ref), (v) => v.snap?.seq === 2)
-      expect(texts(back.snap?.items)).toEqual(["Reply 0", "Reply 1", "Reply 2", "Reply 3"])
-      expect(thread.watches).toEqual([undefined, 1])
-    }).pipe(Effect.scoped),
-  )
-
-  it.effect("counts the events of a type it does not know, and goes on", () =>
-    Effect.gen(function* () {
-      const { thread, registry, ref } = yield* setup(replies(1))
-      yield* until(registry, threadAtom(ref), (v) => v.snap !== null)
-      yield* thread.send({ type: "thread.renamed", thread_id: T1, seq: 1 })
-      const counted = yield* until(registry, threadAtom(ref), (v) => v.unknown === 1)
-      expect(counted.snap?.seq).toBe(1)
-      yield* thread.emit({ type: "item.added", item: message("m1", "Reply 1") })
-      yield* until(registry, threadAtom(ref), (v) => texts(v.snap?.items).includes("Reply 1"))
-    }).pipe(Effect.scoped),
-  )
-
-  it.effect("a task its host does not have is failed, not loading for ever", () =>
-    Effect.gen(function* () {
+      expect(applyThreadMessage(emptyThreadView, { type: "item.added", thread_id: T1, seq: 1, item: message("m0", "x") })).toBe(emptyThreadView)
       const host = yield* fakeHost("host-a")
       fakeThread(host, T1)
       const registry = yield* registryFor(host)
       const ref = { host_id: host.id, task_id: "task-gone" }
-      const unmount = registry.mount(threadAtom(ref))
-      yield* Effect.addFinalizer(() => Effect.sync(unmount))
+      yield* mount(registry, threadAtom(ref))
       const failed = yield* until(registry, threadAtom(ref), (v) => v.failed !== null)
       expect(failed.snap).toBeNull()
     }).pipe(Effect.scoped),
   )
-
-  it.effect("caches the last snapshot when a subscription closes so reopening resumes with since (HE-159)", () =>
-    Effect.gen(function* () {
-      const { thread, registry, ref } = yield* setup(replies(2))
-      yield* until(registry, threadAtom(ref), (v) => v.snap !== null)
-      yield* thread.emit({ type: "item.added", item: message("m2", "Reply 2") })
-      yield* until(registry, threadAtom(ref), (v) => v.snap?.seq === 1)
-      // Force the live subscription to close and rebuild (simulating idle TTL expiry on task switch).
-      registry.refresh(reloadThread(ref))
-      yield* thread.emit({ type: "item.added", item: message("m3", "Reply 3") })
-      const reopened = yield* until(registry, threadAtom(ref), (v) => v.snap?.seq === 2)
-      expect(texts(reopened.snap?.items)).toEqual(["Reply 0", "Reply 1", "Reply 2", "Reply 3"])
-      expect(thread.watches).toEqual([undefined, 1])
-    }).pipe(Effect.scoped),
-  )
 })
 
-/** Streamed text for the reply `item_id`. */
-const preview = (offset: number, text: string, item_id = "stream:1"): ThreadMessage => ({ type: "preview", thread_id: T1, seq: 0, item_id, offset, text })
-
-describe("threadPreviewAtom", () => {
-  it.effect("is the reply being written, apart from the thread; it ends when the reply is saved", () =>
-    Effect.gen(function* () {
-      const { thread, registry, ref } = yield* setup(replies(1))
-      const unmount = registry.mount(threadPreviewAtom(ref))
-      yield* Effect.addFinalizer(() => Effect.sync(unmount))
-      const view = yield* until(registry, threadAtom(ref), (v) => v.snap !== null)
-      yield* thread.send(preview(0, "Hel"))
-      yield* thread.send(preview(3, "lo"))
-      // Overlapping text is skipped.
-      yield* thread.send(preview(3, "lo, world"))
-      yield* until(registry, threadPreviewAtom(ref), (p) => p?.text === "Hello, world")
-      // A token does not change the thread.
-      expect(registry.get(threadAtom(ref))).toBe(view)
-      // Another reply starts afresh.
-      yield* thread.send(preview(0, "Next", "stream:2"))
-      yield* until(registry, threadPreviewAtom(ref), (p) => p?.text === "Next")
-      yield* thread.emit({ type: "item.added", item: message("m1", "Next one") })
-      yield* until(registry, threadPreviewAtom(ref), (p) => p === null)
-    }).pipe(Effect.scoped),
-  )
-})
-
-describe("applyThreadMessage", () => {
-  it("changes nothing for an event before the first snapshot, and keeps the view for one it has", () => {
-    const event: ThreadMessage = { type: "item.added", thread_id: T1, seq: 1, item: message("m0", "x") }
-    expect(applyThreadMessage(emptyThreadView, event)).toBe(emptyThreadView)
-  })
-})
-
-describe("sendMessage", () => {
+describe("sendMessage & unqueueMessage", () => {
   const sendSetup = Effect.gen(function* () {
     const { host, registry, ref } = yield* setup()
     const answer = yield* Deferred.make<Task>()
@@ -199,7 +124,7 @@ describe("sendMessage", () => {
     return { host, registry, ref, answer, draft }
   })
 
-  it.effect("takes only what was sent off the draft: what was typed meanwhile stays", () =>
+  it.effect("strips sent portion from draft, outlives unmounted composer, and preserves draft on failure", () =>
     Effect.gen(function* () {
       const { host, registry, ref, answer, draft } = yield* sendSetup
       const send = sendMessage(ref)
@@ -209,44 +134,31 @@ describe("sendMessage", () => {
       expect(host.calls.filter(([m]) => m === "tasks.send")).toEqual([
         ["tasks.send", { id: T1, text: "Fix the footer\n\nAttached files:\n- /x/attachments/f1/a.png" }],
       ])
-      // Typed while it was sending.
       registry.set(draft, { text: "Fix the footer\n\nand the header", files: sent?.files ?? [] })
       yield* Deferred.succeed(answer, task())
       yield* until(registry, sendingAtom(ref), (n) => n === 0)
       expect(registry.get(draft)).toEqual({ text: "and the header", files: [] })
-    }).pipe(Effect.scoped),
-  )
 
-  it.effect("outlives the composer that started it", () =>
-    Effect.gen(function* () {
-      const { registry, ref, answer, draft } = yield* sendSetup
-      const send = sendMessage(ref)
-      // The composer mounts the send while it is shown, and is closed before the host answers.
-      const unmount = registry.mount(send)
-      registry.set(send, { body: "Fix the footer", sent: "Fix the footer", files: [], draft })
-      yield* until(registry, sendingAtom(ref), (n) => n === 1)
+      const s2 = yield* sendSetup
+      const send2 = sendMessage(s2.ref)
+      const unmount = s2.registry.mount(send2)
+      s2.registry.set(send2, { body: "Fix the footer", sent: "Fix the footer", files: [], draft: s2.draft })
+      yield* until(s2.registry, sendingAtom(s2.ref), (n) => n === 1)
       unmount()
-      yield* Deferred.succeed(answer, task())
-      yield* until(registry, sendingAtom(ref), (n) => n === 0)
-      expect(registry.get(draft)).toEqual({ text: "", files: [{ id: "f1", name: "a.png", path: "/x/attachments/f1/a.png" }] })
+      yield* Deferred.succeed(s2.answer, task())
+      yield* until(s2.registry, sendingAtom(s2.ref), (n) => n === 0)
+      expect(s2.registry.get(s2.draft)).toEqual({ text: "", files: [{ id: "f1", name: "a.png", path: "/x/attachments/f1/a.png" }] })
+
+      const s3 = yield* sendSetup
+      s3.host.on("tasks.send", () => Effect.fail({ _tag: "Conflict" }))
+      const send3 = sendMessage(s3.ref)
+      s3.registry.set(send3, { body: "Fix the footer", sent: "Fix the footer", files: [], draft: s3.draft })
+      yield* until(s3.registry, send3, (r) => r._tag === "Failure")
+      expect([s3.registry.get(s3.draft)?.text, s3.registry.get(sendingAtom(s3.ref))]).toEqual(["Fix the footer", 0])
     }).pipe(Effect.scoped),
   )
 
-  it.effect("a send the host refuses leaves the draft as it is", () =>
-    Effect.gen(function* () {
-      const { host, registry, ref, draft } = yield* sendSetup
-      host.on("tasks.send", () => Effect.fail({ _tag: "Conflict" }))
-      const send = sendMessage(ref)
-      registry.set(send, { body: "Fix the footer", sent: "Fix the footer", files: [], draft })
-      yield* until(registry, send, (r) => r._tag === "Failure")
-      expect(registry.get(draft)?.text).toBe("Fix the footer")
-      expect(registry.get(sendingAtom(ref))).toBe(0)
-    }).pipe(Effect.scoped),
-  )
-})
-
-describe("unqueueMessage", () => {
-  it.effect("puts the queued message back in front of the draft, with its files", () =>
+  it.effect("prepends unqueued message and files to draft", () =>
     Effect.gen(function* () {
       const { host, registry, ref } = yield* setup()
       host.on("tasks.dropQueued", () => Effect.succeed(task({ queued_message: "Queued one\n\nAttached files:\n- /x/attachments/f2/b.txt" })))
@@ -256,11 +168,8 @@ describe("unqueueMessage", () => {
       yield* until(registry, unqueue, (r) => r._tag === "Success")
       expect(registry.get(draft)).toEqual({ text: "Queued one\n\nTyped", files: [{ id: "f2", name: "b.txt", path: "/x/attachments/f2/b.txt" }] })
       expect(host.calls.filter(([m]) => m === "tasks.dropQueued")).toEqual([["tasks.dropQueued", { id: T1 }]])
+      expect(draftWithQueued(null, "")).toBeNull()
+      expect(draftWithQueued(null, "Queued")).toEqual({ text: "Queued", files: [] })
     }).pipe(Effect.scoped),
   )
-
-  it("puts nothing back when nothing was queued", () => {
-    expect(draftWithQueued(null, "")).toBeNull()
-    expect(draftWithQueued(null, "Queued")).toEqual({ text: "Queued", files: [] })
-  })
 })

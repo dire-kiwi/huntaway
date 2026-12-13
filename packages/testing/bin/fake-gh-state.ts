@@ -1,150 +1,159 @@
-// The fake GitHub's state as fake-gh.ts reads and writes it (its schema for tests is src/fakeGitHub.ts): accounts,
-// repositories with their pull requests, issues, runs and stacks, gh's help texts, exact-argument routes and the calls log.
-
 export type Json = Record<string, unknown>
 
-export interface Account {
+export interface FakeAccount {
   host: string
   login: string
   token: string
-  active?: boolean
+  active?: boolean | undefined
 }
-export interface Check {
+
+export interface FakeCheck {
   name: string
   state: string
   bucket: string
-  workflow?: string
-  link?: string
-  startedAt?: string
-  completedAt?: string
-  id?: number
-  conclusion?: string
-  required?: boolean
-  kind?: string
-  suite?: { id: number; status: string }
+  workflow?: string | undefined
+  link?: string | undefined
+  startedAt?: string | undefined
+  completedAt?: string | undefined
+  id?: number | undefined
+  conclusion?: string | undefined
+  required?: boolean | undefined
+  kind?: "check" | "status" | undefined
+  suite?: { readonly id: number; readonly status: string } | undefined
 }
-export interface Comment {
+
+export interface FakeRemark {
   author: string
+  authorAssociation?: string | undefined
+  id?: string | undefined
+  bot?: boolean | undefined
+  url?: string | undefined
+}
+
+export interface FakeComment extends FakeRemark {
   body: string
-  createdAt?: string
-  authorAssociation?: string
-  id?: string
-  bot?: boolean
-  url?: string
+  createdAt?: string | undefined
 }
-export interface Review {
-  author: string
+
+export interface FakeReview extends FakeRemark {
   state: string
-  body?: string
-  submittedAt?: string
-  authorAssociation?: string
-  id?: string
-  bot?: boolean
-  url?: string
+  body?: string | undefined
+  submittedAt?: string | undefined
 }
-export interface ThreadComment {
-  author: string
-  body: string
-  id?: string
-  createdAt?: string
-  authorAssociation?: string
-  bot?: boolean
-  url?: string
-  line?: number | null
+
+export interface FakeThreadComment extends FakeComment {
+  line?: number | null | undefined
 }
-export interface Thread {
+
+export interface FakeThread {
   path: string
-  comments: Array<ThreadComment>
+  comments: ReadonlyArray<FakeThreadComment>
 }
-export interface Pull {
+
+export interface FakePull {
   number: number
   title: string
   body: string
   state: string
-  isDraft?: boolean
+  isDraft?: boolean | undefined
   head: string
   base: string
-  headOid?: string
-  author?: string
-  mergeable?: string
-  mergeStateStatus?: string
-  reviewDecision?: string
-  isCrossRepository?: boolean
-  checks?: Array<Check>
-  comments?: Array<Comment>
-  reviews?: Array<Review>
-  diff?: string
-  stack?: number | null
-  merged_at?: string | null
-  mergeMethod?: string
-  autoMerge?: boolean
-  deletedBranch?: boolean
-  mergeAsync?: string
-  mergeAsyncPending?: boolean
-  reviewThreads?: Array<Thread>
-  threadsPage?: number
-  unreadable?: string
-  mergeableState?: string
-  rebasedTo?: string
+  headOid?: string | undefined
+  author?: string | undefined
+  mergeable?: string | undefined
+  mergeStateStatus?: string | undefined
+  reviewDecision?: string | undefined
+  isCrossRepository?: boolean | undefined
+  checks?: ReadonlyArray<FakeCheck> | undefined
+  comments?: ReadonlyArray<FakeComment> | undefined
+  reviews?: ReadonlyArray<FakeReview> | undefined
+  diff?: string | undefined
+  stack?: number | null | undefined
+  merged_at?: string | null | undefined
+  mergeMethod?: string | undefined
+  autoMerge?: boolean | undefined
+  deletedBranch?: boolean | undefined
+  mergeAsync?: "merged" | "pending" | "failed" | undefined
+  mergeAsyncPending?: boolean | undefined
+  reviewThreads?: ReadonlyArray<FakeThread> | undefined
+  threadsPage?: number | undefined
+  unreadable?: string | undefined
+  mergeableState?: string | undefined
+  rebasedTo?: string | undefined
 }
-export interface Issue {
+
+export interface FakeIssue {
   number: number
   title: string
   body: string
   state: string
-  author?: string
-  labels?: Array<string>
-  comments?: Array<Comment>
+  author?: string | undefined
+  labels?: ReadonlyArray<string> | undefined
+  comments?: ReadonlyArray<FakeComment> | undefined
 }
-export interface Run {
+
+export interface FakeRun {
   databaseId: number
-  workflowName?: string
-  displayTitle?: string
-  headBranch?: string
-  event?: string
-  status?: string
-  conclusion?: string
-  url?: string
-  createdAt?: string
-  log?: string
+  workflowName?: string | undefined
+  displayTitle?: string | undefined
+  headBranch?: string | undefined
+  event?: string | undefined
+  status?: string | undefined
+  conclusion?: string | undefined
+  url?: string | undefined
+  createdAt?: string | undefined
+  log?: string | undefined
 }
-export interface Repo {
-  default_branch?: string
-  // 6.11: what a list of repositories shows, who else sees it or contributed to it, and where a clone of it comes from.
-  description?: string | null
-  private?: boolean
-  fork?: boolean
-  archived?: boolean
-  pushed_at?: string | null
-  collaborators?: Array<string>
-  contributors?: Array<string>
-  source?: string
-  cloneFails?: string
-  cloneBreaks?: "checkout" | "after"
-  created?: boolean
-  pushed?: boolean
-  pulls?: Array<Pull>
-  issues?: Array<Issue>
-  runs?: Array<Run>
-  stacks?: Record<string, Array<number>>
-  jobs?: Record<string, string>
+
+export interface FakeRepo {
+  default_branch?: string | undefined
+  description?: string | null | undefined
+  private?: boolean | undefined
+  fork?: boolean | undefined
+  archived?: boolean | undefined
+  pushed_at?: string | null | undefined
+  collaborators?: ReadonlyArray<string> | undefined
+  contributors?: ReadonlyArray<string> | undefined
+  source?: string | undefined
+  cloneFails?: string | undefined
+  cloneBreaks?: "checkout" | "after" | undefined
+  created?: boolean | undefined
+  pushed?: boolean | undefined
+  pulls?: ReadonlyArray<FakePull> | undefined
+  issues?: ReadonlyArray<FakeIssue> | undefined
+  runs?: ReadonlyArray<FakeRun> | undefined
+  stacks?: Readonly<Record<string, ReadonlyArray<number>>> | undefined
+  jobs?: Readonly<Record<string, string>> | undefined
 }
-export interface Route {
-  stdout?: string
-  stderr?: string
-  code?: number
+
+export interface FakeRoute {
+  stdout?: string | undefined
+  stderr?: string | undefined
+  code?: number | undefined
   json?: unknown
 }
-export interface State {
-  accounts?: Array<Account>
-  // 6.11: an account's organizations (by login), gh's clone protocol by host, and why a `repo create` or its push fails.
-  orgs?: Record<string, Array<string>>
-  gitProtocol?: Record<string, string>
-  createFails?: string
-  pushFails?: string
-  defaultRepo?: string | null
-  repos?: Record<string, Repo>
-  help?: Record<string, string>
-  routes?: Record<string, Route>
-  calls?: Array<Json>
+
+export interface FakeGhCall {
+  args: ReadonlyArray<string>
+  cwd: string
+  as: string | null
+  host: string | null
+  repo: string | null
+  envToken: boolean
+  configDir: string | null
+  configModes: ReadonlyArray<string> | null
+  dbus: string | null
+}
+
+export interface FakeGitHubState {
+  accounts?: ReadonlyArray<FakeAccount> | undefined
+  orgs?: Readonly<Record<string, ReadonlyArray<string>>> | undefined
+  gitProtocol?: Readonly<Record<string, string>> | undefined
+  createFails?: string | undefined
+  pushFails?: string | undefined
+  defaultRepo?: string | null | undefined
+  repos?: Readonly<Record<string, FakeRepo>> | undefined
+  help?: Readonly<Record<string, string>> | undefined
+  routes?: Readonly<Record<string, FakeRoute>> | undefined
+  calls?: ReadonlyArray<FakeGhCall> | undefined
 }

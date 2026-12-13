@@ -2,9 +2,6 @@ import { describe, expect, it } from "@effect/vitest"
 import { Effect, Schema } from "effect"
 import { Profile, Project } from "@huntaway/contracts"
 
-// HE-111: a host from before projects and profiles had output styles sends neither key; its board still decodes
-// (docs/plan/05-protocol.md, Schemas change by adding).
-
 const AT = "2026-11-26T00:00:00.000Z"
 
 const profile = {

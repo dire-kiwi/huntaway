@@ -3,7 +3,6 @@ import { dictated, errorMessage, fallsBack, hear, languageOf, SILENCE } from "..
 
 describe("dictation", () => {
   it("puts what is heard after what was typed, a stretch at a time", () => {
-    // The recogniser changes its mind about the stretch being said, then is done with it.
     const first = hear(hear(SILENCE, "fix the", false), "fix the login", false)
     expect(dictated("", first)).toBe("fix the login")
     const done = hear(first, " Fix the login page. ", true)
@@ -21,16 +20,11 @@ describe("dictation", () => {
   })
 
   it("tries the phone's service when the phone itself can't listen", () => {
-    expect(fallsBack("language-not-supported")).toBe(true)
-    expect(fallsBack("service-not-allowed")).toBe(true)
-    expect(fallsBack("network")).toBe(false)
-    expect(fallsBack("not-allowed")).toBe(false)
+    expect(["language-not-supported", "service-not-allowed", "network", "not-allowed"].map(fallsBack)).toEqual([true, true, false, false])
   })
 
   it("says why a dictation failed, and nothing when it was only stopped or silent", () => {
-    expect(errorMessage("aborted", "")).toBeNull()
-    expect(errorMessage("no-speech", "No speech detected")).toBeNull()
-    expect(errorMessage("speech-timeout", "")).toBeNull()
+    expect([errorMessage("aborted", ""), errorMessage("no-speech", "No speech detected"), errorMessage("speech-timeout", "")]).toEqual([null, null, null])
     expect(errorMessage("not-allowed", "x")).toContain("microphone")
     expect(errorMessage("network", "x")).toContain("couldn't reach")
     expect(errorMessage("client", " Something odd ")).toBe("Something odd")
@@ -38,11 +32,6 @@ describe("dictation", () => {
   })
 
   it("listens for the phone's language", () => {
-    expect(languageOf("en-NZ")).toBe("en-NZ")
-    expect(languageOf("en_NZ")).toBe("en-NZ")
-    expect(languageOf("zh-Hans-CN")).toBe("zh-Hans-CN")
-    expect(languageOf("")).toBe("en-US")
-    expect(languageOf(undefined)).toBe("en-US")
-    expect(languageOf("C.UTF-8")).toBe("en-US")
+    expect(["en-NZ", "en_NZ", "zh-Hans-CN", "", undefined, "C.UTF-8"].map(languageOf)).toEqual(["en-NZ", "en-NZ", "zh-Hans-CN", "en-US", "en-US", "en-US"])
   })
 })

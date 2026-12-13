@@ -6,21 +6,16 @@ import { dataDirFor } from "../shared/paths.ts"
 import { BOOT_API } from "../shared/versions.ts"
 import { findShell, markShellBad, readJson, readShellState, settleCrash, writeShellState } from "./shells.ts"
 
-// The old shell's desktop-boot.test.ts: which release's shell the frame loads, and a shell that crashed.
-
 const dirs: Array<string> = []
 afterEach(() => {
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true })
 })
-
 const ELECTRON = "45.3.0"
-
 const touch = (file: string, contents = "") => {
   mkdirSync(dirname(file), { recursive: true })
   writeFileSync(file, contents)
 }
 
-/** A data folder's app/ with `state` in state.json, each of `versions` installed with its server files and, unless `shell` is false, a shell. */
 const appDir = (
   state: object | null,
   versions: ReadonlyArray<string> = [],
@@ -37,13 +32,11 @@ const appDir = (
 }
 
 const choose = (dir: string, appVersion = "0.1.0", electronVersion = ELECTRON) => findShell({ appDir: dir, appVersion, electronVersion, platform: "linux" })
-const shellOf = (dir: string, version: string) => ({ dir: join(dir, version, "electron"), version })
 
 describe("which shell the frame loads", () => {
   it("the shell of the version the server runs is loaded", () => {
     const dir = appDir({ current: "0.2.0", previous: "0.1.1" }, ["0.2.0", "0.1.1"])
-    expect(choose(dir)).toEqual(shellOf(dir, "0.2.0"))
-    // An Update that is still coming up (trying) is the server about to run.
+    expect(choose(dir)).toEqual({ dir: join(dir, "0.2.0", "electron"), version: "0.2.0" })
     expect(choose(appDir({ trying: "0.3.0", current: "0.2.0" }, ["0.3.0", "0.2.0"]))?.version).toBe("0.3.0")
   })
 
@@ -56,11 +49,9 @@ describe("which shell the frame loads", () => {
 
   it("a bad or incomplete version is passed over, and a shell-less one isn't skipped for an older one", () => {
     expect(choose(appDir({ current: "0.3.0", previous: "0.2.0", bad: ["0.3.0"] }, ["0.3.0", "0.2.0"]))?.version).toBe("0.2.0")
-    // A version missing its server files isn't the server's, whatever shell it has.
     const incomplete = appDir({ current: "0.3.0", previous: "0.2.0" }, ["0.2.0"])
     touch(join(incomplete, "0.3.0", "electron", "main.cjs"))
     expect(choose(incomplete)?.version).toBe("0.2.0")
-    // A release from before shells were shipped: the package's shell, not the previous version's.
     const old = appDir({ current: "0.3.0", previous: "0.2.0" }, ["0.2.0"])
     for (const file of ["huntaway", "ia-shim", "ui/index.html"]) touch(join(old, "0.3.0", file))
     expect(choose(old)).toBe(null)
@@ -81,7 +72,6 @@ describe("which shell the frame loads", () => {
     markShellBad(dir, "0.3.0")
     expect(choose(dir)).toBe(null)
     expect(readShellState(dir)["bad"]).toEqual(["0.3.0"])
-    // The server isn't blamed for its shell.
     expect(readJson(join(dir, "state.json"))["bad"]).toBe(undefined)
     markShellBad(dir, "0.3.0")
     expect(readShellState(dir)["bad"]).toEqual(["0.3.0"])
@@ -97,7 +87,6 @@ describe("which shell the frame loads", () => {
     expect(readShellState(dir)["trying"]).toBe(undefined)
     expect(lines).toHaveLength(1)
 
-    // Another app process (the test runner's parent is as good as any) still has its shell loaded.
     const other = appDir({ current: "0.2.0" }, ["0.2.0"])
     writeShellState(other, { trying: { version: "0.2.0", pid: process.ppid } })
     expect(settleCrash(other, (line) => lines.push(line))).toBe(true)

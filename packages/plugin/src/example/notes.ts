@@ -5,11 +5,6 @@ import { SqlClient } from "effect/sql"
 import { definePlugin, Page, pluginCall, PluginError, PluginHost, pluginTool } from "../index.ts"
 import type { CallContext } from "../index.ts"
 
-// An example plugin, and the one the API's tests and the demo board run (docs/plan/15-plugins.md): agents keep notes
-// with its MCP server (`mcp__notes__add_note`, `list_notes`), people read them on its page (`/notes/<profile id>`),
-// beside a task (its panel on the task's page), and delete them from the page. Every part of the API in one file:
-// migrations, tools, pages, calls, events, a route and the board's services.
-
 const Note = Schema.Struct({
   id: Schema.Int,
   profile_id: Schema.String,
@@ -56,7 +51,6 @@ const list = (notes: ReadonlyArray<Note>, deletable: boolean) =>
         )
         .join("")}</ul>`
 
-/** The page's script: Delete asks the board to call the plugin; the page is rendered again on the `notes` event. */
 const SCRIPT = `<script>
 addEventListener("click", (e) => {
   const id = e.target instanceof Element ? e.target.getAttribute("data-delete") : null
@@ -74,14 +68,7 @@ export default definePlugin({
       name: "0001-notes",
       run: Effect.gen(function* () {
         const sql = yield* SqlClient.SqlClient
-        yield* sql`CREATE TABLE notes (
-          id INTEGER PRIMARY KEY,
-          profile_id TEXT NOT NULL,
-          task_id TEXT,
-          task_key TEXT,
-          text TEXT NOT NULL,
-          created_at TEXT NOT NULL
-        ) STRICT`
+        yield* sql`CREATE TABLE notes (id INTEGER PRIMARY KEY, profile_id TEXT NOT NULL, task_id TEXT, task_key TEXT, text TEXT NOT NULL, created_at TEXT NOT NULL) STRICT`
         yield* sql`CREATE INDEX notes_profile ON notes(profile_id, id)`
       }),
     },
@@ -97,6 +84,8 @@ export default definePlugin({
           : sql`SELECT * FROM notes WHERE profile_id = ${profile} AND task_id = ${task} ORDER BY id DESC`,
         decodeNotes,
       ).pipe(Effect.orDie)
+
+    const countNotes = Effect.map(sql<{ readonly n: number }>`SELECT count(*) AS n FROM notes`.pipe(Effect.orDie), (rows) => rows[0]?.n ?? 0)
 
     const add = Effect.fn("notes.add")(function* (text: string, call: CallContext) {
       if (text.trim() === "") return yield* PluginError.invalid("a note needs some text")
@@ -136,11 +125,7 @@ export default definePlugin({
               const notes = yield* notesOf(task.profile_id, task.id)
               return notes.length === 0 ? Page.empty : Page.html(`${STYLE}<h1>Notes</h1>${list(notes, false)}`)
             }
-            if (request.slot === "settings") {
-              const counts = yield* sql<{ readonly n: number }>`SELECT count(*) AS n FROM notes`.pipe(Effect.orDie)
-              return Page.html(`${STYLE}<p>This host keeps ${counts[0]?.n ?? 0} notes in the plugin's own database.</p>`)
-            }
-            // `/notes` is the first profile's; `/notes/<profile id>` another's.
+            if (request.slot === "settings") return Page.html(`${STYLE}<p>This host keeps ${yield* countNotes} notes in the plugin's own database.</p>`)
             const profile = request.path.split("/").find(Boolean)
             if (profile !== undefined) return yield* page(profile)
             const first = (yield* host.profiles)[0]
@@ -154,23 +139,13 @@ export default definePlugin({
           success: Schema.Struct({ deleted: Schema.Boolean }),
           handle: ({ id }) =>
             Effect.gen(function* () {
-              const rows = yield* sql<{ readonly profile_id: string }>`DELETE FROM notes WHERE id = ${id} RETURNING profile_id`.pipe(Effect.orDie)
-              const gone = rows[0]
+              const [gone] = yield* sql<{ readonly profile_id: string }>`DELETE FROM notes WHERE id = ${id} RETURNING profile_id`.pipe(Effect.orDie)
               if (gone !== undefined) yield* host.emit({ topic: "notes", profile_id: gone.profile_id, reload: true })
               return { deleted: gone !== undefined }
             }),
         }),
       },
-      routes: [
-        {
-          method: "GET",
-          path: "/count",
-          handle: () =>
-            Effect.map(sql<{ readonly n: number }>`SELECT count(*) AS n FROM notes`.pipe(Effect.orDie), (rows) =>
-              HttpServerResponse.jsonUnsafe({ notes: rows[0]?.n ?? 0 }),
-            ),
-        },
-      ],
+      routes: [{ method: "GET", path: "/count", handle: () => Effect.map(countNotes, (notes) => HttpServerResponse.jsonUnsafe({ notes })) }],
     }
   }),
 })

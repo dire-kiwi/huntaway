@@ -5,11 +5,8 @@ import type { PermissionMode } from "../../src/task.ts"
 import { Command } from "../../src/thread/Command.ts"
 import { previewAfter } from "../../src/thread/reducer.ts"
 import { type Preview, Snapshot, ThreadMessage } from "../../src/thread/Snapshot.ts"
-import { Timestamp } from "../../src/time.ts"
 import { fromThreadPermissionMode, type ThreadPermissionMode, toThreadPermissionMode } from "../../src/thread/Thread.ts"
-
-// The schemas as the wire has them, the stream's fallback for a newer host's events, the preview, and the pair of
-// permission-mode converters (the old live.ts, translate/convert.ts and the web's threadView.ts each had a copy).
+import { Timestamp } from "../../src/time.ts"
 
 const th = TaskId.make("th")
 const decodeMessage = (input: unknown) => Option.getOrNull(Schema.decodeUnknownOption(ThreadMessage)(input))

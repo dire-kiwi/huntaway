@@ -6,12 +6,6 @@ import { McpServers, toolHandler } from "huntaway-server/src/mcp/McpServers.ts"
 import { ForPlanning, ForReviewers, Rerunnable, ReviewersOnly } from "huntaway-server/src/mcp/tool.ts"
 import { TestBoard } from "./TestBoard.ts"
 
-// Tools of the board's server for the dispatcher's and the transports' tests (docs/plan/07-agents.md, Board tools),
-// standing in for the board's own (3.2): they are not in the server. `test_echo` reads (it may run again, and
-// reviewers and plan mode may call it), `test_touch` changes something (counted), `test_block` records its key and
-// then blocks until the test lets it go, `wait` blocks the same way (it is the name `ToolCalls` treats specially: it
-// does not end the run's wait; and it may run again), and `submit_test_review` is offered to reviewers only.
-
 export const TestEcho = Tool.make("test_echo", {
   description: "Say text back, with who called.",
   parameters: Schema.Struct({ text: Schema.String, n: Schema.optional(Schema.Finite) }),
@@ -28,14 +22,11 @@ export const TestTouch = Tool.make("test_touch", {
 })
 
 const Keyed = Schema.Struct({ key: Schema.String })
-
 export const TestBlock = Tool.make("test_block", { description: "Record the key, then wait until the test lets it go.", parameters: Keyed, success: Keyed })
-
 export const TestWait = Tool.make("wait", { description: "Wait until the test lets it go.", parameters: Keyed, success: Keyed })
   .annotate(Rerunnable, true)
   .annotate(ForReviewers, true)
   .annotate(ForPlanning, true)
-
 export const TestReview = Tool.make("submit_test_review", { description: "Report.", success: Schema.Struct({ ok: Schema.Boolean }) })
   .annotate(ForReviewers, true)
   .annotate(ReviewersOnly, true)
@@ -46,19 +37,13 @@ interface Gate {
 }
 
 export interface TestToolsShape {
-  /** What `test_touch` (its labels) and `test_block` (`block:<key>`) recorded, in order. */
   readonly touched: Effect.Effect<ReadonlyArray<string>>
-  /** Done once a `test_block` or `wait` call with this key is waiting. */
   readonly blocked: (key: string) => Effect.Effect<void>
-  /** Lets the `test_block` and `wait` calls with this key go. */
   readonly release: (key: string) => Effect.Effect<void>
-  /** For the tools: record a label, and how many there are now. */
   readonly record: (label: string) => Effect.Effect<number>
-  /** For the tools: say the call with this key is waiting, and wait until it is let go. */
   readonly hold: (key: string) => Effect.Effect<void>
 }
 
-/** What the test tools did, and their gates. Outlives a `ToolCalls` (a "restart" builds a new one over the same). */
 export class TestTools extends Context.Service<TestTools, TestToolsShape>()("@huntaway/testing/mcpTools/TestTools") {
   static readonly layer = Layer.effect(
     TestTools,
@@ -84,7 +69,6 @@ export class TestTools extends Context.Service<TestTools, TestToolsShape>()("@hu
   )
 }
 
-/** The test tools' handlers, on the board's server of the `McpServers` in the environment. */
 export const TestToolsRegistered = McpServers.register(
   "huntaway",
   Effect.gen(function* () {
@@ -103,14 +87,8 @@ export const TestToolsRegistered = McpServers.register(
   }),
 )
 
-/**
- * The board's MCP area for a test with the test tools: its own `McpServers`, `ToolCalls` and `McpControl` (the ones
- * `TestBoard` has are left alone), with `hooks`. `over` is what it is built over: the whole board's services by default;
- * a test that "restarts" builds it again over the same board (`TestMcpOver`).
- */
 export const TestMcpOver = <E = never, R = never>(hooks: Layer.Layer<McpHooks, E, R> = McpHooks.layerNone) =>
   TestToolsRegistered.pipe(Layer.provideMerge(mcpLayer(hooks)))
 
-/** `TestMcpOver` over the test tools' state and a fresh board. */
 export const TestMcp = <E = never, R = never>(hooks: Layer.Layer<McpHooks, E, R> = McpHooks.layerNone) =>
   TestMcpOver(hooks).pipe(Layer.provideMerge(TestTools.layer), Layer.provideMerge(TestBoard()))
