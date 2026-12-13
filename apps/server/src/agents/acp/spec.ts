@@ -69,6 +69,8 @@ export const AcpSpec = Schema.Struct({
   model: Schema.NullOr(Schema.String),
   /** The effort to select (a `thought_level` config option), when the agent offers it. */
   effort: Schema.NullOr(Schema.String),
+  /** Pick the session's cheapest model and lowest effort when `model` and `effort` are null (for one-off calls like titles, HE-168). */
+  cheap_model: Schema.optionalKey(Schema.Boolean),
   /** The board's permission mode (`PermissionMode`), turned into one of the agent's session modes when it has a match. */
   mode: Schema.String,
   /** The board's instructions, put before the first prompt of a new session (ACP has no system prompt). */

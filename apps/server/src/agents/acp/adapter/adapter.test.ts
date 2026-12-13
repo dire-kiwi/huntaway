@@ -536,4 +536,33 @@ describe("acp-run", () => {
       }),
     30_000,
   )
+
+  it.live(
+    "cheap_model picks the session's cheapest model and lowest effort for a one-off turn",
+    () =>
+      Effect.gen(function* () {
+        const r = yield* drive({
+          fields: { cheap_model: true, system_prompt: "Write a title." },
+          env: { FAKE_ACP_MODELS: "fake-pro,fake-flash", FAKE_ACP_TEXT: "Fix auto titles" },
+          stdin: "fake-usage\n<task>\nFix it\n</task>",
+        })
+        assert.strictEqual(r.code, 0, r.err)
+        allDecode(r.out)
+        assert.strictEqual(at(byMethod(r.out, "huntaway/model")[0], "params", "model"), "fake-flash")
+        assert.deepStrictEqual(
+          byMethod(r.sent, "session/set_config_option").map((m) => [at(m, "params", "configId"), at(m, "params", "value")]),
+          [["model", "fake-flash"]],
+        )
+        assert.strictEqual(
+          at(
+            byMethod(r.out, "item/completed").find((m) => at(m, "params", "item", "type") === "agentMessage"),
+            "params",
+            "item",
+            "text",
+          ),
+          "Fix auto titles",
+        )
+      }),
+    30_000,
+  )
 })

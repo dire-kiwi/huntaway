@@ -6,7 +6,7 @@ import { tempDir, TestBoard, TestPlatform } from "@huntaway/testing"
 import { AgentConfigRepo } from "../../profiles/AgentConfigRepo.ts"
 import type { AgentConfigRow } from "../../profiles/AgentConfigRepo.ts"
 import { AgentConfigs } from "../../profiles/AgentConfigs.ts"
-import { AcpModelsScript, AcpQueries, AcpUnavailable, ModelListing, modelsFromListing, signInReason } from "../AcpQueries.ts"
+import { AcpModelsScript, AcpQueries, AcpUnavailable, ModelListing, modelsFromListing, signInReason, titleFromTurn } from "../AcpQueries.ts"
 import { AcpQueriesLive } from "./AcpQueriesLive.ts"
 import { antigravityLimits } from "./usage.ts"
 
@@ -38,10 +38,12 @@ const MODELS = [
   { id: "gemini-3-flash", name: "Gemini 3 Flash", description: null, is_default: true, efforts: ["low", "high"], default_effort: "high" },
 ]
 
-/** A launcher that records its arguments, its folder, GEMINI_HOME and the spec it was given in `<dir>/seen`, then prints `out` and exits `code`. */
+/** A launcher that records its arguments, its folder, GEMINI_HOME, the spec it was given (and stdin for a turn) in `<dir>/seen`, then prints `out` and exits `code`. */
 const launcher = (dir: string, out: string, code: number) =>
   `#!/bin/sh
-{ for a in "$@"; do printf '%s\\n' "[$a]"; done; echo "cwd=$(pwd)"; echo "home=$GEMINI_HOME"; cat "$3"; echo; } >> ${dir}/seen
+spec="$2"
+[ "$2" = "--list-models" ] && spec="$3"
+{ for a in "$@"; do printf '%s\\n' "[$a]"; done; echo "cwd=$(pwd)"; echo "home=$GEMINI_HOME"; cat "$spec"; echo; [ "$2" != "--list-models" ] && echo "in=$(cat)"; } >> ${dir}/seen
 printf '%s\\n' '${out}'
 echo "stderr says why" >&2
 exit ${code}
@@ -102,6 +104,8 @@ const why = (command: string) =>
   Effect.gen(function* () {
     return (yield* Effect.flip((yield* AcpQueries).limits(config({ command })))).reason
   }).pipe(Effect.provide(live(null, "/home/me")))
+
+const failedReason = (a: { readonly reply: Result.Result<string, string> }) => (Result.isFailure(a.reply) ? a.reply.failure : "")
 
 describe("AcpQueries", () => {
   it("reads acp-run --list-models' line as the config's models, the current one the default", () => {
@@ -206,6 +210,81 @@ describe("AcpQueries", () => {
       assert.strictEqual(yield* why(`${yield* withAgy("", "Error: no network", 1)}/agy acp`), "Error: no network")
       assert.strictEqual(yield* why(`${yield* withAgy("{}")}/agy acp`), "Antigravity's limits didn't read")
       assert.strictEqual(yield* why("my-agent --acp"), "Only Antigravity's limits can be read")
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+  )
+
+  it("reads an acp-run title turn's reply, model usage and failure", () => {
+    const ok = [
+      '{"method":"thread/started","params":{"thread":{"id":"s1"}}}',
+      '{"method":"huntaway/model","params":{"model":"gemini-3-flash"}}',
+      '{"method":"item/completed","params":{"item":{"type":"agentMessage","text":"Fix login flow"}}}',
+      '{"method":"thread/tokenUsage/updated","params":{"tokenUsage":{"total":{"inputTokens":120,"cachedInputTokens":20,"outputTokens":10},"last":{}}}}',
+      '{"method":"turn/completed","params":{"turn":{"id":"t1","status":"completed"}}}',
+    ].join("\n")
+    const turn = titleFromTurn(ok)
+    assert.strictEqual(turn.title, "Fix login flow")
+    assert.isTrue(turn.completed)
+    assert.isNull(turn.error)
+    assert.strictEqual(turn.spent?.runtime, "acp")
+    assert.strictEqual(turn.spent?.models["gemini-3-flash"]?.input, 100)
+    assert.strictEqual(turn.spent?.models["gemini-3-flash"]?.cache_read, 20)
+    assert.strictEqual(turn.spent?.models["gemini-3-flash"]?.output, 10)
+
+    const failed = titleFromTurn('{"method":"turn/completed","params":{"turn":{"id":"t1","status":"failed","error":{"message":"quota exceeded"}}}}')
+    assert.deepStrictEqual([failed.completed, failed.error], [true, "quota exceeded"])
+    const incomplete = titleFromTurn('{"method":"thread/started","params":{"thread":{"id":"s1"}}}')
+    assert.deepStrictEqual([incomplete.completed, incomplete.error], [false, null])
+  })
+
+  it.live("writes a title through acp-run with cheap_model in a fresh folder, and handles failures", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem
+      const out = [
+        '{"method":"huntaway/model","params":{"model":"gemini-3-flash"}}',
+        '{"method":"item/completed","params":{"item":{"type":"agentMessage","text":"Fix auto titles"}}}',
+        '{"method":"thread/tokenUsage/updated","params":{"tokenUsage":{"total":{"inputTokens":50,"outputTokens":8},"last":{}}}}',
+        '{"method":"turn/completed","params":{"turn":{"id":"t1","status":"completed"}}}',
+      ].join("\n")
+      const dir = yield* withLauncher(out)
+      const answer = yield* Effect.gen(function* () {
+        return yield* (yield* AcpQueries).title(config({ command: "agy acp --verbose" }), "Write a title.", "<task>x</task>")
+      }).pipe(Effect.provide(live(`${dir}/huntaway`, "/home/me")))
+      assert.deepStrictEqual(answer.reply, Result.succeed("Fix auto titles"))
+      assert.strictEqual(answer.spent?.runtime, "acp")
+      assert.strictEqual(answer.spent?.models["gemini-3-flash"]?.output, 8)
+      const seen = (yield* fs.readFileString(`${dir}/seen`).pipe(Effect.orDie)).trim().split("\n")
+      assert.strictEqual(seen[0], "[acp-run]")
+      const cwd = seen[2]?.slice("cwd=".length) ?? ""
+      assert.strictEqual(seen[1], `[${cwd}/spec.json]`)
+      assert.strictEqual(seen[3], "home=/home/me/.gemini-work")
+      assert.deepStrictEqual(yield* Schema.decodeEffect(Schema.fromJsonString(Schema.Unknown))(seen[4] ?? "null").pipe(Effect.orDie), {
+        cwd,
+        program: "agy",
+        args: ["acp", "--verbose"],
+        session_id: null,
+        model: null,
+        effort: null,
+        cheap_model: true,
+        mode: "default",
+        system_prompt: "Write a title.",
+        input: false,
+        requests_on_output: false,
+        mcp_servers: [],
+      })
+      assert.strictEqual(seen[5], "in=<task>x</task>")
+      assert.isFalse(yield* fs.exists(cwd).pipe(Effect.orDie), "its folder goes")
+
+      // Failures: signed out, non-zero exit, turn error, incomplete exit, and no launcher.
+      const askFail = (exe: string | null) =>
+        Effect.gen(function* () {
+          return yield* (yield* AcpQueries).title(config(), "Write a title.", "<task>x</task>")
+        }).pipe(Effect.provide(live(exe, "/home/me")))
+      assert.include(failedReason(yield* askFail(`${yield* withLauncher("", 3)}/huntaway`)), "sign in by running `agy` once")
+      assert.deepStrictEqual((yield* askFail(`${yield* withLauncher("", 1)}/huntaway`)).reply, Result.fail("stderr says why"))
+      const turnErr = yield* withLauncher('{"method":"turn/completed","params":{"turn":{"status":"failed","error":{"message":"boom"}}}}')
+      assert.deepStrictEqual((yield* askFail(`${turnErr}/huntaway`)).reply, Result.fail("boom"))
+      assert.deepStrictEqual((yield* askFail(`${yield* withLauncher("")}/huntaway`)).reply, Result.fail("acp-run exited before writing a title"))
+      assert.include(failedReason(yield* askFail(null)), "launcher")
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
   )
 

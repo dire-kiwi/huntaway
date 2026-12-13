@@ -150,4 +150,47 @@ describe.skipIf(shim === null)("an ACP agent's run on a whole server", () => {
       assert.include(e._tag === "Unavailable" ? e.reason : "", "sign in by running it once by itself")
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
   )
+
+  it.live("auto-titles a description-only task with the ACP agent's cheapest model without calling claude", () =>
+    Effect.gen(function* () {
+      const { port, token, dataDir } = yield* startServer(["--claude-bin", "/nonexistent/claude"], {
+        FAKE_ACP_MODELS: "fake-pro,fake-flash",
+        FAKE_ACP_TEXT: "Fix auto titles for Gemini",
+      })
+      const http = yield* RpcClient.make(CliRpcs).pipe(Effect.provide(httpRpcClientLayer(`http://127.0.0.1:${port}`, token)))
+      const config = yield* http["configs.create"]({ config: { name: "Gemini", agent: "acp", command: FAKE_ACP } })
+      const profile = yield* http["profiles.create"]({ profile: { name: "me", claude_config_ids: [config.id] } })
+      const titled = yield* Effect.gen(function* () {
+        const socket = yield* RpcClient.make(CliRpcs)
+        const watched = yield* socket["board.watch"]({}).pipe(
+          Stream.filter((m) => isTaskEvent(m) && m.task.title === "Fix auto titles for Gemini"),
+          Stream.take(1),
+          Stream.runHead,
+          Effect.timeoutOption("30 seconds"),
+          Effect.forkChild({ startImmediately: true }),
+        )
+        const task = yield* http["tasks.create"]({
+          task: {
+            profile_id: profile.id,
+            description: "fake-usage\nwhy is auto titles not working when using gemini harness",
+            claude_config_id: config.id,
+          },
+        })
+        assert.strictEqual(task.title, "fake-usage")
+        return { task, watched: yield* Fiber.join(watched) }
+      }).pipe(Effect.scoped, Effect.provide(socketRpcClientLayer(port, token)))
+      assert.strictEqual(titled.watched._tag, "Some")
+      const after = yield* http["tasks.get"]({ id: titled.task.id })
+      assert.strictEqual(after.title, "Fix auto titles for Gemini")
+      const usage = yield* Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient
+        return yield* sql<{ readonly purpose: string; readonly runtime: string; readonly model: string }>`
+          SELECT purpose, runtime, model FROM call_usage WHERE task_id = ${titled.task.id}`
+      }).pipe(Effect.provide(SqliteClient.layer({ filename: `${dataDir}/board.db`, busyTimeout: "5 seconds", readonly: true })))
+      assert.deepStrictEqual(
+        usage.map((u) => [u.purpose, u.runtime, u.model]),
+        [["title", "acp", "fake-flash"]],
+      )
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+  )
 })
