@@ -1,0 +1,407 @@
+import { Effect } from "effect"
+import type { FileSystem } from "effect"
+import {
+  initialParentTranscriptState,
+  initialSubagentTranscriptState,
+  parseTranscriptLine,
+  siblingTranscriptPath,
+  stepParentTranscript,
+  stepSubagentTranscript,
+  subagentClosedLine,
+  subagentStartedLines,
+  subagentStatusLine,
+  transcriptPaths,
+} from "../subagents.ts"
+import type { ParentSpawn, ParentTranscriptState, SubagentLaunchInput, SubagentLine, SubagentTranscriptState } from "../subagents.ts"
+
+// Live Antigravity `transcript.jsonl` watcher for `acp-run` (HE-170): `agy acp` emits `invoke_subagent` with no
+// `rawOutput` and sends no ACP updates for subagents. This watcher reads the parent conversation's `transcript.jsonl`
+// (under `GEMINI_HOME` / `~/.gemini`) to discover each spawned subagent's `conversationId` and `logAbsoluteUri`, then
+// tails each subagent's `transcript.jsonl` and emits Codex-shaped child-thread lines (`item/started`, `item/completed`,
+// model updates, nested subagents, and completion status/summary).
+
+export interface SubagentWatcherOptions {
+  readonly fs: FileSystem.FileSystem
+  readonly seed: string
+  readonly sessionId: string
+  /** Candidate `.gemini` home folders (e.g. `GEMINI_HOME`, `~/.gemini`). */
+  readonly homes: ReadonlyArray<string>
+}
+
+export interface SpawnRegistration {
+  readonly threadId: string
+  readonly conversationId: string | null
+  readonly linked: boolean
+}
+
+export interface PollResult {
+  readonly lines: ReadonlyArray<SubagentLine>
+  /** Previously unlinked `invoke_subagent` calls that just matched a `conversationId` from `transcript.jsonl`. */
+  readonly linked: ReadonlyArray<{ readonly toolCallId: string; readonly conversationId: string }>
+}
+
+export interface SubagentWatcher {
+  /** Snapshot existing lines of the parent and historical subagent transcripts (for resumed sessions). */
+  readonly seedExisting: Effect.Effect<void>
+  /** Match a completed `invoke_subagent` call against the parent transcript right away, or queue it for late linking. */
+  readonly registerSpawn: (toolCallId: string, fallbackThreadId: string, input: SubagentLaunchInput) => Effect.Effect<SpawnRegistration>
+  /** Poll parent and active subagent transcripts once and return any new Codex-shaped lines. */
+  readonly poll: Effect.Effect<PollResult>
+  /** Wake a tracked (or historical) subagent after a parent `send_message` targets it. */
+  readonly wake: (id: string) => Effect.Effect<void>
+  /** Mark killed subagent(s) stopped after a parent `manage_subagents` kill. */
+  readonly markKilled: (ids: ReadonlyArray<string> | "all") => Effect.Effect<void>
+  /** Whether any subagent or pending spawn needs periodic polling. */
+  readonly active: Effect.Effect<boolean>
+  /** Final poll plus closing any subagents still marked running when the adapter exits. */
+  readonly finish: Effect.Effect<ReadonlyArray<SubagentLine>>
+}
+
+interface FileCursor {
+  path: string | null
+  offset: number
+}
+
+interface Tracked {
+  readonly conversationId: string
+  cursor: FileCursor
+  state: SubagentTranscriptState
+  /** Re-poll once after a parent `send_message` even if its last known status wasn't `running`. */
+  woken: boolean
+  /** Counter for unique parent-message status line ids. */
+  noteSeq: number
+}
+
+interface UnlinkedCall {
+  readonly toolCallId: string
+  readonly threadId: string
+  readonly input: SubagentLaunchInput
+}
+
+/** Read complete newline-terminated lines appended to `cursor.path` since `cursor.offset`. */
+const readAppended = (fs: FileSystem.FileSystem, cursor: FileCursor): Effect.Effect<ReadonlyArray<string>> =>
+  Effect.gen(function* () {
+    const path = cursor.path
+    if (path === null) return []
+    const text = yield* fs.readFileString(path).pipe(Effect.orElseSucceed(() => null))
+    if (text === null || text.length <= cursor.offset) return []
+    const tail = text.slice(cursor.offset)
+    const lastNl = tail.lastIndexOf("\n")
+    if (lastNl < 0) return []
+    cursor.offset += lastNl + 1
+    return tail
+      .slice(0, lastNl)
+      .split("\n")
+      .filter((l) => l.trim() !== "")
+  })
+
+/** Whether `spawn` matches `call` by role and prompt (for out-of-order parallel spawns). */
+const matchesInput = (a: SubagentLaunchInput, b: SubagentLaunchInput): boolean =>
+  (a.role !== null && a.role === b.role && (a.prompt === null || b.prompt === null || a.prompt === b.prompt)) || (a.prompt !== null && a.prompt === b.prompt)
+
+export const makeSubagentWatcher = (options: SubagentWatcherOptions): Effect.Effect<SubagentWatcher> =>
+  Effect.sync(() => {
+    const { fs, seed, sessionId, homes } = options
+    const parentCandidates = transcriptPaths(sessionId, homes)
+    const parentCursor: FileCursor = { path: null, offset: 0 }
+    let parentState: ParentTranscriptState = initialParentTranscriptState
+
+    /** Spawns discovered in the parent transcript not yet claimed by an ACP `invoke_subagent` `tool_call_update`. */
+    const unclaimedSpawns: Array<ParentSpawn> = []
+    /** Incoming subagent messages from the parent transcript waiting to be applied in `poll`. */
+    const pendingMessages: Array<{ readonly sender: string; readonly content: string }> = []
+    /** Completed ACP `invoke_subagent` calls emitted with a fallback id, waiting for their parent transcript step. */
+    const unlinkedCalls: Array<UnlinkedCall> = []
+    /** Active or historical subagents tracked by their Antigravity `conversationId`. */
+    const tracked = new Map<string, Tracked>()
+
+    /** Locate the parent transcript file on disk once it exists. */
+    const findParent = Effect.gen(function* () {
+      if (parentCursor.path !== null) return parentCursor.path
+      for (const p of parentCandidates) {
+        if (yield* fs.exists(p).pipe(Effect.orElseSucceed(() => false))) {
+          parentCursor.path = p
+          return p
+        }
+      }
+      return null
+    })
+
+    const resolveLogPath = (conversationId: string, logPath: string | null): string | null => {
+      if (logPath !== null) return logPath
+      if (parentCursor.path !== null) {
+        const sib = siblingTranscriptPath(parentCursor.path, conversationId)
+        if (sib !== null) return sib
+      }
+      return transcriptPaths(conversationId, homes)[0] ?? null
+    }
+
+    const addTracked = (args: {
+      readonly conversationId: string
+      readonly threadId: string
+      readonly parentThreadId: string
+      readonly parentConversationId: string
+      readonly logPath: string | null
+      readonly model: string | null
+    }): Tracked => {
+      const existing = tracked.get(args.conversationId)
+      if (existing !== undefined) return existing
+      const entry: Tracked = {
+        conversationId: args.conversationId,
+        cursor: { path: resolveLogPath(args.conversationId, args.logPath), offset: 0 },
+        state: initialSubagentTranscriptState({
+          conversationId: args.conversationId,
+          threadId: args.threadId,
+          parentThreadId: args.parentThreadId,
+          parentConversationId: args.parentConversationId,
+          itemPrefix: `${seed}:sub:${args.conversationId}`,
+          model: args.model,
+        }),
+        woken: false,
+        noteSeq: 0,
+      }
+      tracked.set(args.conversationId, entry)
+      return entry
+    }
+
+    /** Advance one tracked subagent silently (used when seeding a resumed session's prior history). */
+    const seedTracked = (entry: Tracked): Effect.Effect<void> =>
+      Effect.gen(function* () {
+        if (entry.cursor.path === null) entry.cursor.path = resolveLogPath(entry.conversationId, null)
+        const rawLines = yield* readAppended(fs, entry.cursor)
+        for (const raw of rawLines) {
+          const step = parseTranscriptLine(raw)
+          if (step === null) continue
+          const res = stepSubagentTranscript(entry.state, step)
+          entry.state = res.state
+          for (const nested of res.spawned) {
+            const child = addTracked({
+              conversationId: nested.created.conversationId,
+              threadId: nested.created.conversationId,
+              parentThreadId: entry.state.threadId,
+              parentConversationId: entry.conversationId,
+              logPath: nested.created.logPath,
+              model: nested.input.model,
+            })
+            yield* seedTracked(child)
+          }
+        }
+      })
+
+    /** Read new parent transcript lines; returns newly discovered spawns and incoming subagent messages. */
+    const pollParent = Effect.gen(function* () {
+      const found = yield* findParent
+      if (found === null)
+        return { spawns: [] as ReadonlyArray<ParentSpawn>, messages: [] as ReadonlyArray<{ readonly sender: string; readonly content: string }> }
+      const rawLines = yield* readAppended(fs, parentCursor)
+      const spawns: Array<ParentSpawn> = []
+      const messages: Array<{ readonly sender: string; readonly content: string }> = []
+      for (const raw of rawLines) {
+        const step = parseTranscriptLine(raw)
+        if (step === null) continue
+        const res = stepParentTranscript(parentState, step)
+        parentState = res.state
+        spawns.push(...res.spawns)
+        messages.push(...res.messages)
+      }
+      return { spawns, messages }
+    })
+
+    const takeUnlinked = (input: SubagentLaunchInput): UnlinkedCall | null => {
+      if (unlinkedCalls.length === 0) return null
+      const exact = unlinkedCalls.findIndex((c) => matchesInput(c.input, input))
+      const idx = exact >= 0 ? exact : 0
+      return unlinkedCalls.splice(idx, 1)[0] ?? null
+    }
+
+    const takeUnclaimed = (input: SubagentLaunchInput): ParentSpawn | null => {
+      if (unclaimedSpawns.length === 0) return null
+      const exact = unclaimedSpawns.findIndex((s) => matchesInput(s.input, input))
+      const idx = exact >= 0 ? exact : 0
+      return unclaimedSpawns.splice(idx, 1)[0] ?? null
+    }
+
+    /** Poll one tracked subagent (and any newly spawned nested children) for new Codex lines. */
+    const pollOne = (entry: Tracked, out: Array<SubagentLine>): Effect.Effect<void> =>
+      Effect.gen(function* () {
+        if (entry.cursor.path === null) entry.cursor.path = resolveLogPath(entry.conversationId, null)
+        const rawLines = yield* readAppended(fs, entry.cursor)
+        if (rawLines.length > 0) entry.woken = false
+        const spawnedNow: Array<Tracked> = []
+        for (const raw of rawLines) {
+          const step = parseTranscriptLine(raw)
+          if (step === null) continue
+          const res = stepSubagentTranscript(entry.state, step)
+          entry.state = res.state
+          out.push(...res.lines)
+          for (const nested of res.spawned) {
+            const subId = nested.created.conversationId
+            if (!tracked.has(subId)) {
+              out.push(
+                ...subagentStartedLines({
+                  parentThreadId: entry.state.threadId,
+                  threadId: subId,
+                  input: nested.input,
+                  itemId: `${seed}:sub:${subId}`,
+                }),
+              )
+              spawnedNow.push(
+                addTracked({
+                  conversationId: subId,
+                  threadId: subId,
+                  parentThreadId: entry.state.threadId,
+                  parentConversationId: entry.conversationId,
+                  logPath: nested.created.logPath,
+                  model: nested.input.model,
+                }),
+              )
+            }
+          }
+          if (res.killed === "all") {
+            for (const other of tracked.values()) {
+              if (other.state.parentConversationId === entry.conversationId && other.state.status === "running") {
+                other.state = { ...other.state, status: "stopped" }
+                out.push(subagentClosedLine(other.state.threadId))
+              }
+            }
+          } else {
+            for (const id of res.killed) {
+              const target = tracked.get(id)
+              if (target !== undefined && target.state.status === "running") {
+                target.state = { ...target.state, status: "stopped" }
+                out.push(subagentClosedLine(target.state.threadId))
+              }
+            }
+          }
+        }
+        for (const child of spawnedNow) yield* pollOne(child, out)
+      })
+
+    const seedExisting = Effect.gen(function* () {
+      const { spawns } = yield* pollParent
+      for (const spawn of spawns) {
+        const entry = addTracked({
+          conversationId: spawn.created.conversationId,
+          threadId: spawn.created.conversationId,
+          parentThreadId: sessionId,
+          parentConversationId: sessionId,
+          logPath: spawn.created.logPath,
+          model: spawn.input.model,
+        })
+        yield* seedTracked(entry)
+      }
+    })
+
+    const registerSpawn = (toolCallId: string, fallbackThreadId: string, input: SubagentLaunchInput): Effect.Effect<SpawnRegistration> =>
+      Effect.gen(function* () {
+        const { spawns, messages } = yield* pollParent
+        for (const s of spawns) unclaimedSpawns.push(s)
+        for (const m of messages) pendingMessages.push(m)
+        const matched = takeUnclaimed(input)
+        if (matched !== null) {
+          const convId = matched.created.conversationId
+          addTracked({
+            conversationId: convId,
+            threadId: convId,
+            parentThreadId: sessionId,
+            parentConversationId: sessionId,
+            logPath: matched.created.logPath,
+            model: input.model,
+          })
+          return { threadId: convId, conversationId: convId, linked: true }
+        }
+        unlinkedCalls.push({ toolCallId, threadId: fallbackThreadId, input })
+        return { threadId: fallbackThreadId, conversationId: null, linked: false }
+      })
+
+    const poll: Effect.Effect<PollResult> = Effect.gen(function* () {
+      const lines: Array<SubagentLine> = []
+      const linked: Array<{ readonly toolCallId: string; readonly conversationId: string }> = []
+      const { spawns, messages } = yield* pollParent
+      for (const m of messages) pendingMessages.push(m)
+      for (const spawn of spawns) {
+        const call = takeUnlinked(spawn.input)
+        if (call !== null) {
+          addTracked({
+            conversationId: spawn.created.conversationId,
+            threadId: call.threadId,
+            parentThreadId: sessionId,
+            parentConversationId: sessionId,
+            logPath: spawn.created.logPath,
+            model: call.input.model ?? spawn.input.model,
+          })
+          linked.push({ toolCallId: call.toolCallId, conversationId: spawn.created.conversationId })
+        } else {
+          unclaimedSpawns.push(spawn)
+        }
+      }
+      for (const msg of pendingMessages.splice(0)) {
+        const entry = tracked.get(msg.sender)
+        if (entry === undefined || msg.content === "") continue
+        if (entry.state.summary !== msg.content) {
+          entry.state = { ...entry.state, summary: msg.content }
+          if (entry.state.status !== "running") {
+            lines.push(
+              subagentStatusLine(
+                entry.state.parentThreadId,
+                entry.state.threadId,
+                `${entry.state.itemPrefix}:msg:${++entry.noteSeq}`,
+                entry.state.status,
+                msg.content,
+              ),
+            )
+          }
+        }
+      }
+      // Snapshot values so nested spawns appended during `pollOne` don't duplicate iteration.
+      const toPoll = [...tracked.values()].filter((e) => e.state.status === "running" || e.woken)
+      for (const entry of toPoll) yield* pollOne(entry, lines)
+      return { lines, linked }
+    })
+
+    const wake = (id: string) =>
+      Effect.sync(() => {
+        for (const entry of tracked.values()) {
+          if (entry.conversationId === id || entry.state.threadId === id) {
+            entry.woken = true
+            return
+          }
+        }
+      })
+
+    const markKilled = (ids: ReadonlyArray<string> | "all") =>
+      Effect.sync(() => {
+        if (ids === "all") {
+          for (const entry of tracked.values()) {
+            if (entry.state.status === "running") entry.state = { ...entry.state, status: "stopped" }
+            entry.woken = false
+          }
+          return
+        }
+        for (const id of ids) {
+          for (const entry of tracked.values()) {
+            if (entry.conversationId === id || entry.state.threadId === id) {
+              if (entry.state.status === "running") entry.state = { ...entry.state, status: "stopped" }
+              entry.woken = false
+            }
+          }
+        }
+      })
+
+    const active = Effect.sync(() => unlinkedCalls.length > 0 || [...tracked.values()].some((e) => e.state.status === "running" || e.woken))
+
+    const finish = Effect.gen(function* () {
+      const { lines } = yield* poll
+      const out: Array<SubagentLine> = [...lines]
+      for (const entry of tracked.values()) {
+        if (entry.state.status === "running") {
+          const endStatus = entry.state.summary !== null ? "completed" : "stopped"
+          entry.state = { ...entry.state, status: endStatus }
+          out.push(subagentStatusLine(entry.state.parentThreadId, entry.state.threadId, `${entry.state.itemPrefix}:finish`, endStatus, entry.state.summary))
+        }
+      }
+      return out
+    })
+
+    return { seedExisting, registerSpawn, poll, wake, markKilled, active, finish }
+  })

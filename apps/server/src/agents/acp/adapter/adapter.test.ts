@@ -1,7 +1,7 @@
 import { assert, describe, it } from "@effect/vitest"
 import { Effect, Option, Schema } from "effect"
 import { spawn } from "node:child_process"
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { createInterface } from "node:readline"
@@ -534,6 +534,84 @@ describe("acp-run", () => {
         // The agent was given it.
         assert.include(text(r.sent), secret)
       }),
+    30_000,
+  )
+
+  it.live(
+    "Antigravity invoke_subagent maps to a subagent and tails its transcript.jsonl into child-thread items (HE-170)",
+    () =>
+      Effect.acquireUseRelease(
+        Effect.sync(() => mkdtempSync(join(tmpdir(), "acp-sub-home-"))),
+        (home) =>
+          Effect.gen(function* () {
+            const r = yield* drive({ stdin: "Hello fake-subagent", env: { GEMINI_HOME: home } })
+            assert.strictEqual(r.code, 0, r.err)
+            allDecode(r.out)
+            const subStart = byMethod(r.out, "thread/started").find((v) => at(v, "params", "thread", "parentThreadId") !== undefined)
+            const rawSubId = at(subStart, "params", "thread", "id")
+            const subId = typeof rawSubId === "string" ? rawSubId : ""
+            assert.match(subId, /^sub-/u)
+            assert.strictEqual(at(subStart, "params", "thread", "title"), "Code Reader")
+            assert.strictEqual(at(subStart, "params", "thread", "agentRole"), "research")
+            const childItems = byMethod(r.out, "item/completed")
+              .filter((v) => at(v, "params", "threadId") === subId)
+              .map((v) => [
+                at(v, "params", "item", "type"),
+                at(v, "params", "item", "tool") ??
+                  at(v, "params", "item", "command") ??
+                  at(v, "params", "item", "text") ??
+                  at(v, "params", "item", "summary", 0),
+              ])
+            assert.deepStrictEqual(childItems, [
+              ["reasoning", "Reading fake.txt."],
+              ["dynamicToolCall", "Read"],
+              ["commandExecution", "echo hi"],
+              ["agentMessage", "Subagent finished cleanly."],
+            ])
+            const completed = byMethod(r.out, "item/completed").find(
+              (v) => at(v, "params", "item", "type") === "collabAgentToolCall" && at(v, "params", "item", "agentsStates", subId, "status") === "completed",
+            )
+            assert.strictEqual(at(completed, "params", "item", "agentsStates", subId, "message"), "Subagent finished cleanly.")
+          }),
+        (home) => Effect.sync(() => rmSync(home, { recursive: true, force: true })),
+      ),
+    30_000,
+  )
+
+  it.live(
+    "a resumed session seeds existing transcript.jsonl lines so earlier runs' subagents are not replayed (HE-170)",
+    () =>
+      Effect.acquireUseRelease(
+        Effect.sync(() => {
+          const home = mkdtempSync(join(tmpdir(), "acp-sub-resume-"))
+          const parentLog = join(home, "antigravity-cli", "brain", "sess-old", ".system_generated", "logs", "transcript.jsonl")
+          mkdirSync(join(home, "antigravity-cli", "brain", "sess-old", ".system_generated", "logs"), { recursive: true })
+          writeFileSync(
+            parentLog,
+            `${text({
+              step_index: 1,
+              type: "PLANNER_RESPONSE",
+              status: "DONE",
+              tool_calls: [{ name: "invoke_subagent", args: { Role: '"Old Worker"', TypeName: '"research"', Prompt: '"Old task"' } }],
+            })}\n${text({
+              step_index: 2,
+              type: "GENERIC",
+              status: "DONE",
+              content: `Created the following subagent:\n${text({ conversationId: "old-sub-1" })}\n`,
+            })}\n`,
+          )
+          return home
+        }),
+        (home) =>
+          Effect.gen(function* () {
+            const r = yield* drive({ fields: { session_id: "sess-old" }, env: { GEMINI_HOME: home }, stdin: "Follow up" })
+            assert.strictEqual(r.code, 0, r.err)
+            allDecode(r.out)
+            const subStarts = byMethod(r.out, "thread/started").filter((v) => at(v, "params", "thread", "parentThreadId") !== undefined)
+            assert.strictEqual(subStarts.length, 0)
+          }),
+        (home) => Effect.sync(() => rmSync(home, { recursive: true, force: true })),
+      ),
     30_000,
   )
 })
