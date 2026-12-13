@@ -220,7 +220,7 @@ describe.skipIf(systemChrome === null)("a task's browser", () => {
   })
 
   it.live(
-    "a reap while Chrome is starting leaves that Chrome alone",
+    "a reap while Chrome is starting leaves that Chrome alone, and a desktop pane attaching meanwhile keeps its address",
     () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem
@@ -230,34 +230,51 @@ describe.skipIf(systemChrome === null)("a task's browser", () => {
         yield* fs.writeFileString(bin, `#!/bin/sh\necho started > ${dir}/started\nread line < ${dir}/go\nexec ${systemChrome ?? ""} "$@"\n`)
         yield* fs.chmod(bin, 0o755)
         return yield* withBrowser(function* ({ url, browsers, task, go }) {
+          const fakeDesktop = (t: typeof task, pageUrl: string) =>
+            Effect.gen(function* () {
+              const { sock, fiber } = yield* attach(t, "desktop", { width: 1, height: 1, url: null })
+              const navigated = yield* Deferred.make<void>()
+              yield* Effect.gen(function* () {
+                for (;;) {
+                  const f = yield* Queue.take(sock.sent)
+                  if (typeof f !== "string") continue
+                  const m = Option.getOrThrow(decodeCmd(f))
+                  yield* sock.send(jsonText({ id: m.id, result: {} }))
+                  if (m.method === "Page.getFrameTree") {
+                    yield* sock.send(jsonText({ method: "Page.frameNavigated", params: { frame: { id: "F", url: pageUrl } } }))
+                    yield* Deferred.succeed(navigated, undefined)
+                  }
+                }
+              }).pipe(Effect.forkScoped)
+              yield* Deferred.await(navigated)
+              return { sock, fiber }
+            })
+          const waitUrl = (t: typeof task, expected: string) =>
+            Effect.gen(function* () {
+              for (let i = 0; i < 100 && (yield* browsers.state(t))?.url !== expected; i++) yield* Effect.sleep("10 millis")
+            })
           const opening = yield* browsers.page(task, url).pipe(Effect.forkChild)
           yield* fs.readFileString(`${dir}/started`)
           const reaping = yield* browsers.reap.pipe(Effect.forkChild)
           const other = (yield* fakeAgent()).run.task_id
-          const { sock, fiber: attached } = yield* attach(other, "desktop", { width: 1, height: 1, url: null })
-          const navigated = yield* Deferred.make<void>()
-          yield* Effect.gen(function* () {
-            for (;;) {
-              const f = yield* Queue.take(sock.sent)
-              if (typeof f !== "string") continue
-              const m = Option.getOrThrow(decodeCmd(f))
-              yield* sock.send(jsonText({ id: m.id, result: {} }))
-              if (m.method === "Page.getFrameTree") {
-                yield* sock.send(jsonText({ method: "Page.frameNavigated", params: { frame: { id: "F", url: "http://127.0.0.1:9/elsewhere" } } }))
-                yield* Deferred.succeed(navigated, undefined)
-              }
-            }
-          }).pipe(Effect.forkScoped)
-          yield* Deferred.await(navigated)
-          for (let i = 0; i < 100 && (yield* browsers.state(other))?.url !== "http://127.0.0.1:9/elsewhere"; i++) yield* Effect.sleep("10 millis")
+          const otherPane = yield* fakeDesktop(other, "http://127.0.0.1:9/elsewhere")
+          yield* waitUrl(other, "http://127.0.0.1:9/elsewhere")
           assert.deepStrictEqual([(yield* browsers.state(other))?.backend, (yield* browsers.state(other))?.url], ["desktop", "http://127.0.0.1:9/elsewhere"])
-          yield* sock.hangUp
-          yield* Fiber.join(attached)
+          yield* otherPane.sock.hangUp
+          yield* Fiber.join(otherPane.fiber)
+
+          const samePane = yield* fakeDesktop(task, `${url}/second`)
+          yield* waitUrl(task, `${url}/second`)
           yield* fs.writeFileString(`${dir}/go`, "go\n")
-          yield* Fiber.join(opening)
+          assert.strictEqual((yield* Fiber.join(opening)).backend, "desktop")
           yield* Fiber.join(reaping)
-          assert.strictEqual((yield* browsers.state(task))?.backend, "headless")
-          assert.include((yield* go("snapshot")).text, "Form")
+          assert.deepStrictEqual([(yield* browsers.state(task))?.backend, (yield* browsers.state(task))?.url], ["desktop", `${url}/second`])
+
+          yield* samePane.sock.hangUp
+          yield* Fiber.join(samePane.fiber)
+          assert.strictEqual((yield* browsers.page(task)).backend, "headless")
+          assert.deepStrictEqual([(yield* browsers.state(task))?.backend, (yield* browsers.state(task))?.url], ["headless", `${url}/second`])
+          assert.include((yield* go("snapshot")).text, "Second")
         }, bin)
       }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
     TIMEOUT,

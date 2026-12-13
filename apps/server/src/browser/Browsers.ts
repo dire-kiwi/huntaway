@@ -276,7 +276,7 @@ export class Browsers extends Context.Service<Browsers>()("huntaway-server/brows
               yield* Scope.close(old.scope, Exit.void)
             }
             startingHeadless++
-            return { _tag: "start" as const, tab, was: (yield* SubscriptionRef.get(tab.info)).url }
+            return { _tag: "start" as const, tab }
           }),
         )
         if (check._tag === "desktop") return check
@@ -284,29 +284,37 @@ export class Browsers extends Context.Service<Browsers>()("huntaway-server/brows
         return yield* Effect.gen(function* () {
           const r = yield* chrome
           const { targetId, page: p } = yield* createTargetPage(r.chrome.cdp)
-          yield* setSize(p, yield* SubscriptionRef.get(check.tab.size))
           const scope = yield* Scope.fork(r.scope)
-          yield* track(task, p, check.tab.info, true).pipe(Scope.provide(scope))
           const gone = yield* Deferred.make<void>()
           yield* Scope.addFinalizer(
             scope,
             Effect.andThen(r.chrome.cdp.send("Target.closeTarget", { targetId }).pipe(Effect.ignore), Deferred.succeed(gone, undefined)),
           )
-          const h: Headless = { chrome: r.id, targetId, page: p, scope, gone }
-          return yield* lock.withPermits(1)(
-            Effect.gen(function* () {
-              if (check.tab.desktop !== null) {
-                yield* Scope.close(scope, Exit.void)
-                return { _tag: "desktop" as const, page: check.tab.desktop.page }
-              }
-              if (check.tab.headless !== null && running !== null && running.id === check.tab.headless.chrome && (yield* running.chrome.cdp.status) === null) {
-                yield* Scope.close(scope, Exit.void)
-                return { _tag: "headless" as const, h: check.tab.headless, load: null }
-              }
-              check.tab.headless = h
-              return { _tag: "headless" as const, h, load: check.was !== BLANK && keptAddress(check.was) ? check.was : url || null }
-            }),
-          )
+          return yield* lock
+            .withPermits(1)(
+              Effect.gen(function* () {
+                if (check.tab.desktop !== null) {
+                  yield* Scope.close(scope, Exit.void)
+                  return { _tag: "desktop" as const, page: check.tab.desktop.page }
+                }
+                if (
+                  check.tab.headless !== null &&
+                  running !== null &&
+                  running.id === check.tab.headless.chrome &&
+                  (yield* running.chrome.cdp.status) === null
+                ) {
+                  yield* Scope.close(scope, Exit.void)
+                  return { _tag: "headless" as const, h: check.tab.headless, load: null }
+                }
+                const was = (yield* SubscriptionRef.get(check.tab.info)).url
+                yield* setSize(p, yield* SubscriptionRef.get(check.tab.size))
+                yield* track(task, p, check.tab.info, true).pipe(Scope.provide(scope))
+                const h: Headless = { chrome: r.id, targetId, page: p, scope, gone }
+                check.tab.headless = h
+                return { _tag: "headless" as const, h, load: was !== BLANK && keptAddress(was) ? was : url || null }
+              }),
+            )
+            .pipe(Effect.onExit((ex) => (Exit.isFailure(ex) ? Scope.close(scope, Exit.void) : Effect.void)))
         }).pipe(Effect.ensuring(Effect.sync(() => void startingHeadless--)))
       })
 
