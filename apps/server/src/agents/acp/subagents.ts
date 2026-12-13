@@ -11,10 +11,39 @@ import { jsonText } from "../claude/tools.ts"
 /** A Codex-shaped notification line to write as JSON. */
 export type SubagentLine = Readonly<Record<string, unknown>>
 
-/** Antigravity's subagent tool names. */
+/** Antigravity's subagent and step-list tool names. */
 export const INVOKE_SUBAGENT = "invoke_subagent"
 export const SEND_MESSAGE = "send_message"
 export const MANAGE_SUBAGENTS = "manage_subagents"
+export const UPDATE_STEPS = "update_steps"
+
+/** One step of Codex's `turn/plan/updated` notification. */
+export interface PlanStep {
+  readonly step: string
+  readonly status: "pending" | "inProgress" | "completed"
+}
+
+/** Antigravity `update_steps` and ACP `plan` statuses as Codex `turn/plan/updated` statuses (`done` and `skipped` are completed so they don't hold a task open). */
+export const PLAN_STATUS: Readonly<Record<string, PlanStep["status"]>> = {
+  pending: "pending",
+  in_progress: "inProgress",
+  inProgress: "inProgress",
+  completed: "completed",
+  done: "completed",
+  skipped: "completed",
+}
+
+/** Parse Antigravity's `update_steps` input (`{ steps: [{ title, status }] }`) into Codex `turn/plan/updated` steps; null if `steps` is absent. */
+export const parseUpdateSteps = (raw: unknown): ReadonlyArray<PlanStep> | null => {
+  if (!isRecord(raw) || !Array.isArray(raw["steps"])) return null
+  return raw["steps"].map((e): PlanStep => {
+    const status = firstStr(e, ["status"])
+    return {
+      step: firstStr(e, ["title", "content", "step"]) ?? "",
+      status: status !== null ? (PLAN_STATUS[status] ?? "pending") : "pending",
+    }
+  })
+}
 
 /** What `invoke_subagent` was asked to start. */
 export interface SubagentLaunchInput {
@@ -472,6 +501,7 @@ export const stepParentTranscript = (
 
 type PendingSubagentCall =
   | { readonly kind: "parent_reply" }
+  | { readonly kind: "update_steps"; readonly plan: ReadonlyArray<PlanStep> | null }
   | { readonly kind: "invoke_subagent"; readonly input: SubagentLaunchInput; readonly step: number; readonly index: number }
   | {
       readonly kind: "tool"
@@ -744,6 +774,10 @@ export const stepSubagentTranscript = (
         pending.push({ kind: "invoke_subagent", input: parseSubagentInput(args), step: n, index: i })
         return
       }
+      if (tc.name === UPDATE_STEPS) {
+        pending.push({ kind: "update_steps", plan: parseUpdateSteps(args) })
+        return
+      }
       if (tc.name === MANAGE_SUBAGENTS) {
         const action = firstStr(args, ["Action", "action"])
         if (action === "kill_all") {
@@ -806,6 +840,12 @@ export const stepSubagentTranscript = (
     const [head, ...rest] = next.pending
     next = { ...next, pending: rest }
     if (head === undefined || head.kind === "parent_reply") return { state: next, lines, spawned, killed }
+    if (head.kind === "update_steps") {
+      if (head.plan !== null && step.status !== "ERROR" && step.status !== "FAILED") {
+        lines.push({ method: "turn/plan/updated", params: { threadId: next.threadId, turnId: `${next.itemPrefix}:plan`, plan: head.plan } })
+      }
+      return { state: next, lines, spawned, killed }
+    }
     if (head.kind === "invoke_subagent") {
       if (typeof step.content === "string") {
         const created = parseCreatedSubagent(stripStepHeader(step.content))

@@ -1260,7 +1260,9 @@ was the reference for the protocol and Antigravity's dialect.
   prefix-matching truncated prompts). It tracks background commands (`GENERIC` `RUNNING`) and nested children so an
   idle waiting `PLANNER_RESPONSE` does not mark a subagent completed early, and keeps polling completed subagents at a
   slower rate while the run is alive to catch late wake-ups. Resumed sessions seed existing transcript offsets first so
-  earlier runs' subagents are not replayed.
+  earlier runs' subagents are not replayed. Antigravity's `update_steps` tool calls (both over ACP and in subagent
+  transcripts) map to `turn/plan/updated` (`TodoWrite`, with `done` and `skipped` as `completed`) so the board shows
+  them as the task's live todo list rather than generic `acp` tool calls.
 - **Permissions**: the board's permission mode picks one of the agent's session modes, every run
   (`bypassPermissions` → `yolo`, `auto` → `auto`, `acceptEdits` → `auto_edit`/`accept-edits`, `plan` → `plan`, else
   `default`). Every mode but `bypassPermissions` falls back to `default`, so a resumed session left in `yolo` by an

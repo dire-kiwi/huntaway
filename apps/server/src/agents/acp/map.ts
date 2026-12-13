@@ -8,9 +8,12 @@ import type { PermissionOption, PermissionRequest, PromptUsage, SessionUpdate, T
 import {
   INVOKE_SUBAGENT,
   MANAGE_SUBAGENTS,
+  PLAN_STATUS,
   SEND_MESSAGE,
+  UPDATE_STEPS,
   parseCreatedSubagent,
   parseSubagentInput,
+  parseUpdateSteps,
   subagentClosedLine,
   subagentFailedLine,
   subagentStartedLines,
@@ -33,8 +36,8 @@ import type { SubagentLaunchInput } from "./subagents.ts"
 //   `diff` content, or kind `edit`/`delete`/`move`), an `mcpToolCall` (Antigravity's `call_mcp_tool`, whatever its kind,
 //   or `_meta.is_mcp_tool_call`, or an `mcp__<server>__<tool>` title), else a `dynamicToolCall` in namespace `acp` named for its kind (or its title). A call
 //   whose permission the board refused is `declined` (denied in the thread).
-// - A plan is `turn/plan/updated`; a `usage_update` (the context's size) and the prompt's `usage` (the turn's tokens)
-//   `thread/tokenUsage/updated`, whose `total` adds up the run's turns.
+// - A plan (or Antigravity's `update_steps` tool call) is `turn/plan/updated`; a `usage_update` (the context's size)
+//   and the prompt's `usage` (the turn's tokens) `thread/tokenUsage/updated`, whose `total` adds up the run's turns.
 // - A permission request is one of Codex's requests (an id of the mapping's own), with its item as `item`.
 
 /** A line of output (a Codex-shaped notification or request), to write as JSON. */
@@ -473,6 +476,9 @@ export const isQuestion = (toolCallId: string): boolean => toolCallId.startsWith
 /** Antigravity's `invoke_subagent` tool call, mapped to a Codex subagent thread rather than a plain `dynamicToolCall`. */
 export const isInvokeSubagent = (f: ToolCallFields): boolean => (f.name ?? "").trim() === INVOKE_SUBAGENT
 
+/** Antigravity's `update_steps` tool call, mapped to `turn/plan/updated` (TodoWrite) rather than a plain `dynamicToolCall`. */
+export const isUpdateSteps = (f: ToolCallFields): boolean => (f.name ?? "").trim() === UPDATE_STEPS
+
 const isManageSubagents = (f: ToolCallFields): boolean => (f.name ?? "").trim() === MANAGE_SUBAGENTS
 const isSendMessage = (f: ToolCallFields): boolean => (f.name ?? "").trim() === SEND_MESSAGE
 
@@ -559,6 +565,17 @@ const onTool = (state: AcpState, fields: ToolCallFields, force: boolean): Step =
     s = { ...s, tools: new Map([...s.tools, [fields.toolCallId, tool]]) }
     return { state: s, lines }
   }
+  if (isUpdateSteps(f)) {
+    if (finished) {
+      tool = { ...tool, type: "dynamicToolCall", done: true }
+      if (f.status === "completed" && !tool.rejected) {
+        const plan = parseUpdateSteps(f.rawInput)
+        if (plan !== null) lines.push({ method: "turn/plan/updated", params: params(s, { plan }) })
+      }
+    }
+    s = { ...s, tools: new Map([...s.tools, [fields.toolCallId, tool]]) }
+    return { state: s, lines }
+  }
   if (!tool.started && (force || finished || ready(f, typeOf(f, s.servers)))) {
     tool = { ...tool, type: typeOf(f, s.servers), started: true }
     lines.push(itemLine(s, "item/started", codexItem(tool, s.servers)))
@@ -588,8 +605,6 @@ export const startTurn = (state: AcpState): Step => {
 
 /** The text item being streamed, completed: when the adapter is done, for text the agent sent after its last turn ended. */
 export const settle = (state: AcpState): Step => closeText(state)
-
-const PLAN_STATUS: Readonly<Record<string, string>> = { pending: "pending", in_progress: "inProgress", completed: "completed" }
 
 const usageLine = (state: AcpState, last: Tokens): Line => ({
   method: "thread/tokenUsage/updated",
@@ -751,6 +766,22 @@ export const askPermission = (state: AcpState, acpId: unknown, req: PermissionRe
         server_named: false,
       }),
       item: { type: "dynamicToolCall", id: tool.itemId, status: "inProgress", namespace: "acp", tool: INVOKE_SUBAGENT, arguments: raw },
+    }
+    return { state: step.state, pending, lines: [...step.lines, line] }
+  }
+  if (isUpdateSteps(tool.fields)) {
+    const raw = isRecord(tool.fields.rawInput) ? tool.fields.rawInput : {}
+    const line: Line = {
+      id,
+      method: "acp/requestPermission",
+      params: params(step.state, {
+        itemId: tool.itemId,
+        tool: "mcp__acp__update_steps",
+        title: (tool.fields.title ?? "").trim() || "Update steps",
+        input: raw,
+        server_named: false,
+      }),
+      item: { type: "dynamicToolCall", id: tool.itemId, status: "inProgress", namespace: "acp", tool: UPDATE_STEPS, arguments: raw },
     }
     return { state: step.state, pending, lines: [...step.lines, line] }
   }

@@ -767,4 +767,69 @@ describe("Antigravity transcript parsing and child-thread translation (HE-170)",
       assert.match(summary, /\n<truncated \d+ bytes>$/u)
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
   )
+
+  it("maps update_steps in a subagent transcript to a child TodoWrite plan updated in place", () => {
+    const h = new Harness()
+    const input = { role: "Planner", typeName: "self", prompt: "Plan and execute", model: null, workspace: null }
+    h.out(subagentStartedLines({ parentThreadId: "sess-1", threadId: "sub-plan", input, itemId: "r1:tool:c1" }))
+    let state = initialSubagentTranscriptState({
+      conversationId: "sub-plan",
+      threadId: "sub-plan",
+      parentThreadId: "sess-1",
+      parentConversationId: "sess-1",
+      itemPrefix: "r1:sub:sub-plan",
+      model: null,
+    })
+
+    const feed = (step: Parameters<typeof stepSubagentTranscript>[1]) => {
+      const res = stepSubagentTranscript(state, step, true)
+      state = res.state
+      h.out(res.lines)
+    }
+
+    feed({ step_index: 0, type: "SYSTEM_MESSAGE", status: "DONE", content: "prompt" })
+    feed({
+      step_index: 1,
+      type: "PLANNER_RESPONSE",
+      status: "DONE",
+      tool_calls: [
+        {
+          name: "update_steps",
+          args: {
+            steps: [
+              { title: "Inspect module", status: "in_progress" },
+              { title: "Edit file", status: "pending" },
+            ],
+          },
+        },
+      ],
+    })
+    feed({ step_index: 2, type: "GENERIC", status: "DONE", content: "OK" })
+    feed({
+      step_index: 3,
+      type: "PLANNER_RESPONSE",
+      status: "DONE",
+      tool_calls: [
+        {
+          name: "update_steps",
+          args: {
+            steps: [
+              { title: "Inspect module", status: "done" },
+              { title: "Edit file", status: "skipped" },
+            ],
+          },
+        },
+      ],
+    })
+    feed({ step_index: 4, type: "GENERIC", status: "DONE", content: "OK" })
+
+    const childTodos = h.items.filter((i): i is ToolCall => i.type === "tool_call" && i.parent_id === "codex-agent-sub-plan" && i.kind === "todo")
+    assert.strictEqual(childTodos.length, 1)
+    assert.deepStrictEqual(childTodos[0]?.todos, [
+      { text: "Inspect module", status: "completed" },
+      { text: "Edit file", status: "completed" },
+    ])
+    // No fallback generic `acp` tool call is emitted for `update_steps`.
+    assert.strictEqual(h.items.filter((i) => i.type === "tool_call" && i.name === "update_steps").length, 0)
+  })
 })
