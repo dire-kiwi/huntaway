@@ -140,6 +140,10 @@ export const acpTool = (tool: string): string => {
       return "Bash"
     case "think":
       return "Think"
+    case "invoke_subagent":
+      return "Agent"
+    case "update_steps":
+      return "TodoWrite"
     default:
       // Another kind, or a title, keeps the ACP namespace: a title isn't to pass for another server's tool.
       return kind === "" ? "tool" : tool

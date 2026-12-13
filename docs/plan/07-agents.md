@@ -1248,6 +1248,21 @@ was the reference for the protocol and Antigravity's dialect.
   an ACP agent has no classifier to review its writes as Claude's auto mode does, so each would ask; a reviewer and a
   run started in plan mode have only the read-only ones), `desktop` reads, and `spaces` reads/self-asking tools, plus project-allowed MCP servers/tools) are
   auto-allowed in `Permissions.decide` after checking the user's approval rules.
+- **Antigravity subagents (`invoke_subagent`, HE-170)**: `agy acp` sends `invoke_subagent` as a `tool_call` of kind
+  `other` with no `rawOutput` and emits no ACP updates for the subagent's own work or completion, writing the spawned
+  `conversationId`, `logAbsoluteUri` and subagent steps to `<home>/antigravity-{cli,acp}/brain/<id>/.system_generated/logs/transcript_full.jsonl`
+  (and compact `transcript.jsonl`) instead. `agents/acp/map.ts` maps `invoke_subagent` calls to Codex subagent
+  notifications (`thread/started` with explicit `title` from `Role`, `agentRole` from `TypeName`, `preview` from
+  `Prompt`, and `subAgentActivity` for `Model`; declined or failed calls become failed `spawnAgent` items,
+  `manage_subagents` kills emit `thread/closed`, and `send_message` wakes a tracked subagent).
+  `agents/acp/adapter/subagents.ts` (over pure `agents/acp/subagents.ts`) prefers `transcript_full.jsonl` (untruncated,
+  with already-decoded tool args) and falls back to compact `transcript.jsonl` (unescaping truncated JSON strings and
+  prefix-matching truncated prompts). It tracks background commands (`GENERIC` `RUNNING`) and nested children so an
+  idle waiting `PLANNER_RESPONSE` does not mark a subagent completed early, and keeps polling completed subagents at a
+  slower rate while the run is alive to catch late wake-ups. Resumed sessions seed existing transcript offsets first so
+  earlier runs' subagents are not replayed. Antigravity's `update_steps` tool calls (both over ACP and in subagent
+  transcripts) map to `turn/plan/updated` (`TodoWrite`, with `done` and `skipped` as `completed`) so the board shows
+  them as the task's live todo list rather than generic `acp` tool calls.
 - **Permissions**: the board's permission mode picks one of the agent's session modes, every run
   (`bypassPermissions` → `yolo`, `auto` → `auto`, `acceptEdits` → `auto_edit`/`accept-edits`, `plan` → `plan`, else
   `default`). Every mode but `bypassPermissions` falls back to `default`, so a resumed session left in `yolo` by an

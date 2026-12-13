@@ -28,6 +28,9 @@
 //   fake-plan                 a `plan` update (two entries)
 //   fake-think                an `agent_thought_chunk` before the reply
 //   fake-usage                a `usage_update` (used 1234 of 100000) and the prompt's `usage` (1000 in, 200 out)
+//   fake-subagent             an Antigravity `invoke_subagent` call (no `rawOutput`, like `agy` 1.5.30) and, when
+//                             `GEMINI_HOME` is set, matching parent & child `transcript.jsonl` files under
+//                             `$GEMINI_HOME/antigravity-cli/brain/<id>/.system_generated/logs/transcript.jsonl`
 //   fake-until-interrupted    the turn goes on until `session/cancel`
 //   fake-child                a child process (`sleep 600`, its pid logged as {"child": pid}) that runs until it's killed
 //   fake-crash                a permission asked (of a command), then it exits 5 without waiting for the answer
@@ -49,7 +52,8 @@
 // It logs {"closed": true} when its stdin ends, before it exits.
 import { spawn } from "node:child_process"
 import { randomUUID } from "node:crypto"
-import { appendFileSync } from "node:fs"
+import { appendFileSync, mkdirSync } from "node:fs"
+import { dirname } from "node:path"
 import { createInterface } from "node:readline"
 
 type Json = Record<string, unknown>
@@ -291,6 +295,83 @@ const runTurn = async (id: unknown, text: string) => {
         { content: "Look around", priority: "high", status: "completed" },
         { content: "Do the work", priority: "medium", status: "in_progress" },
       ],
+    })
+  }
+  if (text.includes("fake-subagent") && !t.cancelled) {
+    const toolCallId = `call_${hex()}`
+    const subId = `sub-${hex()}`
+    const rawInput = { TypeName: "research", Role: "Code Reader", Model: "flash_lite", Prompt: "Inspect fake.txt and run echo hi." }
+    update({ sessionUpdate: "tool_call", toolCallId, name: "invoke_subagent", title: "Run invoke_subagent", kind: "other", status: "in_progress", rawInput })
+    const home = env.GEMINI_HOME ?? ""
+    if (home !== "") {
+      const parentLog = `${home}/antigravity-cli/brain/${session}/.system_generated/logs/transcript.jsonl`
+      const childLog = `${home}/antigravity-cli/brain/${subId}/.system_generated/logs/transcript.jsonl`
+      mkdirSync(dirname(parentLog), { recursive: true })
+      mkdirSync(dirname(childLog), { recursive: true })
+      appendFileSync(
+        parentLog,
+        `${JSON.stringify({
+          step_index: 1,
+          type: "PLANNER_RESPONSE",
+          status: "DONE",
+          tool_calls: [
+            {
+              name: "invoke_subagent",
+              args: { TypeName: '"research"', Role: '"Code Reader"', Model: '"flash_lite"', Prompt: '"Inspect fake.txt and run echo hi."' },
+            },
+          ],
+        })}\n${JSON.stringify({
+          step_index: 2,
+          type: "GENERIC",
+          status: "DONE",
+          content: `Created At: t1\nCompleted At: t2\nCreated the following subagent:\n${JSON.stringify({ conversationId: subId, logAbsoluteUri: `file://${childLog}` })}\n`,
+        })}\n`,
+      )
+      const childSteps: Array<unknown> = [
+        { step_index: 0, type: "SYSTEM_MESSAGE", status: "DONE", content: "Inspect fake.txt" },
+        {
+          step_index: 1,
+          type: "PLANNER_RESPONSE",
+          status: "DONE",
+          model: "gemini-3.5-flash-lite",
+          thinking: "Reading fake.txt.",
+          tool_calls: [
+            { name: "read_file", args: { Path: '"/w/fake.txt"' } },
+            { name: "run_command", args: { CommandLine: '"echo hi"' } },
+          ],
+        },
+        { step_index: 2, type: "GENERIC", status: "DONE", content: "Created At: t1\nCompleted At: t2\n1: hello" },
+        {
+          step_index: 3,
+          type: "GENERIC",
+          status: "DONE",
+          exit_code: 0,
+          content: "Created At: t1\nCompleted At: t2\nCommand exited with code 0.\n\nCommand output:\nhi\n",
+        },
+      ]
+      if (env.FAKE_ACP_SUBAGENT_RUNNING !== "1") {
+        childSteps.push(
+          {
+            step_index: 4,
+            type: "PLANNER_RESPONSE",
+            status: "DONE",
+            model: "gemini-3.5-flash-lite",
+            tool_calls: [{ name: "send_message", args: { Recipient: JSON.stringify(session), Message: '"Subagent finished cleanly."' } }],
+          },
+          { step_index: 5, type: "GENERIC", status: "DONE", content: `Message sent to "${session}".` },
+          { step_index: 6, type: "PLANNER_RESPONSE", status: "DONE", model: "gemini-3.5-flash-lite", content: "Subagent finished cleanly." },
+        )
+      }
+      appendFileSync(childLog, `${childSteps.map((s) => JSON.stringify(s)).join("\n")}\n`)
+    }
+    update({
+      sessionUpdate: "tool_call_update",
+      toolCallId,
+      name: "invoke_subagent",
+      title: "Run invoke_subagent",
+      kind: "other",
+      status: "completed",
+      rawInput,
     })
   }
   if (text.includes("fake-child")) log({ child: spawn("sleep", ["600"], { stdio: "ignore" }).pid })

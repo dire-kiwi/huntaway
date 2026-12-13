@@ -34,6 +34,9 @@ const writeAll = (fd: number, text: string) =>
 const listing = process.argv[2] === "--list-models"
 const specPath = listing ? process.argv[3] : process.argv[2]
 const exe = process.env["HUNTAWAY_EXE"] ?? ""
+const geminiHome = process.env["GEMINI_HOME"] ?? ""
+const home = process.env["HOME"] ?? ""
+const transcriptHomes = [...(geminiHome !== "" ? [geminiHome] : []), ...(home !== "" ? [`${home}/.gemini`] : [])]
 const writeLine = (line: string) => writeAll(1, `${line}\n`)
 const warn = (text: string) => writeAll(2, `${text}\n`)
 
@@ -47,6 +50,7 @@ const main = Effect.gen(function* () {
       warn,
       version: VERSION,
       exe: exe === "" ? null : exe,
+      transcriptHomes,
     }).pipe(Effect.scoped)
   }
   return 0

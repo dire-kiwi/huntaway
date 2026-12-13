@@ -5,6 +5,21 @@ import { MODEL_METHOD, toolUse } from "../codex/items.ts"
 import { unifiedDiff } from "./diff.ts"
 import { blockText } from "./protocol.ts"
 import type { PermissionOption, PermissionRequest, PromptUsage, SessionUpdate, ToolCallFields } from "./protocol.ts"
+import {
+  INVOKE_SUBAGENT,
+  MANAGE_SUBAGENTS,
+  PLAN_STATUS,
+  SEND_MESSAGE,
+  UPDATE_STEPS,
+  parseCreatedSubagent,
+  parseSubagentInput,
+  parseUpdateSteps,
+  subagentClosedLine,
+  subagentFailedLine,
+  subagentStartedLines,
+  subagentStatusLine,
+} from "./subagents.ts"
+import type { SubagentLaunchInput } from "./subagents.ts"
 
 // An ACP session's messages as a Codex run's output lines (the contract at the top of spec.ts), as a pure function of
 // the mapping's state and one message: `(state, message) → (state, lines)`. The adapter (adapter/run.ts) writes the
@@ -21,8 +36,8 @@ import type { PermissionOption, PermissionRequest, PromptUsage, SessionUpdate, T
 //   `diff` content, or kind `edit`/`delete`/`move`), an `mcpToolCall` (Antigravity's `call_mcp_tool`, whatever its kind,
 //   or `_meta.is_mcp_tool_call`, or an `mcp__<server>__<tool>` title), else a `dynamicToolCall` in namespace `acp` named for its kind (or its title). A call
 //   whose permission the board refused is `declined` (denied in the thread).
-// - A plan is `turn/plan/updated`; a `usage_update` (the context's size) and the prompt's `usage` (the turn's tokens)
-//   `thread/tokenUsage/updated`, whose `total` adds up the run's turns.
+// - A plan (or Antigravity's `update_steps` tool call) is `turn/plan/updated`; a `usage_update` (the context's size)
+//   and the prompt's `usage` (the turn's tokens) `thread/tokenUsage/updated`, whose `total` adds up the run's turns.
 // - A permission request is one of Codex's requests (an id of the mapping's own), with its item as `item`.
 
 /** A line of output (a Codex-shaped notification or request), to write as JSON. */
@@ -42,7 +57,7 @@ const zero: Tokens = { inputTokens: 0, cachedInputTokens: 0, outputTokens: 0, re
 type ItemType = "commandExecution" | "fileChange" | "mcpToolCall" | "dynamicToolCall"
 
 /** A tool call of the turn: what the agent said of it so far, and how far the board has seen it. */
-interface Tool {
+export interface Tool {
   readonly itemId: string
   readonly fields: ToolCallFields
   /** Fixed when its item starts. */
@@ -60,6 +75,20 @@ interface Text {
   readonly text: string
 }
 
+/** A subagent launched via Antigravity's `invoke_subagent`, tracked across turns for status, resume and kill updates. */
+export interface TrackedSubagent {
+  readonly toolCallId: string
+  /** The Codex thread id emitted to the board (its Antigravity `conversationId`, or `<seed>:sub:<toolCallId>`). */
+  readonly threadId: string
+  /** Its Antigravity `conversationId`, once known from `rawOutput` or `transcript.jsonl`. */
+  readonly conversationId: string | null
+  readonly input: SubagentLaunchInput
+  /** Whether a live transcript watcher owns its completion updates. */
+  readonly watched: boolean
+  /** Whether an unwatched subagent has already been closed at a turn's end. */
+  readonly settled: boolean
+}
+
 export interface AcpState {
   readonly seed: string
   /** The ACP session: the Codex thread. */
@@ -73,6 +102,8 @@ export interface AcpState {
   readonly text: Text | null
   /** The turn's tool calls, by ACP `toolCallId`. */
   readonly tools: ReadonlyMap<string, Tool>
+  /** Subagents launched during this run, by their Codex `threadId`. */
+  readonly subagents: ReadonlyMap<string, TrackedSubagent>
   /** The run's tokens so far. */
   readonly total: Tokens
   /** The context's latest size (`usage_update`). */
@@ -95,6 +126,7 @@ export const initialState = (seed: string, threadId: string, servers: ReadonlyAr
   texts: 0,
   text: null,
   tools: new Map(),
+  subagents: new Map(),
   total: zero,
   context: null,
   requests: 0,
@@ -441,6 +473,64 @@ const merged = (was: ToolCallFields, next: ToolCallFields): ToolCallFields => {
 /** Antigravity's questions share the permission method; their tool calls aren't tools. */
 export const isQuestion = (toolCallId: string): boolean => toolCallId.startsWith("interaction_")
 
+/** Antigravity's `invoke_subagent` tool call, mapped to a Codex subagent thread rather than a plain `dynamicToolCall`. */
+export const isInvokeSubagent = (f: ToolCallFields): boolean => (f.name ?? "").trim() === INVOKE_SUBAGENT
+
+/** Antigravity's `update_steps` tool call, mapped to `turn/plan/updated` (TodoWrite) rather than a plain `dynamicToolCall`. */
+export const isUpdateSteps = (f: ToolCallFields): boolean => (f.name ?? "").trim() === UPDATE_STEPS
+
+const isManageSubagents = (f: ToolCallFields): boolean => (f.name ?? "").trim() === MANAGE_SUBAGENTS
+const isSendMessage = (f: ToolCallFields): boolean => (f.name ?? "").trim() === SEND_MESSAGE
+
+/** Find a tracked subagent by its Antigravity `conversationId`, Codex `threadId`, or launching `toolCallId`. */
+const findSubagent = (subagents: ReadonlyMap<string, TrackedSubagent>, id: string): TrackedSubagent | undefined => {
+  const direct = subagents.get(id)
+  if (direct !== undefined) return direct
+  for (const s of subagents.values()) if (s.conversationId === id || s.toolCallId === id) return s
+  return undefined
+}
+
+/** Mark a spawned subagent as watched by the live transcript tailer (and record its Antigravity `conversationId`). */
+export const markSubagentWatched = (state: AcpState, toolCallId: string, conversationId: string): AcpState => {
+  const found = findSubagent(state.subagents, toolCallId)
+  if (found === undefined) return state
+  return {
+    ...state,
+    subagents: new Map([...state.subagents, [found.threadId, { ...found, conversationId, watched: true }]]),
+  }
+}
+
+/** Side effects of `manage_subagents` (`kill` / `kill_all`) and `send_message` on tracked subagents. */
+const subagentControlLines = (state: AcpState, tool: Tool): ReadonlyArray<Line> => {
+  const f = tool.fields
+  if (f.status !== "completed" || !isRecord(f.rawInput)) return []
+  if (isManageSubagents(f)) {
+    const action = firstStr(f.rawInput, ["Action", "action"])
+    if (action === "kill_all") {
+      // Watched subagents are closed by the transcript watcher (`markKilled("all")`) so completed ones stay
+      // completed and nested/resumed subagents are closed too.
+      return [...state.subagents.values()].filter((sub) => !sub.watched).map((sub) => subagentClosedLine(sub.threadId))
+    }
+    if (action === "kill" && Array.isArray(f.rawInput["ConversationIds"])) {
+      const out: Array<Line> = []
+      for (const rawId of f.rawInput["ConversationIds"]) {
+        if (typeof rawId !== "string") continue
+        const sub = findSubagent(state.subagents, rawId)
+        out.push(subagentClosedLine(sub?.threadId ?? rawId))
+      }
+      return out
+    }
+  }
+  if (isSendMessage(f)) {
+    const recipient = firstStr(f.rawInput, ["Recipient", "recipient"])
+    if (recipient !== null) {
+      const sub = findSubagent(state.subagents, recipient)
+      if (sub !== undefined) return [subagentStatusLine(state.threadId, sub.threadId, `${tool.itemId}:resume`, "running", null)]
+    }
+  }
+  return []
+}
+
 /** A tool call's fields taken in; its item started (if it says enough, or `force`) or completed as they say. */
 const onTool = (state: AcpState, fields: ToolCallFields, force: boolean): Step => {
   if (isQuestion(fields.toolCallId)) return { state, lines: [] }
@@ -455,6 +545,41 @@ const onTool = (state: AcpState, fields: ToolCallFields, force: boolean): Step =
     was === undefined
       ? { itemId: `${s.seed}:tool:${fields.toolCallId}`, fields: f, type: null, started: false, done: false, rejected: false }
       : { ...was, fields: f }
+  if (isInvokeSubagent(f)) {
+    if (finished) {
+      tool = { ...tool, type: "dynamicToolCall", done: true }
+      const input = parseSubagentInput(f.rawInput)
+      if (f.status === "failed" || tool.rejected) {
+        lines.push(subagentFailedLine(s.threadId, tool.itemId, input))
+      } else {
+        const created = parseCreatedSubagent(f.rawOutput) ?? parseCreatedSubagent(outputOf(f))
+        const threadId = created?.conversationId ?? `${s.seed}:sub:${fields.toolCallId}`
+        lines.push(...subagentStartedLines({ parentThreadId: s.threadId, threadId, input, itemId: tool.itemId }))
+        const tracked: TrackedSubagent = {
+          toolCallId: fields.toolCallId,
+          threadId,
+          conversationId: created?.conversationId ?? null,
+          input,
+          watched: false,
+          settled: false,
+        }
+        s = { ...s, subagents: new Map([...s.subagents, [threadId, tracked]]) }
+      }
+    }
+    s = { ...s, tools: new Map([...s.tools, [fields.toolCallId, tool]]) }
+    return { state: s, lines }
+  }
+  if (isUpdateSteps(f)) {
+    if (finished) {
+      tool = { ...tool, type: "dynamicToolCall", done: true }
+      if (f.status === "completed" && !tool.rejected) {
+        const plan = parseUpdateSteps(f.rawInput)
+        if (plan !== null) lines.push({ method: "turn/plan/updated", params: params(s, { plan }) })
+      }
+    }
+    s = { ...s, tools: new Map([...s.tools, [fields.toolCallId, tool]]) }
+    return { state: s, lines }
+  }
   if (!tool.started && (force || finished || ready(f, typeOf(f, s.servers)))) {
     tool = { ...tool, type: typeOf(f, s.servers), started: true }
     lines.push(itemLine(s, "item/started", codexItem(tool, s.servers)))
@@ -462,6 +587,7 @@ const onTool = (state: AcpState, fields: ToolCallFields, force: boolean): Step =
   if (finished && tool.started) {
     tool = { ...tool, done: true }
     lines.push(itemLine(s, "item/completed", codexItem(tool, s.servers)))
+    lines.push(...subagentControlLines(s, tool))
   }
   s = { ...s, tools: new Map([...s.tools, [fields.toolCallId, tool]]) }
   return { state: s, lines }
@@ -483,8 +609,6 @@ export const startTurn = (state: AcpState): Step => {
 
 /** The text item being streamed, completed: when the adapter is done, for text the agent sent after its last turn ended. */
 export const settle = (state: AcpState): Step => closeText(state)
-
-const PLAN_STATUS: Readonly<Record<string, string>> = { pending: "pending", in_progress: "inProgress", completed: "completed" }
 
 const usageLine = (state: AcpState, last: Tokens): Line => ({
   method: "thread/tokenUsage/updated",
@@ -562,15 +686,28 @@ export const endTurn = (state: AcpState, end: TurnEnd): Step => {
   let s = closed.state
   const lines: Array<Line> = [...closed.lines]
   for (const tool of s.tools.values()) {
-    if (tool.rejected && tool.started && !tool.done) lines.push(itemLine(s, "item/completed", codexItem({ ...tool, done: true }, s.servers)))
+    if (tool.rejected && !tool.done) {
+      if (isInvokeSubagent(tool.fields)) lines.push(subagentFailedLine(s.threadId, tool.itemId, parseSubagentInput(tool.fields.rawInput)))
+      else if (tool.started) lines.push(itemLine(s, "item/completed", codexItem({ ...tool, done: true }, s.servers)))
+    }
   }
+  const status = end._tag === "Failed" ? "failed" : end.stopReason === "end_turn" ? "completed" : end.stopReason === "cancelled" ? "interrupted" : "failed"
+  // Any unwatched subagent (no live transcript watcher linked to it) settles when the turn ends so it doesn't stay spinning.
+  const unwatchedEnd: "completed" | "failed" | "stopped" = status === "completed" ? "completed" : status === "interrupted" ? "stopped" : "failed"
+  const settledSubagents = new Map(s.subagents)
+  for (const sub of s.subagents.values()) {
+    if (!sub.watched && !sub.settled) {
+      lines.push(subagentStatusLine(s.threadId, sub.threadId, `${s.seed}:subend:${sub.toolCallId}:${s.turns}`, unwatchedEnd, null))
+      settledSubagents.set(sub.threadId, { ...sub, settled: true })
+    }
+  }
+  s = { ...s, subagents: settledSubagents }
   if (end._tag === "Stopped" && end.usage !== null) {
     const turn = turnTokens(end.usage)
     s = { ...s, total: plus(s.total, turn) }
     // The context's size is what the meter shows: the latest `usage_update`'s, else the turn's total.
     lines.push(usageLine(s, { ...turn, totalTokens: s.context?.used ?? turn.totalTokens }))
   }
-  const status = end._tag === "Failed" ? "failed" : end.stopReason === "end_turn" ? "completed" : end.stopReason === "cancelled" ? "interrupted" : "failed"
   const message = end._tag === "Failed" ? end.message : (STOPPED[end.stopReason] ?? `The agent stopped (${end.stopReason}).`)
   lines.push({
     method: "turn/completed",
@@ -618,6 +755,40 @@ export const askPermission = (state: AcpState, acpId: unknown, req: PermissionRe
   const step = onTool({ ...state, requests: id }, call, true)
   const tool = step.state.tools.get(call.toolCallId)
   if (tool === undefined) return { ...step, pending }
+  if (isInvokeSubagent(tool.fields)) {
+    const input = parseSubagentInput(tool.fields.rawInput)
+    const raw = isRecord(tool.fields.rawInput) ? tool.fields.rawInput : {}
+    const label = input.role ?? ((tool.fields.title ?? "").trim() || "Launch subagent")
+    const line: Line = {
+      id,
+      method: "acp/requestPermission",
+      params: params(step.state, {
+        itemId: tool.itemId,
+        tool: "mcp__acp__invoke_subagent",
+        title: label,
+        input: raw,
+        server_named: false,
+      }),
+      item: { type: "dynamicToolCall", id: tool.itemId, status: "inProgress", namespace: "acp", tool: INVOKE_SUBAGENT, arguments: raw },
+    }
+    return { state: step.state, pending, lines: [...step.lines, line] }
+  }
+  if (isUpdateSteps(tool.fields)) {
+    const raw = isRecord(tool.fields.rawInput) ? tool.fields.rawInput : {}
+    const line: Line = {
+      id,
+      method: "acp/requestPermission",
+      params: params(step.state, {
+        itemId: tool.itemId,
+        tool: "mcp__acp__update_steps",
+        title: (tool.fields.title ?? "").trim() || "Update steps",
+        input: raw,
+        server_named: false,
+      }),
+      item: { type: "dynamicToolCall", id: tool.itemId, status: "inProgress", namespace: "acp", tool: UPDATE_STEPS, arguments: raw },
+    }
+    return { state: step.state, pending, lines: [...step.lines, line] }
+  }
   const item = codexItem(tool, step.state.servers)
   const title = (tool.fields.title ?? "").trim()
   let line: Line
