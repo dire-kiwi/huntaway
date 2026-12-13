@@ -5,11 +5,11 @@ import assert from "node:assert/strict"
 import { DatabaseSync } from "node:sqlite"
 import { join } from "node:path"
 import { afterAll, beforeAll, test } from "vite-plus/test"
-import { eventually, makeProject, seedBoard, seedThread, startServer, withBrowser } from "./harness.mjs"
+import { eventually, makeProject, pick, pickedValue, seedBoard, seedThread, startServer, withBrowser } from "./harness.mjs"
 
 let server, board
 beforeAll(async () => {
-  server = startServer()
+  server = startServer("--fake-claude")
   board = await seedBoard(server)
 })
 afterAll(() => server?.stop())
@@ -98,4 +98,18 @@ test("the gallery, the task and its thread show what a task generated", async ()
 test("a project with no images says how to get one", async () => {
   const other = await makeProject(server, board.profile, "Empty", "EMP")
   await withBrowser(server, {}, (ui) => ui.run([`goto /p/${other.id}/images`, "wait No images yet"]))
+})
+
+test("host settings lets the user pick the default image generator (HE-167)", async () => {
+  const info = await server.rpc("host.info")
+  await withBrowser(server, {}, async (ui) => {
+    const { page } = ui
+    await ui.run([`goto /hosts/${info.host_id}`, "wait Image generator"])
+    const select = page.getByRole("combobox", { name: "Image generator" })
+    assert.equal(await pickedValue(select), "")
+    await pick(select, "gpt_image")
+    await eventually(async () => assert.equal((await server.rpc("host.settings")).image_generator, "gpt_image"))
+    await pick(select, "")
+    await eventually(async () => assert.equal((await server.rpc("host.settings")).image_generator, null))
+  })
 })

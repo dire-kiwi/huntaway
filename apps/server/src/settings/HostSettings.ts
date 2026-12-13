@@ -1,6 +1,6 @@
 import { Context, Effect, Layer, Option, Schema } from "effect"
 import { SecureRandom } from "effect/crypto"
-import { EXPERIMENTS, experimentKey, HostEffort, HostRole, Invalid, LinkId, PermissionMode, TerminalTool } from "@huntaway/contracts"
+import { EXPERIMENTS, experimentKey, HostEffort, HostRole, ImageGenerator, Invalid, LinkId, PermissionMode, TerminalTool } from "@huntaway/contracts"
 import type { HostSettings as Settings, HostSettingsPatch } from "@huntaway/contracts"
 import { Db } from "../platform/Db.ts"
 import { Events } from "../platform/Events.ts"
@@ -16,6 +16,7 @@ const KEY = {
   default_model: "default_model",
   default_effort: "default_effort",
   default_permission_mode: "default_permission_mode",
+  image_generator: "image_generator",
   scratch_host: "scratch_host",
   terminal_tools: "terminal_tools",
   public_url: "public_url",
@@ -95,6 +96,7 @@ export class HostSettings extends Context.Service<HostSettings, HostSettingsShap
           default_model: text(KEY.default_model),
           default_effort: yield* pick(HostEffort, KEY.default_effort),
           default_permission_mode: yield* pick(PermissionMode, KEY.default_permission_mode),
+          image_generator: yield* pick(ImageGenerator, KEY.image_generator),
           scratch_host: yield* pick(LinkId, KEY.scratch_host),
           terminal_tools: yield* Schema.decodeEffect(TerminalTools)(text(KEY.terminal_tools)).pipe(Effect.orElseSucceed(() => [])),
           public_url: text(KEY.public_url),
@@ -124,6 +126,7 @@ export class HostSettings extends Context.Service<HostSettings, HostSettingsShap
               [KEY.default_model]: patch.default_model,
               [KEY.default_effort]: patch.default_effort,
               [KEY.default_permission_mode]: patch.default_permission_mode,
+              [KEY.image_generator]: patch.image_generator,
               [KEY.scratch_host]: patch.scratch_host,
               [KEY.public_url]: publicUrl,
               [KEY.socks_proxy]: socksProxy,

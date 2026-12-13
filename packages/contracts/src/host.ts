@@ -1,6 +1,7 @@
 import { Schema } from "effect"
 import { ExperimentId } from "./experiments.ts"
 import { HostId, LinkId } from "./ids.ts"
+import { ImageGenerator } from "./image.ts"
 import { PermissionMode } from "./task.ts"
 import { Timestamp } from "./time.ts"
 
@@ -30,6 +31,11 @@ export const HostSettings = Schema.Struct({
   default_effort: Schema.NullOr(HostEffort),
   /** Used when the thread and project pick none; null is `default`. */
   default_permission_mode: Schema.NullOr(PermissionMode),
+  /**
+   * HE-167: which backend generates and edits images (`images` MCP server): `antigravity` or `gpt_image` (Codex).
+   * Null picks automatically (Antigravity if available, else GPT Image). Absent from older hosts.
+   */
+  image_generator: Schema.optionalKey(Schema.NullOr(ImageGenerator)),
   /** On a host that cannot run agents: the linked host its scratch tasks go to. */
   scratch_host: Schema.NullOr(LinkId),
   terminal_tools: Schema.Array(TerminalTool),
@@ -60,6 +66,8 @@ export const HostSettingsPatch = Schema.Struct({
   default_model: Schema.optional(Schema.NullOr(Schema.String)),
   default_effort: Schema.optional(Schema.NullOr(HostEffort)),
   default_permission_mode: Schema.optional(Schema.NullOr(PermissionMode)),
+  /** Which backend generates and edits images (`antigravity` or `gpt_image`); null clears to automatic. */
+  image_generator: Schema.optional(Schema.NullOr(ImageGenerator)),
   scratch_host: Schema.optional(Schema.NullOr(LinkId)),
   /** The whole list; a new tool gets an id. */
   terminal_tools: Schema.optional(Schema.Array(Schema.Struct({ id: Schema.optional(Schema.String), name: Schema.String, command: Schema.String }))),

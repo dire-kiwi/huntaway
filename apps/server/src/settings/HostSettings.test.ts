@@ -114,6 +114,20 @@ describe("HostSettings", () => {
       assert.deepStrictEqual((yield* settings.get).experiments, [])
     }).pipe(Effect.provide(TestBoard())),
   )
+
+  it.effect("stores and clears the default image generator (HE-167)", () =>
+    Effect.gen(function* () {
+      const settings = yield* HostSettings
+      const repo = yield* SettingsRepo
+      assert.isNull((yield* settings.get).image_generator)
+      assert.strictEqual((yield* settings.update({ image_generator: "gpt_image" })).image_generator, "gpt_image")
+      assert.strictEqual(yield* repo.get("image_generator"), "gpt_image")
+      assert.strictEqual((yield* settings.update({ image_generator: "antigravity" })).image_generator, "antigravity")
+      assert.isNull((yield* settings.update({ image_generator: null })).image_generator)
+      assert.isNull(yield* repo.get("image_generator"))
+      assert.isTrue((yield* Effect.result(Schema.decodeUnknownEffect(HostSettingsPatch)({ image_generator: "unknown" })))._tag === "Failure")
+    }).pipe(Effect.provide(TestBoard())),
+  )
 })
 
 describe("JsonColumn", () => {

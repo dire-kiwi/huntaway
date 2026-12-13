@@ -1,6 +1,6 @@
 import { Schema } from "effect"
 import { Tool } from "effect/ai"
-import { ExperimentId, HostEffort, HostRole, PermissionMode, RuleDecision, SwitchScope } from "@huntaway/contracts"
+import { ExperimentId, HostEffort, HostRole, ImageGenerator, PermissionMode, RuleDecision, SwitchScope } from "@huntaway/contracts"
 import { Blank, ForPlanning, Rerunnable } from "../tool.ts"
 import { Json, PROJECT_ONE, ProfileArg } from "./common.ts"
 
@@ -30,7 +30,7 @@ const OwnerProjectArg = Schema.String.annotate({
 
 export const GetHostSettings = Tool.make("get_host_settings", {
   description:
-    "Read this host's global Huntaway settings (default model, effort, permission mode, scratch host, terminal tools, public URL, SOCKS proxy, prereleases, settings sync, experiments, host role), available experiments with descriptions, default project prompts, and available agent configs.",
+    "Read this host's global Huntaway settings (default model, effort, permission mode, image generator, scratch host, terminal tools, public URL, SOCKS proxy, prereleases, settings sync, experiments, host role), available experiments with descriptions, default project prompts, and available agent configs.",
   parameters: Schema.Struct({}),
   success: Json,
 })
@@ -40,12 +40,17 @@ export const GetHostSettings = Tool.make("get_host_settings", {
 
 export const UpdateHostSettings = Tool.make("update_host_settings", {
   description:
-    "Update this host's global Huntaway settings; leave out fields to keep. An empty string clears default_model, default_effort, default_permission_mode, scratch_host, public_url or socks_proxy back to null. Use enable_experiments / disable_experiments to toggle individual experiments without affecting others, or experiments to replace the whole list. Changing default_permission_mode, terminal_tools, public_url, socks_proxy or role asks the user to approve first (explain why in reason).",
+    "Update this host's global Huntaway settings; leave out fields to keep. An empty string clears default_model, default_effort, default_permission_mode, image_generator, scratch_host, public_url or socks_proxy back to null. Use enable_experiments / disable_experiments to toggle individual experiments without affecting others, or experiments to replace the whole list. Changing default_permission_mode, terminal_tools, public_url, socks_proxy or role asks the user to approve first (explain why in reason).",
   parameters: Schema.Struct({
     default_model: Schema.optionalKey(Schema.String.annotate({ description: "Host default model when thread/project/profile pick none; empty string clears" })),
     default_effort: Schema.optionalKey(Schema.Union([HostEffort, Blank]).annotate({ description: "Host default effort; empty string clears" })),
     default_permission_mode: Schema.optionalKey(
       Schema.Union([PermissionMode, Blank]).annotate({ description: "Needs approval. Host default permission mode; empty string clears to default (Ask)" }),
+    ),
+    image_generator: Schema.optionalKey(
+      Schema.Union([ImageGenerator, Blank]).annotate({
+        description: "Default image generator backend (antigravity or gpt_image); empty string clears to automatic",
+      }),
     ),
     scratch_host: Schema.optionalKey(Schema.String.annotate({ description: "Linked host id where scratch tasks run; empty string clears" })),
     terminal_tools: Schema.optionalKey(Schema.Array(TerminalToolArg).annotate({ description: "Needs approval. Replaces the list of terminal shortcut tools" })),

@@ -1,6 +1,6 @@
-// HE-148 / HE-153: the `images` MCP server (apps/server/src/images), which generates and edits images with the
-// Antigravity account. The thread shows a generated or edited image in place of its call: the attachment the call's
-// answer names.
+// HE-148 / HE-153 / HE-167: the `images` MCP server (apps/server/src/images), which generates and edits images with
+// Antigravity or GPT Image (via Codex). The thread shows a generated or edited image in place of its call: the
+// attachment the call's answer names.
 
 /** The server's name, as runs are given it and as a project turns it off by. */
 export const IMAGES_SERVER = "images"

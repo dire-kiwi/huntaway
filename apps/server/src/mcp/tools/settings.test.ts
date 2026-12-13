@@ -101,6 +101,7 @@ describe("settings MCP tools (HE-164)", () => {
         yield* settingsCall(me, "update_host_settings", {
           default_model: "claude-opus-4-6",
           default_effort: "high",
+          image_generator: "gpt_image",
           release_prereleases: true,
           settings_sync: false,
           enable_experiments: ["a2ui"],
@@ -108,14 +109,16 @@ describe("settings MCP tools (HE-164)", () => {
       )
       assert.strictEqual(updated["default_model"], "claude-opus-4-6")
       assert.strictEqual(updated["default_effort"], "high")
+      assert.strictEqual(updated["image_generator"], "gpt_image")
       assert.strictEqual(updated["release_prereleases"], true)
       assert.strictEqual(updated["settings_sync"], false)
       assert.isTrue(Array.isArray(updated["experiments"]) && updated["experiments"].includes("a2ui"))
       assert.strictEqual(yield* pendingCount, 0)
 
       // Disable experiment & clear nullable field.
-      const cleared = ok(yield* settingsCall(me, "update_host_settings", { disable_experiments: ["a2ui"], default_model: "" }))
+      const cleared = ok(yield* settingsCall(me, "update_host_settings", { disable_experiments: ["a2ui"], default_model: "", image_generator: "" }))
       assert.isNull(cleared["default_model"])
+      assert.isNull(cleared["image_generator"])
       assert.isTrue(Array.isArray(cleared["experiments"]) && !cleared["experiments"].includes("a2ui"))
       assert.include(err(yield* settingsCall(me, "update_host_settings", {})), "nothing to change")
 
