@@ -151,4 +151,26 @@ describe("a Codex run's launch", () => {
       assert.strictEqual(codex.revert_before_turn, "turn-3")
     }),
   )
+
+  it.effect("HE-164: gives the assistant the dedicated settings MCP server, and withholds it from regular tasks", () =>
+    Effect.gen(function* () {
+      const asst = yield* launch({
+        task: { id: TaskId.make("t1"), kind: "task", task_type: "assistant", session_id: null },
+        served: { gh: true, desktop: false, settings: true },
+      })
+      assert.isDefined(asst.spec.mcpServers?.["settings"])
+      assert.include(asst.codex.approved_mcp_servers, "settings")
+      assert.strictEqual(asst.spec.mcpRun?.assistant, true)
+      assert.strictEqual(asst.spec.mcpRun?.settings, true)
+
+      const regular = yield* launch({
+        task: { id: TaskId.make("t1"), kind: "task", task_type: null, session_id: null },
+        served: { gh: true, desktop: false, settings: true },
+      })
+      assert.isUndefined(regular.spec.mcpServers?.["settings"])
+      assert.notInclude(regular.codex.approved_mcp_servers, "settings")
+      assert.isUndefined(regular.spec.mcpRun?.assistant)
+      assert.isUndefined(regular.spec.mcpRun?.settings)
+    }),
+  )
 })

@@ -5,7 +5,19 @@ import { Tool } from "effect/ai"
 import { ServerConfig } from "../platform/ServerConfig.ts"
 import { askedProtocol, METHOD_NOT_FOUND, rpcError, rpcResult } from "./jsonrpc.ts"
 import type { RpcResponse } from "./jsonrpc.ts"
-import { annotation, BOARD_SERVER, ForReviewers, isBuiltInServer, LearningOnly, listed, ownThread, ReviewersOnly, ToolError, toolArguments } from "./tool.ts"
+import {
+  annotation,
+  AssistantOnly,
+  BOARD_SERVER,
+  ForReviewers,
+  isBuiltInServer,
+  LearningOnly,
+  listed,
+  ownThread,
+  ReviewersOnly,
+  ToolError,
+  toolArguments,
+} from "./tool.ts"
 import type { BuiltInServer, ListedTool, LocalCaller, McpCaller, ServerName, ToolArguments, ToolHandler } from "./tool.ts"
 
 // The board's MCP servers (docs/plan/07-agents.md, Board tools): which tools each has, with their handlers, and the
@@ -67,6 +79,16 @@ export const BROWSER_INSTRUCTIONS =
   "JavaScript in the page; `screenshot` shows it. Take a new snapshot after the page changes. Use it to check web work " +
   "you make, or to read a page the user points you to."
 
+/** HE-164: the dedicated settings server's instructions (for the assistant's settings agent). */
+export const SETTINGS_INSTRUCTIONS =
+  "`settings` manages Huntaway's global and per-project configuration on this host: host defaults and experiments " +
+  "(`get_host_settings`, `update_host_settings`), profiles (`list_profiles`, `update_profile`), profile approval rules " +
+  "(`get_approval_rules`, `set_approval_rules`), projects (`list_projects`, `get_project`, `update_project`, `create_project`), " +
+  "and global or per-project skills and MCP servers (`get_agent_tools`, `update_project_agent_tools`, `set_agent_tool_switch`, " +
+  "`add_skill`, `update_skill`, `remove_skill`, `add_mcp_server`, `update_mcp_server`, `remove_mcp_server`). " +
+  "Inspect the current settings before changing them, only change what was asked for, and note that security-sensitive " +
+  "changes ask the user to approve them first (give a clear `reason`)."
+
 /** What each server says it is in `initialize` (`serverInfo.name`, `instructions`). gh's name the run's account (`ghInstructions`). */
 export const SERVER_INFO: { readonly [S in BuiltInServer]: { readonly name: string; readonly instructions: string | null } } = {
   huntaway: { name: "huntaway", instructions: INSTRUCTIONS },
@@ -74,6 +96,7 @@ export const SERVER_INFO: { readonly [S in BuiltInServer]: { readonly name: stri
   desktop: { name: "huntaway-desktop", instructions: DESKTOP_INSTRUCTIONS },
   spaces: { name: "huntaway-spaces", instructions: SPACES_INSTRUCTIONS },
   browser: { name: "huntaway-browser", instructions: BROWSER_INSTRUCTIONS },
+  settings: { name: "huntaway-settings", instructions: SETTINGS_INSTRUCTIONS },
 }
 
 /** A tool with its handler, over JSON: what `ToolCalls` runs. */
@@ -135,15 +158,19 @@ const listedOn = (server: ServerName, tool: Tool.Any): ListedTool =>
   server === BOARD_SERVER ? listed(tool) : { ...listed(tool), annotations: { readOnlyHint: Context.get(tool.annotations, Tool.Readonly) } }
 
 /**
- * The tools a server offers a run: on the board's own, a review thread's run the reviewers' tools, a learning thread's
- * all but the reviewers' only, and any other run all but those and the learning threads' only (`ToolAudience`). The
- * other servers offer every run all of theirs (a reviewer's gh writes are the CLI's to refuse, as before).
+ * The tools a server offers a run: on the board's own, a review thread's run gets the reviewers' tools, a learning
+ * thread's gets the learning ones besides regular thread tools, an assistant/routine thread's gets the assistant-only
+ * tools besides regular thread tools, and any other run gets only the regular thread tools (`ToolAudience`). The other
+ * servers offer every run all of theirs (a reviewer's gh writes are the CLI's to refuse, and `settings` is only served
+ * to assistant runs).
  */
 const offered = (server: ServerName, registered: RegisteredTool, audience: ToolAudience) => {
   if (server !== BOARD_SERVER) return true
   if (audience === "review") return annotation(registered.tool, ForReviewers)
   if (annotation(registered.tool, ReviewersOnly)) return false
-  return audience === "learning" || !annotation(registered.tool, LearningOnly)
+  if (annotation(registered.tool, LearningOnly)) return audience === "learning"
+  if (annotation(registered.tool, AssistantOnly)) return audience === "assistant"
+  return true
 }
 
 /**
@@ -212,6 +239,7 @@ export class McpServers extends Context.Service<McpServers, McpServersShape>()("
         desktop: [],
         spaces: [],
         browser: [],
+        settings: [],
       })
       const definitions = yield* Ref.make<ReadonlyMap<ServerName, DefinedServer>>(new Map())
 

@@ -28,6 +28,7 @@ import { makeAcross } from "./acrossHosts.ts"
 import {
   annotation,
   ApprovalKind,
+  AssistantOnly,
   BOARD_SERVER,
   checkArgs,
   ForPlanning,
@@ -231,6 +232,13 @@ export class ToolCalls extends Context.Service<ToolCalls, ToolCallsShape>()("hun
           // Whatever the run's tool list offers, a reviewer only reads.
           if (task.kind === "review" && !annotation(registered.tool, ForReviewers)) {
             return yield* ToolError.other(`${tool} isn't available to reviewers: they can only read the board and submit_review`)
+          }
+          // HE-164: assistant-only tools (automations, workflows, assistant tracking/connections/suggestions) are refused
+          // for regular task agents even if called by name.
+          if (annotation(registered.tool, AssistantOnly) && !(task.kind === "task" && (task.task_type === "assistant" || task.task_type === "routine"))) {
+            return yield* ToolError.other(
+              `${tool} is only available to the profile's assistant. Ask the assistant (or the user) for any board or project configuration changes.`,
+            )
           }
           // Nor does a thread in plan mode until its plan is approved: the run's tool list was fixed when it started.
           if (caller.mode === "plan" && !annotation(registered.tool, ForPlanning)) {

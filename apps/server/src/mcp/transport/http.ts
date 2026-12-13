@@ -156,7 +156,8 @@ export const McpHttpRoute = HttpRouter.use(
         (settings.in_process && server.value === BOARD_SERVER) ||
         (!settings.desktop && server.value === "desktop") ||
         (settings.spaces !== true && server.value === "spaces") ||
-        (settings.browser !== true && server.value === "browser")
+        (settings.browser !== true && server.value === "browser") ||
+        (settings.settings !== true && server.value === "settings")
       )
         return notFound
 

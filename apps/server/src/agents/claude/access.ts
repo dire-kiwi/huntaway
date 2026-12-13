@@ -1,4 +1,4 @@
-import { BOARD_SERVER_NAMES } from "@huntaway/shared"
+import { BOARD_SERVER_NAMES, SETTINGS_SERVER, SETTINGS_TOOLS } from "@huntaway/shared"
 import type { PermissionMode, Task } from "@huntaway/contracts"
 
 // What a run may use (huntaway's agent/runner/access.ts; inventory 01, section 5): the board's tools, GitHub's, the
@@ -21,6 +21,8 @@ export const DESKTOP_SERVER = "desktop"
 export const SPACES_SERVER = "spaces"
 /** The board's browser server (HE-62: the task's own web browser), whose tools every run uses without asking. */
 export const BROWSER_SERVER = "browser"
+/** HE-164: the dedicated settings server, served only to the profile's assistant (for its settings subagent). */
+export { SETTINGS_SERVER, SETTINGS_TOOLS }
 /** HE-145: Claude Code's own server for Claude in Chrome (`--chrome`), as it names it: the user's Chrome, through its extension. */
 export const CHROME_SERVER = "claude-in-chrome"
 

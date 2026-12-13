@@ -204,6 +204,7 @@ import { McpControlLive, McpControlRegistered } from "./mcp/transport/control.ts
 import { McpHttpRoute } from "./mcp/transport/http.ts"
 import { BoardTools } from "./mcp/tools/board.ts"
 import { GhTools } from "./mcp/tools/gh.ts"
+import { SettingsTools } from "./mcp/tools/settings.ts"
 import { Approvals } from "./permissions/Approvals.ts"
 import { PermissionRepo } from "./permissions/PermissionRepo.ts"
 import { Permissions } from "./permissions/Permissions.ts"
@@ -516,7 +517,7 @@ const RunsArea = Layer.merge(Runs.layer, ThreadRepicks /* HE-162 */).pipe(
  */
 export const mcpLayer = <E, R>(hooks: Layer.Layer<McpHooks, E, R>) =>
   Layer.mergeAll(McpControlRegistered, McpCodexRegistered).pipe(
-    Layer.provideMerge(Layer.mergeAll(Layer.fresh(McpControlLive), BoardTools, GhTools)),
+    Layer.provideMerge(Layer.mergeAll(Layer.fresh(McpControlLive), BoardTools, GhTools, SettingsTools)),
     Layer.provideMerge(Layer.fresh(ToolCalls.layer)),
     Layer.provideMerge(Layer.mergeAll(Layer.fresh(McpServers.layer), McpCallRepo.layer, hooks)),
   )

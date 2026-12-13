@@ -1,5 +1,6 @@
 import { boardTools } from "./boardTools.ts"
 import { delegation } from "./delegation.ts"
+import { SETTINGS_AGENT } from "./settingsAgent.ts"
 
 // What the profile's assistant is told (huntaway's agent/runner/prompt.ts system_prompt, the assistant's branch). Plan
 // task 2.5; the assistant itself is plan task 6.7. HE-163: a project's own assistant is told the same, but for its
@@ -93,6 +94,20 @@ const projectAssistant = (t: AssistantFacts, p: AssistantProject): string => {
   )
 }
 
+const settingsNote = (codex: boolean): string =>
+  codex
+    ? "You have the dedicated `settings` MCP server for managing Huntaway's global settings (host defaults, " +
+      "experiments, profiles, approval rules, global skills and MCP servers) and per-project settings (project " +
+      "configuration, prompts, reviewers, summarizers, PR settings, worktrees, scripts, creating or archiving " +
+      "projects, per-project skills and MCP servers). Inspect current settings before changing them, only change what " +
+      "is asked for, and give a clear `reason` for changes that need the user's approval."
+    : `For Huntaway's global settings (host defaults, experiments, profiles, approval rules, global skills and MCP ` +
+      "servers) and per-project settings (project configuration, prompts, reviewers, summarizers, PR settings, " +
+      "worktrees, scripts, creating or archiving projects, per-project skills and MCP servers, workflows and " +
+      `automations), delegate to your dedicated \`${SETTINGS_AGENT}\` subagent, which has the dedicated \`settings\` ` +
+      "MCP server for managing them. Give it everything it needs (which project or profile, what to inspect or change, " +
+      "and why) and report back to the user what it found or changed."
+
 export const assistant = (t: AssistantFacts): string => {
   if (t.project !== null && t.project !== undefined) return projectAssistant(t, t.project)
   const dir = t.workDir ?? "its own folder"
@@ -107,6 +122,7 @@ export const assistant = (t: AssistantFacts): string => {
     "there too.\n\n" +
     "You can use the skills and MCP servers set up for this profile (beyond any project), and the board's tools.\n\n" +
     `${boardTools}\n\n` +
+    `${settingsNote(t.codex)}\n\n` +
     "Hand code work to project tasks rather than doing it yourself: find the project with `list_projects`, " +
     "then `create_task` there (its agent starts straight away; pass start=false when the user asks for it not to be " +
     "started, e.g. to just note it or put it in the backlog), and follow it " +

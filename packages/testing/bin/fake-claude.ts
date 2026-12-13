@@ -92,6 +92,7 @@ import { dirname, join, resolve } from "node:path"
 import { randomUUID } from "node:crypto"
 import { fakeA2uiDone, fakeA2uiReply } from "./fake-a2ui.ts"
 import { fakeQuiz, isFakeQuiz } from "./fake-quiz.ts"
+import { callFakeSettings } from "./fake-settings.ts"
 
 type Json = Record<string, unknown>
 
@@ -514,16 +515,18 @@ const askPermissions = async (text: string) => {
 
 let rpc = 0
 const callBoard = async (text: string) => {
-  // Board tool calls, through the in-process server the run registered: "fake-board-call <tool> <JSON arguments>" lines.
+  // Board tool calls ("fake-board-call <tool> <JSON>") and settings subagent HTTP calls ("fake-settings-call <tool> <JSON>").
   for (const raw of text.split(/\r?\n/)) {
     const line = raw.trim()
-    if (!line.startsWith("fake-board-call ")) continue
-    // "fake-board-call <tool> <JSON arguments>": the tool's name, then the rest of the line.
-    const after = line.slice("fake-board-call ".length).trim()
+    const prefix = line.startsWith("fake-board-call ") ? "fake-board-call " : line.startsWith("fake-settings-call ") ? "fake-settings-call " : null
+    if (prefix === null) continue
+    const after = line.slice(prefix.length).trim()
     const space = after.search(/\s/)
     const name = space < 0 ? after : after.slice(0, space)
     const rest = space < 0 ? "" : after.slice(space).trim()
-    await callTool(name, rest === "" ? {} : parse(rest))
+    const toolArgs = rest === "" ? {} : parse(rest)
+    if (prefix === "fake-settings-call ") await callSettingsTool(name, toolArgs)
+    else await callTool(name, toolArgs)
   }
 }
 
@@ -635,6 +638,16 @@ const callTool = async (name: string, toolArgs: unknown): Promise<{ readonly tex
   answers.push(`board ${name}: ${said.split(/\s+/).filter(Boolean).join(" ").slice(0, 300)}`)
   toolResult(tool, said, null, field(res, "isError") === true)
   return { text: said, error: field(res, "isError") === true || field(r, "error") !== undefined }
+}
+
+/** Calls a tool on the HTTP `settings` MCP server attached inline to the `settings` subagent in `--agents`. */
+const callSettingsTool = async (name: string, toolArgs: unknown) => {
+  const tool = `toolu_${hex(12)}`
+  rpc += 1
+  say([{ type: "tool_use", id: tool, name: `mcp__settings__${name}`, input: toolArgs }])
+  const { text, isError } = await callFakeSettings(opt("--agents"), rpc, name, toolArgs)
+  answers.push(`settings ${name}: ${text.split(/\s+/).filter(Boolean).join(" ").slice(0, 300)}`)
+  toolResult(tool, text, null, isError)
 }
 
 const subagent = () => {

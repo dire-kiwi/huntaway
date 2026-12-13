@@ -7,7 +7,7 @@ import { ACTION_MEANINGS, cardTitle, MAX_ACTIONS, MAX_SUGGESTIONS, suggestionRow
 import { owner } from "../../assistant/trackedList.ts"
 import { TaskRepo } from "../../tasks/TaskRepo.ts"
 import { makeReach } from "../resolve.ts"
-import { ToolError } from "../tool.ts"
+import { AssistantOnly, ToolError } from "../tool.ts"
 import { threadTool } from "./common.ts"
 
 // `suggest_task_actions` (HE-61): the assistant, or a routine's thread under it, helps the user tidy the board with a
@@ -51,7 +51,7 @@ export const SuggestTaskActions = Tool.make("suggest_task_actions", {
       .annotate({ description: `The tasks, one row each, in the order to show them (1 to ${MAX_SUGGESTIONS})` }),
   }),
   success: Schema.Struct({ ok: Schema.Boolean, count: Schema.Finite, note: Schema.String }),
-})
+}).annotate(AssistantOnly, true)
 
 /** What the tool tells the agent once its card is up. */
 export const POSTED =

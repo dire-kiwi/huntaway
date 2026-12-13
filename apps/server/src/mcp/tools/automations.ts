@@ -10,7 +10,7 @@ import { Automations } from "../../automations/Automations.ts"
 import { MIN_INTERVAL_MINUTES } from "../../automations/model.ts"
 import { isAssistants } from "../../tasks/checks.ts"
 import { makeReach } from "../resolve.ts"
-import { ApprovalKind, ForPlanning, ownThread, Rerunnable, ToolError } from "../tool.ts"
+import { ApprovalKind, AssistantOnly, ForPlanning, ownThread, Rerunnable, ToolError } from "../tool.ts"
 import type { LocalCaller } from "../tool.ts"
 import { ProfileRepo } from "../../profiles/ProfileRepo.ts"
 import { boardTool, given, Json, PROJECT_ONE, ProfileArg, told } from "./common.ts"
@@ -129,6 +129,7 @@ export const ListAutomations = Tool.make("list_automations", {
 })
   .annotate(Rerunnable, true)
   .annotate(ForPlanning, true)
+  .annotate(AssistantOnly, true)
 
 export const CreateAutomation = Tool.make("create_automation", {
   description:
@@ -153,7 +154,9 @@ export const CreateAutomation = Tool.make("create_automation", {
     ...guardFields,
   }),
   success: Json,
-}).annotate(ApprovalKind, "automation")
+})
+  .annotate(ApprovalKind, "automation")
+  .annotate(AssistantOnly, true)
 
 export const UpdateAutomation = Tool.make("update_automation", {
   description:
@@ -175,7 +178,9 @@ export const UpdateAutomation = Tool.make("update_automation", {
     ...guardFields,
   }),
   success: Json,
-}).annotate(ApprovalKind, "automation")
+})
+  .annotate(ApprovalKind, "automation")
+  .annotate(AssistantOnly, true)
 
 export const DeleteAutomation = Tool.make("delete_automation", {
   description: `Delete a project's automation (its run history goes with it; the tasks it made stay). Only when the user asks for it. ${ASKS}`,
@@ -187,7 +192,9 @@ export const DeleteAutomation = Tool.make("delete_automation", {
     routines: Schema.optionalKey(RoutinesArg),
   }),
   success: Json,
-}).annotate(ApprovalKind, "automation")
+})
+  .annotate(ApprovalKind, "automation")
+  .annotate(AssistantOnly, true)
 
 export const RunAutomation = Tool.make("run_automation", {
   description:
@@ -201,7 +208,7 @@ export const RunAutomation = Tool.make("run_automation", {
     routines: Schema.optionalKey(RoutinesArg),
   }),
   success: Json,
-})
+}).annotate(AssistantOnly, true)
 
 type TriggerParams = typeof TriggerArg.Type
 type ActionParams = typeof ActionArg.Type

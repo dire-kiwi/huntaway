@@ -20,6 +20,10 @@ export interface McpRunSettings {
   readonly browser?: boolean | undefined
   /** HE-128: a learning thread's run: the board's server offers the learning tools too (written only when it is). */
   readonly learning?: boolean | undefined
+  /** HE-164: an assistant or routine thread's run: the board's server offers the assistant-only tools (written only when it is). */
+  readonly assistant?: boolean | undefined
+  /** HE-164: the assistant's run was launched with the dedicated `settings` MCP server (written only when it was). */
+  readonly settings?: boolean | undefined
 }
 
 /** The process to start under ia-shim. */

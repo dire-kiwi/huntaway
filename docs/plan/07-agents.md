@@ -512,6 +512,21 @@ come from the `agent-threads` project, whose protocol this is.
 The board is the MCP server for every run it starts. Four servers: `huntaway` (33 tools), `gh` (17), `docs` (9),
 `desktop` (11). Inventory 03 has every tool with its arguments and who may call it.
 
+- **Dedicated `settings` server and tightened `huntaway` tools (HE-164)**: `mcp/tools/settings.ts` registers a
+  dedicated `settings` MCP server (`huntaway-settings`, 19 tools) for managing global Huntaway settings (host
+  defaults, experiments, profiles, approval rules, global skills and MCP servers) and per-project settings (including
+  `update_project` and `create_project`, moved off `huntaway`, plus per-project skills and MCP servers). It is only
+  served to the profile's assistant (`mcp-run.json` `settings: true`): on Claude Code it is attached inline to the
+  assistant's dedicated `settings` subagent (`--agents`, `prompts/settingsAgent.ts`) rather than top-level `mcp.json`;
+  on Codex and ACP it is attached to the assistant's `mcp.json`. On `huntaway`, configuration and assistant-only tools
+  (`list_workflows`/`create_workflow`/`update_workflow`/`delete_workflow`/`run_workflow`,
+  `list_automations`/`create_automation`/`update_automation`/`delete_automation`/`run_automation`,
+  `track_work`/`untrack_work`/`list_tracked_work`, `request_connection`, `suggest_task_actions`) are annotated
+  `AssistantOnly` so regular task threads keep task/project reads and task operations (`list_projects`, `get_project`,
+  `list_tasks`, `get_task`, `create_task`, `update_task`, `delete_task`, `send_to_task`, `wait`, `request_user_input`,
+  pens) and are instructed in their system prompt (`prompts/boardTools.ts` `configChangesNote`) to ask the profile's
+  assistant for any Huntaway config changes.
+
 ### Definitions
 
 A tool is defined once, with `Tool.make` from `effect/ai`, in `mcp/tools/<area>.ts`:

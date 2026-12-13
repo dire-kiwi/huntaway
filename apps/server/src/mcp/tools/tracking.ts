@@ -11,7 +11,7 @@ import { TaskRepo } from "../../tasks/TaskRepo.ts"
 import { Tasks } from "../../tasks/Tasks.ts"
 import { makeAcross } from "../acrossHosts.ts"
 import { makeReach } from "../resolve.ts"
-import { ForPlanning, Rerunnable, ToolError } from "../tool.ts"
+import { AssistantOnly, ForPlanning, Rerunnable, ToolError } from "../tool.ts"
 import type { LocalCaller } from "../tool.ts"
 import { Json, threadTool, told } from "./common.ts"
 import type { JsonObject } from "./common.ts"
@@ -51,7 +51,7 @@ export const TrackWork = Tool.make("track_work", {
     ),
   }),
   success: Json,
-})
+}).annotate(AssistantOnly, true)
 
 export const UntrackWork = Tool.make("untrack_work", {
   description:
@@ -62,7 +62,9 @@ export const UntrackWork = Tool.make("untrack_work", {
     done: Schema.optionalKey(Schema.Boolean.annotate({ description: "Also remove every item that is done (or whose task is), but not failed ones" })),
   }),
   success: Json,
-}).annotate(Rerunnable, true)
+})
+  .annotate(Rerunnable, true)
+  .annotate(AssistantOnly, true)
 
 export const ListTrackedWork = Tool.make("list_tracked_work", {
   description:
@@ -73,6 +75,7 @@ export const ListTrackedWork = Tool.make("list_tracked_work", {
 })
   .annotate(Rerunnable, true)
   .annotate(ForPlanning, true)
+  .annotate(AssistantOnly, true)
 
 /** What a tracked item needs of a task `get_task` found on another host. */
 const OtherTask = Schema.Struct({

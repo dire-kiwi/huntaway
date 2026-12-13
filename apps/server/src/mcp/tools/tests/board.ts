@@ -65,12 +65,18 @@ export const agentOf = (p: Profile) =>
 /** An agent of task `t`'s to call as. */
 export const agentOn = (t: Task) => fakeAgent({ task: t.id })
 
-/** A call of `tool` by `agent`, through `ToolCalls`, with a fresh call id unless `id` is given. */
-export const call = (agent: FakeAgent, tool: string, args: unknown, id?: string) =>
+/** A call of `tool` by `agent` on server `server`, through `ToolCalls`, with a fresh call id unless `id` is given. */
+export const callServer = (agent: FakeAgent, server: "huntaway" | "settings", tool: string, args: unknown, id?: string) =>
   Effect.gen(function* () {
     const callId = CallId.make(id ?? (yield* (yield* SecureRandom.SecureRandom).uuidV4()))
-    return yield* (yield* ToolCalls).call({ call_id: callId, run: agent.run.id, server: "huntaway", tool, args })
+    return yield* (yield* ToolCalls).call({ call_id: callId, run: agent.run.id, server, tool, args })
   })
+
+/** A call of `tool` by `agent` on the `huntaway` server, through `ToolCalls`, with a fresh call id unless `id` is given. */
+export const call = (agent: FakeAgent, tool: string, args: unknown, id?: string) => callServer(agent, "huntaway", tool, args, id)
+
+/** A call of `tool` by `agent` on the `settings` server, through `ToolCalls`, with a fresh call id unless `id` is given. */
+export const settingsCall = (agent: FakeAgent, tool: string, args: unknown, id?: string) => callServer(agent, "settings", tool, args, id)
 
 const AnObject = Schema.Record(Schema.String, Schema.Unknown)
 const Objects = Schema.Array(AnObject)

@@ -7,7 +7,7 @@ import { RunRepo } from "../../runs/RunRepo.ts"
 import { TaskRepo } from "../../tasks/TaskRepo.ts"
 import { WriteNo } from "../../threads/model.ts"
 import { ThreadReaders } from "../../threads/ThreadReaders.ts"
-import { ForPlanning, Rerunnable, ToolError } from "../tool.ts"
+import { AssistantOnly, ForPlanning, Rerunnable, ToolError } from "../tool.ts"
 import { threadTool } from "./common.ts"
 
 // `request_connection` (HE-28; bot-hq's `request_app_connection`): the assistant, or a thread under it, asks the user to
@@ -41,6 +41,7 @@ export const RequestConnection = Tool.make("request_connection", {
   // It records its card once per call, so a call cut short by a restart runs again.
   .annotate(Rerunnable, true)
   .annotate(ForPlanning, true)
+  .annotate(AssistantOnly, true)
 
 /** The connection tool's handler. */
 export const connectionTools = Effect.gen(function* () {
