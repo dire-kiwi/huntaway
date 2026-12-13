@@ -1,22 +1,16 @@
 import { clsx } from "clsx"
 import { Clock, Link2, X } from "lucide-react"
-import { useShallow } from "../boardHelpers"
 import { dependencyQueued, isLearningThread, isMerged, type HostProject as Project, type HostTask as Task } from "@huntaway/client"
-import { openTask } from "../../state/route"
-
-import { CARD_BADGE, Select, StatusIcon, Wide } from "../ui"
-import { useMutation } from "../../state/mutation"
 import { TaskId } from "@huntaway/contracts"
 import { useBoard } from "../../state/board"
+import { useMutation } from "../../state/mutation"
+import { openTask } from "../../state/route"
+import { useShallow } from "../boardHelpers"
+import { CARD_BADGE, Select, StatusIcon, Wide } from "../ui"
 
-/** The tasks a task depends on that are still on the board, in its order. */
-function useDependencies(task: Task): Task[] {
-  return useBoard(useShallow((s) => (task.depends_on ?? []).map((id) => s.tasks[id]).filter((t): t is Task => !!t)))
-}
-
+const useDependencies = (task: Task): Task[] => useBoard(useShallow((s) => (task.depends_on ?? []).map((id) => s.tasks[id]).filter((t): t is Task => !!t)))
 const keyOf = (t: Task, project?: Project | null) => `${project?.key ?? "T"}-${t.number}`
 
-/** On a card: queued for its dependencies, or which ones it's still waiting on. `compact`: icons and numbers, and the words once the card has room. */
 export function DependencyBadge({ task, project, compact }: { task: Task; project?: Project | undefined; compact?: boolean | undefined }) {
   const unmet = useDependencies(task).filter((t) => !isMerged(t))
   if (dependencyQueued(task)) {
@@ -31,7 +25,6 @@ export function DependencyBadge({ task, project, compact }: { task: Task; projec
     )
   }
   if (!unmet.length || task.status === "done") return null
-  // "138", or "IA-138" with room; "2", or "2 deps".
   const [only] = unmet
   const label = !compact ? (
     only && unmet.length === 1 ? (
@@ -57,14 +50,11 @@ export function DependencyBadge({ task, project, compact }: { task: Task; projec
   )
 }
 
-/** The task view's list of dependencies, with adding and removing; `listOnly` leaves out adding one (the sidebar's, which shows it only when there are some). */
 export function Dependencies({ task, project, listOnly }: { task: Task; project?: Project | null | undefined; listOnly?: boolean | undefined }) {
   const deps = useDependencies(task)
-  // Tasks in the same project it could depend on: not itself, not already listed, not merged.
   const candidates = useBoard(
     useShallow((s) =>
       Object.values(s.tasks)
-        // Not a thread under a task (a stack's own, HE-105), nor a learning subject's (HE-127), which are never done.
         .filter(
           (t) =>
             t.kind === "task" &&

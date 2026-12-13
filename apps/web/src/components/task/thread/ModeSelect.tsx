@@ -3,8 +3,8 @@ import type { PermissionMode } from "@huntaway/contracts"
 import { clsx } from "clsx"
 import { Ban, Check, ChevronDown, Map as MapIcon, Pencil, ShieldOff, ShieldQuestion, Sparkles } from "lucide-react"
 import { useState, type ReactNode } from "react"
-import { useMutation } from "../../../state/mutation"
 import { useBoard } from "../../../state/board"
+import { useMutation } from "../../../state/mutation"
 import { useProject } from "../../boardHelpers"
 import { useDismiss } from "../../ui"
 
@@ -16,23 +16,17 @@ const MODE_STYLE: Record<PermissionMode, { icon: ReactNode; className: string }>
   dontAsk: { icon: <Ban size={12} />, className: "text-amber-300" },
   bypassPermissions: { icon: <ShieldOff size={12} />, className: "text-red-300" },
 }
-
-/** Modes Shift+Tab cycles through, like Claude Code. Riskier ones are picked from the menu. */
 const CYCLE: PermissionMode[] = ["default", "acceptEdits", "auto", "plan"]
 
 export function useModeControl(task: Task) {
   const project = useProject(task.project_id)
   const hostMode = useBoard((s) => s.hostSettings[task.host_id]?.default_permission_mode)
   const inherited: PermissionMode = project?.permission_mode ?? hostMode ?? "default"
-  // Where the inherited mode comes from, for the reset entry.
   const source = project?.permission_mode ? "project default" : hostMode ? "host default" : "default"
   const mode = task.permission_mode ?? inherited
   const [{ error }, update] = useMutation("tasks.update")
-  const setMode = (m: PermissionMode | null): void => void update(task.host_id, { id: task.id, patch: { permission_mode: m } })
-  const cycle = () => {
-    const i = CYCLE.indexOf(mode)
-    setMode(CYCLE[(i + 1) % CYCLE.length] ?? "default")
-  }
+  const setMode = (m: PermissionMode | null) => void update(task.host_id, { id: task.id, patch: { permission_mode: m } })
+  const cycle = () => setMode(CYCLE[(CYCLE.indexOf(mode) + 1) % CYCLE.length] ?? "default")
   return { mode, inherited, source, overridden: task.permission_mode != null, setMode, cycle, err: error }
 }
 
@@ -41,13 +35,11 @@ export function ModeSelect({ control, running }: { control: ReturnType<typeof us
   const root = useDismiss<HTMLDivElement>(open, () => setOpen(false))
   const { mode, inherited, source, overridden, setMode } = control
   const current = PERMISSION_MODES.find((m) => m.id === mode) ?? PERMISSION_MODES[0]
-
+  const inheritedLabel = PERMISSION_MODES.find((m) => m.id === inherited)?.label
   const pick = (m: PermissionMode | null) => {
     setOpen(false)
     setMode(m)
   }
-  const inheritedLabel = PERMISSION_MODES.find((m) => m.id === inherited)?.label
-
   return (
     <div ref={root} className="relative">
       <button

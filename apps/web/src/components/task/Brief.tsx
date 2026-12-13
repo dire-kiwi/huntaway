@@ -1,10 +1,3 @@
-// The assistant's Brief tab (6.7): the morning brief its routine writes (brief.html, one version a day), and beside it the
-// day's items (from the run's brief.json, as the host checked them) with a thumbs up and down each, which go into MEMORY.md
-// as preferences (`assistant.briefFeedback`). Without a brief yet, it sets up the routine (`assistant.addBrief`).
-//
-// The brief was written from mail, so its page has no say in the ratings: it's shown in a frame that runs no scripts and
-// is sent nothing, and the ratings are the board's own buttons, outside it. A page that navigates its frame elsewhere gets
-// nothing.
 import { useAtomValue } from "@effect/atom-react"
 import { automationsAtom, query, type HostTask as Task } from "@huntaway/client"
 import { ProfileId, TaskId, type BriefItem, type BriefRating, type TaskDocument, type Weekday } from "@huntaway/contracts"
@@ -12,20 +5,15 @@ import { clsx } from "clsx"
 import { Loader2, Newspaper, Play, ThumbsDown, ThumbsUp } from "lucide-react"
 import { useMemo, useRef, useState } from "react"
 import { exitError, useMutation } from "../../state/mutation"
-import { WEEKDAYS } from "../settings/automations/draft"
 import { localTime, timeUntil, triggerText } from "../settings/automations/text"
-import { Button, localeDateString, localeString, parseJson, resultError, resultValue, Select, toJson } from "../ui"
+import { Button, EmptyBox, localeDateString, localeString, parseJson, resultError, resultValue, Select, toJson } from "../ui"
+import { cspDoc, NO_SCRIPT_CSP } from "./htmlFrame"
+import { RoutineSetupCard, WeekdayPicker } from "./Routines"
 
-/** The routine the template makes is called this (the server's brief `NAME`). */
 const BRIEF_NAME = "Morning brief"
-
 type Rated = Record<string, "up" | "down">
-
-/** A rated item's key: its kind and topic, as MEMORY.md keeps one line for each. */
 const itemKey = (kind: string, topic: string) => `${kind}:${topic}`.toLowerCase()
-
 const storeKey = (hostId: string, taskId: string) => `ia.briefRatings:${hostId}:${taskId}`
-
 const isRating = (v: unknown): v is "up" | "down" => v === "up" || v === "down"
 
 function loadRated(hostId: string, taskId: string): Rated {
@@ -42,19 +30,12 @@ function saveRated(hostId: string, taskId: string, r: Rated) {
   try {
     localStorage.setItem(storeKey(hostId, taskId), toJson(r))
   } catch {
-    // Storage full or unavailable: the ratings are in memory regardless.
+    /* ignore */
   }
 }
 
-/** What the brief's frame takes out of its page: scripts and what could load or go elsewhere by itself. */
 const DROP = "script, noscript, meta[http-equiv], base, iframe, frame, frameset, object, embed, portal, link, template"
 
-/**
- * The brief as its frame shows it, which is defence in depth: the frame runs no scripts and has no part in the ratings
- * whatever the page says. The page is parsed (so a refresh written `ref&#114;esh`, or with a `>` in another attribute, is
- * found as the browser would find it) and what's in `DROP` goes, with every `on…` attribute; links open in a new tab.
- * Then a policy that lets nothing load from elsewhere (no tracking pixels from mail) goes first of all.
- */
 export function briefDoc(html: string): string {
   const doc = new DOMParser().parseFromString(html, "text/html")
   for (const el of Array.from(doc.querySelectorAll(DROP))) el.remove()
@@ -65,27 +46,22 @@ export function briefDoc(html: string): string {
       el.setAttribute("rel", "noopener noreferrer")
     }
   }
-  const csp = "default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:; form-action 'none'; base-uri 'none'"
-  return `<!doctype html><meta http-equiv="Content-Security-Policy" content="${csp}"><base target="_blank">${doc.documentElement.outerHTML}`
+  return cspDoc(NO_SCRIPT_CSP, doc.documentElement.outerHTML, '<base target="_blank">')
 }
 
 const KIND_LABEL: Record<string, string> = { calendar: "Calendar", mail: "Mail", drive: "Drive", board: "Board", other: "Other" }
-
 const dayLabel = (iso: string) => localeDateString(iso, { weekday: "short", day: "numeric", month: "short" }, [])
 
 export function BriefView({ assistant }: { assistant: Task }) {
   const { host_id: hostId, profile_id: profileId, id: taskId } = assistant
   const [picked, setPicked] = useState<number | null>(null)
   const [err, setErr] = useState<string | null>(null)
-  // Read again as the assistant's documents change (its `document_at`, invalidate.ts).
   const read = useAtomValue(query("tasks.document", hostId, { id: TaskId.make(taskId), label: "brief", ...(picked === null ? {} : { version: picked }) }))
   const docErr = resultError(read)
-  // The day shown before stays until another picked has been read.
   const value = resultValue(read)
   const [shown, setShown] = useState<TaskDocument | null>(null)
   if (value !== undefined && value !== shown) setShown(value)
   const doc: TaskDocument | null = value ?? (docErr === null ? shown : null)
-  // The profile's routines, read again as they change (`automations_changed`).
   const routines = useAtomValue(automationsAtom({ host_id: hostId, profile_id: profileId }))
   const list = routines.data?.automations ?? null
   const tz = routines.data?.time_zone ?? null
@@ -96,8 +72,6 @@ export function BriefView({ assistant }: { assistant: Task }) {
   const content = doc?.content ?? null
   const html = useMemo(() => (content === null ? null : briefDoc(content)), [content])
   const items = doc?.items ?? []
-  // A rating, from the list beside the brief: kept here at once, and taken back if it isn't saved. Pressing a pressed one
-  // takes it back.
   const [, feedback] = useMutation("assistant.briefFeedback")
   const rate = (item: BriefItem, pressed: "up" | "down") => {
     const key = itemKey(item.kind, item.topic)
@@ -120,13 +94,8 @@ export function BriefView({ assistant }: { assistant: Task }) {
   }
 
   const versions = doc?.versions ?? []
-  const latest = versions[versions.length - 1]
+  const latest = versions.at(-1)
   const [run, runRoutine] = useMutation("automations.run")
-  const running = run.busy
-  const runNow = () => {
-    if (!routine) return
-    void runRoutine(hostId, { id: routine.id }).then((exit) => setErr(exitError(exit)))
-  }
   const working = routine?.last_run?.task?.running === true
   const shownErr = err ?? docErr ?? routines.failed
 
@@ -142,10 +111,7 @@ export function BriefView({ assistant }: { assistant: Task }) {
             title="One for each day it was written"
             aria-label="Day"
             value={doc?.version ?? ""}
-            onChange={(version) => {
-              const v = Number(version)
-              setPicked(v === latest?.version ? null : v)
-            }}
+            onChange={(v) => setPicked(Number(v) === latest?.version ? null : Number(v))}
           >
             {versions.toReversed().map((v) => (
               <option key={v.version} value={v.version}>
@@ -169,8 +135,14 @@ export function BriefView({ assistant }: { assistant: Task }) {
                   : triggerText(routine.trigger, tz)
                 : "Paused"}
             </span>
-            <Button size="sm" variant="ghost" disabled={running || working} onClick={runNow} title="Write today's brief now">
-              {running ? <Loader2 size={12} className="animate-spin" /> : <Play size={12} />} Run now
+            <Button
+              size="sm"
+              variant="ghost"
+              disabled={run.busy || working}
+              onClick={() => void runRoutine(hostId, { id: routine.id }).then((exit) => setErr(exitError(exit)))}
+              title="Write today's brief now"
+            >
+              {run.busy ? <Loader2 size={12} className="animate-spin" /> : <Play size={12} />} Run now
             </Button>
           </span>
         )}
@@ -183,7 +155,6 @@ export function BriefView({ assistant }: { assistant: Task }) {
           </div>
         ) : html ? (
           <div className="flex h-full min-h-0 narrow:flex-col">
-            {/* No scripts (no allow-scripts) and nothing sent to it: links open in a new tab, and that's all it can do. */}
             <iframe
               title="Morning brief"
               srcDoc={html}
@@ -241,9 +212,9 @@ export function BriefView({ assistant }: { assistant: Task }) {
           <div className="h-full overflow-y-auto">
             <div className="mx-auto max-w-xl p-8">
               {list === null ? null : routine ? (
-                <div className="rounded-xl border border-dashed border-line p-6 text-center text-[13px] text-muted">
+                <EmptyBox className="rounded-xl text-[13px]">
                   No brief yet. {routine.name} runs {triggerText(routine.trigger, tz).replace(/^At/, "at")}: press Run now for one today.
-                </div>
+                </EmptyBox>
               ) : (
                 <BriefSetup hostId={hostId} profileId={profileId} />
               )}
@@ -255,52 +226,36 @@ export function BriefView({ assistant }: { assistant: Task }) {
   )
 }
 
-/** The template: the morning brief on the weekdays and at the time picked. It shows once the routine's event comes. */
 function BriefSetup({ hostId, profileId }: { hostId: string; profileId: string }) {
   const [time, setTime] = useState("07:30")
   const [days, setDays] = useState<Weekday[]>(["mon", "tue", "wed", "thu", "fri"])
-  const [{ busy, error: err }, addBrief] = useMutation("assistant.addBrief")
-  const add = () => void addBrief(hostId, { profile_id: ProfileId.make(profileId), time, weekdays: days })
+  const [{ busy, error }, addBrief] = useMutation("assistant.addBrief")
   return (
-    <div className="space-y-3 rounded-xl border border-line p-5 text-[13px]" data-testid="brief-setup">
-      <div className="text-fg">A morning brief</div>
-      <p className="text-muted">
-        Each morning your assistant reads today's calendar, unread and starred mail, Drive files changed lately and what's waiting for you on the board, writes
-        a brief here, and sends you a short summary. Rate its items with 👍 and 👎, and later briefs follow your ratings. It needs Google (Settings → Assistant)
-        for mail, calendar and Drive; it only reads and drafts.
-      </p>
-      <div className="flex flex-wrap items-center gap-3">
-        <label className="flex items-center gap-2 text-muted">
-          At
-          <input
-            type="time"
-            value={time}
-            onChange={(e) => setTime(e.target.value)}
-            className="h-7 rounded-md border border-line bg-panel px-1.5 text-[12.5px] text-fg outline-none"
-            aria-label="Time"
-          />
-        </label>
-        <div className="flex items-center gap-1" role="group" aria-label="Days">
-          {WEEKDAYS.map((d) => (
-            <button
-              key={d}
-              type="button"
-              aria-pressed={days.includes(d)}
-              onClick={() => setDays(days.includes(d) ? days.filter((x) => x !== d) : WEEKDAYS.filter((x) => x === d || days.includes(x)))}
-              className={clsx(
-                "h-7 rounded-md border px-2 text-[12px] capitalize",
-                days.includes(d) ? "border-accent/60 bg-accent/15 text-fg" : "border-line text-muted hover:text-fg",
-              )}
-            >
-              {d}
-            </button>
-          ))}
+    <RoutineSetupCard
+      testId="brief-setup"
+      title="A morning brief"
+      description="Each morning your assistant reads today's calendar, unread and starred mail, Drive files changed lately and what's waiting for you on the board, writes a brief here, and sends you a short summary. Rate its items with 👍 and 👎, and later briefs follow your ratings. It needs Google (Settings → Assistant) for mail, calendar and Drive; it only reads and drafts."
+      className="p-5"
+      schedule={
+        <div className="flex flex-wrap items-center gap-3">
+          <label className="flex items-center gap-2 text-muted">
+            At
+            <input
+              type="time"
+              value={time}
+              onChange={(e) => setTime(e.target.value)}
+              className="h-7 rounded-md border border-line bg-panel px-1.5 text-[12.5px] text-fg outline-none"
+              aria-label="Time"
+            />
+          </label>
+          <WeekdayPicker days={days} onChange={setDays} />
         </div>
-      </div>
-      <Button size="sm" variant="primary" disabled={busy || !time || days.length === 0} onClick={add}>
-        {busy && <Loader2 size={12} className="animate-spin" />} Add the morning brief
-      </Button>
-      {err && <div className="text-[12px] text-red-400">{err}</div>}
-    </div>
+      }
+      actionLabel="Add the morning brief"
+      busy={busy}
+      disabled={!time || !days.length}
+      error={error}
+      onSubmit={() => void addBrief(hostId, { profile_id: ProfileId.make(profileId), time, weekdays: days })}
+    />
   )
 }

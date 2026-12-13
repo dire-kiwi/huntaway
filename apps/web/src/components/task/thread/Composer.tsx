@@ -22,24 +22,18 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react"
 import { useTouch } from "../../../narrow"
 import { composerDraftAtom, composerDraftKey, composerUnsavedAtom } from "../../../state/drafts"
 import { exitError, useMutation } from "../../../state/mutation"
-import { errorText } from "../../ui"
 import { lineRange, removeComments, useReview, withComments, type LineComment } from "../../changes/lineComments"
+import { errorText } from "../../ui"
 import { AttachButton, AttachmentList, DraftAttachments, useAttachmentDraft } from "../Attachments"
 import { Dictation } from "../Dictation"
+import { RefChips, RefMenu, useRefCompletion, useRefMentions } from "../RefCompletion"
 import { RewindCommand, RewindNote } from "../Rewind"
 import { isRewindCommand } from "../rewindCommand"
-import { RefChips, RefMenu, useRefCompletion, useRefMentions } from "../RefCompletion"
 import { SkillHint, SkillMenu, useSkillMenu } from "../SkillMenu"
-import { ModeSelect, useModeControl } from "./ModeSelect"
 import { ModelEffort } from "./ModelEffort"
+import { ModeSelect, useModeControl } from "./ModeSelect"
 import { threadRef } from "./threadView"
 
-// Step 1 (docs/plan/09-frontend.md): what the old composer kept in module-level maps (the sends in flight and their
-// listeners, the drafts the browser couldn't keep, the composers to fill) is @huntaway/client's `sendMessage` and the
-// draft atom in state/drafts.ts, so a send outlives the composer that started it and takes only what it sent off the
-// draft. The Changes tab's line comments go with the next message, and come off its review once it has gone (4.2).
-
-/** The diff's comments waiting to go with the next message: each one's file and lines, and its note. */
 function ComposerComments({ task, comments }: { task: Task; comments: ReadonlyArray<LineComment> }) {
   return (
     <div className="border-b border-line px-4 py-2" data-comments>
@@ -82,19 +76,17 @@ function QueuedMessage({ text, hostId }: { text: string; hostId: string }) {
   )
 }
 
-/** The message field as tall as its text, up to 260 pixels. */
 function fitText(el: HTMLTextAreaElement | null) {
   if (!el) return
   el.style.height = "0px"
   el.style.height = `${Math.min(el.scrollHeight, 260)}px`
 }
 
-/** The failure of a send or an unqueue, to show; null while there is none. */
-function failureOf(result: { readonly _tag: string; readonly cause?: Cause.Cause<unknown> }): string | null {
-  return result._tag === "Failure" && result.cause ? errorText(Cause.squash(result.cause)) : null
-}
+const failureOf = (result: { readonly _tag: string; readonly cause?: Cause.Cause<unknown> }): string | null =>
+  result._tag === "Failure" && result.cause ? errorText(Cause.squash(result.cause)) : null
 
-/** `onSend` is called as a message starts to send: a tab other than the thread goes to the thread with it (HA-334). */
+const roundBtn = "flex h-7 w-7 items-center justify-center rounded-full narrow:h-9 narrow:w-9"
+
 export function Composer({ task, placeholder, onSend }: { task: Task; placeholder?: string | undefined; onSend?: (() => void) | undefined }) {
   const draftKey = composerDraftKey(task)
   const draftAtom = composerDraftAtom(draftKey)
@@ -112,60 +104,40 @@ export function Composer({ task, placeholder, onSend }: { task: Task; placeholde
   const [err, setErr] = useState<string | null>(null)
   const [, stop] = useMutation("tasks.stop")
   const textarea = useRef<HTMLTextAreaElement>(null)
-  // Set by Escape, so the next Shift+Tab leaves the field rather than cycling the permission mode.
   const tabLeaves = useRef(false)
   const modeControl = useModeControl(task)
-  // Every host on this server queues messages while the agent is running.
-  const canQueue = true
-  // A message goes to the running agent straight away, if its run takes them.
   const canSteer = runningAgentSteers(task)
-  // On a touch screen's keyboard Enter starts a new line, and the send button sends (as Ctrl/Cmd+Enter does).
   const touch = useTouch()
   const enter = touch ? "" : " (Enter)"
-  const blocked = task.running && !canQueue
-  // Idle with only background work left (a dev server, HA-405): a message reaches the agent at once, and the banner
-  // above has the background work's Stop, so the composer is as it is between runs.
   const working = task.running && !backgroundIdle(task)
   const attach = useAttachmentDraft(task.host_id, draftAtom)
-  // `/rewind` (HE-101): the list of messages to go back to before, open.
   const [rewinding, setRewinding] = useState(false)
   const rewind = () => {
     setText("")
     setRewinding(true)
   }
   const skills = useSkillMenu(task, text, setText, rewind)
-  // `@` lists projects and tasks to put the key of (HA-303). The caret is null while the field isn't focused.
   const [caret, setCaret] = useState<number | null>(null)
   const caretTo = useRef<number | null>(null)
-  const refs = useRefCompletion({
-    text,
-    caret,
-    owner: task,
-    apply: (next, at) => {
-      setText(next)
-      setCaret(at)
-      caretTo.current = at
-    },
-  })
-  // The keys in it that name a project or task, listed with their names (HA-400).
+  const placeCaret = (next: string, at: number) => {
+    setText(next)
+    setCaret(at)
+    caretTo.current = at
+  }
+  const refs = useRefCompletion({ text, caret, owner: task, apply: placeCaret })
   const mentions = useRefMentions(text, task)
-  // Comments on lines of the diff (the Changes tab's), which go with the message.
   const { comments } = useReview(task.host_id, task.id)
-  // After the text with a picked key in it is drawn: the caret after the key.
   useLayoutEffect(() => {
     if (caretTo.current == null) return
     textarea.current?.setSelectionRange(caretTo.current, caretTo.current)
     caretTo.current = null
   })
-
-  // As tall as its text, each time the text changes.
   const fitted = useRef<string | null>(null)
   useLayoutEffect(() => {
     if (fitted.current === text) return
     fitted.current = text
     fitText(textarea.current)
   }, [text])
-  // And when it gets wider or narrower, which wraps the text again (a phone turned round, say).
   useEffect(() => {
     const el = textarea.current
     if (!el) return undefined
@@ -179,30 +151,20 @@ export function Composer({ task, placeholder, onSend }: { task: Task; placeholde
     return () => ro.disconnect()
   }, [])
 
-  /** `queue` (HE-113): the message waits for the agent's turn to end rather than steering it. */
   const send = (queue = false) => {
     if (isRewindCommand(text)) return rewind()
     const files = attach.files
     const body = withAttachments(withComments(text, comments), files)
-    if (blocked || busy || attach.uploading) return
-    if (!body && (task.session_id || task.running)) return
+    if (busy || attach.uploading || (!body && (task.session_id || task.running))) return
     setErr(null)
     const ids = comments.map((c) => c.id)
     send$({ body, sent: text, files, draft: draftAtom, onSent: () => removeComments(task.host_id, task.id, ids), queue })
-    // The thread's composer shows the send under way, and the send takes what it sent off the draft once it's gone.
     onSend?.()
   }
 
-  /** Take the queued message back into the composer to edit it. */
-  const unqueue = () => {
-    setErr(null)
-    unqueue$(draftAtom)
-    textarea.current?.focus()
-  }
-
   const shownErr = err ?? sendErr ?? unqueueErr ?? modeControl.err
-  // The assistant has nothing to start on but the user's message; nor have the pens threads and a stack's (HE-105).
   const canStartEmpty = task.kind === "task" && !task.session_id && !task.running && !isAssistant(task) && !isPenThreads(task) && !isStackThread(task)
+  const hasContent = !!(text.trim() || attach.items.length || comments.length)
   return (
     <div className="shrink-0 px-5 pb-4 narrow:px-2 narrow:pb-2">
       <div className="mx-auto w-full max-w-3xl">
@@ -216,7 +178,6 @@ export function Composer({ task, placeholder, onSend }: { task: Task; placeholde
         )}
         <div
           {...attach.dropProps}
-          // Keeps the side panel open on a click outside it (see TaskPanel).
           data-draft={text.trim() !== "" || attach.items.length > 0 || undefined}
           className={clsx("rounded-2xl border border-line-strong bg-panel-2 focus-within:border-accent/50", attach.dragging && "border-accent! bg-accent/5")}
         >
@@ -247,7 +208,11 @@ export function Composer({ task, placeholder, onSend }: { task: Task; placeholde
                 </div>
               </div>
               <button
-                onClick={unqueue}
+                onClick={() => {
+                  setErr(null)
+                  unqueue$(draftAtom)
+                  textarea.current?.focus()
+                }}
                 title="Unqueue and edit"
                 className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-faint hover:bg-white/5 hover:text-fg"
               >
@@ -258,7 +223,6 @@ export function Composer({ task, placeholder, onSend }: { task: Task; placeholde
           {comments.length > 0 && <ComposerComments task={task} comments={comments} />}
           <SkillMenu menu={skills} />
           {skills.hint && <SkillHint item={skills.hint} />}
-
           <textarea
             ref={textarea}
             value={text}
@@ -271,10 +235,7 @@ export function Composer({ task, placeholder, onSend }: { task: Task; placeholde
             onBlur={() => setCaret(null)}
             onPaste={attach.onPaste}
             onKeyDown={(e) => {
-              if (skills.onKeyDown(e)) return
-              // While the `@` list is open, Enter and Tab pick from it rather than send.
-              if (refs.onKeyDown(e)) return
-              // Shift+Tab cycles the permission mode; after Escape it moves focus out of the field, as it does elsewhere.
+              if (skills.onKeyDown(e) || refs.onKeyDown(e)) return
               const leaving = tabLeaves.current
               tabLeaves.current = e.key === "Escape" || (leaving && e.key === "Shift")
               if (e.key === "Tab" && e.shiftKey && !leaving) {
@@ -284,22 +245,19 @@ export function Composer({ task, placeholder, onSend }: { task: Task; placeholde
               }
               if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && (!touch || e.ctrlKey || e.metaKey)) {
                 e.preventDefault()
-                // Alt+Enter queues it for after the agent's turn (HE-113).
                 send(e.altKey && working && canSteer)
               }
             }}
             rows={1}
             placeholder={
-              comments.length > 0 && !blocked
+              comments.length > 0
                 ? `Add a message to the comment${comments.length === 1 ? "" : "s"}, or press Enter to send ${comments.length === 1 ? "it" : "them"}…`
                 : working
-                  ? canQueue
-                    ? task.queued_message && !canSteer
-                      ? "Add to the queued message…"
-                      : canSteer
-                        ? `Message the agent: it reads it after its current step${touch ? "" : ", or Alt+Enter to queue it for after its turn"}…`
-                        : "Queue a message for when the agent finishes…"
-                    : "Agent is working…"
+                  ? task.queued_message && !canSteer
+                    ? "Add to the queued message…"
+                    : canSteer
+                      ? `Message the agent: it reads it after its current step${touch ? "" : ", or Alt+Enter to queue it for after its turn"}…`
+                      : "Queue a message for when the agent finishes…"
                   : dependencyQueued(task) || limitQueued(task)
                     ? "Queue a message for when its agent starts…"
                     : (placeholder ?? (canStartEmpty ? "Add extra instructions, or press Enter to start" : "Reply to the agent…"))
@@ -316,32 +274,24 @@ export function Composer({ task, placeholder, onSend }: { task: Task; placeholde
               {task.session_id ? `session ${task.session_id.slice(0, 8)}` : "new session"}
             </span>
             <div className="ml-auto flex min-w-0 items-center gap-1.5">
-              {/* HE-89: what is said goes in at the caret, which goes after it. */}
-              <Dictation
-                field={textarea}
-                onText={(next, at) => {
-                  setText(next)
-                  setCaret(at)
-                  caretTo.current = at
-                }}
-              />
+              <Dictation field={textarea} onText={placeCaret} />
               <AttachButton draft={attach} />
-              {working && canSteer && (text.trim() || attach.items.length > 0 || comments.length > 0) && (
+              {working && canSteer && hasContent && (
                 <button
                   onClick={() => send(true)}
                   disabled={busy || attach.uploading}
                   title={`Queue: send when the agent finishes its turn${touch ? "" : " (Alt+Enter)"}`}
-                  className="flex h-7 w-7 items-center justify-center rounded-full bg-white/10 text-fg hover:bg-white/15 disabled:text-faint narrow:h-9 narrow:w-9"
+                  className={clsx(roundBtn, "bg-white/10 text-fg hover:bg-white/15 disabled:text-faint")}
                 >
                   <ListEnd size={14} />
                 </button>
               )}
-              {working && canQueue && (text.trim() || attach.items.length > 0 || comments.length > 0) && (
+              {working && hasContent && (
                 <button
                   onClick={() => send()}
                   disabled={busy || attach.uploading}
                   title={(canSteer ? "Send to the agent now" : "Queue") + enter}
-                  className="flex h-7 w-7 items-center justify-center rounded-full bg-accent-strong text-white hover:bg-accent disabled:bg-white/10 disabled:text-faint narrow:h-9 narrow:w-9"
+                  className={clsx(roundBtn, "bg-accent-strong text-white hover:bg-accent disabled:bg-white/10 disabled:text-faint")}
                 >
                   {busy ? <Loader2 size={14} className="animate-spin" /> : <ArrowUp size={15} />}
                 </button>
@@ -356,17 +306,16 @@ export function Composer({ task, placeholder, onSend }: { task: Task; placeholde
                     })
                   }}
                   title={stopTitle(task, canSteer)}
-                  className="flex h-7 w-7 items-center justify-center rounded-full bg-white/10 text-fg hover:bg-white/15 narrow:h-9 narrow:w-9"
+                  className={clsx(roundBtn, "bg-white/10 text-fg hover:bg-white/15")}
                 >
                   <Square size={11} fill="currentColor" />
                 </button>
               ) : (
                 <button
                   onClick={() => send()}
-                  disabled={busy || attach.uploading || (!text.trim() && !attach.items.length && !comments.length && !canStartEmpty)}
-
+                  disabled={busy || attach.uploading || (!hasContent && !canStartEmpty)}
                   title={`Send${enter}`}
-                  className="flex h-7 w-7 items-center justify-center rounded-full bg-accent-strong text-white hover:bg-accent disabled:bg-white/10 disabled:text-faint narrow:h-9 narrow:w-9"
+                  className={clsx(roundBtn, "bg-accent-strong text-white hover:bg-accent disabled:bg-white/10 disabled:text-faint")}
                 >
                   {busy ? <Loader2 size={14} className="animate-spin" /> : <ArrowUp size={15} />}
                 </button>

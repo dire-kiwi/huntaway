@@ -5,20 +5,15 @@ import { Plus } from "lucide-react"
 import { useState } from "react"
 import { useAction } from "../../state/mutation"
 import { Button, useConfirm } from "../ui"
-import { rejectFailure } from "./agentTools/parts"
 import { AutomationEditor } from "./automations/AutomationEditor"
-import { ProjectAutomationRow } from "./automations/AutomationRow"
-import { TestDelivery } from "./automations/TestDelivery"
+import { ProjectAutomationRow, TestDelivery } from "./automations/AutomationRow"
+import { rejectVoid } from "./parts"
 
-/** A project's automations: tasks created, or messages sent to a task, on a schedule or from a webhook. */
 export function ProjectAutomations({ project }: { project: Project }) {
   const hostId = project.host_id
-  // Read again as they change (the board's `automations_changed`).
   const { data, failed } = useAtomValue(automationsAtom({ host_id: hostId, project_id: project.id }))
   const list = data?.automations ?? null
   const tz = data?.time_zone ?? null
-  // A switch's or a run's failure shows under the list until the next change, or a save in the editor; a delete's shows
-  // in its dialog.
   const [changed, run] = useAction()
   const [, runConfirmed] = useAction()
   const [seen, setSeen] = useState<unknown>(undefined)
@@ -48,7 +43,7 @@ export function ProjectAutomations({ project }: { project: Project }) {
                   body: `Delete the automation "${a.name}"? Its run history goes with it.`,
                   action: "Delete automation",
                   danger: true,
-                  onConfirm: () => runConfirmed(mutate("automations.delete", hostId, { id: a.id })).then(rejectFailure),
+                  onConfirm: () => runConfirmed(mutate("automations.delete", hostId, { id: a.id })).then(rejectVoid),
                 })
               }
             />

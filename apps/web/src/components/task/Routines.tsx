@@ -1,14 +1,10 @@
-// The Routines tab of a profile's assistant (6.7): its profile's automations that wake it, each with its next run, its
-// last result (quiet, reported, skipped and why), what it's cost, and Run now, pause and edit. 6.5's `automations.*`
-// with the profile as owner, read again on `automations_changed`. Under them, the routines left behind on this board's
-// host when a profile's assistant moved to another (`RoutinesLeftBehind`, 7.4).
 import { useAtomValue } from "@effect/atom-react"
 import { automationsAtom, experimentsAtom, mutate, query, type HostTask as Task } from "@huntaway/client"
 import { ProfileId, type Automation, type Weekday } from "@huntaway/contracts"
 import { clsx } from "clsx"
 import { Cause, Exit } from "effect"
 import { Loader2, Plus } from "lucide-react"
-import { useState } from "react"
+import { useState, type ReactNode } from "react"
 import { useAction, useMutation } from "../../state/mutation"
 import { openTask } from "../../state/route"
 import { AutomationEditor } from "../settings/automations/AutomationEditor"
@@ -19,24 +15,88 @@ import { TimesInput } from "../settings/automations/TimesInput"
 import { Button, resultValue, useConfirm } from "../ui"
 import { RoutinesLeftBehind } from "./RoutinesLeftBehind"
 
-/** What the confirm dialog waits for: the exit's value, or its failure as the rejection it shows. */
 const settled = <A, E>(exit: Exit.Exit<A, E>): Promise<A> => (Exit.isSuccess(exit) ? Promise.resolve(exit.value) : Promise.reject(Cause.squash(exit.cause)))
 
-/** The assistant's routines: `assistant` is the profile's assistant, whose host and profile they're on. */
+export function WeekdayPicker({ days, onChange }: { days: Weekday[]; onChange: (days: Weekday[]) => void }) {
+  return (
+    <div className="flex items-center gap-1" role="group" aria-label="Days">
+      {WEEKDAYS.map((d) => (
+        <button
+          key={d}
+          type="button"
+          aria-pressed={days.includes(d)}
+          onClick={() => onChange(days.includes(d) ? days.filter((x) => x !== d) : WEEKDAYS.filter((x) => x === d || days.includes(x)))}
+          className={clsx(
+            "h-7 rounded-md border px-2 text-[12px] capitalize",
+            days.includes(d) ? "border-accent/60 bg-accent/15 text-fg" : "border-line text-muted hover:text-fg",
+          )}
+        >
+          {d}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+export function RoutineSetupCard({
+  testId,
+  title,
+  description,
+  schedule,
+  extra,
+  actionLabel,
+  busy,
+  disabled,
+  error,
+  onSubmit,
+  onCancel,
+  className = "p-4",
+}: {
+  testId: string
+  title: string
+  description: ReactNode
+  schedule: ReactNode
+  extra?: ReactNode
+  actionLabel: string
+  busy: boolean
+  disabled: boolean
+  error: string | null
+  onSubmit: () => void
+  onCancel?: () => void
+  className?: string
+}) {
+  return (
+    <div className={clsx("space-y-3 rounded-xl border border-line text-[13px]", className)} data-testid={testId}>
+      <div className="text-fg">{title}</div>
+      <p className="text-muted">{description}</p>
+      {schedule}
+      {extra}
+      <div className="flex items-center gap-2">
+        <Button size="sm" variant="primary" disabled={busy || disabled} onClick={onSubmit}>
+          {busy && <Loader2 size={12} className="animate-spin" />} {actionLabel}
+        </Button>
+        {onCancel && (
+          <Button size="sm" onClick={onCancel}>
+            Cancel
+          </Button>
+        )}
+      </div>
+      {error && <div className="text-[12px] text-red-400">{error}</div>}
+    </div>
+  )
+}
+
 export function Routines({ assistant }: { assistant: Task }) {
   const { host_id: hostId, profile_id: profileId } = assistant
   const { data, failed } = useAtomValue(automationsAtom({ host_id: hostId, profile_id: profileId }))
   const list = data?.automations ?? null
   const tz = data?.time_zone ?? null
   const [action, run] = useAction()
-  // A delete's failure is the confirm dialog's to show.
   const [, remove] = useAction()
-  // A routine saved in the editor clears the error of a change before it.
   const [cleared, setCleared] = useState<unknown>(undefined)
   const err = action.failure === cleared ? null : action.error
   const [editing, setEditing] = useState<Automation | "new" | null>(null)
   const confirm = useConfirm()
-  // The check-ins experiment: its template, until there's a routine of its name.
   const checkIns = useAtomValue(experimentsAtom, (on) => on.includes("check_ins"))
   const [settingUp, setSettingUp] = useState(false)
   const hasCheckIn = list?.some((a) => a.name === CHECK_IN) ?? true
@@ -151,14 +211,8 @@ function RoutineRow({
   )
 }
 
-/** The check-in routine's name (the server's `checkInText.ts`). */
 const CHECK_IN = "Check-in"
 
-/**
- * The check-ins experiment's template: at the times and on the days picked, the assistant messages the user only if
- * something needs them (`assistant.addCheckIn`). Google is offered once it's connected. It goes once the routine's event
- * comes.
- */
 function CheckInSetup({ hostId, profileId, onClose }: { hostId: string; profileId: string; onClose: () => void }) {
   const profile_id = ProfileId.make(profileId)
   const [times, setTimes] = useState<string[]>(["11:00", "16:30"])
@@ -166,51 +220,36 @@ function CheckInSetup({ hostId, profileId, onClose }: { hostId: string; profileI
   const [google, setGoogle] = useState(false)
   const connected = resultValue(useAtomValue(query("assistant.google", hostId, { profile_id })))?.connected === true
   const [{ busy, error }, addCheckIn] = useMutation("assistant.addCheckIn")
-  const add = () => void addCheckIn(hostId, { profile_id, times, weekdays: days, google: connected && google })
   return (
-    <div className="space-y-3 rounded-xl border border-line p-4 text-[13px]" data-testid="check-in-setup">
-      <div className="text-fg">Check-ins</div>
-      <p className="text-[12.5px] text-muted">
-        At these times your assistant looks over your boards (what needs you, what's ready to review, your tracked work and routines) and messages you only if
-        something needs you; otherwise it stays quiet. It skips a check-in while you're talking to it (a message in the last 20 minutes). It's a routine called{" "}
-        {CHECK_IN}, which you can change like any other.
-      </p>
-      <div className="flex flex-wrap items-center gap-2 text-muted">
-        At
-        <TimesInput initial={times} onChange={setTimes} />
-        on
-        <div className="flex items-center gap-1" role="group" aria-label="Days">
-          {WEEKDAYS.map((d) => (
-            <button
-              key={d}
-              type="button"
-              aria-pressed={days.includes(d)}
-              onClick={() => setDays(days.includes(d) ? days.filter((x) => x !== d) : WEEKDAYS.filter((x) => x === d || days.includes(x)))}
-              className={clsx(
-                "h-7 rounded-md border px-2 text-[12px] capitalize",
-                days.includes(d) ? "border-accent/60 bg-accent/15 text-fg" : "border-line text-muted hover:text-fg",
-              )}
-            >
-              {d}
-            </button>
-          ))}
+    <RoutineSetupCard
+      testId="check-in-setup"
+      title="Check-ins"
+      description={
+        <span className="text-[12.5px]">
+          At these times your assistant looks over your boards (what needs you, what's ready to review, your tracked work and routines) and messages you only if
+          something needs you; otherwise it stays quiet. It skips a check-in while you're talking to it (a message in the last 20 minutes). It's a routine
+          called {CHECK_IN}, which you can change like any other.
+        </span>
+      }
+      schedule={
+        <div className="flex flex-wrap items-center gap-2 text-muted">
+          At <TimesInput initial={times} onChange={setTimes} /> on <WeekdayPicker days={days} onChange={setDays} />
         </div>
-      </div>
-      {connected && (
-        <label className="flex items-center gap-2 text-[12.5px] text-muted">
-          <input type="checkbox" className="accent-accent" checked={google} onChange={(e) => setGoogle(e.target.checked)} />
-          Look at today's mail and calendar too (Google)
-        </label>
-      )}
-      <div className="flex items-center gap-2">
-        <Button size="sm" variant="primary" disabled={busy || times.some((t) => t === "") || times.length === 0 || days.length === 0} onClick={add}>
-          {busy && <Loader2 size={12} className="animate-spin" />} Add check-ins
-        </Button>
-        <Button size="sm" onClick={onClose}>
-          Cancel
-        </Button>
-      </div>
-      {error && <div className="text-[12px] text-red-400">{error}</div>}
-    </div>
+      }
+      extra={
+        connected && (
+          <label className="flex items-center gap-2 text-[12.5px] text-muted">
+            <input type="checkbox" className="accent-accent" checked={google} onChange={(e) => setGoogle(e.target.checked)} />
+            Look at today's mail and calendar too (Google)
+          </label>
+        )
+      }
+      actionLabel="Add check-ins"
+      busy={busy}
+      disabled={times.some((t) => t === "") || !times.length || !days.length}
+      error={error}
+      onSubmit={() => void addCheckIn(hostId, { profile_id, times, weekdays: days, google: connected && google })}
+      onCancel={onClose}
+    />
   )
 }

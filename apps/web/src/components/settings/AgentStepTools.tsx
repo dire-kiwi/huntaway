@@ -1,34 +1,44 @@
+import { useAtomValue } from "@effect/atom-react"
+import { query, type HostProject as Project } from "@huntaway/client"
+import type { ProjectAgentTools as AgentTools } from "@huntaway/contracts"
 import { clsx } from "clsx"
 import { Check, Plus } from "lucide-react"
-import { useAtomValue } from "@effect/atom-react"
 import { useState } from "react"
-import type { ProjectAgentTools as AgentTools } from "@huntaway/contracts"
-import { query, type HostProject as Project } from "@huntaway/client"
 import { Input, resultError, resultValue } from "../ui"
 
-// A workflow agent step's skills and MCP servers (6.4; huntaway's settings/AgentStepTools.tsx), for the workflow
-// inspector (6.6 mounts it).
-
 const sorted = (l: string[]) => [...new Set(l)].toSorted((a, b) => a.localeCompare(b))
+const toggle = (list: ReadonlyArray<string>, name: string) => (list.includes(name) ? list.filter((x) => x !== name) : [...list, name])
 
-/** The skills and MCP servers a project's agents have, to pick from: the board's (its own and the global ones on for it) and those runs reported. */
 export function stepToolChoices(t: AgentTools, configId: string | null): { skills: string[]; servers: string[] } {
   const on = (id: string) => t.project_switches[id] ?? t.profile_switches[id] ?? false
   const seen = t.seen[configId ?? ""] ?? t.seen[""]
-  const skills = [
-    ...t.skills.filter((s) => s.enabled).map((s) => s.name),
-    ...t.global_skills.filter((s) => s.enabled && on(s.id)).map((s) => s.name),
-    ...(seen?.skills ?? []).map((s) => s.name),
-  ].filter((n) => !t.disabled_skills.includes(n))
-  const servers = [
-    ...t.mcp_servers.filter((s) => s.enabled).map((s) => s.name),
-    ...t.global_mcp_servers.filter((s) => s.enabled && on(s.id)).map((s) => s.name),
-    ...(seen?.mcp_servers ?? []).flatMap((s) => (s.name === null ? [] : [s.name])),
-  ].filter((n) => !t.disabled_mcp_servers.includes(n))
-  return { skills: sorted(skills), servers: sorted(servers) }
+  const pick = <T extends { id: string; name: string; enabled: boolean }>(
+    own: ReadonlyArray<T>,
+    global: ReadonlyArray<T>,
+    extra: string[],
+    off: ReadonlyArray<string>,
+  ) =>
+    sorted(
+      [...own.filter((s) => s.enabled).map((s) => s.name), ...global.filter((s) => s.enabled && on(s.id)).map((s) => s.name), ...extra].filter(
+        (n) => !off.includes(n),
+      ),
+    )
+  return {
+    skills: pick(
+      t.skills,
+      t.global_skills,
+      (seen?.skills ?? []).map((s) => s.name),
+      t.disabled_skills,
+    ),
+    servers: pick(
+      t.mcp_servers,
+      t.global_mcp_servers,
+      (seen?.mcp_servers ?? []).flatMap((s) => (s.name === null ? [] : [s.name])),
+      t.disabled_mcp_servers,
+    ),
+  }
 }
 
-/** An agent step's skills (the ones it's asked to use) and MCP servers (all the project's, but those it turns off), as a thread has them. */
 export function AgentStepTools({
   project,
   configId,
@@ -47,7 +57,6 @@ export function AgentStepTools({
   const failed = !tools && resultError(result) !== null
   const [adding, setAdding] = useState("")
   const choices = tools ? stepToolChoices(tools, configId) : { skills: [], servers: [] }
-  // What it has that isn't on the list (a skill from elsewhere, a server since removed) shows too, to take off.
   const skillNames = [...choices.skills, ...skills.filter((s) => !choices.skills.includes(s))]
   const serverNames = [...choices.servers, ...disabled.filter((s) => !choices.servers.includes(s))]
   const add = () => {
@@ -61,7 +70,7 @@ export function AgentStepTools({
         <span className="block text-xs font-medium text-muted">Skills</span>
         <div className="flex flex-wrap gap-1">
           {skillNames.map((s) => (
-            <Chip key={s} on={skills.includes(s)} onClick={() => onChange({ skills: skills.includes(s) ? skills.filter((x) => x !== s) : [...skills, s] })}>
+            <Chip key={s} on={skills.includes(s)} onClick={() => onChange({ skills: toggle(skills, s) })}>
               /{s}
             </Chip>
           ))}
@@ -91,12 +100,7 @@ export function AgentStepTools({
         {serverNames.length ? (
           <div className="flex flex-wrap gap-1">
             {serverNames.map((s) => (
-              <Chip
-                key={s}
-                on={!disabled.includes(s)}
-                strike
-                onClick={() => onChange({ disabled_mcp_servers: disabled.includes(s) ? disabled.filter((x) => x !== s) : [...disabled, s] })}
-              >
+              <Chip key={s} on={!disabled.includes(s)} strike onClick={() => onChange({ disabled_mcp_servers: toggle(disabled, s) })}>
                 {s}
               </Chip>
             ))}
@@ -112,7 +116,6 @@ export function AgentStepTools({
   )
 }
 
-/** A name to pick: `strike` crosses it out when it isn't picked (a server turned off, rather than a skill not asked for). */
 function Chip({ on, strike, onClick, children }: { on: boolean; strike?: boolean; onClick: () => void; children: string | string[] }) {
   return (
     <button

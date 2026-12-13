@@ -1,6 +1,3 @@
-// The assistant's Memory tab (6.7): its USER.md, MEMORY.md and daily logs, which the board loads into each of its runs.
-// Edit them, see each file's history and restore a version, or import what another assistant knows about you
-// (`assistant.memory`, `memoryFile`, `writeMemoryFile`, `memoryHistory`, `memoryDiff`, `restoreMemory`, `importMemory`).
 import { useAtomRefresh, useAtomSet, useAtomValue } from "@effect/atom-react"
 import { assistantOwner, mutate, query, type HostTask as Task, type QueryResult } from "@huntaway/client"
 import type { MemoryCommit, MemoryFileInfo } from "@huntaway/contracts"
@@ -13,70 +10,35 @@ import { errorText, isTagged, runExit, useMutation } from "../../state/mutation"
 import { registry } from "../../state/registry"
 import { Button, copyText, isoOf, localeString, millisOf, Modal, ModalFooter, resultError, resultValue, Textarea, timeAgo } from "../ui"
 
-/**
- * An edit not saved yet. `base`: what the editor opened (null for a file that wasn't there), which the save checks is
- * still what's there.
- */
 interface Draft {
   readonly content: string
   readonly base: string | null
 }
-
-/**
- * A memory file as its editors share it, by host, task and path, kept for the page's life rather than in the editor,
- * which goes when another file or tab is opened: the edit not saved yet (kept while the tab is closed or another file is
- * open), a save on its way, and one refused because the assistant changed the file. So the editor shown when a save ends
- * (a new one, if the file was opened again) takes it in without losing what was typed meanwhile.
- */
 interface FileState {
   readonly draft: Draft | null
   readonly saving: boolean
   readonly conflict: boolean
-  /** What the last save or restore wrote, until the file is read again: `over` is the read it was written over. */
   readonly written: { readonly content: string; readonly over: unknown } | null
 }
-
-const UNTOUCHED: FileState = { draft: null, saving: false, conflict: false, written: null }
-
-const fileStates = Atom.family((_key: string) => Atom.make(UNTOUCHED).pipe(Atom.keepAlive))
-
-/** A memory file of a task's assistant. */
 interface FileRef {
   readonly host: string
-  /** Whose assistant: its profile, and its project for a project's (HE-163). */
   readonly owner: ReturnType<typeof assistantOwner>
   readonly path: string
-  /** What its state is kept by: host, task and path. */
   readonly key: string
 }
 
+const UNTOUCHED: FileState = { draft: null, saving: false, conflict: false, written: null }
+const fileStates = Atom.family((_key: string) => Atom.make(UNTOUCHED).pipe(Atom.keepAlive))
 const fileRef = (task: Task, path: string): FileRef => ({ host: task.host_id, owner: assistantOwner(task), path, key: `${task.host_id}:${task.id}:${path}` })
-
-/** What's in the file now, read again as the assistant's turns start and end, and after a change of its memory. */
 const fileRead = (f: FileRef) => query("assistant.memoryFile", f.host, { ...f.owner, path: f.path })
-
-/** A file that isn't there yet: nothing to read (its base is null). */
 const NO_FILE: Atom.Atom<QueryResult<"assistant.memoryFile">> = Atom.make(AsyncResult.initial())
-
-/** The read of the file a save or restore ends over (see `FileState.written`). */
 const readNow = (f: FileRef, exists: boolean): unknown => (exists ? resultValue(registry.get(fileRead(f))) : undefined)
 
-/**
- * Saves `content` over `base` (what the editor opened), whichever editor of the file started it, and gives why it failed,
- * if it did with something other than the assistant having changed the file. What it wrote is the new base, and the
- * draft (what was typed since, in this editor or one before it) stays on top of it.
- */
 function saveFile(f: FileRef, exists: boolean, content: string, base: string | null, force: boolean): Promise<string | null> {
   const atom = fileStates(f.key)
   if (registry.get(atom).saving) return Promise.resolve(null)
   registry.update(atom, (s) => ({ ...s, saving: true, conflict: false }))
-  const write = mutate("assistant.writeMemoryFile", f.host, {
-    ...f.owner,
-    path: f.path,
-    content,
-    expected: base,
-    ...(force ? { force } : {}),
-  })
+  const write = mutate("assistant.writeMemoryFile", f.host, { ...f.owner, path: f.path, content, expected: base, ...(force ? { force } : {}) })
   return runExit(write).then((exit) => {
     const s = registry.get(atom)
     if (Exit.isSuccess(exit)) {
@@ -86,7 +48,6 @@ function saveFile(f: FileRef, exists: boolean, content: string, base: string | n
       return null
     }
     const failure = Cause.hasInterruptsOnly(exit.cause) ? undefined : Cause.squash(exit.cause)
-    // A forced save refused too (a file the history leaves out, changed since it was opened) says why.
     const conflict = isTagged(failure, "Conflict") && !force
     registry.set(atom, { ...s, saving: false, conflict })
     return conflict || failure === undefined ? null : errorText(failure)
@@ -94,21 +55,26 @@ function saveFile(f: FileRef, exists: boolean, content: string, base: string | n
 }
 
 const n = (x: number) => x.toLocaleString("en")
-
-/** Files a run is told: USER.md and MEMORY.md, and today's and yesterday's logs. */
 const LOADED = new Set(["user", "memory"])
-
 const TITLES: Record<MemoryFileInfo["kind"], string> = { user: "About you", memory: "Memory", log: "Daily logs", other: "Other files" }
+const DAY = 24 * 60 * 60 * 1000
+
+function yesterday(today: string) {
+  const m = /(\d{4})-(\d{2})-(\d{2})/.exec(today)
+  if (!m) return ""
+  const day = millisOf(`${m[1]}-${m[2]}-${m[3]}T00:00:00Z`)
+  return Number.isNaN(day) ? "" : `memory/${isoOf(day - DAY).slice(0, 10)}.md`
+}
+
+const Unsaved = ({ file }: { file: FileRef }) =>
+  useAtomValue(fileStates(file.key), (s) => s.draft !== null) ? <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-amber-400" title="Not saved" /> : null
 
 export function MemoryView({ task, onShowThread }: { task: Task; onShowThread: () => void }) {
-  // Read again whenever a turn starts or ends, as the assistant may have changed its files, and after a change of them.
   const read = useAtomValue(query("assistant.memory", task.host_id, assistantOwner(task)))
   const overview = resultValue(read)
   const error = resultError(read)
   const [path, setPath] = useState("USER.md")
   const [importing, setImporting] = useState(false)
-
-  // Today's log is listed before it's written, to start it.
   const files = useMemo(() => {
     const list = overview?.files ?? []
     if (!overview || list.some((f) => f.path === overview.today)) return list
@@ -117,17 +83,14 @@ export function MemoryView({ task, onShowThread }: { task: Task; onShowThread: (
     return at < 0 ? [...list, today] : [...list.slice(0, at), today, ...list.slice(at)]
   }, [overview])
   const file = files.find((f) => f.path === path)
-
   if (!overview)
     return (
       <div className="p-8 text-[13px] text-muted">
         {error ? `Couldn't open the assistant's memory: ${error}` : <Loader2 size={14} className="animate-spin" />}
       </div>
     )
-
   const loadedLogs = new Set([overview.today, yesterday(overview.today)])
   const groups = (["user", "memory", "log", "other"] as const).map((k) => ({ kind: k, files: files.filter((f) => f.kind === k) })).filter((g) => g.files.length)
-
   return (
     <div className="flex h-full min-h-0 narrow:flex-col">
       <aside className="flex w-64 shrink-0 flex-col border-r border-line bg-panel/40 narrow:max-h-[35%] narrow:w-full narrow:border-r-0 narrow:border-b">
@@ -199,22 +162,6 @@ export function MemoryView({ task, onShowThread }: { task: Task; onShowThread: (
   )
 }
 
-/** The dot of a file with an edit not saved yet, in the list. */
-function Unsaved({ file }: { file: FileRef }) {
-  const unsaved = useAtomValue(fileStates(file.key), (s) => s.draft !== null)
-  return unsaved ? <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-amber-400" title="Not saved" /> : null
-}
-
-const DAY = 24 * 60 * 60 * 1000
-
-/** The day before `memory/YYYY-MM-DD.md`, as a log's path. */
-function yesterday(today: string) {
-  const m = /(\d{4})-(\d{2})-(\d{2})/.exec(today)
-  if (!m) return ""
-  const day = millisOf(`${m[1]}-${m[2]}-${m[3]}T00:00:00Z`)
-  return Number.isNaN(day) ? "" : `memory/${isoOf(day - DAY).slice(0, 10)}.md`
-}
-
 function FileEditor({
   task,
   path,
@@ -226,9 +173,7 @@ function FileEditor({
   task: Task
   path: string
   file: MemoryFileInfo | undefined
-  /** How much of it a run is told, if it's loaded. */
   cap?: number | undefined
-  /** And in bytes. */
   capBytes: number
   history: boolean
 }) {
@@ -237,17 +182,9 @@ function FileEditor({
   const state = useAtomValue(atom)
   const update = useAtomSet(atom)
   const [error, setError] = useState<string>()
-  const busy = state.saving
-  const conflict = state.conflict
   const [showHistory, setShowHistory] = useState(false)
   const [viewing, setViewing] = useState<MemoryCommit>()
-  const modified = file?.modified
-  const exists = !!modified
-
-  // What's there now, read again as the assistant may have changed it (its turns) and after a change of the memory (null:
-  // not there yet). A draft keeps its own base, so a save still checks against what it was written over; and the draft's
-  // base is there from the first render, so a Ctrl+S on the file just opened again saves it before the file is read
-  // (HA-240).
+  const exists = !!file?.modified
   const fileAtom = exists ? fileRead(ref) : NO_FILE
   const read = useAtomValue(fileAtom)
   const refresh = useAtomRefresh(fileAtom)
@@ -258,16 +195,9 @@ function FileEditor({
   const base = state.draft ? state.draft.base : shown
   const content = state.draft ? state.draft.content : (base ?? "")
   const shownError = error ?? resultError(read) ?? undefined
-
   const dirty = base !== undefined && content !== (base ?? "")
-  const edit = (c: string) => {
-    if (base === undefined) return
-    // While a save is on its way, even a change back to what was there is kept, as it isn't what's being saved.
-    update((s) => ({ ...s, draft: c === (base ?? "") && !s.saving ? null : { content: c, base } }))
-  }
 
   const save = (force = false) => {
-    // Nothing to save (Ctrl+S on a file as it is, or a log not written yet, which would make it empty).
     if (base === undefined || (!dirty && !force)) return
     setError(undefined)
     void saveFile(ref, exists, content, base, force).then((failed) => {
@@ -280,8 +210,6 @@ function FileEditor({
     refresh()
     refreshList()
   }
-
-  // Ctrl+S saves wherever the focus is in the tab (rather than saving the page).
   const saveRef = useRef(save)
   useLayoutEffect(() => {
     saveRef.current = save
@@ -299,7 +227,6 @@ function FileEditor({
   }, [viewing])
 
   const chars = Array.from(content).length
-  // Past the cap in bytes (as text in a script of 3 or 4 bytes a character can be) before the one in characters.
   const bytes = content.length > capBytes / 4 ? new TextEncoder().encode(content).length : 0
   const over = cap !== undefined && (chars > cap || bytes > capBytes)
   return (
@@ -334,13 +261,13 @@ function FileEditor({
             </Button>
           )}
           {!viewing && (
-            <Button size="sm" variant="primary" disabled={!dirty || busy} onClick={() => save()} title="Save (Ctrl+S)">
-              {busy ? <Loader2 size={13} className="animate-spin" /> : <Save size={13} />} Save
+            <Button size="sm" variant="primary" disabled={!dirty || state.saving} onClick={() => save()} title="Save (Ctrl+S)">
+              {state.saving ? <Loader2 size={13} className="animate-spin" /> : <Save size={13} />} Save
             </Button>
           )}
         </div>
       </div>
-      {conflict && (
+      {state.conflict && (
         <div className="flex flex-wrap items-center gap-2 border-b border-amber-500/25 bg-amber-500/10 px-4 py-2 text-[12.5px] text-amber-200">
           The assistant changed {path} since you opened it.
           <Button size="sm" onClick={discard}>
@@ -372,7 +299,11 @@ function FileEditor({
             value={content}
             disabled={base === undefined}
             spellCheck={false}
-            onChange={(e) => edit(e.target.value)}
+            onChange={(e) => {
+              if (base === undefined) return
+              const c = e.target.value
+              update((s) => ({ ...s, draft: c === (base ?? "") && !s.saving ? null : { content: c, base } }))
+            }}
             onKeyDown={(e) => {
               if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
                 e.preventDefault()
@@ -390,7 +321,6 @@ function FileEditor({
 }
 
 function HistoryList({ task, path, viewing, onView }: { task: Task; path: string; viewing: MemoryCommit | undefined; onView: (c: MemoryCommit) => void }) {
-  // Read again as the file is (the assistant's turns, a change of the memory).
   const read = useAtomValue(query("assistant.memoryHistory", task.host_id, { ...assistantOwner(task), path }))
   const commits = resultValue(read)?.commits
   const error = resultError(read)
@@ -418,7 +348,6 @@ function HistoryList({ task, path, viewing, onView }: { task: Task; path: string
   )
 }
 
-/** Lines with keys: a line's text, and which of the lines with that text it is (lines have no other identity). */
 function keyed(lines: ReadonlyArray<string>): Array<{ text: string; key: string }> {
   const seen = new Map<string, number>()
   return lines.map((text) => {
@@ -428,10 +357,8 @@ function keyed(lines: ReadonlyArray<string>): Array<{ text: string; key: string 
   })
 }
 
-/** The patch's own header lines (diff --git, index, ---/+++) say nothing the title doesn't. */
 const HEADER = /^(diff --git|index |--- |\+\+\+ |new file mode|deleted file mode|similarity|rename )/
 
-/** A commit's change to the file (the view is keyed by the commit), and Restore. */
 function CommitView({
   task,
   path,
@@ -451,14 +378,7 @@ function CommitView({
   const read = useAtomValue(query("assistant.memoryDiff", task.host_id, { ...owner, rev: commit.sha, path }))
   const diff = resultValue(read)?.diff
   const [restoring, restoreMemory] = useMutation("assistant.restoreMemory")
-  const busy = restoring.busy
   const error = restoring.error ?? resultError(read)
-  const restore = () => {
-    if (busy || (dirty && !window.confirm(`Restoring drops the changes you haven't saved to ${path}.`))) return
-    void restoreMemory(task.host_id, { ...owner, path, rev: commit.sha }).then((exit) => {
-      if (Exit.isSuccess(exit)) onRestored(exit.value.content)
-    })
-  }
   const lines = keyed((diff ?? "").split("\n").filter((l) => !HEADER.test(l)))
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
@@ -470,7 +390,17 @@ function CommitView({
           <Button size="sm" variant="ghost" onClick={onBack}>
             Back to editing
           </Button>
-          <Button size="sm" onClick={restore} disabled={busy} title={`Put ${path} back as it was after this change`}>
+          <Button
+            size="sm"
+            disabled={restoring.busy}
+            title={`Put ${path} back as it was after this change`}
+            onClick={() => {
+              if (restoring.busy || (dirty && !window.confirm(`Restoring drops the changes you haven't saved to ${path}.`))) return
+              void restoreMemory(task.host_id, { ...owner, path, rev: commit.sha }).then((exit) => {
+                if (Exit.isSuccess(exit)) onRestored(exit.value.content)
+              })
+            }}
+          >
             <RotateCcw size={13} /> Restore this version
           </Button>
         </div>
@@ -479,10 +409,10 @@ function CommitView({
       <pre className="min-h-0 flex-1 overflow-auto px-4 py-3 font-mono [font-variant-ligatures:none] text-[12px] leading-relaxed">
         {diff === undefined && !error ? (
           <Loader2 size={14} className="animate-spin text-muted" />
-        ) : lines
+        ) : !lines
             .map((l) => l.text)
             .join("")
-            .trim() === "" ? (
+            .trim() ? (
           <span className="text-muted">No changes to {path} in this commit.</span>
         ) : (
           lines.map(({ text: l, key }) => (
@@ -508,7 +438,6 @@ function CommitView({
   )
 }
 
-/** Sends another assistant's answer to the task's assistant (`onSent` once it has). */
 function ImportDialog({ task, prompt, onClose, onSent }: { task: Task; prompt: string; onClose: () => void; onSent: () => void }) {
   const [text, setText] = useState("")
   const [copied, setCopied] = useState(false)

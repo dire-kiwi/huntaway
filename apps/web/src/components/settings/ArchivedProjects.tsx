@@ -1,22 +1,16 @@
+import { mutate, type HostProject as Project } from "@huntaway/client"
 import { Exit } from "effect"
 import { Archive, ArchiveRestore } from "lucide-react"
 import { useMemo, useState } from "react"
-import { mutate, type HostProject as Project } from "@huntaway/client"
 import { parse } from "../../router"
-import { navigate } from "../../state/route"
-import { Button, Modal, ModalFooter, timeAgo } from "../ui"
-import { exitError, runExit, useMutation } from "../../state/mutation"
 import { board, useBoard } from "../../state/board"
+import { exitError, runExit, useMutation } from "../../state/mutation"
+import { navigate } from "../../state/route"
 import { profileNames } from "../boardHelpers"
-import { PanelHeading } from "./parts"
+import { Button, Modal, timeAgo } from "../ui"
+import { PanelHeading, SaveFooter } from "./parts"
 
-/**
- * Archives `project`: it goes off the board (the sidebar, its profile's and group's boards, agents'
- * project lists) until it's unarchived in Settings. Leaves a page about the project for the home page.
- */
 export function ArchiveProjectModal({ project, onClose }: { project: Project; onClose: () => void }) {
-  // Not the dialog's own action (useMutation): the project's event can take it off the page before the answer comes,
-  // which would interrupt that, and what comes after (going home) has to happen still.
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
   const archive = (): void => {
@@ -28,11 +22,9 @@ export function ArchiveProjectModal({ project, onClose }: { project: Project; on
         setBusy(false)
         return
       }
-      const s = board.get()
       const route = parse(window.location.pathname)
-      const panel = new URLSearchParams(window.location.search).get("task")
-      const taskId = route.name === "task" ? route.taskId : panel
-      const here = ("projectId" in route && route.projectId === project.id) || (!!taskId && s.tasks[taskId]?.project_id === project.id)
+      const taskId = route.name === "task" ? route.taskId : new URLSearchParams(window.location.search).get("task")
+      const here = ("projectId" in route && route.projectId === project.id) || (!!taskId && board.get().tasks[taskId]?.project_id === project.id)
       onClose()
       if (here) navigate({ name: "home" }, true)
     })
@@ -43,42 +35,33 @@ export function ArchiveProjectModal({ project, onClose }: { project: Project; on
         The project goes off the board: out of the sidebar, the inbox and its group, and agents can&apos;t add tasks to it. Its tasks, worktrees and branches
         are kept. To bring it back, unarchive it in Settings → Archived projects.
       </p>
-      <ModalFooter>
-        {err && <div className="mb-3 text-xs text-red-400">{err}</div>}
-        <div className="flex justify-end gap-2">
-          <Button variant="ghost" onClick={onClose}>
-            Cancel
-          </Button>
-          <Button variant="primary" disabled={busy} onClick={archive}>
+      <SaveFooter
+        error={err}
+        onCancel={onClose}
+        busy={busy}
+        onSubmit={archive}
+        submitLabel={
+          <>
             <Archive size={13} /> Archive project
-          </Button>
-        </div>
-      </ModalFooter>
+          </>
+        }
+      />
     </Modal>
   )
 }
 
 const key = (p: Project): string => `${p.host_id}:${p.id}`
 
-/**
- * The archived projects of every profile, on every host that has them, to unarchive. They are the board's (`archived`,
- * kept by its `project` events), so the list follows an archive or unarchive anywhere without being fetched again.
- */
 export function ArchivedProjectsPanel() {
   const hosts = useBoard((s) => s.hosts)
   const profiles = useBoard((s) => s.profiles)
   const archived = useBoard((s) => s.archived)
   const list = useMemo(() => archived.toSorted((a, b) => (b.archived_at ?? "").localeCompare(a.archived_at ?? "")), [archived])
   const [state, update] = useMutation("projects.update")
-  // The project last unarchived here: the one the button waits for, and the one the error names.
   const [last, setLast] = useState<Project | null>(null)
   if (!profiles.length) return null
   const manyProfiles = profileNames(profiles).length > 1
   const manyHosts = new Set(profiles.map((p) => p.host_id)).size > 1
-  const unarchive = (p: Project): void => {
-    setLast(p)
-    void update(p.host_id, { id: p.id, patch: { archived: false } })
-  }
   const err = state.error !== null && last ? `Unarchiving ${last.name}: ${state.error}` : null
   return (
     <section>
@@ -105,7 +88,14 @@ export function ArchivedProjectsPanel() {
                     .join(" · ")}
                 </div>
               </div>
-              <Button size="sm" disabled={state.busy && last !== null && key(last) === key(p)} onClick={() => unarchive(p)}>
+              <Button
+                size="sm"
+                disabled={state.busy && last !== null && key(last) === key(p)}
+                onClick={() => {
+                  setLast(p)
+                  void update(p.host_id, { id: p.id, patch: { archived: false } })
+                }}
+              >
                 <ArchiveRestore size={13} /> Unarchive
               </Button>
             </div>

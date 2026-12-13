@@ -7,43 +7,30 @@ import { memo, useEffect, useRef, useState, type ReactNode, type Ref, type RefOb
 import { useBoard } from "../../../state/board"
 import { useAction, useMutation } from "../../../state/mutation"
 import { useProject } from "../../boardHelpers"
-import { Button, Select, Textarea } from "../../ui"
+import { graphText } from "../../settings/workflows/text"
+import { Button, Select, str, Textarea } from "../../ui"
 import { ProjectChangeDetail, ProjectCreationDetail, TaskDeletionDetail } from "./approvalDetails"
 import { fieldsOf, listOf, stringOf } from "./fields"
 import { Markdown } from "./Markdown"
-import { workflowGraph, WorkflowChangeDetail } from "./workflowChange"
-import { graphText } from "../../settings/workflows/text"
 import { answerPrompt } from "./promptAnswers"
 import type { PromptData, QuestionData } from "./threadModel"
+import { workflowGraph, WorkflowChangeDetail } from "./workflowChange"
 
-// What the thread's requests carry, drawn as the old cards drew them (task/Questions.tsx and task/Approvals.tsx), and
-// answered from them (plan task 3.3) with the host's `permissions.answer`: Claude's questions (picked with a click or
-// keys 1–9, or typed), a plan (approved into a mode, or sent back with feedback), and the board's own approvals (a
-// project's change, a task's deletion, an automation or a workflow: approved or denied; a project's and a deletion's
-// detailed views are approvalDetails.tsx, 3.4); and a question asked with the board's request_user_input, whose answer is the user's message
-// (`threads.answerQuestion`).
-
-/** An option of a question, with what it would look like (`preview`) if the agent gave that. */
 interface AskedOption {
   readonly label: string
   readonly description: string | undefined
   readonly preview: string | undefined
 }
 
-/** A question as AskUserQuestion asks it (the old src/questions.ts `questionsOf`). */
 interface AskedQuestion {
   readonly question: string
   readonly header: string | undefined
   readonly options: ReadonlyArray<AskedOption>
   readonly multiSelect: boolean
-  /** Codex's: it takes an answer of one's own. */
   readonly isOther: boolean | undefined
   readonly isSecret: boolean
 }
 
-const str = (x: unknown): string => (typeof x === "string" ? x : "")
-
-/** The questions of a question prompt's data, in a shape the cards can trust whatever the agent sent. */
 export function questionsOf(data: PromptData): AskedQuestion[] {
   return listOf(fieldsOf(data.input).questions)
     .flatMap((q) => (typeof q === "object" && q !== null ? [fieldsOf(q)] : []))
@@ -63,21 +50,20 @@ export function questionsOf(data: PromptData): AskedQuestion[] {
     }))
 }
 
-/** A plan's title: its first line if that's a heading, without a leading "Plan:". */
 function planTitle(plan: string): string {
   const first =
     plan
       .split("\n")
       .map((l) => l.trim())
       .find(Boolean) ?? ""
-  if (!first.startsWith("#")) return ""
-  return first
-    .replace(/^#+\s*/, "")
-    .replace(/^Plan:\s*/i, "")
-    .trim()
+  return first.startsWith("#")
+    ? first
+        .replace(/^#+\s*/, "")
+        .replace(/^Plan:\s*/i, "")
+        .trim()
+    : ""
 }
 
-/** A plan without its title (shown above it). */
 function withoutTitle(plan: string): string {
   const lines = plan.split("\n")
   const i = lines.findIndex((l) => l.trim())
@@ -89,37 +75,28 @@ function withoutTitle(plan: string): string {
     : plan
 }
 
-/** A workflow's approval: `automation` in approvals lists, and `workflow` in the thread message that asks it. */
 export const isWorkflowApproval = (a: PromptData): boolean =>
   (a.kind === "automation" || a.kind === "workflow") && Predicate.isReadonlyObject(a.input) && "workflow" in a.input
 
-// ---------- keys 1–9 ----------
-
-/** The cards waiting for an answer, each with its message's id and what keys 1–9 do in it: the latest one shown gets them. */
 type Keyed = { id: number; el: () => HTMLElement | null; pick: (n: number) => void }
 const keyed = new Set<Keyed>()
 
 function onDigit(e: KeyboardEvent) {
   if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || e.repeat || !/^[1-9]$/.test(e.key)) return
   const t = e.target instanceof HTMLElement ? e.target : null
-  // Typing a number somewhere.
   if (t && (t.isContentEditable || ["INPUT", "TEXTAREA"].includes(t.tagName) || t.role === "combobox")) return
-  // Only the cards in the dialog on top, if there's one: a task open in a dialog over the page leaves the page's
-  // thread on screen behind it, with its own cards.
   const dialogs = document.querySelectorAll('[aria-modal="true"]')
   const top = dialogs.length ? dialogs[dialogs.length - 1] : null
-  // Not one in a part of the thread that's hidden (the main conversation, while a subagent's is shown in its place).
   const shown = [...keyed].filter((k) => {
     const el = k.el()
     return !!el?.getClientRects().length && (!top || top.contains(el))
   })
   const card = shown.reduce<Keyed | null>((a, b) => (a === null || b.id > a.id ? b : a), null)
-  if (card === null) return
+  if (!card) return
   e.preventDefault()
   card.pick(Number(e.key))
 }
 
-/** While `on`, keys 1–9 call `pick` (with the number) for the card `ref` is on, if it's the thread's latest such card (message `id`). */
 function useDigitKeys(id: number, on: boolean, ref: RefObject<HTMLElement | null>, pick: (n: number) => void) {
   const latest = useRef(pick)
   useEffect(() => {
@@ -137,88 +114,111 @@ function useDigitKeys(id: number, on: boolean, ref: RefObject<HTMLElement | null
   }, [id, on, ref])
 }
 
-// ---------- pieces ----------
+const FRAME_PENDING = {
+  left: "border-line border-l-[3px] border-l-st-attention bg-panel",
+  attention: "border-st-attention/50 bg-st-attention/[0.06]",
+  danger: "border-red-500/40 bg-red-500/[0.05]",
+} as const
 
-export function Frame({ pending, children, label, cardRef }: { pending: boolean; children: ReactNode; label: string; cardRef?: Ref<HTMLDivElement> }) {
+export function Frame({
+  pending,
+  children,
+  label,
+  cardRef,
+  tone = "left",
+}: {
+  pending: boolean
+  children: ReactNode
+  label?: string | undefined
+  cardRef?: Ref<HTMLDivElement>
+  tone?: keyof typeof FRAME_PENDING | undefined
+}) {
   return (
     <div
       ref={cardRef}
-      role="group"
+      role={label ? "group" : undefined}
       aria-label={label}
-      className={clsx("rounded-lg border p-3", pending ? "border-line border-l-[3px] border-l-st-attention bg-panel" : "border-line bg-panel/60")}
+      className={clsx("rounded-lg border p-3", pending ? FRAME_PENDING[tone] : "border-line bg-panel/60")}
     >
       {children}
     </div>
   )
 }
 
-/** What became of a question or plan, once it's settled. */
-export function Outcome({ tone, children }: { tone: "good" | "bad" | "plain"; children: ReactNode }) {
-  return (
-    <span
-      className={clsx(
-        "ml-auto shrink-0 rounded px-1.5 py-0.5 text-[11px]",
-        tone === "good" ? "bg-emerald-500/10 text-emerald-300" : tone === "bad" ? "bg-red-500/10 text-red-300" : "bg-white/5 text-faint",
-      )}
-    >
-      {children}
-    </span>
-  )
+const OUTCOME_CLS = {
+  good: "bg-emerald-500/10 text-emerald-300",
+  bad: "bg-red-500/10 text-red-300",
+  plain: "bg-white/5 text-faint",
+} as const
+
+export function Outcome({ tone, children }: { tone: keyof typeof OUTCOME_CLS; children: ReactNode }) {
+  return <span className={clsx("ml-auto shrink-0 rounded px-1.5 py-0.5 text-[11px]", OUTCOME_CLS[tone])}>{children}</span>
 }
 
-/**
- * One choice of a question: a numbered row (its number is its key while the question's the one keys pick in), ticked
- * when it's picked. Shown as picked or not, and not clickable, once the question's answered.
- */
-function Choice({
-  option,
-  n,
+const SettledNote = ({ children, className = "mt-1.5" }: { children: ReactNode; className?: string }) => (
+  <div className={clsx(className, "rounded-md border-l-2 border-line-strong bg-white/[0.03] px-3 py-1.5 text-[13px] whitespace-pre-wrap text-muted")}>
+    {children}
+  </div>
+)
+
+function ChoiceList({
+  question,
+  options,
   picked,
   multi,
-  onPick,
-  disabled,
   keys,
+  disabled,
+  onPick,
+  className,
 }: {
-  option: AskedOption
-  n: number
-  picked: boolean
+  question: string
+  options: ReadonlyArray<AskedOption>
+  picked: ReadonlyArray<string>
   multi: boolean
-  onPick?: (() => void) | undefined
-  disabled?: boolean
   keys: boolean
+  disabled?: boolean
+  onPick?: ((label: string) => void) | undefined
+  className?: string
 }) {
   return (
-    <button
-      type="button"
-      role={multi ? "checkbox" : "radio"}
-      aria-checked={picked}
-      disabled={disabled || !onPick}
-      onClick={onPick}
-      className={clsx(
-        "flex w-full items-start gap-2.5 rounded-md border px-2.5 py-1.5 text-left text-[13px] transition-colors",
-        picked ? "border-accent/60 bg-accent/10" : "border-line bg-panel-2",
-        onPick && !disabled ? "hover:border-line-strong hover:bg-raised" : "cursor-default",
-      )}
-    >
-      <span
-        className={clsx(
-          "mt-px flex h-[18px] min-w-[18px] shrink-0 items-center justify-center rounded border font-mono text-[11px]",
-          picked ? "border-accent bg-accent text-white" : "border-line-strong text-faint",
-          multi ? "rounded" : "rounded-full",
-        )}
-        aria-hidden
-      >
-        {picked ? <Check size={11} strokeWidth={3} /> : keys && n <= 9 ? n : ""}
-      </span>
-      <span className="min-w-0 flex-1">
-        <span className="block text-fg">{option.label}</span>
-        {option.description && option.description !== option.label && <span className="block text-[12px] text-muted">{option.description}</span>}
-      </span>
-    </button>
+    <div className={clsx("grid gap-1.5", className)} role={multi ? "group" : "radiogroup"} aria-label={question}>
+      {options.map((o, i) => {
+        const isPicked = picked.includes(o.label)
+        return (
+          <button
+            key={o.label}
+            type="button"
+            role={multi ? "checkbox" : "radio"}
+            aria-checked={isPicked}
+            disabled={disabled || !onPick}
+            onClick={onPick ? () => onPick(o.label) : undefined}
+            className={clsx(
+              "flex w-full items-start gap-2.5 rounded-md border px-2.5 py-1.5 text-left text-[13px] transition-colors",
+              isPicked ? "border-accent/60 bg-accent/10" : "border-line bg-panel-2",
+              onPick && !disabled ? "hover:border-line-strong hover:bg-raised" : "cursor-default",
+            )}
+          >
+            <span
+              className={clsx(
+                "mt-px flex h-[18px] min-w-[18px] shrink-0 items-center justify-center rounded border font-mono text-[11px]",
+                isPicked ? "border-accent bg-accent text-white" : "border-line-strong text-faint",
+                multi ? "rounded" : "rounded-full",
+              )}
+              aria-hidden
+            >
+              {isPicked ? <Check size={11} strokeWidth={3} /> : keys && i < 9 ? i + 1 : ""}
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-fg">{o.label}</span>
+              {o.description && o.description !== o.label && <span className="block text-[12px] text-muted">{o.description}</span>}
+            </span>
+          </button>
+        )
+      })}
+    </div>
   )
 }
 
-/** A free-text answer: picked as soon as there's text in it. Enter sends it when `onEnter` is given. */
 function OtherField({
   value,
   onChange,
@@ -258,19 +258,14 @@ function OtherField({
   )
 }
 
-// ---------- AskUserQuestion, and Codex's questions ----------
-
 type Draft = { picked: string[]; other: string }
-
 const DISMISSED = "The user dismissed these questions without answering them."
+const emptyDraft: Draft = { picked: [], other: "" }
+const answerOf = (q: AskedQuestion, d: Draft) => {
+  const typed = d.other.trim() ? [d.other.trim()] : []
+  return q.multiSelect ? [...d.picked, ...typed] : typed.length ? typed : d.picked
+}
 
-/**
- * The questions of Claude's AskUserQuestion (or Codex's request_user_input), each with its options and descriptions, a
- * free-text answer, and several picks where a question takes them. Keys 1–9 pick in the question that's current;
- * picking the one answer of a question moves on to the next, and answers a lone question outright. The answers go back
- * to the agent as its tool's answers. A question whose run ended first can still be answered, until a message is sent
- * to the agent after it (`movedOn`): the answers go as the user's message.
- */
 export const AskCard = memo(function AskCard({
   id,
   data,
@@ -285,21 +280,14 @@ export const AskCard = memo(function AskCard({
   movedOn: boolean
 }) {
   const questions = questionsOf(data)
-  // Codex's questions (and an ACP agent's, which come the same way) say whether they take a typed answer.
   const codex = data.agent === "codex" || data.agent === "acp" || data.tool_name === "request_user_input"
-  // A run that ended first: answerable by message, while the conversation hasn't moved on.
   const late = data.status === "expired" && !movedOn
   const open = data.status === "pending" || late
-  const [drafts, setDrafts] = useState<Draft[]>(() => questions.map(() => ({ picked: [], other: "" })))
+  const [drafts, setDrafts] = useState<Draft[]>(() => questions.map(() => ({ ...emptyDraft })))
   const [current, setCurrent] = useState(0)
   const [{ busy, error }, run] = useAction()
   const ref = useRef<HTMLDivElement>(null)
-  // A typed answer goes with the options ticked, or in place of the one picked.
-  const answerOf = (q: AskedQuestion, d: Draft) => {
-    const typed = d.other.trim() ? [d.other.trim()] : []
-    return q.multiSelect ? [...d.picked, ...typed] : typed.length ? typed : d.picked
-  }
-  const answers = questions.map((q, i) => answerOf(q, drafts[i] ?? { picked: [], other: "" }))
+  const answers = questions.map((q, i) => answerOf(q, drafts[i] ?? emptyDraft))
   const complete = answers.every((a) => a.length > 0)
   const submit = (list = answers) => void run(answerPrompt(hostId, data.request_id, { decision: "allow", answers: list }))
   const dismiss = () => void run(answerPrompt(hostId, data.request_id, { decision: "deny", message: DISMISSED }))
@@ -314,15 +302,13 @@ export const AskCard = memo(function AskCard({
     const next = drafts.map((x, j) => (j === i ? { picked: [label], other: "" } : x))
     setDrafts(next)
     if (questions.length === 1) return submit([[label]])
-    // On to the next question that isn't answered yet.
-    const after = questions.findIndex((qq, j) => j > i && !answerOf(qq, next[j] ?? { picked: [], other: "" }).length)
+    const after = questions.findIndex((qq, j) => j > i && !answerOf(qq, next[j] ?? emptyDraft).length)
     setCurrent(after >= 0 ? after : i)
   }
   useDigitKeys(id, open && !busy, ref, (n) => {
     const o = questions[current]?.options[n - 1]
     if (o) pick(current, o.label)
   })
-  const shown = data.answers
   const asker = data.agent === "acp" ? askerName(data.agent) : codex ? "Codex" : "Claude"
   const header = open
     ? `${asker} ${questions.length === 1 ? "asks" : `asks ${questions.length} questions`}`
@@ -349,12 +335,13 @@ export const AskCard = memo(function AskCard({
       )}
       <div className="grid gap-3">
         {questions.map((q, i) => {
-          const d = drafts[i] ?? { picked: [], other: "" }
-          const given = shown?.[i]
+          const d = drafts[i] ?? emptyDraft
+          const given = data.answers?.[i]
           const active = open && i === current && questions.length > 1
           const takesOther = takesTypedAnswer(codex, q.isOther === undefined ? { options: q.options } : { isOther: q.isOther, options: q.options })
           const picked = open ? (q.multiSelect ? d.picked : d.other.trim() ? [] : d.picked) : (given ?? [])
           const preview = q.options.find((o) => picked.includes(o.label) && o.preview)?.preview
+          const extra = !open && given ? given.filter((a) => !q.options.some((o) => o.label === a)) : []
           return (
             <div
               key={q.question}
@@ -367,20 +354,15 @@ export const AskCard = memo(function AskCard({
                 <span className={clsx("text-[13.5px] font-semibold", open ? "text-fg" : "text-muted")}>{q.question}</span>
                 {q.multiSelect && open && <span className="shrink-0 text-[11px] text-faint">pick any</span>}
               </div>
-              <div className="grid gap-1.5" role={q.multiSelect ? "group" : "radiogroup"} aria-label={q.question}>
-                {q.options.map((o, j) => (
-                  <Choice
-                    key={o.label}
-                    option={o}
-                    n={j + 1}
-                    multi={q.multiSelect}
-                    picked={picked.includes(o.label)}
-                    keys={open && (i === current || questions.length === 1)}
-                    disabled={busy}
-                    onPick={open ? () => pick(i, o.label) : undefined}
-                  />
-                ))}
-              </div>
+              <ChoiceList
+                question={q.question}
+                options={q.options}
+                picked={picked}
+                multi={q.multiSelect}
+                keys={open && (i === current || questions.length === 1)}
+                disabled={busy}
+                onPick={open ? (label) => pick(i, label) : undefined}
+              />
               {preview && (
                 <pre className="mt-1.5 max-h-60 overflow-auto rounded-md border border-line bg-[#0c0c10] p-2 font-mono text-[12px] leading-[1.45] text-[#c9c9d6]">
                   {preview}
@@ -399,11 +381,7 @@ export const AskCard = memo(function AskCard({
                   />
                 </div>
               )}
-              {!open && given && given.some((a) => !q.options.some((o) => o.label === a)) && (
-                <div className="mt-1.5 rounded-md border-l-2 border-line-strong bg-white/[0.03] px-3 py-1.5 text-[13px] whitespace-pre-wrap text-muted">
-                  {given.filter((a) => !q.options.some((o) => o.label === a)).join(", ")}
-                </div>
-              )}
+              {extra.length > 0 && <SettledNote>{extra.join(", ")}</SettledNote>}
               {!open && given && !given.length && <div className="mt-1 text-[12px] text-faint">(no answer)</div>}
             </div>
           )
@@ -427,14 +405,6 @@ export const AskCard = memo(function AskCard({
   )
 })
 
-// ---------- request_user_input ----------
-
-/**
- * A question an agent asked with the board's request_user_input. With options, picking one answers it (or, when it
- * takes several, ticking them and Send), and keys 1–9 pick them; a free-text answer goes with Send or Enter. Answering
- * sends the answer as the user's message (`threads.answerQuestion`). Without options, the reply is typed in the thread.
- * Once a message has been sent to the agent after it (`movedOn`), it isn't answered any more.
- */
 export const BoardQuestionCard = memo(function BoardQuestionCard({
   id,
   data,
@@ -452,7 +422,6 @@ export const BoardQuestionCard = memo(function BoardQuestionCard({
     .filter((o) => o.label)
     .map((o) => ({ label: o.label, description: o.description || undefined, preview: undefined }))
   const multi = data.multi_select
-  const other = data.allow_other
   const pending = data.status === "pending" && !movedOn
   const [picked, setPicked] = useState<string[]>([])
   const [text, setText] = useState("")
@@ -470,9 +439,7 @@ export const BoardQuestionCard = memo(function BoardQuestionCard({
     if (o) pick(o.label)
   })
   const answered: { readonly choices?: ReadonlyArray<string>; readonly text?: string | null } = data.answer ?? {}
-  const shown = pending ? picked : (answered.choices ?? [])
   const canSend = multi ? picked.length > 0 || !!text.trim() : !!text.trim()
-  // The board's own question, whether to merge: answering it is the decision, not a message to the agent (M4).
   const merge = data.merge_approval === true
   return (
     <Frame pending={pending} cardRef={ref} label={merge ? "Merge approval" : "Question from the agent"}>
@@ -486,27 +453,22 @@ export const BoardQuestionCard = memo(function BoardQuestionCard({
             <Outcome tone="good">answered</Outcome>
           ))}
         {data.status === "replied" && <Outcome tone="plain">{merge ? "not answered" : "answered in the thread"}</Outcome>}
-        {(data.status === "replaced" || data.status === "expired") && <Outcome tone="plain">not answered</Outcome>}
-        {data.status === "pending" && movedOn && <Outcome tone="plain">not answered</Outcome>}
+        {(data.status === "replaced" || data.status === "expired" || (data.status === "pending" && movedOn)) && <Outcome tone="plain">not answered</Outcome>}
       </div>
       <div className={clsx("text-[13.5px] font-semibold whitespace-pre-wrap", pending ? "text-fg" : "text-muted")}>{data.question}</div>
       {options.length > 0 && (
-        <div className="mt-2 grid gap-1.5" role={multi ? "group" : "radiogroup"} aria-label={data.question}>
-          {options.map((o, i) => (
-            <Choice
-              key={o.label}
-              option={o}
-              n={i + 1}
-              multi={multi}
-              picked={shown.includes(o.label)}
-              keys={pending}
-              disabled={busy}
-              onPick={pending ? () => pick(o.label) : undefined}
-            />
-          ))}
-        </div>
+        <ChoiceList
+          className="mt-2"
+          question={data.question}
+          options={options}
+          picked={pending ? picked : (answered.choices ?? [])}
+          multi={multi}
+          keys={pending}
+          disabled={busy}
+          onPick={pending ? pick : undefined}
+        />
       )}
-      {pending && options.length > 0 && other && (
+      {pending && options.length > 0 && data.allow_other && (
         <div className="mt-1.5 flex gap-2">
           <OtherField
             label="Your own answer"
@@ -530,11 +492,7 @@ export const BoardQuestionCard = memo(function BoardQuestionCard({
           </Button>
         </div>
       )}
-      {!pending && answered.text && (
-        <div className="mt-2 rounded-md border-l-2 border-line-strong bg-white/[0.03] px-3 py-1.5 text-[13px] whitespace-pre-wrap text-muted">
-          {answered.text}
-        </div>
-      )}
+      {!pending && answered.text && <SettledNote className="mt-2">{answered.text}</SettledNote>}
       {pending && (
         <div className="mt-2 text-[11.5px] text-faint">
           {merge
@@ -549,17 +507,9 @@ export const BoardQuestionCard = memo(function BoardQuestionCard({
   )
 })
 
-// ---------- ExitPlanMode ----------
-
-/** Modes a thread can carry on in once its plan's approved, as Claude Code offers them. */
 const AFTER_PLAN: PermissionMode[] = ["default", "acceptEdits", "auto", "bypassPermissions"]
 const modeLabel = (m: string) => PERMISSION_MODES.find((x) => x.id === m)?.label ?? m
 
-/**
- * A plan presented with ExitPlanMode: the plan as Markdown, **Approve** (which takes the thread out of Plan mode, into
- * the mode picked beside it) and **Keep planning**, which sends the agent back to it with the user's feedback. As with
- * questions, one whose run ended first is answered by message until the conversation moves on (`movedOn`).
- */
 export const PlanCard = memo(function PlanCard({
   data,
   hostId,
@@ -579,8 +529,6 @@ export const PlanCard = memo(function PlanCard({
   const task = useBoard((s) => s.tasks[taskId])
   const project = useProject(task?.project_id)
   const hostMode = useBoard((s) => s.hostSettings[hostId]?.default_permission_mode)
-  // What it carries on in unless another's picked: the thread's own mode, if it has one other than Plan (the agent
-  // went into plan mode by itself), else its default without Plan, as approving does on its own.
   const inherited: PermissionMode = project?.permission_mode ?? hostMode ?? "default"
   const own = task?.permission_mode !== "plan" ? task?.permission_mode : null
   const [mode, setMode] = useState<PermissionMode>(own ?? (inherited === "plan" ? "default" : inherited))
@@ -595,7 +543,6 @@ export const PlanCard = memo(function PlanCard({
   const [{ busy, error }, run] = useAction()
   const form = useRef<HTMLDivElement>(null)
   const asking = feedback !== null
-  // Its buttons may be under the composer.
   useEffect(() => {
     if (asking) form.current?.scrollIntoView({ block: "nearest" })
   }, [asking])
@@ -641,11 +588,7 @@ export const PlanCard = memo(function PlanCard({
           <ChevronRight size={12} /> Show the plan
         </button>
       )}
-      {!open && data.feedback && (
-        <div className="mt-2 rounded-md border-l-2 border-line-strong bg-white/[0.03] px-3 py-1.5 text-[13px] whitespace-pre-wrap text-muted">
-          {data.feedback}
-        </div>
-      )}
+      {!open && data.feedback && <SettledNote className="mt-2">{data.feedback}</SettledNote>}
       {open && feedback === null && (
         <div className="mt-3 flex flex-wrap items-center gap-2">
           <Button size="sm" variant="primary" disabled={busy} onClick={approve}>
@@ -711,29 +654,9 @@ export const PlanCard = memo(function PlanCard({
   )
 })
 
-/** A prompt the user skipped by sending the thread a message instead of answering it (the agent was told it was denied). */
-export function SkippedLine({ status }: { status: string }) {
-  return status === "skipped" ? <div className="mt-1.5 text-[12px] text-faint">Skipped: you sent a message</div> : null
-}
+export const SkippedLine = ({ status }: { status: string }) =>
+  status === "skipped" ? <div className="mt-1.5 text-[12px] text-faint">Skipped: you sent a message</div> : null
 
-/** How a board approval was answered, once it was. */
-function Answer({ status, deletion }: { status: string; deletion?: boolean | undefined }) {
-  return (
-    <span
-      className={clsx(
-        "ml-auto rounded px-1.5 py-0.5 text-[11px]",
-        status === "allowed" ? "bg-emerald-500/10 text-emerald-300" : status === "denied" ? "bg-red-500/10 text-red-300" : "bg-white/5 text-faint",
-      )}
-    >
-      {status === "allowed" ? (deletion ? "confirmed" : "approved") : status === "denied" && deletion ? "kept" : status}
-    </span>
-  )
-}
-
-/**
- * One of the board's own approvals in its thread: what it asks (`detail`, while it waits or once opened; else `summary`,
- * which opens it), Approve and Deny while it waits, and its answer once given.
- */
 function ApprovalCard({
   data,
   hostId,
@@ -757,17 +680,17 @@ function ApprovalCard({
   const decide = (decision: "allow" | "deny") => void run(answerPrompt(hostId, data.request_id, { decision }))
   const Icon = icon ?? (deletion ? Trash2 : ShieldAlert)
   const shortly = summary ?? stringOf(fieldsOf(data.input).reason)
+  const tone = data.status === "allowed" ? "good" : data.status === "denied" ? "bad" : "plain"
   return (
-    <div
-      className={clsx(
-        "rounded-lg border p-3",
-        pending ? (deletion ? "border-red-500/40 bg-red-500/[0.05]" : "border-st-attention/50 bg-st-attention/[0.06]") : "border-line bg-panel/60",
-      )}
-    >
+    <Frame pending={pending} tone={deletion ? "danger" : "attention"}>
       <div className="mb-2 flex items-center gap-2 text-[13px]">
         <Icon size={15} className={pending ? (deletion ? "text-red-400" : "text-st-attention") : "text-faint"} />
         <span className={clsx("min-w-0 truncate", pending ? "text-fg" : "text-muted")}>{title}</span>
-        {!pending && <Answer status={data.status} deletion={deletion} />}
+        {!pending && (
+          <Outcome tone={tone}>
+            {data.status === "allowed" ? (deletion ? "confirmed" : "approved") : data.status === "denied" && deletion ? "kept" : data.status}
+          </Outcome>
+        )}
       </div>
       {detail !== undefined && (pending || open)
         ? detail
@@ -791,18 +714,15 @@ function ApprovalCard({
           {error && <span className="text-xs text-red-400">{error}</span>}
         </div>
       )}
-    </div>
+    </Frame>
   )
 }
 
-// What the board's own approvals ask, as the server asks it (its `Approvals`, and the snapshot's `approvals` read it
-// with the same Schemas): an input that doesn't read shows the card without its detail.
 const deletionOf = Schema.decodeUnknownOption(TaskDeletion)
 const creationOf = Schema.decodeUnknownOption(ProjectCreation)
 const projectChangeOf = Schema.decodeUnknownOption(ProjectChange)
 const workflowChangeOf = Schema.decodeUnknownOption(WorkflowChange)
-
-const taskName = (t: { readonly key: string; readonly title: string } | undefined): string => (t ? `${t.key}${t.key && t.title ? " " : ""}${t.title}` : "")
+const taskName = (t: { readonly key: string; readonly title: string } | undefined) => (t ? `${t.key}${t.key && t.title ? " " : ""}${t.title}` : "")
 
 export function TaskDeletionCard({ data, hostId }: { data: PromptData; hostId: string }) {
   const deletion = Option.getOrUndefined(deletionOf(data.input))
@@ -855,13 +775,12 @@ export function ProjectChangeCard({ data, hostId }: { data: PromptData; hostId: 
   )
 }
 
-export function AutomationChangeCard({ data, hostId }: { data: PromptData; hostId: string }) {
-  return <ApprovalCard data={data} hostId={hostId} title={fieldsOf(data.input).op === "delete" ? "Delete an automation?" : "Approve an automation?"} />
-}
+export const AutomationChangeCard = ({ data, hostId }: { data: PromptData; hostId: string }) => (
+  <ApprovalCard data={data} hostId={hostId} title={fieldsOf(data.input).op === "delete" ? "Delete an automation?" : "Approve an automation?"} />
+)
 
 const WORKFLOW_CARD: Record<string, string> = { create: "Add the workflow", update: "Change the workflow", delete: "Delete the workflow" }
 
-/** A workflow an agent asked to create, change or delete, in its thread: its steps (and what changes) while it waits or once opened. */
 export function WorkflowChangeCard({ data, hostId }: { data: PromptData; hostId: string }) {
   const change = Option.getOrUndefined(workflowChangeOf(data.input))
   const op = change?.op ?? "create"

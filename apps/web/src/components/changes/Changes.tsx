@@ -1,45 +1,48 @@
-// HE-96: the Changes tab, laid out as the Code tab is: the tree of the files the task changed on the left (the Code
-// tab's, with its finder, `t`), and on the right the diff of the file picked, or all of them until one is. The changes
-// are the task's own work against where it started, uncommitted and untracked files too (`git.taskDiff`), read again
-// every few seconds as the agent may be making them. Each file opens in the Code tab, at its first change.
-//
-// Diffs are highlighted, unified or side by side (`|`), and lines in them can be commented on for the agent (pick them
-// by their numbers, then `n` or a line's comment button): the comments wait in a review at the bottom, and in the
-// thread's composer, until they're sent (see lineComments.ts).
 import { useAtom, useAtomSet, useAtomValue } from "@effect/atom-react"
-import { Atom } from "effect/reactivity"
-import { clsx } from "clsx"
-import { Copy, FileCode, FolderTree } from "lucide-react"
-import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react"
-
-import { query, type HostTask as Task } from "@huntaway/client"
+import { query, runningAgentSteers, type HostTask as Task } from "@huntaway/client"
 import { TaskId, type DiffResult, type GitFile, type GitTree } from "@huntaway/contracts"
+import { clsx } from "clsx"
+import { Atom } from "effect/reactivity"
+import { ChevronDown, ChevronRight, Copy, FileCode, Loader2, MessageSquare, X } from "lucide-react"
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react"
+import { exitError, useAction } from "../../state/mutation"
 import { after } from "../../state/timers"
-import { FileTree } from "../code/FileTree"
-import { codeState, goTo } from "../code/state"
+import { useVisible } from "../../state/visibility"
+import { codeState, FileTree, goTo, TreeSplit, useTreePane } from "../code/FileTree"
 import { ancestors, buildTree, rows } from "../code/tree"
-import { copyText, IconButton, Loading, resultValue, useConfirm } from "../ui"
+import { Button, copyText, IconButton, Loading, resultValue, useConfirm } from "../ui"
+import { toJson } from "../ui/json"
 import { CommentsContext, type CommentsApi } from "./DiffLines"
 import { parseDiff, type FileDiff } from "./diffs"
-import { clearReview, editComment, openDraft, useReview, type CommentLines } from "./lineComments"
-import { layoutAtom } from "./git/model"
-import { BranchHead, branchSource, LayoutToggle, Note, PatchView } from "./git/Patches"
-import { ReviewBar } from "./git/ReviewBar"
-import { useGitReads, useKept } from "./git/useGitStatus"
+import { BranchHead, branchSource, layoutAtom, LayoutToggle, Note, PatchView } from "./git/Patches"
+import {
+  clearReview,
+  dropDraft,
+  editComment,
+  lineRange,
+  openDraft,
+  removeComments,
+  sendComments,
+  useReview,
+  type CommentLines,
+  type Review,
+} from "./lineComments"
 
-/** Below this width the tree and the diff take turns, as the Code tab's tree and file do. */
-const NARROW = 760
+function useKept<T>(value: T): T {
+  const [kept, setKept] = useState<{ readonly raw: T; readonly value: T }>({ raw: value, value })
+  if (kept.raw === value) return kept.value
+  if (kept.value !== undefined && value !== undefined && toJson(kept.value) === toJson(value)) return kept.value
+  setKept({ raw: value, value })
+  return value
+}
 
-/** The line of the file as it is now that its first change is at (a removal: the line after it). */
 function firstChange(f: FileDiff): number | null {
   const h = f.hunks[0]
   if (!h) return null
   const i = h.lines.findIndex((l) => l.kind !== " ")
-  const at = h.lines.slice(Math.max(0, i)).find((l) => l.new !== undefined)
-  return at?.new ?? Math.max(1, h.newStart)
+  return h.lines.slice(Math.max(0, i)).find((l) => l.new !== undefined)?.new ?? Math.max(1, h.newStart)
 }
 
-/** Where the tab is, by host and task, kept for the page's life as the Code tab's is: the file picked, the folders closed. */
 interface ChangesPlace {
   readonly at: string | null
   readonly closed: ReadonlySet<string>
@@ -47,7 +50,6 @@ interface ChangesPlace {
 const START: ChangesPlace = { at: null, closed: new Set() }
 const changesState = Atom.family((_key: string) => Atom.make(START).pipe(Atom.keepAlive))
 
-/** A changed file as the Code tab's tree marks it: added, deleted, renamed or changed. */
 const asChanged = (f: FileDiff): GitFile => ({
   path: f.path,
   orig_path: f.oldPath !== f.newPath ? f.oldPath : null,
@@ -61,24 +63,18 @@ export function ChangesView({ task, onShowCode }: { task: Task; onShowCode: () =
 
 function ChangesTree({ task, onShowCode }: { task: Task; onShowCode: () => void }) {
   const [h, id] = [task.host_id, task.id]
-  const reads = useGitReads(false)
-  const result = useAtomValue(query("git.taskDiff", h, { id: TaskId.make(id) }, reads))
-  // The same diff (most reads): the same object, so what's picked in it stays.
+  const visible = useVisible()
+  const result = useAtomValue(query("git.taskDiff", h, { id: TaskId.make(id) }, { refresh: visible ? "4 seconds" : undefined, focus: true }))
   const diff = useKept(resultValue(result))
   const files = useMemo(() => parseDiff(diff?.patch ?? ""), [diff])
   const byPath = useMemo(() => new Map(files.map((f) => [f.path, f])), [files])
-  // New files whose contents the diff hasn't (only the first 50's are read), listed all the same.
   const unread = useMemo(() => new Set((diff?.untracked ?? []).filter((p) => !byPath.has(p))), [diff, byPath])
   const paths = useMemo(() => [...files.map((f) => f.path), ...unread], [files, unread])
   const tree = useMemo<GitTree>(() => ({ available: true, files: paths, folder: null, truncated: false }), [paths])
   const changed = useMemo(() => [...files.map(asChanged), ...[...unread].map((path) => ({ path, orig_path: null, x: "A", y: " " }))], [files, unread])
-  // The diff was cut (at 2 MB): the files after the cut aren't in it, nor in the tree.
   const cut = diff?.patch?.includes("\n… [truncated") ?? false
   const [{ at, closed }, setPlace] = useAtom(changesState(`${h}:${id}`))
-  const setAt = (path: string | null) => setPlace((p) => ({ ...p, at: path }))
-  // Every folder open, but those closed.
   const open = useMemo(() => new Set(paths.flatMap(ancestors).filter((f) => !closed.has(f))), [paths, closed])
-  // The files in the tree's order, for `j`/`k`.
   const order = useMemo(
     () =>
       rows(buildTree(paths, null), new Set(paths.flatMap(ancestors)))
@@ -87,7 +83,6 @@ function ChangesTree({ task, onShowCode }: { task: Task; onShowCode: () => void 
     [paths],
   )
   const file = at === null ? undefined : byPath.get(at)
-  // A new file picked whose contents the diff hasn't.
   const unreadAt = at !== null && unread.has(at) ? at : null
   const pickedPath = file?.path ?? unreadAt
   const shownFiles = useMemo(() => (file ? [file] : files), [file, files])
@@ -101,40 +96,17 @@ function ChangesTree({ task, onShowCode }: { task: Task; onShowCode: () => void 
   }
   const openInCode = (f: FileDiff) => openPath(f.path, firstChange(f))
 
-  const root = useRef<HTMLDivElement>(null)
-  const filterRef = useRef<HTMLInputElement>(null)
+  const { root, filterRef, narrow, treeShown, setTreeShown, focusView, askFind } = useTreePane(true)
   const scroller = useRef<HTMLDivElement>(null)
-  const [narrow, setNarrow] = useState(false)
-  const [treeShown, setTreeShown] = useState(true)
-  const [findAsked, setFindAsked] = useState(0)
   const [flash, setFlash] = useState<string | null>(null)
-  useLayoutEffect(() => {
-    if (findAsked > 0) filterRef.current?.focus()
-  }, [findAsked])
-  useLayoutEffect(() => {
-    const el = root.current
-    if (!el) return undefined
-    const ro = new ResizeObserver(([e]) => {
-      if (e) setNarrow(e.contentRect.width < NARROW)
-    })
-    ro.observe(el)
-    return () => ro.disconnect()
-  }, [])
-  useEffect(() => {
-    if (!flash) return undefined
-    return after("4 seconds", () => setFlash(null))
-  }, [flash])
-  const focusView = useCallback(() => root.current?.focus({ preventScroll: true }), [])
-  useEffect(focusView, [focusView])
+  useEffect(() => (flash ? after("4 seconds", () => setFlash(null)) : undefined), [flash])
   const pickFile = (path: string | null) => {
-    setAt(path)
-    // The button clicked for it may be gone now ("All changes"), which would leave the focus nowhere.
+    setPlace((p) => ({ ...p, at: path }))
     focusView()
     if (path !== null) setTreeShown(false)
     scroller.current?.scrollTo({ top: 0 })
   }
 
-  // Comments for the agent: the task's review, the draft to focus, and the lines picked in a diff (see PatchView).
   const review = useReview(h, id)
   const [focusDraft, setFocusDraft] = useState<{ id: string } | null>(null)
   const picked = useRef<{ owner: object; comment: () => void } | null>(null)
@@ -151,28 +123,22 @@ function ChangesTree({ task, onShowCode }: { task: Task; onShowCode: () => void 
       taskId: id,
       review,
       focus: focusDraft,
-      open: (lines) => {
-        if (lines) setFocusDraft({ id: openDraft(h, id, lines) })
-      },
+      open: (lines) => lines && setFocusDraft({ id: openDraft(h, id, lines) }),
       edit: (c) => {
         const draftId = editComment(h, id, c)
         if (draftId) setFocusDraft({ id: draftId })
       },
       done: () => {
         setFocusDraft(null)
-        root.current?.focus({ preventScroll: true })
+        focusView()
       },
       pickOwner,
       pick: pickLines,
     }),
-    [h, id, review, focusDraft, pickOwner, pickLines],
+    [h, id, review, focusDraft, focusView, pickOwner, pickLines],
   )
-  // A comment in the review: to its file's diff, and scrolled to once it's drawn.
+
   const [jump, setJump] = useState<string | null>(null)
-  const jumpTo = (c: CommentLines, anchorId: string) => {
-    pickFile(byPath.has(c.path) ? c.path : null)
-    setJump(anchorId)
-  }
   const jumpNow = useEffectEvent(() => {
     if (!jump) return
     const el = root.current?.querySelector(`[data-comment="${CSS.escape(jump)}"]`)
@@ -181,11 +147,7 @@ function ChangesTree({ task, onShowCode }: { task: Task; onShowCode: () => void 
     setJump(null)
   })
   useEffect(() => jumpNow())
-  // Off the jump once the diff it's in has come and it isn't there (outdated, or on lines not shown).
-  useEffect(() => {
-    if (!jump) return undefined
-    return after("3 seconds", () => setJump(null))
-  }, [jump])
+  useEffect(() => (jump ? after("3 seconds", () => setJump(null)) : undefined), [jump])
   const { ask, dialog } = useConfirm()
   const discardReview = () =>
     ask({
@@ -198,7 +160,6 @@ function ChangesTree({ task, onShowCode }: { task: Task; onShowCode: () => void 
 
   const onKey = (e: ReactKeyboardEvent) => {
     if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement || e.metaKey || e.ctrlKey || e.altKey) return
-    // A dialog open over the view (Discard the comments) has the keys.
     if (dialog || (e.target instanceof Element && e.target.closest("[data-modal]"))) return
     const step = (by: number) => {
       const i = at === null ? -1 : order.indexOf(at)
@@ -206,10 +167,7 @@ function ChangesTree({ task, onShowCode }: { task: Task; onShowCode: () => void 
       if (next !== undefined) pickFile(next)
     }
     const keys: Record<string, () => void> = {
-      t: () => {
-        setTreeShown(true)
-        setFindAsked((n) => n + 1)
-      },
+      t: askFind,
       j: () => step(1),
       k: () => step(-1),
       "|": toggleLayout,
@@ -217,7 +175,7 @@ function ChangesTree({ task, onShowCode }: { task: Task; onShowCode: () => void 
         picked.current
           ? picked.current.comment()
           : setFlash("Pick lines by their numbers first (drag or shift-click for more), or use a line's comment button"),
-      Escape: () => (at !== null ? pickFile(null) : undefined),
+      Escape: () => pickFile(null),
     }
     const run = keys[e.key]
     if (!run || (e.key === "Escape" && at === null)) return
@@ -226,46 +184,12 @@ function ChangesTree({ task, onShowCode }: { task: Task; onShowCode: () => void 
     run()
   }
 
-  const treeView = (
-    <Loading result={result}>
-      {(d: DiffResult) =>
-        d.available ? (
-          <FileTree
-            tree={tree}
-            changed={changed}
-            open={open}
-            at={at}
-            filterRef={filterRef}
-            showIgnored={false}
-            empty="No changes yet."
-            onOpen={(p) => {
-              pickFile(p)
-              focusView()
-            }}
-            onToggle={(f) =>
-              setPlace((p) => {
-                const next = new Set(p.closed)
-                if (!next.delete(f)) next.add(f)
-                return { ...p, closed: next }
-              })
-            }
-          />
-        ) : (
-          <div className="p-3 text-[12.5px] text-muted">No changes to show: {d.reason ?? "not a git repository"}.</div>
-        )
-      }
-    </Loading>
-  )
-
   return (
     <div
       ref={root}
       tabIndex={-1}
-      // The keys that work on every page leave this view's alone (usePageShortcuts).
       data-own-keys
       onKeyDown={onKey}
-      // Keys go to the view after a click anywhere in it (a line number picked doesn't take the focus), but in a field,
-      // a dialog or a menu.
       onMouseDownCapture={(e) => {
         if (!(e.target instanceof Element && e.target.closest("input, textarea, [data-modal], [role^=menu]"))) focusView()
       }}
@@ -274,30 +198,49 @@ function ChangesTree({ task, onShowCode }: { task: Task; onShowCode: () => void 
     >
       <CommentsContext.Provider value={comments}>
         <div className="flex min-h-0 flex-1">
-          {(!narrow || treeShown) && (
-            <aside className={clsx("flex min-h-0 flex-col border-r border-line", narrow ? "w-full" : "w-64 shrink-0")}>
-              {cut && (
-                <div className="shrink-0 border-b border-line px-3 py-1.5 text-[11.5px] text-amber-300" role="note">
-                  The diff is too big to read whole: the files after its first 2 MB aren&apos;t listed.
-                </div>
-              )}
-              {treeView}
-            </aside>
-          )}
-          {(!narrow || !treeShown) && (
-            <div className="flex min-w-0 flex-1 flex-col">
-              <div className="flex h-9 shrink-0 items-center gap-1 border-b border-line px-2">
-                {narrow && (
-                  <IconButton
-                    title="Files"
-                    onClick={() => {
-                      setTreeShown(true)
-                      focusView()
-                    }}
-                  >
-                    <FolderTree size={14} />
-                  </IconButton>
+          <TreeSplit
+            narrow={narrow}
+            treeShown={treeShown}
+            onShowTree={() => {
+              setTreeShown(true)
+              focusView()
+            }}
+            tree={
+              <>
+                {cut && (
+                  <div className="shrink-0 border-b border-line px-3 py-1.5 text-[11.5px] text-amber-300" role="note">
+                    The diff is too big to read whole: the files after its first 2 MB aren&apos;t listed.
+                  </div>
                 )}
+                <Loading result={result}>
+                  {(d: DiffResult) =>
+                    d.available ? (
+                      <FileTree
+                        tree={tree}
+                        changed={changed}
+                        open={open}
+                        at={at}
+                        filterRef={filterRef}
+                        showIgnored={false}
+                        empty="No changes yet."
+                        onOpen={(p) => pickFile(p)}
+                        onToggle={(f) =>
+                          setPlace((p) => {
+                            const next = new Set(p.closed)
+                            if (!next.delete(f)) next.add(f)
+                            return { ...p, closed: next }
+                          })
+                        }
+                      />
+                    ) : (
+                      <div className="p-3 text-[12.5px] text-muted">No changes to show: {d.reason ?? "not a git repository"}.</div>
+                    )
+                  }
+                </Loading>
+              </>
+            }
+            header={
+              <>
                 {pickedPath !== null ? (
                   <>
                     <button
@@ -335,7 +278,9 @@ function ChangesTree({ task, onShowCode }: { task: Task; onShowCode: () => void 
                 <span className="shrink-0 font-mono text-[11px]">
                   <LayoutToggle layout={layout} onToggle={toggleLayout} />
                 </span>
-              </div>
+              </>
+            }
+            body={
               <div ref={scroller} className="@container min-h-0 flex-1 overflow-auto bg-bg py-1.5 font-mono text-[12px] leading-[18px]">
                 {diff && !diff.available ? (
                   <Note error>Diff unavailable: {diff.reason}</Note>
@@ -360,10 +305,19 @@ function ChangesTree({ task, onShowCode }: { task: Task; onShowCode: () => void 
                   )
                 )}
               </div>
-            </div>
-          )}
+            }
+          />
         </div>
-        <ReviewBar task={task} review={review} onJump={jumpTo} onDiscard={discardReview} onError={setFlash} />
+        <ReviewBar
+          task={task}
+          review={review}
+          onJump={(c, anchorId) => {
+            pickFile(byPath.has(c.path) ? c.path : null)
+            setJump(anchorId)
+          }}
+          onDiscard={discardReview}
+          onError={setFlash}
+        />
         {flash && (
           <div className="shrink-0 border-t border-line px-3 py-1 text-[11.5px] text-muted" role="status">
             {flash}
@@ -371,6 +325,103 @@ function ChangesTree({ task, onShowCode }: { task: Task; onShowCode: () => void 
         )}
       </CommentsContext.Provider>
       {dialog}
+    </div>
+  )
+}
+
+function ReviewBar({
+  task,
+  review,
+  onJump,
+  onDiscard,
+  onError,
+}: {
+  task: Task
+  review: Review
+  onJump: (c: CommentLines, anchorId: string) => void
+  onDiscard: () => void
+  onError: (text: string) => void
+}) {
+  const [open, setOpen] = useState(false)
+  const [{ busy: sending }, run] = useAction()
+  const { comments, drafts } = review
+  if (!comments.length && !drafts.length) return null
+  const queue = task.running && (!runningAgentSteers(task) || !!task.queued_message)
+  const send = () =>
+    void run(sendComments(task, comments)).then((exit) => {
+      const failed = exitError(exit)
+      if (failed !== null) onError(`Couldn't send the comments: ${failed}`)
+      else setOpen(false)
+    })
+  const unfinished = drafts.filter((d) => !d.of)
+  return (
+    <div className="shrink-0 border-t border-line font-sans text-[12px]" data-review>
+      {open && (
+        <div className="max-h-48 overflow-y-auto border-b border-line py-1">
+          {[
+            ...comments.map((c) => ({ c, anchor: c.id, draft: drafts.some((d) => d.of === c.id) })),
+            ...unfinished.map((d) => ({ c: d, anchor: d.id, draft: true })),
+          ].map(({ c, anchor, draft }) => (
+            <div key={anchor} className="group flex items-baseline gap-2 px-3 py-0.5 hover:bg-white/[0.04]">
+              <button
+                tabIndex={-1}
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => onJump(c, anchor)}
+                className="flex min-w-0 flex-1 items-baseline gap-2 text-left"
+              >
+                <span className="shrink-0 font-mono text-[11.5px] text-muted">
+                  {c.path}, {lineRange(c)}
+                </span>
+                <span className="shrink-0 text-[11px] text-faint">{c.source}</span>
+                <span className={clsx("min-w-0 truncate", draft ? "text-amber-300" : "text-fg")}>
+                  {draft ? (c.note.trim() ? `${c.note} (being written)` : "(being written)") : c.note}
+                </span>
+              </button>
+              <button
+                tabIndex={-1}
+                title="Delete the comment"
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() =>
+                  anchor === c.id && drafts.some((d) => d.id === c.id) ? dropDraft(task.host_id, task.id, c.id) : removeComments(task.host_id, task.id, [c.id])
+                }
+                className="shrink-0 self-center rounded text-faint opacity-0 group-hover:opacity-100 hover:text-red-300"
+              >
+                <X size={12} />
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+      <div className="flex h-8 items-center gap-2 px-2">
+        <button
+          tabIndex={-1}
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={() => setOpen(!open)}
+          className="flex items-center gap-1.5 text-muted hover:text-fg"
+        >
+          {open ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
+          <MessageSquare size={12} className="text-accent" />
+          {comments.length ? `${comments.length} comment${comments.length === 1 ? "" : "s"} for the agent` : "No comments added yet"}
+          {unfinished.length > 0 && <span className="text-amber-300">· {unfinished.length} being written</span>}
+        </button>
+        <span className="truncate text-[11px] text-faint">also in the thread&apos;s composer, to send with a message</span>
+        <div className="ml-auto flex shrink-0 items-center gap-1.5">
+          <Button size="sm" onMouseDown={(e) => e.preventDefault()} onClick={onDiscard}>
+            Discard
+          </Button>
+          <Button
+            size="sm"
+            variant="primary"
+            disabled={!comments.length || sending}
+            title={queue ? "Queued: the agent gets them when it finishes" : "Sends them to the agent as one message"}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={send}
+          >
+            {sending && <Loader2 size={12} className="animate-spin" />}
+            {queue ? "Queue for the agent" : "Send to the agent"}
+          </Button>
+        </div>
+      </div>
     </div>
   )
 }

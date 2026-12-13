@@ -1,15 +1,9 @@
-// The task view's sections on a stack level (from StackedOn.tsx, apart so that StackedOn and MergesInto don't import
-// each other: these show MergesInto's HeldChoice).
-import { isMerged, type HostProject as Project, type HostTask as Task } from "@huntaway/client"
 import { Layers } from "lucide-react"
+import { isMerged, type HostProject as Project, type HostTask as Task } from "@huntaway/client"
 import { openTask } from "../../state/route"
 import { HeldChoice } from "./MergesInto"
 import { githubStackUrl, keyOf, LevelIcon, LinkedTaskRow, onGitHub, restacker, statusLabel, useLevels, useStackState, type StackState } from "./StackedOn"
 
-/**
- * The task view's "Stacked on" (a level in a stack on GitHub) or "Lands after": the task below, how its landing after
- * that one stands, and the choice its merge waits on once that's closed or deleted.
- */
 export function StackedOnSection({ task, project }: { task: Task; project?: Project | null | undefined }) {
   const { st, belowId, below } = useStackState(task)
   const base = project?.base_branch || "the base branch"
@@ -54,7 +48,6 @@ export function StackedOnSection({ task, project }: { task: Task; project?: Proj
   )
 }
 
-/** The task view's list of the stack levels on it, done ones too; and once it's closed without being merged, where the open ones go now. */
 export function LevelsSection({ task, project }: { task: Task; project?: Project | null | undefined }) {
   const levels = useLevels(task.id)
   const closed = task.status === "done" && !isMerged(task)

@@ -1,13 +1,9 @@
 import { useBoard } from "../../state/board"
-import { MenuButton } from "../ui"
 import { WindowControlsSpace } from "../layout/WindowControls"
+import { MenuButton } from "../ui"
 import { useProjectAssistant } from "./assistant"
 import { TaskView } from "./TaskView"
 
-/**
- * HE-163: `/p/<project>/assistant`, the project's own assistant, full width as the profile's is (`AssistantPage`), made by
- * the project's host the first time it's opened.
- */
 export function ProjectAssistantPage({ projectId }: { projectId: string }) {
   const project = useBoard((s) => s.projects.find((p) => p.id === projectId))
   const loaded = useBoard((s) => s.loaded)

@@ -1,61 +1,64 @@
+import { useAtom } from "@effect/atom-react"
 import { clsx } from "clsx"
 import { Schema } from "effect"
+import type { Atom } from "effect/reactivity"
 import { ChevronLeft, ChevronRight, Download, RefreshCw } from "lucide-react"
 import { useEffect, useMemo, useState } from "react"
-import { addDays, addMonths, dayKey, hm, SCRATCH, startOfDay, startOfMonth, startOfWeek, toCsv, type Rules } from "./analytics/analytics"
+import { useBoard } from "../../state/board"
 import { nowMillis } from "../../state/clock"
 import { navigate } from "../../state/route"
-import { profileNames } from "../boardHelpers"
-import { useBoard } from "../../state/board"
-import { ContextStats } from "../task/ContextStats"
-import { POOR_HIT, POOR_HIT_MIN, tokens } from "./tokenStatsData"
-import { TokenStats } from "./TokenStats"
-import { DiskUsage } from "./DiskUsage"
-import { Button, download, IconButton, localeDateString, MenuButton, Select } from "../ui"
-import { isPreset, Preset, PRESETS, type Range, presetRange } from "./analytics/range"
-import { usePersisted } from "./analytics/usePersisted"
 import { stored } from "../../state/storage"
-import { useActivity, useContext, useTokens } from "./analytics/useActivity"
-import { useView } from "./analytics/useView"
-import { Report } from "./analytics/Report"
-import { MonthGrid, WeekGrid, DayDetail } from "./analytics/Calendar"
+import { profileNames } from "../boardHelpers"
 import { WindowControlsSpace } from "../layout/WindowControls"
+import { ContextStats } from "../task/ContextStats"
+import { Button, download, IconButton, localeDateString, MenuButton, Select } from "../ui"
+import { addDays, addMonths, dayKey, hm, SCRATCH, startOfDay, startOfMonth, startOfWeek, toCsv, type Rules } from "./analytics/analytics"
+import { DayDetail, MonthGrid, WeekGrid } from "./analytics/Calendar"
+import { isPreset, Preset, PRESETS, presetRange, type Range } from "./analytics/range"
+import { Report } from "./analytics/Report"
+import { useActivity, useContext, useTokens, useView } from "./analytics/useActivity"
+import { DiskUsage } from "./DiskUsage"
+import { TokenStats } from "./TokenStats"
+import { POOR_HIT, POOR_HIT_MIN, tokens } from "./tokenStatsData"
 
 const selectClass = "h-7 rounded-md border border-line bg-panel px-1.5 text-[12.5px] text-fg outline-none"
-
 const Tab = Schema.Literals(["report", "calendar", "context", "tokens", "disk"])
 type Tab = typeof Tab.Type
 const CalMode = Schema.Literals(["month", "week"])
 type CalMode = typeof CalMode.Type
 
-// What the page keeps of its choices, under the old keys and in the old format (usePersisted.ts).
 const tabAtom = stored("ia.analytics.tab", Schema.NullOr(Schema.Struct({ value: Tab })), null)
 const presetAtom = stored("ia.analytics.preset", Schema.NullOr(Schema.Struct({ value: Preset })), null)
 const customAtom = stored("ia.analytics.custom", Schema.NullOr(Schema.Struct({ value: Schema.Struct({ from: Schema.String, to: Schema.String }) })), null)
 const rulesAtom = stored("ia.analytics.rules", Schema.NullOr(Schema.Struct({ value: Schema.Struct({ idleMin: Schema.Finite, leadMin: Schema.Finite }) })), null)
 const calModeAtom = stored("ia.analytics.calMode", Schema.NullOr(Schema.Struct({ value: CalMode })), null)
 
-const fmtDay = (t: number) => localeDateString(t, { day: "numeric", month: "short", year: "numeric" })
+function usePersisted<T>(atom: Atom.Writable<{ readonly value: T } | null>, initial: T): [T, (v: T) => void] {
+  const [val, setVal] = useAtom(atom)
+  return [val === null ? initial : val.value, (value: T) => setVal({ value })]
+}
 
-/** The Analytics page, of profile `profile` (by name) or, when it's null, of every profile. */
+const fmtDay = (t: number) => localeDateString(t, { day: "numeric", month: "short", year: "numeric" })
+const rangeLabel = (r: Range) => {
+  const last = addDays(r.to, -1)
+  return r.from === last ? fmtDay(r.from) : `${fmtDay(r.from)} – ${fmtDay(last)}`
+}
+
 export function Analytics({ profile }: { profile: string | null }) {
   const profiles = useBoard((s) => s.profiles)
   const names = useMemo(() => profileNames(profiles), [profiles])
   const loaded = useBoard((s) => s.loaded)
   const [tab, setTab] = usePersisted<Tab>(tabAtom, "report")
   const [preset, setPreset] = usePersisted<Preset>(presetAtom, "this_week")
-  // The last seven days, until a range is picked.
   const [lastWeek] = useState(() => ({ from: dayKey(addDays(nowMillis(), -6)), to: dayKey(nowMillis()) }))
   const [custom, setCustom] = usePersisted<{ readonly from: string; readonly to: string }>(customAtom, lastWeek)
   const [rules, setRules] = usePersisted<Rules>(rulesAtom, { idleMin: 30, leadMin: 5 })
   const [project, setProject] = useState("all")
-  // A profile's projects are its own.
   const [projectsOf, setProjectsOf] = useState(profile)
   if (projectsOf !== profile) {
     setProjectsOf(profile)
     setProject("all")
   }
-  // A profile that isn't on the board (renamed, removed or mistyped): every profile's.
   useEffect(() => {
     if (profile !== null && loaded && !names.includes(profile)) navigate({ name: "analytics" }, true)
   }, [profile, loaded, names])
@@ -64,12 +67,11 @@ export function Analytics({ profile }: { profile: string | null }) {
   const [selected, setSelected] = useState<number | null>(() => startOfDay(nowMillis()))
 
   const range = useMemo<Range>(() => {
-    if (tab === "report" || tab === "context" || tab === "tokens") return presetRange(preset, custom)
+    if (tab !== "calendar") return presetRange(preset, custom)
     if (calMode === "week") {
       const from = startOfWeek(anchor)
       return { from, to: addDays(from, 7) }
     }
-    // The whole grid, including the days of the neighbouring months it shows.
     const from = startOfWeek(startOfMonth(anchor))
     return { from, to: addDays(startOfWeek(addDays(addMonths(startOfMonth(anchor), 1), -1)), 7) }
   }, [tab, preset, custom, calMode, anchor])
@@ -80,21 +82,10 @@ export function Analytics({ profile }: { profile: string | null }) {
   const { data, loading, reload } = tab === "context" ? context : tab === "tokens" ? tokenStats : activity
   const view = useView(activity.data, rules, profile, project)
   const projects = data ? Object.values(data.projects).filter((p) => p.id !== SCRATCH && (profile === null || p.profile === profile)) : []
-
-  const exportCsv = () => {
-    if (!view) return
-    download(`prompt-activity-${dayKey(range.from)}-to-${dayKey(range.to - 1)}.csv`, toCsv(view.data, view.events, view.spans, view.runs), "text/csv")
-  }
-
-  const switchCal = (m: CalMode) => {
-    // Show the picked day in the new view.
-    if (selected !== null) setAnchor(selected)
-    setCalMode(m)
-  }
-
+  const exportCsv = () =>
+    view && download(`prompt-activity-${dayKey(range.from)}-to-${dayKey(range.to - 1)}.csv`, toCsv(view.data, view.events, view.spans, view.runs), "text/csv")
   const step = (n: number) => {
-    const next = calMode === "week" ? addDays(anchor, 7 * n) : addMonths(anchor, n)
-    setAnchor(next)
+    setAnchor(calMode === "week" ? addDays(anchor, 7 * n) : addMonths(anchor, n))
     setSelected(null)
   }
 
@@ -140,9 +131,8 @@ export function Analytics({ profile }: { profile: string | null }) {
         <DiskUsage profile={profile} />
       ) : (
         <>
-          {/* Filters: one row above everything they apply to. */}
           <div className="flex flex-wrap items-center gap-2 border-b border-line px-5 py-2">
-            {tab === "report" || tab === "context" || tab === "tokens" ? (
+            {tab !== "calendar" ? (
               <>
                 <Select className={selectClass} value={preset} onChange={(v) => isPreset(v) && setPreset(v)} title="Time range">
                   {PRESETS.map((p) => (
@@ -151,7 +141,7 @@ export function Analytics({ profile }: { profile: string | null }) {
                     </option>
                   ))}
                 </Select>
-                {preset === "custom" && (
+                {preset === "custom" ? (
                   <span className="flex items-center gap-1.5 text-[12px] text-faint">
                     <input
                       type="date"
@@ -167,8 +157,9 @@ export function Analytics({ profile }: { profile: string | null }) {
                       onChange={(e) => e.target.value && setCustom({ ...custom, to: e.target.value })}
                     />
                   </span>
+                ) : (
+                  <span className="text-[12px] text-faint tabular-nums">{rangeLabel(range)}</span>
                 )}
-                {preset !== "custom" && <span className="text-[12px] text-faint tabular-nums">{rangeLabel(range)}</span>}
               </>
             ) : (
               <>
@@ -176,7 +167,10 @@ export function Analytics({ profile }: { profile: string | null }) {
                   {(["month", "week"] as const).map((m) => (
                     <button
                       key={m}
-                      onClick={() => switchCal(m)}
+                      onClick={() => {
+                        if (selected !== null) setAnchor(selected)
+                        setCalMode(m)
+                      }}
                       className={clsx("rounded-md px-2 py-0.5 text-[12px] capitalize", calMode === m ? "bg-raised text-fg" : "text-muted hover:text-fg")}
                     >
                       {m}
@@ -190,8 +184,9 @@ export function Analytics({ profile }: { profile: string | null }) {
                   size="sm"
                   variant="ghost"
                   onClick={() => {
-                    setAnchor(startOfDay(nowMillis()))
-                    setSelected(startOfDay(nowMillis()))
+                    const t = startOfDay(nowMillis())
+                    setAnchor(t)
+                    setSelected(t)
                   }}
                 >
                   Today
@@ -271,43 +266,40 @@ export function Analytics({ profile }: { profile: string | null }) {
                   {selected !== null && selected >= range.from && selected < range.to && <DayDetail view={view} day={selected} />}
                 </>
               )}
-              {tab === "tokens" ? (
-                <p className="text-[11.5px] leading-relaxed text-faint">
-                  Tokens are counted from each agent run's output once it ends, for the model that used them (subagents' included), and go to the day the run
-                  started. A review or summary thread's tokens count towards the task it's for. Tokens are uncached input, cache reads and writes, and output.
-                  Cost is what Claude Code reports; Codex and ACP agents don't say. Runs from before this version are counted from the output the board still
-                  keeps (two weeks of it); older runs show only what they cost, marked *. Reviews count each reviewer's verdict in a round once. A task's first
-                  round and its rounds of fixes are all of its rounds, those outside the range too, for the tasks reviewed in it; a round found issues if any of
-                  its reviewers did. Minor issues are listed by reviews from this version on; earlier ones count as noting minor issues when their summary
-                  mentions some. Follow-ups are tasks the reviewed task's agent created after such a review. The cache hit rate is the share of the input fed to
-                  models (uncached input, cache reads and writes) that was read from the prompt cache; a thread under {Math.round(POOR_HIT * 100)}% on{" "}
-                  {tokens(POOR_HIT_MIN)} or more is flagged, as its cache was written or missed more than read. Which cache writes went to (1 hour or 5 minutes)
-                  is kept from this version on, for Claude: older runs' are unknown, and Codex and ACP agents don't say. What the cache saved isn't shown, as
-                  the board doesn't keep models' prices (Claude Code reports only the cost).
-                </p>
-              ) : tab === "context" ? (
-                <p className="text-[11.5px] leading-relaxed text-faint">
-                  A turn's context is what its agent's session held when the turn ended, which the next prompt starts from: the system prompt, tools and the
-                  conversation so far. Compactions are Idle (the board's, after a session sat idle for a while), /compact (sent by someone) and the agent's own
-                  (as its context filled up). Turn sizes are recorded from this version on; compactions go back further, from what threads show.
-                </p>
-              ) : (
-                <p className="text-[11.5px] leading-relaxed text-faint">
-                  Active time credits each prompt with the time since your previous prompt on any task{profile !== null && ", in any profile"}, so reading an
-                  agent's output and writing the next prompt counts toward the task you prompted. Gaps over {hm(rules.idleMin * 60_000)} are breaks; the first
-                  prompt after one counts {hm(rules.leadMin * 60_000)}. Prompts are the messages you send, plus starting a task and moving it to Ready for
-                  merge. Agent time is how long agents ran, including reviews.
-                </p>
-              )}
+              <p className="text-[11.5px] leading-relaxed text-faint">
+                {tab === "tokens" ? (
+                  <>
+                    Tokens are counted from each agent run's output once it ends, for the model that used them (subagents' included), and go to the day the run
+                    started. A review or summary thread's tokens count towards the task it's for. Tokens are uncached input, cache reads and writes, and output.
+                    Cost is what Claude Code reports; Codex and ACP agents don't say. Runs from before this version are counted from the output the board still
+                    keeps (two weeks of it); older runs show only what they cost, marked *. Reviews count each reviewer's verdict in a round once. A task's
+                    first round and its rounds of fixes are all of its rounds, those outside the range too, for the tasks reviewed in it; a round found issues
+                    if any of its reviewers did. Minor issues are listed by reviews from this version on; earlier ones count as noting minor issues when their
+                    summary mentions some. Follow-ups are tasks the reviewed task's agent created after such a review. The cache hit rate is the share of the
+                    input fed to models (uncached input, cache reads and writes) that was read from the prompt cache; a thread under{" "}
+                    {Math.round(POOR_HIT * 100)}% on {tokens(POOR_HIT_MIN)} or more is flagged, as its cache was written or missed more than read. Which cache
+                    writes went to (1 hour or 5 minutes) is kept from this version on, for Claude: older runs' are unknown, and Codex and ACP agents don't say.
+                    What the cache saved isn't shown, as the board doesn't keep models' prices (Claude Code reports only the cost).
+                  </>
+                ) : tab === "context" ? (
+                  <>
+                    A turn's context is what its agent's session held when the turn ended, which the next prompt starts from: the system prompt, tools and the
+                    conversation so far. Compactions are Idle (the board's, after a session sat idle for a while), /compact (sent by someone) and the agent's
+                    own (as its context filled up). Turn sizes are recorded from this version on; compactions go back further, from what threads show.
+                  </>
+                ) : (
+                  <>
+                    Active time credits each prompt with the time since your previous prompt on any task{profile !== null && ", in any profile"}, so reading an
+                    agent's output and writing the next prompt counts toward the task you prompted. Gaps over {hm(rules.idleMin * 60_000)} are breaks; the first
+                    prompt after one counts {hm(rules.leadMin * 60_000)}. Prompts are the messages you send, plus starting a task and moving it to Ready for
+                    merge. Agent time is how long agents ran, including reviews.
+                  </>
+                )}
+              </p>
             </div>
           </div>
         </>
       )}
     </div>
   )
-}
-
-function rangeLabel(r: Range) {
-  const last = addDays(r.to, -1)
-  return r.from === last ? fmtDay(r.from) : `${fmtDay(r.from)} – ${fmtDay(last)}`
 }

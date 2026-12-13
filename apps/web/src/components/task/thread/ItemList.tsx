@@ -1,25 +1,24 @@
-import { clsx } from "clsx"
-import { History, Repeat } from "lucide-react"
 import { useAtomValue } from "@effect/atom-react"
-import { createContext, Fragment, memo, useContext, useMemo, useState } from "react"
+import { clicksOf } from "@huntaway/a2ui"
 import { experimentsAtom, splitAttachments } from "@huntaway/client"
 import type { Turn } from "@huntaway/contracts"
+import { clsx } from "clsx"
+import { History, Repeat } from "lucide-react"
+import { createContext, Fragment, memo, useContext, useMemo, useState } from "react"
 import { openTaskModal } from "../../../state/route"
 import { AttachmentList } from "../Attachments"
+import { ActionText, Reply } from "./a2ui/A2ui"
 import { lineage, ThreadCtx, usePendingFocus } from "./context"
-import { CompactLine, ConnectionRow, EventLine, FoldedTurnRow, PromptCard, QuestionRow, QuizRow, ResultLine, Thinking } from "./items"
 import { GeneratedImageRow } from "./GeneratedImage"
 import { HtmlPageRow } from "./htmlPage"
+import { CompactLine, ConnectionRow, EventLine, FoldedTurnRow, PromptCard, QuestionRow, QuizRow, ResultLine, Thinking } from "./items"
 import { Markdown } from "./Markdown"
-import { clicksOf } from "@huntaway/a2ui"
-import { ActionText, Reply } from "./a2ui/A2ui"
 import { AutomationChangeCard, isWorkflowApproval, ProjectChangeCard, TaskDeletionCard, WorkflowChangeCard } from "./requestCards"
 import { SuggestionsCard } from "./SuggestionsCard"
 import type { Item, ReportData } from "./threadModel"
 import { ToolGroup } from "./tools"
 import { finishedTurns } from "./turnFold"
 
-// Memoized: the thread redraws for changes to its task (e.g. its context use), which leave the items as they were.
 export const ItemList = memo(function ItemList({
   items,
   running,
@@ -31,21 +30,17 @@ export const ItemList = memo(function ItemList({
   running: boolean
   hostId: string
   cwd?: string | null | undefined
-  /** A learning thread's (HE-130): its working is folded whatever the experiment says, the running turn's too. */
   learning?: boolean | undefined
 }) {
   const fold = useAtomValue(experimentsAtom, (on) => on.includes("fold_turns"))
   const turns = useMemo(() => (learning ? finishedTurns(items, true) : fold ? finishedTurns(items) : []), [fold, learning, items])
-  // The folded turns opened, by where their row is.
   const [opened, setOpened] = useState<ReadonlySet<string>>(() => new Set())
-  const open = (at: string) => setOpened((s) => new Set(s).add(at))
   const toggle = (at: string) =>
     setOpened((s) => {
       const next = new Set(s)
       if (!next.delete(at)) next.add(at)
       return next
     })
-  // A request to reveal a subagent whose call is in a folded turn opens the turn (once, as it comes; adjusted while drawing).
   const source = useContext(ThreadCtx)
   const focus = usePendingFocus()
   const [seen, setSeen] = useState<typeof focus>(null)
@@ -54,7 +49,7 @@ export const ItemList = memo(function ItemList({
     if (focus && source) {
       const path = lineage(source.data.subagents, focus.id)
       const turn = turns.find((t) => t.calls.some((c) => path.includes(c)))
-      if (turn && !opened.has(turn.at)) open(turn.at)
+      if (turn && !opened.has(turn.at)) setOpened((s) => new Set(s).add(turn.at))
     }
   }
   const at = useMemo(() => new Map(turns.map((t) => [t.at, t])), [turns])
@@ -76,10 +71,8 @@ export const ItemList = memo(function ItemList({
   )
 })
 
-/** The thread's turns with checkpoints, by the message (its write number) each started with, and how to rewind to before one. */
 export const TurnsCtx = createContext<{ byMessage: Map<number, Turn>; rewind: (t: Turn) => void } | null>(null)
 
-/** Beside a user message that started a turn: rewind the task to before it, or that it was rewound. */
 function RewindMark({ id }: { id: string }) {
   const turns = useContext(TurnsCtx)
   const turn = turns?.byMessage.get(Number(id))
@@ -103,7 +96,6 @@ function RewindMark({ id }: { id: string }) {
   )
 }
 
-/** Memoized: a new snapshot leaves the items it doesn't change as they were (see buildItemModel), and their rows with them. */
 const Row = memo(function Row({ it, running, hostId, cwd }: { it: Item; running: boolean; hostId: string; cwd?: string | null | undefined }) {
   switch (it.type) {
     case "user":
@@ -122,7 +114,6 @@ const Row = memo(function Row({ it, running, hostId, cwd }: { it: Item; running:
         </div>
       )
     case "text":
-      // HE-77: a reply with an `<a2ui>` block draws it as UI.
       return it.text.includes("<a2ui>") ? <Reply row={it.key} text={it.text} /> : <Markdown text={it.text} />
     case "thinking":
       return <Thinking text={it.text} />
@@ -159,14 +150,12 @@ const Row = memo(function Row({ it, running, hostId, cwd }: { it: Item; running:
   }
 })
 
-/** A user's message: its text, or the clicks on interactive replies in it (HE-77) and any other text. */
 function UserMessage({ text, hostId }: { text: string; hostId: string }) {
   const found = useMemo(() => (text.includes("```a2ui-action") ? clicksOf(text) : null), [text])
   if (found === null) return <UserText text={text} hostId={hostId} />
   return <ActionText clicks={found.clicks}>{found.rest !== "" && <UserText text={found.rest} hostId={hostId} />}</ActionText>
 }
 
-/** A user message: its text, and the files attached to it. */
 function UserText({ text, hostId }: { text: string; hostId: string }) {
   const { text: body, files } = useMemo(() => splitAttachments(text), [text])
   return (
@@ -179,7 +168,6 @@ function UserText({ text, hostId }: { text: string; hostId: string }) {
 
 const REPORT_SAYS: Record<string, string> = { reported: "reported", failed: "failed", asked: "is waiting for you" }
 
-/** A routine's report in the assistant's thread (API 110): what its run in a thread of its own found, with a link to it. */
 function RoutineReport({ data }: { data: ReportData }) {
   const outcome = data.outcome ?? "reported"
   return (

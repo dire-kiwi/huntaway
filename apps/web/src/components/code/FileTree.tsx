@@ -1,21 +1,130 @@
-// HE-79: the Code tab's file tree, with a finder over it (`t` goes to it): the working tree's files, folders open as
-// they're clicked, and the files with changes marked as the Changes tab lists them. HE-90: the eye button shows what git
-// ignores too, dimmed. HE-96: the Changes tab's tree too, of the files changed alone.
 import type { GitFile, GitTree } from "@huntaway/contracts"
 import { clsx } from "clsx"
-import { ChevronDown, ChevronRight, Eye, EyeOff, FileText, Search } from "lucide-react"
-import { memo, useDeferredValue, useMemo, useState, type KeyboardEvent as ReactKeyboardEvent, type RefObject } from "react"
+import { Atom } from "effect/reactivity"
+import { ChevronDown, ChevronRight, Eye, EyeOff, FileText, FolderTree, Search } from "lucide-react"
+import {
+  memo,
+  useCallback,
+  useDeferredValue,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type ReactNode,
+  type RefObject,
+} from "react"
 import { IconButton } from "../ui"
-import { baseName, ancestors, buildTree, findFiles, rows, type Row } from "./tree"
+import { ancestors, baseName, buildTree, findFiles, rows, type Row } from "./tree"
+
+export interface Place {
+  readonly path: string
+  readonly line: number | null
+}
+export interface Looked {
+  readonly name: string
+  readonly from: string
+}
+export interface CodeState {
+  readonly at: Place | null
+  readonly back: ReadonlyArray<Place>
+  readonly open: ReadonlySet<string>
+  readonly symbol: Looked | null
+  readonly outline: boolean
+}
+
+const START: CodeState = { at: null, back: [], open: new Set(), symbol: null, outline: false }
+export const codeState = Atom.family((_key: string) => Atom.make(START).pipe(Atom.keepAlive))
+
+const withAncestors = (open: ReadonlySet<string>, path: string) => new Set([...open, ...ancestors(path)])
+
+export function goTo(s: CodeState, place: Place): CodeState {
+  if (s.at?.path === place.path && s.at.line === place.line) return s
+  return { ...s, at: place, back: s.at ? [...s.back, s.at].slice(-50) : s.back, open: withAncestors(s.open, place.path) }
+}
+
+export function goBack(s: CodeState): CodeState {
+  const at = s.back.at(-1)
+  return at ? { ...s, at, back: s.back.slice(0, -1), open: withAncestors(s.open, at.path) } : s
+}
+
+export function toggleFolder(s: CodeState, path: string): CodeState {
+  const open = new Set(s.open)
+  if (!open.delete(path)) open.add(path)
+  return { ...s, open }
+}
+
+const NARROW = 760
+
+export function useTreePane(initialTreeShown = true) {
+  const root = useRef<HTMLDivElement>(null)
+  const filterRef = useRef<HTMLInputElement>(null)
+  const [narrow, setNarrow] = useState(false)
+  const [treeShown, setTreeShown] = useState(initialTreeShown)
+  const [findAsked, setFindAsked] = useState(0)
+  useLayoutEffect(() => {
+    if (findAsked > 0) filterRef.current?.focus()
+  }, [findAsked])
+  useLayoutEffect(() => {
+    const el = root.current
+    if (!el) return undefined
+    const ro = new ResizeObserver(([e]) => {
+      if (e) setNarrow(e.contentRect.width < NARROW)
+    })
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
+  const focusView = useCallback(() => root.current?.focus({ preventScroll: true }), [])
+  useEffect(focusView, [focusView])
+  const askFind = () => {
+    setTreeShown(true)
+    setFindAsked((n) => n + 1)
+  }
+  return { root, filterRef, narrow, treeShown, setTreeShown, focusView, askFind }
+}
+
+export function TreeSplit({
+  narrow,
+  treeShown,
+  onShowTree,
+  tree,
+  header,
+  body,
+}: {
+  narrow: boolean
+  treeShown: boolean
+  onShowTree: () => void
+  tree: ReactNode
+  header: ReactNode
+  body: ReactNode
+}) {
+  return (
+    <>
+      {(!narrow || treeShown) && <aside className={clsx("flex min-h-0 flex-col border-r border-line", narrow ? "w-full" : "w-64 shrink-0")}>{tree}</aside>}
+      {(!narrow || !treeShown) && (
+        <div className="flex min-w-0 flex-1 flex-col">
+          <div className="flex h-9 shrink-0 items-center gap-1 border-b border-line px-2">
+            {narrow && (
+              <IconButton title="Files" onClick={onShowTree}>
+                <FolderTree size={14} />
+              </IconButton>
+            )}
+            {header}
+          </div>
+          {body}
+        </div>
+      )}
+    </>
+  )
+}
 
 interface Mark {
   readonly letter: string
-  /** What the letter means, in the row's tooltip. */
   readonly label: string
   readonly className: string
 }
 
-/** A file's change as one letter, and its colour; folders with changes in them get a dot. */
 function changeOf(f: GitFile): Mark {
   if (f.x === "?") return { letter: "U", label: "untracked", className: "text-emerald-400" }
   if (f.x === "A") return { letter: "A", label: "added", className: "text-emerald-400" }
@@ -42,11 +151,8 @@ export function FileTree({
   open: ReadonlySet<string>
   at: string | null
   filterRef: RefObject<HTMLInputElement | null>
-  /** Whether what git ignores is shown (`tree.ignored`, when it was asked for). */
   showIgnored: boolean
-  /** The button that shows or hides what git ignores: none without. */
   onIgnored?: (show: boolean) => void
-  /** What's said with no files. */
   empty?: string
   onOpen: (path: string) => void
   onToggle: (folder: string) => void
@@ -61,11 +167,10 @@ export function FileTree({
   const findable = useMemo(() => [...tree.files, ...ignoredFiles], [tree.files, ignoredFiles])
   const shown = useMemo(() => rows(root, open, ignoredFiles), [root, open, ignoredFiles])
   const found = useMemo(() => findFiles(findable, query), [findable, query])
-  const marks = useMemo(() => {
-    const files = new Map(changed.map((f) => [f.path, changeOf(f)]))
-    const folders = new Set(changed.flatMap((f) => ancestors(f.path)))
-    return { files, folders }
-  }, [changed])
+  const marks = useMemo(
+    () => ({ files: new Map(changed.map((f) => [f.path, changeOf(f)])), folders: new Set(changed.flatMap((f) => ancestors(f.path))) }),
+    [changed],
+  )
   const finding = query.trim() !== ""
   const shownPick = Math.min(pick, Math.max(0, found.length - 1))
 
@@ -74,7 +179,6 @@ export function FileTree({
       e.preventDefault()
       setPick(Math.max(0, Math.min(found.length - 1, shownPick + (e.key === "ArrowDown" ? 1 : -1))))
     } else if (e.key === "Enter") {
-      // What's typed, though the list may not have caught up with it yet.
       const p = (query === filter ? found : findFiles(findable, filter))[shownPick]
       if (p) {
         onOpen(p)

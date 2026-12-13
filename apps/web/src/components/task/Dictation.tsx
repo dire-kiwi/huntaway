@@ -1,11 +1,11 @@
 import { useAtomValue } from "@effect/atom-react"
 import { mutate, query } from "@huntaway/client"
+import { SPEECH_MAX_SECONDS, SPEECH_MIN_SECONDS, SPEECH_SAMPLE_RATE } from "@huntaway/contracts"
 import { clsx } from "clsx"
 import { Effect, Exit } from "effect"
 import { Base64 } from "effect/encoding"
 import { Check, Loader2, Mic, X } from "lucide-react"
 import { useEffect, useEffectEvent, useRef, useState, type RefObject } from "react"
-import { SPEECH_MAX_SECONDS, SPEECH_MIN_SECONDS, SPEECH_SAMPLE_RATE } from "@huntaway/contracts"
 import { cannotRecord, insertDictation, startRecording, type Recording } from "../../speech/recorder"
 import { useBoard } from "../../state/board"
 import { nowMillis, useNow } from "../../state/clock"
@@ -14,30 +14,17 @@ import { navigate } from "../../state/route"
 import { after, every } from "../../state/timers"
 import { resultValue } from "../ui"
 
-// Dictation (HE-89), as T3 Code's composer has it: the microphone button beside a field, and while it records, a pill
-// with the time, the level, cancel and finish. Ctrl+Shift+D (⌘⇧D) in the field starts and finishes it, or held down,
-// records until it is let go; Escape cancels. What was said is transcribed by this page's own server (speech.*) and put
-// in at the field's caret.
-
 const MAC = /Mac|iPhone|iPad/.test(globalThis.navigator?.platform ?? "")
-/** The dictation shortcut, as Settings → Keyboard shortcuts lists it. */
 export const DICTATION_KEYS = MAC ? "⌘⇧D" : "Ctrl+Shift+D"
-/** A press of the shortcut held longer than this records until it is let go. */
 const HOLD_MS = 300
 
 type Phase = "idle" | "starting" | "recording" | "transcribing"
-
 const isShortcut = (e: KeyboardEvent) => (MAC ? e.metaKey : e.ctrlKey) && e.shiftKey && !e.altKey && e.key.toLowerCase() === "d"
-
 const elapsed = (ms: number) => {
   const s = Math.max(0, Math.floor(ms / 1000))
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`
 }
 
-/**
- * The microphone button for `field`. `onText(text, caret)` sets the field's text with what was heard put in at its
- * selection, and where the caret goes after it.
- */
 export function Dictation({
   field,
   onText,
@@ -55,9 +42,7 @@ export function Dictation({
   const [startedAt, setStartedAt] = useState(0)
   const [, run] = useAction()
   const recording = useRef<Recording | null>(null)
-  // The phase as the microphone's answer and the keys find it, which may come between renders.
   const phaseNow = useRef<Phase>("idle")
-  // When the shortcut that started a recording went down, while it is held.
   const pressedAt = useRef<number | null>(null)
   const go = (next: Phase) => {
     phaseNow.current = next
@@ -81,7 +66,6 @@ export function Dictation({
     go("transcribing")
     void run(
       r.finish.pipe(
-        // A tap of the button, with nothing said, is nothing to transcribe.
         Effect.flatMap((pcm) =>
           pcm.byteLength < SPEECH_SAMPLE_RATE * SPEECH_MIN_SECONDS * 2
             ? Effect.succeed({ text: "" })
@@ -113,7 +97,6 @@ export function Dictation({
         setError(exitError(exit))
         return
       }
-      // Cancelled while the browser asked for the microphone.
       if (phaseNow.current !== "starting") {
         void run(exit.value.cancel)
         return
@@ -124,7 +107,6 @@ export function Dictation({
     })
   }
 
-  // The level, a few times a second, and the five-minute limit, while it records.
   const atLimit = useEffectEvent(() => finish())
   useEffect(() => {
     if (phase !== "recording") return undefined
@@ -137,7 +119,6 @@ export function Dictation({
     }
   }, [phase])
 
-  // The shortcut and Escape, in the field.
   const keyDown = useEffectEvent((e: KeyboardEvent) => {
     const now = phaseNow.current
     if (e.key === "Escape" && (now === "recording" || now === "starting")) {
@@ -171,8 +152,6 @@ export function Dictation({
     }
   }, [field])
 
-  // A recording doesn't outlive its composer: one going is cancelled, and one still waiting for the microphone is
-  // cancelled when it gets it (`start` cancels a recording that comes once the phase isn't "starting").
   useEffect(
     () => () => {
       phaseNow.current = "idle"
@@ -183,9 +162,7 @@ export function Dictation({
     [],
   )
 
-  // Nothing where the host can't transcribe, or before it has said whether it can.
   if (status === undefined || status.unsupported !== null || host === null) return null
-
   if (phase === "recording" || phase === "starting")
     return <RecordingPill startedAt={phase === "recording" ? startedAt : null} level={level} onCancel={cancel} onFinish={finish} />
 
@@ -204,7 +181,6 @@ export function Dictation({
       <button
         type="button"
         onClick={() => (status.active == null ? navigate({ name: "settings", tab: "voice" }) : start())}
-        // Keeps the field's selection, where what is heard goes.
         onMouseDown={(e) => e.preventDefault()}
         disabled={cantRecord !== null || phase === "transcribing"}
         title={phase === "transcribing" ? "Transcribing…" : title}
@@ -217,10 +193,8 @@ export function Dictation({
   )
 }
 
-/** The level's bars, each a share of the level. */
 const BARS = [0.6, 1, 0.8, 1, 0.6].map((k, id) => ({ id, k }))
 
-/** While it records: the time, how loud it is, and cancel and finish. Before the microphone is given, the time waits. */
 function RecordingPill({ startedAt, level, onCancel, onFinish }: { startedAt: number | null; level: number; onCancel: () => void; onFinish: () => void }) {
   const now = useNow(250)
   return (

@@ -1,10 +1,4 @@
-// HE-130: New subject (docs/plan/16-learning.md, The web): its name, what it should cover and what for, and what its
-// agent writes its guide from: the code (or its sources) alone, or a Docs document too (HE-137: the guide itself is the
-// board's). `learning.create` makes the subject and its thread and starts it; the subject's page opens on it. HE-135:
-// from a profile's Learn page it can be of no project ("rocket engines"), which is what the page offers first: a
-// project's own subjects are made from its page more often. HE-134: and its two models, the thread's own and the one
-// its guide and questions are built on. HE-138: its thread's effort, and other projects its thread reads too (optional).
-import type { HostProfile as Profile, HostProject as Project } from "@huntaway/client"
+import { agentOf, type HostAgentConfig as ClaudeConfig, type HostProfile as Profile, type HostProject as Project } from "@huntaway/client"
 import { Effort, ProfileId, ProjectId, SUBJECT_PROJECTS_MAX } from "@huntaway/contracts"
 import { clsx } from "clsx"
 import { Exit, Schema } from "effect"
@@ -18,28 +12,45 @@ import { useAvailableConfigs, useShallow } from "../boardHelpers"
 import { ModelPicker } from "../layout/newTask/ModelPicker"
 import { Button, ErrorBox, Field, Help, Input, Modal, ModalFooter, Select, SUBMIT_KEYS, Textarea } from "../ui"
 import { guideSlug } from "./learning"
-import { BUILD_MODEL_HELP, BuildModelPicker, hasBuilder, THREAD_MODEL_HELP } from "./Models"
 
-/** A model picker as wide as its field. */
+export const hasBuilder = (config: ClaudeConfig | undefined): boolean => agentOf(config) === "claude"
+
+export const BUILD_MODEL_HELP =
+  "The model that reads the code, writes the guide and prepares each question with its answer. The thread hands it that work as a subagent (learning-builder) and waits for it. “Same as the thread” has the thread do it all itself. Claude Code threads only."
+
+export function BuildModelPicker({
+  value,
+  onChange,
+  commitOnBlur,
+  className,
+}: {
+  value: string
+  onChange: (model: string) => void
+  commitOnBlur?: boolean | undefined
+  className?: string | undefined
+}) {
+  return (
+    <ModelPicker
+      title="Model for the guide and questions"
+      defaultLabel="Same as the thread"
+      value={value}
+      onChange={onChange}
+      options={modelOptions(undefined, null)}
+      commitOnBlur={commitOnBlur}
+      className={className}
+    />
+  )
+}
+
 const MODEL_CLASS = "h-8 w-full rounded-md border border-line bg-panel px-2 text-[12.5px] text-fg outline-none"
+const NO_PROFILES: ReadonlyArray<Profile> = []
+const isEffort = Schema.is(Effort)
 
-/** Where a new subject can be: in a project, or in none, as its profile's alone on one of the hosts the profile is on. */
 type Place = { readonly key: string; readonly label: string; readonly host: string } & (
   | { readonly project: Project; readonly profile?: undefined }
   | { readonly profile: Profile; readonly project?: undefined }
 )
 
-const NO_PROFILES: ReadonlyArray<Profile> = []
-
-const isEffort = Schema.is(Effort)
-
-const PROJECTS_HELP =
-  "Projects whose code the agent reads too: where the subject is used, or examples of it. It reads them and never changes them. None is fine: the subject's own project, if it has one, is read anyway."
-
-/**
- * `projects`: the ones it can be in (one, from a project's Learn page; the profile's, from the profile's). `profiles`:
- * from a profile's Learn page, the profile on each host it's on, for a subject of no project.
- */
 export function NewSubjectModal({
   projects,
   profiles = NO_PROFILES,
@@ -51,10 +62,12 @@ export function NewSubjectModal({
 }) {
   const hosts = useBoard((s) => s.hosts)
   const places: ReadonlyArray<Place> = [
-    ...profiles.map((p): Place => {
-      const on = profiles.length > 1 ? ` (${hosts.find((h) => h.id === p.host_id)?.name ?? p.host_id})` : ""
-      return { key: `none:${p.host_id}:${p.id}`, label: `No project${on}`, host: p.host_id, profile: p }
-    }),
+    ...profiles.map((p): Place => ({
+      key: `none:${p.host_id}:${p.id}`,
+      label: `No project${profiles.length > 1 ? ` (${hosts.find((h) => h.id === p.host_id)?.name ?? p.host_id})` : ""}`,
+      host: p.host_id,
+      profile: p,
+    })),
     ...projects.map((p): Place => ({ key: `${p.host_id}:${p.id}`, label: p.name, host: p.host_id, project: p })),
   ]
   const [placeKey, setPlaceKey] = useState(() => places[0]?.key ?? "")
@@ -64,25 +77,21 @@ export function NewSubjectModal({
   const [scope, setScope] = useState("")
   const [existing, setExisting] = useState(false)
   const [guide, setGuide] = useState("")
-  // HE-134: its thread runs on the first config its project offers, or its profile's for a subject of no project (as
-  // `learning.create` picks it), so the models are that one's.
   const host = place?.host ?? ""
   const profileId = project?.profile_id ?? place?.profile?.id ?? ""
   const config = useAvailableConfigs(host, profileId, project)[0]
   const models = useAgentModels(host, config)
   const profileModel = useBoard((s) => s.profiles.find((p) => p.host_id === host && p.id === profileId)?.default_model)
   const hostModel = useBoard((s) => s.hostSettings[host]?.default_model)
+  const hostEffort = useBoard((s) => s.hostSettings[host]?.default_effort)
   const [model, setModel] = useState("")
   const [buildModel, setBuildModel] = useState("")
   const [effort, setEffort] = useState("")
-  const hostEffort = useBoard((s) => s.hostSettings[host]?.default_effort)
   const efforts = effortOptions(config, models, model)
-  // HE-138: the other projects of its profile, on its host, it may read; none picked by default.
   const others = useBoard(useShallow((s) => s.projects.filter((p) => p.host_id === host && p.profile_id === profileId && p.id !== project?.id)))
   const [picked, setPicked] = useState<ReadonlyArray<string>>([])
   const reads = others.filter((p) => picked.includes(p.id))
   const full = reads.length >= SUBJECT_PROJECTS_MAX
-  const toggle = (id: string) => setPicked((ids) => (ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id]))
   const builds = hasBuilder(config)
   const [{ busy, error, failure }, create] = useMutation("learning.create")
   const slug = guideSlug(guide)
@@ -96,10 +105,8 @@ export function NewSubjectModal({
         name: name.trim(),
         scope: scope.trim(),
         guide: existing ? slug : null,
-        // A pick left from another place's agent isn't this one's to run.
         model: (builds ? model : ownModelPick(model, models)) || null,
         build_model: (builds && buildModel) || null,
-        // One left from another agent's models isn't this one's.
         effort: isEffort(effort) && efforts.includes(effort) ? effort : null,
         projects: reads.map((p) => ProjectId.make(p.id)),
       },
@@ -114,6 +121,7 @@ export function NewSubjectModal({
       ? `${project.name} has a subject called that already.`
       : "You have a subject called that already."
     : error
+
   return (
     <Modal title="New subject" onClose={onClose} onSubmit={submit} width="max-w-lg">
       <div className="space-y-4">
@@ -171,22 +179,24 @@ export function NewSubjectModal({
             </Help>
           </div>
           <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Docs to work from">
-            {[
-              { on: false, label: "None" },
-              { on: true, label: "A Docs document" },
-            ].map((o) => (
+            {(
+              [
+                [false, "None"],
+                [true, "A Docs document"],
+              ] as const
+            ).map(([on, label]) => (
               <button
-                key={o.label}
+                key={label}
                 type="button"
                 role="radio"
-                aria-checked={existing === o.on}
-                onClick={() => setExisting(o.on)}
+                aria-checked={existing === on}
+                onClick={() => setExisting(on)}
                 className={clsx(
                   "rounded-full border px-3 py-1 text-[12.5px]",
-                  existing === o.on ? "border-accent bg-accent/15 text-fg" : "border-line text-muted hover:text-fg",
+                  existing === on ? "border-accent bg-accent/15 text-fg" : "border-line text-muted hover:text-fg",
                 )}
               >
-                {o.label}
+                {label}
               </button>
             ))}
           </div>
@@ -200,7 +210,10 @@ export function NewSubjectModal({
           )}
         </div>
         <div className="grid grid-cols-2 gap-3 narrow:grid-cols-1">
-          <Field label="Thread's model" help={THREAD_MODEL_HELP}>
+          <Field
+            label="Thread's model"
+            help="The model you talk with in the subject's thread: it asks the questions, marks your answers and says what was right. A fast one keeps a sitting moving. Change it later beside the thread's message box."
+          >
             <ModelPicker
               title="Thread's model"
               value={model}
@@ -229,11 +242,13 @@ export function NewSubjectModal({
         </div>
         {others.length > 0 && (
           <div className="space-y-2">
-            {/* Not a `Field`: a label round the buttons would press the first on a click of its text. */}
             <div className="flex items-center gap-1.5">
               <span className="text-xs font-medium text-muted">{project ? "Other projects to read" : "Projects to read"}</span>
               <span className="text-xs text-faint">optional</span>
-              <Help label="Projects to read">{PROJECTS_HELP}</Help>
+              <Help label="Projects to read">
+                Projects whose code the agent reads too: where the subject is used, or examples of it. It reads them and never changes them. None is fine: the
+                subject&apos;s own project, if it has one, is read anyway.
+              </Help>
             </div>
             <div className="flex flex-wrap gap-1.5" role="group" aria-label="Projects to read">
               {others.map((p) => {
@@ -245,7 +260,7 @@ export function NewSubjectModal({
                     aria-pressed={on}
                     disabled={!on && full}
                     title={!on && full ? `A subject reads ${SUBJECT_PROJECTS_MAX} other projects at most` : p.repo_path}
-                    onClick={() => toggle(p.id)}
+                    onClick={() => setPicked((ids) => (ids.includes(p.id) ? ids.filter((x) => x !== p.id) : [...ids, p.id]))}
                     className={clsx(
                       "inline-flex h-6 max-w-56 items-center gap-1 rounded-md border px-1.5 text-[12px] disabled:opacity-40",
                       on ? "border-accent/50 bg-accent/15 text-fg" : "border-line text-muted hover:border-line-strong hover:text-fg",

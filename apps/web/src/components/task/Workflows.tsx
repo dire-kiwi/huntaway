@@ -7,81 +7,53 @@ import { AlertTriangle, CheckCircle2, CircleSlash, Loader2, MessageSquareText, P
 import { useState, type ReactNode } from "react"
 import { useAction, useMutation } from "../../state/mutation"
 import { openTask } from "../../state/route"
-import { Button, timeAgo } from "../ui"
+import { Button, ErrorBox, timeAgo } from "../ui"
 import { Markdown } from "./thread/Markdown"
 
-// Step 1 (docs/plan/09-frontend.md): a task's workflow runs are `workflowRunsAtom`, read while shown and again on
-// `workflow_runs_changed` and `workflows_changed`, in place of the old store and its listener. Every host has
-// workflows, so the version check is gone.
-
-/** A task panel tab for a workflow step's output: `wf:` and the tab's name. */
 export const workflowTab = (label: string): string => `wf:${label}`
 export const isWorkflowTab = (t: string): boolean => t.startsWith("wf:")
-
-/** Nothing to read: a task that isn't a project's own task has no workflows. */
 const noRuns: Atom.Atom<ListView<TaskWorkflowRuns>> = Atom.make<ListView<TaskWorkflowRuns>>({ data: null, failed: null })
 
-/** The task's latest workflow runs and its project's workflows, or undefined until they're read. */
 export function useWorkflowRuns(task: Task | undefined): TaskWorkflowRuns | undefined {
   const on = !!task && task.kind === "task" && !!task.project_id
-  const view = useAtomValue(on ? workflowRunsAtom({ host_id: task.host_id, task_id: task.id }) : noRuns)
-  return view.data ?? undefined
+  return useAtomValue(on ? workflowRunsAtom({ host_id: task.host_id, task_id: task.id }) : noRuns).data ?? undefined
 }
 
-/** The tabs the task's workflow steps show their output in, in the order their workflows' graphs have them. */
 export function workflowTabs(data: TaskWorkflowRuns | undefined): string[] {
   const out: string[] = []
   for (const r of (data?.runs ?? []).toReversed())
     for (const n of r.graph.nodes) {
-      // A step its run skipped (e.g. the summary after a review that found issues) adds no tab.
       const state = r.nodes[n.id]?.state
       if (n.kind === "agent" && n.tab && state && state !== "skipped" && !out.includes(n.tab)) out.push(n.tab)
     }
   return out
 }
 
-/** Whether any of the task's workflows is running, which Stop stops too. */
 export const workflowRunning = (data: TaskWorkflowRuns | undefined): boolean => !!data?.runs.some((r) => r.state === "running")
 
-/** What a step's state reads as, e.g. "Running…" or "Found issues". */
 function stepState(r: WorkflowNodeRun): { text: string; icon: ReactNode; tone: string } {
-  switch (r.state) {
-    case "running":
-      return { text: r.verdict ? "Finishing…" : "Running…", icon: <Loader2 size={12} className="animate-spin" />, tone: "text-st-review" }
-    case "done":
-      if (r.port === "issues") return { text: "Found issues", icon: <AlertTriangle size={12} />, tone: "text-st-attention" }
-      return { text: r.port === "pass" ? "Passed" : "Done", icon: <CheckCircle2 size={12} />, tone: "text-emerald-400" }
-    case "failed":
-      return { text: "Failed", icon: <AlertTriangle size={12} />, tone: "text-red-400" }
-    case "stopped":
-      return { text: "Stopped", icon: <CircleSlash size={12} />, tone: "text-faint" }
-    case "skipped":
-      return { text: "Skipped", icon: <CircleSlash size={12} />, tone: "text-faint" }
-    case "pending":
-    default:
-      return { text: "Waiting", icon: <CircleSlash size={12} />, tone: "text-faint" }
-  }
+  if (r.state === "running")
+    return { text: r.verdict ? "Finishing…" : "Running…", icon: <Loader2 size={12} className="animate-spin" />, tone: "text-st-review" }
+  if (r.state === "done")
+    return r.port === "issues"
+      ? { text: "Found issues", icon: <AlertTriangle size={12} />, tone: "text-st-attention" }
+      : { text: r.port === "pass" ? "Passed" : "Done", icon: <CheckCircle2 size={12} />, tone: "text-emerald-400" }
+  if (r.state === "failed") return { text: "Failed", icon: <AlertTriangle size={12} />, tone: "text-red-400" }
+  const text = r.state === "stopped" ? "Stopped" : r.state === "skipped" ? "Skipped" : "Waiting"
+  return { text, icon: <CircleSlash size={12} />, tone: "text-faint" }
 }
 
-/** A run's state as a line, e.g. "Running · started 3 min ago". */
-function runLine(r: WorkflowRun): string {
-  const how = r.source === "manual" ? "run by hand" : "started"
-  const state = r.state === "running" ? "Running" : r.state === "stopped" ? "Stopped" : "Finished"
-  return `${state} · ${how} ${timeAgo(r.created_at)}${r.head ? ` on ${r.head.slice(0, 7)}` : ""}`
-}
+const runLine = (r: WorkflowRun) =>
+  `${r.state === "running" ? "Running" : r.state === "stopped" ? "Stopped" : "Finished"} · ${r.source === "manual" ? "run by hand" : "started"} ${timeAgo(r.created_at)}${r.head ? ` on ${r.head.slice(0, 7)}` : ""}`
 
-/** Whether run `r` ran step `id`. */
 const ran = (r: WorkflowRun, id: string) => {
   const state = r.nodes[id]?.state
   return state !== undefined && state !== "pending" && state !== "skipped"
 }
 
-/** A workflow tab: the output of each step that shows in it, from the latest run of each workflow, with how it went. */
 export function WorkflowTabView({ task, label }: { task: Task; label: string }) {
   const data = useWorkflowRuns(task)
   if (!data) return <div className="text-[12.5px] text-muted">Loading…</div>
-  // Each step from its workflow's latest run that ran it (a run from one column skips the steps after another), or
-  // else its latest. Runs come newest first, with earlier ones for such steps.
   const shown = new Map<string, string[]>()
   const placed = new Set<string>()
   for (const r of data.runs) {
@@ -104,10 +76,6 @@ export function WorkflowTabView({ task, label }: { task: Task; label: string }) 
   )
 }
 
-/** Runs one of the task's workflows on it now, or stops a run. */
-const runWorkflow = (task: Task, id: WorkflowId) => mutate("workflows.run", task.host_id, { id, task_id: TaskId.make(task.id) })
-const stopRun = (task: Task, r: WorkflowRun) => mutate("workflows.stopRun", task.host_id, { id: r.id })
-
 function RunBlock({ task, run, label, only }: { task: Task; run: WorkflowRun; label: string; only: ReadonlyArray<string> }) {
   const steps = run.graph.nodes.flatMap((n) => (n.kind === "agent" && n.tab === label && only.includes(n.id) ? [n] : []))
   const [{ busy, error: err }, act] = useAction()
@@ -120,7 +88,7 @@ function RunBlock({ task, run, label, only }: { task: Task; run: WorkflowRun; la
         {run.detail && run.state === "stopped" && <span>· {run.detail}</span>}
         <span className="ml-auto flex gap-1.5">
           {run.state === "running" ? (
-            <Button size="sm" variant="ghost" disabled={busy} onClick={() => void act(stopRun(task, run))}>
+            <Button size="sm" variant="ghost" disabled={busy} onClick={() => void act(mutate("workflows.stopRun", task.host_id, { id: run.id }))}>
               <Square size={10} fill="currentColor" /> Stop
             </Button>
           ) : (
@@ -130,7 +98,7 @@ function RunBlock({ task, run, label, only }: { task: Task; run: WorkflowRun; la
                 variant="ghost"
                 disabled={busy || task.running}
                 title={task.running ? "Wait for the agent to finish" : "Run the workflow on this task again"}
-                onClick={() => void act(runWorkflow(task, run.workflow_id))}
+                onClick={() => void act(mutate("workflows.run", task.host_id, { id: run.workflow_id, task_id: TaskId.make(task.id) }))}
               >
                 {busy ? <Loader2 size={11} className="animate-spin" /> : <Play size={11} />} Run again
               </Button>
@@ -173,12 +141,11 @@ function RunBlock({ task, run, label, only }: { task: Task; run: WorkflowRun; la
           </div>
         )
       })}
-      {err && <div className="rounded bg-red-500/10 p-2 text-[11.5px] whitespace-pre-wrap text-red-300">{err}</div>}
+      {err && <ErrorBox>{err}</ErrorBox>}
     </div>
   )
 }
 
-/** The task's workflows in its details: how each last ran on it, and Run to run one now. */
 export function WorkflowsList({ task }: { task: Task }) {
   const data = useWorkflowRuns(task)
   const [busy, setBusy] = useState<string | null>(null)
@@ -222,7 +189,7 @@ export function WorkflowsList({ task }: { task: Task }) {
           </div>
         )
       })}
-      {err && <div className="rounded bg-red-500/10 p-2 text-[11.5px] whitespace-pre-wrap text-red-300">{err}</div>}
+      {err && <ErrorBox>{err}</ErrorBox>}
     </div>
   )
 }

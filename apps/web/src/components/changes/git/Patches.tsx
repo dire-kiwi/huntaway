@@ -1,21 +1,26 @@
-// Diffs as the Changes tab shows them: several files' (the branch's, a review round's), each folded under its header,
-// with lines picked by their numbers to comment on.
-import { clsx } from "clsx"
-import { useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
-import { FileCode } from "lucide-react"
 import type { DiffResult } from "@huntaway/contracts"
+import { clsx } from "clsx"
+import { Schema } from "effect"
+import { FileCode } from "lucide-react"
+import { useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
+import { storedBare } from "../../../state/storage"
+import { CommentsContext, DiffLines, diffRows, type Layout, type PickHow } from "../DiffLines"
 import { parseDiff, type FileDiff } from "../diffs"
 import { commentLines, type CommentSource } from "../lineComments"
-import { CommentsContext, DiffLines, diffRows, type Layout, type PickHow } from "../DiffLines"
 
-/** Each of a list's items with its place in it: for lines, which have no other identity, to key them by. */
+export const layoutAtom = storedBare<Layout, "unified">("ia.changes.layout", Schema.Literals(["unified", "split"]), "unified")
 const numbered = <T,>(items: ReadonlyArray<T>) => items.map((item, n) => ({ item, n }))
 
-/** Diffs this big start folded. */
-const big = (f: FileDiff) => f.adds + f.dels > 1500
+const fileLabel = (f: FileDiff) =>
+  f.oldPath && f.newPath && f.oldPath !== f.newPath
+    ? `${f.oldPath} → ${f.newPath}`
+    : f.oldPath === null
+      ? `${f.path} (new)`
+      : f.newPath === null
+        ? `${f.path} (deleted)`
+        : f.path
 
-/** A diff with no lines to stage (a conflict's, a binary file's), as it is. */
-export function RawDiff({ file }: { file: FileDiff }) {
+function RawDiff({ file }: { file: FileDiff }) {
   const lines = file.combined ? file.raw : file.header.slice(1)
   return (
     <div className="w-max min-w-full px-1.5 whitespace-pre">
@@ -35,10 +40,6 @@ export function RawDiff({ file }: { file: FileDiff }) {
   )
 }
 
-/**
- * Several files' diffs (a commit's, the branch's), each under a header that folds it away. With a `source`, lines
- * are picked by their numbers (drag or shift-click for more) and commented on for the agent.
- */
 export function PatchView({
   files,
   head,
@@ -52,20 +53,15 @@ export function PatchView({
   empty: string
   layout: Layout
   source?: CommentSource | undefined
-  /** A button on each file's header (but a deleted one's) that opens it in the Code tab. */
   onOpenFile?: ((f: FileDiff) => void) | undefined
 }) {
   const [folded, setFolded] = useState<Record<string, boolean>>({})
-  const isFolded = (f: FileDiff, i: number) => folded[`${i}:${f.path}`] ?? big(f)
   const refs = useRef<(HTMLDivElement | null)[]>([])
-  // The lines picked: in which file, and from which row to which (rows as DiffLines counts them).
   const [sel, setSel] = useState<{ file: number; anchor: number; cursor: number } | null>(null)
   const dragging = useRef(false)
   const comments = useContext(CommentsContext)
   const [me] = useState(() => ({}))
-  // Comments need the view's (not there for a host from before it).
   if (!comments) source = undefined
-  // Files that change (a refresh) or a new patch: nothing picked (state adjusted during render).
   const [forFiles, setForFiles] = useState(files)
   if (forFiles !== files) {
     setForFiles(files)
@@ -84,14 +80,11 @@ export function PatchView({
     )
     setSel(null)
   }
-  // `n` comments on what's picked here, until another diff picks lines.
   const { pick, pickOwner } = comments ?? {}
   useEffect(() => {
-    if (!pick) return
-    pick(me, sel ? () => commentOn(sel.file, sel.anchor, sel.cursor) : null)
+    if (pick) pick(me, sel ? () => commentOn(sel.file, sel.anchor, sel.cursor) : null)
   })
   useEffect(() => () => pick?.(me, null), [pick, me])
-  // Another diff picked lines: none here (state adjusted during render).
   if (sel && pickOwner && pickOwner !== me) setSel(null)
   useEffect(() => {
     const up = () => void (dragging.current = false)
@@ -101,14 +94,12 @@ export function PatchView({
   const onLine = (k: number, i: number, how: PickHow) => {
     if (how === "enter") {
       if (dragging.current) setSel((s) => (s && s.file === k ? { ...s, cursor: i } : s))
-      return
-    }
-    if (how === "shift") {
+    } else if (how === "shift") {
       setSel((s) => (s && s.file === k ? { ...s, cursor: i } : { file: k, anchor: i, cursor: i }))
-      return
+    } else {
+      dragging.current = true
+      setSel({ file: k, anchor: i, cursor: i })
     }
-    dragging.current = true
-    setSel({ file: k, anchor: i, cursor: i })
   }
   const chosen = useMemo(() => {
     if (!sel) return null
@@ -137,7 +128,7 @@ export function PatchView({
       )}
       {files.map((f, i) => {
         const k = `${i}:${f.path}`
-        const fold = isFolded(f, i)
+        const fold = folded[k] ?? f.adds + f.dels > 1500
         return (
           <div key={k} ref={(el) => void (refs.current[i] = el)} data-file={f.path}>
             <div
@@ -190,16 +181,6 @@ export function PatchView({
   )
 }
 
-const fileLabel = (f: FileDiff) =>
-  f.oldPath && f.newPath && f.oldPath !== f.newPath
-    ? `${f.oldPath} → ${f.newPath}`
-    : f.oldPath === null
-      ? `${f.path} (new)`
-      : f.newPath === null
-        ? `${f.path} (deleted)`
-        : f.path
-
-/** A patch shown as the Changes tab shows one, for elsewhere (the review tab's rounds of fixes). */
 export function PatchBox({ patch, empty }: { patch: string; empty: string }) {
   const files = useMemo(() => parseDiff(patch), [patch])
   return (
@@ -209,13 +190,11 @@ export function PatchBox({ patch, empty }: { patch: string; empty: string }) {
   )
 }
 
-/** What comments on the branch's changes are on. */
 export const branchSource = (base: string | null | undefined): CommentSource => ({
   key: "branch",
   label: base ? `the branch's changes against ${base}, uncommitted ones too` : "the branch's changes",
 })
 
-/** Where the branch's changes are from, and its commits. */
 export function BranchHead({ diff }: { diff: DiffResult }) {
   return (
     <div className="mb-2 px-1.5">
@@ -231,17 +210,14 @@ export function BranchHead({ diff }: { diff: DiffResult }) {
   )
 }
 
-/** The branch's changes against its base: its commits, and everything changed (uncommitted work too). */
 export function BranchView({ diff, layout }: { diff: DiffResult | null; layout: Layout }) {
   const files = useMemo(() => parseDiff(diff?.patch ?? ""), [diff])
-  const base = diff?.base
-  const source = useMemo(() => branchSource(base), [base])
+  const source = useMemo(() => branchSource(diff?.base), [diff?.base])
   if (!diff) return null
   if (!diff.available) return <Note error>Diff unavailable: {diff.reason}</Note>
   return <PatchView files={files} layout={layout} source={source} empty="No changes yet." head={<BranchHead diff={diff} />} />
 }
 
-/** Unified or side-by-side diffs (`|`). */
 export function LayoutToggle({ layout, onToggle }: { layout: Layout; onToggle: () => void }) {
   return (
     <span className="flex gap-0.5" title="Unified or split diffs (|)">

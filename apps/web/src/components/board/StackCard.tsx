@@ -1,8 +1,5 @@
-// The Stack card (HA-388, part of HA-386): a stack's cards gathered into one on the kanban board, drawn as a pile, with
-// what the whole stack is for, what its landing waits on and what's wrong, and a bar with a part for each level. Its
-// button spreads it into its levels' own cards, which each carry a tab ("2 of 3") that gathers it again. The card never
-// shows task keys: it names a level by its title (a part of the bar names its task in its tooltip).
 import { clsx } from "clsx"
+import { Exit } from "effect"
 import {
   CheckCheck,
   CircleAlert,
@@ -26,33 +23,26 @@ import {
   keyPrefix,
   mergeAwaitsApproval,
   mergeQueued,
-  STATUSES,
   unreadInReview,
   type HostProject as Project,
   type HostTask as Task,
 } from "@huntaway/client"
-import { Exit } from "effect"
 import { TaskId } from "@huntaway/contracts"
 import { useNarrow, useTouch } from "../../narrow"
-import { openTask, usePanel } from "../../state/route"
-
-import { Button, Input, Modal, ModalFooter, RunningDot, STATUS_COLOR, Textarea } from "../ui"
-import { landsNext, named, namesOf, openMain, stackColumn, stackedBelowId, stackRun, type MergeCheck, type Stack } from "./stacks"
 import { useBoard } from "../../state/board"
 import { useMutation } from "../../state/mutation"
+import { openTask, usePanel } from "../../state/route"
+import { Button, Input, Modal, ModalFooter, RunningDot, STATUS_COLOR, Textarea } from "../ui"
+import { statusLabel } from "./StackedOn"
+import { landsNext, named, namesOf, openMain, stackColumn, stackedBelowId, stackRun, type MergeCheck, type Stack } from "./stacks"
 
-/** The stack's title: its own (API 152), else its bottom task's. */
 export const stackTitle = (s: Stack) => s.bottom.stack_title?.trim() || s.bottom.title
 
-/** "Stack #12" for one on GitHub, else "Stack". */
 const stackName = (s: Stack) => {
   const n = s.main.find((t) => t.github_stack != null)?.github_stack
   return n != null ? `Stack #${n}` : "Stack"
 }
 
-const statusLabel = (t: Task) => (isMerged(t) ? "merged" : t.status === "done" ? "closed" : (STATUSES.find((s) => s.id === t.status)?.label ?? t.status))
-
-/** What the level the stack's landing waits on is doing, after "“Title” lands next: ". */
 function nextWhy(t: Task): string {
   if (t.status === "ready_for_merge")
     return t.running ? "it's merging" : t.restack === "due" ? "it's being restacked" : mergeQueued(t) ? "queued to merge" : "it waits to merge"
@@ -86,21 +76,15 @@ interface Note {
   icon: ReactNode
   text: ReactNode
   title?: string | undefined
-  /** The level it opens. */
   opens?: Task | undefined
 }
-
-/** How many problem lines the card lists before it counts the rest. */
 const MAX_PROBLEMS = 3
 
-/** The card's lines: the stack's merge run, approvals, what's wrong, what lands next, whether it can merge, and filters. */
 function stackNotes(s: Stack, all: Record<string, Task>, check: MergeCheck | null, hidden: number, narrow: boolean): Note[] {
   const notes: Note[] = []
   const open = s.tasks.filter((t) => t.status !== "done")
   const run = stackRun(s)
   if (run) {
-    // Counted from the main line's statuses: the server takes `stack_run` off a run's levels, merged ones too, once the
-    // run is over or a level leaves it.
     notes.push({
       key: "run",
       tone: "merge",
@@ -110,7 +94,7 @@ function stackNotes(s: Stack, all: Record<string, Task>, check: MergeCheck | nul
     })
   }
   const approvals = open.filter(mergeAwaitsApproval)
-  if (approvals.length)
+  if (approvals.length) {
     notes.push({
       key: "approve",
       tone: "merge",
@@ -119,6 +103,7 @@ function stackNotes(s: Stack, all: Record<string, Task>, check: MergeCheck | nul
       title: "Each level's merge is approved on its own, in its thread",
       opens: approvals[0],
     })
+  }
   const problems: Note[] = []
   for (const t of open) {
     if (t.status === "needs_attention")
@@ -186,10 +171,8 @@ function stackNotes(s: Stack, all: Record<string, Task>, check: MergeCheck | nul
       ),
       opens: next,
     })
-  else if (!next && open.length)
-    notes.push({ key: "next", tone: "next", icon: <Layers size={12} />, text: "Its main line has landed: the tasks beside it land on their own" })
+  else if (!next) notes.push({ key: "next", tone: "next", icon: <Layers size={12} />, text: "Its main line has landed: the tasks beside it land on their own" })
   if (check && !run && openMain(s).length) {
-    const near = ["in_review", "ready_for_merge"].includes(stackColumn(s))
     if (check.ok)
       notes.push({
         key: "merge",
@@ -198,7 +181,7 @@ function stackNotes(s: Stack, all: Record<string, Task>, check: MergeCheck | nul
         text: narrow ? "Ready to merge the whole stack: Merge the stack in its menu" : "Ready to merge the whole stack: drag it to Ready for merge",
         title: "Its levels then merge bottom first, as one run of the merge queue",
       })
-    else if (near && check.waiting.length)
+    else if (["in_review", "ready_for_merge"].includes(stackColumn(s)) && check.waiting.length)
       notes.push({
         key: "merge",
         tone: "faint",
@@ -217,11 +200,9 @@ function stackNotes(s: Stack, all: Record<string, Task>, check: MergeCheck | nul
   return notes
 }
 
-/** A part of the bar for each level, in landing order, in its status colour (pulsing while its agent works); a gap, then the tasks beside it. */
 function StackBar({ stack, project }: { stack: Stack; project?: Project | undefined }) {
   const part = (t: Task) => {
     const label = `${keyPrefix(t, project)}-${t.number} ${t.title} · ${statusLabel(t)}${t.running ? ", its agent is working" : ""}${failedChecks(t) ? ", checks failed" : ""}`
-    const closed = t.status === "done" && !isMerged(t)
     return (
       <button
         key={t.id}
@@ -239,7 +220,7 @@ function StackBar({ stack, project }: { stack: Stack; project?: Project | undefi
         <span
           className={clsx("block h-[6px] rounded-full", t.running && "animate-pulse-dot", failedChecks(t) && "ring-1 ring-red-400")}
           style={{
-            background: closed ? "var(--color-line-strong)" : STATUS_COLOR[t.status],
+            background: t.status === "done" && !isMerged(t) ? "var(--color-line-strong)" : STATUS_COLOR[t.status],
             opacity: t.running ? undefined : t.status === "todo" || t.status === "backlog" ? 0.45 : 1,
           }}
         />
@@ -259,10 +240,8 @@ function StackBar({ stack, project }: { stack: Stack; project?: Project | undefi
   )
 }
 
-/** Opens a gathered stack's menu at a right-click, or from its menu button (`button`). */
 export type OnStackMenu = (e: MouseEvent, stack: Stack, button?: boolean) => void
 
-/** A gathered stack's card on the kanban board. */
 export function StackCard({
   stack,
   hidden,
@@ -277,17 +256,12 @@ export function StackCard({
   onDragEnd,
 }: {
   stack: Stack
-  /** How many of its levels the filters leave out. */
   hidden: number
   project?: Project | undefined
-  /** Whether it can merge as a whole, on a host that can (API 153); null on one that can't. */
   check: MergeCheck | null
-  /** Its host keeps a stack's title and description (API 152). */
   meta: boolean
-  /** The level whose place in the column it takes, which a task dropped above it goes before. */
   anchor: string
   onSpread: () => void
-  /** Opens the stack's own thread (HE-105). */
   onThread: () => void
   onMenu: OnStackMenu
   onDragStart: (s: Stack) => void
@@ -298,12 +272,10 @@ export function StackCard({
   const narrow = useNarrow()
   const touch = useTouch()
   const open = !!panel && stack.tasks.some((t) => t.id === panel.taskId)
-  // HE-105: the stack's own thread, once it has one, off the board: its card shows it running or asking.
   const thread = Object.values(all).find((t) => isStackThread(t) && t.host_id === stack.bottom.host_id && stack.tasks.some((l) => l.id === t.parent_id))
   const threadAsks = thread?.status === "needs_attention"
   const attention = threadAsks || stack.tasks.some((t) => t.status === "needs_attention")
   const running = !!thread?.running || stack.tasks.some((t) => t.running)
-  // Levels that came into In review and haven't been opened since (HE-65).
   const fresh = stack.tasks.filter(unreadInReview)
   const notes = stackNotes(stack, all, check, hidden, narrow || touch)
   const opens = landsNext(stack) ?? stack.main.at(-1) ?? stack.bottom
@@ -311,7 +283,6 @@ export function StackCard({
   const draggable = !!check && openMain(stack).length > 0 && !narrow
   return (
     <div className="relative pb-3" data-stack={stack.key} data-drop-before={anchor}>
-      {/* The cards under it, as the edges of a pile. */}
       <span className="absolute inset-x-4 bottom-0 h-5 rounded-b-lg border border-line-strong bg-panel-2" />
       <span className="absolute inset-x-2 bottom-[6px] h-5 rounded-b-lg border border-line-strong bg-panel-2" />
       <div
@@ -439,7 +410,6 @@ export function StackCard({
   )
 }
 
-/** On a card of a spread stack: its place in the stack ("2 of 3", or "beside"), and the button that gathers it again. */
 export function StackTab({ stack, task, onGather }: { stack: Stack; task: Task; onGather: () => void }) {
   const i = stack.main.indexOf(task)
   const beside = i < 0
@@ -463,7 +433,6 @@ export function StackTab({ stack, task, onGather }: { stack: Stack; task: Task; 
   )
 }
 
-/** The top bar's switch that gathers or spreads every stack on the board at once. */
 export function StacksSwitch({ gathered, onChange, labelled }: { gathered: boolean; onChange: (gathered: boolean) => void; labelled: boolean }) {
   return (
     <button
@@ -487,7 +456,6 @@ export function StacksSwitch({ gathered, onChange, labelled }: { gathered: boole
   )
 }
 
-/** Edits a stack's title and description by hand (which pins them), or has the model write them again (API 152). */
 export function StackEditModal({ stack, onClose }: { stack: Stack; onClose: () => void }) {
   const b = stack.bottom
   const [title, setTitle] = useState(stackTitle(stack))
@@ -495,7 +463,6 @@ export function StackEditModal({ stack, onClose }: { stack: Stack; onClose: () =
   const [{ busy, error }, updateStack] = useMutation("tasks.updateStack")
   const err = error === null ? null : `Couldn't change the stack: ${error}`
   const send = (body: { title?: string | undefined; description?: string | undefined; regenerate?: boolean | undefined }) => {
-    // The bottom task comes back as an event too.
     void updateStack(b.host_id, { id: TaskId.make(b.id), ...body }).then((exit) => {
       if (Exit.isSuccess(exit)) onClose()
     })

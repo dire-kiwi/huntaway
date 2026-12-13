@@ -8,15 +8,7 @@ import { exitError, useAction } from "../../state/mutation"
 import { browserUrlAtom } from "../../state/prefs"
 import { after } from "../../state/timers"
 import { parseJson, toJson } from "../ui"
-import { BrowserBar, NoPage } from "./BrowserBar"
-
-// HE-62: the task's browser streamed from its host's headless Chrome (docs/plan/09-frontend.md, Browser). The socket
-// `/api/browser/<ticket>` (a ticket from `browser.open`, one per connection) sends the page as JPEG frames, each drawn on
-// the canvas and then acknowledged (the next comes after), and JSON frames for the page's address and title, its size,
-// a download of Chrome going, and the desktop app taking the page. The pane's size is the page's; the pointer, wheel,
-// keys and pasted text go back as JSON. The socket is on the task's host: the page's own server for its own tasks, else
-// through the hub's relay (`hostSocketUrl`, as the terminal's), which passes no query on, so the size and start address go
-// in `browser.open` too (HE-93).
+import { BrowserBar, field, isWeb, NoPage, numField, retryDelay, textField } from "./BrowserBar"
 
 type Conn =
   | { readonly state: "connecting" }
@@ -24,57 +16,31 @@ type Conn =
   | { readonly state: "installing"; readonly received: number; readonly total: number; readonly phase: string }
   | { readonly state: "desktop" }
   | { readonly state: "error"; readonly message: string }
-  /** The browser couldn't open: not tried again until the user says so. */
   | { readonly state: "failed"; readonly message: string }
 
-interface Page {
-  readonly url: string
-  readonly title: string
-  readonly loading: boolean
-}
-
-/** CDP's modifier bits: Alt 1, Control 2, Meta 4, Shift 8. */
 const modifiers = (e: { altKey: boolean; ctrlKey: boolean; metaKey: boolean; shiftKey: boolean }) =>
   (e.altKey ? 1 : 0) | (e.ctrlKey ? 2 : 0) | (e.metaKey ? 4 : 0) | (e.shiftKey ? 8 : 0)
-
 const BUTTONS = ["left", "middle", "right"] as const
 
-const field = (v: unknown, key: string): unknown => (typeof v === "object" && v !== null ? Reflect.get(v, key) : undefined)
-const str = (v: unknown, key: string): string => {
-  const x = field(v, key)
-  return typeof x === "string" ? x : ""
-}
-const numOf = (v: unknown, key: string): number => {
-  const x = field(v, key)
-  return typeof x === "number" && Number.isFinite(x) ? x : 0
-}
-
-/**
- * The page's point under the pointer: the frame fills the canvas's box keeping its shape, as `object-contain` draws it;
- * `vp` is the page's size the frames are of.
- */
 const pointIn = (cv: HTMLCanvasElement | null, vp: { readonly width: number; readonly height: number }, clientX: number, clientY: number) => {
-  if (!cv || cv.width === 0 || vp.width === 0) return null
+  if (!cv || !cv.width || !vp.width) return null
   const r = cv.getBoundingClientRect()
   const scale = Math.min(r.width / cv.width, r.height / cv.height)
   const x = (clientX - r.left - (r.width - cv.width * scale) / 2) / scale
   const y = (clientY - r.top - (r.height - cv.height * scale) / 2) / scale
-  if (x < 0 || y < 0 || x > cv.width || y > cv.height) return null
-  return { x: (x * vp.width) / cv.width, y: (y * vp.height) / cv.height }
+  return x < 0 || y < 0 || x > cv.width || y > cv.height ? null : { x: (x * vp.width) / cv.width, y: (y * vp.height) / cv.height }
 }
 
 export function BrowserStream({ task, onClose }: { task: Task; onClose: () => void }) {
-  // Retry, after the browser couldn't open, is a new stream.
   const [attempt, setAttempt] = useState(0)
   return <Stream key={attempt} task={task} onClose={onClose} onRetry={() => setAttempt((n) => n + 1)} />
 }
 
 function Stream({ task, onClose, onRetry }: { task: Task; onClose: () => void; onRetry: () => void }) {
   const [saved, save] = useAtom(browserUrlAtom(`${task.host_id}:${task.id}`))
-  // Where a browser the task doesn't have yet starts: the page it was last on here, else its preview.
   const start = useRef(saved ?? task.preview_url ?? "")
   const [conn, setConn] = useState<Conn>({ state: "connecting" })
-  const [page, setPage] = useState<Page>({ url: "", title: "", loading: false })
+  const [page, setPage] = useState({ url: "", title: "", loading: false })
   const [failure, setFailure] = useState<string | null>(null)
   const [hasFrame, setHasFrame] = useState(false)
   const box = useRef<HTMLDivElement>(null)
@@ -88,22 +54,20 @@ function Stream({ task, onClose, onRetry }: { task: Task; onClose: () => void; o
     const cv = canvas.current
     const ctx = cv?.getContext("2d")
     if (!el || !cv || !ctx) return undefined
-    const at: {
-      disposed: boolean
-      done: boolean
-      shown: boolean
-      ws: WebSocket | null
-      retries: number
-      cancelRetry: (() => void) | undefined
-      cancelResize: (() => void) | undefined
-    } = { disposed: false, done: false, shown: false, ws: null, retries: 0, cancelRetry: undefined, cancelResize: undefined }
+    const at: { disposed: boolean; done: boolean; shown: boolean; ws: WebSocket | null; retries: number; cancelRetry?: () => void; cancelResize?: () => void } =
+      {
+        disposed: false,
+        done: false,
+        shown: false,
+        ws: null,
+        retries: 0,
+      }
     const size = () => ({ width: Math.max(200, Math.round(el.clientWidth)), height: Math.max(150, Math.round(el.clientHeight)) })
     const send = (v: unknown) => {
       if (at.ws?.readyState === WebSocket.OPEN) at.ws.send(toJson(v))
     }
     sendRef.current = send
 
-    // Drawn, then acknowledged: the server sends the next frame after.
     const draw = (data: ArrayBuffer) => {
       createImageBitmap(new Blob([data], { type: "image/jpeg" })).then(
         (bitmap) => {
@@ -123,34 +87,31 @@ function Stream({ task, onClose, onRetry }: { task: Task; onClose: () => void; o
     }
 
     const handle = (frame: unknown) => {
-      switch (str(frame, "type")) {
+      switch (textField(frame, "type")) {
         case "page": {
-          const url = str(frame, "url")
-          setPage({ url: url === "about:blank" ? "" : url, title: str(frame, "title"), loading: field(frame, "loading") === true })
-          if (/^https?:/u.test(url)) save(url)
+          const url = textField(frame, "url")
+          setPage({ url: url === "about:blank" ? "" : url, title: textField(frame, "title"), loading: field(frame, "loading") === true })
+          if (isWeb(url)) save(url)
           return
         }
         case "viewport":
-          viewport.current = { width: numOf(frame, "width"), height: numOf(frame, "height") }
-          // The page shows: a later drop is tried again from the shortest wait.
+          viewport.current = { width: numField(frame, "width"), height: numField(frame, "height") }
           at.shown = true
           at.retries = 0
           setConn({ state: "open" })
           return
         case "installing":
-          setConn({ state: "installing", received: numOf(frame, "received"), total: numOf(frame, "total"), phase: str(frame, "phase") })
+          setConn({ state: "installing", received: numField(frame, "received"), total: numField(frame, "total"), phase: textField(frame, "phase") })
           return
         case "desktop":
           at.done = true
           setConn({ state: "desktop" })
           return
         case "error":
-          // Before the page shows, the browser couldn't open (no Chrome, its sandbox): trying again each second would
-          // only do the same, so it waits for the user's Retry.
           if (!at.shown) {
             at.done = true
-            setConn({ state: "failed", message: str(frame, "message") })
-          } else setFailure(str(frame, "message"))
+            setConn({ state: "failed", message: textField(frame, "message") })
+          } else setFailure(textField(frame, "message"))
           return
         default:
       }
@@ -159,7 +120,7 @@ function Stream({ task, onClose, onRetry }: { task: Task; onClose: () => void; o
     const retry = (why: string) => {
       at.retries += 1
       setConn({ state: "error", message: why })
-      at.cancelRetry = after(Math.min(10_000, 500 * 2 ** at.retries), connect)
+      at.cancelRetry = after(retryDelay(at.retries), connect)
     }
     const connect = () => {
       if (at.disposed) return
@@ -171,10 +132,7 @@ function Stream({ task, onClose, onRetry }: { task: Task; onClose: () => void; o
       )
       void run(opened).then((exit) => {
         if (at.disposed) return
-        if (!Exit.isSuccess(exit)) {
-          retry(exitError(exit) ?? "Can't reach the task's browser")
-          return
-        }
+        if (!Exit.isSuccess(exit)) return retry(exitError(exit) ?? "Can't reach the task's browser")
         const ws = new WebSocket(exit.value)
         ws.binaryType = "arraybuffer"
         at.ws = ws
@@ -193,13 +151,11 @@ function Stream({ task, onClose, onRetry }: { task: Task; onClose: () => void; o
       })
     }
 
-    // The page takes the pane's size, a moment after it stops changing.
     const ro = new ResizeObserver(() => {
       at.cancelResize?.()
       at.cancelResize = after(150, () => send({ type: "resize", ...size() }))
     })
     ro.observe(el)
-    // The wheel scrolls the page, not the panel (a passive listener couldn't stop that).
     const wheel = (e: WheelEvent) => {
       e.preventDefault()
       const p = pointIn(cv, viewport.current, e.clientX, e.clientY)
@@ -233,7 +189,6 @@ function Stream({ task, onClose, onRetry }: { task: Task; onClose: () => void; o
   }
 
   const key = (action: "down" | "up") => (e: KeyboardEvent<HTMLCanvasElement>) => {
-    // A paste is the page's: the paste event brings its text.
     if (action === "down" && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "v") return
     e.preventDefault()
     const typing = e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey
@@ -277,13 +232,11 @@ function Stream({ task, onClose, onRetry }: { task: Task; onClose: () => void; o
           onKeyUp={key("up")}
           onPaste={(e) => {
             const text = e.clipboardData.getData("text/plain")
-            if (text !== "") sendRef.current({ type: "text", text })
+            if (text) sendRef.current({ type: "text", text })
             e.preventDefault()
           }}
         />
-        {!shown && page.url === "" && conn.state !== "desktop" && conn.state !== "installing" && conn.state !== "error" && conn.state !== "failed" && (
-          <NoPage />
-        )}
+        {!shown && !page.url && conn.state === "connecting" && <NoPage />}
         {conn.state === "connecting" && !hasFrame && (
           <div className="absolute inset-x-0 top-3 flex justify-center text-[12px] text-muted">
             <Loader2 size={13} className="mr-1.5 animate-spin" /> Opening the task&apos;s browser…

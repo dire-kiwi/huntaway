@@ -13,65 +13,108 @@ import { HostId, type Agent, type AgentConfig, type AgentConfigPatch } from "@hu
 import { isAntigravity } from "@huntaway/shared"
 import { clsx } from "clsx"
 import { Exit } from "effect"
-import { Copy, Loader2, Plus, Trash2 } from "lucide-react"
+import { Copy, Plus, Trash2 } from "lucide-react"
 import { useMemo, useState } from "react"
+import { useBoard } from "../../state/board"
+import { runExit, useAction, useMutation } from "../../state/mutation"
 import { useShallow } from "../boardHelpers"
-import { board, useBoard } from "../../state/board"
-import { exitError, runExit, useAction, useMutation } from "../../state/mutation"
-import { Button, Field, Input, Modal, ModalFooter, useConfirm } from "../ui"
-import { CopyLoginModal, type CopyRequest } from "./hosts/CopyLoginModal"
-import { PanelHeading } from "./parts"
+import { Button, Field, Input, Modal, ModalFooter, Select, Toggle, useConfirm } from "../ui"
+import { hubMutate } from "./hosts/hub"
+import { hostNameOf, MissingHosts, PanelHeading, rejectExit, SaveFooter } from "./parts"
 
-// Copying a config's login to another host is 6.11's hosts/CopyLoginModal, given the board's hosts that run agents and
-// the hub's `hub.hosts.copyConfig` (`CopyLogin` below).
-
-/** The proxy fields a config's change sends. */
 type ProxyFields = Pick<AgentConfigPatch, "api_url" | "api_key" | "management_key">
 
-/** Rejects with why `exit` failed, for what shows a rejected promise's error (a confirm, the copy dialog). */
-const orReject = <A, E>(exit: Exit.Exit<A, E>): Promise<A> =>
-  Exit.isSuccess(exit) ? Promise.resolve(exit.value) : Promise.reject(new Error(exitError(exit) ?? "Stopped."))
-
-/** Copies a config's login through the hub (`hub.hosts.copyConfig`, on the board's own host), giving the entries copied. */
-const copyLogin = (r: CopyRequest): Promise<{ readonly files: ReadonlyArray<string> }> => {
-  const hub = board.get().localHostId
-  if (hub === null) return Promise.reject(new Error("This board's own host isn't known yet."))
-  const payload = {
-    config: r.config,
-    from_host: HostId.make(r.from_host),
-    to_host: HostId.make(r.to_host),
-    overwrite: r.overwrite,
-    ...(r.config_dir === undefined ? {} : { config_dir: r.config_dir }),
-  }
-  return runExit(mutate("hub.hosts.copyConfig", hub, payload))
-    .then(orReject)
-    .then((done) => ({ files: done.files ?? [] }))
-}
-
-/** Copying a config's login and settings to another host that runs agents and is connected, through the hub. */
 function CopyLogin({ from, onClose }: { from: ClaudeConfig; onClose: () => void }) {
   const hosts = useBoard((s) => s.hosts)
+  const configs = useBoard((s) => s.claudeConfigs)
   const targets = useMemo(() => configHosts(hosts).filter((h) => h.id !== from.host_id && h.connected), [hosts, from.host_id])
-  return <CopyLoginModal from={from} hosts={targets} copy={copyLogin} onClose={onClose} />
+  const baseDir = agentInfo(agentOf(from)).dir
+  const fromDir = from.config_dir || baseDir
+  const [to, setTo] = useState(targets[0]?.id ?? "")
+  const existing = configs.find((c) => c.host_id === to && c.name === from.name)
+  const [dir, setDir] = useState(fromDir)
+  const [overwrite, setOverwrite] = useState(false)
+  const [{ busy, error: err }, run] = useAction()
+  const [done, setDone] = useState<ReadonlyArray<string> | null>(null)
+  const fromName = hosts.find((h) => h.id === from.host_id)?.name
+  const submit = () =>
+    void run(
+      hubMutate("hub.hosts.copyConfig", {
+        config: from.name,
+        from_host: HostId.make(from.host_id),
+        to_host: HostId.make(to),
+        overwrite,
+        ...(existing ? {} : { config_dir: dir }),
+      }),
+    ).then((exit) => Exit.isSuccess(exit) && setDone(exit.value.files ?? []))
+  return (
+    <Modal title={`Copy "${from.name}" login from ${fromName ?? "this host"}`} onClose={onClose}>
+      <div className="space-y-4 text-[12.5px]">
+        <p className="text-muted">
+          {agentOf(from) === "codex"
+            ? "Copies the Codex login (auth.json), config.toml, AGENTS.md, skills, rules and prompts from "
+            : "Copies the Claude credentials, settings, skills, agents, commands and plugins from "}
+          <span className="font-mono">{fromDir}</span>. Session history and caches stay behind.
+        </p>
+        {targets.length === 0 ? (
+          <p className="text-faint">No other host can take it.</p>
+        ) : (
+          <Field label="To host">
+            <Select value={to} onChange={setTo} className="h-8 w-full rounded-md border border-line bg-panel px-2 text-[13px] outline-none">
+              {targets.map((h) => (
+                <option key={h.id} value={h.id}>
+                  {h.name}
+                </option>
+              ))}
+            </Select>
+          </Field>
+        )}
+        {existing ? (
+          <div className="space-y-2">
+            <div className="text-muted">
+              Into its existing "{from.name}" config at <span className="font-mono">{existing.config_dir || baseDir}</span>.
+            </div>
+            <Toggle checked={overwrite} onChange={setOverwrite} label="Replace an existing login there" />
+          </div>
+        ) : (
+          to && (
+            <Field label="Config directory on that host" hint={`A "${from.name}" config is created there with this directory.`}>
+              <Input value={dir} onChange={(e) => setDir(e.target.value)} className="font-mono text-[12px]" />
+            </Field>
+          )
+        )}
+        <ModalFooter className="space-y-4">
+          {err && <div className="rounded bg-red-500/10 p-2 text-red-300">{err}</div>}
+          {done && <div className="rounded bg-emerald-500/10 p-2 text-emerald-300">Copied {done.join(", ")}.</div>}
+          <div className="flex justify-end gap-2">
+            <Button variant="ghost" onClick={onClose}>
+              {done ? "Close" : "Cancel"}
+            </Button>
+            {!done && (
+              <Button variant="primary" disabled={busy || !to} onClick={submit}>
+                Copy login
+              </Button>
+            )}
+          </div>
+        </ModalFooter>
+      </div>
+    </Modal>
+  )
 }
 
-/** Hosts that can run agents, which keep agent configs of their own. */
 export const configHosts = (hosts: Board["hosts"]): Board["hosts"][number][] => hosts.filter((h) => canRunAgents(h))
-
-/** A config's directory, with its agent's default for a blank one. */
 export const configDir = (c: Pick<ClaudeConfig, "config_dir" | "agent">): string => c.config_dir || agentInfo(agentOf(c)).dir
-
-/** The proxy a Claude Code config's agents go through: its own, or the one its settings.json sets. */
 export const configProxy = (c: Pick<ClaudeConfig, "agent" | "api_url" | "settings_api_url">): string | null =>
   agentOf(c) === "claude" ? c.api_url || c.settings_api_url || null : null
 
-/** Marks a config that runs Codex or an ACP agent rather than Claude Code, or one whose agents go through a proxy. */
 export function AgentBadge({ config }: { config: ClaudeConfig }) {
   const proxy = configProxy(config)
   if (proxy) {
-    const how = config.api_url ? "" : " (set in its settings.json)"
     return (
-      <span className="shrink-0 rounded bg-white/5 px-1 py-px text-[10.5px] text-muted" title={`Its agents go through ${proxy}${how}`}>
+      <span
+        className="shrink-0 rounded bg-white/5 px-1 py-px text-[10.5px] text-muted"
+        title={`Its agents go through ${proxy}${config.api_url ? "" : " (set in its settings.json)"}`}
+      >
         Proxy
       </span>
     )
@@ -84,11 +127,6 @@ export function AgentBadge({ config }: { config: ClaudeConfig }) {
       {agentInfo(agent).short}
     </span>
   )
-}
-
-/** Profiles on the config's host that use it. */
-function useUsedBy(c: ClaudeConfig): string[] {
-  return useBoard(useShallow((s) => s.profiles.filter((p) => p.host_id === c.host_id && p.claude_config_ids.includes(c.id)).map((p) => p.name)))
 }
 
 function ConfigRow({
@@ -104,21 +142,17 @@ function ConfigRow({
   onEdit: () => void
   onCopy: () => void
 }) {
-  const usedBy = useUsedBy(config)
-  // An ACP agent's login isn't copied, and of their plan limits only Antigravity's can be read.
+  const usedBy = useBoard(
+    useShallow((s) => s.profiles.filter((p) => p.host_id === config.host_id && p.claude_config_ids.includes(config.id)).map((p) => p.name)),
+  )
   const acp = agentOf(config) === "acp"
-  const canShowUsage = !acp || isAntigravity(config)
-  // Through a proxy, which picks the account, there's no one window to restart.
-  const canRestart = !acp && !configProxy(config)
-  // Usage that's been fetched and has no session limit: a plan without the 5-hour window.
+  const proxy = configProxy(config)
   const noWindow = useBoard((s) => {
     const u = s.usage[usageKey(config.host_id, config.id)]
     return !!u && !u.error && u.limits.length > 0 && !u.limits.some((l) => l.id === "session")
   })
   const [{ error: err }, update] = useMutation("configs.update")
-  const set = (patch: { show_usage?: boolean; restart_window?: boolean }): void => {
-    void update(config.host_id, { id: config.id, patch })
-  }
+  const set = (patch: { show_usage?: boolean; restart_window?: boolean }): void => void update(config.host_id, { id: config.id, patch })
   const confirm = useConfirm()
   const remove = (): void => {
     const used = usedBy.length ? ` It's taken off ${usedBy.join(", ")}; their threads that used it switch to the profile's default.` : ""
@@ -127,7 +161,7 @@ function ConfigRow({
       body: `Delete the config "${config.name}"? The directory itself stays.${used}`,
       action: "Delete config",
       danger: true,
-      onConfirm: () => runExit(mutate("configs.delete", config.host_id, { id: config.id })).then(orReject),
+      onConfirm: () => runExit(mutate("configs.delete", config.host_id, { id: config.id })).then((e) => rejectExit(e)),
     })
   }
   return (
@@ -140,11 +174,11 @@ function ConfigRow({
           <span className="font-mono">{configDir(config)}</span>
           {usedBy.length > 0 && ` · ${usedBy.join(", ")}`}
         </div>
-        {canShowUsage && (
+        {(!acp || isAntigravity(config)) && (
           <label
             className="flex shrink-0 items-center gap-1.5 text-[11.5px] text-muted"
             title={
-              configProxy(config)
+              proxy
                 ? "Check the proxy's Claude accounts' plan limits (with its management key) and show what's left in the sidebar, for the profiles that use it."
                 : "Check this login's plan limits and show what's left in the sidebar, for the profiles that use it. Off on new hosts, so copies of a login don't all ask."
             }
@@ -153,7 +187,7 @@ function ConfigRow({
             Show usage
           </label>
         )}
-        {canRestart && (
+        {!acp && !proxy && (
           <label
             className={clsx("flex shrink-0 items-center gap-1.5 text-[11.5px]", noWindow ? "text-faint" : "text-muted")}
             title={
@@ -189,7 +223,6 @@ interface Editing {
   name?: string | undefined
 }
 
-/** Every host's agent configs (Claude Code, Codex or an ACP agent), shown together by name. */
 export function ClaudeConfigsPanel() {
   const configs = useBoard((s) => s.claudeConfigs)
   const hosts = useBoard((s) => s.hosts)
@@ -197,7 +230,6 @@ export function ClaudeConfigsPanel() {
   const [editing, setEditing] = useState<Editing | null>(null)
   const [copying, setCopying] = useState<ClaudeConfig | null>(null)
   const names = useMemo(() => [...new Set(configs.map((c) => c.name))].toSorted((a, b) => a.localeCompare(b)), [configs])
-  const hostName = (id: string): string => hosts.find((h) => h.id === id)?.name ?? id.slice(0, 8)
   const first = online.find((h) => h.local) ?? online[0]
   if (!first) return null
   return (
@@ -226,7 +258,6 @@ export function ClaudeConfigsPanel() {
       <div className="mt-5 space-y-3">
         {names.map((name) => {
           const rows = configs.filter((c) => c.name === name)
-          const missing = online.filter((h) => !rows.some((c) => c.host_id === h.id))
           return (
             <div key={name} className="rounded-xl border border-line">
               <div className="border-b border-line px-4 py-2.5 text-[13px] font-medium">{name}</div>
@@ -234,22 +265,13 @@ export function ClaudeConfigsPanel() {
                 <ConfigRow
                   key={`${c.host_id}:${c.id}`}
                   config={c}
-                  label={hostName(c.host_id)}
+                  label={hostNameOf(hosts, c.host_id)}
                   canCopy={online.length > 1}
                   onEdit={() => setEditing({ host: c.host_id, config: c })}
                   onCopy={() => setCopying(c)}
                 />
               ))}
-              {missing.length > 0 && (
-                <div className="flex flex-wrap items-center gap-2 border-t border-line px-4 py-2 text-[11.5px] text-faint">
-                  Not set up on:
-                  {missing.map((h) => (
-                    <button key={h.id} className="text-accent hover:underline" onClick={() => setEditing({ host: h.id, name })}>
-                      {h.name}
-                    </button>
-                  ))}
-                </div>
-              )}
+              <MissingHosts hosts={online.filter((h) => !rows.some((c) => c.host_id === h.id))} onAdd={(host) => setEditing({ host, name })} />
             </div>
           )
         })}
@@ -261,10 +283,8 @@ export function ClaudeConfigsPanel() {
   )
 }
 
-/** One host's Claude configs, for its page. */
 export function HostClaudeConfigs({ hostId, canCopy }: { hostId: string; canCopy: boolean }) {
-  const all = useBoard((s) => s.claudeConfigs)
-  const configs = all.filter((c) => c.host_id === hostId)
+  const configs = useBoard((s) => s.claudeConfigs).filter((c) => c.host_id === hostId)
   const [editing, setEditing] = useState<Editing | null>(null)
   const [copying, setCopying] = useState<ClaudeConfig | null>(null)
   return (
@@ -325,11 +345,9 @@ function ConfigForm({
   onDone: (c: AgentConfig) => void
   onCancel: () => void
 }) {
-  // A config set up on another host under this name keeps its agent here.
   const sameName = useBoard((s) => s.claudeConfigs.find((c) => presetName && c.name === presetName))
   const [agent, setAgentState] = useState<Agent>(agentOf(initial ?? sameName))
   const defaultDir = (a: Agent): string => {
-    // An ACP agent's is its own unless one is given.
     if (a === "acp") return ""
     const base = agentInfo(a).dir
     return presetName ? `${base}-${presetName.toLowerCase().replace(/[^a-z0-9]+/g, "-")}` : base
@@ -338,39 +356,31 @@ function ConfigForm({
   const [dir, setDir] = useState(initial?.config_dir ?? defaultDir(agent))
   const [command, setCommand] = useState(initial?.command ?? "")
   const [apiUrl, setApiUrl] = useState(initial?.api_url ?? "")
-  // The keys are never sent back: blank keeps the saved one.
   const [apiKey, setApiKey] = useState("")
   const [managementKey, setManagementKey] = useState("")
   const [{ busy, error: err }, run] = useAction()
   const setAgent = (a: Agent): void => {
-    // Follow the agent while the directory is still the default one.
     if (!initial && dir === defaultDir(agent)) setDir(defaultDir(a))
     setAgentState(a)
   }
   const info = agentInfo(agent)
   const proxied = agent === "claude" && !!apiUrl.trim()
-  // A proxy its settings.json sets, as it was when the form opened: its usage needs the management key too.
   const settingsProxy = agent === "claude" && !proxied && initial?.settings_api_url && initial.config_dir === dir.trim() ? initial.settings_api_url : null
   const mgmtKey = managementKey.trim() ? { management_key: managementKey.trim() } : {}
-  /** What to send about the proxy: cleared (keys too) when it's taken away or the agent isn't Claude Code. */
   const proxyFields = (): ProxyFields => {
-    // The management key stays for the proxy settings.json sets.
     if (settingsProxy) return { ...(initial?.api_url ? { api_url: null, api_key: null } : {}), ...mgmtKey }
     if (!proxied) return initial?.api_url ? { api_url: null, api_key: null, management_key: null } : {}
-    return {
-      api_url: apiUrl.trim(),
-      ...(apiKey.trim() ? { api_key: apiKey.trim() } : {}),
-      ...mgmtKey,
-    }
+    return { api_url: apiUrl.trim(), ...(apiKey.trim() ? { api_key: apiKey.trim() } : {}), ...mgmtKey }
   }
   const submit = (): void => {
-    // A double press while it's saving does nothing, as before.
     if (busy) return
-    // Only an ACP config has a command: blank is the default, `agy acp`.
     const config = { name: name.trim(), config_dir: dir.trim(), agent, ...(agent === "acp" ? { command: command.trim() || null } : {}), ...proxyFields() }
     void run(initial ? mutate("configs.update", hostId, { id: initial.id, patch: config }) : mutate("configs.create", hostId, { config })).then((exit) => {
       if (Exit.isSuccess(exit)) onDone(exit.value)
     })
+  }
+  const onEnter = (e: React.KeyboardEvent) => {
+    if (e.key === "Enter" && name.trim()) submit()
   }
   return (
     <div className="space-y-3">
@@ -409,9 +419,7 @@ function ConfigForm({
             value={command}
             placeholder={ACP_DEFAULT_COMMAND}
             onChange={(e) => setCommand(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" && name.trim()) submit()
-            }}
+            onKeyDown={onEnter}
           />
         </Field>
       )}
@@ -444,9 +452,7 @@ function ConfigForm({
           value={dir}
           placeholder={agent === "acp" ? info.dir : undefined}
           onChange={(e) => setDir(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" && name.trim()) submit()
-          }}
+          onKeyDown={onEnter}
         />
       </Field>
       {agent === "claude" && (
@@ -463,18 +469,16 @@ function ConfigForm({
         </Field>
       )}
       {proxied && (
-        <>
-          <Field label="Proxy API key" help="One of the proxy's client keys (ANTHROPIC_AUTH_TOKEN). It stays on the host.">
-            <Input
-              type="password"
-              autoComplete="off"
-              className="font-mono text-[12px]"
-              value={apiKey}
-              placeholder={initial?.has_api_key ? "Saved; type a new one to replace it" : "sk-…"}
-              onChange={(e) => setApiKey(e.target.value)}
-            />
-          </Field>
-        </>
+        <Field label="Proxy API key" help="One of the proxy's client keys (ANTHROPIC_AUTH_TOKEN). It stays on the host.">
+          <Input
+            type="password"
+            autoComplete="off"
+            className="font-mono text-[12px]"
+            value={apiKey}
+            placeholder={initial?.has_api_key ? "Saved; type a new one to replace it" : "sk-…"}
+            onChange={(e) => setApiKey(e.target.value)}
+          />
+        </Field>
       )}
       {settingsProxy && (
         <div className="text-[12px] text-faint">
@@ -502,30 +506,22 @@ function ConfigForm({
           />
         </Field>
       )}
-      <ModalFooter className="space-y-3">
-        {err && <div className="text-xs text-red-400">{err}</div>}
-        <div className="flex justify-end gap-2">
-          <Button variant="ghost" onClick={onCancel}>
-            Cancel
-          </Button>
-          <Button variant="primary" disabled={!name.trim() || busy} onClick={submit}>
-            {busy && <Loader2 size={13} className="animate-spin" />} {initial ? "Save" : "Add config"}
-          </Button>
-        </div>
-      </ModalFooter>
+      <SaveFooter
+        error={err}
+        onCancel={onCancel}
+        submitLabel={initial ? "Save" : "Add config"}
+        busy={busy}
+        spin
+        disabled={!name.trim() || busy}
+        onSubmit={submit}
+      />
     </div>
   )
 }
 
-/**
- * Pick which of a host's Claude configs to use, in order: the first is the default, and with
- * more than one, new tasks ask which to use.
- */
 export function ConfigPicker({ hostId, value, onChange }: { hostId: string; value: ReadonlyArray<string>; onChange: (ids: string[]) => void }) {
-  const all = useBoard((s) => s.claudeConfigs)
-  const configs = all.filter((c) => c.host_id === hostId)
+  const configs = useBoard((s) => s.claudeConfigs).filter((c) => c.host_id === hostId)
   const [adding, setAdding] = useState(false)
-  // Picked ones first, in their order, then the rest.
   const rows = [...value.map((id) => configs.find((c) => c.id === id)).filter((c): c is ClaudeConfig => !!c), ...configs.filter((c) => !value.includes(c.id))]
   const picked = value.filter((id) => configs.some((c) => c.id === id))
   const toggle = (id: string, on: boolean): void => onChange(on ? [...picked, id] : picked.filter((x) => x !== id))

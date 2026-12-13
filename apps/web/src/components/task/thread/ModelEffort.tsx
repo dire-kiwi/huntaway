@@ -1,4 +1,3 @@
-// The thread's model and effort, in its message box beside the permission mode: what its next run starts with.
 import type { HostTask as Task } from "@huntaway/client"
 import { Effort } from "@huntaway/contracts"
 import { Schema } from "effect"
@@ -8,13 +7,12 @@ import { useBoard } from "../../../state/board"
 import { useMutation } from "../../../state/mutation"
 import { useProject } from "../../boardHelpers"
 import { ModelPicker } from "../../layout/newTask/ModelPicker"
-import { ModelFallbackBadge } from "../ModelFallback"
 import { Select } from "../../ui"
+import { ModelFallbackBadge } from "../ModelFallback"
 import { useThreadConfig } from "../view/hooks"
 
 const pickerClass =
   "h-6 min-w-0 max-w-40 shrink rounded-md border border-line bg-transparent px-1 text-[11.5px] text-muted outline-none hover:border-line-strong hover:bg-white/5"
-
 const isEffort = Schema.is(Effort)
 
 export function ModelEffort({ task }: { task: Task }) {
@@ -23,7 +21,6 @@ export function ModelEffort({ task }: { task: Task }) {
   const profileModel = useBoard((s) => s.profiles.find((p) => p.host_id === task.host_id && p.id === task.profile_id)?.default_model)
   const hostModel = useBoard((s) => s.hostSettings[task.host_id]?.default_model)
   const threadConfig = useThreadConfig(task).current
-  // A Codex or ACP config's models (`configs.models`), or Claude's aliases.
   const models = useAgentModels(task.host_id, threadConfig)
   const [changing, setChanging] = useState("")
   const [{ error }, update] = useMutation("tasks.update")
@@ -40,7 +37,6 @@ export function ModelEffort({ task }: { task: Task }) {
         placeholder={modelPlaceholder(threadConfig)}
         commitOnBlur
         className={pickerClass}
-        // What the default resolves to; with none set (cleared in the host settings), the one its own latest reply came from.
         inherited={inheritedModel(threadConfig, models, project?.model, profileModel, hostModel) || (task.model ? null : task.context?.model)}
         onChange={(m) => change({ model: m || null }, "model")}
       />

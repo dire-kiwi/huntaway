@@ -1,22 +1,18 @@
-// Rewinding a task to before one of its turns: its files go back to the checkpoint taken before the turn, and optionally
-// its branch and its agent's conversation (on the agent's next run). The composer's `/rewind` (HE-101) lists the
-// messages to pick from first.
-import { History, Loader2 } from "lucide-react"
-import { clsx } from "clsx"
-import { Exit } from "effect"
-import { useState, type KeyboardEvent } from "react"
 import { splitAttachments, type HostTask as Task } from "@huntaway/client"
 import type { RewindResult, Turn } from "@huntaway/contracts"
+import { clsx } from "clsx"
+import { Exit } from "effect"
+import { History, Loader2 } from "lucide-react"
+import { useState, type KeyboardEvent } from "react"
 import { composerDraftAtom, composerDraftKey } from "../../state/drafts"
 import { useMutation } from "../../state/mutation"
 import { registry } from "../../state/registry"
-import { Ago, Button, Modal } from "../ui"
+import { Ago, Button, ErrorBox, Modal } from "../ui"
 import { rewindChoices } from "./rewindCommand"
 import { hasTurns, turnStat, useTurns } from "./turns"
 
 const short = (sha: string) => sha.slice(0, 8)
 
-/** Asks how far to rewind to before `turn`, and does it. `head` is the worktree's HEAD now. */
 export function RewindDialog({
   task,
   turn,
@@ -28,13 +24,11 @@ export function RewindDialog({
   turn: Turn
   head: string | null | undefined
   onClose: () => void
-  /** After it's done, with whether the conversation went back too. */
   onDone?: ((r: RewindResult, conversation: boolean) => void) | undefined
 }) {
   const [{ busy, error: err }, rewind] = useMutation("checkpoints.rewind")
   const convo = turn.rewind.ok ? turn.rewind.conversation : null
   const [conversation, setConversation] = useState(!!convo?.ok)
-  // The branch has moved on since: commits were made (or pulled) after the turn started.
   const beforeHead = turn.before_head
   const moved = !!beforeHead && !!head && beforeHead !== head
   const [branch, setBranch] = useState(false)
@@ -88,7 +82,7 @@ export function RewindDialog({
             </span>
           </label>
         )}
-        {err && <div className="rounded bg-red-500/10 p-2 text-[12px] whitespace-pre-wrap text-red-300">{err}</div>}
+        {err && <ErrorBox className="text-[12px]">{err}</ErrorBox>}
         <div className="flex justify-end gap-2 pt-1">
           <Button variant="ghost" onClick={onClose}>
             Cancel
@@ -102,11 +96,9 @@ export function RewindDialog({
   )
 }
 
-/** Over the composer: the agent's next run takes its conversation back to before a turn. */
 export function RewindNote({ task }: { task: Task }) {
   const [{ error: err }, cancelRewind] = useMutation("checkpoints.cancelRewind")
   if (!task.rewind) return null
-  const keep = () => void cancelRewind(task.host_id, { task_id: task.id })
   return (
     <div className="mb-2 flex items-start gap-2 rounded-lg border border-line bg-panel px-3 py-2 text-[12px] text-muted">
       <History size={13} className="mt-0.5 shrink-0 text-accent" />
@@ -114,17 +106,17 @@ export function RewindNote({ task }: { task: Task }) {
         The agent's next run carries on from before turn {task.rewind.turn}: its conversation won't have that message or what came after.
         {err && <span className="block text-red-400">{err}</span>}
       </span>
-      <button className="shrink-0 text-faint hover:text-fg" onClick={keep} title="Keep the whole conversation: only the files were rewound">
+      <button
+        className="shrink-0 text-faint hover:text-fg"
+        onClick={() => void cancelRewind(task.host_id, { task_id: task.id })}
+        title="Keep the whole conversation: only the files were rewound"
+      >
         Keep the conversation
       </button>
     </div>
   )
 }
 
-/**
- * After a rewind that took the conversation back: the message rewound to goes into the task's composer (ahead of what's
- * there), to edit and send again. Not the board's own messages (a review's issues, say).
- */
 export function rewound(task: Task, r: RewindResult, conversation: boolean) {
   if (!conversation || r.message.auto || !r.message.text?.trim()) return
   const { text, files } = splitAttachments(r.message.text.trim())
@@ -133,18 +125,15 @@ export function rewound(task: Task, r: RewindResult, conversation: boolean) {
   registry.set(atom, { text: d?.text.trim() ? `${text}\n\n${d.text}` : text, files: [...files, ...(d?.files ?? [])] })
 }
 
-/** Up and Down move between the list's buttons. */
 function arrows(e: KeyboardEvent<HTMLElement>) {
   if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return
   const all = Array.from(e.currentTarget.querySelectorAll<HTMLButtonElement>("button:not(:disabled)"))
   if (!all.length) return
   e.preventDefault()
   const at = all.findIndex((b) => b === document.activeElement)
-  const next = e.key === "ArrowDown" ? (at + 1) % all.length : (at - 1 + all.length) % all.length
-  all[at === -1 ? 0 : next]?.focus()
+  all[at === -1 ? 0 : (at + (e.key === "ArrowDown" ? 1 : -1) + all.length) % all.length]?.focus()
 }
 
-/** The messages `/rewind` can go back to before, newest first; picking one asks how far, as the thread's mark does. */
 function RewindPicker({ task, onPick, onClose }: { task: Task; onPick: (t: Turn) => void; onClose: () => void }) {
   const { data, error } = useTurns(task)
   const choices = data ? rewindChoices(data.turns) : []
@@ -202,10 +191,6 @@ function RewindPicker({ task, onPick, onClose }: { task: Task; onPick: (t: Turn)
   )
 }
 
-/**
- * `/rewind`: the messages to pick from, then how far to go back to before the one picked (its Cancel goes back to the
- * list). Once it's done, the message is in the composer to reword (`rewound`).
- */
 export function RewindCommand({ task, onClose }: { task: Task; onClose: () => void }) {
   const [picked, setPicked] = useState<Turn | null>(null)
   const { data } = useTurns(task)

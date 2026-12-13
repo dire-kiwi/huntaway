@@ -1,7 +1,3 @@
-// A task's document for one of its labels (a plan, artifact or diagram), as its agent writes it (6.2; the old
-// components/task/Document.tsx: the labels' names and badges are documentInfo.tsx). Read with @huntaway/client's
-// `taskDocumentAtom`, again as the task's `document_at` changes. HE-122: read only, as the agents publish their documents
-// with the docs server now: older tasks' are shown as they were, with no answers to send or changes to ask for.
 import { useAtomValue } from "@effect/atom-react"
 import { taskDocumentAtom, type DocumentType, type HostTask as Task } from "@huntaway/client"
 import { type Item as ThreadItem } from "@huntaway/contracts"
@@ -11,19 +7,15 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { documentInfo } from "./documentInfo"
 import { followsFrameInput, frameDoc, fromFrame, openable, trackBoardInput } from "./htmlFrame"
 import { diagramImage, renderMermaid, svgWidth, withPlanDiagrams } from "./mermaid"
-import { readFields, type PlanAnswers, type PlanField } from "./planAnswers"
 import { isWholePage, themedPlan } from "./planTheme"
 import planCss from "./planTheme.css?raw"
-import { useThreadView } from "./thread/threadView"
 import { Composer } from "./thread/Composer"
 import { Markdown } from "./thread/Markdown"
+import { useThreadView } from "./thread/threadView"
 import { Button, copyText, download, errorText, IconButton, OpenLinkBar, RunningDot, Select, timeAgo } from "../ui"
 
-/**
- * What the agent last said, as the server's `last_assistant_text` finds it, from the thread's items: its latest
- * assistant message in the main conversation, its text blocks (items of their own, `legacy:<message>:<block>`) joined,
- * or a turn's result text no message said.
- */
+const messageOf = (id: string) => /^legacy:(\d+)(?::|$)/.exec(id)?.[1]
+
 function lastReply(items: ReadonlyArray<ThreadItem> | undefined): string | null {
   const said = (items ?? []).filter((i): i is Extract<ThreadItem, { type: "assistant_message" }> => i.type === "assistant_message" && !i.parent_id)
   const last = said.at(-1)
@@ -33,34 +25,18 @@ function lastReply(items: ReadonlyArray<ThreadItem> | undefined): string | null 
   return text.join("\n") || null
 }
 
-/** The message a thread item's id (`legacy:<message>[:<block>]`) is of. */
-const messageOf = (id: string) => /^legacy:(\d+)(?::|$)/.exec(id)?.[1]
-
-/**
- * A task's document for one of its labels (a plan, artifact or diagram), as its agent writes it, with
- * the versions from earlier turns, read only (HE-122), and the composer to talk to the agent.
- */
-/** A plan shown as it is: its questions can't be answered (HE-122). */
-const READ_ONLY = { readOnly: true, key: null, answers: (): PlanAnswers => ({}), onForm: () => {} }
-
 export function DocumentView({ task, label: type, onShowThread }: { task: Task; label: DocumentType; onShowThread: () => void }) {
-  // Keyed by the task and label, so another starts over.
   const info = documentInfo(type)
-  // Null follows the latest version.
   const [picked, setPicked] = useState<number | null>(null)
   const view = useAtomValue(taskDocumentAtom({ host_id: task.host_id, task_id: task.id, label: type, version: picked }))
   const doc = view.doc
   const [failed, setErr] = useState<string | null>(null)
   const err = failed ?? view.failed
-  // A link the document asked to open that didn't follow the user's own click in it (see HtmlFrame): the user decides.
   const [asked, setAsked] = useState<string | null>(null)
   const [source, setSource] = useState(false)
   const [svg, setSvg] = useState<string | null>(null)
-
-  // From the thread's items (thread/threadView.ts).
   const items = useThreadView(task).snap?.items
   const reply = useMemo(() => (task.running ? null : lastReply(items)), [items, task.running])
-  // The agent's last reply covers the bottom of the document, so it's closed until asked for.
   const [showReply, setShowReply] = useState(false)
 
   const versions = doc?.versions ?? []
@@ -68,14 +44,11 @@ export function DocumentView({ task, label: type, onShowThread }: { task: Task; 
   const current = versions.find((v) => v.version === doc?.version)
   const content = doc?.content ?? null
   const writing = !!current?.open && task.running
-  // A plan in the board's theme, with its components, unless it's a whole page of its own.
   const ownPage = content !== null && (type === "artifact" || (type === "plan" && isWholePage(content)))
   const themed = type === "plan" && content !== null && !ownPage
 
   const frame = useRef<HTMLIFrameElement>(null)
   const page = useMemo(() => (themed ? themedPlan(content, planCss) : content), [content, themed])
-  // A plan or diagram runs to the bottom, under the reply and the composer, and leaves room (`inset`) to
-  // scroll clear of them. A page of its own design (an artifact) is often sized to the window, so it stops above them.
   const floating = !ownPage
   const overlay = useRef<HTMLDivElement>(null)
   const [height, setHeight] = useState(0)
@@ -183,7 +156,7 @@ export function DocumentView({ task, label: type, onShowThread }: { task: Task; 
           <HtmlFrame
             frame={frame}
             html={themed ? content : (page ?? content)}
-            plan={themed ? READ_ONLY : undefined}
+            themed={themed}
             inset={inset}
             title={`${info.label}: ${task.title}`}
             onAsk={setAsked}
@@ -233,65 +206,42 @@ export function DocumentView({ task, label: type, onShowThread }: { task: Task; 
   )
 }
 
-/**
- * An HTML page in a sandboxed frame: its scripts run, but in an origin of their own, so it can't
- * reach the board (or its token), nor show alerts or prompts (no allow-modals) that would pass for the app's own. It
- * keeps its scroll position as the page changes, and leaves `inset` pixels at its bottom for what covers it. With
- * `plan`, `html` is a plan's content, shown in the theme, with the answers to its questions that haven't been sent put
- * back in each time it loads.
- *
- * It has no allow-popups: its links and window.open ask the board (iaOpen, see linksInNewTabs), which opens a web link
- * at once only when that follows the user's own click or key press in the frame, and otherwise passes it to `onAsk`.
- * In the desktop app, which has no popup blocker, a page could otherwise send its contents out in a link as it loads.
- */
 function HtmlFrame({
   frame,
   html,
   title,
   inset,
-  plan,
+  themed,
   onAsk,
 }: {
   frame: RefObject<HTMLIFrameElement | null>
   html: string
   title: string
   inset: number
+  themed: boolean
   onAsk: (url: string) => void
-  plan?:
-    | {
-        readOnly: boolean
-        key: string | null
-        answers: () => PlanAnswers
-        onForm: (fields: PlanField[], user: boolean, key: string | null, dropped: string[]) => void
-      }
-    | undefined
 }) {
   const scroll = useRef(0)
   const bottom = useRef(inset)
-  const form = useRef(plan?.onForm)
   const ask = useRef(onAsk)
-  // The answers as they are when the plan is built (below), not as they were when this drew.
-  const answersNow = useRef(plan?.answers)
+  const isThemed = useRef(themed)
   useLayoutEffect(() => {
     bottom.current = inset
-    form.current = plan?.onForm
     ask.current = onAsk
-    answersNow.current = plan?.answers
+    isThemed.current = themed
   })
   useEffect(() => {
     trackBoardInput()
     const onMessage = (e: MessageEvent) => {
-      // From the frame or an <ia-html> in it.
       if (typeof e.data?.iaOpen === "string" && fromFrame(frame.current, e.source)) {
         const url = e.data.iaOpen
         if (!openable(url)) return
         if (followsFrameInput(frame.current)) window.open(url, "_blank", "noopener,noreferrer")
-        // Asked only after some input of the user's (a page asking as it loads is ignored), where that can be told.
         else if (navigator.userActivation?.isActive) ask.current(url)
         return
       }
       if (e.source !== frame.current?.contentWindow) return
-      if (form.current && typeof e.data?.iaDiagram === "string" && typeof e.data.source === "string") {
+      if (isThemed.current && typeof e.data?.iaDiagram === "string" && typeof e.data.source === "string") {
         const target = frame.current.contentWindow
         const id = e.data.iaDiagram
         void renderMermaid(e.data.source).then(
@@ -300,29 +250,18 @@ function HtmlFrame({
         )
       }
       if (typeof e.data?.iaScroll === "number") scroll.current = e.data.iaScroll
-      const fields = readFields(e.data)
-      if (!fields || !form.current) return
-      const dropped = Array.isArray(e.data.iaFormDropped) ? e.data.iaFormDropped.filter((n: unknown) => typeof n === "string") : []
-      form.current(fields, e.data.iaFormUser === true, typeof e.data.iaFormKey === "string" ? e.data.iaFormKey : null, dropped)
     }
     window.addEventListener("message", onMessage)
     return () => window.removeEventListener("message", onMessage)
   }, [frame])
   const sendInset = useCallback(() => frame.current?.contentWindow?.postMessage({ iaInset: bottom.current }, "*"), [frame])
   useEffect(sendInset, [inset, sendInset])
-  // Each change reloads the frame; this puts it back where it was scrolled to.
-  // A plan is built here rather than by the caller, so that the answers put back in are those of the time it
-  // loads, here as well as when the frame is mounted again. Set on the frame as it's drawn, as reading where it was
-  // scrolled to (and the answers) is for then, not for the render.
-  const themed = !!plan
-  const readOnly = !!plan?.readOnly
-  const key = plan?.key ?? undefined
   useLayoutEffect(() => {
     const el = frame.current
     if (!el) return
-    const page = themed ? themedPlan(html, planCss, readOnly ? { readOnly, board: true } : { answers: answersNow.current?.() ?? {}, key, board: true }) : html
+    const page = themed ? themedPlan(html, planCss, { readOnly: true, board: true }) : html
     el.setAttribute("srcdoc", frameDoc(page, scroll.current, bottom.current))
-  }, [html, themed, readOnly, key, frame])
+  }, [html, themed, frame])
   return (
     <iframe
       ref={frame}
@@ -330,32 +269,16 @@ function HtmlFrame({
       onLoad={sendInset}
       sandbox="allow-scripts allow-forms"
       referrerPolicy="no-referrer"
-      className={clsx("block h-full w-full", plan ? "bg-bg" : "bg-white")}
+      className={clsx("block h-full w-full", themed ? "bg-bg" : "bg-white")}
     />
   )
 }
 
 const ZOOMS = [0.25, 0.5, 0.75, 1, 1.5, 2, 3, 4]
 
-/**
- * A Mermaid diagram, rendered here. While its source doesn't parse, the last one that did stays,
- * under the error. It's shown as an image, where an SVG can't run scripts, in case something the
- * agent wrote gets past Mermaid's sanitizing.
- */
-function MermaidView({
-  source,
-  inset,
-  onSvg,
-  onFix,
-}: {
-  source: string
-  inset: number
-  onSvg: (svg: string | null) => void
-  onFix?: ((error: string) => void) | undefined
-}) {
+function MermaidView({ source, inset, onSvg }: { source: string; inset: number; onSvg: (svg: string | null) => void }) {
   const [svg, setSvg] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
-  // Null fits the diagram to the width (no wider than its own size).
   const [zoom, setZoom] = useState<number | null>(null)
   const box = useRef<HTMLDivElement>(null)
   const width = svg ? svgWidth(svg) : null
@@ -384,11 +307,6 @@ function MermaidView({
       {error && (
         <div className="flex shrink-0 items-start gap-3 bg-red-500/10 px-3 py-2 text-[12px] text-red-300">
           <pre className="min-w-0 flex-1 font-mono text-[11.5px] whitespace-pre-wrap">{error}</pre>
-          {onFix && (
-            <Button size="sm" onClick={() => onFix(error)} title="Send the error to the agent">
-              Ask the agent to fix it
-            </Button>
-          )}
         </div>
       )}
       <div className="relative min-h-0 flex-1">

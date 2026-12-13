@@ -1,8 +1,8 @@
 import { parseJson, toJson } from "./components/ui/json"
 
 const KEY = "ia.activeProfile"
+const PLACES = "ia.profilePlaces"
 
-/** The profile picked last, whose projects the sidebar lists; kept in this browser. */
 export function loadActiveProfile(): string | null {
   try {
     return localStorage.getItem(KEY)
@@ -15,24 +15,16 @@ export function saveActiveProfile(name: string) {
   try {
     localStorage.setItem(KEY, name)
   } catch {
-    // The sidebar still follows it for this session when storage is unavailable.
+    // ignore
   }
 }
 
-/**
- * The profile the sidebar lists the projects of: the one picked last (`saved`), or the first
- * one if that's gone. `needs` says which profile the open page needs instead, given that one:
- * a profile's board needs that profile, and a project (or a task in one) the sidebar wouldn't
- * list under it needs the project's own.
- */
 export function activeProfile(names: string[], saved: string | null, needs?: (current: string) => string | undefined): string | undefined {
   const current = saved !== null && names.includes(saved) ? saved : names[0]
   if (current === undefined) return undefined
   const want = needs?.(current)
   return want !== undefined && names.includes(want) ? want : current
 }
-
-const PLACES = "ia.profilePlaces"
 
 function loadPlaces(): Record<string, string> {
   try {
@@ -45,18 +37,14 @@ function loadPlaces(): Record<string, string> {
   }
 }
 
-/** HE-64: keeps `url` (a path and query) as where `profile`'s sidebar was last, for `profilePlace`. */
 export function saveProfilePlace(profile: string, url: string) {
   const places = loadPlaces()
   if (places[profile] === url) return
   try {
     localStorage.setItem(PLACES, toJson({ ...places, [profile]: url }))
   } catch {
-    // Switching profiles opens its board when storage is unavailable.
+    // ignore
   }
 }
 
-/** HE-64: the page `profile` was last on (`saveProfilePlace`), which switching to it opens. */
-export function profilePlace(profile: string): string | undefined {
-  return loadPlaces()[profile]
-}
+export const profilePlace = (profile: string): string | undefined => loadPlaces()[profile]

@@ -181,6 +181,26 @@ svg text {
   fill: var(--fg);
   font: 13px var(--font-sans);
 }
+svg :is(.muted, text.dim) {
+  fill: var(--muted);
+}
+svg .box {
+  fill: var(--panel);
+  stroke: var(--line-strong);
+  stroke-width: 2;
+}
+svg .box.accent,
+svg .edge.accent {
+  stroke: var(--accent);
+}
+svg :is(.edge, .wire) {
+  fill: none;
+  stroke: var(--muted);
+  stroke-width: 2;
+}
+svg :is(.arrow, .head) {
+  fill: var(--muted);
+}
 
 /* Components */
 p.sub {
@@ -417,4 +437,208 @@ textarea {
 :disabled {
   opacity: 0.6;
   cursor: default;
+}
+
+/* Retired pre-ODS-23 components, kept so older stored plans still render properly. */
+ia-lede {
+  display: block;
+  margin: 0 0 24px;
+  color: var(--muted);
+}
+ia-callout {
+  --tone: var(--accent);
+  --tone-bg: var(--accent-bg);
+  display: block;
+  margin: 16px 0;
+  padding: 13px 16px;
+  border-left: 4px solid var(--tone);
+  border-radius: 0 8px 8px 0;
+  background: var(--tone-bg);
+}
+ia-callout[title]::before {
+  content: attr(title);
+  display: block;
+  margin-bottom: 4px;
+  color: var(--heading);
+  font-weight: 600;
+}
+ia-callout > :last-child,
+ia-step > :last-child,
+ia-card > :last-child {
+  margin-bottom: 0;
+}
+ia-callout:is([kind="tip"], [kind="decision"]) {
+  --tone: var(--ok);
+  --tone-bg: var(--ok-bg);
+}
+ia-callout:is([kind="warn"], [kind="question"]) {
+  --tone: var(--warn);
+  --tone-bg: var(--warn-bg);
+}
+ia-callout[kind="risk"] {
+  --tone: var(--danger);
+  --tone-bg: var(--danger-bg);
+}
+ia-callout[kind="info"] {
+  --tone: var(--info);
+  --tone-bg: var(--info-bg);
+}
+ia-steps {
+  display: block;
+  margin: 0 0 16px;
+  counter-reset: ia-step;
+}
+ia-step {
+  position: relative;
+  display: block;
+  margin: 0 0 16px;
+  padding-left: 28px;
+  counter-increment: ia-step;
+}
+ia-step::before {
+  content: counter(ia-step) ".";
+  position: absolute;
+  left: 4px;
+  color: var(--heading);
+  font-weight: 600;
+}
+ia-step[size]::after {
+  content: attr(size);
+  position: absolute;
+  top: 2px;
+  right: 0;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--raised);
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.5;
+}
+ia-step[size] > :first-child {
+  padding-right: 40px;
+}
+ia-step > :first-child,
+ia-columns > *,
+ia-card > :first-child {
+  margin-top: 0;
+}
+:is(ia-cards, ia-columns) {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 16px;
+  margin: 0 0 16px;
+}
+ia-card {
+  display: block;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel);
+}
+ia-card[kind="rejected"] {
+  opacity: 0.75;
+}
+ia-card:is([kind="chosen"], [kind="rejected"])::before {
+  display: inline-block;
+  margin-bottom: 6px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+}
+ia-card[kind="chosen"]::before {
+  content: "Chosen";
+  background: var(--ok-bg);
+  color: var(--ok);
+}
+ia-card[kind="rejected"]::before {
+  content: "Not chosen";
+  background: var(--raised);
+  color: var(--muted);
+}
+ia-badge {
+  --tone: var(--muted);
+  --tone-bg: var(--raised);
+  display: inline-block;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--tone-bg);
+  color: var(--tone);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.5;
+  white-space: nowrap;
+  vertical-align: 1px;
+}
+ia-badge[kind="accent"] {
+  --tone: var(--accent);
+  --tone-bg: var(--accent-bg);
+}
+ia-badge[kind="ok"] {
+  --tone: var(--ok);
+  --tone-bg: var(--ok-bg);
+}
+ia-badge[kind="warn"] {
+  --tone: var(--warn);
+  --tone-bg: var(--warn-bg);
+}
+ia-badge[kind="danger"] {
+  --tone: var(--danger);
+  --tone-bg: var(--danger-bg);
+}
+ia-badge[kind="info"] {
+  --tone: var(--info);
+  --tone-bg: var(--info-bg);
+}
+ul:is(.pros, .cons, .checklist, .files) {
+  padding-left: 0;
+  list-style: none;
+}
+ul:is(.pros, .cons, .checklist) > li {
+  position: relative;
+  padding-left: 24px;
+}
+ul:is(.pros, .cons, .checklist) > li::before {
+  position: absolute;
+  left: 2px;
+  font-weight: 700;
+}
+ul.pros > li::before {
+  content: "+";
+  color: var(--ok);
+}
+ul.cons > li::before {
+  content: "−";
+  color: var(--danger);
+}
+ul.checklist > li::before {
+  content: "○";
+  color: var(--faint);
+}
+ul.checklist > li.done::before {
+  content: "✓";
+  color: var(--ok);
+}
+ul.checklist > li.done {
+  color: var(--muted);
+}
+ul.files {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel);
+}
+ul.files > li {
+  margin: 0;
+  padding: 7px 12px;
+  border-top: 1px solid var(--line);
+}
+ul.files > li:first-child {
+  border-top: 0;
+}
+ul.files > li > code:first-child {
+  margin-right: 8px;
+  padding: 0;
+  background: none;
+  color: var(--accent);
 }

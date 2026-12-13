@@ -5,15 +5,23 @@ import { useMemo } from "react"
 import { inGroupTaskGroup } from "../../../../projectGroups"
 import { useBoard } from "../../../../state/board"
 import { openCompare, openTask } from "../../../../state/route"
-import { isGroupTask } from "../../../boardHelpers"
 import { harnessLabels, useConfigsOf, useFanout } from "../../../board/Fanout"
 import { useProjectNames, useSet } from "../../../board/Sets"
 import { GroupTaskBadge, useCreatedProgress } from "../../../board/TaskCard"
+import { isGroupTask } from "../../../boardHelpers"
 import { cost, RunningDot, StatusIcon } from "../../../ui"
 import { TaskTypeBadge } from "../../documentInfo"
 import { Section } from "./Section"
 
-/** The tasks made from the same prompt (IA-227), with what each runs with, to compare them (changes/Compare, 6.11). */
+const RunMark = ({ task }: { task: Task }) =>
+  !task.running ? null : task.agent_wait ? (
+    <Hourglass size={11} className="shrink-0 text-muted" />
+  ) : backgroundIdle(task) ? (
+    <MonitorPlay size={11} className="shrink-0 text-muted" />
+  ) : (
+    <RunningDot />
+  )
+
 export function FanoutSection({ task }: { task: Task }) {
   const tasks = useFanout(task)
   const configs = useConfigsOf(tasks)
@@ -43,14 +51,7 @@ export function FanoutSection({ task }: { task: Task }) {
             <StatusIcon status={t.status} />
             <span className="shrink-0 font-mono text-[11px] text-faint">{taskKey(t)}</span>
             <span className="min-w-0 flex-1 truncate text-fg">{labels[i]}</span>
-            {t.running &&
-              (t.agent_wait ? (
-                <Hourglass size={11} className="shrink-0 text-muted" />
-              ) : backgroundIdle(t) ? (
-                <MonitorPlay size={11} className="shrink-0 text-muted" />
-              ) : (
-                <RunningDot />
-              ))}
+            <RunMark task={t} />
             {cost(t.cost_usd) && <span className="shrink-0 text-[11px] text-faint">{cost(t.cost_usd)}</span>}
           </button>
         ))}
@@ -59,10 +60,6 @@ export function FanoutSection({ task }: { task: Task }) {
   )
 }
 
-/**
- * The set of tasks across repositories it's in (HE-120): each with its project and status, to open, the lead with a
- * crown and this one marked, and the branch they share.
- */
 export function SetSection({ task }: { task: Task }) {
   const set = useSet(task)
   const names = useProjectNames(set)
@@ -104,7 +101,6 @@ export function SetSection({ task }: { task: Task }) {
   )
 }
 
-/** Tasks to open, each with its status, key and title. */
 function TaskList({ tasks }: { tasks: ReadonlyArray<Task> }) {
   return (
     <div className="-mx-1 space-y-0.5">
@@ -113,24 +109,13 @@ function TaskList({ tasks }: { tasks: ReadonlyArray<Task> }) {
           <StatusIcon status={t.status} />
           <span className="shrink-0 font-mono text-[11px] text-faint">{taskKey(t)}</span>
           <span className="min-w-0 flex-1 truncate text-fg">{t.title}</span>
-          {t.running &&
-            (t.agent_wait ? (
-              <Hourglass size={11} className="shrink-0 text-muted" />
-            ) : backgroundIdle(t) ? (
-              <MonitorPlay size={11} className="shrink-0 text-muted" />
-            ) : (
-              <RunningDot />
-            ))}
+          <RunMark task={t} />
         </button>
       ))}
     </div>
   )
 }
 
-/**
- * The tasks a group task's agent created: in the group's projects, then any elsewhere. For a plan
- * (in a project), the tasks its agent broke it into.
- */
 export function CreatedTasksSection({ task }: { task: Task }) {
   const all = useBoard((s) => s.tasks)
   const projects = useBoard((s) => s.projects)
@@ -148,7 +133,7 @@ export function CreatedTasksSection({ task }: { task: Task }) {
       title="Tasks"
       right={<span className="text-[11.5px]">{groupTask ? <GroupTaskBadge progress={progress} /> : <TaskTypeBadge type="plan" progress={progress} />}</span>}
     >
-      {inGroup.length === 0 ? (
+      {!inGroup.length ? (
         <div className="text-[12.5px] text-muted">
           {groupTask
             ? "None yet. Its agent plans the work and creates tasks in the group's projects."

@@ -1,41 +1,34 @@
-// A review thread's own view (plan task 4.6; the old view/ReviewThreadView.tsx): a reviewer's, summarizer's or workflow
-// step's conversation, beside the review or summary it's working on.
 import { isSummaryThread, isWorkflowThread, type HostTask as Task } from "@huntaway/client"
 import { clsx } from "clsx"
 import { ChevronLeft, ChevronRight, GitBranch, Square, X } from "lucide-react"
 import { useState } from "react"
 import { useBoard } from "../../../state/board"
-import { navigate, openTask } from "../../../state/route"
 import { exitError, useMutation } from "../../../state/mutation"
+import { navigate, openTask } from "../../../state/route"
 import { useProject } from "../../boardHelpers"
 import { AgentsPill } from "../../layout/AgentsPill"
+import { WindowControlsSpace } from "../../layout/WindowControls"
+import { Button, cost, EmptyBox, IconButton } from "../../ui"
 import { ContextPill } from "../Context"
 import { ChangeSummaryView, reviewParts, ReviewSummary } from "../Review"
 import { Thread } from "../Thread"
-import { Button, cost, IconButton } from "../../ui"
-import { PanelButtons, useControlsFit, useWide, type Mode } from "./layout"
 import { Row, Section } from "./details/Section"
-import { SubagentsSection } from "./details/SubagentsSection"
+import { SubagentsSection } from "./details/sections"
+import { PanelButtons, useControlsFit, useWide, type Mode } from "./layout"
 import { useHydratedTask } from "./useSoughtTask"
-import { WindowControlsSpace } from "../../layout/WindowControls"
 
-const NO_REVIEW = <div className="rounded-xl border border-dashed border-line p-6 text-center text-[13px] text-muted">No review has run yet.</div>
-const NO_STEP = <div className="rounded-xl border border-dashed border-line p-6 text-center text-[13px] text-muted">This step hasn't run yet.</div>
-const NO_SUMMARY = <div className="rounded-xl border border-dashed border-line p-6 text-center text-[13px] text-muted">No summary has been written yet.</div>
+const NO_REVIEW = <EmptyBox className="rounded-xl text-[13px]">No review has run yet.</EmptyBox>
+const NO_STEP = <EmptyBox className="rounded-xl text-[13px]">This step hasn't run yet.</EmptyBox>
+const NO_SUMMARY = <EmptyBox className="rounded-xl text-[13px]">No summary has been written yet.</EmptyBox>
 
-/** A review thread: the reviewer's conversation, beside the review it's working on. */
 export function ReviewThreadView({ thread, mode }: { thread: Task; mode: Mode }) {
-  const boardParent = useBoard((s) => (thread.parent_id ? s.tasks[thread.parent_id] : undefined))
-  const parent = useHydratedTask(boardParent)
+  const parent = useHydratedTask(useBoard((s) => (thread.parent_id ? s.tasks[thread.parent_id] : undefined)))
   const project = useProject(thread.project_id)
   const [rootRef, wide, width] = useWide()
-  // The pills and Stop beside the title while they fit (in the side panel they often don't); else in a row of their own.
   const [titleRowRef, controlsInRow] = useControlsFit(true, width, thread.id)
   const key = parent && `${project?.key ?? "T"}-${parent.number}`
-  // Which of the task's reviewers this is, when it has several. A summary thread summarises its changes instead.
   const reviewer = parent?.review ? reviewParts(parent.review).find((p) => p.thread_id === thread.id)?.label : undefined
   const summary = isSummaryThread(thread)
-  // A workflow's step: its title names the step and the workflow.
   const step = isWorkflowThread(thread)
   const back = () => (parent ? openTask(parent.id) : project ? navigate({ name: "board", projectId: project.id }) : history.back())
   const [stopErr, setStopErr] = useState<{ thread: string; text: string } | null>(null)
@@ -51,7 +44,6 @@ export function ReviewThreadView({ thread, mode }: { thread: Task; mode: Mode })
   const side = !!parent && wide
   const controls = (
     <>
-      {/* HE-112: the subagents are in the column beside the thread where it's shown. */}
       {!side && <AgentsPill task={thread} />}
       <ContextPill task={thread} />
       {thread.running && (
@@ -89,10 +81,7 @@ export function ReviewThreadView({ thread, mode }: { thread: Task; mode: Mode })
             ) : summary ? (
               "Summary"
             ) : (
-              <>
-                Review
-                {reviewer && parent?.review && parent.review.reviewers.length > 1 && <span className="font-normal text-muted"> · {reviewer}</span>}
-              </>
+              <>Review{reviewer && parent?.review && parent.review.reviewers.length > 1 && <span className="font-normal text-muted"> · {reviewer}</span>}</>
             )}
           </h1>
           <div className="no-drag ml-auto flex shrink-0 items-center gap-2">
@@ -135,13 +124,9 @@ export function ReviewThreadView({ thread, mode }: { thread: Task; mode: Mode })
                 </div>
               )}
             </Section>
-            {step ? null : summary ? (
-              <Section title="Latest summary">
-                <ChangeSummaryView task={parent} threadId={thread.id} />
-              </Section>
-            ) : (
-              <Section title="Latest review">
-                <ReviewSummary task={parent} threadId={thread.id} />
+            {!step && (
+              <Section title={summary ? "Latest summary" : "Latest review"}>
+                {summary ? <ChangeSummaryView task={parent} threadId={thread.id} /> : <ReviewSummary task={parent} threadId={thread.id} />}
               </Section>
             )}
             <SubagentsSection task={thread} />

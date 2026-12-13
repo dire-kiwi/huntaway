@@ -1,8 +1,3 @@
-// HE-130: a quiz question's card in a learning thread (docs/plan/16-learning.md, The question card). The agent asked it
-// with `quiz_ask` (or opened it again with a hint, `quiz_hint`): a board question whose metadata is a `QuizCard`, so the
-// open, answered and moved-on rules are a board question's. Its prompt is Markdown with its code highlighted; by its
-// kind, its options as chips, a text box, or a monospace box with the starter code in it; Answer, Hint and I don't know.
-// Once the agent has marked it, the record (`learning.subject`) gives the mark, the feedback and the answer it expected.
 import { useAtom, useAtomValue } from "@effect/atom-react"
 import { query, type QueryResult } from "@huntaway/client"
 import { QUIZ_DONT_KNOW, QUIZ_HINT, TaskId, type Mark, type QuestionKind, type QuizQuestion } from "@huntaway/contracts"
@@ -20,7 +15,6 @@ import { Markdown } from "./Markdown"
 import { Frame, Outcome } from "./requestCards"
 import type { QuizData } from "./threadModel"
 
-/** Each kind as the card names it. */
 export const KIND_LABEL: Readonly<Record<QuestionKind, string>> = {
   pick: "Pick",
   find: "Find",
@@ -31,7 +25,6 @@ export const KIND_LABEL: Readonly<Record<QuestionKind, string>> = {
   write: "Write",
 }
 
-/** A mark as the card and the subject's page say it, and its tone. */
 export const MARK_SAID: Readonly<Record<Mark, { readonly text: string; readonly tone: "good" | "bad" | "plain" | "partly" }>> = {
   correct: { text: "correct", tone: "good" },
   partly: { text: "partly right", tone: "partly" },
@@ -39,17 +32,11 @@ export const MARK_SAID: Readonly<Record<Mark, { readonly text: string; readonly 
   unanswered: { text: "not answered", tone: "plain" },
 }
 
-/** Whether a question is answered in code: a Write or Fix question, or one with starter code. */
-export const isCodeQuestion = (q: { readonly kind: QuestionKind; readonly starter: string | null }): boolean =>
+export const isCodeQuestion = (q: { readonly kind: QuestionKind; readonly starter: string | null }) =>
   q.starter !== null || q.kind === "write" || q.kind === "fix"
 
-/** What indenting with Tab inserts. */
 const INDENT = "  "
 
-/**
- * Tab indents in a code box (the selected lines, or at the caret), Shift+Tab takes an indent off the selected lines.
- * Gives the new text and selection, or null to leave the key be.
- */
 export function indented(text: string, start: number, end: number, outdent: boolean): { text: string; start: number; end: number } | null {
   const lineStart = text.lastIndexOf("\n", start - 1) + 1
   if (!outdent && start === end) return { text: text.slice(0, start) + INDENT + text.slice(end), start: start + INDENT.length, end: start + INDENT.length }
@@ -61,10 +48,8 @@ export function indented(text: string, start: number, end: number, outdent: bool
   return { text: text.slice(0, lineStart) + next + text.slice(end), start: Math.max(lineStart, start + first), end: end + next.length - block.length }
 }
 
-/** Read when the card isn't marked yet, so no query is made for it. */
 const NOT_READ: Atom.Atom<QueryResult<"learning.subject">> = Atom.make(AsyncResult.initial())
 
-/** The pill a mark shows as. */
 export function MarkPill({ mark, hinted }: { mark: Mark; hinted?: boolean | undefined }) {
   const said = MARK_SAID[mark]
   const text = hinted && mark === "correct" ? "correct, with a hint" : said.text
@@ -92,21 +77,16 @@ export const QuizCard = memo(function QuizCard({
   const pending = status === "pending" && !movedOn
   const code = isCodeQuestion(card)
   const options = card.options ?? []
-  // What's typed or picked, kept by the question until it's answered (state/drafts.ts `quizDraftAtom`).
   const [draft, setDraft] = useAtom(quizDraftAtom(card.question_id))
   const picked = options.length > 0 && draft !== null && options.includes(draft) ? draft : null
-  const setPicked = (o: string | null) => setDraft(o)
   const text = options.length > 0 ? "" : (draft ?? card.starter ?? "")
   const setText = (t: string) => setDraft(t === (card.starter ?? "") ? null : t)
   const [{ busy, error }, answerQuestion] = useMutation("threads.answerQuestion")
   const answered = data.answer
   const askedHint = answered?.choices.includes(QUIZ_HINT) === true
-  // The hinted card's record is the card opened again under it: its mark is that one's to show.
-  const settled = status === "hinted" || askedHint
-  const record = useAtomValue(pending || settled ? NOT_READ : query("learning.subject", hostId, { id: card.subject_id }))
+  const record = useAtomValue(pending || status === "hinted" || askedHint ? NOT_READ : query("learning.subject", hostId, { id: card.subject_id }))
   const question: QuizQuestion | undefined = resultValue(record)?.questions.find((q) => q.id === card.question_id)
   const marked = question?.mark != null && question.mark !== "unanswered" ? question : undefined
-  // An answer (or I don't know) ends the draft; asking for a hint keeps it for the card opened again with the hint.
   const send = (choices: ReadonlyArray<string>, typed: string | null) =>
     void answerQuestion(hostId, { task_id: TaskId.make(taskId), request_id: `legacy:${id}`, choices, text: typed }).then((exit) => {
       if (Exit.isSuccess(exit) && !choices.includes(QUIZ_HINT)) setDraft(null)
@@ -121,19 +101,29 @@ export const QuizCard = memo(function QuizCard({
   const onKey = (e: KeyboardEvent<HTMLTextAreaElement>) => {
     if (isSubmitShortcut(e)) {
       e.preventDefault()
-      answer()
-      return
+      return answer()
     }
     if (!code || e.key !== "Tab" || e.altKey || e.ctrlKey || e.metaKey) return
     const box = e.currentTarget
     const next = indented(box.value, box.selectionStart, box.selectionEnd, e.shiftKey)
     if (!next) return
     e.preventDefault()
-    // The new text in at once, so the caret is put after the indent before the next key comes.
     flushSync(() => setText(next.text))
     box.setSelectionRange(next.start, next.end)
   }
   const objectives = card.objectives.join(", ")
+  const statusOutcome =
+    status === "answered"
+      ? askedHint
+        ? "hint asked for"
+        : "waiting for the mark"
+      : status === "hinted"
+        ? "hint given below"
+        : status === "replied"
+          ? "answered in the thread"
+          : status === "unanswered" || status === "replaced" || status === "expired" || (status === "pending" && movedOn)
+            ? "not answered"
+            : null
   return (
     <Frame pending={pending} label={`Question ${card.number}`}>
       <div className="mb-1.5 flex items-center gap-2 text-[12px] text-faint">
@@ -145,19 +135,7 @@ export const QuizCard = memo(function QuizCard({
         ) : (
           objectives && <span title="The objectives it tests">· {objectives}</span>
         )}
-        {marked?.mark ? (
-          <MarkPill mark={marked.mark} hinted={marked.hinted} />
-        ) : status === "answered" ? (
-          <Outcome tone="plain">{askedHint ? "hint asked for" : "waiting for the mark"}</Outcome>
-        ) : status === "hinted" ? (
-          <Outcome tone="plain">hint given below</Outcome>
-        ) : status === "replied" ? (
-          <Outcome tone="plain">answered in the thread</Outcome>
-        ) : (
-          (status === "unanswered" || status === "replaced" || status === "expired" || (status === "pending" && movedOn)) && (
-            <Outcome tone="plain">not answered</Outcome>
-          )
-        )}
+        {marked?.mark ? <MarkPill mark={marked.mark} hinted={marked.hinted} /> : statusOutcome && <Outcome tone="plain">{statusOutcome}</Outcome>}
       </div>
       <div className={clsx("text-[13.5px]", !pending && "opacity-90")}>
         <Markdown text={prompt} code />
@@ -181,7 +159,7 @@ export const QuizCard = memo(function QuizCard({
                   role="radio"
                   aria-checked={picked === o}
                   disabled={busy}
-                  onClick={() => setPicked(picked === o ? null : o)}
+                  onClick={() => setDraft(picked === o ? null : o)}
                   className={clsx(
                     "rounded-full border px-3 py-1 text-left text-[13px] transition-colors",
                     picked === o ? "border-accent bg-accent/15 text-fg" : "border-line bg-raised text-muted hover:border-line-strong hover:text-fg",
@@ -231,7 +209,6 @@ export const QuizCard = memo(function QuizCard({
   )
 })
 
-/** What was answered on the card: the option picked, the text, the code, or "I don't know". */
 function GivenAnswer({ answer, code, language }: { answer: NonNullable<QuizData["answer"]>; code: boolean; language: string | null }) {
   if (answer.choices.includes(QUIZ_DONT_KNOW)) return <div className="mt-2 text-[13px] text-muted italic">I don&apos;t know.</div>
   const given = [...answer.choices, ...(answer.text === null ? [] : [answer.text])].join("\n")
@@ -248,7 +225,6 @@ function GivenAnswer({ answer, code, language }: { answer: NonNullable<QuizData[
   )
 }
 
-/** Once marked: the feedback, and the answer the agent expected (sent only once it's marked). */
 export function MarkedFeedback({ question, code }: { question: QuizQuestion; code: boolean }) {
   return (
     <div className="mt-2.5 space-y-2 border-t border-line pt-2.5" data-testid="quiz-marked">

@@ -1,6 +1,3 @@
-// Asana links (6.11, docs/plan/09-frontend.md "Step 1 as done for 6.11"): a task's links are its `external_links`
-// (`tasks.update`), the search is `profiles.asanaTasks`, and connecting is `profiles.update`'s `asana_token`, which the
-// host checks with Asana. The profile changes with the `profiles_changed` event that follows.
 import { useAtomValue } from "@effect/atom-react"
 import { query, type HostProfile as Profile, type HostTask as Task } from "@huntaway/client"
 import type { AsanaTask, ExternalLink } from "@huntaway/contracts"
@@ -11,20 +8,14 @@ import { useEffect, useEffectEvent, useRef, useState } from "react"
 import { useBoard } from "../../state/board"
 import { failureOf, isTagged, useMutation } from "../../state/mutation"
 import { after } from "../../state/timers"
-import { Button, errorText, IconButton, Input, Modal, resultError, resultValue } from "../ui"
+import { Button, ErrorBox, errorText, IconButton, Input, Modal, resultError, resultValue } from "../ui"
 
-/** Whether a profile uses Asana. */
 export const usesAsana = (p: Profile | undefined) => p?.asana_enabled !== false
-
-/** The link to an Asana task, as a task keeps it. */
 export const asanaLink = (t: AsanaTask): ExternalLink => ({ provider: "asana", id: t.gid, url: t.url, title: t.name })
 
 const NONE: ReadonlyArray<ExternalLink> = []
-
-/** Where Asana makes personal access tokens. */
 const ASANA_TOKENS_URL = "https://app.asana.com/0/my-apps"
 
-/** Asana's mark: three dots. */
 export function AsanaIcon({ size = 12, className }: { size?: number | undefined; className?: string | undefined }) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" className={clsx("shrink-0", className)} aria-hidden>
@@ -35,7 +26,6 @@ export function AsanaIcon({ size = 12, className }: { size?: number | undefined;
   )
 }
 
-/** A task's link to a task elsewhere, as an icon (with `label`, also its title) that opens it. */
 export function ExternalLinkIcon({ link, label, className }: { link: ExternalLink; label?: boolean | undefined; className?: string | undefined }) {
   return (
     <a
@@ -52,7 +42,6 @@ export function ExternalLinkIcon({ link, label, className }: { link: ExternalLin
   )
 }
 
-/** Links, each removable, as a list (the task's sidebar) or chips (the new task form). */
 export function LinkList({ links, onRemove, chips }: { links: ReadonlyArray<ExternalLink>; onRemove: (l: ExternalLink) => void; chips?: boolean | undefined }) {
   return (
     <div className={chips ? "flex flex-wrap gap-1.5" : "space-y-1"}>
@@ -83,10 +72,6 @@ export function LinkList({ links, onRemove, chips }: { links: ReadonlyArray<Exte
   )
 }
 
-/**
- * The task sidebar's Asana section: the Asana tasks it's for, and a button that links another,
- * unless its profile has Asana turned off (`canLink`).
- */
 export function LinkedTasks({ task, canLink = true }: { task: Task; canLink?: boolean | undefined }) {
   const links = task.external_links
   const [picking, setPicking] = useState(false)
@@ -104,7 +89,7 @@ export function LinkedTasks({ task, canLink = true }: { task: Task; canLink?: bo
           <Link2 size={12} /> Link Asana task…
         </Button>
       )}
-      {err && <div className="rounded bg-red-500/10 p-2 text-[11.5px] whitespace-pre-wrap text-red-300">{err}</div>}
+      {err && <ErrorBox>{err}</ErrorBox>}
       {picking && (
         <AsanaPicker
           hostId={task.host_id}
@@ -121,10 +106,6 @@ export function LinkedTasks({ task, canLink = true }: { task: Task; canLink?: bo
   )
 }
 
-/**
- * A dialog that finds an Asana task with the profile's Asana token (on the host), by its name or
- * a pasted link, and picks it. A profile that isn't connected to Asana yet connects here first.
- */
 export function AsanaPicker({
   hostId,
   profileId,
@@ -134,15 +115,12 @@ export function AsanaPicker({
 }: {
   hostId: string
   profileId: string
-  /** Already linked: shown, but not picked again. */
   linked?: ReadonlyArray<ExternalLink> | undefined
   onPick: (t: AsanaTask) => void
   onClose: () => void
 }) {
   const profile = useBoard((s) => s.profiles.find((p) => p.host_id === hostId && p.id === profileId))
-  // Asana turned the token down since it was saved (it was revoked, say): connect again.
   const [reconnect, setReconnect] = useState(false)
-  const connected = !!profile?.asana_user && !reconnect
   return (
     <Modal
       title={
@@ -155,7 +133,7 @@ export function AsanaPicker({
     >
       {!profile ? (
         <div className="text-[12.5px] text-muted">This task's profile isn't on this host.</div>
-      ) : connected ? (
+      ) : profile.asana_user && !reconnect ? (
         <AsanaSearch hostId={hostId} profile={profile} linked={linked} onPick={onPick} onUnauthorized={() => setReconnect(true)} />
       ) : (
         <ConnectAsana hostId={hostId} profile={profile} expired={reconnect} onConnected={() => setReconnect(false)} />
@@ -164,7 +142,6 @@ export function AsanaPicker({
   )
 }
 
-/** Saves a profile's Asana personal access token, which the host checks with Asana. */
 export function ConnectAsana({
   hostId,
   profile,
@@ -201,7 +178,7 @@ export function ConnectAsana({
         . It's kept on this host, and used to find the tasks you link.
       </p>
       <Input type="password" autoFocus value={token} placeholder="Asana personal access token" onChange={(e) => setToken(e.target.value)} spellCheck={false} />
-      {err && <div className="rounded bg-red-500/10 p-2 text-[11.5px] whitespace-pre-wrap text-red-300">{err}</div>}
+      {err && <ErrorBox>{err}</ErrorBox>}
       <div className="flex justify-end">
         <Button type="submit" variant="primary" disabled={!token.trim() || busy}>
           {busy && <Loader2 size={12} className="animate-spin" />} Connect
@@ -225,17 +202,13 @@ function AsanaSearch({
   onUnauthorized: () => void
 }) {
   const [q, setQ] = useState("")
-  // What's searched for: what's typed, once typing pauses.
   const [searched, setSearched] = useState(q)
   useEffect(() => after(q ? 250 : 0, () => setSearched(q)), [q])
   const result = useAtomValue(query("profiles.asanaTasks", hostId, { profile_id: profile.id, q: searched }))
   const answer = resultValue(result)
-  // The search for what's typed now is under way until it has answered.
   const loading = searched !== q || result.waiting || (answer === undefined && resultError(result) === null)
   const [active, setActive] = useState(0)
   const isLinked = (t: AsanaTask) => linked.some((l) => l.provider === "asana" && l.id === t.gid)
-  // What the last search found, and what it was for. Shown (greyed out) while the next one runs, but
-  // only what was found for what's typed now can be picked. Each answer starts on its first task not linked yet.
   const [found, setFound] = useState<{ q: string; tasks: ReadonlyArray<AsanaTask> } | null>(null)
   if (answer !== undefined && found?.tasks !== answer) {
     setFound({ q: searched, tasks: answer })
@@ -250,14 +223,12 @@ function AsanaSearch({
   const current = found?.q === q
   const err = resultError(result)
   const list = useRef<HTMLDivElement>(null)
-  // The token was refused, or is gone since the board loaded the profile: connect again.
   const failure = result.waiting ? undefined : failureOf(result)
   const refused = isTagged(failure, "Unavailable") || (isTagged(failure, "External") && /didn't accept the token/.test(errorText(failure)))
   const unauthorized = useEffectEvent(onUnauthorized)
   useEffect(() => {
     if (refused) unauthorized()
   }, [refused])
-  // In braces: scrollIntoView returns a promise in newer browsers, which React would take for the effect's cleanup.
   useEffect(() => {
     list.current?.querySelector<HTMLElement>(`[data-index="${active}"]`)?.scrollIntoView({ block: "nearest" })
   }, [active])
@@ -276,8 +247,6 @@ function AsanaSearch({
               e.preventDefault()
               move(e.key === "ArrowDown" ? 1 : -1)
             } else if (e.key === "Enter") {
-              // Picking closes the dialog, after which the form under it (New task) would take the same keydown, with Ctrl
-              // or Cmd, as its own submit shortcut: it's this dialog's alone.
               e.preventDefault()
               e.stopPropagation()
               pick(tasks?.[active])
@@ -289,7 +258,7 @@ function AsanaSearch({
         {loading && <Loader2 size={13} className="absolute top-2.5 right-2.5 animate-spin text-faint" />}
       </div>
       {err ? (
-        <div className="rounded bg-red-500/10 p-2 text-[11.5px] whitespace-pre-wrap text-red-300">{err}</div>
+        <ErrorBox>{err}</ErrorBox>
       ) : tasks && tasks.length === 0 && current ? (
         <div className="py-6 text-center text-[12.5px] text-faint">{q.trim() ? "No Asana tasks found." : "No recent Asana tasks."}</div>
       ) : (
@@ -314,11 +283,7 @@ function AsanaSearch({
                   disabled={done || !current}
                   onMouseEnter={() => setActive(i)}
                   onClick={() => pick(t)}
-                  className={clsx(
-                    "flex w-full items-start gap-2 rounded-md px-2 py-1.5 text-left",
-                    i === active && !done ? "bg-raised" : "",
-                    done && "opacity-60",
-                  )}
+                  className={clsx("flex w-full items-start gap-2 rounded-md px-2 py-1.5 text-left", i === active && !done && "bg-raised", done && "opacity-60")}
                 >
                   {t.completed ? (
                     <CheckCircle2 size={13} className="mt-0.5 shrink-0 text-st-done" />
@@ -346,7 +311,6 @@ function AsanaSearch({
   )
 }
 
-/** Disconnects a profile from Asana, for its settings. */
 export function AsanaAccount({ hostId, profile }: { hostId: string; profile: Profile }) {
   const [connecting, setConnecting] = useState(false)
   const [{ error: err }, update] = useMutation("profiles.update")

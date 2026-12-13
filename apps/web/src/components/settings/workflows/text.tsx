@@ -11,10 +11,8 @@ import {
 import { Bot, Braces, ClipboardList, Columns3, GitFork, GitPullRequest, Play, Rows3, ScrollText, Send, Split, ToggleLeft, Type } from "lucide-react"
 import type { ReactNode } from "react"
 
-// How the editor, a task's workflow tabs and a workflow's approval word a workflow's nodes. Without the legacy kinds
-// (`set_status`, a start on a column): every host has column nodes.
-
 export const statusLabel = (s: string | null | undefined): string => STATUSES.find((x) => x.id === s)?.label ?? s ?? "?"
+export const firstLine = (s: string): string => s.trim().split("\n")[0] ?? ""
 
 export const CHECK_LABELS: Record<WorkflowCheck, string> = {
   changed: "The work changed since its last run",
@@ -24,67 +22,38 @@ export const CHECK_LABELS: Record<WorkflowCheck, string> = {
   label: "The task has a label",
 }
 
-/** What a workflow does, in a line: its columns (or its start) and steps. */
+const KIND_TITLES: Partial<Record<WorkflowNodeKindName, string>> = {
+  trigger: "Start",
+  condition: "Check",
+  send_to_task: "Send to the task's agent",
+  open_pr: "Open a pull request",
+  split: "A/B test",
+  text: "Text",
+  task: "Task",
+  project_prompt: "Project prompt",
+  compose: "Compose",
+  join: "Join",
+  switch: "Switch",
+}
+
 export function graphText(g: WorkflowGraph): string {
   const cols = g.nodes.flatMap((n) => (n.kind === "column" ? [statusLabel(n.status)] : []))
   const when = cols.length ? cols.join(" → ") : g.nodes.some((n) => n.kind === "trigger") ? "When run by hand" : "Run by hand"
   const steps = g.nodes.flatMap((n) => (n.kind === "agent" ? [n.name] : n.kind === "open_pr" ? ["pull request"] : []))
-  return [when, steps.length ? steps.join(", ") : "no agent steps"].join(" · ")
-}
-
-/** What a column node's `done` waits for. */
-function columnText(n: Extract<WorkflowNode, { readonly kind: "column" }>, g: WorkflowGraph | undefined): string {
-  if (n.status === "ready_for_merge") return n.prompt.trim() ? "Its merge instructions · done once merged" : "Done once merged"
-  if (!workflowWaits(n, g ?? { edges: [] })) return "When a task moves here"
-  const until = n.done_when === "finish" ? "until the agent says so" : "until the agent's done"
-  return n.prompt.trim() ? `${firstLine(n.prompt)} · ${until}` : `The start prompt · ${until}`
-}
-
-export const firstLine = (s: string): string => s.trim().split("\n")[0] ?? ""
-
-/** A node's title on the canvas: a value's name, if it has one, or its kind's. */
-export function nodeTitle(n: WorkflowNode): string {
-  const label = n.label?.trim()
-  if (isDataNode(n) && label) return label
-  return kindTitle(n)
+  return `${when} · ${steps.length ? steps.join(", ") : "no agent steps"}`
 }
 
 export function kindTitle(n: WorkflowNode): string {
-  switch (n.kind) {
-    case "trigger":
-      return "Start"
-    case "condition":
-      return "Check"
-    case "agent":
-      return n.name || "Agent"
-    case "send_to_task":
-      return "Send to the task's agent"
-    case "open_pr":
-      return "Open a pull request"
-    case "split":
-      return "A/B test"
-    case "column":
-      return statusLabel(n.status)
-    case "text":
-      return "Text"
-    case "task":
-      return "Task"
-    case "project_prompt":
-      return "Project prompt"
-    case "compose":
-      return "Compose"
-    case "join":
-      return "Join"
-    case "switch":
-    default:
-      return "Switch"
-  }
+  if (n.kind === "agent") return n.name || "Agent"
+  if (n.kind === "column") return statusLabel(n.status)
+  return KIND_TITLES[n.kind] ?? "Switch"
 }
+
+export const nodeTitle = (n: WorkflowNode): string => (isDataNode(n) && n.label?.trim() ? n.label.trim() : kindTitle(n))
 
 const checkText = (check: WorkflowCheck, value: string | undefined): string =>
   check === "task_type" || check === "label" ? `${CHECK_LABELS[check]}: ${value ?? "?"}` : CHECK_LABELS[check]
 
-/** What a node does, under its title (with its graph, whether a column's wired prompt makes it wait). */
 export function nodeText(n: WorkflowNode, g?: WorkflowGraph): string {
   switch (n.kind) {
     case "trigger":
@@ -101,8 +70,12 @@ export function nodeText(n: WorkflowNode, g?: WorkflowGraph): string {
       return `${n.message.trim() ? "Its own message" : "The issues found"} · up to ${n.max_rounds} round${n.max_rounds === 1 ? "" : "s"}`
     case "open_pr":
       return `${n.draft ? "A draft · " : ""}Pushes the branch`
-    case "column":
-      return columnText(n, g)
+    case "column": {
+      if (n.status === "ready_for_merge") return n.prompt.trim() ? "Its merge instructions · done once merged" : "Done once merged"
+      if (!workflowWaits(n, g ?? { edges: [] })) return "When a task moves here"
+      const until = n.done_when === "finish" ? "until the agent says so" : "until the agent's done"
+      return n.prompt.trim() ? `${firstLine(n.prompt)} · ${until}` : `The start prompt · ${until}`
+    }
     case "text":
       return firstLine(n.text) || "Empty"
     case "task":
@@ -119,13 +92,11 @@ export function nodeText(n: WorkflowNode, g?: WorkflowGraph): string {
   }
 }
 
-/** How likely an A/B test's path `i` is, as a whole percentage of its weights. */
 export function pathShare(weights: ReadonlyArray<number>, i: number): number {
   const total = weights.reduce((a, w) => a + Math.max(0, w || 0), 0)
   return total > 0 ? Math.round((Math.max(0, weights[i] || 0) / total) * 100) : 0
 }
 
-/** What node `n`'s outcome `port` is called: an A/B test's paths with how likely each is. */
 export function portLabel(n: WorkflowNode | undefined, port: string): string {
   if (n?.kind === "split") {
     const i = WORKFLOW_PATHS.indexOf(port)
@@ -150,21 +121,8 @@ export const KIND_STYLE: Record<WorkflowNodeKindName, { icon: ReactNode; tone: s
   switch: { icon: <ToggleLeft size={12} />, tone: "text-amber-300" },
 }
 
-/** What a node's values and inputs are called on the canvas. */
-const DATA_LABELS: Record<string, string> = {
-  next: "what happens next",
-  pr: "pull request",
-  path: "path",
-  in1: "1",
-  in2: "2",
-  in3: "3",
-  in4: "4",
-  in5: "5",
-  in6: "6",
-  in7: "7",
-  in8: "8",
-}
-export const dataLabel = (k: string): string => DATA_LABELS[k] ?? k
+const DATA_LABELS: Record<string, string> = { next: "what happens next", pr: "pull request", path: "path" }
+export const dataLabel = (k: string): string => DATA_LABELS[k] ?? (/^in[1-8]$/.test(k) ? k.slice(2) : k)
 
 export const PORT_LABELS: Record<string, string> = {
   out: "then",
@@ -180,7 +138,6 @@ export const PORT_LABELS: Record<string, string> = {
   exists: "had one",
 }
 
-/** An input's own text, in a line, as its row on the canvas shows it when nothing is wired into it. */
 export function ownText(n: WorkflowNode, input: string): string {
   const own =
     n.kind === "column" || n.kind === "agent"

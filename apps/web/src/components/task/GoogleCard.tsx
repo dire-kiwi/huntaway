@@ -1,10 +1,6 @@
-// The assistant's Google card (6.7): whether its Google Workspace server (Gmail, Calendar and Drive, on the assistant's
-// host) is connected and as whom, and if not, what's missing and how to set it up (`assistant.google`,
-// `assistant.setupGoogle`).
 import { useAtomValue } from "@effect/atom-react"
 import { mutate, query } from "@huntaway/client"
-import type { GoogleStatus } from "@huntaway/contracts"
-import { ProfileId } from "@huntaway/contracts"
+import { ProfileId, type GoogleStatus } from "@huntaway/contracts"
 import { clsx } from "clsx"
 import { Exit } from "effect"
 import { Copy, Loader2 } from "lucide-react"
@@ -13,7 +9,6 @@ import { useAction } from "../../state/mutation"
 import { GuideLink } from "../settings/GuideLink"
 import { Button, copyText, IconButton, resultError, resultValue } from "../ui"
 
-/** A command to run, with a button that copies it. */
 function Command({ text }: { text: string }) {
   return (
     <div className="mt-1 flex items-start gap-1 rounded border border-line bg-bg/60 px-2 py-1">
@@ -25,11 +20,9 @@ function Command({ text }: { text: string }) {
   )
 }
 
-/** The Google card of the assistant of profile `profileId` on host `hostId` (its assistant host), in Settings. */
 export function GoogleCard({ hostId, profileId }: { hostId: string; profileId: string }) {
   const profile_id = ProfileId.make(profileId)
   const read = useAtomValue(query("assistant.google", hostId, { profile_id }))
-  // What the last check or set-up gave, shown in place of the status read before it.
   const [acted, setActed] = useState<GoogleStatus | null>(null)
   const [action, run] = useAction()
   const [doing, setDoing] = useState<"setup" | "check" | null>(null)
@@ -46,7 +39,6 @@ export function GoogleCard({ hostId, profileId }: { hostId: string; profileId: s
   }
   if (!st) return err ? <div className="text-[12px] text-red-400">{err}</div> : <Loader2 size={14} className="animate-spin text-muted" />
   const serverMissing = !st.server || !st.server.on
-  const port = st.consent_port
   return (
     <div className="space-y-2 text-[12.5px]" data-testid="google-card">
       <div className="flex items-center gap-2">
@@ -89,7 +81,7 @@ export function GoogleCard({ hostId, profileId }: { hostId: string; profileId: s
             </li>
             <li>
               Forward the sign-in's port from this machine:
-              <Command text={`ssh -N -L ${port}:127.0.0.1:${port} ${st.host}`} />
+              <Command text={`ssh -N -L ${st.consent_port}:127.0.0.1:${st.consent_port} ${st.host}`} />
               then sign in on {st.host}, and open the link it prints here:
               <Command text={st.consent_command} />
             </li>

@@ -1,5 +1,3 @@
-// HE-148: a generated image (docs/plan/09-frontend.md, Generated images): its file is an attachment, read once and shown
-// from an object URL; a click shows it at full size with its prompt.
 import { useAtomValue } from "@effect/atom-react"
 import { clsx } from "clsx"
 import { ImageOff, Loader2 } from "lucide-react"
@@ -21,7 +19,6 @@ export function GeneratedImage({
   title: string
   prompt?: string | undefined
   className?: string | undefined
-  /** `cover` fills the box (a thumbnail); `natural` is as wide as the image is at the box's height. */
   fit?: "cover" | "natural" | undefined
 }) {
   const result = useAtomValue(attachmentUrlAtom(hostId, file))

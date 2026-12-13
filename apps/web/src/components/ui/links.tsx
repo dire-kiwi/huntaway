@@ -5,10 +5,8 @@ import { failedChecks, type HostTask as Task } from "@huntaway/client"
 import { after } from "../../state/timers"
 import { usePreviewUp } from "./preview"
 
-/** A task in review with a preview URL: polled while shown, the dot is green once it answers 200. */
 export const showsPreview = (t: Task) => t.status === "in_review" && !!t.preview_url
 
-/** Green when the preview answers 200, yellow until then. Links to it. */
 export function PreviewDot({ url, host, label, className }: { url: string; host: string; label?: boolean | undefined; className?: string | undefined }) {
   const up = usePreviewUp(url, host)
   return (
@@ -26,7 +24,6 @@ export function PreviewDot({ url, host, label, className }: { url: string; host:
   )
 }
 
-/** Copy text, also where the async clipboard API is missing (plain HTTP on the LAN). */
 export function copyText(text: string) {
   if (navigator.clipboard && window.isSecureContext) {
     navigator.clipboard.writeText(text).catch(() => {})
@@ -34,8 +31,7 @@ export function copyText(text: string) {
   }
   const ta = document.createElement("textarea")
   ta.value = text
-  ta.style.position = "fixed"
-  ta.style.opacity = "0"
+  ta.style.cssText = "position:fixed;opacity:0"
   const focused = document.activeElement instanceof HTMLElement ? document.activeElement : null
   document.body.appendChild(ta)
   ta.select()
@@ -48,13 +44,9 @@ export function copyText(text: string) {
   focused?.focus()
 }
 
-/** A task's branch as just an icon: hover shows it, a click copies it. */
 export function BranchIcon({ branch, className }: { branch: string; className?: string | undefined }) {
   const [copied, setCopied] = useState(false)
-  useEffect(() => {
-    if (!copied) return undefined
-    return after("1.2 seconds", () => setCopied(false))
-  }, [copied])
+  useEffect(() => (copied ? after("1.2 seconds", () => setCopied(false)) : undefined), [copied])
   return (
     <button
       type="button"
@@ -71,13 +63,11 @@ export function BranchIcon({ branch, className }: { branch: string; className?: 
   )
 }
 
-/** "#12" for a GitHub-style pull request URL, else the URL. */
 export const prLabel = (url: string) => {
   const n = url.match(/\/pull\/(\d+)/)?.[1]
   return n ? `#${n}` : url
 }
 
-/** A task's pull request as an icon (with `label`, also its number) that links to it. */
 export function PrIcon({ url, label, className }: { url: string; label?: boolean | undefined; className?: string | undefined }) {
   return (
     <a
@@ -94,7 +84,6 @@ export function PrIcon({ url, label, className }: { url: string; label?: boolean
   )
 }
 
-/** A red mark for a task whose pull request has failed checks (see `failedChecks`), naming them. */
 export function ChecksMark({ task, className }: { task: Task; className?: string | undefined }) {
   const c = failedChecks(task)
   if (!c) return null

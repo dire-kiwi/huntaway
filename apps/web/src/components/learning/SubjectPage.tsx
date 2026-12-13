@@ -1,6 +1,3 @@
-// HE-130: a subject's page (docs/plan/16-learning.md, The web): its thread, with its objectives beside it, each with its
-// level; one opened lists its questions with the answers given, the marks and the feedback. Where there's no room for
-// the column, the objectives are a tab of the thread's. Removing the subject asks first.
 import { useAtomValue } from "@effect/atom-react"
 import { experimentsAtom, hostHasExperiment, mutate, query } from "@huntaway/client"
 import { SubjectId, type LearningObjective, type LearningSubjectDetail, type QuizQuestion } from "@huntaway/contracts"
@@ -8,27 +5,22 @@ import { clsx } from "clsx"
 import { Exit } from "effect"
 import { BookOpen, ChevronRight, Trash2 } from "lucide-react"
 import { lazy, Suspense, useState, type ReactNode } from "react"
+import { useBoard } from "../../state/board"
 import { failureOf, isTagged, useAction, useMutation } from "../../state/mutation"
 import { navigate } from "../../state/route"
-import { useBoard } from "../../state/board"
 import { useAvailableConfigs, useProfileName, useProject } from "../boardHelpers"
+import { WindowControlsSpace } from "../layout/WindowControls"
 import { TaskView } from "../task/TaskView"
-import { isCodeQuestion, KIND_LABEL, MarkedFeedback, MarkPill } from "../task/thread/QuizCard"
 import { HighlightedCode } from "../task/thread/HighlightedCode"
 import { Markdown } from "../task/thread/Markdown"
+import { isCodeQuestion, KIND_LABEL, MarkedFeedback, MarkPill } from "../task/thread/QuizCard"
 import { Ago, Button, ErrorBox, Help, MenuButton, resultError, resultValue, useConfirm } from "../ui"
-import { LevelBar } from "./LearnPage"
 import { guideRoute, LEVEL_SAID, levelsText, needsText, STATUS_SAID, subjectRoute } from "./learning"
-import { BUILD_MODEL_HELP, BuildModelPicker, hasBuilder } from "./Models"
-import { WindowControlsSpace } from "../layout/WindowControls"
+import { LevelBar } from "./LearnPage"
+import { BUILD_MODEL_HELP, BuildModelPicker, hasBuilder } from "./NewSubject"
 
-// HE-137: the subject's guide, a chunk of its own (its Markdown renderer with it), loaded when its tab is first shown.
 const GuideView = lazy(() => import("./guide/GuideView").then((m) => ({ default: m.GuideView })))
 
-/**
- * `/p/<project>/learn/<subject>`, or (HE-135) `/profile/<name>/learn/<subject>` for a subject of no project; and
- * `…/guide/<page>` for its guide (HE-137): `guide` is the page being read, missing on its thread.
- */
 export function SubjectPage({
   projectId,
   profile,
@@ -42,8 +34,6 @@ export function SubjectPage({
 }) {
   const project = useProject(projectId)
   const on = useAtomValue(experimentsAtom, (e) => e.includes("learning"))
-  // A subject of no project is on the host its thread is on; with its thread gone, on the first host its profile is on
-  // that has Learning (HE-133: the others refuse the call, or haven't it).
   const profileHost = useBoard((s) =>
     profile === undefined
       ? undefined
@@ -56,28 +46,21 @@ export function SubjectPage({
   const failed = resultError(result)
   const gone = isTagged(failureOf(result), "NotFound")
   const back = () => navigate(projectId !== undefined ? { name: "learn", projectId } : { name: "profileLearn", profile: profile ?? "" })
-  /** This page: on its thread, or on its guide at a page of it. */
   const here = (page?: string) => subjectRoute({ projectId, profile }, subjectId, page)
-  // The page of the guide last read, to come back to from the thread.
   const [lastPage, setLastPage] = useState(guide ?? "")
   if (guide !== undefined && guide !== lastPage) setLastPage(guide)
+  const guideEl = host && detail && (
+    <Suspense fallback={null}>
+      <GuideView host={host} subject={detail.subject} page={guide} onPage={(page) => navigate(here(page))} />
+    </Suspense>
+  )
   if (on && host && detail && !gone && detail.subject.task_id) {
-    const subject = detail.subject
     return (
       <TaskView
-        key={subject.task_id}
+        key={detail.subject.task_id}
         taskId={detail.subject.task_id}
         aside={<SubjectAside detail={detail} host={host} />}
-        extra={{
-          id: "guide",
-          shown: guide !== undefined,
-          onPick: (own) => navigate(here(own ? lastPage : undefined)),
-          content: (
-            <Suspense fallback={null}>
-              <GuideView host={host} subject={subject} page={guide} onPage={(page) => navigate(here(page))} />
-            </Suspense>
-          ),
-        }}
+        extra={{ id: "guide", shown: guide !== undefined, onPick: (own) => navigate(here(own ? lastPage : undefined)), content: guideEl }}
       />
     )
   }
@@ -97,13 +80,8 @@ export function SubjectPage({
         )}
         <WindowControlsSpace side="right" className="-mr-5" />
       </header>
-      {/* Its thread is gone, and its guide is asked for: the guide alone, to read (there is no agent to ask). */}
       {on && host && detail && !gone && guide !== undefined ? (
-        <div className="min-h-0 flex-1">
-          <Suspense fallback={null}>
-            <GuideView host={host} subject={detail.subject} page={guide} onPage={(page) => navigate(here(page))} />
-          </Suspense>
-        </div>
+        <div className="min-h-0 flex-1">{guideEl}</div>
       ) : (
         <div className="min-h-0 flex-1 overflow-y-auto">
           <div className="mx-auto max-w-xl p-6 text-[13px] text-muted narrow:p-3">
@@ -133,8 +111,7 @@ export function SubjectPage({
   )
 }
 
-/** The column beside the thread: the subject, its objectives and their questions, and Remove. */
-export function SubjectAside({ detail, host }: { detail: LearningSubjectDetail; host: string }) {
+function SubjectAside({ detail, host }: { detail: LearningSubjectDetail; host: string }) {
   const { subject, objectives, questions } = detail
   const status = STATUS_SAID[subject.status]
   const current = objectives.filter((o) => !o.retired)
@@ -156,7 +133,6 @@ export function SubjectAside({ detail, host }: { detail: LearningSubjectDetail; 
       danger: true,
       onConfirm: () =>
         run(mutate("learning.remove", host, { id: subject.id })).then((exit) => {
-          // Back to its Learn page: its project's, or its profile's for a subject of no project.
           if (Exit.isSuccess(exit)) {
             if (subject.project_id !== null) navigate({ name: "learn", projectId: subject.project_id })
             else if (profileName !== undefined) navigate({ name: "profileLearn", profile: profileName })
@@ -252,16 +228,10 @@ export function SubjectAside({ detail, host }: { detail: LearningSubjectDetail; 
   )
 }
 
-/**
- * HE-134: the model the subject's guide and questions are built on, which its thread's next run builds with. (The
- * thread's own model is beside its message box, as any thread's.) Nothing for a subject whose thread is gone, or runs on
- * an agent that takes no builder.
- */
 function BuildModel({ subject, host }: { subject: LearningSubjectDetail["subject"]; host: string }) {
   const thread = useBoard((s) => (subject.task_id ? s.tasks[subject.task_id] : undefined))
   const project = useProject(subject.project_id)
   const available = useAvailableConfigs(host, subject.profile_id, project)
-  // The config its thread runs on: its own, else the first its project (or, in no project, its profile) offers, as its launch picks.
   const config = available.find((c) => c.id === thread?.claude_config_id) ?? available[0]
   const [{ error }, update] = useMutation("learning.update")
   if (!thread || !hasBuilder(config)) return null
@@ -282,32 +252,18 @@ function BuildModel({ subject, host }: { subject: LearningSubjectDetail["subject
   )
 }
 
-function Section({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <section aria-label={title} className="space-y-1">
-      <h2 className="text-[11px] font-semibold tracking-wide text-faint uppercase">{title}</h2>
-      {children}
-    </section>
-  )
-}
+const Section = ({ title, children }: { title: string; children: ReactNode }) => (
+  <section aria-label={title} className="space-y-1">
+    <h2 className="text-[11px] font-semibold tracking-wide text-faint uppercase">{title}</h2>
+    {children}
+  </section>
+)
 
-/** Where an objective is: a place in the code, or for a subject of no project often a link, which opens. */
-function Ref({ text }: { text: string }) {
-  const box = "rounded bg-white/[0.05] px-1 py-0.5 font-mono text-[11px]"
-  return /^https?:\/\/\S+$/.test(text) ? (
-    <a href={text} target="_blank" rel="noreferrer" className={clsx(box, "break-all text-accent hover:underline")}>
-      {text}
-    </a>
-  ) : (
-    <code className={clsx(box, "text-muted")}>{text}</code>
-  )
-}
-
-/** An objective with its level; opened, where it is in the code (or its sources), what it still needs, and its questions. */
 function ObjectiveRow({ objective, questions }: { objective: LearningObjective; questions: ReadonlyArray<QuizQuestion> }) {
   const [open, setOpen] = useState(false)
   const level = LEVEL_SAID[objective.level]
   const asked = questions.filter((q) => q.objectives.includes(objective.id) && !q.final)
+  const box = "rounded bg-white/[0.05] px-1 py-0.5 font-mono text-[11px]"
   return (
     <div className="rounded-md border border-transparent hover:border-line data-[open=true]:border-line" data-open={open}>
       <button
@@ -329,9 +285,17 @@ function ObjectiveRow({ objective, questions }: { objective: LearningObjective; 
           {objective.needs && <div className="text-muted">Needs {needsText(objective.needs)}.</div>}
           {objective.refs.length > 0 && (
             <div className="flex flex-wrap gap-1">
-              {objective.refs.map((r) => (
-                <Ref key={r} text={r} />
-              ))}
+              {objective.refs.map((r) =>
+                /^https?:\/\/\S+$/.test(r) ? (
+                  <a key={r} href={r} target="_blank" rel="noreferrer" className={clsx(box, "break-all text-accent hover:underline")}>
+                    {r}
+                  </a>
+                ) : (
+                  <code key={r} className={clsx(box, "text-muted")}>
+                    {r}
+                  </code>
+                ),
+              )}
             </div>
           )}
           {asked.length === 0 ? (
@@ -345,8 +309,7 @@ function ObjectiveRow({ objective, questions }: { objective: LearningObjective; 
   )
 }
 
-/** A question asked: its kind, its mark, the prompt, what was answered, and once marked the feedback and the answer expected. */
-function QuestionRow({ question: q, counts = false }: { question: QuizQuestion; counts?: boolean | undefined }) {
+function QuestionRow({ question: q, counts = false }: { question: QuizQuestion; counts?: boolean }) {
   const code = isCodeQuestion(q)
   return (
     <div className="space-y-1.5 rounded-md border border-line bg-panel/60 p-2.5" aria-label={`Q${q.number}`}>

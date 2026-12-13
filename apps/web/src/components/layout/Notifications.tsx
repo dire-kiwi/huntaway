@@ -6,6 +6,7 @@ import { Bell, X } from "lucide-react"
 import { type ReactNode, useEffect, useState, useSyncExternalStore } from "react"
 import { ASSISTANT_PUSH_EVENTS, localHostIdAtom, NOTIFY_EVENTS, PUSH_PROMPTS, query, type QueryResult } from "@huntaway/client"
 import type { PushDevice, PushEvents, PushPrompts } from "@huntaway/contracts"
+import { exitError, useAction } from "../../state/mutation"
 import {
   NOTIFY_MODES,
   notifySettings,
@@ -16,31 +17,21 @@ import {
   type NotifyMode,
   type NotifySettings,
 } from "../../state/notify"
-import { exitError, useAction } from "../../state/mutation"
 import { Group, PanelHeading } from "../settings/parts"
 import { Button, Help, IconButton, resultError, resultValue, Select, timeAgo, Toggle } from "../ui"
 import { chime, inDesktopApp, notifyPermission, showNotification, unlockSound } from "./notifier"
 import { endpointAtom, onHub, pushSupport, subscribe, unsubscribe } from "./push"
 
-// Settings → Notifications (6.8): this browser's notifications (state/notify.ts, notifier.ts) and push to devices (push.ts).
-
-/** The devices the board pushes to (`hub.push.info` on the page's own server), once its host id is known. */
 const pushInfoAtom: Atom.Atom<QueryResult<"hub.push.info">> = Atom.make((get) => {
   const host = get(localHostIdAtom)
   return host === null ? AsyncResult.initial(true) : get(query("hub.push.info", host, undefined))
 })
-
-/** No endpoint to read: a browser without push. */
 const noEndpoint: Atom.Atom<AsyncResult.AsyncResult<string | null>> = Atom.make(AsyncResult.success(null))
-
-/** Saves `change` over this browser's notification settings. */
 const save = (change: Partial<NotifySettings>) => saveNotifySettings(Object.assign({}, notifySettings(), change))
 
-/** Settings → Notifications: how this browser tells the user that a task needs them. */
 export function NotificationsPanel() {
   const settings = useSyncExternalStore(onNotifySettings, notifySettings)
   const [permission, setPermission] = useState(notifyPermission)
-  // Allowed or blocked in the browser's own site settings meanwhile.
   useEffect(() => {
     const changed = () => setPermission(notifyPermission())
     const state: { status: PermissionStatus | null; live: boolean } = { status: null, live: true }
@@ -58,7 +49,6 @@ export function NotificationsPanel() {
     }
   }, [])
 
-  // Browsers only ask from a click.
   const enable = () => {
     void Notification.requestPermission()
       .catch(() => "denied" as const)
@@ -116,12 +106,9 @@ export function NotificationsPanel() {
               </Button>
             )}
           </div>
-          {/* Where the browser's permission stands: state, so it stays in sight. */}
           {showsNotifications(settings.mode) && (
             <div className={clsx("flex items-center gap-3 rounded-lg px-3 py-2", unavailable ? "bg-amber-400/10 text-amber-200" : "bg-white/5")}>
-              <div className="min-w-0 flex-1">
-                <PermissionNote permission={permission} />
-              </div>
+              <div className="min-w-0 flex-1">{PERMISSION_NOTES[permission]()}</div>
               {permission === "default" && (
                 <Button size="sm" variant="primary" onClick={enable}>
                   Enable
@@ -162,7 +149,6 @@ export function NotificationsPanel() {
   )
 }
 
-/** What each of `events` is, for the ? beside their checkboxes. */
 function EventsHelp({ events }: { events: ReadonlyArray<{ readonly id: string; readonly label: string; readonly hint: string }> }) {
   return (
     <>
@@ -175,15 +161,9 @@ function EventsHelp({ events }: { events: ReadonlyArray<{ readonly id: string; r
   )
 }
 
-/**
- * Push to this device: the board sends its notifications to devices that turn it on, such as a phone with the board on
- * its home screen, even while the board isn't open on them (see push.ts). Each device picks its own events.
- */
 function PushPanel() {
   const support = pushSupport()
-  // The devices, read when the panel opens and again after each change (the hub's `hub.*` mutations).
   const info = useAtomValue(pushInfoAtom)
-  // This browser's subscription's endpoint, which tells its device from the others.
   const endpointResult = useAtomValue(support === "ok" ? endpointAtom : noEndpoint)
   const endpoint = resultValue(endpointResult) ?? null
   const [{ busy }, run] = useAction()
@@ -191,7 +171,6 @@ function PushPanel() {
   const [failed, setErr] = useState<string | null>(null)
   const err = failed ?? resultError(info) ?? resultError(endpointResult)
   const [tested, setTested] = useState<string | null>(null)
-  // A device's events as just picked, shown until the devices are read again (of: the events they were picked over).
   const [edited, setEdited] = useState<ReadonlyMap<string, { readonly of: PushEvents; readonly events: PushEvents }>>(() => new Map())
   const read = resultValue(info)?.subscriptions
   const devices = read?.map((d) => {
@@ -200,7 +179,6 @@ function PushPanel() {
   })
   const mine = devices?.find((d) => d.endpoint === endpoint)
   const others = devices?.filter((d) => d !== mine) ?? []
-  /** Runs a change of the devices, then reads this browser's subscription again (the devices are read again by the hub's mutations). */
   const change = <E,>(effect: Effect.Effect<unknown, E, AtomRegistry.AtomRegistry>, onDone?: () => void) => {
     setErr(null)
     setTested(null)
@@ -219,8 +197,6 @@ function PushPanel() {
     })
   }
   const test = (d: PushDevice) => change(onHub("hub.push.test", { id: d.id }), () => setTested(d.id))
-  // Browsers only ask for the permission from a click.
-  const turnOn = () => change(subscribe(Notification.requestPermission()))
 
   return (
     <Group
@@ -229,7 +205,23 @@ function PushPanel() {
     >
       {support !== "ok" ? (
         <div className="rounded-lg bg-amber-400/10 px-3 py-2 text-amber-200">
-          <PushNote support={support} />
+          {support === "insecure" ? (
+            <>
+              Push needs the board on HTTPS, and this page is plain HTTP on <span className="font-mono">{window.location.hostname}</span>. Serve the board over
+              HTTPS at an address the device can reach, such as with <code>tailscale serve</code> (see{" "}
+              <a className="underline" href="/guide/mobile#push-notifications-on-a-phone">
+                Push notifications on a phone
+              </a>{" "}
+              in the guide), and open it there.
+            </>
+          ) : support === "install" ? (
+            <>
+              On an iPhone or iPad, push works for the board on the Home Screen: tap Share, then <i>Add to Home Screen</i>, open Huntaway from there, sign in
+              with the board's token, and turn push on here.
+            </>
+          ) : (
+            <>This browser can't receive push notifications.</>
+          )}
         </div>
       ) : mine ? (
         <div className="space-y-3 rounded-lg bg-white/5 px-3 py-2.5">
@@ -249,7 +241,7 @@ function PushPanel() {
         </div>
       ) : (
         <div className="flex flex-wrap items-center gap-3">
-          <Button size="sm" variant="primary" disabled={busy || !devices} onClick={turnOn}>
+          <Button size="sm" variant="primary" disabled={busy || !devices} onClick={() => change(subscribe(Notification.requestPermission()))}>
             Turn on push for this device
           </Button>
           {typeof Notification !== "undefined" && Notification.permission === "denied" && (
@@ -293,7 +285,8 @@ function PushPanel() {
   )
 }
 
-/** The events a device gets by push (the board's, and the assistant's replies and reports), and whose permission prompts. */
+const isPushPrompts = (v: string): v is PushPrompts => PUSH_PROMPTS.some((p) => p.id === v)
+
 function DeviceEvents({ device, onChange, compact }: { device: PushDevice; onChange: (e: PushEvents) => void; compact?: boolean }) {
   return (
     <div className={clsx(compact ? "flex flex-wrap items-center gap-x-4 gap-y-1" : "space-y-2")} role="group" aria-label={`Events pushed to ${device.name}`}>
@@ -326,7 +319,7 @@ function DeviceEvents({ device, onChange, compact }: { device: PushDevice; onCha
           className="h-7 rounded-md border border-line bg-panel px-1.5 text-[12px] text-fg outline-none"
           value={device.events.prompts}
           aria-label={`Permission prompts pushed to ${device.name || "this device"}`}
-          onChange={(v) => onChange(Object.assign({}, device.events, { prompts: pushPrompts(v) }))}
+          onChange={(v) => onChange(Object.assign({}, device.events, { prompts: isPushPrompts(v) ? v : "assistant" }))}
         >
           {PUSH_PROMPTS.map((p) => (
             <option key={p.id} value={p.id}>
@@ -337,32 +330,6 @@ function DeviceEvents({ device, onChange, compact }: { device: PushDevice; onCha
       </label>
     </div>
   )
-}
-
-const isPushPrompts = (v: string): v is PushPrompts => PUSH_PROMPTS.some((p) => p.id === v)
-/** A picked value, as the device's events take it. */
-const pushPrompts = (v: string): PushPrompts => (isPushPrompts(v) ? v : "assistant")
-
-function PushNote({ support }: { support: ReturnType<typeof pushSupport> }) {
-  if (support === "insecure")
-    return (
-      <>
-        Push needs the board on HTTPS, and this page is plain HTTP on <span className="font-mono">{window.location.hostname}</span>. Serve the board over HTTPS
-        at an address the device can reach, such as with <code>tailscale serve</code> (see{" "}
-        <a className="underline" href="/guide/mobile#push-notifications-on-a-phone">
-          Push notifications on a phone
-        </a>{" "}
-        in the guide), and open it there.
-      </>
-    )
-  if (support === "install")
-    return (
-      <>
-        On an iPhone or iPad, push works for the board on the Home Screen: tap Share, then <i>Add to Home Screen</i>, open Huntaway from there, sign in with the
-        board's token, and turn push on here.
-      </>
-    )
-  return <>This browser can't receive push notifications.</>
 }
 
 const PERMISSION_NOTES: Readonly<Record<ReturnType<typeof notifyPermission>, () => ReactNode>> = {
@@ -380,8 +347,4 @@ const PERMISSION_NOTES: Readonly<Record<ReturnType<typeof notifyPermission>, () 
   preview: () => (
     <>This board is a preview (it signs in any browser that opens it), so it doesn't show system notifications. The sound and the count still work.</>
   ),
-}
-
-function PermissionNote({ permission }: { permission: ReturnType<typeof notifyPermission> }) {
-  return PERMISSION_NOTES[permission]()
 }

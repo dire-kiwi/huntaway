@@ -1,6 +1,3 @@
-// HE-148: a project's generated images (`/p/<project>/images`; docs/plan/09-frontend.md, Generated images): what its
-// tasks' agents made with the `images` MCP server, the newest first. Each says its task, can be attached to it or taken
-// off, and removed.
 import { useAtomValue } from "@effect/atom-react"
 import { query, type HostProject as Project } from "@huntaway/client"
 import type { ProjectImage } from "@huntaway/contracts"
@@ -11,10 +8,9 @@ import { useBoard } from "../../state/board"
 import { useMutation } from "../../state/mutation"
 import { navigate, openTaskModal } from "../../state/route"
 import { useProject } from "../boardHelpers"
-import { Ago, Button, ConfirmModal, Help, IconButton, Loading, MenuButton } from "../ui"
+import { Ago, Button, ConfirmModal, EmptyBox, Help, IconButton, Loading, MenuButton } from "../ui"
 import { GeneratedImage } from "./GeneratedImage"
 
-/** How many are shown at first, and more at a time: each is a file read from the host. */
 const PAGE = 24
 
 export function GalleryPage({ projectId }: { projectId: string }) {
@@ -52,9 +48,7 @@ function Gallery({ project }: { project: Project }) {
     <Loading result={result}>
       {(images) =>
         images.length === 0 ? (
-          <div className="rounded-xl border border-dashed border-line p-6 text-center text-[13px] text-muted">
-            No images yet. Ask a task&apos;s agent to generate one, and it shows up here.
-          </div>
+          <EmptyBox className="rounded-xl p-6 text-[13px] text-muted">No images yet. Ask a task&apos;s agent to generate one, and it shows up here.</EmptyBox>
         ) : (
           <>
             <ul className="grid grid-cols-[repeat(auto-fill,minmax(210px,1fr))] gap-4 narrow:grid-cols-2 narrow:gap-3" aria-label="Images">

@@ -1,23 +1,23 @@
+import { useAtomValue } from "@effect/atom-react"
+import { askerName, experimentsAtom, QUESTION_TOOLS } from "@huntaway/client"
 import { clsx } from "clsx"
 import { Bot, Brain, Check, ChevronRight, CircleAlert, Clock, Layers, ShieldQuestion } from "lucide-react"
 import { memo, useState, type ReactNode } from "react"
-import { useAtomValue } from "@effect/atom-react"
-import { askerName, experimentsAtom, QUESTION_TOOLS } from "@huntaway/client"
 import { useAction } from "../../../state/mutation"
-import { Button, duration, localeTimeString } from "../../ui"
-import { useSubagentView, subagentTitle } from "./subagentView"
-import { answerPrompt } from "./promptAnswers"
-import { AskCard, BoardQuestionCard, PlanCard, questionsOf, SkippedLine } from "./requestCards"
+import { Button, duration, localeTimeString, plural } from "../../ui"
 import { ConnectionCard } from "./ConnectionCard"
-import { QuizCard } from "./QuizCard"
-import { DraftCard } from "./draftCards"
-import { SignInsCard } from "./SignInsCard"
-import { signInsAsk } from "./signIns"
-import { draftOf } from "./drafts"
 import { useThread } from "./context"
+import { DraftCard } from "./draftCards"
+import { draftOf } from "./drafts"
 import { Markdown } from "./Markdown"
+import { answerPrompt } from "./promptAnswers"
+import { QuizCard } from "./QuizCard"
+import { AskCard, BoardQuestionCard, Frame, Outcome, PlanCard, questionsOf, SkippedLine } from "./requestCards"
+import { signInsAsk } from "./signIns"
+import { SignInsCard } from "./SignInsCard"
+import { subagentTitle, useSubagentView } from "./subagentView"
 import type { CompactMeta, ConnectionData, PromptData, QuestionData, QuizData, ResultData } from "./threadModel"
-import { CodeBlock, toolMeta, ToolInput } from "./tools"
+import { CodeBlock, ToolInput, toolMeta } from "./tools"
 import { workedMs, type FoldedTurn } from "./turnFold"
 
 export function Collapsible({ label, icon, text }: { label: string; icon: ReactNode; text: string }) {
@@ -33,9 +33,7 @@ export function Collapsible({ label, icon, text }: { label: string; icon: ReactN
   )
 }
 
-export function Thinking({ text }: { text: string }) {
-  return <Collapsible label="Thinking" icon={<Brain size={13} />} text={text} />
-}
+export const Thinking = ({ text }: { text: string }) => <Collapsible label="Thinking" icon={<Brain size={13} />} text={text} />
 
 export function EventLine({ level, text, detail }: { level: string; text: string; detail?: string | null | undefined }) {
   const [open, setOpen] = useState(false)
@@ -56,13 +54,11 @@ export function EventLine({ level, text, detail }: { level: string; text: string
   )
 }
 
-/** Which subagent asked for a prompt (its link opens the subagent's thread), unless it's the thread that's shown. */
 function PromptFrom({ data }: { data: PromptData }) {
   const taskId = useThread((t) => t.taskId)
   const show = useSubagentView((s) => s.show)
   const viewing = useSubagentView((s) => s.open[taskId])
   const fromId = useThread((t) => (data.tool_use_id ? t.callParent.get(data.tool_use_id) : undefined))
-  // In the subagent's own thread, it's plain where the prompt is from.
   const from = useThread((t) => (fromId && fromId !== viewing ? t.subagents.get(fromId) : undefined))
   if (!from) return null
   return (
@@ -77,63 +73,55 @@ function PromptFrom({ data }: { data: PromptData }) {
   )
 }
 
-/** A question the agent asked with request_user_input. */
 export function QuestionRow({ id, data, hostId }: { id: number; data: QuestionData; hostId: string }) {
-  const taskId = useThread((t) => t.taskId)
-  const movedOn = useThread((t) => t.lastSent > id)
-  return <BoardQuestionCard id={id} data={data} hostId={hostId} taskId={taskId} movedOn={movedOn} />
+  return <BoardQuestionCard id={id} data={data} hostId={hostId} taskId={useThread((t) => t.taskId)} movedOn={useThread((t) => t.lastSent > id)} />
 }
 
-/** A quiz question's card in a learning thread (HE-130): answered once, and not after the conversation moved past it. */
 export function QuizRow({ id, data, hostId }: { id: number; data: QuizData; hostId: string }) {
-  const taskId = useThread((t) => t.taskId)
-  const movedOn = useThread((t) => t.lastSent > id)
-  return <QuizCard id={id} data={data} hostId={hostId} taskId={taskId} movedOn={movedOn} />
+  return <QuizCard id={id} data={data} hostId={hostId} taskId={useThread((t) => t.taskId)} movedOn={useThread((t) => t.lastSent > id)} />
 }
 
-/** A connection card (HE-28): settled once, like a question, so one the conversation has moved past isn't answered. */
 export function ConnectionRow({ id, data, hostId }: { id: number; data: ConnectionData; hostId: string }) {
-  const taskId = useThread((t) => t.taskId)
-  const movedOn = useThread((t) => t.lastSent > id)
-  return <ConnectionCard id={id} data={data} hostId={hostId} taskId={taskId} movedOn={movedOn} />
+  return <ConnectionCard id={id} data={data} hostId={hostId} taskId={useThread((t) => t.taskId)} movedOn={useThread((t) => t.lastSent > id)} />
 }
 
-/**
- * A permission prompt: a question or a plan gets its own card, and with the "Show outgoing mail and events as drafts"
- * experiment on, a mail to send or an event to make or change is shown as one (draftCards.tsx).
- */
 export function PromptCard({ id, data, hostId }: { id: number; data: PromptData; hostId: string }) {
   const taskId = useThread((t) => t.taskId)
-  // A message's been sent to the agent since: one whose run ended isn't answered any more.
   const movedOn = useThread((t) => t.lastSent > id)
   const drafts = useAtomValue(experimentsAtom, (on) => on.includes("draft_cards"))
   if (QUESTION_TOOLS.includes(data.tool_name) && questionsOf(data).length)
     return <AskCard id={id} data={data} hostId={hostId} from={<PromptFrom data={data} />} movedOn={movedOn} />
   if (data.tool_name === "ExitPlanMode") return <PlanCard data={data} hostId={hostId} taskId={taskId} from={<PromptFrom data={data} />} movedOn={movedOn} />
-  // HE-49: bringing the host's sign-ins into a Space, with the sites the user can trim.
   const signIns = data.kind ? null : signInsAsk(data.tool_name, data.input)
   if (signIns) return <SignInsCard ask={signIns} data={data} hostId={hostId} from={<PromptFrom data={data} />} />
   const draft = drafts && !data.kind ? draftOf(data.tool_name, data.input) : null
   if (draft) {
-    const footer = (
-      <>
-        <PromptRule data={data} pending={data.status === "pending"} />
-        <SkippedLine status={data.status} />
-      </>
+    return (
+      <DraftCard
+        draft={draft}
+        data={data}
+        hostId={hostId}
+        from={<PromptFrom data={data} />}
+        footer={
+          <>
+            <PromptRule data={data} pending={data.status === "pending"} />
+            <SkippedLine status={data.status} />
+          </>
+        }
+      />
     )
-    return <DraftCard draft={draft} data={data} hostId={hostId} from={<PromptFrom data={data} />} footer={footer} />
   }
   return <PermissionCard data={data} hostId={hostId} />
 }
 
-/** A tool call the agent asks to make: Allow, Always allow (in this thread) and Deny while it waits. */
 const PermissionCard = memo(function PermissionCard({ data, hostId }: { data: PromptData; hostId: string }) {
   const pending = data.status === "pending"
   const [{ busy, error }, run] = useAction()
   const decide = (decision: "allow" | "allow_always" | "deny") => void run(answerPrompt(hostId, data.request_id, { decision }))
   const m = toolMeta(data.tool_name, data.input)
+  const tone = data.status === "allowed" ? "good" : data.status === "denied" ? "bad" : "plain"
   return (
-    <div className={clsx("rounded-lg border p-3", pending ? "border-st-attention/50 bg-st-attention/[0.06]" : "border-line bg-panel/60")}>
+    <Frame pending={pending} tone="attention">
       <div className="mb-2 flex items-center gap-2 text-[13px]">
         <ShieldQuestion size={15} className={pending ? "text-st-attention" : "text-faint"} />
         <span className={pending ? "text-fg" : "text-muted"}>
@@ -141,20 +129,7 @@ const PermissionCard = memo(function PermissionCard({ data, hostId }: { data: Pr
           <span className="font-mono">{data.tool_name}</span>
         </span>
         <PromptFrom data={data} />
-        {!pending && (
-          <span
-            className={clsx(
-              "ml-auto rounded px-1.5 py-0.5 text-[11px]",
-              data.status === "allowed"
-                ? "bg-emerald-500/10 text-emerald-300"
-                : data.status === "denied"
-                  ? "bg-red-500/10 text-red-300"
-                  : "bg-white/5 text-faint",
-            )}
-          >
-            {data.status}
-          </span>
-        )}
+        {!pending && <Outcome tone={tone}>{data.status}</Outcome>}
       </div>
       {pending ? <ToolInput name={data.tool_name} input={data.input} /> : <div className="truncate font-mono text-[12px] text-faint">{m.summary}</div>}
       <PromptRule data={data} pending={pending} />
@@ -164,7 +139,6 @@ const PermissionCard = memo(function PermissionCard({ data, hostId }: { data: Pr
           <Button size="sm" variant="primary" disabled={busy} onClick={() => decide("allow")} className="narrow:px-4">
             <Check size={13} /> Allow
           </Button>
-          {/* What an approval rule asks about is asked each time. */}
           {!data.rule && (
             <Button
               size="sm"
@@ -181,11 +155,10 @@ const PermissionCard = memo(function PermissionCard({ data, hostId }: { data: Pr
           {error && <span className="self-center text-xs text-red-400">{error}</span>}
         </div>
       )}
-    </div>
+    </Frame>
   )
 })
 
-/** Why a prompt asks (an approval rule, API 115), and when one from a routine run is denied if nobody answers it. */
 function PromptRule({ data, pending }: { data: PromptData; pending: boolean }) {
   const expires = data.expires_at ?? null
   if (!data.rule && !expires) return null
@@ -207,9 +180,7 @@ function PromptRule({ data, pending }: { data: PromptData; pending: boolean }) {
   )
 }
 
-function tokens(n: number) {
-  return n >= 1000 ? `${(n / 1000).toFixed(1)}k` : String(n)
-}
+const tokens = (n: number) => (n >= 1000 ? `${(n / 1000).toFixed(1)}k` : String(n))
 
 export function CompactLine({ meta, summary, result }: { meta: CompactMeta; summary?: string | undefined; result?: ResultData | undefined }) {
   const [open, setOpen] = useState(false)
@@ -241,7 +212,7 @@ export function CompactLine({ meta, summary, result }: { meta: CompactMeta; summ
 export function ResultLine({ data }: { data: ResultData }) {
   const bits = [
     data.duration_ms != null && `${(data.duration_ms / 1000).toFixed(1)}s`,
-    data.num_turns != null && `${data.num_turns} turn${data.num_turns === 1 ? "" : "s"}`,
+    data.num_turns != null && plural(data.num_turns, "turn"),
     data.total_cost_usd != null && `$${data.total_cost_usd.toFixed(3)}`,
   ].filter(Boolean)
   const error = !data.interrupted && (data.is_error || (data.subtype && data.subtype !== "success"))
@@ -254,20 +225,13 @@ export function ResultLine({ data }: { data: ResultData }) {
   )
 }
 
-/**
- * A finished turn folded into one row (the "Fold finished turns" experiment): how long it worked, its steps and its
- * cost, an amber dot if a step waited for approval and a red one if a step failed or was refused. Clicking it shows the
- * steps (and the result line) as they are drawn without it, and folds them again.
- */
 export function FoldedTurnRow({ turn, running, open, onToggle }: { turn: FoldedTurn; running: boolean; open: boolean; onToggle: () => void }) {
   const { result } = turn
   const worked = result === null ? null : workedMs(result)
-  const steps = turn.calls.length
   const error = result !== null && !result.interrupted && (result.is_error || (result.subtype && result.subtype !== "success"))
-  // HE-130: a learning thread's turn still going folds too (or one whose run ended without a result).
   const bits = [
     result === null && running ? "Working" : worked !== null ? `Worked for ${duration(worked)}` : "Worked",
-    `${steps} step${steps === 1 ? "" : "s"}`,
+    plural(turn.calls.length, "step"),
     result?.total_cost_usd != null && `$${result.total_cost_usd.toFixed(3)}`,
   ].filter(Boolean)
   return (

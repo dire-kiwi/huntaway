@@ -4,14 +4,9 @@ import { Option, Schema } from "effect"
 import { ArrowRight } from "lucide-react"
 import { graphText, KIND_STYLE, nodeText, nodeTitle, portLabel } from "../../settings/workflows/text"
 
-// The detail of a workflow an agent asks to create, change or delete (the old task/Approvals.tsx's
-// WorkflowChangeDetail), in its approval card (requestCards.tsx's WorkflowChangeCard).
-
-/** A workflow's graph, as the approval carries it (`Schema.Unknown` on the wire); null when it isn't one. */
 const graphOf = Schema.decodeUnknownOption(WorkflowGraph)
 export const workflowGraph = (w: Pick<WorkflowView, "graph"> | null | undefined): WorkflowGraph | null => (w ? Option.getOrNull(graphOf(w.graph)) : null)
 
-/** A workflow's steps, each with what it does and where its outcomes go, and an agent step's config and instructions. */
 function WorkflowSteps({ w, tone = "to" }: { w: WorkflowView; tone?: "from" | "to" }) {
   const g = workflowGraph(w)
   const title = (id: string) => {
@@ -72,7 +67,6 @@ function WorkflowSteps({ w, tone = "to" }: { w: WorkflowView; tone?: "from" | "t
 
 const WORKFLOW_CHANGES: Record<string, string> = { name: "Name", graph: "Steps", enabled: "On" }
 
-/** What an agent asked to do to a workflow: all of a new one, or a change from what it does now. */
 export function WorkflowChangeDetail({ change }: { change: WorkflowChange }) {
   const { reason, workflow: w, before, op } = change
   return (

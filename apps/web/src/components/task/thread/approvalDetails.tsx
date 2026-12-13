@@ -1,16 +1,10 @@
-import { PERMISSION_MODES, STATUSES } from "@huntaway/client"
+import { PERMISSION_MODES } from "@huntaway/client"
+import type { ProjectChange, ProjectCreation, TaskDeletion } from "@huntaway/contracts"
 import { clsx } from "clsx"
 import { ArrowRight } from "lucide-react"
 import type { ReactNode } from "react"
-import { toJson } from "../../ui"
-import type { ProjectChange, ProjectCreation, TaskDeletion } from "@huntaway/contracts"
+import { statusLabel, toJson } from "../../ui"
 
-// What one of the board's own approvals asks, in detail (the old task/Approvals.tsx `ProjectChangeDetail`,
-// `ProjectCreationDetail` and `TaskDeletionDetail`, step 1 of docs/plan/09-frontend.md): a project's change setting by
-// setting, a project to add (its folder, and what its agents could do there), a task to delete. The input is the
-// approval's as the server asked it (`Approvals`, plan task 3.4).
-
-/** Project settings as the project's settings page names them. */
 const LABELS: Record<string, string> = {
   name: "Name",
   key: "Key",
@@ -39,7 +33,6 @@ const LABELS: Record<string, string> = {
   worktrees_root: "Worktrees folder",
 }
 
-/** Settings shown as blocks of text rather than inline. */
 const LONG: ReadonlySet<string> = new Set([
   "start_prompt",
   "review_prompt",
@@ -55,43 +48,37 @@ const LONG: ReadonlySet<string> = new Set([
 ])
 
 function valueText(field: string, v: unknown): string {
-  if (v === null || v === undefined) return field === "group_name" ? "(none)" : "(default)"
+  if (v == null) return field === "group_name" ? "(none)" : "(default)"
   if (typeof v === "boolean") return v ? "On" : "Off"
   if (field === "permission_mode") return PERMISSION_MODES.find((m) => m.id === v)?.label ?? (typeof v === "string" ? v : toJson(v))
-  if (field === "status_scripts" && typeof v === "object") {
-    const entries = Object.entries(v)
-    return entries.length ? entries.map(([status, script]) => `# ${status}\n${typeof script === "string" ? script : toJson(script)}`).join("\n\n") : ""
-  }
-  if (Array.isArray(v)) return v.map((x) => toJson(x)).join("\n")
-  if (typeof v === "object") return toJson(v)
+  if (field === "status_scripts" && typeof v === "object")
+    return Object.entries(v)
+      .map(([status, script]) => `# ${status}\n${typeof script === "string" ? script : toJson(script)}`)
+      .join("\n\n")
+  if (Array.isArray(v)) return v.map(toJson).join("\n")
   return typeof v === "string" ? v : toJson(v)
 }
 
-function Block({ text, tone }: { text: string; tone: "from" | "to" }) {
-  return (
-    <pre
-      className={clsx(
-        "max-h-48 overflow-auto rounded-md border p-2 font-mono text-[12px] leading-[1.45] whitespace-pre-wrap break-words",
-        tone === "from" ? "border-line bg-[#0c0c10] text-faint" : "border-st-attention/30 bg-[#0c0c10] text-[#c9c9d6]",
-      )}
-    >
-      {text || <span className="text-faint">(empty)</span>}
-    </pre>
-  )
-}
+const Block = ({ text, tone }: { text: string; tone: "from" | "to" }) => (
+  <pre
+    className={clsx(
+      "max-h-48 overflow-auto rounded-md border p-2 font-mono text-[12px] leading-[1.45] whitespace-pre-wrap break-words",
+      tone === "from" ? "border-line bg-[#0c0c10] text-faint" : "border-st-attention/30 bg-[#0c0c10] text-[#c9c9d6]",
+    )}
+  >
+    {text || <span className="text-faint">(empty)</span>}
+  </pre>
+)
 
-function Reason({ text }: { text: unknown }) {
-  return typeof text === "string" && text ? <div className="rounded-md border-l-2 border-line-strong bg-white/[0.03] px-3 py-2 text-muted">{text}</div> : null
-}
+const Reason = ({ text }: { text: unknown }) =>
+  typeof text === "string" && text ? <div className="rounded-md border-l-2 border-line-strong bg-white/[0.03] px-3 py-2 text-muted">{text}</div> : null
 
-/** What an agent asked to change about a project, setting by setting. */
 export function ProjectChangeDetail({ change }: { change: ProjectChange }) {
-  const changes = change.changes
   return (
     <div className="space-y-3 text-[13px]">
       <Reason text={change.reason} />
       <ul className="space-y-3">
-        {changes.map((c) => {
+        {change.changes.map((c) => {
           const from = valueText(c.field, c.from)
           const to = valueText(c.field, c.to)
           return (
@@ -120,19 +107,13 @@ export function ProjectChangeDetail({ change }: { change: ProjectChange }) {
   )
 }
 
-/** One line of a summary: a label, and what it is. */
-function Row({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <div className="grid grid-cols-[7.5rem_1fr] items-baseline gap-2">
-      <span className="text-[12px] text-faint">{label}</span>
-      <div className="min-w-0 text-fg">{children}</div>
-    </div>
-  )
-}
+const Row = ({ label, children }: { label: string; children: ReactNode }) => (
+  <div className="grid grid-cols-[7.5rem_1fr] items-baseline gap-2">
+    <span className="text-[12px] text-faint">{label}</span>
+    <div className="min-w-0 text-fg">{children}</div>
+  </div>
+)
 
-const Mono = ({ children }: { children: ReactNode }) => <span className="font-mono text-[12px] break-words">{children}</span>
-
-/** A project an agent asked to add: where it is, and what its agents would be allowed to do there. */
 export function ProjectCreationDetail({ creation }: { creation: ProjectCreation }) {
   const mode = PERMISSION_MODES.find((m) => m.id === creation.permission_mode)?.label ?? creation.permission_mode
   return (
@@ -140,7 +121,7 @@ export function ProjectCreationDetail({ creation }: { creation: ProjectCreation 
       <Reason text={creation.reason} />
       <div className="space-y-2 rounded-md border border-st-attention/30 bg-[#0c0c10] px-3 py-2">
         <Row label="Folder">
-          <Mono>{creation.repo_path}</Mono>
+          <span className="font-mono text-[12px] break-words">{creation.repo_path}</span>
           {!creation.exists ? (
             <div className="text-[12px] text-amber-200/90">Doesn't exist yet: it's created, as a git repository with a README.</div>
           ) : (
@@ -160,9 +141,6 @@ export function ProjectCreationDetail({ creation }: { creation: ProjectCreation 
   )
 }
 
-const statusLabel = (s: string) => STATUSES.find((x) => x.id === s)?.label ?? s
-
-/** What deleting a task an agent asked to delete would delete. */
 export function TaskDeletionDetail({ deletion }: { deletion: TaskDeletion }) {
   const d = deletion.delete
   return (

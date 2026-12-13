@@ -1,33 +1,21 @@
-// Recording a dictation (HE-89): the microphone through a MediaRecorder, and when it stops, the recording decoded and
-// resampled to the 16 kHz mono 16-bit PCM the host's speech engine takes (an OfflineAudioContext does both). T3 Code
-// streams its PCM from an AudioWorklet to show what it hears as it goes; a dictation here is transcribed once it ends,
-// so the browser's own recorder is enough. The level shown while recording is read from an AnalyserNode.
-import { Effect, Schema } from "effect"
 import { SPEECH_SAMPLE_RATE } from "@huntaway/contracts"
+import { Effect, Schema } from "effect"
 
-/** The microphone couldn't be used, or the recording couldn't be read: why, as the composer shows it. */
 export class RecordFailed extends Schema.TaggedError<RecordFailed, { readonly brand: unique symbol }>()("RecordFailed", { message: Schema.String }) {}
 
-/** A recording going. */
 export interface Recording {
-  /** How loud it is now, from 0 to 1. */
   readonly level: () => number
-  /** Stop, and give what was recorded as 16 kHz mono 16-bit PCM. */
   readonly finish: Effect.Effect<Uint8Array, RecordFailed>
-  /** Stop and keep nothing. */
   readonly cancel: Effect.Effect<void>
 }
 
-/** Why this page can't record at all (no microphone API outside a secure context), or null when it can. */
-export const cannotRecord = (): string | null => {
-  if (typeof MediaRecorder === "undefined" || !globalThis.navigator?.mediaDevices?.getUserMedia)
-    return !globalThis.isSecureContext
+export const cannotRecord = (): string | null =>
+  typeof MediaRecorder === "undefined" || !globalThis.navigator?.mediaDevices?.getUserMedia
+    ? !globalThis.isSecureContext
       ? "The browser only lets a page use the microphone over https or on localhost"
       : "This browser can't record from a microphone"
-  return null
-}
+    : null
 
-/** Float samples as 16-bit little-endian PCM. */
 export const floatToPcm16 = (samples: Float32Array): Uint8Array => {
   const out = new Uint8Array(samples.length * 2)
   const view = new DataView(out.buffer)
@@ -40,7 +28,6 @@ export const floatToPcm16 = (samples: Float32Array): Uint8Array => {
 
 const failed = (what: string) => (e: unknown) => new RecordFailed({ message: `${what}: ${e instanceof Error ? e.message : String(e)}` })
 
-/** Why the microphone wasn't given, in words. */
 const micRefused = (e: unknown) =>
   new RecordFailed({
     message:
@@ -51,7 +38,6 @@ const micRefused = (e: unknown) =>
           : `The microphone couldn't be used: ${e instanceof Error ? e.message : String(e)}`,
   })
 
-/** The recording's audio, decoded and resampled to 16 kHz mono. */
 const toPcm = (blob: Blob, context: AudioContext) =>
   Effect.gen(function* () {
     const bytes = yield* Effect.tryPromise({ try: () => blob.arrayBuffer(), catch: failed("Reading the recording") })
@@ -61,11 +47,9 @@ const toPcm = (blob: Blob, context: AudioContext) =>
     source.buffer = decoded
     source.connect(offline.destination)
     source.start()
-    const rendered = yield* Effect.tryPromise({ try: () => offline.startRendering(), catch: failed("Resampling the recording") })
-    return floatToPcm16(rendered.getChannelData(0))
+    return floatToPcm16((yield* Effect.tryPromise({ try: () => offline.startRendering(), catch: failed("Resampling the recording") })).getChannelData(0))
   })
 
-/** Ask for the microphone and start recording. */
 export const startRecording: Effect.Effect<Recording, RecordFailed> = Effect.gen(function* () {
   const why = cannotRecord()
   if (why !== null) return yield* new RecordFailed({ message: why })
@@ -89,7 +73,6 @@ export const startRecording: Effect.Effect<Recording, RecordFailed> = Effect.gen
     for (const track of stream.getTracks()) track.stop()
     void context.close()
   })
-  /** The recorder stopped, with everything it recorded handed over. */
   const stopped = Effect.callback<void>((resume) => {
     if (recorder.state === "inactive") return resume(Effect.void)
     recorder.addEventListener("stop", () => resume(Effect.void), { once: true })
@@ -101,7 +84,6 @@ export const startRecording: Effect.Effect<Recording, RecordFailed> = Effect.gen
       analyser.getFloatTimeDomainData(samples)
       let sum = 0
       for (const s of samples) sum += s * s
-      // Speech at a microphone is an RMS of 0.02 to 0.3: its square root spreads that over the meter.
       return Math.min(1, Math.sqrt(Math.sqrt(sum / samples.length)) * 1.6)
     },
     finish: stopped.pipe(Effect.andThen(Effect.suspend(() => toPcm(new Blob(chunks, { type: recorder.mimeType }), context))), Effect.ensuring(release)),
@@ -109,7 +91,6 @@ export const startRecording: Effect.Effect<Recording, RecordFailed> = Effect.gen
   }
 })
 
-/** Where a dictation's text goes in a field: at the selection, with a space between it and the words either side. */
 export const insertDictation = (text: string, start: number, end: number, heard: string): { readonly text: string; readonly caret: number } => {
   const said = heard.trim()
   if (said === "") return { text, caret: end }
@@ -117,6 +98,5 @@ export const insertDictation = (text: string, start: number, end: number, heard:
   const after = text.slice(end)
   const lead = before === "" || /\s$/.test(before) ? "" : " "
   const trail = after === "" || /^[\s.,;:!?)]/.test(after) ? "" : " "
-  const inserted = `${lead}${said}${trail}`
-  return { text: `${before}${inserted}${after}`, caret: before.length + lead.length + said.length }
+  return { text: `${before}${lead}${said}${trail}${after}`, caret: before.length + lead.length + said.length }
 }

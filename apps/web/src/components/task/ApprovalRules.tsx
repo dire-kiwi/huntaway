@@ -1,5 +1,3 @@
-// The assistant's approval rules in its details (6.7): what they come to, and a dialog to change them
-// (`approvalRules.get`, `approvalRules.set`), read again on the profile's `approval_rules` events.
 import { useAtomValue } from "@effect/atom-react"
 import { mutate, query, RULE_DECISIONS, ruleFor, type HostTask as Task } from "@huntaway/client"
 import { ProfileId, type ApprovalRule, type ApprovalRulesUpdate, type ApprovalRulesView as ApprovalRules, type RuleDecision } from "@huntaway/contracts"
@@ -8,33 +6,22 @@ import { Effect, Exit } from "effect"
 import { Plus, RotateCcw, X } from "lucide-react"
 import { useMemo, useState } from "react"
 import { useAction } from "../../state/mutation"
-import { Button, IconButton, Input, Modal, ModalFooter, resultError, resultValue, Select, Toggle, toJson } from "../ui"
+import { Button, IconButton, Input, Modal, ModalFooter, plural, resultError, resultValue, Select, Toggle, toJson } from "../ui"
 
-/** A profile's approval rules, read again as they change on its host (its `approval_rules` events, invalidate.ts). */
 export function useApprovalRules(hostId: string, profileId: string): { rules: ApprovalRules | null; error: string | null } {
   const read = useAtomValue(query("approvalRules.get", hostId, { profile_id: ProfileId.make(profileId) }))
   return { rules: resultValue(read) ?? null, error: resultError(read) }
 }
 
-const DECISION_STYLE: Record<RuleDecision, string> = {
-  allow: "text-emerald-300",
-  ask: "text-st-attention",
-  never: "text-red-300",
-}
-
+const DECISION_STYLE: Record<RuleDecision, string> = { allow: "text-emerald-300", ask: "text-st-attention", never: "text-red-300" }
 const count = (rules: ReadonlyArray<ApprovalRule>, d: RuleDecision) => rules.filter((r) => r.decision === d).length
+const expiryText = (minutes: number) =>
+  minutes <= 0
+    ? "Prompts from routines wait until they're answered."
+    : `Prompts from routines are denied after ${minutes % 60 === 0 ? plural(minutes / 60, "hour") : plural(minutes, "minute")} unanswered.`
 
-/** How long prompts from routine runs wait, in words. */
-function expiryText(minutes: number) {
-  if (minutes <= 0) return "Prompts from routines wait until they're answered."
-  const n = minutes % 60 === 0 ? `${minutes / 60} hour${minutes === 60 ? "" : "s"}` : `${minutes} minute${minutes === 1 ? "" : "s"}`
-  return `Prompts from routines are denied after ${n} unanswered.`
-}
-
-/** The assistant's Rules, in its details: what they come to, and a dialog to change them. */
 export function RulesSection({ task }: { task: Task }) {
   const { rules: read, error } = useApprovalRules(task.host_id, task.profile_id)
-  // What a save gave back, until the rules are read again (on the event it makes).
   const [saved, setSaved] = useState<{ over: ApprovalRules | null; rules: ApprovalRules } | null>(null)
   const rules = saved && saved.over === read ? saved.rules : read
   const [editing, setEditing] = useState(false)
@@ -63,22 +50,15 @@ export function RulesSection({ task }: { task: Task }) {
   )
 }
 
-/** A rule being edited, with an id of its own for its row (rules have none). */
 type DraftRule = { tool: string; decision: RuleDecision; id: number }
 let lastId = 0
 const nextId = () => ++lastId
 const plain = (d: ReadonlyArray<DraftRule>): ApprovalRule[] => d.map((r) => ({ tool: r.tool, decision: r.decision }))
-
 const decisionOf = (v: string): RuleDecision => RULE_DECISIONS.find((d) => d === v) ?? "ask"
-
-/** What two rules with the same tool or pattern have in common, as the host compares them. */
 const patternKey = (tool: string) => tool.trim().toLowerCase()
-
-/** The rule that asks before the assistant creates a task, if it has one. */
 const createTaskRules = (r: ApprovalRules) => r.create_task_tools.map((t) => `mcp__${r.board_server}__${t}`)
 
 function RulesDialog({ task, rules, onSaved, onClose }: { task: Task; rules: ApprovalRules; onSaved: (r: ApprovalRules) => void; onClose: () => void }) {
-  // A draft of their own: changes made elsewhere meanwhile don't overwrite what's being edited.
   const [draft, setDraft] = useState<DraftRule[]>(() => rules.rules.map((r) => ({ tool: r.tool, decision: r.decision, id: nextId() })))
   const [expiry, setExpiry] = useState(String(rules.expiry_minutes))
   const [tryTool, setTryTool] = useState("")
@@ -89,7 +69,6 @@ function RulesDialog({ task, rules, onSaved, onClose }: { task: Task; rules: App
   const expiryOk = expiry.trim() !== "" && Number.isInteger(minutes) && minutes >= 0 && minutes <= 7 * 24 * 60
   const dirty = toJson(plain(draft)) !== toJson(rules.rules) || expiry !== String(rules.expiry_minutes)
   const decided = useMemo(() => (tryTool.trim() ? ruleFor(draft, tryTool.trim()) : undefined), [draft, tryTool])
-  // A tool or pattern with more than one rule isn't saved (the host refuses it too): which would hold isn't for it to guess.
   const repeated = useMemo(() => {
     const counts = new Map<string, number>()
     for (const r of draft) if (patternKey(r.tool)) counts.set(patternKey(r.tool), (counts.get(patternKey(r.tool)) ?? 0) + 1)
@@ -105,7 +84,6 @@ function RulesDialog({ task, rules, onSaved, onClose }: { task: Task; rules: App
         ? [...d.filter((r) => !creates.includes(r.tool)), ...creates.map((tool) => ({ tool, decision: "ask" as const, id: nextId() }))]
         : d.filter((r) => !creates.includes(r.tool)),
     )
-  // Saves the rules (or says why they can't be), and closes with what the host kept.
   const saveRules = (update: Effect.Effect<ApprovalRulesUpdate, string>) => {
     if (save.busy) return
     const saving = Effect.flatMap(update, (u) => mutate("approvalRules.set", task.host_id, { profile_id: ProfileId.make(task.profile_id), update: u }))

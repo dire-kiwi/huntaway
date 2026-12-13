@@ -1,6 +1,3 @@
-// Completion for the `{{…}}` values of a workflow's templates (prompts, messages, a pull request's title and body).
-
-/** What completion reads of a workflow's graph (the contract's `WorkflowGraph`, 6.6, is one). */
 export interface TemplateGraph {
   readonly nodes: ReadonlyArray<{
     readonly id: string
@@ -15,7 +12,6 @@ export interface TemplateValue {
   readonly label: string
 }
 
-/** The values every template has, as the server's `render` fills them in. */
 const VALUES: TemplateValue[] = [
   { name: "task.key", label: "The task's key" },
   { name: "task.title", label: "The task's title" },
@@ -26,7 +22,6 @@ const VALUES: TemplateValue[] = [
   { name: "issues", label: "The issues the run's verdict steps found" },
 ]
 
-/** The values a template of step `self` in `graph` can use: those of every template, then each other step's output. */
 export function templateValues(graph: TemplateGraph, self?: string): TemplateValue[] {
   const out = [...VALUES]
   for (const n of graph.nodes) {
@@ -42,7 +37,6 @@ export function templateValues(graph: TemplateGraph, self?: string): TemplateVal
   return out
 }
 
-/** The `{{` being typed at `caret`: where it starts and what's typed after it, or null when the caret isn't in one. */
 export function templateTyped(text: string, caret: number): { start: number; query: string } | null {
   const before = text.slice(0, caret)
   const start = before.lastIndexOf("{{")
@@ -51,18 +45,14 @@ export function templateTyped(text: string, caret: number): { start: number; que
   return /^\s*[\w.-]*$/.test(query) ? { start, query: query.trim() } : null
 }
 
-/** The values that match what's typed: those starting with it first, then those containing it. */
 export function templateMatches(values: ReadonlyArray<TemplateValue>, query: string): TemplateValue[] {
   const q = query.toLowerCase()
   const starts = values.filter((v) => v.name.toLowerCase().startsWith(q))
   return [...starts, ...values.filter((v) => !starts.includes(v) && v.name.toLowerCase().includes(q))]
 }
 
-/** `text` with the `{{` being typed at `caret` replaced by `{{name}}` (and a `}}` already after it taken in), and where the caret goes. */
 export function templatePick(text: string, caret: number, start: number, name: string): { text: string; caret: number } {
-  let end = caret
   const rest = /^[\w.-]*\s*\}\}/.exec(text.slice(caret))
-  if (rest) end += rest[0].length
   const put = `{{${name}}}`
-  return { text: text.slice(0, start) + put + text.slice(end), caret: start + put.length }
+  return { text: text.slice(0, start) + put + text.slice(caret + (rest ? rest[0].length : 0)), caret: start + put.length }
 }
