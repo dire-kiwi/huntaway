@@ -200,6 +200,13 @@ instead, and the thread shows the refusal as a tool error. A task it creates pas
 and `run_workflow` is refused too. Writing to either agent starts the count again. The count is kept across a server
 restart, and across hosts and profiles' boards.
 
+To turn this limit off for a project, switch on _Let agents keep waking each other without you_ in the project's
+settings, under Agents (`unlimited_agent_messages`, off by default). Its agents may then keep waking each other, and
+using tokens, without you. When a message or task goes to another project, on any profile's board or host, the limit is
+skipped only if both projects have it off. Threads in no project (scratch tasks, pens, the profile's assistant) always
+keep it; a project's own assistant follows its project. Only you can change the setting: `get_project` shows it, but
+`update_project` doesn't take it.
+
 `get_task` gives a bounded overview of a task: small fields stay inline, `field_lengths` lists every available field's
 length, and `omitted_fields` names those left out. Values over 1,000 serialized bytes are omitted, with a 6,000-byte
 budget for inline values in total. Read any field with `get_task_field`, for example

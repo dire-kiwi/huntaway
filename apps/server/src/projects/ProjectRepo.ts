@@ -42,6 +42,7 @@ export const ProjectRow = Schema.Struct({
   permission_mode: Schema.NullOr(PermissionMode),
   model: NullableText,
   output_style: NullableText,
+  unlimited_agent_messages: Bit,
   claude_config_ids: NullableJsonColumn(Schema.Array(AgentConfigId)),
   auto_review: Bit,
   done_when_merged: Bit,

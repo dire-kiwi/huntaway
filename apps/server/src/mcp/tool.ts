@@ -50,6 +50,8 @@ export interface McpCaller {
   readonly profile: CallerProfile
   readonly mode: PermissionMode
   readonly hops: number
+  /** The caller's project has `unlimited_agent_messages` on (HE-173). */
+  readonly unlimited_hops: boolean
 }
 export interface LocalCaller extends McpCaller {
   readonly run: Run

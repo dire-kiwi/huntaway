@@ -201,6 +201,7 @@ const SETTINGS_KEYS = [
   "base_branch",
   "model",
   "claude_config_ids",
+  "unlimited_agent_messages",
   "github_account",
   "permission_mode",
   "use_worktrees",

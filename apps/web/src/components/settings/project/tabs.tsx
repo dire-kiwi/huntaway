@@ -206,6 +206,12 @@ export function AgentsTab({ form, profile, hostMode, set }: { form: ProjectForm;
           inherit={(active) => `The profile's (${profile?.github_account || (active ? `gh's active account, ${active}` : "gh's active account")})`}
         />
       </Field>
+      <ToggleField
+        checked={form.unlimited_agent_messages ?? false}
+        onChange={(v) => set("unlimited_agent_messages", v)}
+        label="Let agents keep waking each other without you"
+        help="Normally, once agents have woken each other 3 times in a row by messages or tasks they start, the board stops them until you write to one. Turned on, there's no limit: they can keep waking each other, and using tokens, without you. With a task in another project, the limit goes only if that project has this on too. Agents can't change this setting."
+      />
     </>
   )
 }

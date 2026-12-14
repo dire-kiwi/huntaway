@@ -98,6 +98,7 @@ export const RemoteToolCall = Schema.Struct({
   args: Schema.Unknown,
   call_id: NullStr,
   hops: Schema.optionalKey(Schema.Int),
+  unlimited_hops: Schema.optionalKey(Schema.Boolean),
 })
 export interface RemoteToolCall extends Schema.Schema.Type<typeof RemoteToolCall> {}
 

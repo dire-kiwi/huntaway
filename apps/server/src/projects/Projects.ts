@@ -235,6 +235,7 @@ export class Projects extends Context.Service<Projects>()("huntaway-server/proje
               permission_mode: patch.permission_mode,
               model: text(patch.model),
               output_style: text(patch.output_style),
+              unlimited_agent_messages: patch.unlimited_agent_messages,
               auto_review: patch.auto_review,
               review_rounds: yield* ifGiven(patch.review_rounds, checkReviewRounds),
               reviewers: yield* ifGiven(patch.reviewers, (v) => reviewersValue(v, { ...reviewers, summarizers: false })),

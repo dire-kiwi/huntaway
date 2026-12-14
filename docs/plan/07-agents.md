@@ -698,12 +698,21 @@ running for as long as nobody looks, each run on someone's usage. So a message o
 - **`MAX_HOPS` = 3** (`mcp/tools/common.ts`), bot-hq's number: A→B→A→B goes (an ask, an answer, a follow-up and its
   answer), and the next is refused. That is enough for the exchanges agents have on this board (a task asking another
   for something and hearing back, a task reporting to the one that made it), while two agents caught answering each
-  other stop after two rounds rather than after the usage runs out. A constant, not a setting, until someone needs
-  it higher.
+  other stop after two rounds rather than after the usage runs out. The number is a constant; a project can turn
+  the limit off (below).
 - Past it, `send_to_task` fails (a tool error in the thread, as any refusal) with: "The message wasn't sent: agents
   have been waking one another without the user (by messages or tasks they start) 3 times in a row, as many as the
   board lets go. Stop messaging other tasks' agents and report to the user instead…". It is checked before the task is
-  looked for, so it holds wherever that task is.
+  looked for, so it holds wherever that task is; an agent whose project has the limit off is checked again once the task
+  is found.
+- **Off per project** (HE-173): `projects.unlimited_agent_messages` (0 by default, migration
+  `2026-12-14-unlimited-agent-messages`), a switch in the project's settings, Agents. The limit is skipped only when the
+  caller's project and the woken task's both have it on (`heldByHops`), for all four tools below. A task is in its
+  `project_id`, or the project it is the assistant of; one in no project keeps the limit. Hops are counted all the
+  same, so a long chain that then reaches a project with the limit is refused there. To another host the call carries
+  `unlimited_hops` beside `hops`, and that host checks its own task's project: a host on an older build ignores it and
+  keeps the limit. It guards against agents looping, so only the user changes it: `get_project` shows it and
+  `update_project` has no such argument.
 
 What else counts, and why:
 

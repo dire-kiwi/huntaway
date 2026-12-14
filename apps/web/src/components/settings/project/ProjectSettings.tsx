@@ -47,7 +47,7 @@ const TAB_GROUPS: ReadonlyArray<ReadonlyArray<TabDef>> = [
       label: "Agents",
       icon: <Bot size={14} />,
       description: "How the project's agents run. What's left unset follows the profile or the host.",
-      fields: ["model", "output_style", "claude_config_ids", "github_account", "permission_mode"],
+      fields: ["model", "output_style", "claude_config_ids", "github_account", "permission_mode", "unlimited_agent_messages"],
     },
     {
       id: "tools",

@@ -13,7 +13,10 @@ export const CALL_TIMEOUT = "300 seconds"
 const maybe = (what: string, tool: string) =>
   `${what}: this ${tool} call may or may not have taken effect there. Check (with get_task or list_tasks, say) before you call it again.`
 const err = (message: string): ToolOutcome => ({ _tag: "Err", message, not_found: false })
-const hopsOf = (call: RemoteToolCall) => (call.hops === undefined ? {} : { hops: call.hops })
+const hopsOf = (call: RemoteToolCall) => ({
+  ...(call.hops === undefined ? {} : { hops: call.hops }),
+  ...(call.unlimited_hops === undefined ? {} : { unlimited_hops: call.unlimited_hops }),
+})
 
 const viaClient =
   (client: PeerClient, name: string, up: boolean) =>

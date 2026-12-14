@@ -41,7 +41,8 @@ export const settingsAgentDef = (): { readonly description: string; readonly pro
     "base_branch, model, output_style, claude_config_ids, github_account, prompts, auto_review, review_rounds, " +
     "reviewers, auto_summary, summarizers, permission_mode, scripts, copy_files, link_folders, repo_path/move_repo, " +
     "use_worktrees, worktrees_root, use_workflows, pull_requests, watch_pull_requests, pr_preview_url, merge_approval, " +
-    "require_pr_approval, done_when_merged, group_name, archived), `create_project`.\n" +
+    "require_pr_approval, done_when_merged, group_name, archived), `create_project`. Only the user can change a " +
+    "project's unlimited_agent_messages, in its settings (Agents).\n" +
     "- Skills & MCP servers (global or per-project): `get_agent_tools`, `update_project_agent_tools`, " +
     "`set_agent_tool_switch`, `add_skill`, `update_skill`, `remove_skill`, `add_mcp_server`, `update_mcp_server`, " +
     "`remove_mcp_server`.\n" +
