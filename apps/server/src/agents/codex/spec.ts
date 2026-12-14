@@ -1,4 +1,4 @@
-import { parseRuleList } from "@huntaway/shared"
+import { isClaudeModel, parseRuleList } from "@huntaway/shared"
 import type { Rules } from "@huntaway/shared"
 import { isRecord } from "../adapterSupport.ts"
 import { DEFAULT_EXPIRY_MINUTES } from "../rules.ts"
@@ -152,7 +152,4 @@ export const threadParams = (spec: CodexSpec, cwd: string, servers: Readonly<Rec
   }
 }
 
-export const isClaudeModel = (model: string): boolean => {
-  const m = model.trim().toLowerCase()
-  return ["fable", "opus", "sonnet", "haiku", "default", "opusplan"].includes(m) || m.startsWith("claude")
-}
+export { isClaudeModel }

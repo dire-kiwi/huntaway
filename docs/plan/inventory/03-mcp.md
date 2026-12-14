@@ -134,8 +134,8 @@ permission mode. All tools except the thread tools take optional `profile` and a
 | `list_tasks` | Task summaries; default own project (or own subproject / own pen for a pen thread) | project_id (\|`all`), status, subproject (id\|`none`\|`all`), include_assistant, pen (name\|id\|`none`) | y | y | y | y |
 | `get_task` | Bounded overview of a task (§3) | **task_id** | y | y | y | y |
 | `get_task_field` | One field, paged by Unicode characters | **task_id**, **field**, offset=0, limit=2000 (1..4000) | y | y | y | y |
-| `create_task` | Create a task; starts its agent by default | **title**, description, project_id, status, resolution, use_worktree, model, effort, start, subproject, labels[], type=`scratch`, depends_on[], start_from, merges_into, starred, remind_at, reminder, pen | y | n | n | y |
-| `update_task` | Change fields; moving an un-run todo/backlog task to in_progress starts it | **task_id**, title, description, status, resolution, pr_url, preview_url, labels, model, effort, remerge, depends_on, start_from, merges_into, starred, remind_at, reminder, pen | y | n | n | y |
+| `create_task` | Create a task; starts its agent by default | **title**, description, project_id, status, resolution, use_worktree, claude_config_id, model, effort, start, subproject, labels[], type=`scratch`, depends_on[], start_from, merges_into, starred, remind_at, reminder, pen | y | n | n | y |
+| `update_task` | Change fields; moving an un-run todo/backlog task to in_progress starts it | **task_id**, title, description, status, resolution, pr_url, preview_url, labels, claude_config_id, model, effort, remerge, depends_on, start_from, merges_into, starred, remind_at, reminder, pen | y | n | n | y |
 | `delete_task` | Delete a task (and a subproject's tasks) — **ask** | **task_id**, delete_branch, reason | y | n | n | y |
 | `list_pens` / `create_pen` / `update_pen` / `delete_pen` | Pens (named task sets shown as tabs) | create: **name**, active, color; update: **pen**, name, active, color, index; delete: **pen** | y | n | list only | y |
 | `send_to_task` | Send a message to another task's agent, starting/resuming it | **task_id**, **message** | y | n | n | y |
@@ -170,8 +170,13 @@ Tool behaviour details (all `mcp/tools/local.ts` unless noted):
   Project defaults to the caller's; a task created from inside a subproject goes into it if same project; `type:"scratch"`
   without project → a scratch task on the caller's own board. `created_by` = caller's task id. Star/reminder and pen name are
   validated *before* the task is created (a failing call must leave nothing behind to duplicate). `pen` omitted in a pen's own
-  thread → that pen. `merges_into`, `depends_on` take ids or keys. `is_subproject` is refused by the API.
-- `update_task`: only fields given (non-null); `model:""` → null; `api.check_todos` blocks leaving In progress with an unfinished
+  thread → that pen. `merges_into`, `depends_on` take ids or keys. `is_subproject` is refused by the API. New (HE-174): `claude_config_id`
+  takes a config id, name, or harness (`claude`/`codex`/`acp`) from the project's/profile's available configs; when omitted and `model` belongs
+  to another agent (including Codex aliases `sol`/`astra`/`terra`/`luna` resolved against Codex's model list), a matching config is picked
+  automatically (preferring the caller's config when multiple match) or the call fails before creating the task if none exists.
+- `update_task`: only fields given (non-null); `model:""` → null; `claude_config_id` and model-based config switching apply only before the
+  task has started (clearing an incompatible existing model on explicit harness switch), while Codex aliases still resolve on a started Codex
+  task (HE-174). `api.check_todos` blocks leaving In progress with an unfinished
   todo list; starts the agent when moved todo/backlog → in_progress and it has never run (`session_id == null`), isn't queued,
   isn't running, isn't the caller itself. If the task was closed unmerged while others merge into it, the result carries a `note`
   telling the agent to ask the user where those go.
