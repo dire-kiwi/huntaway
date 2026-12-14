@@ -51,6 +51,13 @@ const modelCompatibleWith = (cfg: AgentConfigRow | null, model: string): boolean
   return false
 }
 
+const knownIncompatible = (cfg: AgentConfigRow | null, model: string): boolean => {
+  if (cfg === null) return isCodexModel(model) || isCodexAlias(model)
+  if (cfg.agent === "codex") return isClaudeModel(model)
+  if (cfg.agent === "claude") return !hasCustomApi(cfg) && (isCodexModel(model) || isCodexAlias(model))
+  return false
+}
+
 const followerInput = (
   input: NewTask,
   project: ProjectId,
@@ -210,7 +217,7 @@ export class Tasks extends Context.Service<Tasks>()("huntaway-server/tasks/Tasks
         if (trimmed === "") return { claude_config_id: undefined, model }
         const rows = (yield* Effect.forEach(followerIds, (id) => agentConfigs.get(id), { concurrency: 1 })).flatMap((r) => (Option.isSome(r) ? [r.value] : []))
         const fallback = rows[0] ?? null
-        if (fallback === null || fallback.agent === "acp" || modelCompatibleWith(fallback, trimmed)) return { claude_config_id: undefined, model }
+        if (!knownIncompatible(fallback, trimmed)) return { claude_config_id: undefined, model }
         const matching = rows.find((c) => modelCompatibleWith(c, trimmed))
         return matching !== undefined ? { claude_config_id: matching.id, model } : { claude_config_id: undefined, model: null }
       }

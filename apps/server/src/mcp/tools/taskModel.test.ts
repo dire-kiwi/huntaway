@@ -334,6 +334,19 @@ describe("task model and agent config selection (HE-174)", () => {
       const fol3 = yield* m.ok("get_task", { task_id: "WEB-3" })
       eq(lead3["claude_config_id"], claudeA.id)
       eq(fol3["claude_config_id"], claudeB.id)
+
+      // Unrecognised model id (e.g. Bedrock id) with no explicit config: both lead and follower keep the model.
+      yield* projects.update(web.id, { claude_config_ids: null }).pipe(Effect.orDie)
+      const bedrock = "us.anthropic.claude-opus-5-5-v1:0"
+      const lead4 = yield* tasks.create({ project_id: api.id, also_in: [web.key], title: "Bedrock set", model: bedrock }, { _tag: "User" })
+      const fol4 = yield* m.ok("get_task", { task_id: "WEB-4" })
+      deep([lead4.claude_config_id, lead4.model], [claudeA.id, bedrock])
+      deep(pick(fol4, "claude_config_id", "model"), [claudeA.id, bedrock])
+
+      const lead5 = yield* m.ok("create_task", { title: "Bedrock MCP set", project_id: api.key, also_in: [web.key], model: bedrock, start: false })
+      const fol5 = yield* m.ok("get_task", { task_id: "WEB-5" })
+      deep(pick(lead5, "claude_config_id", "model"), [claudeA.id, bedrock])
+      deep(pick(fol5, "claude_config_id", "model"), [claudeA.id, bedrock])
     }).pipe(Effect.scoped, Effect.provide(TestMcp())),
   )
 
