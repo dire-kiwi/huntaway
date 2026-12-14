@@ -114,7 +114,16 @@ describe("the gh server", () => {
           const agent2 = yield* runningIn("/tmp", null)
           const task = (yield* (yield* TaskRepo).get(agent2.run.task_id)) ?? assert.fail("no task")
           const profile = Option.getOrThrow(yield* (yield* ProfileRepo).get(task.profile_id))
-          const caller: McpCaller = { call_id: CallId.make("c1"), server: "gh", run: agent2.run, task, profile, mode: "default", hops: 0 }
+          const caller: McpCaller = {
+            call_id: CallId.make("c1"),
+            server: "gh",
+            run: agent2.run,
+            task,
+            profile,
+            mode: "default",
+            hops: 0,
+            unlimited_hops: false,
+          }
           const asked: Array<string> = []
           const tools = yield* ghTools.pipe(
             Effect.provideService(

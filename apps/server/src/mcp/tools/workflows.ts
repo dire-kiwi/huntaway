@@ -6,11 +6,12 @@ import { readGraph } from "../../workflows/read.ts"
 import { WorkflowApprovals } from "../../workflows/WorkflowApprovals.ts"
 import { WorkflowEngine } from "../../workflows/WorkflowEngine.ts"
 import { Workflows } from "../../workflows/Workflows.ts"
+import { ProjectRepo } from "../../projects/ProjectRepo.ts"
 import { makeReach } from "../resolve.ts"
 import { AssistantOnly, ToolError } from "../tool.ts"
 import type { McpCaller } from "../tool.ts"
 import { ann, boardDef, opt, optBool, optStr, optStrArr, PLAN_READ, str } from "../toolHelpers.ts"
-import { boardTool, given, MAX_HOPS, nextHops, optProfile, optProject, threadTool, told, tooManyHops } from "./common.ts"
+import { boardTool, given, heldByHops, heldByOwn, optProfile, optProject, threadTool, told, tooManyHops } from "./common.ts"
 
 const workflowRef = str("The workflow's id, or its name in project_id (see list_workflows)")
 const GRAPH =
@@ -153,6 +154,7 @@ const graphOf = (v: unknown): Effect.Effect<WorkflowGraph, ToolError> => {
 
 export const workflowTools = Effect.gen(function* () {
   const reach = yield* makeReach
+  const projects = yield* ProjectRepo
   const workflows = yield* Workflows
   const approvals = yield* WorkflowApprovals
   const engine = yield* WorkflowEngine
@@ -230,12 +232,14 @@ export const workflowTools = Effect.gen(function* () {
 
   const runWorkflow = boardTool(RunWorkflow, (params, caller) =>
     Effect.gen(function* () {
-      if (nextHops(caller) > MAX_HOPS) return yield* ToolError.other(tooManyHops("The workflow wasn't run"))
+      const tooMany = ToolError.other(tooManyHops("The workflow wasn't run"))
+      if (heldByOwn(caller)) return yield* tooMany
       const profile = given(params.profile)
       const [w, p] = yield* resolve(caller, params.workflow_id, given(params.project_id), profile)
       const r = params.task_id.trim()
       const t = yield* reach.task(caller, r, profile).pipe(Effect.mapError((e) => (e.notFound ? ToolError.other(`task ${r} not found in ${p.key}`) : e)))
       if (t.project_id !== p.id) return yield* ToolError.other(`task ${r} isn't in ${p.key}, the workflow's project`)
+      if (yield* heldByHops(projects, caller, t)) return yield* tooMany
       return yield* engine.run(w.id, t.id).pipe(
         Effect.catchTags({
           WorkflowRefused: (e) => Effect.fail(ToolError.other(e.reason)),

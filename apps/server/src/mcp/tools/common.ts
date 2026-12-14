@@ -1,6 +1,8 @@
-import { Effect, Schema } from "effect"
+import { Effect, Option, Schema } from "effect"
 import type { Tool } from "effect/ai"
+import type { Task } from "@huntaway/contracts"
 import { owner } from "../../assistant/trackedList.ts"
+import type { ProjectRepo } from "../../projects/ProjectRepo.ts"
 import type { TaskRepo } from "../../tasks/TaskRepo.ts"
 import { toolHandler } from "../McpServers.ts"
 import type { RegisteredTool } from "../McpServers.ts"
@@ -96,6 +98,19 @@ export const asker = (caller: McpCaller) => (caller.run === null ? null : { run:
 
 export const MAX_HOPS = 3
 export const nextHops = (caller: McpCaller): number => caller.hops + 1
+
+/** Whether the user turned the limit off in a task's project, or in the one it's the assistant of (HE-173). A task in no project keeps it. */
+export const unlimitedHops = (projects: ProjectRepo["Service"], task: Pick<Task, "project_id" | "assistant_project_id">): Effect.Effect<boolean> => {
+  const id = task.project_id ?? task.assistant_project_id ?? null
+  return id === null ? Effect.succeed(false) : Effect.map(projects.get(id), (found) => Option.isSome(found) && found.value.unlimited_agent_messages === true)
+}
+
+/** Past `MAX_HOPS`, in a project that keeps the limit: whoever is asked, it's refused. */
+export const heldByOwn = (caller: McpCaller): boolean => nextHops(caller) > MAX_HOPS && !caller.unlimited_hops
+
+/** Whether the limit keeps a caller from waking `task`'s agent: past `MAX_HOPS`, unless both their projects have it off. */
+export const heldByHops = (projects: ProjectRepo["Service"], caller: McpCaller, task: Parameters<typeof unlimitedHops>[1]): Effect.Effect<boolean> =>
+  nextHops(caller) <= MAX_HOPS || heldByOwn(caller) ? Effect.succeed(heldByOwn(caller)) : Effect.map(unlimitedHops(projects, task), (unlimited) => !unlimited)
 
 export const tooManyHops = (what: string) =>
   `${what}: agents have been waking one another without the user (by messages or tasks they start) ${MAX_HOPS} times in a row, ` +

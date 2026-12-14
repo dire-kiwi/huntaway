@@ -31,7 +31,15 @@ export class HostTools extends Context.Service<HostTools>()("huntaway-server/hos
           `${hostName} lets ${link.name}'s agents use its board only in the profiles whose assistant runs on ${link.name}, and ${call.profile} isn't one; ` +
             `the user can pick ${link.name} as the profile's Assistant host in Settings → Profiles there`,
         )
-      return yield* toolCalls.upCall({ host, call_id: call.call_id, profile: call.profile, tool: call.tool, args: call.args, hops: call.hops ?? 0 })
+      return yield* toolCalls.upCall({
+        host,
+        call_id: call.call_id,
+        profile: call.profile,
+        tool: call.tool,
+        args: call.args,
+        hops: call.hops ?? 0,
+        unlimited_hops: call.unlimited_hops ?? false,
+      })
     })
 
     return {

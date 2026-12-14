@@ -3,8 +3,8 @@ import { Context, Deferred, Effect, Layer, Option } from "effect"
 import type { Scope } from "effect"
 import { SqlClient } from "effect/sql"
 import { LinkId, TaskId, Timestamp } from "@huntaway/contracts"
-import type { Profile, RemoteToolCall, RunId, ToolOutcome } from "@huntaway/contracts"
-import { TestBoard } from "@huntaway/testing"
+import type { Profile, RemoteToolCall, RunId, Task, ToolOutcome } from "@huntaway/contracts"
+import { fakeAgent, TestBoard } from "@huntaway/testing"
 import { mcpLayer } from "../Main.ts"
 import { McpHooks } from "../mcp/McpHooks.ts"
 import { OtherHosts } from "../mcp/OtherHosts.ts"
@@ -15,6 +15,7 @@ import { ToolCalls } from "../mcp/ToolCalls.ts"
 import { toJson } from "../platform/columns.ts"
 import { Identity } from "../platform/Identity.ts"
 import { Profiles } from "../profiles/Profiles.ts"
+import { Projects } from "../projects/Projects.ts"
 import { RunRepo } from "../runs/RunRepo.ts"
 import { HostTools } from "./HostTools.ts"
 import { LinkRepo } from "./LinkRepo.ts"
@@ -53,7 +54,14 @@ const linked = (mode: LinkMode = "outbound", via: "dialled" | "dial-in" = mode =
           const [hub, host] = [yield* Deferred.await(hubReady), yield* hostIdOf]
           const callUp = (c: RemoteToolCall): Effect.Effect<ToolOutcome> => {
             asked.up.push(c)
-            const req = { profile: c.profile, tool: c.tool, args: c.args, call_id: c.call_id ?? "none", ...(c.hops === undefined ? {} : { hops: c.hops }) }
+            const req = {
+              profile: c.profile,
+              tool: c.tool,
+              args: c.args,
+              call_id: c.call_id ?? "none",
+              ...(c.hops === undefined ? {} : { hops: c.hops }),
+              ...(c.unlimited_hops === undefined ? {} : { unlimited_hops: c.unlimited_hops }),
+            }
             return on(hub)(Effect.flatMap(HostTools, (tools) => tools.takeUp(host, via, req)))
           }
           return [{ id: Context.get(hub, Identity).hostId, name: "desktop", call: callUp }]
@@ -89,18 +97,17 @@ const boards = (mode?: LinkMode, via?: "dialled" | "dial-in") =>
         }
       }),
     )
-    const me = yield* b.host(
+    const { me, lapTask } = yield* b.host(
       Effect.gen(function* () {
         const mine = yield* profile("personal")
-        yield* task(yield* project(mine, "host-p", "LAP"), "On the host")
-        return yield* agentOf(mine)
+        return { lapTask: yield* task(yield* project(mine, "host-p", "LAP"), "On the host"), me: yield* agentOf(mine) }
       }),
     )
     const ask = (tool: string, args: Readonly<Record<string, unknown>>) => b.host(call(me, tool, args))
     const askOk = (tool: string, args: Readonly<Record<string, unknown>>) => Effect.map(ask(tool, args), ok)
     const askErr = (tool: string, args: Readonly<Record<string, unknown>>) => Effect.map(ask(tool, args), err)
     const letIn = (uplink: boolean) => b.hub(Effect.flatMap(LinkRepo, (repo) => repo.setUplink(b.hostId, uplink)))
-    return { ...b, ...onHub, me, ask, askOk, askErr, letIn }
+    return { ...b, ...onHub, me, lapTask, ask, askOk, askErr, letIn }
   })
 
 const countTasks = (title?: string) =>
@@ -118,6 +125,8 @@ const failure = (o: ToolOutcome) => (o._tag === "Err" ? o.message : assert.fail(
 const hopsOf = (id: TaskId) =>
   Effect.flatMap(RunRepo, (runs) => runs.latest(id)).pipe(Effect.map((r) => (Option.isSome(r) ? r.value.hops : assert.fail("no run"))))
 const setHops = (agent: { readonly run: { readonly id: RunId } }, hops: number) => Effect.flatMap(RunRepo, (runs) => runs.update(agent.run.id, { hops }))
+const unlimited = ({ project_id: id }: Task, off: boolean) =>
+  id === null ? Effect.die("no project") : Effect.flatMap(Projects, (projects) => projects.update(id, { unlimited_agent_messages: off })).pipe(Effect.orDie)
 const SWITCH = `the user can switch on "Let this host's agents use this board" for homeserver in Settings → Hosts there`
 const hostTest = <A>(name: string, f: () => Generator<Effect.Effect<unknown, object | string | void, Scope.Scope>, A, never>) =>
   it.effect(name, () => Effect.gen(f).pipe(Effect.scoped))
@@ -177,6 +186,31 @@ describe("board tools up a link", () => {
     has(yield* b.askErr("send_to_task", { task_id: "HUB-1", message: "again" }), "The message wasn't sent")
     const req = { profile: "personal", tool: "send_to_task", args: { task_id: "LAP-1", message: "again" }, call_id: null, hops: MAX_HOPS }
     has(failure(yield* b.host(Effect.flatMap(ToolCalls, (calls) => calls.remote(req)))), "The message wasn't sent")
+  })
+  hostTest("the limit goes across hosts only when both tasks' projects have it off (HE-173)", function* () {
+    const b = yield* boards()
+    yield* b.letIn(true)
+    const mine = yield* b.host(fakeAgent({ task: b.lapTask.id }))
+    yield* b.host(setHops(mine, MAX_HOPS))
+    const up = b.host(call(mine, "send_to_task", { task_id: "HUB-1", message: "hi" }))
+    for (const [host, hub] of [
+      [true, false],
+      [false, true],
+    ] as const) {
+      yield* b.host(unlimited(b.lapTask, host))
+      yield* b.hub(unlimited(b.hubTask, hub))
+      has(err(yield* up), "The message wasn't sent")
+    }
+    yield* b.host(unlimited(b.lapTask, true))
+    ok(yield* up)
+    is(yield* b.hub(hopsOf(b.hubTask.id)), MAX_HOPS + 1)
+
+    const theirs = yield* b.hub(fakeAgent({ task: b.hubTask.id }))
+    yield* b.hub(setHops(theirs, MAX_HOPS))
+    const down = b.hub(call(theirs, "send_to_task", { task_id: "LAP-1", message: "hi" }))
+    ok(yield* down)
+    yield* b.host(unlimited(b.lapTask, false))
+    has(err(yield* down), "The message wasn't sent")
   })
   hostTest("calls up a link run once, and never go back down or further up", function* () {
     const b = yield* boards()

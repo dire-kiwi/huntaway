@@ -16,7 +16,7 @@ import { makeReach } from "../resolve.ts"
 import { Blank, ToolError } from "../tool.ts"
 import type { McpCaller } from "../tool.ts"
 import { ann, boardDef, opt, optAnn, optBool, optStr, optStrArr, READ_FLAGS, str } from "../toolHelpers.ts"
-import { asker, boardTool, given, MAX_HOPS, nextHops, optProfile, TaskRefArg, told, tooManyHops } from "./common.ts"
+import { asker, boardTool, given, heldByHops, heldByOwn, nextHops, optProfile, TaskRefArg, told, tooManyHops } from "./common.ts"
 import { field, makeTaskJson, overview, TASK_FIELD_DEFAULT_LIMIT, TASK_FIELD_MAX_LIMIT } from "./taskJson.ts"
 
 const resolution = optAnn(Resolution, "How a done task ended. Only with status done; defaults to done.")
@@ -315,7 +315,7 @@ export const taskTools = Effect.gen(function* () {
       }
       let note: string | null = null
       const hops = nextHops(caller)
-      if (start && hops > MAX_HOPS) note = tooManyHops("The task was made, but its agent wasn't started")
+      if (start && (yield* heldByHops(projects, caller, t))) note = tooManyHops("The task was made, but its agent wasn't started")
       else if (start) {
         const sent = yield* Effect.result(runs.send(t.id, { text: "", source: "agent", hops }))
         if (Result.isSuccess(sent)) t = sent.success
@@ -357,7 +357,7 @@ export const taskTools = Effect.gen(function* () {
         t.id !== caller.task?.id &&
         !(yield* runs.isRunning(t.id))
       const hops = nextHops(caller)
-      const held = starts && hops > MAX_HOPS
+      const held = starts && (yield* heldByHops(projects, caller, t))
       if (starts && !held) {
         t = yield* runs.send(t.id, { text: "", source: "agent", hops }).pipe(
           Effect.catchIf(
@@ -381,11 +381,12 @@ export const taskTools = Effect.gen(function* () {
 
   const sendToTask = boardTool(SendToTask, (params, caller) =>
     Effect.gen(function* () {
-      const hops = nextHops(caller)
-      if (hops > MAX_HOPS) return yield* ToolError.other(tooManyHops("The message wasn't sent"))
+      const tooMany = ToolError.other(tooManyHops("The message wasn't sent"))
+      if (heldByOwn(caller)) return yield* tooMany
       const found = yield* reach.task(caller, params.task_id, given(params.profile))
       if (found.id === caller.task?.id) return yield* ToolError.other("cannot send a message to your own task")
-      return yield* json.summarize(yield* runs.send(found.id, { text: params.message, source: "agent", hops }))
+      if (yield* heldByHops(projects, caller, found)) return yield* tooMany
+      return yield* json.summarize(yield* runs.send(found.id, { text: params.message, source: "agent", hops: nextHops(caller) }))
     }).pipe(told),
   )
 

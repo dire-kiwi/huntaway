@@ -25,6 +25,7 @@ import { McpHooks } from "./McpHooks.ts"
 import { McpServers } from "./McpServers.ts"
 import type { RegisteredTool } from "./McpServers.ts"
 import { grants } from "./resolve.ts"
+import { unlimitedHops } from "./tools/common.ts"
 import {
   annotation,
   ApprovalKind,
@@ -56,7 +57,7 @@ export interface CallInput {
   readonly tool: string
   readonly args: unknown
   readonly answer?: ControlAnswer | undefined
-  readonly from?: { readonly host: string; readonly profile: string; readonly hops: number } | undefined
+  readonly from?: Pick<UpCallInput, "host" | "profile" | "hops" | "unlimited_hops"> | undefined
 }
 export interface UpCallInput {
   readonly host: string
@@ -65,6 +66,7 @@ export interface UpCallInput {
   readonly tool: string
   readonly args: unknown
   readonly hops: number
+  readonly unlimited_hops: boolean
 }
 
 export const upRun = (host: string) => RunId.make(`up:${host}`)
@@ -157,6 +159,7 @@ export class ToolCalls extends Context.Service<ToolCalls>()("huntaway-server/mcp
         profile: profile.value,
         mode: yield* modeOf(task),
         hops: run.value.hops,
+        unlimited_hops: yield* unlimitedHops(projects, task),
       }
       if (server === BOARD_SERVER) {
         if (task.kind === "review" && !annotation(registered.tool, ForReviewers))
@@ -176,12 +179,16 @@ export class ToolCalls extends Context.Service<ToolCalls>()("huntaway-server/mcp
       return yield* registered.run(args, caller)
     })
 
-    const remoteCaller = Effect.fnUntraced(function* (name: string, call_id: CallId, hops: number): Effect.fn.Return<McpCaller, ToolError> {
+    const remoteCaller = Effect.fnUntraced(function* (
+      name: string,
+      call_id: CallId,
+      { hops, unlimited_hops }: Pick<McpCaller, "hops" | "unlimited_hops">,
+    ): Effect.fn.Return<McpCaller, ToolError> {
       const all = yield* profiles.list
       const own = all.find((p) => p.name === name)
       if (own === undefined && !all.some((p) => grants(p, name)))
         return yield* ToolError.notFound(`not found: ${hostName} has no profile named ${name}, and no profile there lets its agents in`)
-      return { call_id, server: BOARD_SERVER, run: null, task: null, profile: own ?? { id: null, name }, mode: "default", hops }
+      return { call_id, server: BOARD_SERVER, run: null, task: null, profile: own ?? { id: null, name }, mode: "default", hops, unlimited_hops }
     })
 
     const remoteTool = Effect.fnUntraced(function* (tool: string, given: unknown) {
@@ -193,7 +200,7 @@ export class ToolCalls extends Context.Service<ToolCalls>()("huntaway-server/mcp
 
     const upGated = Effect.fnUntraced(function* (input: CallInput, from: NonNullable<CallInput["from"]>) {
       const { registered, args } = yield* remoteTool(input.tool, input.args)
-      const caller = yield* remoteCaller(from.profile, input.call_id, from.hops)
+      const caller = yield* remoteCaller(from.profile, input.call_id, from)
       return yield* across.run({ caller, tool: input.tool, args, local: (a) => registered.run(a, caller), from: from.host, upById: true })
     })
 
@@ -377,7 +384,10 @@ export class ToolCalls extends Context.Service<ToolCalls>()("huntaway-server/mcp
       remote: Effect.fn("ToolCalls.remote")(function* (input: RemoteToolCall) {
         const ran = yield* Effect.gen(function* () {
           const { registered, args } = yield* remoteTool(input.tool, input.args)
-          const caller = yield* remoteCaller(input.profile, CallId.make(input.call_id ?? (yield* random.uuidV4())), input.hops ?? 0)
+          const caller = yield* remoteCaller(input.profile, CallId.make(input.call_id ?? (yield* random.uuidV4())), {
+            hops: input.hops ?? 0,
+            unlimited_hops: input.unlimited_hops ?? false,
+          })
           return yield* registered.run(args, caller).pipe(Effect.mapError((e) => (e.notFound ? ToolError.notFound(`not found: ${e.message}`) : e)))
         }).pipe(Effect.result)
         return outcomeOf(ran._tag === "Success" ? ToolResult.ok(ran.success) : ToolResult.err(ran.failure.message, ran.failure.notFound))
@@ -390,7 +400,7 @@ export class ToolCalls extends Context.Service<ToolCalls>()("huntaway-server/mcp
             server: BOARD_SERVER,
             tool: input.tool,
             args: input.args,
-            from: { host: input.host, profile: input.profile, hops: input.hops },
+            from: input,
           }),
         )
       }),
