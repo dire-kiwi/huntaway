@@ -205,10 +205,17 @@ export class Tasks extends Context.Service<Tasks>()("huntaway-server/tasks/Tasks
       followerIds: ReadonlyArray<AgentConfigId>,
       model: string | null | undefined,
     ) {
-      if (leadConfigId === null) return { claude_config_id: undefined, model }
+      const trimmed = model?.trim() ?? ""
+      if (leadConfigId === null) {
+        if (trimmed === "") return { claude_config_id: undefined, model }
+        const rows = (yield* Effect.forEach(followerIds, (id) => agentConfigs.get(id), { concurrency: 1 })).flatMap((r) => (Option.isSome(r) ? [r.value] : []))
+        const fallback = rows[0] ?? null
+        if (fallback === null || fallback.agent === "acp" || modelCompatibleWith(fallback, trimmed)) return { claude_config_id: undefined, model }
+        const matching = rows.find((c) => modelCompatibleWith(c, trimmed))
+        return matching !== undefined ? { claude_config_id: matching.id, model } : { claude_config_id: undefined, model: null }
+      }
       if (followerIds.includes(leadConfigId)) return { claude_config_id: leadConfigId, model }
       const rows = (yield* Effect.forEach(followerIds, (id) => agentConfigs.get(id), { concurrency: 1 })).flatMap((r) => (Option.isSome(r) ? [r.value] : []))
-      const trimmed = model?.trim() ?? ""
       const sameAgent = leadCfg === null ? undefined : rows.find((c) => c.agent === leadCfg.agent)
       if (sameAgent !== undefined) {
         const dropProxyModel =
@@ -241,6 +248,7 @@ export class Tasks extends Context.Service<Tasks>()("huntaway-server/tasks/Tasks
       const made = yield* db.tx(
         Effect.gen(function* () {
           const planned: Array<{ readonly id: TaskId; readonly row: NewRow }> = []
+          const explicitConfig = input.claude_config_id != null && input.claude_config_id.trim() !== ""
           let leadConfigId: AgentConfigId | null = null
           let leadCfg: AgentConfigRow | null = null
           for (const p of projects) {
@@ -250,7 +258,7 @@ export class Tasks extends Context.Service<Tasks>()("huntaway-server/tasks/Tasks
               : { place: { _tag: "Project", project: p }, configs: yield* repo.configs(p.profile_id, p), tasks: [] }
             const own: NewTask = lead ? input : followerInput(input, p.id, yield* pickFollowerHarness(leadConfigId, leadCfg, facts.configs, input.model))
             const row: NewRow = yield* Effect.fromResult(decideCreate(own, facts, at))
-            if (lead) {
+            if (lead && explicitConfig) {
               leadConfigId = row.columns.claude_config_id ?? null
               leadCfg = leadConfigId === null ? null : Option.getOrNull(yield* agentConfigs.get(leadConfigId))
             }

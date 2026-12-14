@@ -301,6 +301,42 @@ describe("task model and agent config selection (HE-174)", () => {
     }).pipe(Effect.scoped, Effect.provide(TestMcp())),
   )
 
+  it.effect("also_in sets without a requested config or model keep each follower project's own default config", () =>
+    Effect.gen(function* () {
+      const claudeA = yield* makeConfig("Claude A", "claude")
+      const claudeB = yield* makeConfig("Claude B", "claude")
+      const codexX = yield* makeConfig("Codex X", "codex")
+      const p = yield* profile("personal")
+      yield* (yield* Profiles).update(p.id, { claude_config_ids: [claudeA.id] }).pipe(Effect.orDie)
+      const projects = yield* Projects
+      const api = yield* projects.create({ profile_id: p.id, name: "api", key: "API", repo_path: yield* gitRepo }).pipe(Effect.orDie)
+      const web = yield* projects.create({ profile_id: p.id, name: "web", key: "WEB", repo_path: yield* gitRepo }).pipe(Effect.orDie)
+      const m = bound(yield* agentOf(p))
+      const tasks = yield* Tasks
+
+      // Follower's list includes the lead's config (Claude A) after its own default (Codex X).
+      yield* projects.update(web.id, { claude_config_ids: [codexX.id, claudeA.id] }).pipe(Effect.orDie)
+      const lead1 = yield* m.ok("create_task", { title: "Default set 1", project_id: api.key, also_in: [web.key], start: false })
+      const fol1 = yield* m.ok("get_task", { task_id: "WEB-1" })
+      eq(lead1["claude_config_id"], claudeA.id)
+      deep(pick(fol1, "agent", "claude_config_id"), ["codex", codexX.id])
+
+      // Follower's list has a different Claude config (Claude B) after its own default (Codex X), without lead's config.
+      yield* projects.update(web.id, { claude_config_ids: [codexX.id, claudeB.id] }).pipe(Effect.orDie)
+      const lead2 = yield* tasks.create({ project_id: api.id, also_in: [web.key], title: "Default set 2" }, { _tag: "User" })
+      const fol2 = yield* m.ok("get_task", { task_id: "WEB-2" })
+      eq(lead2.claude_config_id, claudeA.id)
+      deep(pick(fol2, "agent", "claude_config_id"), ["codex", codexX.id])
+
+      // Follower's list has [Claude B, Claude A]: follower keeps its own default login (Claude B), not lead's Claude A.
+      yield* projects.update(web.id, { claude_config_ids: [claudeB.id, claudeA.id] }).pipe(Effect.orDie)
+      const lead3 = yield* m.ok("create_task", { title: "Default set 3", project_id: api.key, also_in: [web.key], start: false })
+      const fol3 = yield* m.ok("get_task", { task_id: "WEB-3" })
+      eq(lead3["claude_config_id"], claudeA.id)
+      eq(fol3["claude_config_id"], claudeB.id)
+    }).pipe(Effect.scoped, Effect.provide(TestMcp())),
+  )
+
   it.effect("update_task with claude_config_id='' and a model resets to default config instead of keeping the old one", () =>
     Effect.gen(function* () {
       const codexA = yield* makeConfig("Codex A", "codex")
