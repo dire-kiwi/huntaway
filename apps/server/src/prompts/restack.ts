@@ -1,17 +1,9 @@
-// What a stack level's agent is asked when the board could not restack its branch itself after the level below it was
-// merged (huntaway's git/worktree/restack.ts). Plan task 4.8 (`Restack`).
-
 export interface RestackFacts {
-  /** The key of the task it lands after, or "The task this one lands after" once that is gone. */
   readonly them: string
-  /** Where it goes now. */
   readonly onto: string
   readonly branch: string
-  /** Why the board could not. */
   readonly conflict: string
-  /** Where this task's own work starts (`refs/huntaway/start/<task id>`). */
   readonly startRef: string
-  /** Its pull request is in a stack on GitHub. */
   readonly githubStack: boolean
 }
 

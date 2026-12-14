@@ -1,26 +1,14 @@
 #!/usr/bin/env bash
-# Installs the Huntaway desktop app from source on Linux or macOS, or updates an install. Carried over from
-# dire-kiwi/huntaway-legacy (scripts/install.sh at f2298f0c) for this repository: the desktop shell is apps/desktop (package
-# huntaway-desktop), and the names are this port's, so that it installs beside the old app (docs/plan/02-repository.md).
-#
+# Installs or updates the Huntaway desktop app from source on Linux or macOS.
 #   curl -fsSL https://raw.githubusercontent.com/dire-kiwi/huntaway/main/scripts/install.sh | bash
-#   scripts/install.sh [options]          # from a checkout; run --help for the options
-#
-# It checks for the build tools, clones the repository (or fast-forwards a clone it made before), installs the
-# dependencies with pnpm (the server, apps/server, runs on Node 24+ from its sources), builds the UI and the desktop
-# shell, builds ia-shim, the Rust supervisor its agents run under (with cargo, or else it takes the latest release's
-# prebuilt one, on Linux x64 and Apple silicon), and adds Huntaway to the app launcher (a .desktop entry on Linux,
-# ~/Applications/Huntaway Effect.app on macOS). With --update-from URL (or HUNTAWAY_UPDATE_FROM), the app's server
-# follows the board deployed there: once that runs a newer commit, the sidebar offers to update to it.
+#   scripts/install.sh [options]   # run --help for options
 set -euo pipefail
 
 REPO="${HUNTAWAY_REPO:-https://github.com/dire-kiwi/huntaway.git}"
 BRANCH="${HUNTAWAY_BRANCH:-main}"
 DIR="${HUNTAWAY_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/huntaway-effect-app}"
 UPDATE_FROM="${HUNTAWAY_UPDATE_FROM-}"
-# The GitHub repository whose latest release has the prebuilt ia-shim, without cargo.
 RELEASES="${HUNTAWAY_RELEASES:-dire-kiwi/huntaway}"
-# The port the app's server listens on (the new server's default, beside the old board's 7878).
 PORT="${HUNTAWAY_PORT:-7879}"
 BUILD=1
 SHORTCUT=1
@@ -43,12 +31,7 @@ EOF
 
 say() { printf '\033[1;34m==>\033[0m \033[1m%s\033[0m\n' "$*"; }
 warn() { printf '\033[1;33mwarning:\033[0m %s\n' "$*" >&2; }
-die() {
-  printf '\033[1;31merror:\033[0m %s\n' "$*" >&2
-  exit 1
-}
-
-# ---------- dependencies ----------
+die() { printf '\033[1;31merror:\033[0m %s\n' "$*" >&2; exit 1; }
 
 pkg_hint() {
   if [ "$OS" = Darwin ]; then
@@ -68,7 +51,6 @@ pkg_hint() {
   fi
 }
 
-# The release platform whose server tarball has a prebuilt ia-shim for this machine (see .github/workflows/release.yml).
 release_platform() {
   case "$OS-$(uname -m)" in
     Linux-x86_64) echo linux-x64 ;;
@@ -84,15 +66,12 @@ check_deps() {
   done
   if command -v node >/dev/null 2>&1; then
     v="$(node -p 'process.versions.node')"
-    # The server runs its .ts files with Node's type stripping and node:sqlite, as Node 24 has them.
     node -e 'process.exit(Number(process.versions.node.split(".")[0]) >= 24 ? 0 : 1)' || missing+=("Node.js 24 or newer (this is $v)")
   fi
-  # ia-shim: built with cargo when there's a Rust toolchain, else a release's prebuilt one.
   SHIM=prebuilt
   if command -v cargo >/dev/null 2>&1 && command -v rustc >/dev/null 2>&1; then
     SHIM=cargo
     v="$(rustc --version | awk '{print $2}')"
-    # ia-shim is edition 2024 (Rust 1.85+), and the workspace's locked dependencies need 1.89 (the crates' rust-version).
     [ "$(printf '%s\n' "$v" | awk -F. '{print ($1 > 1 || $2 >= 89) ? "ok" : "old"}')" = ok ] ||
       missing+=("Rust 1.89 or newer to build ia-shim (this is $v; rustup update)")
     if [ "$OS" = Darwin ]; then
@@ -118,8 +97,6 @@ check_deps() {
   command -v tmux >/dev/null 2>&1 || warn "tmux isn't on PATH: task terminals need it."
 }
 
-# ---------- source ----------
-
 fetch_source() {
   if [ -d "$DIR/.git" ]; then
     say "Updating $DIR"
@@ -138,7 +115,6 @@ fetch_source() {
   [ -f "$DIR/apps/server/package.json" ] && [ -f "$DIR/apps/desktop/package.json" ] || die "$DIR doesn't look like a Huntaway checkout"
 }
 
-# pnpm: the one on PATH, else the version the checkout pins (package.json's packageManager), through npx.
 pnpm() {
   if type -P pnpm >/dev/null; then
     command pnpm "$@"
@@ -149,7 +125,6 @@ pnpm() {
 
 build() {
   say "Installing the dependencies"
-  # --frozen-lockfile keeps it from rewriting pnpm-lock.yaml, which would stop a hub's Update ("uncommitted changes").
   (cd "$DIR" && pnpm install --frozen-lockfile)
   say "Building the UI"
   (cd "$DIR" && pnpm build)
@@ -163,8 +138,6 @@ build() {
   fi
 }
 
-# The latest release's ia-shim, from its server tarball (checked against the sha256 GitHub lists for it), into
-# apps/server/bin/, where the server looks for it beside bin/huntaway. Rebuild & restart keeps it while there's no cargo.
 prebuilt_shim() {
   local platform tmp asset name sum
   platform="$(release_platform)"
@@ -172,7 +145,6 @@ prebuilt_shim() {
   tmp="$(mktemp -d)"
   curl -fsSL -H 'Accept: application/vnd.github+json' "https://api.github.com/repos/$RELEASES/releases/latest" >"$tmp/release.json" ||
     { rm -rf "$tmp"; die "couldn't read $RELEASES's latest release; install Rust to build ia-shim instead"; }
-  # name, url and sha256 of the server tarball, a line each.
   asset="$(node -e '
     const r = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"));
     const v = String(r.tag_name || "").replace(/^v/, "");
@@ -185,26 +157,19 @@ prebuilt_shim() {
   [ "$sum" = "$(printf '%s\n' "$asset" | sed -n 3p)" ] || { rm -rf "$tmp"; die "$name.tar.gz doesn't match its sha256"; }
   tar -xzf "$tmp/server.tar.gz" -C "$tmp" "$name/ia-shim" || { rm -rf "$tmp"; die "$name.tar.gz has no ia-shim"; }
   mkdir -p "$DIR/apps/server/bin"
-  # Moved into place, so that a shim that's running (an agent's) keeps its file.
+  # Atomic replace so any running shim keeps its inode.
   cp "$tmp/$name/ia-shim" "$DIR/apps/server/bin/.ia-shim.new" && chmod 755 "$DIR/apps/server/bin/.ia-shim.new" &&
     mv -f "$DIR/apps/server/bin/.ia-shim.new" "$DIR/apps/server/bin/ia-shim"
   rm -rf "$tmp"
 }
 
-# Whether $DIR has a server and a desktop shell the app can start: the TypeScript server with its dependencies
-# installed, and the shell's Electron. The macOS app runs --shortcut-only after an update changed Electron, then exits:
-# if that stopped here, the app wouldn't open again.
 has_build() {
   [ -f "$DIR/apps/server/node_modules/effect/package.json" ] && [ -f "$DIR/apps/desktop/node_modules/electron/package.json" ]
 }
 
-# ---------- launcher ----------
-
-# $1 single-quoted for sh.
 shq() { printf "'%s'" "$(printf '%s' "$1" | sed "s/'/'\\\\''/g")"; }
+json() { node -p 'JSON.stringify(process.argv[1])' "$1"; }
 
-# The folders of the tools the app's server runs (the build tools for updates, and the agents'
-# CLIs), which a desktop session's PATH may not have (nvm, rustup, Homebrew, ~/.local/bin).
 tool_path() {
   local p="" c d
   for c in node npm pnpm cargo git claude codex tmux gh; do
@@ -215,18 +180,12 @@ tool_path() {
   printf '%s' "$p"
 }
 
-# Electron downloads its binary the first time it's required (and again once an update has
-# installed another version), not when pnpm installs it.
 ensure_electron() {
   node -e 'require(process.argv[1])' "$DIR/apps/desktop/node_modules/electron" >/dev/null || die "couldn't download Electron"
 }
 
-# The desktop shell's package name, which Electron names the app (and its window's class) after.
-app_name() {
-  node -p 'require(process.argv[1]).name' "$DIR/apps/desktop/package.json"
-}
+app_name() { node -p 'require(process.argv[1]).name' "$DIR/apps/desktop/package.json"; }
 
-# The app's icon: the desktop shell's own, else the web app's.
 icon() {
   if [ -f "$DIR/apps/desktop/build/icon.png" ]; then echo "$DIR/apps/desktop/build/icon.png"; else echo "$DIR/apps/web/public/icon-512.png"; fi
 }
@@ -237,20 +196,16 @@ shortcut_linux() {
   name="$(app_name)"
   mkdir -p "$bin_dir" "$apps"
   {
-    echo "#!/bin/sh"
-    echo "# Starts the Huntaway desktop app from its checkout. Written by scripts/install.sh: run that again to change it."
-    echo "PATH=$(shq "$(tool_path)"):\"\$PATH\""
-    echo "export PATH"
+    printf '#!/bin/sh\n'
+    printf '# Starts Huntaway desktop from its checkout (written by scripts/install.sh).\n'
+    printf 'PATH=%s:"$PATH"\nexport PATH\n' "$(shq "$(tool_path)")"
     if [ -n "$UPDATE_FROM" ]; then
-      echo "HUNTAWAY_UPDATE_FROM=\${HUNTAWAY_UPDATE_FROM-$(shq "$UPDATE_FROM")}"
-      echo "export HUNTAWAY_UPDATE_FROM"
+      printf 'HUNTAWAY_UPDATE_FROM=${HUNTAWAY_UPDATE_FROM-%s}\nexport HUNTAWAY_UPDATE_FROM\n' "$(shq "$UPDATE_FROM")"
     fi
-    # For the app to relaunch through this, which downloads a new Electron after an update.
-    echo "HUNTAWAY_LAUNCHER=$(shq "$launcher")"
-    echo "export HUNTAWAY_LAUNCHER"
-    echo "electron=$(shq "$DIR/apps/desktop/node_modules/electron")"
-    echo "node -e 'require(process.argv[1])' \"\$electron\" >/dev/null || exit 1"
-    echo "exec \"\$electron/dist/\$(cat \"\$electron/path.txt\")\" $(shq "$DIR/apps/desktop") \"\$@\""
+    printf 'HUNTAWAY_LAUNCHER=%s\nexport HUNTAWAY_LAUNCHER\n' "$(shq "$launcher")"
+    printf 'electron=%s\n' "$(shq "$DIR/apps/desktop/node_modules/electron")"
+    printf 'node -e '\''require(process.argv[1])'\'' "$electron" >/dev/null || exit 1\n'
+    printf 'exec "$electron/dist/$(cat "$electron/path.txt")" %s "$@"\n' "$(shq "$DIR/apps/desktop")"
   } >"$launcher"
   chmod 755 "$launcher"
   cat >"$apps/huntaway-effect.desktop" <<EOF
@@ -267,7 +222,6 @@ EOF
   command -v update-desktop-database >/dev/null 2>&1 && update-desktop-database -q "$apps" 2>/dev/null || true
   say "Added Huntaway to the app launcher ($apps/huntaway-effect.desktop) and $launcher"
   case ":$PATH:" in *":$bin_dir:"*) ;; *) warn "$bin_dir isn't on PATH, so start huntaway-effect-desktop from the launcher, or by its full path." ;; esac
-  # Electron's sandbox needs unprivileged user namespaces, which Ubuntu 24.04+ restricts through AppArmor.
   if [ "$(cat /proc/sys/kernel/apparmor_restrict_unprivileged_userns 2>/dev/null)" = 1 ]; then
     local sandbox="$DIR/apps/desktop/node_modules/electron/dist/chrome-sandbox"
     warn "this system restricts user namespaces, so Electron needs its setuid sandbox helper:"
@@ -281,7 +235,6 @@ shortcut_mac() {
   name="$(app_name)"
   mkdir -p "$HOME/Applications"
   rm -rf "$app"
-  # A copy of the Electron that pnpm installed, renamed, whose app is a stub that runs the checkout's.
   ditto "$DIR/apps/desktop/node_modules/electron/dist/Electron.app" "$app"
   plutil -replace CFBundleName -string "Huntaway Effect" "$app/Contents/Info.plist"
   plutil -replace CFBundleDisplayName -string "Huntaway Effect" "$app/Contents/Info.plist"
@@ -296,45 +249,34 @@ shortcut_mac() {
   rm -rf "$tmp"
   rm -f "$app/Contents/Resources/default_app.asar"
   mkdir -p "$app/Contents/Resources/app"
-  # Electron names the window's storage after this (as for `pnpm desktop`).
-  printf '{ "name": %s, "private": true, "main": "main.cjs" }\n' "$(node -p 'JSON.stringify(process.argv[1])' "$name")" >"$app/Contents/Resources/app/package.json"
-  # JSON strings, which are JavaScript strings too.
-  local src path update
-  src="$(node -p 'JSON.stringify(process.argv[1])' "$DIR")"
-  path="$(node -p 'JSON.stringify(process.argv[1])' "$(tool_path)")"
-  update="$(node -p 'JSON.stringify(process.argv[1])' "$UPDATE_FROM")"
+  printf '{ "name": %s, "private": true, "main": "main.cjs" }\n' "$(json "$name")" >"$app/Contents/Resources/app/package.json"
   cat >"$app/Contents/Resources/app/main.cjs" <<EOF
-// Written by scripts/install.sh: starts Huntaway from its checkout. Run that script again to change it.
+// Written by scripts/install.sh: starts Huntaway from its checkout.
 const { app } = require("electron");
 const { spawn } = require("node:child_process");
 const fs = require("node:fs");
 const path = require("node:path");
-const src = $src;
+const src = $(json "$DIR");
 const desktop = path.join(src, "apps", "desktop");
-process.env.PATH = $path + ":" + process.env.PATH;
-if ($update && !process.env.HUNTAWAY_UPDATE_FROM) process.env.HUNTAWAY_UPDATE_FROM = $update;
+process.env.PATH = $(json "$(tool_path)") + ":" + process.env.PATH;
+if ($(json "$UPDATE_FROM") && !process.env.HUNTAWAY_UPDATE_FROM) process.env.HUNTAWAY_UPDATE_FROM = $(json "$UPDATE_FROM");
 let wanted = null;
 try {
   wanted = JSON.parse(fs.readFileSync(path.join(desktop, "node_modules", "electron", "package.json"), "utf8")).version;
 } catch {}
 if (wanted && wanted !== process.versions.electron) {
-  // An update installed another Electron: copy this app from it again, then start that.
   spawn("/bin/bash", [src + "/scripts/install.sh", "--dir", src, "--shortcut-only", "--open"], { detached: true, stdio: "ignore" }).unref();
   app.exit(0);
 } else {
-  // The desktop shell's own entry (its package.json's main).
   require(path.join(desktop, JSON.parse(fs.readFileSync(path.join(desktop, "package.json"), "utf8")).main));
 }
 EOF
-  # Editing the bundle broke Electron's signature; sign it again (ad hoc), or Apple silicon won't start it.
   codesign --force --deep --sign - "$app" >/dev/null 2>&1 || warn "couldn't sign $app; if macOS won't open it, run: codesign --force --deep --sign - $(shq "$app")"
   say "Added $app"
   LAUNCH=(open "$app")
 }
 
-# ---------- main ----------
-
-# All in a function that runs on the last line, so that a download cut short under `curl | bash` runs nothing.
+# Wrapped in main() so a truncated curl | bash download executes nothing.
 main() {
   local d
   while [ $# -gt 0 ]; do
@@ -361,13 +303,9 @@ main() {
     Linux | Darwin) ;;
     *) die "this installer supports Linux and macOS, not $OS" ;;
   esac
-  case "$DIR" in
-    /*) ;;
-    *) DIR="$PWD/$DIR" ;;
-  esac
+  case "$DIR" in /*) ;; *) DIR="$PWD/$DIR" ;; esac
   UPDATE_FROM="${UPDATE_FROM%/}"
 
-  # Where rustup and Homebrew put their tools, in case this shell's PATH doesn't have them yet.
   for d in "$HOME/.cargo/bin" /opt/homebrew/bin /usr/local/bin; do
     case ":$PATH:" in *":$d:"*) ;; *) [ -d "$d" ] && PATH="$PATH:$d" ;; esac
   done

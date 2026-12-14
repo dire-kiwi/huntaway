@@ -1,4 +1,3 @@
-// The old tests/repoSource.test.ts, every case.
 import assert from "node:assert/strict"
 import type { GithubRepo } from "@huntaway/contracts"
 import { afterEach, test } from "vite-plus/test"
@@ -23,7 +22,6 @@ const repo = (full_name: string): GithubRepo => ({
   url: null,
 })
 const names = (repos: ReadonlyArray<GithubRepo>) => repos.map((r) => r.full_name)
-// The storage the tests put in place of the browser's: only what the module calls.
 const globals = globalThis as { localStorage?: Pick<Storage, "getItem" | "setItem"> }
 afterEach(() => {
   delete globals.localStorage
@@ -33,10 +31,10 @@ test("a profile clones into a folder named after it unless it picks one, as the 
   assert.equal(defaultCloneDir("personal"), "~/personal")
   assert.equal(defaultCloneDir(" a/b "), "~/a-b")
   for (const name of ["", " ", ".", ".."]) assert.equal(defaultCloneDir(name), "~")
-  assert.equal(clonePath("~/personal", "dkcode"), "~/personal/dkcode")
-  assert.equal(clonePath("/srv/repos/ ", "x"), "/srv/repos/x")
-  assert.equal(clonePath("~", "x"), "~/x")
-  assert.equal(clonePath("/", "x"), "/x")
+  assert.deepEqual(
+    [clonePath("~/personal", "dkcode"), clonePath("/srv/repos/ ", "x"), clonePath("~", "x"), clonePath("/", "x")],
+    ["~/personal/dkcode", "/srv/repos/x", "~/x", "/x"],
+  )
 })
 
 test("reads OWNER/REPO from what's typed or a pasted github.com URL", () => {
@@ -49,12 +47,10 @@ test("reads OWNER/REPO from what's typed or a pasted github.com URL", () => {
     ["https://github.com/o/r.git", "o/r"],
     ["git@github.com:o/r.git", "o/r"],
     ["ssh://git@ssh.github.com:443/o/r.git", "o/r"],
-  ] as const) {
+  ] as const)
     assert.equal(repoFromInput(input), want, input)
-  }
-  for (const input of ["", "dkcode", "o/", "/r", "o/r/x", "-o/r", "o/..", "o/r x", "https://gitlab.com/o/r", "https://github.com/o"]) {
+  for (const input of ["", "dkcode", "o/", "/r", "o/r/x", "-o/r", "o/..", "o/r x", "https://gitlab.com/o/r", "https://github.com/o"])
     assert.equal(repoFromInput(input), null, input)
-  }
 })
 
 test("filters repositories by every word typed, owner included, keeping their order", () => {
@@ -66,8 +62,7 @@ test("filters repositories by every word typed, owner included, keeping their or
 })
 
 test("adds what a search found after the listed repositories, without repeating them", () => {
-  const merged = mergeRepos([repo("me/a"), repo("me/b")], [repo("ME/A"), repo("org/c")])
-  assert.deepEqual(names(merged), ["me/a", "me/b", "org/c"])
+  assert.deepEqual(names(mergeRepos([repo("me/a"), repo("me/b")], [repo("ME/A"), repo("org/c")])), ["me/a", "me/b", "org/c"])
 })
 
 test("remembers where the last project was added from", () => {

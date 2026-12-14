@@ -5,7 +5,6 @@ import { Input, parseJson, toJson, useDraft } from "../../../ui"
 
 const COLLAPSED_KEY = "ia.details.collapsed"
 
-/** Which collapsible sections are open or closed in this browser, by `collapsible` key: true for collapsed. */
 function loadCollapsed(): Record<string, boolean> {
   try {
     const kept = parseJson(localStorage.getItem(COLLAPSED_KEY))
@@ -16,10 +15,6 @@ function loadCollapsed(): Record<string, boolean> {
   }
 }
 
-/**
- * A part of a task's details. With `collapsible` (a key, kept in this browser), its title shows or hides it, and it starts
- * closed unless `open` says otherwise.
- */
 export function Section({
   title,
   children,
@@ -65,19 +60,13 @@ export function Section({
   )
 }
 
-export function Row({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <div className="flex items-start gap-3 py-1 text-[12.5px]">
-      <span className="w-20 shrink-0 text-faint">{label}</span>
-      <span className="min-w-0 flex-1 break-words text-muted">{children}</span>
-    </div>
-  )
-}
+export const Row = ({ label, children }: { label: string; children: ReactNode }) => (
+  <div className="flex items-start gap-3 py-1 text-[12.5px]">
+    <span className="w-20 shrink-0 text-faint">{label}</span>
+    <span className="min-w-0 flex-1 break-words text-muted">{children}</span>
+  </div>
+)
 
-/**
- * A field saved when it loses focus. It follows the task's value only while it's neither focused nor changed, so a
- * value the agent sets meanwhile doesn't overwrite what's being typed (and isn't written back over with the old one).
- */
 export function TextInput({ value, placeholder, onSave }: { value: string | null; placeholder: string; onSave: (v: string) => void }) {
   const [focused, setFocused] = useState(false)
   const { draft: v, setDraft: setV, dirty } = useDraft(value ?? "", focused)

@@ -1,14 +1,6 @@
-// A stand-in for the Docker CLI as Spaces use it (apps/server/src/spaces/Docker.ts), for tests (HE-37): the server runs
-// it as its Docker when its `HUNTAWAY_DOCKER` names it (`fakeDocker` in src/fakeDocker.ts). Plain Node: it stands in
-// for an outside program, and runs no container.
-//
-// It keeps its images and containers in $HUNTAWAY_FAKE_DOCKER_DIR/state.json, logs each command (its arguments, a JSON
-// line) to calls.jsonl there, and gives every container's spacesd port as the number in `spacesd-port` (a fake spacesd's,
-// `fakeSpacesd`). `docker exec`: a command run through `timeout` (`Spaces.bash`) prints `Linux space <command>` and
-// exits 0, or exits with the number after `exit ` in it; any other (a file written into a home) keeps its standard input
-// in the container's `files`. `down` in the folder makes the engine unreachable; `fail-<command>` (`fail-pull`, say)
-// makes that command fail with what the file says.
-import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs"
+// Stand-in Docker CLI backed by $HUNTAWAY_FAKE_DOCKER_DIR/state.json.
+import { existsSync, readFileSync, writeFileSync } from "node:fs"
+import { appendJson } from "./lib.ts"
 
 interface Container {
   Name: string
@@ -17,37 +9,31 @@ interface Container {
   NetworkSettings: { Ports: Record<string, Array<{ HostIp: string; HostPort: string }>> }
   files: Record<string, string>
 }
-
 interface State {
   images: Array<string>
   containers: Record<string, Container>
 }
 
 const dir = process.env["HUNTAWAY_FAKE_DOCKER_DIR"] ?? ""
-if (dir === "") {
-  process.stderr.write("fake-docker: HUNTAWAY_FAKE_DOCKER_DIR isn't set\n")
-  process.exit(2)
-}
-const args = process.argv.slice(2)
-appendFileSync(`${dir}/calls.jsonl`, `${JSON.stringify(args)}\n`)
-
-const stateFile = `${dir}/state.json`
-// Its own file, written only by itself.
-const read = (): State => JSON.parse(readFileSync(stateFile, "utf8"))
-const state: State = existsSync(stateFile) ? read() : { images: [], containers: {} }
-const save = () => writeFileSync(stateFile, JSON.stringify(state))
-const out = (s: string) => process.stdout.write(s)
 const fail = (s: string, code = 1): never => {
   process.stderr.write(`${s}\n`)
   process.exit(code)
 }
+if (!dir) fail("fake-docker: HUNTAWAY_FAKE_DOCKER_DIR isn't set", 2)
+
+const args = process.argv.slice(2)
+appendJson(`${dir}/calls.jsonl`, args)
+
+const stateFile = `${dir}/state.json`
+const state: State = existsSync(stateFile) ? JSON.parse(readFileSync(stateFile, "utf8")) : { images: [], containers: {} }
+const save = () => writeFileSync(stateFile, JSON.stringify(state))
+const out = (s: string) => process.stdout.write(s)
 const stdin = () => readFileSync(0, "utf8")
 const port = () => (existsSync(`${dir}/spacesd-port`) ? readFileSync(`${dir}/spacesd-port`, "utf8").trim() : "1")
 const flags = (name: string) => args.flatMap((a, i) => (a === name ? [args[i + 1] ?? ""] : []))
-const shown = (c: Container) => ({ Name: c.Name, State: c.State, Config: c.Config, NetworkSettings: c.NetworkSettings })
 const named = (name: string) => state.containers[name] ?? fail(`Error response from daemon: No such container: ${name}`)
+const splitEq = (s: string): [string, string] => [s.slice(0, s.indexOf("=")), s.slice(s.indexOf("=") + 1)]
 
-// `fail-<command>` in the folder: that command fails with what's in it.
 if (existsSync(`${dir}/fail-${args[0] ?? ""}`)) fail(readFileSync(`${dir}/fail-${args[0] ?? ""}`, "utf8").trim())
 if (existsSync(`${dir}/down`)) fail("Cannot connect to the Docker daemon at unix:///var/run/docker.sock. Is the docker daemon running?")
 
@@ -56,15 +42,16 @@ switch (args[0] ?? "") {
     out("29.0.0\n")
     break
   case "ps": {
-    const label = (flags("--filter")[0] ?? "").replace(/^label=/u, "")
-    const [k, v] = [label.slice(0, label.indexOf("=")), label.slice(label.indexOf("=") + 1)]
-    for (const c of Object.values(state.containers)) {
+    const [k, v] = splitEq((flags("--filter")[0] ?? "").replace(/^label=/u, ""))
+    for (const c of Object.values(state.containers))
       if (c.Config.Labels[k] === v) out(`${c.Name.slice(1)}\t${c.State.Status === "running" ? "Up 1 second" : "Exited (0) 1 second ago"}\n`)
-    }
     break
   }
   case "inspect": {
-    const found = args.slice(1).flatMap((n) => (state.containers[n] === undefined ? [] : [shown(state.containers[n])]))
+    const found = args.slice(1).flatMap((n) => {
+      const c = state.containers[n]
+      return c === undefined ? [] : [{ Name: c.Name, State: c.State, Config: c.Config, NetworkSettings: c.NetworkSettings }]
+    })
     out(`${JSON.stringify(found)}\n`)
     if (found.length < args.length - 1) process.exitCode = 1
     break
@@ -81,11 +68,10 @@ switch (args[0] ?? "") {
     break
   case "run": {
     const name = flags("--name")[0] ?? ""
-    const labels = Object.fromEntries(flags("--label").map((l) => [l.slice(0, l.indexOf("=")), l.slice(l.indexOf("=") + 1)]))
     state.containers[name] = {
       Name: `/${name}`,
       State: { Status: "running" },
-      Config: { Image: args.at(-1) ?? "", Env: flags("--env"), Labels: labels },
+      Config: { Image: args.at(-1) ?? "", Env: flags("--env"), Labels: Object.fromEntries(flags("--label").map(splitEq)) },
       NetworkSettings: { Ports: { "3211/tcp": [{ HostIp: "127.0.0.1", HostPort: port() }] } },
       files: {},
     }

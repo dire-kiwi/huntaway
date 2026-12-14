@@ -1,8 +1,8 @@
-import { Effect, Layer, FileSystem, Option, Result, Schema } from "effect"
+import { Effect, FileSystem, Layer, Option, Result, Schema } from "effect"
 import type { Scope } from "effect"
 import { SqlClient } from "effect/sql"
 import { ProjectId, TaskId, Timestamp, WorkflowId, WorkflowRunId } from "@huntaway/contracts"
-import type { Item, Task, Workflow, WorkflowNodeRun } from "@huntaway/contracts"
+import type { Item, Task, Workflow, WorkflowGraph, WorkflowNodeRun } from "@huntaway/contracts"
 import { fakeAgent, git, gitRepo, TestBoard } from "@huntaway/testing"
 import type { FakeAgent } from "@huntaway/testing"
 import { Checkpoints } from "../../git/Checkpoints.ts"
@@ -18,95 +18,77 @@ import { Runs } from "../../runs/Runs.ts"
 import { TaskRepo } from "../../tasks/TaskRepo.ts"
 import { Tasks } from "../../tasks/Tasks.ts"
 import { Threads } from "../../threads/Threads.ts"
+import type { RunState } from "../graph.ts"
 import { readGraph } from "../read.ts"
 import { WorkflowEngine } from "../WorkflowEngine.ts"
 import { Workflows } from "../Workflows.ts"
 import { WorkflowStore } from "../WorkflowStore.ts"
-import type { RunState } from "../graph.ts"
-
-// What the workflows area's board tests share (huntaway's integrations/workflows/testing.ts): a project that uses
-// workflows and a task with a worktree that has a commit of its own, workflows made from graphs as agents give them, a
-// run's state set up by hand, an agent step's thread run as a scripted agent, and waiting for what follows. A test board
-// has no ia-shim: a run the engine starts registers (its prompt is in its thread) and then fails to launch, which ends an
-// agent step as failed through the reactor; a step that does its work is a scripted agent ended through `RunEnds`.
 
 export const AT = Timestamp.make("2026-11-12T00:00:00.000Z")
 export const PROJECT = ProjectId.make("pr")
 export const TASK = TaskId.make("t1")
 const Json = Schema.fromJsonString(Schema.Unknown)
+export type BoardR = Scope.Scope | Layer.Success<ReturnType<typeof TestBoard>>
 
-/** A test board's services. */
-export const onBoard = <A, E>(
-  effect: Effect.Effect<A, E, Scope.Scope | Layer.Success<ReturnType<typeof TestBoard>>>,
-  config: Partial<ServerConfigShape> = {},
-) =>
-  // The board's layer built for this test's scope, its services given to the test.
+export const onBoard = <A, E>(effect: Effect.Effect<A, E, BoardR>, config: Partial<ServerConfigShape> = {}) =>
   Effect.scoped(Effect.flatMap(Layer.build(TestBoard(config)), (services) => Effect.provideContext(Effect.scoped(effect), services)))
 
 export interface Setup {
   readonly status?: Task["status"]
-  /** The project's columns. */
   readonly project?: Readonly<Record<string, unknown>>
-  /** The task's columns. */
   readonly task?: Readonly<Record<string, unknown>>
-  /** The branch has no commits of its own. */
   readonly elsewhere?: boolean
 }
 
-/**
- * Project X ("pr", profile "p", using workflows) and its task X-1 ("t1", "Fix the thing") in `status` (In review), whose
- * worktree is a repository at a commit of its own on `ia/x-1`, branched from `main`. The worktree's folder.
- */
 export const workable = (options: Setup = {}) =>
   Effect.gen(function* () {
-    const sql = yield* SqlClient.SqlClient
-    const dir = yield* gitRepo
+    const [sql, dir] = [yield* SqlClient.SqlClient, yield* gitRepo]
     yield* git(dir, ["checkout", "-q", "-b", "ia/x-1"])
     if (options.elsewhere !== true) yield* git(dir, ["commit", "-q", "--allow-empty", "-m", "work"])
     yield* sql`INSERT OR IGNORE INTO profiles (id, name, created_at) VALUES ('p', 'p', ${AT})`
-    yield* sql`INSERT INTO projects ${sql.insert({
-      id: PROJECT,
-      profile_id: "p",
-      name: "x",
-      key: "X",
-      repo_path: dir,
-      scratch_path: `${dir}/.s`,
-      worktrees_root: `${dir}/.w`,
-      base_branch: "main",
-      use_workflows: 1,
-      is_git: 1,
-      created_at: AT,
-      ...options.project,
-    })}`
-    yield* sql`INSERT INTO tasks ${sql.insert({
-      id: TASK,
-      profile_id: "p",
-      project_id: PROJECT,
-      number: 1,
-      title: "Fix the thing",
-      description: "Make it work.",
-      status: options.status ?? "in_review",
-      use_worktree: 1,
-      worktree_state: "ready",
-      worktree_path: dir,
-      branch: "ia/x-1",
-      last_activity_at: AT,
-      created_at: AT,
-      updated_at: AT,
-      ...options.task,
-    })}`
+    const proj = { id: PROJECT, profile_id: "p", name: "x", key: "X", repo_path: dir, scratch_path: `${dir}/.s`, worktrees_root: `${dir}/.w` }
+    yield* sql`INSERT INTO projects ${sql.insert({ ...proj, base_branch: "main", use_workflows: 1, is_git: 1, created_at: AT, ...options.project })}`
+    const t1 = { id: TASK, profile_id: "p", project_id: PROJECT, number: 1, title: "Fix the thing", description: "Make it work." }
+    const t2 = { status: options.status ?? "in_review", use_worktree: 1, worktree_state: "ready", worktree_path: dir, branch: "ia/x-1" }
+    yield* sql`INSERT INTO tasks ${sql.insert({ ...t1, ...t2, last_activity_at: AT, created_at: AT, updated_at: AT, ...options.task })}`
     return dir
   }).pipe(Effect.orDie)
 
-/** A workflow of the project made from `graph` as an agent gives it (read leniently: old kinds and defaults). */
-export const make = (graph: unknown, name = "Review", enabled = true) =>
-  Effect.gen(function* () {
-    const g = readGraph(graph)
-    if (Result.isFailure(g)) return yield* Effect.die(g.failure)
-    return yield* (yield* Workflows).create({ project_id: PROJECT, name, graph: g.success, enabled })
-  }).pipe(Effect.orDie)
+export const col = (id: string, status: string, o?: object) => ({ id, kind: "column", status, ...o })
+export const trig = (id: string, on: string, o?: object) => ({ id, kind: "trigger", on, ...o })
+export const cond = (id: string, check: string, o?: object) => ({ id, kind: "condition", check, ...o })
+export const agt = (id: string, name: string, o?: object) => ({ id, kind: "agent", name, ...o })
+export const setSt = (id: string, status: string) => ({ id, kind: "set_status", status })
 
-/** Sets columns of a task (JSON ones given as values). */
+export const g = (nodes: ReadonlyArray<object>, spec = "") => ({
+  nodes,
+  edges: spec
+    ? spec.split(",").map((s) => {
+        const [lhs = "", rhs = ""] = s.trim().split("->")
+        const [from = "", port = ""] = lhs.split(":")
+        const [to = "", input] = rhs.split(".")
+        return input === undefined ? { from, port, to } : { from, port, to, input }
+      })
+    : [],
+})
+
+export const readGraphSync = (raw: unknown): WorkflowGraph => {
+  const r = readGraph(raw)
+  if (Result.isFailure(r)) throw new Error(r.failure)
+  return r.success
+}
+
+export const graphOf = (raw: unknown) => {
+  const r = readGraph(raw)
+  return Result.isFailure(r) ? Effect.die(r.failure) : Effect.succeed(r.success)
+}
+
+export const make = (raw: unknown, name = "Review", enabled = true) =>
+  Effect.flatMap(graphOf(raw), (parsed) => Effect.flatMap(Workflows, (w) => w.create({ project_id: PROJECT, name, graph: parsed, enabled }))).pipe(Effect.orDie)
+
+export const updateGraph = (id: WorkflowId, raw: unknown) =>
+  Effect.flatMap(graphOf(raw), (parsed) => Effect.flatMap(Workflows, (w) => w.update(id, { graph: parsed }))).pipe(Effect.orDie)
+
 export const setTask = (id: TaskId, columns: Readonly<Record<string, unknown>>) =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient
@@ -116,127 +98,76 @@ export const setTask = (id: TaskId, columns: Readonly<Record<string, unknown>>) 
   }).pipe(Effect.orDie)
 
 export const setProject = (columns: Readonly<Record<string, unknown>>) =>
-  Effect.gen(function* () {
-    const sql = yield* SqlClient.SqlClient
-    yield* sql`UPDATE projects SET ${sql.update(columns)} WHERE id = ${PROJECT}`
-  }).pipe(Effect.orDie)
+  Effect.flatMap(SqlClient.SqlClient, (sql) => sql`UPDATE projects SET ${sql.update(columns)} WHERE id = ${PROJECT}`).pipe(Effect.orDie)
 
 export const task = (id: TaskId = TASK) =>
-  Effect.gen(function* () {
-    const t = yield* (yield* TaskRepo).get(id)
-    return t === null ? yield* Effect.die(`task ${id} is gone`) : t
-  })
+  Effect.flatMap(TaskRepo, (r) =>
+    Effect.filterOrElse(
+      r.get(id),
+      (t): t is Task => t !== null,
+      () => Effect.die(`task ${id} is gone`),
+    ),
+  )
 
-/**
- * Waits until what was started has started or given up, the engine's background work is done, and the reactor has
- * handled what followed: a few times round, as each can start more of the others.
- */
 export const settle = Effect.gen(function* () {
-  const sql = yield* SqlClient.SqlClient
-  const runs = yield* Runs
-  const reactor = yield* Reactor
-  const engine = yield* WorkflowEngine
-  const checkpoints = yield* Checkpoints
+  const [sql, runs, reactor, eng, checkpoints] = [yield* SqlClient.SqlClient, yield* Runs, yield* Reactor, yield* WorkflowEngine, yield* Checkpoints]
   for (let i = 0; i < 6; i++) {
     yield* reactor.idle
-    yield* engine.idle
+    yield* eng.idle
     for (const { id } of yield* sql<{ readonly id: TaskId }>`SELECT id FROM tasks`.pipe(Effect.orDie)) {
       yield* runs.launched(id)
       yield* checkpoints.settled(id)
     }
     yield* reactor.idle
-    yield* engine.idle
+    yield* eng.idle
   }
 })
 
-/** The workflow's runs on the task, newest first. */
 export const runsOf = (w: Pick<Workflow, "id">, t: TaskId = TASK) =>
-  Effect.gen(function* () {
-    return (yield* (yield* WorkflowStore).runsOfTask(t)).filter((r) => r.workflow_id === w.id)
-  })
+  Effect.flatMap(WorkflowStore, (s) => Effect.map(s.runsOfTask(t), (rs) => rs.filter((r) => r.workflow_id === w.id)))
 
-/** The workflow's latest run on the task. */
 export const latest = (w: Pick<Workflow, "id">, t: TaskId = TASK) =>
   Effect.flatMap(runsOf(w, t), (all) => (all[0] === undefined ? Effect.die("no run") : Effect.succeed(all[0])))
 
-/** Each node's state (and port, if it has one) in a run. */
 export const states = (run: RunState) =>
   Object.fromEntries(Object.entries(run.nodes).map(([id, r]) => [id, r.port !== undefined ? `${r.state}:${r.port}` : r.state]))
 
-/** The notices said in a thread. */
-export const notices = (id: TaskId = TASK) =>
-  Effect.gen(function* () {
-    const stored = yield* (yield* Threads).stored(id).pipe(Effect.orDie)
-    return stored.entries.map((e): Item => e.item).flatMap((i) => (i.type === "notice" ? [i.text] : []))
-  })
+const threadItems = (id: TaskId, type: "notice" | "user_message") =>
+  Effect.map(Effect.flatMap(Threads, (t) => t.stored(id)).pipe(Effect.orDie), (s) =>
+    s.entries.map((e): Item => e.item).flatMap((i) => (i.type === type ? [i.text] : [])),
+  )
 
-/** The messages the thread was sent, in order. */
-export const sent = (id: TaskId = TASK) =>
-  Effect.gen(function* () {
-    const stored = yield* (yield* Threads).stored(id).pipe(Effect.orDie)
-    return stored.entries.map((e): Item => e.item).flatMap((i) => (i.type === "user_message" ? [i.text] : []))
-  })
+export const notices = (id: TaskId = TASK) => threadItems(id, "notice")
+export const sent = (id: TaskId = TASK) => threadItems(id, "user_message")
+export const lastSent = (id: TaskId = TASK) => Effect.map(sent(id), (all) => all.at(-1) ?? "")
 
-/** A run of `w` set up by hand on the task: `nodes` as given (the others pending), running, `source` manual. */
+const DATA_KINDS = new Set(["text", "task", "project_prompt", "compose", "join", "switch"])
+
 export const runByHand = (w: Workflow, nodes: Readonly<Record<string, WorkflowNodeRun>>, over: Partial<RunState> = {}) =>
   Effect.gen(function* () {
     const store = yield* WorkflowStore
     const all: Record<string, WorkflowNodeRun> = {}
-    for (const n of w.graph.nodes) {
-      if (["text", "task", "project_prompt", "compose", "join", "switch"].includes(n.kind)) continue
-      all[n.id] = nodes[n.id] ?? { state: "pending" }
-    }
-    const run: RunState = {
-      id: WorkflowRunId.make(`r${(yield* store.runsOfTask(TASK)).length + 1}`),
-      workflow_id: WorkflowId.make(w.id),
-      task_id: TASK,
-      source: "manual",
-      state: "running",
-      head: null,
-      task_run: null,
-      graph: w.graph,
-      nodes: all,
-      rounds: {},
-      detail: null,
-      created_at: AT,
-      updated_at: AT,
-      finished_at: null,
-      ...over,
-    }
+    for (const n of w.graph.nodes) if (!DATA_KINDS.has(n.kind)) all[n.id] = nodes[n.id] ?? { state: "pending" }
+    const base = { workflow_id: WorkflowId.make(w.id), task_id: TASK, source: "manual" as const, state: "running" as const, head: null, task_run: null }
+    const rest = { graph: w.graph, nodes: all, rounds: {}, detail: null, created_at: AT, updated_at: AT, finished_at: null }
+    const run: RunState = { id: WorkflowRunId.make(`r${(yield* store.runsOfTask(TASK)).length + 1}`), ...base, ...rest, ...over }
     yield* store.insertRun(run)
     return run
   })
 
-/** A workflow step's thread under the task, as the engine makes it. */
 export const stepThread = (id: string, title = "Reviewer (Review) of X-1") =>
   Effect.gen(function* () {
     const thread = TaskId.make(id)
-    yield* (yield* ReviewRepo).insertThread(
-      thread,
-      {
-        profile_id: (yield* task()).profile_id,
-        project_id: PROJECT,
-        parent_id: TASK,
-        task_type: "workflow",
-        title,
-        description: "",
-        model: null,
-        effort: null,
-        claude_config_id: null,
-      },
-      AT,
-    )
+    const row = { profile_id: (yield* task()).profile_id, project_id: PROJECT, parent_id: TASK, task_type: "workflow" as const, title, description: "" }
+    yield* (yield* ReviewRepo).insertThread(thread, { ...row, model: null, effort: null, claude_config_id: null }, AT)
     return thread
   })
 
-/** A step's thread's run, as a scripted agent. */
 export const stepAgent = (thread: TaskId) => fakeAgent({ task: thread, kind: "review" })
 
-/** The agent's lines, handled as the follower hands them. */
 export const output = (agent: FakeAgent, lines: ReadonlyArray<unknown>) =>
   Effect.gen(function* () {
-    const handler = yield* RunOutput
-    const fs = yield* FileSystem.FileSystem
+    const [handler, fs] = [yield* RunOutput, yield* FileSystem.FileSystem]
     for (const line of lines) {
       yield* agent.write([line])
       const end = Number((yield* fs.stat(`${agent.dir}/out.jsonl`).pipe(Effect.orDie)).size)
@@ -247,7 +178,6 @@ export const output = (agent: FakeAgent, lines: ReadonlyArray<unknown>) =>
 export const RESULT = { type: "result", subtype: "success", is_error: false, total_cost_usd: 0, num_turns: 1, session_id: "s1" }
 export const said = (text: string) => ({ type: "assistant", message: { id: "m1", role: "assistant", content: [{ type: "text", text }] }, session_id: "s1" })
 
-/** The agent's run ends (a turn ended: fine, after saying `text` if given), as the follower ends it; then what follows. */
 export const ends = (agent: FakeAgent, text: string | null = null, ok = true) =>
   Effect.gen(function* () {
     if (text !== null) yield* output(agent, [said(text)])
@@ -256,57 +186,46 @@ export const ends = (agent: FakeAgent, text: string | null = null, ok = true) =>
     yield* settle
   })
 
-/** The engine, for a test. */
 export const engine = WorkflowEngine
 
-/** A run of the task's agent ends, its work done (with `finish_work` if `finished`), the task in In progress before. */
 export const agentFinishes = (options: { readonly finished?: boolean; readonly todos?: ReadonlyArray<unknown> } = {}) =>
   Effect.gen(function* () {
     yield* setTask(TASK, { status: "in_progress", running: true, ...(options.todos !== undefined ? { todos: options.todos } : {}) })
     const agent = yield* fakeAgent({ task: TASK, kind: "prompt" })
-    if (options.finished === true) {
-      const sql = yield* SqlClient.SqlClient
-      yield* sql`UPDATE runs SET finished = 1 WHERE id = ${agent.run.id}`.pipe(Effect.orDie)
-    }
+    if (options.finished === true) yield* (yield* SqlClient.SqlClient)`UPDATE runs SET finished = 1 WHERE id = ${agent.run.id}`.pipe(Effect.orDie)
     yield* ends(agent)
     return agent
   })
 
-/** The user moves the task to `status` (through `Tasks`, as the board does); then what follows. */
 export const moveTo = (status: Task["status"]) =>
-  Effect.gen(function* () {
-    yield* (yield* Tasks).update(TASK, { status }, Actor.user)
-    yield* settle
-  })
+  Effect.andThen(
+    Effect.flatMap(Tasks, (t) => t.update(TASK, { status }, Actor.user)),
+    settle,
+  )
 
-/** The project as it is now. */
-export const project = Effect.gen(function* () {
-  const p = yield* (yield* ProjectRepo).get(PROJECT)
-  return Option.isSome(p) ? p.value : yield* Effect.die("the project is gone")
-})
+export const project = Effect.flatMap(ProjectRepo, (r) =>
+  Effect.flatMap(r.get(PROJECT), (p) => (Option.isSome(p) ? Effect.succeed(p.value) : Effect.die("the project is gone"))),
+)
 
-/** A whole task's way across the board, as column nodes: work, a pull request, review (sending its issues back), merge. */
-export const lifecycle = (o: { readonly work?: object; readonly review?: object; readonly merge?: object } = {}) => ({
-  nodes: [
-    { id: "work", kind: "column", status: "in_progress", prompt: "Build {{task.title}}.", ...o.work },
-    { id: "pr", kind: "open_pr" },
-    { id: "review", kind: "column", status: "in_review", ...o.review },
-    { id: "reviewer", kind: "agent", name: "Reviewer", output: "verdict" },
-    { id: "merge", kind: "column", status: "ready_for_merge", prompt: "Squash it into {{task.key}}.", ...o.merge },
+export const REVIEW = g(
+  [
+    trig("start", "status", { status: "in_review" }),
+    cond("changed", "changed"),
+    agt("review", "Reviewer", { output: "verdict", tab: "Review" }),
+    { id: "fix", kind: "send_to_task", max_rounds: 1 },
+    agt("summary", "Summary", { output: "text", tab: "Summary", prompt: "Summarise {{task.key}}." }),
   ],
-  edges: [
-    { from: "work", port: "done", to: "pr" },
-    { from: "pr", port: "opened", to: "review" },
-    { from: "pr", port: "exists", to: "review" },
-    { from: "review", port: "done", to: "reviewer" },
-    { from: "reviewer", port: "issues", to: "work" },
-    { from: "reviewer", port: "pass", to: "merge" },
-  ],
-})
+  "start:out->changed, changed:yes->review, review:issues->fix, review:pass->summary",
+)
 
-/** A graph as an agent gives it, read leniently (old kinds and defaults), for `Workflows.update`. */
-export const graphOf = (graph: unknown) =>
-  Effect.gen(function* () {
-    const g = readGraph(graph)
-    return Result.isFailure(g) ? yield* Effect.die(g.failure) : g.success
-  })
+export const lifecycle = (o: { readonly work?: object; readonly review?: object; readonly merge?: object } = {}) =>
+  g(
+    [
+      col("work", "in_progress", { prompt: "Build {{task.title}}.", ...o.work }),
+      { id: "pr", kind: "open_pr" },
+      col("review", "in_review", o.review),
+      agt("reviewer", "Reviewer", { output: "verdict" }),
+      col("merge", "ready_for_merge", { prompt: "Squash it into {{task.key}}.", ...o.merge }),
+    ],
+    "work:done->pr, pr:opened->review, pr:exists->review, review:done->reviewer, reviewer:issues->work, reviewer:pass->merge",
+  )

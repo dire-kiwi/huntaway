@@ -1,5 +1,5 @@
 import { useAtom, useAtomValue } from "@effect/atom-react"
-import type { HostProject as Project, HostTask as Task } from "@huntaway/client"
+import type { HostTask as Task } from "@huntaway/client"
 import { CheckCircle2, Inbox, Kanban, Plus } from "lucide-react"
 import { useCallback, useEffect, useMemo, useState } from "react"
 import { activeProfile, loadActiveProfile } from "../../activeProfile"
@@ -10,14 +10,10 @@ import { profileNames, scratchHost } from "../boardHelpers"
 import { useReminderClock } from "../task/Reminders"
 import { Button, MenuButton } from "../ui"
 import { NewTaskModal } from "./NewTaskModal"
-import { PROJECT_KEY } from "./newTask/draft"
+import { PROJECT_KEY } from "./newTask/useNewTask"
 import { NO_PROJECT_FILTER, partitionInbox, profileInboxTasks } from "./sidebar/inboxModel"
 import { WindowControlsSpace } from "./WindowControls"
 
-/**
- * Main pane for board routes (`profile`, `board`, `group`) when the workspace is in thread-first mode (HE-160).
- * Auto-opens the top active thread when one exists; otherwise shows a calm Inbox Zero empty state.
- */
 export function ThreadWorkspace({ profile, projectId }: { profile?: string | undefined; projectId?: string | undefined }) {
   const profiles = useBoard((s) => s.profiles)
   const hosts = useBoard((s) => s.hosts)
@@ -50,36 +46,25 @@ export function ThreadWorkspace({ profile, projectId }: { profile?: string | und
     () => (resolvedProfile ? scratchHost(resolvedProfile, { profiles, hosts, hostSettings }) : null),
     [resolvedProfile, profiles, hosts, hostSettings],
   )
-
-  const projectByKey = useMemo(() => {
-    const map = new Map<string, Project>()
-    for (const p of projects) map.set(`${p.host_id}:${p.id}`, p)
-    return map
-  }, [projects])
+  const projectByKey = useMemo(() => new Map(projects.map((p) => [`${p.host_id}:${p.id}`, p])), [projects])
   const projectOf = useCallback((t: Task) => (t.project_id ? projectByKey.get(`${t.host_id}:${t.project_id}`) : undefined), [projectByKey])
 
   const allTasks = useMemo(() => Object.values(tasks).filter((t) => !deletedTasks.includes(t.id)), [tasks, deletedTasks])
   const scoped = useMemo(() => profileInboxTasks(allTasks, profileIds), [allTasks, profileIds])
   const now = useReminderClock(scoped)
-
   const validFilter =
     projectFilter === null ||
     projectFilter === NO_PROJECT_FILTER ||
     profileProjects.some((p) => `${p.host_id}:${p.id}` === projectFilter || p.id === projectFilter)
       ? projectFilter
       : null
-
   const buckets = useMemo(
     () => partitionInbox(scoped, { now, sort, projectFilter: validFilter, search: "", projectOf }),
     [scoped, now, sort, validFilter, projectOf],
   )
-
-  // Thread-first: open the top active thread automatically as soon as the board has loaded.
   const firstActiveId = buckets.active[0]?.id
   useEffect(() => {
-    if (loaded && firstActiveId !== undefined) {
-      navigate({ name: "task", taskId: firstActiveId }, { replace: true })
-    }
+    if (loaded && firstActiveId !== undefined) navigate({ name: "task", taskId: firstActiveId }, { replace: true })
   }, [loaded, firstActiveId])
 
   const filteredProject =

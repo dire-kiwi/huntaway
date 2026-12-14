@@ -1,6 +1,7 @@
 import { assert, describe, it } from "@effect/vitest"
 import * as NodeServices from "@effect/platform-node/NodeServices"
 import { Effect, FileSystem, Schema } from "effect"
+import type { Layer, Scope } from "effect"
 import { SecureRandom } from "effect/crypto"
 import { SqlClient } from "effect/sql"
 import { AttachmentId, CallId, ProjectId } from "@huntaway/contracts"
@@ -21,173 +22,89 @@ import { TaskRepo } from "../tasks/TaskRepo.ts"
 import { TaskTmp } from "../tasks/TaskTmp.ts"
 import { Images } from "./Images.ts"
 
-// HE-148: the `images` server on the whole board, as a run calls it. Antigravity is a stand-in launcher: a shell script
-// in `huntaway acp-run`'s place that records what it was given, writes an image where Antigravity keeps a session's, and
-// prints the turn as the adapter does. Nothing reaches a real account.
+type AgyHow = "image" | "nothing" | "signed-out" | "text-file"
+type CodexHow = "image" | "saved-path" | "nothing" | "signed-out" | "no-capability" | "usage-limit" | "text-file"
+type BoardOpts = { readonly agy?: AgyHow | false; readonly agyCli?: boolean; readonly codex?: CodexHow | false }
+type BoardEnv = Layer.Success<ReturnType<typeof TestBoard>> | Scope.Scope
 
-/** The launcher: `how` is what the turn comes to. */
-const launcher = (dir: string, how: "image" | "nothing" | "signed-out" | "text-file") =>
-  `#!/bin/sh
-turn_dir=$(dirname "$2")
-staged=
-for f in "$turn_dir"/source.*; do
-  [ -f "$f" ] && staged="$(basename "$f"):$(wc -c < "$f" | tr -d ' ')"
-done
+const eq = (a: unknown, b: unknown, msg?: string) => assert.deepStrictEqual(a, b, msg)
+const launcher = (dir: string, how: AgyHow) => `#!/bin/sh
+turn_dir=$(dirname "$2"); staged=
+for f in "$turn_dir"/source.*; do [ -f "$f" ] && staged="$(basename "$f"):$(wc -c < "$f" | tr -d ' ')"; done
 { echo "home=$GEMINI_HOME"; echo "staged=$staged"; cat "$2"; echo; cat; echo; } >> ${dir}/seen
 ${how === "signed-out" ? "exit 3" : ""}
-brain=${dir}/.gemini/antigravity-cli/brain/s-1
-mkdir -p "$brain"
-${how === "image" ? `printf '\\377\\330\\377\\340jpeg' > "$brain/barn_1.jpg"` : ""}
-${how === "text-file" ? `echo "not an image" > "$brain/barn_1.jpg"` : ""}
+brain=${dir}/.gemini/antigravity-cli/brain/s-1; mkdir -p "$brain"
+${how === "image" ? `printf '\\377\\330\\377\\340jpeg' > "$brain/barn_1.jpg"` : how === "text-file" ? `echo "not an image" > "$brain/barn_1.jpg"` : ""}
 echo '{"method":"thread/started","params":{"thread":{"id":"s-1"}}}'
 echo '{"method":"item/completed","params":{"item":{"type":"agentMessage","text":"I would rather not."}}}'
 echo '{"method":"turn/completed","params":{"turn":{"id":"t","status":"completed"}}}'
 `
 
-/** The board on a host whose Antigravity does `how`; `cli` false: the host has no `agy` of its own. */
-const withAntigravity = <A, E, R>(
-  body: (dir: string) => Effect.Effect<A, E, R>,
-  { how = "image", cli = true }: { readonly how?: Parameters<typeof launcher>[1]; readonly cli?: boolean } = {},
-) =>
-  Effect.gen(function* () {
-    const fs = yield* FileSystem.FileSystem
-    const dir = yield* tempDir
-    yield* fs.writeFileString(`${dir}/huntaway`, launcher(dir, how))
-    yield* fs.chmod(`${dir}/huntaway`, 0o755)
-    if (cli) yield* fs.writeFileString(`${dir}/agy`, "")
-    return yield* body(dir).pipe(Effect.scoped, Effect.provide(TestBoard({ exe: `${dir}/huntaway`, home: dir, antigravityBin: `${dir}/agy` })))
-  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer))
-
-/** A fake `codex` binary answering `codex app-server` JSON-RPC for GPT Image tests (HE-167). */
-const fakeCodex = (
-  dir: string,
-  how: "image" | "saved-path" | "nothing" | "signed-out" | "no-capability" | "usage-limit" | "text-file" = "image",
-) => `#!/usr/bin/env node
-const readline = require("node:readline");
-const fs = require("node:fs");
-const path = require("node:path");
-const logPath = "${dir}/codex-seen.jsonl";
-const how = "${how}";
+const fakeCodex = (dir: string, how: CodexHow = "image") => `#!/usr/bin/env node
+const readline = require("node:readline"), fs = require("node:fs"), path = require("node:path");
+const logPath = "${dir}/codex-seen.jsonl", how = "${how}";
 const send = (m) => process.stdout.write(JSON.stringify(m) + "\\n");
 const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d]);
-const record = (entry) => fs.appendFileSync(logPath, JSON.stringify({ codexHome: process.env.CODEX_HOME ?? "", ...entry }) + "\\n");
-
-const rl = readline.createInterface({ input: process.stdin });
-rl.on("line", (line) => {
+const record = (e) => fs.appendFileSync(logPath, JSON.stringify({ codexHome: process.env.CODEX_HOME ?? "", ...e }) + "\\n");
+const item = (it) => send({ method: "item/completed", params: { threadId: "codex-th-1", item: it } });
+readline.createInterface({ input: process.stdin }).on("line", (line) => {
   if (!line.trim()) return;
-  const msg = JSON.parse(line);
-  record({ method: msg.method, params: msg.params });
+  const msg = JSON.parse(line); record({ method: msg.method, params: msg.params });
   if (msg.method === "initialize") return send({ id: msg.id, result: { userAgent: "fake-codex" } });
   if (msg.method === "initialized") return;
-  if (msg.method === "account/read") {
-    return send({ id: msg.id, result: how === "signed-out" ? { account: null, requiresOpenaiAuth: true } : { account: { type: "chatgpt" }, requiresOpenaiAuth: true } });
-  }
-  if (msg.method === "modelProvider/capabilities/read") {
-    return send({ id: msg.id, result: { imageGeneration: how !== "no-capability", webSearch: true } });
-  }
-  if (msg.method === "config/read") {
-    return send({ id: msg.id, result: { config: { mcp_servers: { extra: { command: "x" } } } } });
-  }
-  if (msg.method === "thread/start") {
-    return send({ id: msg.id, result: { thread: { id: "codex-th-1" }, model: "gpt-test" } });
-  }
-  if (msg.method === "turn/start") {
-    const input = Array.isArray(msg.params?.input) ? msg.params.input : [];
-    const localImg = input.find((p) => p && p.type === "localImage");
-    if (localImg && typeof localImg.path === "string" && fs.existsSync(localImg.path)) {
-      record({ staged: path.basename(localImg.path) + ":" + fs.statSync(localImg.path).size });
-    }
-    send({ id: msg.id, result: { turn: { id: "turn-1" } } });
-    if (how === "image") {
-      send({
-        method: "item/completed",
-        params: {
-          threadId: "codex-th-1",
-          item: { type: "imageGeneration", id: "ig-1", status: "completed", result: png.toString("base64"), failure: null },
-        },
-      });
-    } else if (how === "saved-path") {
-      const saved = path.join("${dir}", "codex-saved.png");
-      fs.writeFileSync(saved, png);
-      send({
-        method: "item/completed",
-        params: {
-          threadId: "codex-th-1",
-          item: { type: "imageGeneration", id: "ig-1", status: "completed", fileId: "f-1", savedPath: saved, failure: null },
-        },
-      });
-    } else if (how === "text-file") {
-      send({
-        method: "item/completed",
-        params: {
-          threadId: "codex-th-1",
-          item: { type: "imageGeneration", id: "ig-1", status: "completed", result: Buffer.from("not an image").toString("base64"), failure: null },
-        },
-      });
-    } else if (how === "usage-limit") {
-      send({
-        method: "item/completed",
-        params: {
-          threadId: "codex-th-1",
-          item: { type: "imageGeneration", id: "ig-1", status: "failed", result: "", failure: { type: "usageLimitExceeded", limitId: "img", resetsAt: null } },
-        },
-      });
-    } else if (how === "nothing") {
-      send({
-        method: "item/completed",
-        params: { threadId: "codex-th-1", item: { type: "agentMessage", text: "I cannot draw that." } },
-      });
-    }
-    send({ method: "turn/completed", params: { threadId: "codex-th-1", turn: { id: "turn-1", status: "completed" } } });
-  }
+  if (msg.method === "account/read") return send({ id: msg.id, result: { account: how === "signed-out" ? null : { type: "chatgpt" }, requiresOpenaiAuth: true } });
+  if (msg.method === "modelProvider/capabilities/read") return send({ id: msg.id, result: { imageGeneration: how !== "no-capability", webSearch: true } });
+  if (msg.method === "config/read") return send({ id: msg.id, result: { config: { mcp_servers: { extra: { command: "x" } } } } });
+  if (msg.method === "thread/start") return send({ id: msg.id, result: { thread: { id: "codex-th-1" }, model: "gpt-test" } });
+  if (msg.method !== "turn/start") return;
+  const localImg = (Array.isArray(msg.params?.input) ? msg.params.input : []).find((p) => p && p.type === "localImage");
+  if (localImg && typeof localImg.path === "string" && fs.existsSync(localImg.path)) record({ staged: path.basename(localImg.path) + ":" + fs.statSync(localImg.path).size });
+  send({ id: msg.id, result: { turn: { id: "turn-1" } } });
+  if (how === "image") item({ type: "imageGeneration", id: "ig-1", status: "completed", result: png.toString("base64"), failure: null });
+  else if (how === "saved-path") { const saved = path.join("${dir}", "codex-saved.png"); fs.writeFileSync(saved, png); item({ type: "imageGeneration", id: "ig-1", status: "completed", fileId: "f-1", savedPath: saved, failure: null }); }
+  else if (how === "text-file") item({ type: "imageGeneration", id: "ig-1", status: "completed", result: Buffer.from("not an image").toString("base64"), failure: null });
+  else if (how === "usage-limit") item({ type: "imageGeneration", id: "ig-1", status: "failed", result: "", failure: { type: "usageLimitExceeded", limitId: "img", resetsAt: null } });
+  else if (how === "nothing") item({ type: "agentMessage", text: "I cannot draw that." });
+  send({ method: "turn/completed", params: { threadId: "codex-th-1", turn: { id: "turn-1", status: "completed" } } });
 });
 `
 
-/** The board on a host whose fake Codex does `codexHow`, optionally alongside Antigravity. */
-const withGenerators = <A, E, R>(
-  body: (dir: string) => Effect.Effect<A, E, R>,
-  {
-    antigravity = false,
-    codex = true,
-    codexHow = "image",
-  }: { readonly antigravity?: boolean; readonly codex?: boolean; readonly codexHow?: Parameters<typeof fakeCodex>[1] } = {},
-) =>
-  Effect.gen(function* () {
-    const fs = yield* FileSystem.FileSystem
-    const dir = yield* tempDir
-    if (antigravity) {
-      yield* fs.writeFileString(`${dir}/huntaway`, launcher(dir, "image"))
-      yield* fs.chmod(`${dir}/huntaway`, 0o755)
-      yield* fs.writeFileString(`${dir}/agy`, "")
-    }
-    if (codex) {
-      yield* fs.writeFileString(`${dir}/codex`, fakeCodex(dir, codexHow))
-      yield* fs.chmod(`${dir}/codex`, 0o755)
-    }
-    return yield* body(dir).pipe(
-      Effect.scoped,
-      Effect.provide(
-        TestBoard({
-          home: dir,
-          ...(antigravity ? { exe: `${dir}/huntaway`, antigravityBin: `${dir}/agy` } : {}),
-          ...(codex ? { codexBin: `${dir}/codex` } : {}),
-        }),
-      ),
-    )
-  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer))
+const test = <A, E>(name: string, body: (dir: string) => Effect.Effect<A, E, BoardEnv>, { agy = "image", agyCli = true, codex = false }: BoardOpts = {}) =>
+  it.live(name, () =>
+    Effect.gen(function* () {
+      const [fs, dir] = [yield* FileSystem.FileSystem, yield* tempDir]
+      if (agy !== false) {
+        yield* fs.writeFileString(`${dir}/huntaway`, launcher(dir, agy))
+        yield* fs.chmod(`${dir}/huntaway`, 0o755)
+        if (agyCli) yield* fs.writeFileString(`${dir}/agy`, "")
+      }
+      if (codex !== false) {
+        yield* fs.writeFileString(`${dir}/codex`, fakeCodex(dir, codex))
+        yield* fs.chmod(`${dir}/codex`, 0o755)
+      }
+      const cfg = {
+        home: dir,
+        ...(agy !== false ? { exe: `${dir}/huntaway`, antigravityBin: `${dir}/agy` } : {}),
+        ...(codex !== false ? { codexBin: `${dir}/codex` } : {}),
+      }
+      return yield* body(dir).pipe(Effect.scoped, Effect.provide(TestBoard(cfg)))
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+  )
 
 const Said = Schema.Struct({ content: Schema.Array(Schema.Unknown), isError: Schema.optional(Schema.Boolean) })
 const InitAnswer = Schema.Struct({ result: Schema.Struct({ instructions: Schema.String }) })
 const TextPart = Schema.Struct({ type: Schema.Literal("text"), text: Schema.String })
 const ImagePart = Schema.Struct({ type: Schema.Literal("image"), mimeType: Schema.String, data: Schema.String })
-
+const PNG = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d])
+const BARN = { title: "Red barn!", prompt: "a red barn at dusk" }
+const TOOLS = [{ name: "images", preApproved: true, tools: ["generate_image", "edit_image", "list_images", "get_image", "attach_image"] }]
+const hasAll = (s: string, parts: ReadonlyArray<string>) => {
+  for (const p of parts) assert.include(s, p)
+}
 const serverInstructions = (c: Pick<Caller, "agent">) =>
-  Effect.gen(function* () {
-    const answer = yield* (yield* McpServers).answer("images", "thread", { id: 1, method: "initialize", params: {} }, null, c.agent.run.id)
-    if (!Schema.is(InitAnswer)(answer)) return assert.fail("no initialize instructions")
-    return answer.result.instructions
-  })
-
+  Effect.flatMap(McpServers, (s) => s.answer("images", "thread", { id: 1, method: "initialize", params: {} }, null, c.agent.run.id)).pipe(
+    Effect.map((a) => (Schema.is(InitAnswer)(a) ? a.result.instructions : assert.fail("no initialize instructions"))),
+  )
 const call = (c: Pick<Caller, "agent">, tool: string, args: unknown) =>
   Effect.gen(function* () {
     const id = CallId.make(yield* (yield* SecureRandom.SecureRandom).uuidV4())
@@ -199,16 +116,18 @@ const call = (c: Pick<Caller, "agent">, tool: string, args: unknown) =>
       .join("\n")
     return { text, error: result.isError === true, images: result.content.filter(Schema.is(ImagePart)).map((p) => p.mimeType) }
   })
-
-const BARN = { title: "Red barn!", prompt: "a red barn at dusk" }
-
-/** The id of the image a `generate_image` call made. */
-const made = (c: Pick<Caller, "agent">, args: object = {}) =>
-  Effect.map(call(c, "generate_image", { ...BARN, ...args }), (said) => {
-    assert.isFalse(said.error, said.text)
-    return AttachmentId.make(generatedImage(said.text)?.id ?? assert.fail(`no image in: ${said.text}`))
+const okCall = (c: Pick<Caller, "agent">, tool: string, args: unknown) =>
+  Effect.map(call(c, tool, args), (s) => {
+    assert.isFalse(s.error, s.text)
+    return s
   })
-
+const expectErr = (c: Pick<Caller, "agent">, tool: string, args: unknown, includes?: string) =>
+  Effect.map(call(c, tool, args), (s) => {
+    assert.isTrue(s.error)
+    if (includes !== undefined) assert.include(s.text, includes)
+  })
+const made = (c: Pick<Caller, "agent">, args: object = {}) =>
+  Effect.map(okCall(c, "generate_image", { ...BARN, ...args }), (s) => AttachmentId.make(generatedImage(s.text)?.id ?? assert.fail(`no image in: ${s.text}`)))
 const projectOf = (c: Caller) =>
   Effect.map(
     Effect.flatMap(TaskRepo, (r) => r.get(c.task)),
@@ -216,414 +135,214 @@ const projectOf = (c: Caller) =>
   )
 
 describe("images", () => {
-  it.live("a profile of Claude's alone generates one with the host's Antigravity: in the gallery, attached, and a copy for the agent", () =>
-    withAntigravity((dir) =>
+  test("generates with host Antigravity, handles drafts/attaching, isolation, and task deletion", (dir) =>
+    Effect.gen(function* () {
+      const [fs, images, attachments] = [yield* FileSystem.FileSystem, yield* Images, yield* Attachments]
+      const c = yield* caller("ivan", "Board")
+      const project = yield* projectOf(c)
+      const projRow = yield* (yield* Projects).get(project)
+      eq(yield* (yield* McpServers).defined, TOOLS)
+      assert.include((yield* call(c, "list_images", {})).text, "no images yet")
+      const events = yield* since
+      const said = yield* okCall(c, "generate_image", { ...BARN, aspect_ratio: "16:9" })
+      assert.isTrue(said.images.join() === "image/jpeg" && said.text.includes("attached to your task"))
+      const file = generatedImage(said.text) ?? assert.fail(said.text)
+      const copy = /A copy you can use: (.*)/.exec(said.text)?.[1] ?? assert.fail(said.text)
+      eq([file.name, (yield* fs.readFile(copy)).length], ["red-barn.jpg", 8])
+      eq(
+        (yield* events.seen).filter((e) => e["type"] === "images"),
+        [{ type: "images", project_id: project }],
+      )
+      const gallery = yield* images.list(project)
+      const row = gallery.map((i) => [i.id, i.task_id, i.attached, i.title, i.prompt, i.aspect_ratio, i.name, i.size])
+      eq(row, [[file.id, c.task, true, "Red barn!", BARN.prompt, "16:9", "red-barn.jpg", 8]])
+      eq(yield* images.ofTask(c.task), gallery)
+      hasAll(yield* fs.readFileString(`${dir}/seen`), [
+        "home=\n",
+        `"program":"${dir}/agy","args":["acp"]`,
+        '"input":false',
+        '"mcp_servers":[]',
+        "Aspect ratio: 16:9.",
+        BARN.prompt,
+      ])
+
+      const draft = yield* made(c, { attach: false })
+      assert.strictEqual((yield* images.ofTask(c.task)).length, 1)
+      assert.include((yield* call(c, "list_images", {})).text, "by your task, not attached")
+      const second = { agent: yield* fakeAgent({ task: (yield* task(projRow, "another")).id }) }
+      assert.include((yield* call(second, "list_images", {})).text, draft)
+      eq((yield* call(second, "get_image", { id: draft })).images, ["image/jpeg"])
+      assert.include((yield* call(second, "attach_image", { id: draft })).text, "only to the task that generated it")
+      assert.include((yield* call(c, "attach_image", { id: draft })).text, "attached to your task")
+      assert.strictEqual((yield* images.ofTask(c.task)).length, 2)
+      assert.include((yield* call(c, "attach_image", { id: draft, attached: false })).text, "off your task")
+      eq([(yield* images.ofTask(c.task)).length, (yield* images.list(project)).length], [1, 2])
+      yield* images.remove(draft)
+
+      const stranger = yield* caller("ann", "Other")
+      assert.include((yield* call(stranger, "get_image", { id: file.id })).text, "no image")
+      assert.include((yield* call(stranger, "attach_image", { id: file.id })).text, "no image")
+      yield* expectErr(yield* caller("bob"), "generate_image", BARN)
+      yield* setTask(c.task, { kind: "review" })
+      yield* expectErr(c, "generate_image", BARN)
+      assert.strictEqual((yield* images.list(project)).length, 1)
+
+      const firstId = AttachmentId.make(file.id)
+      yield* (yield* SqlClient.SqlClient)`DELETE FROM tasks WHERE id = ${c.task}`
+      eq(
+        (yield* images.list(project)).map((i) => [i.id, i.task_id]),
+        [[firstId, null]],
+      )
+      assert.isTrue((yield* attachments.referenced).has(firstId))
+      yield* images.remove(firstId)
+      eq([yield* images.list(project), (yield* attachments.referenced).has(firstId)], [[], false])
+      assert.strictEqual((yield* Effect.flip(images.remove(firstId)))._tag, "ImageNotFound")
+      eq(yield* images.list(ProjectId.make("none")), [])
+    }))
+
+  test(
+    "uses the profile's Antigravity account when it has one, without the host's",
+    (dir) =>
       Effect.gen(function* () {
-        const fs = yield* FileSystem.FileSystem
-        const c = yield* caller("ivan", "Board")
+        const [c, servers, configs] = [yield* caller("ivan", "Board"), yield* McpServers, yield* AgentConfigs]
+        eq(yield* servers.defined, [], "no account, no server")
+        assert.include((yield* call(c, "generate_image", BARN)).text, "images")
+        const other = yield* configs.create({ name: "other", agent: "acp", command: "my-agent --acp" })
+        const agy = yield* configs.create({ name: "agy", agent: "acp", config_dir: `${dir}/work` })
+        yield* (yield* Profiles).update(c.profile.id, { claude_config_ids: [other.id, agy.id] })
+        assert.strictEqual((yield* servers.defined).length, 1)
+        yield* made(c)
+        hasAll(yield* (yield* FileSystem.FileSystem).readFileString(`${dir}/seen`), [`home=${dir}/work\n`, '"program":"agy"'])
+      }),
+    { agyCli: false },
+  )
+
+  test("edits gallery/workspace/temp/attachment images and refuses invalid edit_image inputs (HE-153)", (dir) =>
+    Effect.gen(function* () {
+      const [fs, images] = [yield* FileSystem.FileSystem, yield* Images]
+      const c = yield* caller("ivan", "Board")
+      const project = yield* projectOf(c)
+      const originalId = yield* made(c)
+      const events = yield* since
+      const edited = yield* okCall(c, "edit_image", { id: originalId, title: "Barn in snow", prompt: "add falling snow to the scene", aspect_ratio: "16:9" })
+      const editedFile = generatedImage(edited.text) ?? assert.fail(edited.text)
+      assert.notStrictEqual(editedFile.id, originalId)
+      eq([edited.images, editedFile.name, (yield* images.list(project)).length], [["image/jpeg"], "barn-in-snow.jpg", 2])
+      eq(
+        (yield* events.seen).filter((e) => e["type"] === "images"),
+        [{ type: "images", project_id: project }],
+      )
+      hasAll(yield* fs.readFileString(`${dir}/seen`), ["staged=source.jpg:8\n", "source.jpg", "add falling snow to the scene", "Aspect ratio: 16:9."])
+
+      const row = (yield* (yield* TaskRepo).get(c.task)) ?? assert.fail("no task")
+      const workspace = row.worktree_path ?? (yield* (yield* Projects).get(project)).repo_path
+      yield* fs.makeDirectory(`${workspace}/assets`, { recursive: true })
+      yield* fs.writeFile(`${workspace}/assets/logo.png`, PNG)
+      const fromRepo = yield* okCall(c, "edit_image", { path: "assets/logo.png", title: "Dark logo", prompt: "invert to dark mode", attach: false })
+      const fromRepoFile = generatedImage(fromRepo.text) ?? assert.fail(fromRepo.text)
+      eq([(yield* images.list(project)).length, (yield* images.ofTask(c.task)).length], [3, 2])
+      assert.isFalse((yield* images.get(AttachmentId.make(fromRepoFile.id))).attached)
+      assert.include(yield* fs.readFileString(`${dir}/seen`), "staged=source.png:12\n")
+
+      const tmpDir = (yield* (yield* TaskTmp).ensure(row)) ?? assert.fail("no tmp")
+      yield* fs.writeFile(`${tmpDir}/shot.png`, PNG)
+      yield* okCall(c, "edit_image", { path: `${tmpDir}/shot.png`, title: "Cleaned shot", prompt: "crop the border" })
+      const uploaded = yield* (yield* Attachments).save("pasted.png", PNG)
+      yield* setTask(c.task, { description: `Please edit ${uploaded.path}` })
+      yield* okCall(c, "edit_image", { path: uploaded.path, title: "Edited paste", prompt: "brighten colours" })
+      assert.strictEqual((yield* images.list(project)).length, 5)
+
+      yield* expectErr(c, "edit_image", { title: "X", prompt: "make blue" })
+      yield* expectErr(c, "edit_image", { id: originalId, path: "a.png", title: "X", prompt: "make blue" })
+      yield* expectErr(yield* caller("ann", "Other"), "edit_image", { id: originalId, title: "X", prompt: "steal" }, "no image")
+      const outside = `${dir}/outside.png`
+      yield* fs.writeFile(outside, PNG)
+      yield* expectErr(c, "edit_image", { path: outside, title: "X", prompt: "edit" }, "must be inside")
+      yield* fs.symlink(outside, `${workspace}/escape.png`)
+      yield* expectErr(c, "edit_image", { path: "escape.png", title: "X", prompt: "edit" }, "must be inside")
+      yield* fs.writeFileString(`${workspace}/notes.txt`, "hello")
+      yield* expectErr(c, "edit_image", { path: "notes.txt", title: "X", prompt: "edit" }, "isn't a supported image")
+      yield* expectErr(yield* caller("bob"), "edit_image", { id: originalId, title: "X", prompt: "edit" })
+      yield* setTask(c.task, { kind: "review" })
+      yield* expectErr(c, "edit_image", { id: originalId, title: "X", prompt: "edit" })
+    }))
+
+  test(
+    "generates and edits images with GPT Image via Codex when only Codex is installed (HE-167)",
+    (dir) =>
+      Effect.gen(function* () {
+        const [fs, c] = [yield* FileSystem.FileSystem, yield* caller("ivan", "Board")]
         const project = yield* projectOf(c)
-        assert.deepStrictEqual(yield* (yield* McpServers).defined, [
-          { name: "images", preApproved: true, tools: ["generate_image", "edit_image", "list_images", "get_image", "attach_image"] },
-        ])
-        const events = yield* since
-        const said = yield* call(c, "generate_image", { ...BARN, aspect_ratio: "16:9" })
-        assert.isFalse(said.error, said.text)
-        assert.deepStrictEqual(said.images, ["image/jpeg"])
-        assert.include(said.text, "attached to your task")
+        eq(yield* (yield* McpServers).defined, TOOLS)
+        assert.include(yield* serverInstructions(c), "GPT Image (Codex)")
+        const said = yield* okCall(c, "generate_image", { ...BARN, aspect_ratio: "16:9" })
         const file = generatedImage(said.text) ?? assert.fail(said.text)
-        assert.strictEqual(file.name, "red-barn.jpg")
-        const copy = /A copy you can use: (.*)/.exec(said.text)?.[1] ?? assert.fail(said.text)
-        assert.strictEqual((yield* fs.readFile(copy)).length, 8)
-        assert.deepStrictEqual(
-          (yield* events.seen).filter((e) => e["type"] === "images"),
-          [{ type: "images", project_id: project }],
-        )
-
-        const images = yield* Images
-        const gallery = yield* images.list(project)
-        assert.deepStrictEqual(
-          gallery.map((i) => [i.id, i.task_id, i.attached, i.title, i.prompt, i.aspect_ratio, i.name, i.size]),
-          [[file.id, c.task, true, "Red barn!", BARN.prompt, "16:9", "red-barn.jpg", 8]],
-        )
-        assert.deepStrictEqual(yield* images.ofTask(c.task), gallery)
-
-        // What Antigravity was given: its own command line and account, no servers, nobody to ask.
-        const seen = yield* fs.readFileString(`${dir}/seen`)
-        assert.include(seen, "home=\n")
-        assert.include(seen, `"program":"${dir}/agy","args":["acp"]`)
-        assert.include(seen, '"input":false')
-        assert.include(seen, '"mcp_servers":[]')
-        assert.include(seen, "Aspect ratio: 16:9.")
-        assert.include(seen, BARN.prompt)
+        eq([said.images, file.name], [["image/png"], "red-barn.png"])
+        const edited = yield* okCall(c, "edit_image", { id: AttachmentId.make(file.id), title: "Snowy barn", prompt: "add falling snow", aspect_ratio: "1:1" })
+        eq([edited.images, (yield* (yield* Images).list(project)).length], [["image/png"], 2])
+        hasAll(yield* fs.readFileString(`${dir}/codex-seen.jsonl`), [
+          '"features.image_generation":true',
+          '"features.shell_tool":false',
+          '"extra":{"enabled":false}',
+          "Aspect ratio: 16:9.",
+          BARN.prompt,
+          '"staged":"source.png:12"',
+          '"type":"localImage"',
+          "add falling snow",
+        ])
+        yield* expectErr(c, "generate_image", { ...BARN, generator: "antigravity" }, "Antigravity CLI")
       }),
-    ),
+    { agy: false, codex: "image" },
   )
 
-  it.live("uses the profile's Antigravity account when it has one, without the host's", () =>
-    withAntigravity(
-      (dir) =>
-        Effect.gen(function* () {
-          const c = yield* caller("ivan", "Board")
-          const servers = yield* McpServers
-          assert.deepStrictEqual(yield* servers.defined, [], "no account, no server")
-          assert.include((yield* call(c, "generate_image", BARN)).text, "images")
-          const configs = yield* AgentConfigs
-          const other = yield* configs.create({ name: "other", agent: "acp", command: "my-agent --acp" })
-          const agy = yield* configs.create({ name: "agy", agent: "acp", config_dir: `${dir}/work` })
-          yield* (yield* Profiles).update(c.profile.id, { claude_config_ids: [other.id, agy.id] })
-          assert.strictEqual((yield* servers.defined).length, 1)
-          yield* made(c)
-          const seen = yield* (yield* FileSystem.FileSystem).readFileString(`${dir}/seen`)
-          assert.include(seen, `home=${dir}/work\n`)
-          assert.include(seen, '"program":"agy"')
-        }),
-      { cli: false },
-    ),
-  )
-
-  it.live("a draft stays off the task until it's attached, by its own task only; another task of the project sees it", () =>
-    withAntigravity(() =>
+  test(
+    "uses the profile's Codex config CODEX_HOME and supports savedPath fallback (HE-167)",
+    (dir) =>
       Effect.gen(function* () {
         const c = yield* caller("ivan", "Board")
-        const project = yield* Effect.flatMap(Projects, (p) => Effect.flatMap(projectOf(c), p.get))
-        const images = yield* Images
-        assert.include((yield* call(c, "list_images", {})).text, "no images yet")
-        const id = yield* made(c, { attach: false })
-        assert.deepStrictEqual(yield* images.ofTask(c.task), [])
-        assert.include((yield* call(c, "list_images", {})).text, "by your task, not attached")
-
-        const second = { agent: yield* fakeAgent({ task: (yield* task(project, "another")).id }) }
-        assert.include((yield* call(second, "list_images", {})).text, id)
-        assert.deepStrictEqual((yield* call(second, "get_image", { id })).images, ["image/jpeg"])
-        assert.include((yield* call(second, "attach_image", { id })).text, "only to the task that generated it")
-
-        assert.include((yield* call(c, "attach_image", { id })).text, "attached to your task")
-        assert.strictEqual((yield* images.ofTask(c.task)).length, 1)
-        assert.include((yield* call(c, "attach_image", { id, attached: false })).text, "off your task")
-        assert.deepStrictEqual(yield* images.ofTask(c.task), [])
-        assert.strictEqual((yield* images.list(project.id)).length, 1)
+        const codexCfg = yield* (yield* AgentConfigs).create({ name: "codex-work", agent: "codex", config_dir: `${dir}/codex-work` })
+        yield* (yield* Profiles).update(c.profile.id, { claude_config_ids: [codexCfg.id] })
+        eq((yield* okCall(c, "generate_image", BARN)).images, ["image/png"])
+        assert.include(yield* (yield* FileSystem.FileSystem).readFileString(`${dir}/codex-seen.jsonl`), `"codexHome":"${dir}/codex-work"`)
       }),
-    ),
+    { agy: false, codex: "saved-path" },
   )
 
-  it.live("another project's gallery is its own, and a review or a thread in no project has none", () =>
-    withAntigravity(() =>
+  test(
+    "switches between Antigravity and GPT Image via host setting and per-call override (HE-167)",
+    (dir) =>
       Effect.gen(function* () {
         const c = yield* caller("ivan", "Board")
-        const id = yield* made(c)
-        const stranger = yield* caller("ann", "Other")
-        assert.include((yield* call(stranger, "get_image", { id })).text, "no image")
-        assert.include((yield* call(stranger, "attach_image", { id })).text, "no image")
-        const alone = yield* caller("bob")
-        assert.isTrue((yield* call(alone, "generate_image", BARN)).error)
-        yield* setTask(c.task, { kind: "review" })
-        assert.isTrue((yield* call(c, "generate_image", BARN)).error)
-        assert.strictEqual((yield* (yield* Images).list(yield* projectOf(c))).length, 1)
-      }),
-    ),
-  )
-
-  it.live("the gallery keeps a deleted task's images and their files; removing one lets its file go", () =>
-    withAntigravity(() =>
-      Effect.gen(function* () {
-        const c = yield* caller("ivan", "Board")
-        const project = yield* projectOf(c)
-        const images = yield* Images
-        const attachments = yield* Attachments
-        const id = yield* made(c)
-        const sql = yield* SqlClient.SqlClient
-        yield* sql`DELETE FROM tasks WHERE id = ${c.task}`
-        assert.deepStrictEqual(
-          (yield* images.list(project)).map((i) => [i.id, i.task_id]),
-          [[id, null]],
-        )
-        assert.isTrue((yield* attachments.referenced).has(id))
-        yield* images.remove(id)
-        assert.deepStrictEqual(yield* images.list(project), [])
-        assert.isFalse((yield* attachments.referenced).has(id))
-        assert.strictEqual((yield* Effect.flip(images.remove(id)))._tag, "ImageNotFound")
-        assert.deepStrictEqual(yield* images.list(ProjectId.make("none")), [])
-      }),
-    ),
-  )
-
-  it.live("edits a gallery image or a local workspace/temp/attachment image into a new gallery entry (HE-153)", () =>
-    withAntigravity((dir) =>
-      Effect.gen(function* () {
+        const genMime = (args: object = {}) => Effect.map(okCall(c, "generate_image", { ...BARN, ...args }), (s) => s.images)
+        assert.include(yield* serverInstructions(c), 'Antigravity by default, or GPT Image (Codex) (pass `generator: "gpt_image"`)')
+        eq([yield* genMime(), yield* genMime({ generator: "gpt_image" })], [["image/jpeg"], ["image/png"]])
+        yield* (yield* HostSettings).update({ image_generator: "gpt_image" })
+        assert.include(yield* serverInstructions(c), 'GPT Image (Codex) by default, or Antigravity (pass `generator: "antigravity"`)')
+        eq([yield* genMime(), yield* genMime({ generator: "antigravity" })], [["image/png"], ["image/jpeg"]])
         const fs = yield* FileSystem.FileSystem
-        const c = yield* caller("ivan", "Board")
-        const project = yield* projectOf(c)
-        const images = yield* Images
-        const png = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d])
-
-        // 1. Edit an existing gallery image by id.
-        const originalId = yield* made(c)
-        const events = yield* since
-        const edited = yield* call(c, "edit_image", {
-          id: originalId,
-          title: "Barn in snow",
-          prompt: "add falling snow to the scene",
-          aspect_ratio: "16:9",
-        })
-        assert.isFalse(edited.error, edited.text)
-        assert.deepStrictEqual(edited.images, ["image/jpeg"])
-        const editedFile = generatedImage(edited.text) ?? assert.fail(edited.text)
-        assert.notStrictEqual(editedFile.id, originalId)
-        assert.strictEqual(editedFile.name, "barn-in-snow.jpg")
-        assert.strictEqual((yield* images.list(project)).length, 2)
-        assert.deepStrictEqual(
-          (yield* events.seen).filter((e) => e["type"] === "images"),
-          [{ type: "images", project_id: project }],
-        )
-        const seenAfterId = yield* fs.readFileString(`${dir}/seen`)
-        assert.include(seenAfterId, "staged=source.jpg:8\n")
-        assert.include(seenAfterId, "source.jpg")
-        assert.include(seenAfterId, "add falling snow to the scene")
-        assert.include(seenAfterId, "Aspect ratio: 16:9.")
-
-        // 2. Edit a relative file inside the task's workspace, keeping it as a draft.
-        const row = yield* (yield* TaskRepo).get(c.task)
-        const projectRow = yield* (yield* Projects).get(project)
-        const workspace = row?.worktree_path ?? projectRow.repo_path
-        yield* fs.makeDirectory(`${workspace}/assets`, { recursive: true })
-        yield* fs.writeFile(`${workspace}/assets/logo.png`, png)
-        const fromRepo = yield* call(c, "edit_image", {
-          path: "assets/logo.png",
-          title: "Dark logo",
-          prompt: "invert to dark mode",
-          attach: false,
-        })
-        assert.isFalse(fromRepo.error, fromRepo.text)
-        const fromRepoFile = generatedImage(fromRepo.text) ?? assert.fail(fromRepo.text)
-        assert.strictEqual((yield* images.list(project)).length, 3)
-        assert.strictEqual((yield* images.ofTask(c.task)).length, 2)
-        assert.isFalse((yield* images.get(AttachmentId.make(fromRepoFile.id))).attached)
-        const seenAfterRepo = yield* fs.readFileString(`${dir}/seen`)
-        assert.include(seenAfterRepo, "staged=source.png:12\n")
-
-        // 3. Edit an image in the task's temp folder.
-        const taskRow = row ?? assert.fail("no task")
-        const tmpDir = (yield* (yield* TaskTmp).ensure(taskRow)) ?? assert.fail("no tmp")
-        yield* fs.writeFile(`${tmpDir}/shot.png`, png)
-        const fromTmp = yield* call(c, "edit_image", {
-          path: `${tmpDir}/shot.png`,
-          title: "Cleaned shot",
-          prompt: "crop the border",
-        })
-        assert.isFalse(fromTmp.error, fromTmp.text)
-
-        // 4. Edit an attachment referenced by the task.
-        const uploaded = yield* (yield* Attachments).save("pasted.png", png)
-        yield* setTask(c.task, { description: `Please edit ${uploaded.path}` })
-        const fromAttachment = yield* call(c, "edit_image", {
-          path: uploaded.path,
-          title: "Edited paste",
-          prompt: "brighten colours",
-        })
-        assert.isFalse(fromAttachment.error, fromAttachment.text)
-        assert.strictEqual((yield* images.list(project)).length, 5)
+        eq([yield* fs.exists(`${dir}/seen`), yield* fs.exists(`${dir}/codex-seen.jsonl`)], [true, true])
       }),
-    ),
+    { agy: "image", codex: "image" },
   )
 
-  it.live("refuses invalid edit_image inputs and paths outside the task's folders (HE-153)", () =>
-    withAntigravity((dir) =>
-      Effect.gen(function* () {
-        const fs = yield* FileSystem.FileSystem
-        const c = yield* caller("ivan", "Board")
-        const id = yield* made(c)
-        const png = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d])
-
-        // Missing both id and path, or giving both.
-        assert.isTrue((yield* call(c, "edit_image", { title: "X", prompt: "make blue" })).error)
-        assert.isTrue((yield* call(c, "edit_image", { id, path: "a.png", title: "X", prompt: "make blue" })).error)
-
-        // Another project's gallery image.
-        const stranger = yield* caller("ann", "Other")
-        const wrongProject = yield* call(stranger, "edit_image", { id, title: "X", prompt: "steal" })
-        assert.isTrue(wrongProject.error)
-        assert.include(wrongProject.text, "no image")
-
-        // A file outside the task's workspace / temp / attachments (and a symlink escaping to it).
-        const outside = `${dir}/outside.png`
-        yield* fs.writeFile(outside, png)
-        const badPath = yield* call(c, "edit_image", { path: outside, title: "X", prompt: "edit" })
-        assert.isTrue(badPath.error)
-        assert.include(badPath.text, "must be inside")
-
-        const row = yield* (yield* TaskRepo).get(c.task)
-        const projectRow = yield* (yield* Projects).get(yield* projectOf(c))
-        const workspace = row?.worktree_path ?? projectRow.repo_path
-        yield* fs.symlink(outside, `${workspace}/escape.png`)
-        const badSymlink = yield* call(c, "edit_image", { path: "escape.png", title: "X", prompt: "edit" })
-        assert.isTrue(badSymlink.error)
-        assert.include(badSymlink.text, "must be inside")
-
-        // A non-image file in the workspace.
-        yield* fs.writeFileString(`${workspace}/notes.txt`, "hello")
-        const badKind = yield* call(c, "edit_image", { path: "notes.txt", title: "X", prompt: "edit" })
-        assert.isTrue(badKind.error)
-        assert.include(badKind.text, "isn't a supported image")
-
-        // Thread in no project or review thread.
-        const alone = yield* caller("bob")
-        assert.isTrue((yield* call(alone, "edit_image", { id, title: "X", prompt: "edit" })).error)
-        yield* setTask(c.task, { kind: "review" })
-        assert.isTrue((yield* call(c, "edit_image", { id, title: "X", prompt: "edit" })).error)
-      }),
-    ),
-  )
-
-  for (const [how, says] of [
-    ["signed-out", "sign in"],
-    ["nothing", "made no image. It said: I would rather not."],
-    ["text-file", "isn't an image"],
+  for (const [label, opts, says] of [
+    ["antigravity signed-out", { agy: "signed-out" }, "sign in"],
+    ["antigravity nothing", { agy: "nothing" }, "made no image. It said: I would rather not."],
+    ["antigravity text-file", { agy: "text-file" }, "isn't an image"],
+    ["codex signed-out", { agy: false, codex: "signed-out" }, "codex login"],
+    ["codex no-capability", { agy: false, codex: "no-capability" }, "doesn't support image generation"],
+    ["codex usage-limit", { agy: false, codex: "usage-limit" }, "usage limit exceeded"],
+    ["codex nothing", { agy: false, codex: "nothing" }, "made no image. It said: I cannot draw that."],
+    ["codex text-file", { agy: false, codex: "text-file" }, "isn't an image"],
   ] as const)
-    it.live(`says why there's no image: ${how}`, () =>
-      withAntigravity(
-        () =>
-          Effect.gen(function* () {
-            const c = yield* caller("ivan", "Board")
-            const said = yield* call(c, "generate_image", BARN)
-            assert.isTrue(said.error)
-            assert.include(said.text, says)
-            assert.deepStrictEqual(yield* (yield* Images).list(yield* projectOf(c)), [])
-          }),
-        { how },
-      ),
-    )
-
-  it.live("generates and edits images with GPT Image via Codex when only Codex is installed (HE-167)", () =>
-    withGenerators((dir) =>
-      Effect.gen(function* () {
-        const fs = yield* FileSystem.FileSystem
-        const c = yield* caller("ivan", "Board")
-        const project = yield* projectOf(c)
-        const servers = yield* McpServers
-        assert.deepStrictEqual(yield* servers.defined, [
-          { name: "images", preApproved: true, tools: ["generate_image", "edit_image", "list_images", "get_image", "attach_image"] },
-        ])
-        const instructions = yield* serverInstructions(c)
-        assert.include(instructions, "GPT Image (Codex)")
-
-        const said = yield* call(c, "generate_image", { ...BARN, aspect_ratio: "16:9" })
-        assert.isFalse(said.error, said.text)
-        assert.deepStrictEqual(said.images, ["image/png"])
-        const file = generatedImage(said.text) ?? assert.fail(said.text)
-        assert.strictEqual(file.name, "red-barn.png")
-
-        // Edit the generated gallery image with Codex.
-        const edited = yield* call(c, "edit_image", {
-          id: AttachmentId.make(file.id),
-          title: "Snowy barn",
-          prompt: "add falling snow",
-          aspect_ratio: "1:1",
-        })
-        assert.isFalse(edited.error, edited.text)
-        assert.deepStrictEqual(edited.images, ["image/png"])
-        assert.strictEqual((yield* (yield* Images).list(project)).length, 2)
-
-        const seen = yield* fs.readFileString(`${dir}/codex-seen.jsonl`)
-        assert.include(seen, '"features.image_generation":true')
-        assert.include(seen, '"features.shell_tool":false')
-        assert.include(seen, '"extra":{"enabled":false}')
-        assert.include(seen, "Aspect ratio: 16:9.")
-        assert.include(seen, BARN.prompt)
-        assert.include(seen, '"staged":"source.png:12"')
-        assert.include(seen, '"type":"localImage"')
-        assert.include(seen, "add falling snow")
-      }),
-    ),
-  )
-
-  it.live("uses the profile's Codex config CODEX_HOME and supports savedPath fallback (HE-167)", () =>
-    withGenerators(
-      (dir) =>
-        Effect.gen(function* () {
-          const fs = yield* FileSystem.FileSystem
-          const c = yield* caller("ivan", "Board")
-          const codexCfg = yield* (yield* AgentConfigs).create({ name: "codex-work", agent: "codex", config_dir: `${dir}/codex-work` })
-          yield* (yield* Profiles).update(c.profile.id, { claude_config_ids: [codexCfg.id] })
-          const said = yield* call(c, "generate_image", BARN)
-          assert.isFalse(said.error, said.text)
-          assert.deepStrictEqual(said.images, ["image/png"])
-          const seen = yield* fs.readFileString(`${dir}/codex-seen.jsonl`)
-          assert.include(seen, `"codexHome":"${dir}/codex-work"`)
-        }),
-      { codexHow: "saved-path" },
-    ),
-  )
-
-  it.live("switches between Antigravity and GPT Image via host setting and per-call override (HE-167)", () =>
-    withGenerators(
-      (dir) =>
-        Effect.gen(function* () {
-          const c = yield* caller("ivan", "Board")
-          const settings = yield* HostSettings
-
-          // Automatic prefers Antigravity (returns jpeg).
-          assert.include(yield* serverInstructions(c), 'Antigravity by default, or GPT Image (Codex) (pass `generator: "gpt_image"`)')
-          const auto = yield* call(c, "generate_image", BARN)
-          assert.isFalse(auto.error, auto.text)
-          assert.deepStrictEqual(auto.images, ["image/jpeg"])
-
-          // Per-call override to gpt_image (returns png).
-          const overrideGpt = yield* call(c, "generate_image", { ...BARN, generator: "gpt_image" })
-          assert.isFalse(overrideGpt.error, overrideGpt.text)
-          assert.deepStrictEqual(overrideGpt.images, ["image/png"])
-
-          // Host setting switched to gpt_image makes GPT Image the default.
-          yield* settings.update({ image_generator: "gpt_image" })
-          assert.include(yield* serverInstructions(c), 'GPT Image (Codex) by default, or Antigravity (pass `generator: "antigravity"`)')
-          const defaultGpt = yield* call(c, "generate_image", BARN)
-          assert.isFalse(defaultGpt.error, defaultGpt.text)
-          assert.deepStrictEqual(defaultGpt.images, ["image/png"])
-
-          // Per-call override back to antigravity.
-          const overrideAgy = yield* call(c, "generate_image", { ...BARN, generator: "antigravity" })
-          assert.isFalse(overrideAgy.error, overrideAgy.text)
-          assert.deepStrictEqual(overrideAgy.images, ["image/jpeg"])
-
-          // Ensure both backends actually ran.
-          const fs = yield* FileSystem.FileSystem
-          assert.isTrue(yield* fs.exists(`${dir}/seen`))
-          assert.isTrue(yield* fs.exists(`${dir}/codex-seen.jsonl`))
-        }),
-      { antigravity: true, codex: true },
-    ),
-  )
-
-  it.live("refuses an explicit generator override when that generator isn't installed (HE-167)", () =>
-    withGenerators(
+    test(
+      `says why there's no image: ${label}`,
       () =>
         Effect.gen(function* () {
           const c = yield* caller("ivan", "Board")
-          const said = yield* call(c, "generate_image", { ...BARN, generator: "antigravity" })
-          assert.isTrue(said.error)
-          assert.include(said.text, "Antigravity CLI")
+          yield* expectErr(c, "generate_image", BARN, says)
+          eq(yield* (yield* Images).list(yield* projectOf(c)), [])
         }),
-      { antigravity: false, codex: true },
-    ),
-  )
-
-  for (const [codexHow, says] of [
-    ["signed-out", "codex login"],
-    ["no-capability", "doesn't support image generation"],
-    ["usage-limit", "usage limit exceeded"],
-    ["nothing", "made no image. It said: I cannot draw that."],
-    ["text-file", "isn't an image"],
-  ] as const)
-    it.live(`says why Codex made no image: ${codexHow} (HE-167)`, () =>
-      withGenerators(
-        () =>
-          Effect.gen(function* () {
-            const c = yield* caller("ivan", "Board")
-            const said = yield* call(c, "generate_image", BARN)
-            assert.isTrue(said.error)
-            assert.include(said.text, says)
-            assert.deepStrictEqual(yield* (yield* Images).list(yield* projectOf(c)), [])
-          }),
-        { codexHow },
-      ),
+      opts,
     )
 })

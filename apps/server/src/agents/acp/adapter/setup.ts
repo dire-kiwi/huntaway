@@ -23,20 +23,11 @@ import {
 import type { Choice } from "../session.ts"
 import type { AcpMcpServer, AcpSpec } from "../spec.ts"
 
-// The start of an ACP session, before its first turn (the adapter's, adapter/run.ts, and `acp-run --list-models`'):
-// `initialize`, then `session/new` or the session it continues (`session/resume`, else `session/load`, whose history is
-// dropped), then the model, effort and mode it is to run with. Requests are answered one at a time here
-// (`call`): what the agent sends meanwhile is history, or nothing the adapter needs yet.
-
-/** Why the adapter stopped before its work was done; said on its stderr (the run's `err.log`), and it exits 1. */
 export class AdapterError extends Schema.TaggedError<AdapterError, { readonly brand: unique symbol }>()("AdapterError", { reason: Schema.String }) {}
-
-/** The agent is signed out (`session/new` refused with -32000): `acp-run --list-models` exits 3 for it. */
 export class SignInRequired extends Schema.TaggedError<SignInRequired, { readonly brand: unique symbol }>()("SignInRequired", { reason: Schema.String }) {}
 
 export const fail = (reason: string) => new AdapterError({ reason })
 
-/** Why the agent's gone: how it exited and the last of its stderr. */
 export const exitedReason = (agent: AcpAgent, what: string) =>
   Effect.gen(function* () {
     const status = Option.getOrNull(yield* agent.exited.pipe(Effect.timeoutOption("1 second")))
@@ -44,18 +35,13 @@ export const exitedReason = (agent: AcpAgent, what: string) =>
     return `the agent exited${status === null ? "" : ` (${status})`} ${what}${tail === "" ? "" : `:\n${tail}`}`
   })
 
-/** A request the adapter doesn't take (`fs/*`, `terminal/*`…), or a permission asked before a turn: refused. */
 export const refuse = (agent: AcpAgent, m: AgentMessage & { readonly _tag: "Request" }) =>
   m.method === "session/request_permission"
     ? agent.respond(m.id, { outcome: { outcome: "cancelled" } })
     : agent.respondError(m.id, METHOD_NOT_FOUND, `Method not supported by Huntaway: ${m.method}`)
 
-/** Request `method` and wait for its answer, refusing the agent's requests and dropping its notifications meanwhile. */
-/** How long the agent has to answer a request of the session's start; a session's resume or load (its history) longer. */
 export const ANSWER_WITHIN = "60 seconds"
 export const RESUME_WITHIN = "120 seconds"
-
-/** The code of the error a request that wasn't answered in time fails with (not a JSON-RPC code). */
 export const TIMED_OUT = -1
 
 export const call = (agent: AcpAgent, method: string, params: unknown, within: `${number} seconds` = ANSWER_WITHIN): Effect.Effect<unknown, AcpError> =>
@@ -81,10 +67,8 @@ export const call = (agent: AcpAgent, method: string, params: unknown, within: `
     ),
   )
 
-/** An error as the adapter says it: `<method>: <reason>`. */
 export const errorText = (e: AcpError): string => (e.method === "" ? e.reason : `${e.method}: ${e.reason}`)
 
-/** `initialize`, as Huntaway, with no file system or terminal of its own to offer. */
 export const initialize = (agent: AcpAgent, version: string): Effect.Effect<InitializeResponse, AcpError> =>
   Effect.map(
     call(agent, "initialize", {
@@ -95,17 +79,14 @@ export const initialize = (agent: AcpAgent, version: string): Effect.Effect<Init
     (r) => Option.getOrElse(decodeInitialize(r), (): InitializeResponse => ({})),
   )
 
-/** The sign-in an agent refused `session/new` for. */
 const signIn = (program: string) => new SignInRequired({ reason: `the ACP agent needs a sign-in: run \`${program}\` once in a terminal and sign in` })
 
-/** `session/new`; a signed-out agent's refusal is `SignInRequired`. */
 export const newSession = (agent: AcpAgent, program: string, cwd: string, mcpServers: ReadonlyArray<unknown>) =>
   call(agent, "session/new", { cwd, mcpServers }).pipe(
     Effect.mapError((e) => (e.code === AUTH_REQUIRED ? signIn(program) : e)),
     Effect.map((r) => Option.getOrElse(decodeSession(r), (): SessionResponse => ({}))),
   )
 
-/** The board's MCP servers as the agent takes them: http ones through `huntaway mcp-stdio` unless it takes http. */
 export const agentServers = (
   servers: ReadonlyArray<AcpMcpServer>,
   http: boolean,
@@ -128,13 +109,6 @@ export const agentServers = (
   return { servers: out, warnings }
 }
 
-/**
- * What takes the run's secrets out of a text the adapter writes (the agent's errors and stderr can say what they were
- * given): the http MCP servers' `Authorization` headers (the board's bearer secret, and a project server's own), as they
- * are and the token after their scheme, is `[redacted]`. Other headers and a stdio server's environment are not
- * secrets of the run's and are left alone (they are paths, ports and the like, which a thread shows). Values shorter
- * than 8 characters are left: they're no secret.
- */
 export const redactor = (servers: ReadonlyArray<AcpMcpServer>): ((text: string) => string) => {
   const secrets = new Set<string>()
   for (const s of servers) {
@@ -145,12 +119,10 @@ export const redactor = (servers: ReadonlyArray<AcpMcpServer>): ((text: string) 
       for (const x of [h.value, ...(token === undefined ? [] : [token])]) if (x.length >= 8) secrets.add(x)
     }
   }
-  // The longest first, so a value's token isn't taken out of it before the value.
   const all = [...secrets].toSorted((a, b) => b.length - a.length)
   return all.length === 0 ? (text) => text : (text) => all.reduce((t, x) => t.split(x).join("[redacted]"), text)
 }
 
-/** `value` with `redact` applied to each string in it (keys included), so what it encodes to is still JSON. */
 export const redactStrings = (redact: (text: string) => string, value: unknown): unknown => {
   if (typeof value === "string") return redact(value)
   if (Array.isArray(value)) return value.map((v) => redactStrings(redact, v))
@@ -158,7 +130,6 @@ export const redactStrings = (redact: (text: string) => string, value: unknown):
   return value
 }
 
-/** The session the run goes on in: its id, what the agent said of it, and whether it's new. */
 export interface Opened {
   readonly sessionId: string
   readonly session: SessionResponse
@@ -166,7 +137,6 @@ export interface Opened {
   readonly warnings: ReadonlyArray<Line>
 }
 
-/** `spec.session_id` continued (resumed, else loaded, else a new session, with a warning), or a new session. */
 export const openSession = (agent: AcpAgent, init: InitializeResponse, spec: AcpSpec, servers: ReadonlyArray<unknown>) =>
   Effect.gen(function* () {
     const warnings: Array<Line> = []
@@ -194,13 +164,11 @@ export const openSession = (agent: AcpAgent, init: InitializeResponse, spec: Acp
       warnings.push(warning(`The agent couldn't continue the session (${errorText(continued.failure)}), so the conversation starts again.`))
       return yield* fresh
     }
-    const session = Option.getOrElse(decodeSession(continued.success), (): SessionResponse => ({}))
-    return { sessionId: id, session, fresh: false, warnings }
+    return { sessionId: id, session: Option.getOrElse(decodeSession(continued.success), (): SessionResponse => ({})), fresh: false, warnings }
   })
 
 const done = (s: SessionResponse, said: string | null = null) => ({ session: s, warning: said })
 
-/** One setting made; the session as it is after it, and a warning if it couldn't be. */
 const apply = (agent: AcpAgent, sessionId: string, session: SessionResponse, choice: Choice) =>
   Effect.gen(function* () {
     if (choice._tag === "None") return done(session)
@@ -209,7 +177,6 @@ const apply = (agent: AcpAgent, sessionId: string, session: SessionResponse, cho
       const r = yield* Effect.result(call(agent, "session/set_config_option", { sessionId, configId: choice.configId, value: choice.value }))
       if (r._tag === "Failure") return done(session, `Couldn't set the agent's ${choice.configId} to ${choice.value}: ${errorText(r.failure)}`)
       const options = Schema.is(Schema.Struct({ configOptions: Schema.Array(Schema.Unknown) }))(r.success) ? r.success.configOptions : null
-      // An agent that answers with nothing has the value set.
       return done(options !== null ? withConfigOptions(session, options) : withValue(session, choice.configId, choice.value))
     }
     if (choice._tag === "SetModel") {
@@ -224,13 +191,7 @@ const apply = (agent: AcpAgent, sessionId: string, session: SessionResponse, cho
       : done(session.modes === undefined || session.modes === null ? session : { ...session, modes: { ...session.modes, currentModeId: choice.modeId } })
   })
 
-/**
- * The board's mode set on the session. Out of "Bypass permissions" a session must not stay in a mode that asks nothing
- * (a resumed one can be in `yolo` from an earlier run): the agent would run commands and edits without the board
- * asking, and nothing sandboxes it. So when the session is in such a mode, or was resumed, and its mode couldn't be
- * changed, the run fails; and a resumed session that reports no modes is set to the agent's `default` all the same (an
- * agent without `session/set_mode` has none).
- */
+// Outside bypass mode, never leave a continued session in an auto-allowing mode.
 const applyMode = (agent: AcpAgent, opened: Opened, session: SessionResponse, mode: string) =>
   Effect.gen(function* () {
     const choice = modeChoice(session, mode)
@@ -250,7 +211,6 @@ const applyMode = (agent: AcpAgent, opened: Opened, session: SessionResponse, mo
     return r
   })
 
-/** The spec's model, effort and mode set on the session; the session after them, and the warnings to say. */
 export const applySettings = (agent: AcpAgent, opened: Opened, spec: AcpSpec) =>
   Effect.gen(function* () {
     let session = opened.session

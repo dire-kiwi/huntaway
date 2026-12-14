@@ -1,33 +1,27 @@
 import { describe, expect, it } from "vite-plus/test"
 import { listFiles, read } from "./sources.ts"
 
-// docs/effect.md, Structural tests, rule 4: the number of lint suppressions in the code base equals the number of rows
-// in the table under "## Suppressions" in docs/effect.md, where each has its reason. Reads every code file in the
-// workspace (apps, packages, scripts and the root's configs; tests included), less what is installed or built.
-
-const directives = ["@effect-diagnostics", "oxlint-disable", "eslint-disable"]
-
-/** A directive right after the opening of a line or block comment, as the linters read them. */
-const suppression = new RegExp(`(?:\\/\\/|\\/\\*+)\\s*(?:${directives.join("|")})`)
-
+const suppression = /(?:\/\/|\/\*+)\s*(?:@effect-diagnostics|oxlint-disable|eslint-disable)/
 const skip = new Set(["node_modules", "dist", "target", "coverage", ".git", ".vite", ".vite-temp", ".cargo", "docs", "rust"])
 
-const codeFiles = (): ReadonlyArray<string> => listFiles(".", skip).map((path) => path.slice("./".length))
+const suppressions = () =>
+  listFiles(".", skip)
+    .map((p) => p.slice(2))
+    .flatMap((path) =>
+      read(path)
+        .split("\n")
+        .flatMap((text, i) => (suppression.test(text) ? [`${path}:${i + 1}: ${text.trim()}`] : [])),
+    )
 
-const suppressions = (): ReadonlyArray<string> =>
-  codeFiles().flatMap((path) =>
-    read(path)
-      .split("\n")
-      .flatMap((text, index) => (suppression.test(text) ? [`${path}:${index + 1}: ${text.trim()}`] : [])),
-  )
-
-/** The rows of the table under "## Suppressions", less its header and separator. */
-const listed = (): ReadonlyArray<string> => {
+const listed = () => {
   const lines = read("docs/effect.md").split("\n")
-  const start = lines.findIndex((line) => line.trim() === "## Suppressions")
-  const end = lines.findIndex((line, index) => index > start && /^#{1,2} /.test(line))
-  const table = lines.slice(start + 1, end === -1 ? undefined : end).filter((line) => line.trim().startsWith("|"))
-  return table.slice(1).filter((line) => !/^\|[\s:|-]+\|$/.test(line.trim()))
+  const start = lines.findIndex((l) => l.trim() === "## Suppressions")
+  const end = lines.findIndex((l, i) => i > start && /^#{1,2} /.test(l))
+  return lines
+    .slice(start + 1, end === -1 ? undefined : end)
+    .filter((l) => l.trim().startsWith("|"))
+    .slice(1)
+    .filter((l) => !/^\|[\s:|-]+\|$/.test(l.trim()))
 }
 
 describe("suppressions", () => {
@@ -36,8 +30,7 @@ describe("suppressions", () => {
   })
 
   it("every lint suppression is listed in docs/effect.md, Suppressions", () => {
-    const rows = listed()
-    const found = suppressions()
+    const [rows, found] = [listed(), suppressions()]
     expect(found.length, `docs/effect.md, Suppressions, has ${rows.length} row(s); the sources have:\n${found.join("\n")}\n`).toBe(rows.length)
   })
 })

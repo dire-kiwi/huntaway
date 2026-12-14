@@ -1688,7 +1688,7 @@ and strips nothing. `serve` and the other subcommands use the same cache, turned
 server says it is ready. This is the old order ([inventory 07](inventory/07-server-root-api.md), section 6) with
 the one-off moves removed:
 
-1. `Supervisor.take` (restart file and parent PID out of the environment) · data folder · `ImportGuard` (below) ·
+1. `Supervisor.take` (restart file and parent PID out of the environment) · data folder ·
    `Releases.execInstalled` (hand over to a newer staged release) · `Identity`.
 2. `Backup.beforeStart` · `Db` · `Migrations`. As it goes, `serve` prints how far it has got on stdout for the desktop
    app (HE-44): `HUNTAWAY_PROGRESS {"step":…}`, contracts' `StartupStep`. `backup` before the `VACUUM INTO`, with the
@@ -1718,69 +1718,9 @@ the database closes. A two-second fallback exits regardless. Agents and tmux ses
 
 ### `ImportGuard` and a read-only server<a id="a-read-only-server"></a>
 
-A folder filled by `import-legacy` has an `import.json`. `ImportGuard` reads it before anything else is built, for
-the reasons in [11-migration.md](11-migration.md#the-guard):
-
-- **An import that was the switch**: the server refuses to start while a process has the old folder's database
-  open. Two servers never act as one host.
-- **A rehearsal** (`rehearsal: true`): `Main.ts` builds `ReadOnlyMain` and nothing else. No flag overrides it.
-
-`ReadOnlyMain` is a second, short composition root in `apps/server/src/`, not a set of `if`s spread through the
-areas. It is made of the same services with four differences, and steps 4 to 6 above become "serve reads":
-
-| Normal                                           | Read-only                                                                                         |
-| ------------------------------------------------ | ------------------------------------------------------------------------------------------------- |
-| `Auth` gives a session its token's scopes        | `Auth.readOnly`: every session has `read` only                                                    |
-| The loops of step 4, the `Reactor`, `Recovery`   | Not in the layer graph at all                                                                     |
-| `Proc` runs any command                          | `Proc.readOnly`: `git` with a fixed list of reading subcommands and `GIT_OPTIONAL_LOCKS=0`; all else fails `Unavailable` |
-| `HttpClient`, links, discovery, hub, webhook, MCP and hook paths | `HttpClient` that fails every request; the rest not built or not mounted             |
-
-`host.info` reports `read_only: true`. The test that holds this is in
-[11-migration.md](11-migration.md#rehearsal); a structural test also fails if `ReadOnlyMain`'s imports reach a
-module under `lifecycle/` or a loop's layer.
-
-#### As built in 9.1 (HE-8)
-
-- **`ImportGuard`** (`platform/ImportGuard.ts`) is built by `serve` (`serve.ts`) over `ServerConfig` alone, before
-  anything else: no `import.json`, the board as usual; `rehearsal: true`, `ReadOnlyMain`; otherwise it fails with a
-  `StartupError` naming the process ids that have `<from>/<database>` open (`ImportRecord.processesWithOpen`: on
-  Linux one synchronous pass over `/proc/*/fd` in `platform/procFds.ts`, the one server file allowed `node:fs`, since
-  Effect's asynchronous `FileSystem` took twice the time over some 30,000 links, HE-71) and saying
-  to stop the old server for good, or to stop this one and start only the old one. An `import.json` that does not read
-  is a `StartupError` too: a damaged rehearsal record must not start a board that acts.
-- **Listening address.** `--host`/`HUNTAWAY_HOST` has no default in the flags any more (`serveArgs`): the board takes
-  `0.0.0.0`, a rehearsal `127.0.0.1`, unless one was given.
-- **`ReadOnlyMain.ts`** is a second composition root (an entry point for the lint, as `Main.ts`). It builds the same
-  services as `Main.ts`, area by area, and none of their loops (pruners, sweepers, watchers, `UsageWindow.loop`,
-  `Scheduler.loop`, `Push.watcher`, `Projects.recorder`, `Telemetry.exporter`, `Lag.ticker`…), none of the layers that
-  register one area with another (`*.registered`, `AssistantHooks`, `Approvals.projectsDeleted`), no
-  `Profiles.ensureFromConfig`, and nothing of hosts, terminals, desktop, update, MCP, webhooks, the reactor, recovery
-  or the demo. `Supervisor` is left out too: the launcher is not told a rehearsal started, so it does not restart one
-  that crashed. `CodexQueries.readOnly` starts no Codex; `About.readOnly` reads the guard's record.
-- **Handlers**: the board's own handler layers for every group that has a read (so a read answers exactly as on the
-  board), between `refuseAll` (a handler for every RPC that dies with `RefusedOnReadOnly`: what an RPC without a read
-  handler meets, which the service test catches) and `refuseChanges` (the same over every RPC that is not a read, so
-  a change that got past `Auth` still meets a handler that does nothing). Groups with no read (`admin`, `desktop`,
-  `link`, `settingsSync`, `telemetry`, `terminal`, `tools`) are only refused, so nothing they need is built. `public.*`
-  and `hub.hosts.*` have read-only handlers of their own (`rpc/readOnly.ts`): the open token is never given, and the
-  directory is this host with any linked host offline; `hub.hosts.openRelay` is `Invalid`.
-- **`AuthReadOnly`** (`rpc/AuthLive.ts`): only the board token, as `read`. The hub token and a hub's sealed sessions are
-  `Unauthorized`: a rehearsal accepts no links.
-- **Processes**: `ReadOnlySpawner` (`platform/ReadOnly.ts`) is the spawner of the whole read-only graph (`Git`,
-  `Worktrees`, `Gh`, the shim… spawn without `Proc`), over the machine's; `Proc.readOnly` checks the same before it
-  runs. Both take git only, under `GIT_OPTIONAL_LOCKS=0`, with the plan's subcommands plus what the Changes tab, a
-  task's diff and the branch facts read: `rev-list`, `ls-tree`, and the reading forms of `stash` (`list`, `show`),
-  `worktree list`, `grep` (with the Code tab's options only, HE-79), `remote` (names, `get-url`; not `remote show`, which asks the remote), `symbolic-ref` (one
-  argument) and `config` (a key's value, the list). Before the subcommand only `-C`, a few printing options and a short
-  list of `-c` settings that turn things off (`core.fsmonitor=false`, `core.hooksPath=/dev/null`…) pass; after it,
-  `--output`, `--ext-diff` and `--exec*` do not. Everything else fails as `PermissionDenied` (`ProcFailed` through
-  `Proc`, "unavailable: … not run on a read-only server"), which each caller answers as it answers a command that
-  failed. `Proc.run`'s error type stays `ProcFailed` rather than the contract's `Unavailable`: callers match on it.
-- **Network**: `RefusingHttpClient` replaces whatever client the environment has.
-- **Structural test**: `tests/structure/read-only.test.ts` walks the graph for `lifecycle/`, and finds every loop's
-  layer from the sources (a class's static whose initialiser forks, `Effect.forkScoped`/`forkIn`/`forkDetach`/
-  `forkChild`, within at most the layer's own generator) and fails if a file of the graph names one. What it cannot
-  see: a loop a layer starts through a function the graph calls under another name.
+Retired in HE-166 once all boards had moved off the legacy server (`import-legacy`, `ImportGuard`, `procFds.ts`,
+`ReadOnlyMain.ts`, `AuthReadOnly`, `ReadOnlySpawner` / `Proc.readOnly`, and `tests/structure/read-only.test.ts` were
+removed). See [11-migration.md](11-migration.md) for the migration history.
 
 ## The CLI
 
@@ -1791,7 +1731,6 @@ module under `lifecycle/` or a loop's layer.
 | `serve` (default)                         | The server. Flags as now ([inventory 07](inventory/07-server-root-api.md), section 5), each with a `HUNTAWAY_*` variable |
 | `token [--hub]`                           | Print the board or hub token                                                                 |
 | `rpc <method> [json]`, `dev …`            | The typed client over HTTP, and the helpers on top of it                                     |
-| `import-legacy --from <old folder> [--rehearsal] [--check]` | [11-migration.md](11-migration.md). `--rehearsal` makes a board that only a read-only server will open |
 | `ssh-host`, `install-service`             | As now                                                                                       |
 | `telemetry init \| test \| backfill`      | As now                                                                                       |
 | `codex-run <spec>`                        | The Codex adapter, started under the shim (not through `effect/cli`: it is a run's process)  |
@@ -1808,10 +1747,9 @@ As built in HE-71 (startup time; on a fresh board most of the time to `HUNTAWAY_
   inherit. `serve` writes the cache (`module.flushCompileCache()`) once it has printed `HUNTAWAY_READY`, as a server
   seldom exits the way that has Node write it; a short command writes it as it exits.
 - **Each command loads what it runs.** `bin.ts` has every command's flags and help, and imports what runs one with
-  `import()` when it runs: `serve` is `serve.ts` (`ImportGuard`, then `Main.ts` or `ReadOnlyMain.ts`, whichever the
-  folder is served by), `token` the identity, and the others their `cli/` file, which exports the command's function
-  (`rpc`, `sshHostMain`, `importLegacyMain`, `install`, `init`/`test`/`backfill`, `googleAuth`). `--version`, `--help`
-  and `rpc --list` no longer load the server.
+  `import()` when it runs: `serve` is `serve.ts` (`Main.ts`), `token` the identity, and the others their `cli/` file,
+  which exports the command's function (`rpc`, `sshHostMain`, `install`, `init`/`test`/`backfill`, `googleAuth`).
+  `--version`, `--help` and `rpc --list` no longer load the server.
 - **`@effect/platform-node` by module.** Its index re-exports `NodeRedis` and `NodeCluster*`, and so loads the redis
   client (about 650 modules) wherever it is imported: its modules are imported one by one
   (`import * as NodeServices from "@effect/platform-node/NodeServices"`), and `no-restricted-imports` refuses the index

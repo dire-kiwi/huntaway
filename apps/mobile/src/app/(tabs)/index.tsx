@@ -3,42 +3,35 @@ import { agentWorking, mutate, QUESTION_TOOLS } from "@huntaway/client"
 import { RequestId } from "@huntaway/contracts"
 import { router } from "expo-router"
 import { useMemo } from "react"
-import { Pressable, SectionList, Text, View } from "react-native"
+import { SectionList, Text, View } from "react-native"
 import { TaskCard } from "../../components/taskCard"
-import { Button, Empty, ErrorText, Icon, s, Section } from "../../components/ui"
-import { type InboxItem, needsAnswer } from "../../logic/inbox"
+import { Button, Empty, ErrorText, Icon, s, Section, Tap } from "../../components/ui"
+import { type InboxItem, needsAnswer } from "../../logic/board"
 import { inputText, shortToolName } from "../../logic/thread"
-import { useAction } from "../../state/action"
-import { useBoard } from "../../state/board"
-import { useNow } from "../../state/clock"
-import { inboxAtom } from "../../state/inbox"
-import { openTask } from "../../state/open"
+import { inboxAtom, openTask, useBoard } from "../../state/board"
+import { useAction, useNow } from "../../state/core"
 import { colors, space, tint } from "../../theme"
 
-// The Inbox: what waits on the user across the board's hosts (state/inbox.ts). First what waits on an answer: prompts
-// (Allow or Deny here; questions and plans open their task) and the tasks in Needs attention. Then what waits on a look:
-// the tasks new in In review (HE-99). Above them, how many agents are at work.
-
-function PromptCard({ item }: { readonly item: Extract<InboxItem, { type: "prompt" }> }) {
+function PromptCard({ item }: { item: Extract<InboxItem, { type: "prompt" }> }) {
   const [{ busy, error }, run] = useAction()
   const { prompt, task, host_id } = item
-  // A question or a plan has its own card in the thread.
   const answersHere = !QUESTION_TOOLS.includes(prompt.tool_name) && prompt.tool_name !== "ExitPlanMode"
   const decide = (decision: "allow" | "deny") => run(mutate("permissions.answer", host_id, { id: RequestId.make(prompt.id), answer: { decision } }))
   const said = answersHere ? inputText(prompt.input) : ""
   return (
-    <Pressable
-      style={[s.card, { borderColor: tint(colors.amber, 0.6) }]}
-      accessibilityRole="link"
-      accessibilityLabel={task === undefined ? "A prompt" : `${task.key} ${task.title}`}
+    <Tap
+      role="link"
+      label={task ? `${task.key} ${task.title}` : "A prompt"}
       onPress={() => openTask(host_id, prompt.task_id)}
+      pressedStyle={null}
+      style={[s.card, { borderColor: tint(colors.amber, 0.6) }]}
     >
       <Text style={s.faint} numberOfLines={1}>
-        {task === undefined ? prompt.task_id : `${task.key} · ${task.title}`}
+        {task ? `${task.key} · ${task.title}` : prompt.task_id}
       </Text>
       <View style={s.row}>
         <Icon name={answersHere ? "shield-half-outline" : "help-circle-outline"} size={18} color={colors.amber} />
-        <Text style={[s.title, { flex: 1 }]}>
+        <Text style={[s.title, s.flex1]}>
           {answersHere ? `Allow ${shortToolName(prompt.tool_name)}?` : prompt.tool_name === "ExitPlanMode" ? "A plan to approve" : "A question for you"}
         </Text>
       </View>
@@ -49,34 +42,32 @@ function PromptCard({ item }: { readonly item: Extract<InboxItem, { type: "promp
       )}
       {answersHere ? (
         <View style={[s.row, { paddingTop: 2 }]}>
-          <Button title="Allow" kind="primary" icon="checkmark" busy={busy} style={{ flex: 1 }} onPress={() => decide("allow")} />
-          <Button title="Deny" kind="danger" icon="close" disabled={busy} style={{ flex: 1 }} onPress={() => decide("deny")} />
+          <Button title="Allow" kind="primary" icon="checkmark" busy={busy} style={s.flex1} onPress={() => decide("allow")} />
+          <Button title="Deny" kind="danger" icon="close" disabled={busy} style={s.flex1} onPress={() => decide("deny")} />
         </View>
       ) : (
         <Button title="Open to answer" icon="chatbubble-ellipses-outline" onPress={() => openTask(host_id, prompt.task_id)} />
       )}
-      {error !== null && <ErrorText>{error}</ErrorText>}
-    </Pressable>
+      {error && <ErrorText>{error}</ErrorText>}
+    </Tap>
   )
 }
 
-/** How many agents are at work, which takes you to them. */
 function Working() {
   const working = useBoard((b) => Object.values(b.tasks).filter((t) => t.kind === "task" && agentWorking(t)).length)
   if (working === 0) return null
+  const label = `${working} ${working === 1 ? "agent" : "agents"} working`
   return (
-    <Pressable
-      accessibilityRole="link"
-      accessibilityLabel={`${working} ${working === 1 ? "agent" : "agents"} working`}
+    <Tap
+      role="link"
+      label={label}
       onPress={() => router.navigate("/tasks")}
-      style={({ pressed }) => [s.row, { marginHorizontal: space.md, marginBottom: space.xs, paddingHorizontal: space.md, height: 44 }, pressed && s.pressed]}
+      style={[s.row, { marginHorizontal: space.md, marginBottom: space.xs, paddingHorizontal: space.md, height: 44 }]}
     >
       <Icon name="pulse" size={18} color={colors.blue} />
-      <Text style={[s.muted, { flex: 1 }]}>
-        {working} {working === 1 ? "agent" : "agents"} working
-      </Text>
+      <Text style={[s.muted, s.flex1]}>{label}</Text>
       <Icon name="chevron-forward" size={15} color={colors.faint} />
-    </Pressable>
+    </Tap>
   )
 }
 
@@ -91,7 +82,7 @@ export default function InboxScreen() {
       [
         { title: "Waiting on you", data: items.filter(needsAnswer) },
         { title: "New in review", data: items.filter((it) => !needsAnswer(it)) },
-      ].filter((section) => section.data.length > 0),
+      ].filter((sec) => sec.data.length > 0),
     [items],
   )
   return (

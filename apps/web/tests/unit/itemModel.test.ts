@@ -14,21 +14,14 @@ import {
 } from "@huntaway/contracts"
 import { buildItemModel, keyOf, toolName } from "../../src/components/task/thread/itemModel"
 
-// The old tests/itemModel.test.ts, on items made here rather than by the old server's translator from messages.
-// Dropped: "a thread's items draw what its messages did" (and its forked Skill and "at every point" cases), which
-// compared the view with what the view on messages drew (fixtures/threadHistoryDrawn.json) through the old
-// translator; the new translator's own tests (apps/server, 2.4) hold what items a session makes.
-
 const T = TaskId.make("t")
 const at = (s: number) => Timestamp.make(`2026-10-26T07:${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}.000Z`)
-
 const text = (n: number, body: string, parent_id?: string): Item => ({
   id: `legacy:${n}:0`,
   type: "assistant_message",
   text: body,
   ...(parent_id === undefined ? {} : { parent_id }),
 })
-
 const subagent = (id: string, description: string, prompt: string, background: boolean): Item => ({
   id,
   type: "tool_call",
@@ -39,14 +32,11 @@ const subagent = (id: string, description: string, prompt: string, background: b
   result: { content: background ? "Async agent launched successfully" : "Found it" },
   subagent: { status: "completed", ...(background ? { background: true, summary: "Back" } : { tool_uses: 2 }) },
 })
-
 const whole = (items: ReadonlyArray<Item>, requests: ReadonlyArray<ThreadRequest> = []): Snapshot => ({
   ...initialState({ id: T, harness: "claude", status: "idle", created_at: at(0) }),
   items,
   requests,
 })
-
-/** A command's prompt as the board stores a Codex-shaped request (an ACP agent's has `agent: "acp"` too). */
 const codexPrompt = (id: string, metadata: Record<string, unknown>): ThreadRequest => ({
   id,
   type: "permission",
@@ -56,8 +46,6 @@ const codexPrompt = (id: string, metadata: Record<string, unknown>): ThreadReque
   created_at: at(1),
   metadata: { request_id: id, status: "pending", tool_name: "Bash", codex: { id: 1, method: "item/commandExecution/requestApproval" }, ...metadata },
 })
-
-/** A finished tool call, of an MCP server when `server` is given. */
 const call = (id: string, name: string, server?: string): Item => ({
   id,
   type: "tool_call",
@@ -82,7 +70,7 @@ describe("buildItemModel", () => {
       whole([call("a", "Read"), call("b", "html_preview", "huntaway"), call("c", "html_render", "huntaway"), call("d", "Bash"), call("e", "Bash")]),
       false,
     )
-    expect(model.items.map((row) => (row.type === "tools" ? `tools:${row.calls.map((c) => c.id).join("")}` : `${row.type}:${row.key}`))).toEqual([
+    expect(model.items.map((r) => (r.type === "tools" ? `tools:${r.calls.map((c) => c.id).join("")}` : `${r.type}:${r.key}`))).toEqual([
       "tools:ab",
       "html:c",
       "tools:de",
@@ -100,7 +88,7 @@ describe("buildItemModel", () => {
       ]),
       false,
     )
-    expect(model.items.map((row) => row.type)).toEqual(["tools", "image", "image", "tools"])
+    expect(model.items.map((r) => r.type)).toEqual(["tools", "image", "image", "tools"])
   })
 
   it("requests from before the board's metadata (converter 2) still draw as prompts", () => {
@@ -124,33 +112,16 @@ describe("buildItemModel", () => {
 
   it("an ACP agent's prompt, which the board asks as Codex's, is the agent's, not Codex's (HE-69)", () => {
     const m = buildItemModel({ items: [], requests: [codexPrompt("acp", { agent: "acp" }), codexPrompt("codex", {})] }, true)
-    const askers = m.items.map((i) => (i.type === "permission" ? askerName(i.data.agent) : null))
-    expect(askers).toEqual(["The agent", "Codex"])
+    expect(m.items.map((i) => (i.type === "permission" ? askerName(i.data.agent) : null))).toEqual(["The agent", "Codex"])
   })
 
   it("a model fallback's notice is the board's warning with Claude Code's text, not the agent's words (HE-59)", () => {
-    const m = buildItemModel(
-      whole([
-        {
-          id: "legacy:1",
-          type: "notice",
-          level: "warning",
-          text: "Opus 5.5's safeguards flagged this session, so Opus 4.8 answers it from here.",
-          detail: "Opus 4.8 is answering instead.",
-          created_at: at(1),
-        },
-      ]),
-      false,
-    )
-    expect(m.items).toEqual([
-      {
-        type: "event",
-        key: "1",
-        level: "warn",
-        text: "Opus 5.5's safeguards flagged this session, so Opus 4.8 answers it from here.",
-        detail: "Opus 4.8 is answering instead.",
-      },
-    ])
+    const notice = {
+      text: "Opus 5.5's safeguards flagged this session, so Opus 4.8 answers it from here.",
+      detail: "Opus 4.8 is answering instead.",
+    }
+    const m = buildItemModel(whole([{ id: "legacy:1", type: "notice", level: "warning", ...notice, created_at: at(1) }]), false)
+    expect(m.items).toEqual([{ type: "event", key: "1", level: "warn", ...notice }])
   })
 
   it("what an event leaves as it was stays the same objects", () => {
@@ -171,18 +142,13 @@ describe("buildItemModel", () => {
     let w = snapshotWindow(all, 6)
     expect(w.start ?? 0).toBeGreaterThan(0)
     const shown = buildItemModel(w, true)
-    // The window's rows are the thread's last ones; the subagent its items belong to is known, though its call is before it.
     expect(shown.items).toEqual(full.items.slice(-shown.items.length))
     expect([...shown.subagents.keys()]).toEqual(["toolu_sub"])
     while (w.start) w = withPage(w, itemPage(all, w.start, 5))
     const paged = buildItemModel(w, true)
-    expect(paged.items).toEqual(full.items)
-    expect(paged.childItems).toEqual(full.childItems)
-    expect(paged.subagents).toEqual(full.subagents)
+    expect([paged.items, paged.childItems, paged.subagents]).toEqual([full.items, full.childItems, full.subagents])
   })
 
-  // HA-218 review: a window's context had only the subagents still running, so a long thread's earlier subagents that
-  // had ended were missing from its Agents list.
   it("a long thread's window lists every subagent before it", () => {
     const items: Array<Item> = [
       { id: "legacy:1", type: "user_message", text: "Go" },
@@ -201,7 +167,6 @@ describe("buildItemModel", () => {
       { id: "toolu_bg", description: "Away", prompt: "Go away", background: true, status: "completed", summary: "Back", toolUses: undefined },
       { id: "toolu_sub", description: "Look", prompt: "Look around", background: false, status: "completed", summary: undefined, toolUses: 2 },
     ])
-    // Its rows are the window's: the subagents' calls aren't drawn until their page loads.
     expect(m.items.every((r) => r.type === "text")).toBe(true)
   })
 
@@ -246,8 +211,7 @@ describe("buildItemModel", () => {
       },
       false,
     )
-    const rows = m.items.map((r) => (r.type === "quiz" ? [r.id, r.data.status, r.data.prompt, r.data.card.hint ?? null, r.data.answer ?? null] : r.type))
-    expect(rows).toEqual([
+    expect(m.items.map((r) => (r.type === "quiz" ? [r.id, r.data.status, r.data.prompt, r.data.card.hint ?? null, r.data.answer ?? null] : r.type))).toEqual([
       [1, "answered", "Which **one**?", null, { choices: ["Hint"], text: null }],
       [2, "hinted", "Which **one**?", null, null],
       [3, "answered", "Which **one**?", "It's not A", { choices: ["B"], text: null }],

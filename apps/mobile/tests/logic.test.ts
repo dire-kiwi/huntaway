@@ -1,13 +1,13 @@
 import { describe, expect, it } from "@effect/vitest"
-import { DateTime } from "effect"
-import { HostId, RequestId, TaskId, Timestamp, type Item, type PendingPermission, type ThreadRequest } from "@huntaway/contracts"
-import { inboxItems, needsAnswer } from "../src/logic/inbox"
-import { agentNote, DONE_SHOWN, groupTasks, searchTasks } from "../src/logic/tasks"
+import { HostId, type Item, type PendingPermission, RequestId, TaskId, type ThreadRequest, Timestamp } from "@huntaway/contracts"
+import { DateTime, Deferred, Effect } from "effect"
+import { Atom, AtomRegistry } from "effect/reactivity"
+import { agentNote, ago, DONE_SHOWN, type Ended, groupTasks, inboxItems, needsAnswer, runMounted, searchTasks } from "../src/logic/board"
 import { foldTools, shortToolName, threadRows, toolsSummary } from "../src/logic/thread"
-import { ago } from "../src/logic/time"
 
 const at = (n: number) => Timestamp.make(`2026-11-15T10:00:${String(n).padStart(2, "0")}.000Z`)
-
+const A = HostId.make("a")
+const BASH = { name: "Bash", kind: "shell" as const, input: {} }
 const t = (id: string, status: "todo" | "done" | "needs_attention" | "in_progress", position: number, extra: object = {}) => ({
   id,
   kind: "task" as const,
@@ -22,9 +22,7 @@ const said = (id: string, text: string, n: number): Item => ({ id, type: "assist
 const call = (id: string, n: number, status: "completed" | "failed" | "running" = "running"): Item => ({
   id,
   type: "tool_call",
-  name: "Bash",
-  kind: "shell",
-  input: {},
+  ...BASH,
   status,
   command: "ls -la\nmore",
   created_at: at(n),
@@ -32,13 +30,10 @@ const call = (id: string, n: number, status: "completed" | "failed" | "running" 
 const prompt = (id: string, tool_call_id: string | undefined, n: number): ThreadRequest => ({
   id,
   type: "permission",
-  name: "Bash",
-  kind: "shell",
-  input: {},
+  ...BASH,
   created_at: at(n),
-  ...(tool_call_id === undefined ? {} : { tool_call_id }),
+  ...(tool_call_id ? { tool_call_id } : {}),
 })
-const A = HostId.make("a")
 const task = (id: string, status: "needs_attention" | "in_progress" | "in_review", n: number, review_unread = false) => ({
   host_id: A,
   id: TaskId.make(id),
@@ -57,7 +52,7 @@ const pending = (id: string, task_id: string, n: number): PendingPermission => (
 })
 
 describe("groupTasks", () => {
-  it("puts what needs the user first, each status by position, and leaves out reviews and assistants", () => {
+  it("groups by priority, sorts by position, filters non-tasks, and caps done", () => {
     const groups = groupTasks([
       t("a", "todo", 2),
       t("b", "todo", 1),
@@ -72,18 +67,14 @@ describe("groupTasks", () => {
       ["todo", ["b", "a"]],
     ])
     expect(groups[0]?.label).toBe("Needs attention")
-  })
-
-  it("shows the latest done tasks only", () => {
-    const done = Array.from({ length: DONE_SHOWN + 5 }, (_, i) => t(`d${i}`, "done", i))
-    const [group] = groupTasks(done)
-    expect(group?.tasks).toHaveLength(DONE_SHOWN)
-    expect(group?.tasks[0]?.id).toBe(`d${DONE_SHOWN + 4}`)
+    const [doneGroup] = groupTasks(Array.from({ length: DONE_SHOWN + 5 }, (_, i) => t(`d${i}`, "done", i)))
+    expect(doneGroup?.tasks).toHaveLength(DONE_SHOWN)
+    expect(doneGroup?.tasks[0]?.id).toBe(`d${DONE_SHOWN + 4}`)
   })
 })
 
-describe("threadRows", () => {
-  it("puts a prompt after its call, others where they were asked, and leaves out what isn't shown", () => {
+describe("threadRows & foldTools", () => {
+  it("orders prompts, filters noise, folds tool runs, and promotes published docs", () => {
     const rows = threadRows({
       items: [
         user("ctx", "old", 0),
@@ -100,54 +91,21 @@ describe("threadRows", () => {
     })
     expect(rows.map((r) => r.key)).toEqual(["u1", "p-loose", "a1", "c1", "p-call", "r", "p-late"])
     expect(rows.find((r) => r.key === "c1")).toEqual({ type: "tool", key: "c1", name: "Bash", summary: "ls -la", status: "running" })
-  })
+    expect([shortToolName("mcp__huntaway__list_tasks"), shortToolName("Bash")]).toEqual(["list_tasks", "Bash"])
 
-  it("names an MCP tool by its own name", () => {
-    expect(shortToolName("mcp__huntaway__list_tasks")).toBe("list_tasks")
-    expect(shortToolName("Bash")).toBe("Bash")
-  })
-})
-
-describe("inboxItems", () => {
-  it("lists prompts and the tasks needing attention that have none, newest first", () => {
-    const items = inboxItems(
-      [task("t1", "needs_attention", 1), task("t2", "needs_attention", 3), task("t3", "in_progress", 9)],
-      [{ host_id: A, prompts: [pending("p1", "t1", 2)] }],
+    const folded = foldTools(
+      threadRows({ items: [user("u1", "go", 1), call("c1", 2, "completed"), call("c2", 3, "failed"), said("a1", "Half way", 4), call("c3", 5)], requests: [] }),
     )
-    expect(items.map((i) => i.key)).toEqual(["a/t/t2", "a/p/p1"])
-    expect(items[1]?.type === "prompt" && items[1].task?.id).toBe("t1")
-  })
-
-  it("lists the tasks new in In review, as what waits on a look rather than an answer (HE-99)", () => {
-    const items = inboxItems([task("t1", "needs_attention", 1), task("t2", "in_review", 3, true), task("t3", "in_review", 4)], [])
-    expect(items.map((i) => [i.key, i.type, needsAnswer(i)])).toEqual([
-      ["a/r/t2", "review", false],
-      ["a/t/t1", "attention", true],
-    ])
-  })
-})
-
-describe("the thread's runs of tool calls (HE-99)", () => {
-  it("folds calls next to each other into one row, keyed by the first, and leaves the rest where it was", () => {
-    const rows = foldTools(
-      threadRows({
-        items: [user("u1", "go", 1), call("c1", 2, "completed"), call("c2", 3, "failed"), said("a1", "Half way", 4), call("c3", 5)],
-        requests: [],
-      }),
-    )
-    expect(rows.map((r) => [r.type, r.key])).toEqual([
+    expect(folded.map((r) => [r.type, r.key])).toEqual([
       ["user", "u1"],
       ["tools", "tools:c1"],
       ["text", "a1"],
       ["tools", "tools:c3"],
     ])
-    const [, first, , last] = rows
-    expect(first?.type === "tools" && toolsSummary(first.calls)).toEqual({ label: "2 steps, 1 failed", running: false, failed: 1 })
-    expect(last?.type === "tools" && toolsSummary(last.calls)).toEqual({ label: "1 step", running: true, failed: 0 })
-  })
+    expect(folded[1]?.type === "tools" && toolsSummary(folded[1].calls)).toEqual({ label: "2 steps, 1 failed", running: false, failed: 1 })
+    expect(folded[3]?.type === "tools" && toolsSummary(folded[3].calls)).toEqual({ label: "1 step", running: true, failed: 0 })
 
-  it("shows a published document as a row that opens it, not as a tool call", () => {
-    const published: Item = {
+    const pub: Item = {
       id: "c1",
       type: "tool_call",
       name: "publish_document",
@@ -158,25 +116,33 @@ describe("the thread's runs of tool calls (HE-99)", () => {
       result: { content: '{"slug":"plan","version":2,"url":"http://127.0.0.1:7879/docs/p1/d/plan/"}' },
       created_at: at(1),
     }
-    const rows = foldTools(threadRows({ items: [published, { ...published, id: "c2", status: "failed", result: { content: "no" } }], requests: [] }))
-    expect(rows).toEqual([
+    expect(foldTools(threadRows({ items: [pub, { ...pub, id: "c2", status: "failed", result: { content: "no" } }], requests: [] }))).toEqual([
       { type: "doc", key: "c1", doc: { page: { plugin: "docs", path: "p1/d/plan/", search: "" }, slug: "plan", version: 2 } },
       { type: "tools", key: "tools:c2", calls: [{ type: "tool", key: "c2", name: "mcp__docs__publish_document", summary: "", status: "failed" }] },
     ])
   })
 })
 
-describe("a task in a list (HE-99)", () => {
-  const idle = { running: false, waiting: false, background_work: null, agent_wait: null, status: "in_progress" as const }
+describe("inboxItems, agentNote, searchTasks, ago, runMounted", () => {
+  it("lists inbox items, reports agent state, searches tasks, and formats relative times", () => {
+    const items = inboxItems(
+      [task("t1", "needs_attention", 1), task("t2", "needs_attention", 3), task("t3", "in_progress", 9)],
+      [{ host_id: A, prompts: [pending("p1", "t1", 2)] }],
+    )
+    expect(items.map((i) => i.key)).toEqual(["a/t/t2", "a/p/p1"])
+    expect(items[1]?.type === "prompt" && items[1].task?.id).toBe("t1")
+    const rev = inboxItems([task("t1", "needs_attention", 1), task("t2", "in_review", 3, true), task("t3", "in_review", 4)], [])
+    expect(rev.map((i) => [i.key, i.type, needsAnswer(i)])).toEqual([
+      ["a/r/t2", "review", false],
+      ["a/t/t1", "attention", true],
+    ])
 
-  it("says what its agent is doing, and nothing of an agent that waits on the user", () => {
+    const idle = { running: false, waiting: false, background_work: null, agent_wait: null, status: "in_progress" as const }
     expect(agentNote(idle)).toBeNull()
     expect(agentNote({ ...idle, waiting: true })).toEqual({ state: "queued", label: "Waiting to start" })
     expect(agentNote({ ...idle, running: true })).toEqual({ state: "working", label: "Working" })
     expect(agentNote({ ...idle, running: true, status: "needs_attention" })).toBeNull()
-  })
 
-  it("is found by the words of its key and title, in any case", () => {
     const tasks = [
       { key: "HE-12", title: "Redesign the phone app" },
       { key: "HE-13", title: "Phone push" },
@@ -185,17 +151,47 @@ describe("a task in a list (HE-99)", () => {
     expect(searchTasks(tasks, "PHONE app").map((x) => x.key)).toEqual(["HE-12"])
     expect(searchTasks(tasks, "he-13").map((x) => x.key)).toEqual(["HE-13"])
     expect(searchTasks(tasks, "nothing")).toEqual([])
-  })
 
-  it("says how long ago it moved, in a couple of characters", () => {
     const now = 1_795_000_000_000
     const before = (ms: number) => DateTime.formatIso(DateTime.makeUnsafe(now - ms))
-    expect(ago(before(20_000), now)).toBe("now")
-    expect(ago(before(5 * 60_000), now)).toBe("5m")
-    expect(ago(before(3 * 3_600_000), now)).toBe("3h")
-    expect(ago(before(2 * 86_400_000), now)).toBe("2d")
-    expect(ago(before(30 * 86_400_000), now)).toBe("4w")
-    expect(ago("not a time", now)).toBe("")
-    expect(ago(null, now)).toBe("")
+    expect([
+      ago(before(20_000), now),
+      ago(before(5 * 60_000), now),
+      ago(before(3 * 3_600_000), now),
+      ago(before(2 * 86_400_000), now),
+      ago(before(30 * 86_400_000), now),
+      ago("not a time", now),
+      ago(null, now),
+    ]).toEqual(["now", "5m", "3h", "2d", "4w", "", ""])
   })
+
+  it.effect("runs mounted atom functions to completion and failure without another mount", () =>
+    Effect.gen(function* () {
+      const reg = AtomRegistry.make()
+      const host = yield* Deferred.make<number>()
+      const ended = yield* Deferred.make<Ended<number, never>>()
+      runMounted(
+        reg,
+        Atom.fn<number>()((n) => Effect.map(Deferred.await(host), (a) => a + n)),
+        1,
+        (r) => Deferred.doneUnsafe(ended, Effect.succeed(r)),
+      )
+      yield* Effect.yieldNow
+      expect(Deferred.isDoneUnsafe(ended)).toBe(false)
+      yield* Deferred.succeed(host, 41)
+      const ok = yield* Deferred.await(ended)
+      expect(ok._tag === "Success" && ok.value).toBe(42)
+
+      const failHost = yield* Deferred.make<number, string>()
+      const failed = yield* Deferred.make<Ended<number, string>>()
+      runMounted(
+        reg,
+        Atom.fn<number>()(() => Deferred.await(failHost)),
+        1,
+        (r) => Deferred.doneUnsafe(failed, Effect.succeed(r)),
+      )
+      yield* Deferred.fail(failHost, "no")
+      expect((yield* Deferred.await(failed))._tag).toBe("Failure")
+    }),
+  )
 })

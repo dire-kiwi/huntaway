@@ -1,7 +1,17 @@
 import { Effect } from "effect"
 import type { Tool } from "effect/ai"
 import { AgentConfigId, EXPERIMENTS, LinkId } from "@huntaway/contracts"
-import type { AgentToolSwitch, ApprovalRulesUpdate, HostSettingsPatch, McpServerInput, ProfilePatch, Reviewer, SkillInput } from "@huntaway/contracts"
+import type {
+  AgentToolSwitch,
+  ApprovalRulesUpdate,
+  HostSettingsPatch,
+  McpServerInput,
+  ProfileId,
+  ProfilePatch,
+  ProjectId,
+  Reviewer,
+  SkillInput,
+} from "@huntaway/contracts"
 import { SETTINGS_TOOLS } from "@huntaway/shared"
 import { AgentTools } from "../../agents/AgentTools.ts"
 import type { ToolConflict, ToolInvalid, ToolNotFound } from "../../agents/AgentTools.ts"
@@ -18,38 +28,17 @@ import type { RegisteredTool } from "../McpServers.ts"
 import { makeReach } from "../resolve.ts"
 import { annotation, ForPlanning, ownThread, SETTINGS_SERVER, ToolError } from "../tool.ts"
 import type { LocalCaller } from "../tool.ts"
-import { asker, boardTool, given, told } from "./common.ts"
+import { asker, boardTool, given, told, toolErrorOf } from "./common.ts"
 import type { BoardToolOptions, JsonObject, ServiceError } from "./common.ts"
 import { CreateProject, PROJECT_NULLABLE, projectJson, projectPatch, projectSettingsJson, UpdateProject } from "./projects.ts"
-import {
-  AddMcpServer,
-  AddSkill,
-  GetAgentTools,
-  GetApprovalRules,
-  GetHostSettings,
-  ListProfiles,
-  RemoveMcpServer,
-  RemoveSkill,
-  SetAgentToolSwitch,
-  SetApprovalRules,
-  SettingsGetProject,
-  SettingsListProjects,
-  UpdateHostSettings,
-  UpdateMcpServer,
-  UpdateProfile,
-  UpdateProjectAgentTools,
-  UpdateSkill,
-} from "./settingsDefs.ts"
-
-// HE-164: The dedicated `settings` MCP server, served only to the profile's assistant (for its dedicated settings
-// subagent). Manages global host settings, profile settings, approval rules, per-project settings, and global or
-// per-project skills and MCP servers. Security-sensitive writes ask the user to approve first.
+import * as Defs from "./settingsDefs.ts"
+import type { ReviewerInput } from "./settingsDefs.ts"
 
 export const ASSISTANT_ONLY_SETTINGS =
   "The settings MCP server is only available to the profile's assistant. Ask the assistant for any Huntaway config changes."
 
-const RISKY_HOST_FIELDS: ReadonlySet<string> = new Set(["default_permission_mode", "terminal_tools", "public_url", "socks_proxy", "role"])
-const RISKY_PROFILE_FIELDS: ReadonlySet<string> = new Set([
+const RISKY_HOST = new Set(["default_permission_mode", "terminal_tools", "public_url", "socks_proxy", "role"])
+const RISKY_PROFILE = new Set([
   "agent_access",
   "github_account",
   "claude_config_ids",
@@ -58,67 +47,69 @@ const RISKY_PROFILE_FIELDS: ReadonlySet<string> = new Set([
   "threads_config_id",
   "clone_dir",
 ])
-const PROFILE_NULLABLE: ReadonlySet<string> = new Set(["reviewers", "summarizers"])
 
 type SettingsServiceError = ServiceError | ToolNotFound | ToolInvalid | ToolConflict
 
-const settingsError = (e: SettingsServiceError): ToolError => {
-  if (e._tag === "ToolNotFound") return ToolError.notFound(`${e.what} ${e.id}`)
-  if (e._tag === "ToolInvalid") return ToolError.other(e.reason)
-  if (e._tag === "ToolConflict") return ToolError.other(e.detail)
-  return told(Effect.fail(e)).pipe(() => ToolError.other("settings error"))
-}
-
 const mapSettingsError = <A, R>(self: Effect.Effect<A, SettingsServiceError, R>): Effect.Effect<A, ToolError, R> =>
-  self.pipe(
-    Effect.catch((e) =>
-      e._tag === "ToolNotFound" || e._tag === "ToolInvalid" || e._tag === "ToolConflict" ? Effect.fail(settingsError(e)) : told(Effect.fail(e)),
-    ),
+  Effect.mapError(self, (e) =>
+    e._tag === "ToolNotFound"
+      ? ToolError.notFound(`${e.what} ${e.id}`)
+      : e._tag === "ToolInvalid"
+        ? ToolError.other(e.reason)
+        : e._tag === "ToolConflict"
+          ? ToolError.other(e.detail)
+          : toolErrorOf(e),
   )
 
-interface HandledConfig {
-  readonly parameters: Parameters<typeof boardTool>[0]["parametersSchema"]
-  readonly success: Parameters<typeof boardTool>[0]["successSchema"]
-  readonly failure: Parameters<typeof boardTool>[0]["failureSchema"]
-  readonly failureMode: Parameters<typeof boardTool>[0]["failureMode"]
-}
+type HandledConfig = Parameters<typeof boardTool>[0] extends Tool.Tool<string, infer C, unknown> ? C : never
 
-const isAssistant = (caller: LocalCaller): boolean => caller.task.kind === "task" && caller.task.task_type === "assistant"
-
-/** Registers a `settings` server tool, enforcing local assistant caller and plan-mode read-only guard. */
 const settingsTool = <Config extends HandledConfig>(
   tool: Tool.Tool<string, Config, unknown>,
   handle: (params: Tool.Parameters<Tool.Tool<string, Config, unknown>>, caller: LocalCaller) => Effect.Effect<unknown, ToolError>,
-  options: BoardToolOptions = {},
+  options?: BoardToolOptions,
 ): RegisteredTool =>
   boardTool(
     tool,
     (params, caller) =>
-      Effect.gen(function* () {
-        const local = yield* ownThread(caller, tool.name)
-        if (!isAssistant(local)) return yield* ToolError.other(ASSISTANT_ONLY_SETTINGS)
-        if (local.mode === "plan" && !annotation(tool, ForPlanning)) {
-          return yield* ToolError.other(`${tool.name} isn't available in plan mode: until the user approves your plan, you can only inspect settings.`)
-        }
-        return yield* handle(params, local)
-      }),
+      Effect.flatMap(ownThread(caller, tool.name), (local) =>
+        local.task.kind !== "task" || local.task.task_type !== "assistant"
+          ? Effect.fail(ToolError.other(ASSISTANT_ONLY_SETTINGS))
+          : local.mode === "plan" && !annotation(tool, ForPlanning)
+            ? Effect.fail(ToolError.other(`${tool.name} isn't available in plan mode: until the user approves your plan, you can only inspect settings.`))
+            : handle(params, local),
+      ),
     options,
   )
 
-const toReviewer = (r: {
-  readonly claude_config_id?: string
-  readonly model?: string
-  readonly effort?: string
-  readonly name?: string
-  readonly skills?: ReadonlyArray<string>
-  readonly prompt?: string
-}): Reviewer => ({
+const blank = <T extends string>(v: T | ""): T | null => (v === "" ? null : v)
+const givenId = <T>(v: string, make: (s: string) => T): T | null => {
+  const s = given(v)
+  return s === null ? null : make(s)
+}
+const givenLink = (v: string) => givenId(v, (s) => LinkId.make(s))
+const givenConfig = (v: string) => givenId(v, (s) => AgentConfigId.make(s))
+const nonEmpty = <T extends object>(patch: T) => (Object.keys(patch).length === 0 ? Effect.fail(ToolError.other("nothing to change")) : Effect.succeed(patch))
+const copyDefined = <T extends object, K extends keyof T>(dst: T, src: { readonly [P in K]?: T[P] }, keys: ReadonlyArray<K>) => {
+  for (const k of keys) if (src[k] !== undefined) dst[k] = src[k]
+}
+const copyGiven = <K extends string>(
+  dst: { [P in K]?: string | null | undefined },
+  src: { readonly [P in K]?: string | undefined },
+  keys: ReadonlyArray<K>,
+) => {
+  for (const k of keys) if (src[k] !== undefined) dst[k] = given(src[k])
+}
+const pickDefined = <T extends object, K extends keyof T>(src: { readonly [P in K]?: T[P] }, keys: ReadonlyArray<K>): { -readonly [P in K]?: T[P] } => {
+  const dst: { -readonly [P in K]?: T[P] } = {}
+  copyDefined(dst, src, keys)
+  return dst
+}
+
+const toReviewer = (r: ReviewerInput): Reviewer => ({
   claude_config_id: r.claude_config_id === undefined ? null : AgentConfigId.make(r.claude_config_id),
   model: r.model ?? null,
   effort: r.effort ?? null,
-  ...(r.name === undefined ? {} : { name: r.name }),
-  ...(r.skills === undefined ? {} : { skills: r.skills }),
-  ...(r.prompt === undefined ? {} : { prompt: r.prompt }),
+  ...pickDefined(r, ["name", "skills", "prompt"]),
 })
 
 const rank = (r: RegisteredTool) => {
@@ -126,7 +117,6 @@ const rank = (r: RegisteredTool) => {
   return i === -1 ? SETTINGS_TOOLS.length : i
 }
 
-/** The `settings` server's tools and handlers. */
 export const settingsTools = Effect.gen(function* () {
   const reach = yield* makeReach
   const hostSettings = yield* HostSettings
@@ -138,387 +128,275 @@ export const settingsTools = Effect.gen(function* () {
   const agentTools = yield* AgentTools
   const hooks = yield* McpHooks
 
-  const askApproval = (caller: LocalCaller, toolName: string, input: Readonly<Record<string, unknown>>) =>
-    hooks.askRule(caller, `mcp__${SETTINGS_SERVER}__${toolName}`, input, null)
+  const askApproval = (caller: LocalCaller, toolName: string, input: Readonly<Record<string, unknown>>, reason?: string) =>
+    hooks.askRule(caller, `mcp__${SETTINGS_SERVER}__${toolName}`, given(reason) === null ? input : { ...input, reason: given(reason) }, null)
 
-  /** Resolves a reachable profile on this host by id or name (own profile first, plus those granting `agent_access`). */
+  const approveRisky = (
+    caller: LocalCaller,
+    toolName: string,
+    patch: Readonly<Record<string, unknown>>,
+    riskyFields: ReadonlySet<string>,
+    reason: string | undefined,
+    extra: Readonly<Record<string, unknown>> = {},
+  ) => {
+    const risky = Object.keys(patch).filter((k) => riskyFields.has(k))
+    return risky.length === 0 ? Effect.void : askApproval(caller, toolName, { ...extra, changes: patch, risky_fields: risky }, reason)
+  }
+
   const resolveProfile = Effect.fnUntraced(function* (caller: LocalCaller, ref: string | undefined) {
     const wanted = given(ref)
-    if (wanted === null) {
-      const own = (yield* reach.boards(caller)).find((p) => p.id === caller.task.profile_id)
-      if (own === undefined) return yield* ToolError.notFound("profile")
-      return own
-    }
+    if (wanted === null) return (yield* reach.boards(caller)).find((p) => p.id === caller.task.profile_id) ?? (yield* ToolError.notFound("profile"))
     if (wanted === "all") return yield* ToolError.notFound("profile all")
-    const picked = yield* reach.pickBoards(caller, wanted)
-    const found = picked[0]
-    if (found === undefined) return yield* ToolError.notFound(`profile ${wanted}`)
-    return found
+    return (yield* reach.pickBoards(caller, wanted))[0] ?? (yield* ToolError.notFound(`profile ${wanted}`))
   })
 
-  /** Resolves an optional project ref (null when omitted for global tools). */
-  const resolveOwner = Effect.fnUntraced(function* (caller: LocalCaller, projectRef: string | undefined, profile: string | undefined) {
-    const ref = given(projectRef)
-    if (ref === null) return null
-    return (yield* reach.project(caller, ref, given(profile))).id
-  })
+  const withOwner = (
+    caller: LocalCaller,
+    p: { readonly project_id?: string; readonly profile?: string },
+    run: (owner: ProjectId | null) => Effect.Effect<unknown, SettingsServiceError>,
+  ) => {
+    const ref = given(p.project_id)
+    const owner = ref === null ? Effect.succeed(null) : Effect.map(reach.project(caller, ref, given(p.profile)), (proj) => proj.id)
+    return Effect.flatMap(owner, run).pipe(mapSettingsError)
+  }
 
-  const getHost = settingsTool(GetHostSettings, () =>
-    Effect.gen(function* () {
-      const [current, allConfigs] = yield* Effect.all([hostSettings.get, configs.list], { concurrency: 1 })
-      return {
-        settings: current,
+  const projectBoard = (profileId: ProfileId) =>
+    Effect.filterOrFail(
+      reach.profile(profileId),
+      (b) => b !== null,
+      () => ToolError.notFound("profile"),
+    )
+
+  const all: ReadonlyArray<RegisteredTool> = [
+    settingsTool(Defs.GetHostSettings, () =>
+      Effect.map(Effect.all([hostSettings.get, configs.list], { concurrency: 1 }), ([settings, agent_configs]) => ({
+        settings,
         available_experiments: EXPERIMENTS,
         default_prompts: { start_prompt: DEFAULT_START, review_prompt: DEFAULT_REVIEW, merge_prompt: DEFAULT_MERGE },
-        agent_configs: allConfigs,
-      }
-    }),
-  )
+        agent_configs,
+      })),
+    ),
 
-  const updateHost = settingsTool(UpdateHostSettings, (params, caller) =>
-    Effect.gen(function* () {
-      const current = yield* hostSettings.get
-      const patch: { -readonly [K in keyof HostSettingsPatch]?: HostSettingsPatch[K] } = {}
-      if (params.default_model !== undefined) patch.default_model = given(params.default_model)
-      if (params.default_effort !== undefined) patch.default_effort = params.default_effort === "" ? null : params.default_effort
-      if (params.default_permission_mode !== undefined) {
-        patch.default_permission_mode = params.default_permission_mode === "" ? null : params.default_permission_mode
-      }
-      if (params.image_generator !== undefined) {
-        patch.image_generator = params.image_generator === "" ? null : params.image_generator
-      }
-      if (params.scratch_host !== undefined) {
-        const s = given(params.scratch_host)
-        patch.scratch_host = s === null ? null : LinkId.make(s)
-      }
-      if (params.terminal_tools !== undefined) patch.terminal_tools = params.terminal_tools
-      if (params.public_url !== undefined) patch.public_url = given(params.public_url)
-      if (params.socks_proxy !== undefined) patch.socks_proxy = given(params.socks_proxy)
-      if (params.release_prereleases !== undefined) patch.release_prereleases = params.release_prereleases
-      if (params.settings_sync !== undefined) patch.settings_sync = params.settings_sync
-      if (params.role !== undefined) patch.role = params.role
-      if (params.experiments !== undefined) {
-        patch.experiments = params.experiments
-      } else if (params.enable_experiments !== undefined || params.disable_experiments !== undefined) {
-        const known = new Set<string>(current.experiments ?? [])
-        for (const e of params.enable_experiments ?? []) known.add(e)
-        for (const e of params.disable_experiments ?? []) known.delete(e)
-        patch.experiments = EXPERIMENTS.flatMap((e) => (known.has(e.id) ? [e.id] : []))
-      }
-      if (Object.keys(patch).length === 0) return yield* ToolError.other("nothing to change")
-      const risky = Object.keys(patch).filter((k) => RISKY_HOST_FIELDS.has(k))
-      if (risky.length > 0) {
-        yield* askApproval(caller, UpdateHostSettings.name, {
-          changes: patch,
-          risky_fields: risky,
-          ...(given(params.reason) === null ? {} : { reason: given(params.reason) }),
-        })
-      }
-      return yield* hostSettings.update(patch).pipe(told)
-    }),
-  )
+    settingsTool(Defs.UpdateHostSettings, (params, caller) =>
+      Effect.gen(function* () {
+        const current = yield* hostSettings.get
+        const patch: { -readonly [K in keyof HostSettingsPatch]?: HostSettingsPatch[K] } = {}
+        copyGiven(patch, params, ["default_model", "public_url", "socks_proxy"])
+        copyDefined(patch, params, ["terminal_tools", "release_prereleases", "settings_sync", "role"])
+        if (params.default_effort !== undefined) patch.default_effort = blank(params.default_effort)
+        if (params.default_permission_mode !== undefined) patch.default_permission_mode = blank(params.default_permission_mode)
+        if (params.image_generator !== undefined) patch.image_generator = blank(params.image_generator)
+        if (params.scratch_host !== undefined) patch.scratch_host = givenLink(params.scratch_host)
+        if (params.experiments !== undefined) {
+          patch.experiments = params.experiments
+        } else if (params.enable_experiments !== undefined || params.disable_experiments !== undefined) {
+          const known = new Set<string>(current.experiments ?? [])
+          for (const e of params.enable_experiments ?? []) known.add(e)
+          for (const e of params.disable_experiments ?? []) known.delete(e)
+          patch.experiments = EXPERIMENTS.flatMap((e) => (known.has(e.id) ? [e.id] : []))
+        }
+        yield* nonEmpty(patch)
+        yield* approveRisky(caller, Defs.UpdateHostSettings.name, patch, RISKY_HOST, params.reason)
+        return yield* hostSettings.update(patch).pipe(told)
+      }),
+    ),
 
-  const listProfiles = settingsTool(ListProfiles, (_params, caller) =>
-    Effect.map(reach.boards(caller), (all) => all.map((p) => Object.assign({}, p, { is_own: p.id === caller.task.profile_id }))),
-  )
+    settingsTool(Defs.ListProfiles, (_params, caller) =>
+      Effect.map(reach.boards(caller), (boards) => boards.map((p) => Object.assign({}, p, { is_own: p.id === caller.task.profile_id }))),
+    ),
 
-  const updateProfile = settingsTool(
-    UpdateProfile,
-    (params, caller) =>
+    settingsTool(
+      Defs.UpdateProfile,
+      (params, caller) =>
+        Effect.gen(function* () {
+          const target = yield* resolveProfile(caller, params.profile)
+          const patch: { -readonly [K in keyof ProfilePatch]?: ProfilePatch[K] } = {}
+          if (params.name !== undefined) {
+            if (params.name.trim() === "") return yield* ToolError.other("name can't be blank")
+            patch.name = params.name
+          }
+          copyGiven(patch, params, ["default_model", "default_output_style", "github_account", "clone_dir", "tint"])
+          copyDefined(patch, params, [
+            "agent_access",
+            "asana_enabled",
+            "limit_wait",
+            "limit_switch",
+            "merge_approval",
+            "require_pr_approval",
+            "telemetry",
+            "telemetry_titles",
+          ])
+          if (params.reviewers !== undefined) patch.reviewers = params.reviewers === null ? [] : params.reviewers.map(toReviewer)
+          if (params.summarizers !== undefined) patch.summarizers = params.summarizers === null ? [] : params.summarizers.map(toReviewer)
+          if (params.claude_config_ids !== undefined) patch.claude_config_ids = params.claude_config_ids.map((id) => AgentConfigId.make(id))
+          if (params.assistant_host !== undefined) patch.assistant_host = givenLink(params.assistant_host)
+          if (params.assistant_config_id !== undefined) patch.assistant_config_id = givenConfig(params.assistant_config_id)
+          if (params.threads_config_id !== undefined) patch.threads_config_id = givenConfig(params.threads_config_id)
+          yield* nonEmpty(patch)
+          yield* approveRisky(caller, Defs.UpdateProfile.name, patch, RISKY_PROFILE, params.reason, { profile: { id: target.id, name: target.name } })
+          return yield* profiles.update(target.id, patch).pipe(told)
+        }),
+      { keepNulls: ["reviewers", "summarizers"] },
+    ),
+
+    settingsTool(Defs.GetApprovalRules, (params, caller) =>
+      Effect.flatMap(resolveProfile(caller, params.profile), (target) => approvalRules.get(target.id).pipe(told)),
+    ),
+
+    settingsTool(Defs.SetApprovalRules, (params, caller) =>
       Effect.gen(function* () {
         const target = yield* resolveProfile(caller, params.profile)
-        const patch: { -readonly [K in keyof ProfilePatch]?: ProfilePatch[K] } = {}
-        if (params.name !== undefined) {
-          if (params.name.trim() === "") return yield* ToolError.other("name can't be blank")
-          patch.name = params.name
-        }
-        if (params.default_model !== undefined) patch.default_model = given(params.default_model)
-        if (params.default_output_style !== undefined) patch.default_output_style = given(params.default_output_style)
-        if (params.agent_access !== undefined) patch.agent_access = params.agent_access
-        if (params.github_account !== undefined) patch.github_account = given(params.github_account)
-        if (params.clone_dir !== undefined) patch.clone_dir = given(params.clone_dir)
-        if (params.asana_enabled !== undefined) patch.asana_enabled = params.asana_enabled
-        if (params.limit_wait !== undefined) patch.limit_wait = params.limit_wait
-        if (params.limit_switch !== undefined) patch.limit_switch = params.limit_switch
-        if (params.reviewers !== undefined) patch.reviewers = params.reviewers === null ? [] : params.reviewers.map(toReviewer)
-        if (params.summarizers !== undefined) patch.summarizers = params.summarizers === null ? [] : params.summarizers.map(toReviewer)
-        if (params.merge_approval !== undefined) patch.merge_approval = params.merge_approval
-        if (params.require_pr_approval !== undefined) patch.require_pr_approval = params.require_pr_approval
-        if (params.claude_config_ids !== undefined) patch.claude_config_ids = params.claude_config_ids.map((id) => AgentConfigId.make(id))
-        if (params.assistant_host !== undefined) {
-          const h = given(params.assistant_host)
-          patch.assistant_host = h === null ? null : LinkId.make(h)
-        }
-        if (params.assistant_config_id !== undefined) {
-          const id = given(params.assistant_config_id)
-          patch.assistant_config_id = id === null ? null : AgentConfigId.make(id)
-        }
-        if (params.threads_config_id !== undefined) {
-          const id = given(params.threads_config_id)
-          patch.threads_config_id = id === null ? null : AgentConfigId.make(id)
-        }
-        if (params.telemetry !== undefined) patch.telemetry = params.telemetry
-        if (params.telemetry_titles !== undefined) patch.telemetry_titles = params.telemetry_titles
-        if (params.tint !== undefined) patch.tint = given(params.tint)
-        if (Object.keys(patch).length === 0) return yield* ToolError.other("nothing to change")
-        const risky = Object.keys(patch).filter((k) => RISKY_PROFILE_FIELDS.has(k))
-        if (risky.length > 0) {
-          yield* askApproval(caller, UpdateProfile.name, {
-            profile: { id: target.id, name: target.name },
-            changes: patch,
-            risky_fields: risky,
-            ...(given(params.reason) === null ? {} : { reason: given(params.reason) }),
-          })
-        }
-        return yield* profiles.update(target.id, patch).pipe(told)
+        const update: ApprovalRulesUpdate = yield* nonEmpty(pickDefined(params, ["rules", "expiry_minutes", "reset"]))
+        yield* askApproval(caller, Defs.SetApprovalRules.name, { profile: { id: target.id, name: target.name }, update }, params.reason)
+        return yield* approvalRules.set(target.id, update).pipe(told)
       }),
-    { keepNulls: true, prepare: (args) => Object.fromEntries(Object.entries(args).filter(([k, v]) => v !== null || PROFILE_NULLABLE.has(k))) },
-  )
+    ),
 
-  const getApprovalRules = settingsTool(GetApprovalRules, (params, caller) =>
-    Effect.gen(function* () {
-      const target = yield* resolveProfile(caller, params.profile)
-      return yield* approvalRules.get(target.id).pipe(told)
-    }),
-  )
-
-  const setApprovalRules = settingsTool(SetApprovalRules, (params, caller) =>
-    Effect.gen(function* () {
-      const target = yield* resolveProfile(caller, params.profile)
-      const update: { -readonly [K in keyof ApprovalRulesUpdate]?: ApprovalRulesUpdate[K] } = {}
-      if (params.rules !== undefined) update.rules = params.rules
-      if (params.expiry_minutes !== undefined) update.expiry_minutes = params.expiry_minutes
-      if (params.reset !== undefined) update.reset = params.reset
-      if (Object.keys(update).length === 0) return yield* ToolError.other("nothing to change")
-      yield* askApproval(caller, SetApprovalRules.name, {
-        profile: { id: target.id, name: target.name },
-        update,
-        ...(given(params.reason) === null ? {} : { reason: given(params.reason) }),
-      })
-      return yield* approvalRules.set(target.id, update).pipe(told)
-    }),
-  )
-
-  const listProjects = settingsTool(SettingsListProjects, (params, caller) =>
-    Effect.gen(function* () {
-      const out: Array<JsonObject> = []
-      const includeArchived = params.include_archived === true
-      for (const b of yield* reach.pickBoards(caller, given(params.profile))) {
-        for (const p of yield* projects.list(b.id)) {
-          if (!includeArchived && p.archived_at !== null) continue
-          out.push({
-            ...projectJson(reach, p, b),
-            archived: p.archived_at !== null,
-            group_name: p.group_name,
-            model: p.model,
-            permission_mode: p.permission_mode,
-          })
-        }
-      }
-      return out
-    }),
-  )
-
-  const getProject = settingsTool(SettingsGetProject, (params, caller) =>
-    Effect.gen(function* () {
-      const p = yield* reach.project(caller, params.project_id, given(params.profile))
-      const board = yield* reach.profile(p.profile_id)
-      if (board === null) return yield* ToolError.notFound("profile")
-      return projectSettingsJson(reach, p, board)
-    }),
-  )
-
-  const updateProject = settingsTool(
-    UpdateProject,
-    (params, caller) =>
+    settingsTool(Defs.SettingsListProjects, (params, caller) =>
       Effect.gen(function* () {
-        const profile = given(params.profile)
-        const request = Effect.gen(function* () {
-          const patch = yield* projectPatch(params)
-          return { project: yield* reach.projectOrOwn(caller, given(params.project_id), profile), patch, reason: given(params.reason) }
-        })
-        const p = yield* approvals.updateProject(asker(caller), request)
-        const board = yield* reach.profile(p.profile_id)
-        if (board === null) return yield* ToolError.notFound("profile")
-        return projectSettingsJson(reach, p, board)
-      }).pipe(told),
-    { keepNulls: true, prepare: (args) => Object.fromEntries(Object.entries(args).filter(([k, v]) => v !== null || PROJECT_NULLABLE.has(k))) },
-  )
-
-  const createProject = settingsTool(CreateProject, (params, caller) =>
-    Effect.gen(function* () {
-      const profile = given(params.profile)
-      const request = Effect.gen(function* () {
-        const boards = yield* reach.pickBoards(caller, profile)
-        const board = profile !== null ? boards[0] : boards.find((b) => b.id === caller.profile.id)
-        if (board === undefined) return yield* ToolError.notFound(`profile ${caller.profile.name} on host ${reach.hostName}`)
-        return { board, name: given(params.name), repo_path: params.repo_path, reason: given(params.reason) }
-      })
-      const p = yield* approvals.createProject(asker(caller), request)
-      const board = yield* reach.profile(p.profile_id)
-      if (board === null) return yield* ToolError.notFound("profile")
-      return projectJson(reach, p, board)
-    }).pipe(told),
-  )
-
-  const getAgentTools = settingsTool(GetAgentTools, (params, caller) =>
-    Effect.gen(function* () {
-      const owner = yield* resolveOwner(caller, params.project_id, params.profile)
-      return owner === null ? yield* agentTools.global : yield* agentTools.project(owner).pipe(mapSettingsError)
-    }),
-  )
-
-  const updateProjectAgentTools = settingsTool(UpdateProjectAgentTools, (params, caller) =>
-    Effect.gen(function* () {
-      const p = yield* reach.project(caller, params.project_id, given(params.profile))
-      const patch = {
-        ...(params.disabled_skills === undefined ? {} : { disabled_skills: params.disabled_skills }),
-        ...(params.disabled_mcp_servers === undefined ? {} : { disabled_mcp_servers: params.disabled_mcp_servers }),
-      }
-      if (Object.keys(patch).length === 0) return yield* ToolError.other("nothing to change")
-      return yield* agentTools.updateProject(p.id, patch).pipe(mapSettingsError)
-    }),
-  )
-
-  const setAgentToolSwitch = settingsTool(
-    SetAgentToolSwitch,
-    (params, caller) =>
-      Effect.gen(function* () {
-        const scopeId =
-          params.scope === "profile"
-            ? (yield* resolveProfile(caller, params.scope_id)).id
-            : (yield* reach.project(caller, params.scope_id, given(params.profile))).id
-        const itemId = given(params.item_id)
-        const sourceId = given(params.source_id)
-        // Enabling a global MCP server grants agents a new server: ask the user first.
-        if (params.enabled === true && itemId !== null) {
-          const globalTools = yield* agentTools.global
-          const server = globalTools.mcp_servers.find((s) => s.id === itemId)
-          if (server !== undefined) {
-            yield* askApproval(caller, SetAgentToolSwitch.name, {
-              scope: params.scope,
-              scope_id: scopeId,
-              mcp_server: { id: server.id, name: server.name },
-              enabled: true,
-              ...(given(params.reason) === null ? {} : { reason: given(params.reason) }),
+        const out: Array<JsonObject> = []
+        for (const b of yield* reach.pickBoards(caller, given(params.profile))) {
+          for (const p of yield* projects.list(b.id)) {
+            if (params.include_archived !== true && p.archived_at !== null) continue
+            out.push({
+              ...projectJson(reach, p, b),
+              archived: p.archived_at !== null,
+              group_name: p.group_name,
+              model: p.model,
+              permission_mode: p.permission_mode,
             })
           }
         }
-        const input: AgentToolSwitch = {
-          scope: params.scope,
-          scope_id: scopeId,
-          ...(itemId === null ? {} : { item_id: itemId }),
-          ...(sourceId === null ? {} : { source_id: sourceId }),
-          enabled: params.enabled,
-        }
-        yield* agentTools.setSwitch(input).pipe(mapSettingsError)
-        return { ok: true, scope: params.scope, scope_id: scopeId, item_id: itemId, source_id: sourceId, enabled: params.enabled }
+        return out
       }),
-    { keepNulls: true, prepare: (args) => Object.fromEntries(Object.entries(args).filter(([k, v]) => v !== null || k === "enabled")) },
-  )
+    ),
 
-  const addSkill = settingsTool(AddSkill, (params, caller) =>
-    Effect.gen(function* () {
-      const owner = yield* resolveOwner(caller, params.project_id, params.profile)
-      const input: SkillInput = { content: params.content, ...(params.enabled === undefined ? {} : { enabled: params.enabled }) }
-      return yield* agentTools.addSkill(owner, input).pipe(mapSettingsError)
-    }),
-  )
+    settingsTool(Defs.SettingsGetProject, (params, caller) =>
+      Effect.gen(function* () {
+        const p = yield* reach.project(caller, params.project_id, given(params.profile))
+        return projectSettingsJson(reach, p, yield* projectBoard(p.profile_id))
+      }),
+    ),
 
-  const updateSkill = settingsTool(UpdateSkill, (params, caller) =>
-    Effect.gen(function* () {
-      const owner = yield* resolveOwner(caller, params.project_id, params.profile)
-      const input: SkillInput = {
-        ...(params.content === undefined ? {} : { content: params.content }),
-        ...(params.enabled === undefined ? {} : { enabled: params.enabled }),
-      }
-      if (Object.keys(input).length === 0) return yield* ToolError.other("nothing to change")
-      return yield* agentTools.updateSkill(owner, params.id, input).pipe(mapSettingsError)
-    }),
-  )
+    settingsTool(
+      UpdateProject,
+      (params, caller) =>
+        Effect.gen(function* () {
+          const request = Effect.gen(function* () {
+            const patch = yield* projectPatch(params)
+            return { project: yield* reach.projectOrOwn(caller, given(params.project_id), given(params.profile)), patch, reason: given(params.reason) }
+          })
+          const p = yield* approvals.updateProject(asker(caller), request)
+          return projectSettingsJson(reach, p, yield* projectBoard(p.profile_id))
+        }).pipe(told),
+      { keepNulls: [...PROJECT_NULLABLE] },
+    ),
 
-  const removeSkill = settingsTool(RemoveSkill, (params, caller) =>
-    Effect.gen(function* () {
-      const owner = yield* resolveOwner(caller, params.project_id, params.profile)
-      yield* agentTools.removeSkill(owner, params.id).pipe(mapSettingsError)
-      return { ok: true, removed: params.id }
-    }),
-  )
+    settingsTool(CreateProject, (params, caller) =>
+      Effect.gen(function* () {
+        const profile = given(params.profile)
+        const request = Effect.gen(function* () {
+          const boards = yield* reach.pickBoards(caller, profile)
+          const board = profile !== null ? boards[0] : boards.find((b) => b.id === caller.profile.id)
+          if (board === undefined) return yield* ToolError.notFound(`profile ${caller.profile.name} on host ${reach.hostName}`)
+          return { board, name: given(params.name), repo_path: params.repo_path, reason: given(params.reason) }
+        })
+        const p = yield* approvals.createProject(asker(caller), request)
+        return projectJson(reach, p, yield* projectBoard(p.profile_id))
+      }).pipe(told),
+    ),
 
-  const addMcpServer = settingsTool(AddMcpServer, (params, caller) =>
-    Effect.gen(function* () {
-      const owner = yield* resolveOwner(caller, params.project_id, params.profile)
-      const input: McpServerInput = {
-        name: params.name,
-        config: params.config,
-        ...(params.enabled === undefined ? {} : { enabled: params.enabled }),
-        ...(params.auto_allow === undefined ? {} : { auto_allow: params.auto_allow }),
-      }
-      yield* askApproval(caller, AddMcpServer.name, {
-        scope: owner === null ? "global" : owner,
-        server: input,
-        ...(given(params.reason) === null ? {} : { reason: given(params.reason) }),
-      })
-      return yield* agentTools.addServer(owner, input).pipe(mapSettingsError)
-    }),
-  )
+    settingsTool(Defs.GetAgentTools, (params, caller) =>
+      withOwner(caller, params, (owner) => (owner === null ? agentTools.global : agentTools.project(owner))),
+    ),
 
-  const updateMcpServer = settingsTool(UpdateMcpServer, (params, caller) =>
-    Effect.gen(function* () {
-      const owner = yield* resolveOwner(caller, params.project_id, params.profile)
-      const input: McpServerInput = {
-        ...(params.name === undefined ? {} : { name: params.name }),
-        ...(params.config === undefined ? {} : { config: params.config }),
-        ...(params.enabled === undefined ? {} : { enabled: params.enabled }),
-        ...(params.auto_allow === undefined ? {} : { auto_allow: params.auto_allow }),
-      }
-      if (Object.keys(input).length === 0) return yield* ToolError.other("nothing to change")
-      yield* askApproval(caller, UpdateMcpServer.name, {
-        scope: owner === null ? "global" : owner,
-        id: params.id,
-        server: input,
-        ...(given(params.reason) === null ? {} : { reason: given(params.reason) }),
-      })
-      return yield* agentTools.updateServer(owner, params.id, input).pipe(mapSettingsError)
-    }),
-  )
+    settingsTool(Defs.UpdateProjectAgentTools, (params, caller) =>
+      Effect.gen(function* () {
+        const p = yield* reach.project(caller, params.project_id, given(params.profile))
+        const patch = yield* nonEmpty(pickDefined(params, ["disabled_skills", "disabled_mcp_servers"]))
+        return yield* agentTools.updateProject(p.id, patch).pipe(mapSettingsError)
+      }),
+    ),
 
-  const removeMcpServer = settingsTool(RemoveMcpServer, (params, caller) =>
-    Effect.gen(function* () {
-      const owner = yield* resolveOwner(caller, params.project_id, params.profile)
-      yield* askApproval(caller, RemoveMcpServer.name, {
-        scope: owner === null ? "global" : owner,
-        id: params.id,
-        ...(given(params.reason) === null ? {} : { reason: given(params.reason) }),
-      })
-      yield* agentTools.removeServer(owner, params.id).pipe(mapSettingsError)
-      return { ok: true, removed: params.id }
-    }),
-  )
+    settingsTool(
+      Defs.SetAgentToolSwitch,
+      (params, caller) =>
+        Effect.gen(function* () {
+          const scopeId =
+            params.scope === "profile"
+              ? (yield* resolveProfile(caller, params.scope_id)).id
+              : (yield* reach.project(caller, params.scope_id, given(params.profile))).id
+          const itemId = given(params.item_id)
+          const sourceId = given(params.source_id)
+          if (params.enabled === true && itemId !== null) {
+            const server = (yield* agentTools.global).mcp_servers.find((s) => s.id === itemId)
+            if (server !== undefined) {
+              yield* askApproval(
+                caller,
+                Defs.SetAgentToolSwitch.name,
+                { scope: params.scope, scope_id: scopeId, mcp_server: { id: server.id, name: server.name }, enabled: true },
+                params.reason,
+              )
+            }
+          }
+          const input: AgentToolSwitch = {
+            scope: params.scope,
+            scope_id: scopeId,
+            ...(itemId === null ? {} : { item_id: itemId }),
+            ...(sourceId === null ? {} : { source_id: sourceId }),
+            enabled: params.enabled,
+          }
+          yield* agentTools.setSwitch(input).pipe(mapSettingsError)
+          return { ok: true, scope: params.scope, scope_id: scopeId, item_id: itemId, source_id: sourceId, enabled: params.enabled }
+        }),
+      { keepNulls: ["enabled"] },
+    ),
 
-  const all: ReadonlyArray<RegisteredTool> = [
-    getHost,
-    updateHost,
-    listProfiles,
-    updateProfile,
-    getApprovalRules,
-    setApprovalRules,
-    listProjects,
-    getProject,
-    updateProject,
-    createProject,
-    getAgentTools,
-    updateProjectAgentTools,
-    setAgentToolSwitch,
-    addSkill,
-    updateSkill,
-    removeSkill,
-    addMcpServer,
-    updateMcpServer,
-    removeMcpServer,
+    settingsTool(Defs.AddSkill, (params, caller) =>
+      withOwner(caller, params, (owner) => agentTools.addSkill(owner, { content: params.content, ...pickDefined(params, ["enabled"]) })),
+    ),
+
+    settingsTool(Defs.UpdateSkill, (params, caller) =>
+      withOwner(caller, params, (owner) =>
+        Effect.flatMap(nonEmpty(pickDefined(params, ["content", "enabled"])), (input: SkillInput) => agentTools.updateSkill(owner, params.id, input)),
+      ),
+    ),
+
+    settingsTool(Defs.RemoveSkill, (params, caller) =>
+      withOwner(caller, params, (owner) => Effect.as(agentTools.removeSkill(owner, params.id), { ok: true, removed: params.id })),
+    ),
+
+    settingsTool(Defs.AddMcpServer, (params, caller) =>
+      withOwner(caller, params, (owner) => {
+        const input: McpServerInput = { name: params.name, config: params.config, ...pickDefined(params, ["enabled", "auto_allow"]) }
+        return Effect.andThen(
+          askApproval(caller, Defs.AddMcpServer.name, { scope: owner ?? "global", server: input }, params.reason),
+          agentTools.addServer(owner, input),
+        )
+      }),
+    ),
+
+    settingsTool(Defs.UpdateMcpServer, (params, caller) =>
+      withOwner(caller, params, (owner) =>
+        Effect.gen(function* () {
+          const input: McpServerInput = yield* nonEmpty(pickDefined(params, ["name", "config", "enabled", "auto_allow"]))
+          yield* askApproval(caller, Defs.UpdateMcpServer.name, { scope: owner ?? "global", id: params.id, server: input }, params.reason)
+          return yield* agentTools.updateServer(owner, params.id, input)
+        }),
+      ),
+    ),
+
+    settingsTool(Defs.RemoveMcpServer, (params, caller) =>
+      withOwner(caller, params, (owner) =>
+        Effect.andThen(
+          askApproval(caller, Defs.RemoveMcpServer.name, { scope: owner ?? "global", id: params.id }, params.reason),
+          Effect.as(agentTools.removeServer(owner, params.id), { ok: true, removed: params.id }),
+        ),
+      ),
+    ),
   ]
+
   return all.toSorted((a, b) => rank(a) - rank(b))
 })
 
-/** The dedicated `settings` MCP server's tools, registered in `Main.ts`. */
 export const SettingsTools = McpServers.register(SETTINGS_SERVER, settingsTools)

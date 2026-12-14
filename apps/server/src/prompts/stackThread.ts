@@ -1,10 +1,6 @@
 import { boardTools } from "./boardTools.ts"
 
-// What a stack's own thread is told (HE-105): it looks after one stack of tasks, and is where the stack is restacked, so
-// its levels' agents don't each try to. Its stack as it is when a run starts is `stackBrief`, at the end.
-
 export interface StackThreadFacts {
-  /** Its own key, e.g. `HE-12`. */
   readonly key: string
   readonly title: string
   readonly id: string

@@ -8,9 +8,6 @@ import { Telemetry } from "../platform/Telemetry.ts"
 import { Tasks } from "../tasks/Tasks.ts"
 import { Reactor } from "./Reactor.ts"
 
-// The old telemetry.test.ts's "a status change sends its event", on the whole board: the reactor sends `task_status`
-// for a task whose status moved, with where it moved from.
-
 const AT = "2026-09-01T00:00:00.000Z"
 
 describe("telemetry's events", () => {

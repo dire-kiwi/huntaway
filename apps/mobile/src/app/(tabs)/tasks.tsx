@@ -2,28 +2,17 @@ import { useAtom } from "@effect/atom-react"
 import type { HostProject, HostTask } from "@huntaway/client"
 import type { Status } from "@huntaway/contracts"
 import { useMemo, useState } from "react"
-import { Pressable, SectionList, Text, TextInput, View } from "react-native"
+import { SectionList, StyleSheet, Text, View } from "react-native"
 import { NewTask } from "../../components/newTask"
 import { TaskCard } from "../../components/taskCard"
-import { Empty, Icon, IconButton, s, Section, Sheet, SheetRow } from "../../components/ui"
-import { FOLDED, groupTasks, searchTasks } from "../../logic/tasks"
+import { Empty, Icon, IconButton, Input, s, Section, Sheet, SheetRow, Tap } from "../../components/ui"
+import { FOLDED, groupTasks, searchTasks } from "../../logic/board"
 import { projectKey, projectsOf, shownProjectAtom, useBoard, useProfile } from "../../state/board"
-import { useNow } from "../../state/clock"
-import { colors, radius, space, STATUS_COLOR } from "../../theme"
+import { useNow } from "../../state/core"
+import { colors, space, STATUS_COLOR } from "../../theme"
 
-// Tasks (HE-99, in place of Projects and a project's own screen): the shown profile's tasks by status, what needs the
-// user first, across its projects or in the one picked at the top; a search by key and title; Backlog and Done folded
-// until asked for; and a new task from anywhere.
-
-/** What is going on in a project: its tasks that aren't put away or done. */
 const ACTIVE: ReadonlySet<Status> = new Set(["needs_attention", "in_progress", "in_review", "ready_for_merge"])
-
-interface TaskSection {
-  readonly status: Status
-  readonly title: string
-  readonly count: number
-  readonly data: Array<HostTask>
-}
+type TaskSection = { readonly status: Status; readonly title: string; readonly count: number; readonly data: Array<HostTask> }
 
 export default function TasksScreen() {
   const profile = useProfile()
@@ -53,7 +42,6 @@ export default function TasksScreen() {
         status: g.status,
         title: g.label,
         count: g.tasks.length,
-        // A search looks in what is folded too.
         data: folded.includes(g.status) && text.trim() === "" ? [] : [...g.tasks],
       })),
     [listed, text, folded],
@@ -62,35 +50,26 @@ export default function TasksScreen() {
     Object.values(tasks).filter((t) => t.host_id === p.host_id && t.project_id === p.id && t.kind === "task" && ACTIVE.has(t.status)).length
   const hostName = (id: string): string | undefined => (hosts.length > 1 ? hosts.find((h) => h.id === id)?.name : undefined)
   const fold = (status: Status) => setFolded((was) => (was.includes(status) ? was.filter((st) => st !== status) : [...was, status]))
+  const pickProject = (key: string | null) => () => {
+    setPicked(key)
+    setPicking(false)
+  }
 
   return (
     <View style={s.screen}>
       <View style={{ paddingHorizontal: space.md, paddingBottom: space.sm, gap: space.sm }}>
         <View style={s.row}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={`Project: ${project?.name ?? "All projects"}`}
+          <Tap
+            label={`Project: ${project?.name ?? "All projects"}`}
             onPress={() => setPicking(true)}
-            style={({ pressed }) => [
-              s.row,
-              {
-                flex: 1,
-                height: 44,
-                paddingHorizontal: space.md,
-                borderRadius: radius.md,
-                backgroundColor: colors.panel2,
-                borderWidth: 1,
-                borderColor: colors.line,
-              },
-              pressed && s.pressed,
-            ]}
+            style={[s.row, s.box, s.input, s.flex1, { minHeight: 44, height: 44 }]}
           >
             <Icon name={project === undefined ? "albums-outline" : "folder-outline"} size={17} />
-            <Text style={[s.title, { flex: 1 }]} numberOfLines={1}>
+            <Text style={[s.title, s.flex1]} numberOfLines={1}>
               {project?.name ?? "All projects"}
             </Text>
             <Icon name="chevron-down" size={15} color={colors.faint} />
-          </Pressable>
+          </Tap>
           <IconButton
             icon={searching ? "close" : "search"}
             label={searching ? "Close the search" : "Search tasks"}
@@ -103,12 +82,10 @@ export default function TasksScreen() {
           />
         </View>
         {searching && (
-          <TextInput
-            style={s.input}
+          <Input
             value={text}
             onChangeText={setText}
             placeholder="Search by key or title"
-            placeholderTextColor={colors.faint}
             accessibilityLabel="Search tasks"
             autoCapitalize="none"
             autoCorrect={false}
@@ -148,44 +125,13 @@ export default function TasksScreen() {
         )}
       />
       {mine.length > 0 && (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="New task"
-          onPress={() => setAdding(true)}
-          style={({ pressed }) => [
-            {
-              position: "absolute",
-              right: space.lg,
-              bottom: space.lg,
-              width: 56,
-              height: 56,
-              borderRadius: 28,
-              backgroundColor: colors.accentStrong,
-              alignItems: "center",
-              justifyContent: "center",
-              elevation: 6,
-              shadowColor: "#000",
-              shadowOpacity: 0.4,
-              shadowRadius: 8,
-              shadowOffset: { width: 0, height: 4 },
-            },
-            pressed && s.pressed,
-          ]}
-        >
+        <Tap label="New task" onPress={() => setAdding(true)} style={[s.center, st.fab]}>
           <Icon name="add" size={30} color={colors.fg} />
-        </Pressable>
+        </Tap>
       )}
       {picking && (
         <Sheet title="Project" onClose={() => setPicking(false)}>
-          <SheetRow
-            icon="albums-outline"
-            label="All projects"
-            selected={project === undefined}
-            onPress={() => {
-              setPicked(null)
-              setPicking(false)
-            }}
-          />
+          <SheetRow icon="albums-outline" label="All projects" selected={project === undefined} onPress={pickProject(null)} />
           {mine.map((p) => {
             const going = active(p)
             return (
@@ -193,12 +139,9 @@ export default function TasksScreen() {
                 key={projectKey(p)}
                 icon="folder-outline"
                 label={p.name}
-                detail={[p.key, hostName(p.host_id), going === 0 ? "nothing going on" : `${going} going on`].filter((x) => x !== undefined).join(" · ")}
+                detail={[p.key, hostName(p.host_id), going === 0 ? "nothing going on" : `${going} going on`].filter(Boolean).join(" · ")}
                 selected={project !== undefined && projectKey(project) === projectKey(p)}
-                onPress={() => {
-                  setPicked(projectKey(p))
-                  setPicking(false)
-                }}
+                onPress={pickProject(projectKey(p))}
               />
             )
           })}
@@ -208,3 +151,20 @@ export default function TasksScreen() {
     </View>
   )
 }
+
+const st = StyleSheet.create({
+  fab: {
+    position: "absolute",
+    right: space.lg,
+    bottom: space.lg,
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    backgroundColor: colors.accentStrong,
+    elevation: 6,
+    shadowColor: "#000",
+    shadowOpacity: 0.4,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 4 },
+  },
+})

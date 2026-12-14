@@ -3,288 +3,168 @@ import { Result } from "effect"
 import type { WorkflowGraph } from "@huntaway/contracts"
 import { checkGraph } from "./check.ts"
 import { readGraph } from "./read.ts"
+import { agt, col, cond, g, REVIEW, setSt, trig } from "./tests/board.ts"
 
-// Checking a graph (huntaway's integrations/workflows/check.test.ts): what a workflow's nodes, edges and data wires may
-// be, and how older graphs are read. Pure: a graph as an agent gives it is read (`readGraph`), then checked against the
-// project's agent configs (`checkGraph`). The case of a column clashing with another workflow's is `Workflows.test.ts`'s.
-
-/** A graph as given, read and checked: the graph, or why it's refused. */
-const checked = (g: unknown, configs: ReadonlyArray<string> = []): Result.Result<WorkflowGraph, string> => {
-  const read = readGraph(g)
+const eq = (a: unknown, b: unknown, m?: string) => assert.deepStrictEqual(a, b, m)
+const checked = (x: unknown, configs: ReadonlyArray<string> = []): Result.Result<WorkflowGraph, string> => {
+  const read = readGraph(x)
   return Result.isFailure(read) ? Result.fail(`graph: ${read.failure}`) : checkGraph(read.success, configs)
 }
-
-const ok = (g: unknown, configs: ReadonlyArray<string> = []): WorkflowGraph => {
-  const r = checked(g, configs)
+const ok = (x: unknown, configs: ReadonlyArray<string> = []): WorkflowGraph => {
+  const r = checked(x, configs)
   if (Result.isFailure(r)) throw new Error(r.failure)
   return r.success
 }
-
-const bad = (g: unknown, what: string) => {
-  const r = checked(g)
+const bad = (x: unknown, what: string) => {
+  const r = checked(x)
   assert.isTrue(Result.isFailure(r), `refused: ${what}`)
   if (Result.isFailure(r)) assert.include(r.failure, what)
 }
 
-/** Review, then fix rounds or a summary, as the old tests' `review_graph`. */
-export const reviewGraph = {
-  nodes: [
-    { id: "start", kind: "trigger", on: "status", status: "in_review" },
-    { id: "changed", kind: "condition", check: "changed" },
-    { id: "review", kind: "agent", name: "Reviewer", output: "verdict", tab: "Review" },
-    { id: "fix", kind: "send_to_task", max_rounds: 1 },
-    { id: "summary", kind: "agent", name: "Summary", output: "text", tab: "Summary", prompt: "Summarise {{task.key}}." },
-  ],
-  edges: [
-    { from: "start", port: "out", to: "changed" },
-    { from: "changed", port: "yes", to: "review" },
-    { from: "review", port: "issues", to: "fix" },
-    { from: "review", port: "pass", to: "summary" },
-  ],
-}
-
-/** A manual start into A/B test `ab` with `paths` paths, each into an agent step. */
-const abGraph = (split: Record<string, unknown>, paths: number) => ({
-  nodes: [
-    { id: "t", kind: "trigger", on: "manual" },
-    { id: "ab", kind: "split", ...split },
-    ...Array.from({ length: paths }, (_, i) => ({ id: `s${i}`, kind: "agent", name: `S${i}` })),
-  ],
-  edges: [{ from: "t", port: "out", to: "ab" }, ...Array.from({ length: paths }, (_, i) => ({ from: "ab", port: "abcdefgh"[i], to: `s${i}` }))],
-})
-
-const manual = { id: "a", kind: "trigger", on: "manual" }
-
-/** A manual start into agent step `a` with settings `o`. */
-const graph = (o: Record<string, unknown>) => ({
-  nodes: [
-    { id: "t", kind: "trigger", on: "manual" },
-    { id: "a", kind: "agent", name: "A", output: "text", ...o },
-  ],
-  edges: [{ from: "t", port: "out", to: "a" }],
-})
-
-/** In progress with settings `n`, then a check. */
-const inProgress = (n: Record<string, unknown>) => ({
-  nodes: [
-    { id: "work", kind: "column", status: "in_progress", ...n },
-    { id: "c", kind: "condition", check: "has_pr" },
-  ],
-  edges: [{ from: "work", port: "done", to: "c" }],
-})
+export const reviewGraph = REVIEW
+const manual = trig("a", "manual")
+const abGraph = (split: Record<string, unknown>, paths: number) =>
+  g(
+    [trig("t", "manual"), { id: "ab", kind: "split", ...split }, ...Array.from({ length: paths }, (_, i) => agt(`s${i}`, `S${i}`))],
+    ["t:out->ab", ...Array.from({ length: paths }, (_, i) => `ab:${"abcdefgh"[i] ?? ""}->s${i}`)].join(", "),
+  )
+const agentGraph = (o: Record<string, unknown>) => g([trig("t", "manual"), agt("a", "A", { output: "text", ...o })], "t:out->a")
+const inProgress = (n: Record<string, unknown>) => g([col("work", "in_progress", n), cond("c", "has_pr")], "work:done->c")
 
 describe("checking a graph", () => {
   it("a graph needs a start, real ports and no loops", () => {
     ok(reviewGraph)
-    bad({ nodes: [], edges: [] }, "needs a column node")
-    bad({ nodes: [{ id: "a", kind: "trigger", on: "status" }], edges: [] }, "needs its column")
-    bad({ nodes: [manual, { id: "b", kind: "trigger", on: "manual" }], edges: [] }, "one start")
-    bad({ nodes: [manual, { id: "b", kind: "set_status", status: "todo" }], edges: [{ from: "a", port: "yes", to: "b" }] }, "has no port yes")
-    bad({ nodes: [manual, { id: "b", kind: "set_status", status: "todo" }], edges: [{ from: "b", port: "out", to: "a" }] }, "into the start")
-    bad(
-      {
-        nodes: [manual, { id: "b", kind: "agent", name: "B" }, { id: "c", kind: "agent", name: "C" }],
-        edges: [
-          { from: "a", port: "out", to: "b" },
-          { from: "b", port: "done", to: "c" },
-          { from: "c", port: "done", to: "b" },
-        ],
-      },
-      "loop through b",
-    )
-    // Round again through a column is no loop: the path ends there, and the next run starts from it.
-    ok({
-      nodes: [
-        { id: "w", kind: "column", status: "in_progress" },
-        { id: "r", kind: "agent", name: "R", output: "verdict" },
-        { id: "v", kind: "column", status: "in_review" },
-      ],
-      edges: [
-        { from: "w", port: "done", to: "v" },
-        { from: "v", port: "done", to: "r" },
-        { from: "r", port: "issues", to: "w" },
-      ],
-    })
-    bad({ nodes: [manual, { id: "b", kind: "column", status: "nowhere" }], edges: [] }, "unknown column")
-    bad({ nodes: [manual, { id: "b", kind: "column", status: "done", prompt: "Hi" }], edges: [] }, "no work in Done")
-    bad({ nodes: [manual, { id: "b", kind: "column", status: "needs_attention", prompt: "Hi" }], edges: [] }, "waits for the user")
-    bad({ nodes: [manual, { id: "b", kind: "column", status: "done" }], edges: [{ from: "a", port: "out", to: "b" }] }, "into Done")
-    bad(
-      {
-        nodes: [
-          { id: "b", kind: "column", status: "in_review" },
-          { id: "c", kind: "set_status", status: "in_review" },
-        ],
-        edges: [],
-      },
-      "two nodes are the column In review",
-    )
-    bad({ nodes: [{ id: "b", kind: "column", status: "ready_for_merge", done_when: "finish" }], edges: [] }, "when the task is merged")
-    bad({ nodes: [manual, { id: "b", kind: "agent", name: " " }], edges: [] }, "needs a name")
-    bad({ nodes: [manual, { id: "b", kind: "agent", name: "R", claude_config_id: "nope" }], edges: [] }, "agent configs")
-    bad({ nodes: [manual, { id: "a", kind: "set_status", status: "todo" }], edges: [] }, "two nodes")
-    // What the reader refuses.
-    bad({ nodes: [manual, { id: "b", kind: "teleport" }], edges: [] }, "graph: ")
-    bad({ nodes: [manual, { id: "b", kind: "set_status" }], edges: [] }, "graph: ")
-    // Blank settings are dropped, and a manual trigger keeps no column.
-    const g = ok({
-      nodes: [
-        { id: "a", kind: "trigger", on: "manual", status: "todo" },
-        { id: "b", kind: "agent", name: " R ", model: " ", skills: ["/tldr", ""], disabled_mcp_servers: [" docs ", "docs", ""], label: "Not a value" },
+    ok(g([col("w", "in_progress"), agt("r", "R", { output: "verdict" }), col("v", "in_review")], "w:done->v, v:done->r, r:issues->w"))
+    const invalid: ReadonlyArray<readonly [unknown, string]> = [
+      [g([]), "needs a column node"],
+      [g([trig("a", "status")]), "needs its column"],
+      [g([manual, trig("b", "manual")]), "one start"],
+      [g([manual, setSt("b", "todo")], "a:yes->b"), "has no port yes"],
+      [g([manual, setSt("b", "todo")], "b:out->a"), "into the start"],
+      [g([manual, agt("b", "B"), agt("c", "C")], "a:out->b, b:done->c, c:done->b"), "loop through b"],
+      [g([manual, col("b", "nowhere")]), "unknown column"],
+      [g([manual, col("b", "done", { prompt: "Hi" })]), "no work in Done"],
+      [g([manual, col("b", "needs_attention", { prompt: "Hi" })]), "waits for the user"],
+      [g([manual, col("b", "done")], "a:out->b"), "into Done"],
+      [g([col("b", "in_review"), setSt("c", "in_review")]), "two nodes are the column In review"],
+      [g([col("b", "ready_for_merge", { done_when: "finish" })]), "when the task is merged"],
+      [g([manual, agt("b", " ")]), "needs a name"],
+      [g([manual, agt("b", "R", { claude_config_id: "nope" })]), "agent configs"],
+      [g([manual, setSt("a", "todo")]), "two nodes"],
+      [g([manual, { id: "b", kind: "teleport" }]), "graph: "],
+      [g([manual, { id: "b", kind: "set_status" }]), "graph: "],
+      [g([manual, { id: "c", kind: "text", text: "", label: "x".repeat(61) }]), "name is longer than 60"],
+    ]
+    for (const [x, msg] of invalid) bad(x, msg)
+
+    const out = ok(
+      g([
+        trig("a", "manual", { status: "todo" }),
+        agt("b", " R ", { model: " ", skills: ["/tldr", ""], disabled_mcp_servers: [" docs ", "docs", ""], label: "Not a value" }),
         { id: "c", kind: "text", text: "Hi", label: " Rules " },
-        { id: "d", kind: "agent", name: "S", disabled_mcp_servers: [" "] },
+        agt("d", "S", { disabled_mcp_servers: [" "] }),
+      ]),
+    )
+    eq(out.nodes[0], { id: "a", kind: "trigger", on: "manual", x: 0, y: 0 })
+    const b = out.nodes[1]
+    eq(b?.kind === "agent" ? [b.name, b.model, b.skills, b.disabled_mcp_servers] : null, ["R", undefined, ["tldr"], ["docs"]])
+    eq(
+      [
+        b !== undefined && "model" in b,
+        b !== undefined && "label" in b,
+        out.nodes[2]?.label,
+        out.nodes[3] !== undefined && "disabled_mcp_servers" in out.nodes[3],
       ],
-      edges: [],
-    })
-    assert.deepStrictEqual(g.nodes[0], { id: "a", kind: "trigger", on: "manual", x: 0, y: 0 })
-    const b = g.nodes[1]
-    assert.deepStrictEqual(b?.kind === "agent" ? [b.name, b.model, b.skills, b.disabled_mcp_servers] : null, ["R", undefined, ["tldr"], ["docs"]])
-    assert.isFalse(b !== undefined && "model" in b, "a blank model isn't kept")
-    // A value's label is kept, trimmed; a step has its name instead.
-    assert.isFalse(b !== undefined && "label" in b)
-    assert.strictEqual(g.nodes[2]?.label, "Rules")
-    assert.isFalse(g.nodes[3] !== undefined && "disabled_mcp_servers" in g.nodes[3])
-    bad({ nodes: [manual, { id: "c", kind: "text", text: "", label: "x".repeat(61) }], edges: [] }, "name is longer than 60")
+      [false, false, "Rules", false],
+    )
   })
 
   it("an agent step's effort and model are checked", () => {
-    for (const wrong of [{ effort: "extreme" }, { model: "--dangerously-skip-permissions" }, { model: "opus plus" }, { model: "x".repeat(101) }]) {
-      assert.isTrue(Result.isFailure(checked(graph(wrong))), Object.values(wrong).join())
-    }
-    const a = ok(graph({ effort: " high ", model: " claude-opus-5-5[1m] " })).nodes.find((n) => n.id === "a")
-    assert.deepStrictEqual(a?.kind === "agent" ? [a.effort, a.model] : null, ["high", "claude-opus-5-5[1m]"])
-    const blank = ok(graph({ effort: " ", model: "" })).nodes.find((n) => n.id === "a")
+    for (const wrong of [{ effort: "extreme" }, { model: "--dangerously-skip-permissions" }, { model: "opus plus" }, { model: "x".repeat(101) }])
+      assert.isTrue(Result.isFailure(checked(agentGraph(wrong))), Object.values(wrong).join())
+    const a = ok(agentGraph({ effort: " high ", model: " claude-opus-5-5[1m] " })).nodes.find((n) => n.id === "a")
+    eq(a?.kind === "agent" ? [a.effort, a.model] : null, ["high", "claude-opus-5-5[1m]"])
+    const blank = ok(agentGraph({ effort: " ", model: "" })).nodes.find((n) => n.id === "a")
     assert.isFalse(blank !== undefined && ("effort" in blank || "model" in blank))
-    // One of the project's configs is taken.
-    assert.isTrue(Result.isSuccess(checked(graph({ claude_config_id: "c1" }), ["c1"])))
+    assert.isTrue(Result.isSuccess(checked(agentGraph({ claude_config_id: "c1" }), ["c1"])))
   })
 
-  it("the new nodes are checked", () => {
-    const g = ok({
-      nodes: [
-        { id: "t", kind: "trigger", on: "finished", status: "in_review" },
-        { id: "pr", kind: "open_pr", title: " {{task.key}} ", draft: true },
-        { id: "a", kind: "agent", name: "A", input_only: true },
-      ],
-      edges: [
-        { from: "t", port: "out", to: "pr" },
-        { from: "pr", port: "opened", to: "a" },
-        { from: "pr", port: "exists", to: "a" },
-      ],
-    })
-    // A start on the agent finishing, from before column nodes, is In progress's node, and its `out` is `done`.
-    assert.deepStrictEqual(g.nodes[0], { id: "t", kind: "column", status: "in_progress", prompt: "", x: 0, y: 0 })
-    assert.deepStrictEqual(g.edges[0], { from: "t", port: "done", to: "pr" })
-    assert.deepStrictEqual(g.nodes[1], { id: "pr", kind: "open_pr", title: "{{task.key}}", body: "", draft: true, x: 0, y: 0 })
-    assert.strictEqual(g.nodes[2]?.kind === "agent" ? g.nodes[2].input_only : null, true)
-    const plain = ok({ nodes: [manual, { id: "b", kind: "agent", name: "A" }], edges: [] })
+  it("the new nodes and legacy triggers/moves are checked", () => {
+    const out = ok(
+      g(
+        [
+          trig("t", "finished", { status: "in_review" }),
+          { id: "pr", kind: "open_pr", title: " {{task.key}} ", draft: true },
+          agt("a", "A", { input_only: true }),
+        ],
+        "t:out->pr, pr:opened->a, pr:exists->a",
+      ),
+    )
+    eq(out.nodes[0], { id: "t", kind: "column", status: "in_progress", prompt: "", x: 0, y: 0 })
+    eq(out.edges[0], { from: "t", port: "done", to: "pr" })
+    eq(out.nodes[1], { id: "pr", kind: "open_pr", title: "{{task.key}}", body: "", draft: true, x: 0, y: 0 })
+    assert.strictEqual(out.nodes[2]?.kind === "agent" ? out.nodes[2].input_only : null, true)
+    const plain = ok(g([manual, agt("b", "A")]))
     assert.isFalse(plain.nodes[1] !== undefined && "input_only" in plain.nodes[1])
-    assert.isTrue(Result.isFailure(checked({ nodes: [manual, { id: "pr", kind: "open_pr" }], edges: [{ from: "pr", port: "out", to: "a" }] })))
-  })
+    assert.isTrue(Result.isFailure(checked(g([manual, { id: "pr", kind: "open_pr" }], "pr:out->a"))))
 
-  it("old starts and moves are read as column nodes", () => {
-    const g = readGraph({
-      nodes: [
-        { id: "t", kind: "trigger", on: "status", status: "in_review" },
-        { id: "m", kind: "set_status", status: "needs_attention" },
-        { id: "h", kind: "trigger", on: "manual" },
-      ],
-      edges: [
-        { from: "t", port: "out", to: "m" },
-        { from: "h", port: "out", to: "m" },
-      ],
-    })
-    assert.isTrue(Result.isSuccess(g))
-    if (Result.isFailure(g)) return
-    assert.deepStrictEqual(
-      g.success.nodes.map((n) => [n.kind, n.kind === "column" ? n.status : n.kind === "trigger" ? n.on : ""]),
+    const legacy = readGraph(g([trig("t", "status", { status: "in_review" }), setSt("m", "needs_attention"), trig("h", "manual")], "t:out->m, h:out->m"))
+    assert.isTrue(Result.isSuccess(legacy))
+    if (Result.isFailure(legacy)) return
+    eq(
+      legacy.success.nodes.map((n) => [n.kind, n.kind === "column" ? n.status : n.kind === "trigger" ? n.on : ""]),
       [
         ["column", "in_review"],
         ["column", "needs_attention"],
         ["trigger", "manual"],
       ],
     )
-    assert.deepStrictEqual(
-      g.success.edges.map((e) => e.port),
+    eq(
+      legacy.success.edges.map((e) => e.port),
       ["done", "out"],
     )
   })
 
   it("data wires go from a value to an input, one each, and never round", () => {
     const nodes = [
-      { id: "work", kind: "column", status: "in_progress" },
+      col("work", "in_progress"),
       { id: "t", kind: "text", text: "Use TDD." },
       { id: "u", kind: "text", text: "Be brief." },
       { id: "c", kind: "compose", template: "{{a}} {{b}}" },
       { id: "d", kind: "compose", template: "{{x}}" },
     ]
-    ok({
-      nodes,
-      edges: [
-        { from: "t", port: "text", to: "c", input: "a" },
-        { from: "u", port: "text", to: "c", input: "b" },
-        { from: "c", port: "text", to: "work", input: "prompt" },
-      ],
-    })
-    bad({ nodes, edges: [{ from: "t", port: "nope", to: "c", input: "a" }] }, "gives no value nope")
-    bad({ nodes, edges: [{ from: "t", port: "text", to: "c", input: "zz" }] }, "has no input zz")
-    bad(
-      {
-        nodes,
-        edges: [
-          { from: "t", port: "text", to: "c", input: "a" },
-          { from: "u", port: "text", to: "c", input: "a" },
-        ],
-      },
-      "two wires",
-    )
-    bad({ nodes, edges: [{ from: "work", port: "done", to: "t" }] }, "gives values, so no run goes into it")
-    bad({ nodes, edges: [{ from: "t", port: "done", to: "work" }] }, "has no port done")
-    bad(
-      {
-        nodes,
-        edges: [
-          { from: "c", port: "text", to: "d", input: "x" },
-          { from: "d", port: "text", to: "c", input: "a" },
-        ],
-      },
-      "values go round in a loop",
-    )
-    // A step's value back into a step before it is no loop: it's read from its run, or an earlier one.
-    ok({
-      nodes: [
-        { id: "work", kind: "column", status: "in_progress" },
-        { id: "r", kind: "agent", name: "R", output: "verdict" },
-      ],
-      edges: [
-        { from: "work", port: "done", to: "r" },
-        { from: "r", port: "issues", to: "work", input: "prompt" },
-      ],
-    })
+    ok(g(nodes, "t:text->c.a, u:text->c.b, c:text->work.prompt"))
+    for (const [edges, msg] of [
+      ["t:nope->c.a", "gives no value nope"],
+      ["t:text->c.zz", "has no input zz"],
+      ["t:text->c.a, u:text->c.a", "two wires"],
+      ["work:done->t", "gives values, so no run goes into it"],
+      ["t:done->work", "has no port done"],
+      ["c:text->d.x, d:text->c.a", "values go round in a loop"],
+    ] as const)
+      bad(g(nodes, edges), msg)
+    ok(g([col("work", "in_progress"), agt("r", "R", { output: "verdict" })], "work:done->r, r:issues->work.prompt"))
   })
 
-  it("an In progress node's max_rounds is checked", () => {
+  it("an In progress node's max_rounds and an A/B test's paths and weights are checked", () => {
     const five = ok(inProgress({ max_rounds: 5 })).nodes[0]
     assert.strictEqual(five?.kind === "column" ? five.max_rounds : null, 5)
     bad(inProgress({ max_rounds: 0 }), "1 to 20 times")
     bad(inProgress({ max_rounds: 21 }), "1 to 20 times")
-    const review = ok({ nodes: [{ id: "r", kind: "column", status: "in_review", max_rounds: 5 }], edges: [] }).nodes[0]
+    const review = ok(g([col("r", "in_review", { max_rounds: 5 })])).nodes[0]
     assert.isFalse(review !== undefined && "max_rounds" in review)
-  })
 
-  it("an A/B test's paths and weights are checked", () => {
-    // Two even paths without weights.
-    const g = ok({ nodes: [manual, { id: "ab", kind: "split" }], edges: [] })
-    assert.deepStrictEqual(g.nodes[1], { id: "ab", kind: "split", weights: [50, 50], x: 0, y: 0 })
+    eq(ok(g([manual, { id: "ab", kind: "split" }])).nodes[1], { id: "ab", kind: "split", weights: [50, 50], x: 0, y: 0 })
     ok(abGraph({ weights: [1, 0, 3], each_run: true }, 3))
-    const wrong = (split: Record<string, unknown>, what: string, paths = 2) => bad(abGraph(split, paths), what)
-    wrong({ weights: [1] }, "2 to 8 paths", 1)
-    wrong({ weights: [1, 1, 1, 1, 1, 1, 1, 1, 1] }, "2 to 8 paths", 8)
-    wrong({ weights: [1, -1] }, "weights must be 0 to 1000")
-    wrong({ weights: [1, 1001] }, "weights must be 0 to 1000")
-    wrong({ weights: [0, 0] }, "a weight above 0")
-    wrong({ weights: [1, "2"] }, "graph: ")
-    // A path it doesn't have.
-    wrong({ weights: [1, 1] }, "has no port c", 3)
+    for (const [split, what, paths] of [
+      [{ weights: [1] }, "2 to 8 paths", 1],
+      [{ weights: [1, 1, 1, 1, 1, 1, 1, 1, 1] }, "2 to 8 paths", 8],
+      [{ weights: [1, -1] }, "weights must be 0 to 1000", 2],
+      [{ weights: [1, 1001] }, "weights must be 0 to 1000", 2],
+      [{ weights: [0, 0] }, "a weight above 0", 2],
+      [{ weights: [1, "2"] }, "graph: ", 2],
+      [{ weights: [1, 1] }, "has no port c", 3],
+    ] as const)
+      bad(abGraph(split, paths), what)
   })
 })

@@ -1,56 +1,36 @@
 import { clsx } from "clsx"
-import { useMemo } from "react"
+import { useMemo, type CSSProperties } from "react"
 import { backgroundIdle, isScratch, keyPrefix, taskLabels, type HostProject as Project, type HostTask as Task } from "@huntaway/client"
-import { openTask, usePanelOpen } from "../../state/route"
 import { useSelectable } from "../../selection"
-
-import { millisOf, RunningDot, StatusIcon, STATUS_COLOR } from "../ui"
-import type { OnMenu, Progress } from "./TaskCard"
-import { stackedBelowId } from "./StackedOn"
 import { useBoard } from "../../state/board"
-
-/**
- * The board's tasks as a map of how they came about and what waits on what: a task its agent
- * created follows its creator, a task that depends on another follows it, and a task that merges into or lands
- * after another follows it. Tasks made together from one prompt are boxed together. Tasks with no
- * links are left in a grid underneath.
- */
+import { openTask, usePanelOpen } from "../../state/route"
+import { millisOf, RunningDot, STATUS_COLOR, StatusIcon } from "../ui"
+import { stackedBelowId } from "./StackedOn"
+import type { OnMenu, Progress } from "./TaskCard"
 
 type EdgeKind = "created" | "depends" | "merges" | "stacked"
 const EDGE_KINDS: EdgeKind[] = ["created", "depends", "merges", "stacked"]
-interface Edge {
-  from: string
-  to: string
-  kind: EdgeKind
-}
-interface Placed {
-  task: Task
-  /** Not on the board (another board's, or filtered out), shown for the link to it. */
-  ghost: boolean
-  x: number
-  y: number
-}
-
 const NODE_W = 232
 const NODE_H = 66
 const GAP_X = 72
 const GAP_Y = 14
 const COMPONENT_GAP = 40
-
-const EDGE_STYLE: Record<EdgeKind, { dash?: string | undefined; color: string; label: string }> = {
-  created: { color: "var(--color-line-strong)", label: "created by" },
-  depends: { dash: "5 4", color: "color-mix(in srgb, var(--color-st-attention) 55%, transparent)", label: "waits for" },
-  merges: { color: "color-mix(in srgb, var(--color-st-done) 55%, transparent)", label: "merges into" },
-  stacked: { dash: "8 3", color: "color-mix(in srgb, var(--color-st-review) 60%, transparent)", label: "lands after" },
+const EDGE_STYLE: Record<EdgeKind, { dash?: string | undefined; color: string; label: string; legend: string }> = {
+  created: { color: "var(--color-line-strong)", label: "created by", legend: "created" },
+  depends: { dash: "5 4", color: "color-mix(in srgb, var(--color-st-attention) 55%, transparent)", label: "waits for", legend: "waits for (merged first)" },
+  merges: { color: "color-mix(in srgb, var(--color-st-done) 55%, transparent)", label: "merges into", legend: "merges into" },
+  stacked: {
+    dash: "8 3",
+    color: "color-mix(in srgb, var(--color-st-review) 60%, transparent)",
+    label: "lands after",
+    legend: "lands after (or stacked on, on GitHub)",
+  },
 }
 
-/** Lays out each group of linked tasks left to right, a column per generation, and stacks the groups. */
 function layout(shown: Task[], all: Readonly<Record<string, Task>>) {
-  const nodes = new Map<string, { task: Task; ghost: boolean }>()
+  const nodes = new Map<string, { task: Task; ghost: boolean }>(shown.map((t) => [t.id, { task: t, ghost: false }]))
   const fanoutOf = (id: string) => nodes.get(id)?.task.fanout_id ?? id
-  for (const t of shown) nodes.set(t.id, { task: t, ghost: false })
-  // One link between two tasks: waiting on it says the most, then merging into it (API 128), then landing after it.
-  const links = new Map<string, Edge>()
+  const links = new Map<string, { from: string; to: string; kind: EdgeKind }>()
   const RANK: Record<EdgeKind, number> = { depends: 0, merges: 1, stacked: 2, created: 3 }
   const link = (from: string, to: string, kind: EdgeKind) => {
     if (!nodes.has(from)) {
@@ -61,24 +41,19 @@ function layout(shown: Task[], all: Readonly<Record<string, Task>>) {
     const had = links.get(`${from}>${to}`)
     if (!had || RANK[kind] < RANK[had.kind]) links.set(`${from}>${to}`, { from, to, kind })
   }
-  // (A copy: linking adds the tasks it links to that aren't shown.)
   for (const { task: t, ghost } of Array.from(nodes.values())) {
     if (ghost) continue
     if (t.created_by) link(t.created_by, t.id, "created")
     for (const d of t.depends_on ?? []) link(d, t.id, "depends")
-    // To the task it merges into, which comes after it (shown faded if it's not on the board).
     const into = t.merges_into ? all[t.merges_into] : undefined
     if (into) {
       if (!nodes.has(into.id)) nodes.set(into.id, { task: into, ghost: true })
       link(t.id, into.id, "merges")
     }
-    // From the task it's stacked on (API 142), which it lands after.
     const belowId = stackedBelowId(t)
     const below = belowId ? all[belowId] : undefined
     if (below) link(below.id, t.id, "stacked")
   }
-  // Without the links a longer way round already makes (A → C when A → B → C): a plan leads to the
-  // first of its tasks, and the rest follow from them, rather than a fan of lines across the whole map.
   const out = new Map<string, string[]>()
   for (const e of links.values()) out.set(e.from, [...(out.get(e.from) ?? []), e.to])
   const reaches = (from: string, to: string, skip: string) => {
@@ -96,7 +71,6 @@ function layout(shown: Task[], all: Readonly<Record<string, Task>>) {
   }
   const edges = [...links.values()].filter((e) => !reaches(e.from, e.to, e.to))
 
-  // Groups of linked tasks (made together from one prompt counts as linked).
   const parent = new Map<string, string>()
   const find = (a: string): string => {
     const p = parent.get(a) ?? a
@@ -112,8 +86,7 @@ function layout(shown: Task[], all: Readonly<Record<string, Task>>) {
   for (const [first, ...rest] of fanouts.values()) for (const id of rest) if (first) union(first, id)
   const linked = new Set([...edges.flatMap((e) => [e.from, e.to]), ...[...fanouts.values()].filter((ids) => ids.length > 1).flat()])
 
-  // A task's column: one past the furthest of what leads to it.
-  const into = new Map<string, Edge[]>()
+  const into = new Map<string, typeof edges>()
   for (const e of edges) into.set(e.to, [...(into.get(e.to) ?? []), e])
   const layer = new Map<string, number>()
   const depth = (id: string, seen = new Set<string>()): number => {
@@ -129,13 +102,11 @@ function layout(shown: Task[], all: Readonly<Record<string, Task>>) {
   const groups = new Map<string, string[]>()
   for (const id of linked) groups.set(find(id), [...(groups.get(find(id)) ?? []), id])
   const created = (id: string) => nodes.get(id)?.task.created_at ?? ""
-  // The biggest groups first, then the most recent.
   const ordered = [...groups.values()].toSorted(
     (a, b) => b.length - a.length || Math.max(...b.map((i) => millisOf(created(i)))) - Math.max(...a.map((i) => millisOf(created(i)))),
   )
 
-  const placed: Placed[] = []
-  const boxes: { x: number; y: number; w: number; h: number; n: number }[] = []
+  const placed: { task: Task; ghost: boolean; x: number; y: number }[] = []
   let top = 0
   let width = 0
   for (const ids of ordered) {
@@ -146,45 +117,43 @@ function layout(shown: Task[], all: Readonly<Record<string, Task>>) {
       const from = (into.get(id) ?? []).map((e) => y.get(e.from)).filter((v): v is number => v !== undefined)
       return from.length ? from.reduce((a, b) => a + b, 0) / from.length : -1
     }
-    // Each column in the order of what leads to it, a task as near the middle of its parents as there's room for.
     cols.forEach((col, c) => {
-      // Tasks from one prompt stay side by side: they go where the first of them wants to.
       const groupWant = new Map<string, number>()
       for (const id of col) groupWant.set(fanoutOf(id), Math.min(groupWant.get(fanoutOf(id)) ?? Infinity, want(id)))
       const wantOf = (id: string) => groupWant.get(fanoutOf(id)) ?? Infinity
-      const order = col.toSorted((a, b) => wantOf(a) - wantOf(b) || fanoutOf(a).localeCompare(fanoutOf(b)) || created(a).localeCompare(created(b)))
       let next = 0
-      for (const id of order) {
+      for (const id of col.toSorted((a, b) => wantOf(a) - wantOf(b) || fanoutOf(a).localeCompare(fanoutOf(b)) || created(a).localeCompare(created(b)))) {
         const at = Math.max(next, c === 0 ? next : Math.max(0, want(id)))
         y.set(id, at)
         next = at + NODE_H + GAP_Y
       }
     })
-    const height = Math.max(...y.values()) + NODE_H
     for (const id of ids) {
       const n = nodes.get(id)
       if (n) placed.push({ task: n.task, ghost: n.ghost, x: depth(id) * (NODE_W + GAP_X), y: top + (y.get(id) ?? 0) })
     }
     width = Math.max(width, cols.length * (NODE_W + GAP_X) - GAP_X)
-    top += height + COMPONENT_GAP
+    top += Math.max(...y.values()) + NODE_H + COMPONENT_GAP
   }
-  // A box around each set of tasks from one prompt.
-  const at = new Map<string, Placed>(placed.map((p) => [p.task.id, p]))
-  for (const ids of fanouts.values()) {
-    const ps = ids.map((id) => at.get(id)).filter((p): p is Placed => !!p)
-    if (ps.length < 2) continue
+  const at = new Map<string, (typeof placed)[number]>(placed.map((p) => [p.task.id, p]))
+  const boxes = [...fanouts.values()].flatMap((ids) => {
+    const ps = ids.map((id) => at.get(id)).filter((p): p is (typeof placed)[number] => !!p)
+    if (ps.length < 2) return []
     const x0 = Math.min(...ps.map((p) => p.x))
     const y0 = Math.min(...ps.map((p) => p.y))
-    boxes.push({
-      x: x0 - 8,
-      y: y0 - 18,
-      w: Math.max(...ps.map((p) => p.x)) - x0 + NODE_W + 16,
-      h: Math.max(...ps.map((p) => p.y)) - y0 + NODE_H + 26,
-      n: ps.length,
-    })
+    return [
+      { x: x0 - 8, y: y0 - 18, w: Math.max(...ps.map((p) => p.x)) - x0 + NODE_W + 16, h: Math.max(...ps.map((p) => p.y)) - y0 + NODE_H + 26, n: ps.length },
+    ]
+  })
+  return {
+    placed,
+    edges: edges.filter((e) => at.has(e.from) && at.has(e.to)),
+    boxes,
+    width,
+    height: Math.max(0, top - COMPONENT_GAP),
+    unlinked: shown.filter((t) => !linked.has(t.id)),
+    at,
   }
-  const unlinked = shown.filter((t) => !linked.has(t.id))
-  return { placed, edges: edges.filter((e) => at.has(e.from) && at.has(e.to)), boxes, width, height: Math.max(0, top - COMPONENT_GAP), unlinked, at }
 }
 
 function Node({
@@ -200,7 +169,7 @@ function Node({
   project?: Project | undefined
   progress?: Progress | undefined
   onMenu?: OnMenu | undefined
-  style?: React.CSSProperties | undefined
+  style?: CSSProperties | undefined
 }) {
   const open = usePanelOpen(task.id)
   const selectable = useSelectable(task.id)
@@ -263,10 +232,8 @@ export function GraphView({
   const all = useBoard((s) => s.tasks)
   const projects = useBoard((s) => s.projects)
   const { placed, edges, boxes, width, height, unlinked, at } = useMemo(() => layout(tasks, all), [tasks, all])
-  // A ghost's project may not be one of the board's.
   const projectFor = (t: Task) => projectOf(t) ?? projects.find((p) => p.host_id === t.host_id && p.id === t.project_id)
   const PAD = 24
-
   return (
     <div className="min-h-0 flex-1 overflow-auto">
       {placed.length > 0 ? (
@@ -277,13 +244,7 @@ export function GraphView({
                 <svg width="28" height="6">
                   <line x1="0" y1="3" x2="28" y2="3" stroke={EDGE_STYLE[k].color} strokeWidth={1.5} strokeDasharray={EDGE_STYLE[k].dash} />
                 </svg>
-                {k === "created"
-                  ? "created"
-                  : k === "depends"
-                    ? "waits for (merged first)"
-                    : k === "stacked"
-                      ? "lands after (or stacked on, on GitHub)"
-                      : EDGE_STYLE[k].label}
+                {EDGE_STYLE[k].legend}
               </span>
             ))}
             <span className="flex items-center gap-1.5">
@@ -325,15 +286,14 @@ export function GraphView({
                 const x2 = PAD + b.x - 2
                 const y2 = PAD + b.y + NODE_H / 2
                 const bend = Math.max(30, (x2 - x1) / 2)
-                const s = EDGE_STYLE[e.kind]
                 return (
                   <path
                     key={`${e.from}>${e.to}`}
                     d={`M${x1} ${y1} C${x1 + bend} ${y1} ${x2 - bend} ${y2} ${x2} ${y2}`}
                     fill="none"
-                    stroke={s.color}
+                    stroke={EDGE_STYLE[e.kind].color}
                     strokeWidth={1.5}
-                    strokeDasharray={s.dash}
+                    strokeDasharray={EDGE_STYLE[e.kind].dash}
                     markerEnd={`url(#arrow-${e.kind})`}
                   />
                 )

@@ -1,24 +1,16 @@
+import { createComponentImplementation, type ReactCatalogComponent } from "@a2ui/react"
+import type { ResolvedChildRef } from "@a2ui/web_core"
+import { basicCatalogOf, basicComponent } from "@huntaway/a2ui/express"
 import { clsx } from "clsx"
 import * as Icons from "lucide-react"
 import { createContext, useContext, useState, type ReactNode } from "react"
 import { createPortal } from "react-dom"
-import { createComponentImplementation, type ReactCatalogComponent } from "@a2ui/react"
-import type { ResolvedChildRef } from "@a2ui/web_core"
-import { basicCatalogOf, basicComponent } from "@huntaway/a2ui/express"
 import { Button, Input, Modal, Textarea } from "../../../ui"
 import { Markdown } from "../Markdown"
 import { forInput } from "./dates"
 
-// A2UI's basic catalog (v1.0) drawn with the board's own controls (HE-77): the components' names, props and checks are
-// the published catalog's (`@huntaway/a2ui/express`'s `basicComponent`), so what the server checks is what draws here;
-// only the look is the board's. Media isn't loaded from an agent's URL, as in the thread's Markdown (MarkdownView.tsx):
-// a URL can carry a secret out as soon as it's shown, so an image, a video or a sound from the web is a link to it, and
-// one written into the block (a data: URL) is shown.
-
-/** Whether the surface being drawn is locked (a click on it sent, A2uiView.tsx): what draws outside it (a Modal) obeys it. */
 export const SurfaceLocked = createContext(false)
 
-/** The props as the binder resolves them: typed by the catalog's schema at runtime, so read here with care. */
 type Props = Readonly<Record<string, unknown>> & {
   readonly setValue?: (value: unknown) => void
   readonly action?: () => unknown
@@ -27,8 +19,8 @@ type Props = Readonly<Record<string, unknown>> & {
 }
 type Build = (id: string, basePath?: string) => ReactNode
 
-const str = (v: unknown): string => (typeof v === "string" ? v : typeof v === "number" ? String(v) : "")
-const num = (v: unknown, fallback: number): number => (typeof v === "number" && Number.isFinite(v) ? v : fallback)
+const str = (v: unknown) => (typeof v === "string" ? v : typeof v === "number" ? String(v) : "")
+const num = (v: unknown, fallback: number) => (typeof v === "number" && Number.isFinite(v) ? v : fallback)
 const isRecord = (v: unknown): v is Readonly<Record<string, unknown>> => typeof v === "object" && v !== null && !Array.isArray(v)
 const isChildRef = (v: unknown): v is ResolvedChildRef => isRecord(v) && typeof v["id"] === "string"
 
@@ -38,24 +30,17 @@ function component(name: string, render: (props: Props, build: Build) => ReactNo
   return createComponentImplementation(api, ({ props, buildChild }) => render(isRecord(props) ? props : {}, buildChild))
 }
 
-/** A component's children, as ids or (in a template) refs with their data path. */
-function children(props: Props, build: Build): ReactNode[] {
-  const list: ReadonlyArray<unknown> = Array.isArray(props["children"]) ? props["children"] : []
-  return list.map((c) =>
+const Child = ({ id, base, build }: { id: string; base?: string | undefined; build: Build }) => <>{build(id, base)}</>
+const children = (props: Props, build: Build): ReactNode[] =>
+  (Array.isArray(props["children"]) ? props["children"] : []).map((c) =>
     typeof c === "string" ? (
       <Child key={c} id={c} build={build} />
     ) : isChildRef(c) ? (
       <Child key={`${c.id}@${c.basePath}`} id={c.id} base={c.basePath} build={build} />
     ) : null,
   )
-}
-
-const Child = ({ id, base, build }: { id: string; base?: string | undefined; build: Build }) => <>{build(id, base)}</>
-
-const one = (props: Props, key: string, build: Build): ReactNode => {
-  const id = props[key]
-  return typeof id === "string" ? build(id) : null
-}
+const one = (props: Props, key: string, build: Build) => (typeof props[key] === "string" ? build(props[key]) : null)
+const grow = (props: Props) => (typeof props["weight"] === "number" ? { flexGrow: props["weight"], flexBasis: 0, minWidth: 0 } : undefined)
 
 const JUSTIFY: Readonly<Record<string, string>> = {
   start: "justify-start",
@@ -67,19 +52,26 @@ const JUSTIFY: Readonly<Record<string, string>> = {
   stretch: "justify-stretch",
 }
 const ALIGN: Readonly<Record<string, string>> = { start: "items-start", center: "items-center", end: "items-end", stretch: "items-stretch" }
-
-/** Grows in a Row or Column by its `weight`, as the catalog says. */
-const grow = (props: Props) => (typeof props["weight"] === "number" ? { flexGrow: props["weight"], flexBasis: 0, minWidth: 0 } : undefined)
-
-function FieldError({ props }: { props: Props }) {
-  const first = props.validationErrors?.[0]
-  if (props.isValid !== false || first === undefined) return null
-  return <span className="block text-xs text-red-400">{first}</span>
+const FIT: Readonly<Record<string, string>> = {
+  contain: "object-contain",
+  cover: "object-cover",
+  fill: "object-fill",
+  none: "object-none",
+  scaleDown: "object-scale-down",
+}
+const IMG_SIZE: Readonly<Record<string, string>> = {
+  icon: "size-6",
+  avatar: "size-9 rounded-full",
+  smallFeature: "max-h-24",
+  mediumFeature: "max-h-48",
+  largeFeature: "max-h-80",
+  header: "max-h-40 w-full",
 }
 
-function Label({ text }: { text: string }) {
-  return text === "" ? null : <span className="block text-xs font-medium text-muted">{text}</span>
-}
+const FieldError = ({ props }: { props: Props }) =>
+  props.isValid === false && props.validationErrors?.[0] !== undefined ? <span className="block text-xs text-red-400">{props.validationErrors[0]}</span> : null
+
+const Label = ({ text }: { text: string }) => (text === "" ? null : <span className="block text-xs font-medium text-muted">{text}</span>)
 
 const ICONS: Readonly<Record<string, Icons.LucideIcon>> = {
   accountCircle: Icons.CircleUser,
@@ -143,17 +135,18 @@ const ICONS: Readonly<Record<string, Icons.LucideIcon>> = {
   warning: Icons.TriangleAlert,
 }
 
-/** A media URL the block carries itself (data:), which is safe to show; any other is a link to it. */
 const inline = (url: string) => /^data:(image|video|audio)\//i.test(url)
 
-function MediaLink({ url, what, label }: { url: string; what: string; label: string }) {
-  const safe = /^https?:\/\//i.test(url) ? url : undefined
-  return (
-    <a href={safe} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 text-[13px] text-accent hover:underline">
-      <Icons.ExternalLink size={13} /> {label || what}
-    </a>
-  )
-}
+const MediaLink = ({ url, what, label }: { url: string; what: string; label: string }) => (
+  <a
+    href={/^https?:\/\//i.test(url) ? url : undefined}
+    target="_blank"
+    rel="noreferrer"
+    className="inline-flex items-center gap-1.5 text-[13px] text-accent hover:underline"
+  >
+    <Icons.ExternalLink size={13} /> {label || what}
+  </a>
+)
 
 function Tabs({ props, build }: { props: Props; build: Build }) {
   const tabs = (Array.isArray(props["tabs"]) ? props["tabs"] : []).filter(isRecord)
@@ -180,12 +173,6 @@ function Tabs({ props, build }: { props: Props; build: Build }) {
   )
 }
 
-/**
- * A trigger that opens a dialog. The trigger only opens it: a trigger Button's own action (the catalog requires one)
- * isn't sent, as it would start the agent's turn and lock the surface with the dialog open. The dialog is drawn on the
- * page's body, outside the surface's lock (`inert`, which would leave it open and unusable over the board), and closes
- * once the surface locks: a click in it was sent.
- */
 function ModalOf({ props, build }: { props: Props; build: Build }) {
   const locked = useContext(SurfaceLocked)
   const [open, setOpen] = useState(false)
@@ -269,19 +256,13 @@ const components: ReadonlyArray<ReactCatalogComponent> = [
   ),
   component("Image", (props) => {
     const url = str(props["url"])
-    const fit = { contain: "object-contain", cover: "object-cover", fill: "object-fill", none: "object-none", scaleDown: "object-scale-down" }[
-      str(props["fit"])
-    ]
-    const size = {
-      icon: "size-6",
-      avatar: "size-9 rounded-full",
-      smallFeature: "max-h-24",
-      mediumFeature: "max-h-48",
-      largeFeature: "max-h-80",
-      header: "max-h-40 w-full",
-    }[str(props["variant"])]
     return inline(url) ? (
-      <img src={url} alt={str(props["description"])} className={clsx("max-w-full rounded-md", fit, size)} style={grow(props)} />
+      <img
+        src={url}
+        alt={str(props["description"])}
+        className={clsx("max-w-full rounded-md", FIT[str(props["fit"])], IMG_SIZE[str(props["variant"])])}
+        style={grow(props)}
+      />
     ) : (
       <MediaLink url={url} what="Image" label={str(props["description"])} />
     )
@@ -339,11 +320,7 @@ const components: ReadonlyArray<ReactCatalogComponent> = [
   )),
   component("TextField", (props) => {
     const variant = str(props["variant"])
-    const common = {
-      value: str(props["value"]),
-      placeholder: str(props["placeholder"]),
-      "aria-invalid": props.isValid === false || undefined,
-    }
+    const common = { value: str(props["value"]), placeholder: str(props["placeholder"]), "aria-invalid": props.isValid === false || undefined }
     return (
       <label className="block min-w-0 space-y-1.5" style={grow(props)}>
         <Label text={str(props["label"])} />
@@ -399,15 +376,12 @@ const components: ReadonlyArray<ReactCatalogComponent> = [
     const date = props["enableDate"] !== false
     const time = props["enableTime"] === true
     const type = date && time ? "datetime-local" : time ? "time" : "date"
-    const value = str(props["value"])
-    // The input shows local time without a zone; the value keeps what the agent gave until the user changes it.
-    const shown = forInput(type, value)
     return (
       <label className="block min-w-0 space-y-1.5" style={grow(props)}>
         <Label text={str(props["label"])} />
         <Input
           type={type}
-          value={shown}
+          value={forInput(type, str(props["value"]))}
           min={forInput(type, str(props["min"])) || undefined}
           max={forInput(type, str(props["max"])) || undefined}
           onChange={(e) => props.setValue?.(e.target.value)}
@@ -418,5 +392,4 @@ const components: ReadonlyArray<ReactCatalogComponent> = [
   }),
 ]
 
-/** The basic catalog, drawn the board's way. */
 export const boardCatalog = basicCatalogOf(components)

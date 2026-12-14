@@ -1,6 +1,3 @@
-// Which host's assistant a profile uses (HE-103): its `assistant_host`, picked on the assistant's own page rather than
-// only in Settings → Profiles. It's the board's own host's profile that names it (see assistantHome), so that's the one
-// changed; the page then follows it to the host picked, and opens the assistant there.
 import { mutate } from "@huntaway/client"
 import { LinkId } from "@huntaway/contracts"
 import { Server } from "lucide-react"
@@ -10,11 +7,6 @@ import { useAction } from "../../state/mutation"
 import { useShallow } from "../boardHelpers"
 import { AssistantHostSelect } from "../settings/hosts/profileFields"
 
-/**
- * A dropdown of where profile `name`'s assistant runs: this board's host or a linked one. Shown only when there's a
- * choice (a linked host is connected, or one is picked already) and the board's host has the profile. A failed save's
- * error goes to `onError`.
- */
 export function AssistantHostPicker({ profile, onError }: { profile: string; onError?: ((error: string | null) => void) | undefined }) {
   const own = useBoard(
     useShallow((s) => {

@@ -4,9 +4,6 @@ import { BoardMessage } from "../src/events.ts"
 import { knownExperiments } from "../src/experiments.ts"
 import { HostSettingsPatch } from "../src/host.ts"
 
-// HE-22: a host's settings say which experiments are on. A host one version behind doesn't say, and one ahead may name
-// an experiment this build doesn't have: its board must load all the same (docs/plan/05-protocol.md, Versions).
-
 const settings = {
   default_model: null,
   default_effort: null,
@@ -30,7 +27,6 @@ const snapshot = (extra: object) => ({
   usage: [],
   approvals: [],
 })
-/** A board message's settings, or null when it doesn't decode (or has none). */
 const settingsOf = (input: unknown) => {
   const m = Option.getOrNull(Schema.decodeUnknownOption(BoardMessage)(input))
   return m !== null && "settings" in m ? m.settings : null

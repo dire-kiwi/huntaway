@@ -1,21 +1,15 @@
-import { DateTime, Effect, Schema, SchemaTransformation } from "effect"
+import { DateTime, Effect, Option, Schema, SchemaTransformation } from "effect"
 import { Timestamp } from "@huntaway/contracts"
 
-// Column schemas for row schemas (docs/plan/04-database.md, Access): what SQLite stores, turned into what the wire has.
-// Shared by every repository.
-
-/** An INTEGER 0/1 column as a boolean; any other number reads as true, as SQLite's own truth does. */
 export const Bit = Schema.Finite.pipe(
   Schema.decodeTo(Schema.Boolean, SchemaTransformation.transform<boolean, number>({ decode: (n) => n !== 0, encode: (b) => (b ? 1 : 0) })),
 )
 
-/** A nullable INTEGER 0/1 column as a tri-state boolean (null follows something else). */
 export const NullableBit = Schema.NullOr(Bit)
+export const NullableText = Schema.NullOr(Schema.String)
+export const NullableTime = Schema.NullOr(Timestamp)
 
-/**
- * A JSON TEXT column read leniently (docs/plan/inventory/09-data-model.md, section 3: readers never throw on bad JSON):
- * null, text that does not parse, or a value that does not fit `schema` reads as `fallback`.
- */
+/** Lenient JSON TEXT column: null, invalid JSON, or schema mismatch decodes as `fallback`. */
 export const JsonColumn = <S extends Schema.Codec<unknown, unknown>>(schema: S, fallback: S["Type"]) => {
   const read = Schema.NullOr(Schema.fromJsonString(schema)).pipe(
     Schema.decodeTo(
@@ -26,7 +20,6 @@ export const JsonColumn = <S extends Schema.Codec<unknown, unknown>>(schema: S, 
   return Schema.catchDecoding<typeof read>(() => Effect.succeedSome(fallback))(read)
 }
 
-/** A nullable JSON TEXT column: null when unset or unreadable. */
 export const NullableJsonColumn = <S extends Schema.Codec<unknown, unknown>>(schema: S) => {
   const read = Schema.NullOr(Schema.fromJsonString(schema))
   return Schema.catchDecoding<typeof read>(() => Effect.succeedSome(null))(read)
@@ -34,31 +27,49 @@ export const NullableJsonColumn = <S extends Schema.Codec<unknown, unknown>>(sch
 
 const encodeJsonText = Schema.encodeResult(Schema.fromJsonString(Schema.Unknown))
 
-/** A value as the JSON text a column stores (encoded synchronously: it is on the follower's path, twice a line). */
+/** Synchronous JSON text encoding (used on the follower's hot path). */
 export const toJson = (value: unknown): Effect.Effect<string> => Effect.suspend(() => Effect.orDie(Effect.fromResult(encodeJsonText(value))))
 
-/**
- * A reader of a statement's rows, decoded with `Result` by a decoder made once, when the reader is (at module level),
- * not on each call: `SqlSchema.findAll` called inline builds its decoder every time, which the follower's hot path
- * paid on each line.
- */
+/** Pre-compiled row array decoder (build at module scope to avoid per-call decoder creation). */
 export const rowsOf = <S extends Schema.ConstraintDecoder<unknown>>(Result: S) => {
-  // Synchronous: a row schema needs no service, and running the parser as an Effect costs more than the decoding.
   const decode = Schema.decodeUnknownResult(Schema.Array(Result))
   return <E>(statement: Effect.Effect<ReadonlyArray<unknown>, E>): Effect.Effect<ReadonlyArray<S["Type"]>> =>
     Effect.orDie(Effect.flatMap(statement, (rows) => Effect.fromResult(decode(rows))))
 }
 
-/** Now, as rows store it: RFC 3339 UTC with milliseconds. */
+export const firstRow = <S extends Schema.ConstraintDecoder<unknown>>(Result: S) => {
+  const read = rowsOf(Result)
+  return <E>(statement: Effect.Effect<ReadonlyArray<unknown>, E>): Effect.Effect<Option.Option<S["Type"]>> =>
+    Effect.map(read(statement), (rows) => (rows[0] === undefined ? Option.none() : Option.some(rows[0])))
+}
+
+export const firstOrNull = <S extends Schema.ConstraintDecoder<unknown>>(Result: S) => {
+  const read = rowsOf(Result)
+  return <E>(statement: Effect.Effect<ReadonlyArray<unknown>, E>): Effect.Effect<S["Type"] | null> => Effect.map(read(statement), (rows) => rows[0] ?? null)
+}
+
+export const idList = <A>(Id: Schema.Decoder<A>) => {
+  const read = rowsOf(Schema.Struct({ id: Id }))
+  return <E>(statement: Effect.Effect<ReadonlyArray<unknown>, E>): Effect.Effect<ReadonlyArray<A>> =>
+    Effect.map(read(statement), (rows) => rows.map((r) => r.id))
+}
+
+const decodeCount = rowsOf(Schema.Struct({ n: Schema.NullOr(Schema.Finite) }))
+
+export const countOf = <E>(statement: Effect.Effect<ReadonlyArray<unknown>, E>): Effect.Effect<number> =>
+  Effect.map(decodeCount(statement), (rows) => rows[0]?.n ?? 0)
+
+export const firstField =
+  <K extends string>(key: K) =>
+  <T extends Readonly<Record<K, unknown>>, E>(statement: Effect.Effect<ReadonlyArray<T>, E>): Effect.Effect<T[K] | null> =>
+    Effect.orDie(Effect.map(statement, (rows) => rows[0]?.[key] ?? null))
+
+export const exec = <A, E>(statement: Effect.Effect<A, E>): Effect.Effect<void> => Effect.orDie(Effect.asVoid(statement))
+
 export const nowTimestamp: Effect.Effect<Timestamp> = Effect.map(DateTime.now, (now) => Timestamp.make(DateTime.formatIso(now)))
 
-/** What a column is written as. */
 export type ColumnValue = string | number | null
 
-/**
- * Values as columns store them, for an INSERT or UPDATE: booleans as 0/1, lists and objects as JSON text, undefined
- * left out.
- */
 export const encodeColumns = (values: Readonly<Record<string, unknown>>): Effect.Effect<Record<string, ColumnValue>> =>
   Effect.gen(function* () {
     const out: Record<string, ColumnValue> = {}

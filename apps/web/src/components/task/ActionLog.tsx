@@ -4,7 +4,7 @@ import { ProfileId, type ApprovalAction } from "@huntaway/contracts"
 import { clsx } from "clsx"
 import { useBoard } from "../../state/board"
 import { navigate } from "../../state/route"
-import { Ago, resultError, resultValue } from "../ui"
+import { Ago, EmptyBox, resultError, resultValue } from "../ui"
 
 const OUTCOME_STYLE: Record<ApprovalAction["outcome"], string> = {
   pending: "bg-st-attention/10 text-st-attention",
@@ -23,13 +23,8 @@ const BY: Record<string, string> = {
   rule: "a never rule",
 }
 
-/** Why a prompt expired, by what settled it (not someone who answered it, so not "Expired by …"). */
-const EXPIRED_BY: Record<string, string> = {
-  expiry: "Expired: nobody answered it in time",
-  ended: "Expired: its run ended first",
-}
+const EXPIRED_BY: Record<string, string> = { expiry: "Expired: nobody answered it in time", ended: "Expired: its run ended first" }
 
-/** What an entry came to, in words. */
 function outcomeText(a: ApprovalAction) {
   if (a.outcome === "pending") return "Waiting for your answer"
   if (a.outcome === "blocked") return "Blocked by a never rule"
@@ -38,17 +33,11 @@ function outcomeText(a: ApprovalAction) {
   return a.answered_by ? `${a.outcome.charAt(0).toUpperCase()}${a.outcome.slice(1)} by ${BY[a.answered_by] ?? a.answered_by}` : a.outcome
 }
 
-/**
- * The assistant's Actions tab (6.7): every call its rules asked about or turned away, newest first, with what it was
- * called with, how it ended and who answered (`approvalRules.log`). It reads the log again on the profile's
- * `approval_log` events (invalidate.ts).
- */
 export function ActionLog({ task }: { task: Task }) {
   const tasks = useBoard((s) => s.tasks)
   const read = useAtomValue(query("approvalRules.log", task.host_id, { profile_id: ProfileId.make(task.profile_id) }))
   const log = resultValue(read) ?? null
   const error = resultError(read)
-
   return (
     <div className="h-full overflow-y-auto">
       <div className="mx-auto max-w-3xl px-5 py-5">
@@ -58,9 +47,7 @@ export function ActionLog({ task }: { task: Task }) {
         {error && <div className="text-[12.5px] text-red-400">Couldn't load the log: {error}</div>}
         {!log && !error && <div className="text-[12.5px] text-faint">Loading…</div>}
         {log?.length === 0 && (
-          <div className="rounded-xl border border-dashed border-line p-6 text-center text-[13px] text-muted">
-            Nothing yet: calls that a rule asks about or blocks are listed here.
-          </div>
+          <EmptyBox className="rounded-xl p-6 text-[13px] text-muted">Nothing yet: calls that a rule asks about or blocks are listed here.</EmptyBox>
         )}
         <ul className="space-y-1.5" aria-label="Action log">
           {log?.map((a) => {

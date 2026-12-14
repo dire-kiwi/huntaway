@@ -1,7 +1,6 @@
 import assert from "node:assert/strict"
 import { test } from "vite-plus/test"
-import { byTask, histogram, limitRows, percentile, tokens } from "../../src/components/task/contextStatsData"
-import type { CCompaction, CTurn, CompactSource } from "../../src/components/task/contextStatsData"
+import { byTask, histogram, limitRows, percentile, tokens, type CCompaction, type CTurn, type CompactSource } from "../../src/components/task/contextStatsData"
 
 const turn = (taskId: string, at: number, n: number, cost: number | null = null, start: number | null = null): CTurn => ({
   at,
@@ -25,10 +24,10 @@ test("formats token counts", () => {
 })
 
 test("takes percentiles by nearest rank", () => {
-  assert.equal(percentile([], 0.5), null)
-  assert.equal(percentile([30, 10, 20], 0.5), 20)
-  assert.equal(percentile([1, 2, 3, 4, 5, 6, 7, 8, 9, 10], 0.9), 9)
-  assert.equal(percentile([5], 0.99), 5)
+  assert.deepEqual(
+    [percentile([], 0.5), percentile([30, 10, 20], 0.5), percentile([1, 2, 3, 4, 5, 6, 7, 8, 9, 10], 0.9), percentile([5], 0.99)],
+    [null, 20, 9, 5],
+  )
 })
 
 test("buckets turns by the context they left, with what they cost", () => {
@@ -47,24 +46,13 @@ test("says how often a limit would have been passed, and what turns started past
     turn("a", 1, 60_000, 1, 10_000),
     turn("a", 2, 120_000, 2, 61_000),
     turn("a", 4, 130_000, 4, 121_000),
-    // After the idle compaction.
     turn("a", 6, 40_000, 8, 21_000),
-    // A review's new session on the same thread starts small, whatever the last round left.
     turn("b", 3, 110_000, 16, 9_000),
-    // Started past the limit on a turn from before the range, which isn't in it.
     turn("c", 8, 150_000, 32, 140_000),
   ]
-  const compactions = [compaction("a", 5, "idle", 130_000, 20_000), compaction("b", 7, "auto", 900_000, 10_000)]
-  const r = limitRows(turns, compactions, [100_000])[0]
+  const r = limitRows(turns, [compaction("a", 5, "idle", 130_000, 20_000), compaction("b", 7, "auto", 900_000, 10_000)], [100_000])[0]
   assert.ok(r !== undefined)
-  assert.equal(r.turns, 4)
-  assert.equal(r.share, 4 / 6)
-  assert.equal(r.tasks, 3)
-  assert.equal(r.cost, 4 + 32)
-  assert.equal(r.costShare, 36 / 63)
-  // The agent's own compaction isn't counted: it comes at its own threshold.
-  assert.equal(r.compactions, 1)
-  // Each turn counts the same whatever else the range has.
+  assert.deepEqual([r.turns, r.share, r.tasks, r.cost, r.costShare, r.compactions], [4, 4 / 6, 3, 36, 36 / 63, 1])
   const last = turns[5]
   assert.ok(last !== undefined)
   assert.equal(limitRows([last], [], [100_000])[0]?.cost, 32)

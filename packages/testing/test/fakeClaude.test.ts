@@ -10,44 +10,28 @@ import { RunRepo } from "huntaway-server/src/runs/RunRepo.ts"
 import { Shim } from "huntaway-server/src/runs/Shim.ts"
 import { ensureShim, FAKE_CLAUDE, fakeTask, TestRuns } from "../src/fakeAgent.ts"
 
-// fake-claude as a run's agent, through the real ia-shim and the server's follower: what inventory 01, section 10 says
-// a fake agent must do for one turn.
-
 const SHIM = ensureShim()
-
 const Line = Schema.fromJsonString(Schema.Struct({ type: Schema.String, subtype: Schema.optional(Schema.String), result: Schema.optional(Schema.String) }))
 type Line = typeof Line.Type
-
 const ARGS = ["-p", "--output-format", "stream-json", "--verbose", "--input-format", "stream-json", "--replay-user-messages"]
-
-/** A line's type, with its subtype. */
 const kind = (l: Line) => (l.subtype === undefined ? l.type : `${l.type} ${l.subtype}`)
 
-/**
- * Starts fake-claude on `prompt` under the shim and follows it; `body` gets the run, a take of its next output line,
- * and the run's folder and changes.
- */
 const withFake = <A, E>(prompt: string, body: (run: RunId, next: Effect.Effect<Line, Schema.SchemaError>) => Effect.Effect<A, E, RunDir | Changes>) =>
   Effect.gen(function* () {
     const lines = yield* Queue.unbounded<string>()
     const output = Layer.succeed(RunOutput, RunOutput.of({ handle: (_, line) => Queue.offer(lines, line).pipe(Effect.asVoid) }))
     return yield* Effect.gen(function* () {
-      const repo = yield* RunRepo
-      const dir = yield* RunDir
-      const shim = yield* Shim
-      const follower = yield* RunFollower
-      const fs = yield* FileSystem.FileSystem
+      const [repo, dir, shim, follower, fs] = yield* Effect.all([RunRepo, RunDir, Shim, RunFollower, FileSystem.FileSystem], { concurrency: 1 })
       const cwd = yield* fs.makeTempDirectoryScoped({ prefix: "huntaway-run-" })
       const task = yield* fakeTask
       const run = yield* repo.insert({ id: RunId.make(`run-${task}`), task_id: task, kind: "prompt", created_at: Timestamp.make("2026-11-12T00:00:00.000Z") })
-      const message = `${yield* userInput("u1", prompt)}\n`
       yield* dir.prepare(run.id, {
         program: FAKE_CLAUDE,
         args: ARGS,
         env: [],
         cwd,
         configDir: null,
-        prompt: message,
+        prompt: `${yield* userInput("u1", prompt)}\n`,
         input: true,
         promptId: "u1",
         systemPrompt: null,
@@ -61,7 +45,6 @@ const withFake = <A, E>(prompt: string, body: (run: RunId, next: Effect.Effect<L
     }).pipe(Effect.provide(TestRuns(output, { shimBin: SHIM })))
   }).pipe(Effect.scoped)
 
-/** The lines up to and including the turn's result. */
 const turnOf = (next: Effect.Effect<Line, Schema.SchemaError>) =>
   Effect.gen(function* () {
     const turn: Array<Line> = []
@@ -69,7 +52,6 @@ const turnOf = (next: Effect.Effect<Line, Schema.SchemaError>) =>
     return turn
   })
 
-/** It waits for more, as Claude Code does, until the server closes its input: then it exits. */
 const exitsOnClose = (run: RunId) =>
   Effect.gen(function* () {
     yield* (yield* RunDir).closeInput(run)

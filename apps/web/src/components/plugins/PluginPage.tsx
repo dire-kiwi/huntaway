@@ -1,61 +1,31 @@
-import { type Board, pluginHost } from "@huntaway/client"
+import { pluginHost, type Board } from "@huntaway/client"
 import { ChevronLeft } from "lucide-react"
 import { useEffect, useState } from "react"
 import { parse, parseModal, parsePanel, type Route } from "../../router"
 import { useBoard } from "../../state/board"
 import { navigate, useCameFrom, usePluginQuery } from "../../state/route"
+import { WindowControlsSpace } from "../layout/WindowControls"
 import { MenuButton } from "../ui"
 import { PluginFrame } from "./PluginFrame"
 import { usePluginList } from "./usePlugins"
-import { WindowControlsSpace } from "../layout/WindowControls"
 
-// HE-34: a plugin's own page, `/<plugin id>/<path>` (docs/plan/15-plugins.md, Pages), on the page's own host: its frame
-// fills the board's main area under a header with the plugin's name and the page's title. A first segment that names
-// no plugin of the host's (an old link, a mistyped address) goes home, as it did before plugins, once the list is read.
-// HE-60: a path that starts with a profile's id (every document's) is that profile's host's page, not the hub's.
-// HE-63: the page is given the address's query string, less the board's own parameters (`pluginQuery`).
-// HE-86: opened from another of the board's pages (a task's link to a document), the header links back to it, beside
-// the page's own links (the docs plugin's "All documents"); it is kept in the history entries (`cameFrom`).
+const STATIC_LABELS: Partial<Record<Route["name"], string>> = { settings: "Settings", analytics: "Analytics", guide: "Guide", home: "Home" }
 
-/** What the board's page at `to` (a path and query) is, for the back link: its task, project, profile… */
 function backLabel(b: Board, to: string): string | null {
   const [path = "", search = ""] = to.split("?")
   const q = `?${search}`
   const taskId = parseModal(q) ?? parsePanel(q)?.taskId
   if (taskId !== undefined) return b.tasks[taskId]?.key ?? null
   const r = parse(path)
-  switch (r.name) {
-    case "task":
-      return b.tasks[r.taskId]?.key ?? null
-    case "board":
-    case "projectSettings":
-    case "learn":
-    case "images":
-    case "projectAssistant":
-      return b.projects.find((p) => p.id === r.projectId)?.name ?? null
-    case "group":
-      return r.group
-    case "profile":
-    case "assistant":
-    case "profileLearn":
-      return r.profile
-    case "settings":
-      return "Settings"
-    case "analytics":
-      return "Analytics"
-    case "guide":
-      return "Guide"
-    case "host":
-      return b.hosts.find((h) => h.id === r.hostId)?.name ?? null
-    case "home":
-      return "Home"
-    case "plugin":
-    default:
-      return null
-  }
+  if (r.name === "task") return b.tasks[r.taskId]?.key ?? null
+  if (r.name === "board" || r.name === "projectSettings" || r.name === "learn" || r.name === "images" || r.name === "projectAssistant")
+    return b.projects.find((p) => p.id === r.projectId)?.name ?? null
+  if (r.name === "group") return r.group
+  if (r.name === "profile" || r.name === "assistant" || r.name === "profileLearn") return r.profile
+  if (r.name === "host") return b.hosts.find((h) => h.id === r.hostId)?.name ?? null
+  return STATIC_LABELS[r.name] ?? null
 }
 
-/** The link back to the page the plugin's pages were opened from. */
 function BackLink({ to }: { to: string }) {
   const label = useBoard((b) => backLabel(b, to))
   return (

@@ -1,20 +1,26 @@
 import { clsx } from "clsx"
 import { FolderGit2 } from "lucide-react"
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from "react"
-import { STATUSES } from "@huntaway/client"
 import { mayMention, refItems, refMatches, refMentions, refPick, refTyped, type RefItem, type RefMention } from "../../refCompletion"
-
-import { StatusIcon } from "../ui"
 import { useBoard } from "../../state/board"
+import { StatusIcon, statusLabel } from "../ui"
 
 export type RefCompletion = ReturnType<typeof useRefCompletion>
+type Owner = { host_id: string; profile_id: string } | null
 
-/**
- * `@` completion of projects and tasks for a text area (HA-303, see refCompletion.ts): the message box of a task's
- * agent and the new task dialog's description. `caret` is null while the field isn't focused; `apply` puts the text
- * with the picked key in it, and the caret after it. `onKeyDown` takes the list's keys (and says when it took one), so
- * Enter picks rather than sends while the list is open.
- */
+function useRefList(enabled: boolean, owner: Owner) {
+  const profiles = useBoard((s) => s.profiles)
+  const projects = useBoard((s) => s.projects)
+  const tasks = useBoard((s) => s.tasks)
+  const host = owner?.host_id
+  const profile = owner?.profile_id
+  return useMemo(
+    () =>
+      enabled && host !== undefined && profile !== undefined ? refItems(profiles, projects, Object.values(tasks), { host_id: host, profile_id: profile }) : [],
+    [enabled, host, profile, profiles, projects, tasks],
+  )
+}
+
 export function useRefCompletion({
   text,
   caret,
@@ -23,17 +29,13 @@ export function useRefCompletion({
 }: {
   text: string
   caret: number | null
-  /** The profile whose agent reads what's written: its own board's keys go in as they are, others' qualified. */
-  owner: { host_id: string; profile_id: string } | null
+  owner: Owner
   apply: (text: string, caret: number) => void
 }) {
   const [lit, setLit] = useState(0)
-  // The `@` whose list Escape closed, which stays closed until the text changes.
   const [closedAt, setClosedAt] = useState<number | null>(null)
   const typed = caret == null || !owner ? null : refTyped(text, caret)
   const active = typed && typed.start !== closedAt ? typed : null
-  // A change of the text opens a closed list again, and a new `@` (or what's typed after it) lights its first item: as
-  // the text and the `@` change, while this renders.
   const [seenText, setSeenText] = useState(text)
   if (seenText !== text) {
     setSeenText(text)
@@ -46,19 +48,7 @@ export function useRefCompletion({
     setLit(0)
   }
 
-  const profiles = useBoard((s) => s.profiles)
-  const projects = useBoard((s) => s.projects)
-  const tasks = useBoard((s) => s.tasks)
-  const on = !!active
-  const ownerHost = owner?.host_id
-  const ownerProfile = owner?.profile_id
-  const items = useMemo(
-    () =>
-      on && ownerHost !== undefined && ownerProfile !== undefined
-        ? refItems(profiles, projects, Object.values(tasks), { host_id: ownerHost, profile_id: ownerProfile })
-        : [],
-    [on, ownerHost, ownerProfile, profiles, projects, tasks],
-  )
+  const items = useRefList(!!active, owner)
   const matches = active ? refMatches(items, active.query) : []
   const open = !!active && matches.length > 0
   const hl = Math.min(lit, matches.length - 1)
@@ -69,7 +59,6 @@ export function useRefCompletion({
     apply(r.text, r.caret)
   }
 
-  /** Handles the list's keys while it's open; true when the key was its. */
   const onKeyDown = (e: KeyboardEvent) => {
     if (!open || e.nativeEvent.isComposing) return false
     if (e.key === "ArrowDown" || e.key === "ArrowUp") {
@@ -84,7 +73,6 @@ export function useRefCompletion({
       return true
     }
     if (e.key === "Escape") {
-      // Closes the list, not the dialog or the task panel.
       e.preventDefault()
       e.stopPropagation()
       setClosedAt(active?.start ?? null)
@@ -96,35 +84,16 @@ export function useRefCompletion({
   return { open, matches, lit: hl, setLit, pick, onKeyDown, at: active?.start ?? null }
 }
 
-/**
- * The keys in `text` that name a project or task `owner`'s agents can use (HA-400, see refMentions), to show them as
- * read: only the key goes to the agent, which looks it up with the board's tools.
- */
-export function useRefMentions(text: string, owner: { host_id: string; profile_id: string } | null): RefMention[] {
-  const profiles = useBoard((s) => s.profiles)
-  const projects = useBoard((s) => s.projects)
-  const tasks = useBoard((s) => s.tasks)
-  // The board's tasks are only gone through when something in the text could be a key.
-  const may = !!owner && mayMention(text)
-  const ownerHost = owner?.host_id
-  const ownerProfile = owner?.profile_id
-  const items = useMemo(
-    () =>
-      may && ownerHost !== undefined && ownerProfile !== undefined
-        ? refItems(profiles, projects, Object.values(tasks), { host_id: ownerHost, profile_id: ownerProfile })
-        : [],
-    [may, ownerHost, ownerProfile, profiles, projects, tasks],
-  )
+export function useRefMentions(text: string, owner: Owner): RefMention[] {
+  const items = useRefList(!!owner && mayMention(text), owner)
   return useMemo(() => refMentions(text, items), [text, items])
 }
 
-/** What a mention's chip and highlight say of it when pointed at. */
 export const mentionTitle = (m: RefItem) =>
   m.kind === "project"
     ? `Project ${m.title}: its agent reads the key ${m.value}, and can look the project up on the board`
     : `${m.title}${m.project ? ` (${m.project.name})` : ""}: its agent reads the key ${m.value}, and can look the task up on the board`
 
-/** The projects and tasks a text mentions, each once: its key in the accent colour, then its name or title. */
 export function RefChips({ mentions, className }: { mentions: RefMention[]; className?: string | undefined }) {
   const items = [...new Map(mentions.map((m) => [m.item.value, m.item])).values()]
   if (!items.length) return null
@@ -146,9 +115,6 @@ export function RefChips({ mentions, className }: { mentions: RefMention[]; clas
   )
 }
 
-const STATUS_LABEL = Object.fromEntries(STATUSES.map((s) => [s.id, s.label]))
-
-// What's copied from the text area to the mirror that finds where its caret is.
 const MIRRORED = [
   "boxSizing",
   "width",
@@ -174,7 +140,6 @@ const MIRRORED = [
   "textTransform",
 ] as const
 
-/** Where in the window the character at `index` of `ta` is drawn, as a box one line high. */
 export function caretRect(ta: HTMLTextAreaElement, index: number) {
   const cs = getComputedStyle(ta)
   const div = document.createElement("div")
@@ -193,7 +158,6 @@ export function caretRect(ta: HTMLTextAreaElement, index: number) {
   return { left, top, bottom: top + lineHeight, box }
 }
 
-/** The `@` list, by the caret of `input`: fixed to the window, under the caret or over it where there's more room. */
 export function RefMenu({ refs, input }: { refs: RefCompletion; input: RefObject<HTMLTextAreaElement | null> }) {
   const list = useRef<HTMLDivElement>(null)
   const { open, matches, lit, setLit, pick, at } = refs
@@ -220,7 +184,6 @@ export function RefMenu({ refs, input }: { refs: RefCompletion; input: RefObject
     }
   })
   useEffect(() => {
-    // The lit item (`lit`), shown in the list once it opens.
     if (open && lit >= 0) list.current?.querySelector("[aria-selected=true]")?.scrollIntoView({ block: "nearest" })
   }, [lit, open])
   if (!open) return null
@@ -230,7 +193,6 @@ export function RefMenu({ refs, input }: { refs: RefCompletion; input: RefObject
       role="listbox"
       aria-label="Projects and tasks"
       className="fixed z-50 w-[26rem] max-w-[calc(100vw-16px)] overflow-y-auto rounded-lg border border-line-strong bg-panel-2 p-1 shadow-xl shadow-black/50"
-      // Keeps the text area focused, so picking doesn't close the list first.
       onMouseDown={(e) => e.preventDefault()}
     >
       {matches.map((m, i) => (
@@ -247,7 +209,7 @@ export function RefMenu({ refs, input }: { refs: RefCompletion; input: RefObject
           <code className="shrink-0 font-mono text-[12px] text-accent">{m.value}</code>
           <span className="min-w-0 flex-1 truncate">{m.title}</span>
           <span className="shrink-0 text-[11px] text-faint">
-            {m.kind === "project" ? "project" : [m.status && STATUS_LABEL[m.status], m.project?.name].filter(Boolean).join(" · ")}
+            {m.kind === "project" ? "project" : [m.status && statusLabel(m.status), m.project?.name].filter(Boolean).join(" · ")}
           </span>
         </div>
       ))}

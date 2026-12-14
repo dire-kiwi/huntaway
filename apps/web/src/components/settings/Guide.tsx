@@ -9,32 +9,26 @@ import remarkGfm from "remark-gfm"
 import { GUIDE_PAGES, guideLink, headings, isGuidePage, loadGuidePage, namedPage, REPO_URL, slug } from "../../guide"
 import { href } from "../../router"
 import { navigate } from "../../state/route"
-import { MenuButton, Select } from "../ui"
-import { openGuide, scrollToHeading } from "./GuideLink"
 import { WindowControlsSpace } from "../layout/WindowControls"
+import { MenuButton } from "../ui"
+import { openGuide, scrollToHeading } from "./GuideLink"
+import { SelectOpts } from "./parts"
 
-/** A heading's text, for its anchor. */
-function textOf(node: ReactNode): string {
-  return Children.toArray(node)
+const textOf = (node: ReactNode): string =>
+  Children.toArray(node)
     .map((c) => (typeof c === "string" || typeof c === "number" ? String(c) : isValidElement<{ children?: ReactNode }>(c) ? textOf(c.props.children) : ""))
     .join("")
-}
 
-/** The open page, and the element it scrolls in: what the page's links need. */
 const PageContext = createContext<{ page: string; root: RefObject<HTMLElement | null> }>({ page: "", root: { current: null } })
 
-/** A heading, with its anchor. */
-function heading(Tag: "h1" | "h2" | "h3" | "h4"): (props: { children?: ReactNode }) => ReactNode {
-  return function Heading({ children }) {
-    return (
-      <Tag id={slug(textOf(children))} className="scroll-mt-4">
-        {children}
-      </Tag>
-    )
-  }
-}
+const heading =
+  (Tag: "h1" | "h2" | "h3" | "h4") =>
+  ({ children }: { children?: ReactNode }) => (
+    <Tag id={slug(textOf(children))} className="scroll-mt-4">
+      {children}
+    </Tag>
+  )
 
-/** A link: to another place in the guide, opened in the app, or out of it. */
 function GuideAnchor({ href: to, children }: { href?: string | undefined; children?: ReactNode }) {
   const { page, root } = useContext(PageContext)
   if (!to) return <a>{children}</a>
@@ -55,7 +49,6 @@ function GuideAnchor({ href: to, children }: { href?: string | undefined; childr
   )
 }
 
-/** Code; `hosts.md` in the text names another page: a link to it. */
 function GuideCode({ children, className }: { children?: ReactNode; className?: string | undefined }) {
   const { page, root } = useContext(PageContext)
   const named = !className && typeof children === "string" ? namedPage(children) : null
@@ -74,7 +67,6 @@ const components: Components = {
   h4: heading("h4"),
   a: ({ href: to, children }) => <GuideAnchor href={to}>{children}</GuideAnchor>,
   code: ({ children, className }) => <GuideCode className={className}>{children}</GuideCode>,
-  // A picture is a link to it rather than loaded, as in threads (the guide has none of its own).
   img: ({ src, alt }) => (
     <a href={typeof src === "string" ? src : undefined} target="_blank" rel="noreferrer">
       {alt || String(src)}
@@ -82,28 +74,23 @@ const components: Components = {
   ),
 }
 
-/** A page's markdown (null for one the guide hasn't got, or that didn't load), read while it's open. */
 const guidePage = Atom.family((page: string) =>
   Atom.make(Effect.tryPromise({ try: () => loadGuidePage(page), catch: () => null }).pipe(Effect.orElseSucceed(() => null))),
 )
 
-/** The guide (docs/guide), a page at a time, with its pages and the open page's sections beside it. */
 export function Guide({ page: wanted }: { page?: string | undefined }) {
   const page = wanted ?? GUIDE_PAGES[0].page
   const main = useRef<HTMLElement>(null)
   const text = useAtomValue(guidePage(page))
   const loaded = AsyncResult.isSuccess(text) ? text.value : undefined
-  // Once the page is in, to the heading the link named (`/guide/workflows#column`).
   useEffect(() => {
     if (loaded != null) scrollToHeading(window.location.hash.slice(1) || undefined, main.current)
   }, [loaded])
-  // Back and Forward between headings of the same page.
   useEffect(() => {
     const back = (): void => scrollToHeading(window.location.hash.slice(1) || undefined, main.current)
     window.addEventListener("popstate", back)
     return () => window.removeEventListener("popstate", back)
   }, [])
-
   const sections = useMemo(() => (loaded ? headings(loaded) : []), [loaded])
   const pageContext = useMemo(() => ({ page, root: main }), [page])
 
@@ -112,21 +99,14 @@ export function Guide({ page: wanted }: { page?: string | undefined }) {
       <header className="drag flex h-12 shrink-0 items-center gap-3 border-b border-line px-5 narrow:px-3">
         <MenuButton />
         <h1 className="text-[14px] font-semibold">Guide</h1>
-        {/* Only in the narrow layout, where the sidebar's list of pages is hidden. The div hides it: Select's own
-            display would win over a `hidden` in its class. */}
         <div className="no-drag hidden min-w-0 narrow:flex">
-          <Select
+          <SelectOpts
             aria-label="Guide page"
             className="min-w-0 rounded-md border border-line bg-panel px-2 py-1 text-[12px]"
             value={page}
             onChange={(v) => navigate({ name: "guide", page: v })}
-          >
-            {GUIDE_PAGES.map((p) => (
-              <option key={p.page} value={p.page}>
-                {p.title}
-              </option>
-            ))}
-          </Select>
+            options={GUIDE_PAGES.map((p) => [p.page, p.title])}
+          />
         </div>
         <a
           href={`${REPO_URL}docs/guide/${page}.md`}

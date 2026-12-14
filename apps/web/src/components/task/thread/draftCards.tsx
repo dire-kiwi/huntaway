@@ -6,33 +6,12 @@ import { useAction } from "../../../state/mutation"
 import { Button, Input, Textarea } from "../../ui"
 import { editedInput, eventWhen, mailEdit, mailFrameDoc, type Draft, type EventDraft, type MailDraft, type MailEdit } from "./drafts"
 import { answerPrompt } from "./promptAnswers"
+import { Frame, Outcome } from "./requestCards"
 import type { PromptData } from "./threadModel"
 
-// The "Show outgoing mail and events as drafts" experiment (Settings → Experiments, docs/plan/09-frontend.md): a
-// prompt for a tool a person reads as a message, drawn as that message (drafts.ts reads it). A mail is sent
-// (**Send**, the prompt's Allow) or discarded (Deny), and on Claude Code edited first: its To, Cc, Bcc, Subject and
-// body go back as the tool's input (`permissions.answer`'s `input`, Claude's `updatedInput`). An event is added or
-// changed, or discarded. _Always allow_ stays where it is.
-
 const asker = (data: PromptData) => askerName(data.agent)
+const listed = (xs: ReadonlyArray<string>) => (xs.length <= 1 ? (xs[0] ?? "") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1] ?? ""}`)
 
-/** What became of a draft, once it's settled. */
-function Settled({ data, allowed }: { data: PromptData; allowed: string }) {
-  const tone = data.status === "allowed" ? "good" : data.status === "denied" || data.status === "skipped" ? "bad" : "plain"
-  const said = data.status === "allowed" ? allowed : data.status === "denied" ? "discarded" : data.status === "skipped" ? "not sent" : data.status
-  return (
-    <span
-      className={clsx(
-        "ml-auto shrink-0 rounded px-1.5 py-0.5 text-[11px]",
-        tone === "good" ? "bg-emerald-500/10 text-emerald-300" : tone === "bad" ? "bg-red-500/10 text-red-300" : "bg-white/5 text-faint",
-      )}
-    >
-      {said}
-    </span>
-  )
-}
-
-/** A row of a mail's or an event's: its label, and what it says. */
 function Row({ label, children }: { label: ReactNode; children: ReactNode }) {
   return (
     <div className="flex items-baseline gap-2 py-0.5">
@@ -42,11 +21,6 @@ function Row({ label, children }: { label: ReactNode; children: ReactNode }) {
   )
 }
 
-/**
- * A mail's HTML body in a frame of its own, as the board's documents are: sandboxed without scripts, under a policy
- * that loads nothing from elsewhere (drafts.ts' MAIL_CSP). It's of the page's origin only so the page can size it to
- * its content; without scripts it can do nothing with that.
- */
 function HtmlBody({ html }: { html: string }) {
   const [height, setHeight] = useState(120)
   return (
@@ -65,7 +39,6 @@ function HtmlBody({ html }: { html: string }) {
   )
 }
 
-/** The mail as it would go out, or the fields to edit it in. */
 function MailView({ mail, edit, onEdit }: { mail: MailDraft; edit: MailEdit | null; onEdit: (e: MailEdit) => void }) {
   const field = (k: keyof MailEdit, label: string) => (
     <Row label={label}>
@@ -123,144 +96,6 @@ function MailView({ mail, edit, onEdit }: { mail: MailDraft; edit: MailEdit | nu
   )
 }
 
-interface CardProps {
-  readonly data: PromptData
-  readonly hostId: string
-  /** Which subagent asked (PromptFrom). */
-  readonly from: ReactNode
-  /** Why it asks (PromptRule) and whether it was skipped. */
-  readonly footer: ReactNode
-}
-
-/** Allow (as `allow`), Always allow (unless a rule asks each time) and Discard, while it waits. */
-function Answers({
-  data,
-  busy,
-  error,
-  allow,
-  decide,
-  children,
-}: {
-  data: PromptData
-  busy: boolean
-  error: string | null
-  allow: ReactNode
-  decide: (d: "allow" | "allow_always" | "deny") => void
-  children?: ReactNode
-}) {
-  return (
-    <div className="mt-3 flex flex-wrap gap-2">
-      <Button size="sm" variant="primary" disabled={busy} onClick={() => decide("allow")} className="narrow:px-4">
-        {allow}
-      </Button>
-      {children}
-      {/* What an approval rule asks about is asked each time. */}
-      {!data.rule && (
-        <Button
-          size="sm"
-          disabled={busy}
-          onClick={() => decide("allow_always")}
-          className="narrow:order-last narrow:h-auto narrow:min-h-9 narrow:py-1.5 narrow:break-all narrow:whitespace-normal"
-        >
-          Always allow {data.tool_name} for this thread
-        </Button>
-      )}
-      <Button size="sm" variant="danger" disabled={busy} onClick={() => decide("deny")} className="narrow:px-4">
-        Discard
-      </Button>
-      {error && <span className="self-center text-xs text-red-400">{error}</span>}
-    </div>
-  )
-}
-
-/** A settled draft, shown in a line until it's opened. */
-function Folded({ summary, open, onToggle, children }: { summary: ReactNode; open: boolean; onToggle: () => void; children: ReactNode }) {
-  return (
-    <>
-      <button className="flex max-w-full items-center gap-1 text-left text-[12px] text-faint hover:text-muted" onClick={onToggle} aria-expanded={open}>
-        <ChevronRight size={12} className={clsx("shrink-0 transition-transform", open && "rotate-90")} />
-        <span className="truncate">{summary}</span>
-      </button>
-      {open && <div className="mt-1.5">{children}</div>}
-    </>
-  )
-}
-
-const MailCard = memo(function MailCard({ data, hostId, from, footer, mail }: CardProps & { mail: MailDraft }) {
-  const pending = data.status === "pending"
-  // Codex's (and an ACP agent's) approval says yes or no: it can't carry an edited mail.
-  const editable = data.agent !== "codex" && data.agent !== "acp"
-  const [edit, setEdit] = useState<MailEdit | null>(null)
-  const [open, setOpen] = useState(false)
-  const [{ busy, error }, run] = useAction()
-  const input = edit ? editedInput(data.input, mail, edit) : null
-  const decide = (decision: "allow" | "allow_always" | "deny") =>
-    void run(answerPrompt(hostId, data.request_id, decision !== "deny" && input !== null ? { decision, input } : { decision }))
-  const verb = mail.draft ? "save a draft" : "send a mail"
-  const pane = <MailView mail={mail} edit={pending ? edit : null} onEdit={setEdit} />
-  return (
-    <div
-      role="group"
-      aria-label={mail.draft ? "Draft mail" : "Mail to send"}
-      className={clsx("rounded-lg border p-3", pending ? "border-st-attention/50 bg-st-attention/[0.06]" : "border-line bg-panel/60")}
-    >
-      <div className="mb-2 flex items-center gap-2 text-[13px]">
-        <Mail size={15} className={pending ? "text-st-attention" : "text-faint"} />
-        <span className={pending ? "text-fg" : "text-muted"}>{pending ? `${asker(data)} wants to ${verb}` : mail.draft ? "A draft" : "A mail"}</span>
-        {from}
-        {!pending && <Settled data={data} allowed={mail.draft ? "saved" : "sent"} />}
-      </div>
-      {pending ? (
-        pane
-      ) : (
-        <Folded
-          open={open}
-          onToggle={() => setOpen(!open)}
-          summary={
-            <>
-              To {mail.to || "(nobody)"}
-              {mail.subject && ` · ${mail.subject}`}
-            </>
-          }
-        >
-          {pane}
-        </Folded>
-      )}
-      {pending && input !== null && <div className="mt-1.5 text-[12px] text-st-attention">Edited: it goes as you see it here.</div>}
-      {!pending && data.edited && (
-        <div className="mt-1.5 text-[12px] text-muted">{data.status === "allowed" ? (mail.draft ? "Saved" : "Sent") : "Allowed"} as you edited it.</div>
-      )}
-      {footer}
-      {pending && (
-        <Answers
-          data={data}
-          busy={busy}
-          error={error}
-          decide={decide}
-          allow={
-            <>
-              <Send size={13} /> {mail.draft ? "Save draft" : "Send"}
-              {input !== null && " as edited"}
-            </>
-          }
-        >
-          {editable &&
-            (edit ? (
-              <Button size="sm" variant="ghost" disabled={busy} onClick={() => setEdit(null)} title="Put the mail back as the agent wrote it">
-                Undo edits
-              </Button>
-            ) : (
-              <Button size="sm" disabled={busy} onClick={() => setEdit(mailEdit(mail))}>
-                <Pencil size={13} /> Edit
-              </Button>
-            ))}
-        </Answers>
-      )}
-    </div>
-  )
-})
-
-/** An event as it would be made, or the parts of one an update sets. */
 function EventView({ event }: { event: EventDraft }) {
   const when = eventWhen(event)
   return (
@@ -284,68 +119,188 @@ function EventView({ event }: { event: EventDraft }) {
   )
 }
 
-/** "the title, the time and the place". */
-const listed = (xs: ReadonlyArray<string>) => (xs.length <= 1 ? (xs[0] ?? "") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1] ?? ""}`)
+interface CardProps {
+  readonly data: PromptData
+  readonly hostId: string
+  readonly from: ReactNode
+  readonly footer: ReactNode
+}
 
-const EventCard = memo(function EventCard({ data, hostId, from, footer, event }: CardProps & { event: EventDraft }) {
+function DraftFrame({
+  data,
+  from,
+  footer,
+  label,
+  icon: Icon,
+  heading,
+  allowed,
+  summary,
+  pane,
+  note,
+  allow,
+  extra,
+  busy,
+  error,
+  decide,
+}: Omit<CardProps, "hostId"> & {
+  label: string
+  icon: typeof Mail
+  heading: string
+  allowed: string
+  summary: ReactNode
+  pane: ReactNode
+  note?: ReactNode
+  allow: ReactNode
+  extra?: ReactNode
+  busy: boolean
+  error: string | null
+  decide: (d: "allow" | "allow_always" | "deny") => void
+}) {
   const pending = data.status === "pending"
   const [open, setOpen] = useState(false)
-  const [{ busy, error }, run] = useAction()
-  const decide = (decision: "allow" | "allow_always" | "deny") => void run(answerPrompt(hostId, data.request_id, { decision }))
-  const create = event.action === "create"
-  const Icon = create ? CalendarPlus : CalendarClock
-  const pane = (
-    <>
-      {!create && (
-        <div className="mb-1.5 text-[12.5px] text-muted">
-          {event.changes.length ? `Changes ${listed(event.changes)}` : "Changes the event"}
-          {event.title ? "" : event.event ? ` of event ${event.event}` : ""}
-          {event.changes.length ? ", to:" : "."}
-        </div>
-      )}
-      {(create || event.changes.length > 0) && <EventView event={event} />}
-    </>
-  )
+  const tone = data.status === "allowed" ? "good" : data.status === "denied" || data.status === "skipped" ? "bad" : "plain"
+  const said = data.status === "allowed" ? allowed : data.status === "denied" ? "discarded" : data.status === "skipped" ? "not sent" : data.status
   return (
-    <div
-      role="group"
-      aria-label={create ? "Event to add" : "Event to change"}
-      className={clsx("rounded-lg border p-3", pending ? "border-st-attention/50 bg-st-attention/[0.06]" : "border-line bg-panel/60")}
-    >
+    <Frame pending={pending} tone="attention" label={label}>
       <div className="mb-2 flex items-center gap-2 text-[13px]">
         <Icon size={15} className={pending ? "text-st-attention" : "text-faint"} />
-        <span className={pending ? "text-fg" : "text-muted"}>
-          {pending ? `${asker(data)} wants to ${create ? "add an event" : "change an event"}` : create ? "An event" : "A change to an event"}
-        </span>
+        <span className={pending ? "text-fg" : "text-muted"}>{heading}</span>
         {from}
-        {!pending && <Settled data={data} allowed={create ? "added" : "changed"} />}
+        {!pending && <Outcome tone={tone}>{said}</Outcome>}
       </div>
       {pending ? (
         pane
       ) : (
-        <Folded open={open} onToggle={() => setOpen(!open)} summary={[event.title || "(untitled)", eventWhen(event)].filter(Boolean).join(" · ")}>
-          {pane}
-        </Folded>
+        <>
+          <button
+            className="flex max-w-full items-center gap-1 text-left text-[12px] text-faint hover:text-muted"
+            onClick={() => setOpen(!open)}
+            aria-expanded={open}
+          >
+            <ChevronRight size={12} className={clsx("shrink-0 transition-transform", open && "rotate-90")} />
+            <span className="truncate">{summary}</span>
+          </button>
+          {open && <div className="mt-1.5">{pane}</div>}
+        </>
       )}
+      {note}
       {footer}
       {pending && (
-        <Answers
-          data={data}
-          busy={busy}
-          error={error}
-          decide={decide}
-          allow={
-            <>
-              <Check size={13} /> {create ? "Add the event" : "Change the event"}
-            </>
-          }
-        />
+        <div className="mt-3 flex flex-wrap gap-2">
+          <Button size="sm" variant="primary" disabled={busy} onClick={() => decide("allow")} className="narrow:px-4">
+            {allow}
+          </Button>
+          {extra}
+          {!data.rule && (
+            <Button
+              size="sm"
+              disabled={busy}
+              onClick={() => decide("allow_always")}
+              className="narrow:order-last narrow:h-auto narrow:min-h-9 narrow:py-1.5 narrow:break-all narrow:whitespace-normal"
+            >
+              Always allow {data.tool_name} for this thread
+            </Button>
+          )}
+          <Button size="sm" variant="danger" disabled={busy} onClick={() => decide("deny")} className="narrow:px-4">
+            Discard
+          </Button>
+          {error && <span className="self-center text-xs text-red-400">{error}</span>}
+        </div>
       )}
-    </div>
+    </Frame>
+  )
+}
+
+const MailCard = memo(function MailCard({ data, hostId, from, footer, mail }: CardProps & { mail: MailDraft }) {
+  const pending = data.status === "pending"
+  const editable = data.agent !== "codex" && data.agent !== "acp"
+  const [edit, setEdit] = useState<MailEdit | null>(null)
+  const [{ busy, error }, run] = useAction()
+  const input = edit ? editedInput(data.input, mail, edit) : null
+  const decide = (decision: "allow" | "allow_always" | "deny") =>
+    void run(answerPrompt(hostId, data.request_id, decision !== "deny" && input !== null ? { decision, input } : { decision }))
+  return (
+    <DraftFrame
+      data={data}
+      from={from}
+      footer={footer}
+      label={mail.draft ? "Draft mail" : "Mail to send"}
+      icon={Mail}
+      heading={pending ? `${asker(data)} wants to ${mail.draft ? "save a draft" : "send a mail"}` : mail.draft ? "A draft" : "A mail"}
+      allowed={mail.draft ? "saved" : "sent"}
+      summary={`To ${mail.to || "(nobody)"}${mail.subject ? ` · ${mail.subject}` : ""}`}
+      pane={<MailView mail={mail} edit={pending ? edit : null} onEdit={setEdit} />}
+      note={
+        pending && input !== null ? (
+          <div className="mt-1.5 text-[12px] text-st-attention">Edited: it goes as you see it here.</div>
+        ) : !pending && data.edited ? (
+          <div className="mt-1.5 text-[12px] text-muted">{data.status === "allowed" ? (mail.draft ? "Saved" : "Sent") : "Allowed"} as you edited it.</div>
+        ) : null
+      }
+      allow={
+        <>
+          <Send size={13} /> {mail.draft ? "Save draft" : "Send"}
+          {input !== null && " as edited"}
+        </>
+      }
+      extra={
+        editable &&
+        (edit ? (
+          <Button size="sm" variant="ghost" disabled={busy} onClick={() => setEdit(null)} title="Put the mail back as the agent wrote it">
+            Undo edits
+          </Button>
+        ) : (
+          <Button size="sm" disabled={busy} onClick={() => setEdit(mailEdit(mail))}>
+            <Pencil size={13} /> Edit
+          </Button>
+        ))
+      }
+      busy={busy}
+      error={error}
+      decide={decide}
+    />
   )
 })
 
-/** A prompt for a tool a person reads as a message (`draft`, from drafts.ts' `draftOf`), drawn as that message. */
+const EventCard = memo(function EventCard({ data, hostId, from, footer, event }: CardProps & { event: EventDraft }) {
+  const pending = data.status === "pending"
+  const [{ busy, error }, run] = useAction()
+  const decide = (decision: "allow" | "allow_always" | "deny") => void run(answerPrompt(hostId, data.request_id, { decision }))
+  const create = event.action === "create"
+  return (
+    <DraftFrame
+      data={data}
+      from={from}
+      footer={footer}
+      label={create ? "Event to add" : "Event to change"}
+      icon={create ? CalendarPlus : CalendarClock}
+      heading={pending ? `${asker(data)} wants to ${create ? "add an event" : "change an event"}` : create ? "An event" : "A change to an event"}
+      allowed={create ? "added" : "changed"}
+      summary={[event.title || "(untitled)", eventWhen(event)].filter(Boolean).join(" · ")}
+      pane={
+        <>
+          {!create && (
+            <div className="mb-1.5 text-[12.5px] text-muted">
+              {event.changes.length ? `Changes ${listed(event.changes)}` : "Changes the event"}
+              {event.title ? "" : event.event ? ` of event ${event.event}` : ""}
+              {event.changes.length ? ", to:" : "."}
+            </div>
+          )}
+          {(create || event.changes.length > 0) && <EventView event={event} />}
+        </>
+      }
+      allow={
+        <>
+          <Check size={13} /> {create ? "Add the event" : "Change the event"}
+        </>
+      }
+      busy={busy}
+      error={error}
+      decide={decide}
+    />
+  )
+})
+
 export function DraftCard({ draft, ...props }: CardProps & { draft: Draft }) {
   return draft.type === "mail" ? <MailCard {...props} mail={draft} /> : <EventCard {...props} event={draft} />
 }

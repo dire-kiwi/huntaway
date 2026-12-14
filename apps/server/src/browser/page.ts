@@ -1,64 +1,86 @@
 import { Effect, Option, Schema } from "effect"
 import { isRecord, jsonText, nextEvent, num, str } from "./cdp.ts"
 import type { CdpError, CdpEvent, CdpPage, CdpResult } from "./cdp.ts"
-import { parseKeys } from "./keys.ts"
 import { formatSnapshot, parseRef } from "./snapshot.ts"
 
-// What the agent does with a page (HE-62), over CDP alone, so a headless Chrome's page and the desktop app's <webview>
-// are driven the same way: load an address, read the page as an outline with refs, click, type, press keys, scroll,
-// run a script, take a picture. An action that starts a navigation waits for the new page to load (at most
-// `LOAD_TIMEOUT`); one that doesn't returns at once.
-
-/** The agent's action can't be done as asked: what to tell it. */
-export class PageRefused extends Schema.TaggedError<PageRefused, { readonly brand: unique symbol }>()("PageRefused", {
-  reason: Schema.String,
-}) {}
-
+export class PageRefused extends Schema.TaggedError<PageRefused, { readonly brand: unique symbol }>()("PageRefused", { reason: Schema.String }) {}
 export const LOAD_TIMEOUT = "15 seconds"
-/** How long an action waits to see whether it started a navigation. */
-const NAVIGATION_START = "400 millis"
+export type PageInfo = { readonly url: string; readonly title: string }
 
-export interface PageInfo {
-  readonly url: string
-  readonly title: string
+const SHIFT = 8
+const MODIFIERS: Readonly<Record<string, number>> = { Alt: 1, Control: 2, Ctrl: 2, Meta: 4, Command: 4, Cmd: 4, Shift: SHIFT }
+type KeyDef = { readonly key: string; readonly code: string; readonly keyCode: number; readonly text?: string }
+const NAMED: Readonly<Record<string, KeyDef>> = {
+  ...Object.fromEntries(
+    "Tab:9 Escape:27 Backspace:8 Delete:46 ArrowUp:38 ArrowDown:40 ArrowLeft:37 ArrowRight:39 Home:36 End:35 PageUp:33 PageDown:34 Insert:45"
+      .split(" ")
+      .map((e) => {
+        const [code, n] = e.split(":")
+        return [code, { key: code, code, keyCode: Number(n) }]
+      }),
+  ),
+  Enter: { key: "Enter", code: "Enter", keyCode: 13, text: "\r" },
+  Space: { key: " ", code: "Space", keyCode: 32, text: " " },
+  ...Object.fromEntries(Array.from({ length: 12 }, (_, i) => [`F${i + 1}`, { key: `F${i + 1}`, code: `F${i + 1}`, keyCode: 112 + i }])),
+}
+const ALIASES: Readonly<Record<string, string>> = {
+  Esc: "Escape",
+  Return: "Enter",
+  Up: "ArrowUp",
+  Down: "ArrowDown",
+  Left: "ArrowLeft",
+  Right: "ArrowRight",
+  " ": "Space",
+}
+const parseKeys = (spec: string) => {
+  const parts = spec === "+" ? ["+"] : spec.split("+").filter(Boolean)
+  const last = parts.pop()
+  if (last === undefined) return null
+  let modifiers = 0
+  for (const m of parts) {
+    const bit = MODIFIERS[m]
+    if (bit === undefined) return null
+    modifiers |= bit
+  }
+  const upper = last.toUpperCase()
+  const def =
+    NAMED[ALIASES[last] ?? last] ??
+    (Array.from(last).length !== 1
+      ? null
+      : /^[a-z]$/iu.test(last)
+        ? { key: last, code: `Key${upper}`, keyCode: upper.charCodeAt(0), text: last }
+        : /^\d$/u.test(last)
+          ? { key: last, code: `Digit${last}`, keyCode: last.charCodeAt(0), text: last }
+          : { key: last, code: "", keyCode: 0, text: last })
+  return def === null
+    ? null
+    : { key: def.key, code: def.code, windowsVirtualKeyCode: def.keyCode, modifiers, text: (modifiers & ~SHIFT) === 0 ? def.text : undefined }
 }
 
+const refused = (reason: string) => new PageRefused({ reason })
 const isLoad = (e: CdpEvent) => e.method === "Page.loadEventFired"
-/** A navigation is over: its page loaded, or it came back from the back/forward cache, which fires no load. */
 const isSettled = (e: CdpEvent) => isLoad(e) || e.method === "Page.frameStoppedLoading" || e.method === "Page.navigatedWithinDocument"
 const isMainStart = (e: CdpEvent) =>
   e.method === "Page.frameStartedLoading" || (e.method === "Page.frameRequestedNavigation" && str(e.params, "disposition") === "currentTab")
-
-/** The main frame's new document has committed. */
 const isMainCommit = (e: CdpEvent) => e.method === "Page.frameNavigated" && isRecord(e.params["frame"]) && e.params["frame"]["parentId"] === undefined
-
-/** Stop the page's loading (best effort). */
 const stop = (page: CdpPage) => page.send("Page.stopLoading", {}, "5 seconds").pipe(Effect.ignore)
 
-/** What a page needs on before it's driven (each call is safe to repeat). */
 export const preparePage = (page: CdpPage) =>
-  Effect.all([page.send("Page.enable"), page.send("Runtime.enable"), page.send("DOM.enable"), page.send("Accessibility.enable")], {
-    concurrency: 1,
-    discard: true,
-  })
+  Effect.forEach(["Page", "Runtime", "DOM", "Accessibility"], (d) => page.send(`${d}.enable`), { concurrency: 1, discard: true })
 
-/** The page's address and title. */
 export const pageInfo = (page: CdpPage): Effect.Effect<PageInfo, CdpError> =>
   Effect.map(page.send("Runtime.evaluate", { expression: "[location.href, document.title]", returnByValue: true }), (r) => {
     const v = isRecord(r["result"]) ? r["result"]["value"] : undefined
     return Array.isArray(v) ? { url: String(v[0] ?? ""), title: String(v[1] ?? "") } : { url: "", title: "" }
   })
 
-/** Run `action`; if it starts a navigation of the page, wait for that page to load. */
 const settling = <A, E>(page: CdpPage, action: Effect.Effect<A, E>) =>
   Effect.scoped(
     Effect.gen(function* () {
       const sub = yield* page.subscribe
       const out = yield* action
-      const started = yield* nextEvent(page, sub, (e) => isMainStart(e) || isLoad(e), NAVIGATION_START)
+      const started = yield* nextEvent(page, sub, (e) => isMainStart(e) || isLoad(e), "400 millis")
       if (Option.isNone(started) || isLoad(started.value)) return out
-      // Until a navigation commits, Chrome holds every later command of the page's: one to a host that never answers
-      // is stopped, so the page doesn't stay stuck.
       const next = yield* nextEvent(page, sub, (e) => isSettled(e) || isMainCommit(e), LOAD_TIMEOUT)
       if (Option.isNone(next)) yield* stop(page)
       else if (!isSettled(next.value)) yield* nextEvent(page, sub, isSettled, LOAD_TIMEOUT)
@@ -66,72 +88,52 @@ const settling = <A, E>(page: CdpPage, action: Effect.Effect<A, E>) =>
     }),
   )
 
-/** Load `url` in the page; fails with the browser's reason when it can't (no such host, refused…). */
 export const navigate = (page: CdpPage, url: string) =>
   Effect.scoped(
     Effect.gen(function* () {
       const sub = yield* page.subscribe
-      // Chrome answers once the navigation commits, and holds the page's other commands until then: one that doesn't
-      // in time (a host that never answers) is stopped, so the page doesn't stay stuck.
       const r = yield* page
         .send("Page.navigate", { url }, LOAD_TIMEOUT)
-        .pipe(
-          Effect.catchTag("CdpError", (e) =>
-            Effect.andThen(stop(page), Effect.fail(new PageRefused({ reason: `${url} didn't load: ${e.reason}, so it was stopped.` }))),
-          ),
-        )
+        .pipe(Effect.catchTag("CdpError", (e) => Effect.andThen(stop(page), Effect.fail(refused(`${url} didn't load: ${e.reason}, so it was stopped.`)))))
       const failed = str(r, "errorText")
       if (failed !== "") {
-        // Chrome commits its error page for it next (naming the address in `unreachableUrl`): waited for, so the tab's
-        // address is settled when the agent is told.
         yield* nextEvent(page, sub, isMainCommit, "2 seconds")
-        return yield* new PageRefused({ reason: `${url} didn't load: ${failed}` })
+        return yield* refused(`${url} didn't load: ${failed}`)
       }
-      // A same-document navigation (only the #fragment changed) has no loader and fires no load event.
       if (str(r, "loaderId") !== "") yield* nextEvent(page, sub, isLoad, LOAD_TIMEOUT)
       return yield* Effect.void
     }),
   )
 
-/** Back, forward or reload. */
 export const history = (page: CdpPage, go: "back" | "forward" | "reload") =>
   Effect.gen(function* () {
     if (go === "reload") return yield* Effect.asVoid(settling(page, page.send("Page.reload")))
     const h = yield* page.send("Page.getNavigationHistory")
-    const entries = Array.isArray(h["entries"]) ? h["entries"] : []
-    const at = num(h, "currentIndex") + (go === "back" ? -1 : 1)
-    const entry: unknown = entries[at]
-    if (!isRecord(entry)) return yield* new PageRefused({ reason: `There's no page to go ${go} to.` })
+    const entry: unknown = (Array.isArray(h["entries"]) ? h["entries"] : [])[num(h, "currentIndex") + (go === "back" ? -1 : 1)]
+    if (!isRecord(entry)) return yield* refused(`There's no page to go ${go} to.`)
     return yield* Effect.asVoid(settling(page, page.send("Page.navigateToHistoryEntry", { entryId: num(entry, "id") })))
   })
 
-/** The page as an outline with refs. */
 export const snapshot = (page: CdpPage) =>
   Effect.map(page.send("Accessibility.getFullAXTree", {}), (r) => formatSnapshot(Array.isArray(r["nodes"]) ? r["nodes"] : []))
 
-/** The node a ref names, or why not. */
 const nodeOf = (ref: string) => {
   const id = parseRef(ref)
-  return id === null ? Effect.fail(new PageRefused({ reason: `${ref} isn't a ref: give one from the latest snapshot, like e12.` })) : Effect.succeed(id)
+  return id === null ? Effect.fail(refused(`${ref} isn't a ref: give one from the latest snapshot, like e12.`)) : Effect.succeed(id)
 }
+const domCall = (page: CdpPage, ref: string, backendNodeId: number, method: string) =>
+  page.send(method, { backendNodeId }).pipe(Effect.mapError((e) => refused(`${ref} isn't on the page any more (${e.reason}): take a new snapshot.`)))
 
-/** A ref that no longer names anything on the page. */
-const stale = (ref: string) => (e: CdpError) => new PageRefused({ reason: `${ref} isn't on the page any more (${e.reason}): take a new snapshot.` })
-
-/** The middle of what `ref` names, scrolled into view, in the page's CSS pixels. */
 const centreOf = (page: CdpPage, ref: string) =>
   Effect.gen(function* () {
-    const backendNodeId = yield* nodeOf(ref)
-    yield* page.send("DOM.scrollIntoViewIfNeeded", { backendNodeId }).pipe(Effect.mapError(stale(ref)))
-    const q = yield* page.send("DOM.getContentQuads", { backendNodeId }).pipe(Effect.mapError(stale(ref)))
+    const id = yield* nodeOf(ref)
+    yield* domCall(page, ref, id, "DOM.scrollIntoViewIfNeeded")
+    const q = yield* domCall(page, ref, id, "DOM.getContentQuads")
     const quad: unknown = Array.isArray(q["quads"]) ? q["quads"][0] : undefined
-    if (!Array.isArray(quad) || quad.length < 8) return yield* new PageRefused({ reason: `${ref} has no size on the page (hidden?), so it can't be clicked.` })
-    const xs = [0, 2, 4, 6].map((i) => Number(quad[i]))
-    const ys = [1, 3, 5, 7].map((i) => Number(quad[i]))
-    return { x: xs.reduce((a, b) => a + b, 0) / 4, y: ys.reduce((a, b) => a + b, 0) / 4 }
+    if (!Array.isArray(quad) || quad.length < 8) return yield* refused(`${ref} has no size on the page (hidden?), so it can't be clicked.`)
+    return { x: [0, 2, 4, 6].reduce((a, i) => a + Number(quad[i]), 0) / 4, y: [1, 3, 5, 7].reduce((a, i) => a + Number(quad[i]), 0) / 4 }
   })
 
-/** A click at `at` (CSS pixels) with the left button, `count` times quickly (2 for a double click). */
 export const clickAt = (page: CdpPage, at: { readonly x: number; readonly y: number }, count = 1, modifiers = 0) =>
   settling(
     page,
@@ -144,24 +146,17 @@ export const clickAt = (page: CdpPage, at: { readonly x: number; readonly y: num
     }),
   )
 
-/** Click what `ref` names. */
 export const click = (page: CdpPage, ref: string, count = 1) => Effect.flatMap(centreOf(page, ref), (at) => clickAt(page, at, count))
-
-/** Move the mouse over what `ref` names. */
 export const hover = (page: CdpPage, ref: string) =>
   Effect.flatMap(centreOf(page, ref), (at) => page.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: at.x, y: at.y }))
 
-const CLEAR = `function () {
-  if (this.isContentEditable) this.textContent = "";
-  else if ("value" in this) { this.value = ""; }
-  this.dispatchEvent(new Event("input", { bubbles: true }));
-}`
+const CLEAR =
+  'function(){if(this.isContentEditable)this.textContent="";else if("value"in this)this.value="";this.dispatchEvent(new Event("input",{bubbles:true}))}'
 
-/** Press `spec` ("Enter", "Control+a"). */
 export const press = (page: CdpPage, spec: string) =>
   Effect.gen(function* () {
     const k = parseKeys(spec)
-    if (k === null) return yield* new PageRefused({ reason: `${spec} isn't a key: use names like Enter, Tab, Escape, ArrowDown, a, Control+a, Shift+Tab.` })
+    if (k === null) return yield* refused(`${spec} isn't a key: use names like Enter, Tab, Escape, ArrowDown, a, Control+a, Shift+Tab.`)
     const base = { key: k.key, code: k.code, windowsVirtualKeyCode: k.windowsVirtualKeyCode, modifiers: k.modifiers }
     return yield* settling(
       page,
@@ -175,15 +170,14 @@ export const press = (page: CdpPage, spec: string) =>
     )
   })
 
-/** Type `text` into what `ref` names (focused first, emptied when `clear`), or wherever the focus is; Enter after when `submit`. */
 export const type = (page: CdpPage, ref: string | undefined, text: string, clear: boolean, submit: boolean) =>
   Effect.gen(function* () {
     if (ref !== undefined) {
-      const backendNodeId = yield* nodeOf(ref)
-      yield* page.send("DOM.scrollIntoViewIfNeeded", { backendNodeId }).pipe(Effect.mapError(stale(ref)))
-      yield* page.send("DOM.focus", { backendNodeId }).pipe(Effect.mapError(stale(ref)))
+      const id = yield* nodeOf(ref)
+      yield* domCall(page, ref, id, "DOM.scrollIntoViewIfNeeded")
+      yield* domCall(page, ref, id, "DOM.focus")
       if (clear) {
-        const r = yield* page.send("DOM.resolveNode", { backendNodeId }).pipe(Effect.mapError(stale(ref)))
+        const r = yield* domCall(page, ref, id, "DOM.resolveNode")
         const objectId = isRecord(r["object"]) ? str(r["object"], "objectId") : ""
         if (objectId !== "") yield* page.send("Runtime.callFunctionOn", { objectId, functionDeclaration: CLEAR })
       }
@@ -192,28 +186,28 @@ export const type = (page: CdpPage, ref: string | undefined, text: string, clear
     if (submit) yield* press(page, "Enter")
   })
 
-/** Scroll what `ref` names into view, or the page by `dx`, `dy` CSS pixels. */
 export const scroll = (page: CdpPage, ref: string | undefined, dx: number, dy: number): Effect.Effect<void, CdpError | PageRefused> =>
   ref !== undefined
-    ? Effect.flatMap(nodeOf(ref), (backendNodeId) =>
-        page.send("DOM.scrollIntoViewIfNeeded", { backendNodeId }).pipe(Effect.mapError(stale(ref)), Effect.asVoid),
-      )
+    ? Effect.flatMap(nodeOf(ref), (id) => Effect.asVoid(domCall(page, ref, id, "DOM.scrollIntoViewIfNeeded")))
     : Effect.gen(function* () {
         const m = yield* page.send("Page.getLayoutMetrics")
         const v = isRecord(m["cssVisualViewport"]) ? m["cssVisualViewport"] : undefined
-        const x = num(v, "clientWidth", 800) / 2
-        const y = num(v, "clientHeight", 600) / 2
-        yield* page.send("Input.dispatchMouseEvent", { type: "mouseWheel", x, y, deltaX: dx, deltaY: dy })
-        // The page scrolls on its next frames: the action is done once they're drawn (a hidden page draws none).
-        yield* page.send("Runtime.evaluate", { expression: AFTER_FRAMES, awaitPromise: true }, "1 second").pipe(Effect.ignore)
+        yield* page.send("Input.dispatchMouseEvent", {
+          type: "mouseWheel",
+          x: num(v, "clientWidth", 800) / 2,
+          y: num(v, "clientHeight", 600) / 2,
+          deltaX: dx,
+          deltaY: dy,
+        })
+        yield* page
+          .send(
+            "Runtime.evaluate",
+            { expression: "new Promise((d)=>requestAnimationFrame(()=>requestAnimationFrame(()=>d(true))))", awaitPromise: true },
+            "1 second",
+          )
+          .pipe(Effect.ignore)
       })
 
-const AFTER_FRAMES = "new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(true))))"
-
-/** The most of an evaluation's result given back. */
-const EVALUATE_MAX = 30_000
-
-/** Run `expression` in the page (awaiting a promise it gives) and say what it came to, or what it threw. */
 export const evaluate = (page: CdpPage, expression: string) =>
   Effect.gen(function* () {
     const r: CdpResult = yield* page.send("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true, userGesture: true }, LOAD_TIMEOUT)
@@ -225,8 +219,7 @@ export const evaluate = (page: CdpPage, expression: string) =>
     const result = isRecord(r["result"]) ? r["result"] : {}
     const value = "value" in result ? result["value"] : result["description"]
     const shown = value === undefined ? "undefined" : typeof value === "string" ? value : jsonText(value, true)
-    return { ok: true, text: shown.length > EVALUATE_MAX ? `${shown.slice(0, EVALUATE_MAX)}\n[… ${shown.length - EVALUATE_MAX} more characters]` : shown }
+    return { ok: true, text: shown.length > 30_000 ? `${shown.slice(0, 30_000)}\n[… ${shown.length - 30_000} more characters]` : shown }
   })
 
-/** A PNG of what the page shows now, base64. */
 export const screenshot = (page: CdpPage) => Effect.map(page.send("Page.captureScreenshot", { format: "png" }, "20 seconds"), (r) => str(r, "data"))

@@ -1,29 +1,19 @@
 import { clsx } from "clsx"
+import { Exit } from "effect"
 import { Loader2, X } from "lucide-react"
 import { createContext, useCallback, useContext, useEffect, useId, useRef, useState, type ReactNode } from "react"
-import { Button, IconButton, isSubmitShortcut } from "./controls"
-import { Exit } from "effect"
 import { errorText, exitError } from "../../state/mutation"
+import { Button, IconButton, isSubmitShortcut } from "./controls"
 
-/** The fields, buttons and links in `el` that Tab stops at, in order. */
-function focusables(el: HTMLElement): HTMLElement[] {
-  const sel =
-    "a[href], button:not([disabled]), input:not([disabled]):not([type=hidden]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex='-1'])"
-  return [...el.querySelectorAll<HTMLElement>(sel)].filter((f) => !f.hidden && f.getClientRects().length > 0)
-}
+const FOCUSABLE =
+  "a[href], button:not([disabled]), input:not([disabled]):not([type=hidden]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex='-1'])"
 
-/** Whether this dialog is the one on top (a dialog can open another). */
+const focusables = (el: HTMLElement) => [...el.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((f) => !f.hidden && f.getClientRects().length > 0)
 const topModal = (el: HTMLElement) => [...document.querySelectorAll("[data-modal]")].at(-1) === el.parentElement
-
 const InModal = createContext(false)
 
-/**
- * A dialog's buttons (with the error above them): in a dialog too tall for the window, they stay at its bottom while its
- * fields scroll. Outside a dialog (a form also shown on a page) it's a plain div.
- */
 export function ModalFooter({ className, children }: { className?: string | undefined; children: ReactNode }) {
   const inModal = useContext(InModal)
-  // The negative margins and matching padding keep its place at rest, and cover the dialog's padding when it's stuck.
   return (
     <div className={clsx(inModal && "sticky bottom-0 -mx-4 -mt-3 -mb-4 bg-panel px-4 pt-3 pb-4 narrow:-mx-3 narrow:-mb-3 narrow:px-3 narrow:pb-3", className)}>
       {children}
@@ -40,40 +30,40 @@ export function Modal({
 }: {
   title: ReactNode
   onClose: () => void
-  /** Runs on Ctrl/Cmd+Enter anywhere while the dialog is open, not just inside its form. */
   onSubmit?: (() => void) | undefined
   children: ReactNode
   width?: string | undefined
 }) {
   const box = useRef<HTMLDivElement>(null)
   const titleId = useId()
+  const onCloseRef = useRef(onClose)
+  const onSubmitRef = useRef(onSubmit)
+  useEffect(() => {
+    onCloseRef.current = onClose
+    onSubmitRef.current = onSubmit
+  })
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      // A dialog opened from this one (a confirmation, say) takes the keys while it's open.
       if (box.current && !topModal(box.current)) return
-      // An Escape that closed something in the dialog (a setting's help kept open) doesn't close the dialog too.
-      if (e.key === "Escape" && e.defaultPrevented) return
-      if (e.key === "Escape") onClose()
-      else if (onSubmit && isSubmitShortcut(e)) {
-        // Stops the textarea newline, or a click on a focused button.
+      if (e.key === "Escape" && !e.defaultPrevented) {
         e.preventDefault()
-        onSubmit()
+        onCloseRef.current()
+      } else if (onSubmitRef.current && isSubmitShortcut(e)) {
+        e.preventDefault()
+        onSubmitRef.current()
       } else if (e.key === "Tab" && box.current) {
-        // Tab goes round the dialog's fields and buttons, not the page behind it.
         const all = focusables(box.current)
         const at = document.activeElement
         if (!all.length) return
-        const wraps = !box.current.contains(at) || (e.shiftKey ? at === all[0] || at === box.current : at === all[all.length - 1])
+        const wraps = !box.current.contains(at) || (e.shiftKey ? at === all[0] || at === box.current : at === all.at(-1))
         if (!wraps) return
         e.preventDefault()
-        ;(e.shiftKey ? all[all.length - 1] : all[0])?.focus()
+        ;(e.shiftKey ? all.at(-1) : all[0])?.focus()
       }
     }
     window.addEventListener("keydown", onKey)
     return () => window.removeEventListener("keydown", onKey)
-  }, [onClose, onSubmit])
-  // Focus goes into the dialog (unless a field in it took it), and back to where it was when it closes: what had it
-  // before the dialog's fields were there to take it.
+  }, [])
   const [before] = useState(() => (document.activeElement instanceof HTMLElement ? document.activeElement : null))
   useEffect(() => {
     const el = box.current
@@ -82,16 +72,13 @@ export function Modal({
       if (before?.isConnected && (!document.activeElement || document.activeElement === document.body || el?.contains(document.activeElement))) before.focus()
     }
   }, [before])
-  // A click on the backdrop closes the dialog, if it was pressed there too (not a drag out of a field) and nothing typed in
-  // it would be lost: a field marked `data-draft`, or a text field changed since it was first focused. Escape and the
-  // close button still close it.
   const pressed = useRef(false)
   const initial = useRef(new WeakMap<Element, string>())
   const hasDraft = () => {
     const el = box.current
     if (!el) return false
     if (el.querySelector("[data-draft]")) return true
-    return Array.from(el.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>("textarea, input")).some((f) => {
+    return [...el.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>("textarea, input")].some((f) => {
       const was = initial.current.get(f)
       return was !== undefined && f.value !== was
     })
@@ -131,7 +118,6 @@ export function Modal({
             <X size={15} />
           </IconButton>
         </div>
-        {/* No taller than the window: what doesn't fit scrolls, under the title. */}
         <div className="min-h-0 overflow-y-auto">
           <div className="p-4 narrow:p-3">
             <InModal.Provider value={true}>{children}</InModal.Provider>
@@ -142,28 +128,28 @@ export function Modal({
   )
 }
 
-/** A red box with an error in it. */
 export function ErrorBox({ children, className }: { children: ReactNode; className?: string | undefined }) {
   return <div className={clsx("rounded bg-red-500/10 p-2 text-[11.5px] whitespace-pre-wrap text-red-300", className)}>{children}</div>
 }
 
+export function ErrorBanner({ children, className }: { children: ReactNode; className?: string | undefined }) {
+  if (!children) return null
+  return <div className={clsx("rounded-md border border-red-500/25 bg-red-500/10 px-3 py-2 text-[12px] text-red-300", className)}>{children}</div>
+}
+
+export function EmptyBox({ children, className }: { children: ReactNode; className?: string | undefined }) {
+  return <div className={clsx("rounded-lg border border-dashed border-line p-6 text-center text-[12.5px] text-muted", className)}>{children}</div>
+}
+
 export type ConfirmProps = {
   title: ReactNode
-  /** What it does; fields (toggles, say) can go in it too. */
   body: ReactNode
-  /** The confirm button's label. */
   action: ReactNode
-  /** A red confirm button, for something that deletes or can't be undone. */
   danger?: boolean | undefined
-  /**
-   * Runs on confirm: the dialog closes once it has done, and shows why it failed: an `Exit` it resolves with that is a
-   * failure (`() => run(effect)` from `useAction`), or what it rejects with.
-   */
   onConfirm: () => unknown
   width?: string | undefined
 }
 
-/** Asks before doing something: Cancel, or `action`, which runs `onConfirm` with its button disabled meanwhile. */
 export function ConfirmModal({ title, body, action, danger, onConfirm, onClose, width = "max-w-md" }: ConfirmProps & { onClose: () => void }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -203,10 +189,8 @@ export function ConfirmModal({ title, body, action, danger, onConfirm, onClose, 
   )
 }
 
-/** `ask(…)` opens a `ConfirmModal`; render `dialog` where it goes. */
 export function useConfirm() {
   const [asking, setAsking] = useState<ConfirmProps | null>(null)
   const ask = useCallback((props: ConfirmProps) => setAsking(props), [])
-  const dialog = asking && <ConfirmModal {...asking} onClose={() => setAsking(null)} />
-  return { ask, dialog }
+  return { ask, dialog: asking && <ConfirmModal {...asking} onClose={() => setAsking(null)} /> }
 }

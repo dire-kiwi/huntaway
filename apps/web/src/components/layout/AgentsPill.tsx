@@ -8,10 +8,7 @@ import { SubagentStatusBadge } from "../task/thread/subagents"
 import { useThreadModel } from "../task/thread/threadView"
 import { useDismiss } from "../ui"
 
-/** The thread's subagents, newest first with the running ones on top, and how many are running and done. */
 export function useSubagentList(task: { readonly host_id: string; readonly id: string; readonly running: boolean }) {
-  // The thread's own model (itemModel builds it once for both): a long thread's window knows the subagents started
-  // before it, so the list has every one.
   const model = useThreadModel(task)
   return useMemo(() => {
     const list = [...model.subagents.values()].toReversed().toSorted((a, b) => Number(b.status === "running") - Number(a.status === "running"))
@@ -20,11 +17,9 @@ export function useSubagentList(task: { readonly host_id: string; readonly id: s
   }, [model.subagents])
 }
 
-/** How many of the thread's subagents are running and done. */
 export const subagentCounts = (running: number, settled: number) =>
   [running > 0 && `${running} running`, settled > 0 && `${settled} done`].filter(Boolean).join(" · ")
 
-/** The subagents as buttons that each show the subagent's own thread (after `onPick`, and `onReveal` to show the thread). */
 export function SubagentItems({
   task,
   list,
@@ -60,10 +55,6 @@ export function SubagentItems({
   ))
 }
 
-/**
- * Running/finished counts of the thread's subagents; opens a list that shows each one's own thread. Where the column
- * beside the thread is shown, the list is there instead (details/SubagentsSection.tsx, HE-112).
- */
 export function AgentsPill({
   task,
   onReveal,
@@ -75,14 +66,11 @@ export function AgentsPill({
 }) {
   const { list, running, settled } = useSubagentList(task)
   const [open, setOpen] = useState(false)
-  // In the narrow layout the list is a sheet along the window's bottom, drawn on the page's body: the header's row of
-  // controls fades its end out with a mask, which would hide it.
   const narrow = useNarrow()
   const menu = useRef<HTMLDivElement>(null)
   const root = useDismiss<HTMLDivElement>(open, () => setOpen(false), menu)
   const place = usePlace(root, open && !narrow)
-
-  if (list.length === 0) return null
+  if (!list.length) return null
   const items = <SubagentItems task={task} list={list} onPick={() => setOpen(false)} onReveal={onReveal} />
 
   return (
@@ -124,15 +112,6 @@ export function AgentsPill({
   )
 }
 
-/** How wide the list is, where there's room, and how far it stays from the edges of what would cut it off. */
-const WIDTH = 384
-const EDGE = 8
-
-/**
- * Where the list goes beside the pill (`root`) while it's `open`: under it, lined up with its right edge, unless that
- * would put it past what cuts it off on the left (the task dialog, the window), which can be close when there are many
- * controls after the pill; then as far right as fits. Null until it's measured.
- */
 function usePlace(root: RefObject<HTMLElement | null>, open: boolean): { left: number; width: number } | null {
   const [place, setPlace] = useState<{ left: number; width: number } | null>(null)
   useLayoutEffect(() => {
@@ -140,16 +119,16 @@ function usePlace(root: RefObject<HTMLElement | null>, open: boolean): { left: n
     const measure = () => {
       const el = root.current
       if (!el) return
-      let lo = EDGE
-      let hi = window.innerWidth - EDGE
+      let lo = 8
+      let hi = window.innerWidth - 8
       for (let p = el.parentElement; p; p = p.parentElement) {
         if (getComputedStyle(p).overflowX === "visible") continue
         const r = p.getBoundingClientRect()
-        lo = Math.max(lo, r.left + EDGE)
-        hi = Math.min(hi, r.right - EDGE)
+        lo = Math.max(lo, r.left + 8)
+        hi = Math.min(hi, r.right - 8)
       }
       const b = el.getBoundingClientRect()
-      const width = Math.min(WIDTH, hi - lo)
+      const width = Math.min(384, hi - lo)
       setPlace({ left: Math.max(lo, Math.min(b.right, hi) - width) - b.left, width })
     }
     measure()

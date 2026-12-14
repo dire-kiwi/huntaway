@@ -1,9 +1,11 @@
 import { clsx } from "clsx"
 import { ArrowUpDown, Check, ListFilter, Search, X } from "lucide-react"
-import { useCallback, useDeferredValue, useEffect, useId, useMemo, useRef, useState, type ReactNode, type RefObject } from "react"
+import { useCallback, useDeferredValue, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react"
 import { isArchived, STATUSES, type HostTask as Task } from "@huntaway/client"
 import type { Status } from "@huntaway/contracts"
+import { forPage, isShortcut } from "../../shortcuts"
 import { openTask } from "../../state/route"
+import { ContextMenu, StatusIcon, useClock, useDismiss } from "../ui"
 import {
   EMPTY_QUERY,
   filterCount,
@@ -21,20 +23,10 @@ import {
   type SortKey,
   type TaskKind,
 } from "./boardQuery"
-import { forPage, isShortcut } from "../../shortcuts"
-import { ContextMenu, StatusIcon, useClock } from "../ui"
 
 const BUTTON = "inline-flex h-7 items-center gap-1.5 rounded-md border px-2 text-xs font-medium transition-colors narrow:h-8"
 const BUTTON_STATE = (active: boolean) => (active ? "border-accent/50 bg-accent/10 text-fg" : "border-line text-muted hover:text-fg")
 
-/** How many tasks the search lists; it says how many more it found. */
-const SEARCH_LIMIT = 20
-
-/**
- * The board's search field, which lists the board's tasks it finds (their key, title, description, branch or project)
- * under it, to open one (HA-306): ↑ and ↓ pick one, Enter or a click opens it. "/" anywhere on the page goes to it;
- * Escape closes the list, then clears the field, then leaves it.
- */
 export function SearchBox({
   value,
   onChange: setValue,
@@ -46,20 +38,15 @@ export function SearchBox({
 }: {
   value: string
   onChange: (v: string) => void
-  /** The board's tasks, archived ones too. */
   tasks: Task[]
   keyOf: (t: Task) => string
   projectName: (t: Task) => string | undefined
-  /** Whether each task found says which project it's in (on a board of several). */
   showProject: boolean
-  /** Which edge of the field the list lines up with. */
   align?: "left" | "right" | undefined
 }) {
   const ref = useRef<HTMLInputElement>(null)
   const listRef = useRef<HTMLDivElement>(null)
   const [open, setOpen] = useState(false)
-  // The pick, and the search it was made in: a new search starts from the first again. They're kept together rather than
-  // the pick being reset by an effect, which can land after an arrow key pressed as the deferred list catches up (HA-320).
   const [chosen, setChosen] = useState({ text: "", i: 0 })
   const id = useId()
   useEffect(() => {
@@ -72,13 +59,11 @@ export function SearchBox({
     window.addEventListener("keydown", onKey)
     return () => window.removeEventListener("keydown", onKey)
   }, [])
-  // Typing goes on at once while a big board is searched.
   const text = useDeferredValue(value)
   const words = useMemo(() => searchWords(text), [text])
-  // Archived as the board has it (useBoardTasks's clock, by the minute).
   const now = useClock(60_000)
   const hits = useMemo(() => searchTasks(tasks, text, keyOf, projectName, (t) => isArchived(t, now)), [tasks, text, keyOf, projectName, now])
-  const shown = hits.slice(0, SEARCH_LIMIT)
+  const shown = hits.slice(0, 20)
   const at = Math.min(chosen.text === text ? chosen.i : 0, shown.length - 1)
   const setActive = (i: number) => setChosen({ text, i })
   const showing = open && words.length > 0
@@ -111,7 +96,6 @@ export function SearchBox({
         onBlur={() => setOpen(false)}
         onKeyDown={(e) => {
           if (e.key === "Escape") {
-            // Not on to a task panel or a dialog under it.
             e.preventDefault()
             if (showing) setOpen(false)
             else if (value) setValue("")
@@ -136,7 +120,6 @@ export function SearchBox({
       {value && (
         <button
           title="Clear the search"
-          // Keeps the field focused, to type another search.
           onMouseDown={(e) => e.preventDefault()}
           onClick={() => setValue("")}
           className="absolute top-1/2 right-1 flex h-5 w-5 -translate-y-1/2 items-center justify-center rounded text-faint hover:text-fg"
@@ -148,7 +131,6 @@ export function SearchBox({
         <div
           ref={listRef}
           data-modal
-          // A press in the list leaves the field focused (so it stays open), and a click on a task opens it.
           onMouseDown={(e) => e.preventDefault()}
           className={clsx(
             align === "right" ? "right-0" : "left-0",
@@ -158,8 +140,7 @@ export function SearchBox({
           <div id={`${id}-hits`} role="listbox" aria-label="Tasks found">
             {shown.map((h, i) => {
               const status = STATUSES.find((s) => s.id === h.task.status)?.label ?? h.task.status
-              const inName = words.every((w) => `${h.key}\n${h.task.title}`.toLowerCase().includes(w))
-              const more = inName ? undefined : snippet(h.task.description, words)
+              const more = words.every((w) => `${h.key}\n${h.task.title}`.toLowerCase().includes(w)) ? undefined : snippet(h.task.description, words)
               return (
                 <div
                   key={h.task.id}
@@ -205,28 +186,6 @@ export function SearchBox({
 
 export type FilterOption<T> = { id: T; label: string }
 
-/** Closes the popover in `ref` on a press outside it, or Escape (which then goes no further, so an open task panel stays). */
-function useDismiss(ref: RefObject<HTMLElement | null>, open: boolean, close: () => void) {
-  useEffect(() => {
-    if (!open) return undefined
-    const onDown = (e: MouseEvent) => {
-      if (!(e.target instanceof Node && ref.current?.contains(e.target))) close()
-    }
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return
-      e.preventDefault()
-      close()
-    }
-    window.addEventListener("mousedown", onDown, true)
-    window.addEventListener("keydown", onKey, true)
-    return () => {
-      window.removeEventListener("mousedown", onDown, true)
-      window.removeEventListener("keydown", onKey, true)
-    }
-  }, [ref, open, close])
-}
-
-/** A checkbox item of the filter menu. */
 const item = (key: string, checked: boolean, label: ReactNode, onSelect: () => void) => (
   <button
     key={key}
@@ -246,11 +205,7 @@ const item = (key: string, checked: boolean, label: ReactNode, onSelect: () => v
     {label}
   </button>
 )
-
-/** A heading in the filter menu. */
 const heading = (text: string) => <div className="px-2 pt-2 pb-1 text-[11px] font-medium tracking-wide text-faint uppercase first:pt-1">{text}</div>
-
-/** A filter in the filter bar, to take off. */
 const chip = (key: string, label: ReactNode, remove: () => void) => (
   <span key={key} className="inline-flex h-6 items-center gap-1 rounded-md border border-line bg-panel pr-0.5 pl-2 text-[12px] text-fg">
     {label}
@@ -260,7 +215,6 @@ const chip = (key: string, label: ReactNode, remove: () => void) => (
   </span>
 )
 
-/** The Filter button and its menu, which stays open while filters are picked. */
 export function FilterMenu({
   query,
   onChange,
@@ -273,15 +227,12 @@ export function FilterMenu({
   onChange: (q: BoardQuery) => void
   statuses: FilterOption<Status>[]
   kinds: TaskKind[]
-  /** Offered with two or more. */
   projects: FilterOption<string>[]
-  /** Which edge of the button the menu lines up with. */
   align?: "left" | "right" | undefined
 }) {
   const [open, setOpen] = useState(false)
-  const ref = useRef<HTMLDivElement>(null)
   const close = useCallback(() => setOpen(false), [])
-  useDismiss(ref, open, close)
+  const ref = useDismiss<HTMLDivElement>(open, close)
   const count = filterCount(query)
   return (
     <div ref={ref} className="relative">
@@ -344,10 +295,8 @@ export function FilterMenu({
   )
 }
 
-/** The Sort button: it names the sort when it isn't the board's own (manual) order. */
 export function SortMenu({ sort, onChange }: { sort: SortKey; onChange: (s: SortKey) => void }) {
   const [at, setAt] = useState<{ x: number; y: number } | null>(null)
-  // A press on the button closes the open menu (as one anywhere outside it does), so the click mustn't open it again.
   const wasOpen = useRef(false)
   const label = SORTS.find((s) => s.id === sort)?.label
   return (
@@ -377,10 +326,6 @@ export function SortMenu({ sort, onChange }: { sort: SortKey; onChange: (s: Sort
   )
 }
 
-/**
- * Below the header while anything is filtered: how many tasks show, and each filter, to take off one by one.
- * With `tools` (the search, filter and sort controls, on a board too narrow for them in its header), always, with them first.
- */
 export function FilterBar({
   query,
   onChange,

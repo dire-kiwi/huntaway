@@ -1,21 +1,8 @@
-// Threads for the browser checks: items and requests as the server's thread store keeps them, written into a test
-// server's database before the page opens the thread.
-//
-// Why the database: the board writes a thread only from an agent's run (Runs, plan task 2.5) and the board's own
-// messages around one, and this server has neither yet. The old checks served a thread from the page's side
-// (`routeThread` answered `/api/tasks/<id>/thread` from a feed); the thread now comes over the RPC websocket, so it is
-// put where the server reads it, as the old harness's `legacySubproject` wrote the database for what the API does not
-// make. A thread written this way is read by the next `threads.watch` (a snapshot is a read of the tables); a watcher
-// already open does not see it, so live updates wait for runs (the checks that need them are marked so).
 import { DatabaseSync } from "node:sqlite"
 import { join } from "node:path"
 
 const AT = "2026-11-01T09:00:00.000Z"
 
-/**
- * Appends `items` (and `requests`) to task `task`'s thread in `server`'s database, as `ThreadStore.append` would leave
- * them, and moves the thread's seq on by as many. Call it before the page opens the thread.
- */
 export function seedThread(server, task, items, requests = []) {
   const db = new DatabaseSync(join(server.dataDir, "board.db"))
   try {
@@ -46,15 +33,9 @@ export function seedThread(server, task, items, requests = []) {
   }
 }
 
-/** `n` replies of the agent's, `Reply <from>` first. */
 export const replies = (n, from = 0) =>
   Array.from({ length: n }, (_, i) => ({ id: `legacy:${from + i + 1}:0`, type: "assistant_message", text: `Reply ${from + i}` }))
 
-/**
- * A thread with one of each thing the thread draws from items: the user's message, the agent's Markdown and thinking,
- * tool calls (a command with its output, one that failed, an edit), a subagent with its own items, a notice, a
- * compaction and a turn's end; and the requests a run asks (a permission and a question), drawn as their cards.
- */
 export function sampleThread() {
   const items = [
     { id: "legacy:1", type: "user_message", text: "Find where the board keeps its config, and tidy it." },

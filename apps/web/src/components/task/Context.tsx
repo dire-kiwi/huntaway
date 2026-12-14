@@ -4,17 +4,13 @@ import { clsx } from "clsx"
 import { useState } from "react"
 import { Modal, timeAgo } from "../ui"
 
-// The breakdown of what is in the context (the old `api.context`, drawn by DetailLists) comes with `ContextMeter`
-// (2.8): until then the dialog shows the total the task carries, as the old one did before a breakdown came.
-
-/** "830", "84.2k", "1M". */
 export function tokens(n: number) {
   if (n < 1000) return String(n)
   if (n < 1_000_000) return `${+(n / 1000).toFixed(n < 10_000 ? 1 : 0)}k`
   return `${+(n / 1_000_000).toFixed(1)}M`
 }
 
-function percent(n: number, of: number) {
+const percent = (n: number, of: number) => {
   const p = (n / of) * 100
   return p > 0 && p < 1 ? "<1%" : `${Math.round(p)}%`
 }
@@ -25,7 +21,6 @@ const BUFFER = "repeating-linear-gradient(135deg, rgba(255,255,255,0.16) 0 2px, 
 
 type Segment = { id: string; name: string; tokens: number; fill: string; note?: string | undefined }
 
-/** Bar segments: used, then free, then the compact buffer. */
 function segments(ctx: ContextSummary): { max: number | null; used: number; bar: Segment[] } {
   const bar: Segment[] = [{ id: "used", name: "Used", tokens: ctx.tokens, fill: USED }]
   if (ctx.max_tokens) {
@@ -43,29 +38,26 @@ function segments(ctx: ContextSummary): { max: number | null; used: number; bar:
   return { max: ctx.max_tokens, used: ctx.tokens, bar }
 }
 
-/** Whether the agent is close to compacting (or to the end of its window). */
-function nearlyFull(ctx: ContextSummary) {
+const nearlyFull = (ctx: ContextSummary) => {
   const limit = ctx.compact_at ?? ctx.max_tokens
   return !!limit && ctx.tokens >= limit * 0.85
 }
 
-function summaryTitle(ctx: ContextSummary) {
-  const lines = [
+const summaryTitle = (ctx: ContextSummary) =>
+  [
     ctx.max_tokens
       ? `Context: ${tokens(ctx.tokens)} of ${tokens(ctx.max_tokens)} tokens (${percent(ctx.tokens, ctx.max_tokens)})`
       : `Context: ${tokens(ctx.tokens)} tokens`,
-  ]
-  if (ctx.compact_at) lines.push(`Compacts at ${tokens(ctx.compact_at)}`)
-  lines.push(`Updated ${timeAgo(ctx.updated_at)}`)
-  return lines.join("\n")
-}
+    ...(ctx.compact_at ? [`Compacts at ${tokens(ctx.compact_at)}`] : []),
+    `Updated ${timeAgo(ctx.updated_at)}`,
+  ].join("\n")
 
-/** How full the agent's context window is; opens the breakdown, like Claude Code's `/context`. */
 export function ContextPill({ task, className }: { task: Task; className?: string | undefined }) {
   const [open, setOpen] = useState(false)
   const ctx = task.context
   if (!ctx) return null
   const fill = ctx.max_tokens ? Math.min(100, (ctx.tokens / ctx.max_tokens) * 100) : null
+  const full = nearlyFull(ctx)
   return (
     <>
       <button
@@ -76,10 +68,10 @@ export function ContextPill({ task, className }: { task: Task; className?: strin
         Context
         {fill != null && (
           <span className="h-1 w-8 overflow-hidden rounded-full bg-white/[0.07]">
-            <span className={clsx("block h-full rounded-full", nearlyFull(ctx) ? "bg-st-attention" : "bg-accent")} style={{ width: `${fill}%` }} />
+            <span className={clsx("block h-full rounded-full", full ? "bg-st-attention" : "bg-accent")} style={{ width: `${fill}%` }} />
           </span>
         )}
-        <span className={clsx("tabular-nums", nearlyFull(ctx) ? "text-st-attention" : "text-faint")}>
+        <span className={clsx("tabular-nums", full ? "text-st-attention" : "text-faint")}>
           {ctx.max_tokens ? percent(ctx.tokens, ctx.max_tokens) : tokens(ctx.tokens)}
         </span>
       </button>
@@ -92,8 +84,6 @@ function ContextDialog({ ctx, onClose }: { ctx: ContextSummary; onClose: () => v
   const [hover, setHover] = useState<string | null>(null)
   const { max, used, bar } = segments(ctx)
   const hovered = bar.find((s) => s.id === hover)
-  const model = ctx.model
-
   return (
     <Modal title="Context usage" onClose={onClose} width="max-w-xl">
       <div className="max-h-[70vh] space-y-4 overflow-y-auto pr-1 text-[12.5px]">
@@ -101,7 +91,7 @@ function ContextDialog({ ctx, onClose }: { ctx: ContextSummary; onClose: () => v
           <div className="flex items-baseline gap-2">
             <span className="text-[20px] font-semibold tabular-nums">{max ? percent(used, max) : tokens(used)}</span>
             <span className="text-muted tabular-nums">{max ? `${tokens(used)} of ${tokens(max)} tokens` : "tokens"}</span>
-            {model && <span className="ml-auto truncate font-mono text-[11px] text-faint">{model}</span>}
+            {ctx.model && <span className="ml-auto truncate font-mono text-[11px] text-faint">{ctx.model}</span>}
           </div>
           {max ? (
             <>
@@ -130,7 +120,6 @@ function ContextDialog({ ctx, onClose }: { ctx: ContextSummary; onClose: () => v
             No breakdown yet. Claude Code agents send one at the end of each turn; Codex and ACP agents only report the total.
           </div>
         </div>
-
         <table className="w-full tabular-nums">
           <tbody>
             {bar.map((s) => (

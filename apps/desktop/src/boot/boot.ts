@@ -4,43 +4,16 @@ import { app } from "electron"
 import { configDirFor, dataDirFor } from "../shared/paths.ts"
 import { BOOT_API } from "../shared/versions.ts"
 import type { BootApi } from "../shared/versions.ts"
-import { findShell, readJson, readShellState, settleCrash, tryingOf, markShellBad, writeShellState } from "./shells.ts"
-
-// The desktop app's entry point (package.json's `main`, built to dist/boot.cjs), and the only part of the shell that a
-// release can't replace: the "frame". Plain TypeScript with no effect import, so that it stays small and changes
-// rarely: its stamp (and Electron's version) is what the server compares to say the app needs a new package.
-//
-// A release build's server updates itself in place: each release is unpacked into `<data dir>/app/<v>/`, and the app
-// starts that version's server rather than the one in its package. This does the same for the shell: it loads
-// `main.cjs` and the files beside it from that version's `electron/` (the release workflow puts dist/main.cjs,
-// dist/preload.cjs and a `shell.json` there), so a release that changes only the main process or the preload reaches an
-// installed app without a new AppImage or pacman package. Otherwise, the shell beside this file.
-//
-// Which shell: the one in the version the server will run (findShell), when it has an `electron/` that suits this
-// Electron and boot API and is not marked bad. Once an Update has restarted the server onto a version with another
-// shell, the main process asks `globalThis.huntawayBoot.choose()` (this file's own logic, so that the answer is the one
-// the next start acts on) and relaunches onto it.
-//
-// A shell that throws as it loads is marked bad at once, and the app relaunches without it. One that dies later leaves
-// its marker in `app/shell-state.json` (`trying`, with the app's pid): the next start sees that no process runs under
-// that pid, marks the shell bad and runs the package's. The marker is cleared after the shell has run for SURVIVED_MS,
-// or when the app quits.
+import { findShell, markShellBad, readJson, readShellState, settleCrash, tryingOf, writeShellState } from "./shells.ts"
 
 const SURVIVED_MS = 20_000
-
 const env = (name: string): string | null => process.env[name] ?? null
-
 const own = () => require(join(__dirname, "main.cjs"))
 
 const boot = (): void => {
   const resources = env("HUNTAWAY_PACKAGED_RESOURCES") ?? (app.isPackaged ? process.resourcesPath : null)
   const config = readJson(join(configDirFor({ envDir: env("HUNTAWAY_DESKTOP_DIR"), appData: app.getPath("appData") }), "desktop.json"))
-  // What the main process does for release updates: a checkout, a remote server and a blank HUNTAWAY_RELEASE_UPDATES
-  // have none.
-  if (resources === null || typeof config["serverUrl"] === "string" || env("HUNTAWAY_RELEASE_UPDATES")?.trim() === "") {
-    own()
-    return
-  }
+  if (resources === null || typeof config["serverUrl"] === "string" || env("HUNTAWAY_RELEASE_UPDATES")?.trim() === "") return void own()
   const appDir = join(
     dataDirFor({
       envDataDir: env("HUNTAWAY_DATA_DIR"),
@@ -55,10 +28,7 @@ const boot = (): void => {
   const choice = findShell(params)
   const api: BootApi = { api: BOOT_API, running: choice, choose: () => findShell(params) }
   Reflect.set(globalThis, "huntawayBoot", api)
-  if (choice === null) {
-    own()
-    return
-  }
+  if (choice === null) return void own()
 
   const clearMarker = () => {
     try {
@@ -68,7 +38,7 @@ const boot = (): void => {
         writeShellState(appDir, rest)
       }
     } catch {
-      // Nothing to do about it: at worst the next start trusts the shell a little less.
+      // Best-effort cleanup.
     }
   }
   if (!otherRunning) writeShellState(appDir, { ...readShellState(appDir), trying: { version: choice.version, pid: process.pid } })

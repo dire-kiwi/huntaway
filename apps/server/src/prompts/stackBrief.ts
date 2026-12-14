@@ -1,28 +1,19 @@
-// What a stack's own thread is told of its stack as it is when the run starts, for the end of its instructions
-// (HE-105), as a pen's thread is told of its pen (`penBrief`).
-
 export interface StackBriefLevel {
-  /** E.g. `WEB-12`. */
   readonly key: string
   readonly id: string
   readonly title: string
   readonly status: string
-  /** Merged (done and merged), or closed (done without being merged). */
   readonly done: "merged" | "closed" | null
   readonly running: boolean
   readonly branch: string | null
   readonly base_branch: string | null
-  /** Its worktree, once it's set up. */
   readonly worktree: string | null
   readonly pr_url: string | null
-  /** Its pull request's stack on GitHub. */
   readonly github_stack: number | null
   readonly restack: "due" | "conflict" | null
-  /** The key of the level it lands after, or null for the bottom. */
   readonly after: string | null
 }
 
-/** The stack, bottom first, or null once its tasks are no longer a stack. */
 export const stackBrief = (
   stack: { readonly title: string; readonly description: string | null; readonly levels: ReadonlyArray<StackBriefLevel> } | null,
 ): string => {
@@ -43,10 +34,6 @@ export const stackBrief = (
   return out.trimEnd()
 }
 
-/**
- * HE-105: what a stack thread is told while the level it's under is all that's left of its stack and is held: the level
- * below it was deleted, or closed without being merged, and the user hasn't said where it goes yet.
- */
 export const heldBrief = (level: { readonly key: string; readonly title: string; readonly id: string }): string =>
   `\n\nYour stack, as it was when this run started: the level below ${level.key} ("${level.title}", id ${level.id}) was ` +
   "deleted, or closed without being merged, so it's all that's left of the stack for now and its merge is held until " +

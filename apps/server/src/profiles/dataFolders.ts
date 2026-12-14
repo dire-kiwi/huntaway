@@ -2,12 +2,6 @@ import { Effect } from "effect"
 import type { FileSystem } from "effect"
 import { pathStartsWith } from "./checks.ts"
 
-/**
- * Remove a deleted project's or profile's folder in the data folder (the old `remove_unused_dir`), unless something
- * still on this host lies inside it: a repository, a worktree, or a folder a project or task points at (`used`).
- * Through a symbolic link a used path that does not exist yet can only match the folder as it is named, so both the
- * folder's real path and its name are compared. Never fails: what cannot be removed is logged and left.
- */
 export const removeUnusedDir = (fs: FileSystem.FileSystem, dir: string, used: ReadonlyArray<string>, what: string): Effect.Effect<void> =>
   Effect.gen(function* () {
     const info = yield* fs.stat(dir).pipe(Effect.option)

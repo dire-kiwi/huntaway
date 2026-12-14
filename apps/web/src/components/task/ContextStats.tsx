@@ -1,6 +1,10 @@
 import { clsx } from "clsx"
 import { useState } from "react"
+import { navigate } from "../../state/route"
 import { NEUTRAL, PALETTE, SCRATCH, type ATask, type ContextData } from "../settings/analytics/analytics"
+import { Swatch, useTip } from "../settings/chart"
+import { EmptyBox, pct, plural, usd } from "../ui"
+import { localeString } from "../ui/dates"
 import {
   byTask,
   histogram,
@@ -13,19 +17,11 @@ import {
   type CompactSource,
   type CTurn,
 } from "./contextStatsData"
-import { navigate } from "../../state/route"
-import { Swatch, useTip } from "../settings/chart"
-import { localeString } from "../ui/dates"
-
-/** The Analytics page's Context tab: how big threads' contexts get, and when they're compacted. */
 
 const BAR = PALETTE[0]
-const usd = (n: number) => (n >= 100 ? `$${Math.round(n)}` : `$${n.toFixed(2)}`)
-const pct = (n: number) => `${Math.round(n * 100)}%`
 const when = (t: number) => localeString(t, { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })
 const SOURCES: CompactSource[] = ["idle", "user", "auto"]
-
-function openTask(t: ATask | undefined) {
+const openTask = (t: ATask | undefined) => {
   if (t) navigate({ name: "task", taskId: t.id })
 }
 
@@ -44,7 +40,7 @@ export function ContextStats({ data, project }: { data: ContextData; project: st
   )
 }
 
-const value = (n: number | null) => (n === null ? "–" : tokens(n))
+const val = (n: number | null) => (n === null ? "–" : tokens(n))
 const tile = (label: string, v: string, hint: string) => (
   <div className="rounded-lg border border-line bg-panel/60 px-4 py-3">
     <div className="text-[11.5px] text-faint">{label}</div>
@@ -58,9 +54,9 @@ function Tiles({ turns, compactions }: { turns: CTurn[]; compactions: CCompactio
   const bySource = SOURCES.map((s) => `${compactions.filter((c) => c.source === s).length} ${SOURCE_LABEL[s].toLowerCase()}`).join(" · ")
   return (
     <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-      {tile("Median context", value(percentile(sizes, 0.5)), `at the end of ${turns.length} turn${turns.length === 1 ? "" : "s"}`)}
-      {tile("90th percentile", value(percentile(sizes, 0.9)), `99th: ${value(percentile(sizes, 0.99))}`)}
-      {tile("Largest", value(sizes.length ? Math.max(...sizes) : null), "at a turn's end")}
+      {tile("Median context", val(percentile(sizes, 0.5)), `at the end of ${plural(turns.length, "turn")}`)}
+      {tile("90th percentile", val(percentile(sizes, 0.9)), `99th: ${val(percentile(sizes, 0.99))}`)}
+      {tile("Largest", val(sizes.length ? Math.max(...sizes) : null), "at a turn's end")}
       {tile("Compactions", String(compactions.length), bySource)}
     </div>
   )
@@ -75,7 +71,7 @@ function Histogram({ turns }: { turns: CTurn[] }) {
     <section>
       <h2 className="mb-2 text-[13px] font-medium">Context at the end of each turn</h2>
       {turns.length === 0 ? (
-        <Empty>No turns recorded in this range</Empty>
+        <EmptyBox>No turns recorded in this range</EmptyBox>
       ) : (
         <div className="rounded-lg border border-line bg-panel/60 p-4">
           <div className="flex h-44 items-end gap-[2px]">
@@ -87,7 +83,7 @@ function Histogram({ turns }: { turns: CTurn[] }) {
                   <>
                     <div className="font-medium">{label(b)} tokens</div>
                     <div className="mt-0.5 text-muted tabular-nums">
-                      {b.turns} turn{b.turns === 1 ? "" : "s"} · {pct(b.turns / turns.length)}
+                      {plural(b.turns, "turn")} · {pct(b.turns / turns.length)}
                     </div>
                     {b.cost > 0 && <div className="text-muted tabular-nums">{usd(b.cost)} spent on them</div>}
                   </>
@@ -178,6 +174,14 @@ function TaskLabel({ data, taskId }: { data: ContextData; taskId: string }) {
   )
 }
 
+function ShowAll({ count, onClick }: { count: number; onClick: () => void }) {
+  return (
+    <button className="w-full border-t border-line bg-panel/60 px-3 py-2 text-center text-[12px] text-muted hover:bg-raised hover:text-fg" onClick={onClick}>
+      Show all {count}
+    </button>
+  )
+}
+
 function Compactions({ data, compactions }: { data: ContextData; compactions: CCompaction[] }) {
   const [source, setSource] = useState<CompactSource | "all">("all")
   const [all, setAll] = useState(false)
@@ -203,7 +207,7 @@ function Compactions({ data, compactions }: { data: ContextData; compactions: CC
         </div>
       </div>
       {shown.length === 0 ? (
-        <Empty>No compactions in this range</Empty>
+        <EmptyBox>No compactions in this range</EmptyBox>
       ) : (
         <div className="overflow-hidden rounded-lg border border-line">
           <table className="w-full table-fixed text-[12.5px]">
@@ -227,21 +231,14 @@ function Compactions({ data, compactions }: { data: ContextData; compactions: CC
                     {SOURCE_LABEL[c.source]}
                   </td>
                   <td className="px-3 py-1.5 text-right tabular-nums">
-                    {c.tokens === null ? "–" : tokens(c.tokens)} <span className="text-faint">→ {c.postTokens === null ? "–" : tokens(c.postTokens)}</span>
+                    {val(c.tokens)} <span className="text-faint">→ {val(c.postTokens)}</span>
                   </td>
                   <td className="px-3 py-1.5 text-right text-muted tabular-nums">{c.durationMs === null ? "" : `${Math.round(c.durationMs / 1000)}s`}</td>
                 </tr>
               ))}
             </tbody>
           </table>
-          {!all && shown.length > list.length && (
-            <button
-              className="w-full border-t border-line bg-panel/60 px-3 py-2 text-center text-[12px] text-muted hover:bg-raised hover:text-fg"
-              onClick={() => setAll(true)}
-            >
-              Show all {shown.length}
-            </button>
-          )}
+          {!all && shown.length > list.length && <ShowAll count={shown.length} onClick={() => setAll(true)} />}
         </div>
       )}
     </section>
@@ -286,19 +283,8 @@ function Tasks({ data, turns, compactions }: { data: ContextData; turns: CTurn[]
             ))}
           </tbody>
         </table>
-        {!all && rows.length > list.length && (
-          <button
-            className="w-full border-t border-line bg-panel/60 px-3 py-2 text-center text-[12px] text-muted hover:bg-raised hover:text-fg"
-            onClick={() => setAll(true)}
-          >
-            Show all {rows.length}
-          </button>
-        )}
+        {!all && rows.length > list.length && <ShowAll count={rows.length} onClick={() => setAll(true)} />}
       </div>
     </section>
   )
-}
-
-function Empty({ children }: { children: string }) {
-  return <div className="rounded-lg border border-dashed border-line px-4 py-6 text-center text-[12.5px] text-faint">{children}</div>
 }

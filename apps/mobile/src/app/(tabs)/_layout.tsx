@@ -1,19 +1,54 @@
 import { useAtomValue } from "@effect/atom-react"
 import { Redirect, Tabs } from "expo-router"
-import { ActivityIndicator, type ColorValue, View } from "react-native"
-import { ProfileButton } from "../../components/profile"
-import { Icon, type IconName } from "../../components/ui"
-import { connectionAtom } from "../../state/connection"
-import { inboxCountAtom } from "../../state/inbox"
-import { colors } from "../../theme"
-
-// The app's five places (HE-99): what waits on you, every task, your assistant, your documents, and the board itself.
-// The Inbox's tab counts what waits on an answer; the screens that show one profile's things say which, and change it.
+import { useState } from "react"
+import { ActivityIndicator, type ColorValue, Text, View } from "react-native"
+import { Icon, type IconName, s, Sheet, SheetRow, Tap } from "../../components/ui"
+import { connectionAtom, inboxCountAtom, pickProfile, profileNames, useBoard, useProfile } from "../../state/board"
+import { colors, radius, space } from "../../theme"
 
 const icon = (name: IconName, active: IconName) =>
-  function TabIcon({ color, focused }: { readonly color: ColorValue; readonly focused: boolean }) {
+  function TabIcon({ color, focused }: { color: ColorValue; focused: boolean }) {
     return <Icon name={focused ? active : name} size={23} color={typeof color === "string" ? color : colors.faint} />
   }
+
+function ProfileButton() {
+  const names = useBoard(profileNames)
+  const profile = useProfile()
+  const [open, setOpen] = useState(false)
+  if (names.length < 2 || profile === null) return null
+  return (
+    <>
+      <Tap
+        label={`Profile ${profile}`}
+        hitSlop={8}
+        onPress={() => setOpen(true)}
+        style={[s.row, { gap: 4, height: 32, paddingHorizontal: space.md, marginRight: space.md, borderRadius: radius.pill, backgroundColor: colors.raised }]}
+      >
+        <Icon name="person-circle-outline" size={16} color={colors.muted} />
+        <Text style={{ color: colors.fg, fontSize: 14, fontWeight: "600", maxWidth: 120 }} numberOfLines={1}>
+          {profile}
+        </Text>
+        <Icon name="chevron-down" size={12} color={colors.faint} />
+      </Tap>
+      {open && (
+        <Sheet title="Profile" onClose={() => setOpen(false)}>
+          {names.map((name) => (
+            <SheetRow
+              key={name}
+              icon="person-circle-outline"
+              label={name}
+              selected={name === profile}
+              onPress={() => {
+                pickProfile(name)
+                setOpen(false)
+              }}
+            />
+          ))}
+        </Sheet>
+      )}
+    </>
+  )
+}
 
 const profile = () => <ProfileButton />
 
@@ -22,7 +57,7 @@ export default function TabsLayout() {
   const waiting = useAtomValue(inboxCountAtom)
   if (connection._tag === "loading")
     return (
-      <View style={{ flex: 1, backgroundColor: colors.bg, alignItems: "center", justifyContent: "center" }}>
+      <View style={[s.screen, s.center]}>
         <ActivityIndicator color={colors.accent} />
       </View>
     )

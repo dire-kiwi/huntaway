@@ -1,8 +1,5 @@
 import { DOCS_SERVER } from "./servers.ts"
 
-// What a run with the board's docs server is told about it (huntaway's agent/runner/access.ts docs_note). Plan task
-// 2.5; the docs server is plan task 6.3.
-
 export const docsNote = (codex: boolean): string => {
   const n = DOCS_SERVER
   const tool = codex ? `\`${n}.publish_document\`` : `mcp__${n}__publish_document`

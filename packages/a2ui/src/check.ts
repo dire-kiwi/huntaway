@@ -1,14 +1,11 @@
-// The check of a reply's blocks an agent can run before it sends it (`a2ui_check`, HE-77): the same `ThreadSurfaces`
-// the web app draws a thread with, over A2UI's basic catalog, so what it passes is what the board draws: each block that
-// names no surface gets a surface of its own, the thread's earlier blocks come first (an `update=true` of one of their
-// surfaces checks, a second `surface("<id>")` of one doesn't), and the macros are lowered and checked as drawn.
+// Checks a reply's `<a2ui>` blocks against `ThreadSurfaces`, lowering macros as the board draws them.
 import type { CatalogApi } from "@a2ui/web_core"
 import { basicCatalog } from "./catalog.ts"
 import { segments } from "./message.ts"
 import { ThreadSurfaces } from "./thread.ts"
 import type { ThreadEntry } from "./thread.ts"
 
-/** Lowers a block's messages for the renderer (the macro expander's `transformToTransport`). */
+/** Lowers a block's messages for the renderer. */
 export type Transform = (messages: ReadonlyArray<unknown>) => ReadonlyArray<unknown>
 
 /** What checking a reply found: the surfaces its blocks draw, or the first error and which block it's in. */

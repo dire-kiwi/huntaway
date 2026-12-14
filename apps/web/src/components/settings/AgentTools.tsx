@@ -1,44 +1,35 @@
 import { useAtomValue } from "@effect/atom-react"
+import { mutate, query, type HostProject as Project } from "@huntaway/client"
+import type { McpServer, ProjectAgentTools as AgentTools, SeenTools, Skill } from "@huntaway/contracts"
 import { clsx } from "clsx"
 import { Exit } from "effect"
 import { useRef, useState } from "react"
-import type { McpServer, ProjectAgentTools as AgentTools, SeenTools, Skill } from "@huntaway/contracts"
-import { mutate, query, type HostProject as Project } from "@huntaway/client"
 import { useAction } from "../../state/mutation"
 import { resultError, resultValue, Select, useConfirm } from "../ui"
-import { describe, rejectFailure, type Change } from "./agentTools/parts"
-import { SkillsSection } from "./agentTools/SkillsSection"
-import { McpSection } from "./agentTools/McpSection"
-
-// A project's skills and MCP servers (6.4; huntaway's settings/AgentTools.tsx): its own, its switches for the host's
-// global ones, and the ones from elsewhere it turns off. The project settings' Skills and MCP tab mounts
-// `ProjectAgentTools` (6.12). They're read while shown, and again after each `agentTools.*` change.
+import { describe, McpEditor, saveServerMut, saveSkillMut, SkillEditor, ToolRow, ToolSection, type Change } from "./agentTools/parts"
+import { rejectExit } from "./parts"
 
 type DisabledKey = "disabled_skills" | "disabled_mcp_servers"
 type Disabled = Pick<AgentTools, DisabledKey>
-/** `t` with the lists of others' skills and servers it turns off as `d` has them. */
-const withDisabled = (t: AgentTools, d: Disabled): AgentTools =>
-  Object.assign({}, t, { disabled_skills: d.disabled_skills, disabled_mcp_servers: d.disabled_mcp_servers })
+
+const withDisabled = (t: AgentTools, d: Disabled): AgentTools => Object.assign({}, t, d)
 const disabledOf = (t: Disabled): Disabled => ({ disabled_skills: t.disabled_skills, disabled_mcp_servers: t.disabled_mcp_servers })
 const toggleIn = (list: ReadonlyArray<string>, name: string, off: boolean) => (off ? [...list.filter((n) => n !== name), name] : list.filter((n) => n !== name))
 
-/** The project's own skills and MCP servers, and switches for the ones its agents get from elsewhere. */
 export function ProjectAgentTools({ project }: { project: Project }) {
   const hostId = project.host_id
   const result = useAtomValue(query("agentTools.project", hostId, { project_id: project.id }))
   const read = resultValue(result)
-  // Changes show their failure under the sections; a delete's shows in its dialog.
   const [changed, run] = useAction()
   const [, runConfirmed] = useAction()
-  const confirmed = (change: Change) => runConfirmed(change).then(rejectFailure)
-  // Switches for skills and servers from elsewhere save the whole list, so each click builds on the ones before it
-  // (not on what was last read) and the saves go one at a time. While they save, and the list is read again after
-  // them, they show as clicked.
+  const confirmed = (change: Change) => runConfirmed(change).then((e) => rejectExit(e))
   const wanted = useRef<Disabled | null>(null)
   const saving = useRef(0)
   const queue = useRef<Promise<void>>(Promise.resolve())
   const [clicked, setClicked] = useState<Disabled | null>(null)
   const [saves, setSaves] = useState(0)
+  const [editSkill, setEditSkill] = useState<Skill | "new" | null>(null)
+  const [editServer, setEditServer] = useState<McpServer | "new" | null>(null)
   const confirm = useConfirm()
   const err = changed.error ?? resultError(result)
   if (!read) return err ? <div className="text-xs text-red-400">{err}</div> : null
@@ -51,10 +42,7 @@ export function ProjectAgentTools({ project }: { project: Project }) {
   const toggleOther = (key: DisabledKey, name: string, on: boolean) => {
     const set = (off: boolean) => {
       const base = saving.current > 0 && wanted.current ? wanted.current : disabledOf(tools)
-      const now: Disabled =
-        key === "disabled_skills"
-          ? { disabled_skills: toggleIn(base.disabled_skills, name, off), disabled_mcp_servers: base.disabled_mcp_servers }
-          : { disabled_skills: base.disabled_skills, disabled_mcp_servers: toggleIn(base.disabled_mcp_servers, name, off) }
+      const now: Disabled = { ...base, [key]: toggleIn(base[key], name, off) }
       wanted.current = now
       setClicked(now)
     }
@@ -83,54 +71,83 @@ export function ProjectAgentTools({ project }: { project: Project }) {
         onChange={(id, enabled) => void run(mutate("agentTools.setSwitch", hostId, { scope: "project", scope_id: project.id, item_id: id, enabled }))}
       />
     ) : null
+
   return (
     <>
-      <SkillsSection
-        tools={tools}
+      <ToolSection
+        title="Skills"
+        addLabel="New skill"
+        help="This project's own skills, kept on its host rather than in the repository. Global ones (Settings → Skills and MCP) follow the profile's default unless you switch them here. Changes apply from each thread's next message."
+        items={tools.skills}
         shared={shared(tools.global_skills, tools.skills, "skills")}
-        seenSkills={dedupe(seen.flatMap((s) => s.skills))
-          .map((s) => s.name)
-          .filter((n) => !globalNames.has(n))}
+        otherLabel="Skills"
+        otherItems={dedupe(seen.flatMap((s) => s.skills)).filter((s) => !globalNames.has(s.name))}
+        disabled={tools.disabled_skills}
         lastSeen={lastSeen}
+        placeholder="pdf"
+        onAdd={() => setEditSkill("new")}
         onToggleOther={(name, on) => toggleOther("disabled_skills", name, on)}
-        onToggle={(s, enabled) => void run(mutate("agentTools.updateSkill", hostId, { project_id: project.id, id: s.id, skill: { enabled } }))}
-        onDelete={(s) =>
-          confirm.ask({
-            title: `Delete skill ${s.name}`,
-            body: `Delete the skill "${s.name}"?`,
-            action: "Delete skill",
-            danger: true,
-            onConfirm: () => confirmed(mutate("agentTools.removeSkill", hostId, { project_id: project.id, id: s.id })),
-          })
-        }
-        onSave={(skill, content) =>
-          skill
-            ? mutate("agentTools.updateSkill", hostId, { project_id: project.id, id: skill.id, skill: { content } })
-            : mutate("agentTools.addSkill", hostId, { project_id: project.id, skill: { content } })
+        renderRow={(s) => (
+          <ToolRow
+            key={s.id}
+            item={s}
+            onToggle={(enabled) => void run(mutate("agentTools.updateSkill", hostId, { project_id: project.id, id: s.id, skill: { enabled } }))}
+            onEdit={() => setEditSkill(s)}
+            onDelete={() =>
+              confirm.ask({
+                title: `Delete skill ${s.name}`,
+                body: `Delete the skill "${s.name}"?`,
+                action: "Delete skill",
+                danger: true,
+                onConfirm: () => confirmed(mutate("agentTools.removeSkill", hostId, { project_id: project.id, id: s.id })),
+              })
+            }
+          />
+        )}
+        editor={
+          editSkill && (
+            <SkillEditor skill={editSkill === "new" ? null : editSkill} onSave={saveSkillMut(hostId, project.id)} onClose={() => setEditSkill(null)} />
+          )
         }
       />
-      <McpSection
-        tools={tools}
+      <ToolSection
+        title="MCP servers"
+        addLabel="Add server"
+        help="This project's own MCP servers, on top of the board's. Their tools ask for approval like any other, unless you allow them. Global ones follow the profile's default unless you switch them here."
+        items={tools.mcp_servers}
         shared={shared(tools.global_mcp_servers, tools.mcp_servers, "MCP servers")}
-        seenServers={dedupe(
+        otherLabel="Servers"
+        otherItems={dedupe(
           seen.flatMap((s) => s.mcp_servers.flatMap((m) => (m.name === null ? [] : [{ name: m.name, status: m.status ?? null, source: m.source ?? null }]))),
         ).filter((s) => !globalNames.has(s.name))}
+        disabled={tools.disabled_mcp_servers}
         lastSeen={lastSeen}
+        placeholder="claude.ai Gmail"
+        detail={(s) => [s.source, s.status].filter(Boolean).join(" · ") || undefined}
+        onAdd={() => setEditServer("new")}
         onToggleOther={(name, on) => toggleOther("disabled_mcp_servers", name, on)}
-        onUpdate={(s, b) => void run(mutate("agentTools.updateServer", hostId, { project_id: project.id, id: s.id, server: b }))}
-        onDelete={(s) =>
-          confirm.ask({
-            title: `Delete MCP server ${s.name}`,
-            body: `Delete the MCP server "${s.name}"?`,
-            action: "Delete server",
-            danger: true,
-            onConfirm: () => confirmed(mutate("agentTools.removeServer", hostId, { project_id: project.id, id: s.id })),
-          })
-        }
-        onSave={(server, b) =>
-          server
-            ? mutate("agentTools.updateServer", hostId, { project_id: project.id, id: server.id, server: b })
-            : mutate("agentTools.addServer", hostId, { project_id: project.id, server: b })
+        renderRow={(s) => (
+          <ToolRow
+            key={s.id}
+            item={s}
+            onToggle={(enabled) => void run(mutate("agentTools.updateServer", hostId, { project_id: project.id, id: s.id, server: { enabled } }))}
+            onAllowAll={(auto_allow) => void run(mutate("agentTools.updateServer", hostId, { project_id: project.id, id: s.id, server: { auto_allow } }))}
+            onEdit={() => setEditServer(s)}
+            onDelete={() =>
+              confirm.ask({
+                title: `Delete MCP server ${s.name}`,
+                body: `Delete the MCP server "${s.name}"?`,
+                action: "Delete server",
+                danger: true,
+                onConfirm: () => confirmed(mutate("agentTools.removeServer", hostId, { project_id: project.id, id: s.id })),
+              })
+            }
+          />
+        )}
+        editor={
+          editServer && (
+            <McpEditor server={editServer === "new" ? null : editServer} onSave={saveServerMut(hostId, project.id)} onClose={() => setEditServer(null)} />
+          )
         }
       />
       {err && <div className="text-xs text-red-400">{err}</div>}
@@ -145,7 +162,6 @@ function dedupe<T extends { name: string }>(items: ReadonlyArray<T>): T[] {
   return [...byName.values()]
 }
 
-/** A project's switches for the host's global skills or servers: its profile's default, or on or off. */
 function SharedList({
   what,
   items,
@@ -157,9 +173,7 @@ function SharedList({
 }: {
   what: string
   items: ReadonlyArray<Skill | McpServer>
-  /** The skill source (repository) an item comes from, if it does. */
   sourceName: (i: Skill | McpServer) => string | undefined
-  /** Names of the project's own ones that are on, which take the place of global ones with the same name. */
   replaced: Set<string>
   profileOn: (id: string) => boolean
   override: (id: string) => boolean | null

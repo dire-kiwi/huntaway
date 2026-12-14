@@ -1,5 +1,6 @@
 import { assert, describe, it } from "@effect/vitest"
 import { Effect, FileSystem, Layer } from "effect"
+import type { Scope } from "effect"
 import { HttpClient, HttpClientResponse } from "effect/http"
 import { AgentConfigId, Timestamp } from "@huntaway/contracts"
 import { TestPlatform, tempDir } from "@huntaway/testing"
@@ -10,21 +11,13 @@ import type { Inspected } from "./containers.ts"
 import { Docker, DockerError } from "./Docker.ts"
 import { Spaces } from "./Spaces.ts"
 
-// Spaces (HE-35) on a fake Docker, which keeps its containers in memory and the files written into them, and a fake
-// spacesd behind the HTTP client, which answers its health check and gives a viewer ticket. Never this machine's Docker.
-
-interface FakeDocker {
-  readonly images: Set<string>
-  readonly containers: Map<string, Inspected>
-  /** What each container was given in its home: its path, and its contents. */
-  readonly files: Map<string, Map<string, string>>
-  readonly calls: Array<string>
-  /** Fails `docker run` with this, when set. */
-  runFails: string | null
+const fake = {
+  images: new Set<string>(),
+  containers: new Map<string, Inspected>(),
+  files: new Map<string, Map<string, string>>(),
+  calls: [] as Array<string>,
+  runFails: null as string | null,
 }
-
-const fake: FakeDocker = { images: new Set(), containers: new Map(), files: new Map(), calls: [], runFails: null }
-
 const flag = (args: ReadonlyArray<string>, name: string) => args.flatMap((a, i) => (a === name ? [args[i + 1] ?? ""] : []))
 
 const FakeDockerLive = Layer.succeed(
@@ -71,13 +64,12 @@ const FakeDockerLive = Layer.succeed(
   }),
 )
 
-/** spacesd: healthy, and a viewer ticket `v1.tick` in a gRPC-Web answer. */
 const fakeSpacesd = HttpClient.make((request, url) =>
   Effect.sync(() => {
     if (url.pathname === "/health") return HttpClientResponse.fromWeb(request, new Response(null, { status: 204 }))
     const ticket = [...new TextEncoder().encode("v1.tick")]
-    const message = [0x0a, ticket.length, ...ticket]
-    return HttpClientResponse.fromWeb(request, new Response(Uint8Array.from([0, 0, 0, 0, message.length, ...message]), { status: 200 }))
+    const msg = [0x0a, ticket.length, ...ticket]
+    return HttpClientResponse.fromWeb(request, new Response(Uint8Array.from([0, 0, 0, 0, msg.length, ...msg]), { status: 200 }))
   }),
 )
 
@@ -85,79 +77,57 @@ const TestSpaces = Spaces.layer.pipe(
   Layer.provideMerge(Layer.mergeAll(FakeDockerLive, AgentConfigRepo.layer, SettingsRepo.layer, Layer.succeed(HttpClient.HttpClient, fakeSpacesd))),
   Layer.provideMerge(TestPlatform()),
 )
+type SpacesEnv = Layer.Success<typeof TestSpaces> | Scope.Scope
+const test = <A, E>(name: string, eff: Effect.Effect<A, E, SpacesEnv>) => it.effect(name, () => eff.pipe(Effect.provide(TestSpaces)))
 
 let configs = 0
-/** A Claude Code config on a folder with a sign-in in it. */
 const claudeConfig = Effect.gen(function* () {
-  const fs = yield* FileSystem.FileSystem
   const dir = yield* tempDir
-  yield* fs.writeFileString(`${dir}/.credentials.json`, '{"claudeAiOauth":{"accessToken":"at","refreshToken":"rt"}}').pipe(Effect.orDie)
+  yield* (yield* FileSystem.FileSystem)
+    .writeFileString(`${dir}/.credentials.json`, '{"claudeAiOauth":{"accessToken":"at","refreshToken":"rt"}}')
+    .pipe(Effect.orDie)
   const id = AgentConfigId.make(`cfg-${++configs}`)
   yield* (yield* AgentConfigRepo).insert(id, Timestamp.make("2026-11-15T00:00:00.000Z"), { name: "work", config_dir: dir, agent: "claude" })
   return id
 })
 
 describe("Spaces", () => {
-  it.effect("makes a Space: builds the image once, runs it, and gives it the config's sign-in without its refresh token", () =>
+  test(
+    "builds once, runs with scrubbed credentials, issues relay tickets until deleted, and reports validation/run failures",
     Effect.gen(function* () {
-      const spaces = yield* Spaces
-      const config = yield* claudeConfig
+      const [spaces, config] = [yield* Spaces, yield* claudeConfig]
       const made = yield* spaces.create({ name: " Tests ", claude_config_id: config })
-      assert.strictEqual(made.state, "preparing")
-      assert.strictEqual(made.name, "Tests")
-      assert.strictEqual((yield* spaces.settled(made.id)).state, "running")
+      assert.deepStrictEqual([made.state, made.name, (yield* spaces.settled(made.id)).state], ["preparing", "Tests", "running"])
       assert.deepStrictEqual(fake.calls.slice(0, 2), ["pull ghcr.io/trycua/linux:24.04", `build ${made.image}`])
 
       const listed = (yield* spaces.status).spaces.find((s) => s.id === made.id)
-      assert.strictEqual(listed?.state, "running")
-      assert.strictEqual(listed?.claude_config_id, config)
-      const files = fake.files.get(`${NAME_PREFIX}${made.id}`)
-      assert.include(files?.get(".claude/.credentials.json") ?? "", '"accessToken": "at"')
-      assert.notInclude(files?.get(".claude/.credentials.json") ?? "", "rt")
+      assert.deepStrictEqual([listed?.state, listed?.claude_config_id], ["running", config])
+      const creds = fake.files.get(`${NAME_PREFIX}${made.id}`)?.get(".claude/.credentials.json") ?? ""
+      assert.isTrue(creds.includes('"accessToken": "at"') && !creds.includes("rt"))
 
-      // The second doesn't pull or build again.
-      yield* spaces.settled((yield* spaces.create({ name: "Two", claude_config_id: config })).id)
+      const two = yield* spaces.create({ name: "Two", claude_config_id: config })
+      yield* spaces.settled(two.id)
       assert.strictEqual(fake.calls.filter((c) => c.startsWith("pull") || c.startsWith("build")).length, 2)
-    }).pipe(Effect.provide(TestSpaces)),
-  )
 
-  it.effect("gives a viewer a relay ticket for the Space's port, until the Space is deleted", () =>
-    Effect.gen(function* () {
-      const spaces = yield* Spaces
-      const config = yield* claudeConfig
-      const made = yield* spaces.create({ name: "View me", claude_config_id: config })
-      yield* spaces.settled(made.id)
-
-      const view = yield* spaces.view(made.id, true)
-      assert.strictEqual(view.fragment, "#ticket=v1.tick")
-      assert.isNull(view.direct_port)
+      const view = yield* spaces.view(two.id, true)
+      assert.deepStrictEqual([view.fragment, view.direct_port], ["#ticket=v1.tick", null])
       const ticket = view.relay_path.split("/")[4] ?? ""
-      assert.deepStrictEqual(yield* spaces.relayTarget(ticket), { id: made.id, port: 40001 })
-      assert.isNull(yield* spaces.relayTarget("nope"))
+      assert.deepStrictEqual([yield* spaces.relayTarget(ticket), yield* spaces.relayTarget("nope")], [{ id: two.id, port: 40001 }, null])
+      yield* spaces.remove(two.id)
+      assert.deepStrictEqual([yield* spaces.relayTarget(ticket), (yield* Effect.flip(spaces.view(two.id, true)))._tag], [null, "NotFound"])
 
-      yield* spaces.remove(made.id)
-      assert.isNull(yield* spaces.relayTarget(ticket))
-      assert.strictEqual((yield* Effect.flip(spaces.view(made.id, true)))._tag, "NotFound")
-    }).pipe(Effect.provide(TestSpaces)),
-  )
-
-  it.effect("refuses a bad name or a config of the other agent, and shows why a Space failed", () =>
-    Effect.gen(function* () {
-      const spaces = yield* Spaces
-      const config = yield* claudeConfig
       assert.strictEqual((yield* Effect.flip(spaces.create({ name: " " })))._tag, "Invalid")
       const wrong = yield* Effect.flip(spaces.create({ name: "x", codex_config_id: config }))
-      assert.deepStrictEqual(wrong._tag === "Invalid" ? wrong.field : null, "codex_config_id")
+      assert.strictEqual(wrong._tag === "Invalid" ? wrong.field : null, "codex_config_id")
       assert.strictEqual((yield* Effect.flip(spaces.create({ name: "x", claude_config_id: AgentConfigId.make("gone") })))._tag, "NotFound")
 
       fake.runFails = "docker run: no space left on device"
-      const made = yield* spaces.create({ name: "Doomed" })
-      const failed = yield* spaces.settled(made.id)
+      const doomed = yield* spaces.create({ name: "Doomed" })
+      const failed = yield* spaces.settled(doomed.id)
       fake.runFails = null
-      assert.strictEqual(failed.state, "failed")
-      assert.strictEqual(failed.detail, "docker run: no space left on device")
-      yield* spaces.remove(made.id)
-      assert.isUndefined((yield* spaces.status).spaces.find((x) => x.id === made.id))
-    }).pipe(Effect.provide(TestSpaces)),
+      assert.deepStrictEqual([failed.state, failed.detail], ["failed", "docker run: no space left on device"])
+      yield* spaces.remove(doomed.id)
+      assert.isUndefined((yield* spaces.status).spaces.find((x) => x.id === doomed.id))
+    }),
   )
 })

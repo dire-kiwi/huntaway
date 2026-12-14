@@ -1,6 +1,3 @@
-// What a project's setup thread's agent is asked to do (huntaway's api/thread.ts `setup_instructions`): make the
-// project's folder a git repository with a commit, so its tasks can have worktrees. Its task's description. Plan task 4.1.
-
 export interface SetupThreadFacts {
   readonly repo_path: string
   readonly is_git: boolean

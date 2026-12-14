@@ -1,26 +1,38 @@
-import type { WorkflowGraph, WorkflowNode } from "@huntaway/contracts"
+import { isDataNode, workflowWire, type WorkflowGraph, type WorkflowNode } from "@huntaway/contracts"
 import { clsx } from "clsx"
-import type { Dispatch, SetStateAction } from "react"
+import type { Dispatch, RefObject, SetStateAction } from "react"
 import { Button } from "../../ui"
-import { CanvasNode } from "./CanvasNode"
-import { IN_Y, LAYOUT, edgePath, inY, type Places } from "./geometry"
-import type { CanvasView } from "./useCanvasView"
-import type { Gesture } from "./useGesture"
-import type { Selection } from "./useGraph"
-import { arrange } from "./workflowLayout"
+import {
+  arrange,
+  edgePath,
+  IN_Y,
+  insOf,
+  inY,
+  NODE_W,
+  nodeH,
+  outsOf,
+  outY,
+  PORT_H,
+  portsOf,
+  portY,
+  type Gesture,
+  type Places,
+  type Pt,
+  type Selection,
+  type View,
+} from "./graph"
+import { dataLabel, KIND_STYLE, nodeText, nodeTitle, ownText, PORT_LABELS, portLabel } from "./text"
 
-/** The editor's canvas: the graph's lines and nodes, panned and zoomed by the view, with the zoom's controls. */
-export function Canvas({
-  graph,
-  setGraph,
-  places: { byId, width, height, portPos, outPos },
-  canvas: { inner, scroller, view, at, zoomTo, fit },
-  sel,
-  setSel,
-  selected,
-  gesture,
-  setGesture,
-}: {
+export interface CanvasView {
+  inner: RefObject<HTMLDivElement | null>
+  scroller: RefObject<HTMLDivElement | null>
+  view: View
+  at: (e: { clientX: number; clientY: number }) => Pt
+  zoomTo: (k: number, cx?: number, cy?: number) => void
+  fit: (g: WorkflowGraph) => void
+}
+
+export function Canvas(p: {
   graph: WorkflowGraph
   setGraph: Dispatch<SetStateAction<WorkflowGraph>>
   places: Places
@@ -31,6 +43,17 @@ export function Canvas({
   gesture: Gesture
   setGesture: (g: Gesture) => void
 }) {
+  const {
+    graph,
+    setGraph,
+    places: { byId, width, height, portPos, outPos },
+    canvas: { inner, scroller, view, at, zoomTo, fit },
+    sel,
+    setSel,
+    selected,
+    gesture,
+    setGesture,
+  } = p
   const linking = gesture?.kind === "link" ? gesture : null
   const linkFrom = linking ? byId.get(linking.from) : undefined
   const linkAt = linking && linkFrom ? (linking.data ? outPos(linkFrom, linking.port) : portPos(linkFrom, linking.port)) : null
@@ -47,7 +70,6 @@ export function Canvas({
       onPointerDown={(e) => {
         const background = e.target === e.currentTarget || e.target === inner.current || (e.target instanceof Element && e.target.tagName === "svg")
         if (e.button === 2) {
-          // Right-drag cuts wires (Blender's knife, with Ctrl there), over nodes as well.
           e.preventDefault()
           setGesture({ kind: "cut", pts: [at(e)] })
         } else if (e.button === 1 || (e.button === 0 && background)) {
@@ -69,8 +91,8 @@ export function Canvas({
             const b = byId.get(e.to)
             if (!a || !b) return null
             const data = e.input !== undefined
-            const p = data ? outPos(a, e.port) : portPos(a, e.port)
-            const d = edgePath(p.x, p.y, b.x, b.y + (e.input !== undefined ? inY(b, e.input) : IN_Y))
+            const pt = data ? outPos(a, e.port) : portPos(a, e.port)
+            const d = edgePath(pt.x, pt.y, b.x, b.y + (data ? inY(b, e.input) : IN_Y))
             const on = sel && "edge" in sel && sel.edge === i
             return (
               <g
@@ -87,7 +109,7 @@ export function Canvas({
                   fill="none"
                   stroke="transparent"
                   strokeWidth={12}
-                  data-edge={data ? `${e.from}.${e.port}->${e.to}.${e.input ?? ""}` : `${e.from}.${e.port}->${e.to}`}
+                  data-edge={data ? `${e.from}.${e.port}->${e.to}.${e.input}` : `${e.from}.${e.port}->${e.to}`}
                 />
                 <path
                   d={d}
@@ -109,7 +131,7 @@ export function Canvas({
           )}
           {gesture?.kind === "cut" && (
             <polyline
-              points={gesture.pts.map((p) => `${p.x},${p.y}`).join(" ")}
+              points={gesture.pts.map((pt) => `${pt.x},${pt.y}`).join(" ")}
               fill="none"
               className="stroke-red-400"
               strokeWidth={1.5 / view.k}
@@ -119,7 +141,7 @@ export function Canvas({
           )}
         </svg>
         {graph.nodes.map((n) => (
-          <CanvasNode key={n.id} node={n} graph={graph} byId={byId} selected={selected} at={at} setSel={setSel} setGesture={setGesture} />
+          <CanvasNode key={n.id} node={n} graph={graph} byId={byId} selected={selected?.id === n.id} at={at} setSel={setSel} setGesture={setGesture} />
         ))}
       </div>
       <div
@@ -149,7 +171,7 @@ export function Canvas({
           variant="ghost"
           title="Lay the nodes out in columns along the way a run goes, so few wires cross"
           onClick={() => {
-            const g = arrange(graph, LAYOUT)
+            const g = arrange(graph)
             setGraph(g)
             fit(g)
           }}
@@ -157,6 +179,108 @@ export function Canvas({
           Arrange
         </Button>
       </div>
+    </div>
+  )
+}
+
+function CanvasNode(p: {
+  node: WorkflowNode
+  graph: WorkflowGraph
+  byId: ReadonlyMap<string, WorkflowNode>
+  selected: boolean
+  at: (e: { clientX: number; clientY: number }) => Pt
+  setSel: (sel: Selection) => void
+  setGesture: (g: Gesture) => void
+}) {
+  const { node: n, graph, byId, at, setSel, setGesture } = p
+  const style = KIND_STYLE[n.kind]
+  const text = nodeText(n, graph)
+  const startLink = (port: string, data: boolean) => (e: React.PointerEvent) => {
+    if (e.button !== 0) return
+    e.stopPropagation()
+    const pt = at(e)
+    setGesture({ kind: "link", from: n.id, port, data, x: pt.x, y: pt.y })
+  }
+  return (
+    <div
+      data-node={n.id}
+      className={clsx(
+        "absolute cursor-grab rounded-md border bg-panel shadow-sm active:cursor-grabbing",
+        p.selected ? "border-accent ring-2 ring-accent/20" : "border-line-strong",
+      )}
+      style={{ left: n.x, top: n.y, width: NODE_W, height: nodeH(n) }}
+      onPointerDown={(e) => {
+        if (e.button !== 0) return
+        e.stopPropagation()
+        setSel({ node: n.id })
+        const pt = at(e)
+        setGesture({ kind: "move", id: n.id, dx: pt.x - n.x, dy: pt.y - n.y })
+      }}
+    >
+      {n.kind !== "trigger" && !isDataNode(n) && (
+        <span className="absolute -left-1.5 h-3 w-3 rounded-full border border-line-strong bg-raised" style={{ top: IN_Y - 6 }} />
+      )}
+      <div className="space-y-0.5 px-2.5 pt-1.5">
+        <div className={clsx("flex items-center gap-1.5 text-[12.5px] font-medium", style.tone)}>
+          {style.icon}
+          <span className="truncate text-fg">{nodeTitle(n)}</span>
+          {n.join === "all" && <span className="ml-auto text-[10.5px] text-faint">all inputs</span>}
+        </div>
+        <div className="truncate text-[11px] text-faint" title={text}>
+          {text}
+        </div>
+      </div>
+      {portsOf(n).map((port, i) => (
+        <div key={port} className="absolute right-0 flex items-center gap-1.5 text-[11px] text-muted" style={{ top: portY(i) - PORT_H / 2, height: PORT_H }}>
+          <span>{portLabel(n, port)}</span>
+          <span
+            role="button"
+            aria-label={`Connect ${nodeTitle(n)}: ${PORT_LABELS[port] ?? port}`}
+            data-port={`${n.id}.${port}`}
+            className={clsx(
+              "-mr-1.5 h-3 w-3 cursor-crosshair rounded-full border",
+              graph.edges.some((e) => e.from === n.id && e.port === port) ? "border-accent bg-accent" : "border-line-strong bg-raised hover:border-accent",
+            )}
+            onPointerDown={startLink(port, false)}
+          />
+        </div>
+      ))}
+      {outsOf(n).map((k) => (
+        <div
+          key={`out-${k}`}
+          className="absolute right-0 flex items-center gap-1.5 text-[11px] text-amber-200/80"
+          style={{ top: outY(n, k) - PORT_H / 2, height: PORT_H }}
+        >
+          <span>{dataLabel(k)}</span>
+          <span
+            role="button"
+            aria-label={`Wire ${nodeTitle(n)}: ${dataLabel(k)}`}
+            data-output={`${n.id}.${k}`}
+            className={clsx(
+              "-mr-1.5 h-2.5 w-2.5 rotate-45 cursor-crosshair border",
+              graph.edges.some((e) => e.input !== undefined && e.from === n.id && e.port === k)
+                ? "border-amber-400 bg-amber-400"
+                : "border-amber-400/70 bg-raised hover:bg-amber-400/60",
+            )}
+            onPointerDown={startLink(k, true)}
+          />
+        </div>
+      ))}
+      {insOf(n).map((k) => {
+        const w = workflowWire(graph, n.id, k)
+        return (
+          <div
+            key={`in-${k}`}
+            data-input={`${n.id}.${k}`}
+            className="absolute left-0 flex w-full items-center gap-1.5 pr-2 text-[11px] text-amber-200/80"
+            style={{ top: inY(n, k) - PORT_H / 2, height: PORT_H }}
+          >
+            <span className={clsx("-ml-1.5 h-2.5 w-2.5 shrink-0 rotate-45 border", w ? "border-amber-400 bg-amber-400" : "border-amber-400/70 bg-raised")} />
+            <span className="shrink-0">{dataLabel(k)}</span>
+            <span className="truncate text-faint">{w ? `← ${nodeTitle(byId.get(w.from) ?? n)} · ${dataLabel(w.port)}` : ownText(n, k)}</span>
+          </div>
+        )
+      })}
     </div>
   )
 }

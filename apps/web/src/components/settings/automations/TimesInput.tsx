@@ -2,16 +2,10 @@ import { Plus, X } from "lucide-react"
 import { useRef, useState } from "react"
 import { Input } from "../../ui"
 
-/** A daily trigger's `time` as its times (`11:00, 16:30`), and back. */
 export const timesOf = (time: string): string[] => time.split(",").map((t) => t.trim())
 export const timeOfTimes = (times: ReadonlyArray<string>): string => times.join(", ")
 
-/**
- * The times of day a routine runs at, starting from `initial`: one input each, a × to take one out while there are
- * others, and a + to add one an hour after the last. `onChange` hears each change.
- */
 export function TimesInput({ initial, onChange }: { initial: ReadonlyArray<string>; onChange: (times: string[]) => void }) {
-  // Each time keeps its row (and its input's focus) as the others come and go.
   const next = useRef(initial.length)
   const [rows, setRows] = useState(() => initial.map((time, id) => ({ id, time })))
   const set = (now: ReadonlyArray<{ readonly id: number; readonly time: string }>) => {

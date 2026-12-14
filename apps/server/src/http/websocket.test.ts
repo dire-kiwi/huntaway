@@ -7,23 +7,17 @@ import { RpcSerialization } from "effect/rpc"
 import { createServer } from "node:http"
 import { MAX_MESSAGE, RpcNdjsonServer, websocketOptions } from "./websocket.ts"
 
-// The listeners' websocket options (HE-71): a deflated message that would inflate past `MAX_MESSAGE` is refused with
-// 1009 before it is inflated, from a socket nothing has authenticated; one under it arrives, deflated.
-
-/** A listener with the server's options whose `/ws` reads its socket, and the size of the first message it got. */
 const served = (received: Deferred.Deferred<number>) =>
   HttpRouter.serve(
-    HttpRouter.use((router) =>
-      router.add(
+    HttpRouter.use((r) =>
+      r.add(
         "GET",
         "/ws",
         Effect.gen(function* () {
-          const socket = yield* (yield* HttpServerRequest.HttpServerRequest).upgrade
-          const reader = yield* socket.reader
-          const frames = yield* reader.pull
+          const frames = yield* (yield* (yield* (yield* HttpServerRequest.HttpServerRequest).upgrade).reader).pull
           yield* Deferred.succeed(
             received,
-            frames.reduce((n, frame) => n + (typeof frame === "string" ? frame.length : frame.byteLength), 0),
+            frames.reduce((n, f) => n + (typeof f === "string" ? f.length : f.byteLength), 0),
           )
           return HttpServerResponse.empty()
         }).pipe(
@@ -35,12 +29,10 @@ const served = (received: Deferred.Deferred<number>) =>
     { disableListenLog: true, disableLogger: true },
   ).pipe(Layer.provideMerge(NodeHttpServer.layer(createServer, { port: 0, host: "127.0.0.1", websocket: websocketOptions })))
 
-/** A client of `/ws` (which offers deflate, as browsers do), open, and the close code the server gives it. */
 const client = Effect.gen(function* () {
   const server = yield* HttpServer.HttpServer
-  const port = server.address._tag === "UnixPathAddress" ? 0 : server.address.port
   const ws = yield* Effect.acquireRelease(
-    Effect.sync(() => new NodeWS.WebSocket(`ws://127.0.0.1:${port}/ws`)),
+    Effect.sync(() => new NodeWS.WebSocket(`ws://127.0.0.1:${server.address._tag === "UnixPathAddress" ? 0 : server.address.port}/ws`)),
     (made) => Effect.sync(() => made.terminate()),
   )
   const closed = Effect.callback<number>((resume) => {
@@ -48,43 +40,39 @@ const client = Effect.gen(function* () {
   })
   yield* Effect.callback<void, string>((resume) => {
     ws.once("open", () => resume(Effect.void))
-    ws.once("error", (error) => resume(Effect.fail(error.message)))
+    ws.once("error", (e) => resume(Effect.fail(e.message)))
   })
   return { ws, closed }
 })
 
-describe("the listeners' websocket options", () => {
-  it.live("a deflated message that inflates past the limit is closed with 1009", () =>
-    Effect.gen(function* () {
-      const received = yield* Deferred.make<number>()
-      yield* Effect.gen(function* () {
-        const { ws, closed } = yield* client
+const withWs = (
+  f: (
+    received: Deferred.Deferred<number>,
+    c: { readonly ws: NodeWS.WebSocket; readonly closed: Effect.Effect<number> },
+  ) => Generator<Effect.Effect<unknown, object | string>, void, never>,
+) =>
+  Effect.flatMap(Deferred.make<number>(), (received) =>
+    Effect.flatMap(client, (c) => Effect.gen(() => f(received, c))).pipe(Effect.provide(served(received))),
+  ).pipe(Effect.scoped)
+
+describe("websocket & RpcNdjsonServer", () => {
+  it.live("enforces MAX_MESSAGE on deflated websocket frames (1009 over limit, accepted at limit)", () =>
+    Effect.andThen(
+      withWs(function* (received, { ws, closed }) {
         assert.strictEqual(ws.extensions, "permessage-deflate")
         ws.send(new Uint8Array(MAX_MESSAGE + 1))
-        assert.strictEqual(yield* closed, 1009)
-        assert.isFalse(yield* Deferred.isDone(received))
-      }).pipe(Effect.provide(served(received)))
-    }).pipe(Effect.scoped),
-  )
-
-  it.live("a deflated message at the limit arrives", () =>
-    Effect.gen(function* () {
-      const received = yield* Deferred.make<number>()
-      yield* Effect.gen(function* () {
-        const { ws } = yield* client
+        assert.deepStrictEqual([yield* closed, yield* Deferred.isDone(received)], [1009, false])
+      }),
+      withWs(function* (received, { ws }) {
         ws.send(new Uint8Array(MAX_MESSAGE))
         assert.strictEqual(yield* Deferred.await(received), MAX_MESSAGE)
-      }).pipe(Effect.provide(served(received)))
-    }).pipe(Effect.scoped),
+      }),
+    ),
   )
-})
 
-// HE-104: the server reads requests with Effect's old 16 MiB line limit, not a client's 512 MiB: messages with no newline
-// from a socket that hasn't sent a token are not held past it.
-describe("RpcNdjsonServer", () => {
   it.effect("refuses a request line longer than MAX_MESSAGE, sent in parts", () =>
-    Effect.gen(function* () {
-      const parser = (yield* RpcSerialization.RpcSerialization).makeUnsafe()
+    Effect.map(RpcSerialization.RpcSerialization, (s) => {
+      const parser = s.makeUnsafe()
       const part = "x".repeat(MAX_MESSAGE / 2)
       parser.decode(`{"a":"${part}`)
       assert.throws(() => parser.decode(`${part}"}\n`))

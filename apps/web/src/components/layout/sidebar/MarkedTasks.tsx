@@ -3,36 +3,16 @@ import { clsx } from "clsx"
 import { Bell, BellRing, ChevronRight, Star, X } from "lucide-react"
 import { useMemo, useState, type ReactNode } from "react"
 import { taskKey, type HostTask as Task } from "@huntaway/client"
-import { isDue, reminderLabel, reminderTasks, starredTasks } from "../../ui/reminders"
-import { type Route } from "../../../router"
+import type { Route } from "../../../router"
+import { useBoard } from "../../../state/board"
 import { collapsedSectionsAtom } from "../../../state/prefs"
 import { openTask, usePanel } from "../../../state/route"
-
 import { ReminderModal, reminderMenu, starItem, useReminderClock } from "../../task/Reminders"
 import { ContextMenu, IconButton, localeString } from "../../ui"
+import { isDue, reminderLabel, reminderTasks, starredTasks } from "../../ui/reminders"
 import { titleItem, TitleModal } from "../TitleModal"
-import { Badge, NavItem } from "./NavItem"
-import { useBoard } from "../../../state/board"
+import { Badge, NavItem } from "./Chrome"
 
-/** A heading over a list in the sidebar, which shows or leaves out the list. */
-function SectionHeading({ label, open, onToggle, right }: { label: string; open: boolean; onToggle: () => void; right?: ReactNode | undefined }) {
-  return (
-    <button
-      onClick={onToggle}
-      aria-expanded={open}
-      className="flex h-7 w-full items-center gap-1 px-2 text-left text-[11px] font-semibold tracking-wide text-faint uppercase hover:text-muted"
-    >
-      <ChevronRight size={12} className={clsx("transition-transform", open && "rotate-90")} />
-      <span className="flex-1">{label}</span>
-      {right}
-    </button>
-  )
-}
-
-/**
- * The starred tasks, and those with a reminder (soonest first, the due ones in amber). Each
- * section is only there while it has tasks; which are collapsed is saved in this browser.
- */
 export function MarkedTasks({ route }: { route: Route }) {
   const tasks = useBoard((s) => s.tasks)
   const projects = useBoard((s) => s.projects)
@@ -54,7 +34,6 @@ export function MarkedTasks({ route }: { route: Route }) {
   const [picking, setPicking] = useState<Task | null>(null)
   const [renaming, setRenaming] = useState<Task | null>(null)
   const [err, setErr] = useState<string | null>(null)
-  // Its error, menu and dialog stay when the last task leaves the sections (a failed clear, say).
   if (!starred.length && !reminders.length && !err && !menu && !picking && !renaming) return null
 
   const openId = route.name === "task" ? route.taskId : panelTask
@@ -62,8 +41,7 @@ export function MarkedTasks({ route }: { route: Route }) {
   const toggle = (key: string) =>
     setCollapsed((old) => {
       const next = new Set(old)
-      if (next.has(key)) next.delete(key)
-      else next.add(key)
+      if (!next.delete(key)) next.add(key)
       return [...next]
     })
   const row = (t: Task, right: ReactNode, title: string) => (
@@ -86,7 +64,15 @@ export function MarkedTasks({ route }: { route: Route }) {
   const section = (key: string, label: string, items: Task[], render: (t: Task) => ReactNode, right?: ReactNode) =>
     items.length > 0 && (
       <div role="group" aria-label={label}>
-        <SectionHeading label={label} open={!collapsed.has(key)} onToggle={() => toggle(key)} right={right} />
+        <button
+          onClick={() => toggle(key)}
+          aria-expanded={!collapsed.has(key)}
+          className="flex h-7 w-full items-center gap-1 px-2 text-left text-[11px] font-semibold tracking-wide text-faint uppercase hover:text-muted"
+        >
+          <ChevronRight size={12} className={clsx("transition-transform", !collapsed.has(key) && "rotate-90")} />
+          <span className="flex-1">{label}</span>
+          {right}
+        </button>
         {!collapsed.has(key) && <div className="space-y-0.5">{items.map(render)}</div>}
       </div>
     )

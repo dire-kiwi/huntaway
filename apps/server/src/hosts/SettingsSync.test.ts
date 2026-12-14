@@ -1,6 +1,8 @@
 import * as NodeServices from "@effect/platform-node/NodeServices"
 import { assert, describe, it } from "@effect/vitest"
 import { Context, Effect, Exit, FileSystem, Layer, Option } from "effect"
+import type { Scope } from "effect"
+import type { ChildProcessSpawner } from "effect/process"
 import { TestClock } from "effect/testing"
 import { HostId, ProfileId, PROTOCOL } from "@huntaway/contracts"
 import type { ApprovalRule, HostSettingsPatch, NewProfile, ProfilePatch, SyncEntry } from "@huntaway/contracts"
@@ -20,666 +22,404 @@ import { SettingsSync } from "./SettingsSync.ts"
 import { exchangeWith, takesPart } from "./SettingsSyncExchange.ts"
 import type { SyncPeer } from "./SettingsSyncExchange.ts"
 
-// Settings sync between hosts (the old settings_sync.test.ts, "a hub and two hosts"): three whole boards on the test
-// clock, a hub and hosts `a` and `b`, the hub's exchange run with the other two as its peers in process.
+const eq = (a: unknown, b: unknown, m?: string) => assert.deepStrictEqual(a, b, m)
+const is = (a: unknown, b: unknown, m?: string) => assert.strictEqual(a, b, m)
 
-/** A board with its own host id. */
 const boardAs = (id: string) =>
   Effect.gen(function* () {
-    const fs = yield* FileSystem.FileSystem
-    const dataDir = yield* tempDir
+    const [fs, dataDir] = [yield* FileSystem.FileSystem, yield* tempDir]
     yield* fs.writeFileString(`${dataDir}/host_id`, `${id}\n`).pipe(Effect.orDie)
-    const context = yield* Layer.build(TestBoard({ dataDir, name: id }))
-    const sync = Context.get(context, SettingsSync)
-    const settings = Context.get(context, HostSettings)
-    const repo = Context.get(context, SettingsRepo)
-    const profiles = Context.get(context, Profiles)
-    const rules = Context.get(context, ApprovalRules)
-    const rulesRepo = Context.get(context, ApprovalRulesRepo)
-    const tools = Context.get(context, AgentTools)
-    const tasks = Context.get(context, Tasks)
-    const pens = Context.get(context, Pens)
-    const configs = Context.get(context, AgentConfigs)
-    const folders = Context.get(context, DataDir)
-    const peer: SyncPeer = { id, name: id, get: sync.status, merge: (entries) => Effect.ignore(sync.merge(entries)) }
+    const ctx = yield* Layer.build(TestBoard({ dataDir, name: id }))
+    const [sync, repo, profiles, tools, folders] = [
+      Context.get(ctx, SettingsSync),
+      Context.get(ctx, SettingsRepo),
+      Context.get(ctx, Profiles),
+      Context.get(ctx, AgentTools),
+      Context.get(ctx, DataDir),
+    ]
+    const noted = <A, E>(change: Effect.Effect<A, E>) => Effect.tap(Effect.orDie(change), () => Effect.andThen(sync.observe, TestClock.adjust("3 millis")))
+    const peer: SyncPeer = { id, name: id, get: sync.status, merge: (es) => Effect.ignore(sync.merge(es)) }
     return {
       id,
       sync,
       peer,
       profiles,
-      /** A setting changed as the board does it, noted as the observer would; changes made in one millisecond tie. */
-      set: (patch: HostSettingsPatch) =>
-        Effect.gen(function* () {
-          yield* Effect.orDie(settings.update(patch))
-          yield* sync.observe
-          yield* TestClock.adjust("3 millis")
-        }),
-      get: (key: string) => repo.get(key),
-      /** A setting written as from inside the server: no event, nothing noted. */
-      write: (key: string, value: string | null) => repo.set(key, value),
-      entry: (name: string) => Effect.map(sync.entries, (all) => all.find((e) => e.name === name)),
-      profile: (input: NewProfile) => Effect.orDie(profiles.create(input)),
-      patch: (profile: ProfileId, patch: ProfilePatch) =>
-        Effect.gen(function* () {
-          yield* Effect.orDie(profiles.update(profile, patch))
-          yield* sync.observe
-          yield* TestClock.adjust("3 millis")
-        }),
-      setRules: (profile: ProfileId, list: ReadonlyArray<ApprovalRule>, expiry: number) =>
-        Effect.andThen(Effect.orDie(rules.set(profile, { rules: list, expiry_minutes: expiry })), sync.observe),
-      saved: (profile: ProfileId) => rulesRepo.saved(profile),
-      configs,
-      /** Its skill sources' clones. */
-      clones: folders.file("skill-sources"),
-      /** A scratch task in `profile`: something of the profile's on this host. */
-      task: (profile: string) => Effect.orDie(tasks.create({ profile_id: ProfileId.make(profile), title: "Notes" }, Actor.user)),
-      pens,
-      folder: (profile: string) => folders.profileDir(ProfileId.make(profile)),
-      exists: (path: string) => Effect.orDie(fs.exists(path)),
-      /** The host's global skills and servers, changed as the board does it and noted. */
       tools,
-      noted: <A, E>(change: Effect.Effect<A, E>) =>
-        Effect.gen(function* () {
-          const out = yield* Effect.orDie(change)
-          yield* sync.observe
-          yield* TestClock.adjust("3 millis")
-          return out
-        }),
-      skills: Effect.map(tools.global, (g) => g.skills.map((x) => [x.name, x.content, x.enabled])),
-      servers: Effect.map(tools.global, (g) => g.mcp_servers.map((x) => [x.name, x.config.url ?? null, x.auto_allow])),
+      noted,
+      configs: Context.get(ctx, AgentConfigs),
+      pens: Context.get(ctx, Pens),
+      set: (p: HostSettingsPatch) => noted(Context.get(ctx, HostSettings).update(p)),
+      get: (k: string) => repo.get(k),
+      write: (k: string, v: string | null) => repo.set(k, v),
+      entry: (n: string) => Effect.map(sync.entries, (all) => all.find((e) => e.name === n)),
+      profile: (input: NewProfile) => Effect.orDie(profiles.create(input)),
+      patch: (pid: ProfileId, p: ProfilePatch) => noted(profiles.update(pid, p)),
+      setRules: (pid: ProfileId, rules: ReadonlyArray<ApprovalRule>, expiry_minutes: number) =>
+        Effect.andThen(Effect.orDie(Context.get(ctx, ApprovalRules).set(pid, { rules, expiry_minutes })), sync.observe),
+      saved: (pid: ProfileId) => Context.get(ctx, ApprovalRulesRepo).saved(pid),
+      clones: folders.file("skill-sources"),
+      task: (p: string) => Effect.orDie(Context.get(ctx, Tasks).create({ profile_id: ProfileId.make(p), title: "Notes" }, Actor.user)),
+      folder: (p: string) => folders.profileDir(ProfileId.make(p)),
+      exists: (p: string) => Effect.orDie(fs.exists(p)),
+      skills: Effect.map(tools.global, (g) => g.skills.map((x) => `${x.name}|${x.content}|${x.enabled}`)),
+      servers: Effect.map(tools.global, (g) => g.mcp_servers.map((x) => `${x.name}|${x.config.url ?? null}|${x.auto_allow}`)),
     }
   })
 type Board = Effect.Success<ReturnType<typeof boardAs>>
+type SyncEnv = FileSystem.FileSystem | ChildProcessSpawner.ChildProcessSpawner | Scope.Scope
+type SyncEffect = Effect.Effect<unknown, object | string | number | void, SyncEnv>
 
-/** A hub and hosts `a` and `b` (or `bId`), syncing unless `on` says otherwise; `before` runs before sync starts. */
 const board = (on: { hub?: boolean; a?: boolean; b?: boolean; bId?: string } = {}, before?: (hub: Board, a: Board, b: Board) => Effect.Effect<void>) =>
   Effect.gen(function* () {
-    const hub = yield* boardAs("hub")
-    const a = yield* boardAs("a")
-    const b = yield* boardAs(on.bId ?? "b")
+    const [hub, a, b] = [yield* boardAs("hub"), yield* boardAs("a"), yield* boardAs(on.bId ?? "b")]
     if (before !== undefined) yield* before(hub, a, b)
-    // As servers that start with sync on (or off).
-    for (const [host, sw] of [
-      [hub, on.hub],
-      [a, on.a],
-      [b, on.b],
-    ] as const) {
-      yield* host.write("settings_sync", sw === false ? "false" : null)
-      yield* host.sync.observe
+    for (const h of [hub, a, b]) {
+      yield* h.write("settings_sync", (h === hub ? on.hub : h === a ? on.a : on.b) === false ? "false" : null)
+      yield* h.sync.observe
     }
     const linked = new Set([a, b])
-    /** One exchange of the hub's. */
     const exchange = Effect.suspend(() =>
       exchangeWith(
         hub.sync,
         [...linked].map((h) => h.peer),
       ),
     )
-    /** Exchanges until nothing moves, and checks that the hosts that sync then have the same entries. */
     const settle = (hosts: ReadonlyArray<Board> = [hub, a, b]) =>
       Effect.gen(function* () {
         for (let i = 0; i < 3; i++) yield* exchange
         const [first, ...rest] = hosts
         if (first === undefined) return
         const theirs = yield* first.sync.entries
-        for (const h of rest) assert.deepStrictEqual(yield* h.sync.entries, theirs, `${h.id} and ${first.id}`)
+        for (const h of rest) eq(yield* h.sync.entries, theirs, `${h.id} and ${first.id}`)
       })
-    return {
-      hub,
-      a,
-      b,
-      exchange,
-      settle,
-      unlink: (h: Board) => Effect.sync(() => linked.delete(h)),
-      link: (h: Board) => Effect.sync(() => linked.add(h)),
-    }
+    const run =
+      (hosts: ReadonlyArray<Board>) =>
+      (...effs: ReadonlyArray<SyncEffect>) =>
+        Effect.andThen(
+          Effect.forEach(effs, (e) => e, { concurrency: 1 }),
+          settle(hosts),
+        )
+    const unlink = (h: Board) => Effect.sync(() => linked.delete(h))
+    const link = (h: Board) => Effect.sync(() => linked.add(h))
+    return { hub, a, b, all: [hub, a, b] as const, exchange, settle, syncAfter: run([hub, a, b]), syncPair: run([hub, a]), unlink, link }
   })
+type Mesh = Effect.Success<ReturnType<typeof board>>
 
-const failure = <A, E extends { readonly _tag: string }, R>(effect: Effect.Effect<A, E, R>) => Effect.map(Effect.flip(effect), (e) => e._tag)
-
-const lostOf = (e: SyncEntry | undefined) => (e?.lost ?? []).map((l) => [l.value, l.by, l.at])
+const fail = <A, E extends { readonly _tag: string }, R>(e: Effect.Effect<A, E, R>) => Effect.map(Effect.flip(e), (x) => x._tag)
+const lostAt = (h: Board, k: string) => Effect.map(h.entry(k), (e) => (e?.lost ?? []).map((l) => `${String(l.value)}@${l.by}@${l.at}`))
+const lostBy = (h: Board, k: string) => Effect.map(h.entry(k), (e) => (e?.lost ?? []).map((l) => `${String(l.value)}@${l.by}`))
+const findP = (h: Board, n: string) => Effect.map(h.profiles.list, (all) => all.find((p) => p.name === n))
+const pId = (h: Board, n: string) => Effect.map(findP(h, n), (p) => ProfileId.make(p?.id ?? ""))
+const pNames = (h: Board) => Effect.map(h.profiles.list, (all) => all.map((p) => p.name).toSorted())
+const pGet = (h: Board, id: ProfileId) => Effect.orDie(h.profiles.get(id))
+const cfg = (h: Board, name: string, dir: string) => Effect.orDie(h.configs.create({ name, config_dir: dir }))
+const delP = (h: Board, id: ProfileId) => Effect.andThen(Effect.orDie(h.profiles.delete(id)), h.sync.observe)
+const noLost = (h: Board) =>
+  Effect.map(h.sync.entries, (es) =>
+    eq(
+      es.filter((e) => e.lost.length > 0),
+      [],
+    ),
+  )
+const T0 = "2026-11-16T00:00:00.000Z"
+const remote = (name: string, value: unknown): SyncEntry => ({ name, value, vv: { x: 1 }, changed_at: T0, changed_by: HostId.make("x"), since: "", lost: [] })
+const syncTest = <A>(name: string, f: () => Generator<SyncEffect, A, never>) =>
+  it.effect(name, () => Effect.gen(f).pipe(Effect.scoped, Effect.provide(NodeServices.layer)))
+const meshTest = <A>(name: string, f: (t: Mesh) => Generator<SyncEffect, A, never>) =>
+  syncTest(name, function* () {
+    const t = yield* board()
+    return yield* Effect.gen(() => f(t))
+  })
+const meshOpt =
+  (on: Parameters<typeof board>[0], before?: Parameters<typeof board>[1]) =>
+  <A>(name: string, f: (t: Mesh) => Generator<SyncEffect, A, never>) =>
+    syncTest(name, function* () {
+      const t = yield* board(on, before)
+      return yield* Effect.gen(() => f(t))
+    })
 
 describe("settings sync between a hub and two hosts", () => {
-  it.effect("a change on one host reaches the others, and one made while a host was away isn't a conflict", () =>
-    Effect.gen(function* () {
-      const t = yield* board()
-      yield* t.settle()
-      yield* t.a.set({ default_model: "sonnet" })
-      yield* t.settle()
-      assert.strictEqual(yield* t.b.get("default_model"), "sonnet")
-      assert.strictEqual(yield* t.hub.get("default_model"), "sonnet")
-      const e = yield* t.b.entry("global/default_model")
-      assert.deepStrictEqual([e?.value, e?.changed_by, e?.lost], ["sonnet", "a", []])
-
-      // b is away while a changes it twice, and changes something else itself.
-      yield* t.unlink(t.b)
-      yield* t.a.set({ default_model: "haiku" })
-      yield* t.a.set({ default_model: "fable" })
-      yield* t.b.set({ default_effort: "low" })
-      yield* t.settle([t.hub, t.a])
-      assert.strictEqual(yield* t.b.get("default_model"), "sonnet")
-      yield* t.link(t.b)
-      yield* t.settle()
-      assert.strictEqual(yield* t.b.get("default_model"), "fable")
-      assert.strictEqual(yield* t.a.get("default_effort"), "low")
-      assert.deepStrictEqual(
-        (yield* t.hub.sync.entries).filter((x) => x.lost.length > 0),
-        [],
-      )
-      // Clearing a setting syncs too.
-      yield* t.b.set({ default_model: null })
-      yield* t.settle()
-      assert.strictEqual(yield* t.a.get("default_model"), null)
-    }).pipe(Effect.provide(NodeServices.layer)),
-  )
-
-  it.effect("the same setting changed on two hosts while apart: the later wins everywhere, and the other value can be picked", () =>
-    Effect.gen(function* () {
-      const t = yield* board()
-      yield* t.a.set({ default_model: "sonnet" })
-      yield* t.settle()
-      yield* t.unlink(t.b)
-      yield* t.b.set({ default_model: "haiku" })
-      yield* t.a.set({ default_model: "fable" })
-      yield* t.settle([t.hub, t.a])
-      yield* t.link(t.b)
-      yield* t.settle()
-      for (const h of [t.hub, t.a, t.b]) assert.strictEqual(yield* h.get("default_model"), "fable")
-      const e = yield* t.b.entry("global/default_model")
-      assert.deepStrictEqual(
-        e?.lost.map((l) => [l.value, l.by]),
-        [["haiku", "b"]],
-      )
-      assert.strictEqual(e?.vv["a"], 3)
-      assert.strictEqual(e?.vv["b"], 2)
-
-      // Picked on a host that isn't the one that set it.
-      yield* t.a.sync.resolve("global/default_model", Option.some("haiku"))
-      yield* t.settle()
-      for (const h of [t.hub, t.a, t.b]) assert.strictEqual(yield* h.get("default_model"), "haiku")
-      assert.deepStrictEqual((yield* t.hub.entry("global/default_model"))?.lost, [])
-    }).pipe(Effect.provide(NodeServices.layer)),
-  )
-
-  it.effect("dismissing a lost value keeps the winner and clears it on every host", () =>
-    Effect.gen(function* () {
-      const t = yield* board()
-      yield* t.settle()
-      yield* t.unlink(t.b)
-      yield* t.a.set({ default_effort: "low" })
-      yield* t.b.set({ default_effort: "max" })
-      yield* t.link(t.b)
-      yield* t.settle()
-      assert.deepStrictEqual(
-        lostOf(yield* t.a.entry("global/default_effort")).map(([value, by]) => [value, by]),
-        [["low", "a"]],
-      )
-      yield* t.hub.sync.resolve("global/default_effort", Option.none())
-      yield* t.settle()
-      for (const h of [t.hub, t.a, t.b]) {
-        assert.strictEqual(yield* h.get("default_effort"), "max")
-        assert.deepStrictEqual((yield* h.entry("global/default_effort"))?.lost, [])
-      }
-      // A value no host can take isn't one to pick.
-      assert.strictEqual(yield* failure(t.a.sync.resolve("global/default_effort", Option.some("enormous"))), "Invalid")
-      assert.strictEqual(yield* failure(t.a.sync.resolve("global/nothing", Option.none())), "Invalid")
-      assert.strictEqual(yield* t.a.get("default_effort"), "max")
-      assert.strictEqual((yield* t.a.entry("global/default_effort"))?.value, "max")
-    }).pipe(Effect.provide(NodeServices.layer)),
-  )
-
-  it.effect("a host that joins with settings of its own takes the board's, and its own are kept as lost", () =>
-    Effect.gen(function* () {
-      const t = yield* board({ b: false })
-      yield* t.settle([t.hub, t.a])
-      yield* t.b.set({ default_model: "haiku", default_effort: "low" })
-      yield* t.a.set({ default_model: "sonnet" })
-      yield* t.settle([t.hub, t.a])
-      // Off: nothing of b's moved, and it keeps no entries.
-      assert.strictEqual(yield* t.b.get("default_model"), "haiku")
-      assert.strictEqual(yield* t.a.get("default_effort"), null)
-      assert.deepStrictEqual(yield* t.b.sync.entries, [])
-      assert.strictEqual(yield* failure(t.b.sync.merge(yield* t.a.sync.entries)), "Unavailable")
-
-      yield* t.b.set({ settings_sync: true })
-      yield* t.settle()
-      // The board's value was set after it began to sync; b's is from before, and has no time.
-      assert.strictEqual(yield* t.b.get("default_model"), "sonnet")
-      assert.deepStrictEqual(lostOf(yield* t.a.entry("global/default_model")), [["haiku", "b", ""]])
-      // Neither side had changed this one since syncing: the board's stays, as its hosts were syncing first.
-      for (const h of [t.hub, t.a, t.b]) assert.strictEqual(yield* h.get("default_effort"), null)
-      assert.deepStrictEqual(lostOf(yield* t.a.entry("global/default_effort")), [["low", "b", ""]])
-      // What's the host's own never moves.
-      yield* t.a.set({ public_url: "https://a.example.com" })
-      yield* t.settle()
-      assert.strictEqual(yield* t.b.get("public_url"), null)
-      assert.isFalse((yield* t.a.sync.entries).some((e) => /public_url|scratch_host|settings_sync|telemetry|vapid/.test(e.name)))
-    }).pipe(Effect.provide(NodeServices.layer)),
-  )
-
-  // A review of HA-398: values from before sync have no time, and went by host id, so a joiner whose id sorted last
-  // replaced the whole board's settings with its own.
-  it.effect("a joining host whose id sorts last still takes the board's values, set before anyone synced", () =>
-    Effect.gen(function* () {
-      const rules: ReadonlyArray<ApprovalRule> = [{ tool: "Bash", decision: "never" }]
-      const t = yield* board({ b: false, bId: "zz" }, (hub, a, b) =>
-        Effect.gen(function* () {
-          for (const h of [hub, a]) {
-            yield* h.write("default_permission_mode", "plan")
-            const work = yield* h.profile({ name: "work" })
-            yield* h.setRules(work.id, rules, 5)
-          }
-          yield* b.write("default_permission_mode", "bypassPermissions")
-          yield* b.write("default_model", "haiku")
-          yield* b.profile({ name: "work" })
-        }),
-      )
-      yield* t.settle([t.hub, t.a])
-      yield* TestClock.adjust("3 millis")
-      yield* t.b.set({ settings_sync: true })
-      yield* t.settle()
-      for (const h of [t.hub, t.a, t.b]) {
-        assert.strictEqual(yield* h.get("default_permission_mode"), "plan")
-        assert.strictEqual(yield* h.get("default_model"), null)
-        const [work] = yield* h.profiles.list
-        assert.deepStrictEqual(work === undefined ? null : yield* h.saved(work.id), { rules, expiry_minutes: 5 })
-      }
-      assert.deepStrictEqual(lostOf(yield* t.hub.entry("global/default_permission_mode")), [["bypassPermissions", "zz", ""]])
-      assert.deepStrictEqual(lostOf(yield* t.hub.entry("global/default_model")), [["haiku", "zz", ""]])
-      // Its own value is there to pick, and picking it is a change like any other.
-      yield* t.b.sync.resolve("global/default_model", Option.some("haiku"))
-      yield* t.settle()
-      assert.strictEqual(yield* t.hub.get("default_model"), "haiku")
-    }).pipe(Effect.provide(NodeServices.layer)),
-  )
-
-  // A review of HA-398: a change made while sync was off was stamped with the time sync came back on, and beat the
-  // board's later change.
-  it.effect("a setting changed while sync was off doesn't win over the board when sync comes back on", () =>
-    Effect.gen(function* () {
-      const t = yield* board({ bId: "zz" })
-      yield* t.a.set({ default_model: "sonnet" })
-      yield* t.settle()
-      yield* t.b.set({ settings_sync: false })
-      yield* t.b.set({ default_model: "haiku", default_effort: "low" })
-      yield* t.a.set({ default_model: "fable" })
-      yield* t.settle([t.hub, t.a])
-      assert.strictEqual(yield* t.b.get("default_model"), "haiku")
-      yield* t.b.set({ settings_sync: true })
-      yield* t.settle()
-      for (const h of [t.hub, t.a, t.b]) {
-        // Changed on the board meanwhile, and not: the board's either way.
-        assert.strictEqual(yield* h.get("default_model"), "fable")
-        assert.strictEqual(yield* h.get("default_effort"), null)
-      }
-      assert.deepStrictEqual(lostOf(yield* t.a.entry("global/default_model")), [["haiku", "zz", ""]])
-      assert.deepStrictEqual(lostOf(yield* t.a.entry("global/default_effort")), [["low", "zz", ""]])
-      // Back on, a change there is a change again.
-      yield* t.b.set({ default_effort: "max" })
-      yield* t.settle()
-      assert.strictEqual(yield* t.a.get("default_effort"), "max")
-    }).pipe(Effect.provide(NodeServices.layer)),
-  )
-
-  // A review of HA-398: a host that had sync on alone, then off, kept the time of that first go on its entries, and so
-  // counted as syncing before a hub that turned it on in between.
-  it.effect("a host that synced alone, switched it off and joins later takes the board's values", () =>
-    Effect.gen(function* () {
-      const t = yield* board({ hub: false, a: false, b: false, bId: "zz" }, (_hub, _a, b) =>
-        Effect.andThen(b.write("default_permission_mode", "bypassPermissions"), b.write("default_model", "haiku")),
-      )
-      yield* t.b.set({ settings_sync: true })
-      // A change while it's alone has a time, but no host was there to take it.
-      yield* t.b.set({ default_effort: "low" })
-      yield* t.exchange
-      yield* t.b.set({ settings_sync: false })
-      yield* t.hub.set({ settings_sync: true })
-      yield* t.a.set({ settings_sync: true })
-      yield* t.settle([t.hub, t.a])
-      yield* t.b.set({ settings_sync: true })
-      yield* t.settle()
-      for (const h of [t.hub, t.a, t.b]) {
-        assert.strictEqual(yield* h.get("default_permission_mode"), null)
-        assert.strictEqual(yield* h.get("default_model"), null)
-        assert.strictEqual(yield* h.get("default_effort"), null)
-      }
-      assert.deepStrictEqual(lostOf(yield* t.hub.entry("global/default_permission_mode")), [["bypassPermissions", "zz", ""]])
-      assert.deepStrictEqual(lostOf(yield* t.hub.entry("global/default_model")), [["haiku", "zz", ""]])
-      assert.deepStrictEqual(lostOf(yield* t.hub.entry("global/default_effort")), [["low", "zz", ""]])
-    }).pipe(Effect.provide(NodeServices.layer)),
-  )
-
-  it.effect("a hub with sync off exchanges nothing, and only hosts with the capability on this protocol take part", () =>
-    Effect.gen(function* () {
-      const off = yield* board({ hub: false })
-      yield* off.a.set({ default_model: "sonnet" })
-      yield* off.exchange
-      assert.strictEqual(yield* off.b.get("default_model"), null)
-      assert.strictEqual(yield* off.hub.get("default_model"), null)
-
-      const hello = { host_id: HostId.make("b"), name: "b", protocol: PROTOCOL, version: "1", commit: null, agents: true, updates_from: null }
-      assert.isTrue(takesPart({ ...hello, capabilities: ["settings_sync"] }))
-      assert.isFalse(takesPart({ ...hello, capabilities: [] }))
-      assert.isFalse(takesPart({ ...hello, protocol: PROTOCOL + 1, capabilities: ["settings_sync"] }))
-    }).pipe(Effect.provide(NodeServices.layer)),
-  )
-
-  it.effect("a profile's settings go by its name, and a profile one host has is made on the others (HE-46)", () =>
-    Effect.gen(function* () {
-      const t = yield* board()
-      const pa = yield* t.a.profile({ name: "work" })
-      const other = yield* t.a.profile({ name: "personal" })
-      const pb = yield* t.b.profile({ name: "work" })
-      assert.notStrictEqual(pa.id, pb.id)
-      yield* t.settle()
-      yield* t.a.patch(pa.id, { limit_wait: true, default_model: "opus", agent_access: ["personal"], tint: "#7c7cf8" })
-      yield* t.a.patch(other.id, { merge_approval: true })
-      const rules: ReadonlyArray<ApprovalRule> = [{ tool: "Bash", decision: "never" }]
-      yield* t.a.setRules(pa.id, rules, 5)
-      yield* t.settle()
-      const work = yield* Effect.orDie(t.b.profiles.get(pb.id))
-      assert.deepStrictEqual([work.limit_wait, work.default_model, work.agent_access, work.tint], [true, "opus", ["personal"], "#7c7cf8"])
-      assert.deepStrictEqual(yield* t.b.saved(pb.id), { rules, expiry_minutes: 5 })
-      // What belongs to the host stays: its configs' ids and folders, its Asana login, where its assistant runs.
-      assert.isFalse((yield* t.b.sync.entries).some((e) => /claude_config_ids|clone_dir|asana_token|asana_user|assistant_host/.test(e.name)))
-
-      // "personal", which only a had, is on every host now, with its settings.
-      for (const h of [t.hub, t.b]) {
-        const made = (yield* h.profiles.list).find((p) => p.name === "personal")
-        assert.isTrue(made?.merge_approval, h.id)
-      }
-      assert.deepStrictEqual(
-        (yield* t.hub.sync.entries).filter((e) => e.lost.length > 0),
-        [],
-      )
-      // Renamed on a: renamed everywhere, the same profile with its work, not removed and made again.
-      const personalOnB = (yield* t.b.profiles.list).find((p) => p.name === "personal")
-      yield* t.b.task(ProfileId.make(personalOnB?.id ?? ""))
-      yield* t.a.patch(other.id, { name: "home", merge_approval: false })
-      yield* t.settle()
-      for (const h of [t.hub, t.b]) {
-        const names = (yield* h.profiles.list).map((p) => p.name).toSorted()
-        assert.deepStrictEqual(names, ["home", "work"], h.id)
-      }
-      const homeOnB = (yield* t.b.profiles.list).find((p) => p.name === "home")
-      assert.deepStrictEqual([homeOnB?.id, homeOnB?.merge_approval], [personalOnB?.id, false])
-      assert.deepStrictEqual((yield* t.b.sync.entries).find((e) => e.name === "profile/personal/exists")?.value, { renamed_to: "home" })
-      // And again: a chain of names ends at the last.
-      yield* t.a.patch(other.id, { name: "house" })
-      yield* t.settle()
-      assert.strictEqual((yield* Effect.orDie(t.b.profiles.get(ProfileId.make(personalOnB?.id ?? "")))).name, "house")
-      assert.deepStrictEqual(
-        (yield* t.hub.sync.entries).filter((e) => e.lost.length > 0),
-        [],
-      )
-    }).pipe(Effect.provide(NodeServices.layer)),
-  )
-
-  it.effect("a name a profile left is taken again, removed again, and the profile that left it stays (HE-46 review)", () =>
-    Effect.gen(function* () {
-      const t = yield* board()
-      const alpha = yield* t.a.profile({ name: "alpha" })
-      yield* t.settle()
-      yield* t.a.patch(alpha.id, { name: "beta" })
-      yield* t.settle()
-      yield* t.a.patch(alpha.id, { tint: "#aa0000" })
-      const betaOnB = (yield* t.b.profiles.list).find((p) => p.name === "beta")
-      // A new "alpha", then removed: a removal, not "renamed to beta" again.
-      const again = yield* t.a.profile({ name: "alpha" })
-      yield* t.a.sync.observe
-      yield* t.settle()
-      yield* Effect.orDie(t.a.profiles.delete(again.id))
-      yield* t.a.sync.observe
-      yield* t.settle()
-      for (const h of [t.hub, t.b]) {
-        const names = (yield* h.profiles.list).map((p) => p.name)
-        assert.deepStrictEqual(names, ["beta"], h.id)
-      }
-      const still = yield* Effect.orDie(t.b.profiles.get(ProfileId.make(betaOnB?.id ?? "")))
-      assert.deepStrictEqual([still.name, still.tint], ["beta", "#aa0000"])
-      assert.strictEqual((yield* Effect.orDie(t.a.profiles.get(alpha.id))).tint, "#aa0000")
-    }).pipe(Effect.provide(NodeServices.layer)),
-  )
-
-  it.effect("a rename that changes only the case is taken, with what follows it (HE-46 review)", () =>
-    Effect.gen(function* () {
-      const t = yield* board()
-      const p = yield* t.a.profile({ name: "test" })
-      yield* t.settle()
-      const onB = (yield* t.b.profiles.list).find((x) => x.name === "test")
-      yield* t.a.patch(p.id, { name: "Test" })
-      yield* t.settle()
-      yield* t.a.patch(p.id, { tint: "#336699" })
-      yield* t.settle()
-      const now = yield* Effect.orDie(t.b.profiles.get(ProfileId.make(onB?.id ?? "")))
-      assert.deepStrictEqual([now.name, now.tint], ["Test", "#336699"])
-      assert.deepStrictEqual(
-        (yield* t.b.profiles.list).map((x) => x.name),
-        ["Test"],
-      )
-    }).pipe(Effect.provide(NodeServices.layer)),
-  )
-
-  it.effect("a profile removed on one host is removed on the others, but never where it holds work (HE-46)", () =>
-    Effect.gen(function* () {
-      const t = yield* board()
-      const pa = yield* t.a.profile({ name: "side" })
-      yield* t.settle()
-      const onB = (yield* t.b.profiles.list).find((p) => p.name === "side")
-      assert.isDefined(onB)
-      // b has a task in it; the hub has nothing.
-      yield* t.b.task(ProfileId.make(onB?.id ?? ""))
-      yield* Effect.orDie(t.a.profiles.delete(pa.id))
-      yield* t.a.sync.observe
-      yield* t.settle([t.hub, t.a])
-      assert.isFalse((yield* t.hub.profiles.list).some((p) => p.name === "side"))
-      assert.isTrue((yield* t.b.profiles.list).some((p) => p.name === "side"))
-      // It doesn't come back to the others from b, which keeps it until it holds nothing.
-      yield* t.b.sync.observe
-      yield* t.settle([t.hub, t.a])
-      assert.isFalse((yield* t.a.profiles.list).some((p) => p.name === "side"))
-    }).pipe(Effect.provide(NodeServices.layer)),
-  )
-
-  it.effect("a profile removed elsewhere stays while it has a pen here, and goes with its folder once it has none (HE-46 review)", () =>
-    Effect.gen(function* () {
-      const t = yield* board()
-      const pa = yield* t.a.profile({ name: "side" })
-      yield* t.settle()
-      const onB = ProfileId.make((yield* t.b.profiles.list).find((p) => p.name === "side")?.id ?? "")
-      // A pen is no project or task, but deleting the profile deletes it.
-      const pen = yield* Effect.orDie(t.b.pens.create({ profile_id: onB, name: "Ideas" }))
-      yield* Effect.orDie(t.a.profiles.delete(pa.id))
-      yield* t.a.sync.observe
-      yield* t.settle([t.hub, t.a])
-      assert.isTrue((yield* t.b.profiles.list).some((p) => p.name === "side"))
-      assert.deepStrictEqual(
-        (yield* Effect.orDie(t.b.pens.list(onB))).map((p) => p.name),
-        ["Ideas"],
-      )
-      assert.isTrue(yield* t.b.exists(t.b.folder(onB)))
-
-      // The pen gone, the removal waiting on b is taken, and the profile's folder goes after it.
-      yield* Effect.orDie(t.b.pens.delete(pen.id, Actor.user))
-      yield* t.settle()
-      assert.isFalse((yield* t.b.profiles.list).some((p) => p.name === "side"))
-      // Removed by `Profiles.folders` on the `profiles_changed` the removal sent: waited for, as it reads the disk.
-      const gone = yield* t.b.exists(t.b.folder(onB)).pipe(
-        Effect.tap(() => Effect.yieldNow),
-        Effect.repeat({ until: (there) => !there, times: 10_000 }),
-      )
-      assert.isFalse(gone)
-    }).pipe(Effect.provide(NodeServices.layer)),
-  )
-
-  it.effect("a change the server makes itself is a change, and a value a host can't take stays out of its settings", () =>
-    Effect.gen(function* () {
-      const t = yield* board()
-      yield* t.settle()
-      // No event, as a write from inside the server.
-      yield* t.a.write("default_model", "sonnet")
-      yield* t.settle()
-      assert.strictEqual(yield* t.b.get("default_model"), "sonnet")
-
-      // From a newer host: an effort this one doesn't know.
-      const e = Option.getOrThrow(Option.fromNullishOr(yield* t.a.entry("global/default_effort")))
-      const newer: SyncEntry = {
-        name: e.name,
-        value: "galactic",
-        vv: { ...e.vv, z: 1, a: 5 },
-        changed_at: "2030-01-01T00:00:00.000Z",
-        changed_by: "z",
-        since: e.since,
-        lost: e.lost,
-      }
-      assert.strictEqual(yield* t.a.sync.merge([newer]), 1)
-      assert.strictEqual(yield* t.a.get("default_effort"), null)
-      // It's kept and passed on as it is, not taken for a change back made here.
-      yield* t.settle()
-      assert.deepStrictEqual(yield* t.b.entry("global/default_effort"), newer)
-      // And a change here afterwards is one.
-      yield* t.a.set({ default_effort: "low" })
-      yield* t.settle()
-      assert.strictEqual(yield* t.b.get("default_effort"), "low")
-      const after = yield* t.b.entry("global/default_effort")
-      assert.deepStrictEqual([after?.vv["z"], after?.vv["a"]], [1, 6])
-    }).pipe(Effect.provide(NodeServices.layer)),
-  )
-
-  it.effect("a host says whether sync is on (unless switched off), and once on its entries are its values from before sync", () =>
-    Effect.gen(function* () {
-      const h = yield* boardAs("h")
-      assert.isTrue((yield* h.sync.status).enabled)
-      yield* h.set({ settings_sync: false })
-      assert.deepStrictEqual(yield* h.sync.status, { enabled: false, host_id: HostId.make("h"), entries: [] })
-      yield* h.set({ settings_sync: true })
-      const got = yield* h.sync.status
-      assert.isTrue(got.enabled)
-      assert.include(
-        got.entries.map((e) => e.name),
-        "global/default_permission_mode",
-      )
-      // Its own values, from before it synced (again): no time, and only its own counter.
-      assert.isTrue(got.entries.every((e) => e.changed_at === "" && Object.keys(e.vv).join() === "h"))
-      // Off again: nothing to merge into, and its entries are not given out.
-      yield* h.set({ settings_sync: false })
-      assert.deepStrictEqual((yield* h.sync.status).entries, [])
-      assert.isTrue(Exit.isFailure(yield* Effect.exit(h.sync.resolve("global/default_model", Option.none()))))
-    }).pipe(Effect.provide(NodeServices.layer)),
-  )
+  meshTest("a change on one host reaches the others, and one made while a host was away isn't a conflict", function* (t) {
+    yield* t.syncAfter(t.settle(), t.a.set({ default_model: "sonnet" }))
+    const e = yield* t.b.entry("global/default_model")
+    eq([yield* t.b.get("default_model"), yield* t.hub.get("default_model"), e?.value, e?.changed_by], ["sonnet", "sonnet", "sonnet", "a"])
+    eq(e?.lost, [])
+    yield* t.syncPair(t.unlink(t.b), t.a.set({ default_model: "haiku" }), t.a.set({ default_model: "fable" }), t.b.set({ default_effort: "low" }))
+    is(yield* t.b.get("default_model"), "sonnet")
+    yield* t.syncAfter(t.link(t.b))
+    eq([yield* t.b.get("default_model"), yield* t.a.get("default_effort")], ["fable", "low"])
+    yield* noLost(t.hub)
+    yield* t.syncAfter(t.b.set({ default_model: null }))
+    is(yield* t.a.get("default_model"), null)
+  })
+  meshTest("the same setting changed on two hosts while apart: the later wins everywhere, and the other value can be picked", function* (t) {
+    yield* t.syncAfter(t.a.set({ default_model: "sonnet" }))
+    yield* t.syncPair(t.unlink(t.b), t.b.set({ default_model: "haiku" }), t.a.set({ default_model: "fable" }))
+    yield* t.syncAfter(t.link(t.b))
+    for (const h of t.all) is(yield* h.get("default_model"), "fable")
+    const e = yield* t.b.entry("global/default_model")
+    eq(yield* lostBy(t.b, "global/default_model"), ["haiku@b"])
+    eq([e?.vv["a"], e?.vv["b"]], [3, 2])
+    yield* t.syncAfter(t.a.sync.resolve("global/default_model", Option.some("haiku")))
+    for (const h of t.all) is(yield* h.get("default_model"), "haiku")
+    eq((yield* t.hub.entry("global/default_model"))?.lost, [])
+  })
+  meshTest("dismissing a lost value keeps the winner and clears it on every host", function* (t) {
+    yield* t.syncAfter(t.settle(), t.unlink(t.b), t.a.set({ default_effort: "low" }), t.b.set({ default_effort: "max" }), t.link(t.b))
+    eq(yield* lostBy(t.a, "global/default_effort"), ["low@a"])
+    yield* t.syncAfter(t.hub.sync.resolve("global/default_effort", Option.none()))
+    for (const h of t.all) {
+      is(yield* h.get("default_effort"), "max")
+      eq((yield* h.entry("global/default_effort"))?.lost, [])
+    }
+    const [bad, miss] = [t.a.sync.resolve("global/default_effort", Option.some("enormous")), t.a.sync.resolve("global/nothing", Option.none())]
+    eq([yield* fail(bad), yield* fail(miss)], ["Invalid", "Invalid"])
+    eq([yield* t.a.get("default_effort"), (yield* t.a.entry("global/default_effort"))?.value], ["max", "max"])
+  })
+  meshOpt({ b: false })("a host that joins with settings of its own takes the board's, and its own are kept as lost", function* (t) {
+    yield* t.syncPair(t.settle([t.hub, t.a]), t.b.set({ default_model: "haiku", default_effort: "low" }), t.a.set({ default_model: "sonnet" }))
+    const mergeErr = yield* fail(t.b.sync.merge(yield* t.a.sync.entries))
+    eq([yield* t.b.get("default_model"), yield* t.a.get("default_effort"), mergeErr], ["haiku", null, "Unavailable"])
+    eq(yield* t.b.sync.entries, [])
+    yield* t.syncAfter(t.b.set({ settings_sync: true }))
+    is(yield* t.b.get("default_model"), "sonnet")
+    eq(yield* lostAt(t.a, "global/default_model"), ["haiku@b@"])
+    eq(yield* lostAt(t.a, "global/default_effort"), ["low@b@"])
+    for (const h of t.all) is(yield* h.get("default_effort"), null)
+    yield* t.syncAfter(t.a.set({ public_url: "https://a.example.com" }))
+    is(yield* t.b.get("public_url"), null)
+    assert.isFalse((yield* t.a.sync.entries).some((e) => /public_url|scratch_host|settings_sync|telemetry|vapid/.test(e.name)))
+  })
+  syncTest("a joining host whose id sorts last still takes the board's values, set before anyone synced", function* () {
+    const rules: ReadonlyArray<ApprovalRule> = [{ tool: "Bash", decision: "never" }]
+    const t = yield* board({ b: false, bId: "zz" }, (hub, a, b) =>
+      Effect.gen(function* () {
+        for (const h of [hub, a]) {
+          yield* h.write("default_permission_mode", "plan")
+          yield* h.setRules((yield* h.profile({ name: "work" })).id, rules, 5)
+        }
+        yield* b.write("default_permission_mode", "bypassPermissions")
+        yield* b.write("default_model", "haiku")
+        yield* b.profile({ name: "work" })
+      }),
+    )
+    yield* t.syncAfter(t.settle([t.hub, t.a]), TestClock.adjust("3 millis"), t.b.set({ settings_sync: true }))
+    for (const h of t.all) {
+      const [work] = yield* h.profiles.list
+      eq([yield* h.get("default_permission_mode"), yield* h.get("default_model")], ["plan", null])
+      eq(work === undefined ? null : yield* h.saved(work.id), { rules, expiry_minutes: 5 })
+    }
+    eq(yield* lostAt(t.hub, "global/default_permission_mode"), ["bypassPermissions@zz@"])
+    eq(yield* lostAt(t.hub, "global/default_model"), ["haiku@zz@"])
+    yield* t.syncAfter(t.b.sync.resolve("global/default_model", Option.some("haiku")))
+    is(yield* t.hub.get("default_model"), "haiku")
+  })
+  meshOpt({ bId: "zz" })("a setting changed while sync was off doesn't win over the board when sync comes back on", function* (t) {
+    yield* t.syncAfter(t.a.set({ default_model: "sonnet" }))
+    yield* t.syncPair(t.b.set({ settings_sync: false }), t.b.set({ default_model: "haiku", default_effort: "low" }), t.a.set({ default_model: "fable" }))
+    is(yield* t.b.get("default_model"), "haiku")
+    yield* t.syncAfter(t.b.set({ settings_sync: true }))
+    for (const h of t.all) eq([yield* h.get("default_model"), yield* h.get("default_effort")], ["fable", null])
+    eq(yield* lostAt(t.a, "global/default_model"), ["haiku@zz@"])
+    eq(yield* lostAt(t.a, "global/default_effort"), ["low@zz@"])
+    yield* t.syncAfter(t.b.set({ default_effort: "max" }))
+    is(yield* t.a.get("default_effort"), "max")
+  })
+  meshOpt({ hub: false, a: false, b: false, bId: "zz" }, (_hub, _a, b) =>
+    Effect.andThen(b.write("default_permission_mode", "bypassPermissions"), b.write("default_model", "haiku")),
+  )("a host that synced alone, switched it off and joins later takes the board's values", function* (t) {
+    yield* t.syncPair(t.b.set({ settings_sync: true }), t.b.set({ default_effort: "low" }), t.exchange, t.b.set({ settings_sync: false }))
+    yield* t.syncPair(t.hub.set({ settings_sync: true }), t.a.set({ settings_sync: true }))
+    yield* t.syncAfter(t.b.set({ settings_sync: true }))
+    for (const h of t.all) eq([yield* h.get("default_permission_mode"), yield* h.get("default_model"), yield* h.get("default_effort")], [null, null, null])
+    eq(yield* lostAt(t.hub, "global/default_permission_mode"), ["bypassPermissions@zz@"])
+    eq(yield* lostAt(t.hub, "global/default_model"), ["haiku@zz@"])
+    eq(yield* lostAt(t.hub, "global/default_effort"), ["low@zz@"])
+  })
+  meshOpt({ hub: false })("a hub with sync off exchanges nothing, and only hosts with the capability on this protocol take part", function* (off) {
+    yield* off.a.set({ default_model: "sonnet" })
+    yield* off.exchange
+    const h = { host_id: HostId.make("b"), name: "b", protocol: PROTOCOL, version: "1", commit: null, agents: true, updates_from: null }
+    eq([yield* off.b.get("default_model"), yield* off.hub.get("default_model")], [null, null])
+    const caps = [
+      takesPart({ ...h, capabilities: ["settings_sync"] }),
+      takesPart({ ...h, capabilities: [] }),
+      takesPart({ ...h, protocol: PROTOCOL + 1, capabilities: ["settings_sync"] }),
+    ]
+    eq(caps, [true, false, false])
+  })
+  meshTest("a profile's settings go by its name, and a profile one host has is made on the others (HE-46)", function* (t) {
+    const [pa, other, pb] = [yield* t.a.profile({ name: "work" }), yield* t.a.profile({ name: "personal" }), yield* t.b.profile({ name: "work" })]
+    assert.notStrictEqual(pa.id, pb.id)
+    const rules: ReadonlyArray<ApprovalRule> = [{ tool: "Bash", decision: "never" }]
+    yield* t.syncAfter(
+      t.settle(),
+      t.a.patch(pa.id, { limit_wait: true, default_model: "opus", agent_access: ["personal"], tint: "#7c7cf8" }),
+      t.a.patch(other.id, { merge_approval: true }),
+      t.a.setRules(pa.id, rules, 5),
+    )
+    const work = yield* pGet(t.b, pb.id)
+    eq([work.limit_wait, work.default_model, work.tint], [true, "opus", "#7c7cf8"])
+    eq(work.agent_access, ["personal"])
+    eq(yield* t.b.saved(pb.id), { rules, expiry_minutes: 5 })
+    assert.isFalse((yield* t.b.sync.entries).some((e) => /claude_config_ids|clone_dir|asana_token|asana_user|assistant_host/.test(e.name)))
+    for (const h of [t.hub, t.b]) assert.isTrue((yield* findP(h, "personal"))?.merge_approval, h.id)
+    yield* noLost(t.hub)
+    const personalOnB = yield* pId(t.b, "personal")
+    yield* t.syncAfter(t.b.task(personalOnB), t.a.patch(other.id, { name: "home", merge_approval: false }))
+    for (const h of [t.hub, t.b]) eq(yield* pNames(h), ["home", "work"], h.id)
+    const homeOnB = yield* findP(t.b, "home")
+    eq([homeOnB?.id, homeOnB?.merge_approval, (yield* t.b.entry("profile/personal/exists"))?.value], [personalOnB, false, { renamed_to: "home" }])
+    yield* t.syncAfter(t.a.patch(other.id, { name: "house" }))
+    is((yield* pGet(t.b, personalOnB)).name, "house")
+    yield* noLost(t.hub)
+  })
+  meshTest("a name a profile left is taken again, removed again, and the profile that left it stays (HE-46 review)", function* (t) {
+    const alpha = yield* t.a.profile({ name: "alpha" })
+    yield* t.syncAfter(t.settle(), t.a.patch(alpha.id, { name: "beta" }))
+    yield* t.a.patch(alpha.id, { tint: "#aa0000" })
+    const betaOnB = yield* pId(t.b, "beta")
+    const again = yield* t.a.profile({ name: "alpha" })
+    yield* t.syncAfter(t.a.sync.observe)
+    yield* t.syncAfter(delP(t.a, again.id))
+    for (const h of [t.hub, t.b]) eq(yield* pNames(h), ["beta"], h.id)
+    const still = yield* pGet(t.b, betaOnB)
+    eq([still.name, still.tint, (yield* pGet(t.a, alpha.id)).tint], ["beta", "#aa0000", "#aa0000"])
+  })
+  meshTest("a rename that changes only the case is taken, with what follows it (HE-46 review)", function* (t) {
+    const p = yield* t.a.profile({ name: "test" })
+    yield* t.settle()
+    const onB = yield* pId(t.b, "test")
+    yield* t.syncAfter(t.a.patch(p.id, { name: "Test" }))
+    yield* t.syncAfter(t.a.patch(p.id, { tint: "#336699" }))
+    const now = yield* pGet(t.b, onB)
+    eq([now.name, now.tint], ["Test", "#336699"])
+    eq(yield* pNames(t.b), ["Test"])
+  })
+  meshTest("a profile removed on one host is removed on the others, but never where it holds work (HE-46)", function* (t) {
+    const pa = yield* t.a.profile({ name: "side" })
+    yield* t.settle()
+    const onB = yield* findP(t.b, "side")
+    assert.isDefined(onB)
+    yield* t.syncPair(t.b.task(ProfileId.make(onB?.id ?? "")), delP(t.a, pa.id))
+    eq([(yield* findP(t.hub, "side")) !== undefined, (yield* findP(t.b, "side")) !== undefined], [false, true])
+    yield* t.syncPair(t.b.sync.observe)
+    assert.isUndefined(yield* findP(t.a, "side"))
+  })
+  meshTest("a profile removed elsewhere stays while it has a pen here, and goes with its folder once it has none (HE-46 review)", function* (t) {
+    const pa = yield* t.a.profile({ name: "side" })
+    yield* t.settle()
+    const onB = yield* pId(t.b, "side")
+    const pen = yield* Effect.orDie(t.b.pens.create({ profile_id: onB, name: "Ideas" }))
+    yield* t.syncPair(delP(t.a, pa.id))
+    eq([(yield* findP(t.b, "side")) !== undefined, yield* t.b.exists(t.b.folder(onB))], [true, true])
+    const penNames = (yield* Effect.orDie(t.b.pens.list(onB))).map((p) => p.name)
+    eq(penNames, ["Ideas"])
+    yield* t.syncAfter(Effect.orDie(t.b.pens.delete(pen.id, Actor.user)))
+    assert.isUndefined(yield* findP(t.b, "side"))
+    const gone = yield* t.b.exists(t.b.folder(onB)).pipe(
+      Effect.tap(() => Effect.yieldNow),
+      Effect.repeat({ until: (there) => !there, times: 10_000 }),
+    )
+    assert.isFalse(gone)
+  })
+  meshTest("a change the server makes itself is a change, and a value a host can't take stays out of its settings", function* (t) {
+    yield* t.syncAfter(t.settle(), t.a.write("default_model", "sonnet"))
+    is(yield* t.b.get("default_model"), "sonnet")
+    const e = Option.getOrThrow(Option.fromNullishOr(yield* t.a.entry("global/default_effort")))
+    const newer: SyncEntry = {
+      name: e.name,
+      value: "galactic",
+      vv: { ...e.vv, z: 1, a: 5 },
+      changed_at: "2030-01-01T00:00:00.000Z",
+      changed_by: "z",
+      since: e.since,
+      lost: e.lost,
+    }
+    eq([yield* t.a.sync.merge([newer]), yield* t.a.get("default_effort")], [1, null])
+    yield* t.settle()
+    eq(yield* t.b.entry("global/default_effort"), newer)
+    yield* t.syncAfter(t.a.set({ default_effort: "low" }))
+    const after = yield* t.b.entry("global/default_effort")
+    eq([yield* t.b.get("default_effort"), after?.vv["z"], after?.vv["a"]], ["low", 1, 6])
+  })
+  syncTest("a host says whether sync is on (unless switched off), and once on its entries are its values from before sync", function* () {
+    const h = yield* boardAs("h")
+    assert.isTrue((yield* h.sync.status).enabled)
+    yield* h.set({ settings_sync: false })
+    eq(yield* h.sync.status, { enabled: false, host_id: HostId.make("h"), entries: [] })
+    yield* h.set({ settings_sync: true })
+    const got = yield* h.sync.status
+    assert.isTrue(got.enabled && got.entries.every((e) => e.changed_at === "" && Object.keys(e.vv).join() === "h"))
+    assert.include(
+      got.entries.map((e) => e.name),
+      "global/default_permission_mode",
+    )
+    yield* h.set({ settings_sync: false })
+    eq((yield* h.sync.status).entries, [])
+    assert.isTrue(Exit.isFailure(yield* Effect.exit(h.sync.resolve("global/default_model", Option.none()))))
+  })
 })
 
 const skill = (name: string, body = "Do it this way.") => `---\nname: ${name}\ndescription: ${name} for the fleet.\n---\n\n${body}\n`
+const namesOf = (xs: ReadonlyArray<string>) => xs.map((x) => x.split("|")[0])
 
 describe("settings sync of the hosts' global skills and MCP servers (HE-46)", () => {
-  it.effect("a skill or server added, changed or removed on one host is the same on the others", () =>
-    Effect.gen(function* () {
-      const t = yield* board()
-      yield* t.settle()
-      const added = yield* t.a.noted(t.a.tools.addSkill(null, { content: skill("deploy") }))
-      yield* t.b.noted(t.b.tools.addServer(null, { name: "docs", config: { type: "http", url: "https://docs.example.com/mcp" } }))
-      yield* t.settle()
-      for (const h of [t.hub, t.a, t.b]) {
-        assert.deepStrictEqual(yield* h.skills, [["deploy", skill("deploy"), true]], h.id)
-        assert.deepStrictEqual(yield* h.servers, [["docs", "https://docs.example.com/mcp", false]], h.id)
-      }
-
-      yield* t.b.noted(
-        t.b.tools.updateSkill(null, (yield* t.b.tools.global).skills[0]?.id ?? "", { content: skill("deploy", "Use the script."), enabled: false }),
-      )
-      yield* t.settle()
-      assert.deepStrictEqual(yield* t.a.skills, [["deploy", skill("deploy", "Use the script."), false]])
-
-      yield* t.a.noted(t.a.tools.removeSkill(null, added.id))
-      const docs = (yield* t.hub.tools.global).mcp_servers[0]?.id ?? ""
-      yield* t.hub.noted(t.hub.tools.updateServer(null, docs, { auto_allow: true }))
-      yield* t.settle()
-      for (const h of [t.hub, t.a, t.b]) {
-        assert.deepStrictEqual(yield* h.skills, [], h.id)
-        assert.deepStrictEqual(yield* h.servers, [["docs", "https://docs.example.com/mcp", true]], h.id)
-      }
-    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
-  )
-
-  it.effect("a host's skills and servers from before it synced join the others', and nothing it lacks is taken for removed", () =>
-    Effect.gen(function* () {
-      // Each host has its own before sync starts; the same skill on two of them with different text.
-      const t = yield* board({ b: false }, (hub, a, b) =>
-        Effect.gen(function* () {
-          yield* hub.tools.addSkill(null, { content: skill("review") })
-          yield* a.tools.addSkill(null, { content: skill("release") })
-          yield* b.tools.addSkill(null, { content: skill("release", "Theirs.") })
-          yield* b.tools.addServer(null, { name: "local", config: { command: "local-mcp" } })
-        }).pipe(Effect.orDie),
-      )
-      yield* t.settle([t.hub, t.a])
-      assert.deepStrictEqual(
-        (yield* t.a.skills).map((x) => x[0]),
-        ["release", "review"],
-      )
-      // b doesn't sync: nothing of the others' reaches it, nor its own them.
-      assert.deepStrictEqual(
-        (yield* t.b.skills).map((x) => x[0]),
-        ["release"],
-      )
-      assert.deepStrictEqual(yield* t.hub.servers, [])
-
-      yield* TestClock.adjust("1 second")
-      yield* t.b.write("settings_sync", null)
-      yield* t.b.sync.observe
-      yield* t.settle()
-      // The hosts that synced first keep their text; what only b had, it brings.
-      for (const h of [t.hub, t.a, t.b]) {
-        assert.deepStrictEqual(
-          yield* h.skills,
-          [
-            ["release", skill("release"), true],
-            ["review", skill("review"), true],
-          ],
-          h.id,
-        )
-        assert.deepStrictEqual(
-          (yield* h.servers).map((x) => x[0]),
-          ["local"],
-          h.id,
-        )
-      }
-    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
-  )
-
-  it.effect("a skill a host can't take stays as it is there, and one it lacks isn't made from nothing", () =>
-    Effect.gen(function* () {
-      const t = yield* board()
-      yield* t.settle()
-      const at = "2026-11-16T00:00:00.000Z"
-      const entry = (name: string, value: unknown): SyncEntry => ({
-        name,
-        value,
-        vv: { x: 1 },
-        changed_at: at,
-        changed_by: HostId.make("x"),
-        since: "",
-        lost: [],
-      })
-      // A skill whose text names another skill than its field's, and a server with no command or URL: kept, not applied.
-      yield* t.b.sync.merge([
-        entry("skill/deploy", { content: skill("other"), enabled: true }),
-        entry("mcp_server/odd", { config: {}, enabled: true, auto_allow: false }),
-      ])
-      assert.deepStrictEqual(yield* t.b.skills, [])
-      assert.deepStrictEqual(yield* t.b.servers, [])
-      // A skill removed elsewhere that this host never had stays removed, with no entry of its own made for it.
-      yield* t.a.sync.merge([entry("skill/gone", null)])
-      assert.strictEqual((yield* t.a.entry("skill/gone"))?.changed_by, "x")
-    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
-  )
+  meshTest("a skill or server added, changed or removed on one host is the same on the others", function* (t) {
+    yield* t.settle()
+    const added = yield* t.a.noted(t.a.tools.addSkill(null, { content: skill("deploy") }))
+    yield* t.syncAfter(t.b.noted(t.b.tools.addServer(null, { name: "docs", config: { type: "http", url: "https://docs.example.com/mcp" } })))
+    for (const h of t.all) {
+      eq(yield* h.skills, [`deploy|${skill("deploy")}|true`], h.id)
+      eq(yield* h.servers, ["docs|https://docs.example.com/mcp|false"], h.id)
+    }
+    const sid = (yield* t.b.tools.global).skills[0]?.id ?? ""
+    yield* t.syncAfter(t.b.noted(t.b.tools.updateSkill(null, sid, { content: skill("deploy", "Use the script."), enabled: false })))
+    eq(yield* t.a.skills, [`deploy|${skill("deploy", "Use the script.")}|false`])
+    const mid = (yield* t.hub.tools.global).mcp_servers[0]?.id ?? ""
+    yield* t.syncAfter(t.a.noted(t.a.tools.removeSkill(null, added.id)), t.hub.noted(t.hub.tools.updateServer(null, mid, { auto_allow: true })))
+    for (const h of t.all) {
+      eq(yield* h.skills, [], h.id)
+      eq(yield* h.servers, ["docs|https://docs.example.com/mcp|true"], h.id)
+    }
+  })
+  meshOpt({ b: false }, (hub, a, b) =>
+    Effect.all(
+      [
+        hub.tools.addSkill(null, { content: skill("review") }),
+        a.tools.addSkill(null, { content: skill("release") }),
+        b.tools.addSkill(null, { content: skill("release", "Theirs.") }),
+        b.tools.addServer(null, { name: "local", config: { command: "local-mcp" } }),
+      ],
+      { concurrency: 1 },
+    ).pipe(Effect.orDie, Effect.asVoid),
+  )("a host's skills and servers from before it synced join the others', and nothing it lacks is taken for removed", function* (t) {
+    yield* t.settle([t.hub, t.a])
+    eq(namesOf(yield* t.a.skills), ["release", "review"])
+    eq(namesOf(yield* t.b.skills), ["release"])
+    eq(yield* t.hub.servers, [])
+    yield* t.syncAfter(TestClock.adjust("1 second"), t.b.write("settings_sync", null), t.b.sync.observe)
+    const want = [`release|${skill("release")}|true`, `review|${skill("review")}|true`]
+    for (const h of t.all) {
+      eq(yield* h.skills, want, h.id)
+      eq(namesOf(yield* h.servers), ["local"], h.id)
+    }
+  })
+  meshTest("a skill a host can't take stays as it is there, and one it lacks isn't made from nothing", function* (t) {
+    yield* t.settle()
+    yield* t.b.sync.merge([
+      remote("skill/deploy", { content: skill("other"), enabled: true }),
+      remote("mcp_server/odd", { config: {}, enabled: true, auto_allow: false }),
+    ])
+    yield* t.a.sync.merge([remote("skill/gone", null)])
+    eq([...(yield* t.b.skills), ...(yield* t.b.servers)], [])
+    is((yield* t.a.entry("skill/gone"))?.changed_by, "x")
+  })
 })
 
-/** A git repository in a temp folder with one skill, committed. */
 const skillRepo = (name: string) =>
   Effect.gen(function* () {
-    const fs = yield* FileSystem.FileSystem
-    const dir = `${yield* tempDir}/repo`
+    const [fs, dir] = [yield* FileSystem.FileSystem, `${yield* tempDir}/repo`]
     yield* fs.makeDirectory(dir, { recursive: true }).pipe(Effect.orDie)
     yield* git(dir, ["init", "-q", "-b", "main"])
     yield* fs.writeFileString(`${dir}/SKILL.md`, skill(name)).pipe(Effect.orDie)
@@ -689,100 +429,92 @@ const skillRepo = (name: string) =>
   })
 
 describe("settings sync of the rest of the board (HE-46)", () => {
-  it.effect("a skill source is cloned on every host, and its clone goes with it", () =>
-    Effect.gen(function* () {
-      const t = yield* board()
-      yield* t.settle()
-      const fs = yield* FileSystem.FileSystem
-      const repo = yield* skillRepo("lint-rules")
-      const added = yield* t.a.noted(t.a.tools.addSource({ url: repo }))
-      yield* t.settle()
-      // b takes what to clone, and clones it itself.
-      const waiting = (yield* t.b.tools.global).skill_sources
-      assert.deepStrictEqual(
-        waiting.map((x) => [x.url, x.commit]),
-        [[repo, ""]],
-      )
-      yield* t.b.tools.catchUp
-      const onB = yield* t.b.tools.global
-      assert.deepStrictEqual(
-        onB.skills.map((x) => x.name),
-        ["lint-rules"],
-      )
-      assert.notStrictEqual(onB.skill_sources[0]?.commit, "")
-      const clone = `${t.b.clones}/${onB.skill_sources[0]?.id}`
-      assert.isTrue(yield* fs.exists(clone))
-      // Its skill is the source's: no field of its own.
-      assert.isUndefined(yield* t.b.entry("skill/lint-rules"))
+  meshTest("a skill source is cloned on every host, and its clone goes with it", function* (t) {
+    const [fs, repo] = [yield* FileSystem.FileSystem, yield* skillRepo("lint-rules")]
+    yield* t.settle()
+    const added = yield* t.a.noted(t.a.tools.addSource({ url: repo }))
+    yield* t.settle()
+    eq(
+      (yield* t.b.tools.global).skill_sources.map((x) => `${x.url}|${x.commit}`),
+      [`${repo}|`],
+    )
+    yield* t.b.tools.catchUp
+    const onB = yield* t.b.tools.global
+    const clone = `${t.b.clones}/${onB.skill_sources[0]?.id}`
+    eq(
+      onB.skills.map((x) => x.name),
+      ["lint-rules"],
+    )
+    eq([onB.skill_sources[0]?.commit !== "", yield* fs.exists(clone), yield* t.b.entry("skill/lint-rules")], [true, true, undefined])
+    yield* t.syncAfter(t.a.noted(t.a.tools.removeSource(added.source.id)))
+    eq((yield* t.b.tools.global).skill_sources, [])
+    yield* t.b.tools.catchUp
+    assert.isFalse(yield* fs.exists(clone))
+  })
+  meshTest("a profile's configs, reviewers and skill switches go by name; a config's options by its name", function* (t) {
+    const [mainA, mainB] = [yield* cfg(t.a, "main", "/a/claude"), yield* cfg(t.b, "main", "/b/claude")]
+    yield* cfg(t.hub, "other", "/hub/claude")
+    const work = yield* t.a.profile({ name: "work", claude_config_ids: [mainA.id] })
+    const x = yield* t.a.noted(t.a.tools.addSkill(null, { content: skill("deploy") }))
+    yield* t.syncAfter(
+      t.settle(),
+      t.a.patch(work.id, { reviewers: [{ claude_config_id: mainA.id, model: "opus", effort: null }] }),
+      t.a.noted(t.a.tools.setSwitch({ scope: "profile", scope_id: work.id, item_id: x.id, enabled: true })),
+      t.a.noted(t.a.configs.update(mainA.id, { show_usage: false, restart_window: true, api_url: "http://localhost:8317", api_key: "sk-a" })),
+    )
+    const onB = yield* findP(t.b, "work")
+    const onBId = ProfileId.make(onB?.id ?? "")
+    const bGlobal = yield* t.b.tools.global
+    const xOnB = bGlobal.skills.find((k) => k.name === "deploy")
+    const bMain = (yield* Effect.orDie(t.b.configs.list)).find((c) => c.id === mainB.id)
+    eq(onB?.claude_config_ids, [mainB.id])
+    eq(
+      onB?.reviewers?.map((r) => `${r.claude_config_id}:${r.model}`),
+      [`${mainB.id}:opus`],
+    )
+    eq(bGlobal.profile_switches[onBId], { [xOnB?.id ?? ""]: true })
+    eq([bMain?.show_usage, bMain?.restart_window, bMain?.config_dir, bMain?.api_url ?? null], [false, true, "/b/claude", null])
+    eq((yield* findP(t.hub, "work"))?.claude_config_ids, [])
+    eq((yield* findP(t.a, "work"))?.claude_config_ids, [mainA.id])
+    yield* noLost(t.a)
+    const [extra, laptop] = [yield* cfg(t.a, "extra", "/a/extra"), yield* cfg(t.b, "b-laptop", "/b/laptop")]
+    yield* t.syncAfter(
+      t.a.patch(work.id, { claude_config_ids: [mainA.id, extra.id] }),
+      t.b.patch(onBId, { claude_config_ids: [mainB.id, laptop.id], assistant_config_id: mainB.id }),
+    )
+    eq((yield* pGet(t.a, work.id)).claude_config_ids, [mainA.id, extra.id])
+    eq((yield* pGet(t.b, onBId)).claude_config_ids, [mainB.id, laptop.id])
+    yield* t.syncAfter(t.a.patch(work.id, { claude_config_ids: [extra.id] }))
+    const after = yield* pGet(t.b, onBId)
+    eq(after.claude_config_ids, [laptop.id])
+    is(after.assistant_config_id, null)
+    yield* t.syncAfter(t.b.patch(onBId, { claude_config_ids: [mainB.id, laptop.id] }), t.a.patch(work.id, { claude_config_ids: [mainA.id, extra.id] }))
+    yield* t.syncAfter(t.a.noted(t.a.configs.update(mainA.id, { name: "primary" })))
+    eq((yield* pGet(t.b, onBId)).claude_config_ids, [mainB.id, laptop.id])
+    yield* t.syncAfter(t.a.noted(t.a.configs.delete(extra.id)))
+    eq((yield* pGet(t.b, onBId)).claude_config_ids, [mainB.id, laptop.id])
+  })
 
-      yield* t.a.noted(t.a.tools.removeSource(added.source.id))
-      yield* t.settle()
-      assert.deepStrictEqual((yield* t.b.tools.global).skill_sources, [])
-      yield* t.b.tools.catchUp
-      assert.isFalse(yield* fs.exists(clone))
-    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
-  )
-
-  it.effect("a profile's configs, reviewers and skill switches go by name; a config's options by its name", () =>
-    Effect.gen(function* () {
-      const t = yield* board()
-      // Each host has a config called "main", at its own folder.
-      const mainA = yield* Effect.orDie(t.a.configs.create({ name: "main", config_dir: "/a/claude" }))
-      const mainB = yield* Effect.orDie(t.b.configs.create({ name: "main", config_dir: "/b/claude" }))
-      yield* Effect.orDie(t.hub.configs.create({ name: "other", config_dir: "/hub/claude" }))
-      const work = yield* t.a.profile({ name: "work", claude_config_ids: [mainA.id] })
-      const x = yield* t.a.noted(t.a.tools.addSkill(null, { content: skill("deploy") }))
-      yield* t.settle()
-      yield* t.a.patch(work.id, { reviewers: [{ claude_config_id: mainA.id, model: "opus", effort: null }] })
-      yield* t.a.noted(t.a.tools.setSwitch({ scope: "profile", scope_id: work.id, item_id: x.id, enabled: true }))
-      yield* t.a.noted(t.a.configs.update(mainA.id, { show_usage: false, restart_window: true, api_url: "http://localhost:8317", api_key: "sk-a" }))
-      yield* t.settle()
-
-      const onB = (yield* t.b.profiles.list).find((p) => p.name === "work")
-      assert.deepStrictEqual(onB?.claude_config_ids, [mainB.id])
-      assert.deepStrictEqual(
-        onB?.reviewers?.map((r) => [r.claude_config_id, r.model]),
-        [[mainB.id, "opus"]],
-      )
-      const xOnB = (yield* t.b.tools.global).skills.find((k) => k.name === "deploy")
-      assert.deepStrictEqual((yield* t.b.tools.global).profile_switches[ProfileId.make(onB?.id ?? "")], { [xOnB?.id ?? ""]: true })
-      const bMain = (yield* Effect.orDie(t.b.configs.list)).find((c) => c.id === mainB.id)
-      // Its proxy goes with its key, which stays where it is: b's "main" keeps none.
-      assert.deepStrictEqual([bMain?.show_usage, bMain?.restart_window, bMain?.config_dir, bMain?.api_url ?? null], [false, true, "/b/claude", null])
-
-      // The hub has no config of that name: its "work" waits with none, and doesn't send that back as a change.
-      const onHub = (yield* t.hub.profiles.list).find((p) => p.name === "work")
-      assert.deepStrictEqual(onHub?.claude_config_ids, [])
-      assert.deepStrictEqual((yield* t.a.profiles.list).find((p) => p.name === "work")?.claude_config_ids, [mainA.id])
-      assert.deepStrictEqual(
-        (yield* t.a.sync.entries).filter((e) => e.lost.length > 0),
-        [],
-      )
-
-      // Each host keeps the configs of its own that the others have none of; one taken off goes everywhere, and the
-      // assistant's config with it.
-      const extra = yield* Effect.orDie(t.a.configs.create({ name: "extra", config_dir: "/a/extra" }))
-      const laptop = yield* Effect.orDie(t.b.configs.create({ name: "b-laptop", config_dir: "/b/laptop" }))
-      yield* t.a.patch(work.id, { claude_config_ids: [mainA.id, extra.id] })
-      yield* t.b.patch(ProfileId.make(onB?.id ?? ""), { claude_config_ids: [mainB.id, laptop.id], assistant_config_id: mainB.id })
-      yield* t.settle()
-      assert.deepStrictEqual((yield* Effect.orDie(t.a.profiles.get(work.id))).claude_config_ids, [mainA.id, extra.id])
-      assert.deepStrictEqual((yield* Effect.orDie(t.b.profiles.get(ProfileId.make(onB?.id ?? "")))).claude_config_ids, [mainB.id, laptop.id])
-      yield* t.a.patch(work.id, { claude_config_ids: [extra.id] })
-      yield* t.settle()
-      const after = yield* Effect.orDie(t.b.profiles.get(ProfileId.make(onB?.id ?? "")))
-      assert.deepStrictEqual([after.claude_config_ids, after.assistant_config_id], [[laptop.id], null])
-
-      // A config renamed or deleted on one host hasn't been taken off the profile: the others keep theirs.
-      yield* t.b.patch(ProfileId.make(onB?.id ?? ""), { claude_config_ids: [mainB.id, laptop.id] })
-      yield* t.a.patch(work.id, { claude_config_ids: [mainA.id, extra.id] })
-      yield* t.settle()
-      yield* t.a.noted(t.a.configs.update(mainA.id, { name: "primary" }))
-      yield* t.settle()
-      assert.deepStrictEqual((yield* Effect.orDie(t.b.profiles.get(ProfileId.make(onB?.id ?? "")))).claude_config_ids, [mainB.id, laptop.id])
-      yield* t.a.noted(t.a.configs.delete(extra.id))
-      yield* t.settle()
-      assert.deepStrictEqual((yield* Effect.orDie(t.b.profiles.get(ProfileId.make(onB?.id ?? "")))).claude_config_ids, [mainB.id, laptop.id])
-    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
-  )
+  meshTest("deleting a profile after a pen kept it on another host does not wipe its synced fields", function* (t) {
+    const pa = yield* t.a.profile({ name: "side" })
+    yield* t.a.patch(pa.id, { default_model: "sonnet", limit_wait: true, merge_approval: true })
+    yield* t.settle()
+    const onB = yield* findP(t.b, "side")
+    const pen = yield* Effect.orDie(t.b.pens.create({ profile_id: ProfileId.make(onB?.id ?? ""), name: "Ideas" }))
+    yield* Effect.orDie(t.a.profiles.delete(pa.id))
+    yield* t.a.sync.observe
+    yield* t.settle([t.hub, t.a])
+    yield* t.settle()
+    yield* Effect.orDie(t.b.pens.delete(pen.id, Actor.user))
+    yield* t.settle()
+    yield* t.settle()
+    is((yield* t.hub.entry("profile/side/default_model"))?.value, "sonnet")
+    yield* t.hub.profile({ name: "side" })
+    yield* t.settle()
+    yield* t.settle()
+    for (const h of [t.hub, t.a, t.b]) {
+      const p = yield* findP(h, "side")
+      eq([p?.default_model, p?.limit_wait, p?.merge_approval], ["sonnet", true, true], h.id)
+    }
+  })
 })

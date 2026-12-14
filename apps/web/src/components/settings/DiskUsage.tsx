@@ -1,18 +1,111 @@
 import { useAtomRefresh, useAtomValue } from "@effect/atom-react"
+import { mutate, query, STATUSES } from "@huntaway/client"
+import { ProjectId, Status, type DiskReport, type DiskSize } from "@huntaway/contracts"
 import { clsx } from "clsx"
-import { Effect, Exit } from "effect"
+import { Effect, Exit, Schema } from "effect"
+import { Atom } from "effect/reactivity"
 import { ChevronDown, RefreshCw, Trash2 } from "lucide-react"
 import { useState } from "react"
-import { mutate, STATUSES } from "@huntaway/client"
-import { ProjectId } from "@huntaway/contracts"
-import { baseName, bytes, diskAtom, reclaimable, reclaimTargets, type Disk, type DProject, type DWorktree, type Reclaimed } from "./disk"
-import { targetsAtom, useGathered } from "./analytics/gather"
-import { navigate } from "../../state/route"
+import { nowMillis } from "../../state/clock"
 import { errorText, exitError, useAction } from "../../state/mutation"
-import { Swatch, useTip } from "./chart"
+import { navigate } from "../../state/route"
 import { Button, ConfirmModal, IconButton, localeTimeString } from "../ui"
+import { NEUTRAL, PALETTE } from "./analytics/analytics"
+import { type Answered, gather, type Target, targetsAtom, useGathered } from "./analytics/useActivity"
+import { EmptyBox, StatGrid, Swatch, useTip } from "./chart"
 
-/** How the parts of a project's bar are told apart: by how strong its colour is. */
+const isStatus = Schema.is(Status)
+
+const projectOf = (p: DiskReport["projects"][number], hostId: string, hostName: string, color: string) => {
+  const worktrees = p.worktrees.map((w) => ({
+    taskId: w.task_id,
+    key: w.number === null ? null : `${p.key}-${w.number}`,
+    title: w.title,
+    status: isStatus(w.status) ? w.status : null,
+    path: w.path,
+    size: w.size,
+  }))
+  const worktreeTotal = worktrees.reduce((n, w) => n + w.size.bytes, 0)
+  const runs = p.runs ?? { bytes: 0, files: 0 }
+  return {
+    id: p.id,
+    hostId,
+    hostName,
+    name: p.name,
+    color,
+    repoPath: p.repo_path,
+    repo: p.repo,
+    git: p.git,
+    worktrees,
+    worktreeTotal,
+    other: p.other,
+    runs,
+    total: (p.repo?.bytes ?? 0) + worktreeTotal + p.other.bytes + runs.bytes,
+  }
+}
+
+type DProject = ReturnType<typeof projectOf>
+type DWorktree = DProject["worktrees"][number]
+type Disk = ReturnType<typeof diskOf>
+type Reclaimed = { taskId: string; key: string; title: string; removed: boolean; detail: string; bytes: number }
+
+const reclaimable = (w: DWorktree) => w.taskId === null || w.status === "done"
+const reclaimTargets = (data: Disk) => data.projects.filter((p) => p.worktrees.some((w) => w.taskId !== null && w.status === "done"))
+const statusLabel = (w: DWorktree) => (w.taskId === null ? "No task" : (STATUSES.find((s) => s.id === w.status)?.label ?? ""))
+const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
+const baseName = (p: string) =>
+  p
+    .replace(/[/\\]+$/, "")
+    .split(/[/\\]/)
+    .pop() ?? p
+
+function bytes(n: number) {
+  const units = ["B", "KB", "MB", "GB", "TB"]
+  let i = 0
+  while (n >= 1024 && i < units.length - 1) {
+    n /= 1024
+    i++
+  }
+  return `${i === 0 || n >= 100 ? Math.round(n) : n.toFixed(1)} ${units[i]}`
+}
+
+function diskOf(profile: string | null, reports: ReadonlyArray<Answered<DiskReport>>, errors: Array<string>) {
+  const projects: DProject[] = []
+  const filesystems: Array<{ hostName: string; total: number; free: number; database: number | null; backups: DiskSize | null; runsKeptDays: number | null }> =
+    []
+  let scratch = 0
+  let runs = 0
+  let elapsedMs = 0
+  let slot = 0
+  const seenFs = new Set<string>()
+  for (const { target, report } of reports) {
+    for (const p of report.projects) projects.push(projectOf(p, target.host, target.hostName, PALETTE[slot++] ?? NEUTRAL))
+    scratch += report.scratch.bytes
+    runs += report.runs?.bytes ?? 0
+    elapsedMs = Math.max(elapsedMs, report.elapsed_ms)
+    if (report.filesystem && !seenFs.has(target.host)) {
+      seenFs.add(target.host)
+      filesystems.push({
+        hostName: target.hostName,
+        ...report.filesystem,
+        database: profile === null ? (report.database ?? null) : null,
+        backups: profile === null ? (report.backups ?? null) : null,
+        runsKeptDays: report.runs_kept_days ?? null,
+      })
+    }
+  }
+  projects.sort((a, b) => b.total - a.total)
+  return { projects, scratch, runs, filesystems, errors, elapsedMs }
+}
+
+const diskAtom = Atom.family((key: { readonly profile: string | null; readonly targets: ReadonlyArray<Target> }) =>
+  gather(
+    key.targets,
+    (t) => query("analytics.diskUsage", t.host, { profile_id: t.profileId }),
+    (answered, errors) => ({ disk: diskOf(key.profile, answered, errors), at: nowMillis() }),
+  ).pipe(Atom.keepAlive),
+)
+
 const PARTS = [
   { id: "repo", label: "Repository", opacity: 1 },
   { id: "worktrees", label: "Worktrees", opacity: 0.6 },
@@ -20,26 +113,19 @@ const PARTS = [
   { id: "other", label: "Scratch & data", opacity: 0.2 },
 ] as const
 
-/** The last measurement of `profile`'s projects on the connected hosts (the one before while another is first made). */
-function useDisk(profile: string | null) {
-  const targets = useAtomValue(targetsAtom(profile))
-  const atom = diskAtom({ profile, targets })
-  const { data, loading } = useGathered(atom)
-  const reload = useAtomRefresh(atom)
-  return { data: data?.disk ?? null, at: data?.at ?? null, loading, reload }
-}
+const partBytes = (p: DProject) => ({ repo: p.repo?.bytes ?? 0, worktrees: p.worktreeTotal, runs: p.runs.bytes, other: p.other.bytes })
 
-const statusLabel = (w: DWorktree) => (w.taskId === null ? "No task" : (STATUSES.find((s) => s.id === w.status)?.label ?? ""))
-const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
-
-/** The Disk tab: how much space projects and their worktrees take up, `profile`'s or, when it's null, every profile's. */
 export function DiskUsage({ profile = null }: { profile?: string | null }) {
-  const { data, at, loading, reload } = useDisk(profile)
+  const atom = diskAtom({ profile, targets: useAtomValue(targetsAtom(profile)) })
+  const { data: measured, loading } = useGathered(atom)
+  const reload = useAtomRefresh(atom)
+  const data = measured?.disk ?? null
+  const at = measured?.at ?? null
   const [confirming, setConfirming] = useState(false)
   const [reclaimed, setReclaimed] = useState<{ results: Reclaimed[]; errors: string[] } | null>(null)
   const [, run] = useAction()
   const targets = data ? reclaimTargets(data) : []
-  // Removes the done tasks' worktrees that are merged and clean; the hosts it ran on measure again (invalidate.ts).
+
   const reclaim = () =>
     run(
       Effect.forEach(
@@ -64,6 +150,7 @@ export function DiskUsage({ profile = null }: { profile?: string | null }) {
         setReclaimed({ results: exit.value.flatMap((r) => r.results), errors: exit.value.flatMap((r) => (r.error === null ? [] : [r.error])) })
       }
     })
+
   return (
     <>
       <div className="flex flex-wrap items-center gap-2 border-b border-line px-5 py-2">
@@ -141,7 +228,6 @@ export function DiskUsage({ profile = null }: { profile?: string | null }) {
   )
 }
 
-/** What reclaiming removed, how much that frees, and what it kept and why. */
 function ReclaimedList({ reclaimed, onClose }: { reclaimed: { results: Reclaimed[]; errors: string[] }; onClose: () => void }) {
   const { results, errors } = reclaimed
   const removed = results.filter((r) => r.removed)
@@ -176,67 +262,42 @@ function ReclaimedList({ reclaimed, onClose }: { reclaimed: { results: Reclaimed
   )
 }
 
-const tile = (label: string, value: string, hint: string, hero = false) => (
-  <div className="rounded-lg border border-line bg-panel/60 px-4 py-3">
-    <div className="text-[11.5px] text-faint">{label}</div>
-    <div className={clsx("mt-1 font-semibold tabular-nums", hero ? "text-[26px] leading-8" : "text-[20px] leading-8")}>{value}</div>
-    <div className="mt-0.5 text-[11.5px] text-faint">{hint}</div>
-  </div>
-)
-
 function Tiles({ data }: { data: Disk }) {
   const sum = (f: (p: DProject) => number) => data.projects.reduce((n, p) => n + f(p), 0)
-  const repo = sum((p) => p.repo?.bytes ?? 0)
-  const git = sum((p) => p.git?.bytes ?? 0)
   const worktrees = data.projects.flatMap((p) => p.worktrees)
   const spare = worktrees.filter(reclaimable)
-  const databases = data.filesystems.reduce((n, f) => n + (f.database ?? 0), 0)
+  const dbs = data.filesystems.reduce((n, f) => n + (f.database ?? 0), 0)
   return (
-    <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
-      {tile("Total", bytes(sum((p) => p.total) + data.scratch + data.runs), `${plural(data.projects.length, "project")}, scratch included`, true)}
-      {tile("Repositories", bytes(repo), `${bytes(git)} of it in .git`)}
-      {tile("Worktrees", bytes(sum((p) => p.worktreeTotal)), plural(worktrees.length, "worktree"))}
-      {tile(
-        "Agent runs",
-        bytes(sum((p) => p.runs.bytes) + data.runs),
-        databases ? `Output and logs; the database takes ${bytes(databases)}` : "Output and logs",
-      )}
-      {tile("Reclaimable", bytes(spare.reduce((n, w) => n + w.size.bytes, 0)), `${plural(spare.length, "worktree")} of done tasks or no task`)}
-    </div>
+    <StatGrid
+      cols="grid-cols-2 md:grid-cols-3 xl:grid-cols-5"
+      items={[
+        ["Total", bytes(sum((p) => p.total) + data.scratch + data.runs), `${plural(data.projects.length, "project")}, scratch included`, true],
+        ["Repositories", bytes(sum((p) => p.repo?.bytes ?? 0)), `${bytes(sum((p) => p.git?.bytes ?? 0))} of it in .git`],
+        ["Worktrees", bytes(sum((p) => p.worktreeTotal)), plural(worktrees.length, "worktree")],
+        ["Agent runs", bytes(sum((p) => p.runs.bytes) + data.runs), dbs ? `Output and logs; the database takes ${bytes(dbs)}` : "Output and logs"],
+        ["Reclaimable", bytes(spare.reduce((n, w) => n + w.size.bytes, 0)), `${plural(spare.length, "worktree")} of done tasks or no task`],
+      ]}
+    />
   )
 }
 
-function PartSwatch({ color, opacity }: { color: string; opacity: number }) {
-  return (
-    <span className="inline-flex" style={{ opacity }}>
-      <Swatch color={color} />
-    </span>
-  )
-}
+const PartSwatch = ({ color, opacity }: { color: string; opacity: number }) => (
+  <span className="inline-flex" style={{ opacity }}>
+    <Swatch color={color} />
+  </span>
+)
 
-const partBytes = (p: DProject) => ({
-  repo: p.repo?.bytes ?? 0,
-  worktrees: p.worktreeTotal,
-  runs: p.runs.bytes,
-  other: p.other.bytes,
-})
-
-/** One bar per project, biggest first, split into its repository, worktrees and the rest. */
 function Bars({ projects }: { projects: DProject[] }) {
   const { bind, node } = useTip()
   const max = Math.max(1, ...projects.map((p) => p.total))
-  if (projects.length === 0) {
-    return <div className="rounded-lg border border-dashed border-line px-4 py-6 text-center text-[12.5px] text-faint">No projects</div>
-  }
+  if (projects.length === 0) return <EmptyBox>No projects</EmptyBox>
   return (
     <section>
       <h2 className="mb-2 text-[13px] font-medium">By project</h2>
       <div className="space-y-1.5 rounded-lg border border-line bg-panel/60 p-4">
         {projects.map((p) => {
-          const parts = PARTS.map((part) => ({
-            ...part,
-            bytes: partBytes(p)[part.id],
-          })).filter((x) => x.bytes > 0)
+          const pb = partBytes(p)
+          const parts = PARTS.filter((part) => pb[part.id] > 0)
           return (
             <div
               key={`${p.hostId}:${p.id}`}
@@ -250,7 +311,7 @@ function Bars({ projects }: { projects: DProject[] }) {
                     <div key={part.id} className="flex items-center gap-1.5">
                       <PartSwatch color={p.color} opacity={part.opacity} />
                       <span className="min-w-0 flex-1 text-muted">{part.label}</span>
-                      <span className="pl-3 tabular-nums">{bytes(partBytes(p)[part.id])}</span>
+                      <span className="pl-3 tabular-nums">{bytes(pb[part.id])}</span>
                     </div>
                   ))}
                   <div className="mt-1 border-t border-line pt-1 text-right tabular-nums">{bytes(p.total)}</div>
@@ -264,12 +325,7 @@ function Bars({ projects }: { projects: DProject[] }) {
                     <div
                       key={part.id}
                       className={clsx("h-full", i === parts.length - 1 && "rounded-r-[4px]")}
-                      style={{
-                        flex: part.bytes,
-                        minWidth: 2,
-                        background: p.color,
-                        opacity: part.opacity,
-                      }}
+                      style={{ flex: pb[part.id], minWidth: 2, background: p.color, opacity: part.opacity }}
                     />
                   ))}
                 </div>
@@ -296,6 +352,10 @@ function ProjectTable({ data }: { data: Disk }) {
   const [open, setOpen] = useState<Record<string, boolean>>({})
   const manyHosts = new Set(data.projects.map((p) => p.hostId)).size > 1
   if (data.projects.length === 0) return null
+  const extraRows: Array<[string, number]> = [
+    ["Group tasks and old scratch chats", data.scratch],
+    ["Agent runs of group tasks and scratch chats", data.runs],
+  ]
   return (
     <section>
       <h2 className="mb-2 text-[13px] font-medium">Projects and worktrees</h2>
@@ -312,7 +372,6 @@ function ProjectTable({ data }: { data: Disk }) {
           <tbody className="divide-y divide-line">
             {data.projects.map((p) => {
               const id = `${p.hostId}:${p.id}`
-              // With one project there's nothing else to look at, so it starts open.
               const isOpen = open[id] ?? data.projects.length === 1
               const files = (p.repo?.files ?? 0) + p.worktrees.reduce((n, w) => n + w.size.files, 0) + p.runs.files + p.other.files
               return (
@@ -326,22 +385,16 @@ function ProjectTable({ data }: { data: Disk }) {
                 />
               )
             })}
-            {data.scratch > 0 && (
-              <tr className="bg-panel/60">
-                <td className="px-3 py-2 pl-9 text-muted">Group tasks and old scratch chats</td>
-                <td className="hidden md:table-cell" />
-                <td />
-                <td className="px-3 py-2 text-right tabular-nums">{bytes(data.scratch)}</td>
-              </tr>
-            )}
-            {data.runs > 0 && (
-              <tr className="bg-panel/60">
-                <td className="px-3 py-2 pl-9 text-muted">Agent runs of group tasks and scratch chats</td>
-                <td className="hidden md:table-cell" />
-                <td />
-                <td className="px-3 py-2 text-right tabular-nums">{bytes(data.runs)}</td>
-              </tr>
-            )}
+            {extraRows
+              .filter(([, n]) => n > 0)
+              .map(([label, n]) => (
+                <tr key={label} className="bg-panel/60">
+                  <td className="px-3 py-2 pl-9 text-muted">{label}</td>
+                  <td className="hidden md:table-cell" />
+                  <td />
+                  <td className="px-3 py-2 text-right tabular-nums">{bytes(n)}</td>
+                </tr>
+              ))}
           </tbody>
         </table>
       </div>
@@ -351,6 +404,10 @@ function ProjectTable({ data }: { data: Disk }) {
 
 function ProjectRows({ p, open, onToggle, files, host }: { p: DProject; open: boolean; onToggle: () => void; files: number; host: string | null }) {
   const sub = "bg-bg/40"
+  const extra: Array<[string, DiskSize]> = [
+    ["Agent runs' output and logs", p.runs],
+    ["Scratch folder and project data", p.other],
+  ]
   return (
     <>
       <tr className="cursor-pointer bg-panel/60 hover:bg-raised" onClick={onToggle}>
@@ -400,22 +457,16 @@ function ProjectRows({ p, open, onToggle, files, host }: { p: DProject; open: bo
               <td className="px-3 py-1.5 text-right tabular-nums">{bytes(w.size.bytes)}</td>
             </tr>
           ))}
-          {p.runs.bytes > 0 && (
-            <tr className={sub}>
-              <td className="py-1.5 pr-3 pl-9 text-muted">Agent runs' output and logs</td>
-              <td className="hidden md:table-cell" />
-              <td className="px-3 py-1.5 text-right tabular-nums text-muted">{p.runs.files.toLocaleString()}</td>
-              <td className="px-3 py-1.5 text-right tabular-nums">{bytes(p.runs.bytes)}</td>
-            </tr>
-          )}
-          {p.other.bytes > 0 && (
-            <tr className={sub}>
-              <td className="py-1.5 pr-3 pl-9 text-muted">Scratch folder and project data</td>
-              <td className="hidden md:table-cell" />
-              <td className="px-3 py-1.5 text-right tabular-nums text-muted">{p.other.files.toLocaleString()}</td>
-              <td className="px-3 py-1.5 text-right tabular-nums">{bytes(p.other.bytes)}</td>
-            </tr>
-          )}
+          {extra
+            .filter(([, s]) => s.bytes > 0)
+            .map(([label, s]) => (
+              <tr key={label} className={sub}>
+                <td className="py-1.5 pr-3 pl-9 text-muted">{label}</td>
+                <td className="hidden md:table-cell" />
+                <td className="px-3 py-1.5 text-right tabular-nums text-muted">{s.files.toLocaleString()}</td>
+                <td className="px-3 py-1.5 text-right tabular-nums">{bytes(s.bytes)}</td>
+              </tr>
+            ))}
         </>
       )}
     </>

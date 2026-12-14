@@ -1,20 +1,16 @@
 import { clsx } from "clsx"
 import { useEffect, useMemo, useRef, useState } from "react"
-import { addDays, dayKey, hm, HOUR, localDay, mergeSpans, NEUTRAL, partsOf, splitByDay, startOfDay, totalsByTask, type RunSpan, type Span } from "./analytics"
-import { Swatch, useTip } from "../chart"
 import { localeDateString } from "../../ui/dates"
-import { type View } from "./useView"
-import { projectOf, colorOf, hourLabel, SpanTip, Legend, numbered, todayKey } from "./shared"
-import { TaskTable, PromptLog } from "./Report"
-import { lanes, DayTimeline } from "./DayTimeline"
+import { Swatch, useTip } from "../chart"
+import { addDays, dayKey, hm, HOUR, localDay, mergeSpans, NEUTRAL, partsOf, splitByDay, startOfDay, totalsByTask, type RunSpan, type Span } from "./analytics"
+import { colorOf, DayTimeline, hourLabel, lanes, Legend, numbered, projectOf, PromptLog, SpanTip, TaskTable, todayKey } from "./Report"
+import type { View } from "./useActivity"
 
-// 1 January 2024 was a Monday.
 const WEEKDAYS = Array.from({ length: 7 }, (_, i) => localeDateString(localDay(2024, 1, 1 + i), { weekday: "short" }))
+const HOUR_PX = 36
 
-/** Active time per day and project, and prompts per day. */
 function useDays(view: View) {
   return useMemo(() => {
-    const a = view.data
     const byDay = new Map<string, { total: number; prompts: number; projects: Map<string, number> }>()
     const get = (k: string) => {
       let d = byDay.get(k)
@@ -23,7 +19,7 @@ function useDays(view: View) {
     }
     for (const s of view.spans.flatMap(splitByDay)) {
       const d = get(dayKey(s.start))
-      const pid = projectOf(a, s.taskId).id
+      const pid = projectOf(view.data, s.taskId).id
       d.total += s.end - s.start
       d.projects.set(pid, (d.projects.get(pid) ?? 0) + s.end - s.start)
     }
@@ -41,7 +37,6 @@ export function MonthGrid({ view, anchor, selected, onSelect }: { view: View; an
   const max = Math.max(HOUR, ...[...byDay.values()].map((d) => d.total))
   const today = todayKey()
   const monthTotal = days.filter((d) => partsOf(d).month === month).reduce((n, d) => n + (byDay.get(dayKey(d))?.total ?? 0), 0)
-
   return (
     <section>
       <div className="mb-2 flex items-baseline gap-2">
@@ -85,7 +80,6 @@ export function MonthGrid({ view, anchor, selected, onSelect }: { view: View; an
                 </span>
                 {info && info.total > 0 && (
                   <>
-                    {/* How full the day was, against the busiest day shown. */}
                     <span className="flex h-1 w-full gap-[2px] overflow-hidden rounded-full bg-white/[0.05]" style={{ width: `${(info.total * 100) / max}%` }}>
                       {top.map(([pid, ms]) => (
                         <span key={pid} className="h-full" style={{ flex: ms, background: a.projects[pid]?.color ?? NEUTRAL }} />
@@ -115,13 +109,7 @@ export function MonthGrid({ view, anchor, selected, onSelect }: { view: View; an
   )
 }
 
-const HOUR_PX = 36
-
-/** The hour before the earliest of `blocks`, or 7am without any. */
-function firstHourOf(blocks: Span[]) {
-  const hs = blocks.map((b) => (b.start - startOfDay(b.start)) / HOUR)
-  return Math.max(0, Math.floor(hs.length ? Math.min(...hs) : 8) - 1)
-}
+const firstHourOf = (blocks: Span[]) => Math.max(0, Math.floor(blocks.length ? Math.min(...blocks.map((b) => (b.start - startOfDay(b.start)) / HOUR)) : 8) - 1)
 
 export function WeekGrid({ view, from, selected, onSelect }: { view: View; from: number; selected: number | null; onSelect: (d: number) => void }) {
   const { bind, node } = useTip()
@@ -132,21 +120,12 @@ export function WeekGrid({ view, from, selected, onSelect }: { view: View; from:
   const blocks = mergeSpans(view.spans).flatMap(splitByDay)
   const runs = view.runs.flatMap(splitByDay)
   const today = todayKey()
-
-  // Open at the start of the earliest work this week (or 8am), worked out again for another week or what was loaded.
   const [opened, setOpened] = useState(() => ({ from, data: view.data, firstHour: firstHourOf(blocks) }))
   if (opened.from !== from || opened.data !== view.data) setOpened({ from, data: view.data, firstHour: firstHourOf(blocks) })
-  const firstHour = opened.firstHour
   useEffect(() => {
-    scroller.current?.scrollTo({ top: Math.max(0, firstHour * HOUR_PX - 8) })
-  }, [firstHour])
-
-  const pos = (s: Span) => {
-    const d0 = startOfDay(s.start)
-    // Less a pixel, so back-to-back blocks keep a gap between them.
-    return { top: ((s.start - d0) / HOUR) * HOUR_PX, height: Math.max(3, ((s.end - s.start) / HOUR) * HOUR_PX - 1) }
-  }
-
+    scroller.current?.scrollTo({ top: Math.max(0, opened.firstHour * HOUR_PX - 8) })
+  }, [opened.firstHour])
+  const pos = (s: Span) => ({ top: ((s.start - startOfDay(s.start)) / HOUR) * HOUR_PX, height: Math.max(3, ((s.end - s.start) / HOUR) * HOUR_PX - 1) })
   return (
     <section className="rounded-lg border border-line bg-panel/60">
       <div className="grid grid-cols-[48px_repeat(7,minmax(0,1fr))] border-b border-line">
@@ -233,8 +212,7 @@ export function DayDetail({ view, day }: { view: View; day: number }) {
   const end = addDays(day, 1)
   const dayView = useMemo<View>(() => {
     const clip = <T extends Span>(s: T): T | null => {
-      const start = Math.max(s.start, day)
-      const e = Math.min(s.end, end)
+      const [start, e] = [Math.max(s.start, day), Math.min(s.end, end)]
       return e > start ? { ...s, start, end: e } : null
     }
     const spans = view.spans.map(clip).filter((s): s is Span => !!s)
@@ -242,7 +220,6 @@ export function DayDetail({ view, day }: { view: View; day: number }) {
     const events = view.events.filter((e) => e.at >= day && e.at < end)
     return { data: { ...a, from: day, to: end }, spans, runs, events, totals: totalsByTask(events, spans, runs) }
   }, [view, a, day, end])
-
   return (
     <section className="space-y-4">
       <h2 className="text-[13px] font-medium">{localeDateString(day, { weekday: "long", day: "numeric", month: "long", year: "numeric" })}</h2>

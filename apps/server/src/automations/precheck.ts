@@ -1,32 +1,18 @@
 import { Duration, Effect, Schema, Stream } from "effect"
 import type { PlatformError } from "effect"
 import { ChildProcess } from "effect/process"
-import { TaskId } from "@huntaway/contracts"
 import type { ChildProcessSpawner } from "effect/process"
+import { TaskId } from "@huntaway/contracts"
 import { truncate } from "../git/paths.ts"
 import { cut } from "./delivery.ts"
 
-// An automation's precheck (huntaway's routines.precheck; docs/plan/inventory/06-integrations.md 2.3, 6): a bash command
-// run before each run, in the assistant's workspace or the project's folder, for up to two minutes. Exit 0 goes on with
-// what it printed (`{{precheck}}`); exit 1 skips the run; anything else fails it.
-
-/**
- * What a routine's precheck is given (as well as the agents' environment): the whole minutes since the user last messaged
- * the assistant in its own thread, unset if they never have. The check-in's (assistant/checkInText.ts) skips its run while
- * the user is talking to the assistant.
- */
 export const SINCE_USER_MESSAGE_ENV = "HUNTAWAY_MINUTES_SINCE_USER_MESSAGE"
-
-/** How long a precheck may run before it's stopped (and the run fails). */
 export const PRECHECK_LIMIT = "120 seconds"
-/** What a precheck prints that a template gets, at most. */
 const MAX_PRECHECK_CHARS = 20_000
 
-/** Why a run doesn't go on: it's skipped (with why), or it failed. */
 export class RunStopped extends Schema.TaggedError<RunStopped, { readonly brand: unique symbol }>()("RunStopped", {
   skipped: Schema.Boolean,
   detail: Schema.String,
-  /** The task it made (or messaged) before it failed, if any. */
   task: Schema.NullOr(TaskId),
 }) {}
 
@@ -42,9 +28,6 @@ const collect = (s: Stream.Stream<Uint8Array, PlatformError.PlatformError>) =>
     ),
   )
 
-const tail = (t: string) => truncate(t, 2000)
-
-/** Runs `command` in `cwd` with `env` over the agents' environment: what it printed, or why the run stops. */
 export const runPrecheck = (
   spawner: ChildProcessSpawner.ChildProcessSpawner["Service"],
   env: Readonly<Record<string, string | undefined>>,
@@ -70,10 +53,10 @@ export const runPrecheck = (
       const stderr = ran.stderr.trim()
       if (ran.code === 0) return cut(stdout, MAX_PRECHECK_CHARS)
       if (ran.code === 1) {
-        const said = [stdout, stderr].find((x) => x !== "")
-        return yield* skipped(`Skipped: its precheck found nothing to do (exit 1)${said === undefined ? "" : `: ${tail(said)}`}`)
+        const said = stdout || stderr
+        return yield* skipped(`Skipped: its precheck found nothing to do (exit 1)${said ? `: ${truncate(said, 2000)}` : ""}`)
       }
-      const said = stderr === "" ? tail(stdout) : tail(stderr)
-      return yield* failed(`its precheck failed (exit status: ${ran.code})${said === "" ? "" : `: ${said}`}`)
+      const said = truncate(stderr || stdout, 2000)
+      return yield* failed(`its precheck failed (exit status: ${ran.code})${said ? `: ${said}` : ""}`)
     }),
   )

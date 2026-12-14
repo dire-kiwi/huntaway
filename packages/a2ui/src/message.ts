@@ -1,8 +1,4 @@
-// A2UI in a thread's messages (HE-77, docs/plan/09-frontend.md, Interactive replies): an agent puts A2UI Express between
-// `<a2ui>` and `</a2ui>` in the text of a reply (the contract `@a2ui/agent`'s prompt generator teaches), and the board
-// draws it as UI where the text is. A click on one of its buttons comes back to the agent as a message of the user's,
-// in the form `actionMessage` writes and `actionOf` reads. Plain string work, so the server, the web app and the phone
-// can all split a reply the same way.
+// Plain-string parsing for `<a2ui>` reply blocks and `a2ui-action` click messages.
 
 const OPEN = "<a2ui>"
 const CLOSE = "</a2ui>"

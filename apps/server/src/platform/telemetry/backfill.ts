@@ -3,23 +3,9 @@ import { SqlClient } from "effect/sql"
 import { elapsedMs } from "../Telemetry.ts"
 import type { Row } from "../Telemetry.ts"
 
-// `huntaway telemetry backfill` (the old telemetry/backfill.ts, HA-284): a host's history from before it sent
-// telemetry, for the profiles that send now, from the tables the board's analytics read: runs and their `token_usage`
-// (`run_end`, `run_usage`), `call_usage` (`side_call`), `approval_log` (`permission`), `review_stats` (`review`),
-// `mcp_calls` (`board_tool`) and `automation_runs` (`automation_run`).
-//
-// Nothing is counted twice. Each row is picked by when the server would have sent it, and only if that's before
-// `telemetry_since` (when the host started sending): a run by when its tokens were counted (`usage_at`), not when it
-// started, so a run that was going when sending started, and was sent when it ended, isn't sent again; a prompt by when
-// it was decided; an automation's run by when it finished; a board tool call by when it began (`Telemetry.beganSince`).
-// And each batch's deduplication token is made from its rows' ids, so running it again sends nothing ClickHouse
-// doesn't drop (within the tables' last 1000 inserts).
-
 const BATCH = 1000
-
 export interface Batch {
   readonly table: "events"
-  /** The token's part that says what the rows are: their kind and first and last ids. */
   readonly key: string
   readonly rows: ReadonlyArray<Row>
 }
@@ -32,7 +18,6 @@ const s = (v: unknown) => (typeof v === "string" ? v : "")
 const n = (v: unknown) => (typeof v === "number" ? v : 0)
 const sn = (v: unknown) => (typeof v === "string" ? v : null)
 
-/** Every row to send from before `until`, in batches of BATCH. */
 export const collect = Effect.fnUntraced(function* (until: string) {
   const sql = yield* SqlClient.SqlClient
   const q = (text: string, params: ReadonlyArray<unknown> = []) => sql.unsafe<Any>(text, [...params]).pipe(Effect.orDie)
@@ -43,7 +28,6 @@ export const collect = Effect.fnUntraced(function* (until: string) {
   for (const p of sendingProfiles) profiles.set(p.id, { name: p.name, titles: p.telemetry_titles !== 0 })
   if (profiles.size === 0) return []
 
-  // The task columns (as `TelemetryRepo.taskContext`), for the tasks of the profiles that send.
   const tasks = new Map<string, Row>()
   for (const t of yield* q("SELECT t.id, t.profile_id, t.project_id, t.number, t.title, p.key FROM tasks t LEFT JOIN projects p ON p.id = t.project_id")) {
     const p = profiles.get(s(t["profile_id"]))
@@ -65,12 +49,11 @@ export const collect = Effect.fnUntraced(function* (until: string) {
       const part = rows.slice(i, i + BATCH)
       const first = part[0]
       const last = part.at(-1)
-      if (first === undefined || last === undefined) continue
-      batches.push({ table: "events", key: `${kind}:${first.id}-${last.id}:${part.length}`, rows: part.map((r) => r.row) })
+      if (first !== undefined && last !== undefined)
+        batches.push({ table: "events", key: `${kind}:${first.id}-${last.id}:${part.length}`, rows: part.map((r) => r.row) })
     }
   }
 
-  // Runs: run_usage for each model, and run_end, by when they were counted.
   const usage = new Map<string, Array<Any>>()
   for (const u of yield* q("SELECT u.* FROM token_usage u JOIN runs r ON r.id = u.run_id WHERE r.usage_at IS NOT NULL AND r.usage_at < ?", [until])) {
     usage.set(s(u["run_id"]), [...(usage.get(s(u["run_id"])) ?? []), u])
@@ -132,12 +115,9 @@ export const collect = Effect.fnUntraced(function* (until: string) {
   }
   add("runs", runs)
 
-  // Side calls: a task's with its task, a config's with the first profile that sends and has it.
   const configs = new Map<string, Row>()
   for (const p of sendingProfiles) {
-    for (const id of Option.getOrElse(Schema.decodeOption(ConfigIds)(p.claude_config_ids), () => [])) {
-      if (!configs.has(id)) configs.set(id, { profile: p.name })
-    }
+    for (const id of Option.getOrElse(Schema.decodeOption(ConfigIds)(p.claude_config_ids), () => [])) if (!configs.has(id)) configs.set(id, { profile: p.name })
   }
   const calls: Array<{ id: string | number; row: Row }> = []
   for (const u of yield* q("SELECT * FROM call_usage WHERE at < ? ORDER BY id", [until])) {
@@ -164,7 +144,6 @@ export const collect = Effect.fnUntraced(function* (until: string) {
   }
   add("calls", calls)
 
-  // Permission prompts and the calls rules decided, by when they were decided.
   const perms: Array<{ id: string | number; row: Row }> = []
   for (const a of yield* q("SELECT rowid AS rid, * FROM approval_log WHERE outcome != 'pending' AND coalesce(decided_at, created_at) < ? ORDER BY rowid", [
     until,

@@ -1,8 +1,5 @@
 import { BOARD_SERVER } from "./servers.ts"
 
-// What every agent is told of the board's tools and of `wait` (huntaway's agent/runner/prompt.ts system_prompt, `tools`).
-// Plan task 2.5.
-
 export const boardTools =
   `You have access to the \`${BOARD_SERVER}\` MCP tools for the Huntaway board ` +
   "(list_projects, list_tasks, get_task, get_task_field, create_task, update_task, send_to_task, request_user_input, wait). " +

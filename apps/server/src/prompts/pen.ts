@@ -1,8 +1,6 @@
 import { boardTools } from "./boardTools.ts"
 import { delegation } from "./delegation.ts"
 
-// What a pen's own thread is told (huntaway's agent/pens.ts pen_system_prompt). Plan task 2.5.
-
 export const pen = (t: { readonly number: number; readonly id: string; readonly codex: boolean; readonly acp?: boolean | undefined }): string =>
   `You look after one pen of this Huntaway profile, in thread S-${t.number} (id ${t.id}) on the Huntaway board, a kanban ` +
   "board where each task is worked by its own Claude agent, grouped into projects. A pen is a named set of tasks, from " +

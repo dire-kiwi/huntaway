@@ -6,28 +6,20 @@ import type { Atom } from "effect/reactivity"
 import { FileText, Loader2, Paperclip, X } from "lucide-react"
 import { useEffect, useRef, useState, type ClipboardEvent, type DragEvent } from "react"
 import { createPortal } from "react-dom"
-import { resultError, resultValue } from "../ui"
 import { exitError, useAction } from "../../state/mutation"
+import { resultError, resultValue } from "../ui"
 import { attachmentUrlAtom, isImage, uploadAttachment } from "./attachmentFiles"
 
 interface Item {
   key: string
   name: string
-  /** Set once it's uploaded. */
   ref?: AttachmentRef | undefined
 }
 
 let seq = 0
-
 const NO_FILES: ReadonlyArray<AttachmentRef> = []
-
 const hasFiles = (e: DragEvent) => e.dataTransfer.types.includes("Files")
 
-/**
- * Files being attached to a prompt: pasted, dropped or picked, and uploaded to the host right away. Those uploaded are
- * kept in `draft` (the composer's), so a send takes them off it whether or not this is still mounted; this keeps only
- * the ones still uploading.
- */
 export function useAttachmentDraft(hostId: string, draft: Atom.Writable<ComposerDraft | null>) {
   const [saved, setDraft] = useAtom(draft)
   const [pending, setPending] = useState<Item[]>([])
@@ -58,7 +50,6 @@ export function useAttachmentDraft(hostId: string, draft: Atom.Writable<Composer
     items,
     err,
     dragging,
-    /** Uploaded files, in order. */
     files,
     uploading: pending.length > 0,
     add,
@@ -66,7 +57,6 @@ export function useAttachmentDraft(hostId: string, draft: Atom.Writable<Composer
       setPending((cur) => cur.filter((it) => it.key !== key))
       setFiles((cur) => cur.filter((f) => f.id !== key))
     },
-    /** Put back files that are already on the host. */
     restore: (refs: ReadonlyArray<AttachmentRef>) => setFiles((cur) => [...cur, ...refs]),
     clear: () => {
       setPending([])
@@ -76,11 +66,9 @@ export function useAttachmentDraft(hostId: string, draft: Atom.Writable<Composer
     onPaste: (e: ClipboardEvent) => {
       const picked = Array.from(e.clipboardData.files)
       if (!picked.length) return
-      // Text copied along with a picture of it (e.g. spreadsheet cells) still pastes as text.
       if (!e.clipboardData.types.includes("text/plain")) e.preventDefault()
       add(picked)
     },
-    /** Spread on the element that takes dropped files. */
     dropProps: {
       onDragOver: (e: DragEvent) => {
         if (!hasFiles(e)) return
@@ -103,7 +91,6 @@ export function useAttachmentDraft(hostId: string, draft: Atom.Writable<Composer
 
 export type AttachmentDraft = ReturnType<typeof useAttachmentDraft>
 
-/** Paperclip button that picks files to attach. */
 export function AttachButton({ draft, label, className }: { draft: AttachmentDraft; label?: string | undefined; className?: string | undefined }) {
   const input = useRef<HTMLInputElement>(null)
   if (!draft.enabled) return null
@@ -136,7 +123,6 @@ export function AttachButton({ draft, label, className }: { draft: AttachmentDra
   )
 }
 
-/** The files attached so far, each removable. */
 export function DraftAttachments({ draft, hostId, className }: { draft: AttachmentDraft; hostId: string; className?: string | undefined }) {
   if (!draft.items.length && !draft.err) return null
   return (
@@ -164,7 +150,6 @@ export function DraftAttachments({ draft, hostId, className }: { draft: Attachme
   )
 }
 
-/** Files attached to a sent message. */
 export function AttachmentList({ hostId, files, className }: { hostId: string; files: ReadonlyArray<AttachmentRef>; className?: string | undefined }) {
   if (!files.length) return null
   return (
@@ -195,7 +180,6 @@ function Chip({ name, pending, url }: { name: string; pending?: boolean | undefi
   )
 }
 
-/** An image's thumbnail (opens full size), or a file's name (downloads it). */
 function Thumb({ hostId, file }: { hostId: string; file: AttachmentRef }) {
   const result = useAtomValue(attachmentUrlAtom(hostId, file))
   const url = resultValue(result)
@@ -217,10 +201,8 @@ function Thumb({ hostId, file }: { hostId: string; file: AttachmentRef }) {
   )
 }
 
-/** An image at full size over everything else, with a `note` under it (a generated image's prompt). */
 export function Lightbox({ url, name, note, onClose }: { url: string; name: string; note?: string | undefined; onClose: () => void }) {
   useEffect(() => {
-    // Ahead of (and instead of) a dialog's or the task view's own Escape.
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return
       e.stopImmediatePropagation()

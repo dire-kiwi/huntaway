@@ -3,15 +3,13 @@ import { Exit } from "effect"
 import { Pin } from "lucide-react"
 import { useState } from "react"
 import { exitError, useMutation } from "../../../state/mutation"
-import { Button, Input } from "../../ui"
+import { Button, ErrorBox, Input } from "../../ui"
 import { Section } from "./details/Section"
 
 export function TitleEditor({ task, onError }: { task: Task; onError: (err: string | null) => void }) {
   const [editing, setEditing] = useState(false)
   const [v, setV] = useState(task.title)
   const [, update] = useMutation("tasks.update")
-  // Taken when editing starts and kept while it's being edited, so a title that changes meanwhile (re-titled from a
-  // message, say) doesn't overwrite what's typed.
   if (!editing)
     return (
       <>
@@ -45,14 +43,12 @@ export function TitleEditor({ task, onError }: { task: Task; onError: (err: stri
     )
   const save = () => {
     setEditing(false)
-    const typed = v
-    if (!typed.trim() || typed === task.title) return
+    if (!v.trim() || v === task.title) return
     onError(null)
-    void update(task.host_id, { id: task.id, patch: { title: typed.trim() } }).then((exit) => {
+    void update(task.host_id, { id: task.id, patch: { title: v.trim() } }).then((exit) => {
       const why = exitError(exit)
       if (why === null) return
-      // Back to editing what was typed, to try again.
-      setV(typed)
+      setV(v)
       setEditing(true)
       onError(`Couldn't rename the task: ${why}`)
     })
@@ -72,33 +68,20 @@ export function TitleEditor({ task, onError }: { task: Task; onError: (err: stri
   )
 }
 
-/** The task's title in its details, to rename by hand, and whether it follows the task's messages. */
 export function TitleSection({ task }: { task: Task }) {
   const [editing, setEditing] = useState(false)
   const [v, setV] = useState(task.title)
-  const [{ busy }, rename] = useMutation("tasks.update")
-  const [, update] = useMutation("tasks.update")
+  const [{ busy }, update] = useMutation("tasks.update")
   const [err, setErr] = useState<string | null>(null)
-  // Taken when editing starts and kept while it's being edited, as in the header's editor.
   const save = () => {
     const typed = v.trim()
     if (!typed || busy) return
-    if (typed === task.title) {
-      setEditing(false)
-      return
-    }
+    if (typed === task.title) return setEditing(false)
     setErr(null)
-    void rename(task.host_id, { id: task.id, patch: { title: typed } }).then((exit) => {
+    void update(task.host_id, { id: task.id, patch: { title: typed } }).then((exit) => {
       const why = exitError(exit)
       if (Exit.isSuccess(exit)) setEditing(false)
       else if (why !== null) setErr(`Couldn't rename the task: ${why}`)
-    })
-  }
-  const unpin = () => {
-    setErr(null)
-    void update(task.host_id, { id: task.id, patch: { title_pinned: false } }).then((exit) => {
-      const why = exitError(exit)
-      if (why !== null) setErr(`Couldn't unpin the title: ${why}`)
     })
   }
   return (
@@ -138,7 +121,7 @@ export function TitleSection({ task }: { task: Task }) {
               }
             }}
           />
-          {err && <div className="rounded bg-red-500/10 p-2 text-[11.5px] whitespace-pre-wrap text-red-300">{err}</div>}
+          {err && <ErrorBox>{err}</ErrorBox>}
           <div className="flex justify-end gap-2">
             <Button
               size="sm"
@@ -162,12 +145,21 @@ export function TitleSection({ task }: { task: Task }) {
             <div className="mt-1.5 flex items-center gap-1.5 text-[11.5px] text-faint">
               <Pin size={11} className="shrink-0" />
               <span className="min-w-0 flex-1">Set by hand, so it doesn't follow your messages.</span>
-              <button className="shrink-0 hover:text-fg" onClick={unpin}>
+              <button
+                className="shrink-0 hover:text-fg"
+                onClick={() => {
+                  setErr(null)
+                  void update(task.host_id, { id: task.id, patch: { title_pinned: false } }).then((exit) => {
+                    const why = exitError(exit)
+                    if (why !== null) setErr(`Couldn't unpin the title: ${why}`)
+                  })
+                }}
+              >
                 Unpin
               </button>
             </div>
           )}
-          {err && <div className="mt-2 rounded bg-red-500/10 p-2 text-[11.5px] whitespace-pre-wrap text-red-300">{err}</div>}
+          {err && <ErrorBox className="mt-2">{err}</ErrorBox>}
         </>
       )}
     </Section>

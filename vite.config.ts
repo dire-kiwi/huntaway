@@ -195,8 +195,6 @@ export default defineConfig({
           "apps/server/src/speech-worker.ts",
           "apps/server/src/mcp-stdio.ts",
           "apps/server/src/Main.ts",
-          // 9.1: the read-only server's composition root, the second one.
-          "apps/server/src/ReadOnlyMain.ts",
           "apps/server/src/platform/ServerConfig.ts",
           "apps/desktop/src/main/main.ts",
           "**/*.test.ts",
@@ -207,9 +205,6 @@ export default defineConfig({
         // Node's HTTP server has no Effect counterpart to create it with: the composition root names it.
         rules: { "effecttsgo/strict-effect-provide": "off", "effecttsgo/process-env": "off", "effecttsgo/node-builtin-import": "off" },
       },
-      // The /proc scan every start of an imported board makes (HE-71): ~30,000 fd links, which Effect's FileSystem (only
-      // asynchronous calls) reads in twice the time of Node's synchronous ones. That file holds the scan and nothing else.
-      { files: ["apps/server/src/platform/procFds.ts"], rules: { "effecttsgo/node-builtin-import": "off" } },
       // The phone app's polyfills for what Hermes lacks (HE-98): adding `toSorted` and the like to Array.prototype is
       // the point, built on the mutating `sort`/`reverse` of a copy. Its entry loads them, then Expo Router, by import.
       {

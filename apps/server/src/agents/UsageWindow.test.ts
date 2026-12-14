@@ -16,244 +16,171 @@ import { SideCalls } from "./SideCalls.ts"
 import { newWatch, UsageWindow, windowOf } from "./UsageWindow.ts"
 import { WindowPrompt, WindowPromptFailed } from "./WindowPrompt.ts"
 
-// The old agent/window.test.ts's cases. The prompt is a fake that prints what each test gives it; nothing reaches the
-// network (no config has a login, and the HTTP client fails every request); the clock is the test clock.
-
 const MIN = 60_000
 const HOUR = 60 * MIN
-/** 2026-11-12T00:00:00Z. */
 const NOW = 1_794_441_600_000
 const secs = (t: number) => Math.floor(t / 1000)
-
 const json = (value: unknown) => Schema.encodeEffect(Schema.fromJsonString(Schema.Unknown))(value).pipe(Effect.orDie)
 
 type Output = { readonly ok: string } | { readonly err: string }
-
-/** What the fake prompt prints, one per prompt, and the configs it was sent for. */
 interface Script {
   readonly outputs: Ref.Ref<ReadonlyArray<Output>>
   readonly pings: Queue.Queue<AgentConfigId>
+}
+type CallRow = {
+  readonly purpose: string
+  readonly config_id: string
+  readonly task_id: string | null
+  readonly model: string
+  readonly output_tokens: number
+  readonly cache_write_tokens: number
 }
 
 const fakePrompt = (script: Script) =>
   Layer.succeed(
     WindowPrompt,
     WindowPrompt.of({
-      send: (config: AgentConfigRow) =>
+      send: (cfg: AgentConfigRow) =>
         Effect.gen(function* () {
           const [out, ...rest] = yield* Ref.get(script.outputs)
           if (out === undefined) return yield* new WindowPromptFailed({ reason: "no prompt in tests" })
           yield* Ref.set(script.outputs, rest)
-          yield* Queue.offer(script.pings, config.id)
-          if ("err" in out) return yield* new WindowPromptFailed({ reason: out.err })
-          return { stdout: out.ok, error: null }
+          yield* Queue.offer(script.pings, cfg.id)
+          return "err" in out ? yield* new WindowPromptFailed({ reason: out.err }) : { stdout: out.ok, error: null }
         }),
     }),
   )
-
 const noNetwork = HttpClient.make((request) =>
   Effect.fail(new HttpClientError.HttpClientError({ reason: new HttpClientError.TransportError({ request, description: "no network in tests" }) })),
 )
-
-const layerWith = (script: Script) =>
-  UsageWindow.layer.pipe(
-    Layer.provideMerge(Layer.mergeAll(fakePrompt(script), CodexQueries.layerTest)),
-    Layer.provideMerge(Layer.mergeAll(Usage.layer, SideCalls.layer)),
-    Layer.provideMerge(AgentConfigRepo.layer),
-    Layer.provideMerge(Layer.succeed(HttpClient.HttpClient, noNetwork)),
-    Layer.provideMerge(TestPlatform()),
-  )
-
-type Env = UsageWindow | Usage | Db | FileSystem.FileSystem | Scope.Scope
-
-const test = <A, E>(body: (script: Script) => Effect.Effect<A, E, Env>) =>
+const test = <A, E>(body: (script: Script) => Effect.Effect<A, E, UsageWindow | Usage | Db | FileSystem.FileSystem | Scope.Scope>) =>
   Effect.gen(function* () {
     const script: Script = { outputs: yield* Ref.make<ReadonlyArray<Output>>([]), pings: yield* Queue.unbounded<AgentConfigId>() }
+    const layer = UsageWindow.layer.pipe(
+      Layer.provideMerge(Layer.mergeAll(fakePrompt(script), CodexQueries.layerTest, Usage.layer, SideCalls.layer)),
+      Layer.provideMerge(Layer.mergeAll(AgentConfigRepo.layer, Layer.succeed(HttpClient.HttpClient, noNetwork))),
+      Layer.provideMerge(TestPlatform()),
+    )
     yield* TestClock.setTime(NOW)
-    return yield* body(script).pipe(Effect.provide(layerWith(script)))
+    return yield* body(script).pipe(Effect.provide(layer))
   }).pipe(Effect.scoped)
 
 let made = 0
-/** A config with the setting on and no login (so fetching its usage fails without the network). */
 const config = Effect.gen(function* () {
   const { sql } = yield* Db
   const id = AgentConfigId.make(`cfg-${++made}`)
-  const dir = `${yield* tempDir}/claude`
-  yield* sql`INSERT INTO agent_configs ${sql.insert({ id, name: "work", config_dir: dir, created_at: "2026-01-01T00:00:00.000Z", restart_window: 1 })}`
+  yield* sql`INSERT INTO agent_configs ${sql.insert({ id, name: "work", config_dir: `${yield* tempDir}/claude`, created_at: "2026-01-01T00:00:00.000Z", restart_window: 1 })}`
   return id
 }).pipe(Effect.orDie)
 
-const session = (id: AgentConfigId, resetsAt: number | null) => {
-  const l: UsageLimit = { id: "session", label: "Session", percent: 40.0, resets_at: resetsAt !== null ? rfc3339(secs(resetsAt)) : null }
-  return Effect.flatMap(Usage, (u) => u.setLimits(id, [l], null))
-}
-
-const event = (windows: unknown) => json({ type: "rate_limit_event", rate_limit_info: { status: "allowed", unifiedWindows: windows } })
-
-const fiveHour = (resets: number) => {
-  const r = secs(resets)
-  return event({ five_hour: { utilization: 0.01, resetsAt: r }, seven_day: { utilization: 0.3, resetsAt: r + 86400 } })
-}
-
-const push = (script: Script, out: Output) => Ref.update(script.outputs, (o) => [...o, out])
-const pings = (script: Script) => Queue.size(script.pings)
-/** One look, at `at`. */
-const tickAt = (at: number) =>
-  Effect.gen(function* () {
-    yield* TestClock.setTime(at)
-    yield* (yield* UsageWindow).tick
-  })
+const session = (id: AgentConfigId, resetsAt: number | null) =>
+  Effect.flatMap(Usage, (u) =>
+    u.setLimits(id, [{ id: "session", label: "Session", percent: 40.0, resets_at: resetsAt !== null ? rfc3339(secs(resetsAt)) : null }], null),
+  )
+const event = (unifiedWindows: unknown) => json({ type: "rate_limit_event", rate_limit_info: { status: "allowed", unifiedWindows } })
+const fiveHour = (resets: number) =>
+  event({ five_hour: { utilization: 0.01, resetsAt: secs(resets) }, seven_day: { utilization: 0.3, resetsAt: secs(resets) + 86400 } })
+const tickAt = (at: number) => TestClock.setTime(at).pipe(Effect.andThen(Effect.flatMap(UsageWindow, (w) => w.tick)))
+const pushTick = (script: Script, out: Output, at: number) => Ref.update(script.outputs, (o) => [...o, out]).pipe(Effect.andThen(tickAt(at)))
+const checkPings = (script: Script, at: number, want: number) =>
+  tickAt(at).pipe(
+    Effect.andThen(Queue.size(script.pings)),
+    Effect.map((n) => assert.strictEqual(n, want)),
+  )
 const watchOf = (id: AgentConfigId) => Effect.flatMap(UsageWindow, (w) => w.watch(id)).pipe(Effect.map((w) => w ?? newWatch))
 
 describe("UsageWindow", () => {
-  it.effect("a window that ended is started again, once", () =>
+  it.effect("restarts ended windows, records tokens, skips non-window/rate-limited plans, and backs off on failures/stale reports", () =>
     test((script) =>
       Effect.gen(function* () {
+        const usage = yield* Usage
         const c = yield* config
         yield* session(c, NOW + HOUR)
-        yield* tickAt(NOW)
-        assert.strictEqual(yield* pings(script), 0, "still running")
-        // Not until GRACE after the reset.
-        yield* tickAt(NOW + HOUR + 30_000)
-        assert.strictEqual(yield* pings(script), 0)
+        const weekly: UsageLimit = { id: "weekly", label: "Weekly", percent: 30.0, resets_at: rfc3339(secs(NOW + 3 * 24 * HOUR)) }
+        yield* usage.setLimits(yield* config, [weekly], null)
+        yield* config
+        const limited = yield* config
+        yield* session(limited, NOW - 5 * MIN)
+        yield* usage.onRateLimit(limited, { rate_limit_info: { status: "rejected", resetsAt: secs(NOW + 24 * HOUR) } })
+
+        yield* checkPings(script, NOW, 0)
+        yield* checkPings(script, NOW + HOUR + 30_000, 0)
+
         const later = NOW + HOUR + 2 * MIN
         const next = later + 5 * HOUR
         const result = {
           type: "result",
           modelUsage: { "claude-haiku-5-5": { inputTokens: 3, outputTokens: 2, cacheCreationInputTokens: 600, costUSD: 0.0002 } },
         }
-        yield* push(script, { ok: `${yield* fiveHour(next)}\n${yield* json(result)}\n` })
-        yield* tickAt(later)
-        assert.strictEqual(yield* pings(script), 1)
-        // Its tokens are kept, as the config's.
-        const { sql } = yield* Db
-        const kept = yield* sql<{
-          readonly purpose: string
-          readonly config_id: string
-          readonly task_id: string | null
-          readonly model: string
-          readonly output_tokens: number
-          readonly cache_write_tokens: number
-        }>`SELECT purpose, config_id, task_id, model, output_tokens, cache_write_tokens FROM call_usage`.pipe(Effect.orDie)
-        assert.deepStrictEqual(
-          kept.map((k) => [k.purpose, k.config_id, k.task_id, k.model, k.output_tokens, k.cache_write_tokens]),
-          [["window", c, null, "claude-haiku-5-5", 2, 600]],
+        yield* pushTick(script, { ok: `${yield* fiveHour(next)}\n${yield* json(result)}\n` }, later)
+        const kept = yield* (yield* Db).sql<CallRow>`SELECT purpose, config_id, task_id, model, output_tokens, cache_write_tokens FROM call_usage`.pipe(
+          Effect.orDie,
         )
-        assert.deepStrictEqual(yield* (yield* Usage).sessionReset(c), { _tag: "At", at: secs(next) * 1000 })
-        yield* tickAt(later + MIN)
-        assert.strictEqual(yield* pings(script), 1, "the next window is running")
-      }),
-    ),
-  )
+        assert.deepStrictEqual([yield* Queue.size(script.pings), yield* usage.sessionReset(c)], [1, { _tag: "At", at: secs(next) * 1000 }])
+        assert.deepStrictEqual(
+          kept.map((k) => `${k.purpose}:${k.config_id}:${k.task_id}:${k.model}:${k.output_tokens}:${k.cache_write_tokens}`),
+          [`window:${c}:null:claude-haiku-5-5:2:600`],
+        )
+        yield* checkPings(script, later + MIN, 1)
 
-  it.effect("a plan without the window is sent nothing", () =>
-    test((script) =>
-      Effect.gen(function* () {
-        const c = yield* config
-        const weekly: UsageLimit = { id: "weekly", label: "Weekly", percent: 30.0, resets_at: rfc3339(secs(NOW + 3 * 24 * HOUR)) }
-        yield* (yield* Usage).setLimits(c, [weekly], null)
-        // Nor is a config whose usage isn't known at all.
-        yield* config
-        yield* tickAt(NOW)
-        assert.strictEqual(yield* pings(script), 0)
-      }),
-    ),
-  )
+        const retry = yield* config
+        const t0 = later + 10 * MIN
+        yield* session(retry, t0 - 5 * MIN)
+        yield* pushTick(script, { err: "claude exited with 1" }, t0)
+        assert.deepStrictEqual([yield* Queue.size(script.pings), (yield* watchOf(retry)).failures], [2, 1])
+        yield* checkPings(script, t0 + 4 * MIN, 2)
+        yield* pushTick(script, { ok: '{"type":"result"}' }, t0 + 5 * MIN)
+        let w = yield* watchOf(retry)
+        assert.deepStrictEqual([yield* Queue.size(script.pings), w.failures, w.retry_at], [3, 2, t0 + 15 * MIN])
+        yield* pushTick(script, { ok: yield* fiveHour(t0 + 5 * HOUR) }, t0 + 15 * MIN)
+        w = yield* watchOf(retry)
+        assert.deepStrictEqual([yield* Queue.size(script.pings), w.failures, w.retry_at], [4, 0, null])
 
-  it("a window seen once counts while its usage leaves it out", () => {
-    const now = NOW
-    const [ended, seen] = windowOf({ _tag: "At", at: now - HOUR }, newWatch, now)
-    assert.deepStrictEqual(ended, { _tag: "Ended" })
-    assert.deepStrictEqual(windowOf({ _tag: "None" }, seen, now)[0], { _tag: "Ended" })
-    assert.deepStrictEqual(windowOf({ _tag: "None" }, newWatch, now)[0], { _tag: "None" })
-    // Nor one with no reset time.
-    assert.deepStrictEqual(windowOf({ _tag: "Unknown" }, newWatch, now)[0], { _tag: "Ended" })
-  })
+        const noWin = yield* config
+        yield* session(noWin, t0)
+        yield* pushTick(script, { ok: yield* event({ seven_day: { utilization: 0.3, resetsAt: secs(t0 + 3 * 24 * HOUR) } }) }, t0 + 16 * MIN)
+        assert.isTrue((yield* watchOf(noWin)).no_window)
+        yield* checkPings(script, t0 + 2 * HOUR, 5)
 
-  it.effect("a failed prompt is tried again later", () =>
-    test((script) =>
-      Effect.gen(function* () {
-        const c = yield* config
-        yield* session(c, NOW - 5 * MIN)
-        yield* push(script, { err: "claude exited with 1" })
-        yield* tickAt(NOW)
-        assert.deepStrictEqual([yield* pings(script), (yield* watchOf(c)).failures], [1, 1])
-        yield* tickAt(NOW + 4 * MIN)
-        assert.strictEqual(yield* pings(script), 1, "backing off")
-        // A prompt that leaves no window running counts as failed too, and the wait doubles.
-        yield* push(script, { ok: '{"type":"result"}' })
-        yield* tickAt(NOW + 5 * MIN)
-        let w = yield* watchOf(c)
-        assert.deepStrictEqual([yield* pings(script), w.failures, w.retry_at], [2, 2, NOW + 15 * MIN])
-        yield* push(script, { ok: yield* fiveHour(NOW + 5 * HOUR) })
-        yield* tickAt(NOW + 15 * MIN)
-        w = yield* watchOf(c)
-        assert.deepStrictEqual([yield* pings(script), w.failures, w.retry_at], [3, 0, null])
-      }),
-    ),
-  )
-
-  it.effect("a prompt that shows no window stops the restarts", () =>
-    test((script) =>
-      Effect.gen(function* () {
-        const c = yield* config
-        yield* session(c, NOW - 5 * MIN)
-        yield* push(script, { ok: yield* event({ seven_day: { utilization: 0.3, resetsAt: secs(NOW + 3 * 24 * HOUR) } }) })
-        yield* tickAt(NOW)
-        assert.isTrue((yield* watchOf(c)).no_window)
-        yield* tickAt(NOW + 2 * HOUR)
-        assert.strictEqual(yield* pings(script), 1)
-      }),
-    ),
-  )
-
-  it.effect("a prompt that reports the window that just ended carries on", () =>
-    test((script) =>
-      Effect.gen(function* () {
-        const c = yield* config
-        const ended = NOW - MIN
-        yield* session(c, ended)
-        // What Claude Code prints for the first request after a window ends.
+        const staleCfg = yield* config
+        const ended = t0 + 2 * HOUR - MIN
+        yield* session(staleCfg, ended)
         const stale = {
           type: "rate_limit_event",
           rate_limit_info: {
             status: "allowed",
             resetsAt: secs(ended),
             rateLimitType: "five_hour",
-            unifiedWindows: { seven_day: { utilization: 0.3, resetsAt: secs(NOW + 3 * 24 * HOUR) }, seven_day_overage_included: { utilization: 0.1 } },
+            unifiedWindows: { seven_day: { utilization: 0.3, resetsAt: secs(t0 + 3 * 24 * HOUR) }, seven_day_overage_included: { utilization: 0.1 } },
           },
         }
-        yield* push(script, { ok: yield* json(stale) })
-        yield* tickAt(NOW)
-        let w = yield* watchOf(c)
-        assert.isFalse(w.no_window)
-        assert.deepStrictEqual([yield* pings(script), w.failures], [1, 1], "tried again later")
-        const next = NOW + 5 * HOUR
-        yield* push(script, { ok: yield* fiveHour(next) })
-        yield* tickAt(NOW + 5 * MIN)
-        w = yield* watchOf(c)
-        assert.deepStrictEqual([yield* pings(script), w.failures, w.no_window], [2, 0, false])
-        assert.deepStrictEqual(windowOf(yield* (yield* Usage).sessionReset(c), w, NOW + 5 * MIN)[0], { _tag: "Open", at: secs(next) * 1000 })
+        yield* pushTick(script, { ok: yield* json(stale) }, t0 + 2 * HOUR + MIN)
+        w = yield* watchOf(staleCfg)
+        assert.deepStrictEqual([w.no_window, yield* Queue.size(script.pings), w.failures], [false, 6, 1])
+        const next2 = t0 + 7 * HOUR
+        yield* pushTick(script, { ok: yield* fiveHour(next2) }, t0 + 2 * HOUR + 6 * MIN)
+        w = yield* watchOf(staleCfg)
+        assert.deepStrictEqual(
+          [yield* Queue.size(script.pings), w.failures, w.no_window, windowOf(yield* usage.sessionReset(staleCfg), w, t0 + 2 * HOUR + 6 * MIN)[0]],
+          [7, 0, false, { _tag: "Open", at: secs(next2) * 1000 }],
+        )
       }),
     ),
   )
 
-  it.effect("a config out of usage waits for its reset", () =>
-    test((script) =>
-      Effect.gen(function* () {
-        const c = yield* config
-        yield* session(c, NOW - 5 * MIN)
-        // Refused for its weekly limit, which resets later.
-        yield* (yield* Usage).onRateLimit(c, { rate_limit_info: { status: "rejected", resetsAt: secs(NOW + 24 * HOUR) } })
-        yield* tickAt(NOW)
-        assert.strictEqual(yield* pings(script), 0)
-      }),
-    ),
-  )
-
-  // The loop over a tick that only says when it ran: a real tick reads files, which the test clock does not wait for.
-  it.effect("the loop looks at once, then every 30 seconds", () =>
+  it.effect("remembers a seen window across missing resets and ticks every 30 seconds", () =>
     Effect.gen(function* () {
+      const [ended, seen] = windowOf({ _tag: "At", at: NOW - HOUR }, newWatch, NOW)
+      assert.deepStrictEqual(
+        [
+          ended._tag,
+          windowOf({ _tag: "None" }, seen, NOW)[0]._tag,
+          windowOf({ _tag: "None" }, newWatch, NOW)[0]._tag,
+          windowOf({ _tag: "Unknown" }, newWatch, NOW)[0]._tag,
+        ],
+        ["Ended", "Ended", "None", "Ended"],
+      )
+
       const ticks = yield* Queue.unbounded<number>()
       const counted = Layer.succeed(
         UsageWindow,
@@ -272,5 +199,3 @@ describe("UsageWindow", () => {
     }).pipe(Effect.scoped),
   )
 })
-
-// Dropped: `a_codex_plan_whose_only_window_is_weekly_is_sent_nothing` (Codex's rate limits and its prompt are M5's).

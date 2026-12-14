@@ -1,56 +1,47 @@
 import { useAtomValue } from "@effect/atom-react"
-import { query, type QueryResult } from "@huntaway/client"
+import { boardAtom, query, type QueryResult } from "@huntaway/client"
 import type { HostInfo } from "@huntaway/contracts"
-import { AsyncResult, Atom } from "effect/reactivity"
 import { clsx } from "clsx"
+import { Option } from "effect"
+import { AsyncResult, Atom } from "effect/reactivity"
 import { Download, Loader2, RotateCw } from "lucide-react"
 import { useState } from "react"
 import { useBoard } from "../../state/board"
+import { loadedUiBuild, servedUiBuildAtom } from "../../state/uiBuild"
 import { Button, resultError, resultValue, timeAgo } from "../ui"
-import { PHASES, RunningServer, short, stagedRelease, useServerStatus } from "./server/parts"
-import { Releases, ShellNotice } from "./server/Releases"
-import { RestartModal } from "./server/RestartModal"
 import { PanelHeading } from "./parts"
-import { useNewUiBuild } from "./uiVersion"
+import { Releases, ShellNotice } from "./server/RemoteServer"
+import { PHASES, RestartModal, RunningServer, short, stagedRelease, useServerStatus } from "./server/RestartModal"
 
-// Settings → Server (docs/plan/09-frontend.md): what this server runs and where (`admin.status`, polled and read again on
-// focus, with `host.info`'s machine and data folder), restarting and rebuilding, following a deployment, releases
-// (check, download, Update, Roll back: settings/server/), the desktop app's own update, and the sidebar's Update button.
-// The old database line (which file, Copy again) and the threads' batch rebuild are dropped
-// (docs/plan/14-dropped-and-open.md: the two-file database scheme, moving threads onto items).
-
-/** No host to ask yet. */
 const noInfo: Atom.Atom<QueryResult<"host.info">> = Atom.make<QueryResult<"host.info">>(AsyncResult.initial())
+const connectedAtom = Atom.make((get) => get(boardAtom).connected)
+const watchedUiBuildAtom = servedUiBuildAtom.pipe(Atom.withRefresh("5 minutes"), Atom.refreshOnWindowFocus)
+const newUiBuildAtom = Atom.make((get): boolean => {
+  if (Option.getOrElse(get.self<boolean>(), () => false)) return true
+  get.subscribe(connectedAtom, (connected) => connected && get.refresh(servedUiBuildAtom))
+  const served = get(watchedUiBuildAtom)
+  return AsyncResult.isSuccess(served) && served.value !== "" && served.value !== loadedUiBuild
+})
 
-/** What `host` says of itself (`host.info`), read while it's shown; null until then. */
 export function useHostInfo(host: string | null): { info: HostInfo | null; error: string | null } {
   const result = useAtomValue(host ? query("host.info", host, undefined) : noInfo)
   return { info: resultValue(result) ?? null, error: resultError(result) }
 }
 
-/** Sidebar prompt shown when the server has a newer UI build than this page is running. */
+const sidebarBtn = "mb-1 flex h-8 w-full items-center gap-2.5 rounded-md bg-accent/10 px-2.5 text-[12.5px] text-accent hover:bg-accent/15"
+
 export function ReloadButton() {
-  const fresh = useNewUiBuild()
+  const fresh = useAtomValue(newUiBuildAtom)
   const live = useBoard((s) => s.restart)
-  // A restart reloads the page itself once it's done.
   if (!fresh || live) return null
   return (
-    <button
-      onClick={() => window.location.reload()}
-      title="The server has a newer version of the board than this page is running"
-      className="mb-1 flex h-8 w-full items-center gap-2.5 rounded-md bg-accent/10 px-2.5 text-[12.5px] text-accent hover:bg-accent/15"
-    >
+    <button onClick={() => window.location.reload()} title="The server has a newer version of the board than this page is running" className={sidebarBtn}>
       <RotateCw size={14} />
       <span className="truncate">New version · Reload</span>
     </button>
   )
 }
 
-/**
- * Sidebar prompt shown when the source checkout, or the deployment this server follows (`--update-from`), has commits it
- * isn't running, or a newer release is downloaded and ready (`--release-updates`). A release still downloading in the
- * background, or one whose download failed, needs no attention: Settings → Server shows those.
- */
 export function UpdateButton() {
   const host = useBoard((s) => s.localHostId)
   const { status } = useServerStatus(host, "30 seconds", { focus: true })
@@ -63,10 +54,7 @@ export function UpdateButton() {
   if (!busy && pending === 0 && !release && !open) return null
   return (
     <>
-      <button
-        onClick={() => setOpen(true)}
-        className="mb-1 flex h-8 w-full items-center gap-2.5 rounded-md bg-accent/10 px-2.5 text-[12.5px] text-accent hover:bg-accent/15"
-      >
+      <button onClick={() => setOpen(true)} className={sidebarBtn}>
         {busy ? <Loader2 size={14} className="animate-spin" /> : <RotateCw size={14} />}
         <span className="truncate">
           {busy
@@ -81,7 +69,6 @@ export function UpdateButton() {
   )
 }
 
-/** Server section on the Settings page: the host serving this UI. */
 export function ServerPanel({ small }: { small?: boolean | undefined }) {
   const host = useBoard((s) => s.localHostId)
   const { info } = useHostInfo(host)

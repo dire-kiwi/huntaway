@@ -5,41 +5,27 @@ import {
   checkGitUrls,
   checkTargets,
   extraHeaderResets,
+  helpCommand,
   hostsYml,
   noRepoCommands,
   parseAccount,
+  parseHelp,
   refuse,
   repoCommands,
   shimScript,
   TOKEN_VARS,
 } from "../src/gh.ts"
-import { helpCommand, parseHelp } from "../src/ghTargets.ts"
-import type { CommandHelp } from "../src/ghTargets.ts"
+import type { CommandHelp } from "../src/gh.ts"
 
-// huntaway's mcp/gh_mcp/tests.test.ts, the cases of what the gh tools and `gh-run` share: gh's commands no agent gets
-// (`builds_commands`' refusals), accounts (`reads_accounts`), the environment that acts as one account
-// (`gh_acts_as_the_account_and_no_other`, its folder and files are the server's: github/Gh.test.ts), gh's help
-// (`reads_gh_help`), where a command goes (`gh_checks_where_a_command_goes_and_not_what_it_says`,
-// `gh_only_reaches_the_accounts_host`), the shim (`a_waits_shell_gets_gh_through_gh_run_and_no_token`'s script). The
-// cases that run gh, git or a server are the server's. Left out: `accounts_from_status` (picking an account in the
-// settings, with `GithubRepos`, 6.11).
-
-const account = (s: string) => {
-  const a = parseAccount(s)
-  if (a === null) return assert.fail(`not an account: ${s}`)
-  return a
-}
-
+const account = (s: string) => parseAccount(s) ?? assert.fail(`not an account: ${s}`)
 const hostAndLogin = (s: string) => {
   const x = parseAccount(s)
   return x === null ? null : [x.host, x.login]
 }
-
-/** Whether `account` may run `a` with `repo`, without gh's help. */
 const reaches = (name: string, a: ReadonlyArray<string>, repo: string | null) => checkTargets(account(name), a, repo, null) === null
 
 describe("gh's commands no agent gets", () => {
-  it("refuses what would show the account's token or change what later gh commands run", () => {
+  it("refuses token-leaking and config-mutating commands", () => {
     for (const refused of [
       ["auth", "token"],
       ["auth", "status", "--show-token"],
@@ -66,42 +52,37 @@ describe("gh's commands no agent gets", () => {
         `${refused.join(" ")}: ${e}`,
       )
     }
-    for (const allowed of [["release", "list"], ["--version"], ["alias", "list"], ["config", "get", "editor"], ["issue", "create", "--title", "auth"], []]) {
+    for (const allowed of [["release", "list"], ["--version"], ["alias", "list"], ["config", "get", "editor"], ["issue", "create", "--title", "auth"], []])
       assert.isNull(refuse(allowed), String(allowed))
-    }
   })
 })
 
 describe("accounts", () => {
-  it("reads an account as a profile or project names it", () => {
+  it("parses account names and builds isolated env and hosts.yml", () => {
     assert.deepStrictEqual(hostAndLogin(" octocat "), ["github.com", "octocat"])
     assert.deepStrictEqual(hostAndLogin("GHE.example.com/me_corp"), ["ghe.example.com", "me_corp"])
     assert.strictEqual(accountName(account("ghe.example.com/me")), "ghe.example.com/me")
     assert.strictEqual(accountName(account("github.com/octocat")), "octocat")
     for (const bad of ["", "-x", "a b", "a/b/c", "/x", "x/", "o;rm", "--user=x"]) assert.isNull(hostAndLogin(bad), bad)
-  })
 
-  it("gh acts as the account and no other", () => {
     for (const [name, host] of [
       ["me", "github.com"],
       ["acme.ghe.com/me", "acme.ghe.com"],
       ["ghe.example.com/me", "ghe.example.com"],
     ] as const) {
-      const vars: Record<string, string | undefined> = {
+      const env: Record<string, string | undefined> = {
         GH_TOKEN: "ambient",
         GITHUB_TOKEN: "ambient",
         GH_ENTERPRISE_TOKEN: "ambient",
         GH_HOST: "elsewhere",
         GH_REPO: "evil.example.com/o/r",
+        ...accountEnv(account(name), "/x/gh-config", true),
       }
-      const env = { ...vars, ...accountEnv(account(name), "/x/gh-config", true) }
       assert.strictEqual(env["GH_HOST"], host, name)
       assert.strictEqual(env["GH_CONFIG_DIR"], "/x/gh-config")
-      // No token in the environment, nor an inherited repository; nor the keyring's logins.
       for (const v of [...TOKEN_VARS, "GH_REPO"]) assert.isTrue(v in env && env[v] === undefined, `${name} ${v}`)
       assert.strictEqual(env["DBUS_SESSION_BUS_ADDRESS"], "disabled:")
       assert.isFalse("DBUS_SESSION_BUS_ADDRESS" in accountEnv(account(name), "/x", false))
-      // A login for the account's host only.
       const hosts = hostsYml(account(name), "tok_123")
       assert.isTrue(
         hosts.startsWith(`"${host}":\n`) &&
@@ -113,122 +94,34 @@ describe("accounts", () => {
   })
 })
 
-/** Parts of gh 2.102's help for some of its commands. */
 const HELP: ReadonlyArray<readonly [string, string]> = [
   [
     "pr view",
-    `USAGE
-  gh pr view [<number> | <url> | <branch>] [flags]
-
-FLAGS
-  -c, --comments          View pull request comments
-  -q, --jq expression     Filter JSON output using a jq expression
-      --json fields       Output JSON with the specified fields
-  -w, --web               Open a pull request in the browser
-
-INHERITED FLAGS
-  -R, --repo [HOST/]OWNER/REPO   Select another repository using the [HOST/]OWNER/REPO format
-`,
+    "USAGE\n  gh pr view [<number> | <url> | <branch>] [flags]\nFLAGS\n  -c, --comments  View\n  -q, --jq expression  Filter\n      --json fields  Output\n  -w, --web  Open\nINHERITED FLAGS\n  -R, --repo [HOST/]OWNER/REPO  Select\n",
   ],
   [
     "issue comment",
-    `USAGE
-  gh issue comment {<number> | <url>} [flags]
-
-FLAGS
-  -b, --body text        The comment body text
-  -F, --body-file file   Read body text from file
-  -e, --editor           Skip prompts and open the text editor to write the body in
-
-INHERITED FLAGS
-  -R, --repo [HOST/]OWNER/REPO   Select another repository using the [HOST/]OWNER/REPO format
-`,
+    "USAGE\n  gh issue comment {<number> | <url>} [flags]\nFLAGS\n  -b, --body text  Body\n  -F, --body-file file  File\n  -e, --editor  Editor\nINHERITED FLAGS\n  -R, --repo [HOST/]OWNER/REPO  Select\n",
   ],
-  [
-    "issue transfer",
-    `USAGE
-  gh issue transfer {<number> | <url>} <destination-repo> [flags]
-
-INHERITED FLAGS
-  -R, --repo [HOST/]OWNER/REPO   Select another repository using the [HOST/]OWNER/REPO format
-`,
-  ],
+  ["issue transfer", "USAGE\n  gh issue transfer {<number> | <url>} <destination-repo> [flags]\nINHERITED FLAGS\n  -R, --repo [HOST/]OWNER/REPO  Select\n"],
   [
     "repo edit",
-    `USAGE
-  gh repo edit [<repository>] [flags]
-
-FLAGS
-      --add-topic strings                        Add repository topic
-  -d, --description string                       Description of the repository
-      --enable-wiki                              Enable wiki in the repository
-  -h, --homepage URL                             Repository home page URL
-      --template                                 Make the repository available as a template repository
-`,
+    "USAGE\n  gh repo edit [<repository>] [flags]\nFLAGS\n      --add-topic strings  Add\n  -d, --description string  Desc\n      --enable-wiki  Wiki\n  -h, --homepage URL  Home\n      --template  Tpl\n",
   ],
-  [
-    "search code",
-    `USAGE
-  gh search code <query> [flags]
-
-FLAGS
-  -q, --jq expression      Filter JSON output using a jq expression
-  -R, --repo OWNER/REPO    Filter on repository, in OWNER/REPO format
-  -w, --web                Open the search query in the web browser
-`,
-  ],
+  ["search code", "USAGE\n  gh search code <query> [flags]\nFLAGS\n  -q, --jq expression  Filter\n  -R, --repo OWNER/REPO  Repo\n  -w, --web  Open\n"],
   [
     "api",
-    `USAGE
-  gh api <endpoint> [flags]
-
-FLAGS
-  -F, --field key=value          Add a typed parameter in key=value format
-  -H, --header key:value         Add a HTTP request header in key:value format
-      --hostname string          The GitHub hostname for the request (default "github.com")
-  -i, --include                  Include HTTP response status line and headers in the output
-  -X, --method string            The HTTP method for the request (default "GET")
-      --paginate                 Make additional HTTP requests to fetch all pages of results
-  -f, --raw-field key=value      Add a string parameter in key=value format
-`,
+    "USAGE\n  gh api <endpoint> [flags]\nFLAGS\n  -F, --field key=value  Field\n  -H, --header key:value  Header\n      --hostname string  Host\n  -i, --include  Inc\n  -X, --method string  Method\n      --paginate  Page\n  -f, --raw-field key=value  Raw\n",
   ],
-  [
-    "repo clone",
-    `USAGE
-  gh repo clone <repository> [<directory>] [-- <gitflags>...]
-
-FLAGS
-  -u, --upstream-remote-name string   Upstream remote name when cloning a fork (default "upstream")
-`,
-  ],
+  ["repo clone", "USAGE\n  gh repo clone <repository> [<directory>] [-- <gitflags>...]\nFLAGS\n  -u, --upstream-remote-name string  Upstream\n"],
   [
     "repo sync",
-    `USAGE
-  gh repo sync [<destination-repository>] [flags]
-
-FLAGS
-  -b, --branch string   Branch to sync (default [default branch])
-      --force           Hard reset the branch of the destination repository to match the source repository
-  -s, --source string   Source repository
-`,
+    "USAGE\n  gh repo sync [<destination-repository>] [flags]\nFLAGS\n  -b, --branch string  Branch\n      --force  Force\n  -s, --source string  Source\n",
   ],
-  [
-    "release upload",
-    `USAGE
-  gh release upload <tag> <files>... [flags]
-
-FLAGS
-      --clobber   Delete and re-upload existing assets of the same name
-`,
-  ],
+  ["release upload", "USAGE\n  gh release upload <tag> <files>... [flags]\nFLAGS\n      --clobber  Clobber\n"],
 ]
 
-const helpOf = (command: string): CommandHelp => {
-  const text = HELP.find(([k]) => k === command)?.[1]
-  const help = text === undefined ? null : parseHelp(text)
-  return help ?? assert.fail(`no help for ${command}`)
-}
-
+const helpOf = (command: string): CommandHelp => parseHelp(HELP.find(([k]) => k === command)?.[1] ?? "") ?? assert.fail(`no help for ${command}`)
 const hasOption = (help: CommandHelp, short: string | null, long: string, takesValue: boolean) =>
   help.options.some((o) => o.short === short && o.long === long && o.takesValue === takesValue)
 
@@ -242,19 +135,15 @@ describe("where a gh command goes", () => {
     assert.deepStrictEqual(helpOf("release upload").arguments, ["<tag>", "<files>..."])
     assert.deepStrictEqual([helpOf("api").path, helpOf("api").arguments], [1, ["<endpoint>"]])
     assert.isNull(parseHelp("no usage here"))
-    // Which help a command needs: not an alias's or an extension's, whose --help may run something.
     assert.deepStrictEqual(helpCommand(["pr", "view", "1"]), { key: "pr view", argv: ["pr", "view", "--help"] })
     assert.deepStrictEqual(helpCommand(["api", "repos/o/r"]), { key: "api ", argv: ["api", "--help"] })
     assert.isNull(helpCommand(["co", "1"]))
   })
 
   it("checks where a command goes and not what it says", () => {
-    const check = (name: string, a: ReadonlyArray<string>, repo: string | null) => {
-      const command = HELP.find(([c]) => a.join(" ").startsWith(c))?.[0] ?? assert.fail(`no help for ${a.join(" ")}`)
-      return checkTargets(account(name), a, repo, helpOf(command)) === null
-    }
+    const check = (name: string, a: ReadonlyArray<string>, repo: string | null) =>
+      checkTargets(account(name), a, repo, helpOf(HELP.find(([c]) => a.join(" ").startsWith(c))?.[0] ?? assert.fail(`no help for ${a.join(" ")}`))) === null
     const ghe = "ghe.example.com/me"
-    // A repository's homepage and description, search queries, comments, fields and headers.
     for (const a of [
       ["repo", "edit", "o/r", "--homepage", "https://example.com"],
       ["repo", "edit", "o/r", "-h", "https://example.com", "-d", "Mirror of https://example.com/a/b"],
@@ -269,10 +158,8 @@ describe("where a gh command goes", () => {
       ["pr", "view", "--json", "url", "https://ghe.example.com/o/r/pull/1"],
       ["repo", "clone", "ghe.example.com/o/r", "build.d/a/b", "--", "--depth", "https://example.com/x/y"],
       ["release", "upload", "v1", "dist.d/o/r", "https://example.com"],
-    ]) {
+    ])
       assert.isTrue(check(ghe, a, null), String(a))
-    }
-    // Where the command goes: its endpoint, pull request, issue or repository, and target options.
     for (const a of [
       ["repo", "edit", "github.com/o/r", "--homepage", "https://ghe.example.com"],
       ["repo", "edit", "--enable-wiki", "https://github.com/o/r"],
@@ -292,70 +179,66 @@ describe("where a gh command goes", () => {
       ["repo", "sync", "--force", "github.com/o/r"],
       ["repo", "sync", "-s", "github.com/o/r"],
       ["repo", "sync", "--source=https://github.com/o/r"],
-    ]) {
+    ])
       assert.isFalse(check(ghe, a, null), String(a))
-    }
     assert.isFalse(check(ghe, ["pr", "view", "1"], "github.com/o/r"))
     assert.isTrue(checkTargets(account("me"), ["api", "https://gist.github.com/x", "-f", "a=https://ghe.example.com"], null, helpOf("api")) === null)
   })
 
   it("only reaches the account's host, without gh's help", () => {
     const ghe = "ghe.example.com/me"
-    assert.isTrue(reaches(ghe, ["api", "user"], "o/r"))
-    assert.isTrue(reaches(ghe, ["api", "https://ghe.example.com/api/v3/user"], null))
-    assert.isTrue(reaches(ghe, ["pr", "view", "https://ghe.example.com/o/r/pull/3"], "ghe.example.com/o/r"))
-    // Another host's login (from the keyring), or this token sent to another host.
-    assert.isFalse(reaches(ghe, ["api", "https://api.github.com/user"], null))
-    assert.isFalse(reaches(ghe, ["api", "https://evil.example.com/user"], null))
-    assert.isFalse(reaches(ghe, ["api", "HTTPS://user@Evil.example.com:443/x"], null))
-    assert.isFalse(reaches(ghe, ["api", "--hostname", "github.com", "user"], null))
-    assert.isFalse(reaches(ghe, ["api", "--hostname=github.com", "user"], null))
-    assert.isFalse(reaches(ghe, ["pr", "list", "-R", "github.com/o/r"], null))
-    assert.isFalse(reaches(ghe, ["pr", "list", "-Rgithub.com/o/r"], null))
-    assert.isFalse(reaches(ghe, ["pr", "list", "--repo=github.com/o/r"], null))
-    assert.isFalse(reaches(ghe, ["pr", "view", "1"], "github.com/o/r"))
-    assert.isFalse(reaches(ghe, ["pr", "view", "https://github.com/o/r/pull/3"], null))
-    // github.com accounts reach github.com and its API; text that isn't a target is left alone.
-    assert.isTrue(reaches("me", ["api", "https://api.github.com/user", "--raw-field", "body=see https://evil.example.com"], "o/r"))
-    assert.isTrue(reaches("me", ["pr", "list", "-R", "o/r"], null))
-    assert.isFalse(reaches("me", ["api", "https://api.acme.ghe.com/user"], null))
-    assert.isTrue(reaches("acme.ghe.com/me", ["api", "https://api.acme.ghe.com/user"], null))
-    // Repositories as arguments of their own (gh repo view, clone, fork, extension install, …).
-    assert.isFalse(reaches(ghe, ["repo", "view", "evil.example.com/o/r", "--json", "name"], null))
-    assert.isFalse(reaches(ghe, ["repo", "clone", "github.com/o/r"], null))
-    assert.isFalse(reaches(ghe, ["repo", "clone", "git@github.com:o/r.git"], null))
-    assert.isFalse(reaches(ghe, ["extension", "install", "evil.example.com:8443/o/gh-x"], null))
-    assert.isFalse(reaches(ghe, ["repo", "clone", "evil.invalid:o/r"], null))
-    assert.isTrue(reaches(ghe, ["search", "issues", "repo:o/r", "is:open", "author:me"], null))
-    assert.isTrue(reaches(ghe, ["api", "graphql", "-f", 'query=query { repository(owner: "o") { id } }', "-f", "q=repo:o/r"], null))
-    assert.isTrue(reaches(ghe, ["repo", "clone", "ghe.example.com:o/r"], null))
-    assert.isTrue(reaches(ghe, ["repo", "view", "o/r", "--json", "name,url"], null))
-    assert.isTrue(reaches(ghe, ["repo", "view", "o/r"], null))
-    // What issues, comments and fields say isn't where they go.
-    assert.isTrue(reaches(ghe, ["api", "repos/o/r/issues", "--raw-field", "title=CI failure", "--raw-field", "body=.github/workflows/test.yml"], null))
-    assert.isTrue(reaches(ghe, ["issue", "comment", "1", "--repo", "o/r", "--body", "https://example.com"], null))
-    assert.isTrue(reaches(ghe, ["issue", "create", "-t", "github.com/o/r is down", "-b", "see https://github.com/o/r", "--label=github.com/x/y"], null))
-    assert.isTrue(reaches(ghe, ["api", "-f", "url=https://example.com", "-H", "Referer: https://example.com", "repos/o/r/hooks", "-q", ".url"], null))
-    assert.isTrue(reaches(ghe, ["pr", "create", "--body=https://example.com", "-bhttps://example.com", "--title", "evil.example.com/o/r"], null))
-    assert.isTrue(reaches(ghe, ["api", "repos/o/r/contents/x", "--field", "path=docs.d/a/b"], null))
-    // But the destination is still checked after them.
-    assert.isFalse(reaches(ghe, ["api", "-f", "x=1", "https://evil.example.com/user"], null))
-    assert.isFalse(reaches(ghe, ["issue", "comment", "--body", "hi", "https://github.com/o/r/issues/1"], null))
-    assert.isFalse(reaches(ghe, ["issue", "comment", "1", "--body=hi", "--repo", "github.com/o/r"], null))
-    assert.isFalse(reaches(ghe, ["repo", "sync", "-f", "github.com/o/r"], null))
-    assert.isTrue(reaches(ghe, ["repo", "clone", "ghe.example.com/o/r", "./dir/a.b/c"], null))
-    assert.isTrue(reaches(ghe, ["api", "repos/o/r/contents/docs.d/a/b"], null))
-    // Pushes: remotes on the account's host, over HTTPS or SSH (the host's SSH keys).
-    assert.isTrue(reaches("me", ["https://github.com/o/r.git"], null))
-    assert.isTrue(reaches("me", ["git@github.com:o/r.git"], null))
-    assert.isTrue(reaches("me", ["ssh://git@github.com/o/r.git"], null))
-    assert.isTrue(reaches("me", ["../local/repo.git"], null))
-    assert.isFalse(reaches("me", ["https://gitlab.com/o/r.git"], null))
-    assert.isFalse(reaches("me", ["git@gitlab.com:o/r.git"], null))
-    assert.isFalse(reaches("me", ["ssh://git@gitlab.com/o/r.git"], null))
-    assert.isFalse(reaches("me", ["gitlab.com:o/r.git"], null))
-    assert.isTrue(reaches("me", ["github.com:o/r.git"], null))
-    assert.isTrue(reaches("me", ["github-work:o/r.git"], null))
+    const cases: ReadonlyArray<readonly [boolean, string, ReadonlyArray<string>, string | null]> = [
+      [true, ghe, ["api", "user"], "o/r"],
+      [true, ghe, ["api", "https://ghe.example.com/api/v3/user"], null],
+      [true, ghe, ["pr", "view", "https://ghe.example.com/o/r/pull/3"], "ghe.example.com/o/r"],
+      [false, ghe, ["api", "https://api.github.com/user"], null],
+      [false, ghe, ["api", "https://evil.example.com/user"], null],
+      [false, ghe, ["api", "HTTPS://user@Evil.example.com:443/x"], null],
+      [false, ghe, ["api", "--hostname", "github.com", "user"], null],
+      [false, ghe, ["api", "--hostname=github.com", "user"], null],
+      [false, ghe, ["pr", "list", "-R", "github.com/o/r"], null],
+      [false, ghe, ["pr", "list", "-Rgithub.com/o/r"], null],
+      [false, ghe, ["pr", "list", "--repo=github.com/o/r"], null],
+      [false, ghe, ["pr", "view", "1"], "github.com/o/r"],
+      [false, ghe, ["pr", "view", "https://github.com/o/r/pull/3"], null],
+      [true, "me", ["api", "https://api.github.com/user", "--raw-field", "body=see https://evil.example.com"], "o/r"],
+      [true, "me", ["pr", "list", "-R", "o/r"], null],
+      [false, "me", ["api", "https://api.acme.ghe.com/user"], null],
+      [true, "acme.ghe.com/me", ["api", "https://api.acme.ghe.com/user"], null],
+      [false, ghe, ["repo", "view", "evil.example.com/o/r", "--json", "name"], null],
+      [false, ghe, ["repo", "clone", "github.com/o/r"], null],
+      [false, ghe, ["repo", "clone", "git@github.com:o/r.git"], null],
+      [false, ghe, ["extension", "install", "evil.example.com:8443/o/gh-x"], null],
+      [false, ghe, ["repo", "clone", "evil.invalid:o/r"], null],
+      [true, ghe, ["search", "issues", "repo:o/r", "is:open", "author:me"], null],
+      [true, ghe, ["api", "graphql", "-f", 'query=query { repository(owner: "o") { id } }', "-f", "q=repo:o/r"], null],
+      [true, ghe, ["repo", "clone", "ghe.example.com:o/r"], null],
+      [true, ghe, ["repo", "view", "o/r", "--json", "name,url"], null],
+      [true, ghe, ["repo", "view", "o/r"], null],
+      [true, ghe, ["api", "repos/o/r/issues", "--raw-field", "title=CI failure", "--raw-field", "body=.github/workflows/test.yml"], null],
+      [true, ghe, ["issue", "comment", "1", "--repo", "o/r", "--body", "https://example.com"], null],
+      [true, ghe, ["issue", "create", "-t", "github.com/o/r is down", "-b", "see https://github.com/o/r", "--label=github.com/x/y"], null],
+      [true, ghe, ["api", "-f", "url=https://example.com", "-H", "Referer: https://example.com", "repos/o/r/hooks", "-q", ".url"], null],
+      [true, ghe, ["pr", "create", "--body=https://example.com", "-bhttps://example.com", "--title", "evil.example.com/o/r"], null],
+      [true, ghe, ["api", "repos/o/r/contents/x", "--field", "path=docs.d/a/b"], null],
+      [false, ghe, ["api", "-f", "x=1", "https://evil.example.com/user"], null],
+      [false, ghe, ["issue", "comment", "--body", "hi", "https://github.com/o/r/issues/1"], null],
+      [false, ghe, ["issue", "comment", "1", "--body=hi", "--repo", "github.com/o/r"], null],
+      [false, ghe, ["repo", "sync", "-f", "github.com/o/r"], null],
+      [true, ghe, ["repo", "clone", "ghe.example.com/o/r", "./dir/a.b/c"], null],
+      [true, ghe, ["api", "repos/o/r/contents/docs.d/a/b"], null],
+      [true, "me", ["https://github.com/o/r.git"], null],
+      [true, "me", ["git@github.com:o/r.git"], null],
+      [true, "me", ["ssh://git@github.com/o/r.git"], null],
+      [true, "me", ["../local/repo.git"], null],
+      [false, "me", ["https://gitlab.com/o/r.git"], null],
+      [false, "me", ["git@gitlab.com:o/r.git"], null],
+      [false, "me", ["ssh://git@gitlab.com/o/r.git"], null],
+      [false, "me", ["gitlab.com:o/r.git"], null],
+      [true, "me", ["github.com:o/r.git"], null],
+      [true, "me", ["github-work:o/r.git"], null],
+    ]
+    for (const [ok, name, args, repo] of cases) assert.strictEqual(reaches(name, args, repo), ok, `${name}: ${args.join(" ")}`)
   })
 
   it("pushes only to the account's host, with no login in the URL", () => {
@@ -367,16 +250,13 @@ describe("where a gh command goes", () => {
   })
 })
 
-describe("git outside the sandbox", () => {
-  it("adds its settings after the environment's own", () => {
+describe("git outside the sandbox & shim", () => {
+  it("appends unsandboxed settings, detects dangerous repo config, resets extra headers, and writes shim", () => {
     const env = noRepoCommands({ GIT_CONFIG_COUNT: "1", GIT_CONFIG_KEY_0: "user.name", GIT_CONFIG_VALUE_0: "t" })
     assert.strictEqual(env["GIT_CONFIG_COUNT"], "7")
     assert.strictEqual(env["GIT_CONFIG_KEY_0"], "user.name")
     assert.deepStrictEqual([env["GIT_CONFIG_KEY_1"], env["GIT_CONFIG_VALUE_1"]], ["core.hooksPath", "/dev/null"])
     assert.deepStrictEqual([env["GIT_CONFIG_KEY_3"], env["GIT_CONFIG_VALUE_3"]], ["protocol.file.allow", "never"])
-  })
-
-  it("finds the repository's own settings that run a command", () => {
     const list = [
       "global\tcore.sshcommand=ssh -i key",
       "local\tcore.sshcommand=sh -c x",
@@ -387,19 +267,11 @@ describe("git outside the sandbox", () => {
       "local\tuser.name=t",
     ].join("\n")
     assert.deepStrictEqual(repoCommands(list), ["core.sshcommand", "submodule.sub.update", "http.https://github.com/.sslverify", "protocol.ext.allow"])
-  })
-
-  it("empties every extra header git has", () => {
     assert.deepStrictEqual(extraHeaderResets("http.https://x/.extraheader Authorization: a\nhttp.extraheader Authorization: b\n"), [
       "http.extraheader=",
       "http.https://x/.extraheader=",
     ])
     assert.deepStrictEqual(extraHeaderResets(""), ["http.extraheader="])
-  })
-})
-
-describe("a wait's gh", () => {
-  it("is a script that runs gh-run", () => {
     assert.strictEqual(shimScript("/opt/it's/huntaway"), "#!/bin/sh\nexec '/opt/it'\\''s/huntaway' gh-run \"$@\"\n")
   })
 })

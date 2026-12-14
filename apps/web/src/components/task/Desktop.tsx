@@ -7,10 +7,10 @@ import { Monitor, X } from "lucide-react"
 import { useVisible } from "../../state/visibility"
 import { IconButton, resultError, resultValue, timeAgo } from "../ui"
 
-/** No host to ask. */
 const noStatus: Atom.Atom<QueryResult<"desktop.status">> = Atom.make<QueryResult<"desktop.status">>(AsyncResult.initial())
+const STATUS: Record<DesktopOp["status"], string> = { running: "bg-amber-400", ok: "bg-emerald-400", failed: "bg-red-400", interrupted: "bg-zinc-400" }
+const NO_OPS: ReadonlyArray<DesktopOp> = []
 
-/** Whether host `hostId` lets its agents use its desktop (on, with a driver): the task view's button shows only then. */
 export function useDesktopOn(hostId: string | undefined): boolean {
   const status = resultValue(useAtomValue(hostId ? query("desktop.status", hostId, undefined) : noStatus))
   return !!status && status.enabled && status.installed !== null
@@ -29,21 +29,10 @@ export function DesktopButton({ open, onClick }: { open: boolean; onClick: () =>
   )
 }
 
-const STATUS: Record<DesktopOp["status"], string> = { running: "bg-amber-400", ok: "bg-emerald-400", failed: "bg-red-400", interrupted: "bg-zinc-400" }
-
-/** How often the view asks for a frame (while the page is shown), and for the task's actions. */
-const FRAME_EVERY = "700 millis"
-const OPS_EVERY = "3 seconds"
-const NO_OPS: ReadonlyArray<DesktopOp> = []
-
-/**
- * The host's desktop as the task's agent sees it (HA-273): the window it last read or acted on (or the whole desktop
- * before it has), live while the driver runs, and what it did there, newest first.
- */
 export function DesktopPane({ task, onClose }: { task: Task; onClose: () => void }) {
   const id = TaskId.make(task.id)
-  const read = useAtomValue(desktopFrameAtom(task.host_id, id, useVisible() ? FRAME_EVERY : undefined))
-  const ops = resultValue(useAtomValue(query("desktop.ops", task.host_id, { task_id: id }, { refresh: OPS_EVERY })))?.ops ?? NO_OPS
+  const read = useAtomValue(desktopFrameAtom(task.host_id, id, useVisible() ? "700 millis" : undefined))
+  const ops = resultValue(useAtomValue(query("desktop.ops", task.host_id, { task_id: id }, { refresh: "3 seconds" })))?.ops ?? NO_OPS
   const now = resultValue(read)
   const shown = now?.frame ?? null
   const reason = resultError(read) ?? now?.reason ?? null

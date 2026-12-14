@@ -6,13 +6,6 @@ import { requestHeaders, responseHeaders } from "../spaces/spacesd.ts"
 
 const PREFIX = "/api/spaces/v/"
 
-/**
- * `/api/spaces/v/<ticket>/…` (HE-35; docs/plan/05-protocol.md, Plain HTTP): a Space's spacesd, relayed, for its viewer
- * in the board. The ticket (from `spaces.view`, good for an hour, for any number of requests) names the Space; the rest
- * of the path goes to its spacesd as it is: the viewer's page, its gRPC-Web calls (which carry spacesd's viewer ticket)
- * and its media WebSocket, piped frame for frame with each side's pace passed to the other. spacesd's own token is never
- * added: the viewer's ticket is all a viewer's calls may use.
- */
 export const SpacesRoute = HttpRouter.use(
   Effect.fn(function* (router) {
     const spaces = yield* Spaces
@@ -42,8 +35,6 @@ export const SpacesRoute = HttpRouter.use(
           HttpClientRequest.setHeaders(requestHeaders(request.headers)),
           (r) => (body === null ? r : HttpClientRequest.bodyUint8Array(r, body, request.headers["content-type"])),
         )
-        // A redirect goes back to the browser (its `location` kept under the relay), never followed by this server: what
-        // answers on the Space's port is the Space's to choose, and must not reach the host's loopback through it.
         const answer = yield* http.execute(forwarded).pipe(Effect.provideService(FetchHttpClient.RequestInit, { redirect: "manual" }))
         return HttpServerResponse.stream(answer.stream, { status: answer.status, headers: responseHeaders(answer.headers, prefix) })
       }).pipe(

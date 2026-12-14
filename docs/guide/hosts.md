@@ -118,8 +118,7 @@ update. The run directory files and the MCP call shape are stable formats too: s
 build keep running after an upgrade.
 
 There's no link between this server and the old Huntaway server, either way: an old host linked from a new hub, or a
-new host linked from an old one, shows offline until it has moved too. `switching.md` has how to move several hosts
-together.
+new host linked from an old one, shows offline until it runs this server too.
 
 **Updating hosts.** For a linked host that runs different code, Settings → Hosts offers
 **Update to <commit>**. The hub packs its checkout's current branch into a git bundle and sends

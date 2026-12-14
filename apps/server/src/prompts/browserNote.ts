@@ -1,7 +1,5 @@
 import { BROWSER_SERVER } from "./servers.ts"
 
-// What a run with the board's `browser` server is told about it, beside the server's own instructions (HE-62).
-
 export const browserNote = (codex: boolean): string => {
   const n = BROWSER_SERVER
   const t = (x: string) => (codex ? `\`${n}.${x}\`` : `mcp__${n}__${x}`)

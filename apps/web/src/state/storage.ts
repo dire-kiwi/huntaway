@@ -1,24 +1,13 @@
 import { BrowserKeyValueStore } from "@effect/platform-browser"
-import { Schema } from "effect"
+import { Option, Schema } from "effect"
 import { Atom } from "effect/reactivity"
 
-// Browser storage for the page's own state (docs/plan/09-frontend.md): a schema per key, read leniently (a value an
-// older build wrote that does not decode is the default), under the old `ia.*` keys so preferences and drafts survive
-// the switch, and in the old format, which the step-1 components still read and write directly.
-//
-// - A key the old build kept as JSON (lists, records, drafts) is an `Atom.kvs` over `localStorage`, which keeps JSON.
-// - A key it kept as a bare string (`ia.boardView` is `board`, not `"board"`) is `storedBare`: `Atom.kvs` would write
-//   `"board"`, which the components that read the key themselves would not understand.
-
-/** The runtime the JSON keys are read and written through. */
 export const storageRuntime = Atom.runtime(BrowserKeyValueStore.layerLocalStorage)
 
-/** An atom kept as JSON under `key`, decoded with `schema`; `fallback` when missing or unreadable. */
 export const stored = <S extends Schema.ConstraintCodec<unknown, unknown>>(key: string, schema: S, fallback: S["Type"]): Atom.Writable<S["Type"]> =>
   Atom.kvs({ runtime: storageRuntime, key, schema, defaultValue: () => fallback })
 
-// Storage may throw (a browser that blocks it): then nothing is kept, and the atom holds the value for this page.
-function load(key: string): string | null {
+export function loadStorage(key: string): string | null {
   try {
     return window.localStorage.getItem(key)
   } catch {
@@ -26,26 +15,48 @@ function load(key: string): string | null {
   }
 }
 
-function save(key: string, value: string | null): void {
+export function saveStorage(key: string, value: string | null): boolean {
   try {
     if (value === null) window.localStorage.removeItem(key)
     else window.localStorage.setItem(key, value)
+    return true
   } catch {
-    // Kept for this page only.
+    return false
   }
 }
 
-/** An atom kept as a bare string under `key` (null removes it), one `schema` accepts; `fallback` when missing or not. */
 export function storedBare<A extends string, F extends A | null>(key: string, schema: Schema.Schema<A>, fallback: F): Atom.Writable<A | F> {
   const valid = Schema.is(schema)
   return Atom.writable(
     () => {
-      const raw = load(key)
+      const raw = loadStorage(key)
       return raw !== null && valid(raw) ? raw : fallback
     },
     (ctx, value: A | F) => {
-      save(key, value)
+      saveStorage(key, value)
       ctx.setSelf(value)
     },
   )
+}
+
+export function storedWithUnsaved<A, I>(
+  schema: Schema.Codec<A, I>,
+  fallback: A,
+  isEmpty: (value: A) => boolean,
+): readonly [(key: string) => Atom.Writable<A>, (key: string) => Atom.Writable<boolean>] {
+  const json = Schema.fromJsonString(schema)
+  const decode = Schema.decodeUnknownOption(json)
+  const encode = Schema.encodeOption(json)
+  const unsaved = Atom.family((_key: string) => Atom.make(false).pipe(Atom.keepAlive))
+  const atom = Atom.family((key: string) =>
+    Atom.writable(
+      () => Option.getOrElse(decode(loadStorage(key)), () => fallback),
+      (ctx, value: A) => {
+        const raw = isEmpty(value) ? null : Option.getOrElse(encode(value), () => "")
+        ctx.set(unsaved(key), !saveStorage(key, raw))
+        ctx.setSelf(value)
+      },
+    ).pipe(Atom.keepAlive),
+  )
+  return [atom, unsaved]
 }

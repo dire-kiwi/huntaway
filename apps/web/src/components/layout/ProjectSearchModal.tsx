@@ -10,15 +10,10 @@ import type { LayoutMode } from "../../state/prefs"
 import { highlighted, searchWords } from "../board/boardQuery"
 import { ProfileAvatar } from "../board/Board"
 import { Kbd, RunningDot } from "../ui"
-import { Counts, type Stats } from "./sidebar/NavItem"
-import type { ProfileOf } from "./sidebar/useProfileOf"
-import type { ProjectMarks } from "./sidebar/useProjectMarks"
+import { Counts, type Stats } from "./sidebar/Chrome"
+import type { ProfileOf, ProjectMarks } from "./sidebar/sidebarState"
 import { searchProjects, type ProjectSearchHit } from "./projectSearch"
 
-/**
- * Global project quick-switcher modal (HE-161): opened from anywhere via the project search shortcut (`g` or Ctrl/Cmd+K)
- * or the sidebar search button. Filters projects by name, key, group, path, profile or host, and navigates with Enter.
- */
 export function ProjectSearchModal({
   projects,
   hosts,
@@ -41,7 +36,6 @@ export function ProjectSearchModal({
   stats: Record<string, Stats>
   profileOf: ProfileOf
   marks: ProjectMarks
-  /** Called when a project is chosen. `openBoard` is true on Shift+Enter in threads mode to open its kanban board. */
   onPick: (project: Project, opts?: { openBoard?: boolean }) => void
   onClose: () => void
 }) {
@@ -52,9 +46,8 @@ export function ProjectSearchModal({
   const pressedBackdrop = useRef(false)
   const pickedRef = useRef(false)
   const id = useId()
-
-  // Restore focus to what had it before opening, unless a project was picked and navigated to.
   const [before] = useState(() => (document.activeElement instanceof HTMLElement ? document.activeElement : null))
+
   useEffect(() => {
     inputRef.current?.focus()
     return () => {
@@ -62,14 +55,9 @@ export function ProjectSearchModal({
     }
   }, [before])
 
-  // Ctrl+K / Cmd+K while open toggles the search modal closed; Escape closes it from anywhere.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        e.preventDefault()
-        e.stopPropagation()
-        onClose()
-      } else if (isProjectSearchChord(e)) {
+      if (e.key === "Escape" || isProjectSearchChord(e)) {
         e.preventDefault()
         e.stopPropagation()
         onClose()
@@ -80,9 +68,7 @@ export function ProjectSearchModal({
   }, [onClose])
 
   const hostById = useMemo(() => new Map(hosts.map((h) => [h.id, h])), [hosts])
-  const hostCount = hosts.length
   const words = useMemo(() => searchWords(query), [query])
-
   const hits = useMemo(
     () =>
       searchProjects(projects, query, {
@@ -95,8 +81,7 @@ export function ProjectSearchModal({
       }),
     [projects, query, activeProfile, profileOf, hostById, marks.isFavorite, marks.isPinned, marks.hidden],
   )
-
-  const activeIndex = hits.length > 0 ? Math.min(chosen.query === query ? chosen.index : 0, hits.length - 1) : -1
+  const activeIndex = hits.length ? Math.min(chosen.query === query ? chosen.index : 0, hits.length - 1) : -1
   const setActive = (index: number) => setChosen({ query, index })
 
   useEffect(() => {
@@ -108,9 +93,7 @@ export function ProjectSearchModal({
     onClose()
     onPick(hit.project, { openBoard })
   }
-
   const mark = (text: string) => (words.length ? highlighted(text, words).map((r) => (r.match ? <mark key={r.start}>{r.text}</mark> : r.text)) : text)
-
   const optionId = (i: number) => `${id}-project-${i}`
 
   return createPortal(
@@ -150,10 +133,11 @@ export function ProjectSearchModal({
             }}
             onKeyDown={(e) => {
               if (e.nativeEvent.isComposing) return
-              if (e.key === "ArrowDown" || (e.ctrlKey && !e.metaKey && !e.altKey && (e.key === "n" || e.key === "j"))) {
+              const ctrl = e.ctrlKey && !e.metaKey && !e.altKey
+              if (e.key === "ArrowDown" || (ctrl && (e.key === "n" || e.key === "j"))) {
                 e.preventDefault()
                 if (hits.length) setActive((activeIndex + 1) % hits.length)
-              } else if (e.key === "ArrowUp" || (e.ctrlKey && !e.metaKey && !e.altKey && (e.key === "p" || e.key === "k"))) {
+              } else if (e.key === "ArrowUp" || (ctrl && (e.key === "p" || e.key === "k"))) {
                 e.preventDefault()
                 if (hits.length) setActive((activeIndex - 1 + hits.length) % hits.length)
               } else if (e.key === "Enter" && activeIndex >= 0) {
@@ -189,9 +173,7 @@ export function ProjectSearchModal({
             hits.map((hit, i) => {
               const p = hit.project
               const s = stats[p.id]
-              const isCurrent = activeProject === p.id
               const showProfile = profileCount > 1 && hit.profile !== undefined && hit.profile !== activeProfile
-              const offline = hostById.get(p.host_id)?.connected === false
               return (
                 <button
                   key={`${p.host_id}:${p.id}`}
@@ -214,11 +196,13 @@ export function ProjectSearchModal({
                   <span className="min-w-0 flex-1">
                     <span className="flex items-center gap-1.5">
                       <span className="truncate font-medium text-fg">{mark(p.name)}</span>
-                      {isCurrent && <span className="shrink-0 rounded bg-accent/15 px-1.5 py-px text-[10px] font-medium text-accent">current</span>}
+                      {activeProject === p.id && (
+                        <span className="shrink-0 rounded bg-accent/15 px-1.5 py-px text-[10px] font-medium text-accent">current</span>
+                      )}
                       {hit.hidden && <span className="shrink-0 text-[10.5px] text-faint">hidden</span>}
-                      {offline && <span className="shrink-0 text-[10.5px] text-red-400">offline</span>}
+                      {hostById.get(p.host_id)?.connected === false && <span className="shrink-0 text-[10.5px] text-red-400">offline</span>}
                     </span>
-                    {(p.group_name || hostCount > 1) && (
+                    {(p.group_name || hosts.length > 1) && (
                       <span className="mt-0.5 flex items-center gap-1.5 truncate text-[11px] text-faint">
                         {p.group_name && (
                           <span className="inline-flex items-center gap-1">
@@ -226,8 +210,8 @@ export function ProjectSearchModal({
                             {mark(p.group_name)}
                           </span>
                         )}
-                        {p.group_name && hostCount > 1 && hit.host && <span>·</span>}
-                        {hostCount > 1 && hit.host && <span>{mark(hit.host)}</span>}
+                        {p.group_name && hosts.length > 1 && hit.host && <span>·</span>}
+                        {hosts.length > 1 && hit.host && <span>{mark(hit.host)}</span>}
                       </span>
                     )}
                   </span>

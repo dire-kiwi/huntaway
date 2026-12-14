@@ -1,79 +1,67 @@
-// Stack levels (API 142, HA-297): a task started from another (start_from a task, without merges_into) lands on its own
-// after the one below: its merge waits until that's merged, then it's restacked onto where that went. Its card and task
-// view say how that stands, apart from "Merges into", and the task below lists them. Only a level whose pull request is
-// in a stack on GitHub with the one below's (API 150, HA-336: `github_stack`, which GitHub then restacks) is called
-// "stacked"; the others "land after" the task below, as ordinary pull requests on its branch that the board restacks.
 import { clsx } from "clsx"
 import { ArrowUpFromLine, Layers } from "lucide-react"
 import type { ReactNode } from "react"
-import { useShallow, type State } from "../boardHelpers"
 import { isMerged, keyPrefix, STATUSES, type HostProject as Project, type HostTask as Task } from "@huntaway/client"
-import { openTask } from "../../state/route"
-
-import { CARD_BADGE, StatusIcon, Wide } from "../ui"
-import { stackedBelowId } from "./stacks"
 import { board, useBoard } from "../../state/board"
-
-type StoreState = State
+import { openTask } from "../../state/route"
+import { useShallow } from "../boardHelpers"
+import { CARD_BADGE, StatusIcon, Wide } from "../ui"
+import { stackedBelowId, taskIndex } from "./stacks"
 
 export const keyOf = (t: Task, project?: Project | null) => `${keyPrefix(t, project ?? undefined)}-${t.number}`
 export const statusLabel = (t: Task) => (isMerged(t) ? "merged" : t.status === "done" ? "closed" : (STATUSES.find((s) => s.id === t.status)?.label ?? t.status))
-
-/** Whether the task's host has stack levels: every host on this server does. */
-export function useStacksOn(_hostId: string | undefined): boolean {
-  return true
-}
+export const shortKeyNode = (t: Task | undefined, project?: Project | null, compact?: boolean) =>
+  !t ? null : compact ? (
+    <span>
+      <Wide>{keyPrefix(t, project ?? undefined)}-</Wide>
+      {t.number}
+    </span>
+  ) : (
+    keyOf(t, project)
+  )
 
 export { stackedBelowId }
-
-/** Whether stack level `t`'s pull request is in a stack on GitHub (API 150): only then is it "stacked". */
 export const onGitHub = (t: Task) => t.github_stack != null
+export const restacker = (t: Task) => (onGitHub(t) ? "GitHub" : "the board")
+export const stackedOnTitle = (task: Task) => (onGitHub(task) ? "Stacked on" : "Lands after")
+export const levelsTitle = (levels: Task[]) => (levels.length && levels.every(onGitHub) ? "Stacked on this" : "Landing after this")
 
-/** The page of the GitHub stack level `t`'s pull request is in, if it's in one. */
 export function githubStackUrl(t: Task): string | null {
   if (t.github_stack == null || !t.pr_url) return null
   const m = t.pr_url.match(/^(https:\/\/[^/]+\/[^/]+\/[^/]+)\/pull\/\d+/)
   return m ? `${m[1]}/stack/${t.github_stack}` : null
 }
 
-/** Who restacks stack level `t` once the task below is merged. */
-export const restacker = (t: Task) => (onGitHub(t) ? "GitHub" : "the board")
-
-/** The icon of stack level `t`: stacked layers on GitHub, else an arrow up from the task below. */
 export function LevelIcon({ task, size = 11, className }: { task: Task; size?: number | undefined; className?: string | undefined }) {
   return onGitHub(task) ? <Layers size={size} className={className} /> : <ArrowUpFromLine size={size} className={className} />
 }
 
 export type StackState = "none" | "open" | "restack" | "conflict" | "merged" | "closed" | "deleted"
 
-/**
- * Where stack level `task` stands (as the server's db.stack_state): `open` while the task below isn't merged (its
- * merge waits), `restack` while the board restacks it onto where that went, `conflict` when that needs its agent,
- * `merged` once it's done, `closed`/`deleted` when the one below was closed without being merged or deleted, which holds
- * its merge until you say where it goes.
- */
 export function useStackState(task: Task): { st: StackState; belowId: string | null; below: Task | undefined } {
   const belowId = stackedBelowId(task)
   const below = useBoard((s) => (belowId ? s.tasks[belowId] : undefined))
   const open = task.status !== "done"
-  let st: StackState
-  if (open && task.restack === "due") st = "restack"
-  else if (open && task.restack === "conflict") st = "conflict"
-  else if (!belowId) st = "none"
-  else if (!below) st = "deleted"
-  else if (isMerged(below)) st = "merged"
-  else st = below.status === "done" ? "closed" : "open"
+  const st: StackState =
+    open && task.restack === "due"
+      ? "restack"
+      : open && task.restack === "conflict"
+        ? "conflict"
+        : !belowId
+          ? "none"
+          : !below
+            ? "deleted"
+            : isMerged(below)
+              ? "merged"
+              : below.status === "done"
+                ? "closed"
+                : "open"
   return { st, belowId, below }
 }
 
-/**
- * What stack level `task`'s merge waits for in "Ready for merge" (rather than another merge, see mergeQueued): the task
- * below to be merged, or the board's restack of it. Null when it doesn't.
- */
 export function useStackWait(task: Task, project?: Project | null): string | null {
-  const on = useStacksOn(task.host_id)
   const { st, below } = useStackState(task)
-  if (!on || task.status !== "ready_for_merge") return null
+  if (task.status !== "ready_for_merge") return null
   const key = below ? keyOf(below, project) : "the task below"
   const by = restacker(task)
   if (st === "open")
@@ -84,62 +72,17 @@ export function useStackWait(task: Task, project?: Project | null): string | nul
 }
 
 const EMPTY: Task[] = []
+const levelsIndex = taskIndex(stackedBelowId)
+export const useLevels = (id: string | null): Task[] => useBoard((s) => (id ? (levelsIndex(s.tasks)[id] ?? EMPTY) : EMPTY))
+export const useOpenLevels = (id: string | null): Task[] =>
+  useBoard(useShallow((s) => (id ? (levelsIndex(s.tasks)[id] ?? EMPTY).filter((t) => t.status !== "done") : EMPTY)))
+export const openLevelsNow = (id: string) => (levelsIndex(board.get().tasks)[id] ?? EMPTY).filter((t) => t.status !== "done")
 
-/** The stack levels on each task, by its id, in number order; each list kept as it was while it's the same tasks. */
-const levelsIndex = (() => {
-  let tasks: Record<string, Task> | undefined
-  let last: Record<string, Task[]> = {}
-  return (s: StoreState) => {
-    if (s.tasks === tasks) return last
-    tasks = s.tasks
-    const next: Record<string, Task[]> = {}
-    for (const t of Object.values(tasks)) {
-      const below = stackedBelowId(t)
-      if (below) (next[below] ??= []).push(t)
-    }
-    for (const [id, list] of Object.entries(next)) {
-      list.sort((a, b) => a.number - b.number)
-      const before = last[id]
-      if (before && before.length === list.length && before.every((t, i) => t === list[i])) next[id] = before
-    }
-    last = next
-    return last
-  }
-})()
-
-/** The stack levels on task `id`, done ones too. */
-export function useLevels(id: string | null): Task[] {
-  return useBoard((s) => (id ? (levelsIndex(s)[id] ?? EMPTY) : EMPTY))
-}
-
-/** The open stack levels on task `id` (as the server's db.stacked_levels). */
-export function useOpenLevels(id: string | null): Task[] {
-  return useBoard(useShallow((s) => (id ? (levelsIndex(s)[id] ?? EMPTY).filter((t) => t.status !== "done") : EMPTY)))
-}
-
-/** The open stack levels on task `id`, as read from the store now (for a confirm). */
-export const openLevelsNow = (id: string) => (levelsIndex(board.get())[id] ?? EMPTY).filter((t) => t.status !== "done")
-
-/**
- * On a card: the task it's stacked on on GitHub ("⧉ stacked on HA-12") or lands after ("after HA-12"), and once it's
- * in Ready for merge, that it waits for it; that it's being restacked, or couldn't be; or that the one below was closed
- * or deleted. Opens that task.
- */
 export function StackedOnBadge({ task, project, compact }: { task: Task; project?: Project | undefined; compact?: boolean | undefined }) {
-  const on = useStacksOn(task.host_id)
   const { st, below } = useStackState(task)
-  if (!on || st === "none" || st === "merged" || task.status === "done") return null
+  if (st === "none" || st === "merged" || task.status === "done") return null
   const key = below ? keyOf(below, project) : null
-  const shortKey = below ? (
-    compact ? (
-      <span>
-        <Wide>{keyPrefix(below, project)}-</Wide>
-        {below.number}
-      </span>
-    ) : (
-      key
-    )
-  ) : null
+  const shortKey = shortKeyNode(below, project, compact)
   const held = st === "closed" || st === "deleted"
   const waits = st === "open" && task.status === "ready_for_merge"
   const label =
@@ -186,18 +129,11 @@ export function StackedOnBadge({ task, project, compact }: { task: Task; project
   )
 }
 
-/**
- * On the card of a task others land after: how many ("2 stacked" when they're all in a stack on GitHub with it, else
- * "2 after"), each with where it stands in its title.
- */
 export function LevelsBadge({ task, project, compact }: { task: Task; project?: Project | undefined; compact?: boolean | undefined }) {
-  const on = useStacksOn(task.host_id)
   const levels = useOpenLevels(task.id)
-  if (!on || !levels.length || task.status === "done") return null
+  if (!levels.length || task.status === "done") return null
   const stacked = levels.every(onGitHub)
-  const title = `Landing after this task:\n${levels
-    .map((t) => `${keyOf(t, project)} ${t.title} (${statusLabel(t)}${onGitHub(t) ? ", stacked on it on GitHub" : ""})`)
-    .join("\n")}`
+  const title = `Landing after this task:\n${levels.map((t) => `${keyOf(t, project)} ${t.title} (${statusLabel(t)}${onGitHub(t) ? ", stacked on it on GitHub" : ""})`).join("\n")}`
   const word = stacked ? " stacked" : " after"
   return (
     <span className={clsx(compact ? CARD_BADGE : "flex items-center gap-1", "text-muted")} title={title}>
@@ -207,16 +143,6 @@ export function LevelsBadge({ task, project, compact }: { task: Task; project?: 
   )
 }
 
-/** The title of the task view's section on the task stack level `task` lands after. */
-export const stackedOnTitle = (task: Task) => (onGitHub(task) ? "Stacked on" : "Lands after")
-
-/** The title of the task view's section on the levels that land after it. */
-export const levelsTitle = (levels: Task[]) => (levels.length && levels.every(onGitHub) ? "Stacked on this" : "Landing after this")
-
-/**
- * A task's row in the task view's lists of the tasks linked to it (stack levels, tasks merging into it): its status,
- * key and title, and "merged" once it is. Opens the task. `icon` goes before "merged", the children after it.
- */
 export function LinkedTaskRow({
   task: t,
   project,

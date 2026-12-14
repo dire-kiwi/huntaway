@@ -3,7 +3,6 @@ import { type Atom, AtomRegistry } from "effect/reactivity"
 import { HostClient, HostSession, type Transport, transportAtom } from "../src/index.ts"
 import type { FakeHost } from "./fakeHost.ts"
 
-/** A registry whose page's own server is `own`, and whose other hosts are `others`; disposed with the scope. */
 export const registryFor = (own: FakeHost, ...others: ReadonlyArray<FakeHost>) => {
   const transport: Transport = (host) => {
     const found = host === null ? own : others.find((o) => o.id === host)
@@ -15,7 +14,12 @@ export const registryFor = (own: FakeHost, ...others: ReadonlyArray<FakeHost>) =
   )
 }
 
-/** Waits for `atom` to hold a value `pass` accepts: what the code produces, not a sleep. */
+export const mount = (registry: AtomRegistry.AtomRegistry, atom: Atom.Atom<unknown>) =>
+  Effect.acquireRelease(
+    Effect.sync(() => registry.mount(atom)),
+    (unmount) => Effect.sync(unmount),
+  )
+
 export const until = <A>(registry: AtomRegistry.AtomRegistry, atom: Atom.Atom<A>, pass: (a: A) => boolean): Effect.Effect<A> =>
   Effect.callback<A>((resume) => {
     const now = registry.get(atom)

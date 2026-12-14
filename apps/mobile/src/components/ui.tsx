@@ -10,330 +10,300 @@ import {
   type StyleProp,
   StyleSheet,
   Text,
+  TextInput,
+  type TextInputProps,
   type TextStyle,
   View,
   type ViewStyle,
 } from "react-native"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
+import type { Dictation } from "../state/dictation"
 import { colors, radius, space, tint } from "../theme"
 
-// The app's building blocks (HE-99's redesign): icons, buttons with a thumb's reach, chips, pills, empty and error
-// states, sections that fold, and the bottom sheet every menu and form opens in.
-
 export type IconName = ComponentProps<typeof Ionicons>["name"]
-
-export function Icon({
-  name,
-  size = 18,
-  color = colors.muted,
-  style,
-}: {
-  readonly name: IconName
-  readonly size?: number
-  readonly color?: string
-  readonly style?: StyleProp<TextStyle>
-}) {
-  return <Ionicons name={name} size={size} color={color} style={style} />
-}
-
 type ButtonKind = "primary" | "secondary" | "danger" | "ghost"
+type VStyle = StyleProp<ViewStyle>
 
-export function Button({
-  title,
-  onPress,
-  kind = "secondary",
-  icon,
-  disabled = false,
-  busy = false,
-  small = false,
-  style,
-}: {
-  readonly title: string
-  readonly onPress: () => void
-  readonly kind?: ButtonKind
-  readonly icon?: IconName
-  readonly disabled?: boolean
-  readonly busy?: boolean
-  readonly small?: boolean
-  readonly style?: StyleProp<ViewStyle>
+export const Icon = (p: { name: IconName; size?: number; color?: string; style?: StyleProp<TextStyle> }) => (
+  <Ionicons name={p.name} size={p.size ?? 18} color={p.color ?? colors.muted} style={p.style} />
+)
+
+export const Input = ({ style, ...props }: TextInputProps) => <TextInput placeholderTextColor={colors.faint} style={[s.box, s.input, style]} {...props} />
+
+export const KeyboardView = (p: { offset?: number; style?: VStyle; children: ReactNode }) => (
+  <KeyboardAvoidingView
+    style={p.style ?? s.screen}
+    behavior={Platform.OS === "ios" ? "padding" : undefined}
+    keyboardVerticalOffset={Platform.OS === "ios" ? (p.offset ?? 0) : 0}
+  >
+    {p.children}
+  </KeyboardAvoidingView>
+)
+
+export const Tap = (p: {
+  label: string
+  onPress?: (() => void) | undefined
+  role?: "button" | "link"
+  disabled?: boolean
+  busy?: boolean
+  selected?: boolean
+  expanded?: boolean
+  hitSlop?: number
+  pressedStyle?: VStyle | null
+  style?: VStyle
+  children: ReactNode
+}) => (
+  <Pressable
+    accessibilityRole={p.role ?? "button"}
+    accessibilityLabel={p.label}
+    accessibilityState={{
+      ...(p.disabled !== undefined ? { disabled: p.disabled } : {}),
+      ...(p.busy !== undefined ? { busy: p.busy } : {}),
+      ...(p.selected !== undefined ? { selected: p.selected } : {}),
+      ...(p.expanded !== undefined ? { expanded: p.expanded } : {}),
+    }}
+    disabled={p.disabled}
+    hitSlop={p.hitSlop}
+    onPress={p.onPress}
+    style={({ pressed }) => [p.style, p.disabled && s.disabled, pressed && (p.pressedStyle === undefined ? s.pressed : p.pressedStyle)]}
+  >
+    {p.children}
+  </Pressable>
+)
+
+export function Button(p: {
+  title: string
+  onPress: () => void
+  kind?: ButtonKind
+  icon?: IconName
+  disabled?: boolean
+  busy?: boolean
+  small?: boolean
+  style?: VStyle
 }) {
-  const off = disabled || busy
+  const kind = p.kind ?? "secondary"
+  const off = Boolean(p.disabled || p.busy)
   const color = kind === "danger" ? colors.red : kind === "ghost" ? colors.muted : colors.fg
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={title}
-      accessibilityState={{ disabled: off, busy }}
+    <Tap
+      label={p.title}
       disabled={off}
-      onPress={onPress}
-      style={({ pressed }) => [s.button, small && s.small, s[kind], off && s.disabled, pressed && s.pressed, style]}
+      busy={Boolean(p.busy)}
+      onPress={p.onPress}
+      style={[s.row, s.center, s.box, s.button, p.small && s.small, s[kind], p.style]}
     >
-      {busy ? (
+      {p.busy ? (
         <ActivityIndicator size="small" color={colors.fg} />
       ) : (
         <>
-          {icon !== undefined && <Icon name={icon} size={small ? 15 : 17} color={color} />}
-          <Text style={[s.buttonText, small && { fontSize: 14 }, { color }]}>{title}</Text>
+          {p.icon && <Icon name={p.icon} size={p.small ? 15 : 17} color={color} />}
+          <Text style={[s.buttonText, p.small && { fontSize: 14 }, { color }]}>{p.title}</Text>
         </>
       )}
-    </Pressable>
+    </Tap>
   )
 }
 
-/** A button that is only its icon, with a target a thumb can hit. */
-export function IconButton({
-  icon,
-  label,
-  onPress,
-  color = colors.fg,
-  size = 22,
-  disabled = false,
-  style,
-}: {
-  readonly icon: IconName
-  readonly label: string
-  readonly onPress: () => void
-  readonly color?: string
-  readonly size?: number
-  readonly disabled?: boolean
-  readonly style?: StyleProp<ViewStyle>
-}) {
+export const IconButton = (p: { icon: IconName; label: string; onPress: () => void; color?: string; size?: number; disabled?: boolean; style?: VStyle }) => (
+  <Tap label={p.label} disabled={Boolean(p.disabled)} hitSlop={8} onPress={p.onPress} style={[s.center, s.iconButton, p.style]}>
+    <Icon name={p.icon} size={p.size ?? 22} color={p.color ?? colors.fg} />
+  </Tap>
+)
+
+export function MicButton(p: { dictation: Dictation; text: string; size?: number; style?: VStyle }) {
+  if (!p.dictation.available) return null
+  const size = p.size ?? 44
+  const on = p.dictation.phase !== null
+  const busy = p.dictation.phase === "starting" || p.dictation.phase === "stopping"
+  const color = on ? colors.red : colors.muted
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      accessibilityState={{ disabled }}
-      disabled={disabled}
-      hitSlop={8}
-      onPress={onPress}
-      style={({ pressed }) => [s.iconButton, disabled && s.disabled, pressed && s.pressed, style]}
+    <Tap
+      label={on ? "Stop dictating" : "Dictate"}
+      busy={busy}
+      selected={on}
+      hitSlop={4}
+      onPress={() => p.dictation.toggle(p.text)}
+      style={[
+        s.center,
+        s.circle,
+        {
+          width: size,
+          height: size,
+          backgroundColor: on ? tint(colors.red, 0.16) : colors.raised,
+          borderColor: on ? tint(colors.red, 0.7) : colors.lineStrong,
+        },
+        p.style,
+      ]}
     >
-      <Icon name={icon} size={size} color={color} />
-    </Pressable>
+      {busy ? <ActivityIndicator size="small" color={color} /> : <Icon name={on ? "mic" : "mic-outline"} size={size >= 44 ? 20 : 18} color={color} />}
+    </Tap>
   )
 }
 
-export function Chip({
-  label,
-  selected = false,
-  onPress,
-  color,
-  icon,
-}: {
-  readonly label: string
-  readonly selected?: boolean
-  readonly onPress?: () => void
-  readonly color?: string
-  readonly icon?: IconName
-}) {
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      accessibilityState={{ selected }}
-      onPress={onPress}
-      style={[s.chip, selected && s.chipSelected]}
-    >
-      {color !== undefined && <View style={[s.dot, { backgroundColor: color }]} />}
-      {icon !== undefined && <Icon name={icon} size={14} color={selected ? colors.fg : colors.muted} />}
-      <Text style={[s.chipText, selected && s.chipTextSelected]} numberOfLines={1}>
-        {label}
-      </Text>
-    </Pressable>
-  )
-}
+export const Chip = (p: { label: string; selected?: boolean; onPress?: () => void; color?: string; icon?: IconName }) => (
+  <Tap label={p.label} selected={Boolean(p.selected)} onPress={p.onPress} pressedStyle={null} style={[s.row, s.box, s.chip, p.selected && s.chipSelected]}>
+    {p.color && <View style={[s.dot, { backgroundColor: p.color }]} />}
+    {p.icon && <Icon name={p.icon} size={14} color={p.selected ? colors.fg : colors.muted} />}
+    <Text style={[s.chipText, p.selected && s.chipTextSelected]} numberOfLines={1}>
+      {p.label}
+    </Text>
+  </Tap>
+)
 
-/** A few words on a wash of their colour: a status, an agent's state. */
-export function Pill({
-  label,
-  color,
-  icon,
-  busy = false,
-}: {
-  readonly label: string
-  readonly color: string
-  readonly icon?: IconName
-  readonly busy?: boolean
+export function Pill(p: {
+  label: string
+  color: string
+  icon?: IconName
+  busy?: boolean
+  onPress?: () => void
+  accessibilityLabel?: string
+  role?: "button" | "link"
 }) {
-  return (
-    <View style={[s.pill, { backgroundColor: tint(color, 0.14) }]}>
-      {busy ? (
-        <ActivityIndicator size={10} color={color} />
-      ) : icon !== undefined ? (
-        <Icon name={icon} size={12} color={color} />
+  const inner = (
+    <View style={[s.row, s.pill, { backgroundColor: tint(p.color, 0.14) }]}>
+      {p.busy ? (
+        <ActivityIndicator size={10} color={p.color} />
+      ) : p.icon ? (
+        <Icon name={p.icon} size={12} color={p.color} />
       ) : (
-        <View style={[s.dot, { backgroundColor: color }]} />
+        <View style={[s.dot, { backgroundColor: p.color }]} />
       )}
-      <Text style={[s.pillText, { color }]} numberOfLines={1}>
-        {label}
+      <Text style={[s.pillText, { color: p.color }]} numberOfLines={1}>
+        {p.label}
       </Text>
     </View>
   )
-}
-
-export function Empty({
-  title,
-  hint,
-  icon,
-  children,
-}: {
-  readonly title: string
-  readonly hint?: string
-  readonly icon?: IconName
-  readonly children?: ReactNode
-}) {
-  return (
-    <View style={s.empty}>
-      {icon !== undefined && <Icon name={icon} size={36} color={colors.lineStrong} />}
-      <Text style={s.emptyTitle}>{title}</Text>
-      {hint !== undefined && <Text style={s.emptyHint}>{hint}</Text>}
-      {children}
-    </View>
+  return p.onPress ? (
+    <Tap role={p.role ?? "button"} label={p.accessibilityLabel ?? p.label} hitSlop={8} onPress={p.onPress}>
+      {inner}
+    </Tap>
+  ) : (
+    inner
   )
 }
 
-export function ErrorText({ children }: { readonly children: ReactNode }) {
-  return <Text style={s.error}>{children}</Text>
-}
+export const Empty = (p: { title: string; hint?: string; icon?: IconName; children?: ReactNode }) => (
+  <View style={s.empty}>
+    {p.icon && <Icon name={p.icon} size={36} color={colors.lineStrong} />}
+    <Text style={s.emptyTitle}>{p.title}</Text>
+    {p.hint && <Text style={s.emptyHint}>{p.hint}</Text>}
+    {p.children}
+  </View>
+)
 
-/** A list's section heading; with `onPress` it folds, and `open` says which way its chevron points. */
-export function Section({
-  title,
-  count,
-  color,
-  right,
-  open,
-  onPress,
-}: {
-  readonly title: string
-  readonly count?: number
-  readonly color?: string
-  readonly right?: ReactNode
-  readonly open?: boolean
-  readonly onPress?: () => void
-}) {
+export const ErrorText = (p: { children: ReactNode }) => <Text style={s.error}>{p.children}</Text>
+
+export function Section(p: { title: string; count?: number; color?: string; right?: ReactNode; open?: boolean; onPress?: () => void }) {
   const body = (
     <>
       <View style={s.row}>
-        {color !== undefined && <View style={[s.dot, { backgroundColor: color }]} />}
-        <Text style={s.sectionText}>{title}</Text>
-        {count !== undefined && <Text style={s.sectionCount}>{count}</Text>}
+        {p.color && <View style={[s.dot, { backgroundColor: p.color }]} />}
+        <Text style={s.sectionText}>{p.title}</Text>
+        {p.count !== undefined && <Text style={s.sectionCount}>{p.count}</Text>}
       </View>
-      {right ?? (open !== undefined && <Icon name={open ? "chevron-down" : "chevron-forward"} size={14} color={colors.faint} />)}
+      {p.right ?? (p.open !== undefined && <Icon name={p.open ? "chevron-down" : "chevron-forward"} size={14} color={colors.faint} />)}
     </>
   )
-  if (onPress === undefined) return <View style={s.section}>{body}</View>
-  return (
-    <Pressable
-      style={s.section}
-      accessibilityRole="button"
-      accessibilityLabel={title}
-      accessibilityState={open === undefined ? {} : { expanded: open }}
-      onPress={onPress}
-    >
+  return p.onPress ? (
+    <Tap label={p.title} {...(p.open !== undefined ? { expanded: p.open } : {})} onPress={p.onPress} pressedStyle={null} style={[s.row, s.between, s.section]}>
       {body}
-    </Pressable>
+    </Tap>
+  ) : (
+    <View style={[s.row, s.between, s.section]}>{body}</View>
   )
 }
 
-/**
- * A sheet from the bottom of the screen, over what was there: the app's menus, pickers and forms. A tap beside it or
- * the back button closes it. It scrolls when it is taller than the screen leaves it, and stays above the keyboard.
- */
-export function Sheet({
-  title,
-  onClose,
-  children,
-  footer,
-}: {
-  readonly title: string
-  readonly onClose: () => void
-  readonly children: ReactNode
-  readonly footer?: ReactNode
-}) {
+export function Sheet(p: { title: string; onClose: () => void; children: ReactNode; footer?: ReactNode }) {
   const insets = useSafeAreaInsets()
   return (
-    <Modal visible transparent animationType="slide" onRequestClose={onClose}>
-      <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={s.sheetBack}>
-        <Pressable style={StyleSheet.absoluteFill} accessibilityLabel="Close" onPress={onClose} />
+    <Modal visible transparent animationType="slide" onRequestClose={p.onClose}>
+      <KeyboardView style={s.sheetBack}>
+        <Pressable style={StyleSheet.absoluteFill} accessibilityLabel="Close" onPress={p.onClose} />
         <View style={[s.sheet, { paddingBottom: Math.max(insets.bottom, space.lg) }]} accessibilityViewIsModal>
           <View style={s.grabber} />
-          <View style={[s.row, { justifyContent: "space-between", paddingHorizontal: space.lg, paddingBottom: space.sm }]}>
+          <View style={[s.row, s.between, { paddingHorizontal: space.lg, paddingBottom: space.sm }]}>
             <Text style={s.sheetTitle} accessibilityRole="header">
-              {title}
+              {p.title}
             </Text>
-            <IconButton icon="close" label="Close" color={colors.muted} onPress={onClose} />
+            <IconButton icon="close" label="Close" color={colors.muted} onPress={p.onClose} />
           </View>
           <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingHorizontal: space.sm, gap: 2 }}>
-            {children}
+            {p.children}
           </ScrollView>
-          {footer !== undefined && <View style={{ paddingHorizontal: space.lg, paddingTop: space.md }}>{footer}</View>}
+          {p.footer !== undefined && <View style={{ paddingHorizontal: space.lg, paddingTop: space.md }}>{p.footer}</View>}
         </View>
-      </KeyboardAvoidingView>
+      </KeyboardView>
     </Modal>
   )
 }
 
-/** A row of a sheet's menu: an icon or a dot, what it does, and a tick when it is the one chosen. */
-export function SheetRow({
-  label,
-  detail,
-  icon,
-  dot,
-  selected = false,
-  danger = false,
-  disabled = false,
-  onPress,
-}: {
-  readonly label: string
-  readonly detail?: string
-  readonly icon?: IconName
-  readonly dot?: string
-  readonly selected?: boolean
-  readonly danger?: boolean
-  readonly disabled?: boolean
-  readonly onPress: () => void
-}) {
-  const color = danger ? colors.red : colors.fg
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      accessibilityState={{ selected, disabled }}
-      disabled={disabled}
-      onPress={onPress}
-      style={({ pressed }) => [s.sheetRow, disabled && s.disabled, pressed && { backgroundColor: colors.raised }]}
-    >
-      {icon !== undefined && <Icon name={icon} size={20} color={danger ? colors.red : colors.muted} />}
-      {dot !== undefined && <View style={[s.dot, { backgroundColor: dot, marginHorizontal: 6 }]} />}
-      <View style={{ flex: 1 }}>
-        <Text style={[s.body, { color }]} numberOfLines={1}>
-          {label}
-        </Text>
-        {detail !== undefined && (
-          <Text style={s.faint} numberOfLines={1}>
-            {detail}
-          </Text>
-        )}
+export const ConfirmSheet = (p: {
+  title: string
+  confirm: string
+  kind?: ButtonKind
+  icon?: IconName
+  onClose: () => void
+  onConfirm: () => void
+  children: ReactNode
+}) => (
+  <Sheet
+    title={p.title}
+    onClose={p.onClose}
+    footer={
+      <View style={[s.row, { justifyContent: "flex-end" }]}>
+        <Button title="Cancel" kind="ghost" onPress={p.onClose} />
+        <Button title={p.confirm} kind={p.kind ?? "primary"} {...(p.icon ? { icon: p.icon } : {})} onPress={p.onConfirm} />
       </View>
-      {selected && <Icon name="checkmark" size={18} color={colors.accent} />}
-    </Pressable>
-  )
-}
+    }
+  >
+    {p.children}
+  </Sheet>
+)
+
+export const SheetRow = (p: {
+  label: string
+  detail?: string
+  icon?: IconName
+  dot?: string
+  selected?: boolean
+  danger?: boolean
+  disabled?: boolean
+  onPress: () => void
+}) => (
+  <Tap
+    label={p.label}
+    selected={Boolean(p.selected)}
+    disabled={Boolean(p.disabled)}
+    onPress={p.onPress}
+    pressedStyle={{ backgroundColor: colors.raised }}
+    style={[s.row, s.sheetRow]}
+  >
+    {p.icon && <Icon name={p.icon} size={20} color={p.danger ? colors.red : colors.muted} />}
+    {p.dot && <View style={[s.dot, { backgroundColor: p.dot, marginHorizontal: 6 }]} />}
+    <View style={s.flex1}>
+      <Text style={[s.body, { color: p.danger ? colors.red : colors.fg }]} numberOfLines={1}>
+        {p.label}
+      </Text>
+      {p.detail !== undefined && (
+        <Text style={s.faint} numberOfLines={1}>
+          {p.detail}
+        </Text>
+      )}
+    </View>
+    {p.selected && <Icon name="checkmark" size={18} color={colors.accent} />}
+  </Tap>
+)
 
 export const s = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bg },
-  button: {
-    minHeight: 46,
-    paddingHorizontal: space.lg,
-    borderRadius: radius.md,
-    flexDirection: "row",
-    gap: 6,
-    alignItems: "center",
-    justifyContent: "center",
-    borderWidth: 1,
-    borderColor: colors.line,
-  },
+  flex1: { flex: 1 },
+  row: { flexDirection: "row", alignItems: "center", gap: space.sm },
+  between: { justifyContent: "space-between" },
+  center: { alignItems: "center", justifyContent: "center" },
+  wrap: { flexDirection: "row", flexWrap: "wrap", gap: space.sm },
+  box: { borderWidth: 1, borderColor: colors.line },
+  circle: { width: 44, height: 44, borderRadius: radius.pill, borderWidth: 1, borderColor: colors.lineStrong, backgroundColor: colors.raised },
+  button: { minHeight: 46, paddingHorizontal: space.lg, borderRadius: radius.md, gap: 6 },
   small: { minHeight: 36, paddingHorizontal: space.md, borderRadius: radius.sm },
   primary: { backgroundColor: colors.accentStrong, borderColor: colors.accentStrong },
   secondary: { backgroundColor: colors.raised },
@@ -342,37 +312,19 @@ export const s = StyleSheet.create({
   disabled: { opacity: 0.45 },
   pressed: { opacity: 0.7 },
   buttonText: { color: colors.fg, fontSize: 15, fontWeight: "600" },
-  iconButton: { minWidth: 36, minHeight: 36, alignItems: "center", justifyContent: "center", borderRadius: radius.pill },
-  chip: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    paddingHorizontal: space.md,
-    height: 34,
-    borderRadius: radius.pill,
-    borderWidth: 1,
-    borderColor: colors.line,
-    backgroundColor: colors.panel,
-  },
+  iconButton: { minWidth: 36, minHeight: 36, borderRadius: radius.pill },
+  chip: { gap: 6, paddingHorizontal: space.md, height: 34, borderRadius: radius.pill, backgroundColor: colors.panel },
   chipSelected: { borderColor: colors.accent, backgroundColor: tint(colors.accent, 0.16) },
   chipText: { color: colors.muted, fontSize: 14, maxWidth: 200 },
   chipTextSelected: { color: colors.fg },
-  pill: { flexDirection: "row", alignItems: "center", gap: 5, paddingHorizontal: 8, height: 22, borderRadius: radius.pill, flexShrink: 1 },
+  pill: { gap: 5, paddingHorizontal: 8, height: 22, borderRadius: radius.pill, flexShrink: 1 },
   pillText: { fontSize: 12, fontWeight: "600", flexShrink: 1 },
   dot: { width: 8, height: 8, borderRadius: 4 },
   empty: { padding: space.xl * 1.5, alignItems: "center", gap: space.md },
   emptyTitle: { color: colors.muted, fontSize: 16, fontWeight: "600", textAlign: "center" },
   emptyHint: { color: colors.faint, fontSize: 14, textAlign: "center", lineHeight: 20 },
   error: { color: colors.red, fontSize: 14 },
-  section: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingHorizontal: space.lg,
-    paddingTop: space.lg,
-    paddingBottom: space.sm,
-    minHeight: 44,
-  },
+  section: { paddingHorizontal: space.lg, paddingTop: space.lg, paddingBottom: space.sm, minHeight: 44 },
   sectionText: { color: colors.muted, fontSize: 13, fontWeight: "700" },
   sectionCount: { color: colors.faint, fontSize: 13 },
   card: {
@@ -385,23 +337,12 @@ export const s = StyleSheet.create({
     borderColor: colors.line,
     gap: 6,
   },
-  row: { flexDirection: "row", alignItems: "center", gap: space.sm },
-  wrap: { flexDirection: "row", flexWrap: "wrap", gap: space.sm },
   title: { color: colors.fg, fontSize: 16, fontWeight: "600", lineHeight: 21 },
   body: { color: colors.fg, fontSize: 15, lineHeight: 21 },
   muted: { color: colors.muted, fontSize: 14, lineHeight: 19 },
   faint: { color: colors.faint, fontSize: 12 },
-  input: {
-    minHeight: 46,
-    borderRadius: radius.md,
-    borderWidth: 1,
-    borderColor: colors.line,
-    backgroundColor: colors.panel2,
-    color: colors.fg,
-    paddingHorizontal: space.md,
-    fontSize: 16,
-  },
   label: { color: colors.muted, fontSize: 13, fontWeight: "600" },
+  input: { minHeight: 46, borderRadius: radius.md, backgroundColor: colors.panel2, color: colors.fg, paddingHorizontal: space.md, fontSize: 16 },
   sheetBack: { flex: 1, justifyContent: "flex-end", backgroundColor: "rgba(0,0,0,0.55)" },
   sheet: {
     maxHeight: "88%",
@@ -414,13 +355,5 @@ export const s = StyleSheet.create({
   },
   grabber: { alignSelf: "center", width: 36, height: 4, borderRadius: 2, backgroundColor: colors.lineStrong, marginBottom: space.sm },
   sheetTitle: { color: colors.fg, fontSize: 17, fontWeight: "700" },
-  sheetRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: space.md,
-    minHeight: 48,
-    paddingHorizontal: space.sm,
-    paddingVertical: 6,
-    borderRadius: radius.sm,
-  },
+  sheetRow: { gap: space.md, minHeight: 48, paddingHorizontal: space.sm, paddingVertical: 6, borderRadius: radius.sm },
 })

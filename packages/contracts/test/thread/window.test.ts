@@ -8,13 +8,8 @@ import type { Thread } from "../../src/thread/Thread.ts"
 import { isRunningSubagent, isSubagent, itemPage, requestAnchor, snapshotWindow, withPage } from "../../src/thread/window.ts"
 import { Timestamp } from "../../src/time.ts"
 
-// The old threads/protocol.test.ts's `windows` cases (agent-threads' window tests). Requests are no longer anchored by
-// `turn_id` (never produced): a resolved request with no tool call is anchored nowhere, so it is in every window and in
-// no page, as one with neither was. Only "a request's anchor" changes for it (p-turn: 9 before, -1 now).
-
 const th = TaskId.make("th")
 const thread: Thread = { id: th, harness: "claude", status: "waiting", created_at: Timestamp.make("2026-11-01T00:00:00Z") }
-
 const msg = (id: string, parent_id?: string): Item => ({ id, type: "assistant_message", text: id, ...(parent_id === undefined ? {} : { parent_id }) })
 const agent = (id: string, parent_id?: string): Item => ({
   id,
@@ -33,13 +28,8 @@ const permission = (id: string, extra: { tool_call_id?: string; parent_id?: stri
   input: {},
   ...extra,
 })
-
 const ids = (list: ReadonlyArray<{ readonly id: string }>) => list.map((x) => x.id)
 
-/**
- * 0 m0, 1 sa (a subagent), 2 m2, 3 sb (sa's subagent), 4 m4, 5 b1 (sb's), 6 m6, 7 tc (sa's call), 8 m8, 9 m9; requests:
- * p-old answered at m2, p-sa open from sa for tc, p-new answered at m8, p-turn and p-none answered with no call.
- */
 const state = (): Snapshot => ({
   thread,
   items: [
@@ -64,15 +54,11 @@ const state = (): Snapshot => ({
   seq: 20,
 })
 
-/** `s` with item `id` changed. */
 const withChanged = (
   s: Snapshot,
   id: string,
   change: { status?: ToolStatus; subagent?: { status: "running" | "completed"; background: boolean } },
-): Snapshot => ({
-  ...s,
-  items: s.items.map((i) => (i.id === id && i.type === "tool_call" ? { ...i, ...change } : i)),
-})
+): Snapshot => ({ ...s, items: s.items.map((i) => (i.id === id && i.type === "tool_call" ? { ...i, ...change } : i)) })
 
 describe("windows", () => {
   it("a window is the state itself without a limit, or with one it's within", () => {
@@ -85,7 +71,6 @@ describe("windows", () => {
   it("a window has the last items, the parents they and open requests need, and the requests anchored in it", () => {
     const w = snapshotWindow(state(), 2)
     expect(w.start).toBe(8)
-    // p-sa is open: its call (tc) and its subagent (sa) come too, and so does every subagent's call (sb).
     expect(w.context).toStrictEqual([1, 3, 7])
     expect(ids(w.items)).toStrictEqual(["sa", "sb", "tc", "m8", "m9"])
     expect(ids(w.requests)).toStrictEqual(["p-sa", "p-new", "p-turn", "p-none"])
@@ -101,15 +86,12 @@ describe("windows", () => {
   })
 
   it("a window brings every subagent's call, running or not, with theirs", () => {
-    // sb (sa's) is running but quiet: none of its items, nor a request of its, is in the window.
     const quiet = withChanged({ ...state(), requests: [] }, "sb", { status: "running" })
     const w = snapshotWindow(quiet, 2)
     expect(w.context).toStrictEqual([1, 3])
     expect(ids(w.items)).toStrictEqual(["sa", "sb", "m8", "m9"])
-    // It goes on: its new item has its call to belong to.
     const next = applyEvent(w, { type: "item.added", thread_id: th, seq: 21, item: msg("b10", "sb") })
     expect(next.items.find((i) => i.id === "sb")).toHaveProperty("status", "running")
-    // One that has ended comes too (HA-218): a client lists every subagent of the thread, as the Agents list does.
     expect(snapshotWindow(withChanged(quiet, "sb", { status: "pending" }), 2).context).toStrictEqual([1, 3])
     expect(snapshotWindow(withChanged(quiet, "sb", { status: "cancelled" }), 2).context).toStrictEqual([1, 3])
     const sub = (status: "running" | "completed") => withChanged(quiet, "sb", { status: "completed", subagent: { status, background: true } })
@@ -118,7 +100,6 @@ describe("windows", () => {
   })
 
   it("a window leaves context out when it needs nothing from before it", () => {
-    // No subagent calls, nor items of theirs.
     const s = state()
     const w = snapshotWindow({ ...s, items: s.items.filter((i) => i.type !== "tool_call" && i.parent_id === undefined), requests: [] }, 1)
     expect(w).toStrictEqual({ thread, items: [msg("m9")], requests: [], seq: 20, start: 5 })
@@ -148,7 +129,6 @@ describe("windows", () => {
     for (const limit of [3, 2]) {
       const page = itemPage(whole, w.start ?? 0, limit)
       w = withPage(w, page)
-      // The same as a window that had that many to begin with.
       expect(w).toStrictEqual(snapshotWindow(whole, whole.items.length - page.start))
     }
     expect(w.start).toBe(3)
@@ -159,7 +139,6 @@ describe("windows", () => {
   })
 
   it("withPage orders the context of both by index", () => {
-    // A window whose context is the subagents' calls (1, 3); a page from 4 whose context is sa and sb (1, 3).
     const whole = state()
     const w = snapshotWindow({ ...whole, requests: [] }, 4)
     expect(w.context).toStrictEqual([1, 3])
@@ -192,7 +171,6 @@ describe("windows", () => {
     expect(next.start).toBe(8)
     expect(next.context).toStrictEqual([1, 3, 7])
     expect(ids(next.items).at(-1)).toBe("m10")
-    // An update to an item it doesn't have only advances seq.
     const gone = applyEvent(next, { type: "item.updated", thread_id: th, seq: 22, item_id: "m0", patch: { text: "x" } })
     expect(gone.items).toBe(next.items)
     expect(gone.seq).toBe(22)
@@ -213,7 +191,6 @@ describe("windows", () => {
     expect(running({})).toStrictEqual([])
     expect(running({ status: "running" })).toStrictEqual(["sb"])
     expect(running({ status: "pending" })).toStrictEqual(["sb"])
-    // A background subagent's call completes when it starts; its subagent's status says whether it is going.
     expect(running({ status: "completed", subagent: { status: "running", background: true } })).toStrictEqual(["sb"])
     expect(running({ status: "running", subagent: { status: "completed", background: true } })).toStrictEqual([])
   })

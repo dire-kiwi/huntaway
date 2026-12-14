@@ -1,9 +1,5 @@
 import { cutChars, quote } from "./quote.ts"
 
-// What a summarizer is asked: a summary of a task's changes for the user to read before merging (huntaway's
-// review/summary.ts prompt and DEFAULT_WRITING). Plan task 4.6.
-
-/** How the board asks for a summary to be written, unless the summarizer has a prompt of its own. */
 export const SUMMARY_WRITING =
   "\nThe user reads your summary before they merge the work, to see what it does without reading the whole diff. Write " +
   "it in Markdown, briefly: start with a sentence or two on what changed and why, then the main changes (grouped by " +
@@ -11,26 +7,20 @@ export const SUMMARY_WRITING =
   "how to try it if that isn't obvious. Leave out what the diff makes plain at a glance, and don't review the work or " +
   "pad it out.\n"
 
-/** How much of the agent's last message goes in the prompt. */
 const LAST_MESSAGE_CHARS = 6000
 
 export interface SummaryFacts {
-  /** The task's key, e.g. `WEB-12`. */
   readonly key: string
   readonly title: string
   readonly description: string
   readonly pr_url: string | null
-  /** What its passed review said, if it has one. */
   readonly review: string | null
   readonly branch: string
   readonly base: string | null
   readonly commit: string
-  /** The branch has no commits of its own: the agent's `last_message` says where the work is. */
   readonly elsewhere: boolean
-  /** Its work starts after where it left its base branch, at `base`. */
   readonly own_start: boolean
   readonly last_message: string | null
-  /** The summarizer's own prompt and skills. */
   readonly prompt: string | null
   readonly skills: ReadonlyArray<string>
   readonly codex: boolean

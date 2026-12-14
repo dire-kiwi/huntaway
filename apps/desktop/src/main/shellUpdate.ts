@@ -8,22 +8,12 @@ import { Auth, RequiredScope, RpcNdjson } from "@huntaway/contracts"
 import { compareVersions, packageName } from "../shared/versions.ts"
 import type { UpdateKind } from "../shared/versions.ts"
 
-// Updating the desktop app's own package (HA-68), for a release whose frame (boot.cjs and Electron) changed, which the
-// server's release updates can't install: an AppImage replaces its own file, and the pacman package is installed with
-// `pkexec pacman -U`. The main process then relaunches the app. Mac installs keep the instruction the board shows.
-//
-// Nothing here comes from the page, which shows agent-written HTML in frames: the version is the one the server's
-// release check picked (its `admin.status`, which honours "Include prereleases"), and the package and its digest come
-// from GitHub's API for that release's tag.
-
-/** Why the app didn't update itself, in words for the user. */
 export class ShellUpdateFailed extends Schema.TaggedError<ShellUpdateFailed, { readonly brand: unique symbol }>()("ShellUpdateFailed", {
   message: Schema.String,
 }) {}
 
 const fail = (message: string) => Effect.fail(new ShellUpdateFailed({ message }))
 
-/** What the update reports as it goes. Download events come with `bytes` and `total` (0 when unknown). */
 export interface Progress {
   readonly phase: "checking" | "downloading" | "installing" | "restarting"
   readonly version?: string
@@ -31,15 +21,17 @@ export interface Progress {
   readonly total?: number
 }
 
-// The server's release status, as much of `admin.status` as this needs (docs/plan/05-protocol.md: `admin.status` is in
-// the stable core). Any other field is left alone.
-const ReleaseView = Schema.Struct({
-  latest: Schema.optionalKey(Schema.NullOr(Schema.Struct({ version: Schema.String }))),
-  shell: Schema.optionalKey(Schema.NullOr(Schema.Struct({ outdated: Schema.Boolean }))),
+const AdminStatus = Schema.Struct({
+  release: Schema.optionalKey(
+    Schema.NullOr(
+      Schema.Struct({
+        latest: Schema.optionalKey(Schema.NullOr(Schema.Struct({ version: Schema.String }))),
+        shell: Schema.optionalKey(Schema.NullOr(Schema.Struct({ outdated: Schema.Boolean }))),
+      }),
+    ),
+  ),
 })
-const AdminStatus = Schema.Struct({ release: Schema.optionalKey(Schema.NullOr(ReleaseView)) })
-
-/** The one call the shell makes to its board: the release status, with the board token. */
+export type ReleaseStatus = typeof AdminStatus.Type
 export const ShellRpcs = RpcGroup.make(Rpc.make("admin.status", { success: AdminStatus }).annotate(RequiredScope, "admin")).middleware(Auth)
 
 const describe = (error: unknown): string =>
@@ -49,14 +41,6 @@ const describe = (error: unknown): string =>
       : error._tag
     : String(error)
 
-/** The server's release status, as `admin.status` has it. */
-export type ReleaseStatus = typeof AdminStatus.Type
-
-/**
- * The release to install, from the server's release status: its version, the latest release the server's check found,
- * once that release's shell differs from this app's and it is newer than this app (`current`). Otherwise why there is
- * nothing to install: an older package (a check that skips the prerelease this app came from) would downgrade it.
- */
 export const shellReleaseOf = (status: ReleaseStatus, current: string): { readonly version: string } | { readonly nothing: string } => {
   const release = status.release ?? null
   const version = release?.latest?.version
@@ -67,7 +51,6 @@ export const shellReleaseOf = (status: ReleaseStatus, current: string): { readon
   return { version }
 }
 
-/** The release to install, as the server this app uses (`base`, `token`) reports it (`shellReleaseOf`). */
 export const latestShellRelease = Effect.fn("shellUpdate.latest")(function* (options: {
   readonly base: string
   readonly token: string
@@ -81,11 +64,9 @@ export const latestShellRelease = Effect.fn("shellUpdate.latest")(function* (opt
   )
   const asking = "Couldn't ask the server which release is the latest"
   const status = yield* Effect.scoped(
-    Effect.gen(function* () {
-      const context = yield* Layer.build(layer)
-      const client = yield* RpcClient.make(ShellRpcs, { flatten: true }).pipe(Effect.provideContext(context))
-      return yield* client("admin.status", undefined)
-    }),
+    Effect.flatMap(Layer.build(layer), (ctx) =>
+      Effect.flatMap(RpcClient.make(ShellRpcs, { flatten: true }).pipe(Effect.provideContext(ctx)), (c) => c("admin.status", undefined)),
+    ),
   ).pipe(
     Effect.catchCause((cause) => fail(`${asking}: ${describe(Cause.squash(cause))}`)),
     Effect.timeoutOrElse({ duration: "10 seconds", orElse: () => fail(`${asking}: it didn't answer in time.`) }),
@@ -107,8 +88,8 @@ const GitHubRelease = Schema.Struct({
   ),
 })
 const GitHubMessage = Schema.Struct({ message: Schema.optionalKey(Schema.String) })
+const GITHUB_HEADERS = { accept: "application/vnd.github+json", "x-github-api-version": "2022-11-28", "user-agent": "huntaway-desktop" }
 
-/** A package of a release: its asset's name, download URL, size and sha256 (hex). */
 export interface Package {
   readonly name: string
   readonly url: string
@@ -116,7 +97,6 @@ export interface Package {
   readonly sha256: string
 }
 
-/** What GitHub answered when it wasn't a success: the rate limit, or its message. */
 const refusal = (response: HttpClientResponse.HttpClientResponse, what: string) =>
   Effect.gen(function* () {
     if ((response.status === 403 || response.status === 429) && response.headers["x-ratelimit-remaining"] === "0") {
@@ -125,16 +105,10 @@ const refusal = (response: HttpClientResponse.HttpClientResponse, what: string) 
       return yield* fail(`GitHub's rate limit for this address is used up${at}.`)
     }
     const body = yield* HttpClientResponse.schemaBodyJson(GitHubMessage)(response).pipe(Effect.option)
-    const message = Option.match(body, { onNone: () => "", onSome: (b) => b.message ?? "" })
-    return yield* fail(`${what}: GitHub answered ${response.status}${message === "" ? "" : `: ${message}`}`)
+    const msg = Option.match(body, { onNone: () => "", onSome: (b) => b.message ?? "" })
+    return yield* fail(`${what}: GitHub answered ${response.status}${msg ? `: ${msg}` : ""}`)
   })
 
-const GITHUB_HEADERS = { accept: "application/vnd.github+json", "x-github-api-version": "2022-11-28", "user-agent": "huntaway-desktop" }
-
-/**
- * The package for `kind` in release `version` of `repo`, from GitHub's API at `api`. It must have a sha256 digest, which
- * the download is checked against.
- */
 export const findPackage = Effect.fn("shellUpdate.findPackage")(function* (options: {
   readonly api: string
   readonly repo: string
@@ -146,13 +120,12 @@ export const findPackage = Effect.fn("shellUpdate.findPackage")(function* (optio
   const { version } = options
   const name = packageName(options.kind, version, options.platform)
   let release: typeof GitHubRelease.Type | null = null
-  // Release tags have a v; one without would be found too.
   for (const tag of [`v${version}`, version]) {
     const response = yield* client
       .execute(HttpClientRequest.get(`${options.api}/repos/${options.repo}/releases/tags/${encodeURIComponent(tag)}`, { headers: GITHUB_HEADERS }))
       .pipe(
         Effect.timeoutOrElse({ duration: "30 seconds", orElse: () => fail(`Couldn't reach GitHub for release v${version}: it didn't answer in time.`) }),
-        Effect.catchTag("HttpClientError", (error) => fail(`Couldn't reach GitHub for release v${version}: ${error.message}`)),
+        Effect.catchTag("HttpClientError", (e) => fail(`Couldn't reach GitHub for release v${version}: ${e.message}`)),
       )
     if (response.status === 404) continue
     if (response.status < 200 || response.status >= 300) return yield* refusal(response, `Couldn't read release v${version}`)
@@ -169,11 +142,6 @@ export const findPackage = Effect.fn("shellUpdate.findPackage")(function* (optio
   return { name, url: asset.browser_download_url, size: asset.size ?? 0, sha256 } satisfies Package
 })
 
-/**
- * Download `url` into `file` (created here, never through something already at that path: a link would have its target
- * overwritten), then check its sha256 against `sha256`. Reports `onProgress(bytes, total)` (total 0 when unknown). On a
- * failure the file is removed.
- */
 export const download = Effect.fn("shellUpdate.download")(function* (options: {
   readonly url: string
   readonly file: string
@@ -181,48 +149,38 @@ export const download = Effect.fn("shellUpdate.download")(function* (options: {
   readonly size?: number
   readonly onProgress?: (bytes: number, total: number) => Effect.Effect<void>
 }) {
-  const fs = yield* FileSystem.FileSystem
-  const path = yield* Path.Path
-  const client = yield* HttpClient.HttpClient
-  const digest = yield* Digest.Digest
-  const name = path.basename(options.file)
-  const report = options.onProgress ?? (() => Effect.void)
-  const where = path.dirname(options.file)
+  const [fs, path, client, digest] = yield* Effect.all([FileSystem.FileSystem, Path.Path, HttpClient.HttpClient, Digest.Digest], { concurrency: 1 })
+  const [name, where, report] = [path.basename(options.file), path.dirname(options.file), options.onProgress ?? (() => Effect.void)]
   const cutOff = (why: string) => fail(`The download of ${path.basename(options.url)} was cut off: ${why}`)
   yield* Effect.scoped(
     Effect.gen(function* () {
       const out = yield* fs
         .open(options.file, { flag: "wx", mode: 0o644 })
-        .pipe(Effect.catch((error) => fail(`Couldn't save the download in ${where}: ${error.message}`)))
-      // From here on the file is this download's: a failure removes it.
+        .pipe(Effect.catch((e) => fail(`Couldn't save the download in ${where}: ${e.message}`)))
       yield* Effect.gen(function* () {
-        const response = yield* client
+        const res = yield* client
           .execute(HttpClientRequest.get(options.url, { headers: { "user-agent": "huntaway-desktop" } }))
-          .pipe(Effect.catchTag("HttpClientError", (error) => fail(`Couldn't download ${name}: ${error.message}`)))
-        if (response.status < 200 || response.status >= 300) return yield* fail(`Couldn't download the package: ${options.url} answered ${response.status}.`)
-        const total = Number(response.headers["content-length"]) || (options.size ?? 0)
+          .pipe(Effect.catchTag("HttpClientError", (e) => fail(`Couldn't download ${name}: ${e.message}`)))
+        if (res.status < 200 || res.status >= 300) return yield* fail(`Couldn't download the package: ${options.url} answered ${res.status}.`)
+        const total = Number(res.headers["content-length"]) || (options.size ?? 0)
         let bytes = 0
         yield* report(0, total)
-        yield* response.stream.pipe(
+        yield* res.stream.pipe(
           Stream.runForEach((chunk) =>
             out.writeAll(chunk).pipe(
-              Effect.catch((error) => fail(`Couldn't save the download in ${where}: ${error.message}`)),
-              Effect.andThen(
-                Effect.suspend(() => {
-                  bytes += chunk.length
-                  return report(bytes, total)
-                }),
-              ),
+              Effect.catch((e) => fail(`Couldn't save the download in ${where}: ${e.message}`)),
+              Effect.andThen(Effect.suspend(() => report((bytes += chunk.length), total))),
             ),
           ),
-          Effect.catchTag("HttpClientError", (error) => cutOff(error.message)),
+          Effect.catchTag("HttpClientError", (e) => cutOff(e.message)),
         )
         if (total > 0 && bytes < total) return yield* cutOff(`${bytes} of ${total} bytes.`)
-        const contents = yield* fs.readFile(options.file).pipe(Effect.catch((error) => fail(`Couldn't read the download back: ${error.message}`)))
-        const got = yield* digest.digestHex(Digest.sha256, contents)
-        if (got !== options.sha256) {
+        const got = yield* digest.digestHex(
+          Digest.sha256,
+          yield* fs.readFile(options.file).pipe(Effect.catch((e) => fail(`Couldn't read the download back: ${e.message}`))),
+        )
+        if (got !== options.sha256)
           return yield* fail(`The download of ${path.basename(options.url)} doesn't match its sha256 digest (got ${got}, expected ${options.sha256}).`)
-        }
         return yield* Effect.void
       }).pipe(
         Effect.timeoutOrElse({ duration: "30 minutes", orElse: () => cutOff("it took more than 30 minutes.") }),
@@ -232,56 +190,34 @@ export const download = Effect.fn("shellUpdate.download")(function* (options: {
   )
 })
 
-/**
- * Replace the AppImage `appimage` with the package: downloaded beside it into a new private folder (the same file system,
- * for the rename, and no name in a shared folder is written through), made executable, then renamed over it, so that a
- * cut-off download leaves the old one in place. The running app keeps its open file.
- */
 export const updateAppImage = Effect.fn("shellUpdate.appImage")(function* (options: {
   readonly appimage: string
   readonly pkg: Package
   readonly onProgress?: (bytes: number, total: number) => Effect.Effect<void>
 }) {
-  const fs = yield* FileSystem.FileSystem
-  const path = yield* Path.Path
-  const dir = path.dirname(options.appimage)
-  const base = path.basename(options.appimage)
-  const yourself = "Download the new AppImage and put it in place yourself."
+  const [fs, path] = yield* Effect.all([FileSystem.FileSystem, Path.Path], { concurrency: 1 })
+  const [dir, base, yourself] = [path.dirname(options.appimage), path.basename(options.appimage), "Download the new AppImage and put it in place yourself."]
   yield* fs.access(dir, { writable: true }).pipe(Effect.catch(() => fail(`The app can't replace itself: ${dir} isn't writable by you. ${yourself}`)))
   const stage = yield* fs
     .makeTempDirectory({ directory: dir, prefix: `.${base}.update-` })
-    .pipe(Effect.catch((error) => fail(`The app can't replace itself: ${error.message}. ${yourself}`)))
+    .pipe(Effect.catch((e) => fail(`The app can't replace itself: ${e.message}. ${yourself}`)))
   yield* Effect.gen(function* () {
     const tmp = path.join(stage, base)
-    yield* download({
-      url: options.pkg.url,
-      file: tmp,
-      sha256: options.pkg.sha256,
-      size: options.pkg.size,
-      ...(options.onProgress ? { onProgress: options.onProgress } : {}),
-    })
-    // It keeps its mode, and is executable; one moved away meanwhile is written anew.
+    yield* download({ ...options.pkg, file: tmp, ...(options.onProgress ? { onProgress: options.onProgress } : {}) })
     const mode = yield* fs.stat(options.appimage).pipe(
-      Effect.map((info) => info.mode & 0o7777),
+      Effect.map((i) => i.mode & 0o7777),
       Effect.orElseSucceed(() => 0o755),
     )
     yield* fs.chmod(tmp, mode | 0o111).pipe(
       Effect.andThen(fs.rename(tmp, options.appimage)),
-      Effect.catch((error) => fail(`The app couldn't replace ${options.appimage}: ${error.message}. ${yourself}`)),
+      Effect.catch((e) => fail(`The app couldn't replace ${options.appimage}: ${e.message}. ${yourself}`)),
     )
   }).pipe(Effect.ensuring(fs.remove(stage, { recursive: true, force: true }).pipe(Effect.ignore)))
 })
 
-/** All of a command's output on one stream, as text. */
 const textOf = (stream: Stream.Stream<Uint8Array, PlatformError.PlatformError>) => stream.pipe(Stream.decodeText(), Stream.mkString)
-
-/** The last few lines of a command's output, for its error. */
 const tail = (text: string, lines = 6) => text.trim().split("\n").slice(-lines).join("\n")
 
-/**
- * Install the pacman package: download it into a new temp folder, then `pkexec pacman -U --noconfirm <file>`, which asks
- * for the password in polkit's dialog. `pkexec` is the program to run it with (a stand-in, in tests).
- */
 export const updatePacman = Effect.fn("shellUpdate.pacman")(function* (options: {
   readonly pkg: Package
   readonly tmpdir: string
@@ -289,39 +225,30 @@ export const updatePacman = Effect.fn("shellUpdate.pacman")(function* (options: 
   readonly onProgress?: (bytes: number, total: number) => Effect.Effect<void>
   readonly onInstalling?: Effect.Effect<void>
 }) {
-  const fs = yield* FileSystem.FileSystem
-  const path = yield* Path.Path
-  const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
+  const [fs, path, spawner] = yield* Effect.all([FileSystem.FileSystem, Path.Path, ChildProcessSpawner.ChildProcessSpawner], { concurrency: 1 })
   const instead = "Install it with the sudo pacman command instead."
   const dir = yield* fs
     .makeTempDirectory({ directory: options.tmpdir, prefix: "huntaway-update-" })
-    .pipe(Effect.catch((error) => fail(`Couldn't make a folder for the download: ${error.message}`)))
+    .pipe(Effect.catch((e) => fail(`Couldn't make a folder for the download: ${e.message}`)))
   yield* Effect.gen(function* () {
     const file = path.join(dir, options.pkg.name)
-    yield* download({
-      url: options.pkg.url,
-      file,
-      sha256: options.pkg.sha256,
-      size: options.pkg.size,
-      ...(options.onProgress ? { onProgress: options.onProgress } : {}),
-    })
+    yield* download({ ...options.pkg, file, ...(options.onProgress ? { onProgress: options.onProgress } : {}) })
     yield* options.onInstalling ?? Effect.void
     const ran = yield* Effect.scoped(
-      Effect.gen(function* () {
-        const handle = yield* spawner.spawn(ChildProcess.make(options.pkexec ?? "pkexec", ["pacman", "-U", "--noconfirm", file], { stdin: "ignore" }))
-        const [out, err, code] = yield* Effect.all([textOf(handle.stdout), textOf(handle.stderr), handle.exitCode], { concurrency: 3 })
-        return { code: Number(code), output: out + err }
-      }),
+      Effect.flatMap(spawner.spawn(ChildProcess.make(options.pkexec ?? "pkexec", ["pacman", "-U", "--noconfirm", file], { stdin: "ignore" })), (h) =>
+        Effect.map(Effect.all([textOf(h.stdout), textOf(h.stderr), h.exitCode], { concurrency: 3 }), ([out, err, code]) => ({
+          code: Number(code),
+          output: out + err,
+        })),
+      ),
     ).pipe(Effect.result)
     if (ran._tag === "Failure") {
-      const error = ran.failure
-      if (error._tag === "PlatformError" && error.reason._tag === "NotFound") {
+      const e = ran.failure
+      if (e._tag === "PlatformError" && e.reason._tag === "NotFound")
         return yield* fail(`pkexec isn't installed, so the app can't ask for the password to install the package. ${instead}`)
-      }
-      return yield* fail(`Couldn't run pkexec: ${describe(error)}. ${instead}`)
+      return yield* fail(`Couldn't run pkexec: ${describe(e)}. ${instead}`)
     }
     const { code, output } = ran.success
-    // pkexec: 126 when the password dialog was dismissed (or the user isn't allowed), 127 when it couldn't ask at all.
     if (code === 126) return yield* fail(`The password prompt was cancelled, so nothing was installed. ${instead}`)
     if (code === 127) {
       const why = /authentication agent/i.test(output)
@@ -334,11 +261,6 @@ export const updatePacman = Effect.fn("shellUpdate.pacman")(function* (options: 
   }).pipe(Effect.ensuring(fs.remove(dir, { recursive: true, force: true }).pipe(Effect.ignore)))
 })
 
-/**
- * Install the latest release's package for `kind` ("appimage", with `appimage` its file, or "pacman"), as the server at
- * `base` reports it, reporting `checking`, `downloading` and `installing`. Succeeds with the version once it is
- * installed (the caller relaunches). `current` is this app's version: an older release is not installed.
- */
 export const updateShell = Effect.fn("shellUpdate")(function* (options: {
   readonly kind: UpdateKind
   readonly appimage: string | null

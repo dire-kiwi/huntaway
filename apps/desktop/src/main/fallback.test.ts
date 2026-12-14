@@ -2,9 +2,6 @@ import { assert, describe, it } from "@effect/vitest"
 import { Effect, Ref } from "effect"
 import { NoServer, StartFailed, startWithFallback } from "./fallback.ts"
 
-// The old shell's startWithFallback tests (desktop-versions.test.ts): a failed start is blamed on its version only after
-// another server came up.
-
 type Outcome = "ok" | "exit" | "slow" | "backup"
 
 interface Run {
@@ -15,17 +12,14 @@ interface Run {
   readonly stopping?: Ref.Ref<boolean>
 }
 
-/**
- * startWithFallback over `servers`: version → what starting it does ("ok", "exit" before it's ready, "slow" for a
- * timeout, "backup" for a server that couldn't back up the database), with the bundled server as "bundled". A slow
- * start's `lateReady` is kept, to be run as its late ready line.
- */
 const fallback = (run: Run) =>
   Effect.gen(function* () {
-    const started = yield* Ref.make<ReadonlyArray<string | null>>([])
-    const saved = yield* Ref.make<ReadonlyArray<string>>([])
-    const failed = yield* Ref.make(run.failed ?? [])
-    const late = yield* Ref.make<ReadonlyArray<Effect.Effect<void>>>([])
+    const [started, saved, failed, late] = [
+      yield* Ref.make<ReadonlyArray<string | null>>([]),
+      yield* Ref.make<ReadonlyArray<string>>([]),
+      yield* Ref.make(run.failed ?? []),
+      yield* Ref.make<ReadonlyArray<Effect.Effect<void>>>([]),
+    ]
     const result = yield* startWithFallback({
       choose: (skip) => Effect.succeed({ version: run.order.find((v) => !skip.includes(v)) ?? null }),
       start: ({ version }, lateReady) =>
@@ -45,7 +39,8 @@ const fallback = (run: Run) =>
       saveBad: (v) => Ref.update(saved, (s) => [...s, v]),
       stopping: run.stopping === undefined ? Effect.succeed(false) : Ref.get(run.stopping),
     }).pipe(Effect.result)
-    return { result, started: yield* Ref.get(started), saved, failed, late: yield* Ref.get(late) }
+    const runLate = Effect.forEach(yield* Ref.get(late), (e) => e, { concurrency: 1, discard: true })
+    return { result, started: yield* Ref.get(started), saved: Ref.get(saved), failed: Ref.get(failed), runLate }
   })
 
 describe("startWithFallback", () => {
@@ -53,43 +48,32 @@ describe("startWithFallback", () => {
     Effect.gen(function* () {
       const f = yield* fallback({ order: ["0.3.0", "0.2.0"], servers: { "0.3.0": "exit", "0.2.0": "ok" } })
       assert.deepStrictEqual(f.result._tag === "Success" ? f.result.success : null, { token: "token-0.2.0", choice: { version: "0.2.0" } })
-      assert.deepStrictEqual(f.started, ["0.3.0", "0.2.0"])
-      assert.deepStrictEqual(yield* Ref.get(f.saved), ["0.3.0"])
-      assert.deepStrictEqual(yield* Ref.get(f.failed), [])
-      // Down to the bundled server.
+      assert.deepStrictEqual([f.started, yield* f.saved, yield* f.failed], [["0.3.0", "0.2.0"], ["0.3.0"], []])
       const g = yield* fallback({ order: ["0.3.0", "0.2.0"], servers: { "0.3.0": "exit", "0.2.0": "exit", bundled: "ok" } })
       assert.strictEqual(g.result._tag === "Success" ? g.result.success.token : null, "token-null")
-      assert.deepStrictEqual(yield* Ref.get(g.saved), ["0.3.0", "0.2.0"])
+      assert.deepStrictEqual(yield* g.saved, ["0.3.0", "0.2.0"])
     }),
   )
 
   it.effect("a trying version (or one that exited after the timeout) is skipped, and marked bad once another comes up", () =>
     Effect.gen(function* () {
       const f = yield* fallback({ order: ["0.4.0", "0.2.0"], servers: { "0.2.0": "ok" }, failed: ["0.4.0"] })
-      assert.strictEqual(f.result._tag, "Success")
-      assert.deepStrictEqual(f.started, ["0.2.0"])
-      assert.deepStrictEqual(yield* Ref.get(f.saved), ["0.4.0"])
+      assert.deepStrictEqual([f.result._tag, f.started, yield* f.saved], ["Success", ["0.2.0"], ["0.4.0"]])
     }),
   )
 
   it.effect("when another launch's server takes the port, no version is marked bad", () =>
     Effect.gen(function* () {
-      // Two launches start 0.3.0 at once; this one loses the port.
       const f = yield* fallback({ order: ["0.3.0", "0.2.0"], servers: { "0.3.0": "exit", "0.2.0": "ok" }, failed: ["0.4.0"], portTaken: (s) => s.length > 0 })
       assert.strictEqual(f.result._tag === "Failure" ? f.result.failure.message : null, "exit")
-      assert.deepStrictEqual(f.started, ["0.3.0"])
-      assert.deepStrictEqual(yield* Ref.get(f.saved), [])
-      assert.deepStrictEqual(yield* Ref.get(f.failed), [])
+      assert.deepStrictEqual([f.started, yield* f.saved, yield* f.failed], [["0.3.0"], [], []])
     }),
   )
 
   it.effect("a failure every server has (none comes up) marks nothing bad", () =>
     Effect.gen(function* () {
       const f = yield* fallback({ order: ["0.3.0", "0.2.0"], servers: { "0.3.0": "exit", "0.2.0": "exit", bundled: "exit" } })
-      assert.strictEqual(f.result._tag, "Failure")
-      assert.deepStrictEqual(f.started, ["0.3.0", "0.2.0", null])
-      assert.deepStrictEqual(yield* Ref.get(f.saved), [])
-      assert.deepStrictEqual(yield* Ref.get(f.failed), [])
+      assert.deepStrictEqual([f.result._tag, f.started, yield* f.saved, yield* f.failed], ["Failure", ["0.3.0", "0.2.0", null], [], []])
     }),
   )
 
@@ -99,37 +83,28 @@ describe("startWithFallback", () => {
       assert.strictEqual(slow.result._tag === "Failure" ? slow.result.failure.message : null, "slow")
       assert.deepStrictEqual(slow.started, ["0.3.0"])
       const quit = yield* fallback({ order: ["0.3.0", "0.2.0"], servers: { "0.3.0": "exit", "0.2.0": "ok" }, stopping: yield* Ref.make(true) })
-      assert.strictEqual(quit.result._tag, "Failure")
-      assert.deepStrictEqual(quit.started, ["0.3.0"])
-      assert.deepStrictEqual(yield* Ref.get(quit.saved), [])
+      assert.deepStrictEqual([quit.result._tag, quit.started, yield* quit.saved], ["Failure", ["0.3.0"], []])
     }),
   )
 
-  // HA-184: the next server would need the backup too, and none is to blame.
   it.effect("a server that couldn't back up the database isn't fallen back from, and nothing is marked bad", () =>
     Effect.gen(function* () {
       const f = yield* fallback({ order: ["0.4.1", "0.4.0"], servers: { "0.4.1": "backup", "0.4.0": "ok", bundled: "ok" }, failed: ["0.5.0"] })
       assert.strictEqual(f.result._tag === "Failure" && "backup" in f.result.failure ? f.result.failure.backup?.reason : null, "space")
-      assert.deepStrictEqual(f.started, ["0.4.1"])
-      assert.deepStrictEqual(yield* Ref.get(f.saved), [])
-      assert.deepStrictEqual(yield* Ref.get(f.failed), [])
+      assert.deepStrictEqual([f.started, yield* f.saved, yield* f.failed], [["0.4.1"], [], []])
     }),
   )
 
   it.effect("versions that exit after the wait timed out, one after another, reach the bundled server and are all marked bad", () =>
     Effect.gen(function* () {
-      // As the shell's lateExit has it: each start times out, then that version exits, and the shell starts again.
       const servers = { "0.3.0": "slow", "0.2.0": "slow", bundled: "ok" } as const
       const first = yield* fallback({ order: ["0.3.0", "0.2.0"], servers })
-      assert.strictEqual(first.result._tag, "Failure")
       const second = yield* fallback({ order: ["0.3.0", "0.2.0"], servers, failed: ["0.3.0"] })
-      assert.strictEqual(second.result._tag, "Failure")
-      assert.deepStrictEqual(yield* Ref.get(second.failed), ["0.3.0"], "a timeout keeps the failures before it")
       const third = yield* fallback({ order: ["0.3.0", "0.2.0"], servers, failed: ["0.3.0", "0.2.0"] })
+      assert.deepStrictEqual([first.result._tag, second.result._tag, yield* second.failed], ["Failure", "Failure", ["0.3.0"]])
       assert.strictEqual(third.result._tag === "Success" ? third.result.success.token : null, "token-null")
       assert.deepStrictEqual([first.started, second.started, third.started], [["0.3.0"], ["0.2.0"], [null]])
-      assert.deepStrictEqual(yield* Ref.get(third.saved), ["0.3.0", "0.2.0"])
-      assert.deepStrictEqual(yield* Ref.get(third.failed), [])
+      assert.deepStrictEqual([yield* third.saved, yield* third.failed], [["0.3.0", "0.2.0"], []])
     }),
   )
 
@@ -152,13 +127,9 @@ describe("startWithFallback", () => {
   it.effect("versions that exited, then a server that's ready only after the timeout: they're saved then", () =>
     Effect.gen(function* () {
       const f = yield* fallback({ order: ["0.3.0", "0.2.0"], servers: { "0.3.0": "exit", "0.2.0": "exit", bundled: "slow" } })
-      assert.strictEqual(f.result._tag, "Failure")
-      assert.deepStrictEqual(f.started, ["0.3.0", "0.2.0", null])
-      assert.deepStrictEqual(yield* Ref.get(f.saved), [], "nothing is saved while the bundled server is only slow")
-      // Its ready line, late.
-      yield* Effect.forEach(f.late, (lateReady) => lateReady, { concurrency: 1, discard: true })
-      assert.deepStrictEqual(yield* Ref.get(f.saved), ["0.3.0", "0.2.0"])
-      assert.deepStrictEqual(yield* Ref.get(f.failed), [])
+      assert.deepStrictEqual([f.result._tag, f.started, yield* f.saved], ["Failure", ["0.3.0", "0.2.0", null], []])
+      yield* f.runLate
+      assert.deepStrictEqual([yield* f.saved, yield* f.failed], [["0.3.0", "0.2.0"], []])
     }),
   )
 
@@ -167,12 +138,11 @@ describe("startWithFallback", () => {
       const stopping = yield* Ref.make(false)
       const quitting = yield* fallback({ order: ["0.4.0", "0.3.0"], servers: { "0.3.0": "slow" }, failed: ["0.4.0"], stopping })
       yield* Ref.set(stopping, true)
-      yield* Effect.forEach(quitting.late, (lateReady) => lateReady, { concurrency: 1, discard: true })
-      assert.deepStrictEqual(yield* Ref.get(quitting.saved), [])
-      // Not quitting: the trying version is saved, the slow 0.3.0 isn't.
+      yield* quitting.runLate
+      assert.deepStrictEqual(yield* quitting.saved, [])
       const f = yield* fallback({ order: ["0.4.0", "0.3.0"], servers: { "0.3.0": "slow" }, failed: ["0.4.0"] })
-      yield* Effect.forEach(f.late, (lateReady) => lateReady, { concurrency: 1, discard: true })
-      assert.deepStrictEqual(yield* Ref.get(f.saved), ["0.4.0"])
+      yield* f.runLate
+      assert.deepStrictEqual(yield* f.saved, ["0.4.0"])
     }),
   )
 })

@@ -1,7 +1,3 @@
-// What the task's agent is sent by a workflow's send step with no message of its own: the issues the run found
-// (huntaway's integrations/workflows/prompt.ts fixes and numbered). Plan task 6.6 (`WorkflowEngine`).
-
-/** A numbered list, a blank line between items. */
 export const numbered = (list: ReadonlyArray<string>): string => list.map((s, i) => `${i + 1}. ${s}`).join("\n\n")
 
 export const workflowFixes = (workflow: string, list: ReadonlyArray<string>): string => {

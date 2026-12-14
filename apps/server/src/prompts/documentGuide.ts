@@ -4,16 +4,10 @@ import { diagram } from "./diagram.ts"
 import { planFeedback } from "./planFeedback.ts"
 import { DOCS_SERVER } from "./servers.ts"
 
-// How to make the document for a label, and how the documents are named to the agent (huntaway's agent/documents.ts
-// `guide` and `what`). Plan task 2.5; documents are plan task 6.2. HE-122: a label's document is published with the
-// docs server, not written to a file for the board, which keeps the documents from before as they were.
-
-/** A document a task's agent makes: its label, and the file the board kept it in before HE-122 (only older tasks have it). */
 export type DocumentFile = readonly [label: DocumentLabel, file: string]
 
 const named: { readonly [L in DocumentLabel]: string } = { plan: "a plan", artifact: "an artifact (a designed page)", diagram: "a diagram" }
 
-/** The documents, for the agent: "a plan; an artifact (a designed page) and a diagram". */
 export const documentsNamed = (files: ReadonlyArray<DocumentFile>): string => {
   const each = files.map(([label]) => named[label])
   if (each.length === 0) return ""
@@ -21,7 +15,6 @@ export const documentsNamed = (files: ReadonlyArray<DocumentFile>): string => {
   return `${each.slice(0, -1).join("; ")} and ${each[each.length - 1] ?? ""}`
 }
 
-/** How the documents are published, and what to do with the files older tasks have. */
 export const publishGuide = (files: ReadonlyArray<DocumentFile>): string => {
   const one = files.length === 1
   let s =
@@ -34,10 +27,6 @@ export const publishGuide = (files: ReadonlyArray<DocumentFile>): string => {
   return s
 }
 
-/**
- * How to make the document for a label. `only`: in a task that makes only documents (whose plan is broken into tasks
- * rather than carried out in the task).
- */
 export const documentGuide = (label: DocumentLabel, only: boolean): string => {
   if (label === "plan") {
     const then = only

@@ -1,14 +1,7 @@
-// What the board tells an agent about its pull request (huntaway's mcp/pr_watch/pr.ts `note` and `what`,
-// mcp/pr_watch/in_review.ts `wake_message`, mcp/pr_watch/failed.ts `failed_text` and `fix_message`), copied word for
-// word. Plan task 4.5: a wait's note on its pull request's news, the in-review watcher's wake, Fix broken checks.
-
-/** The tags text from GitHub (comments, logs) is wrapped in for the agent (huntaway's automations.UNTRUSTED_TAG). */
 export const UNTRUSTED_TAG = "untrusted-data"
 
-/** Text from outside with its tags written as entities, so it can't close the untrusted-data tags. */
 export const defang = (v: string): string => v.replaceAll("<", "&lt;").replaceAll(">", "&gt;")
 
-/** A failed check as the news lists it. */
 export interface NewsFailed {
   readonly conclusion: string
   readonly name: string
@@ -16,7 +9,6 @@ export interface NewsFailed {
   readonly url: string | null
 }
 
-/** A comment or review as the news lists it. */
 export interface NewsComment {
   readonly at: string | null
   readonly author: string | null
@@ -29,7 +21,6 @@ export interface NewsComment {
   readonly line?: number | null | undefined
 }
 
-/** What the texts read of a pull request's news (see github/prWatch/pr.ts `News`). */
 export interface NewsFacts {
   readonly number?: number | undefined
   readonly url?: string | undefined
@@ -41,7 +32,6 @@ export interface NewsFacts {
   readonly more_comments?: number | undefined
 }
 
-/** What happened, for each of `events` in `news`. */
 export const prWhat = (news: NewsFacts, events: ReadonlyArray<string>): Array<string> => {
   const parts: Array<string> = []
   for (const e of events) {
@@ -59,7 +49,6 @@ export const prWhat = (news: NewsFacts, events: ReadonlyArray<string>): Array<st
         const n = list.length + (news.more_comments ?? 0)
         const who: Array<string> = []
         for (const c of list) if (c.author !== null && !who.includes(c.author)) who.push(c.author)
-        // Deleted users' (GitHub's "ghost") comments have no author.
         const whom = who.length > 0 ? who.join(", ") : "someone"
         parts.push(`${n} new comment${n === 1 ? "" : "s"} or review${n === 1 ? "" : "s"} from ${whom}`)
         break
@@ -80,7 +69,6 @@ export const prWhat = (news: NewsFacts, events: ReadonlyArray<string>): Array<st
   return parts
 }
 
-/** What the wait tool tells the agent about `news` on its pull request. */
 export const prNote = (news: NewsFacts): string => {
   const label = news.number !== undefined ? `#${news.number}` : "The pull request"
   if (news.events.includes("unreadable")) {
@@ -90,13 +78,8 @@ export const prNote = (news: NewsFacts): string => {
   return `Pull request ${label}: ${prWhat(news, news.events).join("; ")} (see pull_request).`
 }
 
-/** The end of a failed check's log, or why it couldn't be read; null for a check that isn't a GitHub Actions job. */
 export type LogResult = { readonly _tag: "Log"; readonly text: string } | { readonly _tag: "Unreadable"; readonly error: string } | null
 
-/**
- * The failed checks `failed` (as the news lists them) for a message to the agent, with the ends of their logs (`logs`,
- * by index) in untrusted-data tags.
- */
 export const failedText = (failed: ReadonlyArray<NewsFailed>, logs: ReadonlyArray<LogResult>): string => {
   const tag = UNTRUSTED_TAG
   let text = "Failed checks:"
@@ -118,16 +101,11 @@ export const failedText = (failed: ReadonlyArray<NewsFailed>, logs: ReadonlyArra
   return text
 }
 
-/** The message Fix broken checks sends: pull request `number`'s failed checks on its head commit, with the ends of their logs. */
 export const fixChecksMessage = (number: number, url: string, head: string, failed: ReadonlyArray<NewsFailed>, logs: ReadonlyArray<LogResult>): string =>
   `Checks failed on pull request #${number} (${url}), on its head commit ${Array.from(head).slice(0, 7).join("")}.\n\n${failedText(failed, logs)}\n\nFix what fails, then push, and check that the ` +
   `checks pass (wait on the pull request). If a failure has nothing to do with this change (a flaky test, an outage), say so ` +
   `rather than changing unrelated code. (Sent with Fix broken checks on the board.)`
 
-/**
- * The message that wakes an agent with `news` about its task's pull request while the task is in review, with the ends
- * of its failed checks' logs (`logs`, see `failedText`).
- */
 export const wakeMessage = (news: NewsFacts, logs: ReadonlyArray<LogResult>): string => {
   const events = news.events
   const label = news.number !== undefined ? `#${news.number}` : "pull request"
@@ -168,7 +146,6 @@ export const wakeMessage = (news: NewsFacts, logs: ReadonlyArray<LogResult>): st
   return text
 }
 
-/** What the thread says when comments stop waking the agent (after `wakes` in a row). */
 export const commentsPaused = (wakes: number): string =>
   `New comments on its pull request woke the agent ${wakes} times in a row, so more won't until you write to it (failed checks ` +
   `and conflicts still do, and bring the comments with them)`

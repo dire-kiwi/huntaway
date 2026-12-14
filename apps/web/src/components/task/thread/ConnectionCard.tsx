@@ -1,11 +1,5 @@
-// A connection card (HE-28): the assistant, or a routine thread under it, asked with request_connection for something
-// it needs that isn't connected (Google). It says what's missing and why the agent wants it, opens the profile's Google
-// card from Settings → Assistant in a dialog over the page, and settles once: Check again (`threads.checkConnection`)
-// when it's connected, or the board noticing on its own (every 30 seconds), as Connected as <address>; Skip
-// (`threads.skipConnection`); or a reply in the thread. Each tells the agent to carry on.
 import { mutate } from "@huntaway/client"
-import type { ConnectionState } from "@huntaway/contracts"
-import { TaskId } from "@huntaway/contracts"
+import { TaskId, type ConnectionState } from "@huntaway/contracts"
 import { Exit } from "effect"
 import { Loader2, PlugZap, Settings as SettingsIcon } from "lucide-react"
 import { memo, useState } from "react"
@@ -17,7 +11,6 @@ import { GoogleCard } from "../GoogleCard"
 import { Frame, Outcome } from "./requestCards"
 import type { ConnectionData } from "./threadModel"
 
-/** What each connection is called (the server's connectionText.ts `LABELS`). */
 const LABELS: Readonly<Record<string, string>> = { google: "Google" }
 
 export const ConnectionCard = memo(function ConnectionCard({
@@ -36,7 +29,6 @@ export const ConnectionCard = memo(function ConnectionCard({
   const label = LABELS[data.connection] ?? data.connection
   const profileId = useBoard((s) => s.tasks[taskId]?.profile_id)
   const pending = data.status === "pending" && !movedOn
-  // What the last Check again found, shown in place of what was missing when the agent asked.
   const [checked, setChecked] = useState<ConnectionState | null>(null)
   const [setup, setSetup] = useState(false)
   const [doing, setDoing] = useState<"check" | "skip" | null>(null)
@@ -55,7 +47,6 @@ export const ConnectionCard = memo(function ConnectionCard({
   }
   const closeSetup = () => {
     setSetup(false)
-    // Whatever was done there is looked at straight away.
     if (pending) check()
   }
   const problem = checked?.problem ?? data.problem

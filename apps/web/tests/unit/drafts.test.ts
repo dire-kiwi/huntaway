@@ -1,9 +1,6 @@
 import { describe, expect, it } from "@effect/vitest"
 import { draftOf, editedInput, eventWhen, mailEdit, mailFrameDoc, type EventDraft, type MailDraft } from "../../src/components/task/thread/drafts"
 
-// HE-23, the "Show outgoing mail and events as drafts" experiment: which prompts are drawn as a mail or an event, what
-// they say, and the input an edited mail is sent with. The tools and arguments are workspace-mcp 2.3.0's.
-
 const mail = (input: unknown, tool = "mcp__google__send_gmail_message"): MailDraft => {
   const d = draftOf(tool, input)
   if (d?.type !== "mail") throw new Error("not a mail")
@@ -24,10 +21,17 @@ describe("draftOf", () => {
       body: "Paid today.\nThanks",
       user_google_email: "me@example.com",
     })
-    expect(sent).toMatchObject({ type: "mail", draft: false, to: "kim@example.com", cc: "sam@example.com", bcc: "", subject: "Invoice 4411", html: false })
-    expect(sent.body).toBe("Paid today.\nThanks")
+    expect(sent).toMatchObject({
+      type: "mail",
+      draft: false,
+      to: "kim@example.com",
+      cc: "sam@example.com",
+      bcc: "",
+      subject: "Invoice 4411",
+      html: false,
+      body: "Paid today.\nThanks",
+    })
     expect(mail({ to: "a@b.c", body: "<p>Hi</p>", body_format: "html" }, "mcp__google__draft_gmail_message")).toMatchObject({ draft: true, html: true })
-    // A reply, a forward and attachments.
     expect(mail({ thread_id: "t1", body: "Yes", reply_all: true })).toMatchObject({ to: "", thread: "t1" })
     expect(mail({ to: "x@y.z", forward_message_id: "m1" })).toMatchObject({ forward: "m1", body: "" })
     expect(mail({ to: "a@b.c", body: "See", attachments: [{ path: "/tmp/q3.pdf" }, { url: "https://h/a", filename: "notes.txt" }] }).attachments).toEqual([
@@ -55,8 +59,15 @@ describe("draftOf", () => {
       description: "Catch up",
       add_google_meet: true,
     })
-    expect(made).toMatchObject({ action: "create", title: "1:1 with Sam", zone: "Pacific/Auckland", location: "Queen St", meet: true, changes: [] })
-    expect(made.attendees).toEqual(["sam@example.com", "kim@example.com"])
+    expect(made).toMatchObject({
+      action: "create",
+      title: "1:1 with Sam",
+      zone: "Pacific/Auckland",
+      location: "Queen St",
+      meet: true,
+      changes: [],
+      attendees: ["sam@example.com", "kim@example.com"],
+    })
     expect(eventWhen(made)).toBe("Mon 16 Nov 2026, 14:00 – 14:30 (Pacific/Auckland)")
     const moved = event({
       action: " Update ",
@@ -76,13 +87,16 @@ describe("draftOf", () => {
   })
 
   it("is null for any other tool or action, and for an input that isn't one", () => {
-    expect(draftOf("Bash", { command: "ls" })).toBeNull()
-    expect(draftOf("mcp__google__search_gmail_messages", { query: "is:unread" })).toBeNull()
-    expect(draftOf("mcp__google__manage_event", { action: "delete", event_id: "ev1" })).toBeNull()
-    expect(draftOf("mcp__google__manage_event", { action: "rsvp", event_id: "ev1", response: "accepted" })).toBeNull()
-    expect(draftOf("mcp__google__send_gmail_message", "not an object")).toBeNull()
-    expect(draftOf("mcp__google__send_gmail_message", {})).toBeNull()
-    expect(draftOf("mcp__google__manage_event", { action: "create" })).toBeNull()
+    for (const [tool, input] of [
+      ["Bash", { command: "ls" }],
+      ["mcp__google__search_gmail_messages", { query: "is:unread" }],
+      ["mcp__google__manage_event", { action: "delete", event_id: "ev1" }],
+      ["mcp__google__manage_event", { action: "rsvp", event_id: "ev1", response: "accepted" }],
+      ["mcp__google__send_gmail_message", "not an object"],
+      ["mcp__google__send_gmail_message", {}],
+      ["mcp__google__manage_event", { action: "create" }],
+    ] as const)
+      expect(draftOf(tool, input)).toBeNull()
   })
 })
 

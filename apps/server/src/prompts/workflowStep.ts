@@ -1,13 +1,8 @@
 import { userSaid } from "./review.ts"
 import type { UserReplies } from "./review.ts"
 
-// What a workflow's agent step is asked (huntaway's integrations/workflows/prompt.ts agent): the task, where its work
-// is, what the steps before it said, what the step is to do, and how it reports. Plan task 6.6 (`WorkflowEngine`).
-
-/** How much of the task agent's last message, and of an earlier step's output, goes in a prompt. */
 const QUOTE_CHARS = 6000
 
-/** Each line quoted, cut to `QUOTE_CHARS` (the workflows' own quoting, which trims first). */
 export const workflowQuote = (s: string): string => {
   let t = s.trim()
   const cs = Array.from(t)
@@ -18,15 +13,12 @@ export const workflowQuote = (s: string): string => {
     .join("\n")
 }
 
-/** What an agent step's prompt needs to know about the task's work. */
 export interface WorkflowWork {
   readonly key: string
   readonly branch: string
   readonly base: string | null
   readonly commit: string
-  /** The branch has no commits of its own: the agent worked somewhere else (or not at all). */
   readonly elsewhere: boolean
-  /** Its work starts later than where it left its base branch. */
   readonly own_start: boolean
   readonly last_message: string | null
 }
@@ -38,19 +30,14 @@ export interface WorkflowStepFacts {
   readonly work: WorkflowWork
   readonly workflow: string
   readonly step: string
-  /** What the step is asked to do, its templates filled in. */
   readonly instructions: string
   readonly output: "verdict" | "text"
   readonly skills: ReadonlyArray<string>
   readonly codex: boolean
-  /** What the steps before it said: (name, output). */
   readonly earlier: ReadonlyArray<readonly [name: string, said: string]>
   readonly replies: UserReplies | null
-  /** The serious issues it found the last time it ran, which the agent was asked to fix. */
   readonly recheck: ReadonlyArray<string>
-  /** It works on what the steps before it said, not on the task's work. */
   readonly inputOnly: boolean
-  /** It goes on from its conversation the last time it ran. */
   readonly continued: boolean
 }
 
@@ -71,7 +58,6 @@ export const workflowStep = (t: WorkflowStepFacts): string => {
   } else if (t.description.trim() !== "") p += `\nThe task's description:\n\n${t.description.trim()}\n`
   const { branch, commit } = work
   if (t.inputOnly) {
-    // Not where the work is.
   } else if (work.elsewhere) {
     p +=
       `\nThe task's branch \`${branch}\`, checked out in your working directory, has no commits of its own (it's still at commit ` +

@@ -1,18 +1,8 @@
-import { Option, Predicate, Schema } from "effect"
-
-// What the adapter reads of the Agent Client Protocol (https://agentclientprotocol.com, schema v1; t3code's
-// packages/effect-acp/src/_generated/schema-v1.gen.ts was the reference): the agent's answers to `initialize`,
-// `session/new` (`session/resume`, `session/load`), `session/set_config_option` and `session/prompt`, its
-// `session/update` notifications and its `session/request_permission` requests. Lenient, as the Codex side is: unknown
-// fields are ignored, a field the adapter doesn't need is `Unknown`, and a message that doesn't decode is `None` for the
-// caller to skip (and say so), never thrown. Agents add to the protocol (Antigravity's `_meta`, nonstandard `rawInput`
-// keys), so what isn't the protocol's core is read field by field (`map.ts`).
-
-const isRecord = (v: unknown): v is Readonly<Record<string, unknown>> => Predicate.isObject(v) && !Array.isArray(v)
+import { Option, Schema } from "effect"
+import { isRecord } from "../adapterSupport.ts"
 
 const Opt = <S extends Schema.Top>(s: S) => Schema.optionalKey(Schema.NullOr(s))
 
-/** `initialize`'s answer: what the agent can do. */
 export const InitializeResponse = Schema.Struct({
   protocolVersion: Opt(Schema.Finite),
   agentCapabilities: Opt(
@@ -26,11 +16,9 @@ export const InitializeResponse = Schema.Struct({
 })
 export type InitializeResponse = typeof InitializeResponse.Type
 
-/** One choice of a select config option. */
 export const SelectValue = Schema.Struct({ value: Schema.String, name: Opt(Schema.String), description: Opt(Schema.String) })
 export type SelectValue = typeof SelectValue.Type
 
-/** A session config option, as the adapter reads it: a select's id, category, current value and choices (grouped or not). */
 export const ConfigOption = Schema.Struct({
   id: Schema.String,
   name: Opt(Schema.String),
@@ -41,7 +29,6 @@ export const ConfigOption = Schema.Struct({
 })
 export type ConfigOption = typeof ConfigOption.Type
 
-/** `session/new`'s (and `session/resume`'s, `session/load`'s) answer. */
 export const SessionResponse = Schema.Struct({
   sessionId: Opt(Schema.String),
   modes: Opt(
@@ -60,7 +47,6 @@ export const SessionResponse = Schema.Struct({
 })
 export type SessionResponse = typeof SessionResponse.Type
 
-/** A turn's token use (`session/prompt`'s `usage`, unstable in the protocol). */
 export const PromptUsage = Schema.Struct({
   totalTokens: Opt(Schema.Finite),
   inputTokens: Opt(Schema.Finite),
@@ -71,11 +57,9 @@ export const PromptUsage = Schema.Struct({
 })
 export type PromptUsage = typeof PromptUsage.Type
 
-/** `session/prompt`'s answer: why the turn ended. */
 export const PromptResponse = Schema.Struct({ stopReason: Opt(Schema.String), usage: Opt(PromptUsage) })
 export type PromptResponse = typeof PromptResponse.Type
 
-/** A tool call's fields, in `tool_call`, `tool_call_update` and a permission request's `toolCall` (all but the id optional). */
 export const ToolCallFields = Schema.Struct({
   toolCallId: Schema.String,
   name: Opt(Schema.String),
@@ -94,7 +78,6 @@ const ContentChunk = Schema.Struct({ content: Opt(Schema.Unknown) })
 const PlanUpdate = Schema.Struct({ entries: Opt(Schema.Array(Schema.Unknown)) })
 const UsageUpdate = Schema.Struct({ used: Schema.Finite, size: Schema.Finite })
 
-/** A `session/update`'s update, by `sessionUpdate`; `Other` for the ones the adapter has no use for. */
 export type SessionUpdate =
   | { readonly _tag: "AgentMessage"; readonly text: string }
   | { readonly _tag: "AgentThought"; readonly text: string }
@@ -110,10 +93,8 @@ const decodeTool = Schema.decodeUnknownOption(ToolCallFields)
 const decodePlan = Schema.decodeUnknownOption(PlanUpdate)
 const decodeUsage = Schema.decodeUnknownOption(UsageUpdate)
 
-/** A content block's text (a `text` block; the others, images and resources, have none the board shows). */
 export const blockText = (block: unknown): string => (isRecord(block) && block["type"] === "text" && typeof block["text"] === "string" ? block["text"] : "")
 
-/** A `session/update`'s `update`, or None for one that doesn't decode. */
 export const sessionUpdate = (update: unknown): Option.Option<SessionUpdate> => {
   if (!isRecord(update) || typeof update["sessionUpdate"] !== "string") return Option.none()
   const kind = update["sessionUpdate"]
@@ -139,11 +120,9 @@ export const sessionUpdate = (update: unknown): Option.Option<SessionUpdate> => 
   }
 }
 
-/** A permission option the agent offers. */
 export const PermissionOption = Schema.Struct({ optionId: Schema.String, name: Opt(Schema.String), kind: Opt(Schema.String) })
 export type PermissionOption = typeof PermissionOption.Type
 
-/** `session/request_permission`'s params. */
 export const PermissionRequest = Schema.Struct({
   sessionId: Opt(Schema.String),
   toolCall: ToolCallFields,
@@ -158,16 +137,14 @@ export const decodePermission = Schema.decodeUnknownOption(PermissionRequest)
 const decodeConfigOption = Schema.decodeUnknownOption(ConfigOption)
 const decodeSelectValue = Schema.decodeUnknownOption(SelectValue)
 
-/** The config options of an answer (`configOptions`), those that decode. */
 export const configOptions = (list: ReadonlyArray<unknown> | null | undefined): ReadonlyArray<ConfigOption> =>
   (list ?? []).flatMap((o) => Option.toArray(decodeConfigOption(o)))
 
-/** A select option's choices, its groups' flattened. */
 export const selectValues = (option: ConfigOption): ReadonlyArray<SelectValue> =>
-  (option.options ?? []).flatMap((o): ReadonlyArray<SelectValue> => {
-    if (isRecord(o) && Array.isArray(o["options"]) && !("value" in o)) return o["options"].flatMap((x: unknown) => Option.toArray(decodeSelectValue(x)))
-    return Option.toArray(decodeSelectValue(o))
-  })
+  (option.options ?? []).flatMap((o): ReadonlyArray<SelectValue> =>
+    isRecord(o) && Array.isArray(o["options"]) && !("value" in o)
+      ? o["options"].flatMap((x: unknown) => Option.toArray(decodeSelectValue(x)))
+      : Option.toArray(decodeSelectValue(o)),
+  )
 
-/** The JSON-RPC error code an agent signed out answers `session/new` with (Antigravity: "Authentication required"). */
 export const AUTH_REQUIRED = -32000

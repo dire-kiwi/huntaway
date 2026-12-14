@@ -1,14 +1,11 @@
-// The labels and the scratch type a card and the new task dialog show, from the old components/task/Document.tsx (the
-// part of it the board needs; the document view itself comes with task/, docs/plan/13-milestones.md 2.7).
+import { type DocumentType } from "@huntaway/client"
 import { clsx } from "clsx"
 import { ClipboardList, NotebookPen, Sparkles, Workflow } from "lucide-react"
 import type { ReactNode } from "react"
-import { type DocumentType } from "@huntaway/client"
-/** What a card's type badge shows besides labels: a scratch task. */
-type TaskType = "scratch"
 import type { Progress } from "../board/TaskCard"
 import { CARD_BADGE, ProgressCount, Wide } from "../ui"
-/** What each label asks its task's agent for (API 71; types of task from API 42), in the order tasks show them. */
+
+type TaskType = "scratch"
 type LabelInfo = { id: DocumentType; label: string; icon: ReactNode; file: string; hint: string }
 
 const PLAN: LabelInfo = {
@@ -31,7 +28,6 @@ export const LABEL_INFO: LabelInfo[] = [
   { id: "diagram", label: "Diagram", icon: <Workflow size={12} />, file: "diagram.mmd", hint: "A diagram published with docs" },
 ]
 
-/** A scratch task, which the new task dialog offers as a type: in no project (API 47), or in a project (API 51). */
 export const SCRATCH_TYPE = {
   id: "scratch" as const,
   label: "Scratch",
@@ -40,29 +36,30 @@ export const SCRATCH_TYPE = {
 }
 
 export const documentInfo = (t: DocumentType): LabelInfo => LABEL_INFO.find((x) => x.id === t) ?? PLAN
-
 export const taskTypeInfo = (t: TaskType | DocumentType): { label: string; icon: ReactNode; hint: string; file?: string | undefined } =>
   t === "scratch" ? SCRATCH_TYPE : documentInfo(t)
 
-/** A scratch task, or a task's label, on a card: what it is or makes, or for a plan, how the tasks it created are doing.
- *  `compact`: the icon, and the words once the card has room. */
 export function TaskTypeBadge({ type, progress, compact }: { type: TaskType | DocumentType; progress?: Progress | undefined; compact?: boolean | undefined }) {
   const info = taskTypeInfo(type)
-  if (compact)
-    return (
-      <span
-        className={clsx(CARD_BADGE, "text-accent")}
-        title={progress?.total ? `${info.label}: ${progress.done} of the ${progress.total} tasks it created are done` : `${info.label}: ${info.hint}`}
-      >
-        {info.icon} {progress?.total ? <ProgressCount progress={progress} /> : <Wide>{info.label.toLowerCase()}</Wide>}
-      </span>
-    )
+  const title = progress?.total
+    ? `${info.label}: ${progress.done} of the ${progress.total} tasks it created are done`
+    : compact
+      ? `${info.label}: ${info.hint}`
+      : info.hint
   return (
-    <span
-      className="flex items-center gap-1 text-accent"
-      title={progress?.total ? `${info.label}: ${progress.done} of the ${progress.total} tasks it created are done` : info.hint}
-    >
-      {info.icon} {progress?.total ? `${progress.done}/${progress.total} done` : info.label.toLowerCase()}
+    <span className={compact ? clsx(CARD_BADGE, "text-accent") : "flex items-center gap-1 text-accent"} title={title}>
+      {info.icon}{" "}
+      {progress?.total ? (
+        compact ? (
+          <ProgressCount progress={progress} />
+        ) : (
+          `${progress.done}/${progress.total} done`
+        )
+      ) : compact ? (
+        <Wide>{info.label.toLowerCase()}</Wide>
+      ) : (
+        info.label.toLowerCase()
+      )}
     </span>
   )
 }

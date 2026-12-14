@@ -11,45 +11,41 @@ const problem = (line: string): LineProblem | null => {
 }
 
 describe("decodeLine", () => {
-  it("skips what is not one of Claude Code's lines the server reads, saying why", () => {
-    assert.deepStrictEqual(problem("a line that is not JSON"), { _tag: "NotJson" })
-    assert.deepStrictEqual(problem("[1, 2]"), { _tag: "NotJson" })
-    assert.deepStrictEqual(problem(jsonText({ method: "turn/started", params: {} })), { _tag: "Codex" })
-    assert.deepStrictEqual(problem(jsonText({ type: "system", subtype: "status", status: "requesting" })), {
-      _tag: "Ignored",
-      type: "system",
-      subtype: "status",
-    })
-    assert.deepStrictEqual(problem(jsonText({ type: "future_message", detail: "?" })), { _tag: "Unknown", type: "future_message", subtype: null })
-    assert.deepStrictEqual(problem(jsonText({ type: "system", subtype: "brand_new" })), { _tag: "Unknown", type: "system", subtype: "brand_new" })
+  it("skips unreadable lines with reason and keeps expected fields", () => {
+    const cases: ReadonlyArray<readonly [string, LineProblem]> = [
+      ["a line that is not JSON", { _tag: "NotJson" }],
+      ["[1, 2]", { _tag: "NotJson" }],
+      [jsonText({ method: "turn/started", params: {} }), { _tag: "Codex" }],
+      [jsonText({ type: "system", subtype: "status", status: "requesting" }), { _tag: "Ignored", type: "system", subtype: "status" }],
+      [jsonText({ type: "future_message", detail: "?" }), { _tag: "Unknown", type: "future_message", subtype: null }],
+      [jsonText({ type: "system", subtype: "brand_new" }), { _tag: "Unknown", type: "system", subtype: "brand_new" }],
+    ]
+    for (const [line, want] of cases) assert.deepStrictEqual(problem(line), want)
     const malformed = problem(jsonText({ type: "assistant", message: { content: "not a list" } }))
     assert.deepStrictEqual(malformed?._tag === "Malformed" ? [malformed.type, malformed.subtype] : [], ["assistant", null])
     assert.strictEqual(problem(jsonText({ type: "result", subtype: "success", num_turns: "one" }))?._tag, "Malformed")
-  })
 
-  it("keeps the fields the server reads, and what a tool or the model says as it is", () => {
-    const line = decodeLine(
-      jsonText({
-        type: "assistant",
-        session_id: "s1",
-        parent_tool_use_id: null,
-        message: {
-          id: "m1",
-          model: "claude-x",
-          content: [
-            { type: "tool_use", id: "t1", name: "Bash", input: { command: "ls", nested: [1, { a: null }] }, caller: { type: "direct" } },
-            { type: "redacted_thinking", data: "…" },
-            { type: "thinking", thinking: "hm", signature: "sig" },
-          ],
-          usage: { input_tokens: 2 },
-          container: null,
-          stop_details: null,
-        },
-        uuid: "u1",
-        timestamp: "2026-11-01T00:00:00Z",
-      }),
-    )
-    assert.deepStrictEqual(Result.getOrUndefined(line), {
+    const toolUse = { type: "tool_use", id: "t1", name: "Bash", input: { command: "ls", nested: [1, { a: null }] } }
+    const raw = {
+      type: "assistant",
+      session_id: "s1",
+      parent_tool_use_id: null,
+      message: {
+        id: "m1",
+        model: "claude-x",
+        content: [
+          { ...toolUse, caller: { type: "direct" } },
+          { type: "redacted_thinking", data: "…" },
+          { type: "thinking", thinking: "hm", signature: "sig" },
+        ],
+        usage: { input_tokens: 2 },
+        container: null,
+        stop_details: null,
+      },
+      uuid: "u1",
+      timestamp: "2026-11-01T00:00:00Z",
+    }
+    assert.deepStrictEqual(Result.getOrUndefined(decodeLine(jsonText(raw))), {
       type: "assistant",
       session_id: "s1",
       parent_tool_use_id: null,
@@ -57,11 +53,7 @@ describe("decodeLine", () => {
       message: {
         id: "m1",
         model: "claude-x",
-        content: [
-          { type: "tool_use", id: "t1", name: "Bash", input: { command: "ls", nested: [1, { a: null }] } },
-          { type: "redacted_thinking" },
-          { type: "thinking", thinking: "hm" },
-        ],
+        content: [toolUse, { type: "redacted_thinking" }, { type: "thinking", thinking: "hm" }],
         usage: { input_tokens: 2 },
       },
     })
@@ -74,8 +66,7 @@ describe("decodeLine", () => {
       for (const scenario of (yield* threadScenarios).filter((s) => s.harness === "claude")) {
         for (const entry of (yield* readThreadScenario(scenario)).session) {
           if (entry["dir"] !== "out") continue
-          const text = typeof entry["line"] === "string" ? entry["line"] : jsonText(entry["msg"])
-          const r = decodeLine(text)
+          const r = decodeLine(typeof entry["line"] === "string" ? entry["line"] : jsonText(entry["msg"]))
           if (Result.isSuccess(r)) decoded++
           else {
             const p = r.failure

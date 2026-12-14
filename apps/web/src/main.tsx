@@ -9,11 +9,9 @@ import { startAuth } from "./state/auth"
 import { registry } from "./state/registry"
 import { setUpTint } from "./theme"
 
-// The token: `?token=` (taken off the URL), else the one kept in this browser, else a board's open token (state/auth.ts).
 startAuth()
 setUpViewport()
 setUpTint()
-// 6.8: this browser's notifications and the count in the title, and Web Push's service worker.
 startNotifications()
 startPush()
 

@@ -7,6 +7,7 @@ import type { HostProject as Project } from "@huntaway/client"
 import { useDrawer } from "../../narrow"
 import { taskCompareUrl, type Route } from "../../router"
 import { PROJECT_SEARCH_CHORD, useShortcutKeys } from "../../shortcuts"
+import { useBoard } from "../../state/board"
 import { inboxProjectAtom, layoutModeAtom, type LayoutMode } from "../../state/prefs"
 import { registry } from "../../state/registry"
 import { navigate, usePanel } from "../../state/route"
@@ -15,37 +16,20 @@ import { ArchiveProjectModal } from "../settings/ArchivedProjects"
 import { NewProjectModal } from "../settings/NewProjectModal"
 import { ReloadButton, UpdateButton } from "../settings/Server"
 import { UsagePanel } from "../settings/Usage"
-// 6.3
-import { LearnEntry, PluginEntries } from "./sidebar/PluginEntries"
-// 6.7
-import { AssistantEntry } from "./sidebar/AssistantEntry"
+import { useReminderClock } from "../task/Reminders"
 import { ContextMenu, IconButton } from "../ui"
 import { NewTaskModal } from "./NewTaskModal"
-import { PROJECT_KEY } from "./newTask/draft"
+import { PROJECT_KEY } from "./newTask/useNewTask"
 import { ProjectSearchModal } from "./ProjectSearchModal"
-import { GroupNameModal } from "./sidebar/GroupNameModal"
-import { HostProjects } from "./sidebar/HostProjects"
-import { LayoutModeToggle } from "./sidebar/LayoutModeToggle"
-import { MarkedTasks } from "./sidebar/MarkedTasks"
-import { NavItem } from "./sidebar/NavItem"
-import { ProfileNav } from "./sidebar/ProfileNav"
-import { ProjectRow, type RowProps } from "./sidebar/ProjectRow"
-import { ThreadSidebar } from "./sidebar/ThreadSidebar"
+import { AssistantEntry, LayoutModeToggle, LearnEntry, NavItem, PluginEntries, ProfileNav, SidebarHeader } from "./sidebar/Chrome"
 import { NO_PROJECT_FILTER, partitionInbox, profileInboxTasks } from "./sidebar/inboxModel"
-import { useActiveProfile } from "./sidebar/useActiveProfile"
-import { useCollapsedGroups } from "./sidebar/useCollapsedGroups"
-import { useGroupActions } from "./sidebar/useGroupActions"
-import { useProfileOf } from "./sidebar/useProfileOf"
-import { useProjectLists } from "./sidebar/useProjectLists"
-import { useProjectMarks } from "./sidebar/useProjectMarks"
-import { useProjectMenus } from "./sidebar/useProjectMenus"
+import { MarkedTasks } from "./sidebar/MarkedTasks"
+import { HostProjects, ProjectRow, type RowProps } from "./sidebar/ProjectTree"
+import { useActiveProfile, useProfileOf, useProjectLists, useProjectMarks, useSidebarActions, useSidebarStats } from "./sidebar/sidebarState"
+import { ThreadSidebar } from "./sidebar/ThreadSidebar"
+import { PromptModal } from "./TitleModal"
 import { usePageShortcuts } from "./usePageShortcuts"
-import { useSidebarStats } from "./sidebar/useSidebarStats"
-import { useReminderClock } from "../task/Reminders"
-import { useBoard } from "../../state/board"
-import { WindowControlsSpace } from "./WindowControls"
 
-/** `drawer`: in the narrow layout's drawer, which it fills. */
 export function Sidebar({ route, drawer }: { route: Route; drawer?: boolean | undefined }) {
   const profiles = useBoard((s) => s.profiles)
   const hosts = useBoard((s) => s.hosts)
@@ -58,8 +42,8 @@ export function Sidebar({ route, drawer }: { route: Route; drawer?: boolean | un
   const keys = useShortcutKeys()
   const [mode, setMode] = useAtom(layoutModeAtom)
   const [searchingProjects, setSearchingProjects] = useState(false)
-  const [creatingTask, setCreatingTask] = useState(false)
-  const { collapsed, setCollapsedGroup } = useCollapsedGroups()
+  const [creatingTask, setCreatingTask] = useState<null | "shortcut" | "threadsButton">(null)
+  const [adding, setAdding] = useState(false)
   const marks = useProjectMarks()
   const { hidden, showHidden, setShowHidden, isPinned, isFavorite } = marks
   const profileOf = useProfileOf(profiles)
@@ -85,7 +69,6 @@ export function Sidebar({ route, drawer }: { route: Route; drawer?: boolean | un
     () => new Set(active ? profiles.filter((p) => p.name === active).map((p) => `${p.host_id}:${p.id}`) : []),
     [profiles, active],
   )
-  // Targets for the global New task shortcut (HE-161): connected projects of the active profile, plus the active project if pinned.
   const globalTargets = useMemo(() => {
     const connectedIds = new Set(hosts.filter((h) => h.connected).map((h) => h.id))
     const list = projects.filter((p) => activeProfileIds.has(`${p.host_id}:${p.profile_id}`) && connectedIds.has(p.host_id))
@@ -100,7 +83,10 @@ export function Sidebar({ route, drawer }: { route: Route; drawer?: boolean | un
 
   const openProjectSearch = useCallback(() => setSearchingProjects(true), [])
   const openGlobalNewTask = useCallback(() => {
-    if (canGlobalAdd) setCreatingTask(true)
+    if (canGlobalAdd) setCreatingTask("shortcut")
+  }, [canGlobalAdd])
+  const openThreadsNewTask = useCallback(() => {
+    if (canGlobalAdd) setCreatingTask("threadsButton")
   }, [canGlobalAdd])
 
   usePageShortcuts(active, switchTo, { onProjectSearch: openProjectSearch, onNewTask: openGlobalNewTask })
@@ -108,17 +94,8 @@ export function Sidebar({ route, drawer }: { route: Route; drawer?: boolean | un
   const inboxScoped = useMemo(() => profileInboxTasks(taskList, activeProfileIds), [taskList, activeProfileIds])
   const inboxNow = useReminderClock(inboxScoped)
   const inboxStats = useMemo(() => {
-    const b = partitionInbox(inboxScoped, {
-      now: inboxNow,
-      sort: "priority",
-      projectFilter: null,
-      search: "",
-      projectOf: () => undefined,
-    })
-    return {
-      count: b.active.length,
-      attention: b.active.filter((t) => t.status === "needs_attention").length,
-    }
+    const b = partitionInbox(inboxScoped, { now: inboxNow, sort: "priority", projectFilter: null, search: "", projectOf: () => undefined })
+    return { count: b.active.length, attention: b.active.filter((t) => t.status === "needs_attention").length }
   }, [inboxScoped, inboxNow])
 
   const onSwitchMode = useCallback(
@@ -132,7 +109,6 @@ export function Sidebar({ route, drawer }: { route: Route; drawer?: boolean | un
           if (p) setInboxProject(`${p.host_id}:${p.id}`)
         }
       } else if (route.name === "task") {
-        // Switching back to kanban from an open thread lands cleanly on the board rather than opening a modal over it.
         const filtered = inboxProject ? projects.find((p) => `${p.host_id}:${p.id}` === inboxProject || p.id === inboxProject) : undefined
         if (filtered) navigate({ name: "board", projectId: filtered.id })
         else if (active !== undefined) navigate({ name: "profile", profile: active })
@@ -143,17 +119,8 @@ export function Sidebar({ route, drawer }: { route: Route; drawer?: boolean | un
   )
 
   const { shown, favoriteList, groups, grouped } = useProjectLists({ hosts, projects, taskList, active, profileOf, marks })
-  const { naming, setNaming, groupErr, setGroupErr, leaveGroup, trySetGroup, saveName } = useGroupActions({ route, collapsed, setCollapsedGroup })
-  const { menu, setMenu, archiving, setArchiving, projectMenu, groupMenu } = useProjectMenus({
-    projects,
-    names,
-    marks,
-    trySetGroup,
-    leaveGroup,
-    setNaming,
-  })
-  // Add project (6.11).
-  const [adding, setAdding] = useState(false)
+  const { collapsed, setCollapsedGroup, naming, setNaming, groupErr, setGroupErr, saveName, menu, setMenu, archiving, setArchiving, projectMenu, groupMenu } =
+    useSidebarActions({ route, projects, names, marks })
   const learnProject = route.name === "learn" ? route.projectId : null
   const assistantProject = route.name === "projectAssistant" ? route.projectId : null
   const row: RowProps = { stats: stats.by, hosts, grouped, active, activeProject, learnProject, assistantProject, profileOf, isPinned, isFavorite, projectMenu }
@@ -178,12 +145,13 @@ export function Sidebar({ route, drawer }: { route: Route; drawer?: boolean | un
     mode === "threads" && inboxProject && inboxProject !== NO_PROJECT_FILTER
       ? globalTargets.find((p) => `${p.host_id}:${p.id}` === inboxProject || p.id === inboxProject)
       : undefined
-  const shortcutInitialProject =
-    routeProjectTarget ??
-    filteredInboxTarget ??
-    (globalTargets.length > 1 ? globalTargets.find((p) => p.id === localStorage.getItem(PROJECT_KEY)) : undefined) ??
-    globalTargets[0]
-  const shortcutPreferInitial = routeProjectTarget !== undefined || filteredInboxTarget !== undefined
+  const lastUsedTarget = globalTargets.length > 1 ? globalTargets.find((p) => p.id === localStorage.getItem(PROJECT_KEY)) : undefined
+  const modalInitialProject =
+    creatingTask === "threadsButton"
+      ? (filteredInboxTarget ?? lastUsedTarget ?? globalTargets[0])
+      : (routeProjectTarget ?? filteredInboxTarget ?? lastUsedTarget ?? globalTargets[0])
+  const modalPreferInitial =
+    creatingTask === "threadsButton" ? filteredInboxTarget !== undefined : routeProjectTarget !== undefined || filteredInboxTarget !== undefined
 
   const globalModals = (
     <>
@@ -202,17 +170,18 @@ export function Sidebar({ route, drawer }: { route: Route; drawer?: boolean | un
           onClose={() => setSearchingProjects(false)}
         />
       )}
-      {creatingTask &&
+      {adding && <NewProjectModal profile={active} onClose={() => setAdding(false)} />}
+      {creatingTask !== null &&
         canGlobalAdd &&
         createPortal(
           <NewTaskModal
-            project={shortcutInitialProject}
+            project={modalInitialProject}
             projects={globalTargets.length > 1 || globalScratch ? globalTargets : undefined}
             scratch={globalScratch}
-            preferInitial={shortcutPreferInitial}
+            preferInitial={modalPreferInitial}
             autoOpenProject
             status="todo"
-            onClose={() => setCreatingTask(false)}
+            onClose={() => setCreatingTask(null)}
             onCreated={(made) => {
               if (mode === "threads" && made[0]) navigate({ name: "task", taskId: made[0].id })
             }}
@@ -235,6 +204,9 @@ export function Sidebar({ route, drawer }: { route: Route; drawer?: boolean | un
           mode={mode}
           onSwitchMode={onSwitchMode}
           onOpenProjectSearch={openProjectSearch}
+          canAddTask={canGlobalAdd}
+          onNewTask={openThreadsNewTask}
+          onAddProject={() => setAdding(true)}
         />
         {globalModals}
       </>
@@ -243,37 +215,18 @@ export function Sidebar({ route, drawer }: { route: Route; drawer?: boolean | un
 
   return (
     <aside className={clsx("flex h-full shrink-0 flex-col border-r border-line bg-panel", drawer ? "w-full" : "w-60")}>
-      <div className="drag flex h-12 items-center gap-2 px-4">
-        {!drawer && <WindowControlsSpace side="left" className="-ml-4" />}
-        <img src="/icon.svg" className="h-5 w-5" alt="" />
-        <span className="text-[13.5px] font-semibold tracking-tight">Huntaway</span>
-        <span
-          title={connected ? "Connected" : "Reconnecting…"}
-          className={clsx("ml-auto h-1.5 w-1.5 rounded-full", connected ? "bg-emerald-400" : "bg-red-400 animate-pulse-dot")}
-        />
-        {drawer && (
-          <IconButton className="-mr-2" title="Close the menu" onClick={() => useDrawer.getState().setOpen(false)}>
-            <X size={18} />
-          </IconButton>
-        )}
-      </div>
-
-      {/* HE-160: switch between thread-first inbox sidebar and kanban board view. */}
+      <SidebarHeader connected={connected} drawer={drawer} />
       <div className="px-2 pb-2.5">
         <LayoutModeToggle mode={mode} onChange={onSwitchMode} inboxCount={inboxStats.count} attentionCount={inboxStats.attention} />
       </div>
-
-      {/* 6.7: the active profile's assistant, above the profiles. */}
       {active && (
         <div className="px-2 pb-3 empty:hidden">
           <AssistantEntry route={route} profile={active} />
         </div>
       )}
-
       <ProfileNav route={route} names={names} active={active} switchTo={switchTo} byProfile={stats.byProfile} setMenu={setMenu} />
 
       <div className="mt-4 min-h-0 flex-1 overflow-y-auto px-2">
-        {/* HE-34: the plugins' pages (the profile's documents are the docs plugin's, HE-42). */}
         <div className="space-y-0.5 pb-3 empty:hidden">
           <PluginEntries route={route} />
           <LearnEntry route={route} profile={active} />
@@ -357,8 +310,9 @@ export function Sidebar({ route, drawer }: { route: Route; drawer?: boolean | un
       </div>
       {menu && <ContextMenu x={menu.x} y={menu.y} title={menu.title} items={menu.items} onClose={() => setMenu(null)} />}
       {archiving && <ArchiveProjectModal project={archiving} onClose={() => setArchiving(null)} />}
-      {adding && <NewProjectModal profile={active} onClose={() => setAdding(false)} />}
-      {naming && <GroupNameModal title={naming.title} initial={naming.initial} onClose={() => setNaming(null)} onSave={saveName} />}
+      {naming && (
+        <PromptModal title={naming.title} initial={naming.initial} placeholder="Group name" maxLength={100} onClose={() => setNaming(null)} onSave={saveName} />
+      )}
       {globalModals}
     </aside>
   )

@@ -6,14 +6,9 @@ import { KeyRound, Loader2, Pencil, Plus, Trash2 } from "lucide-react"
 import { useState } from "react"
 import { useBoard } from "../../state/board"
 import { useAction } from "../../state/mutation"
-import { Button, Field, Input, Modal, ModalFooter, resultError, resultValue, Select, timeAgo, useConfirm } from "../ui"
+import { Button, Modal, ModalFooter, resultError, resultValue, timeAgo, useConfirm } from "../ui"
+import { ErrBox, SaveFooter, SelectField, TextField } from "./parts"
 
-// Site sign-ins (HE-48): a profile's saved logins on a host, which the host's server types into a Space's browser, on
-// the site's own address only, when the user allows it (an agent's `space_sign_in` asks first) or asks for it here. A
-// password goes to the server and never comes back: the list shows sites and usernames, and a password can only be
-// replaced.
-
-/** A profile's site sign-ins on its host: add, change, delete. Settings → Profiles mounts it. */
 export function SiteSignInsModal({ profile, hostName, onClose }: { profile: HostProfile; hostName: string; onClose: () => void }) {
   const hostId = profile.host_id
   const result = useAtomValue(query("signIns.list", hostId, { profile_id: profile.id }))
@@ -21,7 +16,6 @@ export function SiteSignInsModal({ profile, hostName, onClose }: { profile: Host
   const [editing, setEditing] = useState<SignIn | "new" | null>(null)
   const [action, run] = useAction()
   const confirm = useConfirm()
-  const err = action.error ?? resultError(result)
   return (
     <Modal title={`Site sign-ins for ${profile.name} on ${hostName}`} onClose={onClose} width="max-w-xl">
       <p className="mb-3 text-[12.5px] text-muted">
@@ -72,7 +66,7 @@ export function SiteSignInsModal({ profile, hostName, onClose }: { profile: Host
           ))}
         </div>
       )}
-      {err && <div className="mt-2 rounded bg-red-500/10 p-2 text-[12px] whitespace-pre-wrap text-red-300">{err}</div>}
+      <ErrBox error={action.error ?? resultError(result)} className="mt-2" />
       <ModalFooter className="mt-5 flex justify-between gap-2">
         <Button size="sm" onClick={() => setEditing("new")}>
           <Plus size={13} /> Add sign-in
@@ -87,7 +81,6 @@ export function SiteSignInsModal({ profile, hostName, onClose }: { profile: Host
   )
 }
 
-/** A new sign-in, or a change to one (its address stays; a password left empty stays as it is). */
 function SignInForm({ profile, initial, onClose }: { profile: HostProfile; initial: SignIn | null; onClose: () => void }) {
   const [url, setUrl] = useState(initial?.login_url ?? "")
   const [username, setUsername] = useState(initial?.username ?? "")
@@ -114,39 +107,39 @@ function SignInForm({ profile, initial, onClose }: { profile: HostProfile; initi
   return (
     <Modal title={initial ? `Change the sign-in for ${initial.origin}` : "Add a site sign-in"} onClose={onClose} onSubmit={submit}>
       <div className="space-y-4">
-        <Field
+        <TextField
           label="Sign-in page"
           help="The site's sign-in page, e.g. https://github.com/login: the board opens it to sign in. The password is typed only on that page's site (its origin)."
-        >
-          <Input autoFocus={initial === null} value={url} placeholder="https://example.com/login" onChange={(e) => setUrl(e.target.value)} />
-        </Field>
-        <Field label="Username">
-          <Input autoFocus={initial !== null} value={username} autoComplete="off" onChange={(e) => setUsername(e.target.value)} />
-        </Field>
-        <Field
+          autoFocus={initial === null}
+          value={url}
+          placeholder="https://example.com/login"
+          onValue={setUrl}
+        />
+        <TextField label="Username" autoFocus={initial !== null} value={username} autoComplete="off" onValue={setUsername} />
+        <TextField
           label="Password"
           help={initial ? "Leave it empty to keep the saved one. A saved password is never shown again." : "Never shown again once saved."}
-        >
-          <Input type="password" value={password} autoComplete="new-password" onChange={(e) => setPassword(e.target.value)} />
-        </Field>
-        <Field label="Label">
-          <Input value={label} placeholder="Optional, e.g. Test account" onChange={(e) => setLabel(e.target.value)} />
-        </Field>
-        {action.error && <div className="rounded bg-red-500/10 p-2 text-[12px] whitespace-pre-wrap text-red-300">{action.error}</div>}
+          type="password"
+          value={password}
+          autoComplete="new-password"
+          onValue={setPassword}
+        />
+        <TextField label="Label" value={label} placeholder="Optional, e.g. Test account" onValue={setLabel} />
+        <ErrBox error={action.error} />
       </div>
-      <ModalFooter className="mt-5 flex justify-end gap-2">
-        <Button variant="ghost" onClick={onClose}>
-          Cancel
-        </Button>
-        <Button disabled={!ready || action.busy} onClick={submit}>
-          {action.busy && <Loader2 size={12} className="animate-spin" />} {initial ? "Save" : "Add"}
-        </Button>
-      </ModalFooter>
+      <SaveFooter
+        onCancel={onClose}
+        submitLabel={initial ? "Save" : "Add"}
+        busy={action.busy}
+        spin
+        disabled={!ready || action.busy}
+        onSubmit={submit}
+        className="mt-5"
+      />
     </Modal>
   )
 }
 
-/** Sign in to a site in a running Space with one of the host's saved sign-ins: the server opens the site and types it. */
 export function SpaceSignInModal({ hostId, space, onClose }: { hostId: string; space: Space; onClose: () => void }) {
   const result = useAtomValue(query("signIns.list", hostId, {}))
   const list = resultValue(result) ?? null
@@ -171,20 +164,13 @@ export function SpaceSignInModal({ hostId, space, onClose }: { hostId: string; s
         <div className="text-[12.5px] text-muted">No site sign-ins are saved on this host: add them in Settings → Profiles → Site sign-ins.</div>
       ) : (
         <div className="space-y-4">
-          <Field label="Sign-in" help="The board opens the site in a new Chromium window in the Space and fills in the form there.">
-            <Select
-              className="h-8 w-full rounded-md border border-line bg-panel px-2 text-[13px] text-fg outline-none focus:border-accent/60"
-              value={chosen}
-              onChange={setPicked}
-            >
-              {list.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.origin} · {s.username}
-                  {s.label ? ` (${s.label})` : ""} · {profileName(s.profile_id)}
-                </option>
-              ))}
-            </Select>
-          </Field>
+          <SelectField
+            label="Sign-in"
+            help="The board opens the site in a new Chromium window in the Space and fills in the form there."
+            value={chosen}
+            onChange={setPicked}
+            options={list.map((s) => [s.id, `${s.origin} · ${s.username}${s.label ? ` (${s.label})` : ""} · ${profileName(s.profile_id)}`])}
+          />
           {done && (
             <div className="rounded bg-emerald-500/10 p-2 text-[12px] text-emerald-300">
               {done.submitted ? "Signed in" : "Filled in (no submit button found)"} as {done.username_hint}
@@ -194,9 +180,7 @@ export function SpaceSignInModal({ hostId, space, onClose }: { hostId: string; s
           )}
         </div>
       )}
-      {(action.error ?? resultError(result)) && (
-        <div className="mt-2 rounded bg-red-500/10 p-2 text-[12px] whitespace-pre-wrap text-red-300">{action.error ?? resultError(result)}</div>
-      )}
+      <ErrBox error={action.error ?? resultError(result)} className="mt-2" />
       <ModalFooter className="mt-5 flex justify-end gap-2">
         <Button variant="ghost" onClick={onClose}>
           {done ? "Done" : "Cancel"}

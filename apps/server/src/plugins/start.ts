@@ -6,14 +6,6 @@ import { PluginError, PluginHost, PluginImport } from "@huntaway/plugin"
 import type { Plugin, PluginHostShape, PluginImportShape, PluginParts } from "@huntaway/plugin"
 import { SECRETS_TABLE } from "./host.ts"
 
-// HE-34: starting one plugin (docs/plan/15-plugins.md, Its database): its folder in the data folder, its own SQLite
-// database brought up to date with its migrations, then its `make`, with its services. Any failure is the plugin's:
-// `Plugins` lists it with the error and the board carries on.
-
-/**
- * The board's tables each plugin may copy in its migrations (`PluginImport`): what the board had built in that the
- * plugin now does. `docs` is for the documents moving into a plugin of the docs project's (DOC, HE-34).
- */
 export const IMPORTABLE: Readonly<Record<string, ReadonlyArray<string>>> = {
   docs: [
     "docs",
@@ -29,7 +21,6 @@ export const IMPORTABLE: Readonly<Record<string, ReadonlyArray<string>>> = {
   ],
 }
 
-/** Where a plugin's things are: `<data>/plugins/<id>/`, its database `plugin.db` and its files `files/`. */
 export const pluginPaths = (root: string, id: string) => {
   const dir = `${root}/plugins/${id}`
   return { dir, database: `${dir}/plugin.db`, files: `${dir}/files` }
@@ -38,11 +29,6 @@ export const pluginPaths = (root: string, id: string) => {
 const Names = Schema.Array(Schema.Struct({ name: Schema.String }))
 const decodeNames = Schema.decodeUnknownEffect(Names)
 
-/**
- * Brings a plugin's database up to its migrations: each not yet recorded in `migrations`, in the order the plugin gives
- * them, in a transaction with its record. One recorded that the plugin no longer has (a newer build's) is left alone.
- * The names of those it applied.
- */
 export const migrate = Effect.fn("Plugins.migrate")(function* (plugin: Plugin, sql: SqlClient.SqlClient, importer: PluginImportShape) {
   yield* sql`CREATE TABLE IF NOT EXISTS migrations (name TEXT PRIMARY KEY, applied_at TEXT NOT NULL) STRICT`
   yield* sql`CREATE TABLE IF NOT EXISTS ${sql(SECRETS_TABLE)} (
@@ -71,14 +57,12 @@ export const migrate = Effect.fn("Plugins.migrate")(function* (plugin: Plugin, s
   return now
 })
 
-/** What `start` needs of the board. */
 export interface StartDeps {
   readonly root: string
   readonly host: (plugin: string, filesDir: string, sql: SqlClient.SqlClient) => PluginHostShape
   readonly importer: (plugin: string) => PluginImportShape
 }
 
-/** Opens a plugin's database (for the server's lifetime), migrates it and builds the plugin. */
 export const start = Effect.fn("Plugins.start")(function* (plugin: Plugin, deps: StartDeps) {
   const fs = yield* FileSystem.FileSystem
   const paths = pluginPaths(deps.root, plugin.id)
@@ -96,5 +80,4 @@ export const start = Effect.fn("Plugins.start")(function* (plugin: Plugin, deps:
   return parts
 })
 
-/** A failure while starting a plugin, in a line. */
 export const startMessage = (e: SqlError.SqlError | PluginError | { readonly message: string }): string => e.message

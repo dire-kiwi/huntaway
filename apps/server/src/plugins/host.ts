@@ -13,9 +13,6 @@ import { Runs } from "../runs/Runs.ts"
 import { HostSettings } from "../settings/HostSettings.ts"
 import { TaskRefs } from "../tasks/TaskRefs.ts"
 
-// HE-34: the board's services as a plugin sees them (`PluginHost`, docs/plan/15-plugins.md, The board's services):
-// plain values in, plain values out, its failures as `PluginError`s. One per plugin, made by `Plugins` as it starts it.
-
 export const asProfile = (p: Profile): PluginProfile => ({ id: p.id, name: p.name })
 export const asProject = (p: Project): PluginProject => ({ id: p.id, key: p.key, name: p.name, profile_id: p.profile_id, repo_path: p.repo_path })
 export const asTask = (t: Task): PluginTask => ({
@@ -28,22 +25,18 @@ export const asTask = (t: Task): PluginTask => ({
   project_id: t.project_id,
 })
 
-/** The table a plugin's secrets are kept in, in its own database (the board's, not the plugin's: it isn't migrated by it). */
 export const SECRETS_TABLE = "huntaway_secrets"
 
 const SecretRow = Schema.Struct({ value: Schema.String })
 const decodeSecrets = Schema.decodeUnknownEffect(Schema.Array(SecretRow))
 
-/** The board's address for links: its Public URL setting, else its own on this machine; no trailing `/`. */
 export const boardUrlOf = (publicUrl: string | null | undefined, port: number): string => {
   const set = publicUrl?.trim() ?? ""
   return (set === "" ? `http://127.0.0.1:${port}` : set).replace(/\/+$/, "")
 }
 
-/** A secret's profile key: '' for the plugin's own. */
 const key = (profile: string | null) => profile ?? ""
 
-/** What makes each plugin's `PluginHost`: the board's services, taken once. */
 export const makeHosts = Effect.gen(function* () {
   const identity = yield* Identity
   const listening = yield* Listening
@@ -54,7 +47,6 @@ export const makeHosts = Effect.gen(function* () {
   const runs = yield* Runs
   const events = yield* Events
 
-  // The bound port, not `--port`: a test server's `--port 0` would make every link (an upload URL, HE-63) `:0`.
   const boardUrl = Effect.zipWith(settings.get, listening.port, (s, port) => boardUrlOf(s.public_url, port))
 
   return (plugin: string, filesDir: string, sql: SqlClient.SqlClient): PluginHostShape => {

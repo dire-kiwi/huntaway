@@ -6,10 +6,18 @@ import { useEffect, useRef, useState, type ReactNode } from "react"
 import { browserShareAtom } from "../../state/prefs"
 import { IconButton } from "../ui"
 
-// HE-62: what both of the task's browsers (BrowserStream, BrowserWebview) show around their page: the address bar, the
-// empty pane, and the splitter beside the thread.
+export const isWeb = (url: string) => /^https?:/u.test(url)
+export const field = (v: unknown, key: string): unknown => (typeof v === "object" && v !== null ? Reflect.get(v, key) : undefined)
+export const textField = (v: unknown, key: string) => {
+  const x = field(v, key)
+  return typeof x === "string" ? x : typeof x === "number" ? String(x) : ""
+}
+export const numField = (v: unknown, key: string) => {
+  const x = field(v, key)
+  return typeof x === "number" && Number.isFinite(x) ? x : 0
+}
+export const retryDelay = (retries: number) => Math.min(10_000, 500 * 2 ** retries)
 
-/** What the address bar shows and does. */
 export interface AddressBar {
   readonly url: string
   readonly title: string
@@ -23,17 +31,14 @@ export interface AddressBar {
   readonly onReload: () => void
   readonly onStop: () => void
   readonly onClose: () => void
-  /** More buttons, before Close. */
   readonly extra?: ReactNode
 }
 
-/** Back, forward, reload, the address (typed and Enter to go; Escape puts the page's back), the extra buttons, close. */
 export function BrowserBar(bar: AddressBar) {
   const [input, setInput] = useState(bar.url)
   const [bad, setBad] = useState(false)
   const editing = useRef(false)
   const ref = useRef<HTMLInputElement>(null)
-  // The page's address shows unless the user has typed into the field (focusing it alone doesn't count).
   useEffect(() => {
     if (!editing.current) setInput(bar.url)
   }, [bar.url])
@@ -106,7 +111,6 @@ export function BrowserBar(bar: AddressBar) {
   )
 }
 
-/** What the pane shows with no page yet. */
 export function NoPage({ children }: { children?: ReactNode }) {
   return (
     <div className="flex h-full flex-col items-center justify-center gap-3 p-6 text-center text-[13px] text-muted">
@@ -123,17 +127,11 @@ export function NoPage({ children }: { children?: ReactNode }) {
 
 const clampShare = (n: number) => Math.min(0.8, Math.max(0.2, n))
 
-/**
- * How much of the task's width the browser pane takes beside the thread (half at first, kept for every task), and the
- * bar between them that's dragged to change it. While it's dragged a cover over the window keeps the pointer's moves
- * from the page in the pane, which would otherwise take them.
- */
 export function useBrowserShare() {
   const [saved, save] = useAtom(browserShareAtom)
   const [share, setShare] = useState(() => clampShare(Number(saved) || 0.5))
   const [dragging, setDragging] = useState(false)
   const bar = useRef<HTMLDivElement>(null)
-  // Measured once a drag starts; the share only moves during it.
   useEffect(() => {
     if (!dragging) return undefined
     const box = bar.current?.parentElement?.getBoundingClientRect()
@@ -161,9 +159,10 @@ export function useBrowserShare() {
       aria-orientation="vertical"
       title="Drag to resize the browser"
       onPointerDown={(e) => {
-        if (e.button !== 0) return
-        e.preventDefault()
-        setDragging(true)
+        if (e.button === 0) {
+          e.preventDefault()
+          setDragging(true)
+        }
       }}
       onDoubleClick={() => {
         setShare(0.5)

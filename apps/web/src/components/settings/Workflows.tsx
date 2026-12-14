@@ -7,25 +7,17 @@ import { useState } from "react"
 import { useBoard } from "../../state/board"
 import { useAction } from "../../state/mutation"
 import { Button, Toggle, ToggleField, useConfirm } from "../ui"
-import { rejectFailure } from "./agentTools/parts"
+import { rejectVoid } from "./parts"
 import { PRESETS, type Preset, type PresetSource } from "./workflows/presets"
 import { graphText } from "./workflows/text"
 import { WorkflowEditor } from "./workflows/WorkflowEditor"
 
-// Step 1 (docs/plan/09-frontend.md): the project's workflows are `workflowsAtom`, read again on `workflows_changed`, so
-// nothing here reloads them after a change. Every host has column nodes and keeps the Review tab's reviews out of
-// projects that use workflows, so the old version checks and the graphs for hosts before column nodes are gone.
-
-/** The project settings' Workflows tab: the project's workflows, each a graph of steps that runs on its tasks. */
 export function ProjectWorkflows({ project }: { project: Project }) {
   const hostId = project.host_id
   const view = useAtomValue(workflowsAtom({ host_id: hostId, project_id: project.id }))
   const list = view.data
-  // `replacesBoard`: creating it (on) switches the project to use workflows instead of the board's default.
   const [editing, setEditing] = useState<{ workflow: Workflow | null; name: string; graph: WorkflowGraph; replacesBoard: boolean } | null>(null)
-  // Who reviews and summarises its tasks: its own, or else its profile's.
   const profile = useBoard((s) => s.profiles.find((p) => p.host_id === project.host_id && p.id === project.profile_id))
-  // A switch's failure shows under the list until the next change; a delete's shows in its dialog.
   const [{ error: err }, act] = useAction()
   const [, runConfirmed] = useAction()
   const confirm = useConfirm()
@@ -36,15 +28,12 @@ export function ProjectWorkflows({ project }: { project: Project }) {
     reviewers: project.reviewers.length ? project.reviewers : (profile?.reviewers ?? []),
     summarizers: project.summarizers.length ? project.summarizers : (profile?.summarizers ?? []),
   }
-  // The project, its workflows and the lists that show them change with the events that follow.
-  /** Whether the project's workflows take its tasks across the board, instead of the board's own handling. */
   const switchToWorkflows = (on: boolean) => act(mutate("projects.update", hostId, { id: ProjectId.make(project.id), patch: { use_workflows: on } }))
   const start = (p: Preset) =>
     setEditing({ workflow: null, name: p.name === "Blank" ? "" : (p.title ?? p.name), graph: p.graph(settings), replacesBoard: p.replacesBoard === true })
   const edit = (w: Workflow) => setEditing({ workflow: w, name: w.name, graph: w.graph, replacesBoard: false })
   return (
     <div className="space-y-3" data-testid="workflows">
-      {/* What a workflow is, is in the tab's help (project/ProjectSettings.tsx). */}
       <div className="rounded-md border border-line/70 bg-raised/40 p-2.5" data-testid="use-workflows">
         <ToggleField
           checked={project.use_workflows}
@@ -97,7 +86,7 @@ export function ProjectWorkflows({ project }: { project: Project }) {
                     body: `Delete the workflow "${w.name}"? Its runs stop, and their output goes from the tasks' tabs.`,
                     action: "Delete workflow",
                     danger: true,
-                    onConfirm: () => runConfirmed(mutate("workflows.delete", hostId, { id: w.id })).then(rejectFailure),
+                    onConfirm: () => runConfirmed(mutate("workflows.delete", hostId, { id: w.id })).then(rejectVoid),
                   })
                 }
               >

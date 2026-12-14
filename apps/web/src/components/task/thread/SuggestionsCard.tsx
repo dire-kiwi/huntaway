@@ -1,12 +1,5 @@
-// A suggestions card (HE-61): the assistant, with suggest_task_actions, lists tasks it suggests doing something with
-// (move to Done, merge, remind me later…), each with its reason. Every row has a button for each action it offers (the
-// recommended one first, highlighted) and Leave it; a click does it on the board (`threads.actOnSuggestion`) and the row
-// says what was done. A move asks first what the same move on the board asks (`useConfirmDone`, `useConfirmTodos`).
-// Rows are settled one at a time, whenever the user gets to them: nothing waits on the card. Each row shows its task as
-// it is now, and opens it.
 import { mutate } from "@huntaway/client"
-import type { Status, SuggestionChoice, TaskSuggestion, TaskSuggestions } from "@huntaway/contracts"
-import { TaskId } from "@huntaway/contracts"
+import { TaskId, type Status, type SuggestionChoice, type TaskSuggestion, type TaskSuggestions } from "@huntaway/contracts"
 import { clsx } from "clsx"
 import { ListChecks, Loader2 } from "lucide-react"
 import { memo, useState } from "react"
@@ -16,18 +9,15 @@ import { openTaskModal } from "../../../state/route"
 import { useConfirmDone } from "../../board/ConfirmDone"
 import { useConfirmTodos, type TaskUpdateOptions } from "../../board/ConfirmTodos"
 import { statusLabel } from "../../board/StackedOn"
-import { Button } from "../../ui"
-import { localeString } from "../../ui/dates"
+import { Button, localeString } from "../../ui"
 import { useThread } from "./context"
 import { Frame, Outcome } from "./requestCards"
 
-/** What a reminder's time reads as on its button: a delay (`3d`) as "in 3d", a date as "on 2026-12-01". */
 const remindLabel = (at: string | null) => {
   const v = (at ?? "1d").trim()
   return /^(in\s)?\d+\s*[a-z]/i.test(v) && !/^\d{4}-/.test(v) ? `Remind me ${v.startsWith("in ") ? v : `in ${v}`}` : `Remind me on ${v}`
 }
 
-/** Each action's button. */
 const LABELS: { readonly [C in SuggestionChoice]: string } = {
   done: "Move to Done",
   wont_fix: "Close as won't fix",
@@ -39,9 +29,6 @@ const LABELS: { readonly [C in SuggestionChoice]: string } = {
   delete: "Delete",
   keep: "Leave it",
 }
-const label = (choice: SuggestionChoice, row: TaskSuggestion): string => (choice === "remind" ? remindLabel(row.remind_at) : LABELS[choice])
-
-/** What a settled row says was done. */
 const DONE: { readonly [C in SuggestionChoice]: string } = {
   done: "Moved to Done",
   wont_fix: "Closed as won't fix",
@@ -53,16 +40,16 @@ const DONE: { readonly [C in SuggestionChoice]: string } = {
   delete: "Deleted",
   keep: "Left as it is",
 }
-const done = (row: TaskSuggestion): string => {
+const MOVES_TO: { readonly [C in SuggestionChoice]?: Status } = { done: "done", wont_fix: "done", merge: "ready_for_merge", backlog: "backlog" }
+
+const label = (choice: SuggestionChoice, row: TaskSuggestion) => (choice === "remind" ? remindLabel(row.remind_at) : LABELS[choice])
+const done = (row: TaskSuggestion) => {
   const o = row.outcome
   if (!o) return ""
-  if (o.choice === "remind" && o.remind_at)
-    return `Reminder set for ${localeString(o.remind_at, { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}`
-  return DONE[o.choice]
+  return o.choice === "remind" && o.remind_at
+    ? `Reminder set for ${localeString(o.remind_at, { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}`
+    : DONE[o.choice]
 }
-
-/** The column each pick that moves its task moves it to (the server's `Suggestions` MOVES). */
-const MOVES_TO: { readonly [C in SuggestionChoice]?: Status } = { done: "done", wont_fix: "done", merge: "ready_for_merge", backlog: "backlog" }
 
 export const SuggestionsCard = memo(function SuggestionsCard({ itemId, data, hostId }: { itemId: string; data: TaskSuggestions; hostId: string }) {
   const threadId = useThread((t) => t.taskId)
@@ -88,10 +75,7 @@ function SuggestionRow({ row, index, itemId, threadId, hostId }: { row: TaskSugg
   const task = useBoard((s) => s.tasks[row.task_id])
   const [action, run] = useAction()
   const [doing, setDoing] = useState<SuggestionChoice | null>(null)
-  // Delete asks once more.
   const [confirm, setConfirm] = useState(false)
-  // A move asks first what the board's own moves ask: Done with work that isn't merged, closing a task others merge into
-  // or land after, leaving In progress with the agent's todo list unfinished.
   const { confirmDone, dialog: doneDialog } = useConfirmDone()
   const { confirmTodos, dialog: todosDialog } = useConfirmTodos()
   const asked = (choice: SuggestionChoice): Promise<TaskUpdateOptions | null> => {
@@ -122,7 +106,7 @@ function SuggestionRow({ row, index, itemId, threadId, hostId }: { row: TaskSugg
           {row.key}
         </button>
         <span className={clsx("min-w-0 truncate", settled ? "text-muted" : "text-fg")}>{task?.title ?? row.title}</span>
-        {task ? <span className="shrink-0 rounded bg-white/5 px-1.5 py-0.5 text-[11px] text-faint">{statusLabel(task)}</span> : null}
+        {task && <span className="shrink-0 rounded bg-white/5 px-1.5 py-0.5 text-[11px] text-faint">{statusLabel(task)}</span>}
         {settled && <Outcome tone={row.outcome?.choice === "keep" ? "plain" : "good"}>{done(row)}</Outcome>}
       </div>
       <div className="mt-0.5 text-[12.5px] whitespace-pre-wrap text-muted">{row.reason}</div>

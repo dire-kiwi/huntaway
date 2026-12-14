@@ -1,11 +1,11 @@
 import { clsx } from "clsx"
 import { Bell, BellRing, Check, CircleAlert, Hourglass, MonitorPlay, RotateCcw, Star } from "lucide-react"
-import { memo, type KeyboardEvent, type MouseEvent } from "react"
+import { memo, type MouseEvent } from "react"
 import { agentWaiting, backgroundIdle, isSettled, keyPrefix, unreadInReview, type HostProject as Project, type HostTask as Task } from "@huntaway/client"
-import { isDue, reminderLabel } from "../../ui/reminders"
-import { AgentIcon } from "../../ui/AgentIcon"
-import { ActivityTime, BranchIcon, ChecksMark, PrIcon, ResolutionBadge, RunningDot, StatusIcon, WaitReason } from "../../ui"
 import { ReviewBadge } from "../../task/Review"
+import { ActivityTime, BranchIcon, ChecksMark, PrIcon, ResolutionBadge, RunningDot, StatusIcon, WaitReason } from "../../ui"
+import { AgentIcon } from "../../ui/AgentIcon"
+import { isDue, reminderLabel } from "../../ui/reminders"
 
 const stop = (e: MouseEvent, fn: () => void) => {
   e.stopPropagation()
@@ -43,15 +43,8 @@ export const ThreadInboxItem = memo(function ThreadInboxItem({
   const wait = agentWaiting(task)
   const idle = backgroundIdle(task)
   const due = isDue(task, now)
-  const key = `${keyPrefix(task, project)}-${task.number}`
   const todoTotal = task.todos.length
-  const todoDone = todoTotal > 0 ? task.todos.filter((t) => t.status === "completed").length : 0
-
-  const onKeyDown = (e: KeyboardEvent) => {
-    if (e.target !== e.currentTarget || (e.key !== "Enter" && e.key !== " ")) return
-    e.preventDefault()
-    onSelect(task)
-  }
+  const todoDone = todoTotal ? task.todos.filter((t) => t.status === "completed").length : 0
 
   return (
     <div
@@ -60,7 +53,11 @@ export const ThreadInboxItem = memo(function ThreadInboxItem({
       aria-current={active ? "page" : undefined}
       data-thread-id={task.id}
       onClick={() => onSelect(task)}
-      onKeyDown={onKeyDown}
+      onKeyDown={(e) => {
+        if (e.target !== e.currentTarget || (e.key !== "Enter" && e.key !== " ")) return
+        e.preventDefault()
+        onSelect(task)
+      }}
       onContextMenu={(e) => onContextMenu(e, task)}
       className={clsx(
         "group relative cursor-pointer rounded-lg border px-2.5 transition-colors outline-none focus-visible:ring-1 focus-visible:ring-accent",
@@ -76,7 +73,6 @@ export const ThreadInboxItem = memo(function ThreadInboxItem({
                 : "border-line/70 bg-panel-2/70 hover:border-line-strong hover:bg-raised",
       )}
     >
-      {/* Row 1: status, key, project, state/time, and hover quick actions */}
       <div className="relative flex items-center gap-1.5 text-[11px] text-faint">
         <span className="relative flex shrink-0 items-center">
           <StatusIcon status={task.status} size={12} />
@@ -90,7 +86,7 @@ export const ThreadInboxItem = memo(function ThreadInboxItem({
           )}
         </span>
         <AgentIcon task={task} size={11} />
-        <span className="shrink-0 font-mono text-[10.5px]">{key}</span>
+        <span className="shrink-0 font-mono text-[10.5px]">{`${keyPrefix(task, project)}-${task.number}`}</span>
         {showProject && project && (
           <span className="min-w-0 truncate text-[10.5px] text-faint/90" title={project.name}>
             · {project.name}
@@ -98,7 +94,6 @@ export const ThreadInboxItem = memo(function ThreadInboxItem({
         )}
         {task.starred && !settled && <Star size={10} className="shrink-0 text-amber-300" fill="currentColor" aria-label="Pinned" />}
 
-        {/* Right-hand live state & time (fades out on hover to reveal quick actions) */}
         <span className="ml-auto flex shrink-0 items-center gap-1.5 tabular-nums transition-opacity group-hover:opacity-0 group-focus-within:opacity-0 touch:hidden">
           {attention && <CircleAlert size={11} className="text-st-attention" />}
           {!attention &&
@@ -113,7 +108,6 @@ export const ThreadInboxItem = memo(function ThreadInboxItem({
           <ActivityTime task={task} />
         </span>
 
-        {/* Hover quick actions */}
         <div
           className={clsx(
             "pointer-events-none absolute top-1/2 right-0 flex -translate-y-1/2 items-center gap-0.5 rounded-md pl-2 opacity-0 transition-opacity group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100 touch:pointer-events-auto touch:static touch:ml-auto touch:translate-y-0 touch:opacity-100",
@@ -121,32 +115,32 @@ export const ThreadInboxItem = memo(function ThreadInboxItem({
           )}
         >
           {!settled && (
-            <button
-              type="button"
-              title={task.starred ? "Unpin" : "Pin to top"}
-              aria-label={task.starred ? `Unpin ${task.title}` : `Pin ${task.title}`}
-              onClick={(e) => stop(e, () => onStar(task))}
-              className={clsx(
-                "flex h-5 w-5 items-center justify-center rounded text-faint hover:bg-white/10 hover:text-fg",
-                task.starred && "text-amber-300 hover:text-amber-200",
-              )}
-            >
-              <Star size={11} fill={task.starred ? "currentColor" : "none"} />
-            </button>
-          )}
-          {!settled && (
-            <button
-              type="button"
-              title="Snooze / set reminder"
-              aria-label={`Snooze ${task.title}`}
-              onClick={(e) => stop(e, () => onSnooze(task))}
-              className={clsx(
-                "flex h-5 w-5 items-center justify-center rounded text-faint hover:bg-white/10 hover:text-fg",
-                task.remind_at && "text-amber-300",
-              )}
-            >
-              <Bell size={11} />
-            </button>
+            <>
+              <button
+                type="button"
+                title={task.starred ? "Unpin" : "Pin to top"}
+                aria-label={task.starred ? `Unpin ${task.title}` : `Pin ${task.title}`}
+                onClick={(e) => stop(e, () => onStar(task))}
+                className={clsx(
+                  "flex h-5 w-5 items-center justify-center rounded text-faint hover:bg-white/10 hover:text-fg",
+                  task.starred && "text-amber-300 hover:text-amber-200",
+                )}
+              >
+                <Star size={11} fill={task.starred ? "currentColor" : "none"} />
+              </button>
+              <button
+                type="button"
+                title="Snooze / set reminder"
+                aria-label={`Snooze ${task.title}`}
+                onClick={(e) => stop(e, () => onSnooze(task))}
+                className={clsx(
+                  "flex h-5 w-5 items-center justify-center rounded text-faint hover:bg-white/10 hover:text-fg",
+                  task.remind_at && "text-amber-300",
+                )}
+              >
+                <Bell size={11} />
+              </button>
+            </>
           )}
           <button
             type="button"
@@ -164,7 +158,6 @@ export const ThreadInboxItem = memo(function ThreadInboxItem({
         </div>
       </div>
 
-      {/* Row 2: Thread title */}
       <div
         className={clsx(
           "mt-1 text-[12.5px] leading-snug",
@@ -179,7 +172,6 @@ export const ThreadInboxItem = memo(function ThreadInboxItem({
         {task.title}
       </div>
 
-      {/* Row 3: Contextual details for active cards */}
       {!compact && (
         <>
           {attention && task.attention_reason && (

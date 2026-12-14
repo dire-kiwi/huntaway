@@ -11,127 +11,95 @@ import { Questions, SETTLED } from "./Questions.ts"
 import type { Answer } from "./Questions.ts"
 import { UserMessages } from "./UserMessages.ts"
 
-// Answering a `request_user_input` card (the old mcp/questions.test.ts's `answer` cases): the answer is checked against
-// the question, the first one wins, and it is sent to the agent as the user's message through `Runs`.
-
-const requests = (task: TaskId) =>
-  Effect.map(
-    Effect.flatMap(Threads, (threads) => threads.stored(task)),
-    (s) => s.requests,
-  )
-
-/** The agent asks; the card's request id. */
+type McpEnv = Layer.Success<ReturnType<typeof TestMcp>>
+const is = <T>(a: T, b: T) => assert.strictEqual(a, b)
+const eq = <T>(a: T, b: T) => assert.deepStrictEqual(a, b)
+const requests = (task: TaskId) => Effect.flatMap(Threads, (threads) => Effect.map(threads.stored(task), (s) => s.requests))
 const ask = (agent: FakeAgent, args: Readonly<Record<string, unknown>>) =>
   Effect.gen(function* () {
     ok(yield* call(agent, "request_user_input", args))
-    const all = yield* requests(agent.run.task_id)
-    return all.at(-1)?.id ?? ""
+    return (yield* requests(agent.run.task_id)).at(-1)?.id ?? ""
   })
-
 const answer = (task: TaskId, id: string, choices: ReadonlyArray<string>, text: string | null) =>
   Effect.flatMap(Questions, (questions) => questions.answer(task, id, { choices, text } satisfies Answer))
-
-/** The tag of the error `effect` fails with. */
 const failure = <A, E extends { readonly _tag: string }, R>(effect: Effect.Effect<A, E, R>) => Effect.map(Effect.flip(effect), (e) => e._tag)
-
-/** Whether the task was sent `text`: steered into its run, or queued for after it. */
 const sent = (t: Task, text: string) => t.steering.some((s) => s.text === text) || t.queued_message === text
-
+const mkAgent = (name = "personal") => Effect.flatMap(profile(name), agentOf).pipe(Effect.map((me) => ({ me, task: me.run.task_id })))
 const noAgents = TestMcpOver().pipe(Layer.provideMerge(TestTools.layer), Layer.provideMerge(TestBoard({ noAgents: true })))
+const test = (name: string, f: () => Generator<Effect.Effect<unknown, object | string, McpEnv>, void, never>) =>
+  it.effect(name, () => Effect.gen(f).pipe(Effect.provide(TestMcp())))
+const testWith = <R, EL>(name: string, layer: Layer.Layer<R, EL>, f: () => Generator<Effect.Effect<unknown, object | string, R>, void, never>) =>
+  it.effect(name, () => Effect.gen(f).pipe(Effect.provide(layer)))
 
 describe("Questions.answer", () => {
-  it.effect("a question with options is answered from its card, once", () =>
-    Effect.gen(function* () {
-      const me = yield* agentOf(yield* profile("personal"))
-      const task = me.run.task_id
-      const id = yield* ask(me, { question: "Which colour?", options: [{ label: "Red", description: "Bold" }, { label: "Green" }] })
-      assert.strictEqual(yield* failure(answer(task, id, ["Blue"], null)), "AnswerInvalid")
-      assert.strictEqual(yield* failure(answer(task, id, ["Red", "Green"], null)), "AnswerInvalid")
-      assert.strictEqual(yield* failure(answer(task, id, ["Red"], "and blue")), "AnswerInvalid")
-      assert.strictEqual(yield* failure(answer(task, id, [], "  ")), "AnswerInvalid")
-      // Not another thread's.
-      const other = yield* agentOf(yield* profile("work"))
-      assert.strictEqual(yield* failure(answer(other.run.task_id, id, ["Red"], null)), "QuestionNotFound")
-      assert.strictEqual(yield* failure(answer(task, "legacy:999999", ["Red"], null)), "QuestionNotFound")
+  test("a question with options is answered from its card, once", function* () {
+    const { me, task } = yield* mkAgent()
+    const id = yield* ask(me, { question: "Which colour?", options: [{ label: "Red", description: "Bold" }, { label: "Green" }] })
+    for (const [choices, text] of [
+      [["Blue"], null],
+      [["Red", "Green"], null],
+      [["Red"], "and blue"],
+      [[], "  "],
+    ] as const) {
+      is(yield* failure(answer(task, id, choices, text)), "AnswerInvalid")
+    }
+    const other = yield* mkAgent("work")
+    is(yield* failure(answer(other.task, id, ["Red"], null)), "QuestionNotFound")
+    is(yield* failure(answer(task, "legacy:999999", ["Red"], null)), "QuestionNotFound")
+    assert.isTrue(sent(yield* answer(task, id, ["Red"], null), "> Which colour?\n\nRed"), "the answer is sent")
+    eq((yield* requests(task))[0]?.resolution, { outcome: "answer", answers: { q: ["Red"] } })
+    is(yield* failure(answer(task, id, ["Green"], null)), "QuestionClosed")
+  })
 
-      const t = yield* answer(task, id, ["Red"], null)
-      assert.isTrue(sent(t, "> Which colour?\n\nRed"), "the answer is sent")
-      const [q] = yield* requests(task)
-      assert.deepStrictEqual(q?.resolution, { outcome: "answer", answers: { q: ["Red"] } })
-      // A second answer (another tab's) isn't sent.
-      assert.strictEqual(yield* failure(answer(task, id, ["Green"], null)), "QuestionClosed")
-    }).pipe(Effect.provide(TestMcp())),
-  )
+  test("several answers, or one's own; and an answer settles the others", function* () {
+    const { me, task } = yield* mkAgent()
+    let id = yield* ask(me, { question: "Which?", options: ["A", "B", "C"], multi_select: true })
+    assert.isTrue(sent(yield* answer(task, id, ["C", "A", "A"], "and D,\nwith E"), "> Which?\n\n- C\n- A\n- and D,\n  with E"))
+    id = yield* ask(me, { question: "Pick one", options: ["X"], allow_other: false })
+    is(yield* failure(answer(task, id, [], "Y")), "AnswerInvalid")
+    id = yield* ask(me, { question: "What's the URL?" })
+    assert.isTrue(sent(yield* answer(task, id, [], "https://example.com"), "> What's the URL?\n\nhttps://example.com"))
+    eq(
+      (yield* requests(task)).map((r) => (r.resolution?.outcome === "answer" ? "answered" : r.resolution?.message)),
+      ["answered", SETTLED.replied, "answered"],
+    )
+  })
 
-  it.effect("several answers, or one's own; and an answer settles the others", () =>
-    Effect.gen(function* () {
-      const me = yield* agentOf(yield* profile("personal"))
-      const task = me.run.task_id
-      let id = yield* ask(me, { question: "Which?", options: ["A", "B", "C"], multi_select: true })
-      let t = yield* answer(task, id, ["C", "A", "A"], "and D,\nwith E")
-      assert.isTrue(sent(t, "> Which?\n\n- C\n- A\n- and D,\n  with E"))
-      // Only the options, when it doesn't take an answer of the user's own.
-      id = yield* ask(me, { question: "Pick one", options: ["X"], allow_other: false })
-      assert.strictEqual(yield* failure(answer(task, id, [], "Y")), "AnswerInvalid")
-      // Without options, any answer.
-      id = yield* ask(me, { question: "What's the URL?" })
-      t = yield* answer(task, id, [], "https://example.com")
-      assert.isTrue(sent(t, "> What's the URL?\n\nhttps://example.com"))
-      // That settles the one it was still waiting on as well.
-      assert.deepStrictEqual(
-        (yield* requests(task)).map((r) => (r.resolution?.outcome === "answer" ? "answered" : r.resolution?.message)),
-        ["answered", SETTLED.replied, "answered"],
-      )
-    }).pipe(Effect.provide(TestMcp())),
-  )
+  testWith("stays answerable until its answer is sent", noAgents, function* () {
+    const { me, task } = yield* mkAgent()
+    const id = yield* ask(me, { question: "Which?", options: ["A", "B"] })
+    yield* (yield* RunRepo).end(me.run.id, Timestamp.make("2026-11-12T00:00:00.000Z"))
+    eq(
+      [yield* failure(answer(task, id, ["A"], null)), (yield* requests(task))[0]?.resolution, yield* failure(answer(task, id, ["B"], null))],
+      ["SendRefused", undefined, "SendRefused"],
+    )
+  })
 
-  it.effect("stays answerable until its answer is sent", () =>
-    Effect.gen(function* () {
-      const me = yield* agentOf(yield* profile("personal"))
-      const task = me.run.task_id
-      const id = yield* ask(me, { question: "Which?", options: ["A", "B"] })
-      // The run ends, and no agent can start here: the answer can't be sent, so it can be given again.
-      yield* (yield* RunRepo).end(me.run.id, Timestamp.make("2026-11-12T00:00:00.000Z"))
-      assert.strictEqual(yield* failure(answer(task, id, ["A"], null)), "SendRefused")
-      assert.isUndefined((yield* requests(task))[0]?.resolution)
-      assert.strictEqual(yield* failure(answer(task, id, ["B"], null)), "SendRefused")
-    }).pipe(Effect.provide(noAgents)),
-  )
+  test("a question the conversation has moved past isn't answered", function* () {
+    const { me, task } = yield* mkAgent()
+    const id = yield* ask(me, { question: "Which?", options: ["A", "B"] })
+    yield* (yield* Threads).userMessage(task, "Merge it", { auto: true })
+    eq([yield* failure(answer(task, id, ["A"], null)), (yield* requests(task))[0]?.resolution], ["QuestionClosed", undefined])
+  })
 
-  it.effect("a question the conversation has moved past isn't answered", () =>
-    Effect.gen(function* () {
-      const me = yield* agentOf(yield* profile("personal"))
-      const task = me.run.task_id
-      const id = yield* ask(me, { question: "Which?", options: ["A", "B"] })
-      // A message that doesn't settle it as the user's reply does (the board's own, say).
-      yield* (yield* Threads).userMessage(task, "Merge it", { auto: true })
-      assert.strictEqual(yield* failure(answer(task, id, ["A"], null)), "QuestionClosed")
-      assert.isUndefined((yield* requests(task))[0]?.resolution)
-    }).pipe(Effect.provide(TestMcp())),
-  )
-
-  // HE-102: the agent never reads an `/output-style` alone, so it answers nothing.
-  it.effect("an /output-style alone leaves its questions open; one with a message after it settles them", () =>
-    Effect.gen(function* () {
-      const me = yield* agentOf(yield* profile("personal"))
-      const task = me.run.task_id
+  testWith(
+    "an /output-style alone leaves its questions open; one with a message after it settles them",
+    UserMessages.layer.pipe(Layer.provideMerge(TestMcp())),
+    function* () {
+      const { me, task } = yield* mkAgent()
       yield* ask(me, { question: "Which?", options: ["A", "B"] })
       const messages = yield* UserMessages
       yield* messages.send(task, "/output-style Explanatory")
       assert.isUndefined((yield* requests(task))[0]?.resolution)
       yield* messages.send(task, "/output-style Explanatory\n\nuse A")
-      assert.strictEqual((yield* requests(task))[0]?.resolution?.message, SETTLED.replied)
-    }).pipe(Effect.provide(UserMessages.layer.pipe(Layer.provideMerge(TestMcp())))),
+      is((yield* requests(task))[0]?.resolution?.message, SETTLED.replied)
+    },
   )
 
-  it.effect("a reply in the thread settles its questions, which can't be answered after", () =>
-    Effect.gen(function* () {
-      const me = yield* agentOf(yield* profile("personal"))
-      const task = me.run.task_id
-      const id = yield* ask(me, { question: "Which?", options: ["A", "B"] })
-      yield* (yield* Questions).settle(task, "replied")
-      assert.strictEqual((yield* requests(task))[0]?.resolution?.message, SETTLED.replied)
-      assert.strictEqual(yield* failure(answer(task, id, ["A"], null)), "QuestionClosed")
-    }).pipe(Effect.provide(TestMcp())),
-  )
+  test("a reply in the thread settles its questions, which can't be answered after", function* () {
+    const { me, task } = yield* mkAgent()
+    const id = yield* ask(me, { question: "Which?", options: ["A", "B"] })
+    yield* (yield* Questions).settle(task, "replied")
+    eq([(yield* requests(task))[0]?.resolution?.message, yield* failure(answer(task, id, ["A"], null))], [SETTLED.replied, "QuestionClosed"])
+  })
 })

@@ -1,14 +1,15 @@
-// Pens (HA-285): the profile board's tabs, one for each active pen (HA-291), beside All and its Active and Inactive views
-// (HA-292); the menus that move tasks between pens; the button that opens the profile's pens thread, which arranges them
-// as the user asks; (HA-293) the button and menu item that open a pen's own thread, which works on its tasks; and the
-// label in its pen's colour over a card whose task is in a pen (HA-294).
 import { clsx } from "clsx"
-import { CirclePause, CirclePlay, MessageSquare, MessagesSquare, Plus, Fence } from "lucide-react"
-import { memo, useMemo, useState, type DragEvent, type FormEvent, type MouseEvent } from "react"
-import { Effect, Exit } from "effect"
+import { Effect } from "effect"
 import type { AtomRegistry } from "effect/reactivity"
-import { useShallow } from "../boardHelpers"
+import { CirclePause, CirclePlay, Fence, MessageSquare, MessagesSquare, Plus } from "lucide-react"
+import { memo, useMemo, useState, type DragEvent, type MouseEvent } from "react"
 import { type CallError, PEN_COLOR_NAMES, PEN_COLORS, type HostTask as Task } from "@huntaway/client"
+import { board, useBoard } from "../../state/board"
+import { navigate } from "../../state/route"
+import { after } from "../../state/timers"
+import { profileNameOf, useShallow } from "../boardHelpers"
+import { PromptModal } from "../layout/TitleModal"
+import { Button, ContextMenu, errorText, RunningDot, useConfirm, type MenuItem } from "../ui"
 import {
   ACTIVE_VIEW,
   attempt,
@@ -26,27 +27,19 @@ import {
   penLabel,
   penStyle,
   penTabs,
-  type PenRefused,
   saveTab,
   settled,
   tabOf,
+  type PenRefused,
   type PenTab,
 } from "./penModel"
-import { useAction } from "../../state/mutation"
-import { navigate } from "../../state/route"
-import { after } from "../../state/timers"
-import { profileNameOf } from "../boardHelpers"
-import { Button, ContextMenu, errorText, Input, Modal, ModalFooter, RunningDot, useConfirm, type MenuItem } from "../ui"
-import { board, useBoard } from "../../state/board"
 
-/** A profile's pen tabs (merged across its hosts), `profiles` being the profile on each host as `<host>:<profile id>`. */
 export function usePenTabs(profiles: Set<string>): PenTab[] {
   const pens = useBoard((s) => s.pens)
   const local = useBoard((s) => s.localHostId)
   return useMemo(() => penTabs(pens, profiles, local), [pens, profiles, local])
 }
 
-/** The pen tabs of the profile a task is in (by its name, on every host). */
 function tabsFor(t: Task): PenTab[] {
   const s = board.get()
   const name = profileNameOf(s, t)
@@ -54,10 +47,6 @@ function tabsFor(t: Task): PenTab[] {
   return penTabs(s.pens, ids, s.localHostId)
 }
 
-/**
- * The menu items that move a task into one of its profile's pens (the active ones, and the one it's in), out of its
- * pen, or into a new one (`onNew`): all the picked tasks if it's one of several, else just it.
- */
 export function penItems(task: Task, picked: Task[], onError: (msg: string) => void, onNew: (tasks: Task[]) => void, prefix = "Pen: "): MenuItem[] {
   if (!canPen(task)) return []
   const among = picked.length > 1 && picked.some((t) => t.id === task.id)
@@ -86,7 +75,6 @@ export function penItems(task: Task, picked: Task[], onError: (msg: string) => v
   return items
 }
 
-/** Asks for a pen's name, to make one (and put `tasks` in it) or rename one. */
 export function PenNameModal({
   title,
   initial = "",
@@ -97,50 +85,25 @@ export function PenNameModal({
   title: string
   initial?: string | undefined
   action: string
-  /** What saving it does (the dialog closes once it has, and shows why it failed if it did). */
   onSave: (name: string) => Effect.Effect<void, CallError<"tasks.update" | "pens.create" | "pens.update"> | PenRefused, AtomRegistry.AtomRegistry>
   onClose: () => void
 }) {
-  const [name, setName] = useState(initial)
-  const [{ busy, error: err }, run] = useAction()
-  const submit = (e?: FormEvent) => {
-    e?.preventDefault()
-    const n = name.trim()
-    if (!n || busy) return
-    if (n === initial) return onClose()
-    void run(onSave(n)).then((exit) => {
-      if (Exit.isSuccess(exit)) onClose()
-    })
-  }
   return (
-    <Modal title={title} onClose={onClose} onSubmit={submit} width="max-w-md">
-      <form onSubmit={submit} className="space-y-3">
-        <Input
-          autoFocus
-          value={name}
-          aria-label="Pen name"
-          placeholder="Today, Parked, Billing rework…"
-          onChange={(e) => setName(e.target.value)}
-          onFocus={(e) => e.currentTarget.select()}
-        />
-        <div className="text-[12px] text-faint">A pen holds tasks from any of the profile's projects, and shows as a tab on its board.</div>
-        <ModalFooter className="space-y-3">
-          {err && <div className="text-xs text-red-400">{err}</div>}
-          <div className="flex justify-end gap-2">
-            <Button type="button" variant="ghost" onClick={onClose}>
-              Cancel
-            </Button>
-            <Button type="submit" variant="primary" disabled={busy || !name.trim()}>
-              {action}
-            </Button>
-          </div>
-        </ModalFooter>
-      </form>
-    </Modal>
+    <PromptModal
+      title={title}
+      initial={initial}
+      ariaLabel="Pen name"
+      placeholder="Today, Parked, Billing rework…"
+      selectOnFocus
+      width="max-w-md"
+      submitLabel={action}
+      note="A pen holds tasks from any of the profile's projects, and shows as a tab on its board."
+      onSave={(n) => (n === initial ? Effect.void : onSave(n))}
+      onClose={onClose}
+    />
   )
 }
 
-/** The pen items in a submenu of their own, "Pen" (none, where the task can't go in one). */
 export function penMenu(task: Task, picked: Task[], onError: (msg: string) => void, onNew: (tasks: Task[]) => void, divider = false): MenuItem[] {
   const items = penItems(task, picked, onError, onNew, "")
   return items.length
@@ -155,14 +118,12 @@ export function penMenu(task: Task, picked: Task[], onError: (msg: string) => vo
     : []
 }
 
-/** The dialog that makes a pen and moves tasks into it, for penItems' `onNew`. */
 export function useNewPen(onError: (msg: string) => void) {
   const [tasks, setTasks] = useState<Task[] | null>(null)
   const dialog = tasks && (
     <PenNameModal
       title={tasks.length > 1 ? `Put ${tasks.length} tasks in a new pen` : "Put the task in a new pen"}
       action="Create pen"
-      // Why it failed shows on the board, as for the menus' moves: the dialog closes either way.
       onSave={(name) => moveToPen(tasks, name).pipe(Effect.catch((e) => Effect.sync(() => onError(errorText(e)))))}
       onClose={() => setTasks(null)}
     />
@@ -170,11 +131,6 @@ export function useNewPen(onError: (msg: string) => void) {
   return { newPen: setTasks, dialog }
 }
 
-/**
- * The profile board's tab bar: All, its Active and Inactive views (HA-292), then a tab for each active pen. A task dropped on a tab goes into its pen (or on All,
- * out of its pen). Right-click a tab to rename it, mark it inactive, move or delete it; _N inactive_ lists the inactive
- * ones, to mark one active again.
- */
 export function PenTabs({
   profile,
   profiles,
@@ -184,25 +140,20 @@ export function PenTabs({
   counts,
 }: {
   profile: string
-  /** The profile on each host, as `<host>:<profile id>`. */
   profiles: Set<string>
   tabs: PenTab[]
-  /** The tab shown (its key), "" for All, or the Active or Inactive view. */
   selected: string
   onSelect: (key: string) => void
-  /** How many tasks each tab has on the board, by key ("" for All). */
   counts: Map<string, number>
 }) {
   const hosts = useBoard((s) => s.hosts)
   const [err, setErr] = useState<string | null>(null)
-  // A tab's menu, its colours (`colors`), or the inactive tabs.
   const [menu, setMenu] = useState<{ x: number; y: number; tab?: PenTab | undefined; colors?: boolean | undefined; inactive?: boolean | undefined } | null>(
     null,
   )
   const [naming, setNaming] = useState<{ tab?: PenTab | undefined } | null>(null)
   const [over, setOver] = useState<string | null>(null)
   const { ask, dialog } = useConfirm()
-  // The profile on each host that has pens, by host id.
   const byHost = useMemo(() => {
     const m = new Map<string, string>()
     for (const k of profiles) {
@@ -212,14 +163,12 @@ export function PenTabs({
     }
     return m
   }, [profiles, hosts])
-  // The pens whose own threads are running, as `<host>:<pen id>`.
   const runningKeys = useBoard((s) =>
     s.pens
       .filter((p) => p.thread_id && s.tasks[p.thread_id]?.running && s.tasks[p.thread_id]?.host_id === p.host_id)
       .map((p) => `${p.host_id}:${p.id}`)
       .join(" "),
   )
-  // The profile's pens thread is running.
   const pensThreadRunning = useBoard((s) =>
     Object.values(s.tasks).some((t) => t.task_type === "pens" && t.running && profiles.has(`${t.host_id}:${t.profile_id}`)),
   )
@@ -238,29 +187,17 @@ export function PenTabs({
   }
   const onDrop = (e: DragEvent, tab: PenTab | null) => {
     e.preventDefault()
+    e.stopPropagation()
     setOver(null)
     const task = board.get().tasks[e.dataTransfer.getData("text/task-id")]
-    // A drag stops at a tab, so the column it came from doesn't take it as a drop on itself.
-    e.stopPropagation()
     if (task) attempt(moveToPen([task], tab?.name ?? null), fail)
   }
-  const onTabMenu = (e: MouseEvent, tab?: PenTab) => {
-    e.preventDefault()
-    setMenu({ x: e.clientX, y: e.clientY, tab })
-  }
-
   const tabMenu = (tab: PenTab): MenuItem[] => {
     const i = tabs.indexOf(tab)
     return [
       { label: "Open its thread", onSelect: () => void settled(openPenThread(tab)).catch(fail) },
       { label: "Rename…", divider: true, onSelect: () => setNaming({ tab }) },
-      // The menu closes as an item is picked, so the colours open in a menu of their own where it was.
-      {
-        label: "Colour…",
-        onSelect: () => {
-          after(0, () => menu && setMenu({ x: menu.x, y: menu.y, tab, colors: true }))
-        },
-      },
+      { label: "Colour…", onSelect: () => void after(0, () => menu && setMenu({ x: menu.x, y: menu.y, tab, colors: true })) },
       {
         label: tab.active ? "Mark inactive" : "Mark active",
         onSelect: () => {
@@ -289,7 +226,6 @@ export function PenTabs({
       },
     ]
   }
-
   const tabButton = (key: string, label: string, tab: PenTab | null) => (
     <button
       key={key || "all"}
@@ -300,9 +236,15 @@ export function PenTabs({
           ? `The ${tab.name} pen: drop a task here to put it in it; right-click (or click it again) for more`
           : "Every task: drop one here to take it out of its pen"
       }
-      // The open pen's tab opens its menu, for touch screens, which have no right-click.
       onClick={(e) => (tab && selected === key ? setMenu({ x: e.clientX, y: e.clientY, tab }) : onSelect(key))}
-      onContextMenu={tab ? (e) => onTabMenu(e, tab) : undefined}
+      onContextMenu={
+        tab
+          ? (e: MouseEvent) => {
+              e.preventDefault()
+              setMenu({ x: e.clientX, y: e.clientY, tab })
+            }
+          : undefined
+      }
       onDragOver={(e) => onDragOver(e, key)}
       onDragLeave={() => setOver((o) => (o === key ? null : o))}
       onDrop={(e) => onDrop(e, tab)}
@@ -318,8 +260,6 @@ export function PenTabs({
       <span className="text-[11px] text-faint">{counts.get(key) ?? 0}</span>
     </button>
   )
-
-  // The views under All (HA-292), which tasks aren't dropped on.
   const viewButton = (key: string, label: string, Icon: typeof CirclePlay, title: string) => (
     <button
       key={key}
@@ -409,7 +349,16 @@ export function PenTabs({
           title={menu.tab ? (menu.colors ? `The ${menu.tab.name} pen's colour` : menu.tab.name) : menu.inactive ? "Mark a pen active" : undefined}
           items={
             menu.tab && menu.colors
-              ? colorMenu(menu.tab, fail)
+              ? PEN_COLOR_NAMES.map((c) => ({
+                  label: (
+                    <span className="flex items-center gap-2">
+                      <span className="h-3 w-3 rounded-full" style={{ backgroundColor: PEN_COLORS[c].base }} />
+                      <span className="capitalize">{c}</span>
+                    </span>
+                  ),
+                  checked: menu.tab?.color === c,
+                  onSelect: () => menu.tab && attempt(changeTab(menu.tab, { color: c }), fail),
+                }))
               : menu.tab
                 ? tabMenu(menu.tab)
                 : inactive.map((t) => ({
@@ -434,14 +383,7 @@ export function PenTabs({
           action={naming.tab ? "Rename" : "Create pen"}
           onSave={(name) => {
             const renamed = naming.tab
-            if (renamed)
-              return changeTab(renamed, { name }).pipe(
-                Effect.tap(() =>
-                  Effect.sync(() => {
-                    if (selected === renamed.key) onSelect(penKey(name))
-                  }),
-                ),
-              )
+            if (renamed) return changeTab(renamed, { name }).pipe(Effect.tap(() => Effect.sync(() => selected === renamed.key && onSelect(penKey(name)))))
             return createPen(byHost, name).pipe(Effect.tap(() => Effect.sync(() => onSelect(penKey(name)))))
           }}
           onClose={() => setNaming(null)}
@@ -452,7 +394,6 @@ export function PenTabs({
   )
 }
 
-/** How many of `tasks` each tab has, by key, "" (All) for all of them, and the Active and Inactive views theirs. */
 export function tabCounts(tabs: PenTab[], tasks: Task[]): Map<string, number> {
   const m = new Map<string, number>([
     ["", tasks.length],
@@ -468,30 +409,6 @@ export function tabCounts(tabs: PenTab[], tasks: Task[]): Map<string, number> {
   return m
 }
 
-/** The menu of a tab's colours: picking one gives it to each of its pens. */
-function colorMenu(tab: PenTab, fail: (msg: string) => void): MenuItem[] {
-  return PEN_COLOR_NAMES.map((c) => ({
-    label: (
-      <span className="flex items-center gap-2">
-        <span className="h-3 w-3 rounded-full" style={{ backgroundColor: PEN_COLORS[c].base }} />
-        <span className="capitalize">{c}</span>
-      </span>
-    ),
-    checked: tab.color === c,
-    onSelect: () => attempt(changeTab(tab, { color: c }), fail),
-  }))
-}
-
-/** Opens the profile's board on a pen's tab. */
-function openPen(profile: string, key: string) {
-  saveTab(profile, key)
-  navigate({ name: "profile", profile })
-}
-
-/**
- * The label over a card whose task is in a pen (HA-294): the pen's name in its colour, as its tab has it. Clicking it
- * opens the pen's tab: with `onOpen` on the board it's on (a profile's), else on the profile's board.
- */
 export const CardPenLabel = memo(function CardPenLabel({ task, onOpen }: { task: Task; onOpen?: ((key: string) => void) | undefined }) {
   const label = useBoard(useShallow((s) => penLabel(s, task)))
   if (!label) return null
@@ -505,7 +422,10 @@ export const CardPenLabel = memo(function CardPenLabel({ task, onOpen }: { task:
       onClick={(e) => {
         e.stopPropagation()
         if (onOpen) onOpen(label.key)
-        else openPen(label.profile, label.key)
+        else {
+          saveTab(label.profile, label.key)
+          navigate({ name: "profile", profile: label.profile })
+        }
       }}
     >
       <Fence size={10} className="shrink-0" />

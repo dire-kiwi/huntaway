@@ -1,32 +1,16 @@
+import { useAtomRefresh, useAtomValue } from "@effect/atom-react"
+import { hostSocketUrl, mutate, query, type HostTask as Task } from "@huntaway/client"
+import type { TerminalStatus, TerminalTool } from "@huntaway/contracts"
 import { FitAddon } from "@xterm/addon-fit"
 import { WebLinksAddon } from "@xterm/addon-web-links"
 import { Terminal as XTerm, type ITheme } from "@xterm/xterm"
-import { Loader2, RotateCcw, Square, SquareTerminal, TerminalSquare, X } from "lucide-react"
-import { useAtomRefresh, useAtomValue } from "@effect/atom-react"
 import { Effect, Exit } from "effect"
+import { Loader2, RotateCcw, Square, SquareTerminal, TerminalSquare, X } from "lucide-react"
 import { useEffect, useRef, useState } from "react"
-import { hostSocketUrl, mutate, query, type HostTask as Task } from "@huntaway/client"
-import type { TerminalStatus, TerminalTool } from "@huntaway/contracts"
 import { exitError, useAction } from "../../state/mutation"
 import { after } from "../../state/timers"
 import { Button, copyText, parseJson, resultError, resultValue, toJson } from "../ui"
 
-/**
- * A task's tmux session on its host, in xterm.js. The session lives on the host, so leaving
- * the page (or restarting the server) doesn't end it; reconnecting picks it up again.
- * With `tool`, the session runs one of the host's terminal tools instead of a shell; it lasts
- * while the board keeps it open (see terminalTools.ts) and `onClose` ends it.
- *
- * Wire format: binary frames carry terminal output and input; JSON text frames carry
- * `ready` and `ping` (server), `resize`, `ack` and `pong` (client). We acknowledge output once xterm has
- * processed it, and the server pauses while too much is unacknowledged.
- *
- * The socket is `/api/terminal/<ticket>` on the task's host, with a ticket from `terminal.open` asked for each connection
- * (docs/plan/05-protocol.md): on the page's own server for its own tasks (vite proxies `/api` in development), and
- * through the hub's relay, with a relay ticket for that path, for a task on another host (HE-74).
- */
-
-/** The terminal's socket for `ticket` on `host`. */
 const terminalUrl = (host: Task["host_id"], ticket: string, cols: number, rows: number) =>
   hostSocketUrl(host, `/api/terminal/${encodeURIComponent(ticket)}`, `?cols=${cols}&rows=${rows}`)
 
@@ -55,15 +39,11 @@ const THEME: ITheme = {
 }
 
 const FONT_FAMILY = '"JetBrains Mono Variable", "Symbols Nerd Font Mono", monospace'
-
-/** Wait for the bundled font before xterm measures its cells. */
 const terminalFont: Promise<unknown> = document.fonts?.load('13px "JetBrains Mono Variable"').catch(() => {}) ?? Promise.resolve()
 
 type Conn = { state: "connecting" } | { state: "open" } | { state: "ended" } | { state: "error"; message: string }
-
 type Props = { task: Task; active: boolean; tool?: TerminalTool; onClose?: () => void }
 
-/** Starting over (Restart, Reconnect) is a fresh pane: a new terminal on a new connection. */
 export function TerminalPane(props: Props) {
   const [attempt, setAttempt] = useState(0)
   return <Pane key={attempt} {...props} again={() => setAttempt((n) => n + 1)} />
@@ -73,23 +53,19 @@ function Pane({ task, active, tool, onClose, again }: Props & { again: () => voi
   const toolId = tool?.id
   const statusAtom = query("terminal.status", task.host_id, { task_id: task.id, tool: toolId ?? null })
   const read = useAtomValue(statusAtom)
-  // Read again as the connection changes (it runs once attached, and may have ended).
   const loadStatus = useAtomRefresh(statusAtom)
   const failed = resultError(read)
-  // Unreachable for a moment (e.g. restarting): keep what we knew and let the socket retry.
   const status: TerminalStatus | null =
     resultValue(read) ?? (failed === null ? null : { available: false, running: false, cwd: null, reason: failed, tool: null })
   const [conn, setConn] = useState<Conn>({ state: "connecting" })
   const box = useRef<HTMLDivElement>(null)
   const view = useRef<{ term: XTerm; fit: FitAddon } | null>(null)
   const available = status?.available
-  // The ticket for each connection, and ending the session.
   const [, run] = useAction()
 
   useEffect(() => {
     const el = box.current
     if (!available || !el) return undefined
-    // What the connection keeps between its callbacks.
     const at: {
       disposed: boolean
       ws: WebSocket | null
@@ -105,7 +81,6 @@ function Pane({ task, active, tool, onClose, again }: Props & { again: () => voi
     }
     const encoder = new TextEncoder()
     const cleanups: (() => void)[] = []
-
     const send = (data: string | Uint8Array<ArrayBuffer>) => {
       if (at.ws?.readyState === WebSocket.OPEN) at.ws.send(data)
     }
@@ -121,17 +96,12 @@ function Pane({ task, active, tool, onClose, again }: Props & { again: () => voi
       else at.cancelAck ??= after(5, flushAck)
     }
 
-    // Created once the font is in, since xterm measures it only once, and a frame later:
-    // StrictMode's mount/unmount/mount shouldn't start xterm's timers on a terminal that is
-    // disposed straight away.
     void terminalFont.then(() => {
       if (at.disposed) return
       at.frame = requestAnimationFrame(() => {
         if (at.disposed) return
         const term = new XTerm({
           cursorBlink: true,
-          // Same text setup as kiwi-code: the bundled variable JetBrains Mono, with Nerd Font
-          // symbols as a fallback.
           fontFamily: FONT_FAMILY,
           fontSize: 13,
           fontWeight: "400",
@@ -139,11 +109,9 @@ function Pane({ task, active, tool, onClose, again }: Props & { again: () => voi
           letterSpacing: 0,
           lineHeight: 1.28,
           macOptionIsMeta: true,
-          // Keep explicit colours (e.g. RGB black) readable on the background.
           minimumContrastRatio: 4.5,
           overviewRulerWidth: 0,
           rightClickSelectsWord: true,
-          // tmux keeps the history.
           scrollback: 1000,
           theme: THEME,
         })
@@ -151,15 +119,12 @@ function Pane({ task, active, tool, onClose, again }: Props & { again: () => voi
         term.loadAddon(fit)
         term.loadAddon(new WebLinksAddon())
         term.open(el)
-        // Use xterm's DOM renderer: canvas allocation failures abort startup, and the
-        // canvas addon has no recovery for a lost rendering context.
         view.current = { term, fit }
         cleanups.push(() => {
           view.current = null
           term.dispose()
         })
 
-        // Copying in tmux (mouse selection, copy mode) arrives as OSC 52.
         term.parser.registerOscHandler(52, (data) => {
           const b64 = data.slice(data.indexOf(";") + 1)
           if (b64 && b64 !== "?") {
@@ -175,15 +140,12 @@ function Pane({ task, active, tool, onClose, again }: Props & { again: () => voi
           if (e.type !== "keydown") return true
           const mod = e.ctrlKey || e.metaKey
           const key = e.key.toLowerCase()
-          // Ctrl+C copies when there is a selection, and is ^C otherwise.
           if (mod && key === "c" && term.hasSelection()) {
             copyText(term.getSelection())
             term.clearSelection()
             return false
           }
-          // Let the browser's paste event reach xterm instead of sending ^V.
-          if ((mod && key === "v") || (e.shiftKey && key === "insert")) return false
-          return true
+          return !((mod && key === "v") || (e.shiftKey && key === "insert"))
         })
 
         term.onData((d) => send(encoder.encode(d)))
@@ -197,7 +159,6 @@ function Pane({ task, active, tool, onClose, again }: Props & { again: () => voi
         cleanups.push(() => ro.disconnect())
         void document.fonts?.ready.then(() => !at.disposed && refit())
 
-        // Dropped (network, server restart): tmux repaints the screen when we re-attach, to a terminal reset first.
         const retry = (message: string) => {
           if (at.retries >= 6) return changed({ state: "error", message })
           at.retries++
@@ -214,11 +175,8 @@ function Pane({ task, active, tool, onClose, again }: Props & { again: () => voi
           sock.binaryType = "arraybuffer"
           at.ws = sock
           let unstable: (() => void) | undefined
-          // The size again once the session has said something: a host may lose a resize that arrives while its terminal
-          // starts (one before HE-74's fix to its pty helper), and a relayed socket's URL carries no size (HE-74).
           let sized = false
           sock.addEventListener("open", () => {
-            // Attached for a while: a drop after that starts its retries over.
             unstable = after("5 seconds", () => (at.retries = 0))
             sendSize()
           })
@@ -250,7 +208,6 @@ function Pane({ task, active, tool, onClose, again }: Props & { again: () => voi
             else retry(e.reason || "Can't reach the terminal")
           })
         }
-        // A ticket for each connection (it opens one socket, once).
         const connect = () => {
           refit()
           setConn({ state: "connecting" })
@@ -277,7 +234,6 @@ function Pane({ task, active, tool, onClose, again }: Props & { again: () => voi
     }
   }, [available, task.host_id, task.id, toolId, loadStatus, run])
 
-  // Coming back to the tab, or once attached: the size may have changed while it was hidden.
   const attached = conn.state === "open"
   useEffect(() => {
     if (!active || !attached) return undefined

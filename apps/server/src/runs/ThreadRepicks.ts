@@ -11,12 +11,6 @@ import { TaskRepo } from "../tasks/TaskRepo.ts"
 import { LaunchFacts } from "./LaunchFacts.ts"
 import { RunRepo } from "./RunRepo.ts"
 
-// HE-162: what runs registers with `ThreadRepick` (profiles), which `Profiles.update`, a config's deletion and settings
-// sync ask once a profile's picks have changed (the old `repick_threads`): its threads in no project that haven't started a
-// conversation and aren't running start on what it picks for them now (`LaunchFacts.threadStart`): the assistant and its
-// routine threads, with the model and effort for their agent, and the pens' threads. Under each thread's lock, as
-// `Runs.newSession` re-picks.
-
 const idRows = rowsOf(Schema.Struct({ id: TaskId, task_type: Schema.NullOr(Schema.String) }))
 
 export const ThreadRepicks = Layer.effectDiscard(

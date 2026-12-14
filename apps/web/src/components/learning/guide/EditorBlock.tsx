@@ -1,24 +1,60 @@
-// HE-137: a code editor in a guide's page, on a real file (docs/plan/16-learning.md, "Editors and files"): one of the
-// project's repository, or of the subject's thread's folder. The file is read here; the editor itself (Monaco, with
-// the host's language server) is a chunk of its own, loaded when the first editor is shown, and the file shows plain
-// until it has.
 import { useAtomValue } from "@effect/atom-react"
 import { callRpc } from "@huntaway/client"
-import { EDITOR_LINES, fileRefText, parseEditorFence, type EditorBlock as EditorSpec, type GuideFile } from "@huntaway/contracts"
+import {
+  EDITOR_LINES,
+  fileRefText,
+  parseEditorFence,
+  type EditorBlock as EditorSpec,
+  type GuideComment,
+  type GuideFile,
+  type GuideFileRef,
+  type SubjectId,
+} from "@huntaway/contracts"
 import { Result } from "effect"
 import { Atom } from "effect/reactivity"
 import { FileCode2 } from "lucide-react"
-import { lazy, Suspense, useMemo, useState, type ReactNode } from "react"
+import { createContext, lazy, Suspense, useContext, useMemo, useState, type ReactNode } from "react"
 import { resultError, resultValue } from "../../ui"
-import { useGuide } from "./context"
+
+export interface Workspace {
+  readonly host: string
+  readonly subject: SubjectId
+}
+
+export interface Draft {
+  readonly block: number | null
+  readonly quote: string
+  readonly before?: string | undefined
+  readonly file?: GuideFileRef | undefined
+  readonly start?: number | undefined
+  readonly end?: number | undefined
+  readonly text?: string | undefined
+}
+
+export interface GuideContextValue {
+  readonly at: Workspace
+  readonly page: string
+  readonly comments: ReadonlyArray<GuideComment>
+  readonly canAsk: boolean
+  readonly draft: Draft | null
+  readonly setDraft: (draft: Draft | null) => void
+  readonly active: string | null
+  readonly setActive: (id: string | null) => void
+}
+
+export const GuideContext = createContext<GuideContextValue | null>(null)
+
+export function useGuide(): GuideContextValue {
+  const value = useContext(GuideContext)
+  if (value === null) throw new Error("a guide's block outside its page")
+  return value
+}
 
 const MonacoEditor = lazy(() => import("./MonacoEditor"))
 
-/** How tall a line of an editor is, and the room above and below its lines, in pixels. */
 export const LINE = 19
 export const PADDING = 6
 
-/** How many lines an editor shows: what its fence says, else the lines it's about (with one around them), else its file's, within bounds. */
 export function rowsOf(spec: Pick<EditorSpec, "height" | "lines">, fileLines: number, tall: boolean): number {
   if (tall) return Math.min(Math.max(fileLines, EDITOR_LINES.default), EDITOR_LINES.max)
   if (spec.height !== null) return spec.height
@@ -26,7 +62,6 @@ export function rowsOf(spec: Pick<EditorSpec, "height" | "lines">, fileLines: nu
   return Math.min(Math.max(wanted, EDITOR_LINES.min), EDITOR_LINES.default)
 }
 
-/** An editor's box: the file it's on, what can be done with it, and the editor. */
 export function EditorFrame({
   spec,
   block,
@@ -37,7 +72,6 @@ export function EditorFrame({
 }: {
   spec: EditorSpec
   block: number | null
-  /** Another file shown in it for now (a definition's), by its path. */
   shown?: string | null | undefined
   status?: ReactNode
   actions?: ReactNode
@@ -83,7 +117,6 @@ export function EditorFrame({
   )
 }
 
-/** A file's text as it is, while the editor loads: as tall as the editor will be. */
 function Plain({ spec, file }: { spec: EditorSpec; file: GuideFile }) {
   const lines = file.content.split("\n")
   const first = spec.lines?.start ?? 1
@@ -100,10 +133,6 @@ function Plain({ spec, file }: { spec: EditorSpec; file: GuideFile }) {
 
 function Loaded({ spec, block }: { spec: EditorSpec; block: number | null }) {
   const { at } = useGuide()
-  // Its own read of the file, made when this editor is, and once: not the read of another editor on the same file (the
-  // page being left may have one, with what the file said when it was opened), as a file changes on disk with no event,
-  // and an editor made on what it said before would show that and keep it as the user's copy once they typed. The
-  // editor keeps its own text from then on.
   const [fileAtom] = useState(() => Atom.make(callRpc(at.host, "learning.file", { id: at.subject, file: spec.file })))
   const result = useAtomValue(fileAtom)
   const file = resultValue(result) ?? null
@@ -114,19 +143,19 @@ function Loaded({ spec, block }: { spec: EditorSpec; block: number | null }) {
         <div className="px-3 py-3 text-[12.5px] text-muted">{failed === null ? "Reading the file…" : <span className="text-amber-300">{failed}</span>}</div>
       </EditorFrame>
     )
-  const plain = (
-    <EditorFrame spec={spec} block={block}>
-      <Plain spec={spec} file={file} />
-    </EditorFrame>
-  )
   return (
-    <Suspense fallback={plain}>
+    <Suspense
+      fallback={
+        <EditorFrame spec={spec} block={block}>
+          <Plain spec={spec} file={file} />
+        </EditorFrame>
+      }
+    >
       <MonacoEditor spec={spec} file={file} block={block} />
     </Suspense>
   )
 }
 
-/** An `editor` fence, as an editor on its file; what follows `editor` on its first line is `meta`. */
 export function EditorBlock({ meta, block }: { meta: string; block: number | null }) {
   const read = useMemo(() => parseEditorFence(meta), [meta])
   if (Result.isFailure(read))
@@ -139,7 +168,5 @@ export function EditorBlock({ meta, block }: { meta: string; block: number | nul
         This editor can&apos;t be shown: {read.failure}
       </div>
     )
-  // By its file: a guide published again can put another file's editor in this fence's place, which is another editor
-  // (its file as first read, its text, what is kept of it), not this one with a new name.
   return <Loaded key={fileRefText(read.success.file)} spec={read.success} block={block} />
 }

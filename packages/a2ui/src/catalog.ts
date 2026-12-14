@@ -1,6 +1,4 @@
-// The catalog the board's A2UI surfaces use (HE-77): A2UI's basic catalog, v1.0, as the published `@a2ui/web_core`
-// defines it (components, functions, theme). The server reads it for the rules it gives agents and to check a block;
-// the web app draws the same components with its own look (a catalog of the same id, so what checks here renders there).
+// A2UI v1.0 basic catalog schemas and helpers shared between the server and web renderer.
 import { Catalog } from "@a2ui/web_core"
 import type { ComponentApi } from "@a2ui/web_core"
 import { BASIC_COMPONENTS, BASIC_FUNCTIONS, BasicCatalogThemeSchema } from "@a2ui/web_core/catalogs/basic/v1"

@@ -1,6 +1,3 @@
-// A file's diff in the Changes tab (HA-10): its hunks' lines, unified or side by side, highlighted for the file's
-// language, with the comments for the agent on them shown under their lines (and the ones being written). Changes.tsx
-// gives it the lines picked by their numbers.
 import { clsx } from "clsx"
 import { MessageSquare, MessageSquarePlus } from "lucide-react"
 import {
@@ -17,6 +14,8 @@ import {
   type ReactNode,
   type RefObject,
 } from "react"
+import { after } from "../../state/timers"
+import { Button } from "../ui"
 import type { DiffLine, FileDiff } from "./diffs"
 import { runStyle, useHighlight, type Run } from "./highlight"
 import {
@@ -32,37 +31,23 @@ import {
   type LineComment,
   type Review,
 } from "./lineComments"
-import { after } from "../../state/timers"
-import { Button } from "../ui"
 
 export type Layout = "unified" | "split"
-
-/** A row of a file's diff: one of its hunks' headers (line -1) or lines. */
 export interface DiffRow {
   hunk: number
   line: number
 }
 export const diffRows = (f: FileDiff): DiffRow[] => f.hunks.flatMap((h, hunk) => [{ hunk, line: -1 }, ...h.lines.map((_, line) => ({ hunk, line }))])
-
-/** How a line is picked with the mouse: pressed (shift for a range), or dragged over. */
 export type PickHow = "down" | "shift" | "enter"
 
-/** The task's comments, for the diffs to show, and what they do with them. */
 export interface CommentsApi {
   hostId: string
   taskId: string
   review: Review
-  /** The draft just opened, to be focused. */
   focus: { id: string } | null
-  /** Starts a comment on the lines (or goes to the one being written under the same line). */
   open: (lines: CommentLines | null) => void
   edit: (commentId: string) => void
-  /** Back to the view's keys, a draft added or put aside. */
   done: () => void
-  /**
-   * Lines picked in a patch, for `n` to comment on: whose they are, and what comments on them. The diff that
-   * picked them last has them, and the others let theirs go.
-   */
   pickOwner: object | null
   pick: (owner: object, comment: (() => void) | null) => void
 }
@@ -72,13 +57,11 @@ const LINE_BG = { "+": "bg-emerald-500/[0.09]", "-": "bg-red-500/[0.09]", " ": "
 const LINE_FG = { "+": "text-emerald-300", "-": "text-red-300", " ": "text-[#b4b4c4]" }
 const MARK_FG = { "+": "text-emerald-400", "-": "text-red-400", " ": "text-faint" }
 
-/** A row in the split layout: a hunk's header, or a line on either side (context is on both). */
 type SplitRow = { head: number } | { left: number | null; right: number | null }
 
 function splitRows(file: FileDiff, rows: DiffRow[]): SplitRow[] {
   const out: SplitRow[] = []
-  let dels: number[] = []
-  let adds: number[] = []
+  let [dels, adds]: [number[], number[]] = [[], []]
   const flush = () => {
     for (let k = 0; k < Math.max(dels.length, adds.length); k++) out.push({ left: dels[k] ?? null, right: adds[k] ?? null })
     dels = []
@@ -95,7 +78,6 @@ function splitRows(file: FileDiff, rows: DiffRow[]): SplitRow[] {
       flush()
       out.push({ left: i, right: i })
     } else if (kind === "-") {
-      // Removals after additions start the next pair of runs.
       if (adds.length) flush()
       dels.push(i)
     } else adds.push(i)
@@ -104,22 +86,13 @@ function splitRows(file: FileDiff, rows: DiffRow[]): SplitRow[] {
   return out
 }
 
-/** Highlighted only once it's been scrolled near (a commit's diff can have hundreds of files). */
 function useSeen(ref: RefObject<HTMLElement | null>) {
   const [seen, setSeen] = useState(false)
   useEffect(() => {
     const el = ref.current
     if (seen || !el) return undefined
-    if (typeof IntersectionObserver === "undefined") {
-      // From a timer, so not while the effect runs.
-      return after(0, () => setSeen(true))
-    }
-    const io = new IntersectionObserver(
-      (es) => {
-        if (es.some((e) => e.isIntersecting)) setSeen(true)
-      },
-      { rootMargin: "300px 0px" },
-    )
+    if (typeof IntersectionObserver === "undefined") return after(0, () => setSeen(true))
+    const io = new IntersectionObserver((es) => es.some((e) => e.isIntersecting) && setSeen(true), { rootMargin: "300px 0px" })
     io.observe(el)
     return () => io.disconnect()
   }, [ref, seen])
@@ -137,29 +110,23 @@ export function DiffLines({
 }: {
   file: FileDiff
   layout: Layout
-  /** Where its lines are from, for comments on them: none without. */
   source?: CommentSource | undefined
   chosen?: ReadonlySet<number> | null
-  /** Whether the mouse picks lines, by their numbers. */
   pick?: "numbers" | null
   onLine?: (i: number, how: PickHow) => void
-  /** The comment button on a row. */
   onComment?: (i: number) => void
 }) {
   const ref = useRef<HTMLDivElement>(null)
-  const seen = useSeen(ref)
-  const runs = useHighlight(file, seen)
+  const runs = useHighlight(file, useSeen(ref))
   const rows = useMemo(() => diffRows(file), [file])
   const split = layout === "split"
   const pairs = useMemo(() => (split ? splitRows(file, rows) : null), [split, file, rows])
   const width = String(Math.max(...file.hunks.map((h) => Math.max(h.oldStart + h.oldCount, h.newStart + h.newCount)))).length
-  // The same handlers every render, so lines that haven't changed don't render again.
   const cb = useRef({ onLine, onComment })
   useLayoutEffect(() => {
     cb.current = { onLine, onComment }
   })
   const handlers = useMemo<Handlers>(() => ({ line: (i, how) => cb.current.onLine?.(i, how), comment: (i) => cb.current.onComment?.(i) }), [])
-  // One comment button, moved to the line under the mouse (rather than one on every line of a big diff).
   const commentable = !!source && !!onComment
   const button = useRef<HTMLButtonElement>(null)
   const hovered = useRef(-1)
@@ -172,13 +139,11 @@ export function DiffLines({
       return
     }
     hovered.current = Number(cell.dataset["i"] ?? -1)
-    // Over the +/- column, leaving the line numbers to pick lines by.
     b.style.top = `${cell.offsetTop}px`
     b.style.left = `calc(${cell.offsetLeft}px + ${cell.dataset.line === "both" ? 2 * width + 3 : width + 1}ch)`
     b.style.display = "flex"
   }
 
-  // The comments (and drafts) under each row: under its line on their side.
   const api = useContext(CommentsContext)
   const under = useMemo(() => {
     const m = new Map<number, (LineComment | CommentDraft)[]>()
@@ -200,18 +165,15 @@ export function DiffLines({
     const r = rows[i]
     return r && r.line >= 0 ? (file.hunks[r.hunk]?.lines[r.line] ?? null) : null
   }
-  const runsAt = (i: number) => {
-    const r = rows[i]
-    return r ? runs?.[r.hunk]?.[r.line] : undefined
-  }
   const cell = (i: number | null, nums: "both" | "old" | "new") => {
     const l = i === null ? null : line(i)
+    const r = i === null ? undefined : rows[i]
     return (
       <Cell
         key={`${nums}${i}`}
         i={i ?? -1}
         line={l}
-        runs={l && i !== null ? runsAt(i) : undefined}
+        runs={l && r ? runs?.[r.hunk]?.[r.line] : undefined}
         nums={nums}
         width={width}
         on={i !== null && !!chosen?.has(i)}
@@ -223,13 +185,14 @@ export function DiffLines({
   }
   const head = (i: number) => {
     const h = file.hunks[rows[i]?.hunk ?? -1]
-    if (!h) return null
     return (
-      <div key={`h${i}`} data-i={i} className="flex items-center gap-2 bg-accent/[0.06] px-1.5 text-accent/90">
-        <span className={clsx("whitespace-pre", split && "min-w-0 truncate")}>
-          @@ -{h.oldStart},{h.oldCount} +{h.newStart},{h.newCount} @@<span className="text-faint">{h.heading}</span>
-        </span>
-      </div>
+      h && (
+        <div key={`h${i}`} data-i={i} className="flex items-center gap-2 bg-accent/[0.06] px-1.5 text-accent/90">
+          <span className={clsx("whitespace-pre", split && "min-w-0 truncate")}>
+            @@ -{h.oldStart},{h.oldCount} +{h.newStart},{h.newCount} @@<span className="text-faint">{h.heading}</span>
+          </span>
+        </div>
+      )
     )
   }
 
@@ -252,9 +215,7 @@ export function DiffLines({
             e.preventDefault()
             e.stopPropagation()
           }}
-          onClick={() => {
-            if (hovered.current >= 0) handlers.comment(hovered.current)
-          }}
+          onClick={() => hovered.current >= 0 && handlers.comment(hovered.current)}
           style={{ display: "none" }}
           className="absolute z-[1] h-[18px] w-4 items-center justify-center rounded bg-accent-strong text-white hover:bg-accent"
         >
@@ -295,7 +256,6 @@ interface Handlers {
   comment: (i: number) => void
 }
 
-/** A line of the diff: the whole row (unified), or its side of one (split). */
 const Cell = memo(function Cell({
   i,
   line: l,
@@ -355,7 +315,6 @@ const Cell = memo(function Cell({
   )
 })
 
-/** A line's text, in its highlighted runs once they've come (those in the default style as plain text). */
 const Code = memo(function Code({ text, runs }: { text: string; runs?: Run[] | undefined }) {
   if (!text) return <> </>
   if (!runs) return <>{text}</>
@@ -363,7 +322,6 @@ const Code = memo(function Code({ text, runs }: { text: string; runs?: Run[] | u
   let at = 0
   for (const [n, s] of runs) {
     const t = text.slice(at, at + n)
-    // Keyed by where it starts in the line.
     out.push(
       s === 0 ? (
         t
@@ -379,7 +337,6 @@ const Code = memo(function Code({ text, runs }: { text: string; runs?: Run[] | u
   return <>{out}</>
 })
 
-/** A comment under its lines (or a draft of one, being written), kept in view as the diff scrolls sideways. */
 function CommentBox({ c, wide }: { c: LineComment | CommentDraft; wide: boolean }) {
   const api = useContext(CommentsContext)
   if (!api) return null
@@ -419,14 +376,10 @@ function Added({ c, api }: { c: LineComment; api: CommentsApi }) {
 function Draft({ d, api }: { d: CommentDraft; api: CommentsApi }) {
   const ref = useRef<HTMLTextAreaElement>(null)
   const { hostId: h, taskId: t } = api
-  // Before the next key comes in, rather than once painted.
   useLayoutEffect(() => {
     if (api.focus?.id === d.id) ref.current?.focus()
   }, [api.focus, d.id])
-  const save = () => {
-    if (saveDraft(h, t, d.id)) api.done()
-  }
-
+  const save = () => saveDraft(h, t, d.id) && api.done()
   const cancel = () => {
     dropDraft(h, t, d.id)
     api.done()
@@ -449,7 +402,6 @@ function Draft({ d, api }: { d: CommentDraft; api: CommentsApi }) {
             save()
           } else if (e.key === "Escape") {
             e.preventDefault()
-            // An empty one goes; one with a note stays, for later.
             if (!d.note.trim() && !d.of) cancel()
             else api.done()
           }

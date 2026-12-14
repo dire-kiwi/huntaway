@@ -4,23 +4,17 @@ import { tmpdir } from "node:os"
 import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer"
 import * as NodeServices from "@effect/platform-node/NodeServices"
 import { assert, describe, it } from "@effect/vitest"
-import { Deferred, Effect, Fiber, Layer, Result, Schema } from "effect"
+import { Deferred, Effect, Fiber, Layer, Result, Schema, type Scope } from "effect"
 import { Digest, SecureRandom } from "effect/crypto"
 import { FetchHttpClient, HttpClient } from "effect/http"
 import { readClient, SCOPES } from "../assistant/googleText.ts"
 import { idToken } from "../assistant/googleText.test.ts"
 import { challenge, signIn, writePrivate } from "./googleAuth.ts"
 
-/** JSON text, through a schema (the global `JSON` throws). */
 const encodeJson = Schema.encodeResult(Schema.fromJsonString(Schema.Unknown))
 const json = (v: unknown): string => Result.getOrElse(encodeJson(v), () => "")
-
-// `huntaway google-auth`'s flow (the old agent/assistant/google/tests.test.ts, its consent half): against a token
-// endpoint of the test's own (never Google's), with the test as the browser.
-
 const mode = (p: string) => statSync(p).mode & 0o777
 
-/** A token endpoint like Google's: it takes `the-code` (with a PKCE verifier) for the flow's tokens. Its URL and the forms it was sent. */
 const fakeGoogle = Effect.gen(function* () {
   const seen: Array<URLSearchParams> = []
   const server = createServer((req, res) => {
@@ -37,8 +31,15 @@ const fakeGoogle = Effect.gen(function* () {
         res.end(json({ error: "invalid_grant", error_description: "Bad code." }))
         return
       }
-      const scope = SCOPES.filter((s) => !s.includes("drive")).join(" ")
-      res.end(json({ access_token: "at", expires_in: 3599, refresh_token: "rt", scope, id_token: idToken("sam@example.com") }))
+      res.end(
+        json({
+          access_token: "at",
+          expires_in: 3599,
+          refresh_token: "rt",
+          scope: SCOPES.filter((s) => !s.includes("drive")).join(" "),
+          id_token: idToken("sam@example.com"),
+        }),
+      )
     })
   })
   const port = yield* Effect.acquireRelease(
@@ -55,8 +56,8 @@ const fakeGoogle = Effect.gen(function* () {
 
 const services = Layer.mergeAll(FetchHttpClient.layer, SecureRandom.layerWebCrypto, Digest.layerWebCrypto, NodeServices.layer)
 const listening = NodeHttpServer.layer(createServer, { port: 0, host: "127.0.0.1" })
+type Env = Layer.Success<typeof services> | Scope.Scope
 
-/** Signs in with the test as the browser: `browse` is given the consent URL and the redirect. */
 const flow = <E>(token: string, dir: string, browse: (url: string, redirect: string) => Effect.Effect<void, E, HttpClient.HttpClient>) =>
   Effect.gen(function* () {
     const client = Result.getOrThrow(readClient(json({ installed: { client_id: "id", client_secret: "shh", token_uri: token } })))
@@ -74,66 +75,44 @@ const flow = <E>(token: string, dir: string, browse: (url: string, redirect: str
 
 const get = (url: string) =>
   Effect.flatMap(HttpClient.HttpClient, (c) => c.get(url)).pipe(Effect.flatMap((r) => Effect.map(r.text, (text) => ({ status: r.status, text }))))
+const liveTest = (name: string, f: () => Generator<Effect.Effect<unknown, object | string, Env>, void, never>) =>
+  it.live(name, () => Effect.gen(f).pipe(Effect.provide(services), Effect.scoped))
 
 describe("google-auth", () => {
-  it.effect("PKCE's challenge is RFC 7636's", () =>
-    Effect.gen(function* () {
-      assert.strictEqual(yield* challenge("dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"), "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM")
-    }).pipe(Effect.provide(Digest.layerWebCrypto)),
-  )
+  liveTest("PKCE challenge, sign-in token exchange, denied consent, and private overwrite", function* () {
+    assert.strictEqual(yield* challenge("dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"), "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM")
+    const google = yield* fakeGoogle
+    const dir = `${mkdtempSync(`${tmpdir()}/huntaway-google-`)}/credentials`
+    const done = yield* flow(google.uri, dir, (url, redirect) =>
+      Effect.gen(function* () {
+        const state = new URLSearchParams(url.split("?")[1]).get("state")
+        assert.deepStrictEqual([(yield* get(`${redirect}favicon.ico`)).status, (yield* get(`${redirect}?state=nope&code=the-code`)).status], [404, 404])
+        assert.include((yield* get(`${redirect}?state=${state}&code=the-code`)).text, "Signed in")
+      }),
+    )
+    const signed = Result.getOrThrow(done)
+    assert.deepStrictEqual([signed.email, signed.file], ["sam@example.com", `${dir}/sam@example.com.json`])
+    assert.isTrue(signed.missing.length === 3 && signed.missing.every((s) => s.includes("drive")), json(signed.missing))
+    const form = google.seen[0]
+    assert.isTrue((form?.get("redirect_uri") ?? "").startsWith("http://127.0.0.1:") && form?.get("client_secret") === "shh")
+    const v = yield* Schema.decodeEffect(Schema.fromJsonString(Schema.Struct({ refresh_token: Schema.String, token_uri: Schema.String })))(
+      readFileSync(signed.file, "utf8"),
+    )
+    assert.deepStrictEqual([v.refresh_token, v.token_uri, mode(signed.file), mode(dir)], ["rt", google.uri, 0o600, 0o700])
 
-  it.live("signing in takes the browser's code to the token endpoint and keeps the tokens, for the user alone", () =>
-    Effect.gen(function* () {
-      const google = yield* fakeGoogle
-      const dir = `${mkdtempSync(`${tmpdir()}/huntaway-google-`)}/credentials`
-      const done = yield* flow(google.uri, dir, (url, redirect) =>
-        Effect.gen(function* () {
-          const state = new URLSearchParams(url.split("?")[1]).get("state")
-          // A stray request first, then another flow's answer: neither ends it.
-          assert.strictEqual((yield* get(`${redirect}favicon.ico`)).status, 404)
-          assert.strictEqual((yield* get(`${redirect}?state=nope&code=the-code`)).status, 404)
-          assert.include((yield* get(`${redirect}?state=${state}&code=the-code`)).text, "Signed in")
-        }),
-      )
-      const signed = Result.getOrThrow(done)
-      assert.strictEqual(signed.email, "sam@example.com")
-      assert.strictEqual(signed.file, `${dir}/sam@example.com.json`)
-      // Drive was left unticked.
-      assert.isTrue(signed.missing.length === 3 && signed.missing.every((s) => s.includes("drive")), json(signed.missing))
-      const form = google.seen[0]
-      assert.isTrue((form?.get("redirect_uri") ?? "").startsWith("http://127.0.0.1:") && form?.get("client_secret") === "shh")
-      const v = yield* Schema.decodeEffect(Schema.fromJsonString(Schema.Struct({ refresh_token: Schema.String, token_uri: Schema.String })))(
-        readFileSync(signed.file, "utf8"),
-      )
-      assert.deepStrictEqual([v.refresh_token, v.token_uri], ["rt", google.uri])
-      assert.strictEqual(mode(signed.file), 0o600)
-      assert.strictEqual(mode(dir), 0o700)
-    }).pipe(Effect.provide(services), Effect.scoped),
-  )
+    const deniedDir = mkdtempSync(`${tmpdir()}/huntaway-google-`)
+    const denied = yield* flow(google.uri, deniedDir, (url, redirect) =>
+      Effect.asVoid(get(`${redirect}?state=${new URLSearchParams(url.split("?")[1]).get("state")}&error=access_denied`)),
+    )
+    assert.isTrue(Result.isFailure(denied) && json(denied.failure).includes("access_denied"), json(denied))
+    assert.deepStrictEqual(readdirSync(deniedDir), [])
 
-  it.live("a denied consent ends the flow and says so", () =>
-    Effect.gen(function* () {
-      const google = yield* fakeGoogle
-      const dir = mkdtempSync(`${tmpdir()}/huntaway-google-`)
-      const done = yield* flow(google.uri, dir, (url, redirect) =>
-        Effect.asVoid(get(`${redirect}?state=${new URLSearchParams(url.split("?")[1]).get("state")}&error=access_denied`)),
-      )
-      assert.isTrue(Result.isFailure(done) && json(done.failure).includes("access_denied"), json(done))
-      assert.deepStrictEqual(readdirSync(dir), [])
-    }).pipe(Effect.provide(services), Effect.scoped),
-  )
-
-  it.live("a file written over stays private, with nothing left beside it", () =>
-    Effect.gen(function* () {
-      const file = `${mkdtempSync(`${tmpdir()}/huntaway-google-`)}/new/credentials/sam@example.com.json`
-      yield* writePrivate(file, "{}")
-      assert.strictEqual(mode(file), 0o600)
-      chmodSync(file, 0o644)
-      writeFileSync(file, "old")
-      yield* writePrivate(file, '{"a":1}')
-      assert.strictEqual(mode(file), 0o600)
-      assert.strictEqual(readFileSync(file, "utf8"), '{"a":1}')
-      assert.strictEqual(readdirSync(file.slice(0, file.lastIndexOf("/"))).length, 1)
-    }).pipe(Effect.provide(NodeServices.layer)),
-  )
+    const file = `${mkdtempSync(`${tmpdir()}/huntaway-google-`)}/new/credentials/sam@example.com.json`
+    yield* writePrivate(file, "{}")
+    assert.strictEqual(mode(file), 0o600)
+    chmodSync(file, 0o644)
+    writeFileSync(file, "old")
+    yield* writePrivate(file, '{"a":1}')
+    assert.deepStrictEqual([mode(file), readFileSync(file, "utf8"), readdirSync(file.slice(0, file.lastIndexOf("/"))).length], [0o600, '{"a":1}', 1])
+  })
 })

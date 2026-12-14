@@ -1,11 +1,7 @@
-// The Changes tab's highlighter (see highlight.ts): Shiki with its JavaScript regex engine (no WebAssembly), and a
-// theme in the board's own colours. Each message is a language and some texts; the answer is each text's lines as
-// runs of [length, style], and the styles so far.
 import { createHighlighterCore, type HighlighterCore, type LanguageRegistration, type ThemeRegistration } from "shiki/core"
 import { createJavaScriptRegexEngine } from "shiki/engine/javascript"
 
 type Grammar = () => Promise<{ default: LanguageRegistration[] }>
-// One chunk each, fetched when first needed (the languages highlight.ts's langFor gives).
 const GRAMMARS: Record<string, Grammar> = {
   typescript: () => import("shiki/langs/typescript.mjs"),
   tsx: () => import("shiki/langs/tsx.mjs"),
@@ -68,11 +64,15 @@ const GRAMMARS: Record<string, Grammar> = {
   dotenv: () => import("shiki/langs/dotenv.mjs"),
 }
 
-/** Lines longer than this (minified code) are left whole, in the default colour. */
 const MAX_LINE_LENGTH = 1000
 const FG = "#c9c9d6"
-// The board's palette (index.css): its violet accent for keywords, its blues, teal and pinks for the rest, and
-// comments as faint as its faint text. Strings are a warm sand, so they don't read as the diff's added lines.
+const rule = (scopes: string, foreground?: string, fontStyle?: string) => {
+  const settings: { foreground?: string; fontStyle?: string } = {}
+  if (foreground) settings.foreground = foreground
+  if (fontStyle) settings.fontStyle = fontStyle
+  return { scope: scopes.split(","), settings }
+}
+
 const THEME: ThemeRegistration = {
   name: "huntaway",
   type: "dark",
@@ -80,112 +80,42 @@ const THEME: ThemeRegistration = {
   bg: "#0b0b0e",
   settings: [
     { settings: { foreground: FG } },
-    { scope: ["comment", "punctuation.definition.comment", "string.comment"], settings: { foreground: "#6e6e82", fontStyle: "italic" } },
-    {
-      scope: [
-        "keyword",
-        "storage",
-        "storage.type",
-        "storage.modifier",
-        "keyword.control",
-        "keyword.operator.new",
-        "keyword.operator.expression",
-        "keyword.operator.word",
-        "variable.language",
-        "support.type.object.module",
-      ],
-      settings: { foreground: "#b49cff" },
-    },
-    {
-      scope: ["keyword.operator", "punctuation", "meta.brace", "punctuation.separator", "punctuation.terminator", "punctuation.accessor"],
-      settings: { foreground: "#8e8ea6" },
-    },
-    {
-      scope: ["string", "punctuation.definition.string", "string.template", "markup.inline.raw", "markup.raw", "markup.fenced_code"],
-      settings: { foreground: "#e0c08c" },
-    },
-    {
-      scope: ["constant.character.escape", "string.regexp", "constant.other.character-class.regexp", "constant.other.placeholder"],
-      settings: { foreground: "#f5c26b" },
-    },
-    {
-      scope: [
-        "constant.numeric",
-        "constant.language",
-        "support.constant",
-        "constant.other",
-        "variable.other.constant",
-        "variable.other.enummember",
-        "constant.character",
-      ],
-      settings: { foreground: "#f5a97f" },
-    },
-    {
-      scope: [
-        "entity.name.function",
-        "support.function",
-        "variable.function",
-        "entity.name.method",
-        "meta.function-call.generic",
-        "entity.name.function.macro",
-        "support.function.macro",
-      ],
-      settings: { foreground: "#82aaff" },
-    },
-    {
-      scope: [
-        "entity.name.type",
-        "entity.name.class",
-        "support.type",
-        "support.class",
-        "entity.other.inherited-class",
-        "entity.name.namespace",
-        "entity.name.module",
-        "storage.type.primitive",
-        "entity.name.type.primitive",
-        "entity.name.scope-resolution",
-      ],
-      settings: { foreground: "#6fd3d3" },
-    },
-    {
-      scope: [
-        "variable.other.property",
-        "variable.other.object.property",
-        "support.variable.property",
-        "meta.object-literal.key",
-        "support.type.property-name",
-        "entity.name.tag.yaml",
-        "variable.other.member",
-        "entity.other.attribute-name.class.css",
-      ],
-      settings: { foreground: "#b3bce6" },
-    },
-    { scope: ["entity.name.tag", "punctuation.definition.tag", "support.class.component"], settings: { foreground: "#f38ba8" } },
-    { scope: ["entity.other.attribute-name"], settings: { foreground: "#c4a7e7" } },
-    {
-      scope: [
-        "meta.decorator",
-        "punctuation.decorator",
-        "entity.name.function.decorator",
-        "meta.attribute",
-        "entity.name.lifetime",
-        "storage.modifier.lifetime",
-        "punctuation.definition.annotation",
-      ],
-      settings: { foreground: "#f5c26b" },
-    },
-    {
-      scope: ["markup.heading", "entity.name.section", "markup.heading punctuation.definition.heading"],
-      settings: { foreground: "#8f8ff9", fontStyle: "bold" },
-    },
-    { scope: ["markup.bold"], settings: { fontStyle: "bold" } },
-    { scope: ["markup.italic"], settings: { fontStyle: "italic" } },
-    { scope: ["markup.underline.link", "string.other.link", "markup.link"], settings: { foreground: "#7c7cf8" } },
-    { scope: ["markup.list punctuation.definition.list", "markup.quote"], settings: { foreground: "#9a9aab" } },
-    { scope: ["markup.inserted"], settings: { foreground: "#6ee7b7" } },
-    { scope: ["markup.deleted"], settings: { foreground: "#fca5a5" } },
-    { scope: ["meta.diff.header", "meta.diff.range"], settings: { foreground: "#7c7cf8" } },
-    { scope: ["invalid", "invalid.illegal"], settings: { foreground: "#f87171" } },
+    rule("comment,punctuation.definition.comment,string.comment", "#6e6e82", "italic"),
+    rule(
+      "keyword,storage,storage.type,storage.modifier,keyword.control,keyword.operator.new,keyword.operator.expression,keyword.operator.word,variable.language,support.type.object.module",
+      "#b49cff",
+    ),
+    rule("keyword.operator,punctuation,meta.brace,punctuation.separator,punctuation.terminator,punctuation.accessor", "#8e8ea6"),
+    rule("string,punctuation.definition.string,string.template,markup.inline.raw,markup.raw,markup.fenced_code", "#e0c08c"),
+    rule("constant.character.escape,string.regexp,constant.other.character-class.regexp,constant.other.placeholder", "#f5c26b"),
+    rule("constant.numeric,constant.language,support.constant,constant.other,variable.other.constant,variable.other.enummember,constant.character", "#f5a97f"),
+    rule(
+      "entity.name.function,support.function,variable.function,entity.name.method,meta.function-call.generic,entity.name.function.macro,support.function.macro",
+      "#82aaff",
+    ),
+    rule(
+      "entity.name.type,entity.name.class,support.type,support.class,entity.other.inherited-class,entity.name.namespace,entity.name.module,storage.type.primitive,entity.name.type.primitive,entity.name.scope-resolution",
+      "#6fd3d3",
+    ),
+    rule(
+      "variable.other.property,variable.other.object.property,support.variable.property,meta.object-literal.key,support.type.property-name,entity.name.tag.yaml,variable.other.member,entity.other.attribute-name.class.css",
+      "#b3bce6",
+    ),
+    rule("entity.name.tag,punctuation.definition.tag,support.class.component", "#f38ba8"),
+    rule("entity.other.attribute-name", "#c4a7e7"),
+    rule(
+      "meta.decorator,punctuation.decorator,entity.name.function.decorator,meta.attribute,entity.name.lifetime,storage.modifier.lifetime,punctuation.definition.annotation",
+      "#f5c26b",
+    ),
+    rule("markup.heading,entity.name.section,markup.heading punctuation.definition.heading", "#8f8ff9", "bold"),
+    rule("markup.bold", undefined, "bold"),
+    rule("markup.italic", undefined, "italic"),
+    rule("markup.underline.link,string.other.link,markup.link", "#7c7cf8"),
+    rule("markup.list punctuation.definition.list,markup.quote", "#9a9aab"),
+    rule("markup.inserted", "#6ee7b7"),
+    rule("markup.deleted", "#fca5a5"),
+    rule("meta.diff.header,meta.diff.range", "#7c7cf8"),
+    rule("invalid,invalid.illegal", "#f87171"),
   ],
 }
 
@@ -193,7 +123,7 @@ let highlighter: Promise<HighlighterCore> | null = null
 const loaded = new Map<string, Promise<void>>()
 const styles: string[] = []
 const styleIds = new Map<string, number>()
-/** A style's index: 0 is the default colour, plain. */
+
 const styleId = (color: string | undefined, fontStyle: number | undefined) => {
   const k = `${(color ?? FG).toLowerCase()}|${fontStyle && fontStyle > 0 ? fontStyle : 0}`
   let i = styleIds.get(k)
@@ -203,48 +133,40 @@ const styleId = (color: string | undefined, fontStyle: number | undefined) => {
   }
   return i
 }
-
 styleId(FG, 0)
 
-// The worker's global scope: the DOM's types don't have it, and `{ transfer }` is the options both have.
 const answer = (message: unknown) => self.postMessage(message, { transfer: [] })
 
-self.addEventListener("message", (e: MessageEvent<{ id: number; lang: string; texts: string[] }>) => highlight(e.data))
-
-/** The highlighter, with `lang`'s grammar loaded (each grammar once). */
-function highlighterFor(lang: string, grammar: Grammar): Promise<HighlighterCore> {
-  return (highlighter ??= createHighlighterCore({ themes: [THEME], langs: [], engine: createJavaScriptRegexEngine({ forgiving: true }) })).then((h) => {
-    const loading = loaded.get(lang) ?? grammar().then((m) => h.loadLanguage(m.default))
-    loaded.set(lang, loading)
-    return loading.then(() => h)
-  })
-}
-
-function highlight({ id, lang, texts }: { id: number; lang: string; texts: string[] }) {
+self.addEventListener("message", (e: MessageEvent<{ id: number; lang: string; texts: string[] }>) => {
+  const { id, lang, texts } = e.data
   const grammar = GRAMMARS[lang]
-  // Left plain, when there's no grammar for it or highlighting failed.
   if (!grammar) {
     answer({ id })
     return
   }
-  void highlighterFor(lang, grammar)
-    .then((h) => answer({ id, lines: lines(h, lang, texts), styles }))
+  void (highlighter ??= createHighlighterCore({ themes: [THEME], langs: [], engine: createJavaScriptRegexEngine({ forgiving: true }) }))
+    .then((h) => {
+      const loading = loaded.get(lang) ?? grammar().then((m) => h.loadLanguage(m.default))
+      loaded.set(lang, loading)
+      return loading.then(() => h)
+    })
+    .then((h) =>
+      answer({
+        id,
+        lines: texts.map((text) =>
+          h.codeToTokensBase(text, { lang, theme: "huntaway", tokenizeMaxLineLength: MAX_LINE_LENGTH, tokenizeTimeLimit: 200 }).map((line) => {
+            const runs: [number, number][] = []
+            for (const t of line) {
+              const style = styleId(t.color, t.fontStyle)
+              const last = runs.at(-1)
+              if (last && last[1] === style) last[0] += t.content.length
+              else runs.push([t.content.length, style])
+            }
+            return runs
+          }),
+        ),
+        styles,
+      }),
+    )
     .catch(() => answer({ id }))
-}
-
-/** Each text's lines, as runs of characters in one style. */
-function lines(h: HighlighterCore, lang: string, texts: string[]) {
-  return texts.map((text) =>
-    h.codeToTokensBase(text, { lang, theme: "huntaway", tokenizeMaxLineLength: MAX_LINE_LENGTH, tokenizeTimeLimit: 200 }).map((line) => {
-      // Tokens next to each other in the same style as one run.
-      const runs: [number, number][] = []
-      for (const t of line) {
-        const style = styleId(t.color, t.fontStyle)
-        const last = runs.at(-1)
-        if (last && last[1] === style) last[0] += t.content.length
-        else runs.push([t.content.length, style])
-      }
-      return runs
-    }),
-  )
-}
+})

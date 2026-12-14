@@ -4,12 +4,6 @@ import { clipped, polygonHitsRect, reach, type Point, type Rect } from "../../la
 import { useSelection } from "../../selection"
 import { Button, IconButton } from "../ui"
 
-/** How far a press has to move to be a lasso, in px; less is a click on the card under it. */
-const CLICK_REACH = 6
-/** A new point in the path once the pointer has moved this far from the last. */
-const STEP = 3
-
-/** What of `el` shows, inside whatever of its ancestors up to `root` clips it (a column's list scrolls). */
 function visibleRect(el: HTMLElement, root: HTMLElement): Rect | null {
   let rect: Rect | null = el.getBoundingClientRect()
   for (let p = el.parentElement; p && rect; p = p.parentElement) {
@@ -20,22 +14,6 @@ function visibleRect(el: HTMLElement, root: HTMLElement): Rect | null {
   return rect
 }
 
-/** The ids of the tasks under `root` (the cards, rows and tiles with a `data-task`) that a lasso drawn as `path` takes in. */
-function taskIdsIn(root: HTMLElement, path: Point[]) {
-  const ids: string[] = []
-  for (const el of root.querySelectorAll<HTMLElement>("[data-task]")) {
-    const rect = visibleRect(el, root)
-    if (rect && polygonHitsRect(path, rect) && el.dataset.task) ids.push(el.dataset.task)
-  }
-  return ids
-}
-
-/**
- * Ctrl + right-drag on the board draws a lasso that picks the tasks it goes round or over (shown by
- * `useSelectable`, kept in `useSelection`); with Shift too, they're added to those already picked. A
- * Ctrl + right-click without a drag picks or lets go of the task under it. The browser's menu doesn't
- * open for any of them. Returns the path being drawn, for `LassoPath`.
- */
 export function useLasso(root: HTMLElement | null): Point[] | null {
   const [path, setPath] = useState<Point[] | null>(null)
   useEffect(() => {
@@ -45,7 +23,11 @@ export function useLasso(root: HTMLElement | null): Point[] | null {
     const pick = () => {
       frame = 0
       if (!drawing) return
-      const ids = taskIdsIn(root, drawing.points)
+      const ids: string[] = []
+      for (const el of root.querySelectorAll<HTMLElement>("[data-task]")) {
+        const rect = visibleRect(el, root)
+        if (rect && polygonHitsRect(drawing.points, rect) && el.dataset.task) ids.push(el.dataset.task)
+      }
       useSelection.getState().set(drawing.add ? [...drawing.base, ...ids] : ids)
     }
     const stop = () => {
@@ -75,10 +57,9 @@ export function useLasso(root: HTMLElement | null): Point[] | null {
     }
     const move = (e: PointerEvent) => {
       if (!drawing) return
-      // Let go outside the window, where nothing told us.
       if (!(e.buttons & 2)) return stop()
       const last = drawing.points.at(-1)
-      if (last && Math.hypot(e.clientX - last.x, e.clientY - last.y) < STEP) return
+      if (last && Math.hypot(e.clientX - last.x, e.clientY - last.y) < 3) return
       drawing.points = [...drawing.points, { x: e.clientX, y: e.clientY }]
       setPath(drawing.points)
       frame ||= requestAnimationFrame(pick)
@@ -86,8 +67,7 @@ export function useLasso(root: HTMLElement | null): Point[] | null {
     const up = (e: PointerEvent) => {
       if (!drawing || e.button !== 2) return
       const { points, base, target } = drawing
-      if (reach(points) < CLICK_REACH) {
-        // A click: picks the task under it, or lets it go.
+      if (reach(points) < 6) {
         const id = target?.closest<HTMLElement>("[data-task]")?.dataset.task
         const next = new Set(base)
         if (id && !next.delete(id)) next.add(id)
@@ -97,7 +77,6 @@ export function useLasso(root: HTMLElement | null): Point[] | null {
       }
       stop()
     }
-    // The menu opens as the button goes down or comes up, according to the system.
     const menu = (e: MouseEvent) => {
       if (!e.ctrlKey) return
       e.preventDefault()
@@ -120,18 +99,23 @@ export function useLasso(root: HTMLElement | null): Point[] | null {
   return path
 }
 
-/** The lasso being drawn, over the whole window. */
 export function LassoPath({ path }: { path: Point[] | null }) {
   if (!path || path.length < 2) return null
-  const points = path.map((p) => `${p.x},${p.y}`).join(" ")
   return (
     <svg data-lasso className="pointer-events-none fixed inset-0 z-[60] h-full w-full text-accent" aria-hidden>
-      <polygon points={points} fill="currentColor" fillOpacity={0.08} stroke="currentColor" strokeWidth={1.5} strokeDasharray="5 4" strokeLinejoin="round" />
+      <polygon
+        points={path.map((p) => `${p.x},${p.y}`).join(" ")}
+        fill="currentColor"
+        fillOpacity={0.08}
+        stroke="currentColor"
+        strokeWidth={1.5}
+        strokeDasharray="5 4"
+        strokeLinejoin="round"
+      />
     </svg>
   )
 }
 
-/** Clears the selection when Escape is pressed with nothing else to close, and when the board goes. */
 export function useClearSelection(active: boolean) {
   useEffect(() => {
     if (!active) return undefined
@@ -149,7 +133,6 @@ export function useClearSelection(active: boolean) {
   useEffect(() => () => useSelection.getState().clear(), [])
 }
 
-/** Over the board's foot while tasks are picked: what to do with them. */
 export function SelectionBar({
   count,
   onClear,
@@ -157,7 +140,6 @@ export function SelectionBar({
 }: {
   count: number
   onClear: () => void
-  /** Opens the menu that puts them in a pen (HA-285), where they can be. */
   onPen?: ((e: ReactMouseEvent<HTMLButtonElement>) => void) | undefined
 }) {
   if (!count) return null
