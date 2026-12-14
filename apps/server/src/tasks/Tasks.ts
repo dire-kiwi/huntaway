@@ -1,7 +1,8 @@
-import { Context, Effect, Layer, Schema } from "effect"
+import { Context, Effect, Layer, Option, Schema } from "effect"
 import { SecureRandom } from "effect/crypto"
 import { Conflict, Invalid, NotFound, PenId, TaskId } from "@huntaway/contracts"
-import type { NewTask, ProjectId, Task, TaskFilter, TaskPatch, Timestamp } from "@huntaway/contracts"
+import type { AgentConfigId, NewTask, ProjectId, Task, TaskFilter, TaskPatch, Timestamp } from "@huntaway/contracts"
+import { isClaudeModel, isCodexAlias, isCodexModel } from "@huntaway/shared"
 import { Changes } from "../platform/Changes.ts"
 import type { Actor, ChangeNote } from "../platform/Changes.ts"
 import { nowTimestamp } from "../platform/columns.ts"
@@ -9,6 +10,8 @@ import { Db } from "../platform/Db.ts"
 import { Events } from "../platform/Events.ts"
 import { KeyedLock } from "../platform/KeyedLock.ts"
 import { ServerConfig } from "../platform/ServerConfig.ts"
+import { AgentConfigRepo } from "../profiles/AgentConfigRepo.ts"
+import type { AgentConfigRow } from "../profiles/AgentConfigRepo.ts"
 import { ProfileNotFound } from "../profiles/Profiles.ts"
 import { ProjectNotFound } from "../projects/Projects.ts"
 import { decideCreate, decideDeleted, decideUpdate, deriveColumns } from "./decide.ts"
@@ -39,17 +42,30 @@ const newTaskPen = (task: Task, name: string | null | undefined): Effect.Effect<
 
 const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase()
 
-const followerInput = (input: NewTask, project: ProjectId): NewTask => ({
+const hasCustomApi = (cfg: AgentConfigRow): boolean => cfg.agent === "claude" && cfg.api_url !== null && cfg.api_url.trim() !== ""
+
+const modelCompatibleWith = (cfg: AgentConfigRow | null, model: string): boolean => {
+  if (cfg === null) return !isCodexModel(model) && !isCodexAlias(model)
+  if (cfg.agent === "claude") return isClaudeModel(model) || hasCustomApi(cfg)
+  if (cfg.agent === "codex") return isCodexModel(model) || isCodexAlias(model)
+  return false
+}
+
+const followerInput = (
+  input: NewTask,
+  project: ProjectId,
+  picked: { readonly claude_config_id: AgentConfigId | undefined; readonly model: string | null | undefined },
+): NewTask => ({
   project_id: project,
   title: input.title,
   description: input.description,
   status: input.status === "in_progress" ? "todo" : input.status,
   resolution: input.resolution,
   use_worktree: input.use_worktree,
-  model: input.model,
+  model: picked.model,
   effort: input.effort,
   output_style: input.output_style,
-  ...(input.claude_config_id === undefined ? {} : { claude_config_id: input.claude_config_id }),
+  ...(picked.claude_config_id === undefined ? {} : { claude_config_id: picked.claude_config_id }),
   labels: input.labels,
   external_links: input.external_links,
 })
@@ -65,6 +81,7 @@ interface Changed {
 export class Tasks extends Context.Service<Tasks>()("huntaway-server/tasks/Tasks", {
   make: Effect.gen(function* () {
     const repo = yield* TaskRepo
+    const agentConfigs = yield* AgentConfigRepo
     const db = yield* Db
     const events = yield* Events
     const changes = yield* Changes
@@ -182,6 +199,27 @@ export class Tasks extends Context.Service<Tasks>()("huntaway-server/tasks/Tasks
       return out
     })
 
+    const pickFollowerHarness = Effect.fnUntraced(function* (
+      leadConfigId: AgentConfigId | null,
+      leadCfg: AgentConfigRow | null,
+      followerIds: ReadonlyArray<AgentConfigId>,
+      model: string | null | undefined,
+    ) {
+      if (leadConfigId === null) return { claude_config_id: undefined, model }
+      if (followerIds.includes(leadConfigId)) return { claude_config_id: leadConfigId, model }
+      const rows = (yield* Effect.forEach(followerIds, (id) => agentConfigs.get(id), { concurrency: 1 })).flatMap((r) => (Option.isSome(r) ? [r.value] : []))
+      const trimmed = model?.trim() ?? ""
+      const sameAgent = leadCfg === null ? undefined : rows.find((c) => c.agent === leadCfg.agent)
+      if (sameAgent !== undefined) {
+        const dropProxyModel =
+          trimmed !== "" && leadCfg !== null && sameAgent.agent === "claude" && hasCustomApi(leadCfg) && !hasCustomApi(sameAgent) && !isClaudeModel(trimmed)
+        return { claude_config_id: sameAgent.id, model: dropProxyModel ? null : model }
+      }
+      const fallback = rows[0] ?? null
+      const keepModel = trimmed === "" || (leadCfg !== null && fallback !== null && fallback.agent === leadCfg.agent) || modelCompatibleWith(fallback, trimmed)
+      return { claude_config_id: undefined, model: keepModel ? model : null }
+    })
+
     const createSet = Effect.fnUntraced(function* (input: NewTask, also: ReadonlyArray<string>, by: Actor) {
       yield* Effect.fromResult(checkSet(input, also))
       const leadProject = input.project_id === undefined ? null : yield* repo.project(input.project_id)
@@ -203,13 +241,19 @@ export class Tasks extends Context.Service<Tasks>()("huntaway-server/tasks/Tasks
       const made = yield* db.tx(
         Effect.gen(function* () {
           const planned: Array<{ readonly id: TaskId; readonly row: NewRow }> = []
+          let leadConfigId: AgentConfigId | null = null
+          let leadCfg: AgentConfigRow | null = null
           for (const p of projects) {
             const lead = p.id === leadProject.id
-            const own = lead ? input : followerInput(input, p.id)
             const facts: CreateFacts = lead
-              ? yield* createFacts(own)
+              ? yield* createFacts(input)
               : { place: { _tag: "Project", project: p }, configs: yield* repo.configs(p.profile_id, p), tasks: [] }
-            const row = yield* Effect.fromResult(decideCreate(own, facts, at))
+            const own: NewTask = lead ? input : followerInput(input, p.id, yield* pickFollowerHarness(leadConfigId, leadCfg, facts.configs, input.model))
+            const row: NewRow = yield* Effect.fromResult(decideCreate(own, facts, at))
+            if (lead) {
+              leadConfigId = row.columns.claude_config_id ?? null
+              leadCfg = leadConfigId === null ? null : Option.getOrNull(yield* agentConfigs.get(leadConfigId))
+            }
             if (row.columns.use_worktree !== true)
               return yield* new Invalid({
                 field: "also_in",

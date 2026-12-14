@@ -256,4 +256,125 @@ describe("task model and agent config selection (HE-174)", () => {
       inc(errMsg, "gpt-6.1-sol")
     }).pipe(Effect.scoped, Effect.provide(TestMcp())),
   )
+
+  it.effect("also_in sets handle follower projects with their own claude_config_ids", () =>
+    Effect.gen(function* () {
+      const claudeA = yield* makeConfig("Claude A", "claude")
+      const codexA = yield* makeConfig("Codex A", "codex")
+      const claudeB = yield* makeConfig("Claude B", "claude")
+      const codexB = yield* makeConfig("Codex B", "codex")
+      const p = yield* profile("personal")
+      yield* (yield* Profiles).update(p.id, { claude_config_ids: [claudeA.id, codexA.id] }).pipe(Effect.orDie)
+      const projects = yield* Projects
+      const api = yield* projects.create({ profile_id: p.id, name: "api", key: "API", repo_path: yield* gitRepo }).pipe(Effect.orDie)
+      const web = yield* projects.create({ profile_id: p.id, name: "web", key: "WEB", repo_path: yield* gitRepo }).pipe(Effect.orDie)
+      yield* projects.update(web.id, { claude_config_ids: [claudeB.id] }).pipe(Effect.orDie)
+      yield* (yield* CodexModelsScript).set([codexModel("gpt-6.3-astra")])
+      const m = bound(yield* agentOf(p))
+      const tasks = yield* Tasks
+
+      // Follower has its own Claude config (Claude B): same-agent match keeps model "opus".
+      const leadOpus = yield* m.ok("create_task", { title: "Opus set", project_id: api.key, also_in: [web.key], model: "opus", start: false })
+      const followerOpus = yield* m.ok("get_task", { task_id: "WEB-1" })
+      deep(pick(leadOpus, "model", "claude_config_id"), ["opus", claudeA.id])
+      deep(pick(followerOpus, "model", "claude_config_id"), ["opus", claudeB.id])
+
+      // Direct Tasks.create with explicit claude_config_id (as the web UI sends) also succeeds.
+      const direct = yield* tasks.create({ project_id: api.id, also_in: [web.key], title: "Direct UI set", claude_config_id: claudeA.id }, { _tag: "User" })
+      const directFollower = yield* m.ok("get_task", { task_id: "WEB-2" })
+      eq(direct.claude_config_id, claudeA.id)
+      eq(directFollower["claude_config_id"], claudeB.id)
+
+      // Follower has only Claude B while lead runs Codex Astra: follower falls back to Claude B and drops the Codex model.
+      const leadAstra = yield* m.ok("create_task", { title: "Astra set", project_id: api.key, also_in: [web.key], model: "astra", start: false })
+      const followerFallback = yield* m.ok("get_task", { task_id: "WEB-3" })
+      deep(pick(leadAstra, "model", "agent", "claude_config_id"), ["gpt-6.3-astra", "codex", codexA.id])
+      deep(pick(followerFallback, "agent", "claude_config_id"), ["claude", claudeB.id])
+      assert.isUndefined(followerFallback["model"])
+
+      // Once follower also has Codex B, follower picks Codex B and keeps gpt-6.3-astra.
+      yield* projects.update(web.id, { claude_config_ids: [claudeB.id, codexB.id] }).pipe(Effect.orDie)
+      const leadAstra2 = yield* m.ok("create_task", { title: "Astra set 2", project_id: api.key, also_in: [web.key], model: "astra", start: false })
+      const followerCodexB = yield* m.ok("get_task", { task_id: "WEB-4" })
+      deep(pick(leadAstra2, "model", "claude_config_id"), ["gpt-6.3-astra", codexA.id])
+      deep(pick(followerCodexB, "model", "claude_config_id"), ["gpt-6.3-astra", codexB.id])
+    }).pipe(Effect.scoped, Effect.provide(TestMcp())),
+  )
+
+  it.effect("update_task with claude_config_id='' and a model resets to default config instead of keeping the old one", () =>
+    Effect.gen(function* () {
+      const codexA = yield* makeConfig("Codex A", "codex")
+      const codexB = yield* makeConfig("Codex B", "codex")
+      const p = yield* profile("personal")
+      yield* (yield* Profiles).update(p.id, { claude_config_ids: [codexA.id, codexB.id] }).pipe(Effect.orDie)
+      yield* project(p, "web", "WEB")
+      yield* (yield* CodexModelsScript).set([codexModel("gpt-6.1-sol"), codexModel("gpt-6.3-astra")])
+      const m = bound(yield* agentOf(p))
+
+      const t = yield* m.ok("create_task", { project_id: "WEB", title: "On B", claude_config_id: codexB.id, model: "gpt-6.1-sol", start: false })
+      eq(t["claude_config_id"], codexB.id)
+
+      // Reset to default with an explicit Codex model moves from Codex B back to Codex A.
+      const resetCodex = yield* m.ok("update_task", { task_id: t["key"], claude_config_id: "", model: "gpt-6.3-astra" })
+      deep(pick(resetCodex, "claude_config_id", "model"), [codexA.id, "gpt-6.3-astra"])
+
+      // Reset to default with a custom model (final fallback branch) also resets from Codex B to Codex A.
+      yield* m.ok("update_task", { task_id: t["key"], claude_config_id: codexB.id })
+      const resetCustom = yield* m.ok("update_task", { task_id: t["key"], claude_config_id: "", model: "custom-model" })
+      deep(pick(resetCustom, "claude_config_id", "model"), [codexA.id, "custom-model"])
+    }).pipe(Effect.scoped, Effect.provide(TestMcp())),
+  )
+
+  it.effect("switching an unstarted task's config clears kept models the new agent can't run (including ACP models)", () =>
+    Effect.gen(function* () {
+      const claude = yield* makeConfig("Claude", "claude")
+      const proxy = yield* makeConfig("Proxy Claude", "claude", { api_url: "https://proxy.example/v1" })
+      const codex = yield* makeConfig("Codex", "codex")
+      const agy = yield* makeConfig("Antigravity", "acp", { command: "agy acp" })
+      const p = yield* profile("personal")
+      yield* (yield* Profiles).update(p.id, { claude_config_ids: [claude.id, proxy.id, codex.id, agy.id] }).pipe(Effect.orDie)
+      yield* project(p, "web", "WEB")
+      yield* (yield* CodexModelsScript).set([codexModel("gpt-6.3-astra")])
+      yield* (yield* AcpModelsScript).set(Result.succeed([acpModel("gemini-3-pro", true), acpModel("claude-sonnet-4-6")]))
+      const m = bound(yield* agentOf(p))
+      const tasks = yield* Tasks
+
+      // ACP task with gemini-3-pro -> switching to Claude clears gemini-3-pro.
+      const t1 = yield* m.ok("create_task", { project_id: "WEB", title: "ACP to Claude", model: "gemini-3-pro", start: false })
+      deep(pick(t1, "agent", "model"), ["acp", "gemini-3-pro"])
+      const toClaude = yield* m.ok("update_task", { task_id: t1["key"], claude_config_id: "claude" })
+      deep(pick(toClaude, "agent", "claude_config_id"), ["claude", claude.id])
+      eq((yield* tasks.get(idOf(t1))).model, null)
+
+      // ACP task with gemini-3-pro -> resetting to default (Claude) also clears gemini-3-pro.
+      yield* m.ok("update_task", { task_id: t1["key"], model: "gemini-3-pro" })
+      const resetDefault = yield* m.ok("update_task", { task_id: t1["key"], claude_config_id: "" })
+      deep(pick(resetDefault, "agent", "claude_config_id"), ["claude", claude.id])
+      eq((yield* tasks.get(idOf(t1))).model, null)
+
+      // ACP task with gemini-3-pro -> switching to Codex clears gemini-3-pro.
+      yield* m.ok("update_task", { task_id: t1["key"], model: "gemini-3-pro" })
+      const toCodex = yield* m.ok("update_task", { task_id: t1["key"], claude_config_id: "codex" })
+      deep(pick(toCodex, "agent", "claude_config_id"), ["codex", codex.id])
+      eq((yield* tasks.get(idOf(t1))).model, null)
+
+      // ACP task with gemini-3-pro -> switching to custom-API Proxy Claude keeps gemini-3-pro.
+      yield* m.ok("update_task", { task_id: t1["key"], model: "gemini-3-pro" })
+      const toProxy = yield* m.ok("update_task", { task_id: t1["key"], claude_config_id: "Proxy Claude" })
+      deep(pick(toProxy, "agent", "claude_config_id", "model"), ["claude", proxy.id, "gemini-3-pro"])
+
+      // ACP task with claude-sonnet-4-6 -> switching to standard Claude keeps claude-sonnet-4-6.
+      yield* m.ok("update_task", { task_id: t1["key"], claude_config_id: "acp", model: "claude-sonnet-4-6" })
+      const keepClaudeModel = yield* m.ok("update_task", { task_id: t1["key"], claude_config_id: "Claude" })
+      deep(pick(keepClaudeModel, "claude_config_id", "model"), [claude.id, "claude-sonnet-4-6"])
+
+      // Claude task with claude-sonnet-4-6 -> switching to ACP (which offers it) keeps it; opus (not offered) is cleared.
+      const keepAcpModel = yield* m.ok("update_task", { task_id: t1["key"], claude_config_id: "acp" })
+      deep(pick(keepAcpModel, "claude_config_id", "model"), [agy.id, "claude-sonnet-4-6"])
+      yield* m.ok("update_task", { task_id: t1["key"], claude_config_id: "Claude", model: "opus" })
+      const dropOpus = yield* m.ok("update_task", { task_id: t1["key"], claude_config_id: "acp" })
+      deep(pick(dropOpus, "claude_config_id"), [agy.id])
+      eq((yield* tasks.get(idOf(t1))).model, null)
+    }).pipe(Effect.scoped, Effect.provide(TestMcp())),
+  )
 })

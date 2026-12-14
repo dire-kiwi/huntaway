@@ -142,6 +142,20 @@ export const makeTaskModelResolver = Effect.gen(function* () {
     return model
   })
 
+  const canKeepModelOnSwitch = Effect.fnUntraced(function* (from: AgentConfigRow | null, to: AgentConfigRow, model: string): Effect.fn.Return<boolean> {
+    if (from !== null && from.agent === to.agent) {
+      if (to.agent === "claude" && hasCustomApi(from) && !hasCustomApi(to)) return isClaudeModel(model)
+      if (to.agent === "acp" && from.id !== to.id) {
+        const list = yield* acp.models(to).pipe(Effect.orElseSucceed(() => []))
+        return list.length > 0 ? findOffered(list, model) !== null : from.command === to.command
+      }
+      return incompatibleFor(to, model) === null
+    }
+    if (to.agent === "claude") return isClaudeModel(model) || hasCustomApi(to)
+    if (to.agent === "codex") return isCodexModel(model) || isCodexAlias(model) || (yield* codexOffers(to, model)) !== null
+    return (yield* acpOffers(to, model)) !== null
+  })
+
   const resolve = Effect.fnUntraced(function* (
     target: TaskModelTarget,
     requestedConfig: string | undefined,
@@ -155,6 +169,7 @@ export const makeTaskModelResolver = Effect.gen(function* () {
     const available = yield* loadConfigs(target.profile_id, target.project_id)
     const existing = target.existing
     const canSwitch = existing === undefined ? true : existing.canSwitchConfig
+    const resetToDefault = existing !== undefined && rawConfig === ""
     const currentConfig: AgentConfigRow | null =
       existing === undefined
         ? (available[0] ?? null)
@@ -163,7 +178,7 @@ export const makeTaskModelResolver = Effect.gen(function* () {
           : (available[0] ?? null)
 
     const pickOut = (chosen: AgentConfigRow, model: string): ResolvedTaskModel =>
-      existing === undefined
+      existing === undefined || resetToDefault
         ? { claude_config_id: chosen.id, model }
         : { ...(chosen.id === existing.claude_config_id ? {} : { claude_config_id: chosen.id }), model }
 
@@ -180,14 +195,14 @@ export const makeTaskModelResolver = Effect.gen(function* () {
         }
         if (rawModel === "") return { claude_config_id: chosen.id, model: null }
         const keptModel = existing?.model?.trim() || null
-        const dropOldModel = keptModel !== null && incompatibleFor(chosen, keptModel) !== null
+        const dropOldModel = keptModel !== null && !(yield* canKeepModelOnSwitch(currentConfig, chosen, keptModel))
         return { claude_config_id: chosen.id, ...(dropOldModel ? { model: null } : {}) }
       }
-      // Empty string resets config to default on update_task when no model overrides it.
+      // Empty string resets config to default on update_task when no model is given.
       if (existing !== undefined && (rawModel === undefined || rawModel === "")) {
         const fallback = available[0]
         const keptModel = rawModel === "" ? null : existing.model?.trim() || null
-        const dropOldModel = fallback !== undefined && keptModel !== null && incompatibleFor(fallback, keptModel) !== null
+        const dropOldModel = fallback !== undefined && keptModel !== null && !(yield* canKeepModelOnSwitch(currentConfig, fallback, keptModel))
         return {
           ...(fallback === undefined ? {} : { claude_config_id: fallback.id }),
           ...(rawModel === "" || dropOldModel ? { model: null } : {}),
@@ -207,7 +222,8 @@ export const makeTaskModelResolver = Effect.gen(function* () {
       return { model: m }
     }
 
-    const prefer: ReadonlyArray<AgentConfigId | null> = [currentConfig?.id ?? null, target.caller_config_id]
+    const baseConfig = resetToDefault ? (available[0] ?? null) : currentConfig
+    const prefer: ReadonlyArray<AgentConfigId | null> = resetToDefault ? [baseConfig?.id ?? null] : [baseConfig?.id ?? null, target.caller_config_id]
 
     // 1. Codex short alias (astra, sol, terra, luna): resolve against Codex config's models.
     if (isCodexAlias(m)) {
@@ -222,9 +238,9 @@ export const makeTaskModelResolver = Effect.gen(function* () {
 
     // 2. Full Codex model id (gpt-*, codex*, o<digit>*).
     if (isCodexModel(m)) {
-      if (currentConfig?.agent === "acp") {
-        const offered = yield* acpOffers(currentConfig, m)
-        if (offered !== null) return pickOut(currentConfig, offered)
+      if (baseConfig?.agent === "acp") {
+        const offered = yield* acpOffers(baseConfig, m)
+        if (offered !== null) return pickOut(baseConfig, offered)
       }
       const codexConfigs = ordered(
         available.filter((c) => c.agent === "codex"),
@@ -246,16 +262,16 @@ export const makeTaskModelResolver = Effect.gen(function* () {
         const offered = yield* acpOffers(cfg, m)
         if (offered !== null) return pickOut(cfg, offered)
       }
-      if (currentConfig !== null && hasCustomApi(currentConfig)) return pickOut(currentConfig, m)
+      if (baseConfig !== null && hasCustomApi(baseConfig)) return pickOut(baseConfig, m)
       return yield* ToolError.other(`model "${m}" requires a Codex agent config, but this project/profile has no Codex config`)
     }
 
     // 3. Claude alias or model id (fable, opus, sonnet, haiku, claude-*).
     if (isClaudeModel(m)) {
       if (available.length === 0) return { model: m }
-      if (currentConfig?.agent === "acp") {
-        const offered = yield* acpOffers(currentConfig, m)
-        if (offered !== null) return pickOut(currentConfig, offered)
+      if (baseConfig?.agent === "acp") {
+        const offered = yield* acpOffers(baseConfig, m)
+        if (offered !== null) return pickOut(baseConfig, offered)
       }
       const claudeConfig = ordered(
         available.filter((c) => c.agent === "claude"),
@@ -280,7 +296,7 @@ export const makeTaskModelResolver = Effect.gen(function* () {
       const offered = cfg.agent === "codex" ? yield* codexOffers(cfg, m) : yield* acpOffers(cfg, m)
       if (offered !== null) return pickOut(cfg, offered)
     }
-    return { model: m }
+    return resetToDefault && baseConfig !== null ? pickOut(baseConfig, m) : { model: m }
   })
 
   return { resolve, loadConfigs }
