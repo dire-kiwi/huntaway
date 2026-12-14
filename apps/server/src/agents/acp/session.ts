@@ -1,5 +1,5 @@
+import { isClaudeModel, isCodexModel } from "@huntaway/shared"
 import { isRecord } from "../adapterSupport.ts"
-import { isClaudeModel } from "../codex/spec.ts"
 import { configOptions, selectValues } from "./protocol.ts"
 import type { ConfigOption, SessionResponse } from "./protocol.ts"
 
@@ -22,7 +22,6 @@ export const modelOption = (session: SessionResponse): ConfigOption | undefined 
 export const effortOption = (session: SessionResponse): ConfigOption | undefined => selects(session).find((o) => o.category === "thought_level")
 const modeOption = (session: SessionResponse): ConfigOption | undefined => selects(session).find((o) => o.category === "mode")
 const current = (option: ConfigOption | undefined): string | null => (typeof option?.currentValue === "string" ? option.currentValue : null)
-const isCodexModel = (model: string): boolean => /^(gpt-|codex|o\d)/iu.test(model.trim())
 
 export const modelChoice = (session: SessionResponse, wanted: string | null): Choice => {
   if (wanted === null || wanted === "") return none

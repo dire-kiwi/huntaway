@@ -49,6 +49,7 @@ const followerInput = (input: NewTask, project: ProjectId): NewTask => ({
   model: input.model,
   effort: input.effort,
   output_style: input.output_style,
+  ...(input.claude_config_id === undefined ? {} : { claude_config_id: input.claude_config_id }),
   labels: input.labels,
   external_links: input.external_links,
 })

@@ -2,7 +2,7 @@ import { Config, Context, Effect, FileSystem, Layer, Option, Redacted } from "ef
 import { SecureRandom } from "effect/crypto"
 import { threadKindOf } from "@huntaway/contracts"
 import type { AgentConfigId, Effort, PermissionMode, Project, Rewind, Task, TaskId } from "@huntaway/contracts"
-import { audienceOf } from "@huntaway/shared"
+import { audienceOf, isClaudeModel, isCodexAlias, isCodexModel, latestCodexModelForAlias } from "@huntaway/shared"
 import type { LaunchSpec } from "../agents/AgentDriver.ts"
 import { acpLaunch } from "../agents/acp/launch.ts"
 import { AgentTools } from "../agents/AgentTools.ts"
@@ -11,7 +11,6 @@ import { ApprovalRules } from "../agents/ApprovalRules.ts"
 import { cacheDirsIn, codexEffort, DOCS_SERVER, reviewFilesystem } from "../agents/claude/access.ts"
 import { claudeLaunch, recordedEffort } from "../agents/claude/launch.ts"
 import { codexLaunch, LaunchRefused } from "../agents/codex/launch.ts"
-import { isClaudeModel } from "../agents/codex/spec.ts"
 import { CodexQueries } from "../agents/CodexQueries.ts"
 import { Prompts } from "../agents/Prompts.ts"
 import { withPreface } from "../agents/prompts/start.ts"
@@ -341,7 +340,13 @@ export class LaunchFacts extends Context.Service<LaunchFacts>()("huntaway-server
         task.group_name !== null && project === null && task.kind === "task" && profile !== null
           ? (yield* projects.list(profile.id)).filter((p) => p.group_name === task.group_name && p.archived_at === null).map((p) => p.repo_path)
           : []
-      const model = nonBlank(task.model) ?? nonBlank(project?.model) ?? nonBlank(profile?.default_model) ?? nonBlank(host.default_model)
+      const customApi = nonBlank(cfg?.api_url) !== null
+      const model =
+        nonBlank(task.model) ??
+        [project?.model, profile?.default_model, host.default_model]
+          .map(nonBlank)
+          .find((m) => m !== null && (customApi || (!isCodexModel(m) && !isCodexAlias(m)))) ??
+        null
       const effort = nonBlank(task.effort) ?? nonBlank(host.default_effort)
       const learning = threadKindOf(task)._tag === "Learning"
       const buildModel = learning ? yield* tasks.learningBuildModel(task.id) : null
@@ -425,10 +430,13 @@ export class LaunchFacts extends Context.Service<LaunchFacts>()("huntaway-server
     const codex = Effect.fn("LaunchFacts.codex")(function* (run: Run, text: string, cfg: AgentConfigRow) {
       const c = yield* gatherCommon(run, text, { cfg, codex: true, emptyCompactPrompt: true, grant: true })
       const { task, project, profile, host, cwd, docs, permissionMode, configDir } = c
-      const model =
+      const rawModel =
         nonBlank(task.model) ?? [project?.model, profile?.default_model, host.default_model].map(nonBlank).find((m) => m !== null && !isClaudeModel(m)) ?? null
       const asked = nonBlank(task.effort) ?? nonBlank(host.default_effort)
-      const effort = asked === null ? null : codexEffort(asked, model, yield* queries.models(cfg).pipe(Effect.orElseSucceed(() => [])))
+      const needsModels = asked !== null || (rawModel !== null && isCodexAlias(rawModel))
+      const codexModels = needsModels ? yield* queries.models(cfg).pipe(Effect.orElseSucceed(() => [])) : []
+      const model = rawModel !== null && isCodexAlias(rawModel) ? (latestCodexModelForAlias(codexModels, rawModel)?.id ?? rawModel) : rawModel
+      const effort = asked === null ? null : codexEffort(asked, model, codexModels)
       const gitDir = nonBlank(yield* git(cwd, ["rev-parse", "--path-format=absolute", "--git-common-dir"]))
       const caches = yield* cacheDirs()
       const grantedDirs: Array<string> = []

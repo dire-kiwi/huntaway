@@ -18,6 +18,7 @@ import type { McpCaller } from "../tool.ts"
 import { ann, boardDef, opt, optAnn, optBool, optStr, optStrArr, READ_FLAGS, str } from "../toolHelpers.ts"
 import { asker, boardTool, given, MAX_HOPS, nextHops, optProfile, TaskRefArg, told, tooManyHops } from "./common.ts"
 import { field, makeTaskJson, overview, TASK_FIELD_DEFAULT_LIMIT, TASK_FIELD_MAX_LIMIT } from "./taskJson.ts"
+import { makeTaskModelResolver } from "./taskModel.ts"
 
 const resolution = optAnn(Resolution, "How a done task ended. Only with status done; defaults to done.")
 const labels = optAnn(
@@ -46,7 +47,13 @@ const CLEARS =
   " An empty string clears it back to the default. Like the board's model picker, a change applies from the agent's next run: a run already going carries on with what it started with, and a task that has run picks it up with its next message."
 const taskModel = (clears: string) =>
   optStr(
-    `The model the task's agent runs on: an alias (fable, opus, sonnet, haiku), a full Claude model id (e.g. claude-opus-5-5), or, for a task whose agent config is Codex, a Codex model (e.g. gpt-5.5). ${WHEN}${clears}`,
+    `The model the task's agent runs on: a Claude alias or model id (fable, opus, sonnet, haiku, claude-opus-5-5), a Codex alias or model id (sol, astra, terra, luna, gpt-6.3-astra), or an ACP model id. Picking a model for another agent than the default automatically selects a matching agent config from the project or profile. ${WHEN}${clears}`,
+  )
+const taskConfig = (update: boolean) =>
+  optStr(
+    update
+      ? "The agent config to run the task on (its id, name, or harness: claude, codex, acp) from the project's or profile's configs; empty string resets to the default. Only before the task has started."
+      : "The agent config to run the task on (its id, name, or harness: claude, codex, acp) from the project's or profile's configs. Leave out to use the default, or to pick one matching model.",
   )
 const effortDesc = (clears: string) =>
   `How hard the task's agent thinks (reasoning effort). Claude runs ultra as max and minimal as low; on Codex, an effort the model doesn't take gives way to the model's own default. ${WHEN}${clears}`
@@ -100,6 +107,7 @@ export const CreateTask = boardDef(
     project_id: optStr("Defaults to the current project. Also takes a key or name, or <profile>:<key> for a project on another profile's board (e.g. work:SD)"),
     profile: optProfile,
     use_worktree: optBool(),
+    claude_config_id: taskConfig(false),
     model: taskModel(""),
     effort: optAnn(Effort, effortDesc("")),
     start: optBool(
@@ -131,6 +139,7 @@ export const UpdateTask = boardDef(
     preview_url: optStr(
       "Where the task's work can be tried (e.g. its PR's preview deployment); the board shows whether it's up. A project that previews its pull requests fills it in from pr_url. Empty string clears it.",
     ),
+    claude_config_id: taskConfig(true),
     model: taskModel(CLEARS),
     effort: opt(ann(Schema.Union([Effort, Blank]), effortDesc(CLEARS))),
     remerge: optBool(
@@ -182,6 +191,7 @@ const agent = (caller: McpCaller) => ({ _tag: "Agent", task_id: caller.task?.id 
 export const taskTools = Effect.gen(function* () {
   const reach = yield* makeReach
   const json = yield* makeTaskJson(reach)
+  const modelResolver = yield* makeTaskModelResolver
   const tasks = yield* Tasks
   const repo = yield* TaskRepo
   const pens = yield* PenRepo
@@ -277,7 +287,6 @@ export const taskTools = Effect.gen(function* () {
       const fields = {
         title: params.title,
         description: params.description ?? "",
-        model: given(params.model),
         effort: params.effort ?? null,
         ...(params.status === undefined ? {} : { status: params.status }),
         ...(params.resolution === undefined ? {} : { resolution: params.resolution }),
@@ -286,19 +295,38 @@ export const taskTools = Effect.gen(function* () {
         ...(params.also_in === undefined ? {} : { also_in: params.also_in }),
       }
       const sp = given(params.subproject)
+      const callerConfigId = caller.task?.claude_config_id ?? null
       let input: NewTask
       if (params.type === "scratch" && given(params.project_id) === null && (sp === null || sp === "none")) {
         const boards = yield* reach.pickBoards(caller, profile)
         const board = profile === null ? (boards.find((b) => b.id === caller.profile.id) ?? boards[0]) : boards[0]
         if (board === undefined) return yield* ToolError.notFound("your profile's board")
-        input = { ...fields, profile_id: board.id, task_type: "scratch" }
+        const picked = yield* modelResolver.resolve(
+          { profile_id: board.id, project_id: null, caller_config_id: callerConfigId },
+          params.claude_config_id,
+          params.model,
+        )
+        input = {
+          ...fields,
+          model: picked.model ?? null,
+          ...(picked.claude_config_id === undefined ? {} : { claude_config_id: picked.claude_config_id }),
+          profile_id: board.id,
+          task_type: "scratch",
+        }
       } else {
         if (sp !== null && sp !== "none") return yield* subproject(caller, sp, profile)
         const project = yield* reach.projectOrOwn(caller, given(params.project_id), profile)
         const dependsOn = yield* dependencyIds(caller, params.depends_on, profile)
         const into = yield* mergeTarget(caller, params.merges_into, profile)
+        const picked = yield* modelResolver.resolve(
+          { profile_id: project.profile_id, project_id: project.id, caller_config_id: callerConfigId },
+          params.claude_config_id,
+          params.model,
+        )
         input = {
           ...fields,
+          model: picked.model ?? null,
+          ...(picked.claude_config_id === undefined ? {} : { claude_config_id: picked.claude_config_id }),
           project_id: project.id,
           ...(params.type === undefined ? {} : { task_type: params.type }),
           ...(params.use_worktree === undefined ? {} : { use_worktree: params.use_worktree }),
@@ -339,7 +367,21 @@ export const taskTools = Effect.gen(function* () {
       if (params.resolution !== undefined) patch.resolution = params.resolution
       if (params.remerge !== undefined) patch.remerge = params.remerge
       if (params.labels !== undefined) patch.labels = params.labels
-      if (params.model !== undefined) patch.model = given(params.model)
+      if (params.claude_config_id !== undefined || params.model !== undefined) {
+        const canSwitchConfig = found.session_id === null && !found.running && !(yield* runs.isRunning(found.id))
+        const picked = yield* modelResolver.resolve(
+          {
+            profile_id: found.profile_id,
+            project_id: found.project_id,
+            caller_config_id: caller.task?.claude_config_id ?? null,
+            existing: { key: found.key, claude_config_id: found.claude_config_id, model: found.model, canSwitchConfig },
+          },
+          params.claude_config_id,
+          params.model,
+        )
+        if (picked.claude_config_id !== undefined) patch.claude_config_id = picked.claude_config_id
+        if (picked.model !== undefined) patch.model = picked.model
+      }
       if (params.effort !== undefined) patch.effort = params.effort === "" ? null : params.effort
       const dependsOn = yield* dependencyIds(caller, params.depends_on, profile)
       if (dependsOn !== undefined) patch.depends_on = dependsOn

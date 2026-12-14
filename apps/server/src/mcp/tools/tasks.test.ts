@@ -413,7 +413,7 @@ describe("task tools", () => {
       deep(
         Object.keys(Object(at(create?.inputSchema, "properties"))).toSorted(byText),
         words(
-          "also_in depends_on description effort labels merges_into model pen profile project_id remind_at reminder resolution starred start start_from status subproject title type use_worktree",
+          "also_in claude_config_id depends_on description effort labels merges_into model pen profile project_id remind_at reminder resolution starred start start_from status subproject title type use_worktree",
         ),
       )
       deep(create?.inputSchema["required"], ["title"])

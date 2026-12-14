@@ -1,8 +1,10 @@
-import { Effect, Schema } from "effect"
+import { Effect, Option, Schema } from "effect"
 import { AgentConfigId, PermissionMode, Status, WatchPullRequests } from "@huntaway/contracts"
 import type { Profile, Project, ProjectPatch, Reviewer } from "@huntaway/contracts"
 import { projectMerge, projectReview, projectStart } from "../../agents/prompts/project.ts"
 import { toJson } from "../../platform/columns.ts"
+import { AgentConfigRepo } from "../../profiles/AgentConfigRepo.ts"
+import type { AgentConfigRow } from "../../profiles/AgentConfigRepo.ts"
 import { ProjectRepo } from "../../projects/ProjectRepo.ts"
 import { makeReach } from "../resolve.ts"
 import type { Reach } from "../resolve.ts"
@@ -236,9 +238,10 @@ export const projectJson = (reach: Reach, p: Project, board: Profile): JsonObjec
   host: reach.hostName,
 })
 
-export const projectSettingsJson = (reach: Reach, p: Project, board: Profile): JsonObject => ({
+export const projectSettingsJson = (reach: Reach, p: Project, board: Profile, configs?: ReadonlyArray<AgentConfigRow>): JsonObject => ({
   ...projectJson(reach, p, board),
   ...Object.fromEntries(SETTINGS_KEYS.map((k) => [k, p[k]])),
+  ...(configs === undefined ? {} : { agent_configs: configs.map((c, i) => ({ id: c.id, name: c.name, agent: c.agent, default: i === 0 })) }),
   output_style: p.output_style ?? null,
   profile_reviewers: board.reviewers,
   profile_summarizers: board.summarizers,
@@ -251,6 +254,7 @@ export const projectSettingsJson = (reach: Reach, p: Project, board: Profile): J
 export const projectTools = Effect.gen(function* () {
   const reach = yield* makeReach
   const projects = yield* ProjectRepo
+  const configs = yield* AgentConfigRepo
 
   const boardOf = (p: Project) =>
     Effect.filterOrFail(
@@ -258,6 +262,12 @@ export const projectTools = Effect.gen(function* () {
       (b) => b !== null,
       () => ToolError.notFound("profile"),
     )
+
+  const configsOf = Effect.fnUntraced(function* (p: Project, board: Profile): Effect.fn.Return<ReadonlyArray<AgentConfigRow>> {
+    const ids = p.claude_config_ids !== null && p.claude_config_ids.length > 0 ? p.claude_config_ids : board.claude_config_ids
+    const rows = yield* Effect.forEach(ids, (id) => configs.get(id), { concurrency: 1 })
+    return rows.flatMap((r) => (Option.isSome(r) ? [r.value] : []))
+  })
 
   const listProjects = boardTool(ListProjects, (params, caller) =>
     Effect.gen(function* () {
@@ -272,7 +282,8 @@ export const projectTools = Effect.gen(function* () {
   const getProject = boardTool(GetProject, (params, caller) =>
     Effect.gen(function* () {
       const p = yield* reach.projectOrOwn(caller, given(params.project_id), given(params.profile))
-      return projectSettingsJson(reach, p, yield* boardOf(p))
+      const board = yield* boardOf(p)
+      return projectSettingsJson(reach, p, board, yield* configsOf(p, board))
     }),
   )
 

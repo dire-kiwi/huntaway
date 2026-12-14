@@ -1,8 +1,9 @@
-import { Effect, Schema } from "effect"
+import { Effect, Option, Schema } from "effect"
 import { DocumentLabel } from "@huntaway/contracts"
 import type { ProjectId, StartFrom, Task } from "@huntaway/contracts"
 import { toJson } from "../../platform/columns.ts"
 import { DataDir } from "../../platform/DataDir.ts"
+import { AgentConfigRepo } from "../../profiles/AgentConfigRepo.ts"
 import { isMerged } from "../../tasks/checks.ts"
 import { PenRepo } from "../../tasks/PenRepo.ts"
 import { TaskRepo } from "../../tasks/TaskRepo.ts"
@@ -149,6 +150,7 @@ export interface TaskJson {
 export const makeTaskJson = (reach: Reach) =>
   Effect.gen(function* () {
     const repo = yield* TaskRepo
+    const configs = yield* AgentConfigRepo
     const pens = yield* PenRepo
     const readers = yield* ThreadReaders
     const dataDir = yield* DataDir
@@ -157,6 +159,7 @@ export const makeTaskJson = (reach: Reach) =>
 
     const summary = Effect.fnUntraced(function* (t: Task): Effect.fn.Return<JsonObject> {
       const profile = yield* reach.profile(t.profile_id)
+      const cfg = t.claude_config_id === null ? null : Option.getOrNull(yield* configs.get(t.claude_config_id))
       return {
         ...Object.fromEntries(SUMMARY_KEYS.map((k) => [k, t[k]])),
         review: t.review === null ? null : { state: t.review.state, summary: t.review.summary, issues: t.review.issues },
@@ -164,6 +167,7 @@ export const makeTaskJson = (reach: Reach) =>
         host: reach.hostName,
         ...(t.external_links.length > 0 ? { external_links: t.external_links } : {}),
         ...(t.starred ? { starred: true } : {}),
+        ...(cfg !== null ? { agent: cfg.agent, claude_config_id: cfg.id } : t.claude_config_id !== null ? { claude_config_id: t.claude_config_id } : {}),
         ...(t.model !== null && t.model !== "" ? { model: t.model } : {}),
         ...(t.effort !== null ? { effort: t.effort } : {}),
         ...(t.remind_at !== null ? { remind_at: t.remind_at, reminder: t.reminder } : {}),

@@ -1,5 +1,8 @@
 import type { Agent } from "@huntaway/contracts"
+import { CODEX_MODEL_ALIASES, latestCodexModelForAlias } from "@huntaway/shared"
 import { nowMillis } from "../../state/clock"
+
+export { CODEX_MODEL_ALIASES }
 
 export interface HarnessConfig {
   id: string
@@ -19,15 +22,11 @@ export interface HarnessWord {
   label: string
 }
 
-export const CODEX_MODEL_ALIASES = ["sol", "astra", "terra", "luna"]
-
 function modelWords(c: HarnessConfig) {
   const models = c.models.map((m) => ({ ...m, word: m.id }))
   if (c.agent !== "codex") return models
   for (const alias of CODEX_MODEL_ALIASES) {
-    const latest = c.models
-      .filter((m) => new RegExp(`^gpt-\\d+(?:\\.\\d+)*-${alias}$`, "i").test(m.id))
-      .toSorted((a, b) => b.id.localeCompare(a.id, "en", { numeric: true }))[0]
+    const latest = latestCodexModelForAlias(c.models, alias)
     if (latest && !models.some((m) => m.word.toLowerCase() === alias)) {
       models.push({ id: latest.id, word: alias, label: `${alias.charAt(0).toUpperCase() + alias.slice(1)} (latest · ${latest.id})` })
     }
