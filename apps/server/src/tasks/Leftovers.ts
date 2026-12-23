@@ -18,7 +18,7 @@ export interface LeftoverScope {
   readonly tmp: ReadonlyArray<string>
   readonly worktrees: ReadonlyArray<string>
   readonly data_dir: string
-  readonly tmp_root: string | null
+  readonly tmp_roots: ReadonlyArray<string>
 }
 
 export const trimPath = (p: string): string => {
@@ -189,7 +189,7 @@ export class Leftovers extends Context.Service<Leftovers>()("huntaway-server/tas
       const wts = yield* allVariants(s.worktrees)
       const board = yield* variants(s.data_dir)
       const boardRuns = board.map((d) => `${d}/runs`)
-      const roots = s.tmp_root === null ? [] : yield* variants(s.tmp_root)
+      const roots = yield* allVariants(s.tmp_roots)
       const byPid = new Map(procs.map((p) => [p.pid, p]))
       const cwds = new Map<number, string | null>()
       const cwd = (p: LeftoverProc) =>

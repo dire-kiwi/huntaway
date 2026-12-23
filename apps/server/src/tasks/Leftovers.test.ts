@@ -162,7 +162,7 @@ describe.skipIf(process.platform !== "linux")("Leftovers", () => {
       const all = [...withChildren(servers), ...shims, ...shims.flatMap((t) => [`${t}-agent`, `${t}-helper`])]
       yield* running(all)
       const ours = (tag: string) => matchesAny(tag, stopped)
-      const scope = { tmp: [mLink], worktrees: [wt], data_dir: board, tmp_root: link }
+      const scope = { tmp: [mLink], worktrees: [wt], data_dir: board, tmp_roots: [link] }
       const byTag = new Map([...(yield* fakes)].map(([t, proc]) => [proc.pid, t]))
       const tags = (procs: ReadonlyArray<LeftoverProc>) =>
         Effect.map(leftovers.find(procs, scope), (found) =>

@@ -234,7 +234,7 @@ export class Worktrees extends Context.Service<Worktrees>()("huntaway-server/git
         yield* write(id, { worktree_state: "tearing_down" })
         for (const hook of yield* Ref.get(teardownHooks)) yield* hook(id)
         yield* leftovers
-          .stopTask({ tmp: [taskTmp.dir(task)], worktrees: [wt], data_dir: dataDir.root, tmp_root: taskTmp.root }, `task ${id}`)
+          .stopTask({ tmp: taskTmp.dirs(task), worktrees: [wt], data_dir: dataDir.root, tmp_roots: taskTmp.roots }, `task ${id}`)
           .pipe(Effect.catchCause((cause) => note(id, "warn", "Couldn't stop what the task left running", String(cause))))
         const keep = (e: WorktreeFailed) => Effect.andThen(write(id, { worktree_state: "ready" }), Effect.fail(e))
         if (project.teardown_script.trim() !== "") {

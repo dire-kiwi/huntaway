@@ -204,7 +204,8 @@ review_waits, requests_on_output, board_tools (namespace tool or null), revert_b
 config_overrides?[]`. Read back leniently (`Spec_from_json`); unreadable `approval_rules` → not a spec (run doesn't start).
 
 ### Other folders
-- Task temp folder: `<os tmpdir>/ha-<fnv1a32(data_dir) hex8>/<first 12 alnum chars of task id>`; mode 0700; a review thread
+- Task temp folder: `<os tmpdir>/ha-<fnv1a32(data_dir) hex8>/<first 12 alnum chars of task id>`, in `/var/tmp` instead when that is
+  `/tmp` on a tmpfs (HE-178; `/tmp`'s are still swept); mode 0700; a review thread
   uses its parent task's; tests use `<data_dir>/task-tmp`. Removal renames to `.removing-<name>-<uuid>` first.
 - Profile scratch dir: `<data_dir>/profiles/<profile_id>/scratch` (cwd of a project-less thread).
 
