@@ -1339,6 +1339,30 @@ What is left, a task each:
 6. **One thread model**: the web's `itemModel.ts` and the phone's `thread.ts` moved into `packages/client`, so the two
    apps draw a thread from the same rows.
 
+## The phone app drawn with Rune
+
+`apps/android` (HE-177): the screens of `apps/mobile` again as one native Rust program, drawn on the GPU by
+[Rune](https://github.com/anomalyco/rune) (pinned to a commit: it has no release yet). It is installed beside the React
+Native app under its own id (`nz.huntaway.rune`) and replaces nothing: which of the two goes on is the user's to say.
+Only the phone app is ported. The web board (`apps/web`) stays React.
+
+- **The shape of it**: the root package draws (`src/shell.rs`, `src/screens/`, one `State` and pure views);
+  `crates/client` is the board's client with no drawing in it (`api.rs` is its face; `logic/` holds the rules ported
+  from `apps/mobile/src/logic` with their tests); `crates/platform` is what only the phone can do (the web view a
+  plugin's page is shown in, dictation, links), with its Kotlin half in `android/`.
+- **The client** speaks the board's RPC itself, NDJSON over the websocket: `board.watch`, `threads.watch`, resume and
+  backoff, other hosts through the hub, pairing by PIN and the network search. One thread owns every socket; there is
+  no async runtime. It reads leniently: a field or a kind it doesn't know never loses the rest of a message. **Its
+  model is written by hand** and not generated from `packages/contracts`, so a change to the contracts that the phone
+  shows has to be made in `crates/client/src/model.rs` too.
+- **Cranelift** compiles it (`rust-toolchain.toml` pins the nightly that carries the back end). A crate that calls a
+  CPU instruction Cranelift lacks builds and then aborts when it gets there, which is why `serde_json` is held below
+  1.0.147: [apps/android/README.md](../../apps/android/README.md) says how to look for others.
+- **Not in it**, beyond what `apps/mobile` has yet to get back: a task's plugin sections in Details, A2UI replies
+  (a line says to open the task in a browser), `permessage-deflate`, and certificate authorities added on the phone.
+
+Checked in CI by the `android` job (format, Clippy, tests, all on the computer's own target); its scenes draw headless.
+
 ## Tests
 
 - **Unit** (`apps/web/tests/unit`, `packages/client`): reducers, the pure helpers (their tests are carried over),

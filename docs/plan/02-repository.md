@@ -49,6 +49,10 @@ apps/
     src/logic/            pure: a board's link, tasks by status, a thread's rows, the Inbox
     src/state/            the registry, the board kept in the keychain, actions
     tests/                the pure logic's (Vitest, Node)
+  android/                the phone app on Rune (HE-177): Rust, a Cargo workspace of its own (its README.md)
+    crates/client/        huntaway-client: the board's RPC, reducers and the phone's pure rules; no UI
+    crates/platform/      huntaway-platform: what Rune doesn't draw (web views, dictation), over JNI
+    src/                  the screens, drawn with Rune; android/ the Kotlin and resources beside them
 packages/
   contracts/              @huntaway/contracts: schemas, errors, RPC groups, HTTP endpoints, events, the thread protocol
   client/                 @huntaway/client: host sessions, atoms, queries and mutations, for the web app
@@ -114,7 +118,9 @@ Leaving: `zustand` (atoms replace the store) and the server's direct dependency 
 | `playwright`         | 1.64.1                 | `tests/ui` and Vitest's browser mode                                                        |
 | `electron-builder`   | ^26                    | Desktop packages                                                                            |
 
-Rust: `ia-shim` keeps its one dependency (`libc`), edition 2024, Rust 1.89+.
+Rust: `ia-shim` keeps its one dependency (`libc`), edition 2024, Rust 1.89+. `apps/android` is apart from it, with its
+own `Cargo.lock` and `rust-toolchain.toml`: Cranelift is a nightly's codegen backend, and the shim stays on stable. It
+pins `rune` by revision of its `dev` branch (Rune is pre-release and never rewrites `dev`).
 
 ### On the machine
 

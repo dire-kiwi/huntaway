@@ -2,5 +2,6 @@
 
 pub mod board;
 pub mod connect;
+pub mod message;
 pub mod pages;
 pub mod thread;

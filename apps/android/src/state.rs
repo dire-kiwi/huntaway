@@ -4,8 +4,12 @@
 
 use std::collections::HashMap;
 use std::sync::Arc;
+use std::time::Duration;
 
+pub use huntaway_client::logic::pages::PageRef;
+use huntaway_client::model::Status;
 use huntaway_client::{Board, BoardLink, CallError, Client, Pending, ThreadView};
+use huntaway_platform::dictation::Dictation;
 use rune::{Tx, Waker};
 
 use crate::screens;
@@ -20,14 +24,6 @@ pub enum Tab {
     Board,
 }
 
-/// A plugin's page, as `PageRef` in apps/mobile/src/logic/pages.ts.
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
-pub struct PageRef {
-    pub plugin: String,
-    pub path: String,
-    pub search: String,
-}
-
 /// A task by its host and id.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
 pub struct TaskRef {
@@ -38,6 +34,8 @@ pub struct TaskRef {
 /// A screen opened over the tabs; Back closes the last.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum Screen {
+    /// Another board to connect to, over the one there is.
+    Connect,
     Task(TaskRef),
     Page(PageRef),
 }
@@ -52,6 +50,8 @@ pub enum Sheet {
     TaskMenu(TaskRef),
     TaskMove(TaskRef),
     TaskDetails(TaskRef),
+    /// Asks whether to move a task whose agent's todos aren't done.
+    TaskHeld(TaskRef, Status),
     /// A link out of the app that a page asked for.
     AskLink(String),
     Forget,
@@ -77,7 +77,7 @@ pub struct State {
     pub board: Arc<Board>,
     /// The watched threads, by task. A screen asks for one with [`State::watch`]; they go when nothing shows them.
     pub threads: HashMap<TaskRef, Arc<ThreadView>>,
-    /// The wall clock in milliseconds, brought up to date by the poll at most every 15 seconds.
+    /// The wall clock in milliseconds, to the minute.
     pub now: i64,
     pub tab: Tab,
     pub stack: Vec<Screen>,
@@ -85,17 +85,92 @@ pub struct State {
     pub picked_profile: Option<String>,
     /// `<host id>/<project id>`, or every project.
     pub picked_project: Option<String>,
+    pub shell: crate::shell::Ui,
     pub connect: screens::connect::Ui,
+    pub inbox: screens::inbox::Ui,
     pub tasks: screens::tasks::Ui,
     pub new_task: screens::new_task::Ui,
     pub thread: screens::thread::Ui,
+    pub task: screens::task::Ui,
+    pub composer: screens::composer::Ui,
+    pub requests: screens::requests::Ui,
+    pub assistant: screens::assistant::Ui,
     pub docs: screens::docs::Ui,
+    pub pages: screens::page::Ui,
+    /// The microphone, and which field has it.
+    pub dictation: Dictation<State>,
+    /// The tab, the screens and whether New task is up, where the dictation began.
+    dictating: Option<(Tab, Vec<Screen>, bool)>,
     pub waker: Option<Waker>,
+    /// This is the app a person launched, not a scene or a test: only it writes to the phone's store and searches the network.
+    pub launched: bool,
     jobs: Vec<Job>,
     watches: HashMap<TaskRef, huntaway_client::Watch>,
 }
 
 impl State {
+    /// Takes what the last launch kept, unless the app has got further by itself.
+    pub fn begin(&mut self, kept: crate::keep::Kept) {
+        self.launched = true;
+        if self.phase != Phase::Starting {
+            return;
+        }
+        self.picked_profile = kept.profile;
+        match kept.link {
+            Some(link) => {
+                // The link that launched the app came first, and a board starts from nothing.
+                let opened = self.pages.link.take();
+                self.use_board(link);
+                self.pages.link = opened;
+            }
+            None => {
+                self.phase = Phase::Connect;
+                screens::connect::enter(self);
+            }
+        }
+    }
+
+    /// Uses `link`'s board from now on.
+    pub fn use_board(&mut self, link: BoardLink) {
+        self.leave_board();
+        self.client = Some(Client::connect(link.clone(), self.wake()));
+        self.link = link;
+        self.phase = Phase::Board;
+    }
+
+    /// Lets go of the board and all that showed it; answers its client, for a last call.
+    pub fn leave_board(&mut self) -> Option<Client> {
+        let old = std::mem::take(self);
+        *self = Self {
+            phase: Phase::Connect,
+            picked_profile: old.picked_profile,
+            waker: old.waker,
+            launched: old.launched,
+            dictation: old.dictation,
+            ..Self::default()
+        };
+        old.client
+    }
+
+    /// Keeps the link and the picked profile for the next launch.
+    pub fn keep(&self) {
+        if !self.launched {
+            return;
+        }
+        let link = (self.phase == Phase::Board).then(|| self.link.clone());
+        crate::keep::write(crate::keep::Kept { link, profile: self.picked_profile.clone() });
+    }
+
+    /// The profile whose projects, assistant and documents are shown.
+    pub fn profile(&self) -> Option<&str> {
+        huntaway_client::logic::board::shown_profile(&self.board.profiles, self.picked_profile.as_deref())
+    }
+
+    /// What the client's threads call to have the poll run.
+    pub fn wake(&self) -> huntaway_client::Wake {
+        self.waker.clone().unwrap_or_else(|| Arc::new(|| {}))
+    }
+
     /// Runs `then` with a call's answer, on the UI thread, at the next poll after it comes.
     pub fn when<T: 'static>(&mut self, mut pending: Pending<T>, then: impl FnOnce(&mut State, Result<T, CallError>, &mut Tx) + 'static) {
         let mut then = Some(then);
@@ -103,6 +178,22 @@ impl State {
             let Some(answer) = pending.take() else { return false };
             if let Some(then) = then.take() {
                 then(s, answer, tx);
+            }
+            true
+        }));
+    }
+
+    /// Runs `then` on the UI thread after `delay`.
+    pub fn after(&mut self, tx: &mut Tx, delay: Duration, then: impl FnOnce(&mut State, &mut Tx) + 'static) {
+        let due = tx.clock() + delay.as_secs_f64();
+        let mut then = Some(then);
+        tx.wake_at(due);
+        self.jobs.push(Box::new(move |s, tx| {
+            if tx.clock() < due {
+                return false;
+            }
+            if let Some(then) = then.take() {
+                then(s, tx);
             }
             true
         }));
@@ -124,13 +215,32 @@ impl State {
         self.sheet.take().is_some() || self.stack.pop().is_some()
     }
 
+    /// Writes what was dictated since the last poll, and drops a dictation whose screen was left.
+    fn listen(&mut self, tx: &mut Tx) -> bool {
+        let heard = self.dictation.poll();
+        for (write, text) in heard.writes {
+            write(self, &text);
+        }
+        if let Some(wait) = self.dictation.wakes_in() {
+            tx.wake_after(wait);
+        }
+        let Some(owner) = self.dictation.owner().map(str::to_owned) else {
+            self.dictating = None;
+            return heard.changed;
+        };
+        let here = (self.tab, self.stack.clone(), self.sheet == Some(Sheet::NewTask));
+        if *self.dictating.get_or_insert_with(|| here.clone()) == here {
+            return heard.changed;
+        }
+        self.dictating = None;
+        self.dictation.cancel(&owner);
+        true
+    }
+
     /// Takes what the client's threads have brought since the last poll. True when something shown changed.
     pub fn sync(&mut self, now: i64, tx: &mut Tx) -> bool {
-        let mut changed = false;
-        if now - self.now >= 15_000 {
-            self.now = now;
-            changed = true;
-        }
+        let mut changed = screens::connect::poll(self);
+        changed |= self.listen(tx);
         for mut job in std::mem::take(&mut self.jobs) {
             if job(self, tx) {
                 changed = true;
@@ -139,11 +249,19 @@ impl State {
             }
         }
         let Some(client) = self.client.clone() else { return changed };
+        let minute = now - now.rem_euclid(60_000);
+        if minute != self.now {
+            self.now = minute;
+            tx.wake_after(Duration::from_millis((minute + 60_000 - now).unsigned_abs()));
+            changed = true;
+        }
         let board = client.board();
         if board.revision != self.board.revision {
             self.board = board;
             changed = true;
         }
+        screens::task::mark_read(self);
+        screens::assistant::ask(self);
         let wanted = self.shown_threads();
         self.watches.retain(|task, _| wanted.contains(task));
         self.threads.retain(|task, _| wanted.contains(task));
@@ -155,7 +273,7 @@ impl State {
                 changed = true;
             }
         }
-        changed
+        screens::page::sync(self, tx) || changed
     }
 
     /// Loads a page of a watched thread's older items.

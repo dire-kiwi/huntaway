@@ -1,0 +1,10 @@
+# What `rune android` packs (scripts/android.sh runs it).
+[android]
+package = "huntaway-android"
+manifest = "AndroidManifest.xml"
+sources = ["android/src"]
+res = "android/res"
+abis = ["arm64-v8a"]
+compile_sdk = 35
+strip = "symbols"
+proguard_rules = ["android/proguard-rules.pro"]

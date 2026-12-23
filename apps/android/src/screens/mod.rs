@@ -1,10 +1,14 @@
+pub mod action;
 pub mod assistant;
 pub mod board;
+pub mod composer;
 pub mod connect;
 pub mod docs;
 pub mod inbox;
+pub mod markdown;
 pub mod new_task;
 pub mod page;
+pub mod requests;
 pub mod task;
 pub mod tasks;
 pub mod thread;

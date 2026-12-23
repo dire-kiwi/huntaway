@@ -19,7 +19,7 @@ pub enum Status {
     Done,
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct PrChecks {
     pub outcome: String,
@@ -28,7 +28,7 @@ pub struct PrChecks {
     pub passed: u32,
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Todo {
     pub text: String,
@@ -36,7 +36,7 @@ pub struct Todo {
     pub status: String,
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct AgentWait {
     pub reason: Option<String>,
@@ -44,14 +44,14 @@ pub struct AgentWait {
     pub until: String,
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct BackgroundWork {
     pub idle: bool,
 }
 
 /// A task, as `Task` in packages/contracts/src/task.ts. `host_id` is added by the client.
-#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Task {
     pub host_id: String,
@@ -86,6 +86,9 @@ pub struct Task {
     pub detail_omitted: bool,
     pub created_at: String,
     pub updated_at: String,
+    pub last_activity_at: String,
+    /// The project whose assistant this thread is.
+    pub assistant_project_id: Option<String>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Deserialize)]
@@ -94,6 +97,8 @@ pub struct Profile {
     pub host_id: String,
     pub id: String,
     pub name: String,
+    /// The host its assistant was put on, when it isn't the profile's own.
+    pub assistant_host: Option<String>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Deserialize)]
@@ -143,13 +148,13 @@ pub struct Prompt {
     pub created_at: String,
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct ToolResult {
     pub content: String,
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct FileChange {
     pub path: String,
@@ -157,7 +162,7 @@ pub struct FileChange {
 
 /// One item of a thread (packages/contracts/src/thread/Item.ts), flat: `kind_of` says which it is and the fields of the
 /// others are empty.
-#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Item {
     pub id: String,
@@ -230,4 +235,22 @@ pub struct Request {
     pub title: Option<String>,
     pub plan: String,
     pub questions: Vec<Question>,
+}
+
+/// A plugin and where it shows itself (`PluginInfo` in packages/contracts/src/plugin.ts).
+#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct Plugin {
+    pub id: String,
+    pub name: String,
+    pub nav: Option<PluginNav>,
+    /// It has a page for a task.
+    pub task: bool,
+    pub error: Option<String>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct PluginNav {
+    pub title: String,
 }

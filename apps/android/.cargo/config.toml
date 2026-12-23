@@ -1,0 +1,3 @@
+# Functions that came out the same are kept once.
+[target.'cfg(target_os = "android")']
+rustflags = ["-Clink-arg=-Wl,--icf=all"]
