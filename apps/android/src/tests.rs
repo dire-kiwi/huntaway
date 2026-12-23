@@ -6,7 +6,7 @@ use std::time::{Duration, Instant};
 
 use huntaway_client::model::Session;
 use huntaway_client::{CallError, Client, Pending};
-use rune::{App, BackGestureEvent, Env, Ime, Key, KeyEvent, Mods, Runtime, TouchPhase};
+use rune::{App, BackGestureEvent, Env, Ime, Key, KeyEvent, Mods, Runtime, TouchPhase, Tx};
 use serde_json::{Value, json};
 
 use crate::scenes::{self, LAPTOP, SCENES, STUDIO, TASK, task_ref};
@@ -201,6 +201,40 @@ fn a_new_task_is_made_on_its_host_and_opened() {
     assert_eq!(called(&calls, "tasks.create"), [(LAPTOP.to_owned(), json!({ "task": task }))]);
     assert_eq!(rt.state.sheet, None);
     assert!(matches!(rt.state.stack.last(), Some(Screen::Task(t)) if t.id == "t-new" && t.host == LAPTOP));
+}
+
+#[test]
+fn a_late_answer_leaves_the_next_new_task_alone() {
+    for made in [Ok(json!({ "id": "t-new" })), Err(refused("The host is away."))] {
+        let mut rt = app("tasks");
+        let waiting = Arc::new(Mutex::new(Vec::new()));
+        let asked = waiting.clone();
+        rt.state.client = Some(Client::fake((*rt.state.board).clone(), move |_, _, _| {
+            let (tx, pending) = Pending::channel();
+            asked.lock().unwrap().push(tx);
+            pending
+        }));
+        let write_one = |rt: &mut Runtime<State>, what: &str| {
+            click(rt, "tasks/new");
+            rt.ime(Ime::Commit(what.into()));
+            settle(rt);
+            click(rt, &format!("new/project/{STUDIO}/p-he"));
+        };
+        write_one(&mut rt, "The first");
+        click(&mut rt, "new/create");
+        assert!(rt.state.new_task.busy);
+        click(&mut rt, "sheet/close");
+        write_one(&mut rt, "The second");
+        click(&mut rt, "new/create");
+
+        let first = waiting.lock().unwrap().remove(0);
+        first.send(made).unwrap();
+        rt.state.sync(scenes::NOW, &mut Tx::at(0.0));
+        settle(&mut rt);
+        assert_eq!((&rt.state.sheet, rt.state.stack.len()), (&Some(Sheet::NewTask), 0));
+        assert_eq!(rt.state.new_task.description.text, "The second");
+        assert!(rt.state.new_task.busy && rt.state.new_task.error.is_none(), "it still waits for its own answer");
+    }
 }
 
 #[test]

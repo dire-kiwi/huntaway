@@ -21,6 +21,8 @@ pub struct Ui {
     pub later: bool,
     pub busy: bool,
     pub error: Option<String>,
+    /// Which opening of the sheet this is, so an answer that comes late isn't taken for a later one's.
+    opened: u64,
 }
 
 const DESCRIPTION: &str = "new/description";
@@ -34,7 +36,7 @@ pub fn open(s: &mut State, tx: &mut Tx) {
 pub fn begin(s: &mut State) {
     let mine = projects(s);
     let project = picked(s).or(if let [only] = mine[..] { Some(only) } else { None }).map(project_key);
-    s.new_task = Ui { project, ..Ui::default() };
+    s.new_task = Ui { project, opened: s.new_task.opened + 1, ..Ui::default() };
     s.sheet = Some(Sheet::NewTask);
 }
 
@@ -65,7 +67,12 @@ fn create(s: &mut State, _: &mut Tx) {
     let pending = client.call(&host, "tasks.create", json!({ "task": task }));
     s.new_task.busy = true;
     s.new_task.error = None;
+    let opened = s.new_task.opened;
     s.when(pending, move |s, answer, tx| {
+        // The sheet was closed and opened again since, and what is in it now is another task.
+        if s.new_task.opened != opened {
+            return;
+        }
         s.new_task.busy = false;
         match answer {
             Ok(made) => {

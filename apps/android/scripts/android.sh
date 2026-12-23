@@ -7,7 +7,8 @@ cd "$(dirname "${BASH_SOURCE[0]}")/.."
 KOTLIN=2.2.21
 KOTLIN_SHA256=a623871f1cd9c938946948b70ef9170879f0758043885bbd30c32f024e511714
 RUNE=https://github.com/anomalyco/rune
-RUNE_REV=$(sed -n 's/^rune = .*rev = "\([0-9a-f]*\)".*/\1/p' Cargo.toml)
+# The first of its lines: the tests' dependencies name it again.
+RUNE_REV=$(sed -n '/^rune = /{s/.*rev = "\([0-9a-f]*\)".*/\1/p;q;}' Cargo.toml)
 
 usage() {
   cat <<'HELP'

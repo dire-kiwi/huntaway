@@ -226,25 +226,7 @@ fn docs_page(s: &State) -> Option<Key> {
 pub fn sync(s: &mut State, tx: &mut Tx) -> bool {
     let mut changed = false;
     for told in web::told() {
-        changed |= match told {
-            web::Told::Message(view, text) => {
-                said(s, view, &text, tx);
-                false
-            }
-            web::Told::Gone(view) => {
-                let stopped = s.pages.frames.values_mut().find(|f| f.view == view);
-                stopped.map(|f| f.shown = Shown::Stopped).is_some()
-            }
-            web::Told::Reset => {
-                s.pages.placed = None;
-                for (key, frame) in &mut s.pages.frames {
-                    if frame.loads > 0 {
-                        load(key, frame);
-                    }
-                }
-                false
-            }
-        };
+        changed |= hear(s, told, tx);
     }
     if s.client.is_some() {
         if s.board.loaded
@@ -261,7 +243,33 @@ pub fn sync(s: &mut State, tx: &mut Tx) -> bool {
     changed
 }
 
-/// Asks again for what failed on a host that is back.
+/// Takes what the web views say. True when something shown changed.
+fn hear(s: &mut State, told: web::Told, tx: &mut Tx) -> bool {
+    match told {
+        web::Told::Message(view, text) => {
+            said(s, view, &text, tx);
+            false
+        }
+        web::Told::Gone(view) => {
+            let Some(frame) = s.pages.frames.values_mut().find(|f| f.view == view) else { return false };
+            frame.shown = Shown::Stopped;
+            // Its web view went too: the same page again is to be loaded, and not taken to be there still.
+            frame.html.clear();
+            true
+        }
+        web::Told::Reset => {
+            s.pages.placed = None;
+            for (key, frame) in &mut s.pages.frames {
+                if frame.loads > 0 && !frame.html.is_empty() {
+                    load(key, frame);
+                }
+            }
+            false
+        }
+    }
+}
+
+/// Asks a host that is back for its plugins, which it may have started again with others, and for the pages that failed.
 fn lives(s: &mut State) {
     let mut back = Vec::new();
     for (host, session) in &s.board.sessions {
@@ -273,7 +281,9 @@ fn lives(s: &mut State) {
     if back.is_empty() {
         return;
     }
-    s.pages.plugins.retain(|host, listed| !(matches!(listed, Listed::Failed) && back.contains(host)));
+    for host in back.iter().filter(|host| s.pages.plugins.contains_key(*host)).cloned().collect::<Vec<_>>() {
+        ask(s, &host);
+    }
     let failed: Vec<Key> =
         s.pages.frames.iter().filter(|(k, f)| matches!(f.shown, Shown::Failed(_)) && back.contains(&k.host)).map(|(k, _)| k.clone()).collect();
     for key in failed {
@@ -317,13 +327,28 @@ fn opened(s: &mut State) {
     }
 }
 
+/// Asks for a host's plugins, if they haven't been.
 fn list(s: &mut State, host: &str) {
-    let Some(client) = s.client.clone().filter(|_| !s.pages.plugins.contains_key(host)) else { return };
-    s.pages.plugins.insert(host.to_owned(), Listed::Loading);
+    if !s.pages.plugins.contains_key(host) {
+        ask(s, host);
+    }
+}
+
+/// Asks for a host's plugins. A list that is there stays until there is another.
+fn ask(s: &mut State, host: &str) {
+    let Some(client) = s.client.clone() else { return };
     let host = host.to_owned();
+    let listed = s.pages.plugins.entry(host.clone()).or_default();
+    if matches!(listed, Listed::Failed) {
+        *listed = Listed::Loading;
+    }
     s.when(client.call(&host, "plugins.list", Value::Null), move |s, answer, _| {
-        let listed = answer.ok().and_then(|v| serde_json::from_value(v).ok()).map_or(Listed::Failed, Listed::Plugins);
-        s.pages.plugins.insert(host, listed);
+        let listed = s.pages.plugins.entry(host).or_default();
+        match answer.ok().and_then(|v| serde_json::from_value(v).ok()) {
+            Some(plugins) => *listed = Listed::Plugins(plugins),
+            None if matches!(listed, Listed::Plugins(_)) => {}
+            None => *listed = Listed::Failed,
+        }
     });
 }
 
@@ -676,6 +701,68 @@ mod tests {
         assert!(calls.lock().expect("calls").is_empty());
         says(&mut s, "a", 0.0, call(STUDIO));
         assert_eq!(*calls.lock().expect("calls"), [("plugins.call".to_owned(), json!({ "plugin": "docs", "method": "doc.list", "payload": 7 }))]);
+    }
+
+    #[test]
+    fn a_page_android_ended_is_loaded_again_when_it_is_read_again() {
+        let (mut s, _) = board();
+        s.open(Screen::Page(page("a")));
+        settle(&mut s, 0.0);
+        let key = Key { host: STUDIO.into(), page: page("a") };
+        assert_eq!(s.pages.frames[&key].loads, 1);
+        let view = view_of(&s, "a");
+        assert!(hear(&mut s, web::Told::Gone(view), &mut Tx::at(0.0)));
+        assert!(matches!(s.pages.frames[&key].shown, Shown::Stopped));
+        hear(&mut s, web::Told::Reset, &mut Tx::at(0.0));
+        assert_eq!(s.pages.frames[&key].loads, 1, "there is nothing to show in a new activity either");
+
+        fetch(&mut s, &key);
+        settle(&mut s, 0.0);
+        assert!(matches!(s.pages.frames[&key].shown, Shown::Page { .. }));
+        assert_eq!(s.pages.frames[&key].loads, 2, "the same page, in a new web view");
+    }
+
+    #[test]
+    fn a_host_that_is_back_is_asked_for_its_plugins_again() {
+        let (mut s, _) = board();
+        let answers = Arc::new(Mutex::new(Vec::new()));
+        let asked = answers.clone();
+        s.client = Some(Client::fake((*s.board).clone(), move |_, method, _| {
+            let (tx, pending) = Pending::channel();
+            if method == "plugins.list" {
+                asked.lock().expect("answers").push(tx);
+            }
+            pending
+        }));
+        let turn = |s: &mut State, session: Session| {
+            Arc::make_mut(&mut s.board).sessions.insert(STUDIO.into(), session);
+            lives(s);
+        };
+        let answer = |s: &mut State, with: Result<Value, CallError>| {
+            answers.lock().expect("answers").pop().expect("a call").send(with).expect("someone waits");
+            settle(s, 0.0);
+        };
+        let error = |s: &State| match plugins(s, STUDIO) {
+            Listed::Plugins(p) => p[0].error.clone(),
+            other => panic!("{other:?}"),
+        };
+        let away = || Session::Offline("It went away.".into());
+        turn(&mut s, Session::Live);
+        list(&mut s, STUDIO);
+        list(&mut s, STUDIO);
+        assert_eq!(answers.lock().expect("answers").len(), 1, "asked once while it stays");
+        answer(&mut s, Ok(json!([{ "id": "docs", "name": "Docs", "error": "It didn't start." }])));
+
+        turn(&mut s, away());
+        turn(&mut s, Session::Live);
+        assert!(error(&s).is_some(), "the old list shows until there is another");
+        answer(&mut s, Err(CallError { tag: "Offline".into(), text: "It went away.".into() }));
+        assert!(error(&s).is_some(), "and when there is none");
+
+        turn(&mut s, away());
+        turn(&mut s, Session::Live);
+        answer(&mut s, Ok(json!([{ "id": "docs", "name": "Docs", "error": null }])));
+        assert_eq!(error(&s), None);
     }
 
     #[test]
