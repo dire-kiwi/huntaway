@@ -1355,13 +1355,18 @@ Only the phone app is ported. The web board (`apps/web`) stays React.
   no async runtime. It reads leniently: a field or a kind it doesn't know never loses the rest of a message. **Its
   model is written by hand** and not generated from `packages/contracts`, so a change to the contracts that the phone
   shows has to be made in `crates/client/src/model.rs` too.
-- **Cranelift** compiles it (`rust-toolchain.toml` pins the nightly that carries the back end). A crate that calls a
-  CPU instruction Cranelift lacks builds and then aborts when it gets there, which is why `serde_json` is held below
-  1.0.147: [apps/android/README.md](../../apps/android/README.md) says how to look for others.
+- **Cranelift** compiles it (`rust-toolchain.toml` pins the nightly that carries the back end), but for `rune-cpu-boot`,
+  which LLVM builds: a crate that calls a CPU instruction Cranelift lacks builds and then ends the app when it gets
+  there, which is also why `serde_json` is held below 1.0.147. A panic ends the app too, with nothing caught or dropped.
+  [apps/android/README.md](../../apps/android/README.md#cranelift) has the rest, sizes included.
 - **Not in it**, beyond what `apps/mobile` has yet to get back: a task's plugin sections in Details, A2UI replies
   (a line says to open the task in a browser), `permessage-deflate`, and certificate authorities added on the phone.
 
-Checked in CI by the `android` job (format, Clippy, tests, all on the computer's own target); its scenes draw headless.
+Checked in CI by the `android` job (format, Clippy, tests, all on the computer's own target): each scene drawn headless,
+and a hurried hand's taps compared with a new start. By hand on an Android 15 emulator against a test server with the fake
+agent: connecting by link, the tabs, a question answered, a task made, the assistant, documents, launch links, rotation
+and a new display size; the arm64 release build there through the emulator's translation. It has not run on a phone, and
+dictation has only been seen to ask for the microphone.
 
 ## Tests
 

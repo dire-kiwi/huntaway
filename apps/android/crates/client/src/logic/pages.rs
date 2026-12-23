@@ -59,9 +59,9 @@ style-src 'unsafe-inline' data: https://cdnjs.cloudflare.com https://cdn.jsdeliv
 font-src data: https://cdnjs.cloudflare.com https://cdn.jsdelivr.net https://unpkg.com https://fonts.gstatic.com; \
 img-src data: blob:; media-src data: blob:; connect-src data: blob:; worker-src data: blob:; frame-src 'none'; form-action 'none'; base-uri 'none'; \
 require-trusted-types-for 'script'";
-// The same scripts, byte for byte, as apps/mobile's, whose tests run them.
-const GUARD: &str = include_str!("frame/guard.js");
-const BRIDGE: &str = include_str!("frame/bridge.js");
+// The same scripts, byte for byte, as apps/mobile's, whose tests run them. Parts of a page and no files of JavaScript.
+const GUARD: &str = include_str!("frame/guard.js.txt");
+const BRIDGE: &str = include_str!("frame/bridge.js.txt");
 
 const BOARD_PAGES: [&str; 12] = ["profile", "assistant", "settings", "analytics", "guide", "hosts", "t", "g", "p", "api", "plugins", "assets"];
 const OWN_HOSTS: [&str; 3] = ["127.0.0.1", "localhost", "[::1]"];
@@ -432,6 +432,14 @@ mod tests {
             Value::Null,
         ] {
             assert_eq!(frame_message(&bad), None, "{bad}");
+        }
+    }
+
+    #[test]
+    fn a_page_is_kept_in_as_in_the_mobile_app() {
+        let mobile = include_str!("../../../../../mobile/src/logic/pages.ts");
+        for (what, script) in [("the guard", GUARD), ("the bridge", BRIDGE)] {
+            assert!(mobile.contains(&format!("String.raw`{script}`")), "{what} isn't apps/mobile's any more");
         }
     }
 }

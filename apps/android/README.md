@@ -77,6 +77,7 @@ which is why the toolchain is a pinned nightly. What that means here:
   ```
 
   An arm64 build has none.
+
 - **It is bigger.** Cranelift inlines little and has no LTO. The stripped release library was 113 MB for x86_64
   against 50 MB from LLVM at the same `opt-level` (33 MB and 23 MB compressed), and it is 91 MB for arm64: an APK of
   98 MB, or 30 MB with `--compact`. One codegen unit a crate and folding identical functions (`.cargo/config.toml`)
