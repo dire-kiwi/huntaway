@@ -206,6 +206,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "huntaway-desktop"
+version = "0.1.0"
+dependencies = [
+ "huntaway-client",
+ "rune",
+ "rune-kit",
+ "serde_json",
+]
+
+[[package]]
 name = "huntaway-platform"
 version = "0.1.0"
 dependencies = [
@@ -588,6 +598,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "rune-highlights"
+version = "0.0.1"
+source = "git+https://github.com/anomalyco/rune?rev=080b6271e3f0d3e15b2d7c0a718265217a6a8084#080b6271e3f0d3e15b2d7c0a718265217a6a8084"
+dependencies = [
+ "js-sys",
+ "procwatch",
+ "rune-core",
+ "rune-unicode",
+ "wasm-bindgen",
+ "web-sys",
+]
+
+[[package]]
 name = "rune-host"
 version = "0.0.1"
 source = "git+https://github.com/anomalyco/rune?rev=080b6271e3f0d3e15b2d7c0a718265217a6a8084#080b6271e3f0d3e15b2d7c0a718265217a6a8084"
@@ -682,6 +705,7 @@ dependencies = [
  "rune",
  "rune-core",
  "rune-headless",
+ "rune-highlights",
  "rune-markdown",
  "rune-motion",
  "rune-unicode",

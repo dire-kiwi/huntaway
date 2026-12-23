@@ -1,7 +1,12 @@
-//! Pure rules over the model, one file for each of apps/mobile/src/logic.
+//! Pure rules over the model: one file for each of apps/mobile/src/logic, and `kanban`, `timeline` and `tools` for what
+//! only the desktop's board and thread show.
 
 pub mod board;
 pub mod connect;
+pub mod kanban;
 pub mod message;
 pub mod pages;
+pub mod rows;
 pub mod thread;
+pub mod timeline;
+pub mod tools;

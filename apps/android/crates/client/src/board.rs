@@ -8,7 +8,7 @@ use std::sync::Arc;
 use serde_json::Value;
 
 use crate::Board;
-use crate::model::{Host, Profile, Project, Prompt, Session, Task};
+use crate::model::{Config, Host, Profile, Project, Prompt, Session, Task};
 use crate::wire::{lenient, number, patched, text};
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -20,12 +20,14 @@ pub(crate) struct HostBoard {
     pub loaded: bool,
     pub profiles: Vec<Profile>,
     pub projects: Vec<Project>,
+    pub configs: Vec<Config>,
+    pub permission_mode: Option<String>,
     pub archived: HashSet<String>,
     pub tasks: HashMap<String, Arc<Task>>,
 }
 
 impl HostBoard {
-    /// Takes a message of the stream. True when something the phone shows changed.
+    /// Takes a message of the stream. True when something the apps show changed.
     pub fn apply(&mut self, message: &Value) -> bool {
         let kind = text(message, "type");
         match kind {
@@ -64,9 +66,15 @@ impl HostBoard {
                 self.archived.remove(id) || had != (self.projects.len(), self.tasks.len())
             }
             "profiles_changed" => {
-                let profiles = self.profiles_of(message);
-                let changed = profiles != self.profiles;
-                self.profiles = profiles;
+                let (profiles, configs) = (self.profiles_of(message), self.configs_of(message));
+                let changed = profiles != self.profiles || configs != self.configs;
+                (self.profiles, self.configs) = (profiles, configs);
+                changed
+            }
+            "settings_changed" => {
+                let mode = mode_of(message);
+                let changed = mode != self.permission_mode;
+                self.permission_mode = mode;
                 changed
             }
             _ => false,
@@ -94,6 +102,10 @@ impl HostBoard {
 
     fn profiles_of(&self, message: &Value) -> Vec<Profile> {
         list(message, "profiles").iter().map(|p| Profile { host_id: self.host_id.clone(), ..lenient(p) }).collect()
+    }
+
+    fn configs_of(&self, message: &Value) -> Vec<Config> {
+        list(message, "configs").iter().map(|c| Config { host_id: self.host_id.clone(), ..lenient(c) }).collect()
     }
 
     fn put_project(&mut self, value: &Value) -> bool {
@@ -124,6 +136,8 @@ impl HostBoard {
             seq,
             loaded: true,
             profiles: self.profiles_of(message),
+            configs: self.configs_of(message),
+            permission_mode: mode_of(message),
             projects: list(message, "projects").iter().map(|p| Project { host_id: self.host_id.clone(), ..lenient(p) }).collect(),
             archived: list(message, "archived_projects").iter().map(|p| text(p, "id").to_owned()).collect(),
             tasks: HashMap::with_capacity(tasks.len()),
@@ -140,6 +154,10 @@ impl HostBoard {
         next.seq = self.seq;
         *self != next
     }
+}
+
+fn mode_of(message: &Value) -> Option<String> {
+    message.get("settings")?.get("default_permission_mode")?.as_str().map(str::to_owned)
 }
 
 fn list<'a>(message: &'a Value, key: &str) -> &'a [Value] {
@@ -166,7 +184,8 @@ pub(crate) fn merge(was_loaded: bool, parts: &[Part<'_>], listed: bool) -> Board
     let mut seen = HashSet::new();
     for part in parts {
         let live = *part.session == Session::Live;
-        board.hosts.push(Host { connected: live, ..part.host.clone() });
+        let default_permission_mode = part.board.and_then(|b| b.permission_mode.clone());
+        board.hosts.push(Host { connected: live, default_permission_mode, ..part.host.clone() });
         board.sessions.insert(part.host.id.clone(), part.session.clone());
         if live {
             board.prompts.extend(part.prompts.iter().cloned());
@@ -174,6 +193,7 @@ pub(crate) fn merge(was_loaded: bool, parts: &[Part<'_>], listed: bool) -> Board
         let Some(own) = part.board else { continue };
         board.profiles.extend(own.profiles.iter().cloned());
         board.projects.extend(own.projects.iter().cloned());
+        board.configs.extend(own.configs.iter().cloned());
         for (id, task) in &own.tasks {
             if !task.project_id.as_ref().is_some_and(|p| own.archived.contains(p)) && seen.insert(id) {
                 board.tasks.insert((own.host_id.clone(), id.clone()), task.clone());
@@ -255,7 +275,7 @@ pub(crate) mod tests {
         assert!(b.apply(&json!({ "type": "task", "seq": 2, "task": task("task-1", "Renamed") })));
         assert!(b.apply(&json!({ "type": "task_patch", "seq": 3, "id": "task-1", "patch": { "status": "in_progress", "running": true } })));
         assert_eq!((b.tasks["task-1"].title.as_str(), b.tasks["task-1"].running), ("Renamed", true));
-        assert!(!b.apply(&json!({ "type": "task_patch", "seq": 4, "id": "task-1", "patch": { "cost_usd": 3 } })), "nothing shown changed");
+        assert!(!b.apply(&json!({ "type": "task_patch", "seq": 4, "id": "task-1", "patch": { "remind_at": 3 } })), "nothing shown changed");
         assert!(!b.apply(&json!({ "type": "task_patch", "seq": 5, "id": "nope", "patch": { "running": true } })));
         assert!(b.apply(&json!({ "type": "task_deleted", "seq": 6, "id": "task-2", "project_id": "project-1" })));
         let other = |archived: Value| json!({ "id": "project-2", "name": "Other", "key": "OTH", "archived_at": archived });
@@ -269,6 +289,8 @@ pub(crate) mod tests {
         assert_eq!((keys(&b), b.tasks.len()), (vec!["OTH"], 0));
         assert!(b.apply(&json!({ "type": "profiles_changed", "seq": 11, "profiles": [{ "id": "profile-1", "name": "Work" }], "configs": [] })));
         assert_eq!((b.profiles[0].name.as_str(), b.seq), ("Work", 11));
+        assert!(b.apply(&json!({ "type": "settings_changed", "seq": 12, "settings": { "default_permission_mode": "auto" } })));
+        assert_eq!(merge(false, &[part("host-a", &Session::Live, Some(&b))], true).hosts[0].default_permission_mode.as_deref(), Some("auto"));
     }
 
     #[test]

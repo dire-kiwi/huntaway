@@ -6,7 +6,7 @@ use serde_json::{Value, json};
 
 use crate::engine::{Engine, Slot};
 use crate::find;
-use crate::model::{Host, Item, Profile, Project, Prompt, Request, Session, Task};
+use crate::model::{Config, Host, Item, Profile, Project, Prompt, Request, Session, Task};
 
 /// Called from the client's threads when something the UI shows may have changed.
 pub type Wake = Arc<dyn Fn() + Send + Sync>;
@@ -30,6 +30,7 @@ pub struct Board {
     pub sessions: HashMap<String, Session>,
     pub profiles: Vec<Profile>,
     pub projects: Vec<Project>,
+    pub configs: Vec<Config>,
     /// By `(host id, task id)`.
     pub tasks: HashMap<(String, String), Arc<Task>>,
     pub prompts: Vec<Prompt>,

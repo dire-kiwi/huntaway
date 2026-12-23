@@ -1,0 +1,383 @@
+//! Named states for `--scene` and for the tests: a board that needs no server.
+//!
+//! Each scene sets the state up as a person would have left it. Add yours to [`SCENES`]; start from [`board`].
+
+use std::sync::Arc;
+
+use huntaway_client::logic::board::iso;
+use huntaway_client::logic::kanban::Scope;
+use huntaway_client::{Board, BoardLink, FoundBoard, ThreadView, model};
+use rune::TextEdit;
+use serde_json::{Value, json};
+
+use crate::board::Move;
+use crate::connect::Way;
+use crate::state::{Look, Over, Phase, State, TaskRef};
+use crate::{new_task, sidebar, thread};
+
+/// The clock every scene shows.
+pub(crate) const NOW: i64 = 1_795_000_000_000;
+/// The scenes' own computer, the one the hub runs on, and another.
+pub(crate) const STUDIO: &str = "studio";
+pub(crate) const LAPTOP: &str = "laptop";
+/// The task whose thread has a line of every kind.
+pub(crate) const TASK: &str = "t-177";
+
+/// A scene's name, and what sets it up.
+pub(crate) type Scene = (&'static str, fn(&mut State));
+
+pub(crate) const SCENES: &[Scene] = &[
+    ("starting", |_| {}),
+    ("connect", connect),
+    ("connect-looking", |s| {
+        connect(s);
+        s.connect.found.clear();
+        s.connect.looking = true;
+    }),
+    ("connect-pin", |s| {
+        connect(s);
+        s.connect.open = Some(STUDIO.into());
+        s.connect.pin = TextEdit::new("123 45");
+        s.connect.error = Some((Way::Found, "That PIN is wrong or has run out. Look at the board for a new one.".into()));
+    }),
+    ("connect-address", |s| {
+        connect(s);
+        s.connect.found.clear();
+        s.connect.link = TextEdit::new("http://my-computer:7879");
+    }),
+    ("board", board),
+    ("board-light", |s| {
+        board(s);
+        s.look = Look::Light;
+    }),
+    ("board-project", |s| {
+        board(s);
+        s.picked = Some(Scope::Project { host: STUDIO.into(), id: "p-he".into() });
+    }),
+    ("board-empty", |s| {
+        board(s);
+        Arc::make_mut(&mut s.board).tasks.clear();
+    }),
+    ("board-many", |s| {
+        board(s);
+        many(s, 5000);
+    }),
+    ("board-error", |s| {
+        board(s);
+        s.kanban.error = Some("The host didn't answer in time.".into());
+    }),
+    ("reconnecting", |s| {
+        board(s);
+        Arc::make_mut(&mut s.board).sessions.insert(STUDIO.into(), model::Session::Offline("The board closed the connection.".into()));
+    }),
+    ("search", |s| {
+        board(s);
+        s.kanban.search = TextEdit::new("rune");
+    }),
+    ("card-menu", |s| over(s, Over::CardMenu(task_ref(TASK), [700.0, 300.0]))),
+    ("held", |s| over(s, Over::Held(Move::to(task_ref(TASK), model::Status::InReview)))),
+    ("unmerged", |s| over(s, Over::Unmerged(Move::to(task_ref("t-165"), model::Status::Done)))),
+    ("queue", |s| over(s, Over::Queue)),
+    ("projects", |s| {
+        board(s);
+        sidebar::begin_search(s);
+    }),
+    ("new-task", |s| {
+        board(s);
+        new_task::begin(s, model::Status::Todo);
+    }),
+    ("app-menu", |s| over(s, Over::AppMenu)),
+    ("disconnect", |s| over(s, Over::Disconnect)),
+    ("task", |s| opened(s, |_| {})),
+    ("task-light", |s| {
+        opened(s, |_| {});
+        s.look = Look::Light;
+    }),
+    ("task-beside", |s| {
+        opened(s, |_| {});
+        s.beside = true;
+    }),
+    ("task-tools", |s| {
+        opened(s, |v| {
+            v.items.truncate(9);
+            v.requests.clear();
+        });
+        for id in ["c2", "c3", "c7"] {
+            thread::toggle(s, &task_ref(TASK), id);
+        }
+    }),
+    ("task-streaming", |s| {
+        opened(s, |v| {
+            v.requests.clear();
+            v.preview = Some("The thread is a **virtual list**: a reply that streams in costs\n\n- its own row".into());
+        });
+    }),
+    ("task-permission", |s| opened(s, |v| v.requests.retain(|r| r.id == "q-1"))),
+    ("task-question", |s| opened(s, |v| v.requests.retain(|r| r.id == "q-2"))),
+    ("task-plan", |s| opened(s, |v| v.requests.retain(|r| r.id == "q-3"))),
+    ("task-settled", |s| opened(s, settle)),
+    ("task-older", |s| {
+        opened(s, |v| {
+            v.items.truncate(2);
+            v.requests.clear();
+            v.older = true;
+        });
+    }),
+    ("task-new", |s| {
+        board(s);
+        s.threads.insert(task_ref("t-179"), Arc::new(ThreadView { loaded: true, ..ThreadView::default() }));
+        s.open = Some(task_ref("t-179"));
+    }),
+    ("task-loading", |s| opened(s, |v| *v = ThreadView::default())),
+    ("task-failed", |s| opened(s, |v| v.failed = Some("This task's thread can't be read.".into()))),
+    ("task-gone", |s| {
+        opened(s, |_| {});
+        Arc::make_mut(&mut s.board).tasks.clear();
+    }),
+    ("task-queued", |s| {
+        opened(s, |v| v.requests.clear());
+        change(s, TASK, |t| {
+            t.queued_message = Some("When that's done, check it in light mode too.".into());
+            t.steering = vec![model::Steer { id: "s-1".into(), text: "Use the mouse, not touch.".into(), ..model::Steer::default() }];
+        });
+    }),
+    ("task-modes", |s| {
+        opened(s, |_| {});
+        s.over = Some(Over::Modes(task_ref(TASK)));
+    }),
+];
+
+macro_rules! read {
+    ($v:expr) => {
+        serde_json::from_value($v).expect("a scene's fixture has the model's shape")
+    };
+}
+
+pub(crate) fn task_ref(id: &str) -> TaskRef {
+    TaskRef { host: STUDIO.into(), id: id.into() }
+}
+
+/// Changes a task of the board, as news of it would.
+pub(crate) fn change(s: &mut State, id: &str, by: impl FnOnce(&mut model::Task)) {
+    let board = Arc::make_mut(&mut s.board);
+    board.revision += 1;
+    by(Arc::make_mut(board.tasks.get_mut(&(STUDIO.to_owned(), id.to_owned())).expect("a task of the scene")));
+}
+
+/// The open task with its thread changed.
+fn opened(s: &mut State, change: fn(&mut ThreadView)) {
+    board(s);
+    let mut view = talk();
+    change(&mut view);
+    s.threads.insert(task_ref(TASK), Arc::new(view));
+    s.open = Some(task_ref(TASK));
+}
+
+fn over(s: &mut State, what: Over) {
+    board(s);
+    s.over = Some(what);
+}
+
+/// Every request of a thread, answered.
+fn settle(v: &mut ThreadView) {
+    let ends = [("allow", json!({})), ("deny", json!({})), ("answer", json!({ "spring": ["Slide"], "abi": ["x86_64", "and a tablet"] })), ("allow", json!({}))];
+    for (r, (outcome, answers)) in v.requests.iter_mut().zip(ends) {
+        Arc::make_mut(r).resolution = Some(read!(json!({ "outcome": outcome, "answers": answers })));
+    }
+}
+
+fn connect(s: &mut State) {
+    s.phase = Phase::Connect;
+    let board = |id: &str, name: &str, url: &str, pairs| FoundBoard { host_id: id.into(), name: name.into(), url: url.into(), pairs };
+    s.connect.found = vec![board(STUDIO, "Studio", "http://192.168.1.20:7879", true), board("mini", "Mac mini", "http://192.168.1.31:7879", false)];
+}
+
+/// Fills the board with `count` more tasks, as one in use for years has.
+pub(crate) fn many(s: &mut State, count: usize) {
+    let statuses = ["in_progress", "in_review", "todo", "backlog", "done"];
+    let board = Arc::make_mut(&mut s.board);
+    board.revision += 1;
+    for (i, minutes) in (0..count).zip(0..) {
+        let title = format!("Task {i} of a board in use for years");
+        let made = task([STUDIO, &format!("m-{i}"), &format!("HE-{}", 1000 + i), "p-he"], statuses[i % 5], minutes, &title, json!({}));
+        board.tasks.insert((STUDIO.to_owned(), made.id.clone()), Arc::new(made));
+    }
+}
+
+fn ago(minutes: i64) -> String {
+    iso(NOW - minutes * 60_000)
+}
+
+/// Several hosts, profiles and projects, a task in every status and a thread.
+pub(crate) fn board(s: &mut State) {
+    s.phase = Phase::Board;
+    s.now = NOW;
+    s.link = BoardLink { url: "http://192.168.1.20:7879".into(), token: "secret".into() };
+    s.board = Arc::new(fixture());
+}
+
+/// A task by its host, id, key and project.
+fn task([host, id, key, project]: [&str; 4], status: &str, minutes: i64, title: &str, more: Value) -> model::Task {
+    let mut v = json!({
+        "host_id": host, "id": id, "key": key, "kind": "task", "profile_id": if project == "p-site" { "home" } else { "work" }, "project_id": project,
+        "title": title, "status": status, "position": minutes, "session_id": "0f1e2d3c-4b5a", "created_at": ago(minutes + 90), "updated_at": ago(minutes),
+        "last_activity_at": ago(minutes),
+    });
+    if let (Some(v), Value::Object(more)) = (v.as_object_mut(), more) {
+        v.extend(more);
+    }
+    read!(v)
+}
+
+fn fixture() -> Board {
+    let host = |id: &str, name: &str, local: bool, connected: bool| -> model::Host {
+        read!(json!({ "id": id, "name": name, "local": local, "connected": connected, "status": "connected", "protocol": 1 }))
+    };
+    let profile = |host: &str, id: &str, name: &str| -> model::Profile { read!(json!({ "host_id": host, "id": id, "name": name })) };
+    let project = |host: &str, id: &str, of: &str, name: &str, key: &str, group: Option<&str>| -> model::Project {
+        read!(json!({
+            "host_id": host, "id": id, "profile_id": of, "name": name, "key": key, "group_name": group,
+            "repo_path": format!("/home/me/code/{}", name.to_lowercase().replace(' ', "-")), "base_branch": "main",
+        }))
+    };
+    let config = |id: &str, agent: &str| -> model::Config { read!(json!({ "host_id": STUDIO, "id": id, "name": agent, "agent": agent })) };
+    let he = |id: &str, key: &str, status: &str, minutes: i64, title: &str, more: Value| task([STUDIO, id, key, "p-he"], status, minutes, title, more);
+    let rn = |id: &str, key: &str, status: &str, minutes: i64, title: &str, more: Value| task([LAPTOP, id, key, "p-notes"], status, minutes, title, more);
+    let tasks = [
+        he(
+            TASK,
+            "HE-177",
+            "in_progress",
+            2,
+            "Port the desktop UI to Rune: the board and a task's thread first",
+            json!({
+                "running": true, "steerable": true, "run_started_at": ago(14), "branch": "ia/he-177-port-ui-to-rune", "model": "opus", "cost_usd": 4.2,
+                "pr_url": "https://github.com/dire-kiwi/huntaway-effect/pull/177", "pr_checks": { "outcome": "pending", "pending": 3, "passed": 4 },
+                "todos": [
+                    { "text": "Port the board's columns", "status": "completed" },
+                    { "text": "Port the thread", "status": "in_progress" },
+                    { "text": "Check it beside the web board", "status": "pending" },
+                ],
+            }),
+        ),
+        he("t-170", "HE-170", "needs_attention", 6, "Merge the desktop build into the release workflow", json!({ "running": true, "run_started_at": ago(8) })),
+        he(
+            "t-168",
+            "HE-168",
+            "needs_attention",
+            31,
+            "Restore a board from a backup made by an older version",
+            json!({
+                "attention_reason": "The run failed: the backup's schema is newer than this server knows, and it can't be read back without a migration that isn't written yet.",
+            }),
+        ),
+        rn("t-12", "RN-12", "needs_attention", 48, "Which spring do sheets open with?", json!({ "attention_reason": "Which spring?" })),
+        he(
+            "t-172",
+            "HE-172",
+            "in_progress",
+            9,
+            "Wait on CI before moving a task to review",
+            json!({ "running": true, "run_started_at": ago(21), "claude_config_id": "c-codex", "agent_wait": { "reason": "CI on #172", "since": ago(9), "until": ago(-20) } }),
+        ),
+        he(
+            "t-165",
+            "HE-165",
+            "in_review",
+            22,
+            "Show diffs with word-level highlights",
+            json!({
+                "review_unread": true, "branch": "ia/he-165-word-diffs", "cost_usd": 1.03,
+                "pr_url": "https://github.com/dire-kiwi/huntaway-effect/pull/165", "pr_checks": { "outcome": "failed", "more_failed": 1 },
+            }),
+        ),
+        rn("t-9", "RN-9", "in_review", 150, "Notes on virtual rows", json!({ "branch": "ia/rn-9", "pr_checks": { "outcome": "passed" } })),
+        he("t-160", "HE-160", "ready_for_merge", 300, "Keep model picks when a config is reset", json!({ "pr_checks": { "outcome": "pending" } })),
+        he("t-178", "HE-178", "todo", 65, "Widget with the agents at work", json!({ "session_id": null })),
+        he("t-179", "HE-179", "todo", 3000, "Notifications that say what a prompt asks", json!({ "session_id": null })),
+        rn("t-14", "RN-14", "backlog", 20_000, "Try the glass bar", json!({ "session_id": null })),
+        he("t-150", "HE-150", "done", 1500, "Pair a phone with a PIN", json!({ "done_at": ago(1500), "cost_usd": 0.4 })),
+        he("t-148", "HE-148", "done", 4500, "Search the network for boards", json!({ "done_at": ago(4500) })),
+        task([STUDIO, "t-30", "WEB-30", "p-site"], "in_progress", 1, "New photos on the front page", json!({ "running": true, "run_started_at": ago(1) })),
+        he("t-assistant", "HE-1", "in_progress", 3, "Assistant", json!({ "task_type": "assistant", "project_id": null })),
+    ];
+    Board {
+        revision: 1,
+        loaded: true,
+        configs: vec![config("c-claude", "claude"), config("c-codex", "codex")],
+        local_host_id: Some(STUDIO.into()),
+        hosts: vec![host(STUDIO, "Studio", true, true), host(LAPTOP, "Laptop", false, true), host("mini", "Mac mini", false, false)],
+        sessions: [(STUDIO.to_owned(), model::Session::Live), (LAPTOP.to_owned(), model::Session::Live)].into(),
+        profiles: vec![profile(STUDIO, "work", "Work"), profile(LAPTOP, "work", "Work"), profile(STUDIO, "home", "Personal")],
+        projects: vec![
+            project(STUDIO, "p-he", "work", "Huntaway", "HE", None),
+            project(STUDIO, "p-api", "work", "Payments API", "PAY", Some("Services")),
+            project(STUDIO, "p-mail", "work", "Mailer", "MAIL", Some("Services")),
+            project(LAPTOP, "p-notes", "work", "Rune notes", "RN", None),
+            project(STUDIO, "p-site", "home", "Website", "WEB", None),
+        ],
+        tasks: tasks.into_iter().map(|t| ((t.host_id.clone(), t.id.clone()), Arc::new(t))).collect(),
+        prompts: Vec::new(),
+    }
+}
+
+/// `count` messages that say which they are, the first being `from`.
+#[cfg(test)]
+pub(crate) fn messages(from: usize, count: usize) -> Vec<Arc<model::Item>> {
+    let one = |i: usize| -> model::Item {
+        read!(json!({ "id": format!("m{i}"), "type": "assistant_message", "created_at": ago(9000 - i as i64), "text": format!("Message number {i}.") }))
+    };
+    (from..from + count).map(one).map(Arc::new).collect()
+}
+
+/// A thread with a line of every kind.
+pub(crate) fn talk() -> ThreadView {
+    let call = |id: &str, minutes: i64, name: &str, kind: &str, status: &str, more: Value| {
+        let mut v = json!({ "id": id, "type": "tool_call", "name": name, "kind": kind, "status": status, "created_at": ago(minutes) });
+        if let (Some(v), Value::Object(more)) = (v.as_object_mut(), more) {
+            v.extend(more);
+        }
+        v
+    };
+    let items: Vec<model::Item> = read!(json!([
+        { "id": "u0", "type": "user_message", "created_at": ago(61), "text": "Start working on this task.", "metadata": { "auto": true } },
+        { "id": "n0", "type": "notice", "level": "info", "created_at": ago(60), "text": "Worktree ready on branch ia/he-177-port-ui-to-rune (from main)", "detail": "Preparing worktree (new branch 'ia/he-177-port-ui-to-rune')\nHEAD is now at 64a7712" },
+        { "id": "k1", "type": "reasoning", "created_at": ago(60), "text": "The web board is the reference, so I start with its columns." },
+        { "id": "a1", "type": "assistant_message", "created_at": ago(59), "text": "I'll read the app first, then port **one part at a time**." },
+        call("c1", 58, "Read", "read", "completed", json!({ "input": { "file_path": "apps/web/src/components/board/TaskCard.tsx" }, "result": { "content": "import { clsx } from \"clsx\"" } })),
+        call("c2", 57, "Bash", "shell", "completed", json!({ "input": { "command": "cargo check --workspace" }, "result": { "content": "    Checking huntaway-desktop v0.1.0\n    Finished `dev` profile in 4.21s" } })),
+        call("c3", 56, "Bash", "shell", "failed", json!({ "input": { "command": "cargo clippy --all-targets -- -D warnings" }, "result": { "content": "error: unused variable: `width`" } })),
+        call("c7", 55, "Edit", "edit", "completed", json!({ "input": { "file_path": "src/board.rs", "old_string": "let width = 240.0;", "new_string": "const COLUMN: f32 = 240.0;" } })),
+        { "id": "a2", "type": "assistant_message", "created_at": ago(50), "text": concat!(
+            "## What's done\n\nThe **board** is ported:\n\n1. Columns\n2. Cards, with `virtual_rows`\n   - folded *Backlog*\n   - folded *Done*\n\n",
+            "```rust\npub fn view(s: &State, cx: &mut Cx<State>) -> El {\n    col().w_full().h_full()\n}\n```\n\n",
+            "| Part | State |\n|---|---|\n| Board | done |\n| Thread | next |\n\n> Rune draws at the display's own rate.\n\nSee [HE-165](/t/t-165) and https://github.com/anomalyco/rune.") },
+        { "id": "r1", "type": "turn_result", "ok": true, "created_at": ago(49), "duration_ms": 612_345.0, "metadata": { "num_turns": 14, "total_cost_usd": 1.204, "subtype": "success" } },
+        { "id": "p1", "type": "compaction", "created_at": ago(48), "trigger": "auto", "tokens_before": 168_000.0, "summary": "The columns and the cards are ported.", "metadata": { "post_tokens": 24_000 } },
+        { "id": "n2", "type": "notice", "level": "warning", "created_at": ago(39), "text": "The context is 80% full." },
+        { "id": "n3", "type": "notice", "level": "info", "code": "routine_report", "created_at": ago(38), "text": "All green.",
+            "metadata": { "automation": "Nightly checks", "outcome": "reported", "text": "All **214** tests passed." } },
+        { "id": "u2", "type": "user_message", "created_at": ago(30), "text": "Good. Now the thread, and keep the look: the bubble on the right wraps a longer message like this one, which goes on for long enough to need a second line." },
+        { "id": "f1", "type": "turn_result", "ok": false, "created_at": ago(29), "error": "The model was overloaded.", "metadata": { "subtype": "error_during_execution" } },
+        { "id": "u3", "type": "user_message", "created_at": ago(20), "text": "Try again" },
+        { "id": "a3", "type": "assistant_message", "created_at": ago(18), "text": "Trying again." },
+        call("c6", 2, "Bash", "shell", "running", json!({ "input": { "command": "cargo build -p huntaway-desktop" } })),
+    ]));
+    let requests: Vec<model::Request> = read!(json!([
+        { "id": "q-old", "type": "permission", "created_at": ago(17), "name": "Edit", "input": { "file_path": "src/ui.rs" }, "resolution": { "outcome": "allow" } },
+        { "id": "q-1", "type": "permission", "tool_call_id": "c6", "created_at": ago(1), "name": "Bash", "input": { "command": "cargo build -p huntaway-desktop" } },
+        { "id": "q-2", "type": "question", "created_at": ago(1), "questions": [
+            { "id": "spring", "header": "Motion", "question": "How should a panel come in?", "allow_other": true, "options": [
+                { "label": "Slide", "description": "From the right, as the web board's does" }, { "label": "Fade" }] },
+            { "id": "abi", "question": "Which computers?", "multi_select": true, "options": [{ "label": "arm64" }, { "label": "x86_64" }] },
+        ] },
+        { "id": "q-3", "type": "plan", "created_at": ago(0), "name": "ExitPlanMode", "plan": "# Plan: the thread\n\n1. Port the thread\n2. Check it beside the web board" },
+    ]));
+    ThreadView {
+        revision: 1,
+        loaded: true,
+        items: items.into_iter().map(Arc::new).collect(),
+        requests: requests.into_iter().map(Arc::new).collect(),
+        ..ThreadView::default()
+    }
+}

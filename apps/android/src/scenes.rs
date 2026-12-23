@@ -305,6 +305,7 @@ fn fixture() -> Board {
     Board {
         revision: 1,
         loaded: true,
+        configs: Vec::new(),
         local_host_id: Some(STUDIO.into()),
         hosts: vec![host(STUDIO, "Studio", true, true), host(LAPTOP, "Ivan's laptop", false, true), host("mini", "Mac mini", false, false)],
         sessions: [(STUDIO.to_owned(), model::Session::Live), (LAPTOP.to_owned(), model::Session::Connecting)].into(),

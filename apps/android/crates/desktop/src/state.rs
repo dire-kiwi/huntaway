@@ -1,0 +1,312 @@
+//! The app's one state, and how calls to the board come back into it. Nothing in a view waits.
+
+use std::collections::HashMap;
+use std::sync::Arc;
+use std::time::Duration;
+
+use huntaway_client::logic::kanban::Scope;
+use huntaway_client::logic::rows;
+use huntaway_client::model::{Host, Project, Status, Task};
+use huntaway_client::{Board, BoardLink, CallError, Client, Pending, ThreadView};
+use rune::{PopupMenuRequest, Tx, Waker};
+use serde_json::{Value, json};
+
+use crate::{board, composer, connect, new_task, requests, sidebar, task, thread};
+
+/// A task by its host and id.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
+pub struct TaskRef {
+    pub host: String,
+    pub id: String,
+}
+
+impl TaskRef {
+    pub fn of(t: &Task) -> Self {
+        Self { host: t.host_id.clone(), id: t.id.clone() }
+    }
+}
+
+/// Light or dark.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum Look {
+    /// As the computer is.
+    #[default]
+    System,
+    Light,
+    Dark,
+}
+
+impl Look {
+    pub const ALL: [Self; 3] = [Self::System, Self::Light, Self::Dark];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::System => "System",
+            Self::Light => "Light",
+            Self::Dark => "Dark",
+        }
+    }
+
+    pub fn named(name: &str) -> Self {
+        Self::ALL.into_iter().find(|l| l.name() == name).unwrap_or_default()
+    }
+
+    pub fn is_dark(self, system: bool) -> bool {
+        if self == Self::System { system } else { self == Self::Dark }
+    }
+}
+
+/// The one dialog or menu that can be open over the board and the task.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Over {
+    /// A card's menu, where the pointer was.
+    CardMenu(TaskRef, [f32; 2]),
+    /// The agent's todos aren't done: whether to move the task all the same.
+    Held(board::Move),
+    /// Its branch has work that isn't merged: whether it is done all the same.
+    Unmerged(board::Move),
+    /// What is ready for merge.
+    Queue,
+    Projects,
+    NewTask,
+    AppMenu,
+    /// What the agent may do without asking.
+    Modes(TaskRef),
+    /// Which mode a plan goes on in, by its request.
+    PlanModes(String),
+    Disconnect,
+}
+
+/// Whether the app has a board.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Phase {
+    /// Reading the kept link.
+    #[default]
+    Starting,
+    Connect,
+    Board,
+}
+
+type Job = Box<dyn FnMut(&mut State, &mut Tx) -> bool>;
+
+#[derive(Default)]
+pub struct State {
+    pub phase: Phase,
+    pub client: Option<Client>,
+    pub link: BoardLink,
+    pub board: Arc<Board>,
+    /// The watched threads, by task: the open task's.
+    pub threads: HashMap<TaskRef, Arc<ThreadView>>,
+    /// The wall clock in milliseconds: to the second while an agent runs, else to the minute.
+    pub now: i64,
+    pub look: Look,
+    /// What the person chose to see; [`State::scope`] says what is seen.
+    pub picked: Option<Scope>,
+    pub open: Option<TaskRef>,
+    /// The open task is beside the board rather than over it.
+    pub beside: bool,
+    pub over: Option<Over>,
+    /// A text field's own menu (Linux has no native one).
+    pub popup: Option<PopupMenuRequest>,
+    pub connect: connect::Ui,
+    pub sidebar: sidebar::Ui,
+    pub kanban: board::Ui,
+    pub task: task::Ui,
+    pub thread: thread::Ui,
+    pub composer: composer::Ui,
+    pub requests: requests::Ui,
+    pub new_task: new_task::Ui,
+    pub waker: Option<Waker>,
+    /// The link came with the launch or this is a scene or a test: nothing is kept.
+    pub passing: bool,
+    /// This is the app in its window, not a scene or a test: it may look for boards on the network.
+    pub launched: bool,
+    jobs: Vec<Job>,
+    watches: HashMap<TaskRef, huntaway_client::Watch>,
+}
+
+impl State {
+    /// Takes what the last launch kept.
+    pub fn begin(&mut self, kept: crate::keep::Kept) {
+        if self.phase != Phase::Starting {
+            return;
+        }
+        self.look = kept.look;
+        match kept.link {
+            Some(link) => self.use_board(link),
+            None => connect::enter(self),
+        }
+    }
+
+    /// Uses `link`'s board from now on.
+    pub fn use_board(&mut self, link: BoardLink) {
+        self.leave_board();
+        self.client = Some(Client::connect(link.clone(), self.wake()));
+        self.link = link;
+        self.phase = Phase::Board;
+    }
+
+    /// Lets go of the board and all that showed it.
+    pub fn leave_board(&mut self) {
+        let old = std::mem::take(self);
+        *self = Self { look: old.look, waker: old.waker, passing: old.passing, launched: old.launched, ..Self::default() };
+        connect::enter(self);
+    }
+
+    /// Keeps the link and the look for the next launch.
+    pub fn keep(&self) {
+        if !self.passing {
+            let link = (self.phase == Phase::Board).then(|| self.link.clone());
+            crate::keep::write(crate::keep::Kept { link, look: self.look });
+        }
+    }
+
+    /// What the client's threads call to have the poll run.
+    pub fn wake(&self) -> huntaway_client::Wake {
+        self.waker.clone().unwrap_or_else(|| Arc::new(|| {}))
+    }
+
+    /// Runs `then` with a call's answer, on the UI thread, at the next poll after it comes.
+    pub fn when<T: 'static>(&mut self, mut pending: Pending<T>, then: impl FnOnce(&mut State, Result<T, CallError>, &mut Tx) + 'static) {
+        let mut then = Some(then);
+        self.jobs.push(Box::new(move |s, tx| {
+            let Some(answer) = pending.take() else { return false };
+            if let Some(then) = then.take() {
+                then(s, answer, tx);
+            }
+            true
+        }));
+    }
+
+    pub fn task(&self, t: &TaskRef) -> Option<&Arc<Task>> {
+        self.board.tasks.get(&(t.host.clone(), t.id.clone()))
+    }
+
+    pub fn host(&self, id: &str) -> Option<&Host> {
+        self.board.hosts.iter().find(|h| h.id == id)
+    }
+
+    pub fn project_of(&self, t: &Task) -> Option<&Project> {
+        self.board.projects.iter().find(|p| p.host_id == t.host_id && Some(&p.id) == t.project_id.as_ref())
+    }
+
+    /// The agent a task runs: `claude`, `codex` or `acp`.
+    pub fn agent_of(&self, t: &Task) -> &str {
+        let config = self.board.configs.iter().find(|c| c.host_id == t.host_id && Some(&c.id) == t.claude_config_id.as_ref());
+        config.map(|c| c.agent.as_str()).filter(|a| !a.is_empty()).unwrap_or("claude")
+    }
+
+    /// What the board shows: what was picked while it is there, else the first profile.
+    pub fn scope(&self) -> Option<Scope> {
+        let there = |scope: &&Scope| match scope {
+            Scope::Project { host, id } => self.board.projects.iter().any(|p| p.host_id == *host && p.id == *id),
+            Scope::Profile(name) => self.board.profiles.iter().any(|p| p.name == *name),
+        };
+        self.picked.as_ref().filter(there).cloned().or_else(|| self.board.profiles.first().map(|p| Scope::Profile(p.name.clone())))
+    }
+
+    /// The profile that is shown, or whose project is.
+    pub fn profile(&self) -> Option<&str> {
+        match self.scope()? {
+            Scope::Profile(name) => self.board.profiles.iter().find(|p| p.name == name),
+            Scope::Project { host, id } => {
+                let of = &self.board.projects.iter().find(|p| p.host_id == host && p.id == id)?.profile_id;
+                self.board.profiles.iter().find(|p| p.host_id == host && p.id == *of)
+            }
+        }
+        .map(|p| p.name.as_str())
+    }
+
+    pub fn show(&mut self, scope: Scope) {
+        self.picked = Some(scope);
+        self.over = None;
+        self.kanban.left();
+    }
+
+    pub fn open_task(&mut self, t: TaskRef) {
+        self.over = None;
+        if self.open.as_ref() != Some(&t) {
+            self.open = Some(t);
+        }
+    }
+
+    pub fn close_task(&mut self, _: &mut Tx) {
+        self.open = None;
+        self.over = None;
+    }
+
+    pub fn close_over(&mut self, _: &mut Tx) {
+        self.over = None;
+    }
+
+    /// `tasks.update`, shown at once; a refusal is said over the board.
+    pub fn update_task(&mut self, t: &TaskRef, patch: Value) {
+        let Some(client) = &self.client else { return };
+        let answer = client.update_task(&t.host, &t.id, patch);
+        self.when(answer, |s, answer, _| {
+            if let Err(why) = answer {
+                s.kanban.error = Some(why.text);
+            }
+        });
+    }
+
+    /// A task in review is seen once it is open.
+    fn mark_seen(&mut self) {
+        let Some(open) = self.open.clone() else { return };
+        if self.task(&open).is_some_and(|t| t.status == Status::InReview && t.review_unread) && self.task.seen.as_ref() != Some(&open) {
+            self.task.seen = Some(open.clone());
+            self.update_task(&open, json!({ "review_unread": false }));
+        }
+    }
+
+    /// Takes what the client's threads have brought since the last poll. True when something shown changed.
+    pub fn sync(&mut self, now: i64, tx: &mut Tx) -> bool {
+        let mut changed = false;
+        for mut job in std::mem::take(&mut self.jobs) {
+            if job(self, tx) {
+                changed = true;
+            } else {
+                self.jobs.push(job);
+            }
+        }
+        changed |= connect::poll(self);
+        let Some(client) = self.client.clone() else { return changed };
+        let board = client.board();
+        if board.revision != self.board.revision {
+            self.board = board;
+            changed = true;
+        }
+        let running = self.board.tasks.values().any(|t| t.running && t.run_started_at.is_some());
+        let step = if running { 1000 } else { 60_000 };
+        let tick = now - now.rem_euclid(step);
+        if tick != self.now {
+            self.now = tick;
+            tx.wake_after(Duration::from_millis((tick + step - now).unsigned_abs()));
+            changed = true;
+        }
+        if self.task.seen.is_some() && self.task.seen != self.open {
+            self.task.seen = None;
+        }
+        self.mark_seen();
+        self.watches.retain(|t, _| Some(t) == self.open.as_ref());
+        self.threads.retain(|t, _| Some(t) == self.open.as_ref());
+        if let Some(open) = self.open.clone() {
+            let watch = self.watches.entry(open.clone()).or_insert_with(|| client.watch(&open.host, &open.id));
+            let view = watch.view();
+            if self.threads.get(&open).is_none_or(|had| had.revision != view.revision || !rows::same_thread(had, &view)) {
+                self.threads.insert(open, view);
+                changed = true;
+            }
+        }
+        changed
+    }
+
+    /// Loads a page of the open thread's older items.
+    pub fn older(&self, t: &TaskRef) {
+        if self.threads.get(t).is_some_and(|v| v.older && !v.loading_older)
+            && let Some(watch) = self.watches.get(t)
+        {
+            watch.load_older();
+        }
+    }
+}

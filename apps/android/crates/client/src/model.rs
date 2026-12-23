@@ -1,5 +1,7 @@
-//! The board's wire shapes, as much of them as a phone shows (packages/contracts/src). Everything is lenient: a field a
+//! The board's wire shapes, as much of them as the apps show (packages/contracts/src). Everything is lenient: a field a
 //! newer host adds is ignored and one an older host leaves out has a default, so one odd task never blanks the board.
+
+use std::collections::HashMap;
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -50,6 +52,16 @@ pub struct BackgroundWork {
     pub idle: bool,
 }
 
+/// A message for a running agent that it hasn't read yet (`Steer`).
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Steer {
+    pub id: String,
+    pub text: String,
+    pub from_agent: bool,
+    pub written: bool,
+}
+
 /// A task, as `Task` in packages/contracts/src/task.ts. `host_id` is added by the client.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -60,27 +72,41 @@ pub struct Task {
     pub project_id: Option<String>,
     /// `task` or `review`.
     pub kind: String,
+    /// The task a review or a subtask belongs to.
+    pub parent_id: Option<String>,
     pub task_type: Option<String>,
     pub key: String,
     pub position: f64,
     pub title: String,
     pub description: String,
     pub status: Status,
+    /// How a done task ended: `done`, `not_done` or `wont_fix`.
+    pub resolution: Option<String>,
     pub done_at: Option<String>,
     pub attention_reason: Option<String>,
     pub pr_url: Option<String>,
     pub pr_checks: Option<PrChecks>,
     pub todos: Vec<Todo>,
+    pub starred: bool,
+    pub cost_usd: f64,
     pub waiting: bool,
+    /// The agent's session, once it has one.
+    pub session_id: Option<String>,
     pub running: bool,
     pub run_started_at: Option<String>,
     pub steerable: bool,
     pub agent_wait: Option<AgentWait>,
     pub background_work: Option<BackgroundWork>,
     pub queued_message: Option<String>,
+    pub steering: Vec<Steer>,
     pub model: Option<String>,
+    /// `default`, `acceptEdits`, `plan`, `auto` or `bypassPermissions`; the project's own when there is none.
+    pub permission_mode: Option<String>,
     pub claude_config_id: Option<String>,
     pub branch: Option<String>,
+    /// What its branch goes into, when it isn't the project's own.
+    pub base_branch: Option<String>,
+    pub worktree_path: Option<String>,
     pub merging: bool,
     pub review_unread: bool,
     pub detail_omitted: bool,
@@ -109,6 +135,22 @@ pub struct Project {
     pub profile_id: String,
     pub name: String,
     pub key: String,
+    pub repo_path: String,
+    pub base_branch: Option<String>,
+    /// The group it is listed under.
+    pub group_name: Option<String>,
+    pub permission_mode: Option<String>,
+}
+
+/// A login an agent runs with (`AgentConfig` in packages/contracts/src/agentConfig.ts).
+#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct Config {
+    pub host_id: String,
+    pub id: String,
+    pub name: String,
+    /// `claude`, `codex` or `acp`.
+    pub agent: String,
 }
 
 /// A computer the hub knows (`Host` in packages/contracts/src/host.ts).
@@ -123,9 +165,13 @@ pub struct Host {
     pub status_reason: Option<String>,
     pub protocol: Option<i64>,
     pub version: Option<String>,
+    /// What its tasks' agents ask before doing, unless their project or they say otherwise. From the host's own settings.
+    pub default_permission_mode: Option<String>,
+    /// False on a host that runs no agents.
+    pub agents: Option<bool>,
 }
 
-/// How this phone's session with one host is.
+/// How this app's session with one host is.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub enum Session {
     #[default]
@@ -158,6 +204,9 @@ pub struct ToolResult {
 #[serde(default)]
 pub struct FileChange {
     pub path: String,
+    /// `add`, `update` or `delete`.
+    pub kind: String,
+    pub diff: Option<String>,
 }
 
 /// One item of a thread (packages/contracts/src/thread/Item.ts), flat: `kind_of` says which it is and the fields of the
@@ -187,6 +236,15 @@ pub struct Item {
     pub server: Option<String>,
     pub level: String,
     pub code: Option<String>,
+    /// More of a notice, for who asks.
+    pub detail: Option<String>,
+    /// A user's message the agent read in the middle of its turn.
+    pub steered: bool,
+    /// What a compaction kept, why it was, and how long the conversation had been.
+    pub summary: Option<String>,
+    pub trigger: Option<String>,
+    pub tokens_before: Option<f64>,
+    pub duration_ms: Option<f64>,
     pub ok: bool,
     pub interrupted: bool,
     pub error: Option<String>,
@@ -197,6 +255,9 @@ pub struct Item {
 pub struct Resolution {
     /// `allow`, `deny`, `answer` or `cancel`.
     pub outcome: String,
+    pub message: Option<String>,
+    /// By question.
+    pub answers: HashMap<String, Vec<String>>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Deserialize)]
@@ -230,7 +291,10 @@ pub struct Request {
     pub parent_id: Option<String>,
     pub resolution: Option<Resolution>,
     pub created_at: Option<String>,
+    pub metadata: Value,
     pub name: String,
+    pub kind: String,
+    pub server: Option<String>,
     pub input: Value,
     pub title: Option<String>,
     pub plan: String,

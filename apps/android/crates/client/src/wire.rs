@@ -197,7 +197,7 @@ mod tests {
     #[test]
     fn patches_fields_and_clears_nulls() {
         let task = Task { id: "t".into(), title: "A".into(), pr_url: Some("x".into()), position: 1.5, ..Task::default() };
-        let patch = json!({ "id": "other", "status": "done", "pr_url": null, "starred": true });
+        let patch = json!({ "id": "other", "status": "done", "pr_url": null, "fanout_id": true });
         let next = patched(&task, patch.as_object().unwrap());
         assert_eq!(next, Task { status: Status::Done, pr_url: None, ..task });
     }

@@ -9,6 +9,7 @@ use std::sync::Arc;
 use serde_json::Value;
 
 use super::pages::{DocRef, published_doc};
+use super::rows::Drawn;
 use crate::model::{Host, Item, Profile, Request, Status, Task, Todo};
 
 #[derive(Clone, Debug)]
@@ -34,9 +35,10 @@ impl Row {
             Self::Request(r) => Cow::Borrowed(&r.id),
         }
     }
+}
 
-    /// Whether both draw the very same items, so what was drawn for one is right for the other.
-    pub fn same(&self, other: &Self) -> bool {
+impl Drawn for Row {
+    fn same(&self, other: &Self) -> bool {
         match (self, other) {
             (Self::User(a), Self::User(b))
             | (Self::Text(a), Self::Text(b))

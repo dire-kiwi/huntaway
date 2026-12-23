@@ -1,0 +1,879 @@
+//! The app without a window: every scene draws, and what a person does with the mouse and the keys, and gets from it.
+
+use std::sync::mpsc::{Receiver, channel};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+use huntaway_client::logic::kanban::{QUEUE, Scope};
+use huntaway_client::model::{Session, Status};
+use huntaway_client::{CallError, Client, Pending, ThreadView};
+use rune::{App, ElementInfo, Env, Ime, Key, KeyEvent, Mods, Runtime, Tx};
+use serde_json::{Value, json};
+
+use crate::scenes::{self, LAPTOP, SCENES, STUDIO, TASK, change, task_ref};
+use crate::state::{Look, Over, Phase, State, TaskRef};
+use crate::{SIZE, composer, thread};
+
+type Calls = Arc<Mutex<Vec<(String, String, Value)>>>;
+
+/// The app as `scene` leaves it, everything at rest.
+fn app(scene: &str) -> Runtime<State> {
+    let mut rt = App::new(crate::spec()).headless_runtime(SIZE, Env::new(true, 1.0));
+    rt.set_strict_keys(true);
+    rt.enable_key_warnings();
+    rt.state.passing = true;
+    scene_of(scene)(&mut rt.state);
+    settle(&mut rt);
+    rt
+}
+
+fn scene_of(name: &str) -> fn(&mut State) {
+    SCENES.iter().find(|(n, _)| *n == name).expect("a scene").1
+}
+
+/// Gives the app a board that takes every call and answers it with `answer`.
+fn answering(rt: &mut Runtime<State>, answer: impl Fn(&str) -> Result<Value, CallError> + Send + Sync + 'static) -> Calls {
+    let calls = Calls::default();
+    let log = calls.clone();
+    let on_call = move |host: &str, method: &str, payload: &Value| {
+        log.lock().unwrap().push((host.into(), method.into(), payload.clone()));
+        Pending::ready(answer(method))
+    };
+    let client = Client::fake((*rt.state.board).clone(), on_call);
+    for (t, view) in &rt.state.threads {
+        client.set_thread(&t.host, &t.id, (**view).clone());
+    }
+    rt.state.client = Some(client);
+    calls
+}
+
+/// Changes the open thread, as news of it would.
+fn news(rt: &mut Runtime<State>, change: impl FnOnce(&mut ThreadView)) {
+    let mut view = (*rt.state.threads[&task_ref(TASK)]).clone();
+    change(&mut view);
+    view.revision += 1;
+    if let Some(client) = &rt.state.client {
+        client.set_thread(STUDIO, TASK, view.clone());
+    }
+    rt.state.threads.insert(task_ref(TASK), Arc::new(view));
+    settle(rt);
+}
+
+fn agreeing(rt: &mut Runtime<State>) -> Calls {
+    answering(rt, |_| Ok(Value::Null))
+}
+
+fn settle(rt: &mut Runtime<State>) {
+    rt.invalidate();
+    for _ in 0..60 {
+        rt.frame(1.0 / 60.0);
+        let shifted = rt.key_warnings().unwrap_or_default();
+        assert!(shifted.is_empty(), "children that come and go need keys: {shifted:?}");
+    }
+}
+
+fn click(rt: &mut Runtime<State>, key: &str) {
+    if let Err(why) = rt.try_click(key) {
+        panic!("{key} can't be clicked: {why:?}");
+    }
+    settle(rt);
+}
+
+/// The secondary button, where a menu opens.
+fn menu_at(rt: &mut Runtime<State>, x: f32, y: f32) {
+    rt.pointer_move(x, y);
+    rt.secondary_down(x, y);
+    rt.secondary_up(x, y);
+    settle(rt);
+}
+
+fn write(rt: &mut Runtime<State>, text: &str) {
+    rt.ime(Ime::Commit(text.into()));
+    settle(rt);
+}
+
+fn press(rt: &mut Runtime<State>, key: Key, mods: Mods) {
+    rt.key(KeyEvent { key, mods });
+    settle(rt);
+}
+
+/// A key as it is typed: into the field that has the focus, else to the app.
+fn typed(rt: &mut Runtime<State>, key: &str) {
+    press(rt, Key::Text(key.into()), Mods { shift: key.chars().any(char::is_uppercase), ..Mods::NONE });
+}
+
+fn escape(rt: &mut Runtime<State>) {
+    press(rt, Key::Escape, Mods::NONE);
+}
+
+fn shown(rt: &Runtime<State>) -> Vec<ElementInfo> {
+    rt.elements().into_iter().filter(|e| !e.exiting).collect()
+}
+
+fn shows(rt: &Runtime<State>, text: &str) -> bool {
+    shown(rt).iter().any(|e| e.text.as_deref().is_some_and(|t| t.contains(text)))
+}
+
+fn element(rt: &Runtime<State>, key: &str) -> ElementInfo {
+    shown(rt).into_iter().find(|e| e.key.as_deref() == Some(key)).unwrap_or_else(|| panic!("no {key}"))
+}
+
+fn middle(rt: &Runtime<State>, key: &str) -> (f32, f32) {
+    let [x, y, w, h] = element(rt, key).rect;
+    (x + w / 2.0, y + h / 2.0)
+}
+
+fn card(id: &str) -> String {
+    format!("card/{STUDIO}/{id}")
+}
+
+fn called(calls: &Calls, method: &str) -> Vec<Value> {
+    calls.lock().unwrap().iter().filter(|(_, m, _)| m == method).map(|(_, _, payload)| payload.clone()).collect()
+}
+
+fn methods(calls: &Calls) -> Vec<String> {
+    calls.lock().unwrap().iter().map(|(_, m, _)| m.clone()).collect()
+}
+
+fn refused(text: &str) -> CallError {
+    CallError { tag: "Refused".into(), text: text.into() }
+}
+
+/// Drags the card `from` to a point, in steps as a hand does, and lets it go there.
+fn drag(rt: &mut Runtime<State>, from: &str, (x, y): (f32, f32)) {
+    let (from_x, from_y) = middle(rt, from);
+    rt.pointer_move(from_x, from_y);
+    rt.pointer_down(from_x, from_y);
+    for step in 1..=10 {
+        let gone = step as f32 / 10.0;
+        rt.pointer_move(from_x + (x - from_x) * gone, from_y + (y - from_y) * gone);
+        rt.frame(1.0 / 60.0);
+    }
+    assert!(rt.is_app_dragging(), "{from} is dragged");
+    rt.pointer_move(x, y);
+    rt.frame(1.0 / 60.0);
+    rt.pointer_up(x, y);
+    settle(rt);
+}
+
+#[test]
+fn every_scene_draws_with_keys_of_its_own_and_names_for_its_controls() {
+    for (name, _) in SCENES {
+        let rt = app(name);
+        assert!(rt.duplicate_keys().is_empty(), "{name}: {:?}", rt.duplicate_keys());
+        for e in rt.elements() {
+            let control = matches!(e.role, "button" | "link" | "tab" | "switch" | "radio" | "checkbox" | "textbox" | "textinput");
+            assert!(!control || e.accessible_name.is_some() || e.label.is_some(), "{name}: {} ({}, {:?}) has no name", e.path, e.role, e.key);
+        }
+    }
+}
+
+#[test]
+fn every_scene_draws_in_a_small_window() {
+    for (name, start) in SCENES {
+        let mut rt = App::new(crate::spec()).headless_runtime((760.0, 480.0), Env::new(false, 1.0));
+        start(&mut rt.state);
+        settle(&mut rt);
+        assert!(!shown(&rt).is_empty(), "{name}");
+    }
+}
+
+#[test]
+fn what_comes_and_goes_moves_nothing_else() {
+    // Each pair is one window before and after something came; `settle` fails on a child without a key that it moved.
+    let pairs = [
+        ("connect-looking", "connect"),
+        ("connect", "connect-pin"),
+        ("connect", "connect-address"),
+        ("board-empty", "board"),
+        ("board", "board-error"),
+        ("board", "reconnecting"),
+        ("board", "search"),
+        ("board", "new-task"),
+        ("board", "board-project"),
+        ("board", "task"),
+        ("board", "task-beside"),
+        ("task", "task-beside"),
+        ("task", "task-settled"),
+        ("task-streaming", "task-queued"),
+        ("task-loading", "task-older"),
+        ("task-older", "task-tools"),
+        ("task-permission", "task-question"),
+    ];
+    for (before, after) in pairs.into_iter().flat_map(|(a, b)| [(a, b), (b, a)]) {
+        let mut rt = app(before);
+        rt.state = State::default();
+        rt.state.passing = true;
+        scene_of(after)(&mut rt.state);
+        settle(&mut rt);
+    }
+}
+
+#[test]
+fn a_profile_or_a_project_is_what_the_board_shows() {
+    let mut rt = app("board");
+    assert!(shows(&rt, "Notes on virtual rows") && shows(&rt, "Show diffs with word-level highlights"));
+    click(&mut rt, &format!("project/{LAPTOP}/p-notes"));
+    assert!(shows(&rt, "Notes on virtual rows") && !shows(&rt, "Show diffs with word-level highlights"));
+    click(&mut rt, "profile/Personal");
+    assert!(shows(&rt, "New photos on the front page") && !shows(&rt, "Notes on virtual rows"));
+    click(&mut rt, "profile/Work");
+    assert!(shows(&rt, "Payments API"));
+    click(&mut rt, &format!("group/{STUDIO}/Services"));
+    assert!(!shows(&rt, "Payments API"), "its group is folded");
+}
+
+#[test]
+fn news_of_a_task_moves_its_card() {
+    let mut rt = app("board");
+    agreeing(&mut rt);
+    let was = middle(&rt, &card("t-178"));
+    // As the client brings it: a newer board, taken at the next poll.
+    let mut there = State::default();
+    there.board = rt.state.board.clone();
+    change(&mut there, "t-178", |t| t.status = Status::Done);
+    rt.state.client = Some(Client::fake((*there.board).clone(), |_, _, _| Pending::ready(Ok(Value::Null))));
+    assert!(rt.state.sync(scenes::NOW, &mut Tx::at(0.0)));
+    settle(&mut rt);
+    assert!(middle(&rt, &card("t-178")).0 > was.0 + 500.0, "it is in Done now");
+}
+
+#[test]
+fn a_card_is_dragged_to_a_column_and_to_a_place_in_it() {
+    let mut rt = app("board");
+    let calls = agreeing(&mut rt);
+    let [x, y, w, _] = element(&rt, &card("t-165")).rect;
+    // On the lower half of the first card of In review: after it, and before the next.
+    let h = element(&rt, &card("t-165")).rect[3];
+    drag(&mut rt, &card("t-170"), (x + w / 2.0, y + h - 6.0));
+    let moved = called(&calls, "tasks.update");
+    assert_eq!(moved.len(), 1, "{moved:?}");
+    assert_eq!((&moved[0]["id"], &moved[0]["patch"]["status"]), (&json!("t-170"), &json!("in_review")));
+    let at = moved[0]["patch"]["position"].as_f64().unwrap();
+    assert!(at > 22.0 && at < 150.0, "between the two that are there, at {at}");
+    assert!(rt.state.open.is_none(), "a drag opens nothing");
+}
+
+#[test]
+fn a_card_let_go_where_it_was_stays() {
+    let mut rt = app("board");
+    let calls = agreeing(&mut rt);
+    let (x, y) = middle(&rt, &card("t-178"));
+    drag(&mut rt, &card("t-178"), (x + 20.0, y + 4.0));
+    assert!(methods(&calls).is_empty(), "{:?}", methods(&calls));
+}
+
+#[test]
+fn a_task_dropped_on_in_progress_starts_its_agent() {
+    let mut rt = app("board");
+    let calls = agreeing(&mut rt);
+    let (x, _) = middle(&rt, &card("t-177"));
+    drag(&mut rt, &card("t-178"), (x, SIZE.1 - 80.0));
+    rt.state.sync(scenes::NOW, &mut Tx::at(0.0));
+    settle(&mut rt);
+    assert_eq!(called(&calls, "tasks.update")[0]["patch"]["status"], "in_progress");
+    assert_eq!(called(&calls, "tasks.send"), [json!({ "id": "t-178", "text": "" })]);
+}
+
+#[test]
+fn a_task_dropped_on_the_queue_is_ready_for_merge() {
+    let mut rt = app("board");
+    let calls = agreeing(&mut rt);
+    let to = middle(&rt, "board/queue");
+    drag(&mut rt, &card("t-165"), to);
+    assert_eq!(called(&calls, "tasks.update")[0]["patch"]["status"], json!(QUEUE));
+    click(&mut rt, "board/queue");
+    assert!(shows(&rt, "Keep model picks when a config is reset"));
+}
+
+#[test]
+fn a_refused_move_says_why() {
+    let mut rt = app("board");
+    answering(&mut rt, |_| Err(refused("The host is away.")));
+    let to = middle(&rt, "board/queue");
+    drag(&mut rt, &card("t-165"), to);
+    rt.state.sync(scenes::NOW, &mut Tx::at(0.0));
+    settle(&mut rt);
+    assert!(shows(&rt, "The host is away."));
+    click(&mut rt, "board/error/close");
+    assert!(!shows(&rt, "The host is away."));
+}
+
+#[test]
+fn a_move_with_open_todos_asks_first() {
+    let mut rt = app("board");
+    let calls = agreeing(&mut rt);
+    let (x, _) = middle(&rt, &card("t-165"));
+    drag(&mut rt, &card(TASK), (x, SIZE.1 - 80.0));
+    assert!(shows(&rt, "The todo list isn't complete") && methods(&calls).is_empty());
+    click(&mut rt, "held/cancel");
+    assert!(rt.state.over.is_none() && methods(&calls).is_empty());
+    drag(&mut rt, &card(TASK), (x, SIZE.1 - 80.0));
+    click(&mut rt, "held/go");
+    let patch = &called(&calls, "tasks.update")[0]["patch"];
+    assert_eq!((&patch["status"], &patch["todos_override"]), (&json!("in_review"), &json!(true)));
+}
+
+#[test]
+fn done_asks_about_work_that_isnt_merged() {
+    for (unmerged, asks) in [(true, true), (false, false)] {
+        let mut rt = app("board");
+        let calls = answering(&mut rt, move |method| Ok(if method == "tasks.unmerged" { json!({ "unmerged": unmerged }) } else { Value::Null }));
+        let (x, y) = middle(&rt, &card("t-165"));
+        menu_at(&mut rt, x, y);
+        assert!(shows(&rt, "Move HE-165 to"));
+        click(&mut rt, "end/done");
+        rt.state.sync(scenes::NOW, &mut Tx::at(0.0));
+        settle(&mut rt);
+        assert_eq!(matches!(rt.state.over, Some(Over::Unmerged(_))), asks);
+        if asks {
+            assert!(called(&calls, "tasks.update").is_empty());
+            click(&mut rt, "unmerged/go");
+        }
+        let patch = &called(&calls, "tasks.update")[0]["patch"];
+        assert_eq!((&patch["status"], &patch["resolution"]), (&json!("done"), &json!("done")));
+    }
+}
+
+#[test]
+fn a_cards_menu_moves_it_and_stars_it() {
+    let mut rt = app("card-menu");
+    let calls = agreeing(&mut rt);
+    click(&mut rt, "move/Needs attention");
+    assert_eq!(called(&calls, "tasks.update")[0]["patch"]["status"], "needs_attention");
+    rt.state.over = Some(Over::CardMenu(task_ref("t-170"), [700.0, 300.0]));
+    settle(&mut rt);
+    click(&mut rt, "star");
+    assert_eq!(called(&calls, "tasks.update")[1], json!({ "id": "t-170", "patch": { "starred": true } }));
+}
+
+#[test]
+fn the_keys_are_the_web_boards() {
+    let mut rt = app("board");
+    let scope = |rt: &Runtime<State>| rt.state.scope();
+    let first = scope(&rt);
+    typed(&mut rt, "p");
+    let second = scope(&rt);
+    assert_ne!(first, second);
+    typed(&mut rt, "P");
+    assert_eq!(scope(&rt), first);
+
+    typed(&mut rt, "g");
+    assert_eq!(rt.state.over, Some(Over::Projects));
+    write(&mut rt, "notes");
+    press(&mut rt, Key::Enter, Mods::NONE);
+    assert_eq!(scope(&rt), Some(Scope::Project { host: LAPTOP.into(), id: "p-notes".into() }));
+    assert!(rt.state.over.is_none());
+
+    press(&mut rt, Key::Command('k'), Mods { cmd: true, ctrl: true, ..Mods::NONE });
+    assert_eq!(rt.state.over, Some(Over::Projects));
+    escape(&mut rt);
+    assert!(rt.state.over.is_none());
+
+    typed(&mut rt, "c");
+    assert_eq!(rt.state.over, Some(Over::NewTask));
+    assert!(rt.has_focus(), "ready to type");
+    typed(&mut rt, "g");
+    assert_eq!((rt.state.new_task.description.text.as_str(), &rt.state.over), ("g", &Some(Over::NewTask)), "typed, not a shortcut");
+    escape(&mut rt);
+    assert!(rt.state.over.is_none());
+}
+
+#[test]
+fn a_search_is_gone_through_with_the_arrows() {
+    let mut rt = app("board");
+    typed(&mut rt, "/");
+    write(&mut rt, "rune");
+    assert!(shows(&rt, "Notes on virtual rows"));
+    press(&mut rt, Key::Down, Mods::NONE);
+    press(&mut rt, Key::Enter, Mods::NONE);
+    assert_eq!(rt.state.open, Some(TaskRef { host: LAPTOP.into(), id: "t-12".into() }));
+    typed(&mut rt, "z");
+    assert!(rt.state.kanban.search.text.is_empty(), "the field has let go of the keys");
+    escape(&mut rt);
+    typed(&mut rt, "/");
+    write(&mut rt, "rune");
+    escape(&mut rt);
+    assert!(rt.state.kanban.search.text.is_empty() && !rt.has_focus());
+}
+
+#[test]
+fn a_task_opens_over_the_board_or_beside_it_and_escape_closes_it() {
+    let mut rt = app("board");
+    click(&mut rt, &card("t-170"));
+    assert_eq!(rt.state.open, Some(task_ref("t-170")));
+    typed(&mut rt, "c");
+    assert!(rt.state.over.is_none(), "the board's keys wait while a task is over it");
+    click(&mut rt, "task/size");
+    assert!(rt.state.beside);
+    click(&mut rt, &card("t-178"));
+    assert_eq!(rt.state.open, Some(task_ref("t-178")));
+    escape(&mut rt);
+    assert!(rt.state.open.is_none());
+}
+
+#[test]
+fn a_task_in_review_is_seen_once_it_is_open() {
+    let mut rt = app("board");
+    let calls = agreeing(&mut rt);
+    click(&mut rt, &card("t-165"));
+    for _ in 0..3 {
+        rt.state.sync(scenes::NOW, &mut Tx::at(0.0));
+    }
+    assert_eq!(called(&calls, "tasks.update"), [json!({ "id": "t-165", "patch": { "review_unread": false } })]);
+}
+
+#[test]
+fn a_permission_is_answered_once() {
+    for (what, decision) in [("allow", "allow"), ("always", "allow_always"), ("deny", "deny")] {
+        let mut rt = app("task-permission");
+        let calls = agreeing(&mut rt);
+        click(&mut rt, &format!("q-1/{what}"));
+        for again in ["q-1/allow", "q-1/deny"] {
+            let _busy = rt.try_click(again);
+        }
+        assert_eq!(called(&calls, "permissions.answer"), [json!({ "id": "q-1", "answer": { "decision": decision } })]);
+    }
+    let mut rt = app("task-permission");
+    answering(&mut rt, |_| Err(refused("It was answered already.")));
+    click(&mut rt, "q-1/allow");
+    rt.state.sync(scenes::NOW, &mut Tx::at(0.0));
+    settle(&mut rt);
+    assert!(shows(&rt, "It was answered already."));
+}
+
+#[test]
+fn questions_are_answered_with_the_digits_or_the_mouse() {
+    let mut rt = app("task-question");
+    let calls = agreeing(&mut rt);
+    assert!(element(&rt, "q-2/send").disabled);
+    typed(&mut rt, "2");
+    typed(&mut rt, "1");
+    click(&mut rt, "q-2/abi/x86_64");
+    click(&mut rt, "q-2/spring/own");
+    write(&mut rt, "A bounce");
+    typed(&mut rt, "1");
+    click(&mut rt, "q-2/send");
+    assert_eq!(called(&calls, "permissions.answer")[0]["answer"], json!({ "decision": "allow", "answers": [["A bounce1"], ["arm64", "x86_64"]] }));
+
+    let mut rt = app("task-question");
+    let calls = agreeing(&mut rt);
+    click(&mut rt, "q-2/dismiss");
+    assert_eq!(called(&calls, "permissions.answer")[0]["answer"]["decision"], "deny");
+}
+
+#[test]
+fn a_single_choice_is_the_answer_itself() {
+    let mut rt = app("task-question");
+    let calls = agreeing(&mut rt);
+    news(&mut rt, |v| Arc::make_mut(&mut v.requests[0]).questions.truncate(1));
+    typed(&mut rt, "2");
+    assert_eq!(called(&calls, "permissions.answer")[0]["answer"], json!({ "decision": "allow", "answers": [["Fade"]] }));
+}
+
+#[test]
+fn a_plan_is_approved_in_a_mode_or_sent_back() {
+    let mut rt = app("task-plan");
+    let calls = agreeing(&mut rt);
+    click(&mut rt, "q-3/modes-trigger");
+    click(&mut rt, "mode/acceptEdits");
+    click(&mut rt, "q-3/approve");
+    assert_eq!(called(&calls, "permissions.answer")[0]["answer"], json!({ "decision": "allow", "mode": "acceptEdits" }));
+
+    let mut rt = app("task-plan");
+    let calls = agreeing(&mut rt);
+    click(&mut rt, "q-3/keep");
+    write(&mut rt, "Tests first");
+    press(&mut rt, Key::Enter, Mods { cmd: true, ctrl: true, ..Mods::NONE });
+    assert_eq!(called(&calls, "permissions.answer")[0]["answer"], json!({ "decision": "deny", "feedback": "Tests first" }));
+}
+
+#[test]
+fn a_message_is_sent_queued_or_kept_when_it_fails() {
+    let mut rt = app("task-streaming");
+    let field = composer::owner(&task_ref(TASK));
+    let calls = agreeing(&mut rt);
+    click(&mut rt, &field);
+    write(&mut rt, "Two lines");
+    press(&mut rt, Key::Enter, Mods::SHIFT);
+    write(&mut rt, "of it");
+    assert!(called(&calls, "tasks.send").is_empty());
+    press(&mut rt, Key::Enter, Mods::NONE);
+    rt.state.sync(scenes::NOW, &mut Tx::at(0.0));
+    settle(&mut rt);
+    assert_eq!(called(&calls, "tasks.send"), [json!({ "id": TASK, "text": "Two lines\nof it" })]);
+    assert_eq!(rt.state.composer.text(&task_ref(TASK)), "");
+    write(&mut rt, "Later");
+    press(&mut rt, Key::Enter, Mods { alt: true, ..Mods::NONE });
+    assert_eq!(called(&calls, "tasks.send")[1], json!({ "id": TASK, "text": "Later", "queue": true }));
+
+    let mut rt = app("task-streaming");
+    answering(&mut rt, |_| Err(refused("The host is away.")));
+    click(&mut rt, &field);
+    write(&mut rt, "Hello");
+    click(&mut rt, &format!("{field}/send"));
+    rt.state.sync(scenes::NOW, &mut Tx::at(0.0));
+    settle(&mut rt);
+    assert!(shows(&rt, "The host is away."));
+    assert_eq!(rt.state.composer.text(&task_ref(TASK)), "Hello");
+}
+
+#[test]
+fn the_agent_is_stopped_and_a_queued_message_comes_back() {
+    let mut rt = app("task-queued");
+    let field = composer::owner(&task_ref(TASK));
+    let calls = agreeing(&mut rt);
+    click(&mut rt, &format!("{field}/stop"));
+    assert_eq!(called(&calls, "tasks.stop"), [json!({ "id": TASK })]);
+    click(&mut rt, &format!("{field}/unqueue"));
+    rt.state.sync(scenes::NOW, &mut Tx::at(0.0));
+    assert_eq!(called(&calls, "tasks.dropQueued"), [json!({ "id": TASK })]);
+    assert_eq!(rt.state.composer.text(&task_ref(TASK)), "When that's done, check it in light mode too.");
+}
+
+#[test]
+fn shift_tab_changes_what_the_agent_may_do() {
+    let mut rt = app("task-streaming");
+    let calls = agreeing(&mut rt);
+    click(&mut rt, &composer::owner(&task_ref(TASK)));
+    press(&mut rt, Key::Tab, Mods::SHIFT);
+    assert_eq!(called(&calls, "tasks.update")[0]["patch"], json!({ "permission_mode": "acceptEdits" }));
+}
+
+#[test]
+fn a_new_task_is_made_in_its_project_and_opened() {
+    let mut rt = app("board");
+    let calls = answering(&mut rt, |_| Ok(json!({ "id": "t-new" })));
+    click(&mut rt, "column/To do/new");
+    write(&mut rt, "Write the notes");
+    assert!(element(&rt, "new/create").disabled, "it has no project yet");
+    click(&mut rt, &format!("new/project/{LAPTOP}/p-notes"));
+    click(&mut rt, "new/start");
+    click(&mut rt, "new/create");
+    rt.state.sync(scenes::NOW, &mut Tx::at(0.0));
+    settle(&mut rt);
+    let task = json!({ "project_id": "p-notes", "description": "Write the notes", "status": "todo" });
+    assert_eq!(called(&calls, "tasks.create"), [json!({ "task": task })]);
+    assert_eq!((&rt.state.over, &rt.state.open), (&None, &Some(TaskRef { host: LAPTOP.into(), id: "t-new".into() })));
+}
+
+#[test]
+fn a_reply_that_streams_in_keeps_the_threads_foot_in_sight() {
+    let mut rt = app("task-streaming");
+    let view = |rt: &mut Runtime<State>, said: String| news(rt, |v| v.preview = Some(said));
+    let mut said = String::from("It starts");
+    for line in 0..40 {
+        said += &format!("\n\nand goes on, {line}");
+        view(&mut rt, said.clone());
+    }
+    assert!(shows(&rt, "and goes on, 39") && !shows(&rt, "Start working on this task."));
+    // Read further up, it stays where it is read.
+    let (x, y) = middle(&rt, &thread::list_key(&task_ref(TASK)));
+    for _ in 0..10 {
+        rt.wheel(x, y, 200.0);
+        rt.frame(1.0 / 60.0);
+    }
+    settle(&mut rt);
+    let read = |rt: &Runtime<State>| {
+        shown(rt)
+            .into_iter()
+            .filter(|e| e.path.contains("thread/"))
+            .filter_map(|e| e.text.map(|t| (t, e.rect[1])))
+            .find(|(t, y)| *y > 200.0 && !t.contains("goes on"))
+    };
+    let was = read(&rt);
+    assert!(was.is_some() && shown(&rt).iter().any(|e| e.key.as_deref() == Some("thread/latest")), "{was:?}");
+    view(&mut rt, said + "\n\nand on");
+    assert_eq!(read(&rt), was);
+    // Not with `click`, which takes a scroll to its end before it looks for what to click.
+    let (x, y) = middle(&rt, "thread/latest");
+    rt.pointer_move(x, y);
+    rt.pointer_down(x, y);
+    rt.pointer_up(x, y);
+    settle(&mut rt);
+    assert!(shows(&rt, "and on"));
+}
+
+#[test]
+fn what_is_said_is_selected_across_messages_and_copied() {
+    let mut rt = app("task-streaming");
+    let at = |rt: &Runtime<State>, said: &str| {
+        shown(rt).into_iter().rfind(|e| e.text.as_deref().is_some_and(|t| t.contains(said))).map(|e| e.rect).unwrap_or_else(|| panic!("no {said}"))
+    };
+    let [x, y, _, h] = at(&rt, "Try again");
+    let [x2, y2, w2, h2] = at(&rt, "Trying again.");
+    rt.pointer_move(x + 1.0, y + h / 2.0);
+    rt.pointer_down(x + 1.0, y + h / 2.0);
+    for step in 1..=8 {
+        let gone = step as f32 / 8.0;
+        rt.pointer_move(x + 1.0 + (x2 + w2 - 1.0 - x) * gone, y + h / 2.0 + (y2 + h2 / 2.0 - y) * gone);
+        rt.frame(1.0 / 60.0);
+    }
+    rt.pointer_up(x2 + w2 - 1.0, y2 + h2 / 2.0);
+    press(&mut rt, Key::Command('c'), Mods { cmd: true, ctrl: true, ..Mods::NONE });
+    let copied = rt.take_copy_request().expect("something copied");
+    assert!(copied.contains("Try again") && copied.contains("Trying again."), "{:?}", &*copied);
+}
+
+#[test]
+fn only_what_is_on_screen_is_built_of_a_board_with_thousands_and_of_a_long_thread() {
+    let mut rt = app("board");
+    scenes::many(&mut rt.state, 10_000);
+    settle(&mut rt);
+    let cards = |rt: &Runtime<State>| rt.elements().iter().filter(|e| e.key.as_deref().is_some_and(|k| k.starts_with("card/"))).count();
+    assert!((10..150).contains(&cards(&rt)), "{} cards", cards(&rt));
+    let (x, y) = middle(&rt, "column/To do");
+    for _ in 0..60 {
+        rt.wheel(x, y, -900.0);
+        rt.frame(1.0 / 60.0);
+    }
+    settle(&mut rt);
+    assert!((10..150).contains(&cards(&rt)), "{} cards after a scroll", cards(&rt));
+    assert!(!shows(&rt, "Task 2 of a board"), "the column scrolled");
+
+    let mut rt = app("task-older");
+    news(&mut rt, |v| v.items = scenes::messages(0, 4000));
+    let said = |rt: &Runtime<State>| rt.elements().iter().filter(|e| e.text.as_deref().is_some_and(|t| t.starts_with("Message number"))).count();
+    assert!((5..200).contains(&said(&rt)), "{} messages", said(&rt));
+    assert!(shows(&rt, "Message number 3999."));
+}
+
+#[test]
+fn older_messages_leave_the_ones_that_are_read_where_they_are() {
+    let mut rt = app("task-older");
+    let set = |rt: &mut Runtime<State>, from: usize, count: usize| news(rt, |v| v.items = scenes::messages(from, count));
+    set(&mut rt, 100, 100);
+    let (x, y) = middle(&rt, &thread::list_key(&task_ref(TASK)));
+    for _ in 0..60 {
+        rt.wheel(x, y, 400.0);
+        rt.frame(1.0 / 60.0);
+    }
+    settle(&mut rt);
+    let at = |rt: &Runtime<State>| shown(rt).into_iter().find(|e| e.text.as_deref() == Some("Message number 105.")).map(|e| e.rect[1].round());
+    let was = at(&rt);
+    assert!(was.is_some());
+    set(&mut rt, 0, 200);
+    assert_eq!(at(&rt), was);
+}
+
+#[test]
+fn the_look_is_the_computers_or_as_picked() {
+    let mut rt = app("board");
+    let dark = |rt: &mut Runtime<State>| {
+        settle(rt);
+        crate::theme::dark()
+    };
+    assert!(dark(&mut rt));
+    rt.set_system_dark(false);
+    assert!(!dark(&mut rt));
+    click(&mut rt, "app-menu-trigger");
+    click(&mut rt, "look/Dark");
+    assert_eq!(rt.state.look, Look::Dark);
+    assert!(dark(&mut rt));
+}
+
+#[test]
+fn a_board_that_is_away_says_so_and_can_be_left() {
+    let mut rt = app("reconnecting");
+    assert!(shows(&rt, "Reconnecting…"));
+    Arc::make_mut(&mut rt.state.board).sessions.insert(STUDIO.into(), Session::Live);
+    settle(&mut rt);
+    assert!(!shows(&rt, "Reconnecting…"));
+    click(&mut rt, "app-menu-trigger");
+    click(&mut rt, "disconnect");
+    click(&mut rt, "disconnect/go");
+    assert_eq!((&rt.state.phase, rt.state.client.is_none()), (&Phase::Connect, true));
+    assert!(shows(&rt, "Connect a board"));
+}
+
+/// Runs the app's frames, each after a wake of the client's, until `there`.
+fn until(rt: &mut Runtime<State>, wakes: &Receiver<()>, what: &str, there: impl Fn(&Runtime<State>) -> bool) {
+    let end = Instant::now() + Duration::from_secs(60);
+    loop {
+        settle(rt);
+        if there(rt) {
+            return;
+        }
+        let left = end.saturating_duration_since(Instant::now());
+        // Now and then also without a wake: what a frame does isn't always the client's news.
+        assert!(!left.is_zero(), "no {what} in a minute: {:?}", shown(rt).into_iter().filter_map(|e| e.text).collect::<Vec<_>>());
+        let _woken = wakes.recv_timeout(left.min(Duration::from_millis(200)));
+    }
+}
+
+/// `eval "$(scripts/test-server.sh --seed --demo --fake-claude)"`, then
+/// `HUNTAWAY_TEST_PIN=$(huntaway rpc hub.devices.startPairing | jq -r .pin) cargo test -p huntaway-desktop real_board -- --ignored`.
+#[test]
+#[ignore = "needs a test server with the fake agent and a PIN from it"]
+fn a_real_board_is_used_and_forgotten() {
+    let env = |name: &str| std::env::var(format!("HUNTAWAY_TEST_{name}")).expect(name);
+    let mut rt = app("connect");
+    let (tx, wakes) = channel();
+    rt.state.waker = Some(Arc::new(move || tx.send(()).unwrap_or_default()));
+    click(&mut rt, "connect/link");
+    write(&mut rt, &env("URL"));
+    click(&mut rt, "connect/secret");
+    write(&mut rt, &env("PIN"));
+    click(&mut rt, "connect/go");
+    until(&mut rt, &wakes, "board", |rt| rt.state.board.loaded && rt.state.board.projects.iter().any(|p| p.id == env("PROJECT")));
+    let host = rt.state.board.projects.iter().find(|p| p.id == env("PROJECT")).unwrap().host_id.clone();
+    click(&mut rt, "profile/test");
+    click(&mut rt, &format!("project/{host}/{}", env("PROJECT")));
+
+    // Another client of the same board makes the tasks and changes one, as someone at the web board would.
+    let other = Client::connect(rt.state.link.clone(), Arc::new(|| {}));
+    let ask = |method: &str, payload: Value| -> Value {
+        let mut pending = other.call(&host, method, payload);
+        let end = Instant::now() + Duration::from_secs(30);
+        loop {
+            if let Some(answer) = pending.take() {
+                return answer.unwrap_or_else(|why| panic!("{method}: {}", why.text));
+            }
+            assert!(Instant::now() < end, "{method} isn't answered");
+            std::thread::yield_now();
+        }
+    };
+    let make = |title: &str, says: &str| {
+        let made =
+            ask("tasks.create", json!({ "task": { "project_id": env("PROJECT"), "title": title, "description": says, "status": "todo", "start": true } }));
+        TaskRef { host: host.clone(), id: made["id"].as_str().expect("the new task's id").to_owned() }
+    };
+    let status = |rt: &Runtime<State>, t: &TaskRef| rt.state.task(t).map(|t| t.status);
+    let card = |t: &TaskRef| format!("card/{}/{}", t.host, t.id);
+    let waiting = |t: &TaskRef, kind: &'static str| {
+        let t = t.clone();
+        move |rt: &Runtime<State>| {
+            rt.state.threads.get(&t).is_some_and(|v| v.requests.iter().any(|r| r.kind_of == kind && huntaway_client::logic::thread::is_open(r)))
+        }
+    };
+    let pressable = |rt: &Runtime<State>, end: &str| shown(rt).into_iter().filter_map(|e| e.key).find(|k| k.ends_with(end));
+
+    // A plain reply: its card comes by itself, and its thread takes a message.
+    let plain = make("Say hello to the desktop", "Say hello");
+    until(&mut rt, &wakes, "the new card", |rt| status(rt, &plain) == Some(Status::InReview) && rt.find(&card(&plain)).is_some());
+    ask("tasks.update", json!({ "id": plain.id, "patch": { "title": "Renamed elsewhere" } }));
+    until(&mut rt, &wakes, "the new title", |rt| shows(rt, "Renamed elsewhere"));
+    click(&mut rt, &card(&plain));
+    until(&mut rt, &wakes, "thread", |rt| rt.state.threads.get(&plain).is_some_and(|t| t.items.len() > 1));
+    click(&mut rt, &composer::owner(&plain));
+    write(&mut rt, "And once more");
+    press(&mut rt, Key::Enter, Mods::NONE);
+    until(&mut rt, &wakes, "the agent's reply", |rt| shows(rt, "Fake reply to: And once more"));
+    escape(&mut rt);
+    if rt.state.open.is_some() {
+        escape(&mut rt);
+    }
+
+    // Moved to Backlog by its menu, and seen there by the other client.
+    let (x, y) = middle(&rt, &card(&plain));
+    menu_at(&mut rt, x, y);
+    click(&mut rt, "move/To do");
+    until(&mut rt, &wakes, "the move", |rt| status(rt, &plain) == Some(Status::Todo));
+    assert_eq!(ask("tasks.get", json!({ "id": plain.id }))["status"], "todo");
+
+    // A permission, a question and a plan, each answered in its thread.
+    let permission = make("Ask me for permission", "fake-ask-permission");
+    let question = make("Ask me a question", "fake-ask-question");
+    let plan = make("Ask me about a plan", "fake-ask-plan");
+    for (task, kind) in [(&permission, "permission"), (&question, "question"), (&plan, "plan")] {
+        until(&mut rt, &wakes, kind, |rt| status(rt, task) == Some(Status::NeedsAttention));
+        rt.state.open_task(task.clone());
+        until(&mut rt, &wakes, kind, waiting(task, kind));
+        match kind {
+            "permission" => {
+                let allow = pressable(&rt, "/allow").expect("Allow");
+                click(&mut rt, &allow);
+            }
+            "question" => typed(&mut rt, "1"),
+            _ => {
+                let approve = pressable(&rt, "/approve").expect("Approve");
+                click(&mut rt, &approve);
+            }
+        }
+        let open = waiting(task, kind);
+        until(&mut rt, &wakes, "the end of its turn", |rt| !open(rt) && rt.state.task(task).is_some_and(|t| !t.running));
+        if rt.has_focus() {
+            escape(&mut rt);
+        }
+        if rt.state.open.is_some() {
+            escape(&mut rt);
+        }
+    }
+    click(&mut rt, "app-menu-trigger");
+    click(&mut rt, "disconnect");
+    click(&mut rt, "disconnect/go");
+    assert_eq!((&rt.state.phase, rt.state.client.is_none()), (&Phase::Connect, true));
+}
+
+/// Clicks, Escapes, words and keys at random times, most of them before the last thing has come to rest.
+#[test]
+fn a_hurried_hand_breaks_nothing() {
+    let env = |name: &str, or: u64| std::env::var(name).ok().and_then(|v| v.parse().ok()).unwrap_or(or);
+    for seed in env("HURRY_SEED", 1)..env("HURRY_SEED", 1) + env("HURRY_RUNS", 6) {
+        let mut state = seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1;
+        let mut random = move |below: usize| {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            (state >> 16) as usize % below.max(1)
+        };
+        let mut rt = app(["board", "task", "task-beside", "card-menu", "new-task"][random(5)]);
+        answering(&mut rt, |_| Ok(json!({ "id": "t-new" })));
+        let mut done = Vec::new();
+        for _ in 0..60 {
+            let what = match random(12) {
+                0 | 1 => {
+                    rt.key(KeyEvent { key: Key::Escape, mods: Mods::NONE });
+                    "escape".into()
+                }
+                2 | 3 => {
+                    let key = ["g", "p", "c", "/", "1", "2"][random(6)];
+                    rt.key(KeyEvent { key: Key::Text(key.into()), mods: Mods::NONE });
+                    format!("key {key}")
+                }
+                _ => {
+                    let on: Vec<_> = rt.elements().into_iter().filter(clickable).collect();
+                    if on.is_empty() {
+                        continue;
+                    }
+                    let e = &on[random(on.len())];
+                    let (x, y) = (e.rect[0] + e.rect[2] / 2.0, e.rect[1] + e.rect[3] / 2.0);
+                    rt.pointer_move(x, y);
+                    rt.pointer_down(x, y);
+                    rt.pointer_up(x, y);
+                    format!("click {}", e.key.clone().unwrap_or_default())
+                }
+            };
+            let frames = [1, 2, 5, 12, 40, 90][random(6)];
+            done.push(format!("{what} +{frames}"));
+            if std::env::var_os("HURRY_LOG").is_some() {
+                eprintln!("{seed}: {}", done.last().unwrap());
+            }
+            for _ in 0..frames {
+                rt.frame(1.0 / 60.0);
+            }
+        }
+        rt.pointer_move(SIZE.0 - 1.0, SIZE.1 - 1.0);
+        let drawn = at_rest(&mut rt);
+        let mut fresh = app("starting");
+        std::mem::swap(&mut rt.state, &mut fresh.state);
+        assert_eq!(drawn, at_rest(&mut fresh), "seed {seed} drew what a new start doesn't, after {done:?}");
+    }
+}
+
+/// What is in the window once nothing moves: each element's path and text. Not where, which how far it was scrolled says.
+fn at_rest(rt: &mut Runtime<State>) -> Vec<String> {
+    for _ in 0..4 {
+        settle(rt);
+    }
+    shown(rt).into_iter().filter(|e| !e.path.contains("/rows/")).map(|e| format!("{} {}", e.path, e.text.unwrap_or_default())).collect()
+}
+
+/// What a hurried hand may click: not what would open a browser on the computer that runs the test.
+fn clickable(e: &ElementInfo) -> bool {
+    let says = |t: &Option<String>| t.as_deref().is_some_and(|t| ["http", "PR", "#"].iter().any(|w| t.contains(w)));
+    let ours = matches!(e.role, "button" | "tab" | "switch" | "radio" | "checkbox" | "menuitem" | "menuitemradio" | "textbox" | "textinput");
+    let [x, y, w, h] = e.rect;
+    let inside = x >= 0.0 && y >= 0.0 && x + w <= SIZE.0 && y + h <= SIZE.1;
+    ours && inside && !e.exiting && !says(&e.accessible_name) && !says(&e.text) && !says(&e.label) && e.key.as_deref() != Some("task/pr")
+}
