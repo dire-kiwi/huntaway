@@ -1,0 +1,65 @@
+//! The Ionicons the app draws (assets/Ionicons.ttf, MIT), by their names in apps/mobile.
+
+/// One glyph of the icon font.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct Icon(pub char);
+
+pub const ADD: Icon = Icon('\u{f103}');
+pub const ADD_CIRCLE_OUTLINE: Icon = Icon('\u{f105}');
+pub const ALBUMS_OUTLINE: Icon = Icon('\u{f110}');
+pub const ALERT_CIRCLE: Icon = Icon('\u{f113}');
+pub const ALERT_CIRCLE_OUTLINE: Icon = Icon('\u{f114}');
+pub const ARROW_DOWN: Icon = Icon('\u{f12d}');
+pub const ARROW_UP: Icon = Icon('\u{f145}');
+pub const BROWSERS_OUTLINE: Icon = Icon('\u{f1b5}');
+pub const CHATBUBBLE_ELLIPSES_OUTLINE: Icon = Icon('\u{f213}');
+pub const CHATBUBBLES_OUTLINE: Icon = Icon('\u{f218}');
+pub const CHECKBOX: Icon = Icon('\u{f21a}');
+pub const CHECKBOX_OUTLINE: Icon = Icon('\u{f21b}');
+pub const CHECKMARK: Icon = Icon('\u{f21d}');
+pub const CHECKMARK_CIRCLE: Icon = Icon('\u{f21e}');
+pub const CHECKMARK_CIRCLE_OUTLINE: Icon = Icon('\u{f21f}');
+pub const CHECKMARK_DONE_OUTLINE: Icon = Icon('\u{f225}');
+pub const CHEVRON_BACK: Icon = Icon('\u{f229}');
+pub const CHEVRON_DOWN: Icon = Icon('\u{f232}');
+pub const CHEVRON_FORWARD: Icon = Icon('\u{f23b}');
+pub const CHEVRON_UP: Icon = Icon('\u{f241}');
+pub const CLOSE: Icon = Icon('\u{f24a}');
+pub const CLOSE_CIRCLE: Icon = Icon('\u{f24b}');
+pub const CLOSE_CIRCLE_OUTLINE: Icon = Icon('\u{f24c}');
+pub const CLOUD_OFFLINE_OUTLINE: Icon = Icon('\u{f25b}');
+pub const CONSTRUCT_OUTLINE: Icon = Icon('\u{f287}');
+pub const DOCUMENT_TEXT: Icon = Icon('\u{f2b3}');
+pub const DOCUMENT_TEXT_OUTLINE: Icon = Icon('\u{f2b4}');
+pub const ELLIPSE_OUTLINE: Icon = Icon('\u{f2cc}');
+pub const ELLIPSIS_HORIZONTAL: Icon = Icon('\u{f2ce}');
+pub const EYE_OUTLINE: Icon = Icon('\u{f2ea}');
+pub const FILE_TRAY: Icon = Icon('\u{f2f5}');
+pub const FILE_TRAY_OUTLINE: Icon = Icon('\u{f2f9}');
+pub const FOLDER_OPEN_OUTLINE: Icon = Icon('\u{f327}');
+pub const FOLDER_OUTLINE: Icon = Icon('\u{f329}');
+pub const GIT_BRANCH_OUTLINE: Icon = Icon('\u{f33b}');
+pub const GIT_PULL_REQUEST_OUTLINE: Icon = Icon('\u{f34a}');
+pub const HARDWARE_CHIP: Icon = Icon('\u{f364}');
+pub const HARDWARE_CHIP_OUTLINE: Icon = Icon('\u{f365}');
+pub const HELP_CIRCLE_OUTLINE: Icon = Icon('\u{f37e}');
+pub const INFORMATION_CIRCLE_OUTLINE: Icon = Icon('\u{f399}');
+pub const LIST: Icon = Icon('\u{f3bb}');
+pub const LIST_OUTLINE: Icon = Icon('\u{f3bf}');
+pub const LOCK_CLOSED: Icon = Icon('\u{f3c7}');
+pub const LOG_OUT_OUTLINE: Icon = Icon('\u{f3d1}');
+pub const MAP_OUTLINE: Icon = Icon('\u{f443}');
+pub const MIC: Icon = Icon('\u{f454}');
+pub const MIC_OUTLINE: Icon = Icon('\u{f45e}');
+pub const OPEN_OUTLINE: Icon = Icon('\u{f488}');
+pub const PERSON_CIRCLE_OUTLINE: Icon = Icon('\u{f4aa}');
+pub const PLAY: Icon = Icon('\u{f4c6}');
+pub const PULSE: Icon = Icon('\u{f4f6}');
+pub const REFRESH: Icon = Icon('\u{f514}');
+pub const SEARCH_OUTLINE: Icon = Icon('\u{f563}');
+pub const SHIELD_HALF_OUTLINE: Icon = Icon('\u{f57c}');
+pub const SPARKLES: Icon = Icon('\u{f58c}');
+pub const SPARKLES_OUTLINE: Icon = Icon('\u{f58d}');
+pub const STOP: Icon = Icon('\u{f59e}');
+pub const SWAP_HORIZONTAL_OUTLINE: Icon = Icon('\u{f5b1}');
+pub const TIME_OUTLINE: Icon = Icon('\u{f5de}');

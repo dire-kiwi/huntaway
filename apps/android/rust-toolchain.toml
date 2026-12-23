@@ -1,0 +1,4 @@
+[toolchain]
+channel = "nightly-2026-11-08"
+components = ["clippy", "rustfmt", "rustc-codegen-cranelift-preview"]
+targets = ["aarch64-linux-android", "x86_64-linux-android"]
