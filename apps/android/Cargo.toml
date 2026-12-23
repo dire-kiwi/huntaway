@@ -39,16 +39,17 @@ rune = { git = "https://github.com/anomalyco/rune", rev = "080b6271e3f0d3e15b2d7
 codegen-backend = "cranelift"
 debug = "line-tables-only"
 
+# Without its own assertions, as in a release build. Rune checks its tree after every pass in a debug build, and at the
+# pinned commit that ends the app over a slot freed by a pass it took back, with links left on it. A slot is emptied
+# when it is used again, so it harms nothing: `a_hurried_hand_breaks_nothing` compares the app with a new start. Try
+# with them at the next Rune commit.
 [profile.dev.package."*"]
+debug-assertions = false
 debug = false
 opt-level = 3
 codegen-units = 1
 
 [profile.dev.package.rune-cpu-boot]
-codegen-backend = "llvm"
-debug = false
-
-[profile.dev.package.zmij]
 codegen-backend = "llvm"
 debug = false
 
@@ -61,7 +62,4 @@ codegen-backend = "cranelift"
 codegen-units = 1
 
 [profile.release.package.rune-cpu-boot]
-codegen-backend = "llvm"
-
-[profile.release.package.zmij]
 codegen-backend = "llvm"

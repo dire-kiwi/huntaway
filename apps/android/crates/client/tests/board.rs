@@ -38,10 +38,10 @@ impl Server {
         let get = |name: &str| env.lines().find_map(|l| l.strip_prefix(&format!("export HUNTAWAY_TEST_{name}="))).unwrap_or_default().to_owned();
         Self { link: BoardLink { url: get("URL"), token: get("TOKEN") }, dir: get("DATA_DIR"), project: get("PROJECT") }
     }
+}
 
-    fn stop(&self) {
-        let _may_be_stopped = Command::new(script()).args(["stop", &self.dir]).output();
-    }
+fn stop(dir: &str) {
+    let _may_be_stopped = Command::new(script()).args(["stop", dir]).output();
 }
 
 /// Waits on the client's own wakes.
@@ -101,12 +101,15 @@ fn follows_a_real_board() {
     }
     let server = Server::start(&["--seed", "--demo", "--fake-claude"]);
     let other = Server::start(&["--seed", "--fake-claude"]);
-    let outcome = std::panic::catch_unwind(|| follow(&server, &other));
-    server.stop();
-    other.stop();
-    if let Err(panic) = outcome {
-        std::panic::resume_unwind(panic);
-    }
+    // A failure ends the process there and then, but says so first.
+    let (dirs, say) = ([server.dir.clone(), other.dir.clone()], std::panic::take_hook());
+    std::panic::set_hook(Box::new(move |why| {
+        say(why);
+        dirs.iter().for_each(|dir| stop(dir));
+    }));
+    follow(&server, &other);
+    stop(&server.dir);
+    stop(&other.dir);
 }
 
 fn follow(server: &Server, other: &Server) {
@@ -172,7 +175,7 @@ fn follow(server: &Server, other: &Server) {
     let (there, relayed) = new_task(&client, &wakes, &added, &other.project, "Over there");
     wakes.until("a relayed reply", || has(&relayed.view(), "assistant_message", "Over there").then_some(()));
     let others = client.board().tasks.len();
-    other.stop();
+    stop(&other.dir);
     wakes.until("the other host to go", || matches!(client.board().sessions.get(&added), Some(Session::Offline(_))).then_some(()));
     assert_eq!(client.board().tasks.len(), others, "its tasks stay");
     assert!(client.board().tasks.contains_key(&(added.clone(), there)));

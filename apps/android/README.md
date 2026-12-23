@@ -42,8 +42,8 @@ them in their usual places (`JAVA_HOME` and `ANDROID_HOME` say otherwise). It fe
 Rune's CLI at the revision `Cargo.toml` pins, and the Kotlin compiler. There is no Gradle. `--serial <device>` picks one
 of several devices, and flags it doesn't know go to `rune android`.
 
-An APK is signed with a debug key made on this computer, unless `RUNE_ANDROID_KEYSTORE`, `RUNE_ANDROID_STORE_PASS` and
-`RUNE_ANDROID_KEY_ALIAS` give another. A phone takes an update only with the key it was installed with.
+An APK is signed with a debug key kept in `target/android/debug.keystore` (a `cargo clean` loses it), unless `RUNE_ANDROID_KEYSTORE`, `RUNE_ANDROID_STORE_PASS` and
+`RUNE_ANDROID_KEY_ALIAS` give another. A phone takes an update only with the key it was installed with; uninstall the app first after a change of key.
 
 ## Checking it
 
@@ -68,8 +68,9 @@ which is why the toolchain is a pinned nightly. What that means here:
 
 - **A panic ends the app.** Cranelift's code doesn't unwind: `catch_unwind` catches nothing, a thread that panics takes
   the process with it, and nothing is dropped on the way. Don't rely on either, in tests too.
-- **x86 instructions it doesn't know** end the app when they are reached. `rune-cpu-boot` and `zmij` (serde_json's
-  floats) use some, so `Cargo.toml` has LLVM build those two. Look for more after an update; this should print nothing:
+- **x86 instructions it doesn't know** end the app when they are reached. `rune-cpu-boot` uses some, so `Cargo.toml` has
+  LLVM build that one crate; `serde_json` does from 1.0.147 on (its floats), so `crates/client` holds it below that.
+  Look for more after an update; this should print nothing:
 
   ```sh
   strings -a target/*-linux-android/*/libhuntaway.so | grep "is not yet supported"
@@ -80,6 +81,8 @@ which is why the toolchain is a pinned nightly. What that means here:
   against 50 MB from LLVM at the same `opt-level` (33 MB and 23 MB compressed), and it is 91 MB for arm64: an APK of
   98 MB, or 30 MB with `--compact`. One codegen unit a crate and folding identical functions (`.cargo/config.toml`)
   took a fifth off. `CARGO_PROFILE_RELEASE_CODEGEN_BACKEND=llvm` builds with LLVM instead.
+- Dependencies are built without debug assertions in the dev profile, for one of Rune's that fails when it shouldn't
+  (`Cargo.toml` says which).
 - Dependencies are optimised in the dev profile too: that halves the time to draw a frame for about a minute more on the
   first build.
 

@@ -403,7 +403,7 @@ fn a_hurried_hand_breaks_nothing() {
                     "type".into()
                 }
                 _ => {
-                    let on: Vec<_> = rt.elements().into_iter().filter(|e| tappable(e)).collect();
+                    let on: Vec<_> = rt.elements().into_iter().filter(tappable).collect();
                     if on.is_empty() {
                         continue;
                     }
