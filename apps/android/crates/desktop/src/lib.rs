@@ -24,9 +24,12 @@ mod thread;
 mod tools;
 mod ui;
 
+use std::ffi::OsStr;
+
+use huntaway_client::BoardLink;
 use huntaway_client::logic::connect::parse_board_link;
 use rune::{App, AppSpec, Tx};
-use state::{Look, State};
+use state::State;
 
 pub(crate) const SIZE: (f32, f32) = (1440.0, 900.0);
 /// Where a link to a board can be handed to the app, token and all, for this launch only: nothing of it is kept.
@@ -50,6 +53,11 @@ pub(crate) fn spec() -> AppSpec<State> {
     spec
 }
 
+/// The board that [`BOARD`] hands over, or why it is none.
+fn handed(link: &OsStr) -> Result<BoardLink, String> {
+    link.to_str().ok_or_else(|| "That isn't text.".to_owned()).and_then(parse_board_link).map_err(|why| format!("{BOARD} has no board's link in it. {why}"))
+}
+
 pub fn start() {
     // Rune's flags (`--scene`, `--snap`): what they draw is made up, so nothing kept is read and no board is looked for.
     let drawing = std::env::args().skip(1).any(|arg| arg.starts_with("--"));
@@ -63,10 +71,11 @@ pub fn start() {
             return;
         }
         let handle = handle.clone();
-        match std::env::var(BOARD).ok().and_then(|link| parse_board_link(&link).ok()) {
+        // One that can't be used never leads to the kept board: it was given to use another.
+        match std::env::var_os(BOARD).map(|link| handed(&link)) {
             Some(link) => handle.update(move |s, _| {
-                (s.launched, s.passing) = (true, true);
-                s.begin(keep::Kept { link: Some(link), look: Look::System });
+                s.launched = true;
+                s.begin_with(link);
             }),
             None => keep::read(move |kept| {
                 handle.update(move |s, _| {

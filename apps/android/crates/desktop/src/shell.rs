@@ -48,10 +48,9 @@ fn whole(s: &State, cx: &mut Cx<State>, layer: &mut Vec<El>) -> El {
     }
     layer.extend(board::found(s));
     match &s.over {
-        None => {}
+        None => layer.extend(board::unmerged(s)),
         Some(Over::CardMenu(t, at)) => board::card_menu(s, t, *at, layer),
         Some(Over::Held(m)) => layer.extend(board::held(s, m)),
-        Some(Over::Unmerged(m)) => layer.extend(board::unmerged(s, m)),
         Some(Over::Queue) => layer.push(board::queue(s)),
         Some(Over::Projects) => layer.push(sidebar::search_view(s)),
         Some(Over::NewTask) => layer.push(new_task::view(s)),
@@ -68,7 +67,8 @@ pub fn on_key(s: &mut State, k: &KeyEvent, tx: &mut Tx) -> bool {
     if s.phase != Phase::Board {
         return false;
     }
-    let dialog = s.over.is_some() || (s.open.is_some() && !s.beside);
+    let over = s.over.is_some() || s.kanban.unmerged.is_some();
+    let dialog = over || (s.open.is_some() && !s.beside);
     if k.is_command('k') && !k.mods.shift && !k.mods.alt {
         if !dialog {
             sidebar::search(s, tx);
@@ -79,8 +79,8 @@ pub fn on_key(s: &mut State, k: &KeyEvent, tx: &mut Tx) -> bool {
         return false;
     }
     if k.key == Key::Escape {
-        let closes = s.over.is_some() || s.open.is_some();
-        if s.over.is_some() {
+        let closes = over || s.open.is_some();
+        if over {
             s.close_over(tx);
         } else {
             s.close_task(tx);
@@ -88,7 +88,7 @@ pub fn on_key(s: &mut State, k: &KeyEvent, tx: &mut Tx) -> bool {
         return closes;
     }
     let Key::Text(said) = &k.key else { return false };
-    if k.mods.cmd || k.mods.alt || k.mods.logo || s.over.is_some() {
+    if k.mods.cmd || k.mods.alt || k.mods.logo || over {
         return false;
     }
     if let Some(nth) = said.parse::<usize>().ok().filter(|n| (1..=9).contains(n)) {

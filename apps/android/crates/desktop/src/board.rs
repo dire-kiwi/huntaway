@@ -29,6 +29,9 @@ const HITS: usize = 12;
 #[derive(Default)]
 pub struct Ui {
     pub error: Option<String>,
+    /// A move to Done of a task with work that isn't merged: whether to make it all the same. It is asked once nothing
+    /// else is open, for the host may say so only after the person has gone on to something.
+    pub unmerged: Option<Move>,
     /// Where the card that is dragged would go: a column, and the card it would stand before.
     drop: Option<(Status, Option<String>)>,
     backlog: bool,
@@ -40,7 +43,7 @@ pub struct Ui {
 impl Ui {
     /// The board shows another project's tasks.
     pub fn left(&mut self) {
-        *self = Self { backlog: self.backlog, ..Self::default() };
+        *self = Self { backlog: self.backlog, unmerged: self.unmerged.take(), ..Self::default() };
     }
 }
 
@@ -107,7 +110,7 @@ pub fn start(s: &mut State, m: Move) {
             s.when(asked, move |s, answer, _| {
                 // A host that can't say doesn't hold the move up.
                 if answer.is_ok_and(|a| a["unmerged"] == true) {
-                    s.over = Some(Over::Unmerged(m));
+                    s.kanban.unmerged = Some(m);
                 } else {
                     go(s, &m);
                 }
@@ -117,17 +120,16 @@ pub fn start(s: &mut State, m: Move) {
 }
 
 /// Makes the move that nothing holds up any more.
-pub fn go(s: &mut State, m: &Move) {
-    s.over = None;
+fn go(s: &mut State, m: &Move) {
     let Some(task) = s.task(&m.task).cloned() else { return };
     let mut patch = json!({ "status": m.to });
     if task.status != m.to || m.resolution.is_none() {
         let (column, at) = place(s, m);
         let (position, moves) = drop_position(&column, at);
         patch["position"] = position.into();
-        for (id, position) in moves {
-            let host = task.host_id.clone();
-            s.update_task(&TaskRef { host, id }, json!({ "position": position }));
+        for (neighbour, position) in moves {
+            // Each on its own host: a profile's columns have tasks of several.
+            s.update_task(&TaskRef::of(&neighbour), json!({ "position": position }));
         }
     }
     if let Some(how) = m.resolution {
@@ -488,7 +490,9 @@ fn card(s: &State, t: &Arc<Task>, width: f32) -> El {
     let open = s.open.as_ref().is_some_and(|o| o.id == t.id && o.host == t.host_id);
     let when = said_when(t, s.now);
     let agent = s.agent_of(t);
-    memo(format!("card/{}/{}", t.host_id, t.id), (s.board.revision, &when, open, theme::dark(), width.to_bits()), || card_view(t, &when, agent, open, width))
+    memo(format!("card/{}/{}", t.host_id, t.id), (s.boards, s.board.revision, &when, open, theme::dark(), width.to_bits()), || {
+        card_view(t, &when, agent, open, width)
+    })
 }
 
 /// How long its agent has run, or how long ago anything happened.
@@ -512,7 +516,6 @@ fn when_mark(t: &Task, when: &str) -> El {
 }
 
 fn card_view(t: &Arc<Task>, when: &str, agent: &str, open: bool, width: f32) -> El {
-    let me = TaskRef::of(t);
     let unread = unread_in_review(t);
     let review = theme::status(Status::InReview);
     let (fill, edge) = match t.status {
@@ -563,12 +566,17 @@ fn card_view(t: &Arc<Task>, when: &str, agent: &str, open: bool, width: f32) -> 
                 .children((!t.todos.is_empty()).then(|| todos(t, 5).mt(4.0)))
                 .children(foot(t).map(|e| e.mt(4.0))),
         );
-    let (opens, menu, ghost) = (me.clone(), me.clone(), t.clone());
-    body.on_press(move |s: &mut State| s.open_task(opens.clone()))
+    movable(body, t, width)
+}
+
+/// What stands for a task and can be opened, have its menu, and be dragged to a column.
+fn movable(e: El, t: &Arc<Task>, width: f32) -> El {
+    let (opens, menu, ghost) = (TaskRef::of(t), TaskRef::of(t), t.clone());
+    e.on_press(move |s: &mut State| s.open_task(opens.clone()))
         .on_secondary_press(move |s: &mut State, p: PointerPress, _: &mut Tx| {
             s.over = Some(Over::CardMenu(menu.clone(), [p.x, p.y]));
         })
-        .drag_payload(me)
+        .drag_payload(TaskRef::of(t))
         .drag_preview(move |_: &State| ghost_of(&ghost, width))
         .drag_preview_opacity(0.92)
         .on_payload_drag_end(|s: &mut State, _, _: &mut Tx| s.kanban.drop = None)
@@ -652,9 +660,8 @@ fn foot(t: &Task) -> Option<El> {
 pub fn queue(s: &State) -> El {
     let columns = columns(s);
     let cards = columns.of(QUEUE);
-    let open = |t: &Arc<Task>| {
-        let me = TaskRef::of(t);
-        ui::tap(format!("queue/{}/{}", t.host_id, t.id), format!("{} {}", t.key, t.title))
+    let line = |t: &Arc<Task>| {
+        let e = ui::tap(format!("queue/{}/{}", t.host_id, t.id), format!("{} {}", t.key, t.title))
             .w_full()
             .gap(8.0)
             .px(8.0)
@@ -662,8 +669,9 @@ pub fn queue(s: &State) -> El {
             .radius(6.0)
             .hover(theme::hover())
             .child(text(t.key.clone()).font(type_::KEY).color(theme::faint()))
-            .child(text(t.title.clone()).font(type_::BODY).color(theme::fg()).w(0.0).grow(1.0).wrap())
-            .on_press(move |s: &mut State| s.open_task(me.clone()))
+            .child(text(t.title.clone()).font(type_::BODY).color(theme::fg()).w(0.0).grow(1.0).wrap());
+        // It covers columns that the task may be on its way to.
+        movable(e, t, COLUMN - 16.0).on_payload_drag_start(|s: &mut State, _, _: &mut Tx| s.over = None)
     };
     let none = cards.is_empty().then(|| {
         text("Drop a task here to have its agent merge it").font(type_::SMALL).color(theme::faint()).align(Align::Center).w_full().wrap().px(8.0).py(20.0)
@@ -680,7 +688,7 @@ pub fn queue(s: &State) -> El {
                 .child(spacer())
                 .child(text("top merges first").font(type_::FAINT).color(theme::faint())),
         )
-        .children(cards.iter().map(open))
+        .children(cards.iter().map(line))
         .children(none)
 }
 
@@ -693,7 +701,8 @@ pub fn card_menu(s: &State, t: &TaskRef, [x, y]: [f32; 2], layer: &mut Vec<El>) 
         }
     };
     let mut menu = Menu::new("card-menu").label(format!("{} {}", task.key, task.title)).at(x, y).open(true).min_width(200.0).on_close_tx(closes);
-    menu = menu.focus_return(format!("card/{}/{}", t.host, t.id)).group_label(format!("Move {} to", task.key));
+    let from = if task.status == QUEUE { "board/queue".to_owned() } else { format!("card/{}/{}", t.host, t.id) };
+    menu = menu.focus_return(from).group_label(format!("Move {} to", task.key));
     for status in kanban::COLUMNS.into_iter().filter(|c| *c != Status::Done).flat_map(|c| if c == Status::InReview { vec![c, QUEUE] } else { vec![c] }) {
         let to = Move::to(t.clone(), status);
         let item = MenuItem::new(status_label(status))
@@ -762,7 +771,8 @@ pub fn held(s: &State, m: &Move) -> Option<El> {
 }
 
 /// Asks whether to call a task done whose branch isn't merged.
-pub fn unmerged(s: &State, m: &Move) -> Option<El> {
+pub fn unmerged(s: &State) -> Option<El> {
+    let m = s.kanban.unmerged.as_ref()?;
     let task = s.task(&m.task)?;
     let base = task.base_branch.clone().or_else(|| s.project_of(task)?.base_branch.clone()).unwrap_or_else(|| "its base branch".into());
     let pr = task.pr_url.as_ref().map_or_else(String::new, |url| format!(" (its pull request {} isn't merged)", pr_label(url)));
@@ -770,7 +780,11 @@ pub fn unmerged(s: &State, m: &Move) -> Option<El> {
         "{} has work that isn't merged into {base}{pr}. Moving it to Done doesn't merge it: Ready for merge has its agent do that. Its branch and worktree are kept.",
         named(task)
     );
-    let to = m.clone();
+    let done = |s: &mut State| {
+        if let Some(m) = s.kanban.unmerged.take() {
+            go(s, &m);
+        }
+    };
     let body = vec![ui::prose(said)];
-    Some(ui::dialog("unmerged", "Move to Done without merging?", 448.0, body, asks("unmerged", "Move to Done", move |s| go(s, &to)), State::close_over))
+    Some(ui::dialog("unmerged", "Move to Done without merging?", 448.0, body, asks("unmerged", "Move to Done", done), State::close_over))
 }

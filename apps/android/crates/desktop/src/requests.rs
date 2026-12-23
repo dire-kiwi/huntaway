@@ -82,11 +82,6 @@ impl Ui {
     fn form(&mut self, id: &str) -> &mut Form {
         self.forms.entry(id.to_owned()).or_default()
     }
-
-    /// Changes with everything a request's card draws besides the request.
-    pub fn version(&self, id: &str) -> u64 {
-        self.forms.get(id).map_or(0, |f| BuildHasherDefault::<DefaultHasher>::default().hash_one(f))
-    }
 }
 
 /// Answers a request with a `PermissionAnswer`, once.
@@ -95,7 +90,7 @@ fn reply(s: &mut State, t: &TaskRef, id: &str, answer: Value) {
         return;
     }
     let (at, asked) = (id.to_owned(), id.to_owned());
-    let taken = move |s: &mut State, ok: bool, _: &mut Tx| s.requests.form(&asked).taken = ok;
+    let taken = move |s: &mut State, answer: Option<Value>, _: &mut Tx| s.requests.form(&asked).taken = answer.is_some();
     let payload = json!({ "id": id, "answer": answer });
     action::run(s, &t.host, "permissions.answer", payload, move |s| &mut s.requests.form(&at).action, taken);
 }
@@ -117,6 +112,13 @@ fn key(r: &Request, what: &str) -> String {
 fn answers(t: &TaskRef, r: &Request, answer: Value) -> impl Fn(&mut State) + 'static {
     let (t, id) = (t.clone(), r.id.clone());
     move |s: &mut State| reply(s, &t, &id, answer.clone())
+}
+
+/// Changes with everything a request's card draws besides the request.
+pub fn version(s: &State, t: &TaskRef, r: &Request) -> u64 {
+    let nothing = Form::default();
+    let form = s.requests.forms.get(&r.id).unwrap_or(&nothing);
+    BuildHasherDefault::<DefaultHasher>::default().hash_one((form, asker(s, t, r), plan_mode(s, t, form)))
 }
 
 pub fn card(s: &State, t: &TaskRef, r: &Arc<Request>, width: f32) -> El {
@@ -498,6 +500,6 @@ fn submit(s: &mut State, t: &TaskRef, r: &Request) {
     let choices = r.questions.first().map_or(&[][..], |q| form.picks(0, q));
     let payload = json!({ "task_id": t.id, "request_id": r.id, "choices": choices, "text": form.own(0) });
     let (at, asked) = (r.id.clone(), r.id.clone());
-    let taken = move |s: &mut State, ok: bool, _: &mut Tx| s.requests.form(&asked).taken = ok;
+    let taken = move |s: &mut State, answer: Option<Value>, _: &mut Tx| s.requests.form(&asked).taken = answer.is_some();
     action::run(s, &t.host, "threads.answerQuestion", payload, move |s| &mut s.requests.form(&at).action, taken);
 }

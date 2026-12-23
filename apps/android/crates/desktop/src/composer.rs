@@ -86,8 +86,8 @@ fn send(s: &mut State, t: &TaskRef, queue: bool) {
         payload["queue"] = true.into();
     }
     let (at, to) = (t.clone(), t.clone());
-    let done = move |s: &mut State, ok: bool, tx: &mut Tx| {
-        if ok {
+    let done = move |s: &mut State, answer: Option<Value>, tx: &mut Tx| {
+        if answer.is_some() {
             let draft = s.composer.draft(&to);
             let left = after_send(&draft.edit.text, &sent).to_owned();
             if left != draft.edit.text {
@@ -106,20 +106,20 @@ fn stop(s: &mut State, t: &TaskRef) {
     }
 }
 
-/// Takes the queued message back into the field, before what is typed there.
+/// Takes the queued message back into the field, before what is typed there: the one the host says it dropped, for the
+/// agent may have been given it just before.
 fn unqueue(s: &mut State, t: &TaskRef) {
-    let Some(said) = s.task(t).and_then(|task| task.queued_message.clone()) else { return };
     if s.composer.draft(t).unqueueing.busy() {
         return;
     }
     let (at, to) = (t.clone(), t.clone());
-    let done = move |s: &mut State, ok: bool, tx: &mut Tx| {
-        if ok {
-            let edit = &mut s.composer.draft(&to).edit;
-            let typed = edit.text.clone();
-            edit.replace_text(if typed.trim().is_empty() { said } else { format!("{said}\n\n{typed}") });
-            tx.focus(owner(&to), false);
-        }
+    let done = move |s: &mut State, answer: Option<Value>, tx: &mut Tx| {
+        let Some(task) = answer else { return };
+        let Some(said) = task["queued_message"].as_str().map(str::trim).filter(|said| !said.is_empty()) else { return };
+        let edit = &mut s.composer.draft(&to).edit;
+        let typed = edit.text.clone();
+        edit.replace_text(if typed.trim().is_empty() { said.to_owned() } else { format!("{said}\n\n{typed}") });
+        tx.focus(owner(&to), false);
     };
     action::run(s, &t.host, "tasks.dropQueued", json!({ "id": t.id }), move |s| &mut s.composer.draft(&at).unqueueing, done);
 }
@@ -179,10 +179,10 @@ pub fn select(key: String, label: &str, now: &str, glyph: Option<&'static Icon>)
         .child(ui::icon(&icons::CHEVRON_DOWN, 11.0, theme::faint()))
 }
 
-/// A field of several lines that grows with what is written up to `tall`, then scrolls.
+/// A field of several lines that grows with what is written up to `tall`, then scrolls. Enter starts a line in it.
 pub fn growing(field: El, round: f32, tall: f32) -> El {
     let clear = Color::TRANSPARENT;
-    let bare = field.fill(clear).border(0.0, clear).focus_border(clear);
+    let bare = field.return_inserts_newline(true).fill(clear).border(0.0, clear).focus_border(clear);
     col()
         .max_h(tall)
         .radius(round)

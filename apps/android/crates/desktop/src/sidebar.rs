@@ -131,14 +131,20 @@ fn badges(c: &Counts) -> El {
         .children(badge(attention, Status::NeedsAttention, format!("{attention} need{} attention", if attention == 1 { "s" } else { "" })))
 }
 
-/// Whether every host the board should have answers.
+/// The connection to the board itself: the hub's. Its other computers can be off; the list of projects marks those.
+fn hub(s: &State) -> Option<&Session> {
+    let sessions = &s.board.sessions;
+    // Until the hub has said who it is, its is the only one.
+    s.board.local_host_id.as_ref().map_or_else(|| sessions.values().next(), |id| sessions.get(id))
+}
+
 fn connected(s: &State) -> bool {
-    s.board.loaded && s.board.sessions.values().all(|x| matches!(x, Session::Live))
+    s.board.loaded && hub(s) == Some(&Session::Live)
 }
 
 /// Why the board isn't whole, in words.
 fn trouble(s: &State) -> Option<(&'static str, String)> {
-    let bad = s.board.sessions.values().find_map(|x| match x {
+    let bad = hub(s).and_then(|x| match x {
         Session::Unauthorized => Some(("The board refused this app", "Its access was taken back. Disconnect and connect again.".to_owned())),
         Session::NeedsUpdate => Some(("The board is another version", "Update the board or this app.".to_owned())),
         Session::Offline(why) => Some(("Reconnecting…", why.clone())),

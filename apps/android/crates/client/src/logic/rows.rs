@@ -2,8 +2,13 @@
 //! version is another.
 
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use crate::ThreadView;
+
+/// The next list's version. No two lists of the app share one: what a list's rows drew is kept for a while after it is
+/// gone, and must not pass for the same rows when the list is made again.
+static NEXT: AtomicU64 = AtomicU64::new(0);
 
 /// A row that can tell whether another draws the very same thing.
 pub trait Drawn {
@@ -20,7 +25,7 @@ pub struct Rows<R> {
 impl<R: Drawn> Rows<R> {
     /// `rows` after `was`. Those that draw what they drew keep their version.
     pub fn next(rows: Vec<R>, was: Option<&Self>) -> Self {
-        let version = was.map_or(0, |w| w.version + 1);
+        let version = NEXT.fetch_add(1, Ordering::Relaxed);
         let mut rows: Vec<(R, u64)> = rows.into_iter().map(|r| (r, version)).collect();
         if let Some(was) = was {
             // Threads change at their foot, and grow at their top when older items load: what is in between is new.
@@ -66,10 +71,14 @@ mod tests {
     #[test]
     fn a_row_keeps_its_version_until_it_draws_something_else() {
         let first = Rows::next(vec![R("a"), R("b"), R("c")], None);
-        assert_eq!(versions(&first), [0, 0, 0]);
+        let one = first.version;
+        assert_eq!(versions(&first), [one; 3]);
         let grown = Rows::next(vec![R("a"), R("b"), R("c+"), R("d")], Some(&first));
-        assert_eq!((versions(&grown), grown.version), (vec![0, 0, 1, 1], 1));
+        let two = grown.version;
+        assert_eq!(versions(&grown), [one, one, two, two]);
         let older = Rows::next(vec![R("z"), R("a"), R("b"), R("c+"), R("d")], Some(&grown));
-        assert_eq!(versions(&older), [2, 0, 0, 1, 1], "older rows leave the ones under them alone");
+        assert_eq!(versions(&older), [older.version, one, one, two, two], "older rows leave the ones under them alone");
+        let again = Rows::next(vec![R("a")], None);
+        assert!([one, two, older.version].iter().all(|v| *v != again.version), "a list made again draws anew");
     }
 }

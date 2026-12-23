@@ -16,26 +16,23 @@ impl Action {
     }
 }
 
-/// Calls `method` on `host` for the action at `at`; `then` runs with what it answered.
+/// Calls `method` on `host` for the action at `at`; `then` runs with what it answered, or nothing when it was refused.
 pub fn run(
     s: &mut State,
     host: &str,
     method: &str,
     payload: Value,
     at: impl for<'a> Fn(&'a mut State) -> &'a mut Action + 'static,
-    then: impl FnOnce(&mut State, bool, &mut rune::Tx) + 'static,
+    then: impl FnOnce(&mut State, Option<Value>, &mut rune::Tx) + 'static,
 ) {
     let Some(client) = s.client.clone() else { return };
     let action = at(s);
     action.running += 1;
     action.error = None;
     s.when(client.call(host, method, payload), move |s, answer, tx| {
-        let ok = answer.is_ok();
         let action = at(s);
         action.running = action.running.saturating_sub(1);
-        if let Err(e) = answer {
-            action.error = Some(e.text);
-        }
-        then(s, ok, tx);
+        let answer = answer.map_err(|e| action.error = Some(e.text)).ok();
+        then(s, answer, tx);
     });
 }

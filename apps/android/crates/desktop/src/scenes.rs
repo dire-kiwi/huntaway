@@ -76,7 +76,10 @@ pub(crate) const SCENES: &[Scene] = &[
     }),
     ("card-menu", |s| over(s, Over::CardMenu(task_ref(TASK), [700.0, 300.0]))),
     ("held", |s| over(s, Over::Held(Move::to(task_ref(TASK), model::Status::InReview)))),
-    ("unmerged", |s| over(s, Over::Unmerged(Move::to(task_ref("t-165"), model::Status::Done)))),
+    ("unmerged", |s| {
+        board(s);
+        s.kanban.unmerged = Some(Move::to(task_ref("t-165"), model::Status::Done));
+    }),
     ("queue", |s| over(s, Over::Queue)),
     ("projects", |s| {
         board(s);
@@ -179,7 +182,7 @@ fn over(s: &mut State, what: Over) {
 }
 
 /// Every request of a thread, answered.
-fn settle(v: &mut ThreadView) {
+pub(crate) fn settle(v: &mut ThreadView) {
     let ends = [("allow", json!({})), ("deny", json!({})), ("answer", json!({ "spring": ["Slide"], "abi": ["x86_64", "and a tablet"] })), ("allow", json!({}))];
     for (r, (outcome, answers)) in v.requests.iter_mut().zip(ends) {
         Arc::make_mut(r).resolution = Some(read!(json!({ "outcome": outcome, "answers": answers })));

@@ -1,5 +1,7 @@
 //! An open task (apps/web/src/components/task/TaskView.tsx): its header, its thread and what matters of it beside that.
 
+use std::collections::HashMap;
+
 use huntaway_client::logic::board::{epoch_ms, status_label};
 use huntaway_client::logic::kanban::{can_run_agents, duration, time_ago};
 use huntaway_client::model::{Status, Task};
@@ -21,10 +23,16 @@ const EDGE: f32 = 32.0;
 
 #[derive(Default)]
 pub struct Ui {
-    /// The task whose review is marked as seen.
-    pub seen: Option<TaskRef>,
-    /// Starting or stopping its agent.
-    agent: Action,
+    pub seen: Option<Seen>,
+    /// Starting or stopping each task's agent.
+    agents: HashMap<TaskRef, Action>,
+}
+
+/// The open task, once its host was told that its review is read.
+pub struct Seen {
+    pub task: TaskRef,
+    /// The host hasn't answered yet.
+    pub telling: bool,
 }
 
 /// The task over the board.
@@ -77,12 +85,15 @@ fn header(s: &State, t: &TaskRef, task: &Task) -> El {
         .help(if starred { "Remove star" } else { "Star" })
         .child(if starred { ui::icon(&icons::STAR_ON, 14.0, theme::amber()) } else { ui::icon(&icons::STAR, 14.0, theme::faint()) })
         .on_press(move |s: &mut State| s.update_task(&who, json!({ "starred": !starred })));
-    let busy = s.task.agent.busy();
+    let now = s.task.agents.get(t);
+    let busy = now.is_some_and(Action::busy);
     let can = s.host(&t.host).is_some_and(can_run_agents);
     let acts = |key: &str, title: &str, glyph, method: &'static str, payload: serde_json::Value| {
-        let host = t.host.clone();
-        ui::button(key, title, Kind::Secondary, Look { icon: Some(glyph), busy, disabled: false })
-            .on_press(move |s: &mut State| action::run(s, &host, method, payload.clone(), |s| &mut s.task.agent, |_, _, _| {}))
+        let t = t.clone();
+        ui::button(key, title, Kind::Secondary, Look { icon: Some(glyph), busy, disabled: false }).on_press(move |s: &mut State| {
+            let of = t.clone();
+            action::run(s, &t.host, method, payload.clone(), move |s| s.task.agents.entry(of.clone()).or_default(), |_, _, _| {});
+        })
     };
     let agent = if task.running {
         Some(acts("task/stop", "Stop", &icons::SQUARE, "tasks.stop", json!({ "id": t.id })))
@@ -91,7 +102,7 @@ fn header(s: &State, t: &TaskRef, task: &Task) -> El {
             .then(|| acts("task/start", "Start", &icons::PLAY, "tasks.send", json!({ "id": t.id, "text": "" })))
     };
     let (size, glyph) = if s.beside { ("Expand over the board", &icons::MAXIMIZE_2) } else { ("Show beside the board", &icons::MINIMIZE_2) };
-    let failed = s.task.agent.error.as_deref().map(|why| ui::error_text(why).key("error").w(220.0).max_lines(2));
+    let failed = now.and_then(|a| a.error.as_deref()).map(|why| ui::error_text(why).key("error").w(220.0).max_lines(2));
     row()
         .key("task/header")
         .w_full()

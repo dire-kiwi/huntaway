@@ -1,6 +1,6 @@
 //! The app without a window: every scene draws, and what a person does with the mouse and the keys, and gets from it.
 
-use std::sync::mpsc::{Receiver, channel};
+use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -61,6 +61,25 @@ fn news(rt: &mut Runtime<State>, change: impl FnOnce(&mut ThreadView)) {
 
 fn agreeing(rt: &mut Runtime<State>) -> Calls {
     answering(rt, |_| Ok(Value::Null))
+}
+
+/// Gives the app a board that agrees to every call, but answers `method` only through what this returns.
+fn answering_late(rt: &mut Runtime<State>, method: &'static str) -> (Calls, Sender<Result<Value, CallError>>) {
+    let (answer, pending) = Pending::channel();
+    let (calls, pending) = (Calls::default(), Mutex::new(Some(pending)));
+    let log = calls.clone();
+    rt.state.client = Some(Client::fake((*rt.state.board).clone(), move |host, called, payload| {
+        log.lock().unwrap().push((host.into(), called.into(), payload.clone()));
+        let held = if called == method { pending.lock().unwrap().take() } else { None };
+        held.unwrap_or_else(|| Pending::ready(Ok(Value::Null)))
+    }));
+    (calls, answer)
+}
+
+/// Takes the answers that have come, and draws.
+fn poll(rt: &mut Runtime<State>) {
+    rt.state.sync(scenes::NOW, &mut Tx::at(0.0));
+    settle(rt);
 }
 
 fn settle(rt: &mut Runtime<State>) {
@@ -325,7 +344,7 @@ fn done_asks_about_work_that_isnt_merged() {
         click(&mut rt, "end/done");
         rt.state.sync(scenes::NOW, &mut Tx::at(0.0));
         settle(&mut rt);
-        assert_eq!(matches!(rt.state.over, Some(Over::Unmerged(_))), asks);
+        assert_eq!(rt.state.kanban.unmerged.is_some(), asks);
         if asks {
             assert!(called(&calls, "tasks.update").is_empty());
             click(&mut rt, "unmerged/go");
@@ -533,13 +552,21 @@ fn a_message_is_sent_queued_or_kept_when_it_fails() {
 fn the_agent_is_stopped_and_a_queued_message_comes_back() {
     let mut rt = app("task-queued");
     let field = composer::owner(&task_ref(TASK));
-    let calls = agreeing(&mut rt);
+    // What the host dropped has grown since this app heard of it.
+    let calls = answering(&mut rt, |_| Ok(json!({ "queued_message": "Check it in light mode too.\n\nAnd in a small window." })));
     click(&mut rt, &format!("{field}/stop"));
     assert_eq!(called(&calls, "tasks.stop"), [json!({ "id": TASK })]);
     click(&mut rt, &format!("{field}/unqueue"));
     rt.state.sync(scenes::NOW, &mut Tx::at(0.0));
     assert_eq!(called(&calls, "tasks.dropQueued"), [json!({ "id": TASK })]);
-    assert_eq!(rt.state.composer.text(&task_ref(TASK)), "When that's done, check it in light mode too.");
+    assert_eq!(rt.state.composer.text(&task_ref(TASK)), "Check it in light mode too.\n\nAnd in a small window.");
+
+    // The agent was given it just before: it doesn't come back to be sent twice.
+    let mut rt = app("task-queued");
+    answering(&mut rt, |_| Ok(json!({ "queued_message": null })));
+    click(&mut rt, &format!("{field}/unqueue"));
+    poll(&mut rt);
+    assert_eq!(rt.state.composer.text(&task_ref(TASK)), "");
 }
 
 #[test]
@@ -695,6 +722,230 @@ fn a_board_that_is_away_says_so_and_can_be_left() {
     click(&mut rt, "disconnect/go");
     assert_eq!((&rt.state.phase, rt.state.client.is_none()), (&Phase::Connect, true));
     assert!(shows(&rt, "Connect a board"));
+}
+
+#[test]
+fn cards_that_make_room_are_moved_on_their_own_hosts() {
+    let mut rt = app("board");
+    // At one place, the laptop's under the studio's.
+    for (host, id, made) in [(STUDIO, "t-165", "2026-01-01T00:00:00Z"), (LAPTOP, "t-9", "2026-01-02T00:00:00Z")] {
+        let board = Arc::make_mut(&mut rt.state.board);
+        board.revision += 1;
+        let task = Arc::make_mut(board.tasks.get_mut(&(host.to_owned(), id.to_owned())).unwrap());
+        (task.position, task.created_at) = (1.0, made.into());
+    }
+    settle(&mut rt);
+    let calls = agreeing(&mut rt);
+    let [x, y, w, h] = element(&rt, &card("t-165")).rect;
+    drag(&mut rt, &card("t-170"), (x + w / 2.0, y + h - 6.0));
+    let calls = calls.lock().unwrap();
+    let hosts: Vec<_> = calls.iter().map(|(host, _, payload)| (payload["id"].as_str().unwrap(), host.as_str())).collect();
+    assert_eq!(hosts, [("t-9", LAPTOP), ("t-170", STUDIO)]);
+}
+
+#[test]
+fn a_late_word_on_unmerged_work_leaves_what_was_opened_since() {
+    for unmerged in [false, true] {
+        let mut rt = app("board");
+        let (calls, answer) = answering_late(&mut rt, "tasks.unmerged");
+        let (x, y) = middle(&rt, &card("t-165"));
+        menu_at(&mut rt, x, y);
+        click(&mut rt, "end/done");
+        typed(&mut rt, "c");
+        write(&mut rt, "Write the notes");
+        answer.send(Ok(json!({ "unmerged": unmerged }))).unwrap();
+        poll(&mut rt);
+        assert_eq!((&rt.state.over, rt.state.new_task.description.text.as_str()), (&Some(Over::NewTask), "Write the notes"));
+        assert_eq!(called(&calls, "tasks.update").len(), usize::from(!unmerged));
+        // The question comes once the dialog is out of its way.
+        click(&mut rt, "new/cancel");
+        assert_eq!(shows(&rt, "Move to Done without merging?"), unmerged);
+        if unmerged {
+            click(&mut rt, "unmerged/go");
+            assert_eq!(called(&calls, "tasks.update")[0]["patch"]["status"], "done");
+            assert!(!shows(&rt, "Move to Done without merging?"));
+        }
+    }
+}
+
+#[test]
+fn a_task_ready_for_merge_can_be_taken_back() {
+    let row = format!("queue/{STUDIO}/t-160");
+    let mut rt = app("queue");
+    let calls = agreeing(&mut rt);
+    let (x, y) = middle(&rt, &row);
+    menu_at(&mut rt, x, y);
+    click(&mut rt, "move/In review");
+    assert_eq!(called(&calls, "tasks.update")[0]["patch"]["status"], "in_review");
+
+    let mut rt = app("queue");
+    let calls = agreeing(&mut rt);
+    let (x, _) = middle(&rt, &card("t-178"));
+    drag(&mut rt, &row, (x, SIZE.1 - 80.0));
+    let moved = &called(&calls, "tasks.update")[0];
+    assert_eq!((&moved["id"], &moved["patch"]["status"]), (&json!("t-160"), &json!("todo")));
+}
+
+#[test]
+fn a_task_that_comes_back_to_review_while_it_is_open_is_seen_again() {
+    let mut rt = app("board");
+    agreeing(&mut rt);
+    click(&mut rt, &card("t-165"));
+    poll(&mut rt);
+    for (status, unread, told) in [(Status::InReview, false, 0), (Status::InProgress, false, 0), (Status::InReview, true, 1)] {
+        change(&mut rt.state, "t-165", |t| (t.status, t.review_unread) = (status, unread));
+        let calls = agreeing(&mut rt);
+        for _ in 0..3 {
+            poll(&mut rt);
+        }
+        assert_eq!(called(&calls, "tasks.update").len(), told, "{status:?}");
+    }
+    // A host that refuses isn't asked over and over.
+    let mut rt = app("board");
+    let calls = answering(&mut rt, |_| Err(refused("The host is away.")));
+    click(&mut rt, &card("t-165"));
+    for _ in 0..5 {
+        poll(&mut rt);
+    }
+    assert_eq!(called(&calls, "tasks.update").len(), 1);
+}
+
+#[test]
+fn a_computer_that_is_off_doesnt_say_the_board_is() {
+    let mut rt = app("board");
+    let mut session = |host: &str, is: Session| {
+        Arc::make_mut(&mut rt.state.board).sessions.insert(host.into(), is);
+        settle(&mut rt);
+        (shows(&rt, "Reconnecting…"), element(&rt, "connection").label.unwrap())
+    };
+    assert_eq!(session(LAPTOP, Session::Offline("It is off.".into())), (false, "Connected".into()));
+    assert_eq!(session(STUDIO, Session::Offline("It is off.".into())), (true, "Reconnecting…".into()));
+}
+
+#[test]
+fn a_refused_start_is_said_of_its_own_task() {
+    let mut rt = app("board");
+    answering(&mut rt, |_| Err(refused("The host is away.")));
+    click(&mut rt, &card("t-178"));
+    click(&mut rt, "task/start");
+    poll(&mut rt);
+    assert!(shows(&rt, "The host is away."));
+    rt.state.open_task(task_ref("t-179"));
+    settle(&mut rt);
+    assert!(!shows(&rt, "The host is away.") && !element(&rt, "task/start").disabled);
+}
+
+#[test]
+fn a_plan_goes_on_in_the_mode_the_thread_has_now() {
+    let mut rt = app("task-plan");
+    change(&mut rt.state, TASK, |t| t.permission_mode = Some("bypassPermissions".into()));
+    settle(&mut rt);
+    assert_eq!(element(&rt, "q-3/modes-trigger").label.as_deref(), Some("Mode to continue in: Bypass"));
+    change(&mut rt.state, TASK, |t| t.permission_mode = Some("default".into()));
+    settle(&mut rt);
+    assert_eq!(element(&rt, "q-3/modes-trigger").label.as_deref(), Some("Mode to continue in: Ask"));
+    let calls = agreeing(&mut rt);
+    click(&mut rt, "q-3/approve");
+    assert_eq!(called(&calls, "permissions.answer")[0]["answer"], json!({ "decision": "allow", "mode": "default" }));
+}
+
+#[test]
+fn a_thread_that_is_opened_again_shows_what_was_settled_meanwhile() {
+    let mut rt = app("task-permission");
+    agreeing(&mut rt);
+    assert!(shown(&rt).iter().any(|e| e.key.as_deref() == Some("q-1/allow")));
+    let mut view = (*rt.state.threads[&task_ref(TASK)]).clone();
+    let client = rt.state.client.clone().unwrap();
+    client.set_thread(STUDIO, "t-170", ThreadView { loaded: true, items: scenes::messages(0, 2), ..ThreadView::default() });
+    rt.state.open_task(task_ref("t-170"));
+    poll(&mut rt);
+    assert!(shows(&rt, "Message number 1."));
+    scenes::settle(&mut view);
+    client.set_thread(STUDIO, TASK, view);
+    rt.state.open_task(task_ref(TASK));
+    poll(&mut rt);
+    assert!(shows(&rt, "Permission for"));
+    assert!(!shown(&rt).iter().any(|e| e.key.as_deref() == Some("q-1/allow")), "it is settled");
+}
+
+#[test]
+fn enter_starts_a_line_where_several_are_written() {
+    let mut rt = app("board");
+    let calls = answering(&mut rt, |_| Ok(json!({ "id": "t-new" })));
+    typed(&mut rt, "c");
+    let lines = |rt: &mut Runtime<State>| {
+        write(rt, "one");
+        press(rt, Key::Enter, Mods::NONE);
+        write(rt, "two");
+    };
+    lines(&mut rt);
+    assert_eq!(rt.state.new_task.description.text, "one\ntwo");
+    click(&mut rt, &format!("new/project/{STUDIO}/p-he"));
+    click(&mut rt, "new/description");
+    press(&mut rt, Key::Enter, Mods { cmd: true, ctrl: true, ..Mods::NONE });
+    assert_eq!(called(&calls, "tasks.create")[0]["task"]["description"], "one\ntwo");
+
+    let mut rt = app("task-plan");
+    let calls = agreeing(&mut rt);
+    click(&mut rt, "q-3/keep");
+    lines(&mut rt);
+    assert!(methods(&calls).is_empty());
+    press(&mut rt, Key::Enter, Mods { cmd: true, ctrl: true, ..Mods::NONE });
+    assert_eq!(called(&calls, "permissions.answer")[0]["answer"]["feedback"], "one\ntwo");
+}
+
+#[test]
+fn a_host_that_runs_no_agents_isnt_asked_to_start_one() {
+    let mut rt = app("board");
+    let calls = answering(&mut rt, |_| Ok(json!({ "id": "t-new" })));
+    for host in &mut Arc::make_mut(&mut rt.state.board).hosts {
+        host.agents = Some(host.id != LAPTOP);
+    }
+    typed(&mut rt, "c");
+    write(&mut rt, "Write the notes");
+    let starts = |rt: &Runtime<State>| shown(rt).iter().any(|e| e.key.as_deref() == Some("new/start"));
+    click(&mut rt, &format!("new/project/{STUDIO}/p-he"));
+    assert!(starts(&rt) && shows(&rt, "Create and start"));
+    click(&mut rt, &format!("new/project/{LAPTOP}/p-notes"));
+    assert!(!starts(&rt) && !shows(&rt, "Create and start"));
+    click(&mut rt, "new/create");
+    assert_eq!(called(&calls, "tasks.create")[0]["task"].get("start"), None);
+}
+
+#[test]
+fn a_new_task_that_is_refused_behind_its_closed_dialog_isnt_lost() {
+    let mut rt = app("board-project");
+    let (_, answer) = answering_late(&mut rt, "tasks.create");
+    typed(&mut rt, "c");
+    write(&mut rt, "Write the notes");
+    click(&mut rt, "new/create");
+    click(&mut rt, "new/cancel");
+    let written = |rt: &Runtime<State>| rt.state.new_task.description.text.clone();
+    typed(&mut rt, "c");
+    assert_eq!((written(&rt).as_str(), rt.state.new_task.busy), ("Write the notes", true), "it is still being made");
+    click(&mut rt, "new/cancel");
+    answer.send(Err(refused("The host is away."))).unwrap();
+    poll(&mut rt);
+    assert!(shows(&rt, "The new task wasn't made: The host is away."));
+    typed(&mut rt, "c");
+    assert_eq!(written(&rt), "Write the notes");
+    click(&mut rt, "new/cancel");
+    typed(&mut rt, "c");
+    assert_eq!(written(&rt), "", "given up by the person");
+}
+
+#[test]
+fn a_handed_board_that_cant_be_used_never_leads_to_the_kept_one() {
+    for link in ["", "  ", "/?token=", "ftp://127.0.0.1"] {
+        let why = crate::handed(link.as_ref());
+        assert!(why.is_err(), "{link:?}");
+        let mut rt = App::new(crate::spec()).headless_runtime(SIZE, Env::new(true, 1.0));
+        rt.state.begin_with(why);
+        settle(&mut rt);
+        assert_eq!((rt.state.phase, rt.state.client.is_none(), rt.state.passing), (Phase::Connect, true, true));
+        assert!(shows(&rt, "HUNTAWAY_BOARD has no board's link in it."));
+    }
+    assert_eq!(crate::handed("http://127.0.0.1:4000/?token=abc".as_ref()).unwrap().token, "abc");
 }
 
 /// Runs the app's frames, each after a wake of the client's, until `there`.

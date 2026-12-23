@@ -4,9 +4,10 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Duration;
 
+use huntaway_client::logic::board::unread_in_review;
 use huntaway_client::logic::kanban::Scope;
 use huntaway_client::logic::rows;
-use huntaway_client::model::{Host, Project, Status, Task};
+use huntaway_client::model::{Host, Project, Task};
 use huntaway_client::{Board, BoardLink, CallError, Client, Pending, ThreadView};
 use rune::{PopupMenuRequest, Tx, Waker};
 use serde_json::{Value, json};
@@ -63,8 +64,6 @@ pub enum Over {
     CardMenu(TaskRef, [f32; 2]),
     /// The agent's todos aren't done: whether to move the task all the same.
     Held(board::Move),
-    /// Its branch has work that isn't merged: whether it is done all the same.
-    Unmerged(board::Move),
     /// What is ready for merge.
     Queue,
     Projects,
@@ -95,6 +94,8 @@ pub struct State {
     pub client: Option<Client>,
     pub link: BoardLink,
     pub board: Arc<Board>,
+    /// How many boards were used before this one, whose revisions start over.
+    pub boards: u64,
     /// The watched threads, by task: the open task's.
     pub threads: HashMap<TaskRef, Arc<ThreadView>>,
     /// The wall clock in milliseconds: to the second while an agent runs, else to the minute.
@@ -138,9 +139,18 @@ impl State {
         }
     }
 
+    /// Starts with the board handed to this launch, and keeps nothing of it. Without a usable one it says why and asks.
+    pub fn begin_with(&mut self, link: Result<BoardLink, String>) {
+        self.passing = true;
+        let (link, why) = link.map_or_else(|why| (None, Some(why)), |link| (Some(link), None));
+        self.begin(crate::keep::Kept { link, look: Look::System });
+        self.connect.error = why.map(|why| (connect::Way::Address, why));
+    }
+
     /// Uses `link`'s board from now on.
     pub fn use_board(&mut self, link: BoardLink) {
         self.leave_board();
+        self.boards += 1;
         self.client = Some(Client::connect(link.clone(), self.wake()));
         self.link = link;
         self.phase = Phase::Board;
@@ -149,7 +159,7 @@ impl State {
     /// Lets go of the board and all that showed it.
     pub fn leave_board(&mut self) {
         let old = std::mem::take(self);
-        *self = Self { look: old.look, waker: old.waker, passing: old.passing, launched: old.launched, ..Self::default() };
+        *self = Self { boards: old.boards, look: old.look, waker: old.waker, passing: old.passing, launched: old.launched, ..Self::default() };
         connect::enter(self);
     }
 
@@ -235,8 +245,11 @@ impl State {
         self.over = None;
     }
 
+    /// Closes what stands over the board and the task, or else the question about unmerged work that waited behind it.
     pub fn close_over(&mut self, _: &mut Tx) {
-        self.over = None;
+        if self.over.take().is_none() {
+            self.kanban.unmerged = None;
+        }
     }
 
     /// `tasks.update`, shown at once; a refusal is said over the board.
@@ -250,13 +263,24 @@ impl State {
         });
     }
 
-    /// A task in review is seen once it is open.
+    /// A task in review is seen while it is open: its host is told once for each time it comes there.
     fn mark_seen(&mut self) {
-        let Some(open) = self.open.clone() else { return };
-        if self.task(&open).is_some_and(|t| t.status == Status::InReview && t.review_unread) && self.task.seen.as_ref() != Some(&open) {
-            self.task.seen = Some(open.clone());
-            self.update_task(&open, json!({ "review_unread": false }));
+        let fresh = self.open.as_ref().and_then(|open| self.task(open)).is_some_and(|t| unread_in_review(t));
+        // Until the host answers, that it is read is only what this app shows; a refusal isn't asked for again.
+        if self.task.seen.as_ref().is_some_and(|seen| Some(&seen.task) != self.open.as_ref() || !fresh && !seen.telling) {
+            self.task.seen = None;
         }
+        let (Some(open), Some(client)) = (self.open.clone().filter(|_| fresh && self.task.seen.is_none()), &self.client) else { return };
+        let answer = client.update_task(&open.host, &open.id, json!({ "review_unread": false }));
+        self.task.seen = Some(task::Seen { task: open.clone(), telling: true });
+        self.when(answer, move |s, answer, _| {
+            if let Some(seen) = s.task.seen.as_mut().filter(|seen| seen.task == open) {
+                seen.telling = false;
+            }
+            if let Err(why) = answer {
+                s.kanban.error = Some(why.text);
+            }
+        });
     }
 
     /// Takes what the client's threads have brought since the last poll. True when something shown changed.
@@ -283,9 +307,6 @@ impl State {
             self.now = tick;
             tx.wake_after(Duration::from_millis((tick + step - now).unsigned_abs()));
             changed = true;
-        }
-        if self.task.seen.is_some() && self.task.seen != self.open {
-            self.task.seen = None;
         }
         self.mark_seen();
         self.watches.retain(|t, _| Some(t) == self.open.as_ref());

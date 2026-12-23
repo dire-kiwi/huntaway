@@ -2,7 +2,7 @@
 //! has far more (agent, model, attachments, dependencies): apps/web/src/components/layout/NewTaskModal.tsx.
 
 use huntaway_client::logic::board::{project_key, projects_of, status_label};
-use huntaway_client::logic::kanban::Scope;
+use huntaway_client::logic::kanban::{Scope, can_run_agents};
 use huntaway_client::model::{Project, Status};
 use rune::tok::TextStyle;
 use rune::{El, Key, KeyEvent, TextEdit, Tx, col, row, spacer, text};
@@ -23,8 +23,8 @@ pub struct Ui {
     later: bool,
     pub busy: bool,
     pub error: Option<String>,
-    /// Which opening of the dialog this is, so an answer that comes late isn't taken for a later one's.
-    opened: u64,
+    /// It was refused after the dialog was closed: the next opening has it as it was.
+    refused: bool,
 }
 
 const DESCRIPTION: &str = "new/description";
@@ -34,8 +34,13 @@ pub fn open(s: &mut State, status: Status, tx: &mut Tx) {
     tx.focus_when_shown(DESCRIPTION, false);
 }
 
-/// Opens the dialog empty, on the project the board shows or the only one there is.
+/// Opens the dialog empty, on the project the board shows or the only one there is. What was written stays until its
+/// task is made: while that runs, and after it was refused with the dialog closed.
 pub fn begin(s: &mut State, status: Status) {
+    s.over = Some(Over::NewTask);
+    if s.new_task.busy || std::mem::take(&mut s.new_task.refused) {
+        return;
+    }
     let mine = projects_of(&s.board.profiles, &s.board.projects, s.profile());
     let project = match s.scope() {
         Some(Scope::Project { host, id }) => Some(format!("{host}/{id}")),
@@ -47,8 +52,7 @@ pub fn begin(s: &mut State, status: Status) {
             }
         }
     };
-    s.new_task = Ui { project, status, later: status == Status::Backlog, opened: s.new_task.opened + 1, ..Ui::default() };
-    s.over = Some(Over::NewTask);
+    s.new_task = Ui { project, status, later: status == Status::Backlog, ..Ui::default() };
 }
 
 fn ready(s: &State) -> bool {
@@ -56,41 +60,49 @@ fn ready(s: &State) -> bool {
     n.project.is_some() && !(n.title.text.trim().is_empty() && n.description.text.trim().is_empty())
 }
 
+fn picked(s: &State) -> Option<&Project> {
+    s.board.projects.iter().find(|p| Some(project_key(p)) == s.new_task.project)
+}
+
+/// Whether the picked project's host runs agents. One that doesn't would make the task and then refuse to start it.
+fn agents(s: &State) -> bool {
+    picked(s).is_none_or(|p| s.host(&p.host_id).is_some_and(can_run_agents))
+}
+
 fn create(s: &mut State, _: &mut Tx) {
     if s.new_task.busy || !ready(s) {
         return;
     }
-    let project = s.board.projects.iter().find(|p| Some(project_key(p)) == s.new_task.project).map(|p| (p.host_id.clone(), p.id.clone()));
+    let project = picked(s).map(|p| (p.host_id.clone(), p.id.clone()));
     let (Some((host, project)), Some(client)) = (project, &s.client) else { return };
     let n = &s.new_task;
     let mut task = json!({ "project_id": project, "description": n.description.text.trim(), "status": n.status });
     if !n.title.text.trim().is_empty() {
         task["title"] = n.title.text.trim().into();
     }
-    if !n.later {
+    if !n.later && agents(s) {
         task["start"] = true.into();
     }
     let pending = client.call(&host, "tasks.create", json!({ "task": task }));
     s.new_task.busy = true;
     s.new_task.error = None;
-    let opened = s.new_task.opened;
     s.when(pending, move |s, answer, tx| {
-        // The dialog was closed and opened again since, and what is in it now is another task.
-        if s.new_task.opened != opened {
-            return;
-        }
         s.new_task.busy = false;
+        let open = s.over == Some(Over::NewTask);
         match answer {
             // It goes to the new task only from the dialog that made it, not from wherever the person has gone since.
             Ok(made) => {
-                if s.over == Some(Over::NewTask)
-                    && let Some(id) = made["id"].as_str()
-                {
+                if open && let Some(id) = made["id"].as_str() {
                     tx.blur();
                     s.open_task(TaskRef { host, id: id.to_owned() });
                 }
             }
-            Err(why) => s.new_task.error = Some(why.text),
+            Err(why) => {
+                if !open {
+                    s.kanban.error = Some(format!("The new task wasn't made: {}", why.text));
+                }
+                (s.new_task.refused, s.new_task.error) = (!open, Some(why.text));
+            }
         }
     });
 }
@@ -122,22 +134,25 @@ pub fn view(s: &State) -> El {
         .single_line()
         .on_edit(|s: &mut State| &mut s.new_task.title)
         .on_submit(create);
-    let start = ui::tap("new/start", "Start its agent now")
-        .role("switch")
-        .a11y_selected(!n.later)
-        .gap(8.0)
-        .h(28.0)
-        .child(
-            row()
-                .center()
-                .size(16.0, 16.0)
-                .radius(4.0)
-                .fill(if n.later { theme::panel2() } else { theme::accent_strong() })
-                .border(1.0, if n.later { theme::line_strong() } else { theme::accent_strong() })
-                .children((!n.later).then(|| ui::icon(&crate::icons::CHECK, 12.0, rune::Color::WHITE))),
-        )
-        .child(text("Start its agent now").font(type_::BODY).color(theme::fg()))
-        .on_press(|s: &mut State| s.new_task.later = !s.new_task.later);
+    let runs = agents(s);
+    let start = runs.then(|| {
+        ui::tap("new/start", "Start its agent now")
+            .role("switch")
+            .a11y_selected(!n.later)
+            .gap(8.0)
+            .h(28.0)
+            .child(
+                row()
+                    .center()
+                    .size(16.0, 16.0)
+                    .radius(4.0)
+                    .fill(if n.later { theme::panel2() } else { theme::accent_strong() })
+                    .border(1.0, if n.later { theme::line_strong() } else { theme::accent_strong() })
+                    .children((!n.later).then(|| ui::icon(&crate::icons::CHECK, 12.0, rune::Color::WHITE))),
+            )
+            .child(text("Start its agent now").font(type_::BODY).color(theme::fg()))
+            .on_press(|s: &mut State| s.new_task.later = !s.new_task.later)
+    });
     let fields = col()
         .key("fields")
         .w_full()
@@ -159,9 +174,9 @@ pub fn view(s: &State) -> El {
         .w_full()
         .items_center()
         .gap(8.0)
-        .child(start)
-        .child(spacer())
+        .children(start)
+        .child(spacer().key("space"))
         .child(ui::button("new/cancel", "Cancel", Kind::Ghost, Look::default()).on_press(State::close_over))
-        .child(ui::button("new/create", if n.later { "Create" } else { "Create and start" }, Kind::Primary, look).help("Ctrl+Enter").on_press(create));
+        .child(ui::button("new/create", if n.later || !runs { "Create" } else { "Create and start" }, Kind::Primary, look).help("Ctrl+Enter").on_press(create));
     ui::dialog("new-task", "New task", 600.0, vec![fields], footer, State::close_over)
 }

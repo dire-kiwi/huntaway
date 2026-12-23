@@ -185,17 +185,17 @@ fn lines(t: &TaskRef, task: &Arc<Task>, shown: Rc<Shown>, view: &Arc<ThreadView>
 
 fn one(s: &State, t: &TaskRef, task: &Task, (line, version): &(Line, u64), width: f32) -> El {
     let key = line.key();
-    let form = if let Line::Request(r) = line { s.requests.version(&r.id) } else { 0 };
-    // Which request the digits answer, and whether the agent still runs, change what others draw.
+    let form = if let Line::Request(r) = line { requests::version(s, t, r) } else { 0 };
+    let tree = matches!(line, Line::Tools(_)).then_some(task.worktree_path.as_deref()).flatten();
     let folds = s.thread.folds(t, line);
     let id = format!("{}/{}/{key}", t.host, t.id);
-    memo(id, (version, folds, form, theme::dark(), width.to_bits()), || match line {
+    memo(id, (version, folds, form, tree, theme::dark(), width.to_bits()), || match line {
         Line::User(it) => bubble(it),
         Line::Text(it) => said(&it.text, width),
         Line::Thinking(it) => thinking(t, it, s.thread.open(t, key)),
         Line::Tools(calls) => {
             let all = s.thread.open(t, &format!("{key}/all"));
-            tools::group(t, key, calls, task.worktree_path.as_deref(), all, |id| s.thread.open(t, id))
+            tools::group(t, key, calls, tree, all, |id| s.thread.open(t, id))
         }
         Line::Notice(it) => notice(t, it, s.thread.open(t, key)),
         Line::Report(it) => report(it, width),

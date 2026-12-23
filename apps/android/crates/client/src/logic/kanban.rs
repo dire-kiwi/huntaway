@@ -79,7 +79,7 @@ impl Columns {
 }
 
 /// Where a card dropped before the `at`th of `column` goes: its position, and those of the cards that have to make room.
-pub fn drop_position(column: &[Arc<Task>], at: usize) -> (f64, Vec<(String, f64)>) {
+pub fn drop_position(column: &[Arc<Task>], at: usize) -> (f64, Vec<(Arc<Task>, f64)>) {
     let prev = at.checked_sub(1).and_then(|i| column.get(i)).map(|t| t.position);
     let next = column.get(at).map(|t| t.position);
     let position = match (prev, next) {
@@ -92,7 +92,7 @@ pub fn drop_position(column: &[Arc<Task>], at: usize) -> (f64, Vec<(String, f64)
         return (position, Vec::new());
     }
     let places = column.iter().zip(1_u32..).map(|(t, nth)| (t, f64::from(if nth as usize <= at { nth } else { nth + 1 })));
-    let moves = places.filter(|(t, place)| (t.position - place).abs() > f64::EPSILON).map(|(t, place)| (t.id.clone(), place)).collect();
+    let moves = places.filter(|(t, place)| (t.position - place).abs() > f64::EPSILON).map(|(t, place)| (t.clone(), place)).collect();
     (u32::try_from(at).map_or(1.0, f64::from) + 1.0, moves)
 }
 
@@ -229,7 +229,7 @@ mod tests {
         assert_eq!(drop_position(&column, 1), (1.5, vec![]));
         assert_eq!(drop_position(&column, 2), (3.0, vec![]));
         let tied = [at("a", 1.0), at("b", 1.0), at("c", 7.0)];
-        assert_eq!(drop_position(&tied, 1), (2.0, vec![("b".into(), 3.0), ("c".into(), 4.0)]));
+        assert_eq!(drop_position(&tied, 1), (2.0, vec![(tied[1].clone(), 3.0), (tied[2].clone(), 4.0)]));
     }
 
     #[test]

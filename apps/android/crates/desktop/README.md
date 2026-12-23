@@ -42,7 +42,8 @@ HUNTAWAY_BOARD="http://127.0.0.1:4000/?token=…" cargo run -p huntaway-desktop 
 ```
 
 A board that is paired with is kept in the system's keyring. One given in `HUNTAWAY_BOARD` isn't: use that for a test
-server, whose address and token `scripts/test-server.sh --seed --demo --fake-claude` prints.
+server, whose address and token `scripts/test-server.sh --seed --demo --fake-claude` prints. One that
+can't be read, or is empty, is said on the connect screen: the app never opens the kept board instead.
 
 On Linux it needs a GPU driver for Vulkan and, to build, nothing but Rust and a C compiler.
 
