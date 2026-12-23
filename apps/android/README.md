@@ -48,11 +48,12 @@ An APK is signed with a debug key kept in `target/android/debug.keystore` (a `ca
 ## Checking it
 
 - `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings` and `cargo test --workspace`.
-- `cargo run -- --list-scenes` names the app's states with a made-up board (`src/scenes.rs`), and this draws one
-  without a window or a server:
+- `--list-scenes` names the app's states with a made-up board (`src/scenes.rs`), and `--snap` draws one without a window
+  or a server. Both need Rune's `tooling` feature: without it the flags are ignored and the app's window opens.
 
   ```sh
-  cargo run -- --scene tasks --snap $TMPDIR/tasks.png --size 412x880
+  cargo run --features rune/tooling -- --list-scenes
+  cargo run --features rune/tooling -- --scene tasks --snap $TMPDIR/tasks.png --size 412x880
   ```
 
 - Against a real board, start a test server from the top of the checkout (`scripts/test-server.sh --seed --demo
