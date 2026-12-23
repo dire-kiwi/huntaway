@@ -217,8 +217,8 @@ fn header(s: &State, columns: &Columns, width: f32) -> El {
         .font(TextStyle::new(12.5, 400.0))
         .min_h(28.0)
         .h(28.0)
-        .pt(6.0)
-        .pb(4.0)
+        .pt(7.0)
+        .pb(3.0)
         .pl(28.0)
         .radius(6.0)
         .fill(theme::panel())
@@ -351,7 +351,7 @@ fn kanban_view(s: &State, columns: &Columns, width: f32, cx: &mut Cx<State>) -> 
             .label(status_label(status))
             .h_full()
             .radius(12.0)
-            .fill(if over { theme::panel().mix(theme::accent(), 0.03) } else { theme::panel().alpha(0.5) })
+            .fill(if over { theme::tint(theme::panel(), theme::accent(), 0.03) } else { theme::column() })
             .border(1.0, if over { theme::accent().alpha(0.4) } else { theme::line().alpha(0.7) });
         if strip(status) {
             return target(shape.w(STRIP).child(strip_view(status, cards.len())), status, None);
@@ -494,7 +494,7 @@ fn card(s: &State, t: &Arc<Task>, width: f32) -> El {
 /// How long its agent has run, or how long ago anything happened.
 fn said_when(t: &Task, now: i64) -> String {
     let since = t.run_started_at.as_deref().filter(|_| t.running).and_then(huntaway_client::logic::board::epoch_ms);
-    match since.filter(|_| t.status != Status::NeedsAttention) {
+    match since {
         Some(since) => duration(now - since),
         None => time_ago(&t.last_activity_at, now),
     }
@@ -517,7 +517,7 @@ fn card_view(t: &Arc<Task>, when: &str, agent: &str, open: bool, width: f32) -> 
     let review = theme::status(Status::InReview);
     let (fill, edge) = match t.status {
         Status::NeedsAttention => (theme::panel2(), theme::status(t.status).alpha(0.35)),
-        _ if unread => (theme::panel2().mix(review, 0.1), review.alpha(0.8)),
+        _ if unread => (theme::tint(theme::column(), review, 0.1), review.alpha(0.8)),
         _ => (theme::panel2(), theme::line()),
     };
     let fresh = unread.then(|| ui::dot(8.0, review).role("img").label("New in review").help("New in review: not opened since it came here"));
@@ -528,6 +528,7 @@ fn card_view(t: &Arc<Task>, when: &str, agent: &str, open: bool, width: f32) -> 
         .children(fresh)
         .child(ui::icon(icons::agent(agent), 11.0, theme::muted()))
         .child(text(t.key.clone()).font(type_::KEY).color(theme::faint()))
+        .children(t.starred.then(|| row().key("star").role("img").label("Starred").help("Starred").child(ui::icon(&icons::STAR_ON, 11.0, theme::amber()))))
         .child(spacer())
         .child(when_mark(t, when));
     let wont = t.status == Status::Done && t.resolution.as_deref() == Some("wont_fix");

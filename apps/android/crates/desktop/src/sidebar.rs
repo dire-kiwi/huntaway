@@ -43,7 +43,7 @@ fn tally(s: &State) -> (Tally<'_>, Tally<'_>) {
             if let Some(nth) = nth {
                 c.by[nth] += 1;
             }
-            c.running |= t.running && t.status == Status::InProgress;
+            c.running |= t.running;
         };
         add(profiles.entry((&t.host_id, &t.profile_id)).or_default());
         if let Some(p) = &t.project_id {

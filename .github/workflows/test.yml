@@ -1,7 +1,7 @@
 # Runs the checks and tests on each pull request: `pnpm check` (format, lint, type check and Effect's rules over the
 # workspace), `pnpm test` (the server's and the packages' tests), the server's whole-process tests (`pnpm test:e2e`),
 # the browser checks in apps/web/tests/ui against a test server, and `cargo test` for ia-shim (rust/shim) and for the Rune
-# phone app (apps/android).
+# phone and desktop apps (apps/android).
 # It needs no secrets, so pull requests from forks run it too.
 #
 # A run tests a tree (the files of the commit it checks out), and a tree that a run has passed isn't tested again: the
@@ -104,8 +104,9 @@ jobs:
       - name: cargo test
         run: cargo test --locked
 
-  # The Rune phone app, a Cargo workspace of its own built with Cranelift (apps/android/README.md). Its screens' tests run
-  # headless, with no emulator and no GPU; the APK is built by hand with apps/android/scripts/android.sh.
+  # The Rune apps, the phone's and the desktop's (crates/desktop), a Cargo workspace of their own built with Cranelift
+  # (apps/android/README.md). Their screens' tests run headless, with no emulator and no GPU; the APK is built by hand
+  # with apps/android/scripts/android.sh.
   android:
     needs: tree
     if: needs.tree.outputs.skip != 'true'

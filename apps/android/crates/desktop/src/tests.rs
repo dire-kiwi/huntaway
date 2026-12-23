@@ -443,6 +443,17 @@ fn a_permission_is_answered_once() {
 }
 
 #[test]
+fn a_card_says_how_long_its_agent_has_run_and_that_it_is_starred() {
+    let mut rt = app("board");
+    // It needs attention, and its agent runs on.
+    assert!(shows(&rt, "8m 00s"));
+    assert!(!shown(&rt).iter().any(|e| e.label.as_deref() == Some("Starred")));
+    change(&mut rt.state, "t-170", |t| t.starred = true);
+    settle(&mut rt);
+    assert_eq!(shown(&rt).iter().filter(|e| e.label.as_deref() == Some("Starred")).count(), 1);
+}
+
+#[test]
 fn questions_are_answered_with_the_digits_or_the_mouse() {
     let mut rt = app("task-question");
     let calls = agreeing(&mut rt);

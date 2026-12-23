@@ -54,6 +54,19 @@ colors! {
     tool = 0xb9b9c8, 0x47475a;
 }
 
+/// What a column of the board is filled with: the web's `bg-panel/50` on the page, which an unread card shows through.
+pub fn column() -> Color {
+    tint(bg(), panel(), 0.5)
+}
+
+/// `over` at `alpha` on `under`, blended as a browser does: in sRGB, where [`Color::mix`] goes through linear light and
+/// comes out far stronger on a dark ground.
+pub fn tint(under: Color, over: Color, alpha: f32) -> Color {
+    let encode = |c: f32| if c <= 0.003_130_8 { c * 12.92 } else { 1.055 * c.powf(1.0 / 2.4) - 0.055 };
+    let one = |a: f32, b: f32| ((encode(a) * (1.0 - alpha) + encode(b) * alpha) * 255.0).round() as u8;
+    Color::srgb_u8(one(under.r, over.r), one(under.g, over.g), one(under.b, over.b))
+}
+
 /// Under the pointer.
 pub fn hover() -> Color {
     if dark() { Color::WHITE.alpha(0.05) } else { Color::BLACK.alpha(0.045) }
@@ -95,4 +108,16 @@ pub mod type_ {
     pub const HEADING: TextStyle = TextStyle::new(11.0, 600.0);
     pub const BUTTON: TextStyle = TextStyle::new(12.0, 500.0);
     pub const CODE: TextStyle = TextStyle::new(12.0, 400.0).lh(18.0).mono();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_tint_is_the_one_a_browser_draws() {
+        // Chrome has 0x1d1a29: green is 26.5, which it rounds down.
+        assert_eq!(tint(Color::srgb(0x0e0e12), Color::srgb(0xa78bfa), 0.1), Color::srgb(0x1d1b29));
+        assert_eq!(tint(Color::srgb(0x16161d), Color::srgb(0xa78bfa), 0.0), Color::srgb(0x16161d));
+    }
 }

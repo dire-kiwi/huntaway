@@ -191,6 +191,8 @@ and one thread model for both apps.
 
 HE-177 drew the same screens again in Rust with Rune, compiled by Cranelift, as a second app beside it (`apps/android`,
 [09-frontend.md](09-frontend.md#the-phone-app-drawn-with-rune)). Which of the two is kept is the user's to decide.
+HE-179 drew the board and a task's thread for the desktop the same way
+([09-frontend.md](09-frontend.md#the-desktop-app-drawn-with-rune)).
 
 ## After the port: work across repositories
 

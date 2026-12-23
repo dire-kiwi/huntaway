@@ -75,7 +75,7 @@ fn header(s: &State, t: &TaskRef, task: &Task) -> El {
         .radius(6.0)
         .hover(theme::hover())
         .help(if starred { "Remove star" } else { "Star" })
-        .child(ui::icon(&icons::STAR, 14.0, if starred { theme::amber() } else { theme::faint() }))
+        .child(if starred { ui::icon(&icons::STAR_ON, 14.0, theme::amber()) } else { ui::icon(&icons::STAR, 14.0, theme::faint()) })
         .on_press(move |s: &mut State| s.update_task(&who, json!({ "starred": !starred })));
     let busy = s.task.agent.busy();
     let can = s.host(&t.host).is_some_and(can_run_agents);

@@ -1,0 +1,86 @@
+# Huntaway on your desktop, drawn natively
+
+`huntaway-desktop` is a first slice of the desktop app as one Rust program on [Rune](https://github.com/anomalyco/rune):
+the web board's columns and a task's thread, with no browser in it. It sits beside the Electron app
+([apps/desktop](../../../desktop)) and replaces nothing. The web app ([apps/web](../../../web)) says how it looks, what
+it says and what its keys do.
+
+![The board, here and on the web](screenshots/board.webp)
+
+It connects to a board that runs already, as the phone app does; it starts no server.
+
+```
+src/lib.rs         the window and what runs once it is up
+src/state.rs       the one State, and how calls to the board come back into it
+src/shell.rs       sidebar | board | task, what stands over them, and the keys
+src/sidebar.rs     profiles, projects, the search for one, "This app"
+src/board.rs       the columns, the cards, and what moving one does
+src/task.rs        a task over the board or beside it; thread.rs, tools.rs, requests.rs and composer.rs are its thread
+src/connect.rs     finding a board and pairing with it; keep.rs keeps its link in the system's keyring
+src/ui.rs          the building blocks; theme.rs the colours, icons.rs the icons (Lucide's, assets/LICENSE-lucide)
+src/scenes.rs      the app's states on a made-up board, for pictures and tests
+```
+
+The client and every rule without drawing in it are the phone app's crate, [`crates/client`](../client): what a column
+holds, where a dropped card lands (`logic/kanban.rs`), a thread's rows (`logic/timeline.rs`, `logic/rows.rs`), what a
+tool call says (`logic/tools.rs`).
+
+## Why it lives here
+
+This crate is a member of the phone app's Cargo workspace, so the two apps have one Rune revision, one toolchain (the
+nightly with Cranelift), one `Cargo.lock`, one build folder and one CI job. Rune is pre-release and takes a minute to
+compile: two workspaces would each pin and build it. The folder's name, `apps/android`, is the older app's. If this one
+goes on, moving the workspace to a name of its own is a rename and no more.
+
+## Running it
+
+From `apps/android` (Rust comes from `rust-toolchain.toml` by itself):
+
+```sh
+cargo run -p huntaway-desktop              # finds boards on this computer and its network, or takes a link
+HUNTAWAY_BOARD="http://127.0.0.1:4000/?token=…" cargo run -p huntaway-desktop     # this board, this once
+```
+
+A board that is paired with is kept in the system's keyring. One given in `HUNTAWAY_BOARD` isn't: use that for a test
+server, whose address and token `scripts/test-server.sh --seed --demo --fake-claude` prints.
+
+On Linux it needs a GPU driver for Vulkan and, to build, nothing but Rust and a C compiler.
+
+## Its keys
+
+The web board's, for what is here: `c` New task, `/` search tasks, `g` or Ctrl+K go to a project, `p` and `P` the next
+and the last profile, `1`–`9` answer the question that waits, Escape closes what is open. In the composer, Enter sends,
+Shift+Enter starts a line, Alt+Enter queues, and Shift+Tab changes the permission mode.
+
+## Checking it
+
+- `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings` and `cargo test --workspace`.
+- The scenes, drawn without a window or a server. They need the `tooling` feature: Rune leaves its headless half out of
+  a build without it, so the app refuses the flags rather than open a window.
+
+  ```sh
+  cargo run -p huntaway-desktop --features tooling -- --list-scenes
+  cargo run -p huntaway-desktop --features tooling -- --scene task --snap $TMPDIR/task.png --size 1440x900
+  ```
+
+- Against a real server with the fake agent: `a_real_board_is_used_and_forgotten` in `src/tests.rs` says how. It pairs,
+  watches a change made elsewhere arrive, moves a card, sends a message, and answers a permission, a question and a plan.
+
+`screenshots/` has the same test board in this app and the web app: the board, a thread, and each kind of request.
+
+## What differs from the web app
+
+Not in this slice: settings, terminals, diffs and the code editor, documents and plugins' pages, the Assistant,
+Analytics, the Guide, Threads, pens, the list, triage and graph views, filters and sorting, reminders, attachments and
+dictation, picking a model or an effort. Of what is here:
+
+- It has a light look. The web app is dark only. "This app" at the foot of the sidebar picks it, in place of Settings.
+- Search lists what it finds in a menu under its field.
+- A card has no badges for dependencies, reviews or stacks. Archived tasks are counted, not listed.
+- New task is a description, a title, a project and whether its agent starts.
+- A thread shows all of its turns, where the web folds finished ones. A subagent's own steps aren't shown; what it asks
+  is.
+- Questions the agent stopped waiting for can't be answered late. Quizzes, suggestions, interactive replies (A2UI),
+  images, HTML pages, and the cards for changing a project, deleting a task, workflows and automations are shown plainly
+  or not at all.
+- The composer completes no skills or files.
