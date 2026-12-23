@@ -64,7 +64,7 @@ export class TaskTmp extends Context.Service<TaskTmp>()("huntaway-server/tasks/T
       // On disk when `/tmp` is in memory. A `$TMPDIR` that names another folder is kept.
       const onDisk =
         config.tmpDir === "/tmp" &&
-        (yield* Effect.all([fs.readFileString("/proc/self/mounts"), fs.realPath(DISK_TEMP), fs.access(DISK_TEMP, { writable: true })]).pipe(
+        (yield* Effect.all([fs.readFileString("/proc/self/mounts"), fs.realPath(DISK_TEMP), fs.access(DISK_TEMP, { writable: true })], { concurrency: 1 }).pipe(
           Effect.map(([mounts, disk]) => inMemory(mounts, "/tmp") && !inMemory(mounts, disk)),
           Effect.orElseSucceed(() => false),
         ))
@@ -161,11 +161,11 @@ export class TaskTmp extends Context.Service<TaskTmp>()("huntaway-server/tasks/T
         })
 
       const stopOrphans = Effect.gen(function* () {
-        const bases = (yield* Effect.forEach(roots, leftovers.variants)).flat()
+        const bases = (yield* Effect.forEach(roots, leftovers.variants, { concurrency: 1 })).flat()
         const procs = yield* leftovers.list
         if (procs === null) return
         for (const name of foldersIn(procs, bases)) {
-          if ((yield* Effect.forEach(roots, (r) => exists(`${r}/${name}`))).includes(true)) continue
+          if ((yield* Effect.forEach(roots, (r) => exists(`${r}/${name}`), { concurrency: 1 })).includes(true)) continue
           const tasks = yield* tasksOf(name).pipe(Effect.orElseSucceed(() => null))
           if (tasks === null || !tasks.every((t) => t.status === "done" && t.running === 0)) continue
           yield* leftovers.stopTask({ tmp: bases.map((x) => `${x}/${name}`), worktrees: [], data_dir: dataDir.root, tmp_roots: roots }, `folder ${name} (gone)`)
