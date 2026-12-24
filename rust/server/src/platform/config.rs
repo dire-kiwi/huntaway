@@ -364,6 +364,14 @@ impl Config {
     }
 
     /// Whether only this computer reaches it.
+    /// A path of the user's, with their home in it.
+    pub fn expand(&self, path: &str) -> String {
+        expand(path, &self.home)
+    }
+    /// What an agent, git and the like don't get of this server's environment, which is about this server alone.
+    pub fn agent_env(&self) -> Vec<(String, Option<String>)> {
+        SERVE_ENV.iter().map(|name| ((*name).to_owned(), None)).collect()
+    }
     pub fn is_loopback(&self) -> bool {
         self.host.starts_with("127.") || self.host == "localhost" || self.host == "::1"
     }

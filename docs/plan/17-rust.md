@@ -35,6 +35,9 @@ clients, `scripts/test-server.sh` and the whole-server tests don't know which se
   `node rust/server/contract.mjs` writes from it the Rust types, the table of methods (each with its scope and the shapes of
   what it takes and gives) and the migrations' SQL. CI fails when they are out of date (`--check`). A payload is checked
   against its shape before it reaches the code, as `effect/rpc` does.
+- **So do the prompts.** What agents are told is the code of `apps/server/src/prompts`. `node rust/server/prompts.mjs`
+  writes it again in Rust, one module for each file, with a few hundred examples of what each says to test it by; CI fails
+  when they are out of date. `memory.ts` and `pullRequests.ts` are left for writing by hand, with their areas.
 - **The same database, the same migrations.** Either server can open a data folder the other made.
 - **One connection, short work.** A call to SQLite is microseconds here, so it is made where it is wanted, under a lock that
   is never held across an `await`. `app.tx(|t| …)` is one transaction; what it says with `t.emit` (events for the board) and
@@ -63,7 +66,12 @@ described in other words, and a field that may be left out is left out where the
 | Projects | `projects` | done, but for moving a repository, cloning and GitHub |
 | Tasks, sets, pens, references | `tasks` | done; what a change sets off waits for the reactor |
 | `huntaway serve`, `token`, `rpc` | `cli`, `serve.rs` | done |
-| Threads, runs and agents, permissions, the board's tools | | to come |
+| Threads: their events, requests, watching and paging | `threads` | done |
+| Claude Code's output, read into a thread | `agents/claude` | done |
+| Prompts: the texts, and each thread's system prompt | `prompts`, `agents/prompt` | done, but for the assistant's memory |
+| Skills and MCP servers, usage limits, the context meter | `agents`, `profiles` | written; their calls are to come |
+| Runs: the shim, a run's input and output, how it ends | `runs` | being written: nothing starts one yet |
+| Codex, ACP, permissions, the board's tools | | to come |
 | Git: worktrees, changes, checkpoints, reviews, merges, GitHub | `git` | to come |
 | Hosts, workflows, automations, the assistant, learning, the rest | | to come |
 

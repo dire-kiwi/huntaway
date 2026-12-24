@@ -32,6 +32,9 @@ pub struct Inner {
     pub about: settings::about::About,
     pub config_urls: crate::profiles::configs::Urls,
     pub devices: crate::hosts::devices::Devices,
+    pub usage: crate::profiles::usage::Known,
+    pub runs: crate::runs::state::Runs,
+    pub tools: crate::agents::tools::State,
     /// The port it listens on, once it does.
     port: AtomicU16,
 }
@@ -69,6 +72,9 @@ impl Inner {
             about,
             config_urls: Default::default(),
             devices: Default::default(),
+            usage: Default::default(),
+            runs: Default::default(),
+            tools: Default::default(),
             port,
         }))
     }

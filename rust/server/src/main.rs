@@ -13,9 +13,11 @@ mod error;
 mod git;
 mod hosts;
 mod http;
+mod permissions;
 mod platform;
 mod profiles;
 mod projects;
+mod prompts;
 mod rpc;
 mod runs;
 mod serve;
@@ -24,6 +26,7 @@ mod tasks;
 #[cfg(test)]
 mod testing;
 mod threads;
+mod workflows;
 
 use std::process::ExitCode;
 

@@ -107,7 +107,14 @@ impl Proc {
         head(&[std::slice::from_ref(&self.program), &self.args].concat().join(" "), 200).to_owned()
     }
 
+    /// To its end, and what it wrote as text.
     pub async fn run(self) -> Result<Out, String> {
+        let (code, (stdout, _), stderr) = self.bytes(MAX_OUTPUT).await?;
+        Ok(Out { code, stdout: String::from_utf8_lossy(&stdout).into_owned(), stderr })
+    }
+
+    /// To its end: its exit code, at most `max` bytes of what it wrote (and whether there was more), and its errors.
+    pub async fn bytes(self, max: usize) -> Result<(i32, (Vec<u8>, bool), String), String> {
         let limit = self.limit.unwrap_or_else(|| secs(60));
         let mut command = self.command();
         command.stdin(if self.stdin.is_some() { Stdio::piped() } else { Stdio::null() }).stdout(Stdio::piped()).stderr(Stdio::piped()).process_group(0);
@@ -120,13 +127,13 @@ impl Proc {
             }
             drop(input.take());
         };
-        let all = async { tokio::join!(write, collect(out), collect(err), child.wait()) };
+        let all = async { tokio::join!(write, collect(out, max), collect(err, MAX_OUTPUT), child.wait()) };
         match tokio::time::timeout(limit, all).await {
             Err(_) => Err(format!("{}: timed out after {}s", self.name(), limit.as_secs())),
             Ok(((), stdout, stderr, status)) => {
                 group.0 = None;
                 let status = status.map_err(|e| format!("{}: {e}", self.name()))?;
-                Ok(Out { code: code(status), stdout, stderr })
+                Ok((code(status), stdout, String::from_utf8_lossy(&stderr.0).into_owned()))
             }
         }
     }
@@ -167,20 +174,20 @@ pub fn alive(pid: u32) -> bool {
     signal(pid, 0)
 }
 
-async fn collect(pipe: Option<impl AsyncRead + Unpin>) -> String {
-    let mut all = Vec::new();
-    let Some(mut pipe) = pipe else { return String::new() };
+async fn collect(pipe: Option<impl AsyncRead + Unpin>, max: usize) -> (Vec<u8>, bool) {
+    let (mut all, mut more) = (Vec::new(), false);
+    let Some(mut pipe) = pipe else { return (all, more) };
     let mut chunk = vec![0; 64 * 1024];
     while let Ok(n) = pipe.read(&mut chunk).await {
         if n == 0 {
             break;
         }
         // The rest is read and let go, so that the program can finish.
-        if all.len() < MAX_OUTPUT {
-            all.extend_from_slice(&chunk[..n]);
-        }
+        let taken = n.min(max - all.len());
+        all.extend_from_slice(&chunk[..taken]);
+        more |= taken < n;
     }
-    String::from_utf8_lossy(&all).into_owned()
+    (all, more)
 }
 
 /// Whether a program is there: a path that exists, or a name in one of `path`'s folders.

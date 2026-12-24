@@ -89,6 +89,36 @@ pub fn same_secret(a: &str, b: &str) -> bool {
     a.len() == b.len() && a.bytes().zip(b.bytes()).fold(0, |d, (x, y)| d | (x ^ y)) == 0
 }
 
+/// A command line's words, as a shell splits them.
+pub fn words(line: &str) -> Vec<String> {
+    let (mut out, mut word, mut quote, mut escaped) = (vec![], None::<String>, None, false);
+    for c in line.chars() {
+        let mut add = |c: Option<char>| word.get_or_insert_with(String::new).extend(c);
+        if escaped {
+            add(Some(c));
+            escaped = false;
+        } else if c == '\\' && quote != Some('\'') {
+            add(None);
+            escaped = true;
+        } else if quote.is_some() {
+            if quote == Some(c) {
+                quote = None;
+            } else {
+                add(Some(c));
+            }
+        } else if c == '\'' || c == '"' {
+            add(None);
+            quote = Some(c);
+        } else if c.is_whitespace() {
+            out.extend(word.take());
+        } else {
+            add(Some(c));
+        }
+    }
+    out.extend(word);
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

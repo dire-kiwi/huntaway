@@ -9,6 +9,7 @@ pub mod refs;
 pub mod reminders;
 pub mod repo;
 pub mod sets;
+pub mod stack_threads;
 
 use crate::app::App;
 use crate::contract::types::{Agent, AgentConfig, ConflictReason, NewTask, Project, Status, Task, TaskFilter, TaskPatch, TaskType};
