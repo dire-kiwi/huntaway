@@ -140,9 +140,10 @@ pub enum Dialog {
     /// A delivery to a project's webhook.
     TestDelivery,
     AddProject,
+    Workflow,
 }
 
-pub fn dialog(s: &State, of: &Dialog, height: f32) -> El {
+pub fn dialog(s: &State, of: &Dialog, (width, height): (f32, f32)) -> El {
     match of {
         Dialog::AddHost => hosts::add_view(s),
         Dialog::Join => hosts::join_view(s),
@@ -161,6 +162,7 @@ pub fn dialog(s: &State, of: &Dialog, height: f32) -> El {
         Dialog::Source => tools::source_view(s, height),
         Dialog::TestDelivery => crate::automations::test::view(s, height),
         Dialog::AddProject => crate::add_project::view(s, height),
+        Dialog::Workflow => crate::project::workflows::editor(s, width, height),
     }
 }
 

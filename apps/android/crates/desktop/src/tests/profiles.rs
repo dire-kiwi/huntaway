@@ -14,13 +14,13 @@ fn there(rt: &Runtime<State>, key: &str) -> bool {
 pub fn reach(rt: &mut Runtime<State>, key: &str) {
     let mut last = f32::NAN;
     loop {
-        let y = middle(rt, key).1;
+        let (x, y) = middle(rt, key);
         let far = y < 140.0 || y > SIZE.1 - 190.0;
         if !far || y == last {
             return;
         }
         last = y;
-        rt.wheel(SIZE.0 / 2.0, SIZE.1 / 2.0, if y < 140.0 { 120.0 } else { -120.0 });
+        rt.wheel(x, SIZE.1 / 2.0, if y < 140.0 { 120.0 } else { -120.0 });
         settle(rt);
     }
 }

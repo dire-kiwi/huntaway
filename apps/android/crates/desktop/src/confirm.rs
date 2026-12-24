@@ -18,6 +18,7 @@ pub struct Confirm {
     /// What the button says.
     pub does: &'static str,
     pub host: String,
+    /// Nothing when all there is to do is `then`.
     pub method: &'static str,
     pub payload: Value,
     /// Runs with what the host answered.
@@ -34,6 +35,10 @@ fn is_open(s: &State, asked: &Rc<Confirm>) -> bool {
 }
 
 fn go(s: &mut State, asked: &Rc<Confirm>) {
+    if asked.method.is_empty() {
+        s.top.retain(|top| !matches!(top, Top::Confirm(open) if Rc::ptr_eq(open, asked)));
+        return (asked.then)(s, Value::Null);
+    }
     let Some(client) = s.client.clone().filter(|_| !s.confirming.busy()) else { return };
     s.confirming.begin();
     let asked = asked.clone();

@@ -28,6 +28,7 @@ mod project;
 mod routines;
 mod settings;
 mod talk;
+mod workflow;
 mod write;
 
 type Calls = Arc<Mutex<Vec<(String, String, Value)>>>;

@@ -109,7 +109,7 @@ fn whole(s: &State, cx: &mut Cx<State>, layer: &mut Vec<El>) -> El {
     layer.extend(controls::found(s));
     match &s.over {
         None => {}
-        Some(Over::Settings(of)) => layer.push(settings::dialog(s, of, height)),
+        Some(Over::Settings(of)) => layer.push(settings::dialog(s, of, (width, height))),
         Some(Over::CardMenu(t, at)) => board::card_menu(s, t, *at, layer),
         Some(Over::Held(m)) => layer.extend(board::held(s, m)),
         Some(Over::Unmerged(m)) => layer.extend(board::unmerged(s, &m.to)),
@@ -155,7 +155,7 @@ fn whole(s: &State, cx: &mut Cx<State>, layer: &mut Vec<El>) -> El {
             Top::Confirm(asked) => layer.push(crate::confirm::view(s, asked)),
             Top::Asana => layer.extend(crate::links::view(s, &crate::links::Of::New)),
             Top::Help { anchor, label, said } => layer.push(settings::help_view(anchor, label, said)),
-            Top::Settings(of) => layer.push(settings::dialog(s, of, height)),
+            Top::Settings(of) => layer.push(settings::dialog(s, of, (width, height))),
             Top::Automation => layer.extend(crate::automations::editor(s, height)),
         }
     }

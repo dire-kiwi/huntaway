@@ -18,6 +18,7 @@ rune-kit = { git = "https://github.com/anomalyco/rune", rev = "080b6271e3f0d3e15
   "markdown",
   "menu",
   "mermaid",
+  "node-graph",
   "syntax",
 ] }
 rune-notify = { git = "https://github.com/anomalyco/rune", rev = "080b6271e3f0d3e15b2d7c0a718265217a6a8084" }

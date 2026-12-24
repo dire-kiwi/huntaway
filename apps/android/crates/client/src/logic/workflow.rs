@@ -1,5 +1,12 @@
 //! A project's workflows (packages/contracts/src/workflow.ts).
 
+pub mod edit;
+mod layout;
+pub mod presets;
+pub mod said;
+pub mod shape;
+pub mod template;
+
 use std::collections::BTreeSet;
 
 use serde::{Deserialize, Serialize};

@@ -244,6 +244,7 @@ pub struct State {
     pub confirming: Action,
     pub automations: automations::Ui,
     pub project_page: project::Ui,
+    pub workflow: project::workflows::Editor,
     pub adding: add_project::Ui,
     pub links: links::Ui,
     pub rules: rules::Ui,
@@ -619,7 +620,7 @@ impl State {
                 self.jobs.push(job);
             }
         }
-        changed |= connect::poll(self);
+        changed |= connect::poll(self) | project::workflows::poll(self, tx);
         changed |= self.copied.take_if(|(_, until)| *until <= now).is_some();
         crate::saved::follow(self, now, tx);
         let Some(client) = self.client.clone() else {

@@ -2,11 +2,12 @@
 
 use std::sync::Arc;
 
+use huntaway_client::logic::workflow::presets::{PRESETS, Source};
 use serde_json::{Value, json};
 
 use super::{LAPTOP, STUDIO, TASK, ago, profiles, routines};
 use crate::form::Named;
-use crate::project::Tab;
+use crate::project::{self, Tab};
 use crate::state::State;
 
 pub const ID: &str = "p-he";
@@ -35,7 +36,7 @@ fn on(s: &mut State, tab: Tab) {
     s.reads.put(STUDIO, "host.defaultPrompts", Value::Null, prompts);
     let of = json!({ "project_id": ID });
     s.reads.put(STUDIO, "agentTools.project", of.clone(), tools());
-    s.reads.put(STUDIO, "workflows.list", of.clone(), json!([{ "id": "w-1", "name": "Release", "enabled": true, "graph": { "nodes": [], "edges": [] } }]));
+    s.reads.put(STUDIO, "workflows.list", of.clone(), flows());
     s.reads.put(STUDIO, "automations.list", of, automations());
     let options = json!({ "type": "task", "labels": [], "worktree": true });
     let said = "You are the agent of a task on the Huntaway board.\n\nYour task is HE-240, \"The task's title\". You work in a git worktree of your own.\n\nWhen you finish, end with a short summary of what you did.";
@@ -45,6 +46,60 @@ fn on(s: &mut State, tab: Tab) {
         json!({ "id": ID, "options": options }),
         json!({ "text": said, "runtime": "claude", "permission_mode": "acceptEdits" }),
     );
+}
+
+/// Two of the board's own workflows, one of them off.
+fn flows() -> Value {
+    let one = |id: &str, name: &str, on: bool, of: usize| json!({ "id": id, "name": name, "enabled": on, "graph": (PRESETS[of].graph)(&Source::default()) });
+    json!([one("w-1", "Work, pull request and review", true, 1), one("w-2", "Summarise, then a skill", false, 3)])
+}
+
+/// Its workflows.
+pub fn workflows(s: &mut State) {
+    on(s, Tab::Workflows);
+}
+
+/// One of them on its canvas, with a step that reviews picked.
+pub fn workflow(s: &mut State) {
+    workflows(s);
+    project::workflows::begin(s, STUDIO, ID, &PRESETS[1]);
+    project::workflows::pick(s, "reviewer");
+}
+
+/// Its first column, which says what the agent is sent.
+pub fn workflow_column(s: &mut State) {
+    workflows(s);
+    project::workflows::begin(s, STUDIO, ID, &PRESETS[0]);
+}
+
+/// Values wired into one another and into a step, a name being written in one.
+pub fn workflow_values(s: &mut State) {
+    workflows(s);
+    project::workflows::begin(s, STUDIO, ID, &PRESETS[6]);
+    let steps = json!({
+        "nodes": [
+            { "id": "start", "kind": "trigger", "on": "manual", "x": 20, "y": 20 },
+            { "id": "task1", "kind": "task", "x": 20, "y": 120 },
+            { "id": "notes", "kind": "text", "label": "House rules", "text": "Say what a person would see first.", "x": 20, "y": 330 },
+            { "id": "compose1", "kind": "compose", "template": "{{what}}\n\n{{rules}}", "x": 270, "y": 200 },
+            { "id": "ab1", "kind": "split", "weights": [70, 30], "x": 270, "y": 20 },
+            { "id": "writer", "kind": "agent", "name": "Writer", "prompt": "", "output": "text", "skills": ["tldr"], "tab": "Notes", "x": 520, "y": 60 },
+        ],
+        "edges": [
+            { "from": "start", "port": "out", "to": "ab1" }, { "from": "ab1", "port": "a", "to": "writer" },
+            { "from": "task1", "port": "description", "to": "compose1", "input": "what" }, { "from": "notes", "port": "text", "to": "compose1", "input": "rules" },
+            { "from": "compose1", "port": "text", "to": "writer", "input": "prompt" },
+        ],
+    });
+    project::workflows::put(s, steps);
+    project::workflows::pick(s, "compose1");
+    project::workflows::write_in(s, "template", "{{what}}\n\n{{rules}}\n\nFor {{ta");
+}
+
+/// The paths of an A/B test.
+pub fn workflow_split(s: &mut State) {
+    workflow_values(s);
+    project::workflows::pick(s, "ab1");
 }
 
 fn tools() -> Value {

@@ -265,6 +265,11 @@ impl Place<'_> {
         all
     }
 
+    /// The login, the model and the effort of the first of them, which is all there is.
+    pub fn one(&self, s: &State, list: &List) -> Option<El> {
+        Some(self.picks(s, 0, list.rows.first()?, list.sums, true))
+    }
+
     pub fn view(&self, s: &State, list: &List) -> El {
         let alone = list.rows.len() == 1;
         let one = |(i, r): (usize, &Row)| {

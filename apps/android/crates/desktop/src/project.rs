@@ -5,6 +5,7 @@ mod automations;
 mod prompts;
 mod tabs;
 mod tools;
+pub mod workflows;
 
 use std::collections::{BTreeMap, HashMap};
 
@@ -38,13 +39,18 @@ pub enum Tab {
     Prompts,
     Review,
     PullRequests,
+    Workflows,
     Automations,
     Scripts,
 }
 
 /// The tabs, those that belong together in one list.
-const GROUPS: &[&[Tab]] =
-    &[&[Tab::General], &[Tab::Agents, Tab::Tools], &[Tab::Worktrees, Tab::Prompts, Tab::Review, Tab::PullRequests], &[Tab::Automations, Tab::Scripts]];
+const GROUPS: &[&[Tab]] = &[
+    &[Tab::General],
+    &[Tab::Agents, Tab::Tools],
+    &[Tab::Worktrees, Tab::Prompts, Tab::Review, Tab::PullRequests],
+    &[Tab::Workflows, Tab::Automations, Tab::Scripts],
+];
 
 struct About {
     id: &'static str,
@@ -96,6 +102,12 @@ impl Tab {
                 "Each task's pull request, and when it's merged.",
                 &["pull_requests", "watch_pull_requests", "pr_preview_url", "require_pr_approval", "merge_approval", "done_when_merged"],
             ),
+            Self::Workflows => About {
+                help: Some(
+                    "Each column step is a column: a task entering it has its agent sent the column's prompt, and once that work is done the steps after it run (checks, agents that review or report in tabs of the task, pull requests, messages to the task's agent, and the next column).\nBoard's default is what the board does without workflows, as one to change.",
+                ),
+                ..of("workflows", "Workflows", &icons::WORKFLOW, "A task's way across the board, drawn as steps. Saved as you change them.", &[])
+            },
             Self::Automations => {
                 of("automations", "Automations", &icons::ZAP, "Create a task, or message one, on a schedule or from a webhook. Saved as you change them.", &[])
             }
@@ -454,6 +466,7 @@ pub fn view(s: &State, host: &str, id: &str, tab: Tab, width: f32) -> El {
         Tab::Prompts => v.prompts(),
         Tab::Review => v.review(),
         Tab::PullRequests => v.pull_requests(),
+        Tab::Workflows => workflows::view(s, p, profile),
         Tab::Automations => automations::view(s, p),
         Tab::Scripts => v.scripts(),
     };
