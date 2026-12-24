@@ -1087,6 +1087,10 @@ pub fn card_menu(s: &State, t: &TaskRef, [x, y]: [f32; 2], layer: &mut Vec<El>) 
         .item(menu_icon(star, &icons::STAR).on_select_tx(patches(json!({ "starred": !task.starred }))))
         .item(sub_menu(s, "Remind me", "remind", Some(dialogs::bell()), dialogs::remind_items(s, t)))
         .item(menu_icon(settle, &icons::INBOX).on_select_tx(patches(json!({ "settled": !settled }))));
+    if let Some(n) = crate::compare::count(s, task) {
+        let (to, item) = (t.clone(), MenuItem::new(format!("Compare all {n} from its prompt")).key("compare"));
+        menu = menu.item(menu_icon(item, &icons::GIT_COMPARE_ARROWS).on_select_tx(move |s: &mut State, _: &mut Tx| crate::compare::open(s, to.clone())));
+    }
     let pens = pens::menu_items(s, t);
     if !pens.is_empty() {
         menu = menu.item(sub_menu(s, "Pen", "pen", Some(&icons::FENCE), pens));

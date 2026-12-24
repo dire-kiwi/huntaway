@@ -20,6 +20,7 @@ use serde_json::{Value, json};
 
 use crate::pick::{self, Pick};
 use crate::prefs::Prefs;
+use crate::reads::Got;
 use crate::saved::Written;
 use crate::{
     attach, board, composer, connect, details, dialogs, dictate, google, links, memory, new_task, reads, requests, rewind, rules, sidebar, task, thread,
@@ -112,6 +113,8 @@ pub enum Over {
     Import(TaskRef),
     /// Which message to go back to, and how.
     Rewind(TaskRef),
+    /// The tasks made from one prompt with this one, beside each other.
+    Compare(TaskRef),
     Projects,
     NewTask,
     AppMenu,
@@ -163,6 +166,8 @@ pub struct State {
     /// What the person chose to see; [`State::scope`] says what is seen.
     pub picked: Option<Scope>,
     pub open: Option<TaskRef>,
+    /// The open task, when the board leaves it out.
+    away: Option<(TaskRef, Arc<Task>)>,
     /// The open task is beside the board rather than over it.
     pub beside: bool,
     /// The window has the keyboard: what it shows is being looked at.
@@ -180,6 +185,7 @@ pub struct State {
     pub comments: HashMap<TaskRef, Review>,
     pub changes: crate::changes::Ui,
     pub code: crate::code::Ui,
+    pub compare: crate::compare::Ui,
     pub saved: crate::saved::Saved,
     pub dictation: dictate::Ui,
     pub pictures: attach::Pictures,
@@ -303,7 +309,34 @@ impl State {
     }
 
     pub fn task(&self, t: &TaskRef) -> Option<&Arc<Task>> {
-        self.board.tasks.get(&(t.host.clone(), t.id.clone()))
+        let away = || self.away.as_ref().filter(|(of, _)| of == t).map(|(_, task)| task);
+        self.board.tasks.get(&(t.host.clone(), t.id.clone())).or_else(away)
+    }
+
+    /// A task as its host has it, for what the board leaves out.
+    pub fn sought(&self, t: &TaskRef) -> Got<Task> {
+        self.read_as(&t.host, "tasks.get", json!({ "id": t.id }), None)
+    }
+
+    /// `task` with its review and summaries, which the board leaves out of those that are done.
+    pub fn whole(&self, task: &Arc<Task>) -> Arc<Task> {
+        if !task.detail_omitted {
+            return task.clone();
+        }
+        let Got::Is(had) = self.sought(&TaskRef::of(task)) else { return task.clone() };
+        Arc::new(Task { review: had.review.clone(), summaries: had.summaries.clone(), detail_omitted: false, ..(**task).clone() })
+    }
+
+    /// Finds the open task when the board leaves it out: a reviewer's thread that has ended, or one of an archived project.
+    fn seek(&mut self) -> bool {
+        let known = |t: &TaskRef| self.board.tasks.contains_key(&(t.host.clone(), t.id.clone()));
+        let Some(t) = self.open.clone().filter(|t| self.board.loaded && !known(t)) else { return self.away.take().is_some() };
+        let Got::Is(had) = self.sought(&t) else { return false };
+        if self.away.as_ref().is_some_and(|(of, _)| *of == t) {
+            return false;
+        }
+        self.away = Some((t.clone(), Arc::new(Task { host_id: t.host, ..(*had).clone() })));
+        true
     }
 
     pub fn host(&self, id: &str) -> Option<&Host> {
@@ -433,7 +466,7 @@ impl State {
                 | Over::Model(t)
                 | Over::Effort(t),
             ) => self.task(t).is_none(),
-            Some(Over::Context(t) | Over::Agents(t) | Over::Import(t) | Over::Rewind(t)) => self.task(t).is_none(),
+            Some(Over::Compare(t) | Over::Context(t) | Over::Agents(t) | Over::Import(t) | Over::Rewind(t)) => self.task(t).is_none(),
             Some(Over::Pick(pick)) => pick.task().is_some_and(|t| self.task(t).is_none()),
             Some(Over::Ask(ask)) => ask.task().is_some_and(|t| self.task(t).is_none()),
             Some(Over::Held(m)) => self.task(&m.task).is_none(),
@@ -517,7 +550,7 @@ impl State {
         changed |= links::poll(self, now, tx) | crate::dictate::poll(self, tx);
         self.pictures.tidy(now);
         changed |= self.sync_reads(now, tx);
-        changed |= self.follow_files(now);
+        changed |= self.seek() | self.follow_files(now);
         changed |= self.close_over_gone();
         changed |= self.ask_unmerged(tx);
         self.mark_seen();
@@ -535,7 +568,7 @@ impl State {
     }
 
     fn follow_files(&mut self, now: i64) -> bool {
-        crate::changes::follow(self, now) | crate::code::follow(self)
+        crate::changes::follow(self, now) | crate::code::follow(self) | crate::compare::follow(self, now)
     }
 
     /// Loads a page of the open thread's older items.

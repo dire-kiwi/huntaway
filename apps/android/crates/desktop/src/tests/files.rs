@@ -280,3 +280,106 @@ fn a_thread_without_a_repository_has_neither_tab() {
     settle(&mut rt);
     assert!(there(&rt, "task/tab/changes") && there(&rt, "task/tab/code"));
 }
+
+/// What the scene's hosts say of the compared tasks, but for `method`, which `with` answers.
+fn comparing(scene: &str, method: &'static str, with: impl Fn() -> Result<Value, CallError> + Send + Sync + 'static) -> (Runtime<State>, Calls) {
+    let mut rt = app(scene);
+    let calls = answering(&mut rt, move |called| match called {
+        _ if called == method => with(),
+        "git.taskDiff" => Ok(json!({ "available": true, "base": "main", "patch": PATCH, "untracked": [] })),
+        "tasks.fanout" => {
+            Ok(json!([{ "id": "b-11", "runs": 1 }, { "id": "b-12", "runs": 1, "branch": "ia/he-12", "uncommitted": [" M a.rs"], "uncommitted_count": 1 }]))
+        }
+        _ => Ok(Value::Null),
+    });
+    settle(&mut rt);
+    (rt, calls)
+}
+
+#[test]
+fn tasks_from_one_prompt_are_compared_side_by_side_or_one_at_a_time() {
+    let mut rt = app("board-badges");
+    rt.state.open_task(task_ref("b-12"));
+    rt.state.task.tab = Some(Tab::Details);
+    settle(&mut rt);
+    click(&mut rt, "details/compare");
+    assert!(shows(&rt, "Compare 2 tasks from one prompt"));
+
+    let mut rt = app("compare");
+    assert!(shows(&rt, "3 files changed between them") && shows(&rt, "12m 34s · 2 runs") && shows(&rt, "Found 1 serious issue"));
+    assert!(there(&rt, "compare/pick/b-11") && there(&rt, "compare/pick/b-12"));
+    click(&mut rt, "compare/One at a time");
+    assert!(there(&rt, "compare/pick/b-11") && !there(&rt, "compare/pick/b-12"));
+    press(&mut rt, Key::Right, Mods::NONE);
+    assert!(there(&rt, "compare/pick/b-12") && !there(&rt, "compare/pick/b-11"));
+    typed(&mut rt, "2");
+    assert!(there(&rt, "compare/pick/b-11"));
+    click(&mut rt, "compare/file/b-12/apps/desktop/src/board.rs");
+    assert!(there(&rt, "compare/pick/b-12"), "a file leads to the diff it is of");
+    typed(&mut rt, "|");
+    assert!(rt.state.prefs.split);
+    escape(&mut rt);
+    assert!(rt.state.over.is_none() && !shows(&rt, "Compare 2 tasks"));
+}
+
+#[test]
+fn one_of_them_is_picked_and_what_happens_to_the_others_is_chosen() {
+    let kept = || Ok(json!({ "results": [{ "id": "b-12", "key": "HE-12", "completed": true, "worktree": "kept", "notes": ["It has uncommitted changes."] }] }));
+    let (mut rt, calls) = comparing("compare", "tasks.pickFanout", kept);
+    click(&mut rt, "compare/pick/b-11");
+    assert!(shows(&rt, "Pick HE-11 (opus)?") && shows(&rt, "1 uncommitted change in its worktree: a.rs"));
+    click(&mut rt, "compare/branches");
+    click(&mut rt, "compare/go");
+    let how = json!({ "delete_branches": true, "close_prs": false, "discard_uncommitted": false });
+    assert_eq!(called(&calls, "tasks.pickFanout"), [json!({ "id": "b-11", "pick": how })]);
+    assert!(shows(&rt, "completed as Not done · worktree kept") && shows(&rt, "It has uncommitted changes."));
+    click(&mut rt, "compare/done");
+    assert!(!shows(&rt, "Picked HE-11") && shows(&rt, "Compare 2 tasks"));
+}
+
+#[test]
+fn a_pick_that_is_refused_says_why_and_escape_only_leaves_it() {
+    let (mut rt, _) = comparing("compare", "tasks.pickFanout", || Err(refused("A worktree is in use")));
+    click(&mut rt, "compare/pick/b-11");
+    click(&mut rt, "compare/go");
+    assert!(shows(&rt, "A worktree is in use"));
+    escape(&mut rt);
+    assert!(!shows(&rt, "A worktree is in use") && shows(&rt, "Compare 2 tasks"));
+}
+
+#[test]
+fn a_thread_that_the_board_leaves_out_is_asked_of_its_host() {
+    let mut rt = app("board");
+    let calls = answering(&mut rt, |method| {
+        Ok(match method {
+            "tasks.get" => json!({ "id": "r-9", "key": "HE-177-R", "title": "The review of HE-177", "kind": "review", "status": "done" }),
+            _ => Value::Null,
+        })
+    });
+    rt.state.open_task(task_ref("r-9"));
+    settle(&mut rt);
+    assert_eq!(called(&calls, "tasks.get"), [json!({ "id": "r-9" })]);
+    assert!(rt.state.task(&task_ref("r-9")).is_some() && !shows(&rt, "isn't on the board any more"));
+    escape(&mut rt);
+    assert!(rt.state.task(&task_ref("r-9")).is_none());
+
+    let _calls = answering(&mut rt, |_| Err(CallError { tag: "NotFound".into(), text: "No such task".into() }));
+    rt.state.open_task(task_ref("gone"));
+    settle(&mut rt);
+    assert!(shows(&rt, "This task isn't on the board any more."));
+}
+
+#[test]
+fn a_done_tasks_review_is_asked_for_when_it_is_opened() {
+    let mut rt = app("task-review");
+    let t = rt.state.open.clone().unwrap();
+    crate::scenes::change(&mut rt.state, &t.id, |t| (t.review, t.detail_omitted) = (None, true));
+    let _calls = answering(&mut rt, |method| {
+        Ok(match method {
+            "tasks.get" => json!({ "id": "x", "review": { "state": "passed", "summary": "All of it holds.", "thread_ids": ["r"], "thread_id": "r" } }),
+            _ => Value::Null,
+        })
+    });
+    settle(&mut rt);
+    assert!(shows(&rt, "All of it holds."));
+}

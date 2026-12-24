@@ -93,6 +93,11 @@ impl Reads {
         self.all.borrow_mut().insert(key, Read { payload, answer, asked: Some(0), ..Read::default() });
     }
 
+    /// Whether an answer of `method` that is there is about to be another.
+    pub fn renews(&self, method: &str) -> bool {
+        self.all.borrow().iter().any(|(key, read)| key.method == method && (read.stale || read.pending.is_some()))
+    }
+
     pub fn begin_drawing(&self) {
         self.drawing.set(self.drawing.get() + 1);
     }

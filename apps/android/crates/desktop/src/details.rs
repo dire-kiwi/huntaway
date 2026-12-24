@@ -807,7 +807,17 @@ fn fanout(of: &Of) -> Option<El> {
         let more = std::iter::once(label).chain(run_mark(t)).chain(board::cost(t.cost_usd).map(dim));
         task_line("fanout", t, t.id == task.id, more.collect())
     };
-    (tasks.len() > 1).then(|| section("Same prompt", tasks.iter().zip(named).map(line).collect()))
+    let all = crate::compare::count(s, task)?;
+    let to = TaskRef::of(task);
+    let said = format!("Compare all {all}");
+    let compare = ui::tap("details/compare", said.clone())
+        .gap(4.0)
+        .hover_brightness(1.4)
+        .help("Compare their work side by side, and pick one")
+        .child(ui::icon(&icons::GIT_COMPARE_ARROWS, 12.0, theme::faint()))
+        .child(dim(said))
+        .on_press(move |s: &mut State| crate::compare::open(s, to.clone()));
+    Some(section_with("Same prompt", Some(compare), tasks.iter().zip(named).map(line).collect()))
 }
 
 fn set(of: &Of) -> Option<El> {

@@ -85,7 +85,8 @@ pub fn badge(at: &str, t: &Task, b: &Badge, wide: bool) -> El {
             let (goes, t) = (goes.clone(), TaskRef::of(t));
             ui::tap(key, label).hover_brightness(1.4).on_press(move |s: &mut State| match &goes {
                 Goes::Task(id) => s.open_task(TaskRef { host: t.host.clone(), id: id.clone() }),
-                Goes::Compare | Goes::Nowhere => s.open_task(t.clone()),
+                Goes::Compare => crate::compare::open(s, t.clone()),
+                Goes::Nowhere => {}
             })
         }
     };

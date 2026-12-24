@@ -37,7 +37,7 @@ pub const CODE: TextStyle = TextStyle::new(12.0, 400.0).lh(19.0).mono();
 /// The answer of `git.taskDiff`.
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(default)]
-struct Answer {
+pub struct Answer {
     available: bool,
     reason: Option<String>,
     base: Option<String>,
@@ -47,6 +47,32 @@ struct Answer {
     untracked: Vec<String>,
     /// The branch, when the task has no worktree.
     branch: Option<String>,
+}
+
+impl Answer {
+    /// Why there is nothing to show, when there isn't.
+    pub fn none(&self) -> Option<String> {
+        (!self.available).then(|| format!("No changes to show: {}.", self.reason.as_deref().unwrap_or("not a git repository")))
+    }
+
+    pub fn commit_count(&self) -> usize {
+        self.commits.as_deref().unwrap_or_default().trim().lines().count()
+    }
+
+    fn files(&self) -> Vec<FileDiff> {
+        let patch = self.patch.as_deref().unwrap_or_default();
+        rune_kit::diff::parse(patch.split(CUT).next().unwrap_or(patch))
+    }
+}
+
+/// Has `diff` show what `got` says, each file folded as it is in `had`, or because it is long.
+pub fn fill(diff: &mut DiffState, got: &Answer, had: &HashMap<String, bool>) {
+    let files = got.files();
+    let folds: Vec<bool> = files.iter().map(|f| had.get(f.path()).copied().unwrap_or_else(|| f.additions() + f.deletions() > FOLDED)).collect();
+    diff.set_files(files);
+    for (i, _) in folds.iter().enumerate().filter(|(_, folded)| **folded) {
+        diff.set_collapsed(i, true);
+    }
 }
 
 /// Where a task's changes are read.
@@ -120,10 +146,10 @@ pub fn follow(s: &mut State, now: i64) -> bool {
     if s.changes.of.as_ref().is_some_and(|(of, had)| *of == t && Rc::ptr_eq(had, &got)) {
         return other;
     }
-    let patch = got.patch.as_deref().unwrap_or_default();
-    let files = rune_kit::diff::parse(patch.split(CUT).next().unwrap_or(patch));
     let ui = &mut s.changes;
     let had: HashMap<String, bool> = ui.diff.files().iter().enumerate().map(|(i, f)| (f.path().to_owned(), ui.diff.collapsed(i))).collect();
+    fill(&mut ui.diff, &got, &had);
+    let files = ui.diff.files();
     let paths: HashSet<&str> = files.iter().map(FileDiff::path).collect();
     ui.unread = got.untracked.iter().filter(|p| !paths.contains(p.as_str())).cloned().collect();
     let mut unread: Vec<String> = ui.unread.iter().cloned().collect();
@@ -132,11 +158,6 @@ pub fn follow(s: &mut State, now: i64) -> bool {
     let mut all = Files::new(files.iter().map(|f| f.path().to_owned()).chain(unread).collect(), &[], None);
     all.mark(&marks);
     ui.files = Rc::new(all);
-    let folds: Vec<bool> = files.iter().map(|f| had.get(f.path()).copied().unwrap_or_else(|| f.additions() + f.deletions() > FOLDED)).collect();
-    ui.diff.set_files(files);
-    for (i, _) in folds.iter().enumerate().filter(|(_, folded)| **folded) {
-        ui.diff.set_collapsed(i, true);
-    }
     ui.of = Some((t.clone(), got));
     only(s, &t);
     annotate(s, &t);
@@ -317,9 +338,8 @@ pub fn tab(s: &State, t: &TaskRef, task: &Task, width: f32) -> El {
         let said = got.refused().map_or_else(|| ui::spinner(18.0, theme::accent()), ui::error_text);
         return col().w_full().h_full().center().padding(24.0).child(said);
     };
-    if !got.available {
-        let why = got.reason.as_deref().unwrap_or("not a git repository");
-        return col().w_full().h_full().child(note(&format!("No changes to show: {why}.")));
+    if let Some(none) = got.none() {
+        return col().w_full().h_full().child(note(&none));
     }
     let both = width >= BOTH;
     let at = s.changes.places.get(t).and_then(|p| p.at.as_deref()).filter(|at| s.changes.files.paths().iter().any(|p| p == at));
@@ -411,7 +431,7 @@ fn first_change(f: &FileDiff) -> Option<usize> {
 }
 
 /// What the branch is compared with, and its commits.
-fn branch(got: &Answer) -> Option<El> {
+pub fn branch(got: &Answer, at: &str) -> Option<El> {
     let from = got.merge_base.as_deref().filter(|sha| !sha.is_empty()).map(|sha| {
         let sha: String = sha.chars().take(8).collect();
         let on = got.base.as_deref().unwrap_or("its base");
@@ -423,7 +443,7 @@ fn branch(got: &Answer) -> Option<El> {
     });
     let commits = got.commits.as_deref().map(str::trim).filter(|c| !c.is_empty()).map(|c| {
         let said = text(c.to_owned()).font(type_::KEY).color(theme::muted()).w_full().wrap().selectable(true);
-        ui::scroller("changes/commits").max_h(90.0).child(said)
+        ui::scroller(format!("changes/commits/{at}")).max_h(90.0).child(said)
     });
     let cut = got.patch.as_deref().is_some_and(|p| p.contains(CUT));
     let cut = cut.then(|| text("The diff is too big to show all of it.").key("cut").font(type_::FAINT).color(theme::amber()));
@@ -462,7 +482,7 @@ fn body(s: &State, got: &Answer, at: Option<&str>) -> El {
         let button = button.on_press(move |s: &mut State, tx: &mut Tx| crate::code::show(s, &open, None, tx));
         return col().key("changes/body").w_full().grow(1.0).items_start().child(said).child(row().px(16.0).child(button));
     }
-    let head = at.is_none().then(|| branch(got)).flatten();
+    let head = at.is_none().then(|| branch(got, "open")).flatten();
     let shape = col().key("changes/body").w_full().grow(1.0).min_h(0.0).children(head);
     if s.changes.diff.files().is_empty() {
         return shape.child(note(if s.changes.files.paths().is_empty() { "No changes yet." } else { "Only new files, which the diff doesn't show." }));

@@ -132,6 +132,27 @@ pub fn view(s: &State, t: &TaskRef, task: &Arc<Task>, reading: Option<&str>, wid
     body
 }
 
+/// What the review of `task` came to, and what it found: for where tasks are beside each other.
+pub fn verdict(s: &State, t: &TaskRef, task: &Arc<Task>, width: f32) -> Vec<El> {
+    let Some(r) = &task.review else { return vec![faint("Not reviewed yet")] };
+    let said = review_said(&s.board, task, r);
+    let ink = badges::ink(said.tone);
+    let head = ui::tap(format!("review/verdict/{}", t.id), said.headline.clone())
+        .gap(6.0)
+        .hover_brightness(1.4)
+        .help(format!("{}\n\nClick to open the review thread.", said.title))
+        .child(if r.state == "running" { ui::spinner(12.0, ink) } else { ui::icon(&icons::SCAN_SEARCH, 12.0, ink) })
+        .child(text(said.headline).font(type_::SMALL).color(ink))
+        .on_press(opens(t, review_thread(r)));
+    let parts = rules::parts(r);
+    let found = if parts.len() > 1 {
+        parts.iter().map(|p| reviewer(s, t, p, false, width)).collect()
+    } else {
+        findings(r.summary.as_deref(), &r.issues, r.state == "running", width)
+    };
+    std::iter::once(head).chain(found).collect()
+}
+
 fn again(s: &State, t: &TaskRef, task: &Task, title: &str) -> El {
     let who = t.clone();
     let look = Look { icon: Some(&icons::SCAN_SEARCH), busy: s.task.of(t, "review").is_some_and(Action::busy), disabled: task.running };

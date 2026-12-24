@@ -12,6 +12,7 @@ mod board;
 mod cards;
 mod changes;
 mod code;
+mod compare;
 mod complete;
 mod composer;
 mod connect;

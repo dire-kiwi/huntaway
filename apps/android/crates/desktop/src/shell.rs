@@ -7,7 +7,7 @@ use rune::{Cx, El, Key, KeyEvent, Tx, WindowPointerEvent, WindowPointerKind, col
 use rune_kit::Menu;
 
 use crate::state::{Over, Phase, State};
-use crate::{board, changes, code, connect, controls, dialogs, new_task, pens, requests, sidebar, stack, task, theme, ui};
+use crate::{board, changes, code, compare, connect, controls, dialogs, new_task, pens, requests, sidebar, stack, task, theme, ui};
 use huntaway_client::model::Status;
 
 /// What the mouse's buttons, or a finger, are doing.
@@ -108,6 +108,7 @@ fn whole(s: &State, cx: &mut Cx<State>, layer: &mut Vec<El>) -> El {
         Some(Over::Tracked(id, at)) => crate::details::tracked_menu(s, id, *at, layer),
         Some(Over::Asana(t)) => layer.extend(crate::links::view(s, t)),
         Some(Over::Rules(t)) => layer.push(crate::rules::view(s, t)),
+        Some(Over::Compare(t)) => layer.extend(crate::compare::view(s, t, (width, height))),
         Some(Over::Context(t)) => layer.extend(crate::context::view(s, t)),
         Some(Over::Agents(t)) => layer.push(crate::agents::menu(s, t)),
         Some(Over::Import(t)) => layer.extend(crate::memory::import_view(s, t)),
@@ -142,6 +143,9 @@ pub fn on_key(s: &mut State, k: &KeyEvent, tx: &mut Tx) -> bool {
     }
     if tx.text_focused() {
         return false;
+    }
+    if compare::on_key(s, k) {
+        return true;
     }
     if !over && (changes::on_key(s, k, tx) || code::on_key(s, k, tx)) {
         return true;

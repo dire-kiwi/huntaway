@@ -182,8 +182,12 @@ pub fn shown(s: &State, task: &Task) -> Tab {
 /// The task in `width` points.
 pub fn panel(s: &State, t: &TaskRef, width: f32, cx: &mut Cx<State>) -> El {
     let shell = col().h_full().fill(theme::bg());
-    let Some(task) = s.task(t).cloned() else {
-        let said = if s.board.loaded { ui::prose("This task isn't on the board any more.").w(280.0) } else { ui::spinner(22.0, theme::accent()) };
+    let Some(task) = s.task(t).map(|task| s.whole(task)) else {
+        let said = if s.board.loaded && s.sought(t).refused().is_some() {
+            ui::prose("This task isn't on the board any more.").w(280.0)
+        } else {
+            ui::spinner(22.0, theme::accent())
+        };
         let close = ui::icon_button("task/close", "Close (Esc)", &icons::X, 28.0).on_press(State::close_task);
         return shell.child(row().w_full().padding(10.0).justify_end().child(close)).child(col().w_full().grow(1.0).center().child(said));
     };

@@ -17,6 +17,7 @@ src/sidebar.rs     profiles, projects, the search for one, "This app"
 src/board.rs       the columns, the cards, and what moving one does
 src/task.rs        a task over the board or beside it; thread.rs, tools.rs, requests.rs and composer.rs are its thread
 src/changes.rs     a task's changes and the comments on them; code.rs its files; tree.rs the files beside either
+src/compare.rs     the tasks made from one prompt, beside each other
 src/saved.rs       what is written and not sent, in a file only you can read, for the next launch
 src/connect.rs     finding a board and pairing with it; keep.rs keeps its link in the system's keyring
 src/ui.rs          the building blocks; theme.rs the colours, icons.rs the icons (Lucide's, assets/LICENSE-lucide)
@@ -97,5 +98,6 @@ here:
 - A review is marked read once its task is open in the window that has the focus; the web asks only that it can be seen.
 - What a refused change of a task says is under the open task's header.
 - The composer's lists of commands and of projects and tasks are over its field, not at the caret.
+- Beside each other, compared tasks each scroll by themselves, under what is said of them.
 - Back in the Code tab also goes to the README that a folder opened with.
 - A picture or a file is saved with the system's dialog, where the web downloads it.

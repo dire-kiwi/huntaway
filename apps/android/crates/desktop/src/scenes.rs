@@ -141,6 +141,14 @@ pub(crate) const SCENES: &[Scene] = &[
         files::symbol(s);
         s.look = Look::Light;
     }),
+    ("compare", files::compared),
+    ("compare-light", |s| {
+        files::compared(s);
+        s.look = Look::Light;
+    }),
+    ("compare-one", files::compared_alone),
+    ("compare-pick", files::picking),
+    ("compare-picked", files::picked),
     ("thread-agents", talk::agents),
     ("thread-agents-open", talk::agents_open),
     ("thread-agents-menu", talk::agents_menu),

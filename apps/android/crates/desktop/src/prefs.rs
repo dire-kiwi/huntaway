@@ -42,6 +42,8 @@ pub struct Prefs {
     pub split: bool,
     /// The files that git ignores are listed too.
     pub ignored: bool,
+    /// Tasks that are compared are shown one at a time.
+    pub alone: bool,
 }
 
 impl Prefs {
