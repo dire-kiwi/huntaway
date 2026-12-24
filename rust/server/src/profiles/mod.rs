@@ -1,5 +1,6 @@
 //! Profiles: each with its own agent configs, projects and settings (docs/plan/03-domain.md).
 
+pub mod archives;
 pub mod checks;
 pub mod configs;
 pub mod limits;

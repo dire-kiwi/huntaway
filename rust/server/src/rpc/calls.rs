@@ -9,7 +9,8 @@ use crate::error::{Res, not_found, unavailable};
 use crate::git::{relocation, worktrees};
 use crate::hosts::devices;
 use crate::platform::config::Config;
-use crate::profiles::{self, configs};
+use crate::profiles::{self, archives, configs};
+use crate::prompts::project_defaults::{DEFAULT_MERGE, DEFAULT_REVIEW, DEFAULT_START};
 use crate::settings::{about, folders, host};
 use crate::tasks::{pens, refs};
 use crate::{agents, asana, board, projects, push, tasks, threads};
@@ -47,7 +48,8 @@ pub async fn call(app: &App, session: &Session, headers: &Headers, name: &str, p
             let p: HostUpdateSettingsPayload = arg(payload)?;
             one(&host::update(app, &p.patch)?)
         }
-        "host.listDir" => one(&folders::list(&app.config.home, payload["path"].as_str())?),
+        "host.defaultPrompts" => one(&json!({"start_prompt": DEFAULT_START, "review_prompt": DEFAULT_REVIEW, "merge_prompt": DEFAULT_MERGE})),
+        "host.listDirs" => one(&folders::list(&app.config.home, payload["path"].as_str())?),
         "devices.list" => one(&devices::list(app, session.device_id.clone())?),
         "devices.startPairing" => one(&devices::start_pairing(app)),
         "devices.stopPairing" => {
@@ -81,6 +83,11 @@ pub async fn call(app: &App, session: &Session, headers: &Headers, name: &str, p
         "configs.update" => {
             let p: ConfigsUpdatePayload = arg(payload)?;
             one(&configs::update(app, &p.id, &p.patch)?)
+        }
+        "configs.exportArchive" => one(&archives::export(app, payload["id"].as_str().unwrap_or_default()).await?),
+        "configs.importArchive" => {
+            let p: ConfigsImportArchivePayload = arg(payload)?;
+            one(&archives::import(app, &p.id, &p.archive, p.overwrite == Some(true)).await?)
         }
         "configs.models" => {
             let config = app.read(|t| configs::get(t, &id))?.ok_or_else(|| not_found("agent config", &id))?;
