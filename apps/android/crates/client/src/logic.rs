@@ -7,6 +7,7 @@ pub mod kanban;
 pub mod message;
 pub mod pages;
 pub mod query;
+pub mod relations;
 pub mod rows;
 pub mod thread;
 pub mod timeline;
