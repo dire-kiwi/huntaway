@@ -12,6 +12,7 @@ use serde_json::Value;
 use super::changes::{Change, Changes};
 use super::events::Events;
 use crate::error::Res;
+use crate::threads::live::Live;
 
 pub struct Db {
     connection: Mutex<Connection>,
@@ -22,6 +23,14 @@ pub struct Tx<'a> {
     connection: &'a Connection,
     events: RefCell<Vec<Value>>,
     changes: RefCell<Vec<Change>>,
+    said: RefCell<Vec<(String, Vec<Value>)>>,
+}
+
+/// Who is told of what was committed.
+pub struct Told<'a> {
+    pub events: &'a Events,
+    pub changes: &'a Changes,
+    pub live: &'a Live,
 }
 
 impl Deref for Tx<'_> {
@@ -41,6 +50,15 @@ impl Tx<'_> {
     /// Hands a change to the board's reactions (`lifecycle`), once this is committed.
     pub fn change(&self, change: Change) {
         self.changes.borrow_mut().push(change);
+    }
+
+    /// Tells who watches this thread of its new events, once they are committed.
+    pub fn say(&self, task: &str, events: &[Value]) {
+        self.said.borrow_mut().push((task.to_owned(), events.to_vec()));
+    }
+
+    fn over(connection: &Connection) -> Tx<'_> {
+        Tx { connection, events: RefCell::default(), changes: RefCell::default(), said: RefCell::default() }
     }
 }
 
@@ -87,20 +105,23 @@ impl Db {
         f(&self.connection.lock().unwrap_or_else(PoisonError::into_inner))
     }
 
-    pub fn tx<T>(&self, events: &Events, changes: &Changes, f: impl FnOnce(&Tx<'_>) -> Res<T>) -> Res<T> {
+    pub fn tx<T>(&self, told: &Told<'_>, f: impl FnOnce(&Tx<'_>) -> Res<T>) -> Res<T> {
         let _alone = Alone::enter();
         let mut connection = self.connection.lock().unwrap_or_else(PoisonError::into_inner);
         let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
-        let tx = Tx { connection: &transaction, events: RefCell::default(), changes: RefCell::default() };
+        let tx = Tx::over(&transaction);
         let done = f(&tx)?;
-        let Tx { events: said, changes: made, .. } = tx;
+        let Tx { events, changes, said, .. } = tx;
         transaction.commit()?;
         // Still holding the connection, so that no later commit is told first.
-        for event in said.into_inner() {
-            events.publish(event);
+        for event in events.into_inner() {
+            told.events.publish(event);
         }
-        for change in made.into_inner() {
-            changes.offer(change);
+        for (task, events) in said.into_inner() {
+            told.live.saved(&task, &events);
+        }
+        for change in changes.into_inner() {
+            told.changes.offer(change);
         }
         Ok(done)
     }
@@ -109,6 +130,6 @@ impl Db {
         let _alone = Alone::enter();
         let mut connection = self.connection.lock().unwrap_or_else(PoisonError::into_inner);
         let transaction = connection.transaction()?;
-        f(&Tx { connection: &transaction, events: RefCell::default(), changes: RefCell::default() })
+        f(&Tx::over(&transaction))
     }
 }

@@ -21,6 +21,9 @@ mod runs;
 mod serve;
 mod settings;
 mod tasks;
+#[cfg(test)]
+mod testing;
+mod threads;
 
 use std::process::ExitCode;
 

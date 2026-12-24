@@ -9,12 +9,13 @@ use crate::error::Res;
 use crate::platform::changes::Changes;
 use crate::platform::config::Config;
 use crate::platform::data_dir::DataDir;
-use crate::platform::db::{Db, Tx};
+use crate::platform::db::{Db, Told, Tx};
 use crate::platform::events::Events;
 use crate::platform::identity::Identity;
 use crate::platform::lock::{Lock, Locks};
 use crate::platform::migrations;
 use crate::settings;
+use crate::threads::live::Live;
 
 pub type App = Arc<Inner>;
 
@@ -25,6 +26,7 @@ pub struct Inner {
     pub db: Db,
     pub events: Events,
     pub changes: Changes,
+    pub live: Live,
     pub locks: Locks,
     pub http: reqwest::Client,
     pub about: settings::about::About,
@@ -61,6 +63,7 @@ impl Inner {
             db,
             events: Events::default(),
             changes: Changes::default(),
+            live: Live::default(),
             locks: Locks::default(),
             http,
             about,
@@ -72,7 +75,7 @@ impl Inner {
 
     /// One piece of work on the database, all of it or none.
     pub fn tx<T>(&self, f: impl FnOnce(&Tx<'_>) -> Res<T>) -> Res<T> {
-        self.db.tx(&self.events, &self.changes, f)
+        self.db.tx(&Told { events: &self.events, changes: &self.changes, live: &self.live }, f)
     }
 
     /// What the database has now, as one moment of it.

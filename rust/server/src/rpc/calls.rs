@@ -11,7 +11,7 @@ use crate::platform::config::Config;
 use crate::profiles::{self, configs};
 use crate::settings::{about, folders, host};
 use crate::tasks::{pens, refs};
-use crate::{asana, board, projects, tasks};
+use crate::{asana, board, projects, tasks, threads};
 
 fn local(config: &Config, host: &str) -> bool {
     let name = host.rsplit_once(':').filter(|(_, port)| port.bytes().all(|b| b.is_ascii_digit())).map_or(host, |(name, _)| name);
@@ -119,6 +119,15 @@ pub async fn call(app: &App, session: &Session, headers: &Headers, name: &str, p
         }
         "pens.thread" => one(&pens::root_thread(app, &word("profile_id"))?),
         "pens.penThread" => one(&pens::pen_thread(app, &id)?),
+
+        "threads.watch" => {
+            let p: ThreadsWatchPayload = arg(payload)?;
+            Ok(threads::watch(app, p.task_id, p.limit, p.since))
+        }
+        "threads.page" => {
+            let p: ThreadsPagePayload = arg(payload)?;
+            one(&threads::page(app, &p.task_id, p.before, p.limit)?)
+        }
 
         "tasks.list" => {
             let p: TasksListPayload = arg(payload)?;

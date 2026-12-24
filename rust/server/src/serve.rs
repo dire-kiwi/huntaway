@@ -12,6 +12,7 @@ pub async fn run(config: Config) -> Result<(), String> {
     let app = Inner::open(config, &progress).await?;
     crate::profiles::at_start(&app).map_err(|e| e.text())?;
     crate::projects::watch(&app);
+    crate::app::spawn("threads", crate::threads::pruning(app.clone()));
 
     let address = (app.config.host.trim_matches(['[', ']']).to_owned(), app.config.port);
     let listener = TcpListener::bind(&address).await.map_err(|e| format!("can't listen on {}:{}: {e}", address.0, address.1))?;
