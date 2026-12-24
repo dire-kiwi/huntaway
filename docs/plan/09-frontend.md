@@ -1370,20 +1370,17 @@ dictation has only been seen to ask for the microphone.
 
 ## The desktop app drawn with Rune
 
-`apps/android/crates/desktop` (HE-179): a first slice of the desktop app without a browser, beside the Electron shell and
-not in place of it. It connects to a board that runs already and has the board's columns (live, with cards moved by
-dragging or by their menu, and the same two questions before a move that leaves todos or unmerged work) and a task's
-thread (streaming, older pages, the composer, permissions, questions and plans), with the web board's keys, look and
-words. [Its README](../../apps/android/crates/desktop/README.md) says how to run it and what differs.
+`apps/android/crates/desktop` (HE-179): the desktop app without a browser, beside the Electron shell and not in place of
+it. It has what the web app shows and what the Electron shell does (it finds or starts this computer's server), with the
+web board's keys, look and words. [17-rust.md](17-rust.md#the-desktop-app) says how that was checked and what is left. [Its README](../../apps/android/crates/desktop/README.md) says how to run it and what differs.
 
 - It shares `crates/client` with the phone app. What the desktop needed went there with tests of its own, ported from
   `apps/web`: `logic/kanban.rs` (columns, search, where a dropped card lands), `logic/timeline.rs` and `logic/rows.rs` (a
   thread's rows, which the phone app now uses too), `logic/tools.rs` (what a tool call says).
 - Its tests and pictures need no screen: `src/scenes.rs` has the app's states and `src/tests.rs` works them with a mouse
   and keys, both in the `android` CI job.
-- Whether it goes on is the user's to decide. Still in the way of replacing Electron: a web view for plugins' pages on
-  Linux under Wayland (Rune can host only one that draws on its own connection, so not WebKitGTK), and a terminal (Rune
-  draws a grid of cells; the emulator behind it is the app's to bring).
+- Whether it takes Electron's place is the user's to decide. Still in the way: Rune has no web view, so a plugin's own
+  page opens in the browser and a task's browser is shown as pictures from its host.
 
 ## Tests
 

@@ -45,6 +45,28 @@ pub(crate) const SCENES: &[Scene] = &[
         crate::local::pretend(s, Some(Step { what: "Backing up the database".into(), more: Some(more.into()), part: Some(0.4) }));
     }),
     ("local-failed", |s| crate::local::pretend(s, None)),
+    ("welcome", |s| {
+        board(s);
+        let b = Arc::make_mut(&mut s.board);
+        (b.profiles, b.projects, b.tasks) = Default::default();
+        b.revision += 1;
+    }),
+    ("welcome-no-agents", |s| {
+        board(s);
+        let b = Arc::make_mut(&mut s.board);
+        (b.profiles, b.projects, b.tasks) = Default::default();
+        b.hosts.retain(|h| h.local);
+        b.hosts[0].agents = Some(false);
+        b.revision += 1;
+    }),
+    ("rehearsal", |s| {
+        board(s);
+        let b = Arc::make_mut(&mut s.board);
+        let host = b.hosts.iter_mut().find(|h| h.local).unwrap();
+        host.read_only = true;
+        host.rehearsal = Some(model::Rehearsal { from: "~/.local/share/issue-agent".into(), imported_at: iso(NOW - 3_600_000) });
+        b.revision += 1;
+    }),
     ("connect-looking", |s| {
         connect(s);
         s.connect.found.clear();

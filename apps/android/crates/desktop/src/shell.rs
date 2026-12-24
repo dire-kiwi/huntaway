@@ -10,7 +10,7 @@ use crate::page::{self, Page, Stands};
 use crate::state::{Over, Phase, State, Top};
 use crate::{
     analytics, board, changes, code, compare, connect, controls, dialogs, gallery, guide, inbox, learn, local, new_task, pens, plugins, project, projects,
-    requests, settings, setup, sidebar, stack, task, theme, ui, windows,
+    requests, settings, setup, sidebar, stack, task, theme, ui, welcome, windows,
 };
 use huntaway_client::logic::shortcuts::{self, Shortcut};
 use huntaway_client::model::Status;
@@ -90,6 +90,7 @@ fn whole(s: &State, cx: &mut Cx<State>, layer: &mut Vec<El>) -> El {
     let page = match (whole, &s.page) {
         (_, Page::Board) if let Some(p) = s.unready() => setup::view(s, p, board, cx).key("setup"),
         (Some(t), _) => task::panel(s, t, board, cx).w(board).key("page"),
+        (None, Page::Board) if welcome::is_new(s) => welcome::view(s, board).key("page"),
         (None, Page::Board) if s.prefs.threads => inbox::empty(s, board).key("page"),
         (None, Page::Board) => board::view(s, board, cx).key("board"),
         (None, Page::Settings(tab)) => settings::view(s, *tab, board).key("page"),
@@ -168,7 +169,10 @@ fn whole(s: &State, cx: &mut Cx<State>, layer: &mut Vec<El>) -> El {
             Top::Automation => layer.extend(crate::automations::editor(s, height)),
         }
     }
-    main
+    match welcome::rehearsal(s) {
+        Some(strip) => col().w_full().h_full().child(strip).child(main.grow(1.0).min_h(0.0).key("main")),
+        None => main,
+    }
 }
 
 /// The web board's keys (apps/web/src/shortcuts.ts), for what is here. None of them while a text field is typed in.

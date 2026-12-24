@@ -599,8 +599,19 @@ pub struct Host {
     pub settings: HostSettings,
     /// False on a host that runs no agents.
     pub agents: Option<bool>,
+    /// It shows a board that can't be changed.
+    pub read_only: bool,
+    /// The board that it is a copy of, to try a switch with.
+    pub rehearsal: Option<Rehearsal>,
     /// What it has that an older one may not.
     pub capabilities: Vec<String>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(default)]
+pub struct Rehearsal {
+    pub from: String,
+    pub imported_at: String,
 }
 
 /// How this app's session with one host is.

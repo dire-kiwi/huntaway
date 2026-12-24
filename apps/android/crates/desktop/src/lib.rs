@@ -42,6 +42,7 @@ pub mod icons;
 mod inbox;
 mod interactive;
 mod keep;
+mod lasso;
 mod learn;
 mod links;
 mod list;
@@ -87,6 +88,7 @@ mod ui;
 mod usage;
 mod vt;
 mod vt_input;
+mod welcome;
 mod windows;
 
 use std::ffi::OsStr;

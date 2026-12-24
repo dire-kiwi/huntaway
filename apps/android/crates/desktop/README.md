@@ -133,7 +133,8 @@ The triage view, a placeholder on the web, isn't here. Of what is:
   not sent stays in that window, until a later launch has it.
 - It has a light look. The web app is dark only. "This app" at the foot of the sidebar picks it.
 - Search lists what it finds in a menu under its field.
-- The board has no lasso. A stack's card is dragged by its tasks, not by the notes on
+- The lasso is drawn with Ctrl and the left button, from beside the cards: Rune says nothing of a drag of the right
+  one, which the web's uses. A stack's card is dragged by its tasks, not by the notes on
   what it is stacked on.
 - A list to pick a task or an account from is searched as it opens, where the web has the browser's own.
 - An error of a task's Details that belongs to no field is in one bar at the top.

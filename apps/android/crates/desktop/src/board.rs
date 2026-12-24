@@ -32,7 +32,7 @@ use crate::stack::{self, Dragged};
 use crate::state::{Over, State, TaskRef};
 use crate::theme::{self, type_};
 use crate::ui::{self, Kind, Look};
-use crate::{controls, details, gallery, graph, icons, list, new_task, project, sidebar};
+use crate::{controls, details, gallery, graph, icons, lasso, list, new_task, project, sidebar};
 
 pub const HEADER: f32 = 48.0;
 const GAP: f32 = 12.0;
@@ -67,6 +67,8 @@ pub struct Ui {
     pub queries: HashMap<Scope, Query>,
     /// The tasks that something is to be done with together.
     pub picked: Vec<TaskRef>,
+    /// The path that is being drawn round some.
+    pub lasso: Option<lasso::Lasso>,
     /// The open submenu of the open menu.
     pub sub: Option<&'static str>,
     pub search: TextEdit,
@@ -334,6 +336,8 @@ pub fn view(s: &State, width: f32, cx: &mut Cx<State>) -> El {
         .children(error)
         .child(body)
         .children(picked_bar(s))
+        .children(lasso::view(s))
+        .on_drag(lasso::drag)
 }
 
 /// What is done with the tasks that are picked.
@@ -357,7 +361,7 @@ fn picked_bar(s: &State) -> Option<El> {
             .py(8.0)
             .fill(theme::panel())
             .child(said)
-            .child(text("Ctrl+click picks more, Escape clears").font(type_::FAINT).color(theme::faint()))
+            .child(text("Ctrl+click picks more, Ctrl+drag beside the cards draws round some, Escape clears").font(type_::FAINT).color(theme::faint()))
             .child(spacer())
             .child(pen)
             .child(clear),

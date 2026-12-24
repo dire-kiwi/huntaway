@@ -118,7 +118,7 @@ fn runs_of(s: &mut State) -> Option<&mut Runs> {
     Some(&mut f.runs)
 }
 
-fn begin(s: &mut State, host: &str, had: Option<&Profile>, name: Option<&str>, tx: &mut Tx) {
+pub fn begin(s: &mut State, host: &str, had: Option<&Profile>, name: Option<&str>, tx: &mut Tx) {
     fill(s, host, had, name);
     tx.focus_when_shown("profile/name", true);
 }

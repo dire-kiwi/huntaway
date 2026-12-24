@@ -20,6 +20,7 @@ mod analytics;
 mod documents;
 mod files;
 mod hosts;
+mod lasso;
 mod learning;
 mod new_task;
 mod pages;
