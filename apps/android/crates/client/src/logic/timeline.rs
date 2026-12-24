@@ -16,6 +16,8 @@ pub enum Line {
     Thinking(Arc<Item>),
     /// Tool calls with nothing shown between them.
     Tools(Vec<Arc<Item>>),
+    /// A picture an agent made, or a page it drew.
+    Made(Arc<Item>),
     Notice(Arc<Item>),
     /// What a routine reported.
     Report(Arc<Item>),
@@ -35,6 +37,7 @@ impl Line {
             Self::User(it)
             | Self::Text(it)
             | Self::Thinking(it)
+            | Self::Made(it)
             | Self::Notice(it)
             | Self::Report(it)
             | Self::Suggestions(it)
@@ -53,6 +56,7 @@ impl Drawn for Line {
             (Self::User(a), Self::User(b))
             | (Self::Text(a), Self::Text(b))
             | (Self::Thinking(a), Self::Thinking(b))
+            | (Self::Made(a), Self::Made(b))
             | (Self::Notice(a), Self::Notice(b))
             | (Self::Report(a), Self::Report(b))
             | (Self::Suggestions(a), Self::Suggestions(b))
@@ -87,12 +91,23 @@ pub fn number(it: &Item, key: &str) -> Option<f64> {
     it.metadata.get(key)?.as_f64()
 }
 
+/// Whether a tool makes something that is shown in place of its call.
+fn makes(tool: &str) -> bool {
+    draws(tool) || matches!(tool, "mcp__images__generate_image" | "mcp__images__edit_image")
+}
+
+/// Whether what a tool makes is a page.
+pub fn draws(tool: &str) -> bool {
+    matches!(tool, "mcp__huntaway__html_render" | "mcp__issue_agent__html_render")
+}
+
 fn put(out: &mut Vec<Line>, it: &Arc<Item>) {
     let said = !it.text.trim().is_empty();
     let line: fn(Arc<Item>) -> Line = match it.kind_of.as_str() {
         "user_message" => Line::User,
         "assistant_message" if said && it.metadata.get("from_result") != Some(&Value::Bool(true)) => Line::Text,
         "reasoning" if said => Line::Thinking,
+        "tool_call" if makes(&super::thread::tool_name(it)) => Line::Made,
         "tool_call" => {
             if let Some(Line::Tools(run)) = out.last_mut() {
                 run.push(it.clone());
@@ -211,6 +226,7 @@ mod tests {
                 Line::Text(_) => "text",
                 Line::Thinking(_) => "thinking",
                 Line::Tools(c) => return format!("tools×{}", c.len()),
+                Line::Made(_) => "made",
                 Line::Notice(_) => "notice",
                 Line::Report(_) => "report",
                 Line::Suggestions(_) => "suggestions",
@@ -235,6 +251,8 @@ mod tests {
             item("t1", "tool_call", json!({ "name": "Bash" })),
             item("t2", "tool_call", json!({ "name": "Read" })),
             item("t3", "tool_call", json!({ "name": "Read", "parent_id": "t2" })),
+            item("t4", "tool_call", json!({ "name": "generate_image", "kind": "mcp", "server": "images" })),
+            item("t5", "tool_call", json!({ "name": "Bash" })),
             item("legacy:6", "assistant_message", text("done")),
             item("legacy:7", "assistant_message", json!({ "text": "done", "metadata": { "from_result": true } })),
             item("legacy:8", "turn_result", json!({ "ok": true, "metadata": { "num_turns": 1 } })),
@@ -243,7 +261,7 @@ mod tests {
             item("legacy:11", "notice", json!({ "code": "interrupted", "text": "x" })),
             item("legacy:12", "notice", json!({ "code": "routine_report", "text": "x" })),
         ];
-        assert_eq!(said(&timeline(&items, &[])), ["user", "notice", "thinking", "tools×2", "text", "end", "compact+end", "report"]);
+        assert_eq!(said(&timeline(&items, &[])), ["user", "notice", "thinking", "tools×2", "made", "tools×1", "text", "end", "compact+end", "report"]);
     }
 
     #[test]

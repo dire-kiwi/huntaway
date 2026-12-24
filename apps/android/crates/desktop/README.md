@@ -82,8 +82,9 @@ here:
 - A list to pick a task or an account from is searched as it opens, where the web has the browser's own.
 - An error of a task's Details that belongs to no field is in one bar at the top.
 - New task is a description, a title, a project and whether its agent starts.
-- A connection an assistant asks for is checked and skipped, not set up. Interactive replies (A2UI), images and HTML
-  pages are shown plainly or not at all. A mail written in HTML is shown as text.
+- Rune draws no HTML: a page an agent drew opens in the system's browser, in the sandbox that the web board has it in,
+  and a mail written in HTML is shown as text. Interactive replies (A2UI) aren't drawn yet.
+- The board's documents open in the browser.
 - Moving a task with unmerged work to Done asks first, as on the web, but the host says so a moment later, so it waits
   while you type, have a text field's menu open, hold a mouse button or have a task open over the board. Its Cancel has
   the focus. A task that was moved or deleted meanwhile isn't asked about.

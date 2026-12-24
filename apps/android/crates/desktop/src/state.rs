@@ -19,7 +19,9 @@ use serde_json::{Value, json};
 
 use crate::pick::{self, Pick};
 use crate::prefs::Prefs;
-use crate::{attach, board, composer, connect, details, dialogs, dictate, links, memory, new_task, reads, requests, rewind, rules, sidebar, task, thread};
+use crate::{
+    attach, board, composer, connect, details, dialogs, dictate, google, links, memory, new_task, reads, requests, rewind, rules, sidebar, task, thread,
+};
 
 /// A task by its host and id.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
@@ -119,6 +121,8 @@ pub enum Over {
     Effort(TaskRef),
     /// A picture, by its host, over everything.
     Picture(String, Attached),
+    /// How an assistant's Google account is connected.
+    Google(google::Of),
     /// Which mode a plan goes on in, by its request.
     PlanModes(String),
     Disconnect,
@@ -181,6 +185,7 @@ pub struct State {
     pub rules: rules::Ui,
     pub memory: memory::Ui,
     pub rewind: rewind::Ui,
+    pub google: google::Ui,
     pub waker: Option<Waker>,
     /// The link came with the launch or this is a scene or a test: nothing is kept.
     pub passing: bool,

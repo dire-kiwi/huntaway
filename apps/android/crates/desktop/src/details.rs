@@ -8,7 +8,7 @@ use huntaway_client::logic::badges::{harness_labels, on_github, plural, resoluti
 use huntaway_client::logic::board::{agent_waiting, ago, background_idle, epoch_ms, status_label};
 use huntaway_client::logic::details::{self as rules, Facts};
 use huntaway_client::logic::kanban::{duration, time_ago};
-use huntaway_client::logic::message::split_attachments;
+use huntaway_client::logic::message::{Attached, split_attachments};
 use huntaway_client::logic::query::{
     Kind as Label, dependency_queued, failed_checks, is_group_task, is_merged, labels, limit_queued, merge_awaits_approval, merge_queued, pr_checks,
     rejoins_merge, resets_in,
@@ -27,7 +27,7 @@ use crate::pick::{self, Pick};
 use crate::state::{Over, State, TaskRef};
 use crate::theme::{self, type_};
 use crate::ui::{self, Kind, Look};
-use crate::{badges, board, composer, controls, icons, links, markdown, rules as approval, task};
+use crate::{attach, badges, board, composer, controls, icons, links, markdown, rules as approval, task};
 
 const EDGE: f32 = 16.0;
 
@@ -352,11 +352,34 @@ fn rest(of: &Of) -> Vec<El> {
     }
     all.extend(goes(of, false));
     all.extend(f.code.then(|| worktree(of)));
+    all.extend(images(of));
     all.push(folding(s, "agent", "Agent", false, None, || agent(of)));
     if !f.assistant {
         all.push(ends(of));
     }
     all
+}
+
+/// The pictures that were made for the task.
+fn images(of: &Of) -> Option<El> {
+    if of.task.kind != "task" || of.task.project_id.is_none() {
+        return None;
+    }
+    let all = of.s.read_as::<Vec<Image>>(&of.t.host, "images.ofTask", json!({ "task_id": of.t.id }), None).is().cloned()?;
+    let one = |i: &Image| {
+        let file = Attached { id: i.id.clone(), name: i.name.clone(), path: String::new() };
+        row().key(i.id.clone()).child(attach::tile(of.s, &of.t.host, &file, &i.title, 92.0))
+    };
+    (!all.is_empty()).then(|| section("Images", vec![row().w_full().flex_wrap().gap(8.0).children(all.iter().map(one))]))
+}
+
+/// A picture of the project's gallery (`ProjectImage` in packages/contracts).
+#[derive(Clone, Debug, Default, serde::Deserialize)]
+#[serde(default)]
+struct Image {
+    id: String,
+    name: String,
+    title: String,
 }
 
 fn ends(of: &Of) -> El {

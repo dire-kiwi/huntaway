@@ -393,6 +393,8 @@ pub struct Project {
     pub profile_id: String,
     pub name: String,
     pub key: String,
+    /// Keys its tasks went by before.
+    pub former_keys: Vec<String>,
     pub repo_path: String,
     pub base_branch: Option<String>,
     /// The group it is listed under.

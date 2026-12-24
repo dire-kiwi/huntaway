@@ -9,14 +9,17 @@ use std::sync::Arc;
 
 use huntaway_client::ThreadView;
 use huntaway_client::logic::agents::{Subagent, subagents};
+use huntaway_client::logic::badges::wait_title;
 use huntaway_client::logic::board::{agent_waiting, background_idle};
 use huntaway_client::logic::fold::{Turn, finished_turns, fold};
-use huntaway_client::logic::message::{Segment, segments, split_attachments, user_text};
+use huntaway_client::logic::links::{kept_image, kept_page};
+use huntaway_client::logic::message::{Attached, Segment, segments, split_attachments, user_text};
 use huntaway_client::logic::rows::{Rows, same_thread};
-use huntaway_client::logic::thread::meta;
-use huntaway_client::logic::timeline::{Line, lines_of, message_id, number, timeline};
+use huntaway_client::logic::thread::{meta, tool_name};
+use huntaway_client::logic::time::Zone;
+use huntaway_client::logic::timeline::{Line, draws, lines_of, message_id, number, timeline};
 use huntaway_client::logic::turns::{Turns, has_turns};
-use huntaway_client::model::{Item, Status, Task};
+use huntaway_client::model::{AgentWait, Item, Status, Task};
 use rune::tok::TextStyle;
 use rune::{Cx, El, GrowthSpec, ScrollSpec, Tx, col, el, memo, row, text};
 
@@ -177,13 +180,13 @@ pub fn unfold(s: &mut State, t: &TaskRef, outer: &str, all: impl IntoIterator<It
 }
 
 /// What the list draws after the thread's lines.
-#[derive(Clone, PartialEq, Eq, Hash)]
+#[derive(Clone, PartialEq)]
 enum Tail {
     None,
     Preview,
     Working,
     /// The agent waits, for this.
-    Waiting(String),
+    Waiting(Arc<AgentWait>),
 }
 
 pub fn list_key(t: &TaskRef) -> String {
@@ -220,7 +223,7 @@ pub fn view(s: &State, t: &TaskRef, task: &Arc<Task>, width: f32, _: &mut Cx<Sta
         () if writing => Tail::Preview,
         () if !task.running || background_idle(task) => Tail::None,
         () => match agent_waiting(task) {
-            Some(w) => Tail::Waiting(w.reason.clone().unwrap_or_else(|| "something it started".into())),
+            Some(w) => Tail::Waiting(Arc::new(w.clone())),
             None => Tail::Working,
         },
     };
@@ -288,7 +291,7 @@ fn lines(s: &State, t: &TaskRef, task: &Arc<Task>, shown: Rc<Shown>, view: &Arc<
                 Some(_) => match (&tail, &agent) {
                     (_, Some(a)) => col().w_full().children(agents::ending(a, agents::spoke(&shown.rows.rows), width)),
                     (Tail::Preview, _) => col().w_full().busy(true).child(markdown::view(view.preview.as_deref().unwrap_or_default(), width, true)),
-                    (Tail::Waiting(why), _) => at_work(&format!("Waiting: {why}")),
+                    (Tail::Waiting(why), _) => waits(why, &s.zone),
                     _ => at_work("Working…"),
                 },
             };
@@ -313,17 +316,23 @@ fn one(s: &State, t: &TaskRef, beside: &Beside, (line, version): &(Line, u64), w
         Line::Request(r) => requests::version(s, t, r),
         Line::Suggestions(it) => cards::suggestions_version(s, t, it),
         Line::User(it) => attach::version(s, &t.host, &split_attachments(&it.text).1),
+        Line::Made(it) => attach::version(s, &t.host, &made(it).into_iter().collect::<Vec<_>>()),
         _ => 0,
     };
-    let tree = matches!(line, Line::Tools(_)).then_some(beside.task.worktree_path.as_deref()).flatten();
+    let tree = matches!(line, Line::Tools(_) | Line::Made(_)).then_some(beside.task.worktree_path.as_deref()).flatten();
     let folds = s.thread.folds(t, line);
     let id = format!("{}/{}/{key}", t.host, t.id);
-    let calls = if let Line::Tools(calls) = line { calls.as_slice() } else { &[] };
+    let calls = match line {
+        Line::Tools(calls) => calls.as_slice(),
+        Line::Made(call) => std::slice::from_ref(call),
+        _ => &[],
+    };
     let started: Vec<&Subagent> = beside.agents.iter().filter(|a| calls.iter().any(|c| c.id == a.id)).collect();
     let mark = if let Line::User(it) = line { going_back(t, beside, it) } else { None };
     let running = matches!(line, Line::Turn(_)) && beside.task.running;
     let mut more = DefaultHasher::new();
     (&started, mark.as_ref().map(|(said, _)| *said), running).hash(&mut more);
+    markdown::version().hash(&mut more);
     let draw = || match line {
         Line::User(it) => bubble(s, t, it, mark.map(|(_, e)| e)),
         Line::Text(it) => said(&it.text, width),
@@ -333,6 +342,12 @@ fn one(s: &State, t: &TaskRef, beside: &Beside, (line, version): &(Line, u64), w
             let own = |id: &str| started.iter().find(|a| a.id == id).map(|a| agents::line(s, t, a, width));
             tools::group(t, key, calls, tree, all, |id| s.thread.open(t, id), own)
         }
+        Line::Made(call) => match made(call) {
+            Some(f) if draws(&tool_name(call)) => page(t, call, f),
+            Some(f) => picture(s, t, call, &f, width),
+            // As any other call, while it runs and when it failed.
+            None => tools::group(t, key, std::slice::from_ref(call), tree, true, |id| s.thread.open(t, id), |_| None),
+        },
         Line::Notice(it) => notice(t, it, s.thread.open(t, key)),
         Line::Suggestions(it) => cards::suggestions(s, t, it),
         Line::Report(it) => report(s, t, it, width),
@@ -390,6 +405,31 @@ fn earlier(t: &TaskRef, busy: bool) -> El {
     row().w_full().justify_center().child(button)
 }
 
+/// What the agent waits for, with the pull request it watches.
+fn waits(w: &AgentWait, zone: &Zone) -> El {
+    let reason = w.reason.as_deref().filter(|r| !r.is_empty());
+    let said = reason.map_or_else(|| if w.pull_request.is_some() { "Waiting".to_owned() } else { "Waiting…".to_owned() }, |r| format!("Waiting: {r}"));
+    let font = TextStyle::new(12.5, 400.0);
+    let watched = w.pull_request.as_ref().map(|pr| {
+        let url = pr.url.clone();
+        let label = format!("watching #{}", pr.number);
+        let link = ui::tap("wait/pr", label.clone()).key("wait/pr").gap(4.0).hover_brightness(1.4).help(pr.url.clone());
+        link.child(text("·").font(font).color(theme::muted()))
+            .child(ui::icon(&icons::GIT_PULL_REQUEST, 11.0, theme::muted()))
+            .child(text(label).font(font).color(theme::muted()))
+            .on_press(move |_: &mut State, tx: &mut Tx| {
+                let _opened = tx.open_url(&url);
+            })
+    });
+    row()
+        .w_full()
+        .items_center()
+        .gap(8.0)
+        .child(ui::icon(&icons::HOURGLASS, 12.0, theme::muted()))
+        .child(text(said).font(font).color(theme::muted()).shrink().truncate().help(wait_title(w, zone)))
+        .children(watched)
+}
+
 pub fn at_work(said: &str) -> El {
     row()
         .w_full()
@@ -433,6 +473,47 @@ fn said(reply: &str, width: f32) -> El {
             .py(4.0),
     });
     col().w_full().children(parts)
+}
+
+/// The file that a call made, once it has.
+fn made(call: &Item) -> Option<Attached> {
+    let answer = call.result.as_ref().filter(|_| !matches!(call.status.as_str(), "failed" | "denied"))?;
+    if draws(&tool_name(call)) { kept_page(&answer.content) } else { kept_image(&answer.content) }
+}
+
+fn titled(call: &Item, or: &str) -> String {
+    tools::input(call)["title"].as_str().filter(|t| !t.is_empty()).unwrap_or(or).to_owned()
+}
+
+/// How high a picture in the thread is.
+const PICTURE: f32 = 288.0;
+
+fn picture(s: &State, t: &TaskRef, call: &Item, f: &Attached, width: f32) -> El {
+    let title = titled(call, "Generated image");
+    let said = text(title.clone()).key("title").font(type_::SMALL).color(theme::faint()).w_full().truncate();
+    col().w_full().items_start().gap(4.0).child(attach::made(s, &t.host, f, &title, (width, PICTURE))).child(said)
+}
+
+/// A page that an agent drew. Rune draws none, so it is opened in the browser.
+fn page(t: &TaskRef, call: &Item, f: Attached) -> El {
+    let title = titled(call, "Page");
+    let ((host, file, named), (from, saves)) = ((t.host.clone(), f.clone(), title.clone()), (t.host.clone(), f));
+    let look = Look { icon: Some(&icons::EXTERNAL_LINK), ..Look::default() };
+    let opens = ui::button(format!("page/{}/open", call.id), "Open in the browser", Kind::Secondary, look);
+    let save = ui::icon_button(format!("page/{}/save", call.id), "Download the page", &icons::DOWNLOAD, 26.0);
+    row()
+        .w_full()
+        .items_center()
+        .gap(10.0)
+        .px(14.0)
+        .py(10.0)
+        .radius(8.0)
+        .fill(theme::panel().alpha(0.6))
+        .border(1.0, theme::line())
+        .child(ui::icon(&icons::PANEL_TOP, 15.0, theme::muted()))
+        .child(text(title).font(type_::NAV).color(theme::fg()).w(0.0).grow(1.0).truncate())
+        .child(save.on_press(move |s: &mut State, tx: &mut Tx| attach::save_as(s, &from, &saves, tx)))
+        .child(opens.on_press(move |s: &mut State| attach::open_page(s, &host, &file, named.clone())))
 }
 
 /// A line that folds open to more: its button.

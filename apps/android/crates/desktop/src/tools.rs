@@ -37,7 +37,7 @@ fn glyph(of: Glyph) -> &'static Icon {
 }
 
 /// What a call was given, as the web board's tools name it: a file change is in fields of its own in an item.
-fn input(call: &Item) -> Value {
+pub fn input(call: &Item) -> Value {
     if call.input.as_object().is_some_and(|o| !o.is_empty()) {
         return call.input.clone();
     }

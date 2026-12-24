@@ -44,6 +44,7 @@ pub fn hand_busy(tx: &mut Tx) -> bool {
 
 pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     s.reads.begin_drawing();
+    crate::markdown::begin_drawing(s);
     theme::set_dark(s.look.is_dark(cx.system_dark()));
     let root = el().key("app").w_full().h_full().fill(theme::bg()).font(theme::type_::BODY);
     let root = root.on_window_focus(|s: &mut State, focused: bool, _: &mut Tx| {
@@ -119,6 +120,7 @@ fn whole(s: &State, cx: &mut Cx<State>, layer: &mut Vec<El>) -> El {
         Some(Over::Model(t)) => crate::models::models_menu(s, t, layer),
         Some(Over::Effort(t)) => crate::models::efforts_menu(s, t, layer),
         Some(Over::Picture(host, f)) => layer.push(crate::attach::lightbox(s, host, f, (width, height))),
+        Some(Over::Google(of)) => layer.push(crate::google::dialog(s, of)),
         Some(Over::PlanModes(id)) => requests::modes_menu(s, id, layer),
         Some(Over::Disconnect) => layer.push(sidebar::disconnect(s)),
     }

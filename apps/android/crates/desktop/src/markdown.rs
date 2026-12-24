@@ -1,13 +1,19 @@
 //! Markdown in the web board's look (the `prose` rules of apps/web/src/styles.css), over Rune's kit.
 
 use std::cell::RefCell;
+use std::hash::{DefaultHasher, Hash, Hasher};
+use std::rc::Rc;
+use std::sync::Arc;
 
+use huntaway_client::Board;
+use huntaway_client::logic::links::{Keys, document_path, task_keys};
+use huntaway_client::model::Task;
 use rune::tok::TextStyle;
 use rune::{El, Tx};
 use rune_kit::markdown::MissingImage;
-use rune_kit::{Markdown, MarkdownStyle};
+use rune_kit::{Markdown, MarkdownStyle, TextLink};
 
-use crate::state::State;
+use crate::state::{State, TaskRef};
 use crate::theme::{self, type_};
 use crate::ui;
 
@@ -53,6 +59,67 @@ thread_local! {
     static STYLES: RefCell<[Option<MarkdownStyle>; 2]> = const { RefCell::new([None, None]) };
 }
 
+/// The board whose tasks a text can name, and from where they are named.
+struct Around {
+    board: Arc<Board>,
+    keys: Rc<Keys>,
+    /// Changes with what the keys are.
+    version: u64,
+    near: Option<Arc<Task>>,
+    profile: Option<String>,
+}
+
+thread_local! {
+    static AROUND: RefCell<Option<Around>> = const { RefCell::new(None) };
+}
+
+/// Notes what the texts of the frame that begins can name.
+pub fn begin_drawing(s: &State) {
+    AROUND.with_borrow_mut(|had| {
+        let same = had.as_ref().filter(|a| Arc::ptr_eq(&a.board, &s.board)).map(|a| (a.keys.clone(), a.version));
+        let (keys, version) = same.unwrap_or_else(|| {
+            let keys = Keys::of(&s.board);
+            let one = |of: (&String, usize)| {
+                let mut h = DefaultHasher::new();
+                of.hash(&mut h);
+                h.finish()
+            };
+            let version = keys.keys().map(one).fold(0, u64::wrapping_add);
+            (Rc::new(keys), version)
+        });
+        let near = s.open.as_ref().and_then(|t| s.task(t)).cloned();
+        *had = Some(Around { board: s.board.clone(), keys, version, near, profile: s.profile().map(str::to_owned) });
+    });
+}
+
+/// Changes when a text may name other tasks than it did.
+pub fn version() -> u64 {
+    AROUND.with_borrow(|a| a.as_ref().map_or(0, |a| a.version))
+}
+
+const TASK: &str = "task:";
+
+/// The task that a link of ours means, and whether it is in the profile it was named with.
+fn meant<T>(link: &str, then: impl FnOnce(&Arc<Task>, bool) -> T) -> Option<T> {
+    let (profile, key) = link.strip_prefix(TASK)?.rsplit_once(':')?;
+    AROUND.with_borrow(|a| {
+        let a = a.as_ref()?;
+        let (task, qualified) = a.keys.find(&a.board, key, profile, a.near.as_deref(), a.profile.as_deref())?;
+        Some(then(task, qualified))
+    })
+}
+
+/// The tasks that a run of text names.
+fn tasks_in(run: &str) -> Vec<TextLink> {
+    let link = |n: huntaway_client::logic::links::Named<'_>| {
+        let to = format!("{TASK}{}:{}", n.profile, n.key);
+        let qualified = meant(&to, |_, qualified| qualified)?;
+        // A profile that has no such task isn't part of the link.
+        Some(TextLink::new(if qualified { n.at } else { n.key_at..n.at.end }, to))
+    };
+    task_keys(run).into_iter().filter_map(link).collect()
+}
+
 /// `text` in a column `width` points wide. `streaming` while more of it is still to come.
 pub fn view(text: &str, width: f32, streaming: bool) -> El {
     let look = STYLES.with(|all| all.borrow_mut()[usize::from(theme::dark())].get_or_insert_with(style).clone().text_width(width));
@@ -65,6 +132,8 @@ pub fn view(text: &str, width: f32, streaming: bool) -> El {
         .scroll_wide(true)
         .wrap_anywhere(true)
         .selectable(true)
+        .text_links(version(), tasks_in)
+        .link_help(|url| meant(url, |t, _| t.title.clone()))
         .on_link_tx(|s: &mut State, url: &str, tx: &mut Tx| open(s, url, tx))
         .build(&ui::kit())
         // The text is selected on with what is around it: a message is a part of its thread.
@@ -74,18 +143,28 @@ pub fn view(text: &str, width: f32, streaming: bool) -> El {
 
 /// A link in a message: a task of the board opens here, the web in the browser, and nothing else does.
 fn open(s: &mut State, url: &str, tx: &mut Tx) {
-    let path = url.strip_prefix(s.link.url.trim_end_matches('/')).unwrap_or(url);
+    if let Some(t) = meant(url, |t, _| TaskRef::of(t)) {
+        s.open_task(t);
+        return;
+    }
+    let base = s.link.url.trim_end_matches('/').to_owned();
+    if let Some(path) = document_path(url, &base) {
+        // As this board has it, whatever address its agent knew it by.
+        let _opened = tx.open_url(&format!("{base}{path}"));
+        return;
+    }
+    let path = url.strip_prefix(&base).unwrap_or(url);
     if let Some(id) = path.strip_prefix("/t/") {
         let id = id.split(['?', '#', '/']).next().unwrap_or(id);
         let here = s.open.as_ref().map(|t| t.host.clone());
         let found = s.board.tasks.values().filter(|t| t.id == id).max_by_key(|t| Some(&t.host_id) == here.as_ref());
-        if let Some(t) = found.map(|t| crate::state::TaskRef::of(t)) {
+        if let Some(t) = found.map(|t| TaskRef::of(t)) {
             s.open_task(t);
             return;
         }
     }
-    let whole = if path.starts_with('/') { format!("{}{path}", s.link.url.trim_end_matches('/')) } else { url.to_owned() };
-    if whole.starts_with("http://") || whole.starts_with("https://") {
+    let whole = if path.starts_with('/') { format!("{base}{path}") } else { url.to_owned() };
+    if whole.starts_with("http://") || whole.starts_with("https://") || whole.starts_with("mailto:") {
         let _opened = tx.open_url(&whole);
     }
 }

@@ -270,3 +270,101 @@ fn a_subagents_request_leads_to_its_thread() {
     click(&mut rt, "legacy:35/from");
     assert_eq!(rt.state.thread.viewing(&t()), Some("legacy:33:s4"));
 }
+
+/// Clicks a link in the thread's words.
+fn follow(rt: &mut Runtime<State>, words: &str) {
+    let link = shown(rt).into_iter().find(|e| e.role == "link" && e.accessible_name.as_deref() == Some(words)).unwrap_or_else(|| panic!("no link {words}"));
+    let [x, y, w, h] = link.rect;
+    rt.pointer_move(x + w / 2.0, y + h / 2.0);
+    rt.pointer_down(x + w / 2.0, y + h / 2.0);
+    rt.pointer_up(x + w / 2.0, y + h / 2.0);
+    settle(rt);
+}
+
+#[test]
+fn a_task_that_is_named_opens() {
+    let mut rt = app("thread-made");
+    let links: Vec<String> = shown(&rt).into_iter().filter(|e| e.role == "link").filter_map(|e| e.accessible_name).collect();
+    assert!(
+        links.ends_with(&["HE-165", "Work:RN-9", "HE-178", "the document", "https://example.com/rune"].map(str::to_owned)),
+        "{links:?}: not one that is code or that isn't there"
+    );
+    follow(&mut rt, "HE-178");
+    assert_eq!(rt.state.open, Some(task_ref("t-178")));
+    let mut rt = app("thread-made");
+    follow(&mut rt, "Work:RN-9");
+    assert_eq!(rt.state.open.as_ref().map(|t| t.host.as_str()), Some(crate::scenes::LAPTOP));
+}
+
+#[test]
+fn a_link_to_a_document_opens_on_this_board() {
+    let mut rt = app("thread-made");
+    follow(&mut rt, "the document");
+    follow(&mut rt, "https://example.com/rune");
+    assert_eq!(rt.take_url_requests(), [format!("{}/docs/work/d/plan", rt.state.link.url), "https://example.com/rune".to_owned()]);
+}
+
+#[test]
+fn what_an_agent_made_stands_for_its_call() {
+    let mut rt = app("thread-made");
+    assert!(shows(&rt, "The board, drawn") && shows(&rt, "Edited an image"), "a call that goes on is a call");
+    click(&mut rt, &format!("picture/{:032x}", 1));
+    assert!(matches!(&rt.state.over, Some(Over::Picture(_, f)) if f.name == "dog.png"));
+    escape(&mut rt);
+    let (tx, wakes) = channel();
+    rt.state.waker = Some(Arc::new(move || tx.send(()).unwrap_or_default()));
+    let calls = answering(&mut rt, |_| Ok(json!({ "data": huntaway_client::logic::base64::encode(b"<p>Hi</p>") })));
+    click(&mut rt, "page/p1/open");
+    let mut opened = Vec::new();
+    until(&mut rt, &wakes, "page", |rt| {
+        opened.extend(rt.take_path_requests());
+        !opened.is_empty()
+    });
+    assert_eq!(called(&calls, "attachments.get").last().unwrap()["name"], "board.html");
+    let opened = opened.remove(0).path;
+    let page = std::fs::read_to_string(&opened).unwrap();
+    assert!(page.contains("&lt;p&gt;Hi&lt;/p&gt;") && page.contains("The board, drawn"));
+    std::fs::remove_dir_all(opened.parent().unwrap()).unwrap();
+}
+
+#[test]
+fn the_pull_request_an_agent_waits_for_opens() {
+    let mut rt = app("thread-made");
+    assert!(shows(&rt, "Waiting: CI on the pull request"));
+    click(&mut rt, "wait/pr");
+    assert_eq!(rt.take_url_requests(), ["https://github.com/dire-kiwi/huntaway/pull/156"]);
+}
+
+#[test]
+fn googles_set_up_is_gone_through_and_the_request_looks_again() {
+    let mut rt = app("thread-services");
+    let calls = answering(&mut rt, |method| {
+        Ok(match method {
+            "assistant.google" => json!({ "connected": false, "host": "studio", "consent_port": 8000, "client_secret": { "path": "~/secret.json" } }),
+            "assistant.setupGoogle" => json!({ "connected": true, "account": "sam@example.com", "server": { "on": true }, "host": "studio" }),
+            _ => json!({ "connected": true }),
+        })
+    });
+    settle(&mut rt);
+    let key = shown(&rt).into_iter().filter_map(|e| e.key).find(|k| k.ends_with("/setup")).expect("a way to set it up");
+    reach(&mut rt, &key);
+    assert!(shows(&rt, "Not connected") && shows(&rt, "chmod 600 ~/secret.json"));
+    click(&mut rt, "google/setup");
+    assert!(shows(&rt, "Connected as sam@example.com") && !shows(&rt, "How to connect"));
+    click(&mut rt, "google/check");
+    assert_eq!(called(&calls, "assistant.google").last().unwrap()["check"], true);
+    click(&mut rt, "google/done");
+    assert_eq!(called(&calls, "threads.checkConnection"), [json!({ "task_id": TASK, "request_id": "legacy:44" })]);
+}
+
+#[test]
+fn a_tasks_pictures_are_in_its_details() {
+    let mut rt = app("task-details");
+    let calls = answering(&mut rt, |method| {
+        Ok(if method == "images.ofTask" { json!([{ "id": "g1", "name": "dog.png", "title": "A sheepdog" }]) } else { Value::Null })
+    });
+    rt.state.reread(&["images.ofTask"]);
+    settle(&mut rt);
+    assert_eq!(called(&calls, "images.ofTask")[0], json!({ "task_id": rt.state.open.as_ref().unwrap().id }));
+    assert!(shown(&rt).iter().any(|e| e.key.as_deref() == Some("picture/g1")));
+}

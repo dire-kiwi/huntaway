@@ -19,6 +19,8 @@ mod details;
 mod dialogs;
 mod dictate;
 mod flows;
+mod frame;
+mod google;
 mod graph;
 pub mod icons;
 mod keep;

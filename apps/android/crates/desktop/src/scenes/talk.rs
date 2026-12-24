@@ -342,3 +342,58 @@ pub(super) fn models(s: &mut State) {
     opened(s, |_| {});
     s.over = Some(Over::Model(task_ref(TASK)));
 }
+
+/// What an agent made, and what its words lead to, while it waits for a pull request.
+pub(super) fn made(s: &mut State) {
+    let kept = |id: u32, name: &str| format!("Kept at /data/attachments/{id:032x}/{name}. The user sees it.");
+    let call = |id: &str, server: &str, name: &str, title: &str, answer: Value| {
+        json!({ "id": id, "type": "tool_call", "kind": "mcp", "server": server, "name": name, "created_at": ago(5), "input": { "title": title, "prompt": "A sheepdog" },
+                "status": if answer.is_null() { "running" } else { "completed" }, "result": if answer.is_null() { Value::Null } else { json!({ "content": answer }) } })
+    };
+    let words = "HE-165 has the diffs and `HE-160` the picks: see Work:RN-9, home:HE-178 and HE-999.\n\nThe plan is in [the document](http://127.0.0.1:7879/docs/work/d/plan), and <https://example.com/rune> has more.";
+    put(
+        s,
+        json!([
+            { "id": "legacy:1", "type": "user_message", "created_at": ago(30), "text": "Draw it" },
+            call("i1", "images", "generate_image", "A sheepdog", kept(1, "dog.png").into()),
+            call("p1", "huntaway", "html_render", "The board, drawn", kept(2, "board.html").into()),
+            call("i2", "images", "edit_image", "A sheepdog at night", Value::Null),
+            { "id": "legacy:9", "type": "assistant_message", "created_at": ago(3), "text": words },
+        ]),
+        json!([]),
+    );
+    let picture = holds(s);
+    let answer = s.read(STUDIO, "attachments.get", json!({ "id": picture[0].id, "name": picture[0].name }), None);
+    if let Some(data) = answer.value() {
+        s.reads.put(STUDIO, "attachments.get", json!({ "id": format!("{:032x}", 1), "name": "dog.png" }), data.clone());
+    }
+    change(s, TASK, |t| {
+        t.agent_wait = Some(model::AgentWait {
+            reason: Some("CI on the pull request".into()),
+            until: ago(-20),
+            pull_request: Some(model::WaitPr { url: "https://github.com/dire-kiwi/huntaway/pull/156".into(), number: 156, ..model::WaitPr::default() }),
+            ..model::AgentWait::default()
+        });
+    });
+}
+
+/// What is left to do before an assistant has a Google account; with it, once `connected`.
+fn google(s: &mut State, connected: bool) {
+    services(s);
+    let status = json!({
+        "connected": connected, "account": connected.then_some("sam@example.com"), "problem": (!connected).then_some("No account is signed in."), "warnings": [],
+        "server": connected.then(|| json!({ "id": "google", "enabled": true, "on": true, "command": "uvx", "command_found": true })),
+        "client_secret": { "path": "~/.google_workspace_mcp/client_secret.json", "exists": false, "private": false }, "credentials_dir": "", "accounts": [],
+        "consent_command": "huntaway google-consent", "host": "studio", "consent_port": 8000, "verified": connected.then_some(true),
+    });
+    s.reads.put(STUDIO, "assistant.google", json!({ "profile_id": "work" }), status);
+    s.over = Some(Over::Google(crate::google::Of { host: STUDIO.into(), profile: "work".into(), asked: Some((task_ref(TASK), "legacy:44".into())) }));
+}
+
+pub(super) fn google_missing(s: &mut State) {
+    google(s, false);
+}
+
+pub(super) fn google_connected(s: &mut State) {
+    google(s, true);
+}

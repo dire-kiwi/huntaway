@@ -391,6 +391,11 @@ fn about_connection(s: &mut State, t: &TaskRef, r: &Request, method: &'static st
     );
 }
 
+/// Looks again whether what an assistant asks for is connected.
+pub fn check_connection(s: &mut State, t: &TaskRef, r: &Request) {
+    about_connection(s, t, r, "threads.checkConnection", "check");
+}
+
 fn connection(ask: &Ask, it: &Connection) -> El {
     let Ask { t, r, form, .. } = *ask;
     let open = ask.stand.open;
@@ -421,8 +426,12 @@ fn connection(ask: &Ask, it: &Connection) -> El {
     };
     let still = if form.checked.as_ref().is_some_and(|(there, _)| !there) { "Still not connected. " } else { "" };
     let watches = format!("{still}The board also looks every 30 seconds while this is open, and tells the assistant to carry on once it's connected.");
+    let (to, asks) = (t.clone(), r.clone());
+    let sets_up = Look { icon: Some(&icons::SETTINGS), busy: false, disabled: form.busy() };
+    let sets_up = ui::button(ask.key("setup"), &format!("Set up {}", it.name), Kind::Primary, sets_up);
     card.children(problem.map(|why| words(why.clone(), theme::amber_ink()).key("problem").mt(6.0)))
         .child(buttons([
+            sets_up.on_press(move |s: &mut State| crate::google::open(s, &to, &asks)),
             press("check", "Check again", Kind::Secondary, "threads.checkConnection", format!("Look again whether {} is connected", it.name)),
             press("skip", "Skip", Kind::Ghost, "threads.skipConnection", format!("The assistant carries on without {}", it.name)),
         ]))

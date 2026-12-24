@@ -17,7 +17,7 @@ use serde_json::{Value, json};
 
 use crate::state::{Over, State, TaskRef};
 use crate::theme::{self, type_};
-use crate::{composer, icons, ui};
+use crate::{composer, frame, icons, ui};
 
 /// The most a file can hold (`MAX_ATTACHMENT_BYTES`).
 const MOST: u64 = 10 << 20;
@@ -261,6 +261,68 @@ fn is_picture(name: &str) -> bool {
     matches!(kind.as_deref(), Some("png" | "jpg" | "jpeg" | "gif" | "webp" | "svg" | "bmp"))
 }
 
+/// A picture an agent made: as large as it is, up to `most` points either way, and its title under it.
+pub fn made(s: &State, host: &str, f: &Attached, title: &str, most: (f32, f32)) -> El {
+    let (to, of) = (host.to_owned(), f.clone());
+    // As high before it is read as after, so that the thread doesn't move under who reads it.
+    let frame = ui::tap(format!("picture/{}", f.id), format!("Open {title}"))
+        .center()
+        .h(most.1)
+        .max_w_full()
+        .clip_rounded(8.0)
+        .fill(theme::panel())
+        .help(title.to_owned());
+    let frame = frame.border(1.0, theme::line());
+    match s.pictures.of(s, host, f) {
+        Picture::Is(it) if it.image.size().is_some() => {
+            let (w, h) = it.image.size().map_or((1.0, 1.0), |[w, h]| (w as f32, h as f32));
+            let by = (most.0 / w).min(most.1 / h);
+            let shown = row().role("img").label(title.to_owned()).size(w * by, h * by).pixels(it.image.pixels());
+            frame.w(w * by).child(shown).on_press(move |s: &mut State| s.over = Some(Over::Picture(to.clone(), of.clone())))
+        }
+        Picture::Asking | Picture::Is(_) => frame.w(most.1).busy(true).child(ui::spinner(13.0, theme::faint())),
+        Picture::Refused | Picture::Not => frame.w(most.1).child(text(format!("{title} (unavailable)")).font(type_::SMALL).color(theme::faint())),
+    }
+}
+
+/// A picture as a square of `side` points, filled with it.
+pub fn tile(s: &State, host: &str, f: &Attached, title: &str, side: f32) -> El {
+    let (to, of) = (host.to_owned(), f.clone());
+    let frame = ui::tap(format!("picture/{}", f.id), format!("Open {title}"))
+        .center()
+        .size(side, side)
+        .clip_rounded(6.0)
+        .fill(theme::panel())
+        .border(1.0, theme::line());
+    let frame = frame.help(title.to_owned());
+    match s.pictures.of(s, host, f) {
+        Picture::Is(it) => frame.child(row().size(side - 2.0, side - 2.0).pixels_fit(it.image.pixels(), SurfaceFit::Fill)).on_press(move |s: &mut State| {
+            s.over = Some(Over::Picture(to.clone(), of.clone()));
+        }),
+        Picture::Asking => frame.busy(true).child(ui::spinner(13.0, theme::faint())),
+        Picture::Refused | Picture::Not => frame.help(format!("{title} (unavailable)")).child(ui::icon(&icons::IMAGE_OFF, 16.0, theme::faint())),
+    }
+}
+
+/// Reads a file, then saves it where the person says.
+pub fn save_as(s: &mut State, host: &str, f: &Attached, tx: &mut Tx) {
+    download(s, host, f, tx);
+}
+
+/// Reads a page that an agent drew, and opens it in the browser.
+pub fn open_page(s: &mut State, host: &str, f: &Attached, title: String) {
+    let Some(client) = s.client.clone() else { return };
+    let id = f.id.clone();
+    s.when(client.call(host, "attachments.get", payload(f)), move |s, answer, _| {
+        let html = answer.map(|a| data_of(&a).and_then(|bytes| String::from_utf8(bytes).ok()));
+        match html {
+            Ok(Some(html)) => frame::open(s, &id, &title, &html, frame::Ground::Board),
+            Ok(None) => s.say(format!("Couldn't read the page “{title}”: the host sent something else")),
+            Err(_) => s.say(format!("The page “{title}” isn't there any more.")),
+        }
+    });
+}
+
 /// A file as it is shown: a picture small, anything else by its name.
 fn thumb(s: &State, host: &str, f: &Attached) -> El {
     let (to, of) = (host.to_owned(), f.clone());
@@ -394,7 +456,11 @@ pub fn version(s: &State, host: &str, files: &[Attached]) -> u64 {
     for f in files.iter().filter(|f| is_picture(&f.name)) {
         match s.pictures.of(s, host, f) {
             Picture::Asking => 0u8,
-            Picture::Is(_) => 1,
+            // Its size comes once it is decoded.
+            Picture::Is(it) => {
+                it.image.size().hash(&mut h);
+                1
+            }
             Picture::Refused => 2,
             Picture::Not => 3,
         }

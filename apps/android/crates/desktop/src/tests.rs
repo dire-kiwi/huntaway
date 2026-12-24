@@ -1389,7 +1389,7 @@ fn a_handed_board_that_cant_be_used_never_leads_to_the_kept_one() {
 }
 
 /// Runs the app's frames, each after a wake of the client's, until `there`.
-fn until(rt: &mut Runtime<State>, wakes: &Receiver<()>, what: &str, there: impl Fn(&Runtime<State>) -> bool) {
+fn until(rt: &mut Runtime<State>, wakes: &Receiver<()>, what: &str, mut there: impl FnMut(&mut Runtime<State>) -> bool) {
     let end = Instant::now() + Duration::from_secs(60);
     loop {
         settle(rt);
@@ -1444,7 +1444,7 @@ fn a_real_board_is_used_and_forgotten() {
     let card = |t: &TaskRef| format!("card/{}/{}", t.host, t.id);
     let waiting = |t: &TaskRef, kind: &'static str| {
         let t = t.clone();
-        move |rt: &Runtime<State>| {
+        move |rt: &mut Runtime<State>| {
             rt.state.threads.get(&t).is_some_and(|v| v.requests.iter().any(|r| r.kind_of == kind && huntaway_client::logic::thread::is_open(r)))
         }
     };
