@@ -29,13 +29,13 @@ fn pick(args: &Value, names: &[&str]) -> Map<String, Value> {
 }
 
 /// What only looks isn't for anyone else to be stopped by; what acts is for one task at a time.
-fn may_act(run: &Caller, task: &Task, tool: &str) -> Result<(), String> {
+pub fn may_act(run: &Caller, task: &Task, tool: &str, what: &str) -> Result<(), String> {
     if task.kind == TaskKind::Review {
-        return Err(format!("{tool} isn't available to reviewers: they can only look at the desktop."));
+        return Err(format!("{tool} isn't available to reviewers: they can only look at {what}."));
     }
     if run.mode == PermissionMode::Plan {
         return Err(format!(
-            "{tool} isn't available in plan mode: until the user approves your plan (present it with ExitPlanMode), you can only look at the desktop."
+            "{tool} isn't available in plan mode: until the user approves your plan (present it with ExitPlanMode), you can only look at {what}."
         ));
     }
     Ok(())
@@ -230,7 +230,7 @@ async fn answer(u: &Use<'_>, tool: &str, args: &Value, caller: &Caller) -> Answe
     if !is_enabled(u.app) {
         return Err(u.off());
     }
-    may_act(caller, u.task, tool)?;
+    may_act(caller, u.task, tool, "the desktop")?;
     // One that ran is told of whatever the desktop is like now.
     if let Some(id) = text("op_id").filter(|o| !o.is_empty())
         && let Some(done) = u.op(id)?

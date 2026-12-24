@@ -12,9 +12,11 @@ name = "huntaway"
 path = "src/main.rs"
 
 [dependencies]
+aes = "0.8"
 aes-gcm = { version = "0.10", default-features = false, features = ["aes", "alloc"] }
 axum = { version = "0.8", default-features = false, features = ["http1", "tokio", "ws", "query"] }
 base64 = "0.22"
+cbc = "0.1"
 flate2 = "1"
 futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
 hex = "0.4"
@@ -25,18 +27,21 @@ icu_normalizer = "2"
 jiff = "0.2"
 libc = "0.2"
 p256 = { version = "0.13", features = ["ecdh", "ecdsa"] }
+pbkdf2 = { version = "0.12", default-features = false, features = ["hmac"] }
+psl = "2"
 rand = "0.9"
 regex = "1"
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "stream", "json", "socks"] }
 rusqlite = { version = "0.37", features = ["bundled", "backup", "limits"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["raw_value"] }
+sha1 = "0.10"
 sha2 = "0.10"
 tokio = { version = "1", features = ["full"] }
 tokio-stream = "0.1"
+tokio-tungstenite = "0.29"
 tower-http = { version = "0.6", features = ["compression-br", "compression-gzip", "compression-deflate", "cors"] }
 uuid = { version = "1", features = ["v4"] }
 
 [dev-dependencies]
 tokio = { version = "1", features = ["test-util"] }
-tokio-tungstenite = "0.29"

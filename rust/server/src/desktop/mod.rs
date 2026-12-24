@@ -1,6 +1,6 @@
 //! Computer use: agents drive this host's desktop through Cua Driver, one task at a time, where the user has turned it on.
 
-mod cua;
+pub mod cua;
 pub mod driver;
 pub mod tools;
 

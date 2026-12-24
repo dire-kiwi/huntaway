@@ -39,6 +39,7 @@ mod runs;
 mod serve;
 mod servers;
 mod settings;
+mod spaces;
 mod speech;
 mod tasks;
 mod telemetry;

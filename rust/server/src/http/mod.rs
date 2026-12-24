@@ -49,6 +49,8 @@ pub fn router(app: App) -> Router {
         .route("/api/otlp/{run}/v1/{signal}", axum::routing::post(crate::telemetry::otlp::take))
         .route("/api/browser/{ticket}", get(crate::browser::socket))
         .route("/api/lsp/{ticket}", get(crate::lsp::socket))
+        .route("/api/spaces/v/{ticket}/{*path}", any(crate::spaces::relay::relay))
+        .route("/api/spaces/v/{ticket}/", any(crate::spaces::relay::relay))
         .route("/api/terminal/{ticket}", get(crate::terminal::socket))
         .route("/plugins/{plugin}/{*path}", any(crate::plugins::route))
         .route("/api/{*rest}", any(unknown));

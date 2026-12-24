@@ -7,7 +7,8 @@ use super::{Answer, arg, one};
 use crate::app::App;
 use crate::contract::types::BrowserRole;
 use crate::error::{Res, defect};
-use crate::{analytics, browser, desktop, plugins, speech, telemetry, update};
+use crate::spaces::{sign_ins, teleport};
+use crate::{analytics, browser, desktop, plugins, spaces, speech, telemetry, update};
 
 pub async fn call(app: &App, session: &Session, name: &str, payload: Value) -> Res<Answer> {
     let nothing = || one(&Value::Null);
@@ -64,6 +65,34 @@ pub async fn call(app: &App, session: &Session, name: &str, payload: Value) -> R
         "desktop.check" => one(&desktop::check(app).await?),
         "desktop.frame" => one(&desktop::frame(app, arg(payload)?).await),
         "desktop.ops" => one(&desktop::ops(app, &word("task_id"))?),
+
+        "spaces.status" => one(&spaces::status(app).await?),
+        "spaces.create" => one(&spaces::create(app, arg(payload)?).await?),
+        "spaces.start" => one(&spaces::start(app, &word("id")).await?),
+        "spaces.stop" => one(&spaces::stop(app, &word("id")).await?),
+        "spaces.delete" => {
+            spaces::remove(app, &word("id")).await?;
+            nothing()
+        }
+        "spaces.syncAgents" => one(&spaces::sync_agents(app, &word("id")).await?),
+        "spaces.setAgentTools" => one(&spaces::set_agent_tools(app, payload["enabled"] == true).await?),
+        "spaces.view" => one(&spaces::view(app, &word("id"), payload["interactive"] != false).await?),
+        "spaces.signIn" => one(&sign_ins::sign_in(app, &word("id"), "board", &word("sign_in_id"), None, Default::default()).await?),
+        "signIns.list" => one(&app.read(|t| sign_ins::list(t, payload["profile_id"].as_str()))?),
+        "signIns.create" => one(&sign_ins::create(app, &arg(payload)?)?),
+        "signIns.update" => one(&sign_ins::update(app, &arg(payload)?)?),
+        "signIns.delete" => {
+            sign_ins::remove(app, &word("id"))?;
+            nothing()
+        }
+        "teleport.sources" => one(&teleport::sources(app).await?),
+        "teleport.sites" => one(&teleport::sites(app, &word("browser"), &word("profile")).await?),
+        "teleport.bring" => one(&teleport::bring(app, arg(payload)?).await?),
+        "teleport.imports" => one(&app.read(|t| teleport::imports(t, &word("id")))?),
+        "teleport.remove" => {
+            teleport::remove(app, &word("import_id")).await?;
+            nothing()
+        }
 
         "plugins.list" => one(&plugins::list(app).await),
         "plugins.page" => one(&plugins::page(app, &arg(payload)?, session).await?),

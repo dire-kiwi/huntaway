@@ -22,7 +22,7 @@ use rusqlite::Connection;
 use serde_json::{Value, json};
 
 use super::{Caller, IMAGES_SERVER, SERVERS, Told, Tool, no, schema};
-use crate::agents::access::{BOARD_SERVER, BROWSER_SERVER, DESKTOP_SERVER, GH_SERVER};
+use crate::agents::access::{BOARD_SERVER, BROWSER_SERVER, DESKTOP_SERVER, GH_SERVER, SPACES_SERVER};
 use crate::agents::claude::launch::SETTINGS_SERVER;
 use crate::app::App;
 use crate::contract::types::{Task, TaskKind, TaskType};
@@ -89,6 +89,9 @@ pub async fn run(app: &App, server: &str, tool: &Tool, args: Value, caller: &Cal
     }
     if server == DESKTOP_SERVER {
         return crate::desktop::tools::run(app, &tool.name, &args, caller).await;
+    }
+    if server == SPACES_SERVER {
+        return Box::pin(crate::spaces::tools::run(app, &tool.name, &args, caller)).await;
     }
     if server == IMAGES_SERVER {
         return images::run(app, tool, &args, caller).await;

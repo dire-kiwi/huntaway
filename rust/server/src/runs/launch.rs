@@ -263,7 +263,7 @@ pub(super) async fn common<'a>(app: &'a App, run: &'a Run, text: &str, codex: bo
     };
     let tmp = tmp::ensure(app, &task);
     crate::plugins::ready(app).await;
-    let served = mcp::served(app);
+    let served = mcp::Served { spaces: crate::spaces::are_available(app).await, ..mcp::served(app) };
     let granted = if acp { vec![] } else { grant_set(app, run, &task).await? };
     let here = |on: bool| on.then(|| app.identity.host_name.clone());
     let told = Told {

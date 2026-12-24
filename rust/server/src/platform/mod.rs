@@ -16,3 +16,4 @@ pub mod row;
 pub mod shell;
 pub mod text;
 pub mod time;
+pub mod ws;

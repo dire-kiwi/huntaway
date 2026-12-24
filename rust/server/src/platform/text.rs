@@ -81,6 +81,19 @@ pub fn hash(text: impl AsRef<[u8]>) -> String {
     hex::encode(sha2::Sha256::digest(text.as_ref()))
 }
 
+/// As a part of an address (JavaScript's `encodeURIComponent`).
+pub fn uri_component(s: &str) -> String {
+    let mut out = String::new();
+    for b in s.bytes() {
+        if b.is_ascii_alphanumeric() || b"-_.!~*'()".contains(&b) {
+            out.push(char::from(b));
+        } else {
+            let _ = std::fmt::Write::write_fmt(&mut out, format_args!("%{b:02X}"));
+        }
+    }
+    out
+}
+
 pub fn uuid() -> String {
     uuid::Uuid::new_v4().to_string()
 }
