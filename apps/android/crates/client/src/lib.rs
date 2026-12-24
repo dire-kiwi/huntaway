@@ -11,6 +11,7 @@ pub mod model;
 
 mod api;
 mod board;
+mod channel;
 mod conn;
 mod engine;
 mod find;
@@ -19,3 +20,4 @@ mod thread;
 mod wire;
 
 pub use api::*;
+pub use channel::{Channel, Door, Heard, Peer, Said};

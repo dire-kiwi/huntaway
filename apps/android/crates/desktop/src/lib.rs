@@ -50,6 +50,7 @@ mod sidebar;
 mod stack;
 mod state;
 mod task;
+mod terminal;
 #[cfg(test)]
 mod tests;
 mod theme;
@@ -57,6 +58,8 @@ mod thread;
 mod tools;
 mod tree;
 mod ui;
+mod vt;
+mod vt_input;
 
 use std::ffi::OsStr;
 
@@ -89,7 +92,7 @@ pub(crate) fn spec() -> AppSpec<State> {
 
 /// The app with what [`spec`] can't say, for its window and for tests.
 pub(crate) fn app() -> App<State> {
-    App::new(spec()).on_window_pointer(shell::on_pointer).on_popup_menu(|s: &mut State, menu, _| s.popup = Some(menu.clone()))
+    App::new(spec()).on_window_pointer(shell::on_pointer).on_ime(terminal::on_ime).on_popup_menu(|s: &mut State, menu, _| s.popup = Some(menu.clone()))
 }
 
 /// The board that [`BOARD`] hands over, or why it is none.

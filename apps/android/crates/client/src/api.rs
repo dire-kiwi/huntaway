@@ -4,6 +4,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use serde_json::{Value, json};
 
+use crate::channel::{Channel, Door, Peer, Peers};
 use crate::engine::{Engine, Slot};
 use crate::find;
 use crate::model::{Config, Host, Item, Pen, Profile, Project, Prompt, Request, Session, Task};
@@ -83,6 +84,11 @@ impl<T> Pending<T> {
         }
     }
 
+    /// The answer, waited for: for a thread that isn't the UI's.
+    pub(crate) fn wait(&self) -> Result<T, CallError> {
+        self.0.recv().unwrap_or_else(|_| Err(CallError::offline("The board went away.")))
+    }
+
     /// An answer that is already here, for tests and scenes.
     pub fn ready(answer: Result<T, CallError>) -> Self {
         let (tx, pending) = Self::channel();
@@ -118,7 +124,7 @@ pub struct Client(Arc<Kind>);
 
 enum Kind {
     Live(Engine),
-    Fake { board: Arc<Board>, on_call: Box<OnCall>, threads: Mutex<HashMap<(String, String), Slot>> },
+    Fake { board: Arc<Board>, on_call: Box<OnCall>, threads: Mutex<HashMap<(String, String), Slot>>, peers: Peers },
 }
 
 /// Keeps one thread streaming until dropped.
@@ -139,7 +145,7 @@ impl Client {
     /// A client with no server behind it, for tests and scenes: `board` never changes and `on_call` answers every call. It
     /// is given the host (`""` for the hub), the method and the payload; `update_task` reaches it as `tasks.update`.
     pub fn fake(board: Board, on_call: impl Fn(&str, &str, &Value) -> Answer + Send + Sync + 'static) -> Self {
-        Self(Arc::new(Kind::Fake { board: Arc::new(board), on_call: Box::new(on_call), threads: Mutex::default() }))
+        Self(Arc::new(Kind::Fake { board: Arc::new(board), on_call: Box::new(on_call), threads: Mutex::default(), peers: Peers::default() }))
     }
 
     /// What [`Client::watch`] shows of a fake client's thread from now on, its revision set here.
@@ -178,7 +184,7 @@ impl Client {
     /// [`Value::Null`].
     pub fn call(&self, host: &str, method: &str, payload: Value) -> Answer {
         match &*self.0 {
-            Kind::Live(engine) => engine.call(Some(host), method, payload, None),
+            Kind::Live(engine) => engine.caller().call(Some(host), method, payload, None),
             Kind::Fake { on_call, .. } => on_call(host, method, &payload),
         }
     }
@@ -186,8 +192,28 @@ impl Client {
     /// The same on the hub, whose host id need not be known yet.
     pub fn call_hub(&self, method: &str, payload: Value) -> Answer {
         match &*self.0 {
-            Kind::Live(engine) => engine.call(None, method, payload, None),
+            Kind::Live(engine) => engine.caller().call(None, method, payload, None),
             Kind::Fake { on_call, .. } => on_call("", method, &payload),
+        }
+    }
+
+    /// Opens a socket of its own to `host`, which tells `wake` whenever it brought something.
+    pub fn channel(&self, host: &str, door: Door, wake: Wake) -> Channel {
+        match &*self.0 {
+            Kind::Live(engine) => Channel::open(engine.caller().clone(), host, door, wake),
+            Kind::Fake { peers, .. } => {
+                let (channel, peer) = Channel::fake(host, door);
+                peers.lock().unwrap_or_else(PoisonError::into_inner).push(peer);
+                channel
+            }
+        }
+    }
+
+    /// The other ends of the channels a fake client has opened since the last time.
+    pub fn peers(&self) -> Vec<Peer> {
+        match &*self.0 {
+            Kind::Live(_) => Vec::new(),
+            Kind::Fake { peers, .. } => std::mem::take(&mut *peers.lock().unwrap_or_else(PoisonError::into_inner)),
         }
     }
 
@@ -195,7 +221,7 @@ impl Client {
     pub fn update_task(&self, host: &str, task: &str, patch: Value) -> Answer {
         let payload = json!({ "id": task, "patch": patch });
         match &*self.0 {
-            Kind::Live(engine) => engine.call(Some(host), "tasks.update", payload, Some((task.into(), patch))),
+            Kind::Live(engine) => engine.caller().call(Some(host), "tasks.update", payload, Some((task.into(), patch))),
             Kind::Fake { on_call, .. } => on_call(host, "tasks.update", &payload),
         }
     }

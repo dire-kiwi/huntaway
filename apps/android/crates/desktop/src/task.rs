@@ -19,7 +19,7 @@ use crate::action::{self, Action};
 use crate::state::{Over, State, TaskRef};
 use crate::theme::{self, type_};
 use crate::ui::{self, Kind, Look};
-use crate::{agents, background, changes, code, composer, context, details, dialogs, flows, icons, log, memory, review, thread};
+use crate::{agents, background, changes, code, composer, context, details, dialogs, flows, icons, log, memory, review, terminal, thread};
 
 /// How wide a task is shown at most, and from which width on it has the column of what matters.
 const WIDE: f32 = 1400.0;
@@ -41,6 +41,9 @@ pub enum Tab {
     Flow(String),
     /// What the approval rules asked about.
     Actions,
+    Terminal,
+    /// A tool of the host's in a terminal of its own, by its id.
+    Tool(String),
     Details,
 }
 
@@ -52,8 +55,9 @@ impl Tab {
             Self::Code => "Code",
             Self::Memory => "Memory",
             Self::Review => "Review",
-            Self::Flow(name) => name,
+            Self::Flow(name) | Self::Tool(name) => name,
             Self::Actions => "Actions",
+            Self::Terminal => "Terminal",
             Self::Details => "Details",
         }
     }
@@ -67,7 +71,7 @@ impl Tab {
 
     /// Whether the column of what matters stands beside it.
     fn has_column(&self) -> bool {
-        !matches!(self, Self::Memory | Self::Changes | Self::Code)
+        !matches!(self, Self::Memory | Self::Changes | Self::Code | Self::Terminal | Self::Tool(_))
     }
 }
 
@@ -168,7 +172,7 @@ fn tabs(s: &State, task: &Task) -> Vec<Tab> {
         .chain(rules::has_tab(task, s.project_of(task)).then_some(Tab::Review))
         .chain(flows)
         .chain(assistant.then_some(Tab::Actions))
-        .chain([Tab::Details])
+        .chain([Tab::Terminal, Tab::Details])
         .collect()
 }
 
@@ -176,7 +180,11 @@ fn tabs(s: &State, task: &Task) -> Vec<Tab> {
 pub fn shown(s: &State, task: &Task) -> Tab {
     let first = || if opening_tab(task) == "details" { Tab::Details } else { Tab::Thread };
     let tab = s.task.tab.clone().unwrap_or_else(first);
-    if tab == Tab::Thread || tabs(s, task).contains(&tab) { tab } else { Tab::Thread }
+    let there = match &tab {
+        Tab::Tool(id) => terminal::is_open(s, &TaskRef::of(task), id),
+        tab => *tab == Tab::Thread || tabs(s, task).contains(tab),
+    };
+    if there { tab } else { Tab::Thread }
 }
 
 /// The task in `width` points.
@@ -203,6 +211,8 @@ pub fn panel(s: &State, t: &TaskRef, width: f32, cx: &mut Cx<State>) -> El {
         Tab::Memory => memory::tab(s, t, &task, room),
         Tab::Review => whole("reviewed", review::tab(s, t, &task, room)),
         Tab::Flow(name) => whole(&tab.key(), flows::tab(s, t, &task, name, room)),
+        Tab::Terminal => whole("terminal", terminal::tab(s, t, &task, None, room)),
+        Tab::Tool(id) => whole(&format!("terminal/{id}"), terminal::tab(s, t, &task, Some(id), room)),
         Tab::Actions => whole("logged", log::tab(s, t, &task, room)),
         Tab::Details => whole("details", details::tab(s, t, &task, room, column)),
     };
@@ -210,7 +220,9 @@ pub fn panel(s: &State, t: &TaskRef, width: f32, cx: &mut Cx<State>) -> El {
     let held = talks.then(|| details::held_bar(s, t, &task, room)).flatten();
     let summary = (talks && of.is_none()).then(|| review::summary_bar(s, t, &task, room)).flatten();
     let behind = talks.then(|| background::banner(s, t, &task)).flatten();
-    let talk = col().key("talk").w(room).h_full().children(held).child(body).children(summary).children(behind).child(composer::view(s, t, &task));
+    let talk = col().key("talk").w(room).h_full().children(held).child(body).children(summary).children(behind);
+    // A terminal takes what is typed itself.
+    let talk = if matches!(tab, Tab::Terminal | Tab::Tool(_)) { talk } else { talk.child(composer::view(s, t, &task)) };
     let aside = column.then(|| {
         let beside = match of {
             Some(_) => review::aside(s, &task, ITEMS).unwrap_or_else(col),
@@ -245,7 +257,7 @@ fn strip(s: &State, task: &Task, tab: &Tab) -> El {
             .gap(5.0)
             .children(mark)
             .child(name)
-            .on_press(move |s: &mut State| s.task.tab = Some(t.clone()))
+            .on_press(move |s: &mut State| if t == Tab::Terminal { terminal::show(s, t.clone()) } else { s.task.tab = Some(t.clone()) })
     };
     row().key("task/tabs").role("tablist").label("Task").items_center().gap(2.0).children(tabs(s, task).into_iter().map(one))
 }
@@ -386,7 +398,7 @@ fn controls(s: &State, t: &TaskRef, task: &Arc<Task>, tab: &Tab) -> Vec<El> {
         None => ui::icon_button(REMIND, "Remind me", &icons::BELL, 28.0),
     };
     let bell = bell.on_press(move |s: &mut State| s.over = Some(Over::TaskReminder(who.clone())));
-    settles.into_iter().chain([bell]).chain(full).chain([strip(s, task, tab)]).chain(run_button(s, t, task)).collect()
+    settles.into_iter().chain([bell]).chain(full).chain([strip(s, task, tab)]).chain(terminal::buttons(s, t, tab)).chain(run_button(s, t, task)).collect()
 }
 
 const REMIND: &str = "task/remind-trigger";

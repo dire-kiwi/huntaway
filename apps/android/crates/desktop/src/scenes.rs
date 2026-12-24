@@ -141,6 +141,12 @@ pub(crate) const SCENES: &[Scene] = &[
         files::symbol(s);
         s.look = Look::Light;
     }),
+    ("terminal", panes::shell),
+    ("terminal-connecting", panes::connecting),
+    ("terminal-tool", panes::tool),
+    ("terminal-ended", panes::ended),
+    ("terminal-lost", panes::lost),
+    ("terminal-unavailable", panes::unavailable),
     ("compare", files::compared),
     ("compare-light", |s| {
         files::compared(s);
@@ -369,6 +375,7 @@ macro_rules! read {
 }
 
 pub(crate) mod files;
+mod panes;
 mod parts;
 mod talk;
 pub(crate) use parts::turns;

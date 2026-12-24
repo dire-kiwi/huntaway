@@ -17,6 +17,7 @@ use crate::state::{Look, Over, Phase, State, TaskRef};
 use crate::{SIZE, composer, details, thread};
 
 mod files;
+mod panes;
 mod parts;
 mod talk;
 mod write;

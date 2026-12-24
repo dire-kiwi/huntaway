@@ -17,6 +17,7 @@ src/sidebar.rs     profiles, projects, the search for one, "This app"
 src/board.rs       the columns, the cards, and what moving one does
 src/task.rs        a task over the board or beside it; thread.rs, tools.rs, requests.rs and composer.rs are its thread
 src/changes.rs     a task's changes and the comments on them; code.rs its files; tree.rs the files beside either
+src/terminal.rs    a task's terminal and its host's tools; vt.rs is the screen, vt_input.rs what keys and mouse send
 src/compare.rs     the tasks made from one prompt, beside each other
 src/saved.rs       what is written and not sent, in a file only you can read, for the next launch
 src/connect.rs     finding a board and pairing with it; keep.rs keeps its link in the system's keyring
@@ -60,6 +61,9 @@ In Changes, `j` and `k` go from file to file, `t` finds one, `n` comments on the
 side, and Escape goes back to all the files. After a click in the diff the arrow keys move a line at a time, and Enter
 comments on it. In Code, `t` finds a file, Alt+← goes back, and Escape closes the panel at the right.
 
+A terminal that was clicked takes every key, Escape too. Ctrl+C copies while something is selected in it, Ctrl+V and
+Shift+Insert paste, and Shift+Page Up and Page Down scroll it. Hold Shift to select in a program that has the mouse.
+
 ## Checking it
 
 - `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings` and `cargo test --workspace`.
@@ -72,13 +76,14 @@ comments on it. In Code, `t` finds a file, Alt+← goes back, and Escape closes 
   ```
 
 - Against a real server with the fake agent: `a_real_board_is_used_and_forgotten` in `src/tests.rs` says how. It pairs,
-  watches a change made elsewhere arrive, moves a card, sends a message, and answers a permission, a question and a plan.
+  watches a change made elsewhere arrive, moves a card, sends a message, and answers a permission, a question and a plan. `a_real_shell_is_typed_to` in
+  `src/tests/panes.rs` opens a task's terminal; it signs in with the board's token, as a paired device has no terminals.
 
 `screenshots/` has the same test board in this app and the web app: the board, a thread, and each kind of request.
 
 ## What differs from the web app
 
-Not here yet: settings, terminals, documents and plugins' pages, the assistant's brief and
+Not here yet: settings, a task's browser and its agent's desktop, documents and plugins' pages, the assistant's brief and
 routines, the editors of workflows and automations, Analytics, the Guide, Threads and the triage view. Of what is
 here:
 
@@ -99,5 +104,7 @@ here:
 - What a refused change of a task says is under the open task's header.
 - The composer's lists of commands and of projects and tasks are over its field, not at the caret.
 - Beside each other, compared tasks each scroll by themselves, under what is said of them.
+- A terminal's cursor blinks only while it has the keyboard. The tools that are open are forgotten when the app quits,
+  and their host ends them a while later.
 - Back in the Code tab also goes to the README that a folder opened with.
 - A picture or a file is saved with the system's dialog, where the web downloads it.
