@@ -48,6 +48,7 @@ pub fn router(app: App) -> Router {
         )
         .route("/api/lsp/{ticket}", get(crate::lsp::socket))
         .route("/api/terminal/{ticket}", get(crate::terminal::socket))
+        .route("/plugins/{plugin}/{*path}", any(crate::plugins::route))
         .route("/api/{*rest}", any(unknown));
     router = match ui::service(&app.config) {
         Some(ui) => router.fallback_service(ui),

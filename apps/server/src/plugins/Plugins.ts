@@ -19,7 +19,7 @@ import { IMPORTABLE, start, startMessage } from "./start.ts"
 
 export const PLUGIN_BODY_LIMIT = 32 * 1024 * 1024
 
-interface Loaded {
+export interface LoadedPlugin {
   readonly plugin: Plugin
   readonly parts: PluginParts | null
   readonly error: string | null
@@ -29,7 +29,7 @@ const failed = (plugin: string) => (e: PluginError) => new PluginFailed({ plugin
 
 export const pluginSession = (s: SessionShape): PluginSession => ({ kind: s.kind, device_id: s.device_id, scopes: [...s.scopes] })
 
-const info = (l: Loaded): PluginInfo => ({
+export const pluginInfo = (l: LoadedPlugin): PluginInfo => ({
   id: l.plugin.id,
   name: l.plugin.name,
   version: l.plugin.version,
@@ -133,7 +133,7 @@ export class Plugins extends Context.Service<Plugins, PluginsShape>()("huntaway-
         yield* servers.add(plugin.id, mcp.tools.map(registered))
       })
 
-      const loaded: Array<Loaded> = []
+      const loaded: Array<LoadedPlugin> = []
       for (const plugin of plugins) {
         const problem = pluginIdProblem(plugin.id) ?? (loaded.some((l) => l.plugin.id === plugin.id) ? `another plugin is called ${plugin.id}` : null)
         if (problem !== null) {
@@ -159,7 +159,7 @@ export class Plugins extends Context.Service<Plugins, PluginsShape>()("huntaway-
       const started = (id: string) => loaded.find((l) => l.plugin.id === id && l.parts !== null)?.parts ?? null
 
       return Plugins.of({
-        list: Effect.succeed(loaded.map(info)),
+        list: Effect.succeed(loaded.map(pluginInfo)),
         page: Effect.fn("Plugins.page")(function* (request, session) {
           const pages = started(request.plugin)?.pages
           const slotted =

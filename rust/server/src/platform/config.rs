@@ -145,6 +145,9 @@ pub struct Config {
     pub gh_bin: String,
     pub codex_bin: String,
     pub antigravity_bin: String,
+    pub node_bin: String,
+    /// The program that runs the plugins, for Node (`apps/server/src/plugin-host.ts`).
+    pub plugin_host: Option<String>,
     pub no_agents: bool,
     /// This program, which agents' hooks and helpers run too.
     pub exe: String,
@@ -335,6 +338,10 @@ impl Config {
             gh_bin: bin("gh-bin", "gh"),
             codex_bin: bin("codex-bin", "codex"),
             antigravity_bin: path_of(set("HUNTAWAY_ANTIGRAVITY_BIN")).unwrap_or_else(|| "agy".into()),
+            node_bin: path_of(set("HUNTAWAY_NODE")).unwrap_or_else(|| "node".into()),
+            plugin_host: path_of(set("HUNTAWAY_PLUGIN_HOST"))
+                .or_else(|| near("plugin-host.js"))
+                .or_else(|| source_dir.as_ref().map(|d| d.join("apps/server/src/plugin-host.ts").to_string_lossy().into_owned())),
             no_agents: on("no-agents"),
             exe,
             hubs: flag("hub").iter().flat_map(|l| l.split(',')).filter_map(untrailed).collect(),

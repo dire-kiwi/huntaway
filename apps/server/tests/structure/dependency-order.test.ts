@@ -8,7 +8,7 @@ const order: ReadonlyArray<string | ReadonlyArray<string>> = [
     " ",
   ),
   ["rpc", "http", "mcp/transport", "cli"],
-  ["Main.ts", "serve.ts", "bin.ts", "entry.ts", "codex-run.ts", "acp-run.ts", "mcp-stdio.ts", "speech-worker.ts", "disk-worker.ts"],
+  ["Main.ts", "serve.ts", "bin.ts", "entry.ts", "codex-run.ts", "acp-run.ts", "mcp-stdio.ts", "speech-worker.ts", "disk-worker.ts", "plugin-host.ts"],
 ]
 
 const placeOf = (path: string) => {

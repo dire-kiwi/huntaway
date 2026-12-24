@@ -87,6 +87,6 @@ pub async fn call(app: &App, session: &Session, name: &str, payload: Value) -> R
         }
         "checkpoints.cancelRewind" => one(&checkpoints::cancel_rewind(app, &task).await?),
 
-        _ => super::host::call(app, session, name, payload).await,
+        _ => Box::pin(super::host::call(app, session, name, payload)).await,
     }
 }

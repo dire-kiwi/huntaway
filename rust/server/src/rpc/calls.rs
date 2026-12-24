@@ -148,6 +148,6 @@ pub async fn call(app: &App, session: &Session, headers: &Headers, name: &str, p
             }
             one(&tasks::update(app, &p.id, &p.patch, &session.actor()).await?)
         }
-        _ => super::threads::call(app, session, name, payload).await,
+        _ => Box::pin(super::threads::call(app, session, name, payload)).await,
     }
 }

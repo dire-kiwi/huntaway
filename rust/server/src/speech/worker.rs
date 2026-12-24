@@ -90,8 +90,10 @@ impl Library {
                 if found.is_null() {
                     return Err(format!("transcribe.cpp has no {}", $name.to_string_lossy()));
                 }
+                #[expect(clippy::missing_transmute_annotations, reason = "the type is what each is given to")]
                 // SAFETY: it is this function, whose type in this version is the one it is given to.
-                unsafe { std::mem::transmute::<*mut c_void, _>(found) }
+                let function = unsafe { std::mem::transmute(found) };
+                function
             }};
         }
         let struct_size: unsafe extern "C" fn(c_int) -> u64 = find!(c"transcribe_abi_struct_size");

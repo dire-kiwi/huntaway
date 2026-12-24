@@ -6,6 +6,7 @@ const ENTRY_FILES = new Set([
   "apps/server/src/codex-run.ts",
   "apps/server/src/acp-run.ts",
   "apps/server/src/mcp-stdio.ts",
+  "apps/server/src/plugin-host.ts",
   "apps/server/src/speech-worker.ts",
   "apps/web/src/main.tsx",
 ])

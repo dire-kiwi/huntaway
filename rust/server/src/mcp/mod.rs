@@ -166,7 +166,8 @@ pub fn served(app: &Inner) -> Served {
         let tools = SERVERS.get(IMAGES_SERVER).into_iter().flat_map(|s| &s.tools).map(|t| t.name.clone()).collect();
         PluginServer { name: IMAGES_SERVER.into(), pre_approved: true, tools }
     });
-    Served { gh: true, settings: true, plugins: images.into_iter().collect(), ..Served::default() }
+    let plugins = images.into_iter().chain(crate::plugins::servers(app)).collect();
+    Served { gh: true, settings: true, plugins, ..Served::default() }
 }
 /// What the board's own server says of itself to a thread's agent.
 pub fn manifest(app: &Inner, task: &Task) -> Value {
@@ -198,6 +199,18 @@ fn rpc_error(id: &Value, code: i64, message: &str) -> Value {
     json!({"jsonrpc": "2.0", "id": id, "error": {"code": code, "message": message}})
 }
 
+/// What a plugin's server answers: `said` is what it says of itself, `tools` those it offers this run.
+pub fn plugins_answer(app: &Inner, server: &str, (id, method, params): (&Value, &str, &Value), said: Option<String>, tools: &[Tool]) -> Value {
+    if method == "tools/list" {
+        let one = |t: &Tool| json!({"name": t.name, "description": t.description, "inputSchema": t.input, "annotations": {"readOnlyHint": t.read_only}});
+        return result(id, json!({"tools": tools.iter().map(one).collect::<Vec<_>>()}));
+    }
+    let mut done = answer(app, "", server, Audience::Thread, (id, method, params), None);
+    if let Some(said) = said.filter(|_| method == "initialize") {
+        done["result"]["instructions"] = said.into();
+    }
+    done
+}
 /// Answers what a client of a run's asks besides calling a tool.
 fn answer(app: &Inner, run: &str, server: &str, audience: Audience, request: (&Value, &str, &Value), account: Option<&str>) -> Value {
     let (id, method, params) = request;

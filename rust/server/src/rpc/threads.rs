@@ -290,6 +290,6 @@ pub async fn call(app: &App, session: &Session, name: &str, payload: Value) -> R
         "workflows.runsOfTask" => one(&engine::runs_of_task(app, &word("task_id"))?),
         "workflows.stopRun" => one(&json!({"stopped": engine::stop_run(app, &id).await?})),
 
-        _ => super::git::call(app, session, name, payload).await,
+        _ => Box::pin(super::git::call(app, session, name, payload)).await,
     }
 }

@@ -196,6 +196,7 @@ export default defineConfig({
           "apps/server/src/codex-run.ts",
           "apps/server/src/acp-run.ts",
           // HE-89: the speech engine's process.
+          "apps/server/src/plugin-host.ts",
           "apps/server/src/speech-worker.ts",
           "apps/server/src/mcp-stdio.ts",
           "apps/server/src/Main.ts",

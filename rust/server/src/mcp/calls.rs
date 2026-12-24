@@ -186,7 +186,7 @@ pub async fn ask_rule(app: &App, caller: &Caller, name: &str, input: &Value, rul
     if decision["behavior"] == "allow" { Ok(()) } else { Err(no(decision["message"].as_str().unwrap_or("denied"))) }
 }
 
-async fn own_call(app: &App, call: &Call, tool: Option<&'static Tool>) -> Done {
+async fn own_call(app: &App, call: &Call, tool: Option<&Tool>) -> Done {
     let name = call.tool.as_str();
     let args = tool.map_or(Ok(Value::Null), |t| schema::check_names(t, &call.args))?;
     let caller = app.read(|t| {
@@ -315,7 +315,8 @@ fn unrecorded(tool: &str, e: &crate::error::Error) -> Done {
     Err(no(format!("The board couldn't record this {tool} call, so it wasn't run (call it again): {}", e.text())))
 }
 async fn execute(app: &App, call: &Call) -> Done {
-    let tool = find(&call.server, &call.tool);
+    let plugins = crate::plugins::tool(app, &call.server, &call.tool);
+    let tool = find(&call.server, &call.tool).or(plugins.as_ref());
     let args = match &call.answer {
         None => call.args.clone(),
         Some(a) => {

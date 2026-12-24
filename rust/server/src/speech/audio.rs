@@ -17,7 +17,7 @@ pub fn problem(bytes: &[u8]) -> Option<&'static str> {
     }
 }
 pub fn samples(bytes: &[u8]) -> Vec<f32> {
-    bytes.chunks_exact(2).map(|b| f32::from(i16::from_le_bytes([b[0], b[1]])) / 32768.0).collect()
+    bytes.as_chunks().0.iter().map(|b| f32::from(i16::from_le_bytes(*b)) / 32768.0).collect()
 }
 /// Pieces of at most that many samples, each cut where it is quietest near its end.
 pub fn pieces(mut left: &[f32], most: usize) -> Vec<&[f32]> {

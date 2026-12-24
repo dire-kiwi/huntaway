@@ -21,7 +21,7 @@ mod workflows;
 use rusqlite::Connection;
 use serde_json::{Value, json};
 
-use super::{Caller, IMAGES_SERVER, Told, Tool, no, schema};
+use super::{Caller, IMAGES_SERVER, SERVERS, Told, Tool, no, schema};
 use crate::agents::access::{BOARD_SERVER, GH_SERVER};
 use crate::agents::claude::launch::SETTINGS_SERVER;
 use crate::app::App;
@@ -73,6 +73,9 @@ fn prepared(server: &str, tool: &str, mut args: Value) -> Value {
 }
 
 pub async fn run(app: &App, server: &str, tool: &Tool, args: Value, caller: &Caller) -> Told<Value> {
+    if !SERVERS.contains_key(server) {
+        return crate::plugins::run_tool(app, server, &tool.name, args, caller).await;
+    }
     let args = prepared(server, &tool.name, args);
     schema::check(tool, &args)?;
     if server == GH_SERVER {

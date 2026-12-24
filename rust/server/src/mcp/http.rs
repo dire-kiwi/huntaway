@@ -19,6 +19,7 @@ use crate::http::json as reply;
 use crate::info;
 use crate::platform::text::{secs, uuid};
 use crate::platform::time;
+use crate::plugins;
 
 const RETRY_MS: u32 = 5000;
 const KEEPALIVE: std::time::Duration = secs(20);
@@ -115,7 +116,8 @@ fn resume(app: &App, run: &str, server: &str, last: &str) -> Response {
 pub async fn serve(State(app): State<App>, Path((run, server)): Path<(String, String)>, headers: HeaderMap, request: Request) -> Response {
     let nothing = || reply(StatusCode::NOT_FOUND, &json!({"error": "not found"}));
     let text = |name: header::HeaderName| headers.get(name).and_then(|v| v.to_str().ok()).unwrap_or_default();
-    if !SERVERS.contains_key(&server) {
+    let is_plugins = !SERVERS.contains_key(&server);
+    if is_plugins && !plugins::serves(&app, &server) {
         return nothing();
     }
     if !text(header::AUTHORIZATION).strip_prefix("Bearer ").is_some_and(|secret| app.identity.is_run_secret(&run, secret)) {
@@ -140,13 +142,17 @@ pub async fn serve(State(app): State<App>, Path((run, server)): Path<(String, St
         return not_allowed();
     }
     let bad = |code: i64, why: &str| reply(StatusCode::BAD_REQUEST, &rpc_error(&Value::Null, code, why));
-    let body = axum::body::to_bytes(request.into_body(), MOST).await.ok();
+    let most = if is_plugins { plugins::most(&app, &server) } else { MOST };
+    let body = axum::body::to_bytes(request.into_body(), most).await.ok();
     let Some(body) = body.and_then(|b| serde_json::from_slice::<Value>(&b).ok()) else { return bad(PARSE_ERROR, "Parse error") };
     if body.is_array() {
         return bad(INVALID_REQUEST, "batches aren't supported");
     }
     let Message::Request { id, method, params } = message(&body) else { return StatusCode::ACCEPTED.into_response() };
     if method != "tools/call" {
+        if is_plugins {
+            return reply(StatusCode::OK, &plugins::answer(&app, &run, &server, (id, method, params)).await);
+        }
         let account = settings.github_account.as_deref().and_then(Account::parse).map(|a| a.name());
         return reply(StatusCode::OK, &answer(&app, &run, &server, Audience::recorded(&settings), (id, method, params), account.as_deref()));
     }
