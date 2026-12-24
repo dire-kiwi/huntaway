@@ -11,10 +11,13 @@ pub const MAX_OUTPUT: usize = 64 * 1024 * 1024;
 /// What points git at a repository, which a program it runs may have been given for another.
 pub const LOCATION_VARS: [&str; 6] = ["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_OBJECT_DIRECTORY", "GIT_COMMON_DIR", "GIT_NAMESPACE"];
 
+/// What git was asked to do, or why it wasn't done, in words for the user.
+pub type Tried<T> = Result<T, String>;
+
 #[derive(Clone, Copy)]
 pub struct Git<'a> {
-    app: &'a Inner,
-    dir: &'a str,
+    pub app: &'a Inner,
+    pub dir: &'a str,
 }
 /// Git in a folder.
 pub fn git<'a>(app: &'a Inner, dir: &'a str) -> Git<'a> {
@@ -38,8 +41,12 @@ impl Git<'_> {
     }
     /// What it wrote, when it went well.
     pub async fn ok(&self, args: &[&str]) -> Res<String> {
-        let out = self.run(args).await?;
-        if out.ok() { Ok(out.stdout) } else { Err(failed(format!("git {}: {}", head(&args.join(" "), 200), out.stderr.trim()))) }
+        self.out(args).await.map_err(failed)
+    }
+    /// The same, for work whose failures are told in words.
+    pub async fn out(&self, args: &[&str]) -> Tried<String> {
+        let out = self.command(args).run().await?;
+        if out.ok() { Ok(out.stdout) } else { Err(format!("git {} failed: {}", head(&args.join(" "), 200), out.stderr.trim())) }
     }
     /// Without the lines' last break and the spaces around it; none when it failed or wrote nothing.
     pub async fn says(&self, args: &[&str]) -> Option<String> {
@@ -83,6 +90,13 @@ impl Git<'_> {
         let real = |p: &str| canonical(p).unwrap_or_else(|| p.to_owned());
         let dir = real(dir);
         self.worktrees().await.is_some_and(|all| all.iter().any(|(d, _)| canonical(d).as_deref() == Some(&dir)))
+    }
+
+    pub async fn merge_base(&self, a: &str, b: &str) -> Option<String> {
+        self.says(&["merge-base", a, b]).await
+    }
+    pub async fn remotes(&self) -> Vec<String> {
+        self.ok(&["remote"]).await.unwrap_or_default().lines().filter_map(some).collect()
     }
 
     pub async fn valid_branch_name(&self, name: &str) -> bool {

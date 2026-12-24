@@ -2,6 +2,7 @@
 //! (`GET /api/rpc`) a stream waits for its reader to take each chunk; over HTTP (`POST /api/rpc`) it doesn't.
 
 mod calls;
+mod git;
 pub mod session;
 mod threads;
 

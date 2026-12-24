@@ -3,7 +3,7 @@
 use crate::app::App;
 use crate::contract::types::{Status, Task, TaskKind};
 use crate::error::Res;
-use crate::git::{base, restack};
+use crate::git::{base, restack, status_scripts};
 use crate::permissions::repo::Scope;
 use crate::platform::changes::{Actor, Change};
 use crate::tasks::{lanes::is_merged, stack_threads, tmp};
@@ -29,7 +29,7 @@ async fn task_changed(app: &App, before: Option<&Task>, after: Option<&Task>, ca
         log("starting what waited", runs::start_unblocked(app, task.project_id.as_deref()).await);
     }
     if let Some(merged) = after.filter(|t| is_merged(t) && before.is_none_or(|b| !is_merged(b))) {
-        restack::dependants(app, merged).await;
+        log("restacking what lands after it", restack::dependants(app, merged).await);
     }
     log("a stack's title", agents::stack_titles::changed(app, before, after));
     for thread in stack_threads::settle(app, before, after).await? {
@@ -49,6 +49,12 @@ async fn task_changed(app: &App, before: Option<&Task>, after: Option<&Task>, ca
     if moved && now.status == Status::Done {
         base::keep_starts(app, id).await;
     }
+    if now.pr_url.is_some() && before.and_then(|b| b.pr_url.as_ref()) != now.pr_url.as_ref() {
+        log("its pull request's stack", github::stacks::link(app, id));
+    }
+    if let Some(before) = before.filter(|_| moved) {
+        log("the scripts of its status", status_scripts::changed(app, now, before.status));
+    }
     if moved || was_running != now.running {
         tmp::changed(app, now);
     }
@@ -67,7 +73,7 @@ async fn react(app: &App, change: Change) -> Res<()> {
         Change::RunExited { run, task, exit, error_tail } => {
             let ended = runs::ends::ended(app, &run, &task, &exit, &error_tail).await;
             base::keep_starts(app, &task).await;
-            restack::after_run(app, &task).await;
+            log("its restack", restack::after_run(app, &task));
             ended
         }
         Change::Task { before, after, cause, notes } => task_changed(app, before.as_deref(), after.as_deref(), &cause, &notes).await,

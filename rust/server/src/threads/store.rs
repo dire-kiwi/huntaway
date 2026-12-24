@@ -135,6 +135,10 @@ pub fn seq(c: &Connection, task: &str) -> Res<i64> {
 pub fn item(c: &Connection, task: &str, id: &str) -> Res<Option<Entry>> {
     Ok(items(c, "task_id = ? AND id = ?", [task, id])?.pop())
 }
+/// The number of a thread's first message to its agent.
+pub fn first_user_message(c: &Connection, task: &str) -> Res<Option<i64>> {
+    c.one("SELECT MIN(write_no) FROM thread_items WHERE task_id = ? AND +type = 'user_message'", [task])
+}
 pub fn request(c: &Connection, task: &str, id: &str) -> Res<Option<Value>> {
     Ok(jsons(c, "SELECT data FROM thread_requests WHERE task_id = ? AND id = ?", [task, id])?.pop())
 }
@@ -426,9 +430,6 @@ pub fn messaged_since(c: &Connection, task: &str, at: &str) -> Res<bool> {
 /// Whether anything was said to the agent after this write.
 pub fn moved_on(c: &Connection, task: &str, write_no: i64) -> Res<bool> {
     Ok(c.count("SELECT EXISTS(SELECT 1 FROM thread_items WHERE task_id = ? AND +type = 'user_message' AND write_no > ?)", params![task, write_no])? == 1)
-}
-pub fn first_user_message(c: &Connection, task: &str) -> Res<Option<i64>> {
-    c.one("SELECT MIN(write_no) FROM thread_items WHERE task_id = ? AND +type = 'user_message'", [task])
 }
 /// What was said to the profile's agents in a time, by task.
 pub fn user_messages_between(c: &Connection, profile: &str, from: &str, to: &str) -> Res<Vec<(String, Entry)>> {

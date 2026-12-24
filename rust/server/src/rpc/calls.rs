@@ -6,6 +6,7 @@ use super::{Answer, Headers, Session, arg, one};
 use crate::app::App;
 use crate::contract::types::*;
 use crate::error::{Res, not_found};
+use crate::git::{relocation, worktrees};
 use crate::hosts::devices;
 use crate::platform::config::Config;
 use crate::profiles::{self, configs};
@@ -65,7 +66,7 @@ pub async fn call(app: &App, session: &Session, headers: &Headers, name: &str, p
             one(&profiles::update(app, &p.id, &p.patch).await?)
         }
         "profiles.delete" => {
-            profiles::delete(app, &id)?;
+            worktrees::delete_profile(app, &id).await?;
             nothing()
         }
         "profiles.asanaTasks" => {
@@ -97,10 +98,10 @@ pub async fn call(app: &App, session: &Session, headers: &Headers, name: &str, p
         }
         "projects.update" => {
             let p: ProjectsUpdatePayload = arg(payload)?;
-            one(&projects::update(app, &p.id, &p.patch).await?)
+            one(&relocation::update(app, &p.id, &p.patch).await?)
         }
         "projects.delete" => {
-            projects::delete(app, &id).await?;
+            worktrees::delete_project(app, &id).await?;
             nothing()
         }
 

@@ -9,11 +9,11 @@ pub fn entries(text: &str) -> impl Iterator<Item = &str> {
     text.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with('#'))
 }
 
-fn pattern_error(line: &str) -> Option<String> {
+pub fn pattern_error(line: &str) -> Option<String> {
     let pattern = line.strip_prefix('!').unwrap_or(line);
     pattern.split('/').any(|p| p == "..").then(|| format!("{pattern}: patterns are relative to the repository, without .."))
 }
-fn folder_error(line: &str) -> Option<String> {
+pub fn folder_error(line: &str) -> Option<String> {
     if line.starts_with(['/', '~']) {
         return Some(format!("{line}: folders are relative to the repository"));
     }

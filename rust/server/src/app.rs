@@ -36,6 +36,10 @@ pub struct Inner {
     pub runs: crate::runs::state::Runs,
     pub tools: crate::agents::tools::State,
     pub asks: crate::permissions::State,
+    pub moves: crate::git::relocation::Moves,
+    pub status_scripts: crate::git::status_scripts::Waiting,
+    pub restacks: crate::git::restack::Pending,
+    pub links: crate::github::stacks::Links,
     /// The port it listens on, once it does.
     port: AtomicU16,
 }
@@ -77,6 +81,10 @@ impl Inner {
             runs: Default::default(),
             tools: Default::default(),
             asks: Default::default(),
+            moves: Default::default(),
+            status_scripts: Default::default(),
+            restacks: Default::default(),
+            links: Default::default(),
             port,
         }))
     }

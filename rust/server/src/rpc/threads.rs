@@ -6,13 +6,13 @@ use super::{Answer, Session, arg, one};
 use crate::agents::{approvals, context, prompt, stack_titles, tools};
 use crate::app::App;
 use crate::contract::types::*;
-use crate::error::{Res, defect};
+use crate::error::Res;
 use crate::permissions::{self, questions};
 use crate::profiles::usage;
 use crate::runs;
 use crate::tasks::{self, repo, stack_threads};
 
-/// The methods here, or a defect: the last place a name is looked for in.
+/// The methods here, or those of git and GitHub.
 #[allow(clippy::too_many_lines, clippy::wildcard_imports)] // A table of the methods, each with its own payload.
 pub async fn call(app: &App, session: &Session, name: &str, payload: Value) -> Res<Answer> {
     let nothing = || one(&Value::Null);
@@ -119,6 +119,6 @@ pub async fn call(app: &App, session: &Session, name: &str, payload: Value) -> R
             one(&stack_titles::update(app, &p.id, p.title.as_deref(), p.description.as_deref(), p.regenerate.unwrap_or(false)).await?)
         }
         "tasks.stackThread" => one(&stack_threads::thread(app, &id)?),
-        _ => Err(defect(format!("Unknown request tag: {name}"))),
+        _ => super::git::call(app, name, payload).await,
     }
 }

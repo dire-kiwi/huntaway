@@ -1,5 +1,6 @@
 //! A tool call as the board shows it, from the tool's name and what it was given, and what came of it as text.
 
+pub use crate::platform::text::cut as truncate;
 use serde_json::{Map, Value, json};
 
 use crate::threads::store::Meta;
@@ -109,14 +110,6 @@ pub fn title(fields: &Value) -> String {
     let paths = items(&fields["changes"]).iter().filter_map(|c| c["path"].as_str()).collect::<Vec<_>>().join(", ");
     let own = str_of(fields, "command").or_else(|| str_of(fields, "path")).or(Some(paths.as_str()).filter(|p| !p.is_empty()));
     own.or_else(|| fields["name"].as_str()).unwrap_or_default().to_owned()
-}
-
-pub fn truncate(text: &str, max: usize) -> String {
-    if text.len() <= max {
-        return text.to_owned();
-    }
-    let kept = &text[..(0..=max).rev().find(|at| text.is_char_boundary(*at)).unwrap_or_default()];
-    format!("{kept}\n… [truncated {} bytes]", text.len() - kept.len())
 }
 
 pub fn result_text(content: &Value) -> String {

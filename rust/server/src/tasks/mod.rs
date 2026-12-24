@@ -160,7 +160,7 @@ fn moved_on(read: &Task, now: &Task) -> bool {
 pub async fn update(app: &App, id: &str, patch: &TaskPatch, by: &Actor) -> Res<Task> {
     let read = get(app, id)?;
     let needs = decide::needs_git_facts(&read, patch);
-    let git = if needs { crate::git::facts::of_task(app, &read, patch).await } else { decide::GitFacts::default() };
+    let git = if needs { crate::git::facts::of_task(app, &read, patch).await? } else { decide::GitFacts::default() };
     let _held = app.lock(Lock::Task, id).await;
     let now = time::now();
     app.tx(|t| {

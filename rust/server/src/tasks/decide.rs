@@ -10,16 +10,9 @@ use crate::contract::types::{
     AssistantTaskMergeApproval, ConflictReason, NewTask, Project, Resolution, StartFrom, Status, Task, TaskKind, TaskPatch, TaskType, WorktreeState,
 };
 use crate::error::{Res, conflict, invalid};
+use crate::github::target::preview_for;
 use crate::platform::changes::Actor;
 use crate::platform::text::some;
-
-pub fn preview_for(template: &str, pr_url: Option<&str>) -> Option<String> {
-    let (_, path) = pr_url?.strip_prefix("https://").or_else(|| pr_url?.strip_prefix("http://"))?.split_once('/')?;
-    let mut parts = path.split('/');
-    let (_owner, _repo) = (parts.next()?, parts.next()?);
-    let n: String = (parts.next()? == "pull").then(|| parts.next())??.chars().take_while(char::is_ascii_digit).collect();
-    (!n.is_empty()).then(|| template.replace("{pr}", &n))
-}
 
 /// Adds what follows from the changed fields.
 pub fn derive(before: &Task, edit: &mut Edit, now: &str, previews: Option<&str>) {

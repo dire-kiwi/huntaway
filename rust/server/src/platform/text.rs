@@ -30,6 +30,15 @@ pub fn tail(s: &str, max: usize) -> &str {
     if long <= max { s } else { s.char_indices().nth(long - max).map_or("", |(at, _)| &s[at..]) }
 }
 
+/// At most `max` bytes, and how many were left out.
+pub fn cut(text: &str, max: usize) -> String {
+    if text.len() <= max {
+        return text.to_owned();
+    }
+    let kept = &text[..(0..=max).rev().find(|at| text.is_char_boundary(*at)).unwrap_or_default()];
+    format!("{kept}\n… [truncated {} bytes]", text.len() - kept.len())
+}
+
 /// At most `max` characters, the last an ellipsis when it was cut.
 pub fn clip(s: &str, max: usize) -> String {
     if s.chars().count() <= max { s.to_owned() } else { format!("{}…", head(s, max.saturating_sub(1)).trim_end()) }

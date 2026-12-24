@@ -36,7 +36,10 @@ pub async fn run(config: Config) -> Result<(), String> {
 
 /// What goes on by itself while the server runs. The port is known by now, which agents are told.
 async fn begin(app: &App) {
-    use crate::{agents, permissions, profiles, runs, tasks, threads};
+    use crate::{agents, git, github, permissions, profiles, runs, tasks, threads};
+    if let Err(e) = git::worktrees::recover(app).await {
+        crate::error!("worktrees", "taking up the worktrees being set up failed: {e}");
+    }
     if let Err(e) = runs::start::reattach(app).await {
         crate::error!("runs", "taking up the runs there were failed: {e}");
     }
@@ -50,6 +53,10 @@ async fn begin(app: &App) {
     if !app.config.no_agents {
         spawn("runs", runs::start::starting_unblocked(each()));
         spawn("compaction", runs::compaction::compacting(each()));
+    }
+    let stacks = git::restack::resume(app).and_then(|()| github::stacks::link_all(app));
+    if let Err(e) = stacks {
+        crate::error!("restack", "going on with what was due failed: {e}");
     }
     let own = each();
     spawn("tokens", async move { agents::tokens::count_pending(&own, None).await });

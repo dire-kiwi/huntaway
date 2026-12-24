@@ -13,6 +13,7 @@ pub enum Lock {
     Merges,
     Restack,
     Worktree,
+    Checkpoints,
     Review,
     Summary,
     Workspace,
