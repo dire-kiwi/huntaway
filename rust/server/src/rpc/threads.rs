@@ -15,7 +15,9 @@ use crate::learning::{self, guide};
 use crate::permissions::{self, questions};
 use crate::profiles::usage;
 use crate::runs;
+use crate::servers;
 use crate::tasks::{self, attachments, repo, stack_threads};
+use crate::terminal;
 use crate::workflows::{self, engine};
 
 /// The assistant that a payload is about, with its folder.
@@ -32,6 +34,19 @@ pub async fn call(app: &App, session: &Session, name: &str, payload: Value) -> R
     let id = word("id");
     match name {
         "host.usage" => one(&usage::list(app, payload["refresh"].as_bool().unwrap_or(false)).await?),
+
+        "tasks.stopServer" => one(&servers::stop(app, &id, payload["port"].as_i64().unwrap_or_default()).await?),
+        "tasks.forwardServer" => one(&servers::forward::forward(app, &id, payload["port"].as_i64().unwrap_or_default()).await?),
+        "terminal.status" => one(&terminal::status(app, &word("task_id"), payload["tool"].as_str()).await?),
+        "terminal.open" => one(&json!({"ticket": terminal::open(app, &word("task_id"), payload["tool"].as_str())?})),
+        "terminal.kill" => {
+            terminal::kill(app, &word("task_id"), payload["tool"].as_str()).await?;
+            nothing()
+        }
+        "terminal.keepalive" => {
+            terminal::keepalive(app, &word("task_id"), &word("tool"))?;
+            nothing()
+        }
 
         "attachments.upload" => {
             let p: AttachmentsUploadPayload = arg(payload)?;

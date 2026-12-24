@@ -10,7 +10,7 @@ use crate::platform::changes::{Actor, Change};
 use crate::review::reviews;
 use crate::tasks::{lanes::is_merged, stack_threads, tmp};
 use crate::workflows::{self, engine};
-use crate::{agents, automations, error, github, permissions, runs, servers, threads, warn};
+use crate::{agents, automations, error, github, permissions, runs, servers, terminal, threads, warn};
 
 /// Goes on with the rest when one of several things a change asks for fails.
 fn log(what: &str, done: Res<()>) {
@@ -44,8 +44,9 @@ async fn task_changed(app: &App, before: Option<&Task>, after: Option<&Task>, ca
     }
     let Some(now) = after else {
         tmp::deleted(app, id);
+        terminal::kill_all(app, id).await;
         if task.kind == TaskKind::Task {
-            servers::stop_left(app, id, "it's being deleted").await;
+            servers::stop_left(app, id, "it's being deleted");
         }
         permissions::expire(app, Scope::Task(id))?;
         return permissions::expire(app, Scope::DeletionsOf(id));
@@ -54,6 +55,7 @@ async fn task_changed(app: &App, before: Option<&Task>, after: Option<&Task>, ca
         log("the new permission mode", permissions::apply_mode(app, id));
     }
     if moved && now.status == Status::Done {
+        terminal::kill_all(app, id).await;
         base::keep_starts(app, id).await;
     }
     if now.pr_url.is_some() && before.and_then(|b| b.pr_url.as_ref()) != now.pr_url.as_ref() {
@@ -66,7 +68,7 @@ async fn task_changed(app: &App, before: Option<&Task>, after: Option<&Task>, ca
         tmp::changed(app, now);
     }
     if now.kind == TaskKind::Task && now.status == Status::Done && !now.running && (moved || was_running) {
-        servers::stop_left(app, id, "it's done").await;
+        servers::stop_left(app, id, "it's done");
     }
     if before.is_some_and(|b| b.title_pinned) && !now.title_pinned {
         agents::titles::refresh_later(app, id);

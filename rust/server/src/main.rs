@@ -35,6 +35,7 @@ mod serve;
 mod servers;
 mod settings;
 mod tasks;
+mod terminal;
 #[cfg(test)]
 mod testing;
 mod threads;

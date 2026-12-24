@@ -335,7 +335,8 @@ async fn teardown_locked(app: &App, id: &str, force: bool, delete_branch: bool) 
             check_clean(git(app, wt), "worktree has").await.map_err(kept)?;
         }
         write_state(app, id, WorktreeState::TearingDown).await?;
-        crate::servers::stop_left(app, id, "its worktree is being removed").await;
+        crate::servers::stop_left(app, id, "its worktree is being removed");
+        crate::terminal::kill_all(app, id).await;
         tmp::stop_in(app, &task, wt).await;
         let mut done = Ok(());
         if !project.teardown_script.trim().is_empty() {

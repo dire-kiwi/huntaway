@@ -47,6 +47,7 @@ pub fn router(app: App) -> Router {
             axum::routing::post(crate::automations::webhooks::hook).layer(DefaultBodyLimit::max(crate::automations::model::MAX_BODY)),
         )
         .route("/api/lsp/{ticket}", get(crate::lsp::socket))
+        .route("/api/terminal/{ticket}", get(crate::terminal::socket))
         .route("/api/{*rest}", any(unknown));
     router = match ui::service(&app.config) {
         Some(ui) => router.fallback_service(ui),

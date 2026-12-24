@@ -213,7 +213,7 @@ pub async fn ended(app: &App, id: &str, task: &str, exit: &RunExit, tail: &str) 
     app.tx(|t| waits::over(t, task, id))?;
     agents::tokens::run_ended(app, task);
     background::run_ended(app, &run)?;
-    crate::servers::run_ended(app, task).await;
+    crate::servers::run_ended(app, task);
     permissions::requests::ended(app, &run, !later)?;
     crate::mcp::ended(app, &run);
     app.live.end_preview(task);

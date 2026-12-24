@@ -96,6 +96,10 @@ impl Process {
         let m = SHIM.captures(&self.cmd)?;
         Some((m[1].to_owned(), m[2].to_owned()))
     }
+    /// Whether it is a board's server, or the supervisor of a run.
+    pub fn is_a_boards(&self) -> bool {
+        self.server().is_some() || self.shim().is_some()
+    }
     fn cwd(&self) -> Option<String> {
         Some(std::fs::read_link(format!("/proc/{}/cwd", self.pid)).ok()?.to_string_lossy().into_owned())
     }
@@ -252,7 +256,7 @@ async fn running(procs: Vec<&Process>) -> Vec<&Process> {
     };
     procs.into_iter().filter(|p| now.get(&p.pid) == Some(&p.start)).collect()
 }
-async fn stop(procs: Vec<&Process>) {
+pub async fn stop(procs: Vec<&Process>) {
     for p in &procs {
         signal(p.pid, libc::SIGTERM);
     }
