@@ -13,6 +13,7 @@ mod board;
 mod browser;
 mod cli;
 mod contract;
+mod desktop;
 mod docs;
 mod error;
 mod git;

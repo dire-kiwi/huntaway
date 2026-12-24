@@ -180,6 +180,10 @@ impl Process {
         let ended = tokio::time::timeout(within, exit.wait_for(Option::is_some)).await;
         ended.ok()?.ok()?.clone()
     }
+    /// Has how it ended, once it has.
+    pub fn exit(&self) -> watch::Receiver<Option<String>> {
+        self.exit.clone()
+    }
     pub fn kill(&self, with: i32) {
         let Some(pid) = self.pid else { return };
         if self.leads {

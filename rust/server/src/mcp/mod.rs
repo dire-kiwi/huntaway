@@ -168,7 +168,7 @@ pub fn served(app: &Inner) -> Served {
     });
     let plugins = images.into_iter().chain(crate::plugins::servers(app)).collect();
     let browser = app.config.chrome_bin.is_some() || crate::browser::install::pinned(&app.config.platform).is_some();
-    Served { gh: true, settings: true, browser, plugins, ..Served::default() }
+    Served { gh: true, settings: true, browser, desktop: crate::desktop::is_available(app), plugins, ..Served::default() }
 }
 /// What the board's own server says of itself to a thread's agent.
 pub fn manifest(app: &Inner, task: &Task) -> Value {

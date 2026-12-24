@@ -7,7 +7,7 @@ use super::{Answer, arg, one};
 use crate::app::App;
 use crate::contract::types::BrowserRole;
 use crate::error::{Res, defect};
-use crate::{analytics, browser, plugins, speech, telemetry, update};
+use crate::{analytics, browser, desktop, plugins, speech, telemetry, update};
 
 pub async fn call(app: &App, session: &Session, name: &str, payload: Value) -> Res<Answer> {
     let nothing = || one(&Value::Null);
@@ -55,6 +55,15 @@ pub async fn call(app: &App, session: &Session, name: &str, payload: Value) -> R
         "browser.open" => one(&browser::ticket(app, BrowserRole::View, arg(payload)?)?),
         "browser.pane" => one(&browser::ticket(app, BrowserRole::Desktop, arg(payload)?)?),
         "browser.status" => one(&browser::status(app, &word("task_id"))?),
+
+        "desktop.status" => one(&desktop::status(app).await),
+        "desktop.setEnabled" => one(&desktop::set_enabled(app, payload["enabled"] == true).await?),
+        "desktop.install" => one(&desktop::install(app).await?),
+        "desktop.uninstall" => one(&desktop::uninstall(app).await?),
+        "desktop.stop" => one(&desktop::stop(app).await),
+        "desktop.check" => one(&desktop::check(app).await?),
+        "desktop.frame" => one(&desktop::frame(app, arg(payload)?).await),
+        "desktop.ops" => one(&desktop::ops(app, &word("task_id"))?),
 
         "plugins.list" => one(&plugins::list(app).await),
         "plugins.page" => one(&plugins::page(app, &arg(payload)?, session).await?),

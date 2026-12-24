@@ -41,8 +41,8 @@ pub async fn run(config: Config) -> Result<(), String> {
 /// What goes on by itself while the server runs. The port is known by now, which agents are told.
 async fn begin(app: &App) {
     use crate::{
-        agents, assistant, automations, browser, docs, git, github, mcp, merge, permissions, plugins, profiles, push, review, runs, servers, tasks, telemetry,
-        terminal, threads, update, workflows,
+        agents, assistant, automations, browser, desktop, docs, git, github, mcp, merge, permissions, plugins, profiles, push, review, runs, servers, tasks,
+        telemetry, terminal, threads, update, workflows,
     };
     if let Err(e) = git::worktrees::recover(app).await {
         crate::error!("worktrees", "taking up the worktrees being set up failed: {e}");
@@ -75,6 +75,7 @@ async fn begin(app: &App) {
     spawn("push", push::watching(each()));
     spawn("servers", servers::scanning(each()));
     spawn("browser", browser::tending(each()));
+    spawn("desktop", desktop::tending(each()));
     spawn("terminal", terminal::reaping(each()));
     spawn("agents", agents::tools::catching_up(each()));
     spawn("automations", automations::scheduler::running(each()));
