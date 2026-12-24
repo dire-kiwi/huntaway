@@ -147,6 +147,7 @@ pub fn view(s: &State) -> El {
         .children(assistant)
         .children(body)
         .children(sidebar::trouble_view(s))
+        .children(crate::usage::panel(s))
         .child(ui::line())
         .child(sidebar::foot(s))
 }

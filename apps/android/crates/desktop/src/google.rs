@@ -147,7 +147,13 @@ fn how(st: &Status, at: &str) -> El {
                 command(&format!("{at}/consent"), &st.consent_command),
             ],
         ))
-        .child(step(3, vec![small("Check again.", ink)]))
+        .child(step(
+            3,
+            vec![
+                small("Check again. The guide has the details:", ink),
+                crate::guide::link(&format!("{at}/guide"), "An assistant host", "assistant", "an-assistant-host"),
+            ],
+        ))
 }
 
 /// What the host says of the account, and what can be done about it.

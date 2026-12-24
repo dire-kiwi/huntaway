@@ -6,6 +6,7 @@
 mod action;
 mod add_project;
 mod agents;
+mod analytics;
 mod attach;
 mod automations;
 mod background;
@@ -34,6 +35,7 @@ mod form;
 mod frame;
 mod google;
 mod graph;
+mod guide;
 pub mod icons;
 mod inbox;
 mod keep;
@@ -77,6 +79,7 @@ mod thread;
 mod tools;
 mod tree;
 mod ui;
+mod usage;
 mod vt;
 mod vt_input;
 

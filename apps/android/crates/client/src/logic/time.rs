@@ -1,7 +1,7 @@
 //! Dates and times where the person is, and when a reminder is due. Ported from apps/web/src/components/ui
 //! (reminders.ts, dates.ts), but for how a date reads: a browser has its own ways for each language, this has one.
 
-use jiff::civil::{DateTime, Weekday, time};
+use jiff::civil::{Date, DateTime, Weekday, time};
 use jiff::tz::TimeZone;
 use jiff::{Timestamp, ToSpan, ZonedDateTime};
 
@@ -101,6 +101,80 @@ impl Zone {
     }
 }
 
+/// A day of the calendar.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct Day(Date);
+
+impl Day {
+    /// The one written `2026-12-24`.
+    pub fn parse(said: &str) -> Option<Self> {
+        said.trim().parse().ok().map(Self)
+    }
+
+    /// The one so many days later, or earlier; the calendar's last is followed by itself.
+    pub fn plus(self, days: i64) -> Self {
+        Self(self.0.saturating_add(days.days()))
+    }
+
+    /// The first of the month so many months later.
+    pub fn plus_months(self, months: i64) -> Self {
+        Self(self.0.first_of_month().saturating_add(months.months()))
+    }
+
+    /// The Monday it follows, or it itself.
+    pub fn monday(self) -> Self {
+        self.plus(-i64::from(self.0.weekday().to_monday_zero_offset()))
+    }
+
+    pub fn of_month(self) -> i8 {
+        self.0.day()
+    }
+
+    pub fn same_month(self, other: Self) -> bool {
+        self.0.first_of_month() == other.0.first_of_month()
+    }
+
+    /// The days from it to `end`, without that.
+    pub fn until(self, end: Self) -> impl Iterator<Item = Self> {
+        std::iter::successors(Some(self), |day| Some(day.plus(1))).take_while(move |day| *day < end)
+    }
+
+    /// As `strftime` says it: `%a %-d %b`.
+    pub fn say(self, how: &str) -> String {
+        self.0.strftime(how).to_string()
+    }
+}
+
+impl std::fmt::Display for Day {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        self.0.fmt(f)
+    }
+}
+
+impl Zone {
+    /// The day that `ms` is in.
+    pub fn day_at(&self, ms: i64) -> Day {
+        Day(self.at(ms).map_or(Date::ZERO, |at| at.date()))
+    }
+
+    /// When `day` begins.
+    pub fn starts(&self, day: Day) -> i64 {
+        self.hour(day, 0)
+    }
+
+    /// When the hour `h` of `day` begins; 24 is the next day's first.
+    pub fn hour(&self, day: Day, h: i8) -> i64 {
+        let (day, h) = if h >= 24 { (day.plus(1), 0) } else { (day, h) };
+        let at = day.0.to_datetime(time(h.max(0), 0, 0, 0)).to_zoned_datetime(self.0.clone());
+        at.map_or(0, |at| at.timestamp().as_millisecond())
+    }
+
+    /// `ms` as `strftime` says it.
+    pub fn say_ms(&self, ms: i64, how: &str) -> String {
+        self.at(ms).map_or_else(String::new, |at| at.strftime(how).to_string())
+    }
+}
+
 /// `Thu 24 Dec 2026` for a day written `2026-12-24`.
 pub fn day_of(day: &str) -> Option<String> {
     Some(day.parse::<jiff::civil::Date>().ok()?.strftime("%a %-d %b %Y").to_string())
@@ -147,6 +221,24 @@ mod tests {
         // From a Monday it is the one after; and the clocks go back in the night of 3 April 2027.
         assert_eq!(at(NOW + 4 * DAY)[3].1, "Mon 4 Jan, 09:00");
         assert_eq!(at(here.of_field("2027-04-03 12:00").unwrap())[2].1, "Sun 4 Apr, 09:00");
+    }
+
+    #[test]
+    fn days_are_counted_on_the_calendar() {
+        let here = auckland();
+        let day = here.day_at(NOW);
+        assert_eq!(
+            (day.to_string(), day.monday().to_string(), day.plus_months(-1).to_string()),
+            ("2026-12-24".into(), "2026-12-21".into(), "2026-11-01".into())
+        );
+        assert_eq!(day.plus(8).say("%a %-d %b %Y"), "Fri 1 Jan 2027");
+        assert_eq!((day.of_month(), day.same_month(day.plus(7)), day.same_month(day.plus(8))), (24, true, false));
+        assert_eq!(day.monday().until(day).count(), 3);
+        assert_eq!((Day::parse("2026-12-24"), Day::parse("2026-13-01")), (Some(day), None));
+        // The day the clocks go back has 25 hours.
+        let long = Day::parse("2027-04-04").unwrap();
+        assert_eq!(here.starts(long.plus(1)) - here.starts(long), 25 * HOUR);
+        assert_eq!((here.hour(day, 24), here.say_ms(here.hour(day, 15), "%H:%M")), (here.starts(day.plus(1)), "15:00".into()));
     }
 
     #[test]

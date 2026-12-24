@@ -337,9 +337,9 @@ fn line(s: &State, c: &Config, label: &str) -> El {
     let key = format!("config/{}/{}", c.host_id, c.id);
     let acp = c.agent == "acp";
     let proxied = proxy(c).is_some();
-    let toggle = |what: &'static str, label: &str, on: bool, said: &'static str| {
+    let toggle = |what: &'static str, label: &str, on: bool, said: &str| {
         let (at, host, id) = (format!("{key}/{what}"), c.host_id.clone(), c.id.clone());
-        switched(&format!("{key}/{what}"), label, on, said, move |s| {
+        switched(&format!("{key}/{what}"), label, on, said.to_owned(), move |s| {
             let mut patch = json!({});
             patch[what] = (!on).into();
             change(s, at.clone(), &host, "configs.update", json!({ "id": id, "patch": patch }), &[]);
@@ -356,7 +356,13 @@ fn line(s: &State, c: &Config, label: &str) -> El {
         switches.push(toggle("show_usage", "Show usage", c.show_usage, said));
     }
     if !acp && !proxied {
-        switches.push(toggle("restart_window", "Restart 5h window", c.restart_window, "When this login's 5-hour session window ends, start the next one right away with a one-word prompt (Haiku, or a low-effort Codex turn), so a new window is always running. Only plans with a 5-hour limit are sent anything."));
+        let none = |u: &huntaway_client::model::Usage| u.error.is_none() && !u.limits.is_empty() && !u.limits.iter().any(|l| l.id == "session");
+        let of = s.board.usage.iter().find(|u| u.host_id == c.host_id && u.config_id == c.id);
+        let first = if of.is_some_and(none) { "This login's plan has no 5-hour window, so nothing is sent. " } else { "" };
+        let said = format!(
+            "{first}When this login's 5-hour session window ends, start the next one right away with a one-word prompt (Haiku, or a low-effort Codex turn), so a new window is always running. Only plans with a 5-hour limit are sent anything."
+        );
+        switches.push(toggle("restart_window", "Restart 5h window", c.restart_window, &said));
     }
     let look = |icon| Look { icon: Some(icon), ..Look::default() };
     let mut right = Vec::new();

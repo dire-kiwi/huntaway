@@ -282,7 +282,23 @@ pub fn to_assistant(s: &mut State) -> bool {
 
 /// The pages that aren't boards.
 pub fn entries(s: &State, profile: &str) -> El {
-    col().key("entries").w_full().px(8.0).pb(2.0).gap(2.0).children(assistant_line(s, profile)).children(plugins::entries(s)).child(crate::settings::entry(s))
+    let settings = crate::settings::entry(s);
+    // By the threads there is less room: the other pages are icons there.
+    let last = if s.prefs.threads {
+        let icon = |key, label, glyph, on: bool| ui::icon_button(key, label, glyph, 32.0).fill(if on { theme::raised() } else { Color::TRANSPARENT });
+        let analytics = icon("analytics", "Analytics", &icons::CHART_COLUMN, matches!(s.page, Page::Analytics(_)));
+        let guide = icon("guide", "Guide", &icons::CIRCLE_QUESTION_MARK, matches!(s.page, Page::Guide(_)));
+        row()
+            .key("pages")
+            .w_full()
+            .gap(2.0)
+            .child(col().w(0.0).grow(1.0).child(settings))
+            .child(analytics.on_press(|s: &mut State| crate::analytics::visit(s, None)))
+            .child(guide.on_press(|s: &mut State| crate::guide::visit(s, "board", None)))
+    } else {
+        settings
+    };
+    col().key("entries").w_full().px(8.0).pb(2.0).gap(2.0).children(assistant_line(s, profile)).children(plugins::entries(s)).child(last)
 }
 
 pub fn view(s: &State) -> El {
@@ -324,11 +340,12 @@ pub fn view(s: &State) -> El {
                 .grow(1.0)
                 .px(8.0)
                 .pt(2.0)
-                .child(col().key("profiles").w_full().gap(2.0).children(rows))
+                .child(col().key("profiles").w_full().gap(2.0).children(rows).child(crate::analytics::entry(s)).child(crate::guide::entry(s)))
                 .children(marked(s))
                 .children(shown.map(|name| projects_view(s, &name, scope.as_ref(), &tally).key("projects"))),
         )
         .children(trouble_view(s))
+        .children(crate::usage::panel(s))
         .child(ui::line())
         .child(foot(s))
 }

@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 use crate::channel::{Channel, Door, Peer, Peers};
 use crate::engine::{Engine, Slot};
 use crate::find;
-use crate::model::{Config, Host, Item, Pen, Profile, Project, Prompt, Request, Session, Task};
+use crate::model::{Config, Host, Item, Pen, Profile, Project, Prompt, Request, Session, Task, Usage};
 
 /// Called from the client's threads when something the UI shows may have changed.
 pub type Wake = Arc<dyn Fn() + Send + Sync>;
@@ -38,6 +38,9 @@ pub struct Board {
     /// By `(host id, task id)`.
     pub tasks: HashMap<(String, String), Arc<Task>>,
     pub prompts: Vec<Prompt>,
+    pub usage: Vec<Usage>,
+    /// When something that a call answers with last changed, by the host and what it is of (`learning/<subject>`).
+    pub news: HashMap<(String, String), u64>,
 }
 
 /// A watched thread as it is now.

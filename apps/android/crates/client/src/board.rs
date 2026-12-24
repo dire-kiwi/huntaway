@@ -8,7 +8,7 @@ use serde_json::Value;
 
 use crate::Board;
 use crate::logic::query::by_name;
-use crate::model::{Config, Host, HostSettings, Pen, Profile, Project, Prompt, Session, Task};
+use crate::model::{Config, Host, HostSettings, Pen, Profile, Project, Prompt, Session, Task, Usage};
 use crate::wire::{lenient, number, patched, text};
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -25,6 +25,10 @@ pub(crate) struct HostBoard {
     pub settings: HostSettings,
     pub archived: Vec<Project>,
     pub tasks: HashMap<String, Arc<Task>>,
+    pub usage: Vec<Usage>,
+    /// When what the board itself doesn't have last changed (`triggers` in packages/client/src/invalidate.ts), by its
+    /// topic and id.
+    pub news: HashMap<String, u64>,
 }
 
 impl HostBoard {
@@ -44,7 +48,9 @@ impl HostBoard {
         }
         let Some(seq) = number(message, "seq").filter(|seq| *seq > self.seq) else { return false };
         self.seq = seq;
-        match kind {
+        let told = news_of(kind, message);
+        self.news.extend(told.iter().map(|of| (of.clone(), seq)));
+        let shown = match kind {
             "task" => message.get("task").is_some_and(|task| self.put(task)),
             "task_patch" => {
                 let (Some(task), Some(patch)) = (self.tasks.get_mut(text(message, "id")), message.get("patch").and_then(Value::as_object)) else {
@@ -88,8 +94,16 @@ impl HostBoard {
                 self.settings = settings;
                 changed
             }
+            "usage" => {
+                let usage = Usage { host_id: self.host_id.clone(), ..message.get("usage").map(lenient).unwrap_or_default() };
+                let changed = !self.usage.contains(&usage);
+                self.usage.retain(|u| u.config_id != usage.config_id);
+                self.usage.push(usage);
+                changed
+            }
             _ => false,
-        }
+        };
+        shown || !told.is_empty()
     }
 
     /// Takes the task a call answered with, unless the stream has already brought a later one.
@@ -164,7 +178,10 @@ impl HostBoard {
             projects: self.projects_of(message, "projects"),
             archived: self.projects_of(message, "archived_projects"),
             tasks: HashMap::with_capacity(tasks.len()),
+            usage: list(message, "usage").iter().map(|u| Usage { host_id: self.host_id.clone(), ..lenient(u) }).collect(),
+            news: self.news.clone(),
         };
+
         for task in tasks {
             let task = self.task_of(task);
             if task.id.is_empty() {
@@ -176,6 +193,24 @@ impl HostBoard {
         std::mem::swap(self, &mut next);
         next.seq = self.seq;
         *self != next
+    }
+}
+
+/// What an event says has changed, for the calls that answer with it.
+fn news_of(kind: &str, message: &Value) -> Vec<String> {
+    let of = |topic: &str, ids: &[&str]| ids.iter().map(|id| text(message, id)).filter(|id| !id.is_empty()).map(|id| format!("{topic}/{id}")).collect();
+    match kind {
+        "agent_tools_changed" => vec!["tools".into()],
+        "checkpoints" => of("checkpoints", &["task_id"]),
+        "automations_changed" => of("automations", &["automation_id", "project_id", "profile_id"]),
+        "workflows_changed" => of("workflows", &["project_id"]),
+        "workflow_runs_changed" => of("workflow-runs", &["task_id"]),
+        "approval_rules" => of("rules", &["profile_id"]),
+        "approval_log" => of("log", &["profile_id"]),
+        "learning" => of("learning", &["subject_id", "project_id", "profile_id"]),
+        "images" => of("images", &["project_id"]),
+        "project" => message.get("project").map(|p| format!("project/{}", text(p, "id"))).into_iter().collect(),
+        _ => Vec::new(),
     }
 }
 
@@ -219,6 +254,8 @@ pub(crate) fn merge(was_loaded: bool, parts: &[Part<'_>], listed: bool) -> Board
         board.archived.extend(own.archived.iter().cloned());
         board.configs.extend(own.configs.iter().cloned());
         board.pens.extend(own.pens.iter().cloned());
+        board.usage.extend(own.usage.iter().cloned());
+        board.news.extend(own.news.iter().map(|(of, seq)| ((own.host_id.clone(), of.clone()), *seq)));
         for (id, task) in &own.tasks {
             if !task.project_id.as_ref().is_some_and(|p| own.archived.iter().any(|a| a.id == *p)) && seen.insert(id) {
                 board.tasks.insert((own.host_id.clone(), id.clone()), task.clone());
@@ -267,6 +304,20 @@ pub(crate) mod tests {
 
     fn keys(b: &HostBoard) -> Vec<&str> {
         b.projects.iter().map(|p| p.key.as_str()).collect()
+    }
+
+    #[test]
+    fn what_has_no_place_on_the_board_is_told_of() {
+        let mut b = board_of("host-1", &[snapshot(1, &[])]);
+        assert!(b.apply(&json!({ "type": "learning", "seq": 2, "profile_id": "profile-1", "project_id": null, "subject_id": "s", "removed": false })));
+        assert!(b.apply(&json!({ "type": "workflow_runs_changed", "seq": 3, "task_id": "task-1" })));
+        assert_eq!(b.news.get("learning/s").zip(b.news.get("learning/profile-1")), Some((&2, &2)));
+        assert_eq!((b.news.get("workflow-runs/task-1"), b.news.len()), (Some(&3), 3));
+        let usage = |percent| json!({ "config_id": "c", "limits": [{ "id": "session", "label": "Session", "percent": percent, "resets_at": null }] });
+        assert!(b.apply(&json!({ "type": "usage", "seq": 4, "usage": usage(10.0) })));
+        assert!(!b.apply(&json!({ "type": "usage", "seq": 5, "usage": usage(10.0) })), "nothing shown changed");
+        assert!(b.apply(&json!({ "type": "usage", "seq": 6, "usage": usage(12.5) })));
+        assert_eq!((b.usage.len(), b.usage[0].limits[0].percent, b.usage[0].host_id.as_str()), (1, 12.5, "host-1"));
     }
 
     #[test]

@@ -446,7 +446,7 @@ pub fn field(label: &str, said: &'static str, control: El) -> El {
 }
 
 /// Something that is on or off, with what there is to know of it behind a question mark.
-pub fn switched(key: &str, label: &str, on: bool, said: &'static str, press: impl Fn(&mut State) + 'static) -> El {
+pub fn switched(key: &str, label: &str, on: bool, said: impl Into<Cow<'static, str>>, press: impl Fn(&mut State) + 'static) -> El {
     let switch = form::switch(key, label, on, true).on_press(move |s: &mut State| press(s));
     row().key(format!("switched/{key}")).items_center().gap(6.0).child(switch).child(help(label, said))
 }

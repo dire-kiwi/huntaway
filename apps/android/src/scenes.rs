@@ -316,8 +316,6 @@ fn fixture() -> Board {
             project(STUDIO, "p-site", "home", "Website", "WEB"),
         ],
         tasks: tasks.into_iter().map(|t| ((t.host_id.clone(), t.id.clone()), Arc::new(t))).collect(),
-        pens: Vec::new(),
-        archived: Vec::new(),
         prompts: vec![
             prompt(
                 STUDIO,
@@ -329,6 +327,7 @@ fn fixture() -> Board {
             ),
             prompt(LAPTOP, "r-2", "t-12", "AskUserQuestion", 48, json!({ "questions": [] })),
         ],
+        ..Board::default()
     }
 }
 

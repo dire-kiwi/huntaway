@@ -132,22 +132,26 @@ pub fn look(width: f32) -> MarkdownStyle {
 
 /// `text` in a column `width` points wide. `streaming` while more of it is still to come.
 pub fn view(text: &str, width: f32, streaming: bool) -> El {
+    let of = plain(text, width).streaming(streaming);
+    let of = of.text_links(version(), tasks_in).link_help(|url| meant(url, |t, _| t.title.clone()));
+    // The text is selected on with what is around it: a message is a part of its thread.
+    of.on_link_tx(|s: &mut State, url: &str, tx: &mut Tx| open(s, url, tx)).build(&ui::kit()).selection_group(false).w_full()
+}
+
+/// A page of the guide, or a part of one, whose links go where `open` takes them.
+pub fn page(text: &str, width: f32, open: fn(&mut State, &str, &mut Tx)) -> El {
+    plain(text, width).hard_breaks(false).on_link_tx(open).build(&ui::kit()).w_full()
+}
+
+fn plain(text: &str, width: f32) -> Markdown {
     Markdown::new(text)
         .style(look(width))
-        .streaming(streaming)
         .hard_breaks(true)
         .html_as_text(true)
         .missing_image(MissingImage::AltText)
         .scroll_wide(true)
         .wrap_anywhere(true)
         .selectable(true)
-        .text_links(version(), tasks_in)
-        .link_help(|url| meant(url, |t, _| t.title.clone()))
-        .on_link_tx(|s: &mut State, url: &str, tx: &mut Tx| open(s, url, tx))
-        .build(&ui::kit())
-        // The text is selected on with what is around it: a message is a part of its thread.
-        .selection_group(false)
-        .w_full()
 }
 
 /// A link in a message: a task of the board opens here, the web in the browser, and nothing else does.

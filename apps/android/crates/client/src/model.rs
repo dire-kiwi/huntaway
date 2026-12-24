@@ -503,6 +503,41 @@ pub struct Config {
     pub has_management_key: bool,
 }
 
+/// How much of one of a login's limits is used (`UsageLimit` in packages/contracts/src/usage.ts).
+#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct UsageLimit {
+    /// `session`, `weekly`, or that of a model.
+    pub id: String,
+    pub label: String,
+    pub group: Option<String>,
+    pub percent: f64,
+    pub resets_at: Option<String>,
+}
+
+/// One of the accounts that a proxy spreads a login's work over.
+#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct UsageAccount {
+    pub name: String,
+    pub limits: Vec<UsageLimit>,
+    pub error: Option<String>,
+}
+
+/// What a login has used of its plan (`Usage`).
+#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct Usage {
+    pub host_id: String,
+    pub config_id: String,
+    pub limits: Vec<UsageLimit>,
+    pub plan: Option<String>,
+    pub updated_at: Option<String>,
+    pub error: Option<String>,
+    pub out_until: Option<String>,
+    pub accounts: Option<Vec<UsageAccount>>,
+}
+
 /// A program that opens in a terminal of its own beside a task (`TerminalTool`).
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]

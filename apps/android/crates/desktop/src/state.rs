@@ -28,8 +28,8 @@ use crate::prefs::Prefs;
 use crate::reads::Got;
 use crate::saved::Written;
 use crate::{
-    add_project, attach, automations, board, composer, connect, details, dialogs, dictate, google, inbox, links, memory, new_task, project, reads, requests,
-    rewind, rules, sidebar, task, thread,
+    add_project, analytics, attach, automations, board, composer, connect, details, dialogs, dictate, google, guide, inbox, links, memory, new_task, project,
+    reads, requests, rewind, rules, sidebar, task, thread,
 };
 
 /// A task by its host and id.
@@ -251,6 +251,9 @@ pub struct State {
     pub memory: memory::Ui,
     pub rewind: rewind::Ui,
     pub google: google::Ui,
+    pub analytics: analytics::Ui,
+    pub guide: guide::Ui,
+    pub usage: Action,
     pub waker: Option<Waker>,
     /// The link came with the launch or this is a scene or a test: nothing is kept.
     pub passing: bool,
@@ -620,7 +623,7 @@ impl State {
                 self.jobs.push(job);
             }
         }
-        changed |= connect::poll(self) | project::workflows::poll(self, tx);
+        changed |= connect::poll(self) | project::workflows::poll(self, tx) | analytics::poll(self, tx) | guide::poll(self, tx);
         changed |= self.copied.take_if(|(_, until)| *until <= now).is_some();
         crate::saved::follow(self, now, tx);
         let Some(client) = self.client.clone() else {
@@ -633,6 +636,7 @@ impl State {
         if board.revision != self.board.revision {
             let before = std::mem::replace(&mut self.board, board);
             crate::notify::observe(self, &before);
+            self.reread_news(&before);
             changed = true;
         }
         crate::notify::follow(self, now, tx);

@@ -7,7 +7,8 @@ use std::collections::HashMap;
 use std::rc::Rc;
 use std::time::Duration;
 
-use huntaway_client::{CallError, Pending};
+use huntaway_client::model::Session;
+use huntaway_client::{Board, CallError, Pending};
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 
@@ -98,6 +99,11 @@ impl Reads {
         self.all.borrow().iter().any(|(key, read)| key.method == method && (read.stale || read.pending.is_some()))
     }
 
+    /// When `method` was last asked for.
+    pub fn asked(&self, method: &str) -> Option<i64> {
+        self.all.borrow().iter().filter(|(key, _)| key.method == method).filter_map(|(_, read)| read.asked).max()
+    }
+
     pub fn begin_drawing(&self) {
         self.drawing.set(self.drawing.get() + 1);
     }
@@ -149,6 +155,32 @@ impl State {
             read.stale |= methods.contains(&key.method);
         }
         (self.wake())();
+    }
+
+    /// Has what the hosts told of since `before` asked for again, and all of a host that was away.
+    pub fn reread_news(&self, before: &Board) {
+        let told = |((host, topic), seq): &(&(String, String), &u64)| before.news.get(&(host.clone(), topic.clone())) != Some(*seq);
+        let news: Vec<_> = self.board.news.iter().filter(told).map(|((host, topic), _)| (host, topic.split_once('/').unwrap_or((topic, "")))).collect();
+        let live = |of: &Board, host: &String| of.sessions.get(host) == Some(&Session::Live);
+        let back: Vec<_> = self.board.sessions.keys().filter(|host| before.loaded && live(&self.board, host) && !live(before, host)).collect();
+        for (key, read) in self.reads.all.borrow_mut().iter_mut() {
+            let of = |topic: &str| match topic {
+                "tools" => key.method.starts_with("agentTools."),
+                "images" => key.method.starts_with("images."),
+                "checkpoints" => key.method.starts_with("checkpoints."),
+                "automations" => key.method.starts_with("automations."),
+                "learning" => key.method.starts_with("learning."),
+                "workflows" => key.method == "workflows.list",
+                "workflow-runs" => key.method == "workflows.runsOfTask",
+                "rules" => key.method == "approvalRules.get",
+                "log" => key.method == "approvalRules.log",
+                "project" => key.method == "projects.systemPrompt",
+                _ => false,
+            };
+            // The gallery is told of by its project, which a task's own images aren't asked for with.
+            let about = |topic: &str, id: &str| of(topic) && (topic == "images" || key.payload.contains(id));
+            read.stale |= back.contains(&&key.host) || news.iter().any(|(host, (topic, id))| **host == key.host && about(topic, id));
+        }
     }
 
     /// Takes the answers that have come and asks for what is missing. True when something shown changed.

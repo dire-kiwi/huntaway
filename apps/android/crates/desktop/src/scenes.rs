@@ -93,6 +93,23 @@ pub(crate) const SCENES: &[Scene] = &[
     ("workflow-split", project::workflow_split),
     ("project-scripts", project::scripts),
     ("project-delivery", project::delivery),
+    ("analytics", analytics::reported),
+    ("analytics-light", |s| {
+        analytics::reported(s);
+        s.look = Look::Light;
+    }),
+    ("analytics-profile", analytics::narrowed),
+    ("analytics-month", analytics::month),
+    ("analytics-week", analytics::week),
+    ("analytics-context", analytics::sizes),
+    ("analytics-tokens", analytics::used),
+    ("analytics-disk", analytics::on_disk),
+    ("guide", analytics::guide),
+    ("usage", analytics::usage),
+    ("usage-threads", |s| {
+        analytics::usage(s);
+        s.prefs.threads = true;
+    }),
     ("tinted", profiles::tinted),
     ("tinted-light", |s| {
         profiles::tinted(s);
@@ -505,6 +522,7 @@ macro_rules! read {
     };
 }
 
+mod analytics;
 pub(crate) mod documents;
 pub(crate) mod files;
 mod hosts;
@@ -842,6 +860,7 @@ fn fixture() -> Board {
         archived: Vec::new(),
         prompts: Vec::new(),
         pens: Vec::new(),
+        ..Board::default()
     }
 }
 

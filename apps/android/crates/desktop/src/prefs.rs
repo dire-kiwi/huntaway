@@ -11,6 +11,7 @@ use huntaway_client::logic::{notify, shortcuts};
 use serde::{Deserialize, Serialize};
 
 use crate::add_project::Source;
+use crate::analytics;
 use crate::page::Place;
 use crate::state::State;
 
@@ -71,6 +72,9 @@ pub struct Prefs {
     pub new_task: Last,
     /// Where the last project that was added came from.
     pub add_from: Source,
+    pub analytics: analytics::Prefs,
+    /// What is left of the logins' plans isn't shown in the sidebar.
+    pub hides_usage: bool,
     pub notify: notify::Settings,
     /// The keys that were changed.
     pub keys: shortcuts::Changed,

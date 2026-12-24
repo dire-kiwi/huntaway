@@ -2,6 +2,7 @@
 //! only the desktop's board and thread show.
 
 pub mod agents;
+pub mod analytics;
 pub mod approval;
 pub mod asked;
 pub mod automations;
@@ -19,6 +20,7 @@ pub mod files;
 pub mod flows;
 pub mod fold;
 pub mod graph;
+pub mod guide;
 pub mod hosts;
 pub mod html;
 pub mod inbox;
@@ -54,4 +56,5 @@ pub mod tokens;
 pub mod toolbox;
 pub mod tools;
 pub mod turns;
+pub mod usage;
 pub mod workflow;
