@@ -1,6 +1,8 @@
 //! A project's automations and an assistant's routines: the lines of a list of them, what they did, and the dialog that one
 //! is written in (apps/web/src/components/settings/automations).
 
+pub mod test;
+
 use std::collections::HashSet;
 use std::rc::Rc;
 
@@ -65,6 +67,7 @@ pub struct Ui {
     /// Why one wasn't turned on or off, or run.
     pub error: Option<String>,
     editor: Option<Editor>,
+    test: Option<test::Test>,
 }
 
 pub fn list(s: &State, owner: &Owner) -> Got<Automations> {
@@ -186,8 +189,18 @@ pub fn line(s: &State, a: &Automation, said: Said<'_>) -> El {
         ui::button(format!("{at}/{what}"), title, Kind::Ghost, Look { icon: glyph, busy, disabled: false }).h(24.0).px(8.0)
     };
     let (to, id) = (host.clone(), a.id.clone());
-    let help = if a.is_webhook() { "Run it now, with an empty delivery" } else { "Run it now, whether or not it's on" };
-    let run_now = button("run", "Run now", Some(&icons::PLAY), starting).help(help).on_press(move |s: &mut State| run(s, &to, &id));
+    let tests = a.is_webhook() && said.owner.project.is_some();
+    let (does, help) = match (a.is_webhook(), tests) {
+        (_, true) => ("Test", "Send it a test delivery"),
+        (true, _) => ("Run now", "Run it now, with an empty delivery"),
+        (false, _) => ("Run now", "Run it now, whether or not it's on"),
+    };
+    let of = a.clone();
+    let run_now = button("run", does, Some(&icons::PLAY), starting).help(help).on_press(
+        move |s: &mut State| {
+            if tests { test::begin(s, &to, &of) } else { run(s, &to, &id) }
+        },
+    );
     let (to, of, what, gone) = (host.clone(), a.clone(), said.owner.what(), said.gone);
     let delete = ui::icon_button(format!("{at}/delete"), &format!("Delete {}", a.name), &icons::TRASH_2, 24.0)
         .on_press(move |s: &mut State| ask_delete(s, &to, &of, gone.clone(), what));

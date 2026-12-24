@@ -19,6 +19,7 @@ pub mod telemetry;
 pub mod tools;
 pub mod voice;
 
+use std::borrow::Cow;
 use std::collections::HashMap;
 
 use rune::tok::TextStyle;
@@ -136,6 +137,9 @@ pub enum Dialog {
     Skill,
     Server,
     Source,
+    /// A delivery to a project's webhook.
+    TestDelivery,
+    AddProject,
 }
 
 pub fn dialog(s: &State, of: &Dialog, height: f32) -> El {
@@ -155,6 +159,8 @@ pub fn dialog(s: &State, of: &Dialog, height: f32) -> El {
         Dialog::Skill => tools::skill_view(s, height),
         Dialog::Server => tools::server_view(s, height),
         Dialog::Source => tools::source_view(s, height),
+        Dialog::TestDelivery => crate::automations::test::view(s, height),
+        Dialog::AddProject => crate::add_project::view(s, height),
     }
 }
 
@@ -202,6 +208,11 @@ pub struct Sheet<'a> {
 
 impl Sheet<'_> {
     pub fn view(self, s: &State, height: f32) -> El {
+        self.leaving("Cancel", s, height)
+    }
+
+    /// [`Self::view`], with a button of another name that closes it.
+    pub fn leaving(self, leave: &str, s: &State, height: f32) -> El {
         let save = self.save;
         let submits = move |el: El| {
             el.on_key_preview(move |s: &mut State, k: &KeyEvent, _: &mut Tx| {
@@ -221,7 +232,7 @@ impl Sheet<'_> {
             .gap(8.0)
             .children(self.left)
             .child(spacer().key("space"))
-            .child(ui::button(format!("{}/cancel", self.key), "Cancel", Kind::Ghost, Look::default()).on_press(close))
+            .child(ui::button(format!("{}/cancel", self.key), leave, Kind::Ghost, Look::default()).on_press(close))
             .child(ui::button(format!("{}/go", self.key), self.does, Kind::Primary, look).help("Ctrl+Enter").on_press(move |s: &mut State| save(s)));
         let foot = col().w_full().gap(8.0).children(refused(s, self.act)).child(foot);
         ui::dialog(self.key, self.title, self.width, vec![submits(page)], submits(foot), close)
@@ -300,6 +311,8 @@ pub struct Shell<'a> {
     pub label: &'a str,
     pub tabs: Vec<Vec<El>>,
     pub body: El,
+    /// What stays below it as it is scrolled.
+    pub foot: Option<El>,
 }
 
 impl Shell<'_> {
@@ -324,6 +337,7 @@ impl Shell<'_> {
             .child(head)
             .child(ui::line())
             .child(ui::scroller(format!("{}/scroll", self.key)).grow(1.0).items_center().child(both))
+            .children(self.foot.map(|foot| col().key("foot").w_full().child(ui::line()).child(foot)))
     }
 }
 
@@ -352,12 +366,12 @@ pub fn view(s: &State, shown: Tab, width: f32) -> El {
     let tabs = GROUPS.iter().map(|g| g.iter().filter(|t| t.is_shown(s)).map(line).collect()).collect();
     let title = text("Settings").role("heading").font(type_::TITLE).color(theme::fg());
     let body = shown.panel(s).key(shown.about().0);
-    Shell { key: "settings-page", title, label: "Settings", tabs, body }.view(width)
+    Shell { key: "settings-page", title, label: "Settings", tabs, body, foot: None }.view(width)
 }
 
 /// What there is to know, behind a question mark.
-pub fn help(label: &str, said: &'static str) -> El {
-    let (key, about) = (format!("help/{label}"), label.to_owned());
+pub fn help(label: &str, said: impl Into<Cow<'static, str>>) -> El {
+    let (key, about, said) = (format!("help/{label}"), label.to_owned(), said.into());
     let open = key.clone();
     ui::tap(key, format!("About {label}"))
         .center()
@@ -365,7 +379,7 @@ pub fn help(label: &str, said: &'static str) -> El {
         .radius(9.0)
         .hover(theme::hover())
         .child(ui::icon(&icons::CIRCLE_QUESTION_MARK, 13.0, theme::faint()))
-        .on_press(move |s: &mut State| s.top.push(Top::Help { anchor: open.clone(), label: about.clone(), said }))
+        .on_press(move |s: &mut State| s.top.push(Top::Help { anchor: open.clone(), label: about.clone(), said: said.clone() }))
 }
 
 pub fn help_view(anchor: &str, label: &str, said: &str) -> El {

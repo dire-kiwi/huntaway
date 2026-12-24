@@ -10,6 +10,7 @@ use huntaway_client::logic::sidebar::Marks;
 use huntaway_client::logic::{notify, shortcuts};
 use serde::{Deserialize, Serialize};
 
+use crate::add_project::Source;
 use crate::page::Place;
 use crate::state::State;
 
@@ -68,6 +69,8 @@ pub struct Prefs {
     pub inbox_only: BTreeMap<String, inbox::Only>,
     /// What was picked for the last new task, by where it went.
     pub new_task: Last,
+    /// Where the last project that was added came from.
+    pub add_from: Source,
     pub notify: notify::Settings,
     /// The keys that were changed.
     pub keys: shortcuts::Changed,

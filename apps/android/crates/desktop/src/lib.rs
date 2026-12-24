@@ -4,6 +4,7 @@
 #![forbid(unsafe_code)]
 
 mod action;
+mod add_project;
 mod agents;
 mod attach;
 mod automations;
@@ -50,6 +51,7 @@ mod pens;
 mod pick;
 mod plugins;
 mod prefs;
+mod project;
 mod projects;
 mod reads;
 mod requests;

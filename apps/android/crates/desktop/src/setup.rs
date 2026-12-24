@@ -109,7 +109,9 @@ pub fn view(s: &State, p: &Project, width: f32, cx: &mut Cx<State>) -> El {
         .items_center()
         .child(ui::icon(&icons::FOLDER_GIT_2, 16.0, theme::muted()))
         .child(name)
-        .child(path);
+        .child(path)
+        .child(spacer().key("space"))
+        .child(crate::project::opener(&p.host_id, &p.id));
     let u = &s.setup;
     let failed = [("setup/leave-error", &u.leaving), ("setup/start-error", &u.starting), ("setup/check-error", &u.checking)];
     let failed = failed.into_iter().filter_map(|(key, a)| a.error.as_ref().map(|why| (key, why)));

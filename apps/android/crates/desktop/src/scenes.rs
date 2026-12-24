@@ -74,6 +74,20 @@ pub(crate) const SCENES: &[Scene] = &[
     ("settings-tool-skill", profiles::skill),
     ("settings-tool-source", profiles::source),
     ("settings-tools", profiles::all_tools),
+    ("project-add", project::add),
+    ("project-add-github", project::clone),
+    ("project-add-new", project::add_new),
+    ("project-general", project::general),
+    ("project-changed", project::changed),
+    ("project-agents", project::agents),
+    ("project-tools", project::all_tools),
+    ("project-worktrees", project::worktrees),
+    ("project-prompts", project::prompts),
+    ("project-review", project::review),
+    ("project-pull-requests", project::pull_requests),
+    ("project-automations", project::does),
+    ("project-scripts", project::scripts),
+    ("project-delivery", project::delivery),
     ("tinted", profiles::tinted),
     ("tinted-light", |s| {
         profiles::tinted(s);
@@ -83,7 +97,7 @@ pub(crate) const SCENES: &[Scene] = &[
     ("settings-experiments", |s| settings::shown(s, settings::Tab::Experiments)),
     ("settings-help", |s| {
         settings::shown(s, settings::Tab::Notifications);
-        s.top.push(Top::Help { anchor: "help/When a task".into(), label: "When a task".into(), said: "What it is.\nAnd more." });
+        s.top.push(Top::Help { anchor: "help/When a task".into(), label: "When a task".into(), said: "What it is.\nAnd more.".into() });
     }),
     ("settings-host", profiles::host),
     ("settings-host-bring", hosts::bring),
@@ -493,6 +507,7 @@ pub(crate) mod pages;
 mod panes;
 mod parts;
 mod profiles;
+pub mod project;
 pub(crate) mod routines;
 mod settings;
 mod talk;

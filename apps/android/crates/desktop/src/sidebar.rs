@@ -19,7 +19,7 @@ use crate::action::Action;
 use crate::page::{PROJECT_ASSISTANTS, Page};
 use crate::state::{Look, Over, State, TaskRef};
 use crate::theme::{self, type_};
-use crate::{icons, inbox, plugins, projects, ui};
+use crate::{add_project, icons, inbox, plugins, projects, ui};
 
 pub const WIDTH: f32 = 240.0;
 /// The statuses a profile's row counts.
@@ -463,6 +463,7 @@ fn projects_view(s: &State, profile: &str, scope: Option<&Scope>, tally: &Tally<
     let several = profile_names(&s.board.profiles).len() > 1;
     let find = ui::icon_button("projects/search", "Search projects (g or Ctrl+K)", &icons::SEARCH, 26.0);
     let find = find.on_press(|s: &mut State, tx: &mut Tx| projects::search(s, tx));
+    let new = ui::icon_button("projects/new", "Add project", &icons::PLUS, 26.0).on_press(add_project::begin);
     let whose = several.then(|| {
         let name = text(profile.to_owned()).font(TextStyle::new(11.0, 500.0)).color(theme::accent()).shrink().truncate();
         row().items_center().help(format!("{profile}'s projects, and the pinned ones")).child(small_caps(" · ".into())).child(name)
@@ -488,7 +489,7 @@ fn projects_view(s: &State, profile: &str, scope: Option<&Scope>, tally: &Tally<
         .gap(2.0)
         .pb(12.0)
         .children(favorites)
-        .child(heading(title, Some(find)).key("heading").mt(12.0))
+        .child(heading(title, Some(row().child(find).child(new))).key("heading").mt(12.0))
         .children(lists.hosts.iter().flat_map(|h| row_of.host(h, named)))
         .children(refused)
         .children(none)

@@ -1,7 +1,7 @@
 //! The board's wire shapes, as much of them as the apps show (packages/contracts/src). Everything is lenient: a field a
 //! newer host adds is ignored and one an older host leaves out has a default, so one odd task never blanks the board.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -421,7 +421,7 @@ pub struct Reviewer {
     pub prompt: Option<String>,
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Project {
     pub host_id: String,
@@ -452,6 +452,33 @@ pub struct Project {
     pub auto_summary: Option<bool>,
     /// How often a review's issues are sent to the agent to fix.
     pub review_rounds: Option<u32>,
+    pub scratch_path: String,
+    pub worktrees_root: String,
+    /// What each new worktree is given: patterns of files to copy and folders to link, one a line.
+    pub copy_files: String,
+    pub link_folders: String,
+    pub setup_script: String,
+    pub teardown_script: String,
+    pub status_script: String,
+    /// What runs as a task goes to a column, by its status.
+    pub status_scripts: BTreeMap<String, String>,
+    /// Its agents can wake each other as often as they like.
+    pub unlimited_agent_messages: bool,
+    pub github_account: Option<String>,
+    pub reviewers: Vec<Reviewer>,
+    pub summarizers: Vec<Reviewer>,
+    pub pull_requests: bool,
+    /// `off`, `failures` or `all`.
+    pub watch_pull_requests: String,
+    pub pr_preview_url: Option<String>,
+    /// The profile's when they are none.
+    pub require_pr_approval: Option<bool>,
+    pub merge_approval: Option<bool>,
+    pub done_when_merged: bool,
+    /// The host's when they are none.
+    pub start_prompt: Option<String>,
+    pub review_prompt: Option<String>,
+    pub merge_prompt: Option<String>,
 }
 
 /// A login an agent runs with (`AgentConfig` in packages/contracts/src/agentConfig.ts).

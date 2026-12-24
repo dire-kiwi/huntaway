@@ -24,6 +24,7 @@ mod pages;
 mod panes;
 mod parts;
 mod profiles;
+mod project;
 mod routines;
 mod settings;
 mod talk;
@@ -52,13 +53,18 @@ fn scene_of(name: &str) -> fn(&mut State) {
 
 /// Gives the app a board that takes every call and answers it with `answer`.
 fn answering(rt: &mut Runtime<State>, answer: impl Fn(&str) -> Result<Value, CallError> + Send + Sync + 'static) -> Calls {
+    answering_payload(rt, move |method, _| answer(method))
+}
+
+/// [`answering`], by what each is called with too.
+fn answering_payload(rt: &mut Runtime<State>, answer: impl Fn(&str, &Value) -> Result<Value, CallError> + Send + Sync + 'static) -> Calls {
     let calls = Calls::default();
     let log = calls.clone();
     let on_call = move |host: &str, method: &str, payload: &Value| {
         if method != ASIDE {
             log.lock().unwrap().push((host.into(), method.into(), payload.clone()));
         }
-        Pending::ready(answer(method))
+        Pending::ready(answer(method, payload))
     };
     let client = Client::fake((*rt.state.board).clone(), on_call);
     for (t, view) in &rt.state.threads {

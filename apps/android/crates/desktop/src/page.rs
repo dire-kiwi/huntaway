@@ -12,7 +12,7 @@ use serde_json::{Value, json};
 use crate::action::{self, Action};
 use crate::state::{State, TaskRef};
 use crate::theme;
-use crate::{form, icons, inbox, plugins, settings, ui};
+use crate::{form, icons, inbox, plugins, project, settings, ui};
 
 /// What a host needs for a project's assistant.
 pub const PROJECT_ASSISTANTS: &str = "project_assistants";
@@ -37,6 +37,12 @@ pub enum Page {
     Settings(settings::Tab),
     /// What one host is set to, by its id.
     Host(String),
+    /// What a project is set to.
+    Project {
+        host: String,
+        id: String,
+        tab: project::Tab,
+    },
 }
 
 /// Where a profile was left.
@@ -95,9 +101,10 @@ impl State {
         match &page {
             Page::Board | Page::Plugin { .. } | Page::Settings(_) | Page::Host(_) => {}
             Page::Assistant(name) => self.picked = Some(Scope::Profile(name.clone())),
-            Page::ProjectAssistant { host, id } => self.picked = Some(Scope::Project { host: host.clone(), id: id.clone() }),
+            Page::ProjectAssistant { host, id } | Page::Project { host, id, .. } => self.picked = Some(Scope::Project { host: host.clone(), id: id.clone() }),
         }
         self.page = page;
+        project::left(self);
         self.paging = Ui::default();
         self.over = None;
         self.kanban.left();
@@ -169,7 +176,7 @@ impl State {
 /// The thread of the page's assistant, and the call that makes it.
 fn thread_of(s: &State) -> (Option<TaskRef>, Option<(String, Value)>) {
     match &s.page {
-        Page::Board | Page::Plugin { .. } | Page::Settings(_) | Page::Host(_) => (None, None),
+        Page::Board | Page::Plugin { .. } | Page::Settings(_) | Page::Host(_) | Page::Project { .. } => (None, None),
         Page::Assistant(name) => {
             let Some(home) = assistant_home(&s.board, name) else { return (None, None) };
             let makes = home.profile.as_ref().ok().map(|id| (home.host.clone(), json!({ "profile_id": id, "here": true })));
@@ -230,7 +237,7 @@ fn said(s: &State) -> String {
     let opening = "Opening the assistant…".to_owned();
     let error = s.paging.error.as_ref();
     match &s.page {
-        Page::Board | Page::Plugin { .. } | Page::Settings(_) | Page::Host(_) => String::new(),
+        Page::Board | Page::Plugin { .. } | Page::Settings(_) | Page::Host(_) | Page::Project { .. } => String::new(),
         _ if !s.board.loaded => opening,
         Page::Assistant(name) => match (error, assistant_home(&s.board, name)) {
             (Some(why), _) => format!("Couldn't open {name}'s assistant: {why}"),

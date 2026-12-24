@@ -31,7 +31,7 @@ use crate::stack::{self, Dragged};
 use crate::state::{Over, State, TaskRef};
 use crate::theme::{self, type_};
 use crate::ui::{self, Kind, Look};
-use crate::{controls, details, graph, icons, list, new_task, sidebar};
+use crate::{controls, details, graph, icons, list, new_task, project, sidebar};
 
 pub const HEADER: f32 = 48.0;
 const GAP: f32 = 12.0;
@@ -423,6 +423,7 @@ fn header(s: &State, seen: &Seen, width: f32) -> El {
         Some(Scope::Project { host, id }) => Some((host, id)),
         _ => None,
     };
+    let settings = project.as_ref().map(|(host, id)| project::opener(host, id));
     let helper = project.filter(|(host, _)| s.host(host).is_some_and(|h| host_has(h, PROJECT_ASSISTANTS))).map(|(host, id)| {
         let page = Page::ProjectAssistant { host, id };
         let help = "The project's assistant: a lasting conversation about it, its tasks and its open work";
@@ -443,6 +444,7 @@ fn header(s: &State, seen: &Seen, width: f32) -> El {
         .children((!seen.stacks.is_empty()).then(|| controls::stacks_switch(s, width)))
         .child(controls::view_toggle(s, width))
         .children(helper)
+        .children(settings)
         .children(plans.then_some(new))
 }
 

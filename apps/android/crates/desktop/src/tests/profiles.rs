@@ -11,7 +11,7 @@ fn there(rt: &Runtime<State>, key: &str) -> bool {
 }
 
 /// Scrolls the open dialog until `key` can be clicked, or until it ends.
-fn reach(rt: &mut Runtime<State>, key: &str) {
+pub fn reach(rt: &mut Runtime<State>, key: &str) {
     let mut last = f32::NAN;
     loop {
         let y = middle(rt, key).1;
@@ -25,25 +25,25 @@ fn reach(rt: &mut Runtime<State>, key: &str) {
     }
 }
 
-fn tap(rt: &mut Runtime<State>, key: &str) {
+pub fn tap(rt: &mut Runtime<State>, key: &str) {
     reach(rt, key);
     click(rt, key);
 }
 
 /// Picks a line of a select.
-fn pick(rt: &mut Runtime<State>, select: &str, id: &str) {
+pub fn pick(rt: &mut Runtime<State>, select: &str, id: &str) {
     tap(rt, select);
     click(rt, &format!("pick/{id}"));
 }
 
 /// Writes over what a field has.
-fn rewrite(rt: &mut Runtime<State>, key: &str, text: &str) {
+pub fn rewrite(rt: &mut Runtime<State>, key: &str, text: &str) {
     tap(rt, key);
     press(rt, Key::Text("a".into()), Mods { ctrl: true, cmd: true, ..Mods::NONE });
     if text.is_empty() { press(rt, Key::Backspace, Mods::NONE) } else { write(rt, text) }
 }
 
-fn save(rt: &mut Runtime<State>) {
+pub fn save(rt: &mut Runtime<State>) {
     press(rt, Key::Enter, Mods { ctrl: true, cmd: true, ..Mods::NONE });
 }
 

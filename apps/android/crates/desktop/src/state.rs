@@ -28,8 +28,8 @@ use crate::prefs::Prefs;
 use crate::reads::Got;
 use crate::saved::Written;
 use crate::{
-    attach, automations, board, composer, connect, details, dialogs, dictate, google, inbox, links, memory, new_task, reads, requests, rewind, rules, sidebar,
-    task, thread,
+    add_project, attach, automations, board, composer, connect, details, dialogs, dictate, google, inbox, links, memory, new_task, project, reads, requests,
+    rewind, rules, sidebar, task, thread,
 };
 
 /// A task by its host and id.
@@ -88,7 +88,7 @@ pub enum Top {
     /// A dialog of Settings, over the one it was opened from.
     Settings(crate::settings::Dialog),
     /// What there is to know of something, beside the element of the key `anchor`.
-    Help { anchor: String, label: String, said: &'static str },
+    Help { anchor: String, label: String, said: std::borrow::Cow<'static, str> },
 }
 
 /// The one dialog or menu that can be open over the board and the task.
@@ -243,6 +243,8 @@ pub struct State {
     pub top: Vec<Top>,
     pub confirming: Action,
     pub automations: automations::Ui,
+    pub project_page: project::Ui,
+    pub adding: add_project::Ui,
     pub links: links::Ui,
     pub rules: rules::Ui,
     pub memory: memory::Ui,
@@ -647,7 +649,7 @@ impl State {
         details::follow(self);
         memory::follow(self);
         changed |= new_task::follow(self, tx);
-        changed |= links::poll(self, now, tx) | crate::dictate::poll(self, tx);
+        changed |= links::poll(self, now, tx) | add_project::poll(self, now, tx) | crate::dictate::poll(self, tx);
         self.pictures.tidy(now);
         changed |= self.sync_reads(now, tx);
         changed |= self.seek() | self.follow_panes(now, tx);

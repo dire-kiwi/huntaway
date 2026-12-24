@@ -244,7 +244,7 @@ fn line(label: &str, key: &str, does: impl Fn(&mut State, &mut Tx) + 'static) ->
 }
 
 /// Asks whether to take a project off the board.
-fn archive(s: &mut State, p: &Project) {
+pub fn archive(s: &mut State, p: &Project) {
     let (host, id) = (p.host_id.clone(), p.id.clone());
     let asked = Confirm {
         title: format!("Archive {}", p.name),

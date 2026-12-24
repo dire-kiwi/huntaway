@@ -9,8 +9,8 @@ use rune_kit::Menu;
 use crate::page::{self, Page, Stands};
 use crate::state::{Over, Phase, State, Top};
 use crate::{
-    board, changes, code, compare, connect, controls, dialogs, inbox, new_task, pens, plugins, projects, requests, settings, setup, sidebar, stack, task,
-    theme, ui,
+    board, changes, code, compare, connect, controls, dialogs, inbox, new_task, pens, plugins, project, projects, requests, settings, setup, sidebar, stack,
+    task, theme, ui,
 };
 use huntaway_client::logic::shortcuts::{self, Shortcut};
 use huntaway_client::model::Status;
@@ -92,6 +92,7 @@ fn whole(s: &State, cx: &mut Cx<State>, layer: &mut Vec<El>) -> El {
         (None, Page::Board) => board::view(s, board, cx).key("board"),
         (None, Page::Settings(tab)) => settings::view(s, *tab, board).key("page"),
         (None, Page::Host(id)) => settings::host::view(s, id, board).key("page"),
+        (None, Page::Project { host, id, tab }) => project::view(s, host, id, *tab, board).key("page"),
         (None, Page::Plugin { id, path }) => plugins::view(s, id, path, board).key("page"),
         (None, _) => page::view(s, board),
     };
