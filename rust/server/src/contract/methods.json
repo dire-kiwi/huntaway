@@ -25,7 +25,7 @@
     "agentTools.updateSkill": {"scope":"settings","payload":{"ref":"AgentToolsUpdateSkillPayload"},"success":{"ref":"Skill"},"errors":["NotFound","Invalid","Conflict"]},
     "agentTools.updateSource": {"scope":"settings","payload":{"ref":"AgentToolsRemoveSourcePayload"},"success":{"ref":"SkillSourceSynced"},"errors":["NotFound","External"]},
     "analytics.contextStats": {"scope":"read","payload":{"ref":"AnalyticsContextStatsPayload"},"success":{"ref":"ContextReport"},"errors":["NotFound","Invalid"]},
-    "analytics.diskUsage": {"scope":"read","payload":{"ref":"AnalyticsDiskUsagePayload"},"success":{"ref":"DiskReport"},"errors":["NotFound"]},
+    "analytics.diskUsage": {"scope":"read","payload":{"ref":"AnalyticsDiskUsagePayload"},"success":{"ref":"DiskReport"},"errors":["NotFound","Unavailable"]},
     "analytics.report": {"scope":"read","payload":{"ref":"AnalyticsContextStatsPayload"},"success":{"ref":"AnalyticsReport"},"errors":["NotFound","Invalid"]},
     "analytics.tokenStats": {"scope":"read","payload":{"ref":"AnalyticsContextStatsPayload"},"success":{"ref":"TokenReport"},"errors":["NotFound","Invalid"]},
     "approvalRules.get": {"scope":"read","payload":{"ref":"AnalyticsDiskUsagePayload"},"success":{"ref":"ApprovalRulesView"},"errors":["NotFound"]},

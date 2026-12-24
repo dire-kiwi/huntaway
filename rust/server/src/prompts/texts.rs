@@ -2009,7 +2009,7 @@ pub mod summary {
 pub mod temp_folder {
     pub fn temp_folder(dir: &String, shared: bool) -> String {
         format!(
-            "\n\nYour temp folder is {} (`$TMPDIR` in your shell{}). Put scratch files, logs and test data there rather than directly in /tmp. It's deleted once the task is done, so don't keep anything there that's needed after that.",
+            "\n\nYour temp folder is {} (`$TMPDIR` in your shell{}). Put scratch files, logs and test data there rather than directly in /tmp, which may be held in memory. Delete large ones (builds, caches, browser profiles) as soon as you're done with them. It's deleted once the task is done, so don't keep anything there that's needed after that.",
             (*dir).clone(),
             (if shared.clone() { ", shared with the task's agent".to_owned() } else { "".to_owned() })
         )
