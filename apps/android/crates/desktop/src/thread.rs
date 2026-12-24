@@ -360,7 +360,7 @@ fn one(s: &State, t: &TaskRef, beside: &Beside, (line, version): &(Line, u64), w
     if started.iter().any(|a| s.thread.open(t, &a.id)) {
         return col().key(id).w_full().child(draw());
     }
-    memo(id, (version, folds, form, tree, more.finish(), theme::dark(), width.to_bits()), draw)
+    memo(id, (version, folds, form, tree, more.finish(), theme::look(), width.to_bits()), draw)
 }
 
 /// The way back to before a message, or that it was gone back over.

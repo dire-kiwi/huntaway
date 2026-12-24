@@ -35,6 +35,11 @@ pub enum Of {
     Task(TaskRef),
     /// The task that is being written.
     New,
+    /// No task: a profile that is connected in its settings.
+    Profile {
+        host: String,
+        id: String,
+    },
 }
 
 impl Of {
@@ -42,6 +47,7 @@ impl Of {
         let (host, id) = match self {
             Self::Task(t) => s.task(t).map(|t| (&t.host_id, &t.profile_id))?,
             Self::New => new_task::owner(s),
+            Self::Profile { host, id } => (host, id),
         };
         s.board.profiles.iter().find(|p| p.host_id == *host && p.id == *id)
     }
@@ -50,13 +56,14 @@ impl Of {
         match self {
             Self::Task(t) => s.task(t).map(|t| t.external_links.as_slice()),
             Self::New => Some(new_task::links(s)),
+            Self::Profile { .. } => None,
         }
     }
 
     fn close(&self) -> fn(&mut State, &mut Tx) {
         match self {
             Self::Task(_) => State::close_over,
-            Self::New => State::close_top,
+            Self::New | Self::Profile { .. } => State::close_top,
         }
     }
 }
@@ -157,6 +164,7 @@ fn link(s: &mut State, of: &Of, at: usize) {
             s.top.pop();
             new_task::linked(s, new, &said("notes"));
         }
+        Of::Profile { .. } => {}
     }
 }
 
@@ -197,7 +205,7 @@ pub fn view(s: &State, of: &Of) -> Option<El> {
 }
 
 /// The fields and the button that connect a profile to Asana.
-fn connecting(s: &State, of: &Of, p: &Profile, expired: bool) -> (Vec<El>, Option<El>) {
+pub fn connecting(s: &State, of: &Of, p: &Profile, expired: bool) -> (Vec<El>, Option<El>) {
     let (go, enter) = (of.clone(), of.clone());
     let lead = if expired { "Asana no longer accepts this profile's token. " } else { "" };
     let said =

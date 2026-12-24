@@ -171,7 +171,7 @@ fn task_row(s: &State, t: &Arc<Task>, ends: [bool; 2], width: f32) -> El {
     let asked = Asked::of(s, t);
     let copied = s.copied.as_ref().is_some_and(|(t, _)| *t == who);
     let minute = if t.remind_at.is_some() || t.limit_reset_at.is_some() { s.now / 60_000 } else { 0 };
-    let of = (s.boards, s.board.revision, when.clone(), [open, picked, copied, ends[0], ends[1], theme::dark()], width.to_bits(), minute, asked.key());
+    let of = (s.boards, s.board.revision, when.clone(), [open, picked, copied, ends[0], ends[1]], theme::look(), width.to_bits(), minute, asked.key());
     memo(format!("row/{}/{}", t.host_id, t.id), of, || el().w_full().child(row_view(s, t, &when, &asked, [open, picked, copied], ends, width)))
 }
 

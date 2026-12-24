@@ -9,7 +9,7 @@ use rune::{Color, El, TextEdit, col, el, row, text};
 use crate::pick::{self, Choice, Pick};
 use crate::state::State;
 use crate::theme::{self, type_};
-use crate::ui;
+use crate::{icons, ui};
 
 pub const MONO: TextStyle = TextStyle::new(12.0, 400.0).lh(20.0).mono();
 
@@ -99,6 +99,67 @@ pub fn lines(all: &[(&str, &str)]) -> Vec<(String, String)> {
 /// A field of one line.
 pub fn input(key: impl Into<String>, label: &str, hint: &str, edit: &TextEdit) -> El {
     ui::input(key, label, hint, edit).single_line()
+}
+
+/// Where something of a form is kept, while the form is open.
+pub type At<T> = Rc<dyn Fn(&mut State) -> Option<&mut T>>;
+
+/// Something picked from a list, or written where the list doesn't have it.
+#[derive(Clone, Debug, Default)]
+pub struct Named {
+    pub edit: TextEdit,
+    writes: bool,
+}
+
+impl Named {
+    pub fn of(said: &str) -> Self {
+        Self { edit: TextEdit::new(said), writes: false }
+    }
+
+    pub fn said(&self) -> &str {
+        self.edit.text.trim()
+    }
+
+    pub fn value(&self) -> Option<String> {
+        Some(self.said()).filter(|s| !s.is_empty()).map(str::to_owned)
+    }
+}
+
+/// What a [`Named`] can be picked from.
+pub struct Offers<'a> {
+    pub key: &'a str,
+    pub label: &'a str,
+    pub lines: Vec<(String, String)>,
+    /// What it is when it is nothing.
+    pub none: String,
+    /// The line that lets it be written, and what its field shows before it is.
+    pub other: &'a str,
+    pub hint: &'a str,
+}
+
+/// The list, or the field once something else is written.
+pub fn named(of: Offers<'_>, now: &Named, at: At<Named>) -> El {
+    let is = now.said();
+    let known = is.is_empty() || of.lines.iter().any(|(id, _)| id == is);
+    if now.writes || !known {
+        let to = at.clone();
+        let label = format!("Pick the {} from the list", of.label.to_lowercase());
+        let back = ui::icon_button(format!("{}/back", of.key), &label, &icons::X, 28.0).on_press(move |s: &mut State| {
+            if let Some(it) = to(s) {
+                *it = Named::default();
+            }
+        });
+        let name = input(format!("{}/name", of.key), of.label, of.hint, &now.edit).font(MONO).on_edit_opt(move |s: &mut State| Some(&mut at(s)?.edit));
+        return row().w_full().items_center().gap(4.0).child(name.w(0.0).grow(1.0)).child(back);
+    }
+    let first = (String::new(), of.none);
+    let lines = std::iter::once(first).chain(of.lines).chain([("\0".to_owned(), of.other.to_owned())]).collect();
+    select(of.key, of.label, lines, is, move |s, id| {
+        if let Some(it) = at(s) {
+            *it = if id == "\0" { Named { writes: true, ..Named::default() } } else { Named::of(id) };
+        }
+    })
+    .w_full()
 }
 
 /// A part of a form in a box of its own.

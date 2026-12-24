@@ -54,6 +54,7 @@ mod projects;
 mod reads;
 mod requests;
 mod review;
+mod reviewers;
 mod rewind;
 mod routines;
 mod rules;

@@ -50,7 +50,7 @@ pub fn hand_busy(tx: &mut Tx) -> bool {
 pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     s.reads.begin_drawing();
     crate::markdown::begin_drawing(s);
-    theme::set_dark(s.look.is_dark(cx.system_dark()));
+    theme::set(theme::Look { dark: s.look.is_dark(cx.system_dark()), tint: settings::profiles::tint(s) });
     let root = el().key("app").w_full().h_full().fill(theme::bg()).font(theme::type_::BODY);
     let root = root.on_window_focus(|s: &mut State, focused: bool, _: &mut Tx| {
         s.focused = focused;
@@ -108,7 +108,7 @@ fn whole(s: &State, cx: &mut Cx<State>, layer: &mut Vec<El>) -> El {
     layer.extend(controls::found(s));
     match &s.over {
         None => {}
-        Some(Over::Settings(of)) => layer.push(settings::dialog(s, of)),
+        Some(Over::Settings(of)) => layer.push(settings::dialog(s, of, height)),
         Some(Over::CardMenu(t, at)) => board::card_menu(s, t, *at, layer),
         Some(Over::Held(m)) => layer.extend(board::held(s, m)),
         Some(Over::Unmerged(m)) => layer.extend(board::unmerged(s, &m.to)),
@@ -154,6 +154,7 @@ fn whole(s: &State, cx: &mut Cx<State>, layer: &mut Vec<El>) -> El {
             Top::Confirm(asked) => layer.push(crate::confirm::view(s, asked)),
             Top::Asana => layer.extend(crate::links::view(s, &crate::links::Of::New)),
             Top::Help { anchor, label, said } => layer.push(settings::help_view(anchor, label, said)),
+            Top::Settings(of) => layer.push(settings::dialog(s, of, height)),
             Top::Automation => layer.extend(crate::automations::editor(s, height)),
         }
     }

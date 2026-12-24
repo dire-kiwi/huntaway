@@ -551,6 +551,8 @@ fn sections(s: &State, h: &Host) -> Vec<El> {
     if h.connected {
         all.extend(agents.then(|| defaults(s, h)));
         all.extend(host_has(h, "settings_sync").then(|| sync(s, h)));
+        all.extend(agents.then(|| super::configs::section(s, h)));
+        all.extend(agents.then(|| super::profiles::section(s, h)));
         all.push(tools(s, h));
         all.push(proxy(s, h));
         all.extend(super::telemetry::section(s, &h.id));

@@ -3,20 +3,102 @@
 
 use std::cell::Cell;
 
+use huntaway_client::logic::tint::tinted;
 use huntaway_client::model::Status;
 use rune::Color;
 
+/// The colours that a profile's tint gives its hue, dark and light: those of [`Base`], in its order.
+const BASE: [(u32, u32); 11] = [
+    (0x0b0b0e, 0xf6f6f9),
+    (0x111116, 0xfbfbfd),
+    (0x16161d, 0xffffff),
+    (0x1c1c25, 0xececf2),
+    (0x24242e, 0xdfdfe7),
+    (0x33333f, 0xc6c6d3),
+    (0xe6e6ec, 0x1c1c24),
+    (0x9a9aab, 0x595969),
+    (0x6b6b7b, 0x7b7b8c),
+    (0x7c7cf8, 0x5552e0),
+    (0x6366f1, 0x5b5ef0),
+];
+
+#[derive(Clone, Copy)]
+enum Base {
+    Bg,
+    Panel,
+    Panel2,
+    Raised,
+    Line,
+    LineStrong,
+    Fg,
+    Muted,
+    Faint,
+    Accent,
+    AccentStrong,
+}
+
+/// What everything is drawn in.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub struct Look {
+    pub dark: bool,
+    pub tint: Option<u32>,
+}
+
 thread_local! {
-    static DARK: Cell<bool> = const { Cell::new(true) };
+    static LOOK: Cell<Look> = const { Cell::new(Look { dark: true, tint: None }) };
+    /// The colours of [`BASE`] in the last tint, for dark and for light.
+    static TINTED: Cell<(Option<u32>, [[u32; 11]; 2])> = const { Cell::new((None, [[0; 11]; 2])) };
 }
 
 /// Says which colours everything drawn from now on has. The view calls it first.
-pub fn set_dark(dark: bool) {
-    DARK.with(|d| d.set(dark));
+pub fn set(look: Look) {
+    LOOK.set(look);
+    let Some(tint) = look.tint.filter(|_| TINTED.get().0 != look.tint) else { return };
+    let of = |dark: bool| {
+        let one = |(d, l): (u32, u32)| if dark { d } else { l };
+        let accent = one(BASE[Base::Accent as usize]);
+        std::array::from_fn(|i| tinted(one(BASE[i]), accent, tint, i >= Base::Accent as usize))
+    };
+    TINTED.set((look.tint, [of(false), of(true)]));
+}
+
+/// What is drawn now, to tell what was drawn before from.
+pub fn look() -> Look {
+    LOOK.get()
 }
 
 pub fn dark() -> bool {
-    DARK.with(Cell::get)
+    look().dark
+}
+
+fn base(of: Base) -> Color {
+    let Look { dark, tint } = look();
+    let (d, l) = BASE[of as usize];
+    Color::srgb(match tint {
+        Some(_) => TINTED.get().1[usize::from(dark)][of as usize],
+        None if dark => d,
+        None => l,
+    })
+}
+
+macro_rules! bases {
+    ($($name:ident = $of:ident;)*) => {
+        $(pub fn $name() -> Color { base(Base::$of) })*
+    };
+}
+
+bases! {
+    bg = Bg;
+    panel = Panel;
+    panel2 = Panel2;
+    raised = Raised;
+    line = Line;
+    line_strong = LineStrong;
+    fg = Fg;
+    muted = Muted;
+    faint = Faint;
+    accent = Accent;
+    accent_strong = AccentStrong;
 }
 
 macro_rules! colors {
@@ -26,19 +108,8 @@ macro_rules! colors {
 }
 
 colors! {
-    bg = 0x0b0b0e, 0xf6f6f9;
-    panel = 0x111116, 0xfbfbfd;
-    panel2 = 0x16161d, 0xffffff;
-    raised = 0x1c1c25, 0xececf2;
-    line = 0x24242e, 0xdfdfe7;
-    line_strong = 0x33333f, 0xc6c6d3;
-    fg = 0xe6e6ec, 0x1c1c24;
     /// Headings of what an agent writes.
     heading = 0xf4f4f8, 0x101016;
-    muted = 0x9a9aab, 0x595969;
-    faint = 0x6b6b7b, 0x7b7b8c;
-    accent = 0x7c7cf8, 0x5552e0;
-    accent_strong = 0x6366f1, 0x5b5ef0;
     red = 0xf87171, 0xc81e1e;
     amber = 0xfbbf24, 0xb45309;
     /// The words of what needs a person, on amber.
@@ -119,5 +190,14 @@ mod tests {
         // Chrome has 0x1d1a29: green is 26.5, which it rounds down.
         assert_eq!(tint(Color::srgb(0x0e0e12), Color::srgb(0xa78bfa), 0.1), Color::srgb(0x1d1b29));
         assert_eq!(tint(Color::srgb(0x16161d), Color::srgb(0xa78bfa), 0.0), Color::srgb(0x16161d));
+    }
+
+    #[test]
+    fn a_tint_is_worn_by_the_grounds_and_the_accents_alone() {
+        let plain = (bg(), accent(), red());
+        set(Look { dark: true, tint: Some(0x34d399) });
+        assert!(bg() != plain.0 && accent() != plain.1 && red() == plain.2);
+        set(Look { dark: true, tint: None });
+        assert_eq!((bg(), accent(), red()), plain);
     }
 }

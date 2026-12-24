@@ -61,13 +61,31 @@ pub(crate) const SCENES: &[Scene] = &[
         s.picked = Some(Scope::Project { host: STUDIO.into(), id: "p-he".into() });
     }),
     ("settings-archived", |s| settings::shown(s, settings::Tab::Archived)),
+    ("settings-config", profiles::config),
+    ("settings-config-copy", profiles::copy),
+    ("settings-configs", profiles::configs),
+    ("settings-profile", profiles::form),
+    ("settings-profile-new", profiles::new),
+    ("settings-profiles", profiles::list),
+    ("settings-sign-in", profiles::sign_in),
+    ("settings-sign-in-space", profiles::space),
+    ("settings-sign-ins", profiles::sign_ins),
+    ("settings-tool-server", profiles::server),
+    ("settings-tool-skill", profiles::skill),
+    ("settings-tool-source", profiles::source),
+    ("settings-tools", profiles::all_tools),
+    ("tinted", profiles::tinted),
+    ("tinted-light", |s| {
+        profiles::tinted(s);
+        s.look = Look::Light;
+    }),
     ("settings-assistant", |s| settings::shown(s, settings::Tab::Assistant)),
     ("settings-experiments", |s| settings::shown(s, settings::Tab::Experiments)),
     ("settings-help", |s| {
         settings::shown(s, settings::Tab::Notifications);
         s.top.push(Top::Help { anchor: "help/When a task".into(), label: "When a task".into(), said: "What it is.\nAnd more." });
     }),
-    ("settings-host", hosts::host),
+    ("settings-host", profiles::host),
     ("settings-host-bring", hosts::bring),
     ("settings-host-remote", |s| {
         hosts::hosts(s);
@@ -474,6 +492,7 @@ mod hosts;
 pub(crate) mod pages;
 mod panes;
 mod parts;
+mod profiles;
 pub(crate) mod routines;
 mod settings;
 mod talk;

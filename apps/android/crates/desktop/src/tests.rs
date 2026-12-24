@@ -23,6 +23,7 @@ mod new_task;
 mod pages;
 mod panes;
 mod parts;
+mod profiles;
 mod routines;
 mod settings;
 mod talk;
@@ -247,7 +248,8 @@ fn every_scene_draws_with_keys_of_its_own_and_names_for_its_controls() {
             let control = matches!(e.role, "button" | "link" | "tab" | "switch" | "radio" | "checkbox" | "textbox" | "textinput");
             // What a secret field is called isn't told to a test either, and Rune hides a diff's + from assistive
             // technology until its line is pointed at.
-            let known = matches!(e.key.as_deref(), Some("asana/token" | "telemetry/password" | "plus"));
+            let known =
+                matches!(e.key.as_deref(), Some("asana/token" | "telemetry/password" | "config/key" | "config/management" | "sign-in/password" | "plus"));
             assert!(!control || known || e.accessible_name.is_some() || e.label.is_some(), "{name}: {} ({}, {:?}) has no name", e.path, e.role, e.key);
         }
     });

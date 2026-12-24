@@ -55,8 +55,8 @@ fn style() -> MarkdownStyle {
 }
 
 thread_local! {
-    /// The look in light and in dark, once each is used.
-    static STYLES: RefCell<[Option<MarkdownStyle>; 2]> = const { RefCell::new([None, None]) };
+    /// The look in light and in dark, once each is used, and what each is of.
+    static STYLES: RefCell<[Option<(theme::Look, MarkdownStyle)>; 2]> = const { RefCell::new([None, None]) };
 }
 
 /// The board whose tasks a text can name, and from where they are named.
@@ -122,7 +122,12 @@ fn tasks_in(run: &str) -> Vec<TextLink> {
 
 /// The look of a text in a column `width` points wide, and of the diagrams in it.
 pub fn look(width: f32) -> MarkdownStyle {
-    STYLES.with(|all| all.borrow_mut()[usize::from(theme::dark())].get_or_insert_with(style).clone().text_width(width))
+    let now = theme::look();
+    STYLES.with(|all| {
+        let own = &mut all.borrow_mut()[usize::from(now.dark)];
+        own.take_if(|(of, _)| *of != now);
+        own.get_or_insert_with(|| (now, style())).1.clone().text_width(width)
+    })
 }
 
 /// `text` in a column `width` points wide. `streaming` while more of it is still to come.

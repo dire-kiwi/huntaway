@@ -303,8 +303,16 @@ pub fn usable(h: &Host) -> bool {
     can_run_agents(h) && (h.local || h.protocol == Some(PROTOCOL))
 }
 
-fn holds_projects(h: &Host) -> bool {
+pub fn holds_projects(h: &Host) -> bool {
     can_run_agents(h) && h.settings.role.as_deref() != Some("access")
+}
+
+/// Where new work goes by default: this host if it can run agents, else the first that can; of those, one that holds
+/// projects first.
+pub fn default_agent_host(hosts: &[Host]) -> Option<&Host> {
+    let local = |also: fn(&Host) -> bool| hosts.iter().find(|h| h.local && also(h));
+    let any = |also: fn(&Host) -> bool| hosts.iter().find(|h| usable(h) && also(h));
+    local(holds_projects).or_else(|| any(holds_projects)).or_else(|| local(can_run_agents)).or_else(|| any(|_| true))
 }
 
 /// The profile called `name` on the host where its tasks without a project are made.

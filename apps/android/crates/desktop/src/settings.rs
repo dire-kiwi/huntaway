@@ -2,6 +2,7 @@
 
 pub mod archived;
 pub mod assistant;
+pub mod configs;
 pub mod experiments;
 pub mod host;
 pub mod hosts;
@@ -9,16 +10,19 @@ pub mod keys;
 pub mod network;
 pub mod notify;
 pub mod plugins;
+pub mod profiles;
 pub mod server;
 pub mod service;
+pub mod signins;
 pub mod spaces;
 pub mod telemetry;
+pub mod tools;
 pub mod voice;
 
 use std::collections::HashMap;
 
 use rune::tok::TextStyle;
-use rune::{Align, Color, El, Icon, Side, Tx, col, el, row, spacer, text};
+use rune::{Align, Color, El, Icon, Key, KeyEvent, Side, Tx, col, el, row, spacer, text};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -26,13 +30,17 @@ use crate::action::{self, Action};
 use crate::page::Page;
 use crate::state::{Over, State, Top};
 use crate::theme::{self, type_};
-use crate::{icons, ui};
+use crate::ui::{self, Kind, Look};
+use crate::{form, icons};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Tab {
     Hosts,
+    Profiles,
     Archived,
+    Configs,
+    Tools,
     Plugins,
     Assistant,
     #[default]
@@ -46,16 +54,19 @@ pub enum Tab {
 
 /// The tabs, those that belong together in one list.
 const GROUPS: &[&[Tab]] = &[
-    &[Tab::Hosts, Tab::Archived],
-    &[Tab::Plugins, Tab::Assistant],
+    &[Tab::Hosts, Tab::Profiles, Tab::Archived],
+    &[Tab::Configs, Tab::Tools, Tab::Plugins, Tab::Assistant],
     &[Tab::Notifications, Tab::Shortcuts, Tab::Voice],
-    &[Tab::Network, Tab::Server, Tab::Experiments],
+    &[Tab::Server, Tab::Network, Tab::Experiments],
 ];
 
 impl Tab {
     fn about(self) -> (&'static str, &'static str, &'static Icon) {
         match self {
             Self::Hosts => ("hosts", "Hosts", &icons::NETWORK),
+            Self::Profiles => ("profiles", "Profiles", &icons::USERS),
+            Self::Configs => ("configs", "Agent configs", &icons::KEY_ROUND),
+            Self::Tools => ("tools", "Skills and MCP", &icons::PUZZLE),
             Self::Archived => ("archived", "Archived projects", &icons::ARCHIVE),
             Self::Plugins => ("plugins", "Plugins", &icons::BLOCKS),
             Self::Assistant => ("assistant", "Assistant", &icons::BOT),
@@ -78,6 +89,9 @@ impl Tab {
     fn panel(self, s: &State) -> El {
         match self {
             Self::Hosts => hosts::panel(s),
+            Self::Profiles => profiles::panel(s),
+            Self::Configs => configs::panel(s),
+            Self::Tools => tools::panel(s),
             Self::Archived => archived::panel(s),
             Self::Plugins => plugins::panel(s),
             Self::Assistant => assistant::panel(s),
@@ -105,9 +119,26 @@ pub enum Dialog {
         host: String,
         space: String,
     },
+    Profile,
+    Config,
+    CopyLogin,
+    /// The site sign-ins of a profile, and one of them.
+    SignIns {
+        host: String,
+        profile: String,
+    },
+    SignIn,
+    /// Which site to sign a Space of a host in to.
+    SignInTo {
+        host: String,
+        space: String,
+    },
+    Skill,
+    Server,
+    Source,
 }
 
-pub fn dialog(s: &State, of: &Dialog) -> El {
+pub fn dialog(s: &State, of: &Dialog, height: f32) -> El {
     match of {
         Dialog::AddHost => hosts::add_view(s),
         Dialog::Join => hosts::join_view(s),
@@ -115,17 +146,85 @@ pub fn dialog(s: &State, of: &Dialog) -> El {
         Dialog::Service(host) => service::view(s, host),
         Dialog::NewSpace(host) => spaces::new_view(s, host),
         Dialog::Bring { host, space } => spaces::bring_view(s, host, space),
+        Dialog::Profile => profiles::form_view(s, height),
+        Dialog::Config => configs::form_view(s, height),
+        Dialog::CopyLogin => configs::copy_view(s, height),
+        Dialog::SignIns { host, profile } => signins::list_view(s, host, profile),
+        Dialog::SignIn => signins::form_view(s, height),
+        Dialog::SignInTo { host, space } => signins::space_view(s, host, space, height),
+        Dialog::Skill => tools::skill_view(s, height),
+        Dialog::Server => tools::server_view(s, height),
+        Dialog::Source => tools::source_view(s, height),
     }
 }
 
+/// Opens `of`: over the dialog it is opened from, if there is one.
 pub fn open(s: &mut State, of: Dialog) {
-    s.over = Some(Over::Settings(of));
+    if s.over.is_some() {
+        s.top.push(Top::Settings(of));
+    } else {
+        s.over = Some(Over::Settings(of));
+    }
 }
 
-/// Closes `of` if it is still what is open.
+pub fn is_open(s: &State, of: &Dialog) -> bool {
+    matches!(&s.over, Some(Over::Settings(open)) if open == of) || s.top.iter().any(|top| matches!(top, Top::Settings(open) if open == of))
+}
+
+/// Closes `of` if it is still open.
 pub fn shut(s: &mut State, of: &Dialog) {
     if matches!(&s.over, Some(Over::Settings(open)) if open == of) {
         s.over = None;
+    }
+    s.top.retain(|top| !matches!(top, Top::Settings(open) if open == of));
+}
+
+/// Closes the last dialog that was opened.
+pub fn close(s: &mut State, tx: &mut Tx) {
+    if matches!(s.top.last(), Some(Top::Settings(_))) { s.close_top(tx) } else { s.close_over(tx) }
+}
+
+/// A dialog of what is saved together: Ctrl+Enter saves it from anywhere in it.
+pub struct Sheet<'a> {
+    pub key: &'a str,
+    pub title: &'a str,
+    pub width: f32,
+    pub body: Vec<El>,
+    /// What there is to the left of its buttons.
+    pub left: Option<El>,
+    /// What the button that saves it says, and whether it can't be yet.
+    pub does: &'a str,
+    pub off: bool,
+    /// What its call is named in [`act`].
+    pub act: &'a str,
+    pub save: fn(&mut State),
+}
+
+impl Sheet<'_> {
+    pub fn view(self, s: &State, height: f32) -> El {
+        let save = self.save;
+        let submits = move |el: El| {
+            el.on_key_preview(move |s: &mut State, k: &KeyEvent, _: &mut Tx| {
+                let submits = k.key == Key::Enter && k.mods.cmd;
+                if submits {
+                    save(s);
+                }
+                submits
+            })
+        };
+        let body = col().w_full().pr(8.0).gap(14.0).children(self.body);
+        let page = ui::scroller(format!("{}/page", self.key)).max_h((height - 170.0).max(160.0)).child(body);
+        let look = Look { icon: None, busy: busy(s, self.act), disabled: self.off };
+        let foot = row()
+            .w_full()
+            .items_center()
+            .gap(8.0)
+            .children(self.left)
+            .child(spacer().key("space"))
+            .child(ui::button(format!("{}/cancel", self.key), "Cancel", Kind::Ghost, Look::default()).on_press(close))
+            .child(ui::button(format!("{}/go", self.key), self.does, Kind::Primary, look).help("Ctrl+Enter").on_press(move |s: &mut State| save(s)));
+        let foot = col().w_full().gap(8.0).children(refused(s, self.act)).child(foot);
+        ui::dialog(self.key, self.title, self.width, vec![submits(page)], submits(foot), close)
     }
 }
 
@@ -159,6 +258,13 @@ pub fn refused(s: &State, key: &str) -> Option<El> {
     Some(ui::error_text(why).key(format!("refused/{key}")))
 }
 
+/// Why any of the calls was refused whose names start with `start`.
+pub fn refused_in(s: &State, start: &str) -> Vec<El> {
+    let mut of: Vec<&String> = s.settings.acts.keys().filter(|k| k.starts_with(start)).collect();
+    of.sort();
+    of.into_iter().filter_map(|key| refused(s, key)).collect()
+}
+
 #[derive(Default)]
 pub struct Ui {
     /// The calls of the controls, by what they are named in [`act`].
@@ -174,6 +280,10 @@ pub struct Ui {
     pub network: network::Ui,
     pub push: notify::Ui,
     pub voice: voice::Ui,
+    pub profile: Option<profiles::Form>,
+    pub config: configs::Ui,
+    pub signins: signins::Ui,
+    pub tools: tools::Ui,
 }
 
 /// The line of the sidebar.
@@ -311,6 +421,18 @@ pub fn part(title: &str, about: &str, right: Vec<El>, body: Vec<El>) -> El {
     let head = row().key("head").w_full().min_h(28.0).items_center().gap(8.0).child(name).child(spacer().key("space")).children(right);
     let about = (!about.is_empty()).then(|| faint(about).key("about"));
     col().key(format!("part/{title}")).w_full().gap(10.0).child(head).children(about).children(body)
+}
+
+/// A control under its name, with what there is to know of it behind a question mark.
+pub fn field(label: &str, said: &'static str, control: El) -> El {
+    let name = row().items_center().gap(4.0).child(text(label.to_owned()).font(type_::SMALL).color(theme::muted())).child(help(label, said));
+    col().key(format!("field/{label}")).w_full().gap(4.0).child(name).child(control)
+}
+
+/// Something that is on or off, with what there is to know of it behind a question mark.
+pub fn switched(key: &str, label: &str, on: bool, said: &'static str, press: impl Fn(&mut State) + 'static) -> El {
+    let switch = form::switch(key, label, on, true).on_press(move |s: &mut State| press(s));
+    row().key(format!("switched/{key}")).items_center().gap(6.0).child(switch).child(help(label, said))
 }
 
 /// Something to be careful of.

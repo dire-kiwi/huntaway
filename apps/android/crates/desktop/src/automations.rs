@@ -2,14 +2,15 @@
 //! is written in (apps/web/src/components/settings/automations).
 
 use std::collections::HashSet;
+use std::rc::Rc;
 
 use huntaway_client::logic::automations::{
-    Automation, Automations, DAYS, Does, Filter, HostZone, Hours, Mood, OPS, Run, Runs, Trigger, until, usd, value_text, when,
+    Automation, Automations, DAYS, Does, Filter, HostZone, Hours, Mood, OPS, Run, Runs as Past, Trigger, until, usd, value_text, when,
 };
 use huntaway_client::logic::kanban::time_ago;
 use huntaway_client::logic::models as rules;
 use huntaway_client::logic::time::Zone;
-use huntaway_client::model::{Config, Project, Status, Task};
+use huntaway_client::model::{Project, Status, Task};
 use rune::tok::TextStyle;
 use rune::{El, Key, KeyEvent, TextEdit, Tx, col, edit_access_opt, row, spacer, text};
 use serde_json::{Value, json};
@@ -17,12 +18,13 @@ use std::time::Duration;
 
 use crate::action::Action;
 use crate::confirm::{self, Confirm};
-use crate::form::{self, field, input, note, section, section_title, select};
+use crate::form::{self, At, field, input, note, section, section_title, select};
+use crate::models::{self, Runs};
 use crate::reads::Got;
 use crate::state::{State, TaskRef, Top};
 use crate::theme::{self, type_};
 use crate::ui::{self, Kind, Look};
-use crate::{composer, icons, models};
+use crate::{composer, icons};
 
 /// A run ends without the board changing, so they are asked for while they are looked at.
 const EVERY: Duration = Duration::from_secs(5);
@@ -236,7 +238,7 @@ pub fn line(s: &State, a: &Automation, said: Said<'_>) -> El {
 
 fn history(s: &State, host: &str, a: &Automation) -> El {
     let whole = col().key("runs").w_full().pl(18.0).gap(6.0);
-    let got: Got<Runs> = s.read_as(host, "automations.runs", json!({ "id": a.id }), Some(EVERY));
+    let got: Got<Past> = s.read_as(host, "automations.runs", json!({ "id": a.id }), Some(EVERY));
     let runs = match &got {
         Got::Asking => return whole.child(ui::spinner(12.0, theme::faint())),
         Got::Refused(why) => return whole.child(ui::error_text(why)),
@@ -298,10 +300,7 @@ struct Draft {
     scratch: bool,
     labels: Vec<String>,
     config: String,
-    model: TextEdit,
-    /// The model is written by its id.
-    names_model: bool,
-    effort: String,
+    runs: Runs,
     backlog: bool,
     start: bool,
     task: String,
@@ -354,9 +353,7 @@ impl Draft {
             scratch: false,
             labels: Vec::new(),
             config: String::new(),
-            model: field(""),
-            names_model: false,
-            effort: String::new(),
+            runs: Runs::default(),
             backlog: false,
             start: false,
             task: String::new(),
@@ -403,8 +400,8 @@ impl Draft {
             Does::CreateTask { title, description, task_type, labels, claude_config_id, model, effort, status, start } => {
                 (d.does, d.title, d.description) = ("create_task", field(title), field(description));
                 (d.scratch, d.labels) = (task_type.as_deref() == Some("scratch"), labels.clone());
-                (d.config, d.effort) = (claude_config_id.clone().unwrap_or_default(), effort.clone().unwrap_or_default());
-                (d.model, d.backlog, d.start) = (field(model.as_deref().unwrap_or_default()), status == "backlog", *start);
+                (d.config, d.runs) = (claude_config_id.clone().unwrap_or_default(), Runs::of(model.as_deref(), effort.as_deref()));
+                (d.backlog, d.start) = (status == "backlog", *start);
             }
             Does::SendToTask { task_id, message } => (d.does, d.task, d.message) = ("send_to_task", task_id.clone(), field(message)),
             Does::MessageAssistant { message, mode } => {
@@ -488,7 +485,7 @@ impl Draft {
             "create_task" => json!({
                 "kind": "create_task", "title": self.title.text, "description": self.description.text,
                 "task_type": self.scratch.then_some("scratch"), "labels": self.labels, "claude_config_id": or_none(&self.config),
-                "model": worded(&self.model), "effort": or_none(&self.effort), "status": if self.backlog { "backlog" } else { "todo" }, "start": self.start,
+                "model": self.runs.model.value(), "effort": self.runs.effort(), "status": if self.backlog { "backlog" } else { "todo" }, "start": self.start,
             }),
             "send_to_task" => json!({ "kind": "send_to_task", "task_id": self.task, "message": self.message.text }),
             _ => json!({ "kind": "message_assistant", "message": self.message.text, "mode": self.mode }),
@@ -945,7 +942,7 @@ fn creates(s: &State, e: &Editor, templates: &str) -> Vec<El> {
             set(s, |d| {
                 // Another agent has other models.
                 if agent(&d.config) != agent(id) {
-                    (d.model, d.effort, d.names_model) = (TextEdit::default(), String::new(), false);
+                    d.runs = Runs::default();
                 }
                 id.clone_into(&mut d.config);
             });
@@ -956,6 +953,8 @@ fn creates(s: &State, e: &Editor, templates: &str) -> Vec<El> {
     let settings = s.host(host).map(|h| &h.settings);
     let inherits = [of.and_then(|p| p.model.as_deref()), profile.and_then(|p| p.default_model.as_deref()), settings.and_then(|h| h.default_model.as_deref())];
     let default = settings.and_then(|h| h.default_effort.clone());
+    let runs: At<Runs> = Rc::new(|s| draft(s).map(|d| &mut d.runs));
+    let [model, effort] = models::fields(s, "edit", config, &d.runs, &inherits, default.as_deref(), runs);
     let pair = |key: &str, a: El, b: Option<El>| {
         let half = |e: El| e.w(0.0).grow(1.0);
         row().key(key.to_owned()).w_full().gap(10.0).child(half(a)).child(half(b.unwrap_or_else(col)))
@@ -991,45 +990,11 @@ fn creates(s: &State, e: &Editor, templates: &str) -> Vec<El> {
         field("Title", None, words("title", "Title", title, &d.title, |d| &mut d.title)),
         field("Description", Some(templates), text_area("description", "Description", about, &d.description, |d| &mut d.description)),
         pair("kind", field("Type", None, kind), logins),
-        pair("model", field("Model", None, model(s, d, config, inherits)), Some(field("Effort", None, effort(s, d, config, default.as_deref())))),
+        pair("model", field("Model", None, model), Some(field("Effort", None, effort))),
         field("Labels", Some(about_labels), row().gap(6.0).children(labels)),
         row().key("start").w_full().items_center().gap(16.0).child(start).children(place),
     ];
     fields.into_iter().chain(careful).collect()
-}
-
-/// The model of a new task: one of those its agent has, or one by its id.
-fn model(s: &State, d: &Draft, config: Option<&Config>, inherits: [Option<&str>; 3]) -> El {
-    let all = models::listed(s, config);
-    let options = rules::options(config, &all);
-    let now = d.model.text.trim();
-    let known = now.is_empty() || options.iter().any(|(id, _)| id == now);
-    if d.names_model || !known {
-        let back = ui::icon_button("edit/models", "Pick from the list", &icons::X, 28.0);
-        let back = back.on_press(|s: &mut State| set(s, |d| (d.names_model, d.model) = (false, TextEdit::default())));
-        let name = words("model-name", "Model", rules::placeholder(config), &d.model, |d| &mut d.model).font(form::MONO);
-        return row().w_full().items_center().gap(4.0).child(name.w(0.0).grow(1.0)).child(back);
-    }
-    let default = rules::inherited(config, &all, inherits).map_or_else(|| "Default model".into(), |m| format!("Default model ({m})"));
-    let other = ("\0".to_owned(), "Specific model…".to_owned());
-    let lines = std::iter::once((String::new(), default)).chain(options).chain([other]).collect();
-    select("edit/model", "Model", lines, now, |s, id| {
-        set(s, |d| match id {
-            "\0" => d.names_model = true,
-            id => d.model = TextEdit::new(id),
-        });
-    })
-    .w_full()
-}
-
-fn effort(s: &State, d: &Draft, config: Option<&Config>, default: Option<&str>) -> El {
-    let mut all = rules::efforts(config, &models::listed(s, config), d.model.text.trim());
-    if !d.effort.is_empty() && !all.contains(&d.effort) {
-        all.push(d.effort.clone());
-    }
-    let first = (String::new(), default.map_or_else(|| "Default effort".into(), |e| format!("Default effort ({e})")));
-    let lines = std::iter::once(first).chain(all.into_iter().map(|e| (e.clone(), format!("{e} effort")))).collect();
-    select("edit/effort", "Effort", lines, &d.effort, |s, id| set(s, |d| id.clone_into(&mut d.effort))).w_full()
 }
 
 fn guards(d: &Draft, routine: bool) -> El {

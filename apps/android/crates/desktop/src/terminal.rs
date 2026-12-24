@@ -677,8 +677,8 @@ fn stopped(of: &Of, tool: Option<&TerminalTool>, ended: bool, said: &str) -> El 
     let go = ui::button("terminal/again", &title, Kind::Primary, Look::default()).on_press(move |s: &mut State| again(s, &start));
     let close = (ended && tool.is_some())
         .then(|| ui::button("terminal/again-close", "Close", Kind::Ghost, Look::default()).on_press(move |s: &mut State| end_tool(s, &close)));
-    let ink = theme::dark();
-    theme::set_dark(true);
+    let ink = theme::look();
+    theme::set(theme::Look { dark: true, ..ink });
     let card = col()
         .role("status")
         .items_center()
@@ -690,7 +690,7 @@ fn stopped(of: &Of, tool: Option<&TerminalTool>, ended: bool, said: &str) -> El 
         .border(1.0, theme::line())
         .child(text(said.to_owned()).font(type_::BODY).color(theme::fg()).wrap().selectable(true))
         .child(row().gap(8.0).child(go).children(close));
-    theme::set_dark(ink);
+    theme::set(ink);
     col().key("terminal/over").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).center().fill(rune::Color::srgb(vt::BACK).alpha(0.7)).child(card)
 }
 

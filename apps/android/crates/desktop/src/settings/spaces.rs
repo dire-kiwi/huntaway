@@ -141,6 +141,15 @@ fn line(s: &State, host: &str, it: &Space) -> El {
                     open(s, Dialog::Bring { host: of.clone(), space: id.clone() });
                 }),
         );
+        let to = Dialog::SignInTo { host: host.to_owned(), space: it.id.clone() };
+        right.push(
+            ui::button(format!("{key}/sign-in"), "Sign in", Kind::Ghost, look(&icons::KEY_ROUND))
+                .help("Sign in to a site in the Space with a username and password the board keeps")
+                .on_press(move |s: &mut State| {
+                    s.settings.signins.begin_space();
+                    open(s, to.clone());
+                }),
+        );
         right.push(press("stop", "Stop", &icons::SQUARE, "spaces.stop"));
     } else if it.state != "preparing" {
         right.push(press("start", "Start", &icons::PLAY, "spaces.start"));
@@ -175,6 +184,11 @@ fn line(s: &State, host: &str, it: &Space) -> El {
     let name = row().items_center().gap(8.0).child(ui::dot(7.0, ink)).child(text(it.name.clone()).font(type_::NAV).color(theme::fg()));
     let top = row().w_full().items_center().child(name).child(spacer().key("space")).children(right).gap(4.0);
     col().key(key.clone()).w_full().px(16.0).py(10.0).gap(4.0).child(top).child(about).children(refused(s, &key))
+}
+
+pub fn name_of(s: &State, host: &str, id: &str) -> Option<String> {
+    let st = s.read_as::<Status>(host, READ, Value::Null, Some(Duration::from_secs(15)));
+    st.is()?.spaces.iter().find(|it| it.id == id).map(|it| it.name.clone())
 }
 
 pub fn section(s: &State, h: &Host) -> Option<El> {

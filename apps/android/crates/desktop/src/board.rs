@@ -826,7 +826,7 @@ fn card(s: &State, t: &Arc<Task>, width: f32) -> El {
     let copied = s.copied.as_ref().is_some_and(|(t, _)| *t == who);
     // What says how long something has yet to go says another thing each minute.
     let minute = if t.remind_at.is_some() || t.limit_reset_at.is_some() { s.now / 60_000 } else { 0 };
-    let of = (s.boards, s.board.revision, &when, open, theme::dark(), width.to_bits(), minute, asked.key(), copied);
+    let of = (s.boards, s.board.revision, &when, open, theme::look(), width.to_bits(), minute, asked.key(), copied);
     memo(format!("card/{}/{}", t.host_id, t.id), of, || card_view(s, t, &when, agent, &asked, [open, copied], width))
 }
 

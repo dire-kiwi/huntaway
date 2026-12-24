@@ -201,7 +201,7 @@ fn a_hosts_page_saves_what_was_changed() {
     assert_eq!(sent(&calls), [json!({ "default_effort": "max" }), json!({ "default_model": "opus-next" })]);
 
     // A look at a field changes nothing.
-    rt.wheel(700.0, 500.0, -300.0);
+    rt.wheel(700.0, 500.0, -640.0);
     settle(&mut rt);
     click(&mut rt, "host/tool/0/command");
     assert!(!there(&rt, "host/tools/save"));
@@ -209,6 +209,8 @@ fn a_hosts_page_saves_what_was_changed() {
     write(&mut rt, " -a");
     click(&mut rt, "host/tools/cancel");
     assert!(!there(&rt, "host/tools/save"));
+    rt.wheel(700.0, 500.0, -200.0);
+    settle(&mut rt);
     click(&mut rt, "host/tools/add");
     write(&mut rt, "top");
     click(&mut rt, "host/tool/1/command");
@@ -224,7 +226,7 @@ fn telemetry_is_saved_with_a_password_only_when_one_was_written() {
     let mut rt = app("settings-host");
     let had = rt.state.read(STUDIO, "admin.telemetry", Value::Null, None).value().cloned().unwrap();
     let calls = answering(&mut rt, move |method| Ok(if method == "admin.telemetry" { had.clone() } else { json!({ "ok": false, "error": "No such table." }) }));
-    rt.wheel(700.0, 500.0, -1100.0);
+    rt.wheel(700.0, 500.0, -9000.0);
     settle(&mut rt);
     click(&mut rt, "telemetry/user");
     press(&mut rt, Key::End, Mods::default());

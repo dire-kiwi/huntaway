@@ -85,6 +85,8 @@ pub enum Top {
     Asana,
     /// A routine or an automation, as it is written.
     Automation,
+    /// A dialog of Settings, over the one it was opened from.
+    Settings(crate::settings::Dialog),
     /// What there is to know of something, beside the element of the key `anchor`.
     Help { anchor: String, label: String, said: &'static str },
 }

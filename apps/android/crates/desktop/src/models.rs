@@ -11,11 +11,55 @@ use rune_kit::{Menu, MenuItem};
 use serde_json::{Value, json};
 
 use crate::composer::{menu, select};
+use crate::form::{At, Named, Offers};
 use crate::state::{Over, State, TaskRef};
 use crate::theme;
-use crate::{icons, ui};
+use crate::{form, icons, ui};
 
 const NAME: &str = "model/name";
+
+/// The model and the effort a form picks for something that runs.
+#[derive(Clone, Debug, Default)]
+pub struct Runs {
+    pub model: Named,
+    pub effort: String,
+}
+
+impl Runs {
+    pub fn of(model: Option<&str>, effort: Option<&str>) -> Self {
+        Self { model: Named::of(model.unwrap_or_default()), effort: effort.unwrap_or_default().to_owned() }
+    }
+
+    pub fn effort(&self) -> Option<&str> {
+        Some(self.effort.as_str()).filter(|e| !e.is_empty())
+    }
+}
+
+/// The two fields of [`Runs`] for an agent of `config`, their keys starting with `key`. `inherits` are the models it has
+/// when it picks none, the nearest first, and `default` the effort.
+pub fn fields(s: &State, key: &str, config: Option<&Config>, runs: &Runs, inherits: &[Option<&str>], default: Option<&str>, at: At<Runs>) -> [El; 2] {
+    let all = listed(s, config);
+    let own = at.clone();
+    let offers = Offers {
+        key: &format!("{key}/model"),
+        label: "Model",
+        lines: models::options(config, &all),
+        none: or_default("Default model", models::inherited(config, &all, inherits.iter().copied())),
+        other: "Specific model…",
+        hint: models::placeholder(config),
+    };
+    let model = form::named(offers, &runs.model, Rc::new(move |s| Some(&mut own(s)?.model)));
+    let mut efforts = models::efforts(config, &all, runs.model.said());
+    efforts.extend(runs.effort().filter(|e| !efforts.iter().any(|x| x == e)).map(str::to_owned));
+    let first = (String::new(), or_default("Default effort", default));
+    let lines = std::iter::once(first).chain(efforts.into_iter().map(|e| (e.clone(), format!("{e} effort")))).collect();
+    let effort = form::select(&format!("{key}/effort"), "Effort", lines, &runs.effort, move |s, id| {
+        if let Some(it) = at(s) {
+            id.clone_into(&mut it.effort);
+        }
+    });
+    [model, effort.w_full()]
+}
 
 /// The models that the agent of `config` lists, once it has.
 pub fn listed(s: &State, config: Option<&Config>) -> Rc<Vec<AgentModel>> {

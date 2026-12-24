@@ -26,17 +26,22 @@ pub fn covered() -> bool {
     COVERED.get()
 }
 
+/// A kit, and what it is of.
+type KitOf = (theme::Look, std::rc::Rc<Kit>);
+
 thread_local! {
     /// Rune's component kit in the board's colours, dark and light, once each is used.
-    static KITS: RefCell<[Option<std::rc::Rc<Kit>>; 2]> = const { RefCell::new([None, None]) };
+    static KITS: RefCell<[Option<KitOf>; 2]> = const { RefCell::new([None, None]) };
 }
 
 /// Rune's kit, for its Markdown, menus and the like.
 pub fn kit() -> std::rc::Rc<Kit> {
     KITS.with(|kits| {
-        let mut kits = kits.borrow_mut();
+        let now = theme::look();
+        let own = &mut kits.borrow_mut()[usize::from(now.dark)];
+        own.take_if(|(of, _)| *of != now);
         let seed = || PaletteSeed { bg: theme::bg(), fg: theme::fg(), accent: theme::accent() };
-        kits[usize::from(theme::dark())].get_or_insert_with(|| std::rc::Rc::new(Kit::from_palette(seed()))).clone()
+        own.get_or_insert_with(|| (now, std::rc::Rc::new(Kit::from_palette(seed())))).1.clone()
     })
 }
 

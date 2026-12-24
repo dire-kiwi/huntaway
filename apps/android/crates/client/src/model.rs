@@ -384,6 +384,41 @@ pub struct Profile {
     /// The Asana account it is connected to; whether it links tasks to Asana at all.
     pub asana_user: Option<String>,
     pub asana_enabled: Option<bool>,
+    /// The account its agents are on GitHub, and where its repositories are cloned to.
+    pub github_account: Option<String>,
+    pub clone_dir: Option<String>,
+    /// What is done when a login has no usage left: wait for more, or start new tasks with the next login.
+    pub limit_wait: bool,
+    pub limit_switch: bool,
+    pub reviewers: Vec<Reviewer>,
+    pub summarizers: Vec<Reviewer>,
+    pub merge_approval: bool,
+    pub require_pr_approval: bool,
+    /// What its assistant starts a conversation with, and what the threads of its pens do.
+    pub assistant_config_id: Option<String>,
+    pub assistant_model: Option<String>,
+    pub assistant_effort: Option<String>,
+    pub threads_config_id: Option<String>,
+    /// Whether its tasks are said of to the host's telemetry, and with their titles.
+    pub telemetry: bool,
+    pub telemetry_titles: bool,
+    /// The colour the board takes on while it is shown, as `#rrggbb`.
+    pub tint: Option<String>,
+}
+
+/// Who reviews a task's changes or sums them up, in a thread of its own (`Reviewer` in packages/contracts/src/project.ts).
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Reviewer {
+    pub claude_config_id: Option<String>,
+    pub model: Option<String>,
+    pub effort: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub skills: Option<Vec<String>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub prompt: Option<String>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Deserialize)]
@@ -429,6 +464,16 @@ pub struct Config {
     /// `claude`, `codex` or `acp`.
     pub agent: String,
     pub config_dir: Option<String>,
+    /// What an ACP agent is run with.
+    pub command: Option<String>,
+    /// Whether what is left of its plan is looked at, and its next window started as soon as the last is over.
+    pub show_usage: bool,
+    pub restart_window: bool,
+    /// The proxy its requests go to: its own, or the one its directory's settings name.
+    pub api_url: Option<String>,
+    pub settings_api_url: Option<String>,
+    pub has_api_key: bool,
+    pub has_management_key: bool,
 }
 
 /// A program that opens in a terminal of its own beside a task (`TerminalTool`).
