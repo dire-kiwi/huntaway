@@ -5,17 +5,20 @@ use std::sync::Arc;
 
 use huntaway_client::logic::board::background_idle;
 use huntaway_client::logic::details::{Facts, opening_tab};
-use huntaway_client::logic::kanban::can_run_agents;
+use huntaway_client::logic::inbox::Only;
+use huntaway_client::logic::kanban::{Scope, can_run_agents};
 use huntaway_client::logic::query::{Kind as Label, dependency_queued, labels};
 use huntaway_client::logic::review as rules;
+use huntaway_client::logic::sidebar::profile_of;
 use huntaway_client::logic::time::is_due;
-use huntaway_client::model::{Status, Task};
+use huntaway_client::model::{Project, Status, Task};
 use rune::tok::TextStyle;
 use rune::{Color, Cx, El, TextEdit, Tx, col, el, row, spacer, text};
 use rune_kit::Menu;
 use serde_json::{Value, json};
 
 use crate::action::{self, Action};
+use crate::page::{Page, Stands};
 use crate::state::{Over, State, TaskRef};
 use crate::theme::{self, type_};
 use crate::ui::{self, Kind, Look};
@@ -244,7 +247,8 @@ pub fn panel(s: &State, t: &TaskRef, width: f32, cx: &mut Cx<State>) -> El {
             ui::spinner(22.0, theme::accent())
         };
         let close = ui::icon_button("task/close", "Close (Esc)", &icons::X, 28.0).on_press(State::close_task);
-        return shell.child(row().w_full().padding(10.0).justify_end().child(close)).child(col().w_full().grow(1.0).center().child(said));
+        let close = (s.stands() != Some(Stands::Whole)).then_some(close);
+        return shell.child(row().w_full().h(48.0).padding(10.0).justify_end().children(close)).child(col().w_full().grow(1.0).center().child(said));
     };
     let tab = shown(s, &task);
     let of = review::kind(&task);
@@ -337,23 +341,76 @@ fn strip(s: &State, task: &Task, tab: &Tab) -> El {
     row().key("task/tabs").role("tablist").label("Task").items_center().gap(2.0).children(tabs(s, task).into_iter().map(one))
 }
 
-/// Where the task is: its project, its group or its profile.
-fn place(s: &State, task: &Task) -> Option<String> {
-    if let Some(p) = s.project_of(task) {
-        return Some(p.name.clone());
+/// Where the task is, what there is to know of that, and the page it stands for: its project, its group or its profile.
+struct From {
+    name: String,
+    help: String,
+    glyph: Option<&'static rune::Icon>,
+    to: To,
+}
+
+#[derive(Clone)]
+enum To {
+    Board(Scope),
+    Page(Page),
+    /// The inbox, narrowed to where the task is.
+    Inbox(String, Only),
+}
+
+fn place(s: &State, task: &Task) -> Option<From> {
+    let project = s.project_of(task);
+    let profile = profile_of(&s.board, &task.host_id, &task.profile_id);
+    let facts = Facts::of(task);
+    let board = |p: &Project| Scope::Project { host: p.host_id.clone(), id: p.id.clone() };
+    let of_profile = |name: &str| Scope::Profile(name.to_owned());
+    let from = |name: String, help: &str, to: Scope| From { name, help: help.to_owned(), glyph: None, to: To::Board(to) };
+    if let Some(id) = &task.assistant_project_id {
+        let own = s.project(&task.host_id, id)?;
+        let help = format!("{}'s own assistant: back to its board", own.name);
+        return Some(from(own.name.clone(), &help, board(own)));
     }
-    let profile = s.board.profiles.iter().find(|p| p.host_id == task.host_id && p.id == task.profile_id);
-    task.group_name.clone().filter(|_| Facts::of(task).group).or_else(|| profile.map(|p| p.name.clone()))
+    if facts.assistant {
+        return profile.map(|name| from(name.to_owned(), "The profile's assistant: in no project, and off the board", of_profile(name)));
+    }
+    if task.task_type.as_deref() == Some("routine") {
+        let to = To::Page(Page::Assistant(profile?.to_owned()));
+        let help = "A routine's run of the profile's assistant: back to the assistant".to_owned();
+        return Some(From { name: format!("{}'s assistant", profile?), help, glyph: None, to });
+    }
+    let mut found = if let Some(name) = task.group_name.clone().filter(|_| facts.group) {
+        let scope = Scope::Group { host: task.host_id.clone(), name: name.clone() };
+        From { glyph: Some(&icons::FOLDER), ..from(name, "A group task: it plans the work of the group's projects", scope) }
+    } else if let Some(p) = project {
+        from(p.name.clone(), "", board(p))
+    } else {
+        from(profile?.to_owned(), "A scratch task: in no project, on its profile's board", of_profile(profile?))
+    };
+    if let Some(name) = profile.filter(|_| s.prefs.threads && !facts.group) {
+        found.to = To::Inbox(name.to_owned(), project.map_or(Only::Scratch, |p| Only::Project(p.host_id.clone(), p.id.clone())));
+    }
+    Some(found)
+}
+
+fn go(s: &mut State, to: &To) {
+    match to {
+        To::Page(page) => s.visit(page.clone()),
+        To::Inbox(profile, only) => crate::projects::only(s, profile, Some(only.clone())),
+        // Over a board the task stays open, on the board it is of.
+        To::Board(scope) => s.show(scope.clone()),
+    }
 }
 
 fn header(s: &State, t: &TaskRef, task: &Arc<Task>, tab: &Tab, width: f32) -> Vec<El> {
     let of = review::kind(task);
-    let place = place(s, task).map(|name| {
-        row().key("project").items_center().gap(8.0).child(text(name).font(type_::NAV).color(theme::muted()).max_w(180.0).truncate()).child(ui::icon(
-            &icons::CHEVRON_RIGHT,
-            13.0,
-            theme::faint(),
-        ))
+    let place = place(s, task).map(|from| {
+        let name = ui::tap("task/place", from.name.clone())
+            .gap(4.0)
+            .hover_brightness(1.4)
+            .children(from.glyph.map(|glyph| ui::icon(glyph, 12.0, theme::muted())))
+            .child(text(from.name).font(type_::NAV).color(theme::muted()).max_w(180.0).truncate());
+        let name = if from.help.is_empty() { name } else { name.help(from.help) };
+        let name = name.on_press(move |s: &mut State| go(s, &from.to));
+        row().key("project").items_center().gap(8.0).child(name).child(ui::icon(&icons::CHEVRON_RIGHT, 13.0, theme::faint()))
     });
     // A reviewer's thread is found by the task it reviews.
     let from = review::parent(s, task).filter(|_| of.is_some()).map(|parent| {
@@ -400,6 +457,9 @@ fn header(s: &State, t: &TaskRef, task: &Arc<Task>, tab: &Tab, width: f32) -> Ve
             .on_press(move |s: &mut State| s.update_task(&who, json!({ "title_pinned": false })))
     });
     let (size, glyph) = if s.beside { ("Expand over the board", &icons::MAXIMIZE_2) } else { ("Show beside the board", &icons::MINIMIZE_2) };
+    // A page isn't closed, and beside an assistant there is no board to be beside.
+    let closes = s.stands() != Some(Stands::Whole);
+    let sizes = closes && s.page == Page::Board;
     let one_line = width >= ONE_LINE;
     let column = s.task.aside.is_none() && width >= WITH_ITEMS && tab.has_column();
     let controls = |s: &State, t: &TaskRef, task: &Arc<Task>, tab: &Tab| -> Vec<El> {
@@ -424,8 +484,8 @@ fn header(s: &State, t: &TaskRef, task: &Arc<Task>, tab: &Tab, width: f32) -> Ve
         .children(of.is_none().then_some(star))
         .child(spacer().key("space"))
         .children(more)
-        .child(ui::icon_button("task/size", size, glyph, 28.0).on_press(|s: &mut State| s.beside = !s.beside))
-        .child(ui::icon_button("task/close", "Close (Esc)", &icons::X, 28.0).on_press(State::close_task));
+        .children(sizes.then(|| ui::icon_button("task/size", size, glyph, 28.0).on_press(|s: &mut State| s.beside = !s.beside)))
+        .children(closes.then(|| ui::icon_button("task/close", "Close (Esc)", &icons::X, 28.0).on_press(State::close_task)));
     let under = (!one_line).then(|| {
         let all = controls(s, t, task, tab);
         row().key("task/controls").w_full().h(38.0).items_center().gap(6.0).px(12.0).border_sides([1.0, 0.0, 0.0, 0.0], theme::line()).children(all)
@@ -460,7 +520,7 @@ fn controls(s: &State, t: &TaskRef, task: &Arc<Task>, tab: &Tab) -> Vec<El> {
         };
         small("task/settle", if on { "Unsettle" } else { "Settle" }, if on { &icons::ROTATE_CCW } else { &icons::CHECK }, help)
             .a11y_selected(on)
-            .on_press(move |s: &mut State| s.update_task(&who, json!({ "settled": !on })))
+            .on_press(move |s: &mut State| crate::inbox::settle(s, &who, !on))
     });
     let who = t.clone();
     let bell = match &task.remind_at {
@@ -473,8 +533,11 @@ fn controls(s: &State, t: &TaskRef, task: &Arc<Task>, tab: &Tab) -> Vec<El> {
         None => ui::icon_button(REMIND, "Remind me", &icons::BELL, 28.0),
     };
     let bell = bell.on_press(move |s: &mut State| s.over = Some(Over::TaskReminder(who.clone())));
-    settles
+    let profile = profile_of(&s.board, &task.host_id, &task.profile_id).filter(|_| facts.assistant && task.assistant_project_id.is_none());
+    let runs_on = profile.and_then(|name| crate::page::host_picker(s, name));
+    runs_on
         .into_iter()
+        .chain(settles)
         .chain([bell])
         .chain(full)
         .chain([strip(s, task, tab)])

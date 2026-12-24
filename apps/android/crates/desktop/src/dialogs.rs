@@ -37,6 +37,12 @@ pub enum Ask {
     DeletePen(String),
     /// A stack's title and description, by its key.
     Stack(String),
+    /// The name of a new group for some projects of a host, or another one for the group it `was`.
+    Group {
+        host: String,
+        was: Option<String>,
+        projects: Vec<String>,
+    },
     /// Whether to throw away the comments for a task's agent.
     Comments(TaskRef),
 }
@@ -83,6 +89,7 @@ fn filled(s: &State, ask: &Ask) -> Ui {
                 ui.second = field(of.bottom().stack_description.as_deref().unwrap_or(""));
             }
         }
+        Ask::Group { was, .. } => ui.first = field(was.as_deref().unwrap_or("")),
         Ask::Delete(_) | Ask::Teardown(_) | Ask::Move(_) | Ask::NewPen(_) | Ask::DeletePen(_) | Ask::Comments(_) => {}
     }
     ui
@@ -157,16 +164,14 @@ fn delete(s: &mut State, t: &TaskRef) {
     let Some(client) = s.client.clone() else { return };
     let answer = client.call(&t.host, "tasks.delete", payload);
     s.asked.action.begin();
-    s.when(answer, move |s, answer, tx| {
+    s.when(answer, move |s, answer, _| {
         // One that is gone already is deleted too.
         let why = answer.err().filter(|why| why.tag != "NotFound").map(|why| why.text);
         let deleted = why.is_none();
         s.asked.action.end(why);
         if deleted {
             done(s, &ask);
-            if s.open.as_ref() == Some(&gone) {
-                s.close_task(tx);
-            }
+            crate::inbox::leave(s, &gone);
         }
     });
 }
@@ -396,6 +401,21 @@ pub fn view(s: &State, ask: &Ask) -> Option<El> {
                 pens::delete(s, &key);
             });
             ui::dialog("ask", &title, 448.0, vec![ui::prose(what)], foot, State::close_over)
+        }
+        Ask::Group { host, was, projects } => {
+            let title = match (was, projects.first().and_then(|id| s.project(host, id))) {
+                (Some(was), _) => format!("Rename {was}"),
+                (None, Some(p)) => format!("New group for {}", p.name),
+                (None, None) => return None,
+            };
+            let save = {
+                let (host, was, projects) = (host.clone(), was.clone(), projects.clone());
+                move |s: &mut State| crate::projects::name_group(s, &host, was.as_deref(), &projects)
+            };
+            let enter = save.clone();
+            let name = field(false, "Group name", "Group name", first).single_line().on_submit(move |s: &mut State, _: &mut Tx| enter(s));
+            let foot = buttons(s, "Save", Kind::Primary, empty, move |s, _| save(s));
+            ui::dialog("ask", &title, 448.0, said(vec![name], ""), foot, State::close_over)
         }
         Ask::Comments(t) => {
             let t = t.clone();

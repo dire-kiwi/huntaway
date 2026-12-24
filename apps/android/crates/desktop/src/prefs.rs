@@ -2,10 +2,13 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use huntaway_client::logic::inbox;
 use huntaway_client::logic::query::Sort;
 use huntaway_client::logic::relations::Stack;
+use huntaway_client::logic::sidebar::Marks;
 use serde::{Deserialize, Serialize};
 
+use crate::page::Place;
 use crate::state::State;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -50,6 +53,17 @@ pub struct Prefs {
     pub browsed: Vec<(String, String)>,
     /// How the items of each assistant's briefs were rated, by `<host>:<task>` and then `<kind>:<topic>`: `up` or `down`.
     pub rated: BTreeMap<String, BTreeMap<String, String>>,
+    /// The threads are the workspace, by an inbox, rather than the board.
+    pub threads: bool,
+    /// The profile that was shown last, and where each was left.
+    pub profile: Option<String>,
+    pub places: BTreeMap<String, Place>,
+    pub marks: Marks,
+    /// The parts of the sidebar that aren't as they are at first: folded groups, sections and the like, by their key.
+    pub turned: BTreeSet<String>,
+    pub inbox_sort: inbox::Sort,
+    /// Which threads each profile's inbox lists.
+    pub inbox_only: BTreeMap<String, inbox::Only>,
 }
 
 impl Prefs {
@@ -71,5 +85,14 @@ impl State {
     pub fn prefer(&mut self, change: impl FnOnce(&mut Prefs)) {
         change(&mut self.prefs);
         self.keep();
+    }
+
+    /// Folds or unfolds a part of the sidebar.
+    pub fn turn(&mut self, key: &str) {
+        self.prefer(|p| {
+            if !p.turned.remove(key) {
+                p.turned.insert(key.to_owned());
+            }
+        });
     }
 }

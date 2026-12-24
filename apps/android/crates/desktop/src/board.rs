@@ -11,6 +11,7 @@ use huntaway_client::logic::details::key_list;
 use huntaway_client::logic::kanban::{self, Columns, QUEUE, Scope, drop_position, duration, is_archived, time_ago};
 use huntaway_client::logic::query::{Query, Sort};
 use huntaway_client::logic::relations::{Stack, stacks};
+use huntaway_client::logic::sidebar::{group_projects, host_has};
 use huntaway_client::logic::stacks::{Entry, Merge, entries, merge_check};
 use huntaway_client::logic::thread::held_todos;
 use huntaway_client::logic::time::is_due;
@@ -23,6 +24,7 @@ use serde_json::{Value, json};
 use crate::badges::{self, Asked as Said};
 use crate::controls::{ROOMY, WIDE, opens};
 use crate::dialogs::{self, Ask, menu_icon};
+use crate::page::{PROJECT_ASSISTANTS, Page};
 use crate::pens::{self, Shows};
 use crate::prefs::View;
 use crate::stack::{self, Dragged};
@@ -327,6 +329,7 @@ pub fn view(s: &State, width: f32, cx: &mut Cx<State>) -> El {
         .children(controls)
         .children(controls::chips(s, &seen))
         .children(pens::bar(s, &seen))
+        .children(notice(s))
         .children(error)
         .child(body)
         .children(picked_bar(s))
@@ -380,6 +383,24 @@ fn header(s: &State, seen: &Seen, width: f32) -> El {
             let path = text(p.repo_path.clone()).font(TextStyle::new(11.5, 400.0).mono()).color(theme::faint()).shrink().truncate_head();
             (sidebar::key_chip(p), p.name.clone(), path)
         }),
+        Some(Scope::Group { host, name }) => {
+            let projects = group_projects(&s.board, &host, &name);
+            let where_ = (s.board.hosts.len() > 1)
+                .then(|| s.host(&host))
+                .flatten()
+                .map(|h| text(format!("{} ·", h.name)).font(TextStyle::new(12.0, 400.0)).color(theme::faint()));
+            let count = projects.len();
+            let links = projects.iter().enumerate().map(|(i, p)| {
+                let to = Scope::Project { host: p.host_id.clone(), id: p.id.clone() };
+                let said = if i + 1 < count { format!("{},", p.name) } else { p.name.clone() };
+                ui::tap(format!("board/group/{}", p.id), format!("Open the {} board", p.name))
+                    .hover_brightness(1.4)
+                    .child(text(said).font(TextStyle::new(12.0, 400.0)).color(theme::faint()))
+                    .on_press(move |s: &mut State| s.show(to.clone()))
+            });
+            let more = row().shrink().items_center().gap(4.0).clip_rounded(0.0).children(where_).children(links);
+            Some((ui::icon(&icons::FOLDER, 16.0, theme::muted()), name, more))
+        }
         Some(Scope::Profile(name)) => {
             let of = |p: &&huntaway_client::model::Profile| p.name == name;
             let count =
@@ -398,6 +419,17 @@ fn header(s: &State, seen: &Seen, width: f32) -> El {
     let controls = if width >= WIDE && s.scope().is_some() { controls::query_controls(s, &seen.query) } else { Vec::new() };
     let new = ui::button("board/new", "New task", Kind::Primary, Look { icon: Some(&icons::PLUS), ..Look::default() })
         .on_press(|s: &mut State, tx: &mut Tx| new_task::open(s, Status::Todo, tx));
+    let project = match s.scope() {
+        Some(Scope::Project { host, id }) => Some((host, id)),
+        _ => None,
+    };
+    let helper = project.filter(|(host, _)| s.host(host).is_some_and(|h| host_has(h, PROJECT_ASSISTANTS))).map(|(host, id)| {
+        let page = Page::ProjectAssistant { host, id };
+        let help = "The project's assistant: a lasting conversation about it, its tasks and its open work";
+        ui::icon_button("board/assistant", "The project's assistant", &icons::BOT, 28.0).help(help).on_press(move |s: &mut State| s.visit(page.clone()))
+    });
+    // A group without projects only has its old tasks.
+    let plans = !matches!(s.scope(), Some(Scope::Group { host, name }) if group_projects(&s.board, &host, &name).is_empty());
     row()
         .key("board/header")
         .w_full()
@@ -410,7 +442,19 @@ fn header(s: &State, seen: &Seen, width: f32) -> El {
         .children(controls)
         .children((!seen.stacks.is_empty()).then(|| controls::stacks_switch(s, width)))
         .child(controls::view_toggle(s, width))
-        .child(new)
+        .children(helper)
+        .children(plans.then_some(new))
+}
+
+/// Why a group's board has no project to plan in.
+fn notice(s: &State) -> Option<El> {
+    let Some(Scope::Group { host, name }) = s.scope().filter(|_| s.board.loaded) else { return None };
+    let said = format!(
+        "{name} has no projects any more, so only its group tasks are left. Their agents can still run, and you can delete them; put a project back in \
+         the group to plan in it again."
+    );
+    let none = group_projects(&s.board, &host, &name).is_empty();
+    none.then(|| row().key("board/notice").role("status").w_full().px(20.0).py(8.0).child(text(said).font(type_::SMALL).color(theme::muted()).w_full().wrap()))
 }
 
 fn bin(key: &str, title: &str, mark: El, words: Option<&str>, count: usize, hot: bool) -> El {
@@ -1026,7 +1070,7 @@ pub fn sub_menu(s: &State, label: &str, key: &'static str, glyph: Option<&'stati
 }
 
 /// Where a task can go: a column, or done in one of the ways it can end.
-fn move_items(t: &TaskRef, task: &Task) -> Vec<MenuItem> {
+pub fn move_items(t: &TaskRef, task: &Task) -> Vec<MenuItem> {
     let mut all: Vec<MenuItem> = dialogs::places()
         .map(|status| {
             let to = Move::to(t.clone(), status);

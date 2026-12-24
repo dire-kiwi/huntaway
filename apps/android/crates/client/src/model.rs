@@ -404,7 +404,10 @@ pub struct Project {
     pub claude_config_ids: Option<Vec<String>>,
     pub permission_mode: Option<String>,
     pub is_git: bool,
+    pub has_commits: bool,
     pub use_worktrees: bool,
+    /// The thread that makes its folder a git repository.
+    pub setup_task_id: Option<String>,
     /// Its reviews are a workflow's.
     pub use_workflows: bool,
     pub auto_review: bool,
@@ -470,6 +473,8 @@ pub struct Host {
     pub settings: HostSettings,
     /// False on a host that runs no agents.
     pub agents: Option<bool>,
+    /// What it has that an older one may not.
+    pub capabilities: Vec<String>,
 }
 
 /// How this app's session with one host is.

@@ -13,6 +13,7 @@ use huntaway_client::logic::message::Attached;
 use huntaway_client::logic::query::Kind as Label;
 use huntaway_client::logic::relations::Relations;
 use huntaway_client::logic::rows;
+use huntaway_client::logic::sidebar::{group_of, group_projects, profile_of};
 use huntaway_client::logic::time::Zone;
 use huntaway_client::model::{Host, Project, Task};
 use huntaway_client::{Board, BoardLink, CallError, Client, Pending, ThreadView};
@@ -21,13 +22,14 @@ use serde_json::{Value, json};
 
 use crate::action::Action;
 use crate::confirm::Confirm;
+use crate::page::{self, Page, Stands};
 use crate::pick::{self, Pick};
 use crate::prefs::Prefs;
 use crate::reads::Got;
 use crate::saved::Written;
 use crate::{
-    attach, automations, board, composer, connect, details, dialogs, dictate, google, links, memory, new_task, reads, requests, rewind, rules, sidebar, task,
-    thread,
+    attach, automations, board, composer, connect, details, dialogs, dictate, google, inbox, links, memory, new_task, reads, requests, rewind, rules, sidebar,
+    task, thread,
 };
 
 /// A task by its host and id.
@@ -128,6 +130,12 @@ pub enum Over {
     /// The tasks made from one prompt with this one, beside each other.
     Compare(TaskRef),
     Projects,
+    /// A project's menu in the sidebar, by its host and id, where the pointer was.
+    ProjectMenu(String, String, [f32; 2]),
+    /// A group's, by its host and name.
+    GroupMenu(String, String, [f32; 2]),
+    /// The menu of a task that the sidebar lists: with a star, a reminder or in the inbox.
+    MarkedMenu(TaskRef, [f32; 2]),
     NewTask,
     AppMenu,
     /// What the agent may do without asking.
@@ -181,6 +189,9 @@ pub struct State {
     pub prefs: Prefs,
     /// What the person chose to see; [`State::scope`] says what is seen.
     pub picked: Option<Scope>,
+    /// What fills the window beside the sidebar.
+    pub page: Page,
+    pub paging: page::Ui,
     pub open: Option<TaskRef>,
     /// The open task, when the board leaves it out.
     away: Option<(TaskRef, Arc<Task>)>,
@@ -193,6 +204,7 @@ pub struct State {
     pub popup: Option<PopupMenuRequest>,
     pub connect: connect::Ui,
     pub sidebar: sidebar::Ui,
+    pub inbox: inbox::Ui,
     pub kanban: board::Ui,
     pub task: task::Ui,
     pub thread: thread::Ui,
@@ -384,33 +396,37 @@ impl State {
 
     /// What the board shows: what was picked while it is there, else the first profile.
     pub fn scope(&self) -> Option<Scope> {
-        let there = |scope: &&Scope| match scope {
-            Scope::Project { host, id } => self.board.projects.iter().any(|p| p.host_id == *host && p.id == *id),
-            Scope::Profile(name) => self.board.profiles.iter().any(|p| p.name == *name),
+        let first = || {
+            let had = self.prefs.profile.clone().filter(|name| self.board.profiles.iter().any(|p| p.name == *name));
+            had.or_else(|| self.board.profiles.first().map(|p| p.name.clone())).map(Scope::Profile)
         };
-        self.picked.as_ref().filter(there).cloned().or_else(|| self.board.profiles.first().map(|p| Scope::Profile(p.name.clone())))
+        self.picked.as_ref().filter(|scope| self.is_there(scope)).cloned().or_else(first)
     }
 
-    /// The profile that is shown, or whose project is.
+    /// The profile that is shown: that of what is shown, but a project that is pinned to every profile is shown in the
+    /// one it was opened from.
     pub fn profile(&self) -> Option<&str> {
+        let had = self.prefs.profile.as_deref().filter(|name| self.board.profiles.iter().any(|p| p.name == *name));
+        let of = |host: &str, id: &str| profile_of(&self.board, host, id);
         match self.scope()? {
-            Scope::Profile(name) => self.board.profiles.iter().find(|p| p.name == name),
+            Scope::Profile(name) => self.board.profiles.iter().find(|p| p.name == name).map(|p| p.name.as_str()),
             Scope::Project { host, id } => {
-                let of = &self.board.projects.iter().find(|p| p.host_id == host && p.id == id)?.profile_id;
-                self.board.profiles.iter().find(|p| p.host_id == host && p.id == *of)
+                let p = self.project(&host, &id)?;
+                had.filter(|_| self.prefs.marks.is_pinned(p)).or_else(|| of(host.as_str(), &p.profile_id))
+            }
+            Scope::Group { host, name } => {
+                let projects = group_projects(&self.board, &host, &name);
+                let planned = self.board.tasks.values().filter(|t| t.host_id == host && group_of(t) == Some(&name));
+                let mut owners = projects.iter().map(|p| of(&host, &p.profile_id)).chain(planned.map(|t| of(&host, &t.profile_id))).flatten();
+                let first = owners.next();
+                had.filter(|had| first == Some(had) || owners.any(|o| o == *had)).or(first)
             }
         }
-        .map(|p| p.name.as_str())
-    }
-
-    pub fn show(&mut self, scope: Scope) {
-        self.picked = Some(scope);
-        self.over = None;
-        self.kanban.left();
     }
 
     pub fn open_task(&mut self, t: TaskRef) {
         self.over = None;
+        self.go_to_its_page(&t);
         self.kanban.leave_search();
         if self.open.as_ref() != Some(&t) {
             self.open = Some(t);
@@ -423,7 +439,27 @@ impl State {
         }
     }
 
+    /// An assistant's thread is a page of its own; in the threads workspace every thread is, in its own profile's inbox.
+    fn go_to_its_page(&mut self, t: &TaskRef) {
+        let Some(task) = self.task(t).cloned() else { return };
+        if let Some(page) = self.page_of(&task) {
+            if self.page != page {
+                self.visit(page);
+            }
+        } else if self.prefs.threads {
+            self.page = Page::Board;
+            let owner = profile_of(&self.board, &task.host_id, &task.profile_id).filter(|name| self.profile() != Some(name));
+            if let Some(name) = owner.map(str::to_owned) {
+                self.show(Scope::Profile(name));
+            }
+        }
+    }
+
     pub fn close_task(&mut self, _: &mut Tx) {
+        self.shut_task();
+    }
+
+    pub fn shut_task(&mut self) {
         self.open = None;
         self.over = None;
         self.top.clear();
@@ -440,7 +476,7 @@ impl State {
         if crate::changes::on_key(self, &out, tx) || crate::code::on_key(self, &out, tx) {
             return;
         }
-        if self.open.clone().is_none_or(|t| !crate::agents::back(self, &t)) {
+        if self.open.clone().is_none_or(|t| !crate::agents::back(self, &t)) && self.stands() != Some(Stands::Whole) {
             self.close_task(tx);
         }
     }
@@ -488,6 +524,7 @@ impl State {
         let gone = match &self.over {
             Some(
                 Over::CardMenu(t, _)
+                | Over::MarkedMenu(t, _)
                 | Over::Modes(t)
                 | Over::Remind(t)
                 | Over::TaskReminder(t)
@@ -499,6 +536,7 @@ impl State {
                 | Over::Briefs(t),
             ) => self.task(t).is_none(),
             Some(Over::Compare(t) | Over::Context(t) | Over::Agents(t) | Over::Import(t) | Over::Rewind(t)) => self.task(t).is_none(),
+            Some(Over::ProjectMenu(host, id, _)) => self.project(host, id).is_none(),
             Some(Over::Ask(ask)) => ask.task().is_some_and(|t| self.task(t).is_none()),
             Some(Over::Held(m)) => self.task(&m.task).is_none(),
             Some(Over::Unmerged(asked)) => self.task(&asked.to.task).is_none_or(|t| t.status == asked.to.to),
@@ -525,7 +563,7 @@ impl State {
         let Some(next) = self.kanban.unmerged.iter().position(|asked| asked.unmerged) else { return false };
         // The open task's own question comes over it.
         let own = self.open.as_ref() == Some(&self.kanban.unmerged[next].to.task);
-        let covered = self.popup.is_some() || self.over.is_some() || !self.top.is_empty() || (self.open.is_some() && !self.beside && !own);
+        let covered = self.popup.is_some() || self.over.is_some() || !self.top.is_empty() || (self.covers() && !own);
         if covered || tx.text_focused() || crate::shell::hand_busy(tx) {
             return false;
         }
@@ -567,13 +605,18 @@ impl State {
         changed |= connect::poll(self);
         changed |= self.copied.take_if(|(_, until)| *until <= now).is_some();
         crate::saved::follow(self, now, tx);
-        task::follow(self);
-        let Some(client) = self.client.clone() else { return changed | self.follow_panes(now, tx) };
+        let Some(client) = self.client.clone() else {
+            changed |= page::follow(self);
+            task::follow(self);
+            return changed | self.follow_panes(now, tx);
+        };
         let board = client.board();
         if board.revision != self.board.revision {
             self.board = board;
             changed = true;
         }
+        changed |= page::follow(self);
+        task::follow(self);
         let running = self.board.tasks.values().any(|t| t.running && t.run_started_at.is_some());
         let step = if running { 1000 } else { 60_000 };
         let tick = now - now.rem_euclid(step);

@@ -1,17 +1,25 @@
 //! What the board can show: the profiles, and the projects of the one that is shown (apps/web/src/components/layout/sidebar).
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
+use std::sync::Arc;
 
-use huntaway_client::logic::board::{profile_names, status_label};
+use huntaway_client::logic::board::{epoch_ms, profile_names, status_label};
+use huntaway_client::logic::inbox::{Inbox, Only};
 use huntaway_client::logic::kanban::{Scope, on_board};
-use huntaway_client::model::{Project, Session, Status};
+use huntaway_client::logic::sidebar::{
+    Away, Counts, Entry, OnHost, assistant, assistant_home, group_key, group_of, group_projects, host_has, lists, profile_of, project_assistant,
+};
+use huntaway_client::logic::time::is_due;
+use huntaway_client::model::{Project, Session, Status, Task};
 use rune::tok::TextStyle;
-use rune::{Color, El, Icon, Key, KeyEvent, TextEdit, Tx, col, el, row, spacer, text};
+use rune::{Color, El, Icon, PointerPress, TextEdit, Tx, col, el, row, spacer, text};
 use rune_kit::{Menu, MenuItem, Placement};
 
-use crate::state::{Look, Over, State};
+use crate::action::Action;
+use crate::page::{PROJECT_ASSISTANTS, Page};
+use crate::state::{Look, Over, State, TaskRef};
 use crate::theme::{self, type_};
-use crate::{icons, ui};
+use crate::{icons, inbox, projects, ui};
 
 pub const WIDTH: f32 = 240.0;
 /// The statuses a profile's row counts.
@@ -19,38 +27,48 @@ const BAR: [Status; 4] = [Status::InProgress, Status::NeedsAttention, Status::In
 
 #[derive(Default)]
 pub struct Ui {
-    /// The groups that are folded, by profile and name.
-    folded: HashSet<(String, String)>,
     /// The search of the projects, and which of its hits Enter picks.
-    find: TextEdit,
-    hit: usize,
+    pub find: TextEdit,
+    pub hit: usize,
+    /// Projects are being put in a group, or taken out of theirs.
+    pub grouping: Action,
 }
 
-#[derive(Clone, Copy, Default)]
-struct Counts {
-    by: [usize; 4],
-    running: bool,
+/// What the tasks of the projects, of the groups and of the profiles ask for, by a host and an id or a name of it.
+#[derive(Default)]
+pub struct Tally<'a> {
+    projects: HashMap<(&'a str, &'a str), Counts>,
+    groups: HashMap<(&'a str, &'a str), Counts>,
+    profiles: HashMap<(&'a str, &'a str), [usize; 4]>,
 }
 
-/// What is in each status, by host and project, or by host and profile.
-type Tally<'a> = HashMap<(&'a str, &'a str), Counts>;
-
-fn tally(s: &State) -> (Tally<'_>, Tally<'_>) {
-    let (mut projects, mut profiles) = (Tally::new(), Tally::new());
+pub fn tally(s: &State) -> Tally<'_> {
+    let mut all = Tally::default();
     for t in s.board.tasks.values().filter(|t| on_board(t)) {
-        let nth = BAR.iter().position(|b| *b == t.status);
-        let add = |c: &mut Counts| {
-            if let Some(nth) = nth {
-                c.by[nth] += 1;
-            }
-            c.running |= t.running;
-        };
-        add(profiles.entry((&t.host_id, &t.profile_id)).or_default());
-        if let Some(p) = &t.project_id {
-            add(projects.entry((&t.host_id, p)).or_default());
+        if let Some(nth) = BAR.iter().position(|b| *b == t.status) {
+            all.profiles.entry((&t.host_id, &t.profile_id)).or_default()[nth] += 1;
+        }
+        match (&t.project_id, group_of(t)) {
+            (Some(p), _) => all.projects.entry((&t.host_id, p)).or_default().add(t),
+            (None, Some(group)) => all.groups.entry((&t.host_id, group)).or_default().add(t),
+            (None, None) => {}
         }
     }
-    (projects, profiles)
+    all
+}
+
+impl Tally<'_> {
+    pub fn project(&self, p: &Project) -> Counts {
+        self.projects.get(&(p.host_id.as_str(), p.id.as_str())).copied().unwrap_or_default()
+    }
+
+    fn all(&self, of: &[&Project]) -> Counts {
+        of.iter().map(|p| self.project(p)).fold(Counts::default(), Counts::plus)
+    }
+
+    fn group(&self, host: &str, name: &str) -> Counts {
+        self.groups.get(&(host, name)).copied().unwrap_or_default()
+    }
 }
 
 pub fn avatar(name: &str, on: bool) -> El {
@@ -70,8 +88,8 @@ pub fn key_chip(p: &Project) -> El {
         .a11y_hidden()
 }
 
-fn item(key: String, label: &str, on: bool, mark: El, right: Option<El>) -> El {
-    let bar = on.then(|| el().key("on").absolute(0.0, 6.0).size(2.0, 20.0).radius(1.0).fill(theme::accent()));
+/// A line of the sidebar that can be shown.
+pub fn item(key: String, label: &str, on: bool, mark: El, right: Option<El>) -> El {
     ui::tap(key, label)
         .a11y_selected(on)
         .w_full()
@@ -81,15 +99,14 @@ fn item(key: String, label: &str, on: bool, mark: El, right: Option<El>) -> El {
         .radius(6.0)
         .fill(if on { theme::raised().alpha(0.7) } else { Color::TRANSPARENT })
         .hover(theme::hover())
-        .children(bar)
         .child(mark.key("mark"))
         .child(text(label.to_owned()).key("name").font(type_::NAV).color(if on { theme::fg() } else { theme::muted() }).w(0.0).grow(1.0).truncate())
         .children(right.map(|r| r.key("right")))
 }
 
 /// How many tasks of a profile there are in each status, as cells joined into one.
-fn status_bar(c: &Counts) -> Option<El> {
-    let all: Vec<_> = BAR.into_iter().zip(c.by).filter(|(_, n)| *n > 0).collect();
+fn status_bar(counts: [usize; 4]) -> Option<El> {
+    let all: Vec<_> = BAR.into_iter().zip(counts).filter(|(_, n)| *n > 0).collect();
     let last = all.len().checked_sub(1)?;
     let cells = all.iter().enumerate().map(|(i, (status, n))| {
         let (l, r) = (if i == 0 { 5.0 } else { 0.0 }, if i == last { 5.0 } else { 0.0 });
@@ -106,28 +123,20 @@ fn status_bar(c: &Counts) -> Option<El> {
     Some(row().children(cells))
 }
 
-fn badges(c: &Counts) -> El {
-    let badge = |n: usize, status: Status, said: String| {
-        let ink = theme::status(status);
-        (n > 0).then(|| {
-            row()
-                .key(status_label(status))
-                .center()
-                .h(18.0)
-                .min_w(18.0)
-                .px(5.0)
-                .radius(9.0)
-                .fill(ink.alpha(0.2))
-                .help(said)
-                .child(text(n.to_string()).font(TextStyle::new(10.5, 600.0)).color(ink))
-        })
-    };
-    let [_, attention, review, _] = c.by;
+fn pill(n: usize, status: Status, said: String) -> El {
+    let ink = theme::status(status);
+    let words = text(n.to_string()).font(TextStyle::new(10.5, 600.0)).color(ink);
+    row().key(status_label(status)).center().h(18.0).min_w(18.0).px(5.0).radius(9.0).fill(ink.alpha(0.2)).help(said).child(words)
+}
+
+pub fn badges(c: &Counts) -> El {
+    let Counts { attention, running, ready } = *c;
+    let badge = |n: usize, status: Status, said: String| (n > 0).then(|| pill(n, status, said));
     row()
         .items_center()
         .gap(5.0)
-        .children(c.running.then(|| ui::dot(6.0, theme::status(Status::InProgress)).key("running").help("An agent is working")))
-        .children(badge(review, Status::InReview, format!("{review} in review and ready to check")))
+        .children((running > 0).then(|| ui::dot(6.0, theme::status(Status::InProgress)).key("running").help("An agent is working")))
+        .children(badge(ready, Status::InReview, format!("{ready} in review and ready to check")))
         .children(badge(attention, Status::NeedsAttention, format!("{attention} need{} attention", if attention == 1 { "s" } else { "" })))
 }
 
@@ -153,36 +162,164 @@ fn trouble(s: &State) -> Option<(&'static str, String)> {
     bad.filter(|_| !connected(s))
 }
 
-pub fn view(s: &State) -> El {
+/// The name, whether the board is there, and what else belongs at the top.
+pub fn head(s: &State, right: Option<El>) -> El {
     let live = connected(s);
     let state = if live { "Connected" } else { "Reconnecting…" };
-    let head = row()
+    row()
+        .key("head")
         .w_full()
         .h(48.0)
-        .px(16.0)
+        .pl(16.0)
+        .pr(if right.is_some() { 10.0 } else { 16.0 })
         .items_center()
         .gap(8.0)
         .child(ui::icon(&icons::HUNTAWAY, 20.0, theme::accent()))
         .child(text("Huntaway").font(TextStyle::new(13.5, 600.0)).color(theme::fg()))
         .child(spacer())
-        .child(ui::dot(6.0, if live { theme::green() } else { theme::red() }).key("connection").role("img").label(state).help(state));
-    let (projects, profiles) = tally(s);
+        .child(ui::dot(6.0, if live { theme::green() } else { theme::red() }).key("connection").role("img").label(state).help(state))
+        .children(right)
+}
+
+/// Whether the threads or the boards are the workspace.
+pub fn modes(s: &State, inbox: &Inbox) -> El {
+    let (count, attention) = (inbox.active().count(), inbox.attention());
+    let one = |threads: bool| {
+        let on = s.prefs.threads == threads;
+        let ink = if on { theme::fg() } else { theme::muted() };
+        let (key, label, help, glyph) = if threads {
+            ("mode/threads", "Threads", "Thread-first inbox sidebar", &icons::INBOX)
+        } else {
+            ("mode/kanban", "Kanban", "Kanban board view", &icons::KANBAN)
+        };
+        let count = (threads && count > 0).then(|| {
+            let hot = theme::status(Status::NeedsAttention);
+            let (fill, ink) = if attention > 0 { (hot.alpha(0.2), hot) } else { (theme::hover(), ink) };
+            row().center().h(16.0).px(6.0).radius(8.0).fill(fill).child(text(count.to_string()).font(TextStyle::new(10.0, 600.0)).color(ink))
+        });
+        ui::tap(key, label)
+            .a11y_selected(on)
+            .center()
+            .w(0.0)
+            .grow(1.0)
+            .h(28.0)
+            .gap(6.0)
+            .radius(6.0)
+            .fill(if on { theme::raised() } else { Color::TRANSPARENT })
+            .hover(theme::hover())
+            .help(help)
+            .child(ui::icon(glyph, 13.0, ink))
+            .child(text(label).font(type_::BUTTON).color(ink))
+            .children(count)
+            .on_press(move |s: &mut State| set_mode(s, threads))
+    };
+    let shape = row().key("modes").role("group").label("Workspace view").w_full().padding(2.0).gap(2.0).radius(8.0).border(1.0, theme::line());
+    row().key("modes/line").w_full().px(8.0).pb(6.0).child(shape.child(one(true)).child(one(false)))
+}
+
+/// Goes between the threads and the boards, staying with what is shown.
+pub fn set_mode(s: &mut State, threads: bool) {
+    if s.prefs.threads == threads {
+        return;
+    }
+    let profile = s.profile().map(str::to_owned);
+    if threads {
+        if let (Some(profile), Some(Scope::Project { host, id })) = (&profile, s.scope())
+            && s.open.is_none()
+            && s.page == Page::Board
+        {
+            projects::only(s, profile, Some(Only::Project(host, id)));
+        }
+        return s.prefer(|p| p.threads = true);
+    }
+    // The board of the project that the inbox was narrowed to, else the profile's.
+    let only = profile.as_ref().and_then(|name| s.prefs.inbox_only.get(name)).cloned();
+    let whole = s.page == Page::Board;
+    if whole {
+        s.shut_task();
+    }
+    s.prefer(|p| p.threads = false);
+    match (only, profile) {
+        (Some(Only::Project(host, id)), _) if whole && s.project(&host, &id).is_some() => s.show(Scope::Project { host, id }),
+        (_, Some(name)) if whole => s.show(Scope::Profile(name)),
+        _ => {}
+    }
+}
+
+/// The assistant of the profile that is shown.
+pub fn assistant_line(s: &State, profile: &str) -> Option<El> {
+    let home = assistant_home(&s.board, profile)?;
+    let task = assistant(&s.board, &home);
+    let page = Page::Assistant(profile.to_owned());
+    let help = match home.profile {
+        Ok(_) => format!("{profile}'s assistant: a lasting conversation, outside every project"),
+        Err(_) => crate::page::unavailable(s, profile, &home),
+    };
+    let away = home.profile.is_err().then(|| {
+        let label = if home.profile == Err(Away::Offline) { "Offline" } else { "Unavailable" };
+        el().size(7.0, 7.0).radius(3.5).border(1.5, theme::faint()).key("away").role("img").label(label)
+    });
+    let counts = Counts {
+        attention: usize::from(task.is_some_and(|t| t.status == Status::NeedsAttention)),
+        running: usize::from(task.is_some_and(|t| t.running)),
+        ready: 0,
+    };
+    let right = row().items_center().gap(5.0).children(away).child(badges(&counts));
+    let ink = if s.page == page { theme::fg() } else { theme::muted() };
+    let line = item("assistant".into(), "Assistant", s.page == page, ui::icon(&icons::BOT, 15.0, ink), Some(right));
+    Some(line.help(help).on_press(move |s: &mut State| s.visit(page.clone())))
+}
+
+pub fn view(s: &State) -> El {
+    let tally = tally(s);
     let shown = s.profile().map(str::to_owned);
-    let scope = s.scope();
+    let scope = s.scope().filter(|_| s.page == Page::Board);
     let names = profile_names(&s.board.profiles);
     let rows = names.iter().map(|name| {
-        let mut c = Counts::default();
+        let mut counts = [0; 4];
         for p in s.board.profiles.iter().filter(|p| p.name == *name) {
-            for (sum, n) in c.by.iter_mut().zip(profiles.get(&(p.host_id.as_str(), p.id.as_str())).copied().unwrap_or_default().by) {
+            for (sum, n) in counts.iter_mut().zip(tally.profiles.get(&(p.host_id.as_str(), p.id.as_str())).copied().unwrap_or_default()) {
                 *sum += n;
             }
         }
         let on = scope == Some(Scope::Profile((*name).to_owned()));
-        let to = Scope::Profile((*name).to_owned());
-        let active = shown.as_deref() == Some(*name);
-        item(format!("profile/{name}"), name, on, avatar(name, active), status_bar(&c)).on_press(move |s: &mut State| s.show(to.clone()))
+        let (to, active) = ((*name).to_owned(), shown.as_deref() == Some(*name));
+        let bar = (active && names.len() > 1).then(|| el().key("on").absolute(0.0, 6.0).size(2.0, 20.0).radius(1.0).fill(theme::accent()));
+        let help = match (names.len() > 1, active) {
+            (true, true) => format!("All of {name}'s tasks. The sidebar lists {name}'s projects"),
+            (true, false) => format!("Switch to {name}, back on the page you were on there last"),
+            _ => format!("All of {name}'s tasks"),
+        };
+        let line = item(format!("profile/{name}"), name, on, avatar(name, active), status_bar(counts)).children(bar).help(help);
+        line.on_press(move |s: &mut State| s.switch(&to))
     });
-    let trouble = trouble(s).map(|(what, why)| {
+    let inbox = shown.as_deref().map(|name| inbox::all(s, name)).unwrap_or_default();
+    col()
+        .key("sidebar")
+        .role("navigation")
+        .label("Sidebar")
+        .w(WIDTH)
+        .h_full()
+        .fill(theme::panel())
+        .child(head(s, None))
+        .child(modes(s, &inbox))
+        .children(shown.as_deref().and_then(|name| assistant_line(s, name)).map(|line| col().key("assistant/line").w_full().px(8.0).pb(2.0).child(line)))
+        .child(
+            ui::scroller("sidebar/scroll")
+                .grow(1.0)
+                .px(8.0)
+                .pt(2.0)
+                .child(col().key("profiles").w_full().gap(2.0).children(rows))
+                .children(marked(s))
+                .children(shown.map(|name| projects_view(s, &name, scope.as_ref(), &tally).key("projects"))),
+        )
+        .children(trouble_view(s))
+        .child(ui::line())
+        .child(foot(s))
+}
+
+pub fn trouble_view(s: &State) -> Option<El> {
+    trouble(s).map(|(what, why)| {
         col()
             .key("trouble")
             .role("status")
@@ -192,29 +329,67 @@ pub fn view(s: &State) -> El {
             .gap(2.0)
             .child(text(what).font(TextStyle::new(12.0, 500.0)).color(theme::amber()).w_full().wrap())
             .child(text(why).font(type_::FAINT).color(theme::faint()).w_full().max_lines(3))
-    });
-    col()
-        .key("sidebar")
-        .role("navigation")
-        .label("Sidebar")
-        .w(WIDTH)
-        .h_full()
-        .fill(theme::panel())
-        .child(head)
-        .child(
-            ui::scroller("sidebar/scroll")
-                .grow(1.0)
-                .px(8.0)
-                .pt(4.0)
-                .child(col().key("profiles").w_full().gap(2.0).children(rows))
-                .children(shown.map(|name| projects_view(s, &name, scope.as_ref(), &projects).key("projects"))),
-        )
-        .children(trouble)
-        .child(ui::line())
-        .child(foot(s))
+    })
 }
 
-fn foot(s: &State) -> El {
+/// The tasks with a star, and those with a reminder.
+fn marked(s: &State) -> Option<El> {
+    let any = |on: &dyn Fn(&Task) -> bool| s.board.tasks.values().filter(|t| t.kind != "review" && on(t)).cloned().collect::<Vec<_>>();
+    let (mut starred, mut reminders) = (any(&|t| t.starred), any(&|t| t.remind_at.is_some()));
+    let place = |t: &Task| s.board.projects.iter().position(|p| p.host_id == t.host_id && Some(&p.id) == t.project_id.as_ref()).unwrap_or(usize::MAX);
+    starred.sort_by_cached_key(|t| (place(t), t.number, t.id.clone()));
+    reminders.sort_by_cached_key(|t| (t.remind_at.as_deref().and_then(epoch_ms), t.id.clone()));
+    let due = |t: &Task| is_due(t.remind_at.as_deref(), s.now);
+    let line = |at: &str, t: &Arc<Task>, help: String, right: El| {
+        let (who, menu) = (TaskRef::of(t), TaskRef::of(t));
+        let key = text(t.key.clone()).font(TextStyle::new(10.5, 400.0).mono()).color(theme::faint());
+        item(format!("{at}/{}/{}", t.host_id, t.id), &t.title, s.open.as_ref() == Some(&who), key, Some(right))
+            .help(help)
+            .on_press(move |s: &mut State| s.open_task(who.clone()))
+            .on_secondary_press(move |s: &mut State, p: PointerPress, _: &mut Tx| {
+                s.kanban.sub = None;
+                s.over = Some(Over::MarkedMenu(menu.clone(), [p.x, p.y]));
+            })
+    };
+    let stars = starred.iter().map(|t| line("starred", t, t.title.clone(), ui::icon(&icons::STAR_ON, 11.0, theme::amber()))).collect();
+    let bells = reminders.iter().map(|t| {
+        let at = t.remind_at.as_deref().unwrap_or("");
+        let (glyph, ink) = if due(t) { (&icons::BELL_RING, theme::amber()) } else { (&icons::BELL, theme::faint()) };
+        let when = text(s.zone.reminder(at, s.now)).font(type_::FAINT).color(ink);
+        let what = t.reminder.as_ref().filter(|r| !r.is_empty()).map_or_else(String::new, |r| format!("\n{r}"));
+        let help = format!("{}\nReminder: {}{what}", t.title, s.zone.date_time(at));
+        line("reminders", t, help, row().items_center().gap(4.0).child(ui::icon(glyph, 11.0, ink)).child(when))
+    });
+    let bells = bells.collect::<Vec<_>>();
+    let late = reminders.iter().filter(|t| due(t)).count();
+    let late = (late > 0).then(|| pill(late, Status::NeedsAttention, format!("{late} reminder{} due", if late == 1 { "" } else { "s" })));
+    let all = [section(s, "starred", "Starred", stars, None), section(s, "reminders", "Reminders", bells, late)];
+    let mut all = all.into_iter().flatten().peekable();
+    all.peek().is_some().then(|| col().key("marked").w_full().gap(6.0).pt(12.0).children(all))
+}
+
+/// Lines that fold under their name.
+fn section(s: &State, key: &'static str, label: &str, lines: Vec<El>, right: Option<El>) -> Option<El> {
+    if lines.is_empty() {
+        return None;
+    }
+    let open = !s.prefs.turned.contains(key);
+    let head = ui::tap(format!("section/{key}"), label)
+        .expanded(open)
+        .w_full()
+        .h(24.0)
+        .px(6.0)
+        .gap(5.0)
+        .radius(5.0)
+        .hover(theme::hover())
+        .child(ui::icon(if open { &icons::CHEVRON_DOWN } else { &icons::CHEVRON_RIGHT }, 12.0, theme::faint()))
+        .child(small_caps(label.to_uppercase()).w(0.0).grow(1.0))
+        .children(right)
+        .on_press(move |s: &mut State| s.turn(key));
+    Some(col().key(format!("marked/{key}")).role("group").label(label).w_full().gap(1.0).child(head).children(open.then_some(lines).into_iter().flatten()))
+}
+
+pub fn foot(s: &State) -> El {
     let host = s.link.url.split("//").last().unwrap_or(&s.link.url).to_owned();
     let on = s.over == Some(Over::AppMenu);
     let row = ui::tap("app-menu-trigger", "This app")
@@ -268,76 +443,204 @@ fn small_caps(said: String) -> El {
     text(said).font(type_::HEADING.tracking(0.5)).color(theme::faint()).truncate()
 }
 
-fn projects_view(s: &State, profile: &str, scope: Option<&Scope>, counts: &Tally<'_>) -> El {
-    let ids: HashSet<(&str, &str)> = s.board.profiles.iter().filter(|p| p.name == profile).map(|p| (p.host_id.as_str(), p.id.as_str())).collect();
-    let mine: Vec<&Project> = s.board.projects.iter().filter(|p| ids.contains(&(p.host_id.as_str(), p.profile_id.as_str()))).collect();
-    let find = ui::icon_button("projects/search", "Search projects (g)", &icons::SEARCH, 26.0).on_press(|s: &mut State, tx: &mut Tx| search(s, tx));
-    let title = row()
-        .items_center()
-        .child(small_caps("PROJECTS".into()))
-        .child(small_caps(" · ".into()))
-        .child(text(profile.to_owned()).font(TextStyle::new(11.0, 500.0)).color(theme::accent()).shrink().truncate());
-    let mut all = vec![heading(title, Some(find)).key("heading").mt(12.0)];
-    if mine.is_empty() {
+fn projects_view(s: &State, profile: &str, scope: Option<&Scope>, tally: &Tally<'_>) -> El {
+    let lists = lists(&s.board, profile, &s.prefs.marks);
+    let several = profile_names(&s.board.profiles).len() > 1;
+    let find = ui::icon_button("projects/search", "Search projects (g or Ctrl+K)", &icons::SEARCH, 26.0);
+    let find = find.on_press(|s: &mut State, tx: &mut Tx| projects::search(s, tx));
+    let whose = several.then(|| {
+        let name = text(profile.to_owned()).font(TextStyle::new(11.0, 500.0)).color(theme::accent()).shrink().truncate();
+        row().items_center().help(format!("{profile}'s projects, and the pinned ones")).child(small_caps(" · ".into())).child(name)
+    });
+    let title = row().items_center().child(small_caps("PROJECTS".into())).children(whose);
+    let row_of = Rows { s, profile, scope, tally };
+    let favorites = (!lists.favorites.is_empty()).then(|| {
+        let title = row().items_center().gap(5.0).child(ui::icon(&icons::STAR, 11.0, theme::faint())).child(small_caps("FAVORITES".into()));
+        let lines = lists.favorites.iter().map(|p| row_of.project(p, false, 10.0));
+        col().key("favorites").role("group").label("Favorites").w_full().gap(2.0).pt(12.0).child(heading(title, None)).children(lines)
+    });
+    let refused = s.sidebar.grouping.error.as_ref().map(|why| {
+        let close = ui::icon_button("groups/error/close", "Dismiss", &icons::X, 22.0).on_press(|s: &mut State| s.sidebar.grouping.error = None);
+        row().key("groups/error").w_full().px(8.0).gap(6.0).child(ui::error_text(why).w(0.0).grow(1.0)).child(close)
+    });
+    let none = (!lists.any).then(|| {
         let said = if s.board.projects.is_empty() { "No projects yet".to_owned() } else { format!("No projects in {profile} yet") };
-        all.push(text(said).key("none").font(type_::SMALL).color(theme::faint()).w_full().wrap().px(8.0).py(4.0));
-    }
-    let hosts: Vec<_> = s.board.hosts.iter().filter(|h| mine.iter().any(|p| p.host_id == h.id)).collect();
-    for host in &hosts {
-        if hosts.len() > 1 {
+        text(said).key("none").font(type_::SMALL).color(theme::faint()).w_full().wrap().px(8.0).py(4.0)
+    });
+    let named = lists.hosts.len() > 1 || lists.hosts.iter().any(|h| !h.host.connected);
+    col()
+        .w_full()
+        .gap(2.0)
+        .pb(12.0)
+        .children(favorites)
+        .child(heading(title, Some(find)).key("heading").mt(12.0))
+        .children(lists.hosts.iter().flat_map(|h| row_of.host(h, named)))
+        .children(refused)
+        .children(none)
+}
+
+/// Draws the lines of the projects.
+struct Rows<'a> {
+    s: &'a State,
+    profile: &'a str,
+    scope: Option<&'a Scope>,
+    tally: &'a Tally<'a>,
+}
+
+impl Rows<'_> {
+    fn host(&self, on: &OnHost<'_>, named: bool) -> Vec<El> {
+        let (s, host) = (self.s, on.host);
+        let mut all = Vec::new();
+        if named {
             let ink = if host.connected { theme::muted() } else { theme::faint() };
+            let away = match host.status.as_str() {
+                _ if host.connected => "",
+                "needs_update" => " · needs update",
+                _ => " · offline",
+            };
             let said = row()
                 .items_center()
                 .gap(6.0)
                 .child(ui::icon(&icons::MONITOR, 12.0, ink))
-                .child(text(host.name.clone()).font(TextStyle::new(11.5, 500.0)).color(ink).shrink().truncate());
-            let away = (!host.connected).then(|| text("away").font(type_::FAINT).color(theme::faint()).pr(8.0));
-            all.push(heading(said, away).key(format!("host/{}", host.id)));
+                .child(text(format!("{}{away}", host.name)).font(TextStyle::new(11.5, 500.0)).color(ink).shrink().truncate());
+            all.push(heading(said, None).key(format!("host/{}", host.id)));
         }
-        let here = || mine.iter().filter(|p| p.host_id == host.id);
-        let mut done: HashSet<&str> = HashSet::new();
-        for p in here() {
-            match p.group_name.as_deref().filter(|g| !g.is_empty()) {
-                None => all.push(project_row(p, scope, counts, false)),
-                Some(group) if done.insert(group) => {
-                    let id = (format!("{profile}/{}", host.id), group.to_owned());
-                    let open = !s.sidebar.folded.contains(&id);
-                    all.push(group_row(host, group, open).on_press(move |s: &mut State| {
-                        if !s.sidebar.folded.remove(&id) {
-                            s.sidebar.folded.insert(id.clone());
-                        }
-                    }));
-                    if open {
-                        all.extend(here().filter(|p| p.group_name.as_deref() == Some(group)).map(|p| project_row(p, scope, counts, true)));
-                    }
-                }
-                Some(_) => {}
+        for entry in &on.entries {
+            match entry {
+                Entry::Project(p) => all.push(self.project(p, false, 10.0)),
+                Entry::Group { name, projects } => all.extend(self.group(&host.id, name, projects)),
             }
         }
+        if !on.hidden.is_empty() {
+            let key = format!("hidden {}", host.id);
+            let open = s.prefs.turned.contains(&key);
+            let counts = (!open).then(|| badges(&self.tally.all(&on.hidden)).key("counts"));
+            let arrow = ui::icon(if open { &icons::CHEVRON_DOWN } else { &icons::CHEVRON_RIGHT }, 13.0, theme::faint());
+            let right = row().items_center().gap(5.0).children(counts).child(arrow);
+            let holds = !open && on.hidden.iter().any(|p| self.shows(p));
+            let label = format!("{} hidden", on.hidden.len());
+            let line =
+                item(format!("hidden/{}", host.id), &label, holds, row().center().w(28.0).child(ui::icon(&icons::EYE_OFF, 14.0, theme::faint())), Some(right));
+            let help = if open { "Leave hidden projects out" } else { "Show hidden projects" };
+            all.push(line.expanded(open).help(help).on_press(move |s: &mut State| s.turn(&key)));
+            if open {
+                all.extend(on.hidden.iter().map(|p| self.project(p, true, 10.0)));
+            }
+        }
+        for name in &on.orphans {
+            let to = Scope::Group { host: host.id.clone(), name: (*name).to_owned() };
+            let help = if group_projects(&s.board, &host.id, name).is_empty() {
+                format!("{name} has no projects any more; its group tasks are still here")
+            } else {
+                format!("{name}'s projects are in other profiles; {}'s group tasks in it are here", self.profile)
+            };
+            let mark = row().center().w(28.0).child(ui::icon(&icons::FOLDER, 14.0, theme::faint()));
+            let right = badges(&self.tally.group(&host.id, name));
+            let line = item(format!("group/{}/{name}", host.id), name, self.scope == Some(&to), mark, Some(right));
+            all.push(line.help(help).on_press(move |s: &mut State| s.show(to.clone())));
+        }
+        all
     }
-    col().w_full().gap(2.0).pb(12.0).children(all)
-}
 
-fn group_row(host: &huntaway_client::model::Host, group: &str, open: bool) -> El {
-    ui::tap(format!("group/{}/{group}", host.id), group)
-        .expanded(open)
-        .w_full()
-        .h(28.0)
-        .px(8.0)
-        .gap(6.0)
-        .radius(6.0)
-        .hover(theme::hover())
-        .child(ui::icon(if open { &icons::FOLDER_OPEN } else { &icons::FOLDER }, 13.0, theme::faint()))
-        .child(text(group.to_owned()).font(TextStyle::new(12.0, 500.0)).color(theme::muted()).w(0.0).grow(1.0).truncate())
-        .child(ui::icon(if open { &icons::CHEVRON_DOWN } else { &icons::CHEVRON_RIGHT }, 12.0, theme::faint()))
-}
+    fn shows(&self, p: &Project) -> bool {
+        matches!(self.scope, Some(Scope::Project { host, id }) if *host == p.host_id && *id == p.id)
+    }
 
-fn project_row(p: &Project, scope: Option<&Scope>, counts: &Tally<'_>, inside: bool) -> El {
-    let to = Scope::Project { host: p.host_id.clone(), id: p.id.clone() };
-    let c = counts.get(&(p.host_id.as_str(), p.id.as_str())).copied().unwrap_or_default();
-    let row = item(format!("project/{}/{}", p.host_id, p.id), &p.name, scope == Some(&to), key_chip(p), Some(badges(&c)));
-    let row = if inside { row.pl(20.0) } else { row };
-    row.on_press(move |s: &mut State| s.show(to.clone()))
+    /// A group: its name opens the board of all its projects, and its arrow folds them.
+    fn group(&self, host: &str, name: &str, projects: &[&Project]) -> Vec<El> {
+        let key = group_key(host, name);
+        let open = !self.s.prefs.turned.contains(&key);
+        let to = Scope::Group { host: host.to_owned(), name: name.to_owned() };
+        let on = self.scope == Some(&to) || (!open && projects.iter().any(|p| self.shows(p)));
+        let counts = (!open || projects.is_empty()).then(|| badges(&self.tally.all(projects).plus(self.tally.group(host, name))));
+        let ink = if on { theme::fg() } else { theme::muted() };
+        let arrow = (!projects.is_empty()).then(|| {
+            let label = format!("{} {name}", if open { "Collapse" } else { "Expand" });
+            ui::tap(format!("fold/{host}/{name}"), label)
+                .expanded(open)
+                .center()
+                .size(20.0, 24.0)
+                .radius(4.0)
+                .hover(theme::hover())
+                .help(if open { "Collapse" } else { "Expand" })
+                .child(ui::icon(if open { &icons::CHEVRON_DOWN } else { &icons::CHEVRON_RIGHT }, 13.0, theme::faint()))
+                .on_press(move |s: &mut State| s.turn(&key))
+        });
+        let (of, called) = (host.to_owned(), name.to_owned());
+        let head = ui::tap(format!("group/{host}/{name}"), name)
+            .a11y_selected(on)
+            .w(0.0)
+            .grow(1.0)
+            .h(30.0)
+            .pr(10.0)
+            .gap(8.0)
+            .help(format!("All of {name}'s tasks"))
+            .child(ui::icon(if open { &icons::FOLDER_OPEN } else { &icons::FOLDER }, 14.0, theme::faint()))
+            .child(text(name.to_owned()).font(TextStyle::new(12.5, 500.0)).color(ink).w(0.0).grow(1.0).truncate())
+            .children(counts)
+            .on_press(move |s: &mut State| s.show(to.clone()))
+            .on_secondary_press(move |s: &mut State, p: PointerPress, _: &mut Tx| s.over = Some(Over::GroupMenu(of.clone(), called.clone(), [p.x, p.y])));
+        let line = row()
+            .key(format!("group/line/{host}/{name}"))
+            .w_full()
+            .items_center()
+            .pl(4.0)
+            .gap(4.0)
+            .radius(6.0)
+            .fill(if on { theme::raised().alpha(0.7) } else { Color::TRANSPARENT })
+            .hover(theme::hover())
+            .children(arrow)
+            .child(if projects.is_empty() { head.pl(24.0) } else { head });
+        let inside = open.then(|| projects.iter().map(|p| self.project(p, false, 22.0)));
+        std::iter::once(line).chain(inside.into_iter().flatten()).collect()
+    }
+
+    /// A project, with its assistant's button where its host has those.
+    fn project(&self, p: &Project, dim: bool, inset: f32) -> El {
+        let s = self.s;
+        let marks = &s.prefs.marks;
+        let owner = profile_of(&s.board, &p.host_id, &p.profile_id).unwrap_or_default();
+        let (pinned, elsewhere) = (marks.is_pinned(p), owner != self.profile);
+        let host = s.host(&p.host_id);
+        let notes = [
+            (s.board.hosts.len() > 1 && marks.is_favorite(p)).then(|| format!("On {}", host.map_or(p.host_id.as_str(), |h| &h.name))),
+            dim.then(|| format!("{} is hidden from the sidebar; right-click it to show it again", p.name)),
+            pinned.then(|| if elsewhere { format!("In {owner}, pinned to every profile's sidebar") } else { "Pinned to every profile's sidebar".into() }),
+        ];
+        let notes: Vec<String> = notes.into_iter().flatten().collect();
+        let page = Page::ProjectAssistant { host: p.host_id.clone(), id: p.id.clone() };
+        let helper = host.is_some_and(|h| host_has(h, PROJECT_ASSISTANTS)).then(|| {
+            let task = project_assistant(&s.board, &p.host_id, &p.id);
+            let (dot, what) = match task {
+                Some(t) if t.status == Status::NeedsAttention => (Some(theme::status(t.status)), " (it needs your attention)"),
+                Some(t) if t.running => (Some(theme::status(Status::InProgress)), " (it's working)"),
+                _ => (None, ""),
+            };
+            let on = s.page == page;
+            let button = ui::tap(format!("project/{}/{}/assistant", p.host_id, p.id), format!("{}'s assistant", p.name))
+                .a11y_selected(on)
+                .center()
+                .size(22.0, 22.0)
+                .radius(5.0)
+                .fill(if on { theme::raised() } else { Color::TRANSPARENT })
+                .hover(theme::hover())
+                .help(format!("{}'s assistant: a lasting conversation about this project, its tasks and its open work{what}", p.name))
+                .child(ui::icon(&icons::BOT, 14.0, if on { theme::fg() } else { theme::muted() }))
+                .children(dot.map(|ink| ui::dot(6.0, ink).pin(Some(1.0), Some(1.0), None, None)))
+                .on_press(move |s: &mut State| s.visit(page.clone()));
+            if on || dot.is_some() { button } else { button.group_opacity(0.0, 1.0) }
+        });
+        let pin = pinned.then(|| row().key("pin").role("img").label("Pinned").child(ui::icon(&icons::PIN, 11.0, theme::faint())));
+        let whose = (pinned && elsewhere).then(|| avatar(owner, false).key("whose"));
+        let right = row().items_center().gap(5.0).children(helper).child(badges(&self.tally.project(p)).key("counts")).children(pin).children(whose);
+        let (host, id) = (p.host_id.clone(), p.id.clone());
+        let (of, menu) = (host.clone(), id.clone());
+        let line = item(format!("project/{host}/{id}"), &p.name, self.shows(p), key_chip(p), Some(right)).pl(inset).hover_group();
+        let line = if notes.is_empty() { line } else { line.help(notes.join("\n")) };
+        let line = if dim { line.opacity(0.6) } else { line };
+        line.on_press(move |s: &mut State| projects::show(s, &host, &id))
+            .on_secondary_press(move |s: &mut State, p: PointerPress, _: &mut Tx| s.over = Some(Over::ProjectMenu(of.clone(), menu.clone(), [p.x, p.y])))
+    }
 }
 
 /// The next or the previous profile of the board.
@@ -346,117 +649,9 @@ pub fn step(s: &mut State, by: isize) {
     let Some(at) = names.iter().position(|n| Some(*n) == s.profile()) else { return };
     let to = (at as isize + by).rem_euclid(names.len() as isize) as usize;
     if to != at {
-        let to = Scope::Profile(names[to].to_owned());
-        s.show(to);
+        let to = names[to].to_owned();
+        s.switch(&to);
     }
-}
-
-/// Opens the search of the projects.
-pub fn search(s: &mut State, tx: &mut Tx) {
-    begin_search(s);
-    tx.focus_when_shown("projects/find", false);
-}
-
-pub fn begin_search(s: &mut State) {
-    s.sidebar.find = TextEdit::default();
-    s.sidebar.hit = 0;
-    s.over = Some(Over::Projects);
-}
-
-/// The projects with every word of the search in their name, key, group, profile or host: those of the shown profile first.
-fn found(s: &State) -> Vec<(&Project, &str, &str)> {
-    let whole = s.sidebar.find.text.to_lowercase();
-    let words: Vec<&str> = whole.split_whitespace().collect();
-    let whole = words.join(" ");
-    let shown = s.profile();
-    let mut all: Vec<_> = s
-        .board
-        .projects
-        .iter()
-        .filter_map(|p| {
-            let profile = s.board.profiles.iter().find(|f| f.host_id == p.host_id && f.id == p.profile_id).map_or("", |f| &f.name);
-            let host = s.host(&p.host_id).map_or("", |h| &h.name);
-            let (key, name) = (p.key.to_lowercase(), p.name.to_lowercase());
-            let more = format!("{}\n{}\n{profile}\n{host}", p.group_name.as_deref().unwrap_or(""), p.repo_path).to_lowercase();
-            let rank = match () {
-                () if words.is_empty() || key == whole => 0,
-                () if name == whole => 1,
-                () if key.starts_with(&whole) => 2,
-                () if name.starts_with(&whole) => 3,
-                () if words.iter().all(|w| key.contains(w) || name.contains(w)) => 4,
-                () => 5,
-            };
-            let hit = words.iter().all(|w| key.contains(w) || name.contains(w) || more.contains(w));
-            hit.then_some(((rank, shown != Some(profile), name), (p, profile, host)))
-        })
-        .collect();
-    all.sort_by(|a, b| a.0.cmp(&b.0));
-    all.into_iter().map(|(_, p)| p).collect()
-}
-
-fn pick(s: &mut State, at: usize) {
-    if let Some((p, ..)) = found(s).get(at) {
-        let to = Scope::Project { host: p.host_id.clone(), id: p.id.clone() };
-        s.show(to);
-    }
-}
-
-fn search_key(s: &mut State, k: &KeyEvent, _: &mut Tx) -> bool {
-    let last = found(s).len().saturating_sub(1);
-    match k.key {
-        Key::Down => s.sidebar.hit = (s.sidebar.hit + 1).min(last),
-        Key::Up => s.sidebar.hit = s.sidebar.hit.saturating_sub(1),
-        Key::Enter => pick(s, s.sidebar.hit),
-        _ => return false,
-    }
-    true
-}
-
-pub fn search_view(s: &State) -> El {
-    let hits = found(s);
-    let several = s.board.hosts.len() > 1;
-    let line = |(i, (p, profile, host)): (usize, &(&Project, &str, &str))| {
-        let on = i == s.sidebar.hit;
-        let from = if several { format!("{profile} · {host}") } else { (*profile).to_owned() };
-        ui::tap(format!("find/{}/{}", p.host_id, p.id), &p.name)
-            .a11y_selected(on)
-            .w_full()
-            .h(34.0)
-            .px(10.0)
-            .gap(10.0)
-            .radius(6.0)
-            .fill(if on { theme::raised() } else { Color::TRANSPARENT })
-            .hover(theme::hover())
-            .child(key_chip(p))
-            .child(text(p.name.clone()).font(type_::NAV).color(theme::fg()).w(0.0).grow(1.0).truncate())
-            .child(text(from).font(type_::FAINT).color(theme::faint()))
-            .on_press(move |s: &mut State| pick(s, i))
-    };
-    let none = hits.is_empty().then(|| {
-        let said = if s.board.projects.is_empty() { "No projects yet".to_owned() } else { format!("No projects match “{}”", s.sidebar.find.text) };
-        text(said).key("none").font(TextStyle::new(12.5, 400.0)).color(theme::muted()).align(rune::Align::Center).w_full().wrap().py(24.0)
-    });
-    let field = ui::input("projects/find", "Search projects", "Search projects by name, key, group or profile…", &s.sidebar.find)
-        .single_line()
-        .on_edit(|s: &mut State| &mut s.sidebar.find)
-        .on_input_change(|s: &mut State, _: &mut Tx| s.sidebar.hit = 0);
-    let card = col()
-        .key("projects")
-        .role("dialog")
-        .label("Search projects")
-        .w(560.0)
-        .max_w_full()
-        .padding(8.0)
-        .gap(6.0)
-        .radius(12.0)
-        .fill(theme::panel())
-        .border(1.0, theme::line_strong())
-        .shadow(16.0, 48.0, Color::BLACK.alpha(0.5))
-        .modal_tx(true, State::close_over)
-        .on_key_preview(search_key)
-        .child(field)
-        .child(ui::scroller("projects/hits").max_h(380.0).children(hits.iter().enumerate().map(line)).children(none));
-    ui::over("projects/over").items_center().pt(110.0).child(card)
 }
 
 /// Asks before the board is left.

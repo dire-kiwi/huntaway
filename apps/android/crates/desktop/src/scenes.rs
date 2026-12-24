@@ -18,7 +18,7 @@ use crate::pick::Pick;
 use crate::prefs::View;
 use crate::state::{Look, Over, Phase, State, TaskRef, Top};
 use crate::task::{Renames, Tab};
-use crate::{new_task, sidebar, thread};
+use crate::{new_task, projects, thread};
 
 /// The clock every scene shows.
 pub(crate) const NOW: i64 = 1_795_000_000_000;
@@ -318,9 +318,28 @@ pub(crate) const SCENES: &[Scene] = &[
     ("held", |s| over(s, Over::Held(Move::to(task_ref(TASK), model::Status::InReview)))),
     ("unmerged", |s| over(s, Over::Unmerged(Asked::new(Move::to(task_ref("t-165"), model::Status::Done), model::Status::InReview)))),
     ("queue", |s| over(s, Over::Queue)),
+    ("sidebar", pages::arranged),
+    ("sidebar-light", |s| {
+        pages::arranged(s);
+        s.look = Look::Light;
+    }),
+    ("group", |s| pages::group(s, "Services")),
+    ("group-empty", |s| pages::group(s, "Old tools")),
+    ("project-menu", pages::project_menu),
+    ("group-menu", pages::group_menu),
+    ("group-name", pages::group_name),
+    ("assistant-page", pages::assistant),
+    ("assistant-away", pages::assistant_away),
+    ("threads", pages::threads),
+    ("threads-light", |s| {
+        pages::threads(s);
+        s.look = Look::Light;
+    }),
+    ("threads-menu", pages::threads_menu),
+    ("threads-zero", pages::zero),
     ("projects", |s| {
-        board(s);
-        sidebar::begin_search(s);
+        pages::arranged(s);
+        projects::begin_search(s);
     }),
     ("new-task", |s| {
         board(s);
@@ -407,6 +426,7 @@ macro_rules! read {
 
 pub(crate) mod documents;
 pub(crate) mod files;
+pub(crate) mod pages;
 mod panes;
 mod parts;
 pub(crate) mod routines;

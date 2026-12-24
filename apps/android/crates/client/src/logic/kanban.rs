@@ -4,8 +4,11 @@
 use std::cmp::Reverse;
 use std::sync::Arc;
 
+use serde::{Deserialize, Serialize};
+
 use super::board::epoch_ms;
 use super::query::{Query, Sort};
+use super::sidebar::{group_of, group_projects};
 use super::time::is_due;
 use crate::Board;
 use crate::model::{Host, Status, Task};
@@ -27,11 +30,17 @@ pub fn is_archived(t: &Task, now: i64) -> bool {
 }
 
 /// Which tasks a board shows: one project's, or all of a profile's.
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum Scope {
     Project {
         host: String,
         id: String,
+    },
+    /// The projects of a group on a host, and the tasks that plan for them.
+    Group {
+        host: String,
+        name: String,
     },
     /// By name: a profile is on several hosts.
     Profile(String),
@@ -41,10 +50,15 @@ impl Scope {
     pub fn tasks(&self, board: &Board) -> Vec<Arc<Task>> {
         let profiles: Vec<(&str, &str)> = match self {
             Self::Profile(name) => board.profiles.iter().filter(|p| p.name == *name).map(|p| (p.host_id.as_str(), p.id.as_str())).collect(),
-            Self::Project { .. } => Vec::new(),
+            Self::Project { .. } | Self::Group { .. } => Vec::new(),
+        };
+        let projects: Vec<&str> = match self {
+            Self::Group { host, name } => group_projects(board, host, name).iter().map(|p| p.id.as_str()).collect(),
+            _ => Vec::new(),
         };
         let here = |t: &Task| match self {
             Self::Project { host, id } => t.host_id == *host && t.project_id.as_ref() == Some(id),
+            Self::Group { host, name } => t.host_id == *host && (group_of(t) == Some(name) || t.project_id.as_deref().is_some_and(|id| projects.contains(&id))),
             Self::Profile(_) => profiles.contains(&(t.host_id.as_str(), t.profile_id.as_str())),
         };
         board.tasks.values().filter(|t| on_board(t) && here(t)).cloned().collect()

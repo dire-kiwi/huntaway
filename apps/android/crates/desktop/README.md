@@ -22,6 +22,8 @@ src/automations.rs a routine or an automation: its line, its runs and the dialog
 src/routines.rs    an assistant's routines; src/brief.rs, what it writes each morning
 src/document.rs    a plan, an artifact or a diagram: what client/src/logic/html.rs reads of its page
 src/browser.rs     a task's browser, streamed from its host; desk.rs what its agent sees on the host's desktop
+src/page.rs        what the window shows, a board or an assistant, and where each profile was left
+src/sidebar.rs     the sidebar; projects.rs its menus, groups and search; inbox.rs the threads there in their place
 src/compare.rs     the tasks made from one prompt, beside each other
 src/saved.rs       what is written and not sent, in a file only you can read, for the next launch
 src/connect.rs     finding a board and pairing with it; keep.rs keeps its link in the system's keyring
@@ -88,12 +90,12 @@ Shift+Insert paste, and Shift+Page Up and Page Down scroll it. Hold Shift to sel
 
 ## What differs from the web app
 
-Not here yet: settings, plugins' pages, the editor of workflows, Analytics, the Guide, Threads and the triage view. Of
-what is here:
+Not here yet: settings, plugins' pages, the editor of workflows, Analytics, the Guide and the triage view. Of what is
+here:
 
 - It has a light look. The web app is dark only. "This app" at the foot of the sidebar picks it, in place of Settings.
 - Search lists what it finds in a menu under its field.
-- The board has no lasso, and a group's board isn't there. A stack's card is dragged by its tasks, not by the notes on
+- The board has no lasso. A stack's card is dragged by its tasks, not by the notes on
   what it is stacked on.
 - A list to pick a task or an account from is searched as it opens, where the web has the browser's own.
 - An error of a task's Details that belongs to no field is in one bar at the top.

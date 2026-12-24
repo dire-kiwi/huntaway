@@ -18,6 +18,7 @@ use crate::{SIZE, composer, details, thread};
 
 mod documents;
 mod files;
+mod pages;
 mod panes;
 mod parts;
 mod routines;
@@ -293,7 +294,7 @@ fn a_profile_or_a_project_is_what_the_board_shows() {
     assert!(shows(&rt, "New photos on the front page") && !shows(&rt, "Notes on virtual rows"));
     click(&mut rt, "profile/Work");
     assert!(shows(&rt, "Payments API"));
-    click(&mut rt, &format!("group/{STUDIO}/Services"));
+    click(&mut rt, &format!("fold/{STUDIO}/Services"));
     assert!(!shows(&rt, "Payments API"), "its group is folded");
 }
 
@@ -579,7 +580,8 @@ fn a_card_says_how_long_its_agent_has_run_and_that_it_is_starred() {
     assert!(!shown(&rt).iter().any(|e| e.label.as_deref() == Some("Starred")));
     change(&mut rt.state, "t-170", |t| t.starred = true);
     settle(&mut rt);
-    assert_eq!(shown(&rt).iter().filter(|e| e.label.as_deref() == Some("Starred")).count(), 1);
+    // Its card, and the section of the sidebar with its line.
+    assert_eq!(shown(&rt).iter().filter(|e| e.label.as_deref() == Some("Starred")).count(), 3);
 }
 
 #[test]

@@ -6,8 +6,9 @@ use std::time::Duration;
 use rune::{Cx, El, Key, KeyEvent, Tx, WindowPointerEvent, WindowPointerKind, col, el, row};
 use rune_kit::Menu;
 
+use crate::page::{self, Page, Stands};
 use crate::state::{Over, Phase, State, Top};
-use crate::{board, changes, code, compare, connect, controls, dialogs, new_task, pens, requests, sidebar, stack, task, theme, ui};
+use crate::{board, changes, code, compare, connect, controls, dialogs, inbox, new_task, pens, projects, requests, sidebar, stack, task, theme, ui};
 use huntaway_client::model::Status;
 
 /// What the mouse's buttons, or a finger, are doing.
@@ -74,19 +75,26 @@ fn whole(s: &State, cx: &mut Cx<State>, layer: &mut Vec<El>) -> El {
     let room = width - sidebar::WIDTH - 1.0;
     let line = |key: &str| el().key(key.to_owned()).w(1.0).h_full().fill(theme::line());
     let open = s.open.as_ref();
-    let beside = open.filter(|_| s.beside).map(|t| {
+    let beside = open.filter(|_| s.stands() == Some(Stands::Beside)).map(|t| {
         let wide = (room * 0.5).clamp(420.0_f32.min(room), 900.0);
         (wide, task::panel(s, t, wide, cx))
     });
     let board = room - beside.as_ref().map_or(0.0, |(wide, _)| wide + 1.0);
+    let whole = open.filter(|_| s.stands() == Some(Stands::Whole));
+    let page = match (whole, &s.page) {
+        (Some(t), _) => task::panel(s, t, board, cx).w(board).key("page"),
+        (None, Page::Board) if s.prefs.threads => inbox::empty(s, board).key("page"),
+        (None, Page::Board) => board::view(s, board, cx).key("board"),
+        (None, _) => page::view(s, board),
+    };
     let main = row()
         .w_full()
         .h_full()
-        .child(sidebar::view(s))
+        .child(if s.prefs.threads { inbox::view(s) } else { sidebar::view(s) })
         .child(line("line"))
-        .child(board::view(s, board, cx).key("board"))
+        .child(page)
         .children(beside.map(|(wide, panel)| row().key("beside").h_full().child(line("edge")).child(panel.w(wide))));
-    if let Some(t) = open.filter(|_| !s.beside) {
+    if let Some(t) = open.filter(|_| s.covers()) {
         layer.push(task::dialog(s, t, (width, height), cx));
     }
     layer.extend(controls::found(s));
@@ -114,7 +122,10 @@ fn whole(s: &State, cx: &mut Cx<State>, layer: &mut Vec<El>) -> El {
         Some(Over::Import(t)) => layer.extend(crate::memory::import_view(s, t)),
         Some(Over::Rewind(t)) => layer.extend(crate::rewind::view(s, t)),
         Some(Over::Ask(ask)) => layer.extend(dialogs::view(s, ask)),
-        Some(Over::Projects) => layer.push(sidebar::search_view(s)),
+        Some(Over::Projects) => layer.push(projects::search_view(s)),
+        Some(Over::ProjectMenu(host, id, at)) => projects::menu(s, host, id, *at, layer),
+        Some(Over::GroupMenu(host, name, at)) => projects::group_menu(s, host, name, *at, layer),
+        Some(Over::MarkedMenu(t, at)) => inbox::menu(s, t, *at, layer),
         Some(Over::NewTask) => layer.push(new_task::view(s)),
         Some(Over::AppMenu) => sidebar::app_menu(s, layer),
         Some(Over::Modes(t)) => crate::composer::modes_menu(s, t, layer),
@@ -144,10 +155,10 @@ pub fn on_key(s: &mut State, k: &KeyEvent, tx: &mut Tx) -> bool {
         return false;
     }
     let over = s.over.is_some() || !s.top.is_empty();
-    let dialog = over || (s.open.is_some() && !s.beside);
+    let dialog = over || s.covers();
     if k.is_command('k') && !k.mods.shift && !k.mods.alt {
         if !dialog {
-            sidebar::search(s, tx);
+            projects::search(s, tx);
         }
         return !dialog;
     }
@@ -187,7 +198,7 @@ pub fn on_key(s: &mut State, k: &KeyEvent, tx: &mut Tx) -> bool {
     match said.as_str() {
         "p" => sidebar::step(s, 1),
         "P" => sidebar::step(s, -1),
-        "g" => sidebar::search(s, tx),
+        "g" => projects::search(s, tx),
         "c" => new_task::open(s, Status::Todo, tx),
         "/" => tx.focus("board/search", false),
         _ => return false,
