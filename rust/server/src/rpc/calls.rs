@@ -12,7 +12,7 @@ use crate::platform::config::Config;
 use crate::profiles::{self, configs};
 use crate::settings::{about, folders, host};
 use crate::tasks::{pens, refs};
-use crate::{agents, asana, board, projects, tasks, threads};
+use crate::{agents, asana, board, projects, push, tasks, threads};
 
 fn local(config: &Config, host: &str) -> bool {
     let name = host.rsplit_once(':').filter(|(_, port)| port.bytes().all(|b| b.is_ascii_digit())).map_or(host, |(name, _)| name);
@@ -143,6 +143,9 @@ pub async fn call(app: &App, session: &Session, headers: &Headers, name: &str, p
         "tasks.get" => one(&app.read(|t| refs::resolve(t, &id))?),
         "tasks.update" => {
             let p: TasksUpdatePayload = arg(payload)?;
+            if let Some(status) = p.patch.status {
+                push::note_move(app, &p.id, status);
+            }
             one(&tasks::update(app, &p.id, &p.patch, &session.actor()).await?)
         }
         _ => super::threads::call(app, session, name, payload).await,

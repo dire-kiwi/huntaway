@@ -16,7 +16,7 @@ use crate::platform::text::some;
 use crate::platform::time;
 use crate::tasks::reminders;
 use crate::threads::{self, store};
-use crate::{runs, tasks};
+use crate::{push, runs, tasks};
 
 pub const CODE: &str = "task_suggestions";
 const MAX_ACTIONS: usize = 4;
@@ -102,6 +102,9 @@ async fn apply(app: &App, row: &TaskSuggestion, choice: SuggestionChoice, by: Ac
         }
         SuggestionChoice::Keep => return Ok(outcome),
     };
+    if let Some(status) = patch.status {
+        push::note_move(app, id, status);
+    }
     tasks::update(app, id, &patch, &by).await?;
     Ok(outcome)
 }

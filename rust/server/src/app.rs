@@ -46,6 +46,7 @@ pub struct Inner {
     pub memory: crate::assistant::memory::State,
     pub documents: crate::docs::task_documents::State,
     pub lsp: crate::lsp::State,
+    pub push: crate::push::State,
     pub servers: crate::servers::State,
     pub terminals: crate::terminal::State,
     /// The port it listens on, once it does.
@@ -99,6 +100,7 @@ impl Inner {
             memory: Default::default(),
             documents: Default::default(),
             lsp: Default::default(),
+            push: Default::default(),
             servers: Default::default(),
             terminals: Default::default(),
             port,

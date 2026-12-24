@@ -14,6 +14,7 @@ use crate::images;
 use crate::learning::{self, guide};
 use crate::permissions::{self, questions};
 use crate::profiles::usage;
+use crate::push;
 use crate::runs;
 use crate::servers;
 use crate::tasks::{self, attachments, repo, stack_threads};
@@ -45,6 +46,18 @@ pub async fn call(app: &App, session: &Session, name: &str, payload: Value) -> R
         }
         "terminal.keepalive" => {
             terminal::keepalive(app, &word("task_id"), &word("tool"))?;
+            nothing()
+        }
+
+        "hub.push.info" => one(&push::info(app)?),
+        "hub.push.subscribe" => one(&push::subscribe(app, &arg(payload)?)?),
+        "hub.push.update" => one(&push::update(app, &arg(payload)?)?),
+        "hub.push.unsubscribe" => {
+            push::unsubscribe(app, &id)?;
+            nothing()
+        }
+        "hub.push.test" => {
+            push::test(app, &id).await?;
             nothing()
         }
 
