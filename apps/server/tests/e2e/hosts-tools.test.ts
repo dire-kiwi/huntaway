@@ -18,6 +18,10 @@ const boardWith = (s: ServerInfo & { readonly board: Board }, name: string, key:
     return profile
   })
 
+/** Both at once: settings sync makes a profile of one on the other soon after, and the name would be taken. */
+const bothBoards = (hub: ServerInfo & { readonly board: Board }, host: ServerInfo & { readonly board: Board }) =>
+  Effect.all([boardWith(hub, "personal", "HUB", "On the hub"), boardWith(host, "personal", "LAP", "On the host")], { concurrency: 2 })
+
 const agentOn = (s: ServerInfo, profileId: ProfileId, run: string) =>
   Effect.gen(function* () {
     yield* seedMcpRun(s.dataDir, run, { profileId, taskType: "scratch" })
@@ -31,7 +35,7 @@ describe("board tools across hosts, whole servers", () => {
     Effect.gen(function* () {
       const [hub, host] = [yield* startBoard(), yield* startBoard()]
       yield* linkHost(hub.board, host, host.id)
-      const [onHub, onHost] = [yield* boardWith(hub, "personal", "HUB", "On the hub"), yield* boardWith(host, "personal", "LAP", "On the host")]
+      const [onHub, onHost] = yield* bothBoards(hub, host)
 
       const hubAgent = yield* agentOn(hub, onHub.id, "hub-run")
       const found = yield* hubAgent("get_task", { task_id: "LAP-1" })
@@ -62,7 +66,7 @@ describe("board tools across hosts, whole servers", () => {
       const hub = yield* startBoard()
       const { host, hubToken } = yield* dialIn(hub)
       yield* hostsWhen(hub.board, isConnected(host.id))
-      const [onHub, onHost] = [yield* boardWith(hub, "personal", "HUB", "On the hub"), yield* boardWith(host, "personal", "LAP", "On the host")]
+      const [onHub, onHost] = yield* bothBoards(hub, host)
       yield* hub.board("hub.hosts.update", { id: LinkId.make(host.id), uplink: true })
       yield* hub.board("profiles.update", { id: onHub.id, patch: { assistant_host: LinkId.make(host.id) } })
 
