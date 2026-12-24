@@ -18,6 +18,7 @@ pub mod files;
 pub mod flows;
 pub mod fold;
 pub mod graph;
+pub mod hosts;
 pub mod html;
 pub mod inbox;
 pub mod kanban;

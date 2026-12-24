@@ -3,24 +3,35 @@
 pub mod archived;
 pub mod assistant;
 pub mod experiments;
+pub mod host;
+pub mod hosts;
 pub mod keys;
 pub mod network;
 pub mod notify;
 pub mod plugins;
+pub mod server;
+pub mod service;
+pub mod spaces;
+pub mod telemetry;
 pub mod voice;
 
-use rune::tok::TextStyle;
-use rune::{Align, Color, El, Icon, Side, col, el, row, spacer, text};
-use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
 
+use rune::tok::TextStyle;
+use rune::{Align, Color, El, Icon, Side, Tx, col, el, row, spacer, text};
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+use crate::action::{self, Action};
 use crate::page::Page;
-use crate::state::{State, Top};
+use crate::state::{Over, State, Top};
 use crate::theme::{self, type_};
 use crate::{icons, ui};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Tab {
+    Hosts,
     Archived,
     Plugins,
     Assistant,
@@ -29,16 +40,22 @@ pub enum Tab {
     Shortcuts,
     Voice,
     Network,
+    Server,
     Experiments,
 }
 
 /// The tabs, those that belong together in one list.
-const GROUPS: &[&[Tab]] =
-    &[&[Tab::Archived], &[Tab::Plugins, Tab::Assistant], &[Tab::Notifications, Tab::Shortcuts, Tab::Voice], &[Tab::Network, Tab::Experiments]];
+const GROUPS: &[&[Tab]] = &[
+    &[Tab::Hosts, Tab::Archived],
+    &[Tab::Plugins, Tab::Assistant],
+    &[Tab::Notifications, Tab::Shortcuts, Tab::Voice],
+    &[Tab::Network, Tab::Server, Tab::Experiments],
+];
 
 impl Tab {
     fn about(self) -> (&'static str, &'static str, &'static Icon) {
         match self {
+            Self::Hosts => ("hosts", "Hosts", &icons::NETWORK),
             Self::Archived => ("archived", "Archived projects", &icons::ARCHIVE),
             Self::Plugins => ("plugins", "Plugins", &icons::BLOCKS),
             Self::Assistant => ("assistant", "Assistant", &icons::BOT),
@@ -46,6 +63,7 @@ impl Tab {
             Self::Shortcuts => ("shortcuts", "Keyboard shortcuts", &icons::KEYBOARD),
             Self::Voice => ("voice", "Voice input", &icons::MIC),
             Self::Network => ("network", "Network access", &icons::WIFI),
+            Self::Server => ("server", "Server", &icons::SERVER),
             Self::Experiments => ("experiments", "Experiments", &icons::FLASK_CONICAL),
         }
     }
@@ -59,6 +77,7 @@ impl Tab {
 
     fn panel(self, s: &State) -> El {
         match self {
+            Self::Hosts => hosts::panel(s),
             Self::Archived => archived::panel(s),
             Self::Plugins => plugins::panel(s),
             Self::Assistant => assistant::panel(s),
@@ -66,13 +85,89 @@ impl Tab {
             Self::Shortcuts => keys::panel(s),
             Self::Voice => voice::panel(s),
             Self::Network => network::panel(s),
+            Self::Server => server::panel(s),
             Self::Experiments => experiments::panel(s),
         }
     }
 }
 
+/// A dialog of a tab or of a host's page.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Dialog {
+    AddHost,
+    Join,
+    /// Of a host's server, by its id: a restart, an update or a way back.
+    Restart(String),
+    Service(String),
+    NewSpace(String),
+    /// Signs a Space of a host in as a browser there is.
+    Bring {
+        host: String,
+        space: String,
+    },
+}
+
+pub fn dialog(s: &State, of: &Dialog) -> El {
+    match of {
+        Dialog::AddHost => hosts::add_view(s),
+        Dialog::Join => hosts::join_view(s),
+        Dialog::Restart(host) => server::restart_view(s, host),
+        Dialog::Service(host) => service::view(s, host),
+        Dialog::NewSpace(host) => spaces::new_view(s, host),
+        Dialog::Bring { host, space } => spaces::bring_view(s, host, space),
+    }
+}
+
+pub fn open(s: &mut State, of: Dialog) {
+    s.over = Some(Over::Settings(of));
+}
+
+/// Closes `of` if it is still what is open.
+pub fn shut(s: &mut State, of: &Dialog) {
+    if matches!(&s.over, Some(Over::Settings(open)) if open == of) {
+        s.over = None;
+    }
+}
+
+/// Calls `method` on `host` for the control named `key`, which can't be used until it was answered.
+pub fn act(
+    s: &mut State,
+    key: impl Into<String>,
+    host: &str,
+    method: &'static str,
+    payload: Value,
+    then: impl FnOnce(&mut State, Option<Value>, &mut Tx) + 'static,
+) {
+    let key = key.into();
+    if !busy(s, &key) {
+        action::run(s, host, method, payload, move |s| s.settings.acts.entry(key.clone()).or_default(), then);
+    }
+}
+
+/// [`act`], for what `again` has other answers after.
+pub fn change(s: &mut State, key: impl Into<String>, host: &str, method: &'static str, payload: Value, again: &'static [&'static str]) {
+    act(s, key, host, method, payload, move |s, _, _| s.reread(again));
+}
+
+pub fn busy(s: &State, key: &str) -> bool {
+    s.settings.acts.get(key).is_some_and(Action::busy)
+}
+
+/// Why the last [`act`] of `key` was refused.
+pub fn refused(s: &State, key: &str) -> Option<El> {
+    let why = s.settings.acts.get(key)?.error.as_deref()?;
+    Some(ui::error_text(why).key(format!("refused/{key}")))
+}
+
 #[derive(Default)]
 pub struct Ui {
+    /// The calls of the controls, by what they are named in [`act`].
+    pub acts: HashMap<String, Action>,
+    pub host: host::Ui,
+    pub hosts: hosts::Ui,
+    pub server: server::Ui,
+    pub spaces: spaces::Ui,
+    pub telemetry: Option<telemetry::Form>,
     pub archived: archived::Ui,
     pub experiments: experiments::Ui,
     pub keys: keys::Ui,
@@ -83,7 +178,7 @@ pub struct Ui {
 
 /// The line of the sidebar.
 pub fn entry(s: &State) -> El {
-    let on = matches!(s.page, Page::Settings(_));
+    let on = matches!(s.page, Page::Settings(_) | Page::Host(_));
     let mark = ui::icon(&icons::SETTINGS, 15.0, if on { theme::fg() } else { theme::muted() });
     crate::sidebar::item("settings".into(), "Settings", on, mark, None).on_press(|s: &mut State| s.visit(Page::Settings(Tab::default())))
 }
@@ -208,6 +303,42 @@ pub fn group(title: &'static str, said: Option<&'static str>, body: Vec<El>) -> 
         .child(text(title).role("heading").font(TextStyle::new(13.0, 600.0)).color(theme::fg()))
         .children(said.map(|said| help(title, said)));
     col().key(format!("group/{title}")).w_full().gap(16.0).child(ui::line()).child(name).children(body)
+}
+
+/// A part of a host's page: what it is, and what can be done with all of it to the right.
+pub fn part(title: &str, about: &str, right: Vec<El>, body: Vec<El>) -> El {
+    let name = text(title.to_owned()).role("heading").font(TextStyle::new(14.0, 600.0)).color(theme::fg());
+    let head = row().key("head").w_full().min_h(28.0).items_center().gap(8.0).child(name).child(spacer().key("space")).children(right);
+    let about = (!about.is_empty()).then(|| faint(about).key("about"));
+    col().key(format!("part/{title}")).w_full().gap(10.0).child(head).children(about).children(body)
+}
+
+/// Something to be careful of.
+pub fn warning(said: impl Into<String>) -> El {
+    let words = text(said.into()).font(type_::SMALL.lh(17.0)).color(theme::amber_ink()).w(0.0).grow(1.0).wrap();
+    let mark = row().h(17.0).items_center().child(ui::icon(&icons::CIRCLE_ALERT, 13.0, theme::amber()));
+    row().w_full().items_start().gap(8.0).padding(10.0).radius(8.0).fill(theme::amber().alpha(0.1)).child(mark).child(words)
+}
+
+/// What a host is doing meanwhile.
+pub fn going(said: impl Into<String>) -> El {
+    row().key("going").w_full().items_center().gap(8.0).child(ui::spinner(12.0, theme::accent())).child(faint(said).w(0.0).grow(1.0))
+}
+
+/// A line that can be read in the browser.
+pub fn link(key: &str, said: &str, url: &str) -> El {
+    let url = url.to_owned();
+    ui::tap(key, said)
+        .gap(4.0)
+        .child(text(said.to_owned()).font(type_::SMALL).color(theme::accent()))
+        .child(ui::icon(&icons::EXTERNAL_LINK, 11.0, theme::accent()))
+        .on_press(move |s: &mut State, tx: &mut Tx| browse(s, &url, tx))
+}
+
+pub fn browse(s: &mut State, url: &str, tx: &mut Tx) {
+    if let Err(why) = tx.open_url(url) {
+        s.say(format!("Couldn't open {url}: {why}"));
+    }
 }
 
 /// Lines in a box, a rule between each two.

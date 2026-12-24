@@ -91,6 +91,7 @@ fn whole(s: &State, cx: &mut Cx<State>, layer: &mut Vec<El>) -> El {
         (None, Page::Board) if s.prefs.threads => inbox::empty(s, board).key("page"),
         (None, Page::Board) => board::view(s, board, cx).key("board"),
         (None, Page::Settings(tab)) => settings::view(s, *tab, board).key("page"),
+        (None, Page::Host(id)) => settings::host::view(s, id, board).key("page"),
         (None, Page::Plugin { id, path }) => plugins::view(s, id, path, board).key("page"),
         (None, _) => page::view(s, board),
     };
@@ -107,6 +108,7 @@ fn whole(s: &State, cx: &mut Cx<State>, layer: &mut Vec<El>) -> El {
     layer.extend(controls::found(s));
     match &s.over {
         None => {}
+        Some(Over::Settings(of)) => layer.push(settings::dialog(s, of)),
         Some(Over::CardMenu(t, at)) => board::card_menu(s, t, *at, layer),
         Some(Over::Held(m)) => layer.extend(board::held(s, m)),
         Some(Over::Unmerged(m)) => layer.extend(board::unmerged(s, &m.to)),

@@ -18,6 +18,7 @@ use crate::{SIZE, composer, details, thread};
 
 mod documents;
 mod files;
+mod hosts;
 mod new_task;
 mod pages;
 mod panes;
@@ -28,6 +29,9 @@ mod talk;
 mod write;
 
 type Calls = Arc<Mutex<Vec<(String, String, Value)>>>;
+
+/// What the sidebar asks for by itself, whatever is done: it isn't logged with the calls.
+const ASIDE: &str = "admin.status";
 
 /// The app as `scene` leaves it, everything at rest.
 fn app(scene: &str) -> Runtime<State> {
@@ -50,7 +54,9 @@ fn answering(rt: &mut Runtime<State>, answer: impl Fn(&str) -> Result<Value, Cal
     let calls = Calls::default();
     let log = calls.clone();
     let on_call = move |host: &str, method: &str, payload: &Value| {
-        log.lock().unwrap().push((host.into(), method.into(), payload.clone()));
+        if method != ASIDE {
+            log.lock().unwrap().push((host.into(), method.into(), payload.clone()));
+        }
         Pending::ready(answer(method))
     };
     let client = Client::fake((*rt.state.board).clone(), on_call);
@@ -94,7 +100,9 @@ fn answering_each_late<const N: usize>(rt: &mut Runtime<State>, method: &'static
     let (calls, held) = (Calls::default(), Mutex::new(held));
     let log = calls.clone();
     rt.state.client = Some(Client::fake((*rt.state.board).clone(), move |host, called, payload| {
-        log.lock().unwrap().push((host.into(), called.into(), payload.clone()));
+        if called != ASIDE {
+            log.lock().unwrap().push((host.into(), called.into(), payload.clone()));
+        }
         let held = if called == method { held.lock().unwrap().pop_front() } else { None };
         held.unwrap_or_else(|| Pending::ready(Ok(Value::Null)))
     }));
@@ -239,7 +247,7 @@ fn every_scene_draws_with_keys_of_its_own_and_names_for_its_controls() {
             let control = matches!(e.role, "button" | "link" | "tab" | "switch" | "radio" | "checkbox" | "textbox" | "textinput");
             // What a secret field is called isn't told to a test either, and Rune hides a diff's + from assistive
             // technology until its line is pointed at.
-            let known = matches!(e.key.as_deref(), Some("asana/token" | "plus"));
+            let known = matches!(e.key.as_deref(), Some("asana/token" | "telemetry/password" | "plus"));
             assert!(!control || known || e.accessible_name.is_some() || e.label.is_some(), "{name}: {} ({}, {:?}) has no name", e.path, e.role, e.key);
         }
     });

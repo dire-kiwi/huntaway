@@ -92,6 +92,8 @@ pub enum Top {
 /// The one dialog or menu that can be open over the board and the task.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Over {
+    /// A dialog of Settings.
+    Settings(crate::settings::Dialog),
     /// A card's menu, where the pointer was.
     CardMenu(TaskRef, [f32; 2]),
     /// The agent's todos aren't done: whether to move the task all the same.
@@ -629,6 +631,7 @@ impl State {
             changed = true;
         }
         crate::notify::follow(self, now, tx);
+        changed |= crate::settings::server::follow(self, now) | crate::settings::hosts::follow(self, now);
         changed |= crate::setup::follow(self) | page::follow(self);
         task::follow(self);
         let running = self.board.tasks.values().any(|t| t.running && t.run_started_at.is_some()) || crate::settings::network::counts_down(self);

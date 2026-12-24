@@ -14,6 +14,7 @@ use serde_json::{Value, json};
 use crate::board::{Asked, Move};
 use crate::connect::Way;
 use crate::dialogs::{self, Ask};
+use crate::page::Page;
 use crate::pick::Pick;
 use crate::prefs::View;
 use crate::state::{Look, Over, Phase, State, TaskRef, Top};
@@ -66,6 +67,21 @@ pub(crate) const SCENES: &[Scene] = &[
         settings::shown(s, settings::Tab::Notifications);
         s.top.push(Top::Help { anchor: "help/When a task".into(), label: "When a task".into(), said: "What it is.\nAnd more." });
     }),
+    ("settings-host", hosts::host),
+    ("settings-host-bring", hosts::bring),
+    ("settings-host-remote", |s| {
+        hosts::hosts(s);
+        s.visit(Page::Host("hub".into()));
+    }),
+    ("settings-hosts", hosts::hosts),
+    ("settings-hosts-add", |s| {
+        hosts::hosts(s);
+        s.over = Some(Over::Settings(crate::settings::Dialog::AddHost));
+    }),
+    ("settings-hosts-join", |s| {
+        hosts::hosts(s);
+        s.over = Some(Over::Settings(crate::settings::Dialog::Join));
+    }),
     ("settings-keys", |s| settings::shown(s, settings::Tab::Shortcuts)),
     ("settings-network", |s| settings::shown(s, settings::Tab::Network)),
     ("settings-notifications", |s| settings::shown(s, settings::Tab::Notifications)),
@@ -74,6 +90,11 @@ pub(crate) const SCENES: &[Scene] = &[
         s.look = Look::Light;
     }),
     ("settings-plugins", |s| settings::shown(s, settings::Tab::Plugins)),
+    ("settings-server", hosts::server),
+    ("settings-server-releases", hosts::releases),
+    ("settings-server-restart", hosts::restart),
+    ("settings-server-restarting", hosts::restarting),
+    ("settings-server-update", hosts::update),
     ("settings-voice", |s| settings::shown(s, settings::Tab::Voice)),
     ("task-details", detailed),
     ("task-details-light", |s| {
@@ -449,6 +470,7 @@ macro_rules! read {
 
 pub(crate) mod documents;
 pub(crate) mod files;
+mod hosts;
 pub(crate) mod pages;
 mod panes;
 mod parts;

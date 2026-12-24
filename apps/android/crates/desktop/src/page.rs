@@ -35,6 +35,8 @@ pub enum Page {
         path: String,
     },
     Settings(settings::Tab),
+    /// What one host is set to, by its id.
+    Host(String),
 }
 
 /// Where a profile was left.
@@ -91,7 +93,7 @@ impl State {
             self.shut_task();
         }
         match &page {
-            Page::Board | Page::Plugin { .. } | Page::Settings(_) => {}
+            Page::Board | Page::Plugin { .. } | Page::Settings(_) | Page::Host(_) => {}
             Page::Assistant(name) => self.picked = Some(Scope::Profile(name.clone())),
             Page::ProjectAssistant { host, id } => self.picked = Some(Scope::Project { host: host.clone(), id: id.clone() }),
         }
@@ -167,7 +169,7 @@ impl State {
 /// The thread of the page's assistant, and the call that makes it.
 fn thread_of(s: &State) -> (Option<TaskRef>, Option<(String, Value)>) {
     match &s.page {
-        Page::Board | Page::Plugin { .. } | Page::Settings(_) => (None, None),
+        Page::Board | Page::Plugin { .. } | Page::Settings(_) | Page::Host(_) => (None, None),
         Page::Assistant(name) => {
             let Some(home) = assistant_home(&s.board, name) else { return (None, None) };
             let makes = home.profile.as_ref().ok().map(|id| (home.host.clone(), json!({ "profile_id": id, "here": true })));
@@ -228,7 +230,7 @@ fn said(s: &State) -> String {
     let opening = "Opening the assistant…".to_owned();
     let error = s.paging.error.as_ref();
     match &s.page {
-        Page::Board | Page::Plugin { .. } | Page::Settings(_) => String::new(),
+        Page::Board | Page::Plugin { .. } | Page::Settings(_) | Page::Host(_) => String::new(),
         _ if !s.board.loaded => opening,
         Page::Assistant(name) => match (error, assistant_home(&s.board, name)) {
             (Some(why), _) => format!("Couldn't open {name}'s assistant: {why}"),

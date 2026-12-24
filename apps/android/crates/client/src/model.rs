@@ -468,12 +468,24 @@ pub struct Host {
     pub name: String,
     pub local: bool,
     pub connected: bool,
+    /// How this board reaches it: `local`, `outbound`, `inbound`, `ssh`, `reverse`, `hub` or `mesh`.
+    pub mode: String,
+    pub url: Option<String>,
     pub status: String,
     pub status_reason: Option<String>,
+    pub last_seen: Option<String>,
+    /// The host in between, for one in the mesh.
+    pub through: Option<String>,
+    /// Whether it may reach this board, where that can be said.
+    pub mesh: Option<bool>,
+    pub role: Option<String>,
     /// Its agents may use the other hosts' boards.
     pub uplink: bool,
     pub protocol: Option<i64>,
     pub version: Option<String>,
+    pub commit: Option<String>,
+    /// `checkout` or `releases`.
+    pub updates_from: Option<String>,
     /// The host's own settings, as its board says them.
     pub settings: HostSettings,
     /// False on a host that runs no agents.

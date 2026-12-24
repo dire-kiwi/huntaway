@@ -420,7 +420,7 @@ pub fn foot(s: &State) -> El {
         .child(text("This app").font(type_::NAV).color(theme::muted()))
         .child(text(host).font(type_::FAINT).color(theme::faint()).w(0.0).grow(1.0).align(rune::Align::End).truncate())
         .on_press(|s: &mut State| s.over = Some(Over::AppMenu));
-    col().w_full().padding(8.0).child(row)
+    col().w_full().padding(8.0).gap(4.0).children(crate::settings::server::offered(s)).child(row)
 }
 
 /// The app's own menu: how it looks, and leaving the board.
@@ -513,11 +513,15 @@ impl Rows<'_> {
                 "needs_update" => " · needs update",
                 _ => " · offline",
             };
-            let said = row()
-                .items_center()
+            let id = host.id.clone();
+            let said = ui::tap(format!("open-host/{}", host.id), format!("Configure {}", host.name))
                 .gap(6.0)
+                .radius(5.0)
+                .hover(theme::hover())
+                .help(format!("Configure {}", host.name))
                 .child(ui::icon(&icons::MONITOR, 12.0, ink))
-                .child(text(format!("{}{away}", host.name)).font(TextStyle::new(11.5, 500.0)).color(ink).shrink().truncate());
+                .child(text(format!("{}{away}", host.name)).font(TextStyle::new(11.5, 500.0)).color(ink).shrink().truncate())
+                .on_press(move |s: &mut State| s.visit(Page::Host(id.clone())));
             all.push(heading(said, None).key(format!("host/{}", host.id)));
         }
         for entry in &on.entries {
