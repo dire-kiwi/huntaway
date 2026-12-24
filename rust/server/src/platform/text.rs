@@ -63,7 +63,7 @@ pub fn quote(s: &str) -> String {
     }
 }
 
-pub fn secs(n: u64) -> Duration {
+pub const fn secs(n: u64) -> Duration {
     Duration::from_secs(n)
 }
 

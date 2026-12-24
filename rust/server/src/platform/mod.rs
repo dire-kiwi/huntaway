@@ -12,5 +12,6 @@ pub mod log;
 pub mod migrations;
 pub mod proc;
 pub mod row;
+pub mod shell;
 pub mod text;
 pub mod time;

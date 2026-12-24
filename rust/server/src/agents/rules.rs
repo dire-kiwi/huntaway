@@ -23,7 +23,7 @@ pub const ASKS_ITSELF: [&str; 5] = ["delete_task", "create_project", "create_aut
 const FOR_THE_USER: [&str; 3] = ["AskUserQuestion", "request_user_input", "ExitPlanMode"];
 
 pub const BLOCKED: &str = "Blocked by the user's approval rules";
-const HOOK_FAILED: &str = "The user's approval rules couldn't be checked for this call (their hook failed), so it was refused. Don't try another way to do the same thing: tell the user the rules' hook isn't working.";
+pub const HOOK_FAILED: &str = "The user's approval rules couldn't be checked for this call (their hook failed), so it was refused. Don't try another way to do the same thing: tell the user the rules' hook isn't working.";
 pub const CODE_MODE_ENV: &str = "CLAUDE_CODE_EXPERIMENTAL_CODE_MODE";
 
 const ALLOWED: [&str; 7] = ["search*", "get*", "list*", "read*", "check*", "query*", "*draft*"];

@@ -1,5 +1,6 @@
 //! The commands of `huntaway`.
 
+mod hooks;
 mod rpc;
 
 use crate::platform::config::{Args, Config, Flag, SERVE, VERSION, process_env};
@@ -55,6 +56,13 @@ fn no(why: &str) -> u8 {
 
 /// Runs what the arguments say, and answers the exit code.
 pub async fn run(args: &[String]) -> u8 {
+    // What the server has others run: none of them takes the flags below.
+    match args.first().map(String::as_str) {
+        Some("approval-hook") => return hooks::approval(args.get(1)),
+        Some("gh-hook") => return hooks::gh(),
+        Some("gh-run") => return hooks::gh_run(&args[1..]),
+        _ => {}
+    }
     let word = args.first().map(String::as_str).filter(|a| !a.starts_with('-'));
     let command = match word {
         None => None,
