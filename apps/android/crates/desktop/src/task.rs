@@ -18,6 +18,7 @@ use rune_kit::Menu;
 use serde_json::{Value, json};
 
 use crate::action::{self, Action};
+use crate::learn::{self, Whose};
 use crate::page::{Page, Stands};
 use crate::state::{Over, State, TaskRef};
 use crate::theme::{self, type_};
@@ -40,7 +41,11 @@ const EDGE: f32 = 32.0;
 pub enum Tab {
     /// What its agent made to be read, by its label.
     Document(Label),
+    /// The guide of the subject it teaches.
+    Guide,
     Thread,
+    /// What there is to know of that subject, where it doesn't stand beside the thread.
+    Objectives,
     Changes,
     Code,
     /// What an assistant writes each morning.
@@ -63,7 +68,9 @@ impl Tab {
     fn name(&self) -> &str {
         match self {
             Self::Document(label) => label.label(),
+            Self::Guide => "Guide",
             Self::Thread => "Thread",
+            Self::Objectives => "Objectives",
             Self::Changes => "Changes",
             Self::Code => "Code",
             Self::Brief => "Brief",
@@ -86,7 +93,10 @@ impl Tab {
 
     /// Whether the column of what matters stands beside it.
     fn has_column(&self) -> bool {
-        !matches!(self, Self::Document(_) | Self::Brief | Self::Memory | Self::Changes | Self::Code | Self::Terminal | Self::Tool(_))
+        !matches!(
+            self,
+            Self::Document(_) | Self::Guide | Self::Objectives | Self::Brief | Self::Memory | Self::Changes | Self::Code | Self::Terminal | Self::Tool(_)
+        )
     }
 }
 
@@ -185,8 +195,8 @@ pub fn dialog(s: &State, t: &TaskRef, (width, height): (f32, f32), cx: &mut Cx<S
     ui::over("task/over").center().child(card)
 }
 
-/// The parts of `task`, in the web board's order. A thread of one, such as a reviewer's, is only that.
-fn tabs(s: &State, task: &Task) -> Vec<Tab> {
+/// The parts of `task`, in the web board's order, with or without the column of what matters beside them. A thread of one, such as a reviewer's, is only that.
+fn tabs(s: &State, task: &Task, column: bool) -> Vec<Tab> {
     if review::kind(task).is_some() {
         return vec![Tab::Thread];
     }
@@ -197,8 +207,13 @@ fn tabs(s: &State, task: &Task) -> Vec<Tab> {
     let flows = flows::runs(s, &TaskRef::of(task), task);
     let flows = flows.iter().flat_map(|runs| runs.tabs()).map(|name| Tab::Flow(name.to_owned()));
     let documents = labels(task).into_iter().filter(|_| task.document_at.is_some()).map(Tab::Document);
-    documents
+    let learns = learn::subject::is_shown(s, task);
+    learns
+        .then_some(Tab::Guide)
+        .into_iter()
+        .chain(documents)
         .chain([Tab::Thread])
+        .chain((learns && !column).then_some(Tab::Objectives))
         .chain([Tab::Changes, Tab::Code].into_iter().filter(|_| code))
         .chain(own.then_some(Tab::Brief))
         .chain(assistant.then_some(Tab::Memory))
@@ -229,10 +244,11 @@ pub fn follow(s: &mut State) {
 
 /// The tab that is shown of `task`: its thread in place of one that isn't there.
 pub fn shown(s: &State, task: &Task) -> Tab {
-    let tab = s.task.tab.clone().or_else(|| s.task.opened.clone()).unwrap_or_else(|| first(task));
+    let tab = s.task.tab.clone().or_else(|| learn::guide::is_open(s).then_some(Tab::Guide));
+    let tab = tab.or_else(|| s.task.opened.clone()).unwrap_or_else(|| first(task));
     let there = match &tab {
         Tab::Tool(id) => terminal::is_open(s, &TaskRef::of(task), id),
-        tab => *tab == Tab::Thread || tabs(s, task).contains(tab),
+        tab => *tab == Tab::Thread || tabs(s, task, false).contains(tab),
     };
     if there { tab } else { Tab::Thread }
 }
@@ -250,7 +266,10 @@ pub fn panel(s: &State, t: &TaskRef, width: f32, cx: &mut Cx<State>) -> El {
         let close = (s.stands() != Some(Stands::Whole)).then_some(close);
         return shell.child(row().w_full().h(48.0).padding(10.0).justify_end().children(close)).child(col().w_full().grow(1.0).center().child(said));
     };
-    let tab = shown(s, &task);
+    let mut tab = shown(s, &task);
+    if tab == Tab::Objectives && s.task.aside.is_none() && width >= WITH_ITEMS {
+        tab = Tab::Thread;
+    }
     let of = review::kind(&task);
     let with = s.task.aside.filter(|_| of.is_none());
     let column = with.is_none() && width >= WITH_ITEMS && tab.has_column() && (of.is_none() || review::parent(s, &task).is_some());
@@ -269,6 +288,8 @@ pub fn panel(s: &State, t: &TaskRef, width: f32, cx: &mut Cx<State>) -> El {
     let body = match &tab {
         Tab::Thread => thread::view(s, t, &task, room, cx),
         Tab::Document(label) => whole(&tab.key(), document::tab(s, t, &task, *label, room)),
+        Tab::Guide => whole("guide", learn::subject::guide(s, &task, room, cx)),
+        Tab::Objectives => whole("objectives", learn::subject::beside(s, &task, room)),
         Tab::Changes => whole("changed", changes::tab(s, t, &task, room)),
         Tab::Code => whole("read", code::tab(s, t, room)),
         Tab::Brief => whole("brief", brief::tab(s, t, &task, room)),
@@ -291,6 +312,7 @@ pub fn panel(s: &State, t: &TaskRef, width: f32, cx: &mut Cx<State>) -> El {
     let aside = column.then(|| {
         let beside = match of {
             Some(_) => review::aside(s, &task, ITEMS).unwrap_or_else(col),
+            None if learn::subject::is_shown(s, &task) => learn::subject::beside(s, &task, ITEMS),
             None if tab == Tab::Details => details::side(s, t, &task, ITEMS),
             None => details::key_items(s, t, &task, ITEMS),
         };
@@ -315,10 +337,11 @@ pub fn panel(s: &State, t: &TaskRef, width: f32, cx: &mut Cx<State>) -> El {
 }
 
 /// The tabs, the shown one on a ground of its own.
-fn strip(s: &State, task: &Task, tab: &Tab) -> El {
+fn strip(s: &State, task: &Task, tab: &Tab, column: bool) -> El {
     let one = |t: Tab| {
         let on = t == *tab;
         let mark = match &t {
+            Tab::Guide => Some(ui::icon(&icons::BOOK_OPEN, 11.0, if on { theme::fg() } else { theme::muted() })),
             Tab::Document(label) => Some(ui::icon(document::icon(*label), 11.0, if on { theme::fg() } else { theme::muted() })),
             Tab::Review => review::dot(s, task).map(|ink| ui::dot(6.0, ink)),
             Tab::Flow(_) => Some(ui::icon(&icons::WORKFLOW, 11.0, if on { theme::fg() } else { theme::muted() }).help("A workflow's tab")),
@@ -336,9 +359,13 @@ fn strip(s: &State, task: &Task, tab: &Tab) -> El {
             .gap(5.0)
             .children(mark)
             .child(name)
-            .on_press(move |s: &mut State| if t == Tab::Terminal { terminal::show(s, t.clone()) } else { s.task.tab = Some(t.clone()) })
+            .on_press(move |s: &mut State| match &t {
+                Tab::Terminal => terminal::show(s, Tab::Terminal),
+                Tab::Guide => learn::guide::show(s),
+                t => s.task.tab = Some(t.clone()),
+            })
     };
-    row().key("task/tabs").role("tablist").label("Task").items_center().gap(2.0).children(tabs(s, task).into_iter().map(one))
+    row().key("task/tabs").role("tablist").label("Task").items_center().gap(2.0).children(tabs(s, task, column).into_iter().map(one))
 }
 
 /// Where the task is, what there is to know of that, and the page it stands for: its project, its group or its profile.
@@ -376,6 +403,14 @@ fn place(s: &State, task: &Task) -> Option<From> {
         let to = To::Page(Page::Assistant(profile?.to_owned()));
         let help = "A routine's run of the profile's assistant: back to the assistant".to_owned();
         return Some(From { name: format!("{}'s assistant", profile?), help, glyph: None, to });
+    }
+    if task.learning_subject_id.is_some() {
+        let (whose, of, name) = match project {
+            Some(p) => (Whose::Project { host: p.host_id.clone(), id: p.id.clone() }, "project", p.name.clone()),
+            None => (Whose::Profile(profile?.to_owned()), "profile", profile?.to_owned()),
+        };
+        let help = format!("A learning subject's thread: back to the {of}'s Learn page");
+        return Some(From { name, help, glyph: Some(&icons::GRADUATION_CAP), to: To::Page(whose.page()) });
     }
     let mut found = if let Some(name) = task.group_name.clone().filter(|_| facts.group) {
         let scope = Scope::Group { host: task.host_id.clone(), name: name.clone() };
@@ -463,7 +498,7 @@ fn header(s: &State, t: &TaskRef, task: &Arc<Task>, tab: &Tab, width: f32) -> Ve
     let one_line = width >= ONE_LINE;
     let column = s.task.aside.is_none() && width >= WITH_ITEMS && tab.has_column();
     let controls = |s: &State, t: &TaskRef, task: &Arc<Task>, tab: &Tab| -> Vec<El> {
-        (!column).then(|| agents::pill(s, t)).flatten().into_iter().chain(controls(s, t, task, tab)).collect()
+        (!column).then(|| agents::pill(s, t)).flatten().into_iter().chain(controls(s, t, task, tab, width >= WITH_ITEMS && s.task.aside.is_none())).collect()
     };
     let more = if one_line { controls(s, t, task, tab) } else { Vec::new() };
     let top = row()
@@ -501,8 +536,8 @@ fn header(s: &State, t: &TaskRef, task: &Arc<Task>, tab: &Tab, width: f32) -> Ve
     [Some(top), under].into_iter().flatten().chain(failed).collect()
 }
 
-/// What can be done with the task, and its tabs.
-fn controls(s: &State, t: &TaskRef, task: &Arc<Task>, tab: &Tab) -> Vec<El> {
+/// What can be done with the task, and its tabs: `column` where what matters can stand beside them.
+fn controls(s: &State, t: &TaskRef, task: &Arc<Task>, tab: &Tab, column: bool) -> Vec<El> {
     let full = context::pill(s, t, task);
     if review::kind(task).is_some() {
         return full.into_iter().chain(run_button(s, t, task)).collect();
@@ -540,7 +575,7 @@ fn controls(s: &State, t: &TaskRef, task: &Arc<Task>, tab: &Tab) -> Vec<El> {
         .chain(settles)
         .chain([bell])
         .chain(full)
-        .chain([strip(s, task, tab)])
+        .chain([strip(s, task, tab, column)])
         .chain(terminal::buttons(s, t, tab))
         .chain([browser::button(s)])
         .chain(desk::button(s, task))

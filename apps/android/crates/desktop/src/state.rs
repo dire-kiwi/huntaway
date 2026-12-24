@@ -253,6 +253,8 @@ pub struct State {
     pub google: google::Ui,
     pub analytics: analytics::Ui,
     pub guide: guide::Ui,
+    pub gallery: crate::gallery::Ui,
+    pub learn: crate::learn::Ui,
     pub usage: Action,
     pub waker: Option<Waker>,
     /// The link came with the launch or this is a scene or a test: nothing is kept.
@@ -676,7 +678,11 @@ impl State {
 
     fn follow_panes(&mut self, now: i64, tx: &mut Tx) -> bool {
         let files = crate::changes::follow(self, now) | crate::code::follow(self) | crate::compare::follow(self, now);
-        files | crate::terminal::follow(self, now, tx) | crate::browser::follow(self, now, tx) | crate::desk::follow(self, now, tx)
+        files
+            | crate::learn::follow(self, now, tx)
+            | crate::terminal::follow(self, now, tx)
+            | crate::browser::follow(self, now, tx)
+            | crate::desk::follow(self, now, tx)
     }
 
     /// Loads a page of the open thread's older items.

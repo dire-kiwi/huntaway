@@ -351,6 +351,8 @@ pub struct Task {
     pub last_activity_at: String,
     /// The project whose assistant this thread is.
     pub assistant_project_id: Option<String>,
+    /// The subject that this thread teaches.
+    pub learning_subject_id: Option<String>,
 }
 
 /// Tasks of a profile that a person keeps together. Those of one name on several hosts are shown as one.

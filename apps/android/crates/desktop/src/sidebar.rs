@@ -16,10 +16,11 @@ use rune::{Color, El, Icon, PointerPress, TextEdit, Tx, col, el, row, spacer, te
 use rune_kit::{Menu, MenuItem, Placement};
 
 use crate::action::Action;
+use crate::learn::Whose;
 use crate::page::{PROJECT_ASSISTANTS, Page};
 use crate::state::{Look, Over, State, TaskRef};
 use crate::theme::{self, type_};
-use crate::{add_project, icons, inbox, plugins, projects, ui};
+use crate::{add_project, icons, inbox, learn, plugins, projects, ui};
 
 pub const WIDTH: f32 = 240.0;
 /// The statuses a profile's row counts.
@@ -298,7 +299,16 @@ pub fn entries(s: &State, profile: &str) -> El {
     } else {
         settings
     };
-    col().key("entries").w_full().px(8.0).pb(2.0).gap(2.0).children(assistant_line(s, profile)).children(plugins::entries(s)).child(last)
+    col()
+        .key("entries")
+        .w_full()
+        .px(8.0)
+        .pb(2.0)
+        .gap(2.0)
+        .children(assistant_line(s, profile))
+        .children(learn::entry(s, profile))
+        .children(plugins::entries(s))
+        .child(last)
 }
 
 pub fn view(s: &State) -> El {
@@ -667,9 +677,25 @@ impl Rows<'_> {
                 .on_press(move |s: &mut State| s.visit(page.clone()));
             if on || dot.is_some() { button } else { button.group_opacity(0.0, 1.0) }
         });
+        let to = Page::Learn(Whose::Project { host: p.host_id.clone(), id: p.id.clone() });
+        let learns = (learn::is_on(s) && host.is_some_and(learn::teaches)).then(|| {
+            let on = s.page == to;
+            let button = ui::tap(format!("project/{}/{}/learn", p.host_id, p.id), format!("Learn: {}'s subjects", p.name))
+                .a11y_selected(on)
+                .center()
+                .size(22.0, 22.0)
+                .radius(5.0)
+                .fill(if on { theme::raised() } else { Color::TRANSPARENT })
+                .hover(theme::hover())
+                .help(format!("Learn: {}'s subjects", p.name))
+                .child(ui::icon(&icons::GRADUATION_CAP, 14.0, if on { theme::fg() } else { theme::muted() }))
+                .on_press(move |s: &mut State| s.visit(to.clone()));
+            if on { button } else { button.group_opacity(0.0, 1.0) }
+        });
         let pin = pinned.then(|| row().key("pin").role("img").label("Pinned").child(ui::icon(&icons::PIN, 11.0, theme::faint())));
         let whose = (pinned && elsewhere).then(|| avatar(owner, false).key("whose"));
-        let right = row().items_center().gap(5.0).children(helper).child(badges(&self.tally.project(p)).key("counts")).children(pin).children(whose);
+        let right =
+            row().items_center().gap(5.0).children(learns).children(helper).child(badges(&self.tally.project(p)).key("counts")).children(pin).children(whose);
         let (host, id) = (p.host_id.clone(), p.id.clone());
         let (of, menu) = (host.clone(), id.clone());
         let line = item(format!("project/{host}/{id}"), &p.name, self.shows(p), key_chip(p), Some(right)).pl(inset).hover_group();

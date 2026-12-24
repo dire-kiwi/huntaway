@@ -10,7 +10,7 @@ use huntaway_client::logic::links::{Keys, document_path, task_keys};
 use huntaway_client::model::Task;
 use rune::tok::TextStyle;
 use rune::{El, Tx};
-use rune_kit::markdown::MissingImage;
+use rune_kit::markdown::{Highlight, MissingImage};
 use rune_kit::{Markdown, MarkdownStyle, TextLink};
 
 use crate::state::{State, TaskRef};
@@ -141,6 +141,14 @@ pub fn view(text: &str, width: f32, streaming: bool) -> El {
 /// A page of the guide, or a part of one, whose links go where `open` takes them.
 pub fn page(text: &str, width: f32, open: fn(&mut State, &str, &mut Tx)) -> El {
     plain(text, width).hard_breaks(false).on_link_tx(open).build(&ui::kit()).w_full()
+}
+
+/// A part of a subject's guide, with what was asked of marked in it: where in `text`, and whether it is pointed at.
+pub fn lesson(text: &str, width: f32, marks: Vec<(std::ops::Range<usize>, bool)>) -> El {
+    let marks = marks.into_iter().map(|(at, on)| (at, Highlight::new().bg(theme::accent().alpha(if on { 0.42 } else { 0.2 }))));
+    let of = plain(text, width).hard_breaks(false).highlights(marks);
+    let of = of.text_links(version(), tasks_in).link_help(|url| meant(url, |t, _| t.title.clone()));
+    of.on_link_tx(|s: &mut State, url: &str, tx: &mut Tx| open(s, url, tx)).build(&ui::kit()).selection_group(false).w_full()
 }
 
 fn plain(text: &str, width: f32) -> Markdown {

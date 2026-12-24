@@ -141,6 +141,8 @@ pub enum Dialog {
     TestDelivery,
     AddProject,
     Workflow,
+    /// Something new to learn.
+    Subject,
 }
 
 pub fn dialog(s: &State, of: &Dialog, (width, height): (f32, f32)) -> El {
@@ -163,6 +165,7 @@ pub fn dialog(s: &State, of: &Dialog, (width, height): (f32, f32)) -> El {
         Dialog::TestDelivery => crate::automations::test::view(s, height),
         Dialog::AddProject => crate::add_project::view(s, height),
         Dialog::Workflow => crate::project::workflows::editor(s, width, height),
+        Dialog::Subject => crate::learn::new_view(s, height),
     }
 }
 

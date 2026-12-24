@@ -10,6 +10,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::action::{self, Action};
+use crate::learn::{self, Whose};
 use crate::state::{State, TaskRef};
 use crate::theme;
 use crate::{form, icons, inbox, plugins, project, settings, ui};
@@ -47,6 +48,20 @@ pub enum Page {
         id: String,
         tab: project::Tab,
     },
+    /// The images that a project's tasks generated.
+    Gallery {
+        host: String,
+        id: String,
+    },
+    /// What there is to learn.
+    Learn(Whose),
+    /// A subject by its host and id: its thread, or a page of its guide.
+    Subject {
+        whose: Whose,
+        host: String,
+        id: String,
+        guide: Option<String>,
+    },
 }
 
 /// Where a profile was left.
@@ -83,6 +98,7 @@ impl State {
         let open = self.open.as_ref()?;
         let whole = match &self.page {
             Page::Board => self.prefs.threads || self.setup_thread().as_ref() == Some(open),
+            Page::Subject { host, id, .. } => self.task(open).is_some_and(|t| t.host_id == *host && t.learning_subject_id.as_ref() == Some(id)),
             _ => self.task(open).is_some_and(|t| is_assistant(t)),
         };
         Some(match () {
@@ -105,10 +121,14 @@ impl State {
         match &page {
             Page::Board | Page::Plugin { .. } | Page::Settings(_) | Page::Host(_) | Page::Analytics(_) | Page::Guide(_) => {}
             Page::Assistant(name) => self.picked = Some(Scope::Profile(name.clone())),
-            Page::ProjectAssistant { host, id } | Page::Project { host, id, .. } => self.picked = Some(Scope::Project { host: host.clone(), id: id.clone() }),
+            Page::Learn(whose) | Page::Subject { whose, .. } => self.picked = Some(whose.scope()),
+            Page::ProjectAssistant { host, id } | Page::Project { host, id, .. } | Page::Gallery { host, id } => {
+                self.picked = Some(Scope::Project { host: host.clone(), id: id.clone() })
+            }
         }
         self.page = page;
         project::left(self);
+        self.gallery = crate::gallery::Ui::default();
         self.paging = Ui::default();
         self.over = None;
         self.kanban.left();
@@ -121,7 +141,7 @@ impl State {
         self.visit(Page::Board);
     }
 
-    fn keep_place(&mut self) {
+    pub fn keep_place(&mut self) {
         let Some(name) = self.profile().map(str::to_owned) else { return };
         let place = Place { page: self.page.clone(), scope: self.scope() };
         if self.prefs.profile.as_ref() != Some(&name) || self.prefs.places.get(&name) != Some(&place) {
@@ -165,8 +185,11 @@ impl State {
         self.board.projects.iter().find(|p| p.host_id == host && p.id == id)
     }
 
-    /// Where `t` is shown when it is an assistant's.
+    /// Where `t` is shown when it is an assistant's or teaches a subject.
     pub fn page_of(&self, t: &Task) -> Option<Page> {
+        if t.learning_subject_id.is_some() {
+            return learn::page_of(self, t);
+        }
         if !is_assistant(t) {
             return None;
         }
@@ -180,7 +203,7 @@ impl State {
 /// The thread of the page's assistant, and the call that makes it.
 fn thread_of(s: &State) -> (Option<TaskRef>, Option<(String, Value)>) {
     match &s.page {
-        Page::Board | Page::Plugin { .. } | Page::Settings(_) | Page::Host(_) | Page::Project { .. } | Page::Analytics(_) | Page::Guide(_) => (None, None),
+        Page::Subject { host, id, .. } => (learn::thread_of(s, host, id).filter(|_| learn::is_on(s)), None),
         Page::Assistant(name) => {
             let Some(home) = assistant_home(&s.board, name) else { return (None, None) };
             let makes = home.profile.as_ref().ok().map(|id| (home.host.clone(), json!({ "profile_id": id, "here": true })));
@@ -191,6 +214,7 @@ fn thread_of(s: &State) -> (Option<TaskRef>, Option<(String, Value)>) {
             let makes = of.map(|p| (host.clone(), json!({ "profile_id": p.profile_id, "project_id": p.id })));
             (project_assistant(&s.board, host, id).map(|t| TaskRef::of(t)), makes)
         }
+        _ => (None, None),
     }
 }
 
@@ -241,8 +265,7 @@ fn said(s: &State) -> String {
     let opening = "Opening the assistant…".to_owned();
     let error = s.paging.error.as_ref();
     match &s.page {
-        Page::Board | Page::Plugin { .. } | Page::Settings(_) | Page::Host(_) | Page::Project { .. } | Page::Analytics(_) | Page::Guide(_) => String::new(),
-        _ if !s.board.loaded => opening,
+        Page::Assistant(_) | Page::ProjectAssistant { .. } if !s.board.loaded => opening,
         Page::Assistant(name) => match (error, assistant_home(&s.board, name)) {
             (Some(why), _) => format!("Couldn't open {name}'s assistant: {why}"),
             (_, None) => format!("{name} has no assistant: its host is offline."),
@@ -264,6 +287,7 @@ fn said(s: &State) -> String {
                 None => opening,
             }
         }
+        _ => String::new(),
     }
 }
 

@@ -374,13 +374,11 @@ pub const DONT_KNOW: &str = "I don't know";
 impl Quiz {
     /// It is answered in code.
     pub fn is_code(&self) -> bool {
-        self.starter.is_some() || matches!(self.kind.as_str(), "write" | "fix")
+        super::learning::is_code(&self.kind, self.starter.as_deref())
     }
 
     pub fn kind_said(&self) -> String {
-        let mut said = self.kind.clone();
-        said.get_mut(..1).map(str::make_ascii_uppercase);
-        said
+        super::learning::kind_said(&self.kind)
     }
 
     /// Where it stands, without its mark.

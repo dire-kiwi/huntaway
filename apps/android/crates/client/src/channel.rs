@@ -22,7 +22,7 @@ const AT_ONCE: usize = 64;
 /// What a channel is opened with.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Door {
-    /// The call that gives the ticket, and what it takes.
+    /// The call that gives the ticket, and what it takes. Without a method, the payload is a ticket that was given.
     pub method: &'static str,
     pub payload: Value,
     /// Where the ticket is used: `/api/terminal/`.
@@ -149,7 +149,10 @@ pub(crate) type Peers = Mutex<Vec<Peer>>;
 /// Gets the ticket, and one for the hub's relay when the host isn't the hub itself, and opens the socket.
 fn connect(caller: &Caller, host: &str, door: Door) -> Result<Ws, String> {
     let ticket = |answer: Value| answer.get("ticket").and_then(Value::as_str).map(str::to_owned).ok_or("the host gave no ticket");
-    let given = ticket(caller.call(Some(host), door.method, door.payload, None).wait().map_err(|e| e.text)?)?;
+    let given = match door.payload {
+        Value::String(given) if door.method.is_empty() => given,
+        payload => ticket(caller.call(Some(host), door.method, payload, None).wait().map_err(|e| e.text)?)?,
+    };
     let path = format!("{}{given}", door.path);
     let local = caller.local_host();
     if local.is_none_or(|local| local == host) {

@@ -110,6 +110,19 @@ pub(crate) const SCENES: &[Scene] = &[
         analytics::usage(s);
         s.prefs.threads = true;
     }),
+    ("gallery", learning::gallery),
+    ("learn", learning::list),
+    ("learn-none", learning::none),
+    ("learn-new", learning::new),
+    ("learn-thread", learning::thread),
+    ("learn-gone", learning::gone),
+    ("learn-guide", learning::guide),
+    ("learn-guide-light", |s| {
+        learning::guide(s);
+        s.look = Look::Light;
+    }),
+    ("learn-guide-asks", learning::asks),
+    ("learn-guide-none", learning::no_guide),
     ("tinted", profiles::tinted),
     ("tinted-light", |s| {
         profiles::tinted(s);
@@ -526,6 +539,7 @@ mod analytics;
 pub(crate) mod documents;
 pub(crate) mod files;
 mod hosts;
+pub(crate) mod learning;
 pub(crate) mod pages;
 mod panes;
 mod parts;

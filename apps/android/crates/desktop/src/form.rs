@@ -116,6 +116,11 @@ impl Named {
         Self { edit: TextEdit::new(said), writes: false }
     }
 
+    /// It is written in a field, and not picked.
+    pub fn is_written(&self) -> bool {
+        self.writes
+    }
+
     pub fn said(&self) -> &str {
         self.edit.text.trim()
     }

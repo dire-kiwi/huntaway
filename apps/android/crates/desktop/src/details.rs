@@ -8,7 +8,7 @@ use huntaway_client::logic::badges::{harness_labels, on_github, plural, resoluti
 use huntaway_client::logic::board::{agent_waiting, ago, background_idle, epoch_ms, status_label};
 use huntaway_client::logic::details::{self as rules, Facts};
 use huntaway_client::logic::kanban::{duration, time_ago};
-use huntaway_client::logic::message::{Attached, split_attachments};
+use huntaway_client::logic::message::split_attachments;
 use huntaway_client::logic::query::{
     Kind as Label, dependency_queued, failed_checks, is_group_task, is_merged, labels, limit_queued, merge_awaits_approval, merge_queued, pr_checks,
     rejoins_merge, resets_in,
@@ -23,6 +23,7 @@ use serde_json::{Value, json};
 use crate::action::Action;
 use crate::board::{ENDS, Move};
 use crate::dialogs::{self, Ask};
+use crate::page::Page;
 use crate::pick::{self, Pick};
 use crate::state::{Over, State, TaskRef};
 use crate::theme::{self, type_};
@@ -367,21 +368,15 @@ fn images(of: &Of) -> Option<El> {
     if of.task.kind != "task" || of.task.project_id.is_none() {
         return None;
     }
-    let all = of.s.read_as::<Vec<Image>>(&of.t.host, "images.ofTask", json!({ "task_id": of.t.id }), None).is().cloned()?;
-    let one = |i: &Image| {
-        let file = Attached { id: i.id.clone(), name: i.name.clone(), path: String::new() };
-        row().key(i.id.clone()).child(attach::tile(of.s, &of.t.host, &file, &i.title, 92.0))
-    };
-    (!all.is_empty()).then(|| section("Images", vec![row().w_full().flex_wrap().gap(8.0).children(all.iter().map(one))]))
-}
-
-/// A picture of the project's gallery (`ProjectImage` in packages/contracts).
-#[derive(Clone, Debug, Default, serde::Deserialize)]
-#[serde(default)]
-struct Image {
-    id: String,
-    name: String,
-    title: String,
+    let all = of.s.read_as::<Vec<crate::gallery::Image>>(&of.t.host, "images.ofTask", json!({ "task_id": of.t.id }), None).is().cloned()?;
+    let one = |i: &crate::gallery::Image| row().key(i.id.clone()).child(attach::tile(of.s, &of.t.host, &i.file(), &i.title, 92.0));
+    let page = Page::Gallery { host: of.t.host.clone(), id: of.task.project_id.clone()? };
+    let more = ui::tap("details/gallery", "Gallery")
+        .hover_brightness(1.4)
+        .help("Every image of the project")
+        .child(text("Gallery").font(type_::SMALL).color(theme::faint()))
+        .on_press(move |s: &mut State| s.visit(page.clone()));
+    (!all.is_empty()).then(|| section_with("Images", Some(more), vec![row().w_full().flex_wrap().gap(8.0).children(all.iter().map(one))]))
 }
 
 fn ends(of: &Of) -> El {

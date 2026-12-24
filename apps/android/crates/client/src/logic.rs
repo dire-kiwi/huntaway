@@ -25,6 +25,7 @@ pub mod hosts;
 pub mod html;
 pub mod inbox;
 pub mod kanban;
+pub mod learning;
 pub mod links;
 pub mod message;
 pub mod models;

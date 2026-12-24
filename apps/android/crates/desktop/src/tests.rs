@@ -20,6 +20,7 @@ mod analytics;
 mod documents;
 mod files;
 mod hosts;
+mod learning;
 mod new_task;
 mod pages;
 mod panes;

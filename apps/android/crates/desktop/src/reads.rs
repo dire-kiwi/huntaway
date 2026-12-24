@@ -104,6 +104,17 @@ impl Reads {
         self.all.borrow().iter().filter(|(key, _)| key.method == method).filter_map(|(_, read)| read.asked).max()
     }
 
+    /// What is known of `method`, by what it was asked with.
+    #[cfg(test)]
+    pub fn known(&self, method: &str) -> Vec<(Value, Value)> {
+        let all = self.all.borrow();
+        let answers = all
+            .iter()
+            .filter(|(key, _)| key.method == method)
+            .filter_map(|(_, read)| Some((read.payload.clone(), read.answer.as_ref()?.as_ref().as_ref().ok()?.clone())));
+        answers.collect()
+    }
+
     pub fn begin_drawing(&self) {
         self.drawing.set(self.drawing.get() + 1);
     }
@@ -195,8 +206,8 @@ impl State {
         for (key, read) in all.iter_mut() {
             if let Some(answer) = read.pending.as_mut().and_then(Pending::take) {
                 read.pending = None;
-                // A refusal doesn't take away what is known.
-                let keeps = answer.is_err() && read.answer.as_ref().is_some_and(|had| had.is_ok());
+                // A refusal doesn't take away what is known, unless it is that it's gone.
+                let keeps = answer.as_ref().is_err_and(|why| why.tag != "NotFound") && read.answer.as_ref().is_some_and(|had| had.is_ok());
                 if !keeps && read.answer.as_deref() != Some(&answer) {
                     read.answer = Some(Rc::new(answer));
                     read.parsed.take();
