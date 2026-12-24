@@ -1,5 +1,6 @@
 //! The commands of `huntaway`.
 
+mod adapters;
 mod hooks;
 mod rpc;
 
@@ -60,6 +61,7 @@ pub async fn run(args: &[String]) -> u8 {
     match args.first().map(String::as_str) {
         Some("approval-hook") => return hooks::approval(args.get(1)),
         Some("gh-hook") => return hooks::gh(),
+        Some("codex-run") => return adapters::codex(args.get(1)).await,
         Some("gh-run") => return hooks::gh_run(&args[1..]),
         _ => {}
     }

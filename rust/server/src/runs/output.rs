@@ -7,6 +7,7 @@ use super::run::{self, Kind, Run, Stop};
 use super::{background, hooks, input, waits};
 use crate::agents::claude::state::State;
 use crate::agents::claude::translate::{self, Ctx, Effect, Problem, translate};
+use crate::agents::codex;
 use crate::agents::{context, tools};
 use crate::app::App;
 use crate::contract::types::{ModelFallback, ModelFallbackReason, Task, TaskKind};
@@ -30,6 +31,8 @@ pub struct Kept {
     /// The prompt it was started with, until the agent has taken it in.
     pub awaited: Option<String>,
     pub state: State,
+    /// The same of Codex's, whose lines are read against less.
+    pub codex: codex::translate::State,
 }
 
 /// How a turn ended.
@@ -55,7 +58,7 @@ fn rebuild(t: &Tx<'_>, run: &Run, awaited: Option<String>) -> Res<Kept> {
     let entries = store::entries(t, &run.task_id)?;
     let items: Vec<_> = entries.iter().map(|e| (&e.item, Some(&e.meta))).collect();
     let state = State::from_items(&items, store::requests(t, &run.task_id)?);
-    Ok(Kept { run: run.id.clone(), seq: store::seq(t, &run.task_id)?, awaited, state })
+    Ok(Kept { run: run.id.clone(), seq: store::seq(t, &run.task_id)?, awaited, state, ..Kept::default() })
 }
 fn current(app: &App, t: &Tx<'_>, run: &Run) -> Res<Kept> {
     let awaited = || app.run_dir(&run.id).read("awaited").and_then(|a| crate::platform::text::some(&a));
@@ -268,7 +271,7 @@ fn record(app: &App, t: &Tx<'_>, run: &Run, line: &Value, end: u64) -> Res<Optio
     Ok(Some(after))
 }
 
-fn config_of(app: &App, run: &Run) -> Res<Option<String>> {
+pub fn config_of(app: &App, run: &Run) -> Res<Option<String>> {
     Ok(app.read(|t| repo::get(t, &run.task_id))?.and_then(|t| t.claude_config_id))
 }
 /// Notes until when the task's login is out of usage, for the run's end to wait for.
@@ -378,7 +381,9 @@ async fn claude(app: &App, run: &Run, raw: &str, end: u64) -> Res<()> {
 
 /// Takes in a line of a run's output, which ends at `end`: one that can't be is left behind.
 pub async fn handle(app: &App, run: &Run, line: &str, end: u64) {
-    if let Err(e) = claude(app, run, line, end).await {
+    let dir = app.run_dir(&run.id);
+    let done = if dir.is_codex() || dir.is_acp() { super::codex_output::handle(app, run, line, end).await } else { claude(app, run, line, end).await };
+    if let Err(e) = done {
         crate::error!("runs", "run={} handling a line of output failed: {e}", run.id);
         if let Err(e) = app.tx(|t| run::save_offset(t, &run.id, end)) {
             crate::error!("runs", "run={} {e}", run.id);

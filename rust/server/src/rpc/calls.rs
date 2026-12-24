@@ -5,14 +5,14 @@ use serde_json::{Value, json};
 use super::{Answer, Headers, Session, arg, one};
 use crate::app::App;
 use crate::contract::types::*;
-use crate::error::{Res, not_found};
+use crate::error::{Res, not_found, unavailable};
 use crate::git::{relocation, worktrees};
 use crate::hosts::devices;
 use crate::platform::config::Config;
 use crate::profiles::{self, configs};
 use crate::settings::{about, folders, host};
 use crate::tasks::{pens, refs};
-use crate::{asana, board, projects, tasks, threads};
+use crate::{agents, asana, board, projects, tasks, threads};
 
 fn local(config: &Config, host: &str) -> bool {
     let name = host.rsplit_once(':').filter(|(_, port)| port.bytes().all(|b| b.is_ascii_digit())).map_or(host, |(name, _)| name);
@@ -81,6 +81,12 @@ pub async fn call(app: &App, session: &Session, headers: &Headers, name: &str, p
         "configs.update" => {
             let p: ConfigsUpdatePayload = arg(payload)?;
             one(&configs::update(app, &p.id, &p.patch)?)
+        }
+        "configs.models" => {
+            let config = app.read(|t| configs::get(t, &id))?.ok_or_else(|| not_found("agent config", &id))?;
+            let what = if config.agent == Agent::Acp { ("ACP agent", "the agent's") } else { ("Codex", "Codex") };
+            let all = agents::offered(app, &config).await;
+            one(&all.map_err(|why| unavailable(what.0, format!("couldn't list {} models: {why}", what.1)))?)
         }
         "configs.delete" => {
             configs::delete(app, &id).await?;

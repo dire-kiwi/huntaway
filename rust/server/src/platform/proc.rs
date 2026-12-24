@@ -44,6 +44,16 @@ pub fn proc(program: &str) -> Proc {
     Proc { program: program.to_owned(), ..Proc::default() }
 }
 
+/// Changes a program's environment: a variable without a value is taken out of it.
+pub fn set_env(command: &mut Command, env: impl IntoIterator<Item = (String, Option<String>)>) {
+    for (name, value) in env {
+        match value {
+            Some(value) => command.env(name, value),
+            None => command.env_remove(name),
+        };
+    }
+}
+
 impl Proc {
     #[must_use]
     pub fn arg(mut self, arg: impl Into<String>) -> Self {
@@ -94,12 +104,7 @@ impl Proc {
         if let Some(dir) = &self.cwd {
             command.current_dir(dir);
         }
-        for (name, value) in &self.env {
-            match value {
-                Some(value) => command.env(name, value),
-                None => command.env_remove(name),
-            };
-        }
+        set_env(&mut command, self.env.iter().cloned());
         command
     }
 

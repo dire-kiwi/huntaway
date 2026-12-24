@@ -91,7 +91,9 @@ pub fn base_env(tmp: Option<&str>, task: &str, config_dir: Option<&str>, home: &
 }
 
 /// The MCP servers a run's agent connects to, by their names.
-pub fn servers(mcp: &BoardMcp, tools: &RunTools, active: &Served, in_process: bool) -> Value {
+///
+/// Claude Code's assistant has the settings server by its subagent; `settings` gives it to the agent itself.
+pub fn servers(mcp: &BoardMcp, tools: &RunTools, active: &Served, in_process: bool, settings: bool) -> Map<String, Value> {
     let headers = json!({"Authorization": format!("Bearer {}", mcp.secret)});
     let http = |name: &str, timeout: i64| json!({"type": "http", "url": format!("{}{name}", mcp.url), "headers": headers, "timeout": timeout});
     let mut out = Map::new();
@@ -101,6 +103,7 @@ pub fn servers(mcp: &BoardMcp, tools: &RunTools, active: &Served, in_process: bo
         (active.desktop, DESKTOP_SERVER, DESKTOP_TIMEOUT_MS),
         (active.spaces, SPACES_SERVER, SPACES_TIMEOUT_MS),
         (active.browser, BROWSER_SERVER, BROWSER_TIMEOUT_MS),
+        (settings && active.settings, SETTINGS_SERVER, BOARD_TIMEOUT_MS),
     ];
     for (_, name, timeout) in own.into_iter().filter(|(on, ..)| *on) {
         out.insert(name.to_owned(), http(name, timeout));
@@ -111,7 +114,7 @@ pub fn servers(mcp: &BoardMcp, tools: &RunTools, active: &Served, in_process: bo
     for (name, server) in tools.mcp_servers.iter().filter(|(name, _)| *name != BOARD_SERVER) {
         out.insert(name.clone(), server.clone());
     }
-    Value::Object(out)
+    out
 }
 pub fn mcp_run(base: McpRun, active: &Served, task: &Task) -> McpRun {
     let own = !base.review;
@@ -229,7 +232,7 @@ pub fn launch(task: &Task, l: Launch<'_>, c: Claude) -> Spec {
         program: c.program,
         args,
         env,
-        mcp_servers: Some(servers(&l.mcp, tools, &active, takes_input)),
+        mcp_servers: Some(servers(&l.mcp, tools, &active, takes_input, false).into()),
         mcp_run: Some(mcp_run(base, &active, task)),
         cwd: l.cwd,
         config_dir: l.config_dir,

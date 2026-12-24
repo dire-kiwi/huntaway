@@ -8,6 +8,7 @@ use std::time::Duration;
 use regex::Regex;
 use serde_json::Value;
 
+use super::codex;
 use super::tokens::{counts::Spent, record_call};
 use crate::app::{App, Inner};
 use crate::contract::types::*;
@@ -133,9 +134,10 @@ async fn ask_claude(app: &Inner, config: Option<&AgentConfig>, system: &str, inp
 /// What a small model of the task's config answers.
 pub async fn ask(app: &Inner, task: &Task, system: &str, input: &str) -> Result<String, String> {
     let config = app.read(|t| config_of(t, task)).map_err(|e| e.text())?;
-    let (reply, spent) = match config.as_ref().map(|c| c.agent) {
-        None | Some(Agent::Claude) => ask_claude(app, config.as_ref(), system, input).await,
-        Some(other) => (Err(format!("{other} can't be asked for a title here yet")), None),
+    let (reply, spent) = match &config {
+        Some(c) if c.agent == Agent::Codex => codex::queries::title(app, c, system, input).await,
+        Some(c) if c.agent == Agent::Acp => (Err("no".into()), None),
+        _ => ask_claude(app, config.as_ref(), system, input).await,
     };
     if let Some(spent) = spent {
         record_call(app, "title", Some(&task.id), config.as_ref().map(|c| c.id.as_str()), &spent);

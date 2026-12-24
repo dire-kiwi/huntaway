@@ -76,6 +76,9 @@ pub struct Server {
 
 pub static SERVERS: LazyLock<BTreeMap<String, Server>> = LazyLock::new(|| serde_json::from_str(include_str!("tools.json")).expect("tools.json reads"));
 
+pub fn is_board_tool(tool: &str) -> bool {
+    find(BOARD_SERVER, tool).is_some()
+}
 pub fn find(server: &str, tool: &str) -> Option<&'static Tool> {
     SERVERS.get(server)?.tools.iter().find(|t| t.name == tool)
 }

@@ -32,7 +32,7 @@ pub struct Prepared {
     pub rewind: Option<Rewind>,
 }
 
-fn own(s: Option<&String>) -> Option<String> {
+pub(super) fn own(s: Option<&String>) -> Option<String> {
     s.and_then(|s| some(s))
 }
 
@@ -97,7 +97,7 @@ pub fn cwd_of(app: &Inner, c: &Connection, task: &Task, repo_path: Option<&str>)
 }
 
 /// The worktrees of a stack's levels, for its own thread.
-fn stack_dirs(c: &Connection, task: &Task) -> Res<Vec<String>> {
+pub(super) fn stack_dirs(c: &Connection, task: &Task) -> Res<Vec<String>> {
     let (Some(TaskType::Stack), Some(parent), Some(project)) = (task.task_type, &task.parent_id, &task.project_id) else { return Ok(vec![]) };
     let Some(parent) = repo::get(c, parent)? else { return Ok(vec![]) };
     let rows: Vec<Task> = repo::project_tasks(c, project)?.into_iter().filter(|t| t.kind == TaskKind::Task && t.profile_id == task.profile_id).collect();
@@ -202,21 +202,21 @@ fn settle_config(t: &Tx<'_>, task: &Task, config: &AgentConfig, at: &str) -> Res
 }
 
 /// What every CLI's run is made from.
-struct Common {
-    task: Task,
-    project: Option<Project>,
-    profile: Profile,
-    host: HostSettings,
-    config: Option<AgentConfig>,
-    docs: Option<String>,
-    granted: Vec<Task>,
+pub(super) struct Common {
+    pub(super) task: Task,
+    pub(super) project: Option<Project>,
+    pub(super) profile: Profile,
+    pub(super) host: HostSettings,
+    pub(super) config: Option<AgentConfig>,
+    pub(super) docs: Option<String>,
+    pub(super) granted: Vec<Task>,
 }
 fn lost_of(lost: Vec<repo::Lost>) -> Vec<LostWork> {
     lost.into_iter().map(|l| LostWork { kind: l.kind, label: l.label, running: l.running }).collect()
 }
 
 /// What an agent is started with, apart from what its CLI takes besides.
-async fn common<'a>(app: &'a App, run: &'a Run, text: &str, codex: bool, acp: bool) -> Res<(Common, Launch<'a>)> {
+pub(super) async fn common<'a>(app: &'a App, run: &'a Run, text: &str, codex: bool, acp: bool) -> Res<(Common, Launch<'a>)> {
     let project_id = app.read(|t| repo::need(t, &run.task_id))?.project_id;
     if let Some(project) = &project_id {
         git::relocation::settled(app, project).await;
@@ -346,7 +346,7 @@ pub async fn prepare(app: &App, run: &Run, text: &str) -> Res<Prepared> {
     let config = app.read(|t| config_of(t, &repo::need(t, &run.task_id)?))?;
     match config.map_or(Agent::Claude, |c| c.agent) {
         Agent::Claude => claude(app, run, text).await,
-        Agent::Codex => Err(unavailable("agents", "Codex can't be started here yet")),
+        Agent::Codex => super::launch_codex::prepare(app, run, text).await,
         Agent::Acp => Err(unavailable("agents", "ACP agents can't be started here yet")),
     }
 }

@@ -5,9 +5,11 @@ use serde_json::{Value, json};
 use super::prompts::EXPIRED;
 use super::repo::{self, Scope};
 use super::{Asker, Use, decide, expire};
+use crate::agents::access::BOARD_SERVER;
+use crate::agents::codex::requests::{Class, classify, prompt_answer, request_id, response};
 use crate::app::{App, spawn};
 use crate::error::Res;
-use crate::mcp::calls::control_id;
+use crate::mcp::calls::{Answer, Call, call as call_tool, control_id};
 use crate::platform::lock::held;
 use crate::runs::run::Run;
 use crate::threads::store::request;
@@ -22,6 +24,47 @@ pub fn respond(app: &App, run: &str, response: &Value) -> bool {
 }
 fn refuse(app: &App, run: &str, id: &str, why: &str) {
     respond(app, run, &json!({"subtype": "error", "request_id": id, "error": why}));
+}
+
+/// Answers a request of Codex's, in its words.
+fn respond_codex(app: &App, run: &str, id: &Value, answer: &Value) -> bool {
+    let sent = app.run_dir(run).append_input(&response(id, answer));
+    if !sent {
+        crate::warn!("runs", "run={run} the agent no longer takes input, so Codex's request {id} wasn't answered");
+    }
+    sent
+}
+
+/// Whether the agent of an ACP run was allowed beforehand to use the tool it asks about.
+fn allowed_before(app: &App, run: &str, asked: &Value) -> bool {
+    let p = &asked["params"];
+    let (Some(server), Some(tool)) = (p["server"].as_str(), p["server_tool"].as_str()) else { return false };
+    let named = asked["method"] == "acp/requestPermission" && p["server_named"] == true;
+    let spec = named.then(|| app.run_dir(run).read("acp.json")).flatten().and_then(|s| serde_json::from_str::<Value>(&s).ok());
+    let approved = spec.map(|s| s["approved_mcp"][server].clone()).unwrap_or_default();
+    approved == "all" || approved.as_array().is_some_and(|all| all.iter().any(|t| t == tool))
+}
+
+/// Takes up a request of Codex's, or of an ACP agent's.
+pub fn codex(app: &App, run: &Run, asked: &Value) {
+    let id = &asked["id"];
+    let control = request_id(id);
+    match classify(asked) {
+        Class::Answer(said) => {
+            respond_codex(app, &run.id, id, &said);
+        }
+        Class::Prompt { tool, input, tool_use_id, ask } => {
+            let acp = app.run_dir(&run.id).is_acp();
+            let approved = acp && allowed_before(app, &run.id, asked);
+            answer(app, run, control, Use { tool, input, tool_use_id, codex: Some(ask), acp, approved });
+        }
+        Class::Tool { tool, args } => {
+            let to = Answer { request_id: control.clone(), rpc_id: id.clone(), codex: true };
+            let call = Call { id: control_id(&run.id, &control), run: run.id.clone(), server: BOARD_SERVER.into(), tool, args, answer: Some(to), from: None };
+            let app = app.clone();
+            tokio::spawn(async move { call_tool(&app, call).await.map(drop) });
+        }
+    }
 }
 
 /// Takes up a request, in the background: its answer may wait for the user.
@@ -61,14 +104,23 @@ async fn answered(app: &App, run: &Run, control: &str, call: &str, usage: &Use) 
     let (decision, id) = match decide(app, &asker, usage).await {
         Ok(decided) => decided,
         Err(e) => {
-            refuse(app, &run.id, control, EXPIRED);
+            match &usage.codex {
+                Some(ask) => {
+                    let no = json!({"behavior": "deny", "message": EXPIRED, "interrupt": true});
+                    respond_codex(app, &run.id, &ask["id"], &json!({"result": prompt_answer(ask, &no)}));
+                }
+                None => refuse(app, &run.id, control, EXPIRED),
+            }
             return Err(e);
         }
     };
     if held(&app.asks.cancelled).contains(call) {
         return Ok(());
     }
-    let sent = respond(app, &run.id, &json!({"subtype": "success", "request_id": control, "response": decision}));
+    let sent = match &usage.codex {
+        Some(ask) => respond_codex(app, &run.id, &ask["id"], &json!({"result": prompt_answer(ask, &decision)})),
+        None => respond(app, &run.id, &json!({"subtype": "success", "request_id": control, "response": decision})),
+    };
     match id {
         Some(id) if sent => app.tx(|t| repo::mark_answered(t, &id)),
         _ => Ok(()),
@@ -96,6 +148,7 @@ pub fn resume(app: &App, run: &Run) -> Res<()> {
             tool: row.tool_name,
             tool_use_id: metadata["tool_use_id"].as_str().map(str::to_owned),
             codex: metadata.get("codex").cloned(),
+            acp: metadata["agent"] == "acp",
             ..Use::default()
         };
         answer(app, run, control, usage);

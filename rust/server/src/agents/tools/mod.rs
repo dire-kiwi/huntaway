@@ -321,7 +321,7 @@ pub async fn of_task(app: &App, id: &str) -> Res<TaskSkills> {
     match (agent, &config) {
         (Agent::Acp, _) => return Ok(TaskSkills { agent, ..TaskSkills::default() }),
         (Agent::Codex, Some(config)) => {
-            let found = crate::agents::codex_skills(app, config, &places.cwd).await.unwrap_or_else(|why| {
+            let found = crate::agents::codex::queries::skills(app, config, &places.cwd).await.unwrap_or_else(|why| {
                 crate::warn!("agents", "listing Codex skills: {why}");
                 vec![]
             });

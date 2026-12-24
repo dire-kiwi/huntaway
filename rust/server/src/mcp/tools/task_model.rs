@@ -82,7 +82,7 @@ impl Offers<'_> {
         if let Some(known) = self.asked.get(&cfg.id) {
             return known.clone();
         }
-        let found = offered(self.app, cfg).await;
+        let found = offered(self.app, cfg).await.map(|all| all.into_iter().map(|m| m.id).collect::<Vec<_>>());
         self.asked.insert(cfg.id.clone(), found.clone());
         found
     }

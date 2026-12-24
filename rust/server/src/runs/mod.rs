@@ -1,6 +1,7 @@
 //! Runs: an agent at work in a thread.
 
 pub mod background;
+pub mod codex_output;
 pub mod compaction;
 pub mod deletion;
 pub mod dir;
@@ -9,6 +10,7 @@ pub mod finish;
 pub mod hooks;
 pub mod input;
 pub mod launch;
+mod launch_codex;
 pub mod listen;
 pub mod output;
 pub mod queue;
