@@ -5,6 +5,7 @@ import { SqlClient } from "effect/sql"
 import { ProfileId } from "@huntaway/contracts"
 import { tempDir, TestBoard } from "@huntaway/testing"
 import { DataDir } from "../platform/DataDir.ts"
+import { Proc } from "../platform/Proc.ts"
 import { Disk, RUNS_KEPT_DAYS } from "./Disk.ts"
 
 const AT = "2026-09-01T00:00:00.000Z"
@@ -47,6 +48,26 @@ describe("Disk", () => {
     eq(yield* disk.measure([]), [])
     assert.isTrue((part?.bytes ?? 0) >= 20_000 && (part?.bytes ?? 0) < (all?.bytes ?? 0))
   })
+
+  test("the worker runs at the priority it has when that is lower than its own", function* () {
+    const worker = decodeURIComponent(new URL("../disk-worker.ts", import.meta.url).pathname)
+    const r = yield* (yield* Proc).run("nice", ["-n", "11", process.execPath, worker], { stdin: "[]" })
+    eq([r.code, r.stdout], [0, "[]"])
+  })
+
+  for (const [what, nodeBin] of [
+    ["can't start", "/nonexistent/node"],
+    ["exits with an error", "false"],
+    ["answers nothing", "true"],
+  ] as const) {
+    it.effect(`a worker that ${what} fails the report with a typed error`, () =>
+      Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient
+        yield* sql`INSERT INTO profiles (id, name, created_at) VALUES ('me', 'me', ${AT})`
+        is((yield* Effect.flip((yield* Disk).report(ProfileId.make("me"))))._tag, "Unavailable")
+      }).pipe(Effect.scoped, Effect.provide(TestBoard({ nodeBin }))),
+    )
+  }
 
   test("reports repositories, worktrees and stray folders", function* () {
     const [sql, data, repo] = [yield* SqlClient.SqlClient, yield* DataDir, `${yield* tempDir}/repo`]

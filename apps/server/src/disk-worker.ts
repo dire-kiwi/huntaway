@@ -1,6 +1,6 @@
 import { lstatSync, readdirSync, readFileSync } from "node:fs"
 import type { Stats } from "node:fs"
-import { availableParallelism, setPriority } from "node:os"
+import { availableParallelism, getPriority, setPriority } from "node:os"
 import { isMainThread, parentPort, Worker } from "node:worker_threads"
 
 // `Disk`'s walk (docs/plan/06-server.md, HE-182), a process of its own: it reads the folders to measure from stdin as
@@ -59,9 +59,17 @@ const measure = ({ root, skip }: Walk): Size | null => {
   return { bytes, files }
 }
 
+/** The agents and the server come first (the threads inherit it). A courtesy: a server that is nicer already stays so, as only root may go back. */
+const lowerPriority = () => {
+  try {
+    if (getPriority() < 10) setPriority(10)
+  } catch {
+    // It measures at the priority it has.
+  }
+}
+
 const main = () => {
-  // The agents and the server come first; the threads inherit it.
-  setPriority(10)
+  lowerPriority()
   const walks: ReadonlyArray<Walk> = JSON.parse(readFileSync(0, "utf8"))
   const sizes: Array<Size | null> = walks.map(() => null)
   let next = 0

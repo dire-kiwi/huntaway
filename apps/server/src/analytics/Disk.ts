@@ -1,8 +1,8 @@
 import { Clock, Context, Effect, FileSystem, Layer, Option, Path, Schema, Semaphore } from "effect"
-import { DiskSize, NotFound } from "@huntaway/contracts"
+import { DiskSize, NotFound, Unavailable } from "@huntaway/contracts"
 import type { DiskProject, DiskReport, DiskWorktree, ProfileId } from "@huntaway/contracts"
 import { DataDir } from "../platform/DataDir.ts"
-import { Proc, ProcFailed } from "../platform/Proc.ts"
+import { Proc } from "../platform/Proc.ts"
 import { ServerConfig } from "../platform/ServerConfig.ts"
 import { AnalyticsRepo } from "./AnalyticsRepo.ts"
 
@@ -14,6 +14,7 @@ const whole = (w: { readonly path: string }): Walk => ({ root: w.path, skip: [] 
 const walkKey = (w: Walk) => `${w.root}\u0000${w.skip.join("\u0000")}`
 const encodeWalks = Schema.encodeEffect(Schema.fromJsonString(Schema.Array(Schema.Struct({ root: Schema.String, skip: Schema.Array(Schema.String) }))))
 const decodeSizes = Schema.decodeUnknownEffect(Schema.fromJsonString(Schema.Array(Schema.NullOr(DiskSize))))
+const unmeasured = (reason: string) => new Unavailable({ what: "disk usage", reason })
 const workerFile = decodeURIComponent(new URL(`../disk-worker.${import.meta.url.endsWith(".js") ? "js" : "ts"}`, import.meta.url).pathname)
 const ZERO: DiskSize = { bytes: 0, files: 0 }
 const add = (a: DiskSize, b: DiskSize): DiskSize => ({ bytes: a.bytes + b.bytes, files: a.files + b.files })
@@ -51,11 +52,17 @@ export class Disk extends Context.Service<Disk>()("huntaway-server/analytics/Dis
 
     /** Each folder's size, in order (null for one that isn't there), measured by `disk-worker.ts` in a process of its own. */
     const measure = Effect.fnUntraced(function* (walks: ReadonlyArray<Walk>) {
-      const stdin = yield* encodeWalks(walks.map((w) => ({ root: clean(w.root), skip: w.skip.map(clean) })))
-      const done = yield* walking.withPermit(proc.run(config.nodeBin, ["--disable-warning=ExperimentalWarning", workerFile], { stdin, timeout: "30 minutes" }))
-      if (done.code !== 0) return yield* new ProcFailed({ command: "disk-worker", reason: `exited with ${done.code}: ${done.stderr.trim().slice(-500)}` })
-      return yield* decodeSizes(done.stdout)
-    }, Effect.orDie)
+      const stdin = yield* encodeWalks(walks.map((w) => ({ root: clean(w.root), skip: w.skip.map(clean) }))).pipe(Effect.orDie)
+      const done = yield* walking
+        .withPermit(proc.run(config.nodeBin, ["--disable-warning=ExperimentalWarning", workerFile], { stdin, timeout: "30 minutes" }))
+        .pipe(Effect.mapError((e) => unmeasured(`the measuring process failed: ${e.reason}`)))
+      if (done.code !== 0) {
+        yield* Effect.logWarning(`disk-worker exited with ${done.code}: ${done.stderr.trim().slice(-2000)}`)
+        const why = done.stderr.split("\n").find((l) => /error/i.test(l))
+        return yield* unmeasured(`the measuring process exited with ${done.code}${why === undefined ? "" : `: ${why.trim().slice(0, 200)}`}`)
+      }
+      return yield* decodeSizes(done.stdout).pipe(Effect.mapError(() => unmeasured("the measuring process gave an answer that can't be read")))
+    })
 
     const gitDir = Effect.fnUntraced(function* (dir: string) {
       const dotGit = path.join(dir, ".git")

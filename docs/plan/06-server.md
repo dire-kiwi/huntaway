@@ -1325,7 +1325,8 @@ As built in 8.1 and 8.2 (`apps/server/src/update/`):
   every folder of the report at once and shares them between up to 8 threads that walk with `lstatSync` (blocks, hard
   links once): one asynchronous `lstat` per file through the server's thread pool took about 30 times as long, over a
   minute for a board with millions of files. One such process runs at a time, as All asks for every profile's report at
-  once; the disk's size and free space come from `df -Pk`. Analytics'
+  once. A worker that fails, or answers what can't be read, is `Unavailable` on `analytics.diskUsage`, never zero sizes
+  or a defect, which would end the connection's other calls; the disk's size and free space come from `df -Pk`. Analytics'
   reads run on the board's connection (no worker either: `04-database.md`'s "slow reads go to a worker" is not built).
   A finished run's folder is reported kept 14 days (`Disk.RUNS_KEPT_DAYS`), the old constant. The CLI does not ask for
   a password on a terminal.
