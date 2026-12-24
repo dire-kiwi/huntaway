@@ -12,6 +12,7 @@ use super::accounts::{self, Account, Env, GH_FIXED_ENV, GIT_TOKEN_ENV, Help, git
 use super::commands::{Command, clip, command, merges, pr_from_url, trimmed};
 use crate::app::Inner;
 use crate::git::run::git;
+use crate::platform::json;
 use crate::platform::proc::{Out, find_on_path, proc};
 use crate::platform::text::{secs, uuid};
 use crate::warn;
@@ -286,7 +287,7 @@ async fn merge_stacked(app: &Inner, a: &Value, at: Place<'_>) -> Result<Option<A
         if text.trim().is_empty() || text == "Done." {
             return Ok(Ok(Value::Null));
         }
-        Ok(serde_json::from_str(&text).map_err(|_| format!("unexpected answer from GitHub: {text}")))
+        Ok(json::from_str(&text).map_err(|_| format!("unexpected answer from GitHub: {text}")))
     };
     let failed = |text: String| Ok(Some((text, true)));
     let pr = api(&[&format!("{path}/pulls/{number}")]).await?.unwrap_or_default();

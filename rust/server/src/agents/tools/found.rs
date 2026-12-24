@@ -13,6 +13,7 @@ use crate::app::Inner;
 use crate::contract::types::{SeenTools, Task, TaskKind, TaskSkill, WorktreeState};
 use crate::error::Res;
 use crate::platform::config::expand;
+use crate::platform::json;
 use crate::projects::repo as projects;
 use crate::tasks::repo as tasks;
 
@@ -89,7 +90,7 @@ fn with_aliases(mut found: Vec<Skill>) -> Vec<Skill> {
 /// Claude Code's plugins that are installed here: each one's name and folder.
 fn plugins(config_dir: &str, places: &[&String]) -> Vec<(String, String)> {
     let text = std::fs::read_to_string(format!("{config_dir}/plugins/installed_plugins.json")).unwrap_or_default();
-    let installed: Value = serde_json::from_str(&text).unwrap_or_default();
+    let installed: Value = json::from_str(&text).unwrap_or_default();
     let real = |p: &str| Path::new(p).canonicalize().ok();
     let here = |project: &str| places.iter().any(|d| *d == project || real(project).is_some_and(|x| real(d) == Some(x)));
     let mut out = vec![];

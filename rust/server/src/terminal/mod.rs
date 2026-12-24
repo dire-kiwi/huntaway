@@ -22,6 +22,7 @@ use self::pty::Pty;
 use crate::app::{App, Inner};
 use crate::contract::types::{Status, Task, TerminalClientFrame, TerminalStatus, TerminalTool};
 use crate::error::{Res, not_found, unavailable};
+use crate::platform::json;
 use crate::platform::lock::held;
 use crate::platform::proc::set_env;
 use crate::platform::text::{clip, random_hex, secs};
@@ -232,7 +233,7 @@ async fn relay(pty: &Pty, to: &mut (impl Sink<Message> + Unpin), mut from: impl 
                     let _ = pty.write(&bytes).await;
                     continue;
                 }
-                Message::Text(text) => serde_json::from_str::<TerminalClientFrame>(&text),
+                Message::Text(text) => json::from_str::<TerminalClientFrame>(&text),
                 Message::Close(_) => break,
                 Message::Ping(_) | Message::Pong(_) => continue,
             };

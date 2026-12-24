@@ -22,6 +22,7 @@ use self::catalog::Model;
 use crate::app::{App, Inner};
 use crate::contract::types::*;
 use crate::error::{Res, conflict, invalid, not_found, unavailable};
+use crate::platform::json;
 use crate::platform::lock::held;
 use crate::platform::text::{secs, tail};
 use crate::settings::store;
@@ -238,7 +239,7 @@ impl Engine {
         let written = self.input.write_all(format!("{request}\n").as_bytes()).await;
         while let (Ok(()), Ok(Some(line))) = (&written, self.output.next_line().await) {
             // Its library may write lines of its own.
-            if let Ok(answer @ Value::Object(_)) = serde_json::from_str(&line) {
+            if let Ok(answer @ Value::Object(_)) = json::from_str(&line) {
                 return Ok(answer);
             }
         }

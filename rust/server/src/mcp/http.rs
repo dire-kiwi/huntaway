@@ -17,6 +17,7 @@ use crate::app::App;
 use crate::github::accounts::Account;
 use crate::http::json as reply;
 use crate::info;
+use crate::platform::json;
 use crate::platform::text::{secs, uuid};
 use crate::platform::time;
 use crate::plugins;
@@ -29,7 +30,7 @@ fn write_id(v: &Value) -> String {
     URL_SAFE_NO_PAD.encode(v.to_string())
 }
 fn read_id(s: &str) -> Option<Value> {
-    serde_json::from_slice(&URL_SAFE_NO_PAD.decode(s).ok()?).ok().filter(is_id)
+    json::from_slice(&URL_SAFE_NO_PAD.decode(s).ok()?).ok().filter(is_id)
 }
 /// What an event's id says: the call it is of, and how its client knows that.
 #[derive(Clone, Debug, PartialEq)]
@@ -147,7 +148,7 @@ pub async fn serve(State(app): State<App>, Path((run, server)): Path<(String, St
     let bad = |code: i64, why: &str| reply(StatusCode::BAD_REQUEST, &rpc_error(&Value::Null, code, why));
     let most = if is_plugins { plugins::most(&app, &server) } else { MOST };
     let body = axum::body::to_bytes(request.into_body(), most).await.ok();
-    let Some(body) = body.and_then(|b| serde_json::from_slice::<Value>(&b).ok()) else { return bad(PARSE_ERROR, "Parse error") };
+    let Some(body) = body.and_then(|b| json::from_slice::<Value>(&b).ok()) else { return bad(PARSE_ERROR, "Parse error") };
     if body.is_array() {
         return bad(INVALID_REQUEST, "batches aren't supported");
     }

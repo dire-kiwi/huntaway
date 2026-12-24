@@ -14,6 +14,7 @@ use crate::agents::tokens::counts::Spent;
 use crate::app::Inner;
 use crate::contract::types::{Agent, AgentConfig, AgentModel, UsageLimit};
 use crate::platform::config::expand;
+use crate::platform::json;
 use crate::platform::proc::{Out, Proc, proc};
 use crate::platform::text::{head, some, uuid};
 use crate::platform::time;
@@ -70,7 +71,7 @@ async fn ask(app: &Inner, config: &AgentConfig, spec: impl FnOnce(&mut Value), w
 
 fn listed(stdout: &str) -> Option<Vec<AgentModel>> {
     let read = |line: &str| -> Option<Vec<AgentModel>> {
-        let all: Value = serde_json::from_str(line).ok()?;
+        let all: Value = json::from_str(line).ok()?;
         let efforts: Vec<String> = all["efforts"].as_array()?.iter().filter_map(Value::as_str).map(str::to_owned).collect();
         let one = |m: &Value| {
             Some(AgentModel {
@@ -124,7 +125,7 @@ fn usage_home(app: &Inner, config: &AgentConfig, dir: &str) -> std::io::Result<O
     Ok((!cfg!(target_os = "macos")).then(|| dir.to_owned()))
 }
 fn limits_of(stdout: &str) -> Option<Vec<UsageLimit>> {
-    let said: Value = serde_json::from_str(stdout.trim()).ok()?;
+    let said: Value = json::from_str(stdout.trim()).ok()?;
     let groups = said["command"]["data"]["groups"].as_array().filter(|_| said["status"] == "SUCCESS")?;
     let kind = Regex::new(r"(?i)\s+models$").expect("a pattern");
     let mut out = vec![];
@@ -179,7 +180,7 @@ struct Turn {
 /// Reads what `acp-run` said of one turn.
 fn turn_of(stdout: &str) -> Turn {
     let (mut turn, mut model) = (Turn::default(), "acp".to_owned());
-    for line in stdout.lines().filter_map(|l| serde_json::from_str::<Value>(l).ok()) {
+    for line in stdout.lines().filter_map(|l| json::from_str::<Value>(l).ok()) {
         let p = &line["params"];
         match text_of(&line, "method") {
             "huntaway/model" => model = p["model"].as_str().and_then(some).unwrap_or(model),

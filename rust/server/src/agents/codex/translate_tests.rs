@@ -296,6 +296,8 @@ fn a_plan_is_one_todo_list_and_a_turns_end_cancels_what_runs() {
 #[test]
 fn lines_are_told_apart() {
     assert_eq!(decode("x"), Err(Problem::NotJson));
+    let cut = decode(r#"{"method":"turn/completed","params":{"threadId":"t","turn":{"id":"u","status":"failed","error":{"message":"cut \ud83d"}}}}"#);
+    assert!(cut.unwrap().numbered());
     assert_eq!(decode(r#"{"id":1,"result":{}}"#), Err(Problem::Ignored));
     assert_eq!(decode(r#"{"method":"new/thing"}"#), Err(Problem::Unknown("new/thing".into())));
     assert_eq!(decode(r#"{"method":"serverRequest/resolved"}"#), Err(Problem::Malformed("serverRequest/resolved".into())));

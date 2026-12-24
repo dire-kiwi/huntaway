@@ -14,6 +14,8 @@ use tokio::sync::{Notify, mpsc, oneshot, watch};
 use tokio::task::AbortHandle;
 
 use crate::error::{Error, Res, defect};
+use crate::platform::json;
+use crate::platform::lines::Lines;
 use crate::platform::lock::held;
 use crate::platform::ws::End;
 
@@ -81,14 +83,14 @@ pub async fn ask(http: &reqwest::Client, url: &str, token: &str, name: &str, pay
     let answer = http.post(format!("{url}/api/rpc")).bearer_auth(token).body(format!("{request}\n")).send().await.map_err(failed)?;
     let status = answer.status();
     let said = answer.text().await.map_err(failed)?;
-    let exit = said.lines().filter_map(|l| serde_json::from_str::<Value>(l).ok()).find(|l| l["_tag"] == "Exit");
+    let exit = said.lines().filter_map(|l| json::from_str::<Value>(l).ok()).find(|l| l["_tag"] == "Exit");
     let no = || Error::Tagged(json!({"_tag": "RpcClientError", "message": format!("it isn't a Huntaway host (HTTP {})", status.as_u16())}));
     done(&mut exit.ok_or_else(no)?["exit"])
 }
 
 /// Hands on what a line says; whether the connection is still any good.
-fn heard(asked: &Asked, line: &str) -> bool {
-    let Ok(mut said) = serde_json::from_str::<Value>(line) else { return false };
+fn heard(asked: &Asked, line: &[u8]) -> bool {
+    let Ok(mut said) = json::from_slice::<Value>(line) else { return false };
     let id = said["requestId"].as_str().map_or_else(|| said["requestId"].as_u64(), |id| id.parse().ok());
     let mut asked = held(asked);
     let Some(all) = asked.as_mut() else { return false };
@@ -125,21 +127,22 @@ async fn talk(end: End, asked: &Asked, mut lines: mpsc::UnboundedReceiver<String
         }
     };
     let reading = async {
-        // The start of a line whose end hasn't come yet.
-        let mut rest = String::new();
+        let mut lines = Lines::default();
         while let Ok(Some(message)) = tokio::time::timeout(SILENCE, from.next()).await {
-            let mut looked = rest.len();
             match message {
-                Message::Text(text) => rest.push_str(&text),
-                Message::Binary(bytes) => rest.push_str(&String::from_utf8_lossy(&bytes)),
+                Message::Text(text) => lines.add(text.as_bytes()),
+                Message::Binary(bytes) => lines.add(&bytes),
                 Message::Close(_) => return,
                 Message::Ping(_) | Message::Pong(_) => continue,
             }
-            while let Some(at) = rest[looked..].find('\n') {
-                let line: String = rest.drain(..=looked + at).collect();
-                looked = 0;
-                if !line.trim().is_empty() && !heard(asked, line.trim()) {
+            let mut taken = 0;
+            while let Some(line) = lines.next() {
+                if !line.trim_ascii().is_empty() && !heard(asked, line) {
                     return;
+                }
+                taken += 1;
+                if taken % 128 == 0 {
+                    tokio::task::yield_now().await;
                 }
             }
         }

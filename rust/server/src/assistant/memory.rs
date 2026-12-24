@@ -13,6 +13,7 @@ use crate::app::{App, Inner};
 use crate::automations::zone;
 use crate::contract::types::*;
 use crate::error::{Res, conflict, invalid, not_found, unavailable};
+use crate::platform::json;
 use crate::platform::lock::{Lock, held};
 use crate::platform::time;
 use crate::prompts::memory::*;
@@ -60,7 +61,7 @@ fn imported_from(app: &Inner) -> Option<String> {
         from: String,
     }
     let text = std::fs::read_to_string(app.dir.file("import.json")).ok()?;
-    serde_json::from_str::<Imported>(&text).ok().map(|i| i.from)
+    json::from_str::<Imported>(&text).ok().map(|i| i.from)
 }
 /// The assistant's folder, when it is its own.
 pub fn checked(app: &Inner, assistant: &Task) -> Res<String> {

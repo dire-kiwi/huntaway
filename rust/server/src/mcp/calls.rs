@@ -22,6 +22,7 @@ use crate::error::Res;
 use crate::permissions::repo::Scope;
 use crate::permissions::{self, Asker, mode_of};
 use crate::platform::db::Tx;
+use crate::platform::json;
 use crate::platform::lock::held;
 use crate::platform::row::Rows;
 use crate::platform::text::{secs, uuid};
@@ -119,7 +120,7 @@ pub enum Text {
 impl Text {
     pub fn read(self) -> Value {
         match self {
-            Self::Said(text) => serde_json::from_str(&text).unwrap_or_default(),
+            Self::Said(text) => json::from_str(&text).unwrap_or_default(),
             Self::Read(value) => value,
         }
     }

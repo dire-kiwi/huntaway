@@ -13,6 +13,7 @@ use serde_json::{Map, Value, json};
 use crate::app::Inner;
 use crate::error::{Res, defect};
 use crate::platform::changes::RunExit;
+use crate::platform::json;
 use crate::platform::text::some;
 
 /// What this server writes, and the oldest it can follow.
@@ -138,7 +139,7 @@ impl Dir {
         fs::read_to_string(self.file(name)).ok()
     }
     pub fn read_json<T: DeserializeOwned>(&self, name: &str) -> Option<T> {
-        serde_json::from_str(&self.read(name)?).ok()
+        json::from_str(&self.read(name)?).ok()
     }
     fn failed(&self, name: &str) -> impl Fn(std::io::Error) -> crate::error::Error {
         move |e| defect(format!("run {}: {name}: {e}", self.run))

@@ -13,6 +13,7 @@ use crate::app::Inner;
 use crate::contract::types::{Agent, AgentConfig, ConfigArchive, ConfigsImportArchiveAnswer, ConflictReason};
 use crate::error::{Res, conflict, invalid, not_found, unavailable};
 use crate::platform::config::expand;
+use crate::platform::json;
 use crate::platform::proc::proc;
 use crate::platform::text::{secs, some, uuid};
 
@@ -123,7 +124,7 @@ pub async fn export(app: &Inner, id: &str) -> Res<ConfigArchive> {
 }
 
 fn object(path: &str) -> Option<Map<String, Value>> {
-    serde_json::from_str(&fs::read_to_string(path).ok()?).ok()
+    json::from_str(&fs::read_to_string(path).ok()?).ok()
 }
 /// Tells a terminal's `claude` whose login it has now.
 fn tell_terminal(dir: &str, home: &str) -> std::io::Result<()> {

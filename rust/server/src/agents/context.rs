@@ -8,6 +8,7 @@ use crate::app::Inner;
 use crate::contract::types::Context;
 use crate::error::Res;
 use crate::platform::db::Tx;
+use crate::platform::json;
 use crate::platform::row::Rows;
 use crate::platform::text::uuid;
 use crate::platform::time;
@@ -164,7 +165,7 @@ pub fn view(app: &Inner, task: &str) -> Res<Value> {
     app.read(|t| {
         let context = repo::need(t, task)?.context;
         let detail: Option<String> = t.one("SELECT context_detail FROM tasks WHERE id = ?", [task])?;
-        Ok(json!({"context": context, "detail": detail.and_then(|d| serde_json::from_str::<Value>(&d).ok())}))
+        Ok(json!({"context": context, "detail": detail.and_then(|d| json::from_str::<Value>(&d).ok())}))
     })
 }
 pub fn last_compaction(c: &Connection, task: &str) -> Res<Option<String>> {

@@ -74,11 +74,13 @@ async fn unknown(method: Method, uri: Uri) -> Response {
 
 /// `POST /api/rpc`: the calls are the body, their answers come as they are ready.
 async fn post(State(app): State<App>, headers: HeaderMap, body: Bytes) -> Response {
-    let Ok(text) = String::from_utf8(body.to_vec()) else { return (StatusCode::BAD_REQUEST, "that isn't text").into_response() };
+    if std::str::from_utf8(&body).is_err() {
+        return (StatusCode::BAD_REQUEST, "that isn't text").into_response();
+    }
     let (sender, receiver) = mpsc::channel(256);
     let mut client = Client::new(app, Headers::of_http(&headers), sender, false);
     tokio::spawn(async move {
-        client.take(&text).await;
+        client.take(&body).await;
         client.finish().await;
         client.settled().await;
     });
@@ -105,8 +107,8 @@ async fn serve(app: App, headers: Headers, socket: WebSocket) {
     let mut client = Client::new(app, headers, sender, true);
     while let Some(Ok(message)) = from.next().await {
         match message {
-            Message::Text(text) => client.take(&text).await,
-            Message::Binary(bytes) => client.take(&String::from_utf8_lossy(&bytes)).await,
+            Message::Text(text) => client.take(text.as_bytes()).await,
+            Message::Binary(bytes) => client.take(&bytes).await,
             Message::Close(_) => break,
             Message::Ping(_) | Message::Pong(_) => {}
         }

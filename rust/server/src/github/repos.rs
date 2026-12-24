@@ -16,6 +16,7 @@ use crate::contract::types::*;
 use crate::error::{Error, Res, conflict, defect, external, invalid};
 use crate::git::remote::{is_github, parse as remote_repo};
 use crate::git::run::{Tried, git};
+use crate::platform::json;
 use crate::platform::lock::Lock;
 use crate::platform::text::{secs, some};
 use crate::projects::{self, keys, repo as rows};
@@ -49,7 +50,7 @@ pub async fn accounts(app: &App) -> GithubAccounts {
     let not = |error: String| GithubAccounts { accounts: vec![], error: Some(error) };
     match gh(app, &["auth", "status", "--json=hosts"], Call { limit: Some(secs(30)), ..Call::default() }).await {
         Err(why) => not(why),
-        Ok(out) => match serde_json::from_str(&out.stdout) {
+        Ok(out) => match json::from_str(&out.stdout) {
             Ok(status) if out.ok() => GithubAccounts { accounts: accounts_of(&status), error: None },
             _ => not(format!("gh auth status failed: {}", out.stderr.trim())),
         },
@@ -66,7 +67,7 @@ async fn asked(app: &App, account: Option<&str>, args: &[&str]) -> Tried<Value> 
     if !out.ok() {
         return Err(gh_error(&out.stderr));
     }
-    serde_json::from_str(&out.stdout).map_err(|e| format!("couldn't read what gh printed: {e}"))
+    json::from_str(&out.stdout).map_err(|e| format!("couldn't read what gh printed: {e}"))
 }
 
 /// A repository as the REST API has it, or as GraphQL does.

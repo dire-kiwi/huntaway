@@ -10,6 +10,7 @@ use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncReadExt, AsyncWriteExt, BufRead
 use tokio::process::Command;
 use tokio::sync::{mpsc, watch};
 
+use crate::platform::json;
 use crate::platform::lock::held;
 use crate::platform::proc::{signal, signal_group};
 
@@ -22,7 +23,7 @@ pub enum Input {
 }
 
 fn input_of(line: &str) -> Option<Input> {
-    let v: Value = serde_json::from_str(line).ok()?;
+    let v: Value = json::from_str(line).ok()?;
     match v["type"].as_str()? {
         "user" => {
             let content = &v["message"]["content"];

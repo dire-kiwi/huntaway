@@ -17,6 +17,7 @@ use super::subagents::{INVOKE, Input as Launched, MANAGE, SEND, first};
 use super::watcher::{Link, Watcher};
 use crate::agents::adapter::{Input, Out, read_input, replayed};
 use crate::agents::codex::items::{list, text_of};
+use crate::platform::json;
 use crate::platform::text::random_hex;
 
 /// Where it runs.
@@ -30,7 +31,7 @@ pub struct Place {
 
 fn read_spec(path: &str) -> Result<Value, Failed> {
     let raw = std::fs::read_to_string(path).map_err(|e| format!("reading {path}: {e}"))?;
-    let spec: Value = serde_json::from_str(&raw).unwrap_or_default();
+    let spec: Value = json::from_str(&raw).unwrap_or_default();
     let is_spec = ["cwd", "program", "mode", "system_prompt"].iter().all(|k| spec[*k].is_string()) && spec["args"].is_array();
     if is_spec { Ok(spec) } else { Err(format!("{path} isn't an ACP run's spec").into()) }
 }

@@ -7,6 +7,7 @@ use serde_json::{Map, Value, json};
 
 use super::{between, joined};
 use crate::error::Res;
+use crate::platform::json;
 use crate::platform::row::Rows;
 
 const BATCH: usize = 1000;
@@ -103,7 +104,7 @@ pub fn collect(c: &Connection, until: &str) -> Res<Vec<Batch>> {
     out.extend(batches("runs", &rows));
 
     let of_config = |config: &str| {
-        let has = |p: &&Row| serde_json::from_str::<Vec<String>>(text(p, "claude_config_ids")).is_ok_and(|ids| ids.iter().any(|id| id == config));
+        let has = |p: &&Row| json::from_str::<Vec<String>>(text(p, "claude_config_ids")).is_ok_and(|ids| ids.iter().any(|id| id == config));
         profiles.iter().find(has).map(|p| json!({"profile": text(p, "name")}))
     };
     rows = vec![];

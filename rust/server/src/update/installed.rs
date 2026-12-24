@@ -7,6 +7,7 @@ use serde_json::{Map, Value};
 
 use super::semver::{Version, newer, older};
 use crate::platform::data_dir::write_private;
+use crate::platform::json;
 
 /// What a release's folder has at least.
 const FILES: [&str; 3] = ["huntaway", "ia-shim", "ui/index.html"];
@@ -56,7 +57,7 @@ impl Installed {
     pub fn read(app: &Path) -> Self {
         let file = app.join("state.json");
         let Ok(text) = std::fs::read_to_string(&file) else { return Self::default() };
-        serde_json::from_str(&text).unwrap_or_else(|e| {
+        json::from_str(&text).unwrap_or_else(|e| {
             crate::warn!("release", "ignoring {}: {e}", file.display());
             Self::default()
         })

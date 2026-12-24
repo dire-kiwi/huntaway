@@ -7,6 +7,7 @@ use serde_json::{Value, json};
 use super::prompts::{TOOL, shown_kind};
 use crate::contract::types::ActionOutcome;
 use crate::error::Res;
+use crate::platform::json;
 use crate::platform::row::{Cols, Rows};
 
 #[derive(Clone, Debug, Default, Deserialize)]
@@ -68,7 +69,7 @@ impl Row {
         self.kind == TOOL
     }
     pub fn input(&self) -> Value {
-        serde_json::from_str(&self.input).unwrap_or_else(|_| json!(self.input))
+        json::from_str(&self.input).unwrap_or_else(|_| json!(self.input))
     }
 
     /// What its request in the thread has of it.

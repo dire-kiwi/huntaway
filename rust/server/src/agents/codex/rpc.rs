@@ -10,6 +10,7 @@ use tokio::process::Command;
 use tokio::sync::{mpsc, oneshot};
 
 use crate::agents::adapter::Process;
+use crate::platform::json;
 use crate::platform::lock::held;
 
 type Waiting = Arc<Mutex<Option<HashMap<u64, (String, oneshot::Sender<Result<Value, String>>)>>>>;
@@ -41,7 +42,7 @@ impl AppServer {
         let (send, incoming) = mpsc::unbounded_channel();
         let end = AtEnd(waiting.clone());
         let line = move |line: String| {
-            let Ok(v) = serde_json::from_str::<Value>(&line) else { return };
+            let Ok(v) = json::from_str::<Value>(&line) else { return };
             if v.get("method").is_some() {
                 let _ = send.send(v);
                 return;

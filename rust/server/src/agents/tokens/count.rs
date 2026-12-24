@@ -7,6 +7,7 @@ use serde_json::Value;
 
 use super::counts::{ByModel, Counts, int};
 use crate::contract::types::Agent;
+use crate::platform::json;
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Counted {
@@ -72,7 +73,7 @@ impl<'a> Claude<'a> {
         if !(has("\"assistant\"") || has("\"result\"") || has("\"init\"")) {
             return;
         }
-        let Ok(line) = serde_json::from_str::<Value>(text) else { return };
+        let Ok(line) = json::from_str::<Value>(text) else { return };
         match line["type"].as_str() {
             Some("assistant") => add_request(&mut self.since, &line),
             Some("system") if line["subtype"] == "init" => {
@@ -166,7 +167,7 @@ pub fn codex(lines: impl Iterator<Item = String>, run_model: &str, earlier: &dyn
     let mut models: HashMap<String, String> = HashMap::new();
     let mut used: Vec<(String, Counts)> = vec![];
     for line in lines.filter(|l| codex_counts(l)) {
-        let Ok(v) = serde_json::from_str::<Value>(&line) else { continue };
+        let Ok(v) = json::from_str::<Value>(&line) else { continue };
         let (p, item) = (&v["params"], &v["params"]["item"]);
         if v["method"] == "huntaway/model" {
             model = some_text(&p["model"]).unwrap_or(model);

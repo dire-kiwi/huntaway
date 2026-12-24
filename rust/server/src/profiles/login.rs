@@ -7,6 +7,7 @@ use serde_json::Value;
 use crate::app::Inner;
 use crate::error::{Res, external};
 use crate::platform::config::expand;
+use crate::platform::json;
 use crate::platform::proc::proc;
 use crate::platform::text::{hash, secs, some};
 use crate::profiles::configs::claude_dir;
@@ -33,7 +34,7 @@ fn services(app: &Inner, config_dir: &str) -> Vec<String> {
 async fn from_keychain(app: &Inner, service: &str) -> Option<String> {
     let find = proc(&app.config.security_bin).args(["find-generic-password", "-a", account(&app.config.user), "-w", "-s", service]).limit(secs(30));
     match find.run().await {
-        Ok(out) => some(&out.stdout).filter(|text| out.ok() && serde_json::from_str::<Value>(text).is_ok_and(|v| v.is_object())),
+        Ok(out) => some(&out.stdout).filter(|text| out.ok() && json::from_str::<Value>(text).is_ok_and(|v| v.is_object())),
         Err(why) => {
             crate::warn!("profiles", "reading a Claude login from the keychain: {why}");
             None

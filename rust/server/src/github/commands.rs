@@ -240,13 +240,14 @@ pub fn merges(tool: &str, a: &Value) -> bool {
 }
 
 const MAX_OUTPUT: usize = 60_000;
+/// The start and the end of what is too long, each as many bytes as there may be, less a character that would be cut.
 pub fn clip(s: &str) -> String {
-    use crate::platform::text::{head, tail};
     if s.len() <= MAX_OUTPUT {
         return s.to_owned();
     }
-    let (start, end) = (head(s, MAX_OUTPUT / 2), tail(s, MAX_OUTPUT / 2));
-    format!("{start}\n\n[… {} bytes cut …]\n\n{end}", s.len() - start.len() - end.len())
+    let floor = |at: usize| (0..=at).rev().find(|i| s.is_char_boundary(*i)).unwrap_or(0);
+    let (head, tail) = (floor(MAX_OUTPUT / 2), floor(s.len() - MAX_OUTPUT / 2));
+    format!("{}\n\n[… {} bytes cut …]\n\n{}", &s[..head], tail - head, &s[tail..])
 }
 
 #[cfg(test)]
@@ -270,6 +271,15 @@ mod tests {
         assert_eq!(line("git_push", &json!({})), "push -u origin HEAD");
         assert_eq!(line("gh", &json!({"args": ["pr", 1]})), "! args must be a list of strings");
         assert!(line("gh", &json!({"args": ["auth", "token"]})).starts_with("! gh auth isn't"));
+    }
+
+    #[test]
+    fn long_output_is_cut_by_bytes() {
+        assert_eq!(clip(&"木".repeat(20_000)), "木".repeat(20_000));
+        // 75,000 bytes, of which 30,000 is the end of a character and 45,000 too.
+        assert_eq!(clip(&"木".repeat(25_000)), format!("{0}\n\n[… 15000 bytes cut …]\n\n{0}", "木".repeat(10_000)));
+        let cut = clip(&format!("a{}", "木".repeat(25_000)));
+        assert_eq!(cut, format!("a{}\n\n[… 15003 bytes cut …]\n\n{}", "木".repeat(9_999), "木".repeat(10_000)));
     }
 
     #[test]

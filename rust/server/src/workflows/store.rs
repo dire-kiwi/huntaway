@@ -7,6 +7,7 @@ use serde::de::DeserializeOwned;
 use super::state::RunState;
 use crate::contract::types::*;
 use crate::error::{Res, not_found};
+use crate::platform::json;
 use crate::platform::row::{Cols, Rows};
 
 /// How many of its runs on a task a workflow keeps.
@@ -16,7 +17,7 @@ const RUN: &str = "id, workflow_id, task_id, source, state, head, task_run, grap
 
 /// What isn't what it should be reads as nothing there.
 fn or_empty<T: DeserializeOwned + Default>(text: &str) -> T {
-    serde_json::from_str(text).unwrap_or_default()
+    json::from_str(text).unwrap_or_default()
 }
 fn workflows(c: &Connection, rest: &str, with: &str) -> Res<Vec<Workflow>> {
     #[derive(Deserialize)]

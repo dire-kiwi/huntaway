@@ -1,4 +1,5 @@
 use super::*;
+use crate::platform::row::Rows;
 use crate::testing::board;
 use futures_util::StreamExt;
 
@@ -105,4 +106,22 @@ async fn what_was_said_is_read_back() {
         Ok(())
     })
     .unwrap();
+}
+
+#[tokio::test]
+async fn a_thread_with_half_a_pair_in_it_opens() {
+    let app = board().await;
+    app.thread("t");
+    app.tx(|t| {
+        agent(t, "t", &["whole", "cut"])?;
+        open_request(t, "t", json!({"type": "question", "id": "q", "title": "cut"}))?;
+        // As JavaScript writes text it cut in the middle of an emoji.
+        t.run("UPDATE thread_items SET data = replace(data, 'cut', 'cut \\ud83d')", [])?;
+        t.run("UPDATE thread_requests SET data = replace(data, 'cut', 'cut \\ud83d')", [])
+    })
+    .unwrap();
+    let Answer::Stream(mut told) = watch(&app, "t".into(), 100, None) else { panic!() };
+    let first = told.next().await.unwrap().unwrap();
+    assert_eq!((text(&first["items"][0], "text"), text(&first["items"][1], "text")), ("whole", "cut \u{fffd}"));
+    assert_eq!(app.read(|t| store::open_questions(t, "t")).unwrap()[0]["title"], "cut \u{fffd}");
 }

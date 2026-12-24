@@ -12,6 +12,7 @@ use super::run::{self, Kind, Run};
 use crate::app::App;
 use crate::contract::types::{BackgroundItem, BackgroundItemKind, BackgroundWork, Task};
 use crate::error::Res;
+use crate::platform::json;
 use crate::platform::time;
 use crate::tasks::repo::{self, Edit, Lost, put};
 use crate::threads::store::text;
@@ -56,7 +57,7 @@ fn job(value: &Value) -> Job {
 impl Dir {
     pub fn jobs(&self) -> Vec<Job> {
         let Some(text) = self.read("background") else { return vec![] };
-        match serde_json::from_str(&text) {
+        match json::from_str(&text) {
             Ok(Value::Array(list)) => list.iter().map(job).collect(),
             // Only how many there are, as an older server wrote it.
             _ => vec![Job::default(); text.trim().parse().unwrap_or(0)],
@@ -101,7 +102,7 @@ impl Dir {
         self.keep("background-detached", (!jobs.is_empty()).then(|| json!(jobs).to_string()));
     }
     pub fn ended(&self) -> Option<Ended> {
-        self.read("background-ended").map(|text| serde_json::from_str(&text).unwrap_or(Ended { ended: vec![None], taken: vec![] }))
+        self.read("background-ended").map(|text| json::from_str(&text).unwrap_or(Ended { ended: vec![None], taken: vec![] }))
     }
     pub fn set_ended(&self, ended: Option<&Ended>) {
         self.keep("background-ended", ended.map(|e| json!(e).to_string()));

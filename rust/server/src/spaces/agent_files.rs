@@ -3,6 +3,8 @@
 
 use serde_json::{Map, Value, json};
 
+use crate::platform::json;
+
 /// A file of the desktop user's home folder.
 #[derive(Clone, Debug, PartialEq)]
 pub struct HomeFile {
@@ -12,7 +14,7 @@ pub struct HomeFile {
 }
 
 fn object(text: &str) -> Option<Map<String, Value>> {
-    serde_json::from_str(text).ok()
+    json::from_str(text).ok()
 }
 fn pretty(v: Map<String, Value>) -> String {
     serde_json::to_string_pretty(&Value::from(v)).unwrap_or_default()

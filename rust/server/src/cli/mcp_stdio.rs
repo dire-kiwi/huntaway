@@ -12,6 +12,8 @@ use serde_json::{Value, json};
 use tokio::io::{AsyncBufReadExt, BufReader};
 use tokio::task::JoinSet;
 
+use crate::platform::json;
+use crate::platform::lines::Lines;
 use crate::platform::lock::held;
 use crate::platform::text::head;
 
@@ -35,7 +37,7 @@ fn failed(id: &Value, why: &str) {
 /// Events of a stream, out of its bytes as they come.
 #[derive(Debug, Default)]
 struct Events {
-    rest: Vec<u8>,
+    lines: Lines,
     data: Option<String>,
     ready: VecDeque<String>,
     last_id: Option<String>,
@@ -43,12 +45,12 @@ struct Events {
 }
 impl Events {
     fn add(&mut self, bytes: &[u8]) {
-        self.rest.extend_from_slice(bytes);
-        while let Some(end) = self.rest.iter().position(|b| *b == b'\n') {
-            let line: Vec<u8> = self.rest.drain(..=end).collect();
-            let line = String::from_utf8_lossy(&line);
-            self.line(line.trim_end_matches(['\n', '\r']));
+        let mut lines = std::mem::take(&mut self.lines);
+        lines.add(bytes);
+        while let Some(line) = lines.next() {
+            self.line(String::from_utf8_lossy(line).trim_end_matches('\r'));
         }
+        self.lines = lines;
     }
     fn line(&mut self, line: &str) {
         if line.is_empty() {
@@ -96,7 +98,7 @@ impl Board {
         }
         let mut read = Read { answered: false, last_id: None, retry: RETRY };
         if !header("content-type").is_some_and(|t| t.contains("text/event-stream")) {
-            let body: Value = serde_json::from_str(&response.text().await.unwrap_or_default()).unwrap_or_default();
+            let body: Value = json::from_str(&response.text().await.unwrap_or_default()).unwrap_or_default();
             for message in each(body).iter().filter(|m| !m.is_null()) {
                 read.answered |= deliver(message, id);
             }
@@ -106,7 +108,7 @@ impl Board {
         while let Some(Ok(bytes)) = stream.next().await {
             events.add(&bytes);
             for data in events.ready.drain(..) {
-                match serde_json::from_str(&data) {
+                match json::from_str(&data) {
                     Ok(message) => read.answered |= deliver(&message, id),
                     Err(_) => warn(&format!("skipping an event that isn't JSON: {}", head(&data, 200))),
                 }
@@ -152,7 +154,7 @@ impl Board {
         }
         if status >= 400 {
             let body = response.text().await.unwrap_or_default();
-            let said = serde_json::from_str::<Value>(&body).ok().filter(|v| v.get("error").is_some());
+            let said = json::from_str::<Value>(&body).ok().filter(|v| v.get("error").is_some());
             return match (id, said) {
                 (Some(id), Some(mut said)) => {
                     said["id"] = id.clone();
@@ -179,7 +181,7 @@ pub async fn run(url: Option<&String>) -> u8 {
         warn("usage: huntaway mcp-stdio <url>");
         return 1;
     };
-    let given: Value = std::env::var("HUNTAWAY_MCP_HEADERS").ok().and_then(|h| serde_json::from_str(&h).ok()).unwrap_or_default();
+    let given: Value = std::env::var("HUNTAWAY_MCP_HEADERS").ok().and_then(|h| json::from_str(&h).ok()).unwrap_or_default();
     let mut headers = HeaderMap::new();
     for (name, value) in given.as_object().into_iter().flatten() {
         if let (Ok(name), Some(Ok(value))) = (name.parse::<HeaderName>(), value.as_str().map(HeaderValue::from_str)) {
@@ -198,7 +200,7 @@ pub async fn run(url: Option<&String>) -> u8 {
     while let Ok(Some(line)) = lines.next_line().await {
         while calls.try_join_next().is_some() {}
         if !line.trim().is_empty() {
-            for message in each(serde_json::from_str(&line).unwrap_or(Value::String(line))) {
+            for message in each(json::from_str(&line).unwrap_or(Value::String(line))) {
                 calls.spawn(board.forward(message));
             }
         }

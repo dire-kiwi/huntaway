@@ -11,6 +11,8 @@ use serde_json::{Value, json};
 
 use super::audio;
 
+use crate::platform::json;
+
 /// The versions of transcribe.cpp whose structs these are.
 const VERSION: &str = "0.4.";
 
@@ -71,7 +73,7 @@ fn c_string(text: &str) -> Result<CString, String> {
 impl Library {
     fn open(folder: &Path) -> Result<Self, String> {
         let contract = std::fs::read_to_string(folder.join("contract.json")).map_err(|e| format!("transcribe.cpp isn't in {}: {e}", folder.display()))?;
-        let version = serde_json::from_str::<Value>(&contract).unwrap_or_default()["version"].as_str().unwrap_or_default().to_owned();
+        let version = json::from_str::<Value>(&contract).unwrap_or_default()["version"].as_str().unwrap_or_default().to_owned();
         if !version.starts_with(VERSION) {
             return Err(format!("transcribe.cpp {version} isn't one this board can use, which are {VERSION}x"));
         }
@@ -199,7 +201,7 @@ struct Worker {
 }
 impl Worker {
     fn answer(&mut self, folder: &Path, line: &str) -> Result<String, String> {
-        let request: Value = serde_json::from_str(line).map_err(|_| "the request isn't one")?;
+        let request: Value = json::from_str(line).map_err(|_| "the request isn't one")?;
         let word = |name: &str| request[name].as_str().unwrap_or_default();
         let path = word("model");
         let sound = STANDARD.decode(word("audio")).map_err(|_| "the audio isn't base64")?;

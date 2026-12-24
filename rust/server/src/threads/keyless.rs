@@ -4,6 +4,8 @@ use serde_json::{Value, json};
 
 use super::store::text;
 
+use crate::platform::json;
+
 const UNKEPT: &str = "[the subject's record, with its answer keys: not kept in the thread]";
 const RESULT: &str = "learning_get";
 
@@ -31,7 +33,7 @@ fn result(name: &str, content: &str) -> String {
     if name != RESULT {
         return content.to_owned();
     }
-    let Ok(mut value) = serde_json::from_str::<Value>(content) else { return UNKEPT.into() };
+    let Ok(mut value) = json::from_str::<Value>(content) else { return UNKEPT.into() };
     match value.get_mut("questions").and_then(Value::as_array_mut) {
         Some(questions) if questions.iter().all(Value::is_object) => {
             for q in questions {

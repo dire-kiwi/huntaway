@@ -6,6 +6,7 @@ use serde_json::Value;
 
 use crate::contract::types::{BrowserKind, BrowserSourceProfile as Profile};
 use crate::platform::config::Config;
+use crate::platform::json;
 
 pub struct Browser {
     pub key: &'static str,
@@ -50,7 +51,7 @@ fn profile(id: &str, label: Option<&str>) -> Profile {
     Profile { id: id.to_owned(), label: label.filter(|l| !l.trim().is_empty()).unwrap_or(id).to_owned() }
 }
 fn of_chromium(state: &str) -> Vec<Profile> {
-    let state: Value = serde_json::from_str(state).unwrap_or_default();
+    let state: Value = json::from_str(state).unwrap_or_default();
     let known = state["profile"]["info_cache"].as_object().into_iter().flatten();
     let mut all: Vec<Profile> = known.map(|(id, about)| profile(id, about["name"].as_str())).collect();
     if all.is_empty() {

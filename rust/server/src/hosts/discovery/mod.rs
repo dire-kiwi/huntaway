@@ -15,6 +15,7 @@ use crate::app::App;
 use crate::contract::types::{FoundHost, FoundHostVia, Host, HubHostsDiscoverAnswer, PROTOCOL};
 use crate::error::Res;
 use crate::platform::config::DEFAULT_PORT;
+use crate::platform::json;
 use crate::platform::proc::proc;
 use crate::platform::text::some;
 use crate::warn;
@@ -40,7 +41,7 @@ fn bare(url: &str) -> &str {
 
 pub async fn probe(app: &App, url: &str, limit: Duration) -> Option<Probed> {
     let answer = app.http.get(format!("{}/api/health", bare(url))).timeout(limit).send().await.ok().filter(|a| a.status() == 200)?;
-    let mut said: Value = serde_json::from_str(&answer.text().await.ok()?).ok()?;
+    let mut said: Value = json::from_str(&answer.text().await.ok()?).ok()?;
     if said["ok"] != true {
         return None;
     }
@@ -52,7 +53,7 @@ pub async fn probe(app: &App, url: &str, limit: Duration) -> Option<Probed> {
 
 /// The machines of the user's Tailscale that are on; none when there is no Tailscale here.
 fn tailscale_peers(status: &str) -> Option<Vec<mdns::Peer>> {
-    let status: Value = serde_json::from_str(status).ok()?;
+    let status: Value = json::from_str(status).ok()?;
     let peer = |p: &Value| {
         let ip = p["TailscaleIPs"].as_array()?.iter().find_map(|ip| ip.as_str()?.parse::<Ipv4Addr>().ok()).filter(|_| p["Online"] == true)?;
         let dns = p["DNSName"].as_str().and_then(|n| some(n.split('.').next()?));

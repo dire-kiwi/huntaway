@@ -7,6 +7,7 @@ use serde_json::Value;
 
 use crate::app::Inner;
 use crate::contract::types::{Space, SpaceState};
+use crate::platform::json;
 use crate::platform::proc::{Out, proc};
 use crate::platform::text::{head, secs, some};
 
@@ -139,7 +140,7 @@ impl Container {
     }
 }
 fn containers(json: &str) -> Vec<Container> {
-    let all: Vec<Value> = serde_json::from_str(json.trim()).unwrap_or_default();
+    let all: Vec<Value> = json::from_str(json.trim()).unwrap_or_default();
     all.iter().filter_map(Container::read).collect()
 }
 

@@ -10,6 +10,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::contract::types::{GoogleAccount, GoogleFile, GoogleServer, GoogleStatus};
+use crate::platform::json;
 use crate::platform::text::some;
 use crate::platform::time;
 
@@ -215,7 +216,7 @@ pub struct Client {
     pub is_web: bool,
 }
 pub fn read_client(text: &str) -> Result<Client, String> {
-    let file: Value = serde_json::from_str(text).map_err(|_| "the client secret file isn't JSON")?;
+    let file: Value = json::from_str(text).map_err(|_| "the client secret file isn't JSON")?;
     let (of, is_web) = if file["installed"].is_object() { (&file["installed"], false) } else { (&file["web"], true) };
     if !of.is_object() {
         return Err("the client secret file has no \"installed\" (Desktop app) or \"web\" client in it".into());
@@ -280,7 +281,7 @@ pub struct TokenAnswer {
 }
 fn id_token_email(token: &str) -> Option<String> {
     let payload = URL_SAFE_NO_PAD.decode(token.split('.').nth(1)?.trim_end_matches('=')).ok()?;
-    serde_json::from_slice::<Value>(&payload).ok()?["email"].as_str().map(str::to_owned)
+    json::from_slice::<Value>(&payload).ok()?["email"].as_str().map(str::to_owned)
 }
 /// Whose credentials an answer has, and them.
 pub fn credentials(c: &Client, token: TokenAnswer, now: i64) -> Result<(String, Credentials), String> {

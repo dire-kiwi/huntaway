@@ -25,6 +25,7 @@ use crate::app::{App, Inner};
 use crate::contract::types::*;
 use crate::error::{Error, Res, not_found};
 use crate::mcp::{self, Caller, PluginServer, Told, Tool, ToolError, no};
+use crate::platform::json;
 use crate::platform::lock::held;
 use crate::platform::text::secs;
 use crate::projects::repo as projects;
@@ -243,7 +244,7 @@ async fn run_once(app: &App, file: &str) -> std::io::Result<()> {
     let reading = async {
         let mut lines = BufReader::new(output).lines();
         while let Some(line) = lines.next_line().await? {
-            match serde_json::from_str(&line) {
+            match json::from_str(&line) {
                 Ok(line) => heard(app, line),
                 Err(_) => eprintln!("{line}"),
             }

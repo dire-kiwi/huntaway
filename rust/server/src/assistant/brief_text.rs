@@ -3,6 +3,7 @@
 use serde_json::Value;
 
 use crate::contract::types::*;
+use crate::platform::json;
 use crate::platform::text::head;
 
 pub const LABEL: &str = "brief";
@@ -46,7 +47,7 @@ pub fn clean_topic(s: &str) -> String {
 
 /// The items that a brief lists for the user to rate.
 pub fn items(text: &str) -> Vec<BriefItem> {
-    let all: Value = serde_json::from_str(text).unwrap_or_default();
+    let all: Value = json::from_str(text).unwrap_or_default();
     let mut out: Vec<BriefItem> = vec![];
     for i in all.as_array().or_else(|| all["items"].as_array()).into_iter().flatten() {
         let of = |key: &str| i[key].as_str().unwrap_or_default();

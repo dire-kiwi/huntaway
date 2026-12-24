@@ -10,6 +10,7 @@ use crate::contract::types::{
     TerminalTool,
 };
 use crate::error::{Res, invalid};
+use crate::platform::json;
 use crate::platform::row::Rows;
 use crate::platform::text::{some, uuid};
 
@@ -23,7 +24,7 @@ pub fn get(c: &Connection) -> Res<HostSettings> {
         default_permission_mode: text("default_permission_mode").and_then(PermissionMode::read),
         image_generator: text("image_generator").and_then(ImageGenerator::read),
         scratch_host: own("scratch_host"),
-        terminal_tools: text("terminal_tools").and_then(|t| serde_json::from_str(t).ok()).unwrap_or_default(),
+        terminal_tools: text("terminal_tools").and_then(|t| json::from_str(t).ok()).unwrap_or_default(),
         public_url: own("public_url"),
         release_prereleases: text("release_prereleases") == Some("true"),
         socks_proxy: own("socks_proxy"),

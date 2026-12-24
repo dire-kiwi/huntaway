@@ -9,6 +9,7 @@ use serde_json::{Value, json};
 use tokio::sync::{mpsc, oneshot, watch};
 use tokio::time::{Instant, timeout, timeout_at};
 
+use crate::platform::json;
 use crate::platform::lock::held;
 use crate::platform::text::secs;
 
@@ -41,7 +42,7 @@ impl Cdp {
     }
 
     pub fn receive(&self, text: &str) {
-        let Ok(mut message) = serde_json::from_str::<Value>(text) else { return };
+        let Ok(mut message) = json::from_str::<Value>(text) else { return };
         let Some(id) = message["id"].as_u64() else {
             let Some(method) = message["method"].as_str().map(str::to_owned) else { return };
             let session = message["sessionId"].as_str().map(str::to_owned);

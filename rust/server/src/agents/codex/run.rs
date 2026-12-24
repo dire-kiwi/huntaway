@@ -16,6 +16,7 @@ use super::translate::KEPT;
 use crate::agents::access::BOARD_SERVER;
 use crate::agents::adapter::{Input, Out, read_input, replayed};
 use crate::platform::config::expand;
+use crate::platform::json;
 
 /// Where it runs.
 pub struct Place<'a> {
@@ -263,9 +264,9 @@ impl Session<'_> {
 pub async fn run(path: &str, place: &Place<'_>, input: impl AsyncRead + Unpin + Send + 'static, out: Out) -> Result<(), String> {
     let read = |file: &std::path::Path, what: &str| std::fs::read_to_string(file).map_err(|e| format!("reading {what}: {e}"));
     let path = std::path::Path::new(path);
-    let spec: Option<Spec> = serde_json::from_str(&read(path, "codex.json")?).ok();
+    let spec: Option<Spec> = json::from_str(&read(path, "codex.json")?).ok();
     let spec = spec.filter(|s| !s.cwd.is_empty()).ok_or("codex.json isn't a run's spec")?;
-    let mcp: Value = serde_json::from_str(&read(&path.with_file_name("mcp.json"), "mcp.json")?).unwrap_or_default();
+    let mcp: Value = json::from_str(&read(&path.with_file_name("mcp.json"), "mcp.json")?).unwrap_or_default();
     let (prompt, inputs) = read_input(input, spec.input).await?;
 
     let mut given = serde_json::Map::new();

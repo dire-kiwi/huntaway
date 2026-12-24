@@ -30,6 +30,7 @@ use crate::contract::types::*;
 use crate::error::{Error, Res, conflict, defect, invalid, not_found};
 use crate::permissions::{self, repo::Scope};
 use crate::platform::db::Tx;
+use crate::platform::json;
 use crate::platform::lock::held;
 use crate::platform::text::{random_hex, uuid};
 use crate::platform::time;
@@ -142,7 +143,7 @@ pub fn runs(app: &App, id: &str) -> Res<AutomationRuns> {
     })
 }
 fn latest_delivery(c: &Connection, id: &str) -> Res<Option<Delivery>> {
-    Ok(store::latest_payload(c, id)?.and_then(|p| serde_json::from_str(&p).ok()))
+    Ok(store::latest_payload(c, id)?.and_then(|p| json::from_str(&p).ok()))
 }
 
 pub fn target_task(c: &Connection, project: &str, id: &str) -> Res<Task> {

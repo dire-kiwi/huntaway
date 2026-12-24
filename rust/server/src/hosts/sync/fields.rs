@@ -14,6 +14,7 @@ use crate::app::App;
 use crate::contract::types::{AgentConfig, ApprovalRule, EXPERIMENTS, Effort, HostEffort, ImageGenerator, PermissionMode, Profile, Reviewer, TerminalTool};
 use crate::error::{Error, Res};
 use crate::platform::db::Tx;
+use crate::platform::json;
 use crate::platform::row::{Cols, Rows, json as to_json};
 use crate::platform::text::{some, uri_component, uuid};
 use crate::platform::time;
@@ -231,7 +232,7 @@ fn global(key: &str, v: &Value) -> Result<Option<String>, No> {
         "image_generator" => one_of(v, ImageGenerator::ALL.iter().map(|g| g.as_str())),
         "terminal_tools" => {
             let given = text(v)?;
-            if given.as_deref().is_some_and(|t| serde_json::from_str::<Vec<TerminalTool>>(t).is_err()) {
+            if given.as_deref().is_some_and(|t| json::from_str::<Vec<TerminalTool>>(t).is_err()) {
                 return refuse("must be a JSON list of {id, name, command}");
             }
             Ok(given)

@@ -9,6 +9,7 @@ use serde_json::{Map, Value, json};
 
 use crate::agents::codex::items::{list, text_of};
 use crate::http::ui::unescaped;
+use crate::platform::json;
 
 pub const INVOKE: &str = "invoke_subagent";
 pub const SEND: &str = "send_message";
@@ -97,8 +98,8 @@ pub fn created(raw: &Value) -> Option<Created> {
             Some(Created { conversation: first(raw, &["conversationId", "conversation_id"])?.to_owned(), log })
         }
         Value::String(text) => {
-            let inside = &text[text.find('{')?..];
-            let value = serde_json::Deserializer::from_str(inside).into_iter::<Value>().next()?.ok()?;
+            let inside = json::without_half_pairs(&text[text.find('{')?..]);
+            let value = serde_json::Deserializer::from_str(&inside).into_iter::<Value>().next()?.ok()?;
             created(&value)
         }
         _ => None,
@@ -192,7 +193,7 @@ pub fn failed_line(parent: &str, item: &str, input: &Input) -> Value {
 
 /// A line of a file, when it is a step.
 pub fn step_of(line: &str) -> Option<(i64, Value)> {
-    let step: Value = serde_json::from_str(line).ok()?;
+    let step: Value = json::from_str(line).ok()?;
     Some((step["step_index"].as_i64()?, step)).filter(|(_, s)| s["type"].is_string())
 }
 /// A text of a cut file: JSON's, which may end anywhere, even inside an escape.
@@ -200,7 +201,7 @@ fn uncut(raw: &str) -> String {
     let Some(rest) = raw.strip_prefix('"') else { return raw.to_owned() };
     let (body, mark) = rest.split_at(cut_at(rest).unwrap_or(rest.len()));
     let ends = (0..=12).filter_map(|n| body.len().checked_sub(n)).filter(|at| body.is_char_boundary(*at));
-    let read = ends.into_iter().find_map(|at| serde_json::from_str::<String>(&format!("\"{}\"", &body[..at])).ok());
+    let read = ends.into_iter().find_map(|at| json::from_str::<String>(&format!("\"{}\"", &body[..at])).ok());
     read.unwrap_or_else(|| body.to_owned()) + mark
 }
 /// What a call was given: as it is in a whole file, each value as JSON's text in a cut one.
@@ -209,7 +210,7 @@ fn args_of(raw: &Value, full: bool) -> Value {
     if full {
         return raw.clone();
     }
-    let one = |v: &Value| v.as_str().map_or_else(|| v.clone(), |s| serde_json::from_str(s).unwrap_or_else(|_| uncut(s).into()));
+    let one = |v: &Value| v.as_str().map_or_else(|| v.clone(), |s| json::from_str(s).unwrap_or_else(|_| uncut(s).into()));
     given.iter().map(|(k, v)| (k.clone(), one(v))).collect::<Map<_, _>>().into()
 }
 fn calls_of(step: &Value, full: bool) -> impl Iterator<Item = (&str, Value)> {

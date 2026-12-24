@@ -16,6 +16,7 @@ use crate::app::{App, Inner};
 use crate::contract::types::Agent;
 use crate::error::Res;
 use crate::platform::db::Tx;
+use crate::platform::json;
 use crate::platform::row::Rows;
 use crate::platform::text::uuid;
 use crate::platform::time;
@@ -43,7 +44,7 @@ fn lines(path: &Path) -> impl Iterator<Item = String> + use<> {
     std::fs::File::open(path).ok().into_iter().flat_map(|f| BufReader::new(f).lines().map_while(Result::ok))
 }
 fn json_of(path: &Path) -> Value {
-    std::fs::read_to_string(path).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default()
+    std::fs::read_to_string(path).ok().and_then(|t| json::from_str(&t).ok()).unwrap_or_default()
 }
 
 /// The model a Codex thread's own files say it had.
@@ -54,7 +55,7 @@ fn rollout_model(config_dir: &str, thread: &str, at: &str) -> Option<String> {
         let folder = format!("{config_dir}/sessions/{}", day.strftime("%Y/%m/%d"));
         let named = |e: &std::fs::DirEntry| e.file_name().to_string_lossy().ends_with(&format!("-{thread}.jsonl"));
         let Some(file) = std::fs::read_dir(folder).into_iter().flatten().flatten().find(named) else { continue };
-        let found = lines(&file.path()).filter(|l| l.contains("\"turn_context\"")).filter_map(|l| serde_json::from_str::<Value>(&l).ok());
+        let found = lines(&file.path()).filter(|l| l.contains("\"turn_context\"")).filter_map(|l| json::from_str::<Value>(&l).ok());
         return found.into_iter().find_map(|v| v["payload"]["model"].as_str().map(str::to_owned));
     }
     None
@@ -65,7 +66,7 @@ fn codex_model(app: &Inner, run: &Pending, dir: &Path) -> Option<String> {
         return Some(model.to_owned());
     }
     let started = || {
-        let mut told = lines(&dir.join("out.jsonl")).filter(|l| l.contains("thread/started")).filter_map(|l| serde_json::from_str::<Value>(&l).ok());
+        let mut told = lines(&dir.join("out.jsonl")).filter(|l| l.contains("thread/started")).filter_map(|l| json::from_str::<Value>(&l).ok());
         told.find_map(|v| v["params"]["thread"]["id"].as_str().map(str::to_owned))
     };
     let thread = spec["thread_id"].as_str().map(str::to_owned).or_else(started)?;
@@ -87,7 +88,7 @@ fn estimate(c: &Connection, run: &Pending) -> Res<Counted> {
 }
 
 fn by_model(text: &str) -> Option<ByModel> {
-    serde_json::from_str(text).ok()
+    json::from_str(text).ok()
 }
 fn count(app: &Inner, run: &Pending) -> Res<Counted> {
     let dir = app.dir.run(&run.id);

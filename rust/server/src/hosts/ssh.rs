@@ -12,6 +12,7 @@ use super::repo::Target;
 use crate::app::App;
 use crate::error::{Error, Res, invalid, unavailable};
 use crate::platform::data_dir::private_dir;
+use crate::platform::json;
 use crate::platform::lock::Lock;
 use crate::platform::proc::{Group, code, proc, set_env};
 use crate::servers::forward::WATCHDOG;
@@ -116,7 +117,7 @@ pub async fn details(app: &App, t: &Target, adding: bool) -> Res<Details> {
     let Ok(status) = tokio::time::timeout(LIMIT, all).await else { return Err(no(format!("ssh {} took too long", t.target))) };
     let (out, err) = (String::from_utf8_lossy(&out), String::from_utf8_lossy(&err));
     let code = status.map_or(-1, code);
-    let said = out.lines().rev().find(|l| l.trim_start().starts_with('{')).and_then(|l| serde_json::from_str(l).ok());
+    let said = out.lines().rev().find(|l| l.trim_start().starts_with('{')).and_then(|l| json::from_str(l).ok());
     if let (0, Some(details)) = (code, said) {
         return Ok(details);
     }

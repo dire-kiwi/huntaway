@@ -8,6 +8,7 @@ use tokio::process::Command;
 use tokio::sync::mpsc::{UnboundedReceiver, unbounded_channel};
 
 use crate::agents::adapter::{Out, Process, Tail};
+use crate::platform::json;
 
 pub const METHOD_NOT_FOUND: i64 = -32601;
 pub const INVALID_PARAMS: i64 = -32602;
@@ -23,7 +24,7 @@ pub enum Message {
     Response { id: i64, result: Result<Value, (Option<i64>, String)> },
 }
 fn message_of(line: &str) -> Option<Message> {
-    let v: Value = serde_json::from_str(line).ok()?;
+    let v: Value = json::from_str(line).ok()?;
     if let Some(method) = v["method"].as_str().map(str::to_owned) {
         let params = v["params"].clone();
         return Some(if v["id"].is_null() { Message::Note { method, params } } else { Message::Request { id: v["id"].clone(), method, params } });

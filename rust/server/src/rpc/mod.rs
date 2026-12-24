@@ -24,12 +24,16 @@ pub use session::{Headers, Session};
 use crate::app::App;
 use crate::contract;
 use crate::error::{Error, Res, defect};
+use crate::platform::json;
+use crate::platform::lines::Lines;
 use crate::{error, warn};
 
 /// The longest message either side sends.
 pub const MAX_MESSAGE: usize = 16 * 1024 * 1024;
 /// How many values one chunk of a stream has at most.
 const CHUNK: usize = 256;
+/// How many lines a client has read before others have their turn.
+const TURN: usize = 128;
 
 pub type Values = Pin<Box<dyn Stream<Item = Res<Value>> + Send>>;
 
@@ -136,43 +140,52 @@ pub struct Client {
     requests: Arc<Mutex<HashMap<String, Request>>>,
     /// Told whenever one of them ends.
     ended: Arc<Notify>,
-    /// The start of a line whose end hasn't come yet.
-    rest: String,
+    lines: Lines,
 }
 
 impl Client {
     pub fn new(app: App, headers: Headers, out: mpsc::Sender<String>, acks: bool) -> Self {
-        Self { app, headers, out, acks, requests: Arc::default(), ended: Arc::default(), rest: String::new() }
+        Self { app, headers, out, acks, requests: Arc::default(), ended: Arc::default(), lines: Lines::default() }
     }
 
     async fn say(&self, message: &Value) {
         let _ = self.out.send(format!("{message}\n")).await;
     }
 
-    /// Takes what came in, which may be several messages or part of one.
-    pub async fn take(&mut self, text: &str) {
-        self.rest.push_str(text);
-        while let Some(at) = self.rest.find('\n') {
-            let line: String = self.rest.drain(..=at).collect();
-            self.message(line.trim()).await;
+    /// Takes what came in, which may be several messages or part of one. Who sent it may not even be known yet, so a lot
+    /// of it lets others work in between, and none of it is for anyone once nobody reads the answers.
+    pub async fn take(&mut self, piece: &[u8]) {
+        let mut lines = std::mem::take(&mut self.lines);
+        lines.add(piece);
+        let mut taken = 0;
+        while let Some(line) = lines.next() {
+            self.message(line).await;
+            taken += 1;
+            if taken % TURN == 0 {
+                if self.out.is_closed() {
+                    return;
+                }
+                tokio::task::yield_now().await;
+            }
         }
-        if self.rest.len() > MAX_MESSAGE {
-            self.rest.clear();
+        self.lines = lines;
+        if self.lines.waiting() > MAX_MESSAGE {
+            self.lines = Lines::default();
             self.say(&json!({"_tag": "Defect", "defect": "the message is too long"})).await;
         }
     }
 
     /// Takes a last line that has no end.
     pub async fn finish(&mut self) {
-        let line = std::mem::take(&mut self.rest);
-        self.message(line.trim()).await;
+        let line = self.lines.rest();
+        self.message(&line).await;
     }
 
-    async fn message(&self, line: &str) {
-        if line.is_empty() {
+    async fn message(&self, line: &[u8]) {
+        if line.trim_ascii().is_empty() {
             return;
         }
-        let Ok(message) = serde_json::from_str::<Value>(line) else {
+        let Ok(message) = json::from_slice::<Value>(line) else {
             return self.say(&json!({"_tag": "Defect", "defect": "that isn't JSON"})).await;
         };
         let key = |id: &Value| id.as_str().map_or_else(|| id.to_string(), str::to_owned);
@@ -302,5 +315,44 @@ async fn answer(
         if let Some(ready) = ready {
             ready.acquire().await.map_err(|_| Error::Interrupted)?.forget();
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    use super::*;
+
+    #[tokio::test]
+    async fn many_empty_lines_hold_nobody_up() {
+        let board = crate::testing::board().await;
+        let turns = Arc::new(AtomicUsize::new(0));
+        let others = tokio::spawn({
+            let turns = turns.clone();
+            async move {
+                loop {
+                    turns.fetch_add(1, Ordering::Relaxed);
+                    tokio::task::yield_now().await;
+                }
+            }
+        });
+        // Taking a line at a time out of the front of it would take a minute.
+        let nothing = vec![b'\n'; 1 << 21];
+        let (out, mut answers) = mpsc::channel(8);
+        let mut client = Client::new(board.clone(), Headers::default(), out, false);
+        client.take(&nothing).await;
+        assert!(turns.swap(0, Ordering::Relaxed) > nothing.len() / TURN / 2);
+        client.take(b"{\"_tag\":\"Pi").await;
+        client.take(b"ng\"}\n{\"_tag\":\"Ping\"}").await;
+        client.finish().await;
+        for _ in 0..2 {
+            assert_eq!(answers.recv().await.as_deref(), Some("{\"_tag\":\"Pong\"}\n"));
+        }
+        // Nobody reads the answers any more.
+        drop(answers);
+        client.take(&nothing).await;
+        assert!(turns.load(Ordering::Relaxed) < 10);
+        others.abort();
     }
 }

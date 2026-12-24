@@ -7,6 +7,8 @@ use serde::Deserialize;
 
 use super::text::some;
 
+use crate::platform::json;
+
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 pub const SPACES_IMAGE: &str = "ghcr.io/trycua/linux:24.04";
 pub const DEFAULT_PORT: u16 = 7879;
@@ -281,7 +283,7 @@ impl Config {
         let exe = std::env::current_exe().ok().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default();
         let exe_dir = Path::new(&exe).parent().unwrap_or(Path::new("/")).to_path_buf();
         let build: Option<Build> = match std::fs::read_to_string(exe_dir.join("build.json")) {
-            Ok(text) => Some(serde_json::from_str(&text).map_err(|e| format!("can't read the build.json beside {exe}: {e}"))?),
+            Ok(text) => Some(json::from_str(&text).map_err(|e| format!("can't read the build.json beside {exe}: {e}"))?),
             Err(_) => None,
         };
         let port = match flag("port") {
@@ -365,13 +367,13 @@ impl Config {
             huntaway_env,
             asana_url: env("HUNTAWAY_ASANA_URL").unwrap_or_else(|| "https://app.asana.com/api/1.0".into()),
             cua_driver: path_of(set("HUNTAWAY_CUA_DRIVER")),
-            cua_release: set("HUNTAWAY_CUA_DRIVER_RELEASE").and_then(|t| serde_json::from_str(&t).ok()),
+            cua_release: set("HUNTAWAY_CUA_DRIVER_RELEASE").and_then(|t| json::from_str(&t).ok()),
             docker_bin: path_of(set("HUNTAWAY_DOCKER")).unwrap_or_else(|| "docker".into()),
             tailcat_bin: path_of(set("HUNTAWAY_TAILCAT")).unwrap_or_else(|| "tailcat".into()),
             security_bin: path_of(set("HUNTAWAY_SECURITY")).unwrap_or_else(|| "/usr/bin/security".into()),
             spaces_image: set("HUNTAWAY_SPACES_IMAGE").unwrap_or_else(|| SPACES_IMAGE.into()),
             chrome_bin: path_of(set("HUNTAWAY_CHROME")),
-            chrome_release: set("HUNTAWAY_CHROME_RELEASE").and_then(|t| serde_json::from_str(&t).ok()),
+            chrome_release: set("HUNTAWAY_CHROME_RELEASE").and_then(|t| json::from_str(&t).ok()),
             chrome_sandbox: env("HUNTAWAY_CHROME_SANDBOX").is_none_or(|v| v != "0"),
             desktop_locked: set("HUNTAWAY_DESKTOP_LOCKED").map(|v| v == "1"),
             telemetry_url: flag("telemetry-url"),

@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
 use crate::error::Res;
+use crate::platform::json;
 use crate::platform::row::Rows;
 use crate::platform::time;
 use crate::tasks::repo::marks;
@@ -116,14 +117,14 @@ struct ItemRow {
     meta: Option<Meta>,
 }
 fn entry(row: ItemRow) -> Res<Entry> {
-    Ok(Entry { pos: row.pos, item: serde_json::from_str(&row.data)?, meta: row.meta.unwrap_or_default(), write_no: row.write_no, created_at: row.created_at })
+    Ok(Entry { pos: row.pos, item: json::from_str(&row.data)?, meta: row.meta.unwrap_or_default(), write_no: row.write_no, created_at: row.created_at })
 }
 fn items(c: &Connection, rest: &str, with: impl rusqlite::Params) -> Res<Vec<Entry>> {
     // `data` is asked for as text, so that the row's reader leaves it as it is.
     c.rows::<ItemRow>(&format!("SELECT pos, write_no, created_at, data, meta FROM thread_items WHERE {rest}"), with)?.into_iter().map(entry).collect()
 }
 fn jsons(c: &Connection, sql: &str, with: impl rusqlite::Params) -> Res<Vec<Value>> {
-    c.list::<String>(sql, with)?.iter().map(|t| Ok(serde_json::from_str(t)?)).collect()
+    c.list::<String>(sql, with)?.iter().map(|t| Ok(json::from_str(t)?)).collect()
 }
 
 pub fn next_write_no(c: &Connection) -> Res<i64> {
@@ -447,7 +448,7 @@ pub fn open_connections(c: &Connection) -> Res<Vec<(String, Value)>> {
           AND r.type = 'question' AND r.open = 1 AND json_extract(r.data, '$.metadata.connection') IS NOT NULL ORDER BY r.task_id, r.pos",
         [],
     )?;
-    rows.into_iter().map(|r| Ok((r.task_id, serde_json::from_str(&r.data)?))).collect()
+    rows.into_iter().map(|r| Ok((r.task_id, json::from_str(&r.data)?))).collect()
 }
 pub fn asked_in(c: &Connection, task: &str, call: &str) -> Res<bool> {
     let sql = "SELECT EXISTS(SELECT 1 FROM thread_requests WHERE task_id = ? AND +type = 'question' AND json_extract(data, '$.metadata.call_id') = ?)";

@@ -11,17 +11,18 @@ use crate::contract::types::{ApprovalRule, RuleDecision};
 use crate::github::accounts::{ACCOUNT_ENV, Account, Env, GH_BIN_ENV, GH_CONFIG_ROOT_ENV, Help, help_command, no_repo_commands, refuse, set, without_tokens};
 use crate::github::gh::account_config;
 use crate::platform::config::process_env;
+use crate::platform::json;
 use crate::platform::shell::runs_program;
 
 fn asked() -> Option<Value> {
     let mut text = String::new();
     std::io::stdin().read_to_string(&mut text).ok()?;
-    serde_json::from_str(&text).ok()
+    json::from_str(&text).ok()
 }
 
 /// Holds the approval rules it is given in a profile's assistant's calls.
 pub fn approval(rules: Option<&String>) -> u8 {
-    let rules: Option<Vec<ApprovalRule>> = rules.and_then(|r| serde_json::from_str(r).ok());
+    let rules: Option<Vec<ApprovalRule>> = rules.and_then(|r| json::from_str(r).ok());
     let is_strict = rules.as_ref().is_none_or(|all| all.iter().any(|r| r.decision != RuleDecision::Allow));
     let call = asked().filter(|c| c["tool_name"].is_string());
     match rules.zip(call) {

@@ -6,6 +6,7 @@ use hmac::{Hmac, Mac};
 use sha2::Sha256;
 
 use crate::contract::types::{AssertedSession, AssertedSessionKind, Scope};
+use crate::platform::json;
 use crate::platform::time;
 use crate::rpc::Session;
 use crate::rpc::session::{BOARD, DEVICE, Kind};
@@ -41,7 +42,7 @@ pub fn open(token: &str, link: &str, sealed: &str) -> Option<Session> {
         return None;
     }
     mac(token, payload).verify_slice(&URL_SAFE_NO_PAD.decode(tag).ok()?).ok()?;
-    let said: AssertedSession = serde_json::from_slice(&URL_SAFE_NO_PAD.decode(payload).ok()?).ok()?;
+    let said: AssertedSession = json::from_slice(&URL_SAFE_NO_PAD.decode(payload).ok()?).ok()?;
     (said.exp > time::now_ms()).then(|| session_of(&said, link))
 }
 

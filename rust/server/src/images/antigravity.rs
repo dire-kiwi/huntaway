@@ -6,6 +6,7 @@ use super::{File, Wanted, asking, read, too_large};
 use crate::agents::acp::queries::{Folder, SIGNED_OUT, adapter, sign_in};
 use crate::app::Inner;
 use crate::contract::types::AgentConfig;
+use crate::platform::json;
 use crate::platform::text::{head, some};
 use crate::tasks::attachments::MAX_BYTES;
 
@@ -34,7 +35,7 @@ struct Turn {
 }
 fn turn(stdout: &str) -> Turn {
     let (mut turn, mut said) = (Turn::default(), vec![]);
-    for line in stdout.lines().filter_map(|l| serde_json::from_str::<Value>(l).ok()) {
+    for line in stdout.lines().filter_map(|l| json::from_str::<Value>(l).ok()) {
         let p = &line["params"];
         match line["method"].as_str().unwrap_or_default() {
             "thread/started" => turn.session = p["thread"]["id"].as_str().map(str::to_owned),

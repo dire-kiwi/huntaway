@@ -13,6 +13,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 use sha2::Sha256;
 
+use crate::platform::json;
+
 const RECORD: u32 = 4096;
 
 pub fn b64(bytes: &[u8]) -> String {
@@ -49,7 +51,7 @@ impl Vapid {
         json!(Jwk { d: b64(&key.to_bytes()), x: b64(&public[1..33]), y: b64(&public[33..]) }).to_string()
     }
     pub fn read(text: &str) -> Option<Self> {
-        let jwk: Jwk = serde_json::from_str(text).ok()?;
+        let jwk: Jwk = json::from_str(text).ok()?;
         let key = SecretKey::from_slice(&unb64(&jwk.d)?).ok()?;
         let public = point(&key.public_key());
         let is_its_own = unb64(&jwk.x)? == public[1..33] && unb64(&jwk.y)? == public[33..];

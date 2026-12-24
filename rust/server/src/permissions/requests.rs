@@ -10,6 +10,7 @@ use crate::agents::codex::requests::{Class, classify, prompt_answer, request_id,
 use crate::app::{App, spawn};
 use crate::error::Res;
 use crate::mcp::calls::{Answer, Call, call as call_tool, control_id};
+use crate::platform::json;
 use crate::platform::lock::held;
 use crate::runs::run::Run;
 use crate::threads::store::request;
@@ -40,7 +41,7 @@ fn allowed_before(app: &App, run: &str, asked: &Value) -> bool {
     let p = &asked["params"];
     let (Some(server), Some(tool)) = (p["server"].as_str(), p["server_tool"].as_str()) else { return false };
     let named = asked["method"] == "acp/requestPermission" && p["server_named"] == true;
-    let spec = named.then(|| app.run_dir(run).read("acp.json")).flatten().and_then(|s| serde_json::from_str::<Value>(&s).ok());
+    let spec = named.then(|| app.run_dir(run).read("acp.json")).flatten().and_then(|s| json::from_str::<Value>(&s).ok());
     let approved = spec.map(|s| s["approved_mcp"][server].clone()).unwrap_or_default();
     approved == "all" || approved.as_array().is_some_and(|all| all.iter().any(|t| t == tool))
 }

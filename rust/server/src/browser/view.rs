@@ -24,6 +24,7 @@ use super::page::{self, web_address};
 use super::{BLANK, DEFAULT_SIZE, Headless, Open, Pane, Size, TICKET, Tab, Ticket, is_kept, open};
 use crate::app::App;
 use crate::contract::types::{BrowserClientFrame, BrowserClientFrameAction, BrowserClientFrameAction2, BrowserClientFrameGo, BrowserRole, BrowserServerFrame};
+use crate::platform::json;
 use crate::platform::lock::held;
 use crate::platform::text::secs;
 use crate::rpc::MAX_MESSAGE;
@@ -292,7 +293,7 @@ impl View {
     }
 
     async fn take(&mut self, message: &str) {
-        let Ok(frame) = serde_json::from_str(message) else { return };
+        let Ok(frame) = json::from_str(message) else { return };
         match frame {
             BrowserClientFrame::Ack => self.drawn().await,
             BrowserClientFrame::Resize { width, height } => self.resize(Size::of(width, height)).await,

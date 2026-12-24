@@ -14,6 +14,7 @@ use crate::git::base::{account, has_work_to_merge, project_of, remote_base};
 use crate::git::remote::github;
 use crate::git::run::Tried;
 use crate::platform::changes::Actor;
+use crate::platform::json;
 use crate::platform::text::{head, secs};
 use crate::tasks::decide::PrApproval;
 use crate::tasks::repo::{self, Edit, put};
@@ -51,7 +52,7 @@ pub fn find_later(app: &App, task: &str) {
 async fn ask(app: &Inner, task: &Task, dir: &str, args: &[&str], limit: u64) -> Option<Value> {
     let account = account(app, task).ok()?;
     match gh(app, args, Call { cwd: Some(dir), account: account.as_deref(), limit: Some(secs(limit)), ..Call::default() }).await {
-        Ok(out) if out.ok() => serde_json::from_str(&out.stdout).ok(),
+        Ok(out) if out.ok() => json::from_str(&out.stdout).ok(),
         Ok(_) => None,
         Err(why) => {
             warn!("github", "couldn't ask GitHub about the pull request of task {}: {why}", task.id);
@@ -179,7 +180,7 @@ pub async fn view(app: &Inner, dir: &str, account: Option<&str>, which: &str, re
     args.extend(["--json", "state,headRefName,baseRefName,headRefOid,isCrossRepository,url"]);
     let out = gh(app, &args, Call { cwd: Some(dir), account, limit: Some(secs(30)), ..Call::default() }).await?;
     if out.ok() {
-        return serde_json::from_str(&out.stdout).map(Some).map_err(|_| format!("unexpected answer from gh: {}", head(out.stdout.trim(), 200)));
+        return json::from_str(&out.stdout).map(Some).map_err(|_| format!("unexpected answer from gh: {}", head(out.stdout.trim(), 200)));
     }
     match out.stderr.trim() {
         said if is_none(said) => Ok(None),

@@ -9,6 +9,8 @@ use serde_json::{Value, json};
 use super::RPC;
 use crate::contract;
 use crate::platform::config::{Args, process_env};
+use crate::platform::json;
+use crate::platform::lines::Lines;
 
 const LIVE_PORTS: &[u16] = &[7878, 7879];
 
@@ -96,7 +98,7 @@ pub async fn run(args: &[String]) -> u8 {
     let Some(name) = words.first() else { return fail(2, "usage: huntaway rpc <method> [json], or huntaway rpc --list") };
     let Some(method) = ours(name) else { return fail(2, &format!("no method {name} (huntaway rpc --list lists them)")) };
     let text = words.get(1).map_or("{}", String::as_str);
-    let mut payload: Value = match serde_json::from_str(text) {
+    let mut payload: Value = match json::from_str(text) {
         Ok(payload) => payload,
         Err(e) => return fail(2, &format!("{name} doesn't take that payload: {e}")),
     };
@@ -117,7 +119,7 @@ pub async fn ask(http: &reqwest::Client, base: &str, token: &str, name: &str, pa
     let body = format!("{}\n", json!({"_tag": "Request", "id": "1", "tag": name, "payload": payload, "headers": []}));
     let asked = http.post(format!("{base}/api/rpc")).bearer_auth(token).header("content-type", "application/ndjson").body(body);
     let text = asked.timeout(std::time::Duration::from_secs(10)).send().await.ok()?.text().await.ok()?;
-    let exit = text.lines().filter_map(|l| serde_json::from_str::<Value>(l).ok()).find(|m| m["_tag"] == "Exit")?;
+    let exit = text.lines().filter_map(|l| json::from_str::<Value>(l).ok()).find(|m| m["_tag"] == "Exit")?;
     (exit["exit"]["_tag"] == "Success").then(|| exit["exit"]["value"].clone())
 }
 
@@ -129,16 +131,15 @@ async fn call(url: reqwest::Url, token: &str, name: &str, payload: Value, stream
         Ok(answer) => answer,
         Err(e) => return gone(e),
     };
-    let mut rest: Vec<u8> = vec![];
+    let mut lines = Lines::default();
     loop {
         match answer.chunk().await {
-            Ok(Some(more)) => rest.extend_from_slice(&more),
+            Ok(Some(more)) => lines.add(&more),
             Ok(None) => return fail(1, "the server ended the call without an answer"),
             Err(e) => return gone(e),
         }
-        while let Some(at) = rest.iter().position(|b| *b == b'\n') {
-            let line: Vec<u8> = rest.drain(..=at).collect();
-            let Ok(message) = serde_json::from_slice::<Value>(&line) else { continue };
+        while let Some(line) = lines.next() {
+            let Ok(message) = json::from_slice::<Value>(line) else { continue };
             match message["_tag"].as_str().unwrap_or_default() {
                 "Chunk" => message["values"].as_array().into_iter().flatten().for_each(|v| println!("{v}")),
                 "Exit" => return ended(&message["exit"], streams),

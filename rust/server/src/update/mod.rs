@@ -20,6 +20,7 @@ use tokio::io::{AsyncBufReadExt, AsyncRead, BufReader};
 use crate::app::App;
 use crate::contract::types::{Deployed, RestartJob, RestartPhase, ServerStatus, UpdateRequest, UpdateResult, UpdatesFrom};
 use crate::error::{Error, Res, invalid, unavailable};
+use crate::platform::json;
 use crate::platform::lock::held;
 use crate::platform::proc::{Group, Out, code, on_path, proc};
 use crate::platform::text::{some, uuid};
@@ -218,7 +219,7 @@ fn pnpm(path: &str, src: &str) -> Vec<String> {
     if on_path(path, "pnpm") {
         return vec!["pnpm".into()];
     }
-    let package = std::fs::read_to_string(format!("{src}/package.json")).ok().and_then(|text| serde_json::from_str::<Package>(&text).ok());
+    let package = std::fs::read_to_string(format!("{src}/package.json")).ok().and_then(|text| json::from_str::<Package>(&text).ok());
     let pinned = package.and_then(|p| p.manager).unwrap_or_else(|| "pnpm".into());
     vec!["npx".into(), "--yes".into(), pinned.split('+').next().unwrap_or("pnpm").to_owned()]
 }

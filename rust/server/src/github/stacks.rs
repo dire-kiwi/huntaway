@@ -17,6 +17,7 @@ use crate::git::base::{account, project_of};
 use crate::git::run::Tried;
 use crate::git::stacks::base;
 use crate::platform::changes::Actor;
+use crate::platform::json;
 use crate::platform::row::Rows;
 use crate::platform::text::{secs, some};
 use crate::tasks::lanes::{stacked_below, stacked_levels};
@@ -109,7 +110,7 @@ impl<'a> Api<'a> {
     }
 }
 fn read<T: DeserializeOwned>(answer: &str) -> Option<T> {
-    serde_json::from_str(answer).ok()
+    json::from_str(answer).ok()
 }
 
 /// Links the task's pull request to that of the task it lands after, and those of the tasks that land after it to it.

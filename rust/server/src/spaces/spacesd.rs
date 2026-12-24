@@ -6,6 +6,7 @@ use axum::http::{HeaderMap, HeaderName, HeaderValue, StatusCode, header};
 use serde_json::{Value, json};
 
 use super::wire::{Fields, Message, refused_by, unframed};
+use crate::platform::json;
 use crate::platform::text::cut;
 
 /// Where a Space's spacesd is, and the token it takes.
@@ -217,9 +218,9 @@ fn answer_in(kind: &str, body: &str, id: i64) -> Result<Value, String> {
     let messages: Vec<Value> = if kind.contains("text/event-stream") {
         let body = body.replace("\r\n", "\n");
         let data = |event: &str| event.lines().filter_map(|l| l.strip_prefix("data:")).map(str::trim_start).collect::<Vec<_>>().join("\n");
-        body.split("\n\n").filter_map(|e| serde_json::from_str(&data(e)).ok()).collect()
+        body.split("\n\n").filter_map(|e| json::from_str(&data(e)).ok()).collect()
     } else {
-        serde_json::from_str(body).into_iter().collect()
+        json::from_str(body).into_iter().collect()
     };
     let each = messages.into_iter().flat_map(|m| if let Value::Array(all) = m { all } else { vec![m] });
     let Some(mut m) = each.into_iter().find(|m| m["id"] == id) else { return Err("Cua Driver's answer didn't parse".into()) };

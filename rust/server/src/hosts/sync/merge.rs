@@ -8,6 +8,7 @@ use serde_json::Value;
 
 use crate::contract::types::{SyncEntry, SyncLost};
 use crate::error::{Res, invalid};
+use crate::platform::json;
 use crate::platform::time;
 
 const MAX_LOST: usize = 10;
@@ -36,7 +37,7 @@ pub fn canon(v: &Value) -> String {
     }
 }
 pub fn parse(text: &str) -> Value {
-    serde_json::from_str(text).unwrap_or(Value::Null)
+    json::from_str(text).unwrap_or(Value::Null)
 }
 
 type Seen = BTreeMap<String, i64>;

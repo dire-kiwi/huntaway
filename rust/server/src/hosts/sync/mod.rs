@@ -18,6 +18,7 @@ use crate::app::App;
 use crate::contract::types::{SettingsSyncStatus, SyncEntry, SyncLost};
 use crate::error::{Error, Res, invalid, unavailable};
 use crate::platform::db::Tx;
+use crate::platform::json;
 use crate::platform::row::{Rows, json as to_json};
 use crate::platform::time;
 use crate::profiles::{self, configs};
@@ -59,7 +60,7 @@ fn rows(c: &Connection) -> Res<Rows_> {
         // As text, for a value may be anything.
         let (value, vv, lost, seen): (String, String, String, Option<String>) =
             json.query_row([&k.name], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))?;
-        let (Ok(vv), Ok(lost)) = (serde_json::from_str(&vv), serde_json::from_str::<Vec<SyncLost>>(&lost)) else {
+        let (Ok(vv), Ok(lost)) = (json::from_str(&vv), json::from_str::<Vec<SyncLost>>(&lost)) else {
             warn!("settings sync", "dropping the entry for {}, which can't be read", k.name);
             continue;
         };

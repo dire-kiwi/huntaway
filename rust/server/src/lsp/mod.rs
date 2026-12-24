@@ -24,6 +24,7 @@ use crate::app::{App, Inner};
 use crate::contract::types::LanguageServerTicket;
 use crate::error::{Res, unavailable};
 use crate::learning::files::uri;
+use crate::platform::json;
 use crate::platform::lock::held;
 use crate::platform::proc::{find_on_path, set_env};
 use crate::platform::text::{clip, random_hex};
@@ -101,7 +102,7 @@ pub struct State(Mutex<HashMap<String, Ticket>>);
 
 fn is_typescript7(repo: &str) -> bool {
     let package = std::fs::read_to_string(format!("{repo}/node_modules/typescript/package.json")).unwrap_or_default();
-    let version = serde_json::from_str::<Value>(&package).ok().and_then(|p| p["version"].as_str()?.split('.').next()?.parse::<u32>().ok());
+    let version = json::from_str::<Value>(&package).ok().and_then(|p| p["version"].as_str()?.split('.').next()?.parse::<u32>().ok());
     version.is_some_and(|major| major >= 7)
 }
 fn program(app: &Inner, name: &str, place: In, repo: &str) -> Option<String> {
@@ -140,7 +141,7 @@ fn rooted(message: String, t: &Ticket) -> String {
     if !message.contains("\"initialize\"") {
         return message;
     }
-    let Ok(mut said) = serde_json::from_str::<Value>(&message) else { return message };
+    let Ok(mut said) = json::from_str::<Value>(&message) else { return message };
     if said["method"] != "initialize" {
         return message;
     }

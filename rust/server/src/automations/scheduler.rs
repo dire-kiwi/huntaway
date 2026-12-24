@@ -12,6 +12,7 @@ use super::{Taken, changed, new_run, routines, zone};
 use crate::app::App;
 use crate::contract::types::{AutomationRunStatus as Status, RunSource, Trigger};
 use crate::error::Res;
+use crate::platform::json;
 use crate::platform::time;
 use crate::{error, projects, warn};
 
@@ -86,7 +87,7 @@ fn start(app: &App, a: Stored, taken: Taken, runs: Vec<Ran>, now: i64) -> JoinHa
     tokio::spawn(async move {
         let _taken = taken;
         for run in runs {
-            let delivery = run.payload.as_deref().and_then(|p| serde_json::from_str(p).ok());
+            let delivery = run.payload.as_deref().and_then(|p| json::from_str(p).ok());
             if let Err(e) = act(&app, &a, &run, delivery.as_ref(), now).await {
                 error!("automations", "automation {}: running it: {e}", a.id);
             }

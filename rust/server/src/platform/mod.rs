@@ -8,6 +8,8 @@ pub mod data_dir;
 pub mod db;
 pub mod events;
 pub mod identity;
+pub mod json;
+pub mod lines;
 pub mod lock;
 pub mod log;
 pub mod migrations;

@@ -15,6 +15,7 @@ use super::{on_localhost, server, show};
 use crate::app::{App, Inner};
 use crate::contract::types::{PortForward, TaskServer};
 use crate::error::{Error, Res, unavailable};
+use crate::platform::json;
 use crate::platform::lock::{Lock, held};
 use crate::platform::proc::{Group, code, proc, set_env};
 use crate::platform::row::Rows;
@@ -36,7 +37,7 @@ fn no(reason: impl Into<String>) -> Error {
     unavailable("tailcat", reason)
 }
 fn address_in(line: &str) -> Option<String> {
-    let said: Value = serde_json::from_str(line.trim()).ok()?;
+    let said: Value = json::from_str(line.trim()).ok()?;
     let address = said["listenAddr"].as_str()?;
     let rest = address.strip_prefix("tc").filter(|r| !r.is_empty())?;
     rest.chars().all(|c| c.is_ascii_alphanumeric() || "_-".contains(c)).then(|| address.to_owned())

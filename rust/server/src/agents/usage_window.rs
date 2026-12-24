@@ -13,6 +13,7 @@ use super::tokens::record_call;
 use crate::app::{App, Inner};
 use crate::contract::types::{Agent, AgentConfig};
 use crate::error::Res;
+use crate::platform::json;
 use crate::platform::time;
 use crate::profiles::configs;
 use crate::profiles::limits::shows_five_hour;
@@ -63,7 +64,7 @@ impl Watch {
 /// Reads Claude Code's word on its limits, and whether it told of a window of five hours, if it told of any.
 fn read_limits(app: &Inner, config: &str, stdout: &str) -> Res<Option<bool>> {
     let mut told = None;
-    let events = stdout.lines().filter_map(|l| serde_json::from_str::<Value>(l).ok()).filter(|v| v["type"] == "rate_limit_event");
+    let events = stdout.lines().filter_map(|l| json::from_str::<Value>(l).ok()).filter(|v| v["type"] == "rate_limit_event");
     for event in events {
         let info = &event["rate_limit_info"];
         usage::on_rate_limit(app, config, info)?;

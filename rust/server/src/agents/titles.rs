@@ -13,6 +13,7 @@ use super::{acp, codex};
 use crate::app::{App, Inner};
 use crate::contract::types::*;
 use crate::platform::changes::Actor;
+use crate::platform::json;
 use crate::platform::proc::proc;
 use crate::platform::row::Rows;
 use crate::platform::text::{some, uuid};
@@ -121,7 +122,7 @@ async fn ask_claude(app: &Inner, config: Option<&AgentConfig>, system: &str, inp
         Ok(out) => out,
         Err(why) => return (Err(why), None),
     };
-    let result = serde_json::from_str::<Value>(&out.stdout).ok().filter(|v| v["type"] == "result");
+    let result = json::from_str::<Value>(&out.stdout).ok().filter(|v| v["type"] == "result");
     let spent = result.as_ref().map(Spent::claude);
     let reply = match result {
         _ if !out.ok() => Err(format!("claude exited with exit status: {}: {}", out.code, out.stderr.trim())),

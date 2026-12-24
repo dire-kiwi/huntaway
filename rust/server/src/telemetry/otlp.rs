@@ -12,6 +12,7 @@ use regex::Regex;
 use serde_json::{Map, Value, json};
 
 use crate::app::App;
+use crate::platform::json;
 use crate::platform::time;
 
 pub const MOST: usize = 4 * 1024 * 1024;
@@ -47,7 +48,7 @@ pub fn codex_sends_own(toml: &str) -> bool {
     OTEL.as_ref().is_some_and(|r| r.is_match(toml))
 }
 pub fn claude_sends_own(settings: &str) -> bool {
-    let settings: Value = serde_json::from_str(settings).unwrap_or_default();
+    let settings: Value = json::from_str(settings).unwrap_or_default();
     settings["env"].as_object().into_iter().flatten().any(|(k, _)| k == "CLAUDE_CODE_ENABLE_TELEMETRY" || k.starts_with("OTEL_"))
 }
 
@@ -189,7 +190,7 @@ pub async fn take(State(app): State<App>, Path((run, signal)): Path<(String, Str
     }
     let unpacked = if text(header::CONTENT_ENCODING).contains("gzip") { gunzip(&body) } else { Some(body.to_vec()) };
     let Some(unpacked) = unpacked else { return no(StatusCode::PAYLOAD_TOO_LARGE, "over 4 MB") };
-    let Ok(sent) = serde_json::from_slice::<Value>(&unpacked) else { return no(StatusCode::BAD_REQUEST, "not JSON") };
+    let Ok(sent) = json::from_slice::<Value>(&unpacked) else { return no(StatusCode::BAD_REQUEST, "not JSON") };
     if let Err(e) = super::agent_events(&app, &run, rows(&sent, &time::now())) {
         crate::warn!("telemetry", "keeping run {run}'s events: {e}");
     }

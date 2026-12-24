@@ -9,6 +9,7 @@ use crate::app::Inner;
 use crate::contract::types::*;
 use crate::error::Res;
 use crate::platform::db::Tx;
+use crate::platform::json;
 use crate::platform::row::{Cols, Rows, json as to_json};
 use crate::platform::text::uuid;
 use crate::platform::time;
@@ -29,7 +30,7 @@ pub fn saved(c: &Connection, profile: &str) -> Res<Option<Rules>> {
         expiry_minutes: Option<i64>,
     }
     let text: Option<Option<String>> = c.one("SELECT approval_rules FROM profiles WHERE id = ?", [profile])?;
-    let found = text.flatten().and_then(|t| serde_json::from_str::<Saved>(&t).ok());
+    let found = text.flatten().and_then(|t| json::from_str::<Saved>(&t).ok());
     Ok(found.map(|s| Rules { rules: s.rules, expiry_minutes: s.expiry_minutes.unwrap_or(EXPIRY_MINUTES) }).filter(|r| r.expiry_minutes >= 0))
 }
 pub fn view(saved: Option<Rules>) -> ApprovalRulesView {

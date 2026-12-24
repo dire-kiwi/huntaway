@@ -15,6 +15,7 @@ use super::cua::{self, Env, LOCKERS, own_env, session_env};
 use crate::agents::adapter::Process;
 use crate::app::{App, Inner};
 use crate::contract::types::{DesktopCheckInstalled, DesktopCheckInstalledSource, DesktopDriverStatus, DesktopDriverStatusState};
+use crate::platform::json;
 use crate::platform::lock::held;
 use crate::platform::proc::{find_on_path, proc, set_env};
 use crate::platform::text::{secs, tail};
@@ -70,7 +71,7 @@ impl Running {
         let (pending, errors) = (Pending::new(Mutex::new(Ok(HashMap::new()))), Arc::new(Mutex::new(String::new())));
         let (answers, said) = (pending.clone(), errors.clone());
         let line = move |line: String| {
-            let Ok(mut v) = serde_json::from_str::<Value>(&line) else { return };
+            let Ok(mut v) = json::from_str::<Value>(&line) else { return };
             let Some(id) = v["id"].as_i64().filter(|_| v.get("method").is_none()) else { return };
             let waiting = held(&answers).as_mut().ok().and_then(|p| p.remove(&id));
             if let Some(waiting) = waiting {

@@ -26,6 +26,7 @@ use crate::error::{Res, invalid};
 use crate::platform::config::Config;
 use crate::platform::db::Tx;
 use crate::platform::identity::Identity;
+use crate::platform::json;
 use crate::platform::lock::held;
 use crate::platform::row::Rows;
 use crate::platform::text::{clip, some};
@@ -329,7 +330,7 @@ struct Inflight {
     at: String,
 }
 fn inflight(c: &Connection) -> Res<Option<Inflight>> {
-    Ok(get(c, INFLIGHT)?.and_then(|text| serde_json::from_str(&text).ok()))
+    Ok(get(c, INFLIGHT)?.and_then(|text| json::from_str(&text).ok()))
 }
 fn between_ids(c: &Connection, b: &Inflight) -> Res<Vec<String>> {
     c.list("SELECT row FROM telemetry_outbox WHERE target = ? AND id BETWEEN ? AND ? ORDER BY id", (&b.target, b.first, b.last))

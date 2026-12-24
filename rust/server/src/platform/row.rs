@@ -11,6 +11,7 @@ use serde::de::{DeserializeOwned, DeserializeSeed, Deserializer, IntoDeserialize
 use serde::forward_to_deserialize_any;
 
 use crate::error::{Res, defect};
+use crate::platform::json;
 
 /// Reading a connection's rows.
 pub trait Rows {
@@ -227,7 +228,7 @@ impl ColDe<'_> {
     }
 
     fn json(&self) -> Result<serde_json::Value, De> {
-        serde_json::from_str(self.text()?).map_err(err)
+        json::from_str(self.text()?).map_err(err)
     }
 }
 

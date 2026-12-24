@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::contract::types::Agent;
+use crate::platform::json;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -126,7 +127,7 @@ impl Spent {
         Self { agent, models: BTreeMap::from([(model.to_owned(), Counts::codex(&usage["total"]))]) }
     }
     pub fn claude_stream(stdout: &str) -> Option<Self> {
-        let results = stdout.lines().rev().filter(|l| l.contains("\"result\"")).filter_map(|l| serde_json::from_str::<Value>(l).ok());
+        let results = stdout.lines().rev().filter(|l| l.contains("\"result\"")).filter_map(|l| json::from_str::<Value>(l).ok());
         results.into_iter().find(|v| v["type"] == "result").map(|v| Self::claude(&v))
     }
 }

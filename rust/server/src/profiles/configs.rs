@@ -15,6 +15,7 @@ use crate::contract::types::{Agent, AgentConfig, AgentConfigPatch, ConflictReaso
 use crate::error::{Res, conflict, invalid, not_found};
 use crate::platform::config::expand;
 use crate::platform::db::Tx;
+use crate::platform::json;
 use crate::platform::row::{Cols, Rows, json as to_json};
 use crate::platform::text::{some, uuid};
 use crate::platform::time;
@@ -53,7 +54,7 @@ pub fn keys(c: &Connection, id: &str) -> Res<Keys> {
 }
 
 pub fn settings_base_url(text: &str) -> Option<String> {
-    let settings: serde_json::Value = serde_json::from_str(text).ok()?;
+    let settings: serde_json::Value = json::from_str(text).ok()?;
     let url = settings["env"]["ANTHROPIC_BASE_URL"].as_str()?.trim();
     let rest = url.split_once("://").filter(|(s, _)| s.eq_ignore_ascii_case("http") || s.eq_ignore_ascii_case("https"))?.1;
     (!rest.is_empty() && !rest.starts_with('/')).then(|| url.trim_end_matches('/').to_owned())

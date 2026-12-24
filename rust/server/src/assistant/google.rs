@@ -11,6 +11,7 @@ use crate::agents::tools;
 use crate::app::Inner;
 use crate::contract::types::*;
 use crate::error::{Error, Res};
+use crate::platform::json;
 use crate::platform::proc::on_path;
 use crate::platform::text::{secs, some};
 
@@ -21,7 +22,7 @@ pub async fn token_request(http: &reqwest::Client, uri: &str, form: &[(&str, &st
         format!("reaching {uri}: {why}")
     })?;
     let status = answer.status();
-    let said: Option<TokenAnswer> = answer.text().await.ok().and_then(|text| serde_json::from_str(&text).ok());
+    let said: Option<TokenAnswer> = answer.text().await.ok().and_then(|text| json::from_str(&text).ok());
     match said {
         Some(said) if status.is_success() => Ok(said),
         said => Err(token_error(status.as_u16(), said.as_ref())),
@@ -36,7 +37,7 @@ fn file_state(path: String) -> GoogleFile {
     GoogleFile { exists: mode_of(&path).is_some(), private, path }
 }
 fn read_credentials(file: &str) -> Option<Credentials> {
-    serde_json::from_str(&std::fs::read_to_string(file).ok()?).ok()
+    json::from_str(&std::fs::read_to_string(file).ok()?).ok()
 }
 fn accounts(dir: &str) -> Vec<GoogleAccount> {
     let names = std::fs::read_dir(dir).into_iter().flatten().flatten().filter_map(|e| e.file_name().into_string().ok());
@@ -84,7 +85,7 @@ fn read(app: &Inner, profile: &str) -> Res<GoogleStatus> {
 /// Has Google take the refresh token that an account has.
 async fn verify(app: &Inner, file: &str, client_secret: Option<&str>) -> Result<(), String> {
     let text = std::fs::read_to_string(file).map_err(|e| format!("reading {file}: {e}"))?;
-    let kept: Credentials = serde_json::from_str(&text).unwrap_or_default();
+    let kept: Credentials = json::from_str(&text).unwrap_or_default();
     let refresh = kept.refresh_token.ok_or("its credentials have no refresh token")?;
     let client = client_secret.and_then(|f| read_client(&std::fs::read_to_string(f).ok()?).ok());
     let id = kept.client_id.or_else(|| client.as_ref().map(|c| c.id.clone())).ok_or("no client id")?;

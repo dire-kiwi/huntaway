@@ -14,6 +14,7 @@ use super::login;
 use crate::app::{App, Inner};
 use crate::contract::types::{Agent, AgentConfig, Usage, UsageAccount, UsageLimit};
 use crate::error::Res;
+use crate::platform::json;
 use crate::platform::text::{head, plural, some};
 use crate::platform::time;
 
@@ -96,11 +97,11 @@ async fn answer(request: RequestBuilder, what: &str) -> Result<(u16, String), St
     }
 }
 fn told(text: &str) -> String {
-    let error: Value = serde_json::from_str(text).unwrap_or_default();
+    let error: Value = json::from_str(text).unwrap_or_default();
     error["error"]["message"].as_str().map(|m| format!(": {m}")).unwrap_or_default()
 }
 fn json_of(text: &str) -> Result<Value, String> {
-    serde_json::from_str(text).map_err(|e| format!("Bad usage response: {e}"))
+    json::from_str(text).map_err(|e| format!("Bad usage response: {e}"))
 }
 
 async fn of_claude(app: &Inner, config: &AgentConfig) -> Result<Fetched, String> {
@@ -109,7 +110,7 @@ async fn of_claude(app: &Inner, config: &AgentConfig) -> Result<Fetched, String>
         let there = std::path::Path::new(&file).exists();
         return Err(if there { format!("Can't read {file}") } else { format!("No Claude login in {}", claude_dir(&config.config_dir, &app.config.home)) });
     };
-    let login: Value = serde_json::from_str(&text).map_err(|e| format!("Can't parse {file}: {e}"))?;
+    let login: Value = json::from_str(&text).map_err(|e| format!("Can't parse {file}: {e}"))?;
     let oauth = &login["claudeAiOauth"];
     if oauth.is_null() {
         return Err("Not signed in with a Claude subscription".into());
@@ -127,7 +128,7 @@ async fn of_claude(app: &Inner, config: &AgentConfig) -> Result<Fetched, String>
 
 async fn of_proxy(request: RequestBuilder, key: &str) -> Result<Value, String> {
     let (status, body) = answer(request.bearer_auth(key), "Proxy").await?;
-    let value: Option<Value> = serde_json::from_str(&body).ok();
+    let value: Option<Value> = json::from_str(&body).ok();
     if !(200..300).contains(&status) {
         let error = value.as_ref().and_then(|v| v["error"].as_str()).unwrap_or_else(|| head(&body, 200));
         let hint = if error.contains("remote management disabled") { " (set management.allow-remote: true in its config.yaml)" } else { "" };

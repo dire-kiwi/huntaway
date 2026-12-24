@@ -10,6 +10,7 @@ use serde_json::Value;
 use crate::contract::types::{Task, TaskFilter, TaskKind};
 use crate::error::{Res, defect, not_found};
 use crate::platform::db::Tx;
+use crate::platform::json;
 use crate::platform::row::{Cols, Rows, json};
 
 /// A task's columns that are not of the `Task` as it is told, or are worked out here.
@@ -277,7 +278,7 @@ pub fn finished_last(c: &Connection, project: &str) -> Res<HashSet<String>> {
 pub fn configs(c: &Connection, profile: &str, project: Option<&str>) -> Res<Vec<String>> {
     let ids = |sql: &str, id: &str| -> Res<Vec<String>> {
         let text: Option<String> = c.one(sql, [id])?;
-        Ok(text.and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default())
+        Ok(text.and_then(|t| json::from_str(&t).ok()).unwrap_or_default())
     };
     let mut own = match project {
         Some(id) => ids("SELECT claude_config_ids FROM projects WHERE id = ?", id)?,
@@ -386,7 +387,7 @@ pub struct Lost {
 }
 pub fn lost_background(c: &Connection, task: &str) -> Res<Vec<Lost>> {
     let text: Option<String> = c.one("SELECT lost_background FROM tasks WHERE id = ?", [task])?;
-    Ok(text.and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default())
+    Ok(text.and_then(|t| json::from_str(&t).ok()).unwrap_or_default())
 }
 pub fn set_lost_background(c: &Connection, task: &str, lost: &[Lost]) -> Res<()> {
     let last = &lost[lost.len().saturating_sub(10)..];

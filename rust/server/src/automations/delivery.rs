@@ -11,6 +11,7 @@ use serde_json::{Map, Value, json};
 
 use super::schedule::{local, now_text};
 use crate::contract::types::{Filter, FilterOp};
+use crate::platform::json;
 use crate::platform::text::{head, some};
 
 pub const MAX_VALUE_CHARS: usize = 20_000;
@@ -62,8 +63,8 @@ impl Delivery {
         }
         let is_form = hs.get("content-type").and_then(Value::as_str).is_some_and(|t| t.starts_with("application/x-www-form-urlencoded"));
         let text = || json!(String::from_utf8_lossy(body));
-        let parsed = serde_json::from_slice(body).unwrap_or_else(|_| {
-            let inner = || serde_json::from_str(form(body).get("payload")?.as_str()?).ok();
+        let parsed = json::from_slice(body).unwrap_or_else(|_| {
+            let inner = || json::from_str(form(body).get("payload")?.as_str()?).ok();
             if is_form {
                 inner().unwrap_or_else(text)
             } else if body.is_empty() {

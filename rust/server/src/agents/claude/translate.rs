@@ -7,6 +7,7 @@ use super::state::{Call, Draft, Early, Job, State, same_session};
 use super::subagents;
 use super::tools::{TurnResult, fields, give, is_truncated, json_text, result_text, str_of, string, turn_result, uint};
 use crate::agents::models::model_name;
+use crate::platform::json;
 use crate::threads::store::{Meta, Written, text};
 
 const REPL_TOOL: &str = "REPL";
@@ -80,7 +81,7 @@ pub enum Problem {
 
 /// Reads a line, as far as its kind and what must be in it.
 pub fn decode(line: &str) -> Result<Value, Problem> {
-    let Some(v) = serde_json::from_str::<Value>(line).ok().filter(Value::is_object) else { return Err(Problem::NotJson) };
+    let Some(v) = json::from_str::<Value>(line).ok().filter(Value::is_object) else { return Err(Problem::NotJson) };
     if v.get("method").is_some() {
         return Err(Problem::Codex);
     }

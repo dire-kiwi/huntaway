@@ -21,6 +21,7 @@ use crate::git::base::{account, project_of, remote_base};
 use crate::git::remote::{is_github, push_repo};
 use crate::git::run::Tried;
 use crate::platform::db::Tx;
+use crate::platform::json;
 use crate::platform::proc::Out;
 use crate::platform::row::{Cols, Rows};
 use crate::platform::text::secs;
@@ -165,7 +166,7 @@ pub async fn graphql(app: &Inner, account: Option<&str>, host: &str, query: &str
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
     let out = gh(app, &args, Call { account, ..Call::default() }).await?;
     // gh prints the answer of a query with errors too, and exits with 1.
-    serde_json::from_str(&out.stdout).ok().filter(Value::is_object).ok_or_else(|| gh_error(&out))
+    json::from_str(&out.stdout).ok().filter(Value::is_object).ok_or_else(|| gh_error(&out))
 }
 
 /// The pull request as GitHub has it now.

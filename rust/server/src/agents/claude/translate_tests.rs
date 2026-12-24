@@ -219,6 +219,8 @@ fn a_turn_ends_with_what_it_came_to() {
 #[test]
 fn lines_that_are_not_for_the_thread_are_told_apart() {
     assert_eq!(decode("hello"), Err(Problem::NotJson));
+    // One with a text cut in the middle of an emoji still ends the turn.
+    assert_eq!(decode(r#"{"type":"result","result":"cut \ud83d"}"#).unwrap()["result"], "cut \u{fffd}");
     assert_eq!(decode(r#"{"method":"x"}"#), Err(Problem::Codex));
     assert_eq!(decode(r#"{"type":"system","subtype":"status"}"#), Err(Problem::Ignored));
     assert_eq!(decode(r#"{"type":"system","subtype":"new"}"#), Err(Problem::Unknown("system/new".into())));

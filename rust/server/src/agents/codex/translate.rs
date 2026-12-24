@@ -8,6 +8,7 @@ use super::items::{BOARD_TOOLS, MODEL, list, own_thread, shown_at_start, subagen
 use crate::agents::access::BOARD_SERVERS;
 use crate::agents::claude::tools::{RESULT_MAX, TurnResult, fields, give, str_of, truncate, turn_result, uint};
 use crate::agents::claude::translate::Problem;
+use crate::platform::json;
 use crate::threads::store::{Meta, Written, patched, write_id};
 
 /// What the adapter passes on of what the app-server says.
@@ -57,7 +58,7 @@ impl Line {
 }
 
 pub fn decode(line: &str) -> Result<Line, Problem> {
-    let Some(mut v) = serde_json::from_str::<Value>(line).ok().filter(Value::is_object) else { return Err(Problem::NotJson) };
+    let Some(mut v) = json::from_str::<Value>(line).ok().filter(Value::is_object) else { return Err(Problem::NotJson) };
     let id_like = |v: &Value| v.is_number() || v.is_string();
     let Some(method) = v["method"].as_str().map(str::to_owned) else {
         return match &v["type"] {
