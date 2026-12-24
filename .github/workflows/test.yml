@@ -1,6 +1,7 @@
 # Runs the checks and tests on each pull request: `pnpm check` (format, lint, type check and Effect's rules over the
 # workspace), `pnpm test` (the server's and the packages' tests), the server's whole-process tests (`pnpm test:e2e`),
-# the browser checks in apps/web/tests/ui against a test server, and `cargo test` for ia-shim (rust/shim).
+# the browser checks in apps/web/tests/ui against a test server, and `cargo test` for ia-shim (rust/shim) and for the Rune
+# phone app (apps/android).
 # It needs no secrets, so pull requests from forks run it too.
 #
 # A run tests a tree (the files of the commit it checks out), and a tree that a run has passed isn't tested again: the
@@ -102,6 +103,46 @@ jobs:
       # Each test binary runs in a TMPDIR of its own and fails if it leaves anything in it (.cargo/test-runner).
       - name: cargo test
         run: cargo test --locked
+
+  # The Rune phone app, a Cargo workspace of its own built with Cranelift (apps/android/README.md). Its screens' tests run
+  # headless, with no emulator and no GPU; the APK is built by hand with apps/android/scripts/android.sh.
+  android:
+    needs: tree
+    if: needs.tree.outputs.skip != 'true'
+    runs-on: *runs-on
+    timeout-minutes: 30
+    env:
+      CARGO_INCREMENTAL: "0"
+      SCCACHE_DISABLE: "1"
+    defaults:
+      run:
+        working-directory: apps/android
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          clean: ${{ runner.environment == 'github-hosted' }}
+
+      - name: Tidy the checkout
+        if: runner.environment == 'self-hosted'
+        run: *tidy
+
+      # The nightly, Cranelift and the rest that rust-toolchain.toml names.
+      - name: Rust toolchain
+        run: rustup toolchain install
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        if: runner.environment == 'github-hosted'
+        with:
+          workspaces: apps/android
+
+      - name: cargo fmt
+        run: cargo fmt --all --check
+
+      - name: cargo clippy
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+
+      - name: cargo test
+        run: cargo test --workspace --locked
 
   # `pnpm check`: format, lint, type check and Effect's rules over the whole workspace, with the lockfile checked
   # against the manifests (pnpm install in CI won't change it).
@@ -223,7 +264,7 @@ jobs:
 
   # Records that this run's tree passed, for `tree` in later runs: it runs only when every job above succeeded.
   green:
-    needs: [tree, rust, check, test, e2e, ui]
+    needs: [tree, rust, android, check, test, e2e, ui]
     if: needs.tree.outputs.skip != 'true' && needs.tree.outputs.tree != ''
     runs-on: ubuntu-latest
     timeout-minutes: 5

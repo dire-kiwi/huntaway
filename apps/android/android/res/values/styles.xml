@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- What is there before the first frame: the app is dark whatever the phone's theme. -->
+    <color name="background">#0f0f13</color>
+    <style name="Huntaway" parent="@android:style/Theme.DeviceDefault.NoActionBar">
+        <item name="android:windowBackground">@color/background</item>
+    </style>
+</resources>

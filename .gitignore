@@ -22,3 +22,6 @@ coverage/
 /apps/mobile/.expo
 /apps/mobile/android
 /apps/mobile/ios
+
+# The Rune phone app: its build, and the tools scripts/android.sh fetches (apps/android/README.md).
+/apps/android/target

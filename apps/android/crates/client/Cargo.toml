@@ -1,0 +1,14 @@
+[package]
+name = "huntaway-client"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+rustix = { version = "1", default-features = false, features = ["std", "event"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+serde = { version = "1", features = ["derive"] }
+# From 1.0.147 it writes floats with SSE2 that Cranelift has not: the app aborts at the first one on x86_64.
+serde_json = ">=1.0.140, <1.0.147"
+tungstenite = "0.30"
+webpki-roots = "1"

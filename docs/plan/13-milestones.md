@@ -189,6 +189,9 @@ it has yet to get back is a task each, listed in [09-frontend.md](09-frontend.md
 and an APK in releases, several boards, Expo push and lock-screen answers, sharing and attachments,
 and one thread model for both apps.
 
+HE-177 drew the same screens again in Rust with Rune, compiled by Cranelift, as a second app beside it (`apps/android`,
+[09-frontend.md](09-frontend.md#the-phone-app-drawn-with-rune)). Which of the two is kept is the user's to decide.
+
 ## After the port: work across repositories
 
 One task per repository, made together as a set on one branch, with only the lead's agent working
