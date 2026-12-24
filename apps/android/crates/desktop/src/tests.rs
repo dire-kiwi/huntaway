@@ -16,6 +16,7 @@ use crate::scenes::{self, LAPTOP, SCENES, STUDIO, TASK, change, task_ref};
 use crate::state::{Look, Over, Phase, State, TaskRef};
 use crate::{SIZE, composer, details, thread};
 
+mod files;
 mod parts;
 mod talk;
 mod write;
@@ -221,14 +222,10 @@ fn every_scene_draws_with_keys_of_its_own_and_names_for_its_controls() {
         assert!(rt.duplicate_keys().is_empty(), "{name}: {:?}", rt.duplicate_keys());
         for e in rt.elements() {
             let control = matches!(e.role, "button" | "link" | "tab" | "switch" | "radio" | "checkbox" | "textbox" | "textinput");
-            // What a secret field is called isn't told to a test either.
-            assert!(
-                !control || e.key.as_deref() == Some("asana/token") || e.accessible_name.is_some() || e.label.is_some(),
-                "{name}: {} ({}, {:?}) has no name",
-                e.path,
-                e.role,
-                e.key
-            );
+            // What a secret field is called isn't told to a test either, and Rune hides a diff's + from assistive
+            // technology until its line is pointed at.
+            let known = matches!(e.key.as_deref(), Some("asana/token" | "plus"));
+            assert!(!control || known || e.accessible_name.is_some() || e.label.is_some(), "{name}: {} ({}, {:?}) has no name", e.path, e.role, e.key);
         }
     });
 }

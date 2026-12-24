@@ -121,6 +121,26 @@ pub(crate) const SCENES: &[Scene] = &[
     ("task-rewound", parts::rewinds),
     ("rewind-which", parts::rewind_which),
     ("rewind-ask", parts::rewind_ask),
+    ("changes", files::changed),
+    ("changes-light", |s| {
+        files::changed(s);
+        s.look = Look::Light;
+    }),
+    ("changes-split", files::split),
+    ("changes-comments", files::commented),
+    ("changes-review", files::listed),
+    ("changes-beside", |s| {
+        files::listed(s);
+        s.beside = true;
+    }),
+    ("changes-composer", files::sends_comments),
+    ("code", files::readme),
+    ("code-file", files::file),
+    ("code-symbol", files::symbol),
+    ("code-symbol-light", |s| {
+        files::symbol(s);
+        s.look = Look::Light;
+    }),
     ("thread-agents", talk::agents),
     ("thread-agents-open", talk::agents_open),
     ("thread-agents-menu", talk::agents_menu),
@@ -340,6 +360,7 @@ macro_rules! read {
     };
 }
 
+pub(crate) mod files;
 mod parts;
 mod talk;
 pub(crate) use parts::turns;

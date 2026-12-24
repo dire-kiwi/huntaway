@@ -16,6 +16,8 @@ src/shell.rs       sidebar | board | task, what stands over them, and the keys
 src/sidebar.rs     profiles, projects, the search for one, "This app"
 src/board.rs       the columns, the cards, and what moving one does
 src/task.rs        a task over the board or beside it; thread.rs, tools.rs, requests.rs and composer.rs are its thread
+src/changes.rs     a task's changes and the comments on them; code.rs its files; tree.rs the files beside either
+src/saved.rs       what is written and not sent, in a file only you can read, for the next launch
 src/connect.rs     finding a board and pairing with it; keep.rs keeps its link in the system's keyring
 src/ui.rs          the building blocks; theme.rs the colours, icons.rs the icons (Lucide's, assets/LICENSE-lucide)
 src/scenes.rs      the app's states on a made-up board, for pictures and tests
@@ -53,6 +55,10 @@ The web board's, for what is here: `c` New task, `/` search tasks, `g` or Ctrl+K
 and the last profile, `1`–`9` answer the question that waits, Escape closes what is open. In the composer, Enter sends,
 Shift+Enter starts a line, Alt+Enter queues, and Shift+Tab changes the permission mode.
 
+In Changes, `j` and `k` go from file to file, `t` finds one, `n` comments on the picked lines, `|` puts the diff side by
+side, and Escape goes back to all the files. After a click in the diff the arrow keys move a line at a time, and Enter
+comments on it. In Code, `t` finds a file, Alt+← goes back, and Escape closes the panel at the right.
+
 ## Checking it
 
 - `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings` and `cargo test --workspace`.
@@ -71,7 +77,7 @@ Shift+Enter starts a line, Alt+Enter queues, and Shift+Tab changes the permissio
 
 ## What differs from the web app
 
-Not here yet: settings, terminals, the Changes and Code tabs, documents and plugins' pages, the assistant's brief and
+Not here yet: settings, terminals, documents and plugins' pages, the assistant's brief and
 routines, the editors of workflows and automations, Analytics, the Guide, Threads and the triage view. Of what is
 here:
 
@@ -90,6 +96,6 @@ here:
   the focus. A task that was moved or deleted meanwhile isn't asked about.
 - A review is marked read once its task is open in the window that has the focus; the web asks only that it can be seen.
 - What a refused change of a task says is under the open task's header.
-- The composer's lists of commands and of projects and tasks are over its field, not at the caret. A message that is being
-  written is kept while the app runs, not for the next launch.
+- The composer's lists of commands and of projects and tasks are over its field, not at the caret.
+- Back in the Code tab also goes to the README that a folder opened with.
 - A picture or a file is saved with the system's dialog, where the web downloads it.

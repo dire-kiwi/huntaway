@@ -7,6 +7,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use huntaway_client::logic::board::unread_in_review;
+use huntaway_client::logic::comments::Review;
 use huntaway_client::logic::kanban::Scope;
 use huntaway_client::logic::message::Attached;
 use huntaway_client::logic::relations::Relations;
@@ -14,11 +15,12 @@ use huntaway_client::logic::rows;
 use huntaway_client::logic::time::Zone;
 use huntaway_client::model::{Host, Project, Task};
 use huntaway_client::{Board, BoardLink, CallError, Client, Pending, ThreadView};
-use rune::{PopupMenuRequest, Tx, Waker};
+use rune::{Key, KeyEvent, Mods, PopupMenuRequest, Tx, Waker};
 use serde_json::{Value, json};
 
 use crate::pick::{self, Pick};
 use crate::prefs::Prefs;
+use crate::saved::Written;
 use crate::{
     attach, board, composer, connect, details, dialogs, dictate, google, links, memory, new_task, reads, requests, rewind, rules, sidebar, task, thread,
 };
@@ -174,6 +176,11 @@ pub struct State {
     pub task: task::Ui,
     pub thread: thread::Ui,
     pub composer: composer::Ui,
+    /// The comments on a task's changes that weren't sent yet.
+    pub comments: HashMap<TaskRef, Review>,
+    pub changes: crate::changes::Ui,
+    pub code: crate::code::Ui,
+    pub saved: crate::saved::Saved,
     pub dictation: dictate::Ui,
     pub pictures: attach::Pictures,
     pub requests: requests::Ui,
@@ -233,6 +240,8 @@ impl State {
     /// Lets go of the board and all that showed it.
     pub fn leave_board(&mut self) {
         let old = std::mem::take(self);
+        // What was being written is for whoever comes back to that board.
+        let written = Written::of(&old);
         *self = Self {
             boards: old.boards,
             look: old.look,
@@ -244,6 +253,7 @@ impl State {
             zone: old.zone,
             ..Self::default()
         };
+        written.put(self);
         connect::enter(self);
     }
 
@@ -351,6 +361,8 @@ impl State {
             self.task.left();
             self.memory.left();
             self.thread.left();
+            self.changes.left();
+            self.code.left();
         }
     }
 
@@ -360,10 +372,16 @@ impl State {
         self.task.left();
         self.memory.left();
         self.thread.left();
+        self.changes.left();
+        self.code.left();
     }
 
-    /// Out of what is read of the open task: a subagent's thread, then the task.
+    /// Out of what is read of the open task: a file or a panel of its tabs, a subagent's thread, then the task.
     pub fn leave_task(&mut self, tx: &mut Tx) {
+        let out = KeyEvent { key: Key::Escape, mods: Mods::NONE };
+        if crate::changes::on_key(self, &out, tx) || crate::code::on_key(self, &out, tx) {
+            return;
+        }
         if self.open.clone().is_none_or(|t| !crate::agents::back(self, &t)) {
             self.close_task(tx);
         }
@@ -479,7 +497,8 @@ impl State {
         }
         changed |= connect::poll(self);
         changed |= self.copied.take_if(|(_, until)| *until <= now).is_some();
-        let Some(client) = self.client.clone() else { return changed };
+        crate::saved::follow(self, now, tx);
+        let Some(client) = self.client.clone() else { return changed | self.follow_files(now) };
         let board = client.board();
         if board.revision != self.board.revision {
             self.board = board;
@@ -498,6 +517,7 @@ impl State {
         changed |= links::poll(self, now, tx) | crate::dictate::poll(self, tx);
         self.pictures.tidy(now);
         changed |= self.sync_reads(now, tx);
+        changed |= self.follow_files(now);
         changed |= self.close_over_gone();
         changed |= self.ask_unmerged(tx);
         self.mark_seen();
@@ -512,6 +532,10 @@ impl State {
             }
         }
         changed
+    }
+
+    fn follow_files(&mut self, now: i64) -> bool {
+        crate::changes::follow(self, now) | crate::code::follow(self)
     }
 
     /// Loads a page of the open thread's older items.

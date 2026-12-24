@@ -38,6 +38,10 @@ pub struct Prefs {
     pub folds: BTreeMap<String, bool>,
     /// What an assistant is done with isn't listed.
     pub hides_tracked: bool,
+    /// Diffs are side by side.
+    pub split: bool,
+    /// The files that git ignores are listed too.
+    pub ignored: bool,
 }
 
 impl Prefs {

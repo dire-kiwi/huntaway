@@ -4,6 +4,8 @@
 use std::collections::HashMap;
 
 use huntaway_client::logic::board::background_idle;
+use huntaway_client::logic::comments::{Comment, with_comments};
+use huntaway_client::logic::files::base_name;
 use huntaway_client::logic::kanban::can_run_agents;
 use huntaway_client::logic::message::{split_attachments, with_attachments};
 use huntaway_client::logic::modes::{MODES, mode_label};
@@ -22,7 +24,7 @@ use crate::requests::inherited;
 use crate::state::{Over, State, TaskRef};
 use crate::theme::{self, type_};
 use crate::thread::{self, COLUMN};
-use crate::{dictate, icons, models, review, rewind, ui};
+use crate::{changes, dictate, icons, models, review, rewind, task, ui};
 
 /// The modes Shift+Tab goes round.
 const ROUND: [&str; 4] = ["default", "acceptEdits", "auto", "plan"];
@@ -52,6 +54,11 @@ impl Ui {
         self.drafts.entry(t.clone()).or_default()
     }
 
+    /// Those with something in them.
+    pub fn written(&self) -> impl Iterator<Item = (&TaskRef, &Draft)> {
+        self.drafts.iter().filter(|(_, d)| !d.edit.text.is_empty() || !d.files.ready.is_empty())
+    }
+
     #[cfg(test)]
     pub fn text(&self, t: &TaskRef) -> &str {
         self.drafts.get(t).map_or("", |d| &d.edit.text)
@@ -76,13 +83,14 @@ fn starts_empty(s: &State, task: &Task) -> bool {
 fn send(s: &mut State, t: &TaskRef, queue: bool) {
     let Some(task) = s.task(t).cloned() else { return };
     let empty = starts_empty(s, &task);
+    let comments = s.comments.get(t).map(|r| r.comments.clone()).unwrap_or_default();
     let draft = s.composer.draft(t);
     if rewind::is_command(&draft.edit.text) {
         draft.edit = TextEdit::default();
         return rewind::open(s, t, None);
     }
     let (sent, files) = (draft.edit.text.clone(), draft.files.paths());
-    let body = with_attachments(sent.trim(), &files);
+    let body = with_attachments(&with_comments(&sent, &comments), &files);
     if draft.sending.busy() || draft.files.uploading() || (body.is_empty() && !empty) || s.client.is_none() {
         return;
     }
@@ -99,10 +107,13 @@ fn send(s: &mut State, t: &TaskRef, queue: bool) {
                 draft.edit.replace_text(left);
             }
             draft.files.sent(&files);
+            changes::comment(s, &to, |r| r.sent(&comments));
             tx.scroll_to_bottom(thread::list_key(&to));
         }
     };
     action::run(s, &t.host, "tasks.send", payload, move |s| &mut s.composer.draft(&at).sending, done);
+    // What comes of it is in the thread.
+    s.task.tab = Some(task::Tab::Thread);
 }
 
 fn stop(s: &mut State, t: &TaskRef) {
@@ -233,9 +244,11 @@ fn stop_title(task: &Task) -> &'static str {
     }
 }
 
-fn placeholder(s: &State, task: &Task) -> &'static str {
+fn placeholder(s: &State, task: &Task, comments: usize) -> &'static str {
     let typed = |of: &str| task.kind == "task" && task.task_type.as_deref() == Some(of);
     match () {
+        () if comments == 1 => "Add a message to the comment, or press Enter to send it…",
+        () if comments > 1 => "Add a message to the comments, or press Enter to send them…",
         () if working(task) && task.steerable => "Message the agent: it reads it after its current step, or Alt+Enter to queue it for after its turn…",
         () if working(task) && task.queued_message.is_some() => "Add to the queued message…",
         () if working(task) => "Queue a message for when the agent finishes…",
@@ -251,12 +264,49 @@ fn placeholder(s: &State, task: &Task) -> &'static str {
     }
 }
 
+/// The comments on the changes that go with the message.
+fn commented(comments: &[Comment]) -> Option<El> {
+    let how = match comments.len() {
+        0 => return None,
+        1 => "A comment on the diff, sent with this message".to_owned(),
+        n => format!("{n} comments on the diff, sent with this message"),
+    };
+    let chips = comments.iter().map(|c| {
+        let at = format!("{}:{}", base_name(&c.on.path), c.on.at.line);
+        let gone = c.id.clone();
+        let close = ui::icon_button(format!("commented/{gone}/delete"), "Remove the comment", &icons::X, 18.0).on_press(move |s: &mut State| {
+            if let Some(t) = s.open.clone() {
+                changes::comment(s, &t, |r| r.remove(std::slice::from_ref(&gone)));
+            }
+        });
+        row()
+            .key(format!("commented/{}", c.id))
+            .max_w(320.0)
+            .items_center()
+            .gap(6.0)
+            .h(24.0)
+            .pl(8.0)
+            .pr(3.0)
+            .radius(6.0)
+            .fill(theme::raised())
+            .help(format!("{}, {}: {}", c.on.path, c.on.range(), c.note))
+            .child(text(at).font(type_::KEY).color(theme::muted()))
+            .child(text(c.note.replace('\n', " ")).font(type_::SMALL).color(theme::fg()).shrink().truncate())
+            .child(close)
+    });
+    let head =
+        row().gap(6.0).items_center().child(ui::icon(&icons::MESSAGE_SQUARE, 11.0, theme::accent())).child(text(how).font(type_::FAINT).color(theme::faint()));
+    let body = col().w_full().gap(6.0).px(16.0).py(8.0).child(head).child(row().w_full().flex_wrap().gap(6.0).children(chips));
+    Some(col().key("commented").w_full().child(body).child(ui::line()))
+}
+
 pub fn view(s: &State, t: &TaskRef, task: &Task) -> El {
     let fresh = Draft::default();
     let draft = s.composer.drafts.get(t).unwrap_or(&fresh);
     let me = owner(t);
     let (works, steers) = (working(task), task.steerable);
-    let typed = !draft.edit.text.trim().is_empty() || !draft.files.is_empty();
+    let comments = s.comments.get(t).map_or(&[][..], |r| &r.comments);
+    let typed = !draft.edit.text.trim().is_empty() || !draft.files.is_empty() || !comments.is_empty();
     let place = Place::Message(t.clone());
     let busy = draft.sending.busy();
     let stopped = draft.stopping.error.as_ref().map(|why| format!("Couldn't stop the agent: {why}"));
@@ -292,7 +342,7 @@ pub fn view(s: &State, t: &TaskRef, task: &Task) -> El {
     let pad = |e: El| e.px(16.0).pb(8.0);
 
     let (at, keys, changed, pastes) = (t.clone(), t.clone(), t.clone(), place.clone());
-    let hint = placeholder(s, task);
+    let hint = placeholder(s, task, comments.len());
     let field = ui::input(me.clone(), "Message to the agent", hint, &draft.edit)
         .font(type_::BUBBLE)
         .px(16.0)
@@ -379,6 +429,7 @@ pub fn view(s: &State, t: &TaskRef, task: &Task) -> El {
         .focus_visible_within_ring(1.0, -1.0, theme::accent().alpha(0.5))
         .children(steering)
         .children(queued)
+        .children(commented(comments))
         .children(commands)
         .children(help)
         .children(refs)

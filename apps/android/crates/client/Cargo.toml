@@ -7,6 +7,7 @@ license.workspace = true
 [dependencies]
 # Local time, from the system's own zones.
 jiff = { version = "1", default-features = false, features = ["std", "tz-system", "tzdb-zoneinfo"] }
+regex = { version = "1", default-features = false, features = ["std", "unicode-gencat", "unicode-perl", "perf-literal"] }
 rustix = { version = "1", default-features = false, features = ["std", "event"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 serde = { version = "1", features = ["derive"] }

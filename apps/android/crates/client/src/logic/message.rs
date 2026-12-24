@@ -1,5 +1,6 @@
 //! `<a2ui>` blocks in a reply and `a2ui-action` clicks in a user's message, ported from packages/a2ui/src/message.ts.
 
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 const OPEN: &str = "<a2ui>";
@@ -179,7 +180,7 @@ pub fn user_text(text: &str) -> String {
 const FILES: &str = "Attached files:";
 
 /// A file that is attached to a message or a description, by its path on the host.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Attached {
     pub id: String,
     pub name: String,

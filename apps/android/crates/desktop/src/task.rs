@@ -19,7 +19,7 @@ use crate::action::{self, Action};
 use crate::state::{Over, State, TaskRef};
 use crate::theme::{self, type_};
 use crate::ui::{self, Kind, Look};
-use crate::{agents, background, composer, context, details, dialogs, flows, icons, log, memory, review, thread};
+use crate::{agents, background, changes, code, composer, context, details, dialogs, flows, icons, log, memory, review, thread};
 
 /// How wide a task is shown at most, and from which width on it has the column of what matters.
 const WIDE: f32 = 1400.0;
@@ -33,6 +33,8 @@ const EDGE: f32 = 32.0;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Tab {
     Thread,
+    Changes,
+    Code,
     Memory,
     Review,
     /// What the steps of a workflow write, by the tab's name.
@@ -46,6 +48,8 @@ impl Tab {
     fn name(&self) -> &str {
         match self {
             Self::Thread => "Thread",
+            Self::Changes => "Changes",
+            Self::Code => "Code",
             Self::Memory => "Memory",
             Self::Review => "Review",
             Self::Flow(name) => name,
@@ -63,7 +67,7 @@ impl Tab {
 
     /// Whether the column of what matters stands beside it.
     fn has_column(&self) -> bool {
-        *self != Self::Memory
+        !matches!(self, Self::Memory | Self::Changes | Self::Code)
     }
 }
 
@@ -154,10 +158,12 @@ fn tabs(s: &State, task: &Task) -> Vec<Tab> {
     if review::kind(task).is_some() {
         return vec![Tab::Thread];
     }
-    let assistant = Facts::of(task).assistant;
+    let Facts { assistant, code, .. } = Facts::of(task);
+    let code = code && task.task_type.as_deref() != Some("routine");
     let flows = flows::runs(s, &TaskRef::of(task), task);
     let flows = flows.iter().flat_map(|runs| runs.tabs()).map(|name| Tab::Flow(name.to_owned()));
     std::iter::once(Tab::Thread)
+        .chain([Tab::Changes, Tab::Code].into_iter().filter(|_| code))
         .chain(assistant.then_some(Tab::Memory))
         .chain(rules::has_tab(task, s.project_of(task)).then_some(Tab::Review))
         .chain(flows)
@@ -188,6 +194,8 @@ pub fn panel(s: &State, t: &TaskRef, width: f32, cx: &mut Cx<State>) -> El {
     let whole = |key: &str, e: El| col().key(key.to_owned()).w(room).grow(1.0).min_h(0.0).child(e);
     let body = match &tab {
         Tab::Thread => thread::view(s, t, &task, room, cx),
+        Tab::Changes => whole("changed", changes::tab(s, t, &task, room)),
+        Tab::Code => whole("read", code::tab(s, t, room)),
         Tab::Memory => memory::tab(s, t, &task, room),
         Tab::Review => whole("reviewed", review::tab(s, t, &task, room)),
         Tab::Flow(name) => whole(&tab.key(), flows::tab(s, t, &task, name, room)),

@@ -37,12 +37,14 @@ pub enum Ask {
     DeletePen(String),
     /// A stack's title and description, by its key.
     Stack(String),
+    /// Whether to throw away the comments for a task's agent.
+    Comments(TaskRef),
 }
 
 impl Ask {
     pub fn task(&self) -> Option<&TaskRef> {
         match self {
-            Self::Title(t) | Self::Reminder(t) | Self::Delete(t) | Self::Teardown(t) | Self::Move(t) => Some(t),
+            Self::Title(t) | Self::Reminder(t) | Self::Delete(t) | Self::Teardown(t) | Self::Move(t) | Self::Comments(t) => Some(t),
             _ => None,
         }
     }
@@ -81,7 +83,7 @@ fn filled(s: &State, ask: &Ask) -> Ui {
                 ui.second = field(of.bottom().stack_description.as_deref().unwrap_or(""));
             }
         }
-        Ask::Delete(_) | Ask::Teardown(_) | Ask::Move(_) | Ask::NewPen(_) | Ask::DeletePen(_) => {}
+        Ask::Delete(_) | Ask::Teardown(_) | Ask::Move(_) | Ask::NewPen(_) | Ask::DeletePen(_) | Ask::Comments(_) => {}
     }
     ui
 }
@@ -394,6 +396,12 @@ pub fn view(s: &State, ask: &Ask) -> Option<El> {
                 pens::delete(s, &key);
             });
             ui::dialog("ask", &title, 448.0, vec![ui::prose(what)], foot, State::close_over)
+        }
+        Ask::Comments(t) => {
+            let t = t.clone();
+            let foot = buttons(s, "Discard", Kind::Danger, false, move |s, _| crate::changes::discard(s, &t));
+            let what = "Throw away all the comments for the agent that haven't been sent?".to_owned();
+            ui::dialog("ask", "Discard the comments", 448.0, vec![ui::prose(what)], foot, State::close_over)
         }
         Ask::Stack(key) => {
             let of = stack::by_key(s, key)?;

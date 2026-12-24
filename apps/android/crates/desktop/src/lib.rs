@@ -10,6 +10,8 @@ mod background;
 mod badges;
 mod board;
 mod cards;
+mod changes;
+mod code;
 mod complete;
 mod composer;
 mod connect;
@@ -40,6 +42,7 @@ mod requests;
 mod review;
 mod rewind;
 mod rules;
+mod saved;
 pub mod scenes;
 mod shell;
 mod sidebar;
@@ -51,6 +54,7 @@ mod tests;
 mod theme;
 mod thread;
 mod tools;
+mod tree;
 mod ui;
 
 use std::ffi::OsStr;
@@ -95,7 +99,7 @@ fn handed(link: &OsStr) -> Result<BoardLink, String> {
 pub fn start() {
     // Rune's flags (`--scene`, `--snap`): what they draw is made up, so nothing kept is read and no board is looked for.
     let drawing = std::env::args().skip(1).any(|arg| arg.starts_with("--"));
-    let app = app().app_id("nz.dire.huntaway.desktop");
+    let app = app().app_id("nz.dire.huntaway.desktop").on_quit(|s: &mut State, _| saved::quit(s));
     let handle = app.handle();
     // Read after the first frame: a slow store never holds the launch up, and scenes never look at it.
     app.on_ready(move |_| {
@@ -110,8 +114,10 @@ pub fn start() {
                 s.begin_with(link);
             }),
             None => keep::read(move |kept| {
+                let written = saved::read();
                 handle.update(move |s, _| {
                     s.launch();
+                    written.put(s);
                     s.begin(kept);
                 });
             }),

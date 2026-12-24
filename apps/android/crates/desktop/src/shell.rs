@@ -7,7 +7,7 @@ use rune::{Cx, El, Key, KeyEvent, Tx, WindowPointerEvent, WindowPointerKind, col
 use rune_kit::Menu;
 
 use crate::state::{Over, Phase, State};
-use crate::{board, connect, controls, dialogs, new_task, pens, requests, sidebar, stack, task, theme, ui};
+use crate::{board, changes, code, connect, controls, dialogs, new_task, pens, requests, sidebar, stack, task, theme, ui};
 use huntaway_client::model::Status;
 
 /// What the mouse's buttons, or a finger, are doing.
@@ -142,6 +142,9 @@ pub fn on_key(s: &mut State, k: &KeyEvent, tx: &mut Tx) -> bool {
     }
     if tx.text_focused() {
         return false;
+    }
+    if !over && (changes::on_key(s, k, tx) || code::on_key(s, k, tx)) {
+        return true;
     }
     if k.key == Key::Escape {
         let picked = !over && !s.kanban.picked.is_empty();
