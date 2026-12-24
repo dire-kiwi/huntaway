@@ -157,7 +157,7 @@ fn source(app: &Inner, task: &Task, project: &Project, from: &Source) -> Result<
             let cant = |e: std::io::Error| format!("Can't read image at {path}: {e}");
             let workspace = app.config.expand(task.worktree_path.as_deref().unwrap_or(&project.repo_path));
             let real = Path::new(&workspace).join(path).canonicalize().map_err(cant)?;
-            let own = [workspace, tmp::dir(app, task), app.dir.documents(&task.id).to_string_lossy().into_owned()];
+            let own = [vec![workspace, app.dir.documents(&task.id).to_string_lossy().into_owned()], tmp::dirs(app, task)].concat();
             let given = attachments::dirs_of(app, &task.id).map_err(|e| e.text())?;
             if !own.iter().chain(&given).any(|dir| Path::new(dir).canonicalize().is_ok_and(|dir| real.starts_with(dir))) {
                 return Err("Image path must be inside your workspace, temp folder, or task attachments (or pass a gallery image id).".into());

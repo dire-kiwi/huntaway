@@ -33,7 +33,7 @@ pub struct Scope {
     /// The board's own data folder, whose server and runs aren't leftovers.
     pub data_dir: String,
     /// The folder of all tasks' temp folders.
-    pub tmp_root: Option<String>,
+    pub tmp_roots: Vec<String>,
 }
 
 pub fn within(path: &str, bases: &[String]) -> bool {
@@ -185,7 +185,7 @@ fn ancestors(pid: u32, by_pid: &HashMap<u32, &Process>) -> HashSet<u32> {
 pub fn find<'a>(procs: &'a [Process], scope: &Scope) -> Vec<&'a Process> {
     let all = |paths: &[String]| paths.iter().flat_map(|p| variants(p)).collect::<Vec<_>>();
     let (tmp, worktrees, board) = (all(&scope.tmp), all(&scope.worktrees), variants(&scope.data_dir));
-    let roots = scope.tmp_root.as_deref().map(variants).unwrap_or_default();
+    let roots: Vec<String> = scope.tmp_roots.iter().flat_map(|root| variants(root)).collect();
     let board_runs: Vec<String> = board.iter().map(|d| format!("{d}/runs")).collect();
     let by_pid: HashMap<u32, &Process> = procs.iter().map(|p| (p.pid, p)).collect();
     let me = std::process::id();
@@ -305,7 +305,7 @@ mod tests {
     #[test]
     fn a_test_server_with_its_agents_is_a_leftover_and_the_boards_isnt() {
         let scope =
-            Scope { tmp: vec!["/tmp/ha/aaaaaaaaaaaa".into()], worktrees: vec!["/w/12-a".into()], data_dir: "/data".into(), tmp_root: Some("/tmp/ha".into()) };
+            Scope { tmp: vec!["/tmp/ha/aaaaaaaaaaaa".into()], worktrees: vec!["/w/12-a".into()], data_dir: "/data".into(), tmp_roots: vec!["/tmp/ha".into()] };
         let procs = [
             p(N + 1, 1, "node /opt/huntaway/main.js serve --data-dir /data"),
             p(N + 2, 1, "/w/12-a/target/debug/huntaway serve --port 0 --data-dir /tmp/ha/aaaaaaaaaaaa/d"),

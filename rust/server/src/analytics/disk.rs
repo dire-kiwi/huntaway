@@ -4,6 +4,7 @@ use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Instant;
 
 use serde::Deserialize;
@@ -12,12 +13,18 @@ use super::need_profile;
 use crate::app::App;
 use crate::contract::types::*;
 use crate::error::{Res, defect};
+use crate::platform::lock::held;
 use crate::platform::row::Rows;
 use crate::platform::text::trim_path;
 
 pub const RUNS_KEPT_DAYS: i64 = 14;
+/// The most threads that walk folders at once.
+const THREADS: usize = 8;
 
-#[derive(Deserialize)]
+/// Every profile's report is asked for at once under All: one at a time keeps the threads to one report's.
+static MEASURING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
+#[derive(Clone, Deserialize)]
 struct Project {
     id: String,
     name: String,
@@ -26,7 +33,7 @@ struct Project {
     scratch_path: String,
     worktrees_root: String,
 }
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 struct Worktree {
     id: String,
     kind: String,
@@ -75,18 +82,55 @@ fn size_of(root: &Path, without: &[PathBuf]) -> Option<DiskSize> {
     Some(size)
 }
 
-/// Folders' sizes, each walked once.
+/// The agents and the server come first. Only Linux has a thread's own priority, and only root could raise it again, so
+/// this is for threads that end with their work.
+fn give_way() {
+    #[cfg(target_os = "linux")]
+    // SAFETY: neither call takes a pointer, and 0 is the thread that calls.
+    unsafe {
+        if libc::getpriority(libc::PRIO_PROCESS, 0) < 10 {
+            libc::setpriority(libc::PRIO_PROCESS, 0, 10);
+        }
+    }
+}
+
+/// A folder, and those below it that aren't counted with it.
+type Walk = (PathBuf, Vec<PathBuf>);
+/// Folders' sizes, each walked once. It is asked for them all first, then measures them together, and is asked again.
 #[derive(Default)]
-struct Sizes(HashMap<(PathBuf, Vec<PathBuf>), Option<DiskSize>>);
+struct Sizes {
+    known: HashMap<Walk, Option<DiskSize>>,
+    wanted: Vec<Walk>,
+}
 impl Sizes {
+    fn measure(&mut self) {
+        let wanted = std::mem::take(&mut self.wanted);
+        let (next, known) = (AtomicUsize::new(0), std::sync::Mutex::new(&mut self.known));
+        let threads = std::thread::available_parallelism().map_or(1, usize::from).min(THREADS).min(wanted.len());
+        std::thread::scope(|all| {
+            for _ in 0..threads {
+                all.spawn(|| {
+                    give_way();
+                    while let Some(walk) = wanted.get(next.fetch_add(1, Ordering::Relaxed)) {
+                        let size = size_of(&walk.0, &walk.1);
+                        held(&known).insert(walk.clone(), size);
+                    }
+                });
+            }
+        });
+    }
     /// What it takes without those of the others that are in it.
     fn of(&mut self, root: &str, others: &[&str]) -> Option<DiskSize> {
         let root = PathBuf::from(trim_path(root));
         let mut without: Vec<PathBuf> = others.iter().map(|o| trim_path(o).into()).filter(|o: &PathBuf| *o != root && is_within(o, &root)).collect();
         without.sort();
         without.dedup();
-        let size = self.0.entry((root.clone(), without.clone())).or_insert_with(|| size_of(&root, &without));
-        size.clone()
+        let walk = (root, without);
+        if let Some(size) = self.known.get(&walk) {
+            return size.clone();
+        }
+        self.wanted.push(walk);
+        None
     }
     fn sum(&mut self, roots: &[String]) -> DiskSize {
         roots.iter().fold(DiskSize::default(), |sum, root| add(sum, &self.of(root, &[]).unwrap_or_default()))
@@ -161,12 +205,26 @@ fn measured(app: &App, profile: &str) -> Res<DiskReport> {
         Ok((projects, owned, runs))
     })?;
     let owned: HashSet<PathBuf> = owned.iter().map(|p| canonical(p)).collect();
-    let runs_of = |project: &str| runs.get(project).cloned().unwrap_or_default();
+    let there = |tasks: Vec<Worktree>| tasks.into_iter().filter(|t| Path::new(&t.path).is_dir()).collect();
+    let projects: Vec<_> = projects.into_iter().map(|(tasks, p)| (there(tasks), strays(&p, &owned), p)).collect();
     let mut sizes = Sizes::default();
+    let _ = filled(app, profile, projects.clone(), &runs, &mut sizes);
+    sizes.measure();
+    let report = filled(app, profile, projects, &runs, &mut sizes);
+    Ok(DiskReport { elapsed_ms: (started.elapsed().as_secs_f64() * 1000.0).round(), ..report })
+}
+/// The report, as far as the sizes are known.
+fn filled(
+    app: &App,
+    profile: &str,
+    projects: Vec<(Vec<Worktree>, Vec<String>, Project)>,
+    runs: &HashMap<String, Vec<String>>,
+    sizes: &mut Sizes,
+) -> DiskReport {
+    let text = |path: PathBuf| path.to_string_lossy().into_owned();
+    let runs_of = |project: &str| runs.get(project).cloned().unwrap_or_default();
     let mut out = vec![];
-    for (tasks, p) in projects {
-        let tasks: Vec<Worktree> = tasks.into_iter().filter(|t| Path::new(&t.path).is_dir()).collect();
-        let strays = strays(&p, &owned);
+    for (tasks, strays, p) in projects {
         let (folder, data) = (text(app.dir.project(&p.id)), app.dir.text());
         let worktrees: Vec<&str> = tasks.iter().map(|t| &t.path).chain(&strays).map(String::as_str).collect();
         let git = format!("{}/.git", trim_path(&p.repo_path));
@@ -194,18 +252,19 @@ fn measured(app: &App, profile: &str) -> Res<DiskReport> {
     }
     let database = app.dir.database();
     let files = [database.clone(), PathBuf::from(format!("{}-wal", database.display()))];
-    Ok(DiskReport {
+    DiskReport {
         projects: out,
         scratch: sizes.of(&text(app.dir.profile(profile).join("scratch")), &[]).unwrap_or_default(),
         runs: sizes.sum(&runs_of("")),
         runs_kept_days: RUNS_KEPT_DAYS,
         database: Some(files.iter().filter_map(|f| fs::metadata(f).ok()).map(|info| allocated(&info)).sum()),
-        backups: size_of(&app.dir.backups(), &[]),
+        backups: sizes.of(&text(app.dir.backups()), &[]),
         filesystem: filesystem(&app.dir.file("")),
-        elapsed_ms: (started.elapsed().as_secs_f64() * 1000.0).round(),
-    })
+        elapsed_ms: 0.0,
+    }
 }
 pub async fn report(app: &App, profile: &str) -> Res<DiskReport> {
     let (app, profile) = (app.clone(), profile.to_owned());
+    let _one = MEASURING.lock().await;
     tokio::task::spawn_blocking(move || measured(&app, &profile)).await.map_err(|e| defect(e.to_string()))?
 }
