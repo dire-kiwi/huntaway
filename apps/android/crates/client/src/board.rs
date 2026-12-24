@@ -1,14 +1,14 @@
 //! One host's board as its `board.watch` builds it (packages/client/src/board/hostBoard.ts), and every host's merged
 //! (packages/client/src/board/board.ts).
 
-use std::cmp::Ordering;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use serde_json::Value;
 
 use crate::Board;
-use crate::model::{Host, Profile, Project, Prompt, Session, Task};
+use crate::logic::query::by_name;
+use crate::model::{Config, Host, HostSettings, Pen, Profile, Project, Prompt, Session, Task, Usage};
 use crate::wire::{lenient, number, patched, text};
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -20,12 +20,19 @@ pub(crate) struct HostBoard {
     pub loaded: bool,
     pub profiles: Vec<Profile>,
     pub projects: Vec<Project>,
-    pub archived: HashSet<String>,
+    pub configs: Vec<Config>,
+    pub pens: Vec<Pen>,
+    pub settings: HostSettings,
+    pub archived: Vec<Project>,
     pub tasks: HashMap<String, Arc<Task>>,
+    pub usage: Vec<Usage>,
+    /// When what the board itself doesn't have last changed (`triggers` in packages/client/src/invalidate.ts), by its
+    /// topic and id.
+    pub news: HashMap<String, u64>,
 }
 
 impl HostBoard {
-    /// Takes a message of the stream. True when something the phone shows changed.
+    /// Takes a message of the stream. True when something the apps show changed.
     pub fn apply(&mut self, message: &Value) -> bool {
         let kind = text(message, "type");
         match kind {
@@ -41,7 +48,9 @@ impl HostBoard {
         }
         let Some(seq) = number(message, "seq").filter(|seq| *seq > self.seq) else { return false };
         self.seq = seq;
-        match kind {
+        let told = news_of(kind, message);
+        self.news.extend(told.iter().map(|of| (of.clone(), seq)));
+        let shown = match kind {
             "task" => message.get("task").is_some_and(|task| self.put(task)),
             "task_patch" => {
                 let (Some(task), Some(patch)) = (self.tasks.get_mut(text(message, "id")), message.get("patch").and_then(Value::as_object)) else {
@@ -61,16 +70,40 @@ impl HostBoard {
                 let had = (self.projects.len(), self.tasks.len());
                 self.projects.retain(|p| p.id != id);
                 self.tasks.retain(|_, t| t.project_id.as_deref() != Some(id));
-                self.archived.remove(id) || had != (self.projects.len(), self.tasks.len())
+                let old = self.archived.len();
+                self.archived.retain(|p| p.id != id);
+                (old, had) != (self.archived.len(), (self.projects.len(), self.tasks.len()))
             }
             "profiles_changed" => {
-                let profiles = self.profiles_of(message);
-                let changed = profiles != self.profiles;
-                self.profiles = profiles;
+                let (profiles, configs) = (self.profiles_of(message), self.configs_of(message));
+                let changed = profiles != self.profiles || configs != self.configs;
+                (self.profiles, self.configs) = (profiles, configs);
+                changed
+            }
+            "pens" => {
+                let of = text(message, "profile_id");
+                let mut pens: Vec<Pen> = self.pens.iter().filter(|p| p.profile_id != of).cloned().collect();
+                pens.extend(self.pens_of(message));
+                let changed = pens != self.pens;
+                self.pens = pens;
+                changed
+            }
+            "settings_changed" => {
+                let settings = settings_of(message);
+                let changed = settings != self.settings;
+                self.settings = settings;
+                changed
+            }
+            "usage" => {
+                let usage = Usage { host_id: self.host_id.clone(), ..message.get("usage").map(lenient).unwrap_or_default() };
+                let changed = !self.usage.contains(&usage);
+                self.usage.retain(|u| u.config_id != usage.config_id);
+                self.usage.push(usage);
                 changed
             }
             _ => false,
-        }
+        };
+        shown || !told.is_empty()
     }
 
     /// Takes the task a call answered with, unless the stream has already brought a later one.
@@ -96,13 +129,28 @@ impl HostBoard {
         list(message, "profiles").iter().map(|p| Profile { host_id: self.host_id.clone(), ..lenient(p) }).collect()
     }
 
+    fn configs_of(&self, message: &Value) -> Vec<Config> {
+        list(message, "configs").iter().map(|c| Config { host_id: self.host_id.clone(), ..lenient(c) }).collect()
+    }
+
+    fn pens_of(&self, message: &Value) -> Vec<Pen> {
+        list(message, "pens").iter().map(|p| Pen { host_id: self.host_id.clone(), ..lenient(p) }).collect()
+    }
+
+    fn projects_of(&self, message: &Value, key: &str) -> Vec<Project> {
+        list(message, key).iter().map(|p| Project { host_id: self.host_id.clone(), ..lenient(p) }).collect()
+    }
+
     fn put_project(&mut self, value: &Value) -> bool {
         let project = Project { host_id: self.host_id.clone(), ..lenient(value) };
         let at = self.projects.iter().position(|p| p.id == project.id);
-        if !text(value, "archived_at").is_empty() {
-            return self.archived.insert(project.id) | at.map(|at| self.projects.remove(at)).is_some();
+        let was = self.archived.iter().position(|p| p.id == project.id).map(|at| self.archived.remove(at));
+        if project.archived_at.is_some() {
+            let changed = was.as_ref() != Some(&project);
+            self.archived.push(project);
+            return changed | at.map(|at| self.projects.remove(at)).is_some();
         }
-        let back = self.archived.remove(&project.id);
+        let back = was.is_some();
         match at {
             Some(at) if self.projects[at] == project => back,
             Some(at) => {
@@ -124,10 +172,16 @@ impl HostBoard {
             seq,
             loaded: true,
             profiles: self.profiles_of(message),
-            projects: list(message, "projects").iter().map(|p| Project { host_id: self.host_id.clone(), ..lenient(p) }).collect(),
-            archived: list(message, "archived_projects").iter().map(|p| text(p, "id").to_owned()).collect(),
+            configs: self.configs_of(message),
+            pens: self.pens_of(message),
+            settings: settings_of(message),
+            projects: self.projects_of(message, "projects"),
+            archived: self.projects_of(message, "archived_projects"),
             tasks: HashMap::with_capacity(tasks.len()),
+            usage: list(message, "usage").iter().map(|u| Usage { host_id: self.host_id.clone(), ..lenient(u) }).collect(),
+            news: self.news.clone(),
         };
+
         for task in tasks {
             let task = self.task_of(task);
             if task.id.is_empty() {
@@ -140,6 +194,28 @@ impl HostBoard {
         next.seq = self.seq;
         *self != next
     }
+}
+
+/// What an event says has changed, for the calls that answer with it.
+fn news_of(kind: &str, message: &Value) -> Vec<String> {
+    let of = |topic: &str, ids: &[&str]| ids.iter().map(|id| text(message, id)).filter(|id| !id.is_empty()).map(|id| format!("{topic}/{id}")).collect();
+    match kind {
+        "agent_tools_changed" => vec!["tools".into()],
+        "checkpoints" => of("checkpoints", &["task_id"]),
+        "automations_changed" => of("automations", &["automation_id", "project_id", "profile_id"]),
+        "workflows_changed" => of("workflows", &["project_id"]),
+        "workflow_runs_changed" => of("workflow-runs", &["task_id"]),
+        "approval_rules" => of("rules", &["profile_id"]),
+        "approval_log" => of("log", &["profile_id"]),
+        "learning" => of("learning", &["subject_id", "project_id", "profile_id"]),
+        "images" => of("images", &["project_id"]),
+        "project" => message.get("project").map(|p| format!("project/{}", text(p, "id"))).into_iter().collect(),
+        _ => Vec::new(),
+    }
+}
+
+fn settings_of(message: &Value) -> HostSettings {
+    message.get("settings").map(lenient).unwrap_or_default()
 }
 
 fn list<'a>(message: &'a Value, key: &str) -> &'a [Value] {
@@ -166,7 +242,8 @@ pub(crate) fn merge(was_loaded: bool, parts: &[Part<'_>], listed: bool) -> Board
     let mut seen = HashSet::new();
     for part in parts {
         let live = *part.session == Session::Live;
-        board.hosts.push(Host { connected: live, ..part.host.clone() });
+        let settings = part.board.map(|b| b.settings.clone()).unwrap_or_default();
+        board.hosts.push(Host { connected: live, settings, ..part.host.clone() });
         board.sessions.insert(part.host.id.clone(), part.session.clone());
         if live {
             board.prompts.extend(part.prompts.iter().cloned());
@@ -174,8 +251,13 @@ pub(crate) fn merge(was_loaded: bool, parts: &[Part<'_>], listed: bool) -> Board
         let Some(own) = part.board else { continue };
         board.profiles.extend(own.profiles.iter().cloned());
         board.projects.extend(own.projects.iter().cloned());
+        board.archived.extend(own.archived.iter().cloned());
+        board.configs.extend(own.configs.iter().cloned());
+        board.pens.extend(own.pens.iter().cloned());
+        board.usage.extend(own.usage.iter().cloned());
+        board.news.extend(own.news.iter().map(|(of, seq)| ((own.host_id.clone(), of.clone()), *seq)));
         for (id, task) in &own.tasks {
-            if !task.project_id.as_ref().is_some_and(|p| own.archived.contains(p)) && seen.insert(id) {
+            if !task.project_id.as_ref().is_some_and(|p| own.archived.iter().any(|a| a.id == *p)) && seen.insert(id) {
                 board.tasks.insert((own.host_id.clone(), id.clone()), task.clone());
             }
         }
@@ -188,29 +270,6 @@ pub(crate) fn merge(was_loaded: bool, parts: &[Part<'_>], listed: bool) -> Board
 /// Whether the hub or the host itself says it speaks another protocol.
 pub(crate) fn needs_update(host: &Host) -> bool {
     !host.local && (host.status == "needs_update" || host.protocol.is_some_and(|p| p != crate::wire::PROTOCOL))
-}
-
-/// Without regard to case, and numbers by their value: "alpha 9" before "Alpha 10".
-fn by_name(a: &str, b: &str) -> Ordering {
-    let (a, b) = (a.to_lowercase(), b.to_lowercase());
-    let (mut a, mut b) = (a.as_str(), b.as_str());
-    loop {
-        let ((x, rest_a), (y, rest_b)) = (chunk(a), chunk(b));
-        let order = match (x.parse::<u128>(), y.parse::<u128>()) {
-            (Ok(x), Ok(y)) => x.cmp(&y),
-            _ => x.cmp(y),
-        };
-        if order != Ordering::Equal || x.is_empty() {
-            return order;
-        }
-        (a, b) = (rest_a, rest_b);
-    }
-}
-
-/// The run of digits `text` starts with, else its first character.
-fn chunk(text: &str) -> (&str, &str) {
-    let digits = text.bytes().take_while(u8::is_ascii_digit).count();
-    text.split_at(if digits > 0 { digits } else { text.chars().next().map_or(0, char::len_utf8) })
 }
 
 #[cfg(test)]
@@ -248,6 +307,20 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn what_has_no_place_on_the_board_is_told_of() {
+        let mut b = board_of("host-1", &[snapshot(1, &[])]);
+        assert!(b.apply(&json!({ "type": "learning", "seq": 2, "profile_id": "profile-1", "project_id": null, "subject_id": "s", "removed": false })));
+        assert!(b.apply(&json!({ "type": "workflow_runs_changed", "seq": 3, "task_id": "task-1" })));
+        assert_eq!(b.news.get("learning/s").zip(b.news.get("learning/profile-1")), Some((&2, &2)));
+        assert_eq!((b.news.get("workflow-runs/task-1"), b.news.len()), (Some(&3), 3));
+        let usage = |percent| json!({ "config_id": "c", "limits": [{ "id": "session", "label": "Session", "percent": percent, "resets_at": null }] });
+        assert!(b.apply(&json!({ "type": "usage", "seq": 4, "usage": usage(10.0) })));
+        assert!(!b.apply(&json!({ "type": "usage", "seq": 5, "usage": usage(10.0) })), "nothing shown changed");
+        assert!(b.apply(&json!({ "type": "usage", "seq": 6, "usage": usage(12.5) })));
+        assert_eq!((b.usage.len(), b.usage[0].limits[0].percent, b.usage[0].host_id.as_str()), (1, 12.5, "host-1"));
+    }
+
+    #[test]
     fn applies_a_snapshot_and_every_event_in_order() {
         let mut b = loaded();
         assert_eq!((b.host_id.as_str(), b.boot.as_str(), b.seq, b.tasks.len()), ("host-a", "boot-1", 1, 2));
@@ -255,20 +328,37 @@ pub(crate) mod tests {
         assert!(b.apply(&json!({ "type": "task", "seq": 2, "task": task("task-1", "Renamed") })));
         assert!(b.apply(&json!({ "type": "task_patch", "seq": 3, "id": "task-1", "patch": { "status": "in_progress", "running": true } })));
         assert_eq!((b.tasks["task-1"].title.as_str(), b.tasks["task-1"].running), ("Renamed", true));
-        assert!(!b.apply(&json!({ "type": "task_patch", "seq": 4, "id": "task-1", "patch": { "cost_usd": 3 } })), "nothing shown changed");
+        assert!(!b.apply(&json!({ "type": "task_patch", "seq": 4, "id": "task-1", "patch": { "remind_at": 3 } })), "nothing shown changed");
         assert!(!b.apply(&json!({ "type": "task_patch", "seq": 5, "id": "nope", "patch": { "running": true } })));
         assert!(b.apply(&json!({ "type": "task_deleted", "seq": 6, "id": "task-2", "project_id": "project-1" })));
         let other = |archived: Value| json!({ "id": "project-2", "name": "Other", "key": "OTH", "archived_at": archived });
         assert!(b.apply(&json!({ "type": "project", "seq": 7, "project": other(Value::Null) })));
         assert_eq!(keys(&b), ["DEMO", "OTH"]);
         assert!(b.apply(&json!({ "type": "project", "seq": 8, "project": other(json!("2026-11-03T00:00:00.000Z")) })));
-        assert_eq!((keys(&b), b.archived.contains("project-2")), (vec!["DEMO"], true));
+        assert_eq!((keys(&b), b.archived.iter().any(|p| p.id == "project-2")), (vec!["DEMO"], true));
         assert!(b.apply(&json!({ "type": "project", "seq": 9, "project": other(Value::Null) })));
         assert_eq!((keys(&b), b.archived.len()), (vec!["DEMO", "OTH"], 0));
         assert!(b.apply(&json!({ "type": "project_deleted", "seq": 10, "id": "project-1" })));
         assert_eq!((keys(&b), b.tasks.len()), (vec!["OTH"], 0));
         assert!(b.apply(&json!({ "type": "profiles_changed", "seq": 11, "profiles": [{ "id": "profile-1", "name": "Work" }], "configs": [] })));
         assert_eq!((b.profiles[0].name.as_str(), b.seq), ("Work", 11));
+        assert!(b.apply(&json!({ "type": "settings_changed", "seq": 12, "settings": { "default_permission_mode": "auto" } })));
+        assert_eq!(merge(false, &[part("host-a", &Session::Live, Some(&b))], true).hosts[0].settings.default_permission_mode.as_deref(), Some("auto"));
+    }
+
+    #[test]
+    fn pens_come_with_the_snapshot_and_change_a_profile_at_a_time() {
+        let mut message = snapshot(1, &[]);
+        message["pens"] =
+            json!([{ "id": "pen-1", "profile_id": "profile-1", "name": "Launch" }, { "id": "pen-2", "profile_id": "profile-2", "name": "Later" }]);
+        let mut b = board_of("host-a", &[message]);
+        let names = |b: &HostBoard| b.pens.iter().map(|p| format!("{} {}", p.host_id, p.name)).collect::<Vec<_>>();
+        assert_eq!(names(&b), ["host-a Launch", "host-a Later"]);
+        assert!(
+            b.apply(&json!({ "type": "pens", "seq": 2, "profile_id": "profile-1", "pens": [{ "id": "pen-1", "profile_id": "profile-1", "name": "Release" }] }))
+        );
+        assert_eq!(names(&b), ["host-a Later", "host-a Release"]);
+        assert_eq!(merge(false, &[part("host-a", &Session::Live, Some(&b))], true).pens.len(), 2);
     }
 
     #[test]

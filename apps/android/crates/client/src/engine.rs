@@ -72,20 +72,58 @@ struct Shared {
 
 /// Wakes the thread from its wait.
 #[derive(Clone)]
-struct Bell(Arc<UnixStream>);
+pub(crate) struct Bell(Arc<UnixStream>);
 
 impl Bell {
-    fn ring(&self) {
+    pub fn new(ring: UnixStream) -> Self {
+        Self(Arc::new(ring))
+    }
+
+    pub fn ring(&self) {
         // A full pipe is rung already.
         let _rung = (&*self.0).write(&[1]);
+    }
+}
+
+/// What calls the board from any thread. It doesn't keep the client: once that goes, its calls answer so.
+#[derive(Clone)]
+pub(crate) struct Caller {
+    url: Arc<str>,
+    shared: Arc<Shared>,
+    commands: Sender<Command>,
+    bell: Option<Bell>,
+}
+
+impl Caller {
+    fn send(&self, command: Command) {
+        if self.commands.send(command).is_ok()
+            && let Some(bell) = &self.bell
+        {
+            bell.ring();
+        }
+    }
+
+    pub fn call(&self, host: Option<&str>, method: &str, payload: Value, patch: Option<(String, Value)>) -> Answer {
+        let (reply, pending) = Pending::channel();
+        let call = Call { method: method.into(), payload, reply, overlay: None };
+        self.send(Command::Call { host: host.map(str::to_owned), call, patch });
+        pending
+    }
+
+    pub fn url(&self) -> &str {
+        &self.url
+    }
+
+    /// The hub's own host, once it has said who it is.
+    pub fn local_host(&self) -> Option<String> {
+        lock(&self.shared.board).local_host_id.clone()
     }
 }
 
 /// The UI's side. Dropping it ends the thread and its sockets, without waiting for either.
 pub(crate) struct Engine {
     shared: Arc<Shared>,
-    commands: Sender<Command>,
-    bell: Option<Bell>,
+    caller: Caller,
     watched: Mutex<HashMap<TaskKey, (usize, Slot)>>,
 }
 
@@ -93,10 +131,11 @@ impl Engine {
     pub fn start(link: BoardLink, wake: Wake) -> Self {
         let shared = Arc::new(Shared::default());
         let (commands, inbox) = channel();
+        let url = link.url.as_str().into();
         let bell = UnixStream::pair().and_then(|(ring, hear)| {
             ring.set_nonblocking(true)?;
             hear.set_nonblocking(true)?;
-            let bell = Bell(Arc::new(ring));
+            let bell = Bell::new(ring);
             let worker = Worker {
                 link,
                 wake,
@@ -118,15 +157,12 @@ impl Engine {
             Ok(bell)
         });
         // Without its thread (the system is out of them) every call answers that the board went away.
-        Self { shared, commands, bell: bell.ok(), watched: Mutex::default() }
+        let caller = Caller { url, shared: shared.clone(), commands, bell: bell.ok() };
+        Self { shared, caller, watched: Mutex::default() }
     }
 
-    fn send(&self, command: Command) {
-        if self.commands.send(command).is_ok()
-            && let Some(bell) = &self.bell
-        {
-            bell.ring();
-        }
+    pub fn caller(&self) -> &Caller {
+        &self.caller
     }
 
     pub fn board(&self) -> Arc<Board> {
@@ -137,13 +173,6 @@ impl Engine {
         lock(&self.shared.plugins).get(&(host.to_owned(), plugin.to_owned())).cloned().unwrap_or_default()
     }
 
-    pub fn call(&self, host: Option<&str>, method: &str, payload: Value, patch: Option<(String, Value)>) -> Answer {
-        let (reply, pending) = Pending::channel();
-        let call = Call { method: method.into(), payload, reply, overlay: None };
-        self.send(Command::Call { host: host.map(str::to_owned), call, patch });
-        pending
-    }
-
     pub fn watch(&self, host: &str, task: &str) -> Slot {
         let key = (host.to_owned(), task.to_owned());
         // Sent under the lock, so a watch and an unwatch reach the thread in the order they were counted.
@@ -151,7 +180,7 @@ impl Engine {
         let (count, slot) = watched.entry(key.clone()).or_default();
         *count += 1;
         if *count == 1 {
-            self.send(Command::Watch(key, slot.clone()));
+            self.caller.send(Command::Watch(key, slot.clone()));
         }
         slot.clone()
     }
@@ -163,19 +192,19 @@ impl Engine {
         *count -= 1;
         if *count == 0 {
             watched.remove(&key);
-            self.send(Command::Unwatch(key));
+            self.caller.send(Command::Unwatch(key));
         }
     }
 
     pub fn load_older(&self, host: &str, task: &str) {
-        self.send(Command::Older((host.into(), task.into())));
+        self.caller.send(Command::Older((host.into(), task.into())));
     }
 }
 
 impl Drop for Engine {
     fn drop(&mut self) {
         self.shared.stop.store(true, Ordering::Release);
-        if let Some(bell) = &self.bell {
+        if let Some(bell) = &self.caller.bell {
             bell.ring();
         }
     }
@@ -615,11 +644,11 @@ impl Link {
     }
 }
 
-fn waits(e: &Error) -> bool {
+pub(crate) fn waits(e: &Error) -> bool {
     matches!(e, Error::Io(e) if matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::Interrupted))
 }
 
-fn said(e: &Error) -> String {
+pub(crate) fn said(e: &Error) -> String {
     match e {
         Error::ConnectionClosed | Error::AlreadyClosed | Error::Protocol(_) => "the board closed it".into(),
         e => e.to_string(),

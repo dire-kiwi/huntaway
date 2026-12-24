@@ -59,8 +59,9 @@ export default defineConfig({
   fmt: {
     printWidth: 160,
     semi: false,
-    // Recorded test data, kept as it was recorded; the plan and its spike are documents.
-    ignorePatterns: ["**/fixtures/**", "docs/plan/**", "pnpm-lock.yaml"],
+    // Recorded test data, kept as it was recorded, as is what packages/a2ui writes for the Rust crate; the plan and its
+    // spike are documents.
+    ignorePatterns: ["**/fixtures/**", "apps/android/crates/a2ui/data/**", "docs/plan/**", "pnpm-lock.yaml", "rust/server/src/**"],
   },
   lint: {
     // 97 Effect rules, every one at "error": correctness, anti-patterns and style.
@@ -195,6 +196,7 @@ export default defineConfig({
           "apps/server/src/codex-run.ts",
           "apps/server/src/acp-run.ts",
           // HE-89: the speech engine's process.
+          "apps/server/src/plugin-host.ts",
           "apps/server/src/speech-worker.ts",
           "apps/server/src/mcp-stdio.ts",
           "apps/server/src/Main.ts",

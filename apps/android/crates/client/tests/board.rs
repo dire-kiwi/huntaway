@@ -8,7 +8,7 @@ use std::sync::mpsc::{Receiver, channel};
 use std::time::{Duration, Instant};
 
 use huntaway_client::model::{Item, Session, Status};
-use huntaway_client::{Board, BoardLink, Client, Pending, Search, ThreadView, Wake, Watch, connect};
+use huntaway_client::{Board, BoardLink, Client, Door, Heard, Pending, Said, Search, ThreadView, Wake, Watch, connect};
 use serde_json::{Value, json};
 
 const PATIENCE: Duration = Duration::from_secs(90);
@@ -93,6 +93,37 @@ fn new_task(client: &Client, wakes: &Wakes, host: &str, project: &str, text: &st
     (id, watch)
 }
 
+/// Types in the shell of `task`'s terminal, reads what it says, and ends it.
+fn use_terminal(client: &Client, host: &str, task: &str) {
+    let (wake, wakes) = Wakes::new();
+    let of = json!({ "task_id": task, "tool": null });
+    let door = || Door { method: "terminal.open", payload: of.clone(), path: "/api/terminal/", search: "?cols=90&rows=20".into() };
+    let shell = client.channel(host, door(), wake);
+    let mut heard = Vec::new();
+    let mut until = |what: &str, text: &str| {
+        wakes.until(what, || {
+            while let Some(next) = shell.take() {
+                match next {
+                    Heard::Bytes(bytes) => heard.extend(bytes),
+                    Heard::Closed { code, why } => heard.extend(format!("closed {code:?} {why}").bytes()),
+                    Heard::Open | Heard::Text(_) => {}
+                }
+            }
+            String::from_utf8_lossy(&heard).contains(text).then_some(())
+        });
+    };
+    shell.say(Said::Text(json!({ "type": "resize", "cols": 90, "rows": 20 }).to_string()));
+    shell.say(Said::Bytes(b"echo kia-ora-$((40+2))-$(tput cols)\r".to_vec()));
+    until("the shell's answer", "kia-ora-42-90");
+    soon(client.call(host, "terminal.kill", of.clone())).unwrap();
+    until("the shell's end", "closed Some(1000) Session ended");
+    let nowhere = Door { payload: json!({ "task_id": "nope", "tool": null }), ..door() };
+    let (wake, wakes) = Wakes::new();
+    let nowhere = client.channel(host, nowhere, wake);
+    let end = wakes.until("the refusal", || nowhere.take());
+    assert_eq!(end, Heard::Closed { code: None, why: "No task nope here.".into() });
+}
+
 #[test]
 fn follows_a_real_board() {
     if std::env::var_os("HUNTAWAY_CLIENT_TEST").is_none() {
@@ -174,6 +205,8 @@ fn follow(server: &Server, other: &Server) {
     wakes.until("the other host's board", || client.board().projects.iter().any(|p| p.id == other.project && p.host_id == added).then_some(()));
     let (there, relayed) = new_task(&client, &wakes, &added, &other.project, "Over there");
     wakes.until("a relayed reply", || has(&relayed.view(), "assistant_message", "Over there").then_some(()));
+    use_terminal(&client, &host, &task);
+    use_terminal(&client, &added, &there);
     let others = client.board().tasks.len();
     stop(&other.dir);
     wakes.until("the other host to go", || matches!(client.board().sessions.get(&added), Some(Session::Offline(_))).then_some(()));

@@ -10,6 +10,7 @@ use huntaway_client::ThreadView;
 use huntaway_client::logic::board::background_idle;
 use huntaway_client::logic::message::{Segment, segments, user_text};
 use huntaway_client::logic::pages::DocRef;
+use huntaway_client::logic::rows::{Rows, same_thread};
 use huntaway_client::logic::thread::{Row, meta, short_tool_name, thread_rows, tool_name, tool_summary, tools_summary};
 use huntaway_client::model::{Item, Status, Task};
 use rune::tok::TextStyle;
@@ -30,7 +31,7 @@ const NEAR_TOP: f32 = 400.0;
 pub struct Ui {
     own: HashMap<TaskRef, Own>,
     /// The rows of each thread as it was last drawn.
-    rows: RefCell<HashMap<TaskRef, Rc<Rows>>>,
+    rows: RefCell<HashMap<TaskRef, Rc<Shown>>>,
 }
 
 #[derive(Default)]
@@ -41,51 +42,22 @@ struct Own {
     away: bool,
 }
 
-struct Rows {
+/// The rows of a thread as it was last drawn, and the thread.
+struct Shown {
     of: Arc<ThreadView>,
-    /// Each row with the version it was last changed in.
-    rows: Vec<(Row, u64)>,
-    version: u64,
-}
-
-impl Rows {
-    /// The rows of `view`. Those that draw what they drew in `was` keep their version.
-    fn next(view: &Arc<ThreadView>, was: Option<&Rows>) -> Self {
-        let version = was.map_or(0, |w| w.version + 1);
-        let mut rows: Vec<(Row, u64)> = thread_rows(&view.items, &view.requests).into_iter().map(|r| (r, version)).collect();
-        if let Some(was) = was {
-            // Threads change at their foot, and grow at their top when older items load: what is in between is new.
-            let keep = |(new, old): (&mut (Row, u64), &(Row, u64))| {
-                let same = new.0.same(&old.0);
-                if same {
-                    new.1 = old.1;
-                }
-                same
-            };
-            let head = rows.iter_mut().zip(&was.rows).map(keep).take_while(|same| *same).count();
-            let _tail = rows[head..].iter_mut().rev().zip(was.rows[head..].iter().rev()).map(keep).take_while(|same| *same).count();
-        }
-        Self { of: view.clone(), rows, version }
-    }
-
-    fn draws(&self, view: &ThreadView) -> bool {
-        fn same<T>(a: &[Arc<T>], b: &[Arc<T>]) -> bool {
-            a.len() == b.len() && a.iter().zip(b).all(|(a, b)| Arc::ptr_eq(a, b))
-        }
-        same(&self.of.items, &view.items) && same(&self.of.requests, &view.requests)
-    }
+    rows: Rows<Row>,
 }
 
 impl Ui {
-    fn rows(&self, t: &TaskRef, view: &Arc<ThreadView>, shown: &HashMap<TaskRef, Arc<ThreadView>>) -> Rc<Rows> {
+    fn rows(&self, t: &TaskRef, view: &Arc<ThreadView>, shown: &HashMap<TaskRef, Arc<ThreadView>>) -> Rc<Shown> {
         let mut kept = self.rows.borrow_mut();
         kept.retain(|t, _| shown.contains_key(t));
         if let Some(rows) = kept.get(t)
-            && rows.draws(view)
+            && same_thread(&rows.of, view)
         {
             return rows.clone();
         }
-        let rows = Rc::new(Rows::next(view, kept.get(t).map(Rc::as_ref)));
+        let rows = Rc::new(Shown { of: view.clone(), rows: Rows::next(thread_rows(&view.items, &view.requests), kept.get(t).map(|was| &was.rows)) });
         kept.insert(t.clone(), rows.clone());
         rows
     }
@@ -134,7 +106,7 @@ pub fn view(s: &State, t: &TaskRef, task: &Task, nothing: &str, cx: &mut Cx<Stat
         Tail::None
     };
     let list = format!("thread/{}/{}", t.host, t.id);
-    let body = if rows.rows.is_empty() && !view.older {
+    let body = if rows.rows.rows.is_empty() && !view.older {
         let title = if task.running { "The agent is starting…" } else { nothing };
         let foot = match tail {
             Tail::None => None,
@@ -182,12 +154,12 @@ fn older(s: &State, t: &TaskRef) {
     }
 }
 
-fn items(t: &TaskRef, rows: Rc<Rows>, view: &Arc<ThreadView>, tail: Tail, width: f32) -> El {
+fn items(t: &TaskRef, shown: Rc<Shown>, view: &Arc<ThreadView>, tail: Tail, width: f32) -> El {
     let first = usize::from(view.older);
-    let shown = rows.rows.len();
-    let count = first + shown + usize::from(tail != Tail::None);
-    let version = (rows.version, view.older, tail);
-    let (keys, view, t) = (rows.clone(), view.clone(), t.clone());
+    let last = shown.rows.rows.len();
+    let count = first + last + usize::from(tail != Tail::None);
+    let version = (shown.rows.version, view.older, tail);
+    let (keys, view, t) = (shown.clone(), view.clone(), t.clone());
     col()
         .key("rows")
         .w_full()
@@ -197,12 +169,12 @@ fn items(t: &TaskRef, rows: Rc<Rows>, view: &Arc<ThreadView>, tail: Tail, width:
             80.0,
             move |_: &State, i| match i.checked_sub(first) {
                 None => "older".into(),
-                Some(i) if i < shown => keys.rows[i].0.key().into_owned().into(),
+                Some(i) if i < last => keys.rows.rows[i].0.key().into_owned().into(),
                 Some(_) => if tail == Tail::Preview { "preview" } else { "working" }.into(),
             },
             move |s: &State, i| match i.checked_sub(first) {
                 None => earlier(&t, view.loading_older),
-                Some(i) if i < shown => one(s, &t, &rows.rows[i], width),
+                Some(i) if i < last => one(s, &t, &shown.rows.rows[i], width),
                 Some(_) if tail == Tail::Preview => preview(view.preview.as_deref().unwrap_or_default(), width).streaming(true),
                 Some(_) => working(),
             },
@@ -277,8 +249,8 @@ fn bubble(it: &Item) -> El {
 
 fn said(reply: &str, width: f32) -> El {
     let parts = segments(reply).into_iter().map(|part| match part {
-        Segment::Markdown { text, offset } => markdown::view(text, width - 2.0 * space::LG, false).key(format!("md@{offset}")),
-        Segment::A2ui { offset, .. } => text("An interactive reply: open the task on the board in a browser to use it.")
+        Segment::Markdown { text, offset } => markdown::view(&text, width - 2.0 * space::LG, false).key(format!("md@{offset}")),
+        Segment::Block { offset, .. } => text("An interactive reply: open the task on the board in a browser to use it.")
             .key(format!("a2ui@{offset}"))
             .font(type_::FAINT.italic())
             .color(theme::faint())

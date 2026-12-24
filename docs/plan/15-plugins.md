@@ -25,6 +25,13 @@ dependency), so its code is written as the board's is: services, `Effect.fn`, sc
   its parts: `mcp`, `pages`, `calls`, `routes`, each optional. A plugin that fails in a migration or in `make` is
   listed with its error and has none of its parts; the board starts without it.
 
+### With the Rust server
+
+A plugin is code for Node and its `effect`, which the Rust server ([17-rust.md](17-rust.md)) has neither of. It starts one
+Node process beside itself, `apps/server/src/plugin-host.ts`, which builds the plugins as `apps/server` does and answers
+for their tools, pages, calls and routes over lines of JSON, and asks the server for what `PluginHost` gives them. A plugin
+doesn't know the difference. The process is started again if it ends, and without Node the board starts without plugins.
+
 ## Its database and files
 
 `<data>/plugins/<id>/plugin.db` (SQLite through `@effect/sql-sqlite-node`, WAL, foreign keys on, 0600) and

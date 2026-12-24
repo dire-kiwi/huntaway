@@ -3,7 +3,7 @@ import type { SqlClient } from "effect/sql"
 import { ProfileId, ProjectId, TaskId } from "@huntaway/contracts"
 import type { Profile, Project, Task } from "@huntaway/contracts"
 import { PluginError } from "@huntaway/plugin"
-import type { PluginHostShape, PluginProfile, PluginProject, PluginTask } from "@huntaway/plugin"
+import type { PluginHostShape, PluginProfile, PluginProject, PluginSecrets, PluginTask } from "@huntaway/plugin"
 import { Events } from "../platform/Events.ts"
 import { Identity } from "../platform/Identity.ts"
 import { Listening } from "../platform/Listening.ts"
@@ -36,6 +36,19 @@ export const boardUrlOf = (publicUrl: string | null | undefined, port: number): 
 }
 
 const key = (profile: string | null) => profile ?? ""
+
+export const secretsIn = (plugin: string, sql: SqlClient.SqlClient): PluginSecrets => ({
+  get: (profile, name) =>
+    sql`SELECT value FROM ${sql(SECRETS_TABLE)} WHERE profile_id = ${key(profile)} AND name = ${name}`.pipe(
+      Effect.flatMap(decodeSecrets),
+      Effect.orDie,
+      Effect.map((rows) => Option.map(Option.fromNullishOr(rows[0]), (r) => Redacted.make(r.value, { label: `${plugin}:${name}` }))),
+    ),
+  set: (profile, name, value) =>
+    sql`INSERT INTO ${sql(SECRETS_TABLE)} (profile_id, name, value) VALUES (${key(profile)}, ${name}, ${Redacted.isRedacted(value) ? Redacted.value(value) : value})
+      ON CONFLICT (profile_id, name) DO UPDATE SET value = excluded.value`.pipe(Effect.orDie, Effect.asVoid),
+  remove: (profile, name) => sql`DELETE FROM ${sql(SECRETS_TABLE)} WHERE profile_id = ${key(profile)} AND name = ${name}`.pipe(Effect.orDie, Effect.asVoid),
+})
 
 export const makeHosts = Effect.gen(function* () {
   const identity = yield* Identity
@@ -81,19 +94,7 @@ export const makeHosts = Effect.gen(function* () {
           data: event.data ?? null,
           reload: event.reload === true,
         }),
-      secrets: {
-        get: (profile, name) =>
-          sql`SELECT value FROM ${sql(SECRETS_TABLE)} WHERE profile_id = ${key(profile)} AND name = ${name}`.pipe(
-            Effect.flatMap(decodeSecrets),
-            Effect.orDie,
-            Effect.map((rows) => Option.map(Option.fromNullishOr(rows[0]), (r) => Redacted.make(r.value, { label: `${plugin}:${name}` }))),
-          ),
-        set: (profile, name, value) =>
-          sql`INSERT INTO ${sql(SECRETS_TABLE)} (profile_id, name, value) VALUES (${key(profile)}, ${name}, ${Redacted.isRedacted(value) ? Redacted.value(value) : value})
-            ON CONFLICT (profile_id, name) DO UPDATE SET value = excluded.value`.pipe(Effect.orDie, Effect.asVoid),
-        remove: (profile, name) =>
-          sql`DELETE FROM ${sql(SECRETS_TABLE)} WHERE profile_id = ${key(profile)} AND name = ${name}`.pipe(Effect.orDie, Effect.asVoid),
-      },
+      secrets: secretsIn(plugin, sql),
     }
   }
 })

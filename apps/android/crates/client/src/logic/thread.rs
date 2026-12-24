@@ -9,6 +9,7 @@ use std::sync::Arc;
 use serde_json::Value;
 
 use super::pages::{DocRef, published_doc};
+use super::rows::Drawn;
 use crate::model::{Host, Item, Profile, Request, Status, Task, Todo};
 
 #[derive(Clone, Debug)]
@@ -34,9 +35,10 @@ impl Row {
             Self::Request(r) => Cow::Borrowed(&r.id),
         }
     }
+}
 
-    /// Whether both draw the very same items, so what was drawn for one is right for the other.
-    pub fn same(&self, other: &Self) -> bool {
+impl Drawn for Row {
+    fn same(&self, other: &Self) -> bool {
         match (self, other) {
             (Self::User(a), Self::User(b))
             | (Self::Text(a), Self::Text(b))
@@ -56,12 +58,33 @@ pub fn meta<'a>(it: &'a Item, key: &str) -> Option<&'a str> {
     it.metadata.get(key)?.as_str()
 }
 
-pub fn tool_name(it: &Item) -> String {
-    match (it.kind.as_str(), &it.server) {
-        ("mcp", Some(server)) => format!("mcp__{server}__{}", it.name),
-        ("app", _) => format!("mcp__app__{}", it.name),
-        _ => it.name.clone(),
+pub fn meta_of<'a>(r: &'a Request, key: &str) -> Option<&'a str> {
+    r.metadata.get(key)?.as_str()
+}
+
+/// A tool's whole name, with the server it is on.
+fn whole_name(kind: &str, server: Option<&str>, name: &str) -> String {
+    match (kind, server) {
+        ("mcp", Some(server)) => format!("mcp__{server}__{name}"),
+        ("app", _) => format!("mcp__app__{name}"),
+        _ => name.to_owned(),
     }
+}
+
+pub fn tool_name(it: &Item) -> String {
+    whole_name(&it.kind, it.server.as_deref(), &it.name)
+}
+
+/// The tool a permission is asked for. Whose it is matters to the answer, so an MCP server's tool
+/// never goes by its own name only.
+pub fn asked_tool(r: &Request) -> String {
+    if let Some(whole) = meta_of(r, "tool_name").filter(|n| !n.is_empty()) {
+        return whole.to_owned();
+    }
+    if r.kind == "app" {
+        return r.name.clone();
+    }
+    whole_name(&r.kind, r.server.as_deref(), &r.name)
 }
 
 pub fn short_tool_name(name: &str) -> &str {
@@ -92,7 +115,7 @@ pub fn is_open(r: &Request) -> bool {
 
 /// A question asked with the board's own tool, which `threads.answerQuestion` answers.
 pub fn is_board_question(r: &Request) -> bool {
-    r.kind_of == "question" && r.id.starts_with("legacy:")
+    r.kind_of == "question" && r.id.starts_with("legacy:") && meta_of(r, "tool_name").is_none()
 }
 
 fn row_of(it: &Arc<Item>) -> Option<Row> {
@@ -115,6 +138,18 @@ fn row_of(it: &Arc<Item>) -> Option<Row> {
         }
         _ => None,
     }
+}
+
+/// What the agent said last, whole: one kept from an earlier board can be in several parts.
+pub fn last_reply(items: &[Arc<Item>]) -> Option<String> {
+    let said = || items.iter().filter(|it| it.kind_of == "assistant_message" && it.parent_id.is_none());
+    let message = |id: &str| id.strip_prefix("legacy:").map(|n| n.split(':').next().unwrap_or_default().to_owned());
+    let last = said().next_back()?;
+    let text = match message(&last.id) {
+        None => last.text.clone(),
+        Some(of) => said().filter(|it| message(&it.id).as_ref() == Some(&of)).map(|it| it.text.as_str()).collect::<Vec<_>>().join("\n"),
+    };
+    Some(text).filter(|text| !text.trim().is_empty())
 }
 
 /// The thread's rows, oldest first: a request after the tool call that asked it, or where it came in time, and tool
@@ -266,6 +301,17 @@ mod tests {
     }
 
     #[test]
+    fn the_last_reply_is_whole() {
+        let said = |id: &str, text: &str, parent: Option<&str>| -> Arc<Item> {
+            Arc::new(serde_json::from_value(serde_json::json!({ "id": id, "type": "assistant_message", "text": text, "parent_id": parent })).unwrap())
+        };
+        assert_eq!(last_reply(&[]), None);
+        assert_eq!(last_reply(&[said("a", "one", None), said("b", "two", None), said("c", "a subagent's", Some("x"))]).as_deref(), Some("two"));
+        let old = [said("legacy:4", "one", None), said("legacy:41:0", "two", None), said("legacy:41:2", "three", None)];
+        assert_eq!(last_reply(&old).as_deref(), Some("two\nthree"));
+    }
+
+    #[test]
     fn a_published_document_is_a_row_of_its_own() {
         let publish = |id: &str, status: &str, content: &str| {
             item(json!({
@@ -322,6 +368,7 @@ mod tests {
             id: id.into(),
             name: "Work".into(),
             assistant_host: assistant.map(Into::into),
+            ..Profile::default()
         };
         let home = |host: &str, profile: &str| Some(AssistantHome::At { host: host.into(), profile: profile.into() });
         let hosts = [host("b", false, true), host("a", true, true), host("c", false, false)];

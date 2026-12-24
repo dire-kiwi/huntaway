@@ -1,7 +1,7 @@
 import { assert, describe } from "@effect/vitest"
 import { Effect, FileSystem, Path } from "effect"
 import { createServer } from "node:net"
-import { e2eDataDir, itLive, launcherUrl, launchServer, rpc } from "./helpers.ts"
+import { e2eDataDir, isOwn, itLive, launcherUrl, launchServer, rpc } from "./helpers.ts"
 
 const children = (pid: number) =>
   Effect.flatMap(FileSystem.FileSystem, (fs) =>
@@ -42,7 +42,8 @@ const crashingNode = (then: string) =>
     }),
   )
 
-describe("bin/huntaway", () => {
+// The script that keeps node going: a server that needs none (rust/server) execs itself.
+describe.skipIf(!isOwn)("bin/huntaway's node", () => {
   itLive(
     "a restart keeps the process id, and the start without a backup is only the first server's",
     Effect.gen(function* () {
@@ -60,24 +61,6 @@ describe("bin/huntaway", () => {
       assert.notStrictEqual(again, node)
       assert.isUndefined((yield* environ(again ?? 0)).get("HUNTAWAY_SKIP_DB_BACKUP_ONCE"))
       assert.match(yield* server.log, /re-executing .*bin\/huntaway/)
-    }),
-  )
-
-  itLive(
-    "a server that fails to start isn't started again",
-    Effect.gen(function* () {
-      const taken = yield* Effect.acquireRelease(
-        Effect.callback<ReturnType<typeof createServer>>((resume) => {
-          const s = createServer()
-          s.listen(0, "127.0.0.1", () => resume(Effect.succeed(s)))
-        }),
-        (s) => Effect.sync(() => s.close()),
-      )
-      const address = taken.address()
-      const port = typeof address === "object" && address !== null ? address.port : 0
-      const server = yield* launchServer(SERVE(yield* e2eDataDir, String(port)), { HUNTAWAY_CRASH_BACKOFF: "0" })
-      assert.strictEqual(yield* server.exited, 1)
-      assert.notMatch(yield* server.log, /starting it again/)
     }),
   )
 
@@ -102,6 +85,26 @@ describe("bin/huntaway", () => {
         assert.notMatch(r.log, /starting it again/)
       }
       assert.strictEqual((yield* crashingNode("exit 0")).runs, 1)
+    }),
+  )
+})
+
+describe("bin/huntaway", () => {
+  itLive(
+    "a server that fails to start isn't started again",
+    Effect.gen(function* () {
+      const taken = yield* Effect.acquireRelease(
+        Effect.callback<ReturnType<typeof createServer>>((resume) => {
+          const s = createServer()
+          s.listen(0, "127.0.0.1", () => resume(Effect.succeed(s)))
+        }),
+        (s) => Effect.sync(() => s.close()),
+      )
+      const address = taken.address()
+      const port = typeof address === "object" && address !== null ? address.port : 0
+      const server = yield* launchServer(SERVE(yield* e2eDataDir, String(port)), { HUNTAWAY_CRASH_BACKOFF: "0" })
+      assert.strictEqual(yield* server.exited, 1)
+      assert.notMatch(yield* server.log, /starting it again/)
     }),
   )
 

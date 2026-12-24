@@ -66,6 +66,20 @@ fn token_in(query: &str) -> String {
         .map_or(String::new(), |(_, value)| percent_decoded(&value.replace('+', " ")).unwrap_or_else(|| value.into()))
 }
 
+/// `text` as a value of an address' query.
+pub fn encoded(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for b in text.bytes() {
+        if b.is_ascii_alphanumeric() || b"-_.~".contains(&b) {
+            out.push(char::from(b));
+        } else {
+            out.push('%');
+            out.extend([b >> 4, b & 15].map(|half| char::from(b"0123456789ABCDEF"[usize::from(half)])));
+        }
+    }
+    out
+}
+
 fn percent_decoded(text: &str) -> Option<String> {
     let mut out = Vec::with_capacity(text.len());
     let mut bytes = text.bytes();

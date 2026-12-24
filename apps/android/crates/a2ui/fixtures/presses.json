@@ -1,0 +1,143 @@
+[
+ {
+  "data": {},
+  "path": "/",
+  "action": {
+   "event": {
+    "name": "go"
+   }
+  },
+  "sent": {
+   "event": {
+    "name": "go"
+   }
+  }
+ },
+ {
+  "data": {
+   "a": [
+    1
+   ],
+   "n": "Ann"
+  },
+  "path": "/",
+  "action": {
+   "event": {
+    "name": "go",
+    "context": {
+     "a": {
+      "@path": "/a"
+     },
+     "none": {
+      "@path": "/nope"
+     },
+     "lit": 3,
+     "deep": {
+      "b": {
+       "@path": "/n"
+      }
+     }
+    }
+   }
+  },
+  "sent": {
+   "event": {
+    "name": "go",
+    "context": {
+     "a": [
+      1
+     ],
+     "lit": 3,
+     "deep": {
+      "b": "Ann"
+     }
+    }
+   }
+  }
+ },
+ {
+  "data": {
+   "items": [
+    {
+     "id": 7
+    },
+    {
+     "id": 8
+    }
+   ]
+  },
+  "path": "/items/1",
+  "action": {
+   "event": {
+    "name": "pick",
+    "context": {
+     "id": {
+      "@path": "id"
+     },
+     "at": {
+      "@call": "@index",
+      "args": {}
+     }
+    }
+   }
+  },
+  "sent": {
+   "event": {
+    "name": "pick",
+    "context": {
+     "id": 8,
+     "at": 1
+    }
+   }
+  }
+ },
+ {
+  "data": {
+   "n": "Ann"
+  },
+  "path": "/",
+  "action": {
+   "event": {
+    "name": "go",
+    "userMessage": {
+     "@call": "formatString",
+     "args": {
+      "value": "Hello ${/n}"
+     },
+     "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json"
+    }
+   }
+  },
+  "sent": {
+   "event": {
+    "name": "go",
+    "userMessage": "Hello Ann"
+   }
+  }
+ },
+ {
+  "data": {
+   "n": 3
+  },
+  "path": "/",
+  "action": {
+   "event": {
+    "name": "go",
+    "userMessage": {
+     "@path": "/n"
+    }
+   }
+  },
+  "sent": null
+ },
+ {
+  "data": {},
+  "path": "/",
+  "action": {
+   "event": {
+    "name": ""
+   }
+  },
+  "sent": null
+ }
+]

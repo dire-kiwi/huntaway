@@ -422,6 +422,7 @@ impl Conn {
                 loaded: snap.is_some(),
                 failed: thread.failed.clone(),
                 items: snap.map(|s| s.items.iter().skip(s.context.len()).cloned().collect()).unwrap_or_default(),
+                context: snap.map(|s| s.items.iter().take(s.context.len()).cloned().collect()).unwrap_or_default(),
                 requests: snap.map(|s| s.requests.clone()).unwrap_or_default(),
                 preview: thread.preview.as_ref().map(|p| p.text.clone()),
                 older: snap.is_some_and(|s| s.start > 0),

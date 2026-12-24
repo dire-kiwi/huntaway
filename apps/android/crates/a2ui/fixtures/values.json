@@ -1,0 +1,2846 @@
+[
+ {
+  "data": {
+   "a": {
+    "b": "deep"
+   }
+  },
+  "path": "/",
+  "component": "Text",
+  "props": {
+   "text": {
+    "@path": "/a/b"
+   }
+  },
+  "seen": {
+   "text": "deep"
+  }
+ },
+ {
+  "data": {
+   "a": [
+    "x",
+    "y"
+   ]
+  },
+  "path": "/",
+  "component": "Text",
+  "props": {
+   "text": {
+    "@path": "/a/1"
+   }
+  },
+  "seen": {
+   "text": "y"
+  }
+ },
+ {
+  "data": {
+   "a": [
+    "x",
+    "y"
+   ]
+  },
+  "path": "/",
+  "component": "Text",
+  "props": {
+   "text": {
+    "@path": "/a/x"
+   }
+  },
+  "seen": {}
+ },
+ {
+  "data": {},
+  "path": "/",
+  "component": "Text",
+  "props": {
+   "text": {
+    "@path": "/nope"
+   }
+  },
+  "seen": {}
+ },
+ {
+  "data": {
+   "items": [
+    {
+     "name": "One"
+    }
+   ]
+  },
+  "path": "/items/0",
+  "component": "Text",
+  "props": {
+   "text": {
+    "@path": "name"
+   }
+  },
+  "seen": {
+   "text": "One"
+  }
+ },
+ {
+  "data": {
+   "a/b": {
+    "c~d": 1
+   }
+  },
+  "path": "/",
+  "component": "Text",
+  "props": {
+   "text": {
+    "@path": "/a~1b/c~0d"
+   }
+  },
+  "seen": {
+   "text": 1
+  }
+ },
+ {
+  "data": {
+   "items": [
+    "a",
+    "b"
+   ]
+  },
+  "path": "/",
+  "component": "Column",
+  "props": {
+   "children": {
+    "path": "/items",
+    "componentId": "row"
+   }
+  },
+  "seen": {
+   "children": [
+    {
+     "id": "row",
+     "basePath": "/items/0"
+    },
+    {
+     "id": "row",
+     "basePath": "/items/1"
+    }
+   ]
+  }
+ },
+ {
+  "data": {
+   "items": [
+    {
+     "tags": [
+      "a"
+     ]
+    }
+   ]
+  },
+  "path": "/items/0",
+  "component": "Column",
+  "props": {
+   "children": {
+    "path": "tags",
+    "componentId": "row"
+   }
+  },
+  "seen": {
+   "children": [
+    {
+     "id": "row",
+     "basePath": "/items/0/tags/0"
+    }
+   ]
+  }
+ },
+ {
+  "data": {
+   "items": "not a list"
+  },
+  "path": "/",
+  "component": "Column",
+  "props": {
+   "children": {
+    "path": "/items",
+    "componentId": "row"
+   }
+  },
+  "seen": {
+   "children": []
+  }
+ },
+ {
+  "data": {},
+  "path": "/",
+  "component": "Row",
+  "props": {
+   "children": [
+    "a",
+    "b"
+   ]
+  },
+  "seen": {
+   "children": [
+    "a",
+    "b"
+   ]
+  }
+ },
+ {
+  "data": {
+   "t": "First"
+  },
+  "path": "/",
+  "component": "Tabs",
+  "props": {
+   "tabs": [
+    {
+     "title": {
+      "@path": "/t"
+     },
+     "child": "one"
+    }
+   ]
+  },
+  "seen": {
+   "tabs": [
+    {
+     "title": "First",
+     "child": "one"
+    }
+   ]
+  }
+ },
+ {
+  "data": {
+   "l": "Label",
+   "v": [
+    "a"
+   ]
+  },
+  "path": "/",
+  "component": "ChoicePicker",
+  "props": {
+   "options": [
+    {
+     "label": {
+      "@path": "/l"
+     },
+     "value": "a"
+    }
+   ],
+   "value": {
+    "@path": "/v"
+   }
+  },
+  "seen": {
+   "options": [
+    {
+     "label": "Label",
+     "value": "a"
+    }
+   ],
+   "value": [
+    "a"
+   ]
+  }
+ },
+ {
+  "data": {
+   "n": 3
+  },
+  "path": "/",
+  "component": "Slider",
+  "props": {
+   "max": 10,
+   "value": {
+    "@path": "/n"
+   }
+  },
+  "seen": {
+   "max": 10,
+   "value": 3
+  }
+ },
+ {
+  "data": {
+   "name": "Ann",
+   "n": 3,
+   "list": [
+    1,
+    "a"
+   ],
+   "o": {
+    "a": true
+   }
+  },
+  "path": "/",
+  "component": "Text",
+  "props": {
+   "text": {
+    "@call": "formatString",
+    "args": {
+     "value": "Hello ${/name}, ${n} of ${/list} ${/o} \\${x}"
+    },
+    "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json"
+   }
+  },
+  "seen": {
+   "text": "Hello Ann, 3 of [1,\"a\"] {\"a\":true} ${x}"
+  }
+ },
+ {
+  "data": {},
+  "path": "/",
+  "component": "Text",
+  "props": {
+   "text": {
+    "@call": "formatString",
+    "args": {
+     "value": "no holes"
+    },
+    "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json"
+   }
+  },
+  "seen": {
+   "text": "no holes"
+  }
+ },
+ {
+  "data": {},
+  "path": "/",
+  "component": "Text",
+  "props": {
+   "text": {
+    "@call": "formatString",
+    "args": {
+     "value": ""
+    },
+    "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json"
+   }
+  },
+  "seen": {
+   "text": ""
+  }
+ },
+ {
+  "data": {
+   "n": 1234.56
+  },
+  "path": "/",
+  "component": "Text",
+  "props": {
+   "text": {
+    "@call": "formatString",
+    "args": {
+     "value": "${formatNumber(value: ${/n}, decimals: 1)} and ${upper(value: 'x')}"
+    },
+    "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json"
+   }
+  },
+  "seen": {
+   "text": " and "
+  }
+ },
+ {
+  "data": {
+   "n": 1234.56
+  },
+  "path": "/",
+  "component": "Text",
+  "props": {
+   "text": {
+    "@call": "formatString",
+    "args": {
+     "value": "${formatNumber(value: /n)}"
+    },
+    "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json"
+   }
+  },
+  "seen": {
+   "text": ""
+  }
+ },
+ {
+  "data": {},
+  "path": "/",
+  "component": "Text",
+  "props": {
+   "text": {
+    "@call": "formatString",
+    "args": {
+     "value": "${'quoted }'} ${true} ${null} ${-1.50} ${1e3}"
+    },
+    "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json"
+   }
+  },
+  "seen": {
+   "text": "quoted } true  -1.5 1000"
+  }
+ },
+ {
+  "data": {
+   "a": 1
+  },
+  "path": "/",
+  "component": "Text",
+  "props": {
+   "text": {
+    "@call": "formatString",
+    "args": {
+     "value": "${/a b}"
+    },
+    "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json"
+   }
+  },
+  "seen": {}
+ },
+ {
+  "data": {
+   "a": 1
+  },
+  "path": "/",
+  "component": "Text",
+  "props": {
+   "text": {
+    "@call": "formatString",
+    "args": {
+     "value": "open ${/a"
+    },
+    "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json"
+   }
+  },
+  "seen": {}
+ },
+ {
+  "data": {
+   "n": 1
+  },
+  "path": "/",
+  "component": "Text",
+  "props": {
+   "text": {
+    "@call": "formatString",
+    "args": {
+     "value": "${pluralize(value: /n, one: 'item', other: 'items')}"
+    },
+    "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json"
+   }
+  },
+  "seen": {
+   "text": ""
+  }
+ },
+ {
+  "data": {
+   "items": [
+    {
+     "name": "a"
+    },
+    {
+     "name": "b"
+    }
+   ]
+  },
+  "path": "/items/1",
+  "component": "Text",
+  "props": {
+   "text": {
+    "@call": "formatString",
+    "args": {
+     "value": "${@index(offset: 1)}. ${name}"
+    },
+    "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json"
+   }
+  },
+  "seen": {
+   "text": "2. b"
+  }
+ },
+ {
+  "data": {},
+  "path": "/",
+  "component": "Text",
+  "props": {
+   "text": {
+    "@call": "formatNumber",
+    "args": {
+     "value": 1234567.891
+    },
+    "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json"
+   }
+  },
+  "seen": {
+   "text": "1,234,567.891"
+  }
+ },
+ {
+  "data": {},
+  "path": "/",
+  "component": "Text",
+  "props": {
+   "text": {
+    "@call": "formatNumber",
+    "args": {
+     "value": 1234.5,
+     "decimals": 2
+    },
+    "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json"
+   }
+  },
+  "seen": {
+   "text": "1,234.50"
+  }
+ },
+ {
+  "data": {},
+  "path": "/",
+  "component": "Text",
+  "props": {
+   "text": {
+    "@call": "formatNumber",
+    "args": {
+     "value": 1234.5,
+     "decimals": 0,
+     "grouping": false
+    },
+    "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json"
+   }
+  },
+  "seen": {
+   "text": "1235"
+  }
+ },
+ {
+  "data": {},
+  "path": "/",
+  "component": "Text",
+  "props": {
+   "text": {
+    "@call": "formatNumber",
+    "args": {
+     "value": 2.5,
+     "decimals": 0
+    },
+    "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json"
+   }
+  },
+  "seen": {
+   "text": "3"
+  }
+ },
+ {
+  "data": {},
+  "path": "/",
+  "component": "Text",
+  "props": {
+   "text": {
+    "@call": "formatNumber",
+    "args": {
+     "value": 1.005,
+     "decimals": 2
+    },
+    "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json"
+   }
+  },
+  "seen": {
+   "text": "1.01"
+  }
+ },
+ {
+  "data": {},
+  "path": "/",
+  "component": "Text",
+  "props": {
+   "text": {
+    "@call": "formatNumber",
+    "args": {
+     "value": -1234.5678
+    },
+    "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json"
+   }
+  },
+  "seen": {
+   "text": "-1,234.568"
+  }
+ },
+ {
+  "data": {
+   "n": "12"
+  },
+  "path": "/",
+  "component": "Text",
+  "props": {
+   "text": {
+    "@call": "formatNumber",
+    "args": {
+     "value": {
+      "@path": "/n"
+     }
+    },
+    "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json"
+   }
+  },
+  "seen": {}
+ },
+ {
+  "data": {
+   "n": "x"
+  },
+  "path": "/",
+  "component": "Text",
+  "props": {
+   "text": {
+    "@call": "formatNumber",
+    "args": {
+     "value": {
+      "@path": "/n"
+     }
+    },
+    "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json"
+   }
+  },
+  "seen": {}
+ },
+ {
+  "data": {},
+  "path": "/",
+  "component": "Text",
+  "props": {
+   "text": {
+    "@call": "formatNumber",
+    "args": {
+     "value": {
+      "@path": "/n"
+     }
+    },
+    "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json"
+   }
+  },
+  "seen": {}
+ },
+ {
+  "data": {},
+  "path": "/",
+  "component": "Text",
+  "props": {
+   "text": {
+    "@call": "formatCurrency",
+    "args": {
+     "value": 1234.5,
+     "currency": "USD"
+    },
+    "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json"
+   }
+  },
+  "seen": {
+   "text": "$1,234.50"
+  }
+ },
+ {
+  "data": {},
+  "path": "/",
+  "component": "Text",
+  "props": {
+   "text": {
+    "@call": "formatCurrency",
+    "args": {
+     "value": -3,
+     "currency": "EUR",
+     "decimals": 0
+    },
+    "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json"
+   }
+  },
+  "seen": {
+   "text": "-€3"
+  }
+ },
+ {
+  "data": {},
+  "path": "/",
+  "component": "Text",
+  "props": {
+   "text": {
+    "@call": "formatCurrency",
+    "args": {
+     "value": 3,
+     "currency": "nzd"
+    },
+    "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json"
+   }
+  },
+  "seen": {
+   "text": "NZ$3.00"
+  }
+ },
+ {
+  "data": {},
+  "path": "/",
+  "component": "Text",
+  "props": {
+   "text": {
+    "@call": "formatCurrency",
+    "args": {
+     "value": 3,
+     "currency": "JPY"
+    },
+    "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json"
+   }
+  },
+  "seen": {
+   "text": "¥3.00"
+  }
+ },
+ {
+  "data": {},
+  "path": "/",
+  "component": "Text",
+  "props": {
+   "text": {
+    "@call": "formatCurrency",
+    "args": {
+     "value": 3,
+     "currency": "CHF"
+    },
+    "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json"
+   }
+  },
+  "seen": {
+   "text": "CHF 3.00"
+  }
+ },
+ {
+  "data": {},
+  "path": "/",
+  "component": "Text",
+  "props": {
+   "text": {
+    "@call": "formatCurrency",
+    "args": {
+     "value": 3,
+     "currency": "GBP",
+     "grouping": false
+    },
+    "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json"
+   }
+  },
+  "seen": {
+   "text": "£3.00"
+  }
+ },
+ {
+  "data": {},
+  "path": "/",
+  "component": "Text",
+  "props": {
+   "text": {
+    "@call": "formatCurrency",
+    "args": {
+     "value": 3,
+     "currency": "x"
+    },
+    "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json"
+   }
+  },
+  "seen": {
+   "text": "X 3.00"
+  }
+ },
+ {
+  "data": {},
+  "path": "/",
+  "component": "Text",
+  "props": {
+   "text": {
+    "@call": "formatDate",
+    "args": {
+     "value": "2026-01-16T14:30:05Z",
+     "format": "EEEE, d MMMM yyyy HH:mm:ss h:mm a E MMM M yy"
+    },
+    "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json"
+   }
+  },
+  "seen": {
+   "text": "Friday, 16 January 2026 14:30:05 2:30 PM Fri Jan 1 26"
+  }
+ },
+ {
+  "data": {},
+  "path": "/",
+  "component": "Text",
+  "props": {
+   "text": {
+    "@call": "formatDate",
+    "args": {
+     "value": "2026-01-16T14:30:05+13:00",
+     "format": "yyyy-MM-dd HH:mm"
+    },
+    "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json"
+   }
+  },
+  "seen": {
+   "text": "2026-01-16 14:30"
+  }
+ },
+ {
+  "data": {},
+  "path": "/",
+  "component": "Text",
+  "props": {
+   "text": {
+    "@call": "formatDate",
+    "args": {
+     "value": "2026-01-16T14:30:05+13:00",
+     "format": "ISO"
+    },
+    "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json"
+   }
+  },
+  "seen": {
+   "text": "2026-01-16T01:30:05.000Z"
+  }
+ },
+ {
+  "data": {},
+  "path": "/",
+  "component": "Text",
+  "props": {
+   "text": {
+    "@call": "formatDate",
+    "args": {
+     "value": "2026-01-16",
+     "format": "dd/MM"
+    },
+    "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json"
+   }
+  },
+  "seen": {
+   "text": "16/01"
+  }
+ },
+ {
+  "data": {},
+  "path": "/",
+  "component": "Text",
+  "props": {
+   "text": {
+    "@call": "formatDate",
+    "args": {
+     "value": "2026-02-30",
+     "format": "dd/MM"
+    },
+    "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json"
+   }
+  },
+  "seen": {
+   "text": ""
+  }
+ },
+ {
+  "data": {},
+  "path": "/",
+  "component": "Text",
+  "props": {
+   "text": {
+    "@call": "formatDate",
+    "args": {
+     "value": "nonsense",
+     "format": "dd/MM"
+    },
+    "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json"
+   }
+  },
+  "seen": {
+   "text": ""
+  }
+ },
+ {
+  "data": {},
+  "path": "/",
+  "component": "Text",
+  "props": {
+   "text": {
+    "@call": "formatDate",
+    "args": {
+     "value": "",
+     "format": "dd/MM"
+    },
+    "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json"
+   }
+  },
+  "seen": {
+   "text": ""
+  }
+ },
+ {
+  "data": {},
+  "path": "/",
+  "component": "Text",
+  "props": {
+   "text": {
+    "@call": "pluralize",
+    "args": {
+     "value": 0,
+     "zero": "none",
+     "other": "some"
+    },
+    "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json"
+   }
+  },
+  "seen": {
+   "text": "none"
+  }
+ },
+ {
+  "data": {},
+  "path": "/",
+  "component": "Text",
+  "props": {
+   "text": {
+    "@call": "pluralize",
+    "args": {
+     "value": 2,
+     "two": "pair",
+     "other": "some"
+    },
+    "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json"
+   }
+  },
+  "seen": {
+   "text": "pair"
+  }
+ },
+ {
+  "data": {},
+  "path": "/",
+  "component": "Text",
+  "props": {
+   "text": {
+    "@call": "pluralize",
+    "args": {
+     "value": 1,
+     "other": "some"
+    },
+    "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json"
+   }
+  },
+  "seen": {
+   "text": "some"
+  }
+ },
+ {
+  "data": {},
+  "path": "/",
+  "component": "Text",
+  "props": {
+   "text": {
+    "@call": "pluralize",
+    "args": {
+     "value": 5,
+     "one": "one",
+     "other": "many"
+    },
+    "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json"
+   }
+  },
+  "seen": {
+   "text": "many"
+  }
+ },
+ {
+  "data": {
+   "v": ""
+  },
+  "path": "/",
+  "component": "TextField",
+  "props": {
+   "label": "L",
+   "value": {
+    "@path": "/v"
+   },
+   "checks": [
+    {
+     "condition": {
+      "@call": "required",
+      "args": {
+       "value": {
+        "@path": "/v"
+       }
+      },
+      "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json"
+     }
+    }
+   ]
+  },
+  "seen": {
+   "isValid": false,
+   "validationErrors": [
+    "This field is required."
+   ],
+   "validationResults": [
+    {
+     "valid": false,
+     "message": "This field is required.",
+     "severity": "error"
+    }
+   ],
+   "label": "L",
+   "value": "",
+   "checks": [
+    {
+     "condition": {
+      "@call": "required",
+      "args": {
+       "value": {
+        "@path": "/v"
+       }
+      },
+      "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json"
+     }
+    }
+   ]
+  }
+ },
+ {
+  "data": {
+   "v": ""
+  },
+  "path": "/",
+  "component": "TextField",
+  "props": {
+   "label": "L",
+   "value": {
+    "@path": "/v"
+   },
+   "checks": [
+    {
+     "condition": {
+      "@call": "required",
+      "args": {
+       "value": {
+        "@path": "/v"
+       }
+      },
+      "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json"
+     },
+     "message": "Needed."
+    }
+   ]
+  },
+  "seen": {
+   "isValid": false,
+   "validationErrors": [
+    "Needed."
+   ],
+   "validationResults": [
+    {
+     "valid": false,
+     "message": "Needed.",
+     "severity": "error"
+    }
+   ],
+   "label": "L",
+   "value": "",
+   "checks": [
+    {
+     "condition": {
+      "@call": "required",
+      "args": {
+       "value": {
+        "@path": "/v"
+       }
+      },
+      "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json"
+     },
+     "message": "Needed."
+    }
+   ]
+  }
+ },
+ {
+  "data": {
+   "v": "x"
+  },
+  "path": "/",
+  "component": "TextField",
+  "props": {
+   "label": "L",
+   "value": {
+    "@path": "/v"
+   },
+   "checks": [
+    {
+     "condition": {
+      "@call": "required",
+      "args": {
+       "value": {
+        "@path": "/v"
+       }
+      },
+      "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json"
+     },
+     "message": "Needed."
+    }
+   ]
+  },
+  "seen": {
+   "isValid": true,
+   "validationErrors": [],
+   "validationResults": [],
+   "label": "L",
+   "value": "x",
+   "checks": [
+    {
+     "condition": {
+      "@call": "required",
+      "args": {
+       "value": {
+        "@path": "/v"
+       }
+      },
+      "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json"
+     },
+     "message": "Needed."
+    }
+   ]
+  }
+ },
+ {
+  "data": {
+   "v": []
+  },
+  "path": "/",
+  "component": "TextField",
+  "props": {
+   "label": "L",
+   "value": {
+    "@path": "/v"
+   },
+   "checks": [
+    {
+     "condition": {
+      "@call": "required",
+      "args": {
+       "value": {
+        "@path": "/v"
+       }
+      },
+      "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json"
+     }
+    }
+   ]
+  },
+  "seen": {
+   "isValid": false,
+   "validationErrors": [
+    "This field is required."
+   ],
+   "validationResults": [
+    {
+     "valid": false,
+     "message": "This field is required.",
+     "severity": "error"
+    }
+   ],
+   "label": "L",
+   "value": [],
+   "checks": [
+    {
+     "condition": {
+      "@call": "required",
+      "args": {
+       "value": {
+        "@path": "/v"
+       }
+      },
+      "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json"
+     }
+    }
+   ]
+  }
+ },
+ {
+  "data": {},
+  "path": "/",
+  "component": "TextField",
+  "props": {
+   "label": "L",
+   "value": {
+    "@path": "/v"
+   },
+   "checks": [
+    {
+     "condition": {
+      "@call": "required",
+      "args": {
+       "value": {
+        "@path": "/v"
+       }
+      },
+      "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json"
+     }
+    }
+   ]
+  },
+  "seen": {
+   "isValid": false,
+   "validationErrors": [
+    "Validation failed"
+   ],
+   "validationResults": [
+    {
+     "valid": false,
+     "message": "Validation failed",
+     "severity": "error"
+    }
+   ],
+   "label": "L",
+   "checks": [
+    {
+     "condition": {
+      "@call": "required",
+      "args": {
+       "value": {
+        "@path": "/v"
+       }
+      },
+      "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json"
+     }
+    }
+   ]
+  }
+ },
+ {
+  "data": {
+   "v": "x"
+  },
+  "path": "/",
+  "component": "TextField",
+  "props": {
+   "label": "L",
+   "value": {
+    "@path": "/v"
+   },
+   "checks": [
+    {
+     "condition": {
+      "@call": "length",
+      "args": {
+       "value": {
+        "@path": "/v"
+       },
+       "min": 2
+      },
+      "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json"
+     }
+    }
+   ]
+  },
+  "seen": {
+   "isValid": false,
+   "validationErrors": [
+    "Minimum length is 2."
+   ],
+   "validationResults": [
+    {
+     "valid": false,
+     "message": "Minimum length is 2.",
+     "severity": "error"
+    }
+   ],
+   "label": "L",
+   "value": "x",
+   "checks": [
+    {
+     "condition": {
+      "@call": "length",
+      "args": {
+       "value": {
+        "@path": "/v"
+       },
+       "min": 2
+      },
+      "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json"
+     }
+    }
+   ]
+  }
+ },
+ {
+  "data": {
+   "v": "xyz"
+  },
+  "path": "/",
+  "component": "TextField",
+  "props": {
+   "label": "L",
+   "value": {
+    "@path": "/v"
+   },
+   "checks": [
+    {
+     "condition": {
+      "@call": "length",
+      "args": {
+       "value": {
+        "@path": "/v"
+       },
+       "max": 2
+      },
+      "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json"
+     }
+    }
+   ]
+  },
+  "seen": {
+   "isValid": false,
+   "validationErrors": [
+    "Maximum length is 2."
+   ],
+   "validationResults": [
+    {
+     "valid": false,
+     "message": "Maximum length is 2.",
+     "severity": "error"
+    }
+   ],
+   "label": "L",
+   "value": "xyz",
+   "checks": [
+    {
+     "condition": {
+      "@call": "length",
+      "args": {
+       "value": {
+        "@path": "/v"
+       },
+       "max": 2
+      },
+      "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json"
+     }
+    }
+   ]
+  }
+ },
+ {
+  "data": {},
+  "path": "/",
+  "component": "TextField",
+  "props": {
+   "label": "L",
+   "value": {
+    "@path": "/v"
+   },
+   "checks": [
+    {
+     "condition": {
+      "@call": "length",
+      "args": {
+       "value": {
+        "@path": "/v"
+       },
+       "min": 1
+      },
+      "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json"
+     }
+    }
+   ]
+  },
+  "seen": {
+   "isValid": false,
+   "validationErrors": [
+    "Validation failed"
+   ],
+   "validationResults": [
+    {
+     "valid": false,
+     "message": "Validation failed",
+     "severity": "error"
+    }
+   ],
+   "label": "L",
+   "checks": [
+    {
+     "condition": {
+      "@call": "length",
+      "args": {
+       "value": {
+        "@path": "/v"
+       },
+       "min": 1
+      },
+      "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json"
+     }
+    }
+   ]
+  }
+ },
+ {
+  "data": {
+   "v": 1
+  },
+  "path": "/",
+  "component": "TextField",
+  "props": {
+   "label": "L",
+   "value": {
+    "@path": "/v"
+   },
+   "checks": [
+    {
+     "condition": {
+      "@call": "numeric",
+      "args": {
+       "value": {
+        "@path": "/v"
+       },
+       "min": 2
+      },
+      "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json"
+     }
+    }
+   ]
+  },
+  "seen": {
+   "isValid": false,
+   "validationErrors": [
+    "Minimum value is 2."
+   ],
+   "validationResults": [
+    {
+     "valid": false,
+     "message": "Minimum value is 2.",
+     "severity": "error"
+    }
+   ],
+   "label": "L",
+   "value": 1,
+   "checks": [
+    {
+     "condition": {
+      "@call": "numeric",
+      "args": {
+       "value": {
+        "@path": "/v"
+       },
+       "min": 2
+      },
+      "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json"
+     }
+    }
+   ]
+  }
+ },
+ {
+  "data": {
+   "v": "3"
+  },
+  "path": "/",
+  "component": "TextField",
+  "props": {
+   "label": "L",
+   "value": {
+    "@path": "/v"
+   },
+   "checks": [
+    {
+     "condition": {
+      "@call": "numeric",
+      "args": {
+       "value": {
+        "@path": "/v"
+       },
+       "max": 2
+      },
+      "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json"
+     }
+    }
+   ]
+  },
+  "seen": {
+   "isValid": false,
+   "validationErrors": [
+    "Validation failed"
+   ],
+   "validationResults": [
+    {
+     "valid": false,
+     "message": "Validation failed",
+     "severity": "error"
+    }
+   ],
+   "label": "L",
+   "value": "3",
+   "checks": [
+    {
+     "condition": {
+      "@call": "numeric",
+      "args": {
+       "value": {
+        "@path": "/v"
+       },
+       "max": 2
+      },
+      "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json"
+     }
+    }
+   ]
+  }
+ },
+ {
+  "data": {
+   "v": "x"
+  },
+  "path": "/",
+  "component": "TextField",
+  "props": {
+   "label": "L",
+   "value": {
+    "@path": "/v"
+   },
+   "checks": [
+    {
+     "condition": {
+      "@call": "numeric",
+      "args": {
+       "value": {
+        "@path": "/v"
+       },
+       "max": 2
+      },
+      "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json"
+     }
+    }
+   ]
+  },
+  "seen": {
+   "isValid": false,
+   "validationErrors": [
+    "Validation failed"
+   ],
+   "validationResults": [
+    {
+     "valid": false,
+     "message": "Validation failed",
+     "severity": "error"
+    }
+   ],
+   "label": "L",
+   "value": "x",
+   "checks": [
+    {
+     "condition": {
+      "@call": "numeric",
+      "args": {
+       "value": {
+        "@path": "/v"
+       },
+       "max": 2
+      },
+      "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json"
+     }
+    }
+   ]
+  }
+ },
+ {
+  "data": {
+   "v": "x"
+  },
+  "path": "/",
+  "component": "TextField",
+  "props": {
+   "label": "L",
+   "value": {
+    "@path": "/v"
+   },
+   "checks": [
+    {
+     "condition": {
+      "@call": "email",
+      "args": {
+       "value": {
+        "@path": "/v"
+       }
+      },
+      "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json"
+     }
+    }
+   ]
+  },
+  "seen": {
+   "isValid": false,
+   "validationErrors": [
+    "Please enter a valid email address (e.g. user@example.com)."
+   ],
+   "validationResults": [
+    {
+     "valid": false,
+     "message": "Please enter a valid email address (e.g. user@example.com).",
+     "code": "INVALID_EMAIL",
+     "severity": "error"
+    }
+   ],
+   "label": "L",
+   "value": "x",
+   "checks": [
+    {
+     "condition": {
+      "@call": "email",
+      "args": {
+       "value": {
+        "@path": "/v"
+       }
+      },
+      "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json"
+     }
+    }
+   ]
+  }
+ },
+ {
+  "data": {
+   "v": "a@b.co"
+  },
+  "path": "/",
+  "component": "TextField",
+  "props": {
+   "label": "L",
+   "value": {
+    "@path": "/v"
+   },
+   "checks": [
+    {
+     "condition": {
+      "@call": "email",
+      "args": {
+       "value": {
+        "@path": "/v"
+       }
+      },
+      "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json"
+     }
+    }
+   ]
+  },
+  "seen": {
+   "isValid": true,
+   "validationErrors": [],
+   "validationResults": [],
+   "label": "L",
+   "value": "a@b.co",
+   "checks": [
+    {
+     "condition": {
+      "@call": "email",
+      "args": {
+       "value": {
+        "@path": "/v"
+       }
+      },
+      "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json"
+     }
+    }
+   ]
+  }
+ },
+ {
+  "data": {
+   "v": "Abc"
+  },
+  "path": "/",
+  "component": "TextField",
+  "props": {
+   "label": "L",
+   "value": {
+    "@path": "/v"
+   },
+   "checks": [
+    {
+     "condition": {
+      "@call": "regex",
+      "args": {
+       "value": {
+        "@path": "/v"
+       },
+       "pattern": "^[a-z]+$"
+      },
+      "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json"
+     }
+    }
+   ]
+  },
+  "seen": {
+   "isValid": false,
+   "validationErrors": [
+    "Value does not match required pattern."
+   ],
+   "validationResults": [
+    {
+     "valid": false,
+     "message": "Value does not match required pattern.",
+     "severity": "error"
+    }
+   ],
+   "label": "L",
+   "value": "Abc",
+   "checks": [
+    {
+     "condition": {
+      "@call": "regex",
+      "args": {
+       "value": {
+        "@path": "/v"
+       },
+       "pattern": "^[a-z]+$"
+      },
+      "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json"
+     }
+    }
+   ]
+  }
+ },
+ {
+  "data": {
+   "v": "abc"
+  },
+  "path": "/",
+  "component": "TextField",
+  "props": {
+   "label": "L",
+   "value": {
+    "@path": "/v"
+   },
+   "checks": [
+    {
+     "condition": {
+      "@call": "regex",
+      "args": {
+       "value": {
+        "@path": "/v"
+       },
+       "pattern": "^[a-z]+$"
+      },
+      "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json"
+     }
+    }
+   ]
+  },
+  "seen": {
+   "isValid": true,
+   "validationErrors": [],
+   "validationResults": [],
+   "label": "L",
+   "value": "abc",
+   "checks": [
+    {
+     "condition": {
+      "@call": "regex",
+      "args": {
+       "value": {
+        "@path": "/v"
+       },
+       "pattern": "^[a-z]+$"
+      },
+      "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json"
+     }
+    }
+   ]
+  }
+ },
+ {
+  "data": {
+   "v": "abc"
+  },
+  "path": "/",
+  "component": "TextField",
+  "props": {
+   "label": "L",
+   "value": {
+    "@path": "/v"
+   },
+   "checks": [
+    {
+     "condition": {
+      "@call": "regex",
+      "args": {
+       "value": {
+        "@path": "/v"
+       },
+       "pattern": "("
+      },
+      "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json"
+     }
+    }
+   ]
+  },
+  "seen": {
+   "isValid": false,
+   "validationErrors": [
+    "Validation failed"
+   ],
+   "validationResults": [
+    {
+     "valid": false,
+     "message": "Validation failed",
+     "severity": "error"
+    }
+   ],
+   "label": "L",
+   "value": "abc",
+   "checks": [
+    {
+     "condition": {
+      "@call": "regex",
+      "args": {
+       "value": {
+        "@path": "/v"
+       },
+       "pattern": "("
+      },
+      "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json"
+     }
+    }
+   ]
+  }
+ },
+ {
+  "data": {
+   "v": ""
+  },
+  "path": "/",
+  "component": "TextField",
+  "props": {
+   "label": "L",
+   "value": {
+    "@path": "/v"
+   },
+   "checks": [
+    {
+     "condition": {
+      "@call": "and",
+      "args": {
+       "values": [
+        {
+         "@call": "required",
+         "args": {
+          "value": {
+           "@path": "/v"
+          }
+         },
+         "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json"
+        },
+        true
+       ]
+      },
+      "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json"
+     },
+     "message": "Both."
+    }
+   ]
+  },
+  "seen": {
+   "isValid": false,
+   "validationErrors": [
+    "Both."
+   ],
+   "validationResults": [
+    {
+     "valid": false,
+     "message": "Both.",
+     "severity": "error"
+    }
+   ],
+   "label": "L",
+   "value": "",
+   "checks": [
+    {
+     "condition": {
+      "@call": "and",
+      "args": {
+       "values": [
+        {
+         "@call": "required",
+         "args": {
+          "value": {
+           "@path": "/v"
+          }
+         },
+         "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json"
+        },
+        true
+       ]
+      },
+      "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json"
+     },
+     "message": "Both."
+    }
+   ]
+  }
+ },
+ {
+  "data": {
+   "v": ""
+  },
+  "path": "/",
+  "component": "TextField",
+  "props": {
+   "label": "L",
+   "value": {
+    "@path": "/v"
+   },
+   "checks": [
+    {
+     "condition": {
+      "@call": "or",
+      "args": {
+       "values": [
+        {
+         "@call": "required",
+         "args": {
+          "value": {
+           "@path": "/v"
+          }
+         },
+         "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json"
+        },
+        true
+       ]
+      },
+      "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json"
+     },
+     "message": "Either."
+    }
+   ]
+  },
+  "seen": {
+   "isValid": true,
+   "validationErrors": [],
+   "validationResults": [],
+   "label": "L",
+   "value": "",
+   "checks": [
+    {
+     "condition": {
+      "@call": "or",
+      "args": {
+       "values": [
+        {
+         "@call": "required",
+         "args": {
+          "value": {
+           "@path": "/v"
+          }
+         },
+         "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json"
+        },
+        true
+       ]
+      },
+      "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json"
+     },
+     "message": "Either."
+    }
+   ]
+  }
+ },
+ {
+  "data": {
+   "v": ""
+  },
+  "path": "/",
+  "component": "TextField",
+  "props": {
+   "label": "L",
+   "value": {
+    "@path": "/v"
+   },
+   "checks": [
+    {
+     "condition": {
+      "@call": "not",
+      "args": {
+       "value": {
+        "@call": "required",
+        "args": {
+         "value": {
+          "@path": "/v"
+         }
+        },
+        "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json"
+       }
+      },
+      "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json"
+     },
+     "message": "Not."
+    }
+   ]
+  },
+  "seen": {
+   "isValid": true,
+   "validationErrors": [],
+   "validationResults": [],
+   "label": "L",
+   "value": "",
+   "checks": [
+    {
+     "condition": {
+      "@call": "not",
+      "args": {
+       "value": {
+        "@call": "required",
+        "args": {
+         "value": {
+          "@path": "/v"
+         }
+        },
+        "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json"
+       }
+      },
+      "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json"
+     },
+     "message": "Not."
+    }
+   ]
+  }
+ },
+ {
+  "data": {
+   "ok": false
+  },
+  "path": "/",
+  "component": "TextField",
+  "props": {
+   "label": "L",
+   "value": {
+    "@path": "/v"
+   },
+   "checks": [
+    {
+     "condition": {
+      "@path": "/ok"
+     },
+     "message": "Not ok."
+    }
+   ]
+  },
+  "seen": {
+   "isValid": false,
+   "validationErrors": [
+    "Not ok."
+   ],
+   "validationResults": [
+    {
+     "valid": false,
+     "message": "Not ok.",
+     "severity": "error"
+    }
+   ],
+   "label": "L",
+   "checks": [
+    {
+     "condition": {
+      "@path": "/ok"
+     },
+     "message": "Not ok."
+    }
+   ]
+  }
+ },
+ {
+  "data": {
+   "ok": {
+    "valid": false,
+    "message": "From the data."
+   }
+  },
+  "path": "/",
+  "component": "TextField",
+  "props": {
+   "label": "L",
+   "value": {
+    "@path": "/v"
+   },
+   "checks": [
+    {
+     "condition": {
+      "@path": "/ok"
+     },
+     "message": "Fallback."
+    }
+   ]
+  },
+  "seen": {
+   "isValid": false,
+   "validationErrors": [
+    "From the data."
+   ],
+   "validationResults": [
+    {
+     "valid": false,
+     "message": "From the data.",
+     "severity": "error"
+    }
+   ],
+   "label": "L",
+   "checks": [
+    {
+     "condition": {
+      "@path": "/ok"
+     },
+     "message": "Fallback."
+    }
+   ]
+  }
+ },
+ {
+  "data": {
+   "ok": {
+    "valid": false,
+    "severity": "warning"
+   }
+  },
+  "path": "/",
+  "component": "TextField",
+  "props": {
+   "label": "L",
+   "value": {
+    "@path": "/v"
+   },
+   "checks": [
+    {
+     "condition": {
+      "@path": "/ok"
+     },
+     "message": "Only a warning."
+    }
+   ]
+  },
+  "seen": {
+   "isValid": true,
+   "validationErrors": [],
+   "validationResults": [
+    {
+     "valid": false,
+     "message": "Only a warning.",
+     "severity": "warning"
+    }
+   ],
+   "label": "L",
+   "checks": [
+    {
+     "condition": {
+      "@path": "/ok"
+     },
+     "message": "Only a warning."
+    }
+   ]
+  }
+ },
+ {
+  "data": {},
+  "path": "/",
+  "component": "Text",
+  "props": {
+   "text": {
+    "@call": "formatNumber",
+    "args": {
+     "value": 0.0004
+    },
+    "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json"
+   }
+  },
+  "seen": {
+   "text": "0"
+  }
+ },
+ {
+  "data": {},
+  "path": "/",
+  "component": "Text",
+  "props": {
+   "text": {
+    "@call": "formatNumber",
+    "args": {
+     "value": 999.9996
+    },
+    "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json"
+   }
+  },
+  "seen": {
+   "text": "1,000"
+  }
+ },
+ {
+  "data": {},
+  "path": "/",
+  "component": "Text",
+  "props": {
+   "text": {
+    "@call": "formatNumber",
+    "args": {
+     "value": -0.4,
+     "decimals": 0
+    },
+    "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json"
+   }
+  },
+  "seen": {
+   "text": "-0"
+  }
+ },
+ {
+  "data": {},
+  "path": "/",
+  "component": "Text",
+  "props": {
+   "text": {
+    "@call": "formatNumber",
+    "args": {
+     "value": 1e+21
+    },
+    "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json"
+   }
+  },
+  "seen": {
+   "text": "1,000,000,000,000,000,000,000"
+  }
+ },
+ {
+  "data": {},
+  "path": "/",
+  "component": "Text",
+  "props": {
+   "text": {
+    "@call": "formatNumber",
+    "args": {
+     "value": 5,
+     "decimals": 101
+    },
+    "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json"
+   }
+  },
+  "seen": {}
+ },
+ {
+  "data": {},
+  "path": "/",
+  "component": "Text",
+  "props": {
+   "text": {
+    "@call": "formatNumber",
+    "args": {
+     "value": 5,
+     "decimals": "2"
+    },
+    "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json"
+   }
+  },
+  "seen": {}
+ },
+ {
+  "data": {},
+  "path": "/",
+  "component": "Text",
+  "props": {
+   "text": {
+    "@call": "formatCurrency",
+    "args": {
+     "value": 1.5,
+     "currency": "XOF"
+    },
+    "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json"
+   }
+  },
+  "seen": {
+   "text": "F CFA 1.50"
+  }
+ },
+ {
+  "data": {},
+  "path": "/",
+  "component": "Text",
+  "props": {
+   "text": {
+    "@call": "formatCurrency",
+    "args": {
+     "value": 1.5,
+     "currency": "BRL"
+    },
+    "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json"
+   }
+  },
+  "seen": {
+   "text": "R$1.50"
+  }
+ },
+ {
+  "data": {},
+  "path": "/",
+  "component": "Text",
+  "props": {
+   "text": {
+    "@call": "formatDate",
+    "args": {
+     "value": "2028-02-29T00:05",
+     "format": "EEEE h:mm a"
+    },
+    "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json"
+   }
+  },
+  "seen": {
+   "text": "Tuesday 12:05 AM"
+  }
+ },
+ {
+  "data": {},
+  "path": "/",
+  "component": "Text",
+  "props": {
+   "text": {
+    "@call": "formatDate",
+    "args": {
+     "value": "1969-12-31T23:59:59.5Z",
+     "format": "ISO"
+    },
+    "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json"
+   }
+  },
+  "seen": {
+   "text": "1969-12-31T23:59:59.500Z"
+  }
+ },
+ {
+  "data": {},
+  "path": "/",
+  "component": "Text",
+  "props": {
+   "text": {
+    "@call": "formatDate",
+    "args": {
+     "value": "2026-01-16",
+     "format": "ISO"
+    },
+    "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json"
+   }
+  },
+  "seen": {
+   "text": "2026-01-16T00:00:00.000Z"
+  }
+ },
+ {
+  "data": {},
+  "path": "/",
+  "component": "Text",
+  "props": {
+   "text": {
+    "@call": "formatDate",
+    "args": {
+     "value": "2026-01-16 08:00",
+     "format": ""
+    },
+    "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json"
+   }
+  },
+  "seen": {
+   "text": "2026-01-16"
+  }
+ },
+ {
+  "data": {},
+  "path": "/",
+  "component": "Text",
+  "props": {
+   "text": {
+    "@call": "formatDate",
+    "args": {
+     "value": "2026-13-01",
+     "format": "MMM"
+    },
+    "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json"
+   }
+  },
+  "seen": {
+   "text": ""
+  }
+ },
+ {
+  "data": {},
+  "path": "/",
+  "component": "Text",
+  "props": {
+   "text": {
+    "@call": "formatDate",
+    "args": {
+     "value": 5,
+     "format": "MMM"
+    },
+    "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json"
+   }
+  },
+  "seen": {
+   "text": ""
+  }
+ },
+ {
+  "data": {
+   "a": 1e+21,
+   "b": 1e-7,
+   "c": 0.1
+  },
+  "path": "/",
+  "component": "Text",
+  "props": {
+   "text": {
+    "@call": "formatString",
+    "args": {
+     "value": "${/a} ${/b} ${/c}"
+    },
+    "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json"
+   }
+  },
+  "seen": {
+   "text": "1e+21 1e-7 0.1"
+  }
+ },
+ {
+  "data": {},
+  "path": "/",
+  "component": "Text",
+  "props": {
+   "text": {
+    "@call": "formatString",
+    "args": {
+     "value": "${@index()}"
+    },
+    "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json"
+   }
+  },
+  "seen": {
+   "text": ""
+  }
+ },
+ {
+  "data": {},
+  "path": "/",
+  "component": "Text",
+  "props": {
+   "text": {
+    "@call": "formatString",
+    "args": {
+     "value": "${1.2.3}"
+    },
+    "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json"
+   }
+  },
+  "seen": {}
+ },
+ {
+  "data": {
+   "a.b-c": "odd"
+  },
+  "path": "/",
+  "component": "Text",
+  "props": {
+   "text": {
+    "@call": "formatString",
+    "args": {
+     "value": "${/a.b-c}"
+    },
+    "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json"
+   }
+  },
+  "seen": {
+   "text": "odd"
+  }
+ },
+ {
+  "data": {},
+  "path": "/",
+  "component": "Text",
+  "props": {
+   "text": {
+    "@call": "formatString",
+    "args": {
+     "value": "${'it\\'s'} ${\"q\"}"
+    },
+    "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json"
+   }
+  },
+  "seen": {
+   "text": "it's q"
+  }
+ },
+ {
+  "data": {},
+  "path": "/",
+  "component": "Text",
+  "props": {
+   "text": {
+    "@call": "upper",
+    "args": {
+     "value": "x"
+    },
+    "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json"
+   }
+  },
+  "seen": {}
+ },
+ {
+  "data": {
+   "v": "12ab"
+  },
+  "path": "/",
+  "component": "TextField",
+  "props": {
+   "label": "L",
+   "value": {
+    "@path": "/v"
+   },
+   "checks": [
+    {
+     "condition": {
+      "@call": "regex",
+      "args": {
+       "value": {
+        "@path": "/v"
+       },
+       "pattern": "^\\d{2}\\w+$"
+      },
+      "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json"
+     }
+    }
+   ]
+  },
+  "seen": {
+   "isValid": true,
+   "validationErrors": [],
+   "validationResults": [],
+   "label": "L",
+   "value": "12ab",
+   "checks": [
+    {
+     "condition": {
+      "@call": "regex",
+      "args": {
+       "value": {
+        "@path": "/v"
+       },
+       "pattern": "^\\d{2}\\w+$"
+      },
+      "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json"
+     }
+    }
+   ]
+  }
+ },
+ {
+  "data": {
+   "v": "1-2/3"
+  },
+  "path": "/",
+  "component": "TextField",
+  "props": {
+   "label": "L",
+   "value": {
+    "@path": "/v"
+   },
+   "checks": [
+    {
+     "condition": {
+      "@call": "regex",
+      "args": {
+       "value": {
+        "@path": "/v"
+       },
+       "pattern": "^[\\d\\-/]+$"
+      },
+      "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json"
+     }
+    }
+   ]
+  },
+  "seen": {
+   "isValid": true,
+   "validationErrors": [],
+   "validationResults": [],
+   "label": "L",
+   "value": "1-2/3",
+   "checks": [
+    {
+     "condition": {
+      "@call": "regex",
+      "args": {
+       "value": {
+        "@path": "/v"
+       },
+       "pattern": "^[\\d\\-/]+$"
+      },
+      "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json"
+     }
+    }
+   ]
+  }
+ },
+ {
+  "data": {
+   "v": "[&~"
+  },
+  "path": "/",
+  "component": "TextField",
+  "props": {
+   "label": "L",
+   "value": {
+    "@path": "/v"
+   },
+   "checks": [
+    {
+     "condition": {
+      "@call": "regex",
+      "args": {
+       "value": {
+        "@path": "/v"
+       },
+       "pattern": "^[[&~]+$"
+      },
+      "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json"
+     }
+    }
+   ]
+  },
+  "seen": {
+   "isValid": true,
+   "validationErrors": [],
+   "validationResults": [],
+   "label": "L",
+   "value": "[&~",
+   "checks": [
+    {
+     "condition": {
+      "@call": "regex",
+      "args": {
+       "value": {
+        "@path": "/v"
+       },
+       "pattern": "^[[&~]+$"
+      },
+      "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json"
+     }
+    }
+   ]
+  }
+ },
+ {
+  "data": {
+   "v": "https://a"
+  },
+  "path": "/",
+  "component": "TextField",
+  "props": {
+   "label": "L",
+   "value": {
+    "@path": "/v"
+   },
+   "checks": [
+    {
+     "condition": {
+      "@call": "regex",
+      "args": {
+       "value": {
+        "@path": "/v"
+       },
+       "pattern": "^https:\\/\\/"
+      },
+      "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json"
+     }
+    }
+   ]
+  },
+  "seen": {
+   "isValid": true,
+   "validationErrors": [],
+   "validationResults": [],
+   "label": "L",
+   "value": "https://a",
+   "checks": [
+    {
+     "condition": {
+      "@call": "regex",
+      "args": {
+       "value": {
+        "@path": "/v"
+       },
+       "pattern": "^https:\\/\\/"
+      },
+      "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json"
+     }
+    }
+   ]
+  }
+ },
+ {
+  "data": {
+   "v": 1
+  },
+  "path": "/",
+  "component": "TextField",
+  "props": {
+   "label": "L",
+   "value": {
+    "@path": "/v"
+   },
+   "checks": [
+    {
+     "condition": {
+      "@call": "numeric",
+      "args": {
+       "value": {
+        "@path": "/v"
+       },
+       "min": 1.5
+      },
+      "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json"
+     }
+    }
+   ]
+  },
+  "seen": {
+   "isValid": false,
+   "validationErrors": [
+    "Minimum value is 1.5."
+   ],
+   "validationResults": [
+    {
+     "valid": false,
+     "message": "Minimum value is 1.5.",
+     "severity": "error"
+    }
+   ],
+   "label": "L",
+   "value": 1,
+   "checks": [
+    {
+     "condition": {
+      "@call": "numeric",
+      "args": {
+       "value": {
+        "@path": "/v"
+       },
+       "min": 1.5
+      },
+      "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json"
+     }
+    }
+   ]
+  }
+ },
+ {
+  "data": {
+   "v": "😀😀"
+  },
+  "path": "/",
+  "component": "TextField",
+  "props": {
+   "label": "L",
+   "value": {
+    "@path": "/v"
+   },
+   "checks": [
+    {
+     "condition": {
+      "@call": "length",
+      "args": {
+       "value": {
+        "@path": "/v"
+       },
+       "max": 2
+      },
+      "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json"
+     }
+    }
+   ]
+  },
+  "seen": {
+   "isValid": false,
+   "validationErrors": [
+    "Maximum length is 2."
+   ],
+   "validationResults": [
+    {
+     "valid": false,
+     "message": "Maximum length is 2.",
+     "severity": "error"
+    }
+   ],
+   "label": "L",
+   "value": "😀😀",
+   "checks": [
+    {
+     "condition": {
+      "@call": "length",
+      "args": {
+       "value": {
+        "@path": "/v"
+       },
+       "max": 2
+      },
+      "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json"
+     }
+    }
+   ]
+  }
+ },
+ {
+  "data": {
+   "ok": ""
+  },
+  "path": "/",
+  "component": "Button",
+  "props": {
+   "child": "a",
+   "action": {},
+   "checks": [
+    {
+     "condition": {
+      "@path": "/ok"
+     }
+    },
+    {
+     "condition": false,
+     "message": "Never."
+    }
+   ]
+  },
+  "seen": {
+   "isValid": false,
+   "validationErrors": [
+    "Validation failed",
+    "Never."
+   ],
+   "validationResults": [
+    {
+     "valid": false,
+     "message": "Validation failed",
+     "severity": "error"
+    },
+    {
+     "valid": false,
+     "message": "Never.",
+     "severity": "error"
+    }
+   ],
+   "child": "a",
+   "checks": [
+    {
+     "condition": {
+      "@path": "/ok"
+     }
+    },
+    {
+     "condition": false,
+     "message": "Never."
+    }
+   ]
+  }
+ }
+]

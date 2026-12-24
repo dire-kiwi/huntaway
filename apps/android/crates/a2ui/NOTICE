@@ -1,0 +1,10 @@
+huntaway-a2ui is a port, in Rust, of packages/a2ui and of the parts of A2UI it uses:
+
+  @a2ui/agent 0.1.0 (the Express format: its lexer, parser and compiler, and the state of a renderer)
+  @a2ui/web_core 0.15.0 (the basic catalog, its functions, expressions and data model)
+
+  Copyright 2026 Google LLC
+  Licensed under the Apache License, Version 2.0: http://www.apache.org/licenses/LICENSE-2.0
+
+The code was written again in Rust and leaves out what the board doesn't use: other protocol versions, streaming, other
+catalogs. data/catalogs.json and data/rules.md are what those packages generate.
