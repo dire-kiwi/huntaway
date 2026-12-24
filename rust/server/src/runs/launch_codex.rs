@@ -47,7 +47,7 @@ fn cache_dirs(home: &str) -> Vec<String> {
 
 pub async fn prepare(app: &App, run: &Run, text: &str) -> Res<Prepared> {
     let (c, mut l) = common(app, run, text, true, false).await?;
-    let Common { task, project, profile, host, config, docs, granted } = c;
+    let Common { task, project, profile, host, config, docs, granted, started } = c;
     let shared = [project.as_ref().and_then(|p| p.model.as_ref()), profile.default_model.as_ref(), host.default_model.as_ref()];
     let model = own(task.model.as_ref()).or_else(|| shared.into_iter().filter_map(own).find(|m| !models::is_claude(m)));
     let asked = task.effort.map(|e| e.as_str()).or(host.default_effort.map(|e| e.as_str())).map(str::to_owned);
@@ -98,5 +98,5 @@ pub async fn prepare(app: &App, run: &Run, text: &str) -> Res<Prepared> {
     let cols = Cols::new().set("config_dir", l.config_dir.as_deref().unwrap_or_default()).set("effort", l.effort.as_deref().unwrap_or_default());
     let (spec, board_tools): (Spec, bool) = codex::launch(&task, l, extra)?;
     app.tx(|t| run::update(t, &run.id, &cols.set("board_tools", board_tools)))?;
-    Ok(Prepared { spec, writes_documents: docs.is_some(), rewind })
+    Ok(Prepared { spec, writes_documents: docs.is_some(), rewind, started })
 }

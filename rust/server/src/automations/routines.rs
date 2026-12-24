@@ -10,6 +10,7 @@ use super::schedule::{DAY, day_start, day_time_text, when_text};
 use super::store::{self, Stored};
 use super::{changed, why, zone};
 use crate::app::{App, Inner};
+use crate::assistant::Owner;
 use crate::contract::types::*;
 use crate::error::{Error, Res};
 use crate::platform::changes::{Actor, RunExit};
@@ -75,7 +76,7 @@ fn drop_thread(t: &Tx<'_>, thread: &str, run: &str) -> Res<()> {
 
 /// Wakes the assistant for a run; the thread it works in.
 pub async fn message(app: &App, a: &Stored, run: &str, vars: &Vars<'_>, how: &str, text: &str, mode: AssistantMode) -> Result<String, Stopped> {
-    let assistant = app.read(|t| assistant::of_profile(t, &a.profile_id))?.ok_or_else(|| failed(assistant::NONE_HERE))?;
+    let assistant = assistant::get(app, &Owner::profile(&a.profile_id), false).await.map_err(|e| failed(why(&e)))?;
     let (body, outside) = render(text, vars, Place::Text);
     let note = if outside { untrusted_note(vars, false) } else { String::new() };
     let (name, body) = (&a.name, body.trim());

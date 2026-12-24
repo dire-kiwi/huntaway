@@ -1,6 +1,7 @@
 //! The commands of `huntaway`.
 
 mod adapters;
+mod google_auth;
 mod hooks;
 mod mcp_stdio;
 mod rpc;
@@ -31,6 +32,11 @@ const COMMANDS: &[Command] = &[
         name: "rpc",
         about: "METHOD [JSON]: call a test server's RPC over HTTP and print the result as JSON (exit 1 with the tagged error on stderr; 2 for a bad method or payload)",
         flags: RPC,
+    },
+    Command {
+        name: "google-auth",
+        about: "Sign in to Google for the assistant's Gmail, Calendar and Drive, from a host that may have no browser",
+        flags: google_auth::FLAGS,
     },
 ];
 
@@ -88,6 +94,7 @@ pub async fn run(args: &[String]) -> u8 {
     match command.map_or("serve", |c| c.name) {
         "token" => token(own),
         "rpc" => rpc::run(own).await,
+        "google-auth" => google_auth::run(own).await,
         _ => match Args::read(SERVE, own).and_then(|given| Config::read(&given, own, &process_env)) {
             Ok(config) => match crate::serve::run(config).await {
                 Ok(()) => 0,

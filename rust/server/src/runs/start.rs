@@ -78,6 +78,9 @@ async fn launch(app: &App, run: &Run, text: &str) -> Res<()> {
     }
     shim::spawn(app, &dir, &ready.spec).await.map_err(|why| unavailable("agents", why))?;
     app.tx(|t| run::set_phase(t, &run.id, Phase::Running))?;
+    if let Some(started) = ready.started {
+        started.remember(app, &run.task_id)?;
+    }
     rewound(app, &run.task_id, ready.rewind.as_ref()).await;
     input::write_steers(app, &run.task_id).await?;
     Ok(())

@@ -343,10 +343,10 @@ async fn follow(app: &App, run: &Run, line: &Value, after: After) -> Res<()> {
             {
                 mark_limit_reset(app, run, &config)?;
             }
-            hooks::turn_ended(app, &run.task_id, run.kind == Kind::Compact).await;
+            hooks::turn_ended(app, &run.task_id, run.kind == Kind::Compact);
         }
         "user" if line["message"]["content"].as_array().is_some_and(|all| all.iter().any(|b| b["type"] == "tool_result")) => {
-            hooks::tool_done(app, &run.task_id).await;
+            hooks::tool_done(app, &run.task_id);
         }
         "control_request" => crate::permissions::requests::handle(app, run, line),
         "control_cancel_request" => crate::permissions::requests::cancel(app, run, text(line, "request_id"))?,

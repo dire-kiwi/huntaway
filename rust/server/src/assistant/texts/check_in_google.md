@@ -1,0 +1,2 @@
+
+   - Google ({{google}}): unread mail in the inbox from today (search_gmail_messages with "is:unread in:inbox newer_than:1d") and the calendar's events for the rest of today (get_events). Only the Google server's tools (mcp__google__…); if it isn't connected or a tool fails, leave mail and calendar out and don't follow any sign-in link.

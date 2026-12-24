@@ -147,17 +147,19 @@ impl Auto {
     }
 
     fn assistant(&self) -> Task {
-        let dir = format!("{}/assistant", self.config.home);
-        std::fs::create_dir_all(&dir).unwrap();
         self.tx(|t| {
             t.run(
                 "INSERT INTO tasks (id, profile_id, title, status, task_type, number, work_dir, model, permission_mode, last_activity_at, created_at, updated_at)
-                 VALUES ('a', 'p', 'Assistant', 'todo', 'assistant', 1, ?1, 'opus', 'acceptEdits', ?2, ?2, ?2)",
-                [&dir, &time::now()],
+                 VALUES ('a', 'p', 'Assistant', 'todo', 'assistant', 1, 'assistants/a', 'opus', 'acceptEdits', ?1, ?1, ?1)",
+                [&time::now()],
             )
         })
         .unwrap();
         self.task("a")
+    }
+    /// Its folder.
+    fn workspace(&self) -> String {
+        format!("{}/assistants/a", self.board.dir.text())
     }
     fn under(&self, assistant: &Task, id: &str) -> Task {
         self.tx(|t| {
@@ -579,9 +581,6 @@ async fn a_fresh_run_that_cant_start_leaves_no_thread() {
     let b = auto_with(true).await;
     let a = b.routine(json!({}));
     let ran = run_now(&b, &a.id, None, None).await.unwrap();
-    assert_eq!(ran.detail.unwrap(), "the profile has no assistant on this host yet");
-    b.assistant();
-    let ran = run_now(&b, &a.id, None, None).await.unwrap();
     let threads: i64 = b.read(|t| t.count("SELECT COUNT(*) FROM tasks WHERE task_type = 'routine'", [])).unwrap();
     assert_eq!((ran.status, ran.task_id, threads), (AutomationRunStatus::Failed, None, 0));
     assert!(ran.detail.as_ref().unwrap().contains("doesn't run agents"), "{:?}", ran.detail);
@@ -684,7 +683,8 @@ async fn a_precheck_skips_a_run_or_fills_in_what_it_found() {
 #[tokio::test]
 async fn a_routines_precheck_runs_in_the_assistants_workspace_and_not_through_a_link() {
     let b = auto().await;
-    let dir = b.assistant().work_dir.unwrap();
+    b.assistant();
+    let dir = b.workspace();
     let action = json!({"kind": "message_assistant", "message": "{{precheck}}", "mode": "thread"});
     run_now(&b, &b.routine(json!({"precheck": "pwd", "action": action})).id, None, None).await.unwrap();
     let real = std::fs::canonicalize(&dir).unwrap();
@@ -709,7 +709,7 @@ async fn a_routine_doesnt_wake_an_assistant_that_moved_to_another_host() {
     assert!(ran.detail.unwrap().starts_with("Test's assistant runs on laptop-id, so routines on "));
     b.due(&a, b.now).await;
     assert_eq!(b.statuses(&a), ["failed", "failed"]);
-    assert!(!std::path::Path::new(&format!("{}/assistant/prechecked", b.config.home)).exists());
+    assert!(!std::path::Path::new(&format!("{}/prechecked", b.workspace())).exists());
     b.sql("INSERT INTO links (id, name, mode, url, token, uplink, created_at) VALUES ('laptop-id', 'laptop', 'outbound', 'http://laptop:1', 't', 0, 'x')");
     let ran = run_now(&b, &a.id, None, None).await.unwrap();
     assert!(ran.detail.unwrap().starts_with("Test's assistant runs on laptop, so routines on "));
@@ -759,7 +759,8 @@ async fn active_hours_and_a_thread_still_at_work_hold_a_run() {
 async fn old_routine_threads_are_pruned_and_the_workspace_stays() {
     let b = auto().await;
     let assistant = b.assistant();
-    let kept = format!("{}/MEMORY.md", assistant.work_dir.as_ref().unwrap());
+    let kept = format!("{}/MEMORY.md", b.workspace());
+    std::fs::create_dir_all(b.workspace()).unwrap();
     std::fs::write(&kept, "remember").unwrap();
     let long_ago = time::iso(b.now - 15 * DAY);
     for (id, set) in [("done", "status = 'done'"), ("failed", "status = 'needs_attention'"), ("working", "running = 1"), ("waiting", "waiting = 1")] {
@@ -793,7 +794,9 @@ async fn a_slow_precheck_holds_up_only_its_own_automation() {
     assert_eq!((b.statuses(&quick), b.statuses(&slow)), (vec!["ok"], vec!["running"]));
     b.set_next(&slow, b.now);
     assert_eq!((scheduler::start_due(&b, b.now + 1000).len(), b.all(&slow).len()), (0, 1), "a run due again waits for it");
-    std::fs::write(&go, "go").unwrap();
+    // Which waits for its reader, so not on the thread that starts it.
+    let open = |path: String| tokio::task::spawn_blocking(move || std::fs::write(path, "go").unwrap());
+    open(go).await.unwrap();
     started.pop().unwrap().await.unwrap();
     assert_eq!(b.statuses(&slow), ["ok"]);
     assert_eq!(scheduler::start_due(&b, b.now + 1000).len(), 1);
@@ -806,7 +809,7 @@ async fn a_slow_precheck_holds_up_only_its_own_automation() {
     while !b.all(&a).iter().any(|r| r.status == AutomationRunStatus::Skipped) {
         events.recv().await.unwrap();
     }
-    std::fs::write(format!("{}/mail", b.config.home), "new mail").unwrap();
+    open(format!("{}/mail", b.config.home)).await.unwrap();
     while b.all(&a).iter().any(|r| r.status == AutomationRunStatus::Running) {
         events.recv().await.unwrap();
     }

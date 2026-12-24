@@ -1,6 +1,7 @@
 //! What the board's tools do. What each is told as and takes is in `../tools.json`.
 
 mod automations;
+mod connections;
 mod gh;
 mod pens;
 mod projects;
@@ -105,6 +106,7 @@ pub async fn run(app: &App, server: &str, tool: &Tool, args: Value, caller: &Cal
         "update_automation" => automations::update(app, caller, &args).await,
         "delete_automation" => automations::delete(app, caller, &args).await,
         "run_automation" => automations::run(app, caller, &args).await,
+        "request_connection" => connections::request(app, caller, &args).await,
         "suggest_task_actions" => suggestions::post(app, caller, &args),
         name => Err(no(format!("{name} can't be used on this host yet"))),
     }

@@ -43,6 +43,8 @@ pub struct Inner {
     pub mcp: crate::mcp::calls::State,
     pub workflows: crate::workflows::engine::State,
     pub automations: crate::automations::State,
+    pub memory: crate::assistant::memory::State,
+    pub documents: crate::docs::task_documents::State,
     /// The port it listens on, once it does.
     port: AtomicU16,
 }
@@ -91,6 +93,8 @@ impl Inner {
             mcp: Default::default(),
             workflows: Default::default(),
             automations: Default::default(),
+            memory: Default::default(),
+            documents: Default::default(),
             port,
         }))
     }

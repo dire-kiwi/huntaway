@@ -11,6 +11,7 @@ mod automations;
 mod board;
 mod cli;
 mod contract;
+mod docs;
 mod error;
 mod git;
 mod github;

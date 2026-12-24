@@ -5,15 +5,22 @@ use serde_json::{Value, json};
 use super::{Answer, Session, arg, one};
 use crate::agents::{approvals, context, prompt, stack_titles, tools};
 use crate::app::App;
-use crate::assistant::{suggestions, tracked};
+use crate::assistant::{self, Owner, brief, connections, google, memory, suggestions, tracked};
 use crate::automations;
 use crate::contract::types::*;
+use crate::docs::task_documents;
 use crate::error::Res;
 use crate::permissions::{self, questions};
 use crate::profiles::usage;
 use crate::runs;
 use crate::tasks::{self, repo, stack_threads};
 use crate::workflows::{self, engine};
+
+/// The assistant that a payload is about, with its folder.
+async fn workspace(app: &App, payload: &Value) -> Res<(Task, String)> {
+    let profile = payload["profile_id"].as_str().unwrap_or_default();
+    assistant::open(app, &Owner::new(profile, payload["project_id"].as_str())).await
+}
 
 /// The methods here, or those of git and GitHub.
 #[allow(clippy::too_many_lines, clippy::wildcard_imports)] // A table of the methods, each with its own payload.
@@ -23,6 +30,50 @@ pub async fn call(app: &App, session: &Session, name: &str, payload: Value) -> R
     let id = word("id");
     match name {
         "host.usage" => one(&usage::list(app, payload["refresh"].as_bool().unwrap_or(false)).await?),
+
+        "assistant.get" => {
+            let p: AssistantGetPayload = arg(payload)?;
+            one(&assistant::wire(app, &assistant::get(app, &Owner::new(&p.profile_id, p.project_id.as_deref()), p.here.unwrap_or(false)).await?)?)
+        }
+        "assistant.send" => {
+            let p: AssistantSendPayload = arg(payload)?;
+            let owner = Owner::new(&p.profile_id, p.project_id.as_deref());
+            one(&assistant::wire(app, &assistant::send(app, &owner, &p.text, p.here.unwrap_or(false)).await?)?)
+        }
+        "assistant.importMemory" => {
+            let p: AssistantImportMemoryPayload = arg(payload)?;
+            one(&assistant::import_memory(app, &Owner::new(&p.profile_id, p.project_id.as_deref()), &p.text).await?)
+        }
+        "assistant.memory" => {
+            let (task, dir) = workspace(app, &payload).await?;
+            one(&memory::overview(app, &task.id, &dir))
+        }
+        "assistant.memoryFile" => {
+            let p: AssistantMemoryFilePayload = arg(payload.clone())?;
+            one(&memory::read(&workspace(app, &payload).await?.1, &p.path, p.rev.as_deref()).await?)
+        }
+        "assistant.writeMemoryFile" => {
+            let p: AssistantWriteMemoryFilePayload = arg(payload.clone())?;
+            let dir = workspace(app, &payload).await?.1;
+            one(&memory::write(app, &dir, &p.path, &p.content, p.expected.as_deref(), p.force.unwrap_or(false)).await?)
+        }
+        "assistant.memoryHistory" => one(&memory::history(&workspace(app, &payload).await?.1, payload["path"].as_str()).await?),
+        "assistant.memoryDiff" => one(&memory::diff(&workspace(app, &payload).await?.1, &word("rev"), payload["path"].as_str()).await?),
+        "assistant.restoreMemory" => one(&memory::restore(app, &workspace(app, &payload).await?.1, &word("path"), &word("rev")).await?),
+        "assistant.google" => one(&google::status(app, &word("profile_id"), payload["check"].as_bool().unwrap_or(false)).await?),
+        "assistant.setupGoogle" => one(&google::setup(app, &word("profile_id"))?),
+        "assistant.addBrief" => one(&brief::add(app, &arg(payload)?)?),
+        "assistant.addCheckIn" => one(&brief::add_check_in(app, &arg(payload)?)?),
+        "assistant.briefFeedback" => one(&brief::feedback(app, &arg(payload)?).await?),
+        "threads.checkConnection" => one(&connections::check(app, &word("task_id"), &word("request_id")).await?),
+        "threads.skipConnection" => one(&connections::skip(app, &word("task_id"), &word("request_id")).await?),
+        "tasks.document" => {
+            let p: TasksDocumentPayload = arg(payload)?;
+            one(&match p.label {
+                Some(TasksDocumentPayloadLabel::Brief) => brief::document(app, &p.id, p.version)?,
+                label => task_documents::get(app, &p.id, label.and_then(|l| DocumentLabel::read(l.as_str())), p.version)?,
+            })
+        }
 
         "agentTools.get" => one(&tools::global(app)?),
         "agentTools.project" => one(&tools::project(app, &word("project_id"))?),

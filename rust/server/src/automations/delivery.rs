@@ -217,6 +217,10 @@ pub fn defang(v: &str) -> String {
 pub fn untrusted(v: &str) -> String {
     format!("<untrusted-data>{}</untrusted-data>", defang(v))
 }
+/// The same with the text on lines of its own.
+pub fn untrusted_block(v: &str) -> String {
+    format!("<untrusted-data>\n{}\n</untrusted-data>", defang(v))
+}
 
 #[derive(Clone, Copy, PartialEq)]
 pub enum Place {

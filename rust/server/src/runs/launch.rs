@@ -11,6 +11,7 @@ use crate::agents::claude::launch::{self as claude, BoardMcp, Claude, Launch};
 use crate::agents::prompt::{self, Told};
 use crate::agents::{access, approvals, models, tools};
 use crate::app::{App, Inner};
+use crate::assistant::Started;
 use crate::contract::types::*;
 use crate::error::{Error, Res, external};
 use crate::platform::db::Tx;
@@ -23,13 +24,15 @@ use crate::settings::host as settings;
 use crate::tasks::kind::{self, Thread};
 use crate::tasks::repo::{self, Edit, put};
 use crate::tasks::{lanes, stack_threads, tmp};
-use crate::{git, mcp, projects, threads};
+use crate::{assistant, git, mcp, projects, threads};
 
 /// A run that is ready to start.
 pub struct Prepared {
     pub spec: Spec,
     pub writes_documents: bool,
     pub rewind: Option<Rewind>,
+    /// What an assistant's conversation is told by this run.
+    pub started: Option<Started>,
 }
 
 pub(super) fn own(s: Option<&String>) -> Option<String> {
@@ -210,6 +213,7 @@ pub(super) struct Common {
     pub(super) config: Option<AgentConfig>,
     pub(super) docs: Option<String>,
     pub(super) granted: Vec<Task>,
+    pub(super) started: Option<Started>,
 }
 fn lost_of(lost: Vec<repo::Lost>) -> Vec<LostWork> {
     lost.into_iter().map(|l| LostWork { kind: l.kind, label: l.label, running: l.running }).collect()
@@ -233,13 +237,18 @@ pub(super) async fn common<'a>(app: &'a App, run: &'a Run, text: &str, codex: bo
     })?;
     let compact = run.kind == Kind::Compact;
     let task = prepare_work(app, run, task, project.as_ref()).await?;
-    let cwd = app.read(|t| cwd_of(app, t, &task, project.as_ref().map(|p| p.repo_path.as_str())))?;
+    let own = assistant::launch(app, &task, (!compact).then_some(text)).await?;
+    let (cwd, memory, preface, started) = match own {
+        Some(l) => (l.cwd, l.memory, l.preface, Some(l.started)),
+        None => (app.read(|t| cwd_of(app, t, &task, project.as_ref().map(|p| p.repo_path.as_str())))?, String::new(), String::new(), None),
+    };
     let docs = (task.kind == TaskKind::Task && !task.labels.is_empty()).then(|| made(app.dir.documents(&task.id).to_string_lossy().into_owned()));
     let mode = task.permission_mode.or(project.as_ref().and_then(|p| p.permission_mode)).or(host.default_permission_mode).unwrap_or_default();
     let said = if compact {
         if codex { String::new() } else { text.to_owned() }
     } else {
-        prompt::start(app, &task.id, text, &lost_of(background::take_lost(app, &task.id)?))?
+        let said = prompt::start(app, &task.id, text, &lost_of(background::take_lost(app, &task.id)?))?;
+        prompt::start::with_preface(&preface, &said)
     };
     let tmp = tmp::ensure(app, &task);
     let served = mcp::served(app);
@@ -254,7 +263,7 @@ pub(super) async fn common<'a>(app: &'a App, run: &'a Run, text: &str, codex: bo
         spaces_host: here(served.spaces),
         browser: served.browser,
         docs: served.plugins.iter().any(|p| p.name == access::DOCS_SERVER),
-        memory: String::new(),
+        memory,
         granted: granted.iter().map(|t| t.id.clone()).collect(),
     };
     let system_prompt = prompt::system(app, &task.id, &told).await?;
@@ -285,7 +294,7 @@ pub(super) async fn common<'a>(app: &'a App, run: &'a Run, text: &str, codex: bo
         system_prompt,
         mcp: board,
     };
-    Ok((Common { task, project, profile, host, config, docs, granted }, shared))
+    Ok((Common { task, project, profile, host, config, docs, granted, started }, shared))
 }
 
 fn learning(c: &Connection, thread: &str) -> Res<Vec<String>> {
@@ -338,7 +347,7 @@ async fn claude(app: &App, run: &Run, text: &str) -> Res<Prepared> {
     })?;
     let cols = Cols::new().set("config_dir", l.config_dir.as_deref().unwrap_or_default()).set("effort", claude::recorded_effort(effort.as_deref()));
     app.tx(|t| run::update(t, &run.id, &cols))?;
-    Ok(Prepared { spec: claude::launch(task, l, made), writes_documents: c.docs.is_some(), rewind })
+    Ok(Prepared { spec: claude::launch(task, l, made), writes_documents: c.docs.is_some(), rewind, started: c.started })
 }
 
 /// Gets a run ready to start on a message.

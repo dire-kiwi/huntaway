@@ -16,5 +16,5 @@ pub async fn prepare(app: &App, run: &Run, text: &str) -> Res<Prepared> {
     let command = c.config.as_ref().and_then(|c| c.command.as_deref());
     let spec = acp::launch::launch(&c.task, l, command)?;
     app.tx(|t| run::update(t, &run.id, &cols))?;
-    Ok(Prepared { spec, writes_documents: c.docs.is_some(), rewind: None })
+    Ok(Prepared { spec, writes_documents: c.docs.is_some(), rewind: None, started: c.started })
 }

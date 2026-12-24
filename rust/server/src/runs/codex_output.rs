@@ -128,13 +128,13 @@ async fn follow(app: &App, run: &Run, after: After) -> Res<()> {
             }
             Effect::TurnEnded { usage_limit, .. } => {
                 app.tx(|t| context::record_turn(t, run, None))?;
-                hooks::turn_ended(app, &run.task_id, run.kind == Kind::Compact).await;
+                hooks::turn_ended(app, &run.task_id, run.kind == Kind::Compact);
                 if let Some(config) = config_of(app, run)?.filter(|_| usage_limit) {
                     usage::codex_refused(app, &config);
                     mark_limit_reset(app, run, &config)?;
                 }
             }
-            Effect::ToolDone => hooks::tool_done(app, &run.task_id).await,
+            Effect::ToolDone => hooks::tool_done(app, &run.task_id),
             _ => {}
         }
     }

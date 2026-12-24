@@ -1,6 +1,7 @@
 //! What agents are told. The texts are the ones of the server in TypeScript: `texts` is written from them by
 //! `prompts.mjs`, but for `memory` and `pull_requests`, which come by hand with their areas.
 
+pub mod memory;
 pub mod pull_requests;
 mod texts;
 

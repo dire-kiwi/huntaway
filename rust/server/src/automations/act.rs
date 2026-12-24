@@ -60,15 +60,11 @@ async fn precheck(app: &App, a: &Stored, command: &str, now: i64) -> Result<Stri
         let p = app.read(|t| projects::repo::get(t, project))?.ok_or_else(|| cant("the project is gone".into()))?;
         app.config.expand(&p.repo_path)
     } else {
-        let (assistant, wrote) = app.read(|t| {
-            let assistant = assistant::of_profile(t, &a.profile_id)?;
-            let wrote = assistant.as_ref().map_or(Ok(None), |x| readers::user_last_wrote(t, &x.id))?;
-            Ok((assistant, wrote))
-        })?;
-        let assistant = assistant.ok_or_else(|| cant(assistant::NONE_HERE.into()))?;
+        let assistant = assistant::get(app, &assistant::Owner::profile(&a.profile_id), false).await.map_err(|e| cant(why(&e)))?;
+        let wrote = app.read(|t| readers::user_last_wrote(t, &assistant.id))?;
         let since = wrote.and_then(|at| time::parse(&at)).map(|at| ((now - at) / MINUTE).max(0).to_string());
         env.push(("HUNTAWAY_MINUTES_SINCE_USER_MESSAGE".into(), since));
-        assistant::workspace(&assistant).map_err(cant)?
+        assistant::memory::checked(app, &assistant).map_err(|e| cant(format!("the assistant's workspace: {}", why(&e))))?
     };
     let ran = proc("bash").args(["-c", command]).cwd(dir).envs(env).limit(Duration::from_secs(120)).run().await;
     let out = ran.map_err(|e| failed(format!("its precheck failed: {e}")))?;
@@ -196,7 +192,7 @@ async fn attempt(app: &App, a: &Stored, run: &Ran, delivery: Option<&Delivery>, 
         now,
         zone: &zone,
         precheck,
-        google: if google { assistant::google_line(app, &a.profile_id).await } else { None },
+        google: google.then(|| assistant::google::line(app, &a.profile_id)),
         history: if names_history(&template) { Some(history(app, a, &run.id)?) } else { None },
     };
     action(app, a, run, &vars, &how(run.source, event.as_deref())).await
