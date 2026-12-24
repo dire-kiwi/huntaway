@@ -646,21 +646,7 @@ fn description(of: &Of, large: bool) -> El {
     if !said.trim().is_empty() {
         body.push(markdown::view(&said, width - 2.0 * EDGE, false).key("said"));
     }
-    if !files.is_empty() {
-        let file = |name: String| {
-            let name = text(name).font(type_::SMALL).color(theme::muted()).truncate();
-            row()
-                .items_center()
-                .gap(5.0)
-                .px(8.0)
-                .h(24.0)
-                .radius(6.0)
-                .border(1.0, theme::line())
-                .child(ui::icon(&icons::PAPERCLIP, 11.0, theme::faint()))
-                .child(name)
-        };
-        body.push(row().key("files").w_full().flex_wrap().gap(6.0).children(files.into_iter().map(|f| file(f.name))));
-    }
+    body.extend(crate::attach::list(of.s, &task.host_id, &files));
     section_with("Description", Some(edit), body)
 }
 

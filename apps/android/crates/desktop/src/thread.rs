@@ -11,7 +11,7 @@ use huntaway_client::ThreadView;
 use huntaway_client::logic::agents::{Subagent, subagents};
 use huntaway_client::logic::board::{agent_waiting, background_idle};
 use huntaway_client::logic::fold::{Turn, finished_turns, fold};
-use huntaway_client::logic::message::{Segment, segments, user_text};
+use huntaway_client::logic::message::{Segment, segments, split_attachments, user_text};
 use huntaway_client::logic::rows::{Rows, same_thread};
 use huntaway_client::logic::thread::meta;
 use huntaway_client::logic::timeline::{Line, lines_of, message_id, number, timeline};
@@ -23,7 +23,7 @@ use rune::{Cx, El, GrowthSpec, ScrollSpec, Tx, col, el, memo, row, text};
 use crate::state::{State, TaskRef};
 use crate::theme::{self, type_};
 use crate::ui::{self, Kind, Look};
-use crate::{agents, cards, icons, markdown, requests, review, rewind, tools};
+use crate::{agents, attach, cards, icons, markdown, requests, review, rewind, tools};
 
 /// The width of a thread's column with its margins: the composer is as wide, and what is said a margin narrower.
 pub const COLUMN: f32 = 768.0;
@@ -312,6 +312,7 @@ fn one(s: &State, t: &TaskRef, beside: &Beside, (line, version): &(Line, u64), w
     let form = match line {
         Line::Request(r) => requests::version(s, t, r),
         Line::Suggestions(it) => cards::suggestions_version(s, t, it),
+        Line::User(it) => attach::version(s, &t.host, &split_attachments(&it.text).1),
         _ => 0,
     };
     let tree = matches!(line, Line::Tools(_)).then_some(beside.task.worktree_path.as_deref()).flatten();
@@ -324,7 +325,7 @@ fn one(s: &State, t: &TaskRef, beside: &Beside, (line, version): &(Line, u64), w
     let mut more = DefaultHasher::new();
     (&started, mark.as_ref().map(|(said, _)| *said), running).hash(&mut more);
     let draw = || match line {
-        Line::User(it) => bubble(it, mark.map(|(_, e)| e)),
+        Line::User(it) => bubble(s, t, it, mark.map(|(_, e)| e)),
         Line::Text(it) => said(&it.text, width),
         Line::Thinking(it) => thinking(t, it, s.thread.open(t, key)),
         Line::Tools(calls) => {
@@ -398,11 +399,15 @@ pub fn at_work(said: &str) -> El {
         .child(text(said.to_owned()).font(TextStyle::new(12.5, 400.0)).color(theme::muted()).w(0.0).grow(1.0).truncate())
 }
 
-fn bubble(it: &Item, mark: Option<El>) -> El {
+fn bubble(s: &State, t: &TaskRef, it: &Item, mark: Option<El>) -> El {
     let auto = it.metadata.get("auto") == Some(&serde_json::Value::Bool(true));
-    let words = text(user_text(&it.text)).font(if auto { type_::BUBBLE.italic() } else { type_::BUBBLE });
-    let words = words.color(if auto { theme::muted() } else { theme::fg() }).wrap_anywhere().selectable(true).shrink();
-    let shape = row()
+    let (said, files) = split_attachments(&it.text);
+    let words = (!said.trim().is_empty()).then(|| {
+        let words = text(user_text(&said)).key("said").font(if auto { type_::BUBBLE.italic() } else { type_::BUBBLE });
+        words.color(if auto { theme::muted() } else { theme::fg() }).wrap_anywhere().selectable(true)
+    });
+    let shape = col()
+        .gap(8.0)
         .max_w_frac(0.85)
         .shrink()
         .px(14.0)
@@ -410,7 +415,8 @@ fn bubble(it: &Item, mark: Option<El>) -> El {
         .corners([16.0, 16.0, 6.0, 16.0])
         .fill(if auto { rune::Color::TRANSPARENT } else { theme::raised() })
         .border(1.0, if auto { theme::line() } else { theme::line_strong() })
-        .child(words);
+        .children(words)
+        .children(attach::list(s, &t.host, &files));
     let shape = if it.steered { shape.help("Sent while the agent was working; it read it here") } else { shape };
     row().w_full().justify_end().items_center().gap(8.0).children(mark).child(shape)
 }

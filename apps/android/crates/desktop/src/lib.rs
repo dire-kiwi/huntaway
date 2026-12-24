@@ -5,16 +5,19 @@
 
 mod action;
 mod agents;
+mod attach;
 mod background;
 mod badges;
 mod board;
 mod cards;
+mod complete;
 mod composer;
 mod connect;
 mod context;
 mod controls;
 mod details;
 mod dialogs;
+mod dictate;
 mod flows;
 mod graph;
 pub mod icons;
@@ -24,6 +27,7 @@ mod list;
 mod log;
 mod markdown;
 mod memory;
+mod models;
 mod new_task;
 mod patch;
 mod pens;

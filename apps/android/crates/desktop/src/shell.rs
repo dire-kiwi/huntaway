@@ -116,6 +116,9 @@ fn whole(s: &State, cx: &mut Cx<State>, layer: &mut Vec<El>) -> El {
         Some(Over::NewTask) => layer.push(new_task::view(s)),
         Some(Over::AppMenu) => sidebar::app_menu(s, layer),
         Some(Over::Modes(t)) => crate::composer::modes_menu(s, t, layer),
+        Some(Over::Model(t)) => crate::models::models_menu(s, t, layer),
+        Some(Over::Effort(t)) => crate::models::efforts_menu(s, t, layer),
+        Some(Over::Picture(host, f)) => layer.push(crate::attach::lightbox(s, host, f, (width, height))),
         Some(Over::PlanModes(id)) => requests::modes_menu(s, id, layer),
         Some(Over::Disconnect) => layer.push(sidebar::disconnect(s)),
     }

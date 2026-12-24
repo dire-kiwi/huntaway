@@ -8,6 +8,7 @@ use std::time::Duration;
 
 use huntaway_client::logic::board::unread_in_review;
 use huntaway_client::logic::kanban::Scope;
+use huntaway_client::logic::message::Attached;
 use huntaway_client::logic::relations::Relations;
 use huntaway_client::logic::rows;
 use huntaway_client::logic::time::Zone;
@@ -18,7 +19,7 @@ use serde_json::{Value, json};
 
 use crate::pick::{self, Pick};
 use crate::prefs::Prefs;
-use crate::{board, composer, connect, details, dialogs, links, memory, new_task, reads, requests, rewind, rules, sidebar, task, thread};
+use crate::{attach, board, composer, connect, details, dialogs, dictate, links, memory, new_task, reads, requests, rewind, rules, sidebar, task, thread};
 
 /// A task by its host and id.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
@@ -112,6 +113,12 @@ pub enum Over {
     AppMenu,
     /// What the agent may do without asking.
     Modes(TaskRef),
+    /// The models its agent can run with.
+    Model(TaskRef),
+    /// How hard it can think.
+    Effort(TaskRef),
+    /// A picture, by its host, over everything.
+    Picture(String, Attached),
     /// Which mode a plan goes on in, by its request.
     PlanModes(String),
     Disconnect,
@@ -163,6 +170,8 @@ pub struct State {
     pub task: task::Ui,
     pub thread: thread::Ui,
     pub composer: composer::Ui,
+    pub dictation: dictate::Ui,
+    pub pictures: attach::Pictures,
     pub requests: requests::Ui,
     pub new_task: new_task::Ui,
     /// What is written in the open [`Over::Ask`].
@@ -375,6 +384,12 @@ impl State {
         });
     }
 
+    /// Says why something didn't work, where the person is.
+    pub fn say(&mut self, why: String) {
+        let said = if self.open.is_some() { &mut self.task.refused } else { &mut self.kanban.error };
+        *said = Some(why);
+    }
+
     /// Says why a task wasn't changed: in the task while it is open, for it may cover the board, else over the board.
     pub fn say_refused(&mut self, t: &TaskRef, why: String) {
         let said = if self.open.as_ref() == Some(t) { &mut self.task.refused } else { &mut self.kanban.error };
@@ -385,7 +400,16 @@ impl State {
     /// it: nothing would be drawn of it, and it would keep the keys from the board.
     fn close_over_gone(&mut self) -> bool {
         let gone = match &self.over {
-            Some(Over::CardMenu(t, _) | Over::Modes(t) | Over::Remind(t) | Over::TaskReminder(t) | Over::Asana(t) | Over::Rules(t)) => self.task(t).is_none(),
+            Some(
+                Over::CardMenu(t, _)
+                | Over::Modes(t)
+                | Over::Remind(t)
+                | Over::TaskReminder(t)
+                | Over::Asana(t)
+                | Over::Rules(t)
+                | Over::Model(t)
+                | Over::Effort(t),
+            ) => self.task(t).is_none(),
             Some(Over::Context(t) | Over::Agents(t) | Over::Import(t) | Over::Rewind(t)) => self.task(t).is_none(),
             Some(Over::Pick(pick)) => pick.task().is_some_and(|t| self.task(t).is_none()),
             Some(Over::Ask(ask)) => ask.task().is_some_and(|t| self.task(t).is_none()),
@@ -466,7 +490,8 @@ impl State {
         }
         details::follow(self);
         memory::follow(self);
-        changed |= links::poll(self, now, tx);
+        changed |= links::poll(self, now, tx) | crate::dictate::poll(self, tx);
+        self.pictures.tidy(now);
         changed |= self.sync_reads(now, tx);
         changed |= self.close_over_gone();
         changed |= self.ask_unmerged(tx);

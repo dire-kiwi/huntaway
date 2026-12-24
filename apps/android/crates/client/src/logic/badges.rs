@@ -8,7 +8,7 @@ use super::query::{self, Kind, dependency_queued, is_merged, limit_queued, merge
 use super::relations::{self, Fate, Level, Progress, Relations, below_id, fate_label};
 use super::time::{Zone, is_due};
 use crate::Board;
-use crate::model::{AgentWait, BackgroundWork, Review, Status, Task};
+use crate::model::{AgentWait, BackgroundWork, ModelFallback, Review, Status, Task};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Mark {
@@ -94,6 +94,14 @@ impl Badge {
         self.goes = t.map_or(Goes::Nowhere, |t| Goes::Task(t.id.clone()));
         self
     }
+}
+
+/// The model that answers in place of the picked one, and why.
+pub fn fallback(f: &ModelFallback, zone: &Zone) -> (String, String) {
+    let (from, to) = (model_name(&f.from), model_name(&f.to));
+    let why = if f.reason == "refusal" { format!("{from}'s safeguards flagged this session") } else { format!("{from} failed") };
+    let title = format!("{why} ({}), so {to} answers it instead of {from}.", zone.date_time(&f.at));
+    (to, title)
 }
 
 /// `1 commit`, `2 commits`.
@@ -220,9 +228,7 @@ pub fn badges(board: &Board, relations: &Relations, t: &Task, now: i64, zone: &Z
         all.push(Badge::new(Mark::Limit, format!("usage resets {left}"), title).short(left));
     }
     if let Some(f) = &t.model_fallback {
-        let (from, to) = (model_name(&f.from), model_name(&f.to));
-        let why = if f.reason == "refusal" { format!("{from}'s safeguards flagged this session") } else { format!("{from} failed") };
-        let title = format!("{why} ({}), so {to} answers it instead of {from}.", zone.date_time(&f.at));
+        let (to, title) = fallback(f, zone);
         all.push(Badge::new(Mark::Fallback, to.clone(), title).short(to).tone(Tone::Amber));
     }
     all.extend(depends(board, t));

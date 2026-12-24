@@ -18,6 +18,7 @@ use crate::{SIZE, composer, details, thread};
 
 mod parts;
 mod talk;
+mod write;
 
 type Calls = Arc<Mutex<Vec<(String, String, Value)>>>;
 
@@ -995,7 +996,7 @@ fn enter_starts_a_line_where_several_are_written() {
     let calls = agreeing(&mut rt);
     click(&mut rt, "q-3/keep");
     lines(&mut rt);
-    assert!(methods(&calls).is_empty());
+    assert!(called(&calls, "permissions.answer").is_empty());
     press(&mut rt, Key::Enter, Mods { cmd: true, ctrl: true, ..Mods::NONE });
     assert_eq!(called(&calls, "permissions.answer")[0]["answer"]["feedback"], "one\ntwo");
 }

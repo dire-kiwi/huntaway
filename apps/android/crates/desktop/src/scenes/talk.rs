@@ -2,7 +2,10 @@
 
 use std::sync::Arc;
 
+use huntaway_client::logic::base64;
+use huntaway_client::logic::message::{Attached, with_attachments};
 use huntaway_client::{ThreadView, model};
+use rune::TextEdit;
 use serde_json::{Value, json};
 
 use super::{STUDIO, State, TASK, ago, change, opened, task_ref, turns};
@@ -280,4 +283,62 @@ pub(super) fn late(s: &mut State) {
     let mut rule = tool("l4", "Bash", json!({ "command": "rm -r target" }), None);
     (rule["metadata"]["rule"], rule["metadata"]["expires_at"]) = (json!({ "tool": "Bash(rm *)", "decision": "ask" }), json!(ago(-30)));
     asking(s, vec![told, question("l2", "expired"), plan, rule]);
+}
+
+/// A picture and a file: what the host holds of them.
+fn holds(s: &mut State) -> Vec<Attached> {
+    let picture = r##"<svg xmlns="http://www.w3.org/2000/svg" width="320" height="200"><rect width="320" height="200" fill="#1d4ed8"/><circle cx="160" cy="100" r="60" fill="#fbbf24"/></svg>"##;
+    let data = json!({ "name": "board.svg", "mime": "image/svg+xml", "data": base64::encode(picture.as_bytes()) });
+    s.reads.put(STUDIO, "attachments.get", json!({ "id": "0af1", "name": "board.svg" }), data);
+    let file = |id: &str, name: &str| Attached { id: id.into(), name: name.into(), path: format!("/data/attachments/{id}/{name}") };
+    vec![file("0af1", "board.svg"), file("0af2", "server.log")]
+}
+
+fn skills(s: &mut State) {
+    let one = |name: &str, about: &str| json!({ "name": name, "description": about });
+    let all = json!({ "agent": "claude", "output_style": "default",
+        "skills": [one("deploy", "Deploy and manage web apps on the home lab"), one("dataviz", "Charts, graphs and dashboards"), one("review", "")],
+        "output_styles": [one("default", "Claude's own"), one("Terse", "Short sentences, no preamble")] });
+    s.reads.put(STUDIO, "tasks.skills", json!({ "id": TASK }), all);
+}
+
+fn writing(s: &mut State, said: &str) {
+    opened(s, |_| {});
+    skills(s);
+    s.composer.draft(&task_ref(TASK)).edit = TextEdit::new(said);
+}
+
+pub(super) fn commands(s: &mut State) {
+    writing(s, "/");
+}
+
+pub(super) fn command(s: &mut State) {
+    writing(s, "/plan the thread");
+}
+
+pub(super) fn named(s: &mut State) {
+    writing(s, "Look at HE-165 and LAP, then @he");
+}
+
+/// Files with a message that is written, one that waits and one that was sent; and dictation to be had.
+pub(super) fn files(s: &mut State) {
+    let files = holds(s);
+    let paths: Vec<String> = files.iter().map(|f| f.path.clone()).collect();
+    put(s, json!([{ "id": "legacy:1", "type": "user_message", "created_at": ago(30), "text": with_attachments("Make it look like this", &paths) }]), json!([]));
+    change(s, TASK, |t| t.queued_message = Some(with_attachments("And read the log", &paths[1..])));
+    s.reads.put(STUDIO, "speech.status", Value::Null, json!({ "unsupported": null, "models": [], "active": "base", "downloading": null, "failed": null }));
+    let draft = s.composer.draft(&task_ref(TASK));
+    draft.files.ready = files;
+    draft.files.error = Some("video.mp4 is larger than 10 MB".into());
+}
+
+pub(super) fn picture(s: &mut State) {
+    files(s);
+    let shown = holds(s).remove(0);
+    s.over = Some(Over::Picture(STUDIO.into(), shown));
+}
+
+pub(super) fn models(s: &mut State) {
+    opened(s, |_| {});
+    s.over = Some(Over::Model(task_ref(TASK)));
 }

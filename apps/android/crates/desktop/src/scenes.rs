@@ -132,6 +132,12 @@ pub(crate) const SCENES: &[Scene] = &[
     ("thread-quiz", talk::quizzes),
     ("thread-suggested", talk::suggested),
     ("thread-late", talk::late),
+    ("composer-commands", talk::commands),
+    ("composer-command", talk::command),
+    ("composer-named", talk::named),
+    ("composer-files", talk::files),
+    ("composer-picture", talk::picture),
+    ("composer-models", talk::models),
     ("memory", parts::memory),
     ("action-log", parts::actions),
     ("memory-commit", |s| {
