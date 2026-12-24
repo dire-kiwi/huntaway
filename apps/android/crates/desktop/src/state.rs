@@ -205,6 +205,8 @@ pub struct State {
     pub connect: connect::Ui,
     pub sidebar: sidebar::Ui,
     pub inbox: inbox::Ui,
+    pub setup: crate::setup::Ui,
+    pub plugins: crate::plugins::Ui,
     pub kanban: board::Ui,
     pub task: task::Ui,
     pub thread: thread::Ui,
@@ -606,7 +608,7 @@ impl State {
         changed |= self.copied.take_if(|(_, until)| *until <= now).is_some();
         crate::saved::follow(self, now, tx);
         let Some(client) = self.client.clone() else {
-            changed |= page::follow(self);
+            changed |= crate::setup::follow(self) | page::follow(self);
             task::follow(self);
             return changed | self.follow_panes(now, tx);
         };
@@ -615,7 +617,7 @@ impl State {
             self.board = board;
             changed = true;
         }
-        changed |= page::follow(self);
+        changed |= crate::setup::follow(self) | page::follow(self);
         task::follow(self);
         let running = self.board.tasks.values().any(|t| t.running && t.run_started_at.is_some());
         let step = if running { 1000 } else { 60_000 };

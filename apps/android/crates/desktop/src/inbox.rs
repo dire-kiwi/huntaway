@@ -132,7 +132,7 @@ pub fn view(s: &State) -> El {
         };
         row().key("inbox/profiles").role("tablist").label("Profiles").w_full().flex_wrap().gap(2.0).px(8.0).pb(4.0).children(names.iter().map(one))
     });
-    let assistant = shown.and_then(|name| sidebar::assistant_line(s, name)).map(|line| col().key("assistant/line").w_full().px(8.0).pb(4.0).child(line));
+    let assistant = shown.map(|name| sidebar::entries(s, name));
     let body = shown.map(|name| col().key(format!("inbox/of/{name}")).w_full().grow(1.0).min_h(0.0).children(threads_view(s, name, &whole)));
     col()
         .key("sidebar")

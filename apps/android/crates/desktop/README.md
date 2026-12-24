@@ -24,6 +24,7 @@ src/document.rs    a plan, an artifact or a diagram: what client/src/logic/html.
 src/browser.rs     a task's browser, streamed from its host; desk.rs what its agent sees on the host's desktop
 src/page.rs        what the window shows, a board or an assistant, and where each profile was left
 src/sidebar.rs     the sidebar; projects.rs its menus, groups and search; inbox.rs the threads there in their place
+src/setup.rs       what a project shows until its folder can have worktrees; plugins.rs the pages of plugins
 src/compare.rs     the tasks made from one prompt, beside each other
 src/saved.rs       what is written and not sent, in a file only you can read, for the next launch
 src/connect.rs     finding a board and pairing with it; keep.rs keeps its link in the system's keyring
@@ -90,7 +91,7 @@ Shift+Insert paste, and Shift+Page Up and Page Down scroll it. Hold Shift to sel
 
 ## What differs from the web app
 
-Not here yet: settings, plugins' pages, the editor of workflows, Analytics, the Guide and the triage view. Of what is
+Not here yet: settings, the editor of workflows, Analytics, the Guide and the triage view. Of what is
 here:
 
 - It has a light look. The web app is dark only. "This app" at the foot of the sidebar picks it, in place of Settings.
@@ -105,6 +106,10 @@ here:
 - A plan is drawn from the parts that plans are made of, its diagrams with Rune's own Mermaid. Of an artifact, and of a
   plan that is a page of its own, the text is shown, with a button that opens it in the browser. A question of a plan is
   read there and answered in the thread. A link to a document of the board opens in the browser.
+- Of a plugin's page and its part of a task's Details the text is shown; a button opens the page in the browser. What a
+  plugin tells its pages meanwhile is there when they are asked for again, each half minute.
+- A project whose folder isn't ready for worktrees shows its setup thread with its tabs, where the web has the thread
+  alone.
 - An assistant's brief is its text, with a button that opens the page in the browser.
 - The times of a routine are in one field, between commas, and the days of a brief are ones of a menu.
 - Rune draws 17 kinds of Mermaid diagrams: one it doesn't know is shown as it is written.

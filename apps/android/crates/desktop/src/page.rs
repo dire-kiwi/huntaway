@@ -12,7 +12,7 @@ use serde_json::{Value, json};
 use crate::action::{self, Action};
 use crate::state::{State, TaskRef};
 use crate::theme;
-use crate::{form, icons, inbox, ui};
+use crate::{form, icons, inbox, plugins, ui};
 
 /// What a host needs for a project's assistant.
 pub const PROJECT_ASSISTANTS: &str = "project_assistants";
@@ -28,6 +28,11 @@ pub enum Page {
     ProjectAssistant {
         host: String,
         id: String,
+    },
+    /// A page that a plugin of the board has.
+    Plugin {
+        id: String,
+        path: String,
     },
 }
 
@@ -64,7 +69,7 @@ impl State {
     pub fn stands(&self) -> Option<Stands> {
         let open = self.open.as_ref()?;
         let whole = match &self.page {
-            Page::Board => self.prefs.threads,
+            Page::Board => self.prefs.threads || self.setup_thread().as_ref() == Some(open),
             _ => self.task(open).is_some_and(|t| is_assistant(t)),
         };
         Some(match () {
@@ -85,7 +90,7 @@ impl State {
             self.shut_task();
         }
         match &page {
-            Page::Board => {}
+            Page::Board | Page::Plugin { .. } => {}
             Page::Assistant(name) => self.picked = Some(Scope::Profile(name.clone())),
             Page::ProjectAssistant { host, id } => self.picked = Some(Scope::Project { host: host.clone(), id: id.clone() }),
         }
@@ -161,7 +166,7 @@ impl State {
 /// The thread of the page's assistant, and the call that makes it.
 fn thread_of(s: &State) -> (Option<TaskRef>, Option<(String, Value)>) {
     match &s.page {
-        Page::Board => (None, None),
+        Page::Board | Page::Plugin { .. } => (None, None),
         Page::Assistant(name) => {
             let Some(home) = assistant_home(&s.board, name) else { return (None, None) };
             let makes = home.profile.as_ref().ok().map(|id| (home.host.clone(), json!({ "profile_id": id, "here": true })));
@@ -182,6 +187,9 @@ pub fn follow(s: &mut State) -> bool {
     }
     if s.page == Page::Board {
         return inbox::follow(s);
+    }
+    if matches!(s.page, Page::Plugin { .. }) {
+        return plugins::follow(s);
     }
     let (there, makes) = thread_of(s);
     if let Some(t) = there {
@@ -219,7 +227,7 @@ fn said(s: &State) -> String {
     let opening = "Opening the assistant…".to_owned();
     let error = s.paging.error.as_ref();
     match &s.page {
-        Page::Board => String::new(),
+        Page::Board | Page::Plugin { .. } => String::new(),
         _ if !s.board.loaded => opening,
         Page::Assistant(name) => match (error, assistant_home(&s.board, name)) {
             (Some(why), _) => format!("Couldn't open {name}'s assistant: {why}"),

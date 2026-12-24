@@ -8,7 +8,9 @@ use rune_kit::Menu;
 
 use crate::page::{self, Page, Stands};
 use crate::state::{Over, Phase, State, Top};
-use crate::{board, changes, code, compare, connect, controls, dialogs, inbox, new_task, pens, projects, requests, sidebar, stack, task, theme, ui};
+use crate::{
+    board, changes, code, compare, connect, controls, dialogs, inbox, new_task, pens, plugins, projects, requests, setup, sidebar, stack, task, theme, ui,
+};
 use huntaway_client::model::Status;
 
 /// What the mouse's buttons, or a finger, are doing.
@@ -82,9 +84,11 @@ fn whole(s: &State, cx: &mut Cx<State>, layer: &mut Vec<El>) -> El {
     let board = room - beside.as_ref().map_or(0.0, |(wide, _)| wide + 1.0);
     let whole = open.filter(|_| s.stands() == Some(Stands::Whole));
     let page = match (whole, &s.page) {
+        (_, Page::Board) if let Some(p) = s.unready() => setup::view(s, p, board, cx).key("setup"),
         (Some(t), _) => task::panel(s, t, board, cx).w(board).key("page"),
         (None, Page::Board) if s.prefs.threads => inbox::empty(s, board).key("page"),
         (None, Page::Board) => board::view(s, board, cx).key("board"),
+        (None, Page::Plugin { id, path }) => plugins::view(s, id, path, board).key("page"),
         (None, _) => page::view(s, board),
     };
     let main = row()

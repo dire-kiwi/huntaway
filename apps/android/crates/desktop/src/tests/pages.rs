@@ -254,3 +254,80 @@ fn a_place_in_the_sidebar_is_kept() {
     assert_eq!(back, s.prefs);
     assert_eq!(back.places["Work"].page, Page::Assistant("Work".into()));
 }
+
+#[test]
+fn a_project_whose_folder_isnt_ready_shows_what_is_missing_in_place_of_its_board() {
+    let mut rt = app("setup");
+    let calls = agreeing(&mut rt);
+    assert!(there(&rt, "setup/notice") && !there(&rt, "board/new"));
+    click(&mut rt, "setup/check");
+    assert_eq!(called(&calls, "projects.get").last(), Some(&json!({ "id": "p-site" })));
+    rt.state.setup.message = rune::TextEdit::new("Leave out the videos");
+    click(&mut rt, "setup/message");
+    press(&mut rt, Key::Enter, Mods { cmd: true, ctrl: true, ..Mods::NONE });
+    assert_eq!(called(&calls, "projects.setupThread"), [json!({ "id": "p-site", "message": "Leave out the videos" })]);
+    click(&mut rt, "setup/without");
+    assert_eq!(called(&calls, "projects.update"), [json!({ "id": "p-site", "patch": { "use_worktrees": false } })]);
+}
+
+#[test]
+fn a_refused_setup_thread_says_why() {
+    let mut rt = app("setup");
+    answering(&mut rt, |_| Err(refused("This host runs no agents.")));
+    click(&mut rt, "setup/start");
+    assert!(shows(&rt, "This host runs no agents."));
+}
+
+#[test]
+fn the_setup_thread_is_there_until_the_folder_is_ready() {
+    let mut rt = app("setup-thread");
+    settle(&mut rt);
+    assert_eq!(rt.state.open.as_ref().map(|t| t.id.as_str()), Some("s-1"));
+    assert!(there(&rt, "setup/notice") && !there(&rt, "task/close"));
+    escape(&mut rt);
+    assert!(rt.state.open.is_some(), "a page isn't closed");
+    let all = Arc::make_mut(&mut rt.state.board);
+    let p = all.projects.iter_mut().find(|p| p.id == "p-site").unwrap();
+    (p.is_git, p.has_commits) = (true, true);
+    settle(&mut rt);
+    assert!(rt.state.open.is_none() && there(&rt, "board/new"), "its board is back");
+}
+
+#[test]
+fn a_setup_thread_leaves_with_its_page() {
+    let mut rt = app("setup-thread");
+    settle(&mut rt);
+    click(&mut rt, "profile/Work");
+    settle(&mut rt);
+    assert!(rt.state.open.is_none() && !there(&rt, "setup/notice"));
+}
+
+#[test]
+fn a_plugin_has_a_page_and_one_that_isnt_running_has_none() {
+    let mut rt = app("plugin");
+    assert!(shows(&rt, "This month") && there(&rt, "plugin/open"));
+    assert!(there(&rt, "plugin/costs") && !there(&rt, "plugin/broken"));
+    click(&mut rt, &format!("project/{STUDIO}/p-he"));
+    assert!(there(&rt, "board/new"));
+    click(&mut rt, "plugin/costs");
+    assert_eq!(rt.state.page, Page::Plugin { id: "costs".into(), path: String::new() });
+}
+
+#[test]
+fn a_page_of_a_plugin_that_sends_on_is_followed() {
+    let mut rt = app("plugin");
+    let ask = |path: &str| json!({ "plugin": "costs", "slot": "page", "path": path, "query": {}, "task_id": null });
+    rt.state.reads.put(STUDIO, "plugins.page", ask(""), json!({ "type": "redirect", "path": "/week" }));
+    rt.state.reads.put(STUDIO, "plugins.page", ask("week"), json!({ "type": "html", "title": "This week", "html": "<p>Little</p>", "empty": false }));
+    settle(&mut rt);
+    assert_eq!(rt.state.page, Page::Plugin { id: "costs".into(), path: "week".into() });
+    assert!(shows(&rt, "This week"));
+}
+
+#[test]
+fn a_plugin_says_something_of_a_task() {
+    let mut rt = app("plugin");
+    rt.state.open_task(task_ref(TASK));
+    settle(&mut rt);
+    assert!(shows(&rt, "$4.20 of $10 this week"));
+}

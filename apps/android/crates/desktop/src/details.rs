@@ -305,6 +305,7 @@ pub fn key_items(s: &State, t: &TaskRef, task: &Arc<Task>, width: f32) -> El {
     }
     all.extend(crate::agents::section(s, t));
     all.extend(crate::flows::list(s, t, task).map(|lines| section("Workflows", lines)));
+    all.extend(crate::plugins::sections(s, t, width));
     all.extend(fanout(&of));
     all.extend(set(&of));
     all.extend(made(&of));
@@ -350,6 +351,7 @@ fn rest(of: &Of) -> Vec<El> {
         let write = field(s, t, Field::PullRequest, "Pull request address", "https://… (found with gh once the agent opens one)");
         all.push(section_with("Pull request", link, std::iter::once(write).chain(broken_checks(of)).collect()));
     }
+    all.extend(crate::plugins::sections(s, t, of.width));
     all.extend(goes(of, false));
     all.extend(f.code.then(|| worktree(of)));
     all.extend(images(of));

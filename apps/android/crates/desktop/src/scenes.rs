@@ -337,6 +337,9 @@ pub(crate) const SCENES: &[Scene] = &[
     }),
     ("threads-menu", pages::threads_menu),
     ("threads-zero", pages::zero),
+    ("setup", pages::unready),
+    ("setup-thread", pages::readying),
+    ("plugin", pages::plugin),
     ("projects", |s| {
         pages::arranged(s);
         projects::begin_search(s);

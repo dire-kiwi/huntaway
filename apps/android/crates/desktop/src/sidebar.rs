@@ -19,7 +19,7 @@ use crate::action::Action;
 use crate::page::{PROJECT_ASSISTANTS, Page};
 use crate::state::{Look, Over, State, TaskRef};
 use crate::theme::{self, type_};
-use crate::{icons, inbox, projects, ui};
+use crate::{icons, inbox, plugins, projects, ui};
 
 pub const WIDTH: f32 = 240.0;
 /// The statuses a profile's row counts.
@@ -247,7 +247,7 @@ pub fn set_mode(s: &mut State, threads: bool) {
 }
 
 /// The assistant of the profile that is shown.
-pub fn assistant_line(s: &State, profile: &str) -> Option<El> {
+fn assistant_line(s: &State, profile: &str) -> Option<El> {
     let home = assistant_home(&s.board, profile)?;
     let task = assistant(&s.board, &home);
     let page = Page::Assistant(profile.to_owned());
@@ -268,6 +268,11 @@ pub fn assistant_line(s: &State, profile: &str) -> Option<El> {
     let ink = if s.page == page { theme::fg() } else { theme::muted() };
     let line = item("assistant".into(), "Assistant", s.page == page, ui::icon(&icons::BOT, 15.0, ink), Some(right));
     Some(line.help(help).on_press(move |s: &mut State| s.visit(page.clone())))
+}
+
+/// The pages that aren't boards.
+pub fn entries(s: &State, profile: &str) -> El {
+    col().key("entries").w_full().px(8.0).pb(2.0).gap(2.0).children(assistant_line(s, profile)).children(plugins::entries(s))
 }
 
 pub fn view(s: &State) -> El {
@@ -303,7 +308,7 @@ pub fn view(s: &State) -> El {
         .fill(theme::panel())
         .child(head(s, None))
         .child(modes(s, &inbox))
-        .children(shown.as_deref().and_then(|name| assistant_line(s, name)).map(|line| col().key("assistant/line").w_full().px(8.0).pb(2.0).child(line)))
+        .children(shown.as_deref().map(|name| entries(s, name)))
         .child(
             ui::scroller("sidebar/scroll")
                 .grow(1.0)

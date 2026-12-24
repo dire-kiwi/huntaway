@@ -93,3 +93,40 @@ pub(crate) fn zero(s: &mut State) {
     }
     s.prefs.threads = true;
 }
+
+/// A project whose folder can't have worktrees yet.
+pub(crate) fn unready(s: &mut State) {
+    arranged(s);
+    let all = Arc::make_mut(&mut s.board);
+    let p = all.projects.iter_mut().find(|p| p.id == "p-site").expect("the scene's project");
+    (p.use_worktrees, p.is_git, p.has_commits) = (true, false, false);
+    s.picked = Some(Scope::Project { host: STUDIO.into(), id: "p-site".into() });
+}
+
+/// Its thread is at work on that.
+pub(crate) fn readying(s: &mut State) {
+    unready(s);
+    let mut t = task([STUDIO, "s-1", "WEB-1", "p-site"], "in_progress", 2, "Get Website ready for worktrees", json!({ "running": true }));
+    t.kind = "setup".into();
+    let all = Arc::make_mut(&mut s.board);
+    all.projects.iter_mut().find(|p| p.id == "p-site").expect("the scene's project").setup_task_id = Some("s-1".into());
+    all.tasks.insert((STUDIO.into(), "s-1".into()), Arc::new(t));
+    s.threads.insert(task_ref("s-1"), Arc::new(super::talk()));
+}
+
+/// The page of a plugin, and what another says of a task.
+pub(crate) fn plugin(s: &mut State) {
+    arranged(s);
+    let plugin = |id: &str, name: &str, nav: serde_json::Value, task: bool, error: serde_json::Value| json!({ "id": id, "name": name, "version": "1", "description": null, "nav": nav, "settings": null, "task": task, "mcp": null, "error": error });
+    let all = json!([
+        plugin("costs", "Costs", json!({ "title": "Costs" }), true, json!(null)),
+        plugin("broken", "Broken", json!({ "title": "Broken" }), false, json!("its server.js threw")),
+    ]);
+    s.reads.put(STUDIO, "plugins.list", serde_json::Value::Null, all);
+    let html = "<h2>This month</h2><p>Agents spent <b>$41.20</b> on 32 tasks.</p><ul><li>Huntaway: $30.10</li><li>Website: $11.10</li></ul><canvas></canvas>";
+    let page = json!({ "plugin": "costs", "slot": "page", "path": "", "query": {}, "task_id": null });
+    s.reads.put(STUDIO, "plugins.page", page, json!({ "type": "html", "title": "Costs", "html": html, "empty": false }));
+    let part = json!({ "plugin": "costs", "slot": "task", "path": "", "query": {}, "task_id": TASK });
+    s.reads.put(STUDIO, "plugins.page", part, json!({ "type": "html", "title": null, "html": "<p>$4.20 of $10 this week</p>", "empty": false }));
+    s.visit(Page::Plugin { id: "costs".into(), path: String::new() });
+}

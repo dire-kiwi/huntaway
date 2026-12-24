@@ -176,7 +176,7 @@ fn called(calls: &Calls, method: &str) -> Vec<Value> {
 
 /// What was called, but for what is only read as it is drawn.
 fn methods(calls: &Calls) -> Vec<String> {
-    let read = |m: &String| matches!(m.as_str(), "git.mergeWork" | "board.previewStatus" | "workflows.runsOfTask" | "checkpoints.turns");
+    let read = |m: &String| matches!(m.as_str(), "git.mergeWork" | "board.previewStatus" | "workflows.runsOfTask" | "checkpoints.turns" | "plugins.list");
     calls.lock().unwrap().iter().map(|(_, m, _)| m.clone()).filter(|m| !read(m)).collect()
 }
 
