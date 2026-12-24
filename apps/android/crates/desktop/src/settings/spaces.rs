@@ -10,7 +10,7 @@ use rune::{El, TextEdit, Tx, col, row, spacer, text};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use super::{Dialog, act, boxed, browse, busy, change, faint, open, part, refused, shut};
+use super::{Dialog, act, act_in, boxed, browse, busy, change, faint, open, part, refused, shut};
 use crate::confirm::{self, Confirm};
 use crate::reads::Got;
 use crate::state::State;
@@ -235,12 +235,7 @@ fn make(s: &mut State, host: &str) {
     let login = |id: &String| if id.is_empty() { Value::Null } else { id.as_str().into() };
     let payload = json!({ "name": name, "claude_config_id": login(&ui.claude), "codex_config_id": login(&ui.codex), "direct": ui.direct });
     let of = Dialog::NewSpace(host.to_owned());
-    act(s, NEW, host, "spaces.create", payload, move |s, answer, _| {
-        if answer.is_some() {
-            shut(s, &of);
-            s.reread(&[READ]);
-        }
-    });
+    act_in(s, of.clone(), NEW, host, "spaces.create", payload, &[READ], move |s, _, _| shut(s, &of));
 }
 
 pub fn new_view(s: &State, host: &str) -> El {
@@ -373,13 +368,8 @@ fn sites_view(s: &State, host: &str, space: &str, browser: &str, profile: &str) 
     let payload = json!({ "id": space, "browser": browser, "profile": profile, "sites": chosen, "wipe_after": after });
     let (host, of) = (host.to_owned(), Dialog::Bring { host: host.to_owned(), space: space.to_owned() });
     let go = ui::button("space/bring/go", &title, Kind::Primary, look).on_press(move |s: &mut State| {
-        let of = of.clone();
-        act(s, BRING, &host, "teleport.bring", payload.clone(), move |s, answer, _| {
-            if answer.is_some() {
-                shut(s, &of);
-                s.reread(&["teleport.imports"]);
-            }
-        });
+        let shuts = of.clone();
+        act_in(s, of.clone(), BRING, &host, "teleport.bring", payload.clone(), &["teleport.imports"], move |s, _, _| shut(s, &shuts));
     });
     (vec![list], Some(row().key("bring").items_center().gap(8.0).child(wipe.w(170.0)).child(go)))
 }

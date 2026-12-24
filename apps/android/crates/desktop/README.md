@@ -77,6 +77,10 @@ with; and that of the checkout the app was built in.
 **Without those it is the real board, on port 7879 and in `~/.local/share/huntaway-effect`.** To try it, set
 `HUNTAWAY_DESKTOP_DIR`, `HUNTAWAY_DATA_DIR` and `HUNTAWAY_PORT` to others.
 
+A server that something else started (its systemd service, a terminal) is used and left alone. When it stops answering,
+the app waits for it and offers to start one ("Start a server" in the sidebar), rather than putting one beside it on the
+same database: it may only be restarting. One that the app started itself is started again when it ends.
+
 The server outlives the window that started it and stops with the last one that uses it. Agents go on without it.
 `native-server.log` beside `desktop.json` has what it said, its token too, so only you can read it.
 

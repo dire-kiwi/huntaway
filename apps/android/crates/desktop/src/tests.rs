@@ -288,6 +288,7 @@ fn what_comes_and_goes_moves_nothing_else() {
         ("board", "board-error"),
         ("board", "board-badges"),
         ("board", "reconnecting"),
+        ("board", "server-away"),
         ("board", "search"),
         ("board", "new-task"),
         ("board", "board-project"),
@@ -647,6 +648,38 @@ fn a_single_choice_is_the_answer_itself() {
 }
 
 #[test]
+fn a_digit_answers_only_a_question_that_is_seen() {
+    let mut rt = app("task-question");
+    let calls = agreeing(&mut rt);
+    news(&mut rt, |v| Arc::make_mut(&mut v.requests[0]).questions.truncate(1));
+    let nothing = |rt: &mut Runtime<State>, why: &str| {
+        settle(rt);
+        typed(rt, "2");
+        assert!(called(&calls, "permissions.answer").is_empty(), "{why}");
+    };
+    rt.state.task.tab = Some(crate::task::Tab::Details);
+    nothing(&mut rt, "another tab is shown");
+    rt.state.task.tab = Some(crate::task::Tab::Thread);
+    rt.state.over = Some(Over::Sort);
+    nothing(&mut rt, "a menu is over it");
+    rt.state.over = None;
+    settle(&mut rt);
+    let held = rune::PhysicalInput::Key {
+        key: rune::PhysicalKeyCode::Digit2,
+        mods: Mods::NONE,
+        pressed: true,
+        repeat: true,
+        text: Some("2".into()),
+        consumed_mods: Mods::NONE,
+    };
+    rt.physical_key_input_with_modifier(held, None, None, None);
+    settle(&mut rt);
+    assert!(called(&calls, "permissions.answer").is_empty(), "the key is held down from something else");
+    typed(&mut rt, "2");
+    assert_eq!(called(&calls, "permissions.answer").len(), 1);
+}
+
+#[test]
 fn a_plan_is_approved_in_a_mode_or_sent_back() {
     let mut rt = app("task-plan");
     let calls = agreeing(&mut rt);
@@ -833,6 +866,16 @@ fn the_look_is_the_computers_or_as_picked() {
     click(&mut rt, "look/Dark");
     assert_eq!(rt.state.look, Look::Dark);
     assert!(dark(&mut rt));
+}
+
+#[test]
+fn a_server_that_something_else_started_is_only_replaced_when_that_is_asked() {
+    let mut rt = app("server-away");
+    assert!(shows(&rt, "Reconnecting…") && shows(&rt, "Start a server"));
+    crate::local::pretend(&mut rt.state, None);
+    rt.state.phase = Phase::Board;
+    settle(&mut rt);
+    assert!(shows(&rt, "Reconnecting…") && !shows(&rt, "Start a server"));
 }
 
 #[test]
@@ -1829,6 +1872,28 @@ fn a_task_moves_to_a_project_of_another_host_with_what_is_attached() {
     assert!(said.contains("/there/attachments/b2/shot.png") && !said.contains("/data/"), "{said}");
     assert_eq!(called(&calls, "tasks.delete"), [json!({ "id": "t-178" })]);
     assert_eq!(rt.state.open, Some(TaskRef { host: LAPTOP.into(), id: "new".into() }));
+}
+
+#[test]
+fn a_copy_that_comes_late_leaves_the_next_dialog_alone() {
+    let mut rt = app("board");
+    let (calls, made) = answering_late(&mut rt, "tasks.create");
+    let ask = |rt: &mut Runtime<State>, id: &str| {
+        crate::dialogs::begin(&mut rt.state, crate::dialogs::Ask::Move(task_ref(id)));
+        settle(rt);
+    };
+    ask(&mut rt, "t-178");
+    click(&mut rt, "ask/go");
+    click(&mut rt, "ask/cancel");
+    ask(&mut rt, TASK);
+    made.send(Ok(json!({ "id": "new", "key": "RN-20" }))).unwrap();
+    settle(&mut rt);
+    assert!(rt.state.asked.made.is_none() && rt.state.over.is_some() && rt.state.open.is_none());
+    assert!(called(&calls, "tasks.delete").is_empty(), "nobody waited to see that it was copied");
+    // The next one has a copy of its own before anything of it goes.
+    click(&mut rt, "ask/go");
+    assert_eq!(called(&calls, "tasks.create").len(), 2);
+    assert!(called(&calls, "tasks.delete").is_empty(), "it wasn't copied");
 }
 
 #[test]

@@ -49,6 +49,7 @@ pub fn hand_busy(tx: &mut Tx) -> bool {
 
 pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     s.reads.begin_drawing();
+    s.requests.drawn.set(false);
     cx.zoom(windows::zoom(&s.prefs));
     crate::markdown::begin_drawing(s);
     theme::set(theme::Look { dark: s.look.is_dark(cx.system_dark()), tint: settings::profiles::tint(s) });
@@ -222,7 +223,7 @@ pub fn on_key(s: &mut State, k: &KeyEvent, tx: &mut Tx) -> bool {
         return false;
     }
     if let Some(nth) = said.parse::<usize>().ok().filter(|n| (1..=9).contains(n)) {
-        return requests::pick_nth(s, nth - 1);
+        return s.popup.is_none() && !tx.key_repeat() && requests::pick_nth(s, nth - 1);
     }
     if dialog {
         return false;

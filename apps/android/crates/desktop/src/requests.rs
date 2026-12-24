@@ -1,6 +1,7 @@
 //! What an agent asks in its thread (apps/web/src/components/task/thread/requestCards.tsx). What is typed and picked is
 //! kept by the request's id, so a card that scrolls away or is drawn again loses nothing.
 
+use std::cell::Cell;
 use std::collections::HashMap;
 use std::hash::{BuildHasher, BuildHasherDefault, DefaultHasher};
 use std::sync::Arc;
@@ -30,6 +31,8 @@ const AFTER_PLAN: [&str; 4] = ["default", "acceptEdits", "auto", "bypassPermissi
 #[derive(Default)]
 pub struct Ui {
     forms: HashMap<String, Form>,
+    /// Whether the open task's thread is on the window, rather than another of its tabs, a subagent's or the browser.
+    pub drawn: Cell<bool>,
 }
 
 /// How far the person is with an answer.
@@ -656,8 +659,12 @@ fn pick(s: &mut State, t: &TaskRef, r: &Request, i: usize, label: &str) {
     form.current = (i + 1..answers.len()).find(|j| answers[*j].is_empty()).unwrap_or(i);
 }
 
-/// The digit `nth` (from 0) on the newest question that waits in the open thread. False without one.
+/// The digit `nth` (from 0) on the newest question that waits in the open thread. False without one, and while the thread
+/// isn't what is shown: nobody answers what they don't see.
 pub fn pick_nth(s: &mut State, nth: usize) -> bool {
+    if !s.requests.drawn.get() {
+        return false;
+    }
     let Some(t) = s.open.clone() else { return false };
     let Some(view) = s.threads.get(&t) else { return false };
     let newest = timeline(&view.items, &view.requests).into_iter().rev().find_map(|l| match l {

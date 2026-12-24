@@ -21,6 +21,8 @@ use super::said::{self, Doing, Line, NoBackup, Step};
 
 /// How many of the server's last lines are kept to show.
 const LINES: usize = 40;
+/// After how many looks one that the app didn't start is said to be gone: a restart takes a few.
+const AWAY: u32 = 5;
 const RECORD: &str = "native-server.json";
 const LOG: &str = "native-server.log";
 /// Set for this app and not for what it starts. The first has a board's token in it.
@@ -52,6 +54,9 @@ pub struct Shown {
     pub now: Now,
     /// What one that runs says as it starts itself again, after an update for one.
     pub again: Option<Step>,
+    /// One that the app didn't start doesn't answer any more. It may be on its way back, so none is started in its place
+    /// until someone asks for that: two would write to the same database.
+    pub away: bool,
     pub log: Vec<String>,
 }
 
@@ -96,7 +101,7 @@ impl Server {
 
     fn paced(place: Place, wake: Wake, pace: Pace) -> Self {
         let (asks, asked) = channel();
-        let shown = Arc::new(Mutex::new(Shown { now: Now::Starting(Step::new("Looking for the server")), again: None, log: Vec::new() }));
+        let shown = Arc::new(Mutex::new(Shown { now: Now::Starting(Step::new("Looking for the server")), again: None, away: false, log: Vec::new() }));
         let run = Run {
             place,
             pace,
@@ -140,6 +145,15 @@ enum Halt {
     Fault(Fault),
     /// It ended before it was ready, so another version may do better.
     Early(Fault),
+}
+
+/// Why a server isn't watched any more.
+enum Lost {
+    /// Nobody wants it.
+    Unwanted,
+    Ended,
+    /// Another is to be started in its place.
+    Replaced,
 }
 
 enum Heard {
@@ -265,7 +279,7 @@ impl Run {
     }
 
     fn step(&self, step: Step) {
-        self.show(|s| (s.now, s.again) = (Now::Starting(step), None));
+        self.show(|s| (s.now, s.again, s.away) = (Now::Starting(step), None, false));
     }
 
     fn note(&self, line: impl Into<String>) {
@@ -302,8 +316,10 @@ impl Run {
                 Ok(token) => {
                     self.show(|s| s.now = Now::Up(BoardLink { url: self.place.url(), token }));
                     had = true;
-                    if !self.watch() {
-                        break;
+                    match self.watch() {
+                        Lost::Unwanted => break,
+                        Lost::Replaced => continue,
+                        Lost::Ended => {}
                     }
                     let now = Instant::now();
                     self.restarts.retain(|at| now.duration_since(*at) < Duration::from_secs(300));
@@ -343,13 +359,15 @@ impl Run {
         self.show(|s| s.now = Now::Failed(Fault { title, ..fault }));
     }
 
-    /// Watches the server until it is gone, or until nobody wants it: false.
-    fn watch(&mut self) -> bool {
-        let mut away = 0;
+    /// Watches the server until it is gone. One that the app didn't start is waited for, until another is asked for.
+    fn watch(&mut self) -> Lost {
+        let mut away = 0_u32;
         let mut tail = Tail::of(&self.place.config.join(LOG), SeekFrom::End(0)).ok();
         loop {
-            if matches!(self.rest(self.pace.watch), Heard::Stop) {
-                return false;
+            match self.rest(self.pace.watch) {
+                Heard::Stop => return Lost::Unwanted,
+                Heard::Start { .. } if away >= AWAY => return Lost::Replaced,
+                Heard::Start { .. } | Heard::Nothing => {}
             }
             for line in tail.iter_mut().flat_map(|tail| tail.lines(false)) {
                 match said::read(&line) {
@@ -361,13 +379,18 @@ impl Run {
             let was_ours = self.record().is_some();
             // One that installs an update stops listening for a while, and its process stays.
             if self.ours().is_some() || probe(self.place.port) != Probe::Refused {
-                away = 0;
+                if std::mem::take(&mut away) >= AWAY {
+                    let link = BoardLink { url: self.place.url(), token: self.token() };
+                    self.show(|s| (s.now, s.away) = (Now::Up(link), false));
+                }
                 continue;
             }
+            if was_ours {
+                return Lost::Ended;
+            }
             away += 1;
-            // Someone else's may be on its way back.
-            if was_ours || away >= 5 {
-                return true;
+            if away == AWAY {
+                self.show(|s| s.away = true);
             }
         }
     }

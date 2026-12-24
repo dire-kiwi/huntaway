@@ -15,7 +15,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use super::configs::{self, card, missing};
-use super::{Dialog, Heading, Sheet, act, boxed, change, faint, field, is_open, open, panel as page, part, refused, shut, switched};
+use super::{Dialog, Heading, Sheet, act_in, boxed, change, faint, field, is_open, open, panel as page, part, refused, shut, switched};
 use crate::confirm::{self, Confirm};
 use crate::form::{At, Named, Offers};
 use crate::models::{self, Runs};
@@ -220,8 +220,8 @@ fn save(s: &mut State) {
     if f.had.is_none() && !has_configs(s, f) && f.configs.is_empty() {
         // Its host has no login yet: one is made for it first.
         let config = json!({ "name": f.name.text.trim(), "config_dir": f.dir.text.trim() });
-        act(s, SAVE, &host, "configs.create", json!({ "config": config }), |s, answer, _| {
-            if let Some(id) = answer.as_ref().and_then(|a| a["id"].as_str()) {
+        act_in(s, Dialog::Profile, SAVE, &host, "configs.create", json!({ "config": config }), &[], |s, answer, _| {
+            if let Some(id) = answer["id"].as_str() {
                 set(s, |f| f.configs = vec![id.to_owned()]);
                 send(s);
             }
@@ -238,11 +238,9 @@ fn send(s: &mut State) {
         Some(p) => ("profiles.update", json!({ "id": p.id, "patch": all })),
         None => ("profiles.create", json!({ "profile": all })),
     };
-    act(s, SAVE, &host, method, payload, |s, answer, _| {
-        if answer.is_some() {
-            shut(s, &Dialog::Profile);
-            s.settings.profile = None;
-        }
+    act_in(s, Dialog::Profile, SAVE, &host, method, payload, &[], |s, _, _| {
+        shut(s, &Dialog::Profile);
+        s.settings.profile = None;
     });
 }
 

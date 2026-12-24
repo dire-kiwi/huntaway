@@ -12,7 +12,7 @@ use rune::{Align, El, Side, TextEdit, Tx, col, edit_access, row, text};
 use rune_kit::MenuItem;
 use serde_json::{Value, json};
 
-use crate::action::{self, Action};
+use crate::action::Action;
 use crate::state::{Over, State, TaskRef};
 use crate::theme::{self, type_};
 use crate::ui::{self, Kind, Look};
@@ -68,6 +68,8 @@ pub struct Ui {
     /// The copy that was made of a task before its original could be deleted.
     pub made: Option<(TaskRef, String)>,
     pub action: Action,
+    /// Which dialog it is, of all that were opened.
+    nth: u64,
 }
 
 /// The fields a dialog starts with.
@@ -102,35 +104,43 @@ pub fn open(s: &mut State, ask: Ask, tx: &mut Tx) {
 
 pub fn begin(s: &mut State, ask: Ask) {
     s.kanban.sub = None;
-    s.asked = filled(s, &ask);
+    s.asked = Ui { nth: s.asked.nth + 1, ..filled(s, &ask) };
     s.over = Some(Over::Ask(ask));
 }
 
 const FIRST: &str = "ask/first";
 const SECOND: &str = "ask/second";
 
-/// Closes the dialog that asked `ask`, if nothing else was opened since.
-fn done(s: &mut State, ask: &Ask) {
-    if matches!(&s.over, Some(Over::Ask(open)) if open == ask) {
-        s.over = None;
-    }
+/// Calls `method` for the open dialog; `then` runs with what it answered, unless it was refused, and whether that dialog
+/// is still the open one. Where it isn't, another may be: what is written and said there isn't touched.
+fn call(s: &mut State, host: &str, method: &'static str, payload: Value, then: impl FnOnce(&mut State, &Value, bool) + 'static) {
+    let Some(client) = s.client.clone() else { return };
+    let nth = s.asked.nth;
+    s.asked.action.begin();
+    s.when(client.call(host, method, payload), move |s, answer, _| {
+        let answer = match answer {
+            // One that is gone already is deleted too.
+            Err(why) if method == "tasks.delete" && why.tag == "NotFound" => Ok(Value::Null),
+            other => other.map_err(|why| why.text),
+        };
+        let open = s.asked.nth == nth && matches!(s.over, Some(Over::Ask(_)));
+        if open {
+            s.asked.action.end(answer.as_ref().err().cloned());
+        }
+        if let Ok(answer) = answer {
+            then(s, &answer, open);
+        }
+    });
 }
 
 /// Sends what was asked for and closes the dialog once the board has taken it.
-fn send(s: &mut State, ask: Ask, host: &str, method: &str, payload: Value) {
+fn send(s: &mut State, host: &str, method: &'static str, payload: Value) {
     if !s.asked.action.busy() {
-        action::run(
-            s,
-            host,
-            method,
-            payload,
-            |s| &mut s.asked.action,
-            move |s, answer, _| {
-                if answer.is_some() {
-                    done(s, &ask);
-                }
-            },
-        );
+        call(s, host, method, payload, |s, _, open| {
+            if open {
+                s.over = None;
+            }
+        });
     }
 }
 
@@ -139,11 +149,10 @@ fn save_title(s: &mut State, t: &TaskRef) {
     if said.is_empty() {
         return;
     }
-    let ask = Ask::Title(t.clone());
     if s.task(t).is_some_and(|t| t.title == said) {
-        done(s, &ask)
+        s.over = None;
     } else {
-        send(s, ask, &t.host, "tasks.update", json!({ "id": t.id, "patch": { "title": said } }))
+        send(s, &t.host, "tasks.update", json!({ "id": t.id, "patch": { "title": said } }));
     }
 }
 
@@ -151,28 +160,19 @@ fn save_reminder(s: &mut State, t: &TaskRef) {
     let Some(at) = s.zone.iso_of_field(&s.asked.first.text) else { return };
     let what: String = s.asked.second.text.trim().chars().take(NOTE).collect();
     let what = if what.is_empty() { Value::Null } else { what.into() };
-    send(s, Ask::Reminder(t.clone()), &t.host, "tasks.update", json!({ "id": t.id, "patch": { "remind_at": at, "reminder": what } }));
+    send(s, &t.host, "tasks.update", json!({ "id": t.id, "patch": { "remind_at": at, "reminder": what } }));
 }
 
 fn delete(s: &mut State, t: &TaskRef) {
     if s.asked.action.busy() {
         return;
     }
-    let branch = s.asked.on;
-    let (ask, gone) = (Ask::Delete(t.clone()), t.clone());
-    let payload = json!({ "id": t.id, "delete_branch": branch });
-    let Some(client) = s.client.clone() else { return };
-    let answer = client.call(&t.host, "tasks.delete", payload);
-    s.asked.action.begin();
-    s.when(answer, move |s, answer, _| {
-        // One that is gone already is deleted too.
-        let why = answer.err().filter(|why| why.tag != "NotFound").map(|why| why.text);
-        let deleted = why.is_none();
-        s.asked.action.end(why);
-        if deleted {
-            done(s, &ask);
-            crate::inbox::leave(s, &gone);
+    let (gone, payload) = (t.clone(), json!({ "id": t.id, "delete_branch": s.asked.on }));
+    call(s, &t.host, "tasks.delete", payload, move |s, _, open| {
+        if open {
+            s.over = None;
         }
+        crate::inbox::leave(s, &gone);
     });
 }
 
@@ -234,6 +234,7 @@ struct Carry {
     said: String,
 }
 
+/// Takes the next one over. A dialog that is closed meanwhile ends it: nothing was made yet.
 fn carry(s: &mut State, mut c: Carry) {
     let Some(next) = c.files.pop() else {
         c.new["description"] = c.said.into();
@@ -241,68 +242,42 @@ fn carry(s: &mut State, mut c: Carry) {
     };
     let ask = json!({ "id": next.id, "name": next.name });
     let host = c.from.host.clone();
-    action::run(
-        s,
-        &host,
-        "attachments.get",
-        ask,
-        |s| &mut s.asked.action,
-        move |s, answer, _| {
-            let Some(file) = answer else { return };
-            let to = c.to.clone();
-            let payload = json!({ "name": file["name"], "data": file["data"] });
-            action::run(
-                s,
-                &to,
-                "attachments.upload",
-                payload,
-                |s| &mut s.asked.action,
-                move |s, answer, _| {
-                    let Some(new) = answer.as_ref().and_then(|a| a["path"].as_str()) else { return };
-                    c.said = c.said.replace(&next.path, new);
-                    carry(s, c);
-                },
-            );
-        },
-    );
+    call(s, &host, "attachments.get", ask, move |s, file, open| {
+        if !open {
+            return;
+        }
+        let to = c.to.clone();
+        call(s, &to, "attachments.upload", json!({ "name": file["name"], "data": file["data"] }), move |s, new, open| {
+            if let Some(new) = new["path"].as_str().filter(|_| open) {
+                c.said = c.said.replace(&next.path, new);
+                carry(s, c);
+            }
+        });
+    });
 }
 
+/// Makes the copy, and goes on with it. Once the dialog is closed the original stays, as nobody waits to see it copied.
 fn make_copy(s: &mut State, from: &TaskRef, host: &str, new: Value, delete_original: bool) {
     let (from, to) = (from.clone(), host.to_owned());
-    action::run(
-        s,
-        host,
-        "tasks.create",
-        json!({ "task": new }),
-        |s| &mut s.asked.action,
-        move |s, answer, _| {
-            let Some(id) = answer.as_ref().and_then(|a| a["id"].as_str()) else { return };
-            let key = answer.as_ref().and_then(|a| a["key"].as_str()).unwrap_or("the copy").to_owned();
-            let copy = TaskRef { host: to, id: id.to_owned() };
-            s.asked.made = Some((copy.clone(), key));
-            finish_move(s, &from, &copy, delete_original);
-        },
-    );
+    call(s, host, "tasks.create", json!({ "task": new }), move |s, made, open| {
+        let Some(id) = made["id"].as_str() else { return };
+        let (copy, key) = (TaskRef { host: to, id: id.to_owned() }, made["key"].as_str().unwrap_or("The copy").to_owned());
+        if !open {
+            return s.say(format!("{key} was made already. The task it was copied from stays."));
+        }
+        s.asked.made = Some((copy.clone(), key));
+        finish_move(s, &from, &copy, delete_original);
+    });
 }
 
 fn finish_move(s: &mut State, from: &TaskRef, copy: &TaskRef, delete_original: bool) {
-    let (ask, copy) = (Ask::Move(from.clone()), copy.clone());
-    let goes = move |s: &mut State| {
-        done(s, &ask);
-        s.open_task(copy.clone());
-    };
     if !delete_original {
-        return goes(s);
+        return s.open_task(copy.clone());
     }
-    let Some(client) = s.client.clone() else { return };
-    let answer = client.call(&from.host, "tasks.delete", json!({ "id": from.id }));
-    s.asked.action.begin();
-    s.when(answer, move |s, answer, _| {
-        let why = answer.err().filter(|why| why.tag != "NotFound").map(|why| why.text);
-        let gone = why.is_none();
-        s.asked.action.end(why);
-        if gone {
-            goes(s);
+    let copy = copy.clone();
+    call(s, &from.host, "tasks.delete", json!({ "id": from.id }), move |s, _, open| {
+        if open {
+            s.open_task(copy);
         }
     });
 }
@@ -374,7 +349,7 @@ pub fn view(s: &State, ask: &Ask) -> Option<El> {
             ];
             let foot = buttons(s, "Tear down", Kind::Danger, false, move |s, _| {
                 let payload = json!({ "id": go.id, "force": s.asked.on, "delete_branch": s.asked.also });
-                send(s, Ask::Teardown(go.clone()), &go.host, "git.teardownWorktree", payload);
+                send(s, &go.host, "git.teardownWorktree", payload);
             });
             ui::dialog("ask", "Tear down worktree", 512.0, said(body, "Couldn't tear it down: "), foot, State::close_over)
         }
@@ -431,15 +406,11 @@ pub fn view(s: &State, ask: &Ask) -> Option<El> {
                 "A model writes them from the levels' titles and descriptions as the stack changes. Set by hand, they stay as they are."
             };
             let bottom = TaskRef::of(of.bottom());
-            let (again, ask_again) = (bottom.clone(), ask.clone());
-            let save = {
-                let ask = ask.clone();
-                move |s: &mut State| {
-                    let (title, about) = (s.asked.first.text.trim().to_owned(), s.asked.second.text.trim().to_owned());
-                    if !title.is_empty() {
-                        let payload = json!({ "id": bottom.id, "title": title, "description": about });
-                        send(s, ask.clone(), &bottom.host, "tasks.updateStack", payload);
-                    }
+            let again = bottom.clone();
+            let save = move |s: &mut State| {
+                let (title, about) = (s.asked.first.text.trim().to_owned(), s.asked.second.text.trim().to_owned());
+                if !title.is_empty() {
+                    send(s, &bottom.host, "tasks.updateStack", json!({ "id": bottom.id, "title": title, "description": about }));
                 }
             };
             let enter = save.clone();
@@ -447,7 +418,7 @@ pub fn view(s: &State, ask: &Ask) -> Option<El> {
             let about = field(true, "Description", "What the whole stack is for", &s.asked.second).min_h(88.0);
             let rewrite = ui::button("ask/again", "Write them again", Kind::Ghost, Look { disabled: s.asked.action.busy(), ..Look::default() });
             let rewrite = rewrite.on_press(move |s: &mut State| {
-                send(s, ask_again.clone(), &again.host, "tasks.updateStack", json!({ "id": again.id, "regenerate": true }));
+                send(s, &again.host, "tasks.updateStack", json!({ "id": again.id, "regenerate": true }));
             });
             let foot = row().w_full().child(rewrite).child(buttons(s, "Save", Kind::Primary, empty, move |s, _| save(s)).w(0.0).grow(1.0));
             let body = said(vec![title, about, small(note)], "Couldn't change the stack: ");

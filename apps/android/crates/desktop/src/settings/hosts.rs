@@ -13,7 +13,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use super::server::Status;
-use super::{Dialog, Heading, act, busy, change, faint, help, open, panel as page, refused, shut, warning};
+use super::{Dialog, Heading, act_in, busy, change, faint, help, open, panel as page, refused, shut, warning};
 use crate::confirm::{self, Confirm};
 use crate::page::Page;
 use crate::reads::Got;
@@ -531,12 +531,9 @@ fn send(s: &mut State) {
         }
         How::Url => ("hosts/add/url", "hub.hosts.add", json!({ "url": said(&add.url), "token": said(&add.token) })),
     };
-    act(s, key, &hub, method, payload, |s, answer, _| {
-        if answer.is_some() {
-            s.settings.hosts.add = Add::default();
-            shut(s, &Dialog::AddHost);
-            s.reread(&["hub.hosts.discover"]);
-        }
+    act_in(s, Dialog::AddHost, key, &hub, method, payload, &["hub.hosts.discover"], |s, _, _| {
+        s.settings.hosts.add = Add::default();
+        shut(s, &Dialog::AddHost);
     });
 }
 

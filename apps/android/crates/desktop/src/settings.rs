@@ -107,7 +107,7 @@ impl Tab {
 }
 
 /// A dialog of a tab or of a host's page.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum Dialog {
     AddHost,
     Join,
@@ -171,6 +171,7 @@ pub fn dialog(s: &State, of: &Dialog, (width, height): (f32, f32)) -> El {
 
 /// Opens `of`: over the dialog it is opened from, if there is one.
 pub fn open(s: &mut State, of: Dialog) {
+    *s.settings.opened.entry(of.clone()).or_default() += 1;
     if s.over.is_some() {
         s.top.push(Top::Settings(of));
     } else {
@@ -180,6 +181,11 @@ pub fn open(s: &mut State, of: Dialog) {
 
 pub fn is_open(s: &State, of: &Dialog) -> bool {
     matches!(&s.over, Some(Over::Settings(open)) if open == of) || s.top.iter().any(|top| matches!(top, Top::Settings(open) if open == of))
+}
+
+/// Which opening of `of` it is that is open now, so that what is answered late can tell its own from a later one.
+pub fn opening(s: &State, of: &Dialog) -> Option<u64> {
+    is_open(s, of).then(|| s.settings.opened.get(of).copied().unwrap_or_default())
 }
 
 /// Closes `of` if it is still open.
@@ -259,6 +265,35 @@ pub fn act(
     }
 }
 
+/// [`act`] of what is written in the dialog `of`, after which `again` has other answers. Where the dialog was closed by
+/// the time it is answered, `then` doesn't run: another may be open in its place, with something else written in it.
+#[expect(clippy::too_many_arguments, reason = "a call, and the dialog it is for")]
+pub fn act_in(
+    s: &mut State,
+    of: Dialog,
+    key: &'static str,
+    host: &str,
+    method: &'static str,
+    payload: Value,
+    again: &'static [&'static str],
+    then: impl FnOnce(&mut State, Value, &mut Tx) + 'static,
+) {
+    let Some(client) = s.client.clone().filter(|_| !busy(s, key)) else { return };
+    let its = opening(s, &of);
+    s.settings.acts.entry(key.into()).or_default().begin();
+    s.when(client.call(host, method, payload), move |s, answer, tx| {
+        s.reread(again);
+        if its.is_none() || opening(s, &of) != its {
+            return;
+        }
+        let (answer, why) = answer.map_or_else(|why| (None, Some(why.text)), |answer| (Some(answer), None));
+        s.settings.acts.entry(key.into()).or_default().end(why);
+        if let Some(answer) = answer {
+            then(s, answer, tx);
+        }
+    });
+}
+
 /// [`act`], for what `again` has other answers after.
 pub fn change(s: &mut State, key: impl Into<String>, host: &str, method: &'static str, payload: Value, again: &'static [&'static str]) {
     act(s, key, host, method, payload, move |s, _, _| s.reread(again));
@@ -285,6 +320,8 @@ pub fn refused_in(s: &State, start: &str) -> Vec<El> {
 pub struct Ui {
     /// The calls of the controls, by what they are named in [`act`].
     pub acts: HashMap<String, Action>,
+    /// How often each dialog was opened.
+    opened: HashMap<Dialog, u64>,
     pub host: host::Ui,
     pub hosts: hosts::Ui,
     pub server: server::Ui,

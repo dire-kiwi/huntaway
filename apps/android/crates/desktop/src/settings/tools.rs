@@ -11,7 +11,7 @@ use rune::tok::TextStyle;
 use rune::{El, TextEdit, Tx, col, row, text};
 use serde_json::{Map, Value, json};
 
-use super::{Dialog, Heading, Sheet, act, boxed, busy, change, faint, help, open, panel as page, refused_in, shut, warning};
+use super::{Dialog, Heading, Sheet, act_in, boxed, busy, change, faint, help, open, panel as page, refused_in, shut, warning};
 use crate::composer::growing;
 use crate::confirm::{self, Confirm};
 use crate::reads::Got;
@@ -138,14 +138,7 @@ fn save_skill(s: &mut State) {
         Some((id, _)) => ("agentTools.updateSkill", json!({ "project_id": f.of.project, "id": id, "skill": skill })),
         None => ("agentTools.addSkill", json!({ "project_id": f.of.project, "skill": skill })),
     };
-    act(s, SKILL, &host, method, payload, |s, answer, _| done(s, answer.is_some(), &Dialog::Skill));
-}
-
-fn done(s: &mut State, went: bool, of: &Dialog) {
-    if went {
-        shut(s, of);
-        s.reread(READS);
-    }
+    act_in(s, Dialog::Skill, SKILL, &host, method, payload, READS, |s, _, _| shut(s, &Dialog::Skill));
 }
 
 pub fn skill_view(s: &State, height: f32) -> El {
@@ -181,7 +174,7 @@ fn save_server(s: &mut State) {
         Some((id, _)) => ("agentTools.updateServer", json!({ "project_id": f.of.project, "id": id, "server": server })),
         None => ("agentTools.addServer", json!({ "project_id": f.of.project, "server": server })),
     };
-    act(s, SERVER, &host, method, payload, |s, answer, _| done(s, answer.is_some(), &Dialog::Server));
+    act_in(s, Dialog::Server, SERVER, &host, method, payload, READS, |s, _, _| shut(s, &Dialog::Server));
 }
 
 /// From the fields to JSON and back, unless what is written can't be read.
@@ -257,7 +250,7 @@ fn add_source(s: &mut State) {
             payload[key] = said.into();
         }
     }
-    act(s, SOURCE, &host, "agentTools.addSource", payload, |s, answer, _| done(s, answer.is_some(), &Dialog::Source));
+    act_in(s, Dialog::Source, SOURCE, &host, "agentTools.addSource", payload, READS, |s, _, _| shut(s, &Dialog::Source));
 }
 
 pub fn source_view(s: &State, height: f32) -> El {

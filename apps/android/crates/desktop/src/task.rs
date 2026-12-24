@@ -349,6 +349,7 @@ pub fn panel(s: &State, t: &TaskRef, width: f32, cx: &mut Cx<State>) -> El {
             (Some(talk), Some(row().key("with").w(width - room).h_full().children(split).child(col().grow(1.0).min_w(0.0).h_full().child(it))))
         }
     };
+    s.requests.drawn.set(tab == Tab::Thread && talk.is_some() && agents::viewed(s, t).is_none());
     let refused = s.task.refused.as_ref().map(|why| ui::error_bar("task/refused", why, |s| s.task.refused = None));
     let head = shell.children(header(s, t, &task, &tab, width)).child(ui::line().key("task/line")).children(refused);
     head.child(row().key("task/body").w_full().grow(1.0).min_h(0.0).children(talk).children(beside).children(aside))

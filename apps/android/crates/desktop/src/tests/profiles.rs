@@ -223,6 +223,24 @@ fn a_profile_on_a_host_without_logins_makes_one_first() {
 }
 
 #[test]
+fn a_login_that_is_made_late_isnt_another_profiles() {
+    let mut rt = app("settings-profile-new");
+    Arc::make_mut(&mut rt.state.board).configs.clear();
+    let (calls, made) = answering_late(&mut rt, "configs.create");
+    settle(&mut rt);
+    save(&mut rt);
+    click(&mut rt, "profile/cancel");
+    crate::settings::profiles::fill(&mut rt.state, LAPTOP, None, None);
+    settle(&mut rt);
+    rewrite(&mut rt, "profile/name", "Second");
+    made.send(Ok(json!({ "id": "login" }))).unwrap();
+    settle(&mut rt);
+    assert_eq!(called(&calls, "configs.create").len(), 1);
+    assert!(called(&calls, "profiles.create").is_empty(), "the first was given up, the second isn't done");
+    assert!(there(&rt, "profile/name"), "the second is still being written");
+}
+
+#[test]
 fn a_config_made_for_a_profile_is_one_of_its_own() {
     let mut rt = app("settings-profile");
     let calls = keeping(&mut rt);

@@ -7,7 +7,7 @@ use rune::tok::TextStyle;
 use rune::{El, TextEdit, Tx, col, row, spacer, text};
 use serde_json::{Value, json};
 
-use super::{Dialog, Heading, Sheet, act, boxed, change, close, faint, field, open, panel as page, part, refused_in, shut, switched};
+use super::{Dialog, Heading, Sheet, act_in, boxed, change, close, faint, field, open, panel as page, part, refused_in, shut, switched};
 use crate::confirm::{self, Confirm};
 use crate::state::State;
 use crate::theme::{self, type_};
@@ -132,8 +132,7 @@ fn save(s: &mut State) {
     let (host, id, config, made) = (f.host.clone(), f.had.id.clone(), payload(f), f.made);
     let (method, payload) =
         if id.is_empty() { ("configs.create", json!({ "config": config })) } else { ("configs.update", json!({ "id": id, "patch": config })) };
-    act(s, SAVE, &host, method, payload, move |s, answer, _| {
-        let Some(answer) = answer else { return };
+    act_in(s, Dialog::Config, SAVE, &host, method, payload, &[], move |s, answer, _| {
         if let (Some(id), Some(all)) = (answer["id"].as_str(), made.and_then(|made| made(s))) {
             all.push(id.to_owned());
         }
@@ -247,11 +246,9 @@ fn send(s: &mut State) {
         payload["config_dir"] = copy.dir.text.as_str().into();
     }
     let hub = s.board.local_host_id.clone().unwrap_or_default();
-    act(s, COPY, &hub, "hub.hosts.copyConfig", payload, |s, answer, _| {
-        if let Some(answer) = answer {
-            let files = answer["files"].as_array().into_iter().flatten().filter_map(Value::as_str).map(str::to_owned).collect();
-            s.settings.config.copy.done = Some(files);
-        }
+    act_in(s, Dialog::CopyLogin, COPY, &hub, "hub.hosts.copyConfig", payload, &[], |s, answer, _| {
+        let files = answer["files"].as_array().into_iter().flatten().filter_map(Value::as_str).map(str::to_owned).collect();
+        s.settings.config.copy.done = Some(files);
     });
 }
 

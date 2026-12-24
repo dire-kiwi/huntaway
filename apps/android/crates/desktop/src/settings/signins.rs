@@ -6,7 +6,7 @@ use rune::{El, TextEdit, Tx, col, row, spacer, text};
 use serde::Deserialize;
 use serde_json::json;
 
-use super::{Dialog, Sheet, act, boxed, close, faint, field, open, shut};
+use super::{Dialog, Sheet, act, act_in, boxed, close, faint, field, open, shut};
 use crate::confirm::{self, Confirm};
 use crate::reads::Got;
 use crate::state::State;
@@ -162,13 +162,10 @@ fn save(s: &mut State) {
     if !f.password.text.is_empty() {
         payload["password"] = f.password.text.as_str().into();
     }
-    act(s, SAVE, &host, method, payload, |s, answer, _| {
-        if answer.is_some() {
-            // The password isn't kept.
-            *form(s) = Form::default();
-            shut(s, &Dialog::SignIn);
-            s.reread(&[LIST]);
-        }
+    act_in(s, Dialog::SignIn, SAVE, &host, method, payload, &[LIST], |s, _, _| {
+        // The password isn't kept.
+        *form(s) = Form::default();
+        shut(s, &Dialog::SignIn);
     });
 }
 

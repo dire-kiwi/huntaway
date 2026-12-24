@@ -180,12 +180,17 @@ fn one_that_says_nothing_is_given_up_and_taken_when_it_comes_after_all() {
 
 /// A server of someone else's on `port`.
 fn healthy(port: u16) -> std::thread::JoinHandle<()> {
+    answering(port, usize::MAX)
+}
+
+/// The same, which is gone once it was asked this often.
+fn answering(port: u16, times: usize) -> std::thread::JoinHandle<()> {
     // A program that another test starts may have a copy of what found the port free, for a moment.
     let end = Instant::now() + SOON;
     let listener = std::iter::repeat_with(|| TcpListener::bind(("127.0.0.1", port))).find(|l| l.is_ok() || Instant::now() > end);
     let listener = listener.and_then(Result::ok).unwrap_or_else(|| panic!("{port} is taken"));
     std::thread::spawn(move || {
-        for line in listener.incoming().flatten() {
+        for line in listener.incoming().flatten().take(times) {
             let mut line = line;
             let _asked = line.read(&mut [0; 512]);
             let _said = line.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n");
@@ -204,6 +209,33 @@ fn one_that_someone_else_started_is_used_and_left_alone() {
     window.close();
     assert_eq!(probe(port), Probe::Up);
     assert!(runs(&dir).is_empty());
+}
+
+#[test]
+fn one_that_someone_else_started_is_waited_for_until_another_is_asked_for() {
+    let dir = Folder::new("server-away");
+    script(&dir, "server", READY);
+    dir.put("data/auth_token", "theirs");
+    let port = free();
+    let window = {
+        let first = answering(port, 3);
+        let window = Window::open(place(&dir, port), QUICK);
+        assert_eq!(window.up().token, "theirs");
+        window.until(|s| s.away);
+        assert!(first.join().is_ok());
+        window
+    };
+    assert!(matches!(window.server.shown().now, Now::Up(_)), "the board stays");
+    // It comes back by itself, with another token.
+    dir.put("data/auth_token", "newer");
+    let again = answering(port, 3);
+    window.until(|s| matches!(&s.now, Now::Up(link) if link.token == "newer"));
+    window.until(|s| s.away);
+    assert!(again.join().is_ok() && runs(&dir).is_empty(), "none was started beside it");
+    window.server.retry(false);
+    window.until(|s| matches!(&s.now, Now::Up(link) if link.token == "abc") && !s.away);
+    assert_eq!(runs(&dir).len(), 1);
+    window.close();
 }
 
 #[test]

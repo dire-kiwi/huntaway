@@ -409,12 +409,16 @@ fn save(s: &mut State) {
     };
     let takes_over = ed.replaces_board && ed.id.is_none() && on;
     let of = host.clone();
+    let its = settings::opening(s, &Dialog::Workflow);
     settings::act(s, SAVE, &host, method, payload, move |s, answer, _| {
         s.reread(&[LIST]);
         if answer.is_none() {
             return;
         }
-        shut(s);
+        // Another may be open by the time it answers.
+        if settings::opening(s, &Dialog::Workflow) == its {
+            shut(s);
+        }
         if takes_over && s.project(&of, &project).is_some_and(|p| !p.use_workflows) {
             use_them(s, &of, &project, true);
         }

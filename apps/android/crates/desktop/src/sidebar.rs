@@ -20,8 +20,9 @@ use crate::learn::Whose;
 use crate::page::{PROJECT_ASSISTANTS, Page};
 use crate::state::{Look, Over, State, TaskRef};
 use crate::theme::{self, type_};
+use crate::ui::{self, Kind};
 use crate::windows::{self, At};
-use crate::{add_project, icons, inbox, learn, plugins, projects, ui};
+use crate::{add_project, icons, inbox, learn, local, plugins, projects};
 
 pub const WIDTH: f32 = 240.0;
 /// The statuses a profile's row counts.
@@ -365,6 +366,13 @@ pub fn view(s: &State) -> El {
 
 pub fn trouble_view(s: &State) -> Option<El> {
     trouble(s).map(|(what, why)| {
+        let gone = local::is_away(s);
+        let why = if gone { "Its server doesn't answer. The app didn't start it, so it waits for it to come back.".to_owned() } else { why };
+        let start = gone.then(|| {
+            ui::button("trouble/start", "Start a server", Kind::Secondary, ui::Look::default())
+                .help("Only when the other is gone for good: two on the same board would spoil it")
+                .on_press(|s: &mut State| local::retry(s, false))
+        });
         col()
             .key("trouble")
             .role("status")
@@ -373,7 +381,8 @@ pub fn trouble_view(s: &State) -> Option<El> {
             .py(8.0)
             .gap(2.0)
             .child(text(what).font(TextStyle::new(12.0, 500.0)).color(theme::amber()).w_full().wrap())
-            .child(text(why).font(type_::FAINT).color(theme::faint()).w_full().max_lines(3))
+            .child(text(why).font(type_::FAINT).color(theme::faint()).w_full().max_lines(4))
+            .children(start.map(|b| row().key("start").pt(4.0).child(b)))
     })
 }
 

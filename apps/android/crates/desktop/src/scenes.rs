@@ -446,6 +446,11 @@ pub(crate) const SCENES: &[Scene] = &[
         board(s);
         Arc::make_mut(&mut s.board).sessions.insert(STUDIO.into(), model::Session::Offline("The board closed the connection.".into()));
     }),
+    ("server-away", |s| {
+        board(s);
+        Arc::make_mut(&mut s.board).sessions.insert(STUDIO.into(), model::Session::Offline("The board closed the connection.".into()));
+        crate::local::pretend_away(s);
+    }),
     ("search", |s| {
         board(s);
         s.kanban.search = TextEdit::new("rune");

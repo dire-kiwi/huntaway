@@ -98,7 +98,12 @@ pub fn starting(s: &State) -> Option<&Step> {
     }
 }
 
-fn retry(s: &mut State, skip_backup: bool) {
+/// This computer's server is gone, and the app didn't start it: whether to start one is the person's to say.
+pub fn is_away(s: &State) -> bool {
+    s.local.shown.as_ref().is_some_and(|shown| shown.away)
+}
+
+pub fn retry(s: &mut State, skip_backup: bool) {
     if let Some(server) = &s.local.server {
         server.retry(skip_backup);
     }
@@ -126,7 +131,7 @@ fn log(lines: &[String]) -> Option<El> {
 }
 
 pub fn view(s: &State) -> El {
-    let none = Shown { now: Now::Starting(Step::new("Looking for the server")), again: None, log: Vec::new() };
+    let none = Shown { now: Now::Starting(Step::new("Looking for the server")), again: None, away: false, log: Vec::new() };
     let shown = s.local.shown.as_ref().unwrap_or(&none);
     match &shown.now {
         Now::Starting(step) => starts(step, &shown.log),
@@ -189,6 +194,11 @@ pub fn offered(offer: &Offer) -> El {
         .child(row().key("foot").child(ui::button("local/use", "Use this computer's board", Kind::Primary, Look::default()).on_press(State::use_this_computer)))
 }
 
+/// As when a server that something else started is gone, for scenes.
+pub fn pretend_away(s: &mut State) {
+    s.local.shown = Some(Shown { now: Now::Up(s.link.clone()), again: None, away: true, log: Vec::new() });
+}
+
 /// A look at the screens, for scenes.
 pub fn pretend(s: &mut State, step: Option<Step>) {
     let log = ["huntaway 9.1.0 didn't start (The server exited with code 1.)", "[12:00:01.204] INFO: opening ~/.local/share/huntaway-effect/huntaway.db"];
@@ -196,7 +206,7 @@ pub fn pretend(s: &mut State, step: Option<Step>) {
     let fault = || Fault { title: None, why: "It couldn't back up the database: no space is left on the disk".into(), backup: Some(backup) };
     let now = step.map_or_else(|| Now::Failed(fault()), Now::Starting);
     s.phase = Phase::Local;
-    s.local.shown = Some(Shown { now, again: None, log: log.map(str::to_owned).to_vec() });
+    s.local.shown = Some(Shown { now, again: None, away: false, log: log.map(str::to_owned).to_vec() });
 }
 
 pub fn pretend_offer() -> Offer {
