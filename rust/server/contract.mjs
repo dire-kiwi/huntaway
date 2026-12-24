@@ -20,6 +20,28 @@ const methods = [...new Map(groups.flatMap((group) => [...group.requests])).entr
 
 // --- Schemas as plain JSON, one shape for one thing
 
+/** As JSON Schema, `optionalKey(NullOr(X))` and `optional(X)` are the same: marks the null that one may really send. */
+const EXACT = "may be null"
+const seen = new Set()
+const mark = (ast) => {
+  if (seen.has(ast)) return
+  seen.add(ast)
+  if (ast._tag === "Suspend") return mark(ast.thunk())
+  for (const x of ast.types ?? ast.elements ?? []) mark(x)
+  for (const x of ast.rest ?? []) mark(x)
+  for (const x of ast.indexSignatures ?? []) mark(x.type)
+  for (const link of ast.encoding ?? []) mark(link.to)
+  for (const field of ast.propertySignatures ?? []) {
+    mark(field.type)
+    const { types = [], context } = field.type
+    if (context?.isOptional !== true || !types.some((x) => x._tag === "Null") || types.some((x) => x._tag === "Undefined")) continue
+    const copy = (x, more) => Object.assign(Object.create(Object.getPrototypeOf(x)), x, more)
+    field.type = copy(field.type, { types: types.map((x) => (x._tag === "Null" ? copy(x, { annotations: { ...x.annotations, title: EXACT } }) : x)) })
+  }
+}
+for (const [, rpc] of methods) for (const s of [rpc.payloadSchema, rpc.successSchema.success ?? rpc.successSchema]) if (s?.ast) mark(s.ast)
+for (const x of Object.values(C)) if ((typeof x === "object" || typeof x === "function") && x !== null && "ast" in x) mark(x.ast)
+
 const isNull = (s) => s.type === "null"
 const NEVER = JSON.stringify({ not: {} })
 
@@ -29,6 +51,7 @@ const plain = (s, defs) => {
   if (s.anyOf) {
     const all = s.anyOf.map((x) => plain(x, defs))
     const nulls = all.filter(isNull).length
+    const exact = s.anyOf.some((x) => x.type === "null" && x.title === EXACT) && { exact: true }
     const rest = [
       ...new Map(
         all
@@ -39,7 +62,7 @@ const plain = (s, defs) => {
     ]
     if (rest.length === 0) return { type: "null" }
     const one = rest.length === 1 ? rest[0] : { anyOf: rest }
-    return nulls === 0 ? one : { ...one, nullable: nulls }
+    return nulls === 0 ? one : { ...one, nullable: nulls + (exact ? 1 : 0), ...exact }
   }
   if (s.type === "object" && s.properties) {
     const needed = new Set(s.required ?? [])
@@ -69,7 +92,7 @@ const schemaOf = (schema) => {
   const { schema: json, definitions } = Schema.toJsonSchemaDocument(schema)
   return JSON.stringify(json) === NEVER ? null : plain(json, definitions)
 }
-const own = ({ nullable: _n, optional: _o, ...rest }) => rest
+const own = ({ nullable: _n, optional: _o, exact: _e, ...rest }) => rest
 const same = (s) => JSON.stringify(own(s))
 
 // --- Names
@@ -244,14 +267,16 @@ ${arms.join("\n")}
 super::word!(${name});`
   }
   if (isStruct(s)) {
-    const fields = Object.entries(s.properties).map(([f, v]) => field(f, v, isSent, true))
+    // Only a patch tells a null from what was left out.
+    const said = (v) => (v.exact && isSent && !name.endsWith("Patch") ? { ...v, nullable: false } : v)
+    const fields = Object.entries(s.properties).map(([f, v]) => field(f, said(v), isSent, true))
     return `${recursive.replace("Debug, ", "Debug, Default, ")}\npub struct ${name} {\n${fields.join("\n")}\n}`
   }
   const tag = tagOf(s)
   const body = (x) => Object.entries(x.properties).filter(([f]) => f !== tag)
   const lines = s.anyOf.map((x) => {
     const said = x.properties[tag].enum[0]
-    const fields = body(x).map(([f, v]) => field(f, v, isSent, false).replace(/^/gm, "    "))
+    const fields = body(x).map(([f, v]) => field(f, v.exact ? { ...v, nullable: false } : v, isSent, false).replace(/^/gm, "    "))
     return `    #[serde(rename = ${JSON.stringify(said)})]\n    ${variant(said)}${fields.length ? ` {\n${fields.join("\n")}\n    }` : ""},`
   })
   const [first] = s.anyOf
@@ -319,7 +344,7 @@ const about = {
 }
 const lines = (o) =>
   `{\n${Object.entries(o)
-    .map(([k, v]) => `    ${JSON.stringify(k)}: ${JSON.stringify(v)}`)
+    .map(([k, v]) => `    ${JSON.stringify(k)}: ${JSON.stringify(v, (key, x) => (key === "exact" ? undefined : x))}`)
     .join(",\n")}\n  }`
 
 // --- The migrations: each run on an empty database, with what it changes written down

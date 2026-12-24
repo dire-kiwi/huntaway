@@ -139,6 +139,8 @@ pub struct Config {
     pub task_tmp_root: Option<String>,
     /// More of the environment of agents, git and the like, for tests.
     pub more_env: Vec<(String, String)>,
+    /// The time zone of schedules, for tests: the system's otherwise.
+    pub time_zone: Option<jiff::tz::TimeZone>,
     pub claude_bin: String,
     pub gh_bin: String,
     pub codex_bin: String,
@@ -328,6 +330,7 @@ impl Config {
             shim_bin: path_of(flag("shim-bin")),
             task_tmp_root: None,
             more_env: vec![],
+            time_zone: None,
             claude_bin: bin("claude-bin", "claude"),
             gh_bin: bin("gh-bin", "gh"),
             codex_bin: bin("codex-bin", "codex"),

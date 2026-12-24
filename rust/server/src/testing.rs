@@ -35,8 +35,11 @@ pub fn script(path: &str, text: &str) {
 }
 
 pub async fn board() -> Board {
+    board_with(|_| ()).await
+}
+pub async fn board_with(change: impl FnOnce(&mut Config)) -> Board {
     let dir = format!("{}/huntaway-test-{}", std::env::temp_dir().display(), uuid());
-    let config = Config {
+    let mut config = Config {
         data_dir: format!("{dir}/data"),
         home: dir.clone(),
         task_tmp_root: Some(format!("{dir}/task-tmp")),
@@ -48,6 +51,7 @@ pub async fn board() -> Board {
         shim_bin: Some(format!("{dir}/ia-shim")),
         ..Config::default()
     };
+    change(&mut config);
     let app = Inner::open(config, &|_| {}).await.expect("a board opens");
     app.tx(|t| t.run("INSERT INTO profiles (id, name, created_at) VALUES ('p', 'Test', ?)", [time::now()])).expect("a profile");
     Board { app, dir }

@@ -42,6 +42,7 @@ pub struct Inner {
     pub links: crate::github::stacks::Links,
     pub mcp: crate::mcp::calls::State,
     pub workflows: crate::workflows::engine::State,
+    pub automations: crate::automations::State,
     /// The port it listens on, once it does.
     port: AtomicU16,
 }
@@ -89,6 +90,7 @@ impl Inner {
             links: Default::default(),
             mcp: Default::default(),
             workflows: Default::default(),
+            automations: Default::default(),
             port,
         }))
     }

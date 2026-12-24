@@ -1,5 +1,6 @@
 //! What the board's tools do. What each is told as and takes is in `../tools.json`.
 
+mod automations;
 mod gh;
 mod pens;
 mod projects;
@@ -29,11 +30,19 @@ use crate::tasks::repo;
 /// The arguments whose null says something of its own; elsewhere a null is as if it wasn't given.
 const NULLABLE: [&str; 6] = ["reviewers", "summarizer", "summarizers", "claude_config_ids", "merge_approval", "require_pr_approval"];
 
+/// The same of an automation's.
+const GUARDS: [&str; 3] = ["active_hours", "precheck", "budget_usd"];
+
 /// The arguments as the tool reads them: agents give some in a shorter way than they are asked to.
 fn prepared(server: &str, tool: &str, mut args: Value) -> Value {
     let Some(given) = args.as_object_mut() else { return json!({}) };
     if server == BOARD_SERVER && tool != "get_task_field" {
-        given.retain(|k, v| !v.is_null() || (tool == "update_project" && NULLABLE.contains(&k.as_str())));
+        let kept: &[&str] = match tool {
+            "update_project" => &NULLABLE,
+            "create_automation" | "update_automation" => &GUARDS,
+            _ => &[],
+        };
+        given.retain(|k, v| !v.is_null() || kept.contains(&k.as_str()));
     }
     let list = |v: &mut Value| {
         if let Some(one) = v.as_str() {
@@ -91,6 +100,11 @@ pub async fn run(app: &App, server: &str, tool: &Tool, args: Value, caller: &Cal
         "update_workflow" => workflows::update(app, caller, &args).await,
         "delete_workflow" => workflows::delete(app, caller, &args).await,
         "run_workflow" => workflows::run(app, caller, &args).await,
+        "list_automations" => automations::list(app, caller, &args),
+        "create_automation" => automations::create(app, caller, &args).await,
+        "update_automation" => automations::update(app, caller, &args).await,
+        "delete_automation" => automations::delete(app, caller, &args).await,
+        "run_automation" => automations::run(app, caller, &args).await,
         "suggest_task_actions" => suggestions::post(app, caller, &args),
         name => Err(no(format!("{name} can't be used on this host yet"))),
     }

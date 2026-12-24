@@ -10,7 +10,7 @@ use crate::platform::changes::{Actor, Change};
 use crate::review::reviews;
 use crate::tasks::{lanes::is_merged, stack_threads, tmp};
 use crate::workflows::{self, engine};
-use crate::{agents, error, github, permissions, runs, servers, threads, warn};
+use crate::{agents, automations, error, github, permissions, runs, servers, threads, warn};
 
 /// Goes on with the rest when one of several things a change asks for fails.
 fn log(what: &str, done: Res<()>) {
@@ -87,6 +87,7 @@ pub async fn react(app: &App, change: Change) -> Res<()> {
             let ended = runs::ends::ended(app, &run, &task, &exit, &error_tail).await;
             base::keep_starts(app, &task).await;
             log("its restack", restack::after_run(app, &task));
+            log("the routine it ran for", automations::routines::run_ended(app, &run, &exit, &error_tail));
             ended
         }
         Change::Task { before, after, cause, notes } => task_changed(app, before.as_deref(), after.as_deref(), &cause, &notes).await,

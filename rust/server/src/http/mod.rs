@@ -42,6 +42,10 @@ pub fn router(app: App) -> Router {
         .route("/api/rpc/", get(socket).post(post))
         .route("/api/health", get(async |State(app): State<App>| json(StatusCode::OK, &serde_json::to_value(&app.about.health).unwrap_or_default())))
         .route("/api/mcp/{run}/{server}", any(crate::mcp::http::serve))
+        .route(
+            "/api/hooks/{id}/{token}",
+            axum::routing::post(crate::automations::webhooks::hook).layer(DefaultBodyLimit::max(crate::automations::model::MAX_BODY)),
+        )
         .route("/api/{*rest}", any(unknown));
     router = match ui::service(&app.config) {
         Some(ui) => router.fallback_service(ui),

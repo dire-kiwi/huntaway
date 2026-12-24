@@ -1081,16 +1081,16 @@ pub struct AutomationPatch {
     pub trigger: Option<TriggerInput>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub action: Option<ActionInput>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub secret: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none", with = "super::given")]
+    pub secret: Option<Option<String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rotate_token: Option<bool>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub active_hours: Option<ActiveHoursInput>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub precheck: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub budget_usd: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none", with = "super::given")]
+    pub active_hours: Option<Option<ActiveHoursInput>>,
+    #[serde(default, skip_serializing_if = "Option::is_none", with = "super::given")]
+    pub precheck: Option<Option<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none", with = "super::given")]
+    pub budget_usd: Option<Option<f64>>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -2232,24 +2232,24 @@ super::word!(CompactBoardSnapshotApprovalWorkflowToolName);
 pub struct CompactTask {
     pub id: String,
     pub profile_id: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub project_id: Option<String>,
     pub kind: TaskKind,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub parent_id: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub task_type: Option<TaskType>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub labels: Option<Vec<DocumentLabel>>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub group_name: Option<String>,
     pub number: i64,
     pub key: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub pen_id: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub fanout_id: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub created_by: Option<String>,
     #[serde(default)]
     pub lead_id: Option<String>,
@@ -2258,7 +2258,7 @@ pub struct CompactTask {
     #[serde(default)]
     pub assistant_project_id: Option<String>,
     pub position: f64,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub work_dir: Option<String>,
     pub title: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -2266,23 +2266,23 @@ pub struct CompactTask {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
     pub status: Status,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub resolution: Option<Resolution>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub done_at: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub attention_reason: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub starred: Option<bool>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub remind_at: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub reminder: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub preview_url: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub pr_url: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub pr_checks: Option<PrChecks>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub external_links: Option<Vec<ExternalLink>>,
@@ -2290,9 +2290,9 @@ pub struct CompactTask {
     pub todos: Option<Vec<Todo>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tracked: Option<Vec<TrackedItem>>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub context: Option<Context>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub document_at: Option<String>,
     pub cost_usd: f64,
     pub last_activity_at: String,
@@ -2300,81 +2300,81 @@ pub struct CompactTask {
     pub updated_at: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub use_worktree: Option<bool>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub worktree_path: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub worktree_state: Option<WorktreeState>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub worktree_error: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub branch: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub base_branch: Option<String>,
     #[serde(default)]
     pub set_branch: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub start_from: Option<StartFrom>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub merges_into: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub carries: Option<Carries>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub restack: Option<AssistantTaskRestack>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub github_stack: Option<i64>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub stack_title: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub stack_description: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stack_pinned: Option<bool>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub stack_run: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub merging: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub remerge: Option<bool>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub merge_approval: Option<AssistantTaskMergeApproval>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub depends_on: Option<Vec<String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub waiting: Option<bool>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub session_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub running: Option<bool>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub run_started_at: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub steerable: Option<bool>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub limit_reset_at: Option<String>,
     #[serde(default)]
     pub model_fallback: Option<ModelFallback>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub agent_wait: Option<AgentWait>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub background_work: Option<BackgroundWork>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub servers: Option<Vec<TaskServer>>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub queued_message: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub steering: Option<Vec<Steer>>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub model: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub effort: Option<Effort>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub permission_mode: Option<PermissionMode>,
     #[serde(default)]
     pub output_style: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub claude_config_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub auto_allow: Option<Vec<String>>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub review: Option<Review>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub review_unread: Option<bool>,
@@ -2382,7 +2382,7 @@ pub struct CompactTask {
     pub settled_at: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub summaries: Option<Vec<ChangeSummary>>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub rewind: Option<Rewind>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub detail_omitted: Option<bool>,
@@ -3936,7 +3936,7 @@ pub struct Host {
     pub uplink: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mesh: Option<bool>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub through: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub route: Option<Vec<String>>,
@@ -4094,7 +4094,7 @@ pub struct HostSettings {
     pub default_effort: Option<HostEffort>,
     #[serde(default)]
     pub default_permission_mode: Option<PermissionMode>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub image_generator: Option<ImageGenerator>,
     #[serde(default)]
     pub scratch_host: Option<String>,
@@ -4102,7 +4102,7 @@ pub struct HostSettings {
     #[serde(default)]
     pub public_url: Option<String>,
     pub release_prereleases: bool,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub socks_proxy: Option<String>,
     pub settings_sync: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -4590,7 +4590,7 @@ pub struct LearningSubject {
     pub scope: String,
     #[serde(default)]
     pub guide: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub guide_at: Option<String>,
     #[serde(default)]
     pub task_id: Option<String>,
@@ -7001,9 +7001,9 @@ pub struct SeenTools {
 pub struct SeenToolsMcpServer {
     #[serde(default)]
     pub name: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub status: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub source: Option<String>,
     pub at: String,
 }
@@ -7883,27 +7883,27 @@ pub struct TaskDeletionDelete {
 pub struct TaskDelta {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub profile_id: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub project_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kind: Option<TaskKind>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub parent_id: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub task_type: Option<TaskType>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub labels: Option<Vec<DocumentLabel>>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub group_name: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub number: Option<i64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub key: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub pen_id: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub fanout_id: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub created_by: Option<String>,
     #[serde(default)]
     pub lead_id: Option<String>,
@@ -7913,7 +7913,7 @@ pub struct TaskDelta {
     pub assistant_project_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub position: Option<f64>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub work_dir: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub title: Option<String>,
@@ -7923,23 +7923,23 @@ pub struct TaskDelta {
     pub description: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub status: Option<Status>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub resolution: Option<Resolution>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub done_at: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub attention_reason: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub starred: Option<bool>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub remind_at: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub reminder: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub preview_url: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub pr_url: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub pr_checks: Option<PrChecks>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub external_links: Option<Vec<ExternalLink>>,
@@ -7947,9 +7947,9 @@ pub struct TaskDelta {
     pub todos: Option<Vec<Todo>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tracked: Option<Vec<TrackedItem>>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub context: Option<Context>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub document_at: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cost_usd: Option<f64>,
@@ -7961,81 +7961,81 @@ pub struct TaskDelta {
     pub updated_at: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub use_worktree: Option<bool>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub worktree_path: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub worktree_state: Option<WorktreeState>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub worktree_error: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub branch: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub base_branch: Option<String>,
     #[serde(default)]
     pub set_branch: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub start_from: Option<StartFrom>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub merges_into: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub carries: Option<Carries>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub restack: Option<AssistantTaskRestack>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub github_stack: Option<i64>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub stack_title: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub stack_description: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stack_pinned: Option<bool>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub stack_run: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub merging: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub remerge: Option<bool>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub merge_approval: Option<AssistantTaskMergeApproval>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub depends_on: Option<Vec<String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub waiting: Option<bool>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub session_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub running: Option<bool>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub run_started_at: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub steerable: Option<bool>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub limit_reset_at: Option<String>,
     #[serde(default)]
     pub model_fallback: Option<ModelFallback>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub agent_wait: Option<AgentWait>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub background_work: Option<BackgroundWork>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub servers: Option<Vec<TaskServer>>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub queued_message: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub steering: Option<Vec<Steer>>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub model: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub effort: Option<Effort>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub permission_mode: Option<PermissionMode>,
     #[serde(default)]
     pub output_style: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub claude_config_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub auto_allow: Option<Vec<String>>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub review: Option<Review>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub review_unread: Option<bool>,
@@ -8043,7 +8043,7 @@ pub struct TaskDelta {
     pub settled_at: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub summaries: Option<Vec<ChangeSummary>>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub rewind: Option<Rewind>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub detail_omitted: Option<bool>,
@@ -8219,7 +8219,7 @@ pub struct TaskSkills {
     pub skills: Vec<TaskSkill>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub output_styles: Option<Vec<TaskSkill>>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub output_style: Option<String>,
 }
 

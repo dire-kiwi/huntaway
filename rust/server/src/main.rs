@@ -7,6 +7,7 @@ mod agents;
 mod app;
 mod asana;
 mod assistant;
+mod automations;
 mod board;
 mod cli;
 mod contract;

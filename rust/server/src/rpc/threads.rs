@@ -6,6 +6,7 @@ use super::{Answer, Session, arg, one};
 use crate::agents::{approvals, context, prompt, stack_titles, tools};
 use crate::app::App;
 use crate::assistant::{suggestions, tracked};
+use crate::automations;
 use crate::contract::types::*;
 use crate::error::Res;
 use crate::permissions::{self, questions};
@@ -131,6 +132,27 @@ pub async fn call(app: &App, session: &Session, name: &str, payload: Value) -> R
             one(&stack_titles::update(app, &p.id, p.title.as_deref(), p.description.as_deref(), p.regenerate.unwrap_or(false)).await?)
         }
         "tasks.stackThread" => one(&stack_threads::thread(app, &id)?),
+        "automations.list" => {
+            let p: AutomationsListPayload = arg(payload)?;
+            one(&automations::list(app, automations::owner(p.project_id.as_ref(), p.profile_id.as_ref())?)?)
+        }
+        "automations.get" => one(&automations::get(app, &id)?),
+        "automations.create" => {
+            let p: AutomationsCreatePayload = arg(payload)?;
+            let made = automations::create(app, automations::owner(p.project_id.as_ref(), p.profile_id.as_ref())?, &p.automation)?;
+            one(&automations::get(app, &made.id)?)
+        }
+        "automations.update" => one(&automations::get(app, &automations::update(app, &id, &arg::<AutomationsUpdatePayload>(payload)?.patch)?.id)?),
+        "automations.delete" => {
+            automations::delete(app, &id)?;
+            nothing()
+        }
+        "automations.run" => {
+            let p: AutomationsRunPayload = arg(payload)?;
+            one(&automations::run_now(app, &p.id, p.payload, p.event.as_deref()).await?)
+        }
+        "automations.runs" => one(&automations::runs(app, &id)?),
+
         "workflows.list" => one(&workflows::list(app, &word("project_id"))?),
         "workflows.get" => one(&workflows::get(app, &id)?),
         "workflows.create" => {
