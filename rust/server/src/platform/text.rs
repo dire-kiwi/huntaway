@@ -119,6 +119,20 @@ pub fn words(line: &str) -> Vec<String> {
     out
 }
 
+/// A path without what says nothing: doubled slashes, and one at its end.
+pub fn trim_path(path: &str) -> String {
+    let mut out = String::with_capacity(path.len());
+    for c in path.chars() {
+        if c != '/' || !out.ends_with('/') {
+            out.push(c);
+        }
+    }
+    if out.len() > 1 && out.ends_with('/') {
+        out.pop();
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

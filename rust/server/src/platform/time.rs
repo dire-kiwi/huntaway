@@ -33,3 +33,8 @@ pub fn normal(text: &str) -> Option<String> {
 pub fn advance(ms: i64) {
     AHEAD.fetch_add(ms, Ordering::Relaxed);
 }
+
+/// Whether a time some program wrote is still to come.
+pub fn is_ahead(at: Option<&str>, now: &str) -> bool {
+    at.and_then(parse).zip(parse(now)).is_some_and(|(at, now)| at > now)
+}

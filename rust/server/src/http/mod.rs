@@ -38,6 +38,8 @@ pub fn router(app: App) -> Router {
     };
     let mut router = Router::new()
         .route("/api/rpc", get(socket).post(post))
+        // The clients that post put a slash at its end.
+        .route("/api/rpc/", get(socket).post(post))
         .route("/api/health", get(async |State(app): State<App>| json(StatusCode::OK, &serde_json::to_value(&app.about.health).unwrap_or_default())))
         .route("/api/{*rest}", any(unknown));
     router = match ui::service(&app.config) {

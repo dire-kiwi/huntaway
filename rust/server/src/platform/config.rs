@@ -135,6 +135,8 @@ pub struct Config {
     pub cwd: String,
     pub login_shell: String,
     pub shim_bin: Option<String>,
+    /// Where the tasks' temp folders go, for tests: the system's temp folder otherwise.
+    pub task_tmp_root: Option<String>,
     pub claude_bin: String,
     pub gh_bin: String,
     pub codex_bin: String,
@@ -322,6 +324,7 @@ impl Config {
             cwd: std::env::current_dir().map(|d| d.to_string_lossy().into_owned()).unwrap_or_default(),
             login_shell: set("SHELL").unwrap_or_else(|| "/bin/sh".into()),
             shim_bin: path_of(flag("shim-bin")),
+            task_tmp_root: None,
             claude_bin: bin("claude-bin", "claude"),
             gh_bin: bin("gh-bin", "gh"),
             codex_bin: bin("codex-bin", "codex"),

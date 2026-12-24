@@ -4,12 +4,14 @@ pub mod checks;
 pub mod decide;
 pub mod kind;
 pub mod lanes;
+pub mod leftovers;
 pub mod pens;
 pub mod refs;
 pub mod reminders;
 pub mod repo;
 pub mod sets;
 pub mod stack_threads;
+pub mod tmp;
 
 use crate::app::App;
 use crate::contract::types::{Agent, AgentConfig, ConflictReason, NewTask, Project, Status, Task, TaskFilter, TaskPatch, TaskType};
@@ -46,6 +48,10 @@ pub fn unless_gone<T>(done: Res<T>) -> Res<Option<T>> {
     }
 }
 
+/// Hands on a change that was made here with `repo::commit`.
+pub fn moved(t: &Tx<'_>, before: &Task, after: &Task, cause: &Actor) {
+    offer(t, Some(before.clone()), Some(after.clone()), cause, vec![]);
+}
 fn offer(t: &Tx<'_>, before: Option<Task>, after: Option<Task>, cause: &Actor, notes: Vec<(bool, String)>) {
     t.change(Change::Task { before: before.map(Box::new), after: after.map(Box::new), cause: cause.clone(), notes });
 }

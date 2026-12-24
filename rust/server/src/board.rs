@@ -100,8 +100,8 @@ fn snapshot(app: &App, t: &Tx<'_>, seq: i64) -> Res<Snapshot> {
         "archived_projects": archived,
         "pens": tasks::pens::all(t)?,
         "settings": settings::host::get(t)?,
-        "usage": [],
-        "approvals": [],
+        "usage": profiles::usage::snapshot(app, &profiles::configs::rows(t)?),
+        "approvals": crate::permissions::approvals(t)?,
     });
     let Value::Object(rest) = rest else { unreachable!("it is an object") };
     Ok(Snapshot { rest, tasks: tasks::repo::all(t)?.iter().map(object).collect::<Res<_>>()?, archived: ids })

@@ -60,18 +60,21 @@ described in other words, and a field that may be left out is left out where the
 | --- | --- | --- |
 | Config, data folder, identity, migrations and their backup | `platform` | done |
 | RPC over websocket and HTTP, sessions, the UI's files | `rpc`, `http` | done, but for calls passed on by other hosts |
-| `board.watch`: snapshots, replay, compact, deltas | `board.rs` | done, but for usage and approvals |
+| `board.watch`: snapshots, replay, compact, deltas | `board.rs` | done |
 | Host settings, folders, devices | `settings`, `hosts/devices.rs` | done |
 | Profiles, agent configs, Asana | `profiles`, `asana.rs` | done, but for config archives and models |
 | Projects | `projects` | done, but for moving a repository, cloning and GitHub |
-| Tasks, sets, pens, references | `tasks` | done; what a change sets off waits for the reactor |
+| Tasks, sets, pens, references, their temp folders | `tasks` | done |
 | `huntaway serve`, `token`, `rpc` | `cli`, `serve.rs` | done |
 | Threads: their events, requests, watching and paging | `threads` | done |
 | Claude Code's output, read into a thread | `agents/claude` | done |
 | Prompts: the texts, and each thread's system prompt | `prompts`, `agents/prompt` | done, but for the assistant's memory |
-| Skills and MCP servers, usage limits, the context meter | `agents`, `profiles` | written; their calls are to come |
-| Runs: the shim, a run's input and output, how it ends | `runs` | being written: nothing starts one yet |
-| Codex, ACP, permissions, the board's tools | | to come |
+| Skills and MCP servers, usage limits, the context meter, token counts | `agents`, `profiles` | done |
+| Titles, a stack's too | `agents` | done, for Claude Code |
+| Permissions, questions, approval rules | `permissions`, `agents` | done |
+| Runs: starting, steering, queueing, compacting, ending them; taking them up after a restart | `runs` | done, for Claude Code |
+| The reactor: what each change sets off | `reactor.rs` | done for the areas that are here |
+| Codex, ACP, the board's tools | | to come |
 | Git: worktrees, changes, checkpoints, reviews, merges, GitHub | `git` | to come |
 | Hosts, workflows, automations, the assistant, learning, the rest | | to come |
 

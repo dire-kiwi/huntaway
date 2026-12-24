@@ -1,0 +1,124 @@
+//! What the methods about threads and their agents do.
+
+use serde_json::{Value, json};
+
+use super::{Answer, Session, arg, one};
+use crate::agents::{approvals, context, prompt, stack_titles, tools};
+use crate::app::App;
+use crate::contract::types::*;
+use crate::error::{Res, defect};
+use crate::permissions::{self, questions};
+use crate::profiles::usage;
+use crate::runs;
+use crate::tasks::{self, repo, stack_threads};
+
+/// The methods here, or a defect: the last place a name is looked for in.
+#[allow(clippy::too_many_lines, clippy::wildcard_imports)] // A table of the methods, each with its own payload.
+pub async fn call(app: &App, session: &Session, name: &str, payload: Value) -> Res<Answer> {
+    let nothing = || one(&Value::Null);
+    let word = |key: &str| payload[key].as_str().unwrap_or_default().to_owned();
+    let id = word("id");
+    match name {
+        "host.usage" => one(&usage::list(app, payload["refresh"].as_bool().unwrap_or(false)).await?),
+
+        "agentTools.get" => one(&tools::global(app)?),
+        "agentTools.project" => one(&tools::project(app, &word("project_id"))?),
+        "agentTools.updateProject" => {
+            let p: AgentToolsUpdateProjectPayload = arg(payload)?;
+            one(&tools::update_project(app, &p.project_id, &p.patch)?)
+        }
+        "agentTools.setSwitch" => {
+            tools::set_switch(app, &arg(payload)?)?;
+            nothing()
+        }
+        "agentTools.addSkill" => {
+            let p: AgentToolsAddSkillPayload = arg(payload)?;
+            one(&tools::add_skill(app, p.project_id.as_deref(), &p.skill)?)
+        }
+        "agentTools.updateSkill" => {
+            let p: AgentToolsUpdateSkillPayload = arg(payload)?;
+            one(&tools::update_skill(app, p.project_id.as_deref(), &p.id, &p.skill)?)
+        }
+        "agentTools.removeSkill" => {
+            tools::remove_skill(app, payload["project_id"].as_str(), &id)?;
+            nothing()
+        }
+        "agentTools.addServer" => {
+            let p: AgentToolsAddServerPayload = arg(payload)?;
+            one(&tools::add_server(app, p.project_id.as_deref(), &p.server)?)
+        }
+        "agentTools.updateServer" => {
+            let p: AgentToolsUpdateServerPayload = arg(payload)?;
+            one(&tools::update_server(app, p.project_id.as_deref(), &p.id, &p.server)?)
+        }
+        "agentTools.removeServer" => {
+            tools::remove_server(app, payload["project_id"].as_str(), &id)?;
+            nothing()
+        }
+        "agentTools.addSource" => {
+            let p: AgentToolsAddSourcePayload = arg(payload)?;
+            one(&tools::add_source(app, &p.url, p.r#ref.as_deref(), p.subdir.as_deref()).await?)
+        }
+        "agentTools.updateSource" => one(&tools::update_source(app, &id).await?),
+        "agentTools.removeSource" => {
+            tools::remove_source(app, &id).await?;
+            nothing()
+        }
+
+        "approvalRules.get" => one(&approvals::get(app, &word("profile_id"))?),
+        "approvalRules.set" => {
+            let p: ApprovalRulesSetPayload = arg(payload)?;
+            one(&approvals::set(app, &p.profile_id, &p.update)?)
+        }
+        "approvalRules.log" => one(&approvals::log(app, &word("profile_id"), payload["limit"].as_i64())?),
+
+        "permissions.pending" => one(&permissions::pending(app, payload["task_id"].as_str(), payload["profile_id"].as_str())?),
+        "permissions.approvals" => one(&app.read(|t| permissions::approvals(t))?),
+        "permissions.answer" => {
+            let p: PermissionsAnswerPayload = arg(payload)?;
+            let by = if session.device_id.is_some() { AnsweredBy::Push } else { AnsweredBy::User };
+            one(&json!({"status": permissions::answer(app, &p.id, &p.answer, by).await?}))
+        }
+
+        "projects.systemPrompt" => {
+            let p: ProjectsSystemPromptPayload = arg(payload)?;
+            one(&prompt::preview(app, &p.id, &p.options).await?)
+        }
+        "projects.setupThread" => one(&runs::setup::start(app, &id, payload["message"].as_str().unwrap_or_default()).await?),
+
+        "threads.answerQuestion" => {
+            let p: ThreadsAnswerQuestionPayload = arg(payload)?;
+            let (choices, text) = (p.choices.unwrap_or_default(), p.text.flatten());
+            one(&questions::answer(app, &p.task_id, &p.request_id, &choices, text.as_deref()).await?)
+        }
+
+        "tasks.create" => {
+            let p: TasksCreatePayload = arg(payload)?;
+            let task = tasks::create(app, &p.task, &session.actor()).await?;
+            one(&runs::created(app, task, &p.task).await?)
+        }
+        "tasks.delete" => {
+            runs::deletion::delete(app, &id, payload["delete_branch"].as_bool().unwrap_or(false), session.actor()).await?;
+            nothing()
+        }
+        "tasks.send" => one(&questions::send(app, &id, &word("text"), payload["queue"].as_bool().unwrap_or(false)).await?),
+        "tasks.stop" => {
+            app.read(|t| repo::need(t, &id))?;
+            one(&json!({"stopped": runs::stop(app, &id).await?}))
+        }
+        "tasks.dropQueued" => one(&runs::drop_queued(app, &id).await?),
+        "tasks.stopBackground" => {
+            app.read(|t| repo::need(t, &id))?;
+            one(&json!({"stopping": runs::stop_background(app, &id, payload["background_id"].as_str())?}))
+        }
+        "tasks.waitForLimit" => one(&runs::wait_for_reset(app, &id).await?),
+        "tasks.context" => one(&context::view(app, &id)?),
+        "tasks.skills" => one(&tools::of_task(app, &id).await?),
+        "tasks.updateStack" => {
+            let p: TasksUpdateStackPayload = arg(payload)?;
+            one(&stack_titles::update(app, &p.id, p.title.as_deref(), p.description.as_deref(), p.regenerate.unwrap_or(false)).await?)
+        }
+        "tasks.stackThread" => one(&stack_threads::thread(app, &id)?),
+        _ => Err(defect(format!("Unknown request tag: {name}"))),
+    }
+}

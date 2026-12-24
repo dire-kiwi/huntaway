@@ -3,6 +3,7 @@
 
 mod calls;
 pub mod session;
+mod threads;
 
 use std::collections::HashMap;
 use std::pin::Pin;

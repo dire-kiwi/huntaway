@@ -182,6 +182,14 @@ impl Edit {
     pub fn is_empty(&self) -> bool {
         self.given.is_empty()
     }
+    /// The same fields changed on the task as it is by now.
+    pub fn onto(&self, now: &Task) -> Res<Self> {
+        let (mut to, own) = (serde_json::to_value(now)?, serde_json::to_value(&self.task)?);
+        for field in &self.given {
+            to[*field] = own[*field].clone();
+        }
+        Ok(Self { task: serde_json::from_value(to)?, given: self.given.clone() })
+    }
     /// The changed fields as their columns.
     pub fn cols(&self) -> Res<Cols> {
         let all = serde_json::to_value(&self.task)?;

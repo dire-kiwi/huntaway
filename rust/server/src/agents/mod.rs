@@ -7,6 +7,9 @@ pub mod context;
 pub mod models;
 pub mod prompt;
 pub mod rules;
+pub mod stack_titles;
+pub mod titles;
+pub mod tokens;
 pub mod tools;
 
 use crate::app::Inner;

@@ -1,0 +1,98 @@
+//! What the board does about each change of a task, a run or a project, one after the other (docs/plan/01-architecture.md).
+
+use crate::app::App;
+use crate::contract::types::{Status, Task, TaskKind};
+use crate::error::Res;
+use crate::git::{base, restack};
+use crate::permissions::repo::Scope;
+use crate::platform::changes::{Actor, Change};
+use crate::tasks::{lanes::is_merged, stack_threads, tmp};
+use crate::{agents, error, github, permissions, runs, servers, threads, warn};
+
+/// Goes on with the rest when one of several things a change asks for fails.
+fn log(what: &str, done: Res<()>) {
+    if let Err(e) = done {
+        warn!("reactor", "{what} failed: {e}");
+    }
+}
+
+async fn task_changed(app: &App, before: Option<&Task>, after: Option<&Task>, cause: &Actor, notes: &[(bool, String)]) -> Res<()> {
+    let Some(task) = after.or(before) else { return Ok(()) };
+    let id = task.id.as_str();
+    if after.is_some() && !notes.is_empty() {
+        let say = |(warns, text): &(bool, String)| app.tx(|t| threads::notice(t, id, if *warns { "warning" } else { "info" }, text)).map(drop);
+        notes.iter().for_each(|n| log("a note", say(n)));
+    }
+    let moved = before.map(|t| t.status) != after.map(|t| t.status);
+    let was_running = before.is_some_and(|t| t.running);
+    if moved || after.is_none() || before.map(|t| &t.depends_on) != after.map(|t| &t.depends_on) {
+        log("starting what waited", runs::start_unblocked(app, task.project_id.as_deref()).await);
+    }
+    if let Some(merged) = after.filter(|t| is_merged(t) && before.is_none_or(|b| !is_merged(b))) {
+        restack::dependants(app, merged).await;
+    }
+    log("a stack's title", agents::stack_titles::changed(app, before, after));
+    for thread in stack_threads::settle(app, before, after).await? {
+        log("deleting a stack's thread", crate::tasks::unless_gone(runs::deletion::delete(app, &thread, false, Actor::Board).await).map(drop));
+    }
+    let Some(now) = after else {
+        tmp::deleted(app, id);
+        if task.kind == TaskKind::Task {
+            servers::stop_left(app, id, "it's being deleted").await;
+        }
+        permissions::expire(app, Scope::Task(id))?;
+        return permissions::expire(app, Scope::DeletionsOf(id));
+    };
+    if before.is_some_and(|b| b.permission_mode != now.permission_mode) {
+        log("the new permission mode", permissions::apply_mode(app, id));
+    }
+    if moved && now.status == Status::Done {
+        base::keep_starts(app, id).await;
+    }
+    if moved || was_running != now.running {
+        tmp::changed(app, now);
+    }
+    if now.kind == TaskKind::Task && now.status == Status::Done && !now.running && (moved || was_running) {
+        servers::stop_left(app, id, "it's done").await;
+    }
+    if before.is_some_and(|b| b.title_pinned) && !now.title_pinned {
+        agents::titles::refresh_later(app, id);
+    }
+    let _ = cause;
+    Ok(())
+}
+
+async fn react(app: &App, change: Change) -> Res<()> {
+    match change {
+        Change::RunExited { run, task, exit, error_tail } => {
+            let ended = runs::ends::ended(app, &run, &task, &exit, &error_tail).await;
+            base::keep_starts(app, &task).await;
+            restack::after_run(app, &task).await;
+            ended
+        }
+        Change::Task { before, after, cause, notes } => task_changed(app, before.as_deref(), after.as_deref(), &cause, &notes).await,
+        Change::Project { before, after } => github::pulls::follow_previews(app, &before, &after),
+        Change::ReviewFinished { .. }
+        | Change::ReviewDue(_)
+        | Change::PromptStarted { .. }
+        | Change::RestackAsk { .. }
+        | Change::WorkflowWorkDone { .. }
+        | Change::WorkflowRunSettled { .. } => Ok(()),
+    }
+}
+
+/// Reacts to each change, in the order they were made.
+pub async fn reacting(app: App) -> Res<()> {
+    let mut changes = app.changes.take().ok_or_else(|| error::defect("somebody else reacts to the changes"))?;
+    while let Some(change) = changes.recv().await {
+        // In a task of its own, so that a panic isn't the end of them all.
+        let own = app.clone();
+        match tokio::spawn(async move { react(&own, change).await }).await {
+            Ok(Err(e)) => warn!("reactor", "handling a change failed: {e}"),
+            Err(e) => warn!("reactor", "handling a change failed: {e}"),
+            Ok(Ok(())) => {}
+        }
+        app.changes.done();
+    }
+    Ok(())
+}

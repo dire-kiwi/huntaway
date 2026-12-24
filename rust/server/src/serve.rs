@@ -3,7 +3,7 @@
 use tokio::net::TcpListener;
 use tokio::signal::unix::{SignalKind, signal};
 
-use crate::app::Inner;
+use crate::app::{App, Inner, spawn};
 use crate::info;
 use crate::platform::config::Config;
 
@@ -12,7 +12,8 @@ pub async fn run(config: Config) -> Result<(), String> {
     let app = Inner::open(config, &progress).await?;
     crate::profiles::at_start(&app).map_err(|e| e.text())?;
     crate::projects::watch(&app);
-    crate::app::spawn("threads", crate::threads::pruning(app.clone()));
+    // The runs of the server before this one report to a board that reacts to it.
+    crate::app::spawn("reactor", crate::reactor::reacting(app.clone()));
 
     let address = (app.config.host.trim_matches(['[', ']']).to_owned(), app.config.port);
     let listener = TcpListener::bind(&address).await.map_err(|e| format!("can't listen on {}:{}: {e}", address.0, address.1))?;
@@ -21,6 +22,7 @@ pub async fn run(config: Config) -> Result<(), String> {
     info!("serve", "listening on {bound} (host {}, data {})", app.identity.host_id, app.dir.text());
     let token = (!app.identity.token_given).then_some(&app.identity.token);
     println!("HUNTAWAY_READY {}", serde_json::json!({"port": bound.port(), "token": token}));
+    begin(&app).await;
 
     let failed = |e: std::io::Error| e.to_string();
     let (mut stop, mut interrupt) = (signal(SignalKind::terminate()).map_err(failed)?, signal(SignalKind::interrupt()).map_err(failed)?);
@@ -30,4 +32,25 @@ pub async fn run(config: Config) -> Result<(), String> {
         _ = stop.recv() => Ok(()),
         _ = interrupt.recv() => Ok(()),
     }
+}
+
+/// What goes on by itself while the server runs. The port is known by now, which agents are told.
+async fn begin(app: &App) {
+    use crate::{agents, permissions, profiles, runs, tasks, threads};
+    if let Err(e) = runs::start::reattach(app).await {
+        crate::error!("runs", "taking up the runs there were failed: {e}");
+    }
+    profiles::usage::start(app);
+    let each = || app.clone();
+    spawn("threads", threads::pruning(each()));
+    spawn("permissions", permissions::sweeping(each()));
+    spawn("tasks", tasks::tmp::sweeping(each()));
+    spawn("agents", agents::tools::catching_up(each()));
+    spawn("titles", agents::stack_titles::resuming(each()));
+    if !app.config.no_agents {
+        spawn("runs", runs::start::starting_unblocked(each()));
+        spawn("compaction", runs::compaction::compacting(each()));
+    }
+    let own = each();
+    spawn("tokens", async move { agents::tokens::count_pending(&own, None).await });
 }

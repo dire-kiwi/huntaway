@@ -5,7 +5,7 @@ use serde_json::{Value, json};
 use super::{Answer, Headers, Session, arg, one};
 use crate::app::App;
 use crate::contract::types::*;
-use crate::error::{Res, defect, not_found};
+use crate::error::{Res, not_found};
 use crate::hosts::devices;
 use crate::platform::config::Config;
 use crate::profiles::{self, configs};
@@ -134,19 +134,10 @@ pub async fn call(app: &App, session: &Session, headers: &Headers, name: &str, p
             one(&tasks::list(app, &p.filter)?)
         }
         "tasks.get" => one(&app.read(|t| refs::resolve(t, &id))?),
-        "tasks.create" => {
-            let p: TasksCreatePayload = arg(payload)?;
-            one(&tasks::create(app, &p.task, &session.actor()).await?)
-        }
         "tasks.update" => {
             let p: TasksUpdatePayload = arg(payload)?;
             one(&tasks::update(app, &p.id, &p.patch, &session.actor()).await?)
         }
-        "tasks.delete" => {
-            let p: TasksDeletePayload = arg(payload)?;
-            tasks::delete(app, &p.id, session.actor()).await?;
-            nothing()
-        }
-        _ => Err(defect(format!("Unknown request tag: {name}"))),
+        _ => super::threads::call(app, session, name, payload).await,
     }
 }
