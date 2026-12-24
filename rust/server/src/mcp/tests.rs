@@ -393,3 +393,26 @@ async fn projects_skills_and_servers_are_changed() {
     assert_eq!(s.asked("update_mcp_server", json!({"id": server, "auto_allow": true}), true).await.unwrap()["auto_allow"], true);
     assert_eq!(s.asked("remove_mcp_server", json!({"id": server}), true).await.unwrap()["ok"], true);
 }
+
+#[tokio::test]
+async fn an_agent_looks_at_its_projects_images() {
+    let a = Agent::at_work(0).await;
+    let call = async |tool: &str, args: Value| calls::call(&a.board, Call { server: IMAGES_SERVER.into(), ..a.is(tool, args) }).await;
+    assert_eq!(call("list_images", json!({})).await.unwrap()["content"][0]["text"], "The project's gallery has no images yet.");
+    let kept = crate::tasks::attachments::save(&a.board, "fox.png", b"\x89PNG").unwrap();
+    let columns = "(id, project_id, task_id, attached, title, prompt, name, size, created_at)";
+    a.tx(|t| {
+        let row = [&kept.id, &a.project, &a.task];
+        t.run(&format!("INSERT INTO project_images {columns} VALUES (?, ?, ?, 1, 'Fox', 'a  red\nfox', 'fox.png', 4, '2026-01-02T03:04:05Z')"), row)
+    });
+    let listed = call("list_images", json!({})).await.unwrap();
+    assert_eq!(listed["content"][0]["text"], format!("{}  Fox (fox.png, by your task, attached, 2026-01-02)\n  a red fox", kept.id));
+    let shown = call("get_image", json!({"id": kept.id})).await.unwrap();
+    assert_eq!((&shown["content"][0]["mimeType"], &shown["content"][0]["data"]), (&json!("image/png"), &json!("iVBORw==")));
+    assert!(shown["content"][1]["text"].as_str().unwrap().starts_with("Fox: a  red\nfox\nA copy you can use: "));
+    let off = call("attach_image", json!({"id": kept.id, "attached": false})).await.unwrap();
+    assert_eq!(off["content"][0]["text"], "It's off your task, and still in the gallery.");
+    assert!(call("edit_image", json!({"title": "x", "prompt": "y"})).await.unwrap_err().message.starts_with("Give either id"));
+    let said = about_images(&[crate::contract::types::ImageGenerator::GptImage, crate::contract::types::ImageGenerator::Antigravity]).unwrap();
+    assert!(said.contains("with GPT Image (Codex) by default, or Antigravity (pass `generator: \"antigravity\"`), whatever agent you are."));
+}

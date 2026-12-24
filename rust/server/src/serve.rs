@@ -61,6 +61,7 @@ async fn begin(app: &App) {
     spawn("permissions", permissions::sweeping(each()));
     spawn("mcp", mcp::calls::pruning(each()));
     spawn("tasks", tasks::tmp::sweeping(each()));
+    spawn("attachments", tasks::attachments::pruning(each()));
     spawn("agents", agents::tools::catching_up(each()));
     spawn("automations", automations::scheduler::running(each()));
     spawn("connections", assistant::connections::sweeping(each()));

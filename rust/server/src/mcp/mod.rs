@@ -17,14 +17,17 @@ use serde_json::{Value, json};
 use crate::agents::access::{BOARD_SERVER, GH_SERVER};
 use crate::agents::claude::launch::SETTINGS_SERVER;
 use crate::app::Inner;
-use crate::contract::types::{PermissionMode, Profile, Task, TaskKind, TaskType};
+use crate::contract::types::{ImageGenerator, PermissionMode, Profile, Task, TaskKind, TaskType};
 use crate::error::Error;
+use crate::images;
 use crate::runs::dir::McpRun;
 use crate::runs::run::Run;
 
 /// The version of the protocol a client that names none is answered with, and the one Claude Code is given.
 const DEFAULT_PROTOCOL: &str = "2025-06-18";
 pub const PROTOCOL: &str = "2025-11-25";
+
+pub const IMAGES_SERVER: &str = "images";
 
 const METHOD_NOT_FOUND: i64 = -32601;
 const PARSE_ERROR: i64 = -32700;
@@ -120,6 +123,17 @@ impl Audience {
     }
 }
 
+/// What the images server says of itself, by the generators its run has.
+fn about_images(all: &[ImageGenerator]) -> Option<String> {
+    let by = match all {
+        [] => return None,
+        [one] => format!("with {}", images::label(*one)),
+        [first, second, ..] => format!("with {} by default, or {} (pass `generator: \"{second}\"`)", images::label(*first), images::label(*second)),
+    };
+    Some(format!(
+        "`images` generates and edits images (illustrations, icons, textures, backgrounds, concept art) {by}, whatever agent you are. Each image goes in your project's gallery on the board, where the user sees every task's, and is attached to your task. `generate_image` makes one from a description, `edit_image` edits an existing gallery image (by `id`) or a file in your workspace, temp folder or task attachments (by `path`) into a new gallery image; both show you the result and put a copy in your temp folder, which you can copy into the repository if the work needs it there. `list_images` and `get_image` find and fetch images the project already has. Not for charts, diagrams or screenshots, which code draws exactly."
+    ))
+}
 fn listed(server: &str, audience: Audience) -> Vec<Value> {
     let board = server == BOARD_SERVER;
     let one = |t: &Tool| {
@@ -147,8 +161,12 @@ fn introduction(app: &Inner, server: &str, protocol: &str, account: Option<&str>
 }
 
 /// The servers of the board's that are there for agents now.
-pub fn served(_app: &Inner) -> Served {
-    Served { gh: true, settings: true, ..Served::default() }
+pub fn served(app: &Inner) -> Served {
+    let images = images::installed(app).then(|| {
+        let tools = SERVERS.get(IMAGES_SERVER).into_iter().flat_map(|s| &s.tools).map(|t| t.name.clone()).collect();
+        PluginServer { name: IMAGES_SERVER.into(), pre_approved: true, tools }
+    });
+    Served { gh: true, settings: true, plugins: images.into_iter().collect(), ..Served::default() }
 }
 /// What the board's own server says of itself to a thread's agent.
 pub fn manifest(app: &Inner, task: &Task) -> Value {
@@ -180,9 +198,20 @@ fn rpc_error(id: &Value, code: i64, message: &str) -> Value {
     json!({"jsonrpc": "2.0", "id": id, "error": {"code": code, "message": message}})
 }
 
-/// Answers what a client asks besides calling a tool.
-fn answer(app: &Inner, server: &str, audience: Audience, request: (&Value, &str, &Value), account: Option<&str>) -> Value {
+/// Answers what a client of a run's asks besides calling a tool.
+fn answer(app: &Inner, run: &str, server: &str, audience: Audience, request: (&Value, &str, &Value), account: Option<&str>) -> Value {
     let (id, method, params) = request;
+    if server == IMAGES_SERVER && matches!(method, "initialize" | "tools/list") {
+        let generators = images::generators(app, run);
+        if method == "tools/list" {
+            return result(id, json!({"tools": if generators.is_empty() { vec![] } else { listed(server, audience) }}));
+        }
+        let mut said = introduction(app, server, params["protocolVersion"].as_str().unwrap_or(DEFAULT_PROTOCOL), None);
+        if let Some(about) = about_images(&generators) {
+            said["instructions"] = about.into();
+        }
+        return result(id, said);
+    }
     match method {
         "initialize" => result(id, introduction(app, server, params["protocolVersion"].as_str().unwrap_or(DEFAULT_PROTOCOL), account)),
         "ping" => result(id, json!({})),

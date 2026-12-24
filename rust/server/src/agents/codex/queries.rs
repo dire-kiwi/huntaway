@@ -112,17 +112,18 @@ pub fn home(app: &Inner, config: &AgentConfig) -> String {
     app.config.expand(&some(&config.config_dir).unwrap_or_else(|| "~/.codex".into()))
 }
 
-async fn start(app: &Inner, config: &AgentConfig, cwd: &str) -> Result<(AppServer, Incoming), String> {
+/// A server of a config's login, or of the CLI's own.
+pub async fn start(app: &Inner, config: Option<&AgentConfig>, cwd: &str) -> Result<(AppServer, Incoming), String> {
     let mut command = Command::new(&app.config.codex_bin);
     command.current_dir(cwd);
-    set_env(&mut command, app.config.agent_env().into_iter().chain([("CODEX_HOME".to_owned(), Some(home(app, config)))]));
+    set_env(&mut command, app.config.agent_env().into_iter().chain(config.map(|c| ("CODEX_HOME".to_owned(), Some(home(app, c))))));
     let (server, incoming) = AppServer::start(&app.config.codex_bin, command, &[], true)?;
     server.initialize(&app.config.version).await?;
     Ok((server, incoming))
 }
 async fn ask(app: &Inner, config: &AgentConfig, method: &str, params: Value) -> Result<Value, String> {
     let asked = async {
-        let (server, _incoming) = start(app, config, &app.config.tmp_dir).await?;
+        let (server, _incoming) = start(app, Some(config), &app.config.tmp_dir).await?;
         server.request(method, &params).await
     };
     tokio::time::timeout(LIMIT, asked).await.unwrap_or_else(|_| Err("codex app-server didn't answer".into()))
@@ -151,9 +152,15 @@ pub async fn used(app: &Inner, config: &AgentConfig) -> Result<(Option<String>, 
     Ok((plan(&said["rateLimits"]), limits(&said["rateLimits"])))
 }
 
+/// Each MCP server of the user's own turned off, by what `config/read` said.
+pub fn no_servers(read: &Value) -> Value {
+    let all = read["config"]["mcp_servers"].as_object().into_iter().flatten();
+    Value::Object(all.map(|(name, _)| (name.clone(), json!({"enabled": false}))).collect())
+}
+
 async fn write(app: &Inner, config: &AgentConfig, system: &str, input: &str, spent: &mut Option<Spent>) -> Result<String, String> {
     let cwd = &app.dir.text();
-    let (server, mut incoming) = start(app, config, cwd).await?;
+    let (server, mut incoming) = start(app, Some(config), cwd).await?;
     let read = server.request("config/read", &json!({"includeLayers": false, "cwd": cwd})).await?;
     let key = home(app, config);
     let all = match MODELS.get(&key, MODELS_FOR) {
@@ -171,8 +178,6 @@ async fn write(app: &Inner, config: &AgentConfig, system: &str, input: &str, spe
         },
     };
     let (model, effort) = title_model(&all);
-    let off: serde_json::Map<_, _> =
-        read["config"]["mcp_servers"].as_object().into_iter().flatten().map(|(name, _)| (name.clone(), json!({"enabled": false}))).collect();
     let mut thread = json!({
         "cwd": cwd,
         "ephemeral": true,
@@ -181,7 +186,7 @@ async fn write(app: &Inner, config: &AgentConfig, system: &str, input: &str, spe
         "baseInstructions": system,
         "developerInstructions": "",
         "config": {
-            "mcp_servers": off,
+            "mcp_servers": no_servers(&read),
             "project_doc_max_bytes": 0,
             "web_search": "disabled",
             "features.shell_tool": false,

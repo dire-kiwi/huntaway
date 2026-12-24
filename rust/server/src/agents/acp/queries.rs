@@ -27,9 +27,9 @@ pub const SIGNED_OUT: u8 = 3;
 static MODELS: Lately<Vec<AgentModel>> = Lately::new();
 
 /// A folder that goes when this is dropped.
-struct Folder(String);
+pub struct Folder(pub String);
 impl Folder {
-    fn new(app: &Inner) -> Result<Self, String> {
+    pub fn new(app: &Inner) -> Result<Self, String> {
         let path = format!("{}/huntaway-acp-{}", app.config.tmp_dir, uuid());
         std::fs::DirBuilder::new().mode(0o700).create(&path).map_err(|e| format!("{path}: {e}"))?;
         Ok(Self(path))
@@ -41,8 +41,8 @@ impl Drop for Folder {
     }
 }
 
-fn sign_in(config: &AgentConfig) -> String {
-    match command_line(config.command.as_deref()).0.as_str() {
+pub fn sign_in(command: Option<&str>) -> String {
+    match command_line(command).0.as_str() {
         "agy" => "Antigravity isn't signed in: sign in by running `agy` once".into(),
         program => format!("{program} isn't signed in: sign in by running it once by itself"),
     }
@@ -53,16 +53,19 @@ fn why(out: &Out, what: &str) -> String {
     last.map_or_else(|| format!("{what} exited with {}", out.code), |l| head(&l, 300).to_owned())
 }
 
-/// Our own adapter, to be asked something in a folder of its own.
-async fn ask(app: &Inner, config: &AgentConfig, spec: impl FnOnce(&mut Value), with: &[&str], then: impl FnOnce(Proc) -> Proc) -> Result<Out, String> {
-    let dir = Folder::new(app)?;
-    let mut asked = asking(&dir.0, &command_line(config.command.as_deref()));
+/// Our own adapter, to be asked something in a folder of its own, by a config or the CLI's own login.
+pub fn adapter(app: &Inner, config: Option<&AgentConfig>, dir: &Folder, spec: impl FnOnce(&mut Value), with: &[&str]) -> Result<Proc, String> {
+    let mut asked = asking(&dir.0, &config.map_or_else(|| (app.config.antigravity_bin.clone(), vec!["acp".into()]), |c| command_line(c.command.as_deref())));
     spec(&mut asked);
     let file = format!("{}/spec.json", dir.0);
     std::fs::write(&file, asked.to_string()).map_err(|e| format!("{file}: {e}"))?;
-    let home = some(&config.config_dir).map(|d| ("GEMINI_HOME".to_owned(), Some(app.config.expand(&d))));
+    let home = config.and_then(|c| some(&c.config_dir)).map(|d| ("GEMINI_HOME".to_owned(), Some(app.config.expand(&d))));
     let call = proc(&app.config.exe).arg("acp-run").args(with.iter().map(|w| (*w).to_owned())).arg(file).cwd(&dir.0);
-    then(call.envs(app.config.agent_env().into_iter().chain(home))).run().await
+    Ok(call.envs(app.config.agent_env().into_iter().chain(home)))
+}
+async fn ask(app: &Inner, config: &AgentConfig, spec: impl FnOnce(&mut Value), with: &[&str], then: impl FnOnce(Proc) -> Proc) -> Result<Out, String> {
+    let dir = Folder::new(app)?;
+    then(adapter(app, Some(config), &dir, spec, with)?).run().await
 }
 
 fn listed(stdout: &str) -> Option<Vec<AgentModel>> {
@@ -90,7 +93,7 @@ pub async fn models(app: &Inner, config: &AgentConfig) -> Result<Vec<AgentModel>
     }
     let out = ask(app, config, |_| {}, &["--list-models"], |p| p.limit(LIMIT)).await?;
     if out.code == i32::from(SIGNED_OUT) {
-        return Err(sign_in(config));
+        return Err(sign_in(config.command.as_deref()));
     }
     if !out.ok() {
         return Err(why(&out, "acp-run --list-models"));
@@ -156,7 +159,7 @@ pub async fn used(app: &Inner, config: &AgentConfig) -> Result<(Option<String>, 
         return Ok((None, limits_of(&out.stdout).ok_or("Antigravity's limits didn't read")?));
     }
     Err(if out.stderr.to_lowercase().contains("please sign in") {
-        sign_in(config)
+        sign_in(config.command.as_deref())
     } else if out.stderr.contains("unexpected argument \"usage\"") {
         "Update Antigravity to 1.5.22 or later to see its limits".into()
     } else {
@@ -201,7 +204,7 @@ pub async fn title(app: &Inner, config: &AgentConfig, system: &str, input: &str)
     };
     let turn = turn_of(&out.stdout);
     let reply = if out.code == i32::from(SIGNED_OUT) {
-        Err(sign_in(config))
+        Err(sign_in(config.command.as_deref()))
     } else if let Some(error) = turn.error {
         Err(error)
     } else if !out.ok() {

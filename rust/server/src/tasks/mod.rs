@@ -1,5 +1,6 @@
 //! Tasks and other threads: made, changed and deleted here, one at a time each (docs/plan/03-domain.md).
 
+pub mod attachments;
 pub mod checks;
 pub mod decide;
 pub mod kind;

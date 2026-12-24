@@ -3,6 +3,7 @@
 mod automations;
 mod connections;
 mod gh;
+mod images;
 mod learning;
 mod pens;
 mod projects;
@@ -20,7 +21,7 @@ mod workflows;
 use rusqlite::Connection;
 use serde_json::{Value, json};
 
-use super::{Caller, Told, Tool, no, schema};
+use super::{Caller, IMAGES_SERVER, Told, Tool, no, schema};
 use crate::agents::access::{BOARD_SERVER, GH_SERVER};
 use crate::agents::claude::launch::SETTINGS_SERVER;
 use crate::app::App;
@@ -79,6 +80,9 @@ pub async fn run(app: &App, server: &str, tool: &Tool, args: Value, caller: &Cal
     }
     if server == SETTINGS_SERVER {
         return settings::run(app, tool, args, caller).await;
+    }
+    if server == IMAGES_SERVER {
+        return images::run(app, tool, &args, caller).await;
     }
     match tool.name.as_str() {
         "list_projects" => projects::list(app, caller, &args),

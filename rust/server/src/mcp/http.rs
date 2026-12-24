@@ -148,7 +148,7 @@ pub async fn serve(State(app): State<App>, Path((run, server)): Path<(String, St
     let Message::Request { id, method, params } = message(&body) else { return StatusCode::ACCEPTED.into_response() };
     if method != "tools/call" {
         let account = settings.github_account.as_deref().and_then(Account::parse).map(|a| a.name());
-        return reply(StatusCode::OK, &answer(&app, &server, Audience::recorded(&settings), (id, method, params), account.as_deref()));
+        return reply(StatusCode::OK, &answer(&app, &run, &server, Audience::recorded(&settings), (id, method, params), account.as_deref()));
     }
     let progress = Some(params["_meta"]["progressToken"].clone()).filter(is_id);
     let of = Event { server: server.clone(), call: uuid(), id: id.clone(), progress };

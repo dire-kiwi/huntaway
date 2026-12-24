@@ -74,5 +74,5 @@ pub fn handle(app: &App, run: &Run, request: &str, asked: &Value) {
     }
     let recorded = app.run_dir(&run.id).mcp_run().map(|r| Audience::recorded(&r));
     let audience = recorded.or_else(|| app.read(|t| repo::get(t, &run.task_id)).ok()?.map(|t| Audience::of(&t))).unwrap_or(Audience::Thread);
-    tell(app, run, request, &answer(app, BOARD_SERVER, audience, (id, method, params), None));
+    tell(app, run, request, &answer(app, &run.id, BOARD_SERVER, audience, (id, method, params), None));
 }

@@ -10,11 +10,12 @@ use crate::automations;
 use crate::contract::types::*;
 use crate::docs::task_documents;
 use crate::error::{Res, invalid};
+use crate::images;
 use crate::learning::{self, guide};
 use crate::permissions::{self, questions};
 use crate::profiles::usage;
 use crate::runs;
-use crate::tasks::{self, repo, stack_threads};
+use crate::tasks::{self, attachments, repo, stack_threads};
 use crate::workflows::{self, engine};
 
 /// The assistant that a payload is about, with its folder.
@@ -31,6 +32,19 @@ pub async fn call(app: &App, session: &Session, name: &str, payload: Value) -> R
     let id = word("id");
     match name {
         "host.usage" => one(&usage::list(app, payload["refresh"].as_bool().unwrap_or(false)).await?),
+
+        "attachments.upload" => {
+            let p: AttachmentsUploadPayload = arg(payload)?;
+            one(&attachments::upload(app, &p.name, &p.data)?)
+        }
+        "attachments.get" => one(&attachments::get(app, &id, &word("name"))?),
+        "images.list" => one(&app.read(|t| images::list(t, &word("project_id")))?),
+        "images.ofTask" => one(&app.read(|t| images::of_task(t, &word("task_id")))?),
+        "images.attach" => one(&images::attach(app, &id, payload["attached"] == true)?),
+        "images.remove" => {
+            images::remove(app, &id)?;
+            nothing()
+        }
 
         "learning.subjects" => match (payload["project_id"].as_str(), payload["profile_id"].as_str()) {
             (Some(id), None) => one(&learning::list(app, &learning::Of::Project(id))?),

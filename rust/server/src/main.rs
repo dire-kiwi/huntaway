@@ -17,6 +17,7 @@ mod git;
 mod github;
 mod hosts;
 mod http;
+mod images;
 mod learning;
 mod lsp;
 mod mcp;
