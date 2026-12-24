@@ -19,18 +19,30 @@ pub enum Line {
     Notice(Arc<Item>),
     /// What a routine reported.
     Report(Arc<Item>),
+    /// What an assistant would do with some tasks.
+    Suggestions(Arc<Item>),
     /// A conversation made shorter, and the turn that did only that.
     Compact(Arc<Item>, Option<Arc<Item>>),
     TurnEnd(Arc<Item>),
     Request(Arc<Request>),
+    /// A finished turn's steps in one line.
+    Turn(Arc<super::fold::Turn>),
 }
 
 impl Line {
     pub fn key(&self) -> &str {
         match self {
-            Self::User(it) | Self::Text(it) | Self::Thinking(it) | Self::Notice(it) | Self::Report(it) | Self::Compact(it, _) | Self::TurnEnd(it) => &it.id,
+            Self::User(it)
+            | Self::Text(it)
+            | Self::Thinking(it)
+            | Self::Notice(it)
+            | Self::Report(it)
+            | Self::Suggestions(it)
+            | Self::Compact(it, _)
+            | Self::TurnEnd(it) => &it.id,
             Self::Tools(calls) => calls.first().map_or("", |c| &c.id),
             Self::Request(r) => &r.id,
+            Self::Turn(t) => &t.key,
         }
     }
 }
@@ -43,18 +55,20 @@ impl Drawn for Line {
             | (Self::Thinking(a), Self::Thinking(b))
             | (Self::Notice(a), Self::Notice(b))
             | (Self::Report(a), Self::Report(b))
+            | (Self::Suggestions(a), Self::Suggestions(b))
             | (Self::Compact(a, None), Self::Compact(b, None))
             | (Self::TurnEnd(a), Self::TurnEnd(b)) => Arc::ptr_eq(a, b),
             (Self::Compact(a, Some(x)), Self::Compact(b, Some(y))) => Arc::ptr_eq(a, b) && Arc::ptr_eq(x, y),
             (Self::Tools(a), Self::Tools(b)) => a.len() == b.len() && a.iter().zip(b).all(|(a, b)| Arc::ptr_eq(a, b)),
             (Self::Request(a), Self::Request(b)) => Arc::ptr_eq(a, b),
+            (Self::Turn(a), Self::Turn(b)) => a.key == b.key && a.steps == b.steps && a.end.as_ref().map(Arc::as_ptr) == b.end.as_ref().map(Arc::as_ptr),
             _ => false,
         }
     }
 }
 
 /// The number of the message an id of the board's older kind (`legacy:12` or `legacy:12:0`) stands for.
-fn message_id(id: &str) -> Option<u64> {
+pub fn message_id(id: &str) -> Option<u64> {
     id.strip_prefix("legacy:")?.split(':').next()?.parse().ok()
 }
 
@@ -90,6 +104,7 @@ fn put(out: &mut Vec<Line>, it: &Arc<Item>) {
         "notice" => match it.code.as_deref() {
             Some("interrupted") => return,
             Some("routine_report") => Line::Report,
+            Some("task_suggestions") if super::asked::suggestions(it).is_some() => Line::Suggestions,
             Some("task_suggestions") | None => Line::Notice,
             Some(_) => Line::Text,
         },
@@ -109,14 +124,19 @@ fn put(out: &mut Vec<Line>, it: &Arc<Item>) {
 
 /// The thread's lines, oldest first, with each request where it was asked.
 pub fn timeline(items: &[Arc<Item>], requests: &[Arc<Request>]) -> Vec<Line> {
-    let mut asked: Vec<&Arc<Request>> = requests.iter().collect();
+    lines_of(items, requests, None)
+}
+
+/// The lines of the thread, or of the subagent that the call `parent` started. The thread has all that is asked in it.
+pub fn lines_of(items: &[Arc<Item>], requests: &[Arc<Request>], parent: Option<&str>) -> Vec<Line> {
+    let mut asked: Vec<&Arc<Request>> = requests.iter().filter(|r| parent.is_none() || r.parent_id.as_deref() == parent).collect();
     asked.sort_by(|a, b| match (asked_at(a), asked_at(b)) {
         (Some(a), Some(b)) => a.cmp(&b),
         _ => a.created_at.as_deref().unwrap_or("").cmp(b.created_at.as_deref().unwrap_or("")),
     });
     let mut asked = asked.into_iter().peekable();
     let mut out = Vec::with_capacity(items.len());
-    for it in items.iter().filter(|it| it.parent_id.is_none()) {
+    for it in items.iter().filter(|it| it.parent_id.as_deref() == parent) {
         while let Some(r) = asked.next_if(|r| before(r, it)) {
             out.push(Line::Request(r.clone()));
         }
@@ -193,10 +213,12 @@ mod tests {
                 Line::Tools(c) => return format!("tools×{}", c.len()),
                 Line::Notice(_) => "notice",
                 Line::Report(_) => "report",
+                Line::Suggestions(_) => "suggestions",
                 Line::Compact(_, None) => "compact",
                 Line::Compact(..) => "compact+end",
                 Line::TurnEnd(_) => "end",
                 Line::Request(_) => "request",
+                Line::Turn(_) => "turn",
             }
             .to_owned()
         };

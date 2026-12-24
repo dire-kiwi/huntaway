@@ -8,7 +8,7 @@ use serde_json::Value;
 
 use crate::Board;
 use crate::logic::query::by_name;
-use crate::model::{Config, Host, Pen, Profile, Project, Prompt, Session, Task};
+use crate::model::{Config, Host, HostSettings, Pen, Profile, Project, Prompt, Session, Task};
 use crate::wire::{lenient, number, patched, text};
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -22,7 +22,7 @@ pub(crate) struct HostBoard {
     pub projects: Vec<Project>,
     pub configs: Vec<Config>,
     pub pens: Vec<Pen>,
-    pub permission_mode: Option<String>,
+    pub settings: HostSettings,
     pub archived: HashSet<String>,
     pub tasks: HashMap<String, Arc<Task>>,
 }
@@ -81,9 +81,9 @@ impl HostBoard {
                 changed
             }
             "settings_changed" => {
-                let mode = mode_of(message);
-                let changed = mode != self.permission_mode;
-                self.permission_mode = mode;
+                let settings = settings_of(message);
+                let changed = settings != self.settings;
+                self.settings = settings;
                 changed
             }
             _ => false,
@@ -151,7 +151,7 @@ impl HostBoard {
             profiles: self.profiles_of(message),
             configs: self.configs_of(message),
             pens: self.pens_of(message),
-            permission_mode: mode_of(message),
+            settings: settings_of(message),
             projects: list(message, "projects").iter().map(|p| Project { host_id: self.host_id.clone(), ..lenient(p) }).collect(),
             archived: list(message, "archived_projects").iter().map(|p| text(p, "id").to_owned()).collect(),
             tasks: HashMap::with_capacity(tasks.len()),
@@ -170,8 +170,8 @@ impl HostBoard {
     }
 }
 
-fn mode_of(message: &Value) -> Option<String> {
-    message.get("settings")?.get("default_permission_mode")?.as_str().map(str::to_owned)
+fn settings_of(message: &Value) -> HostSettings {
+    message.get("settings").map(lenient).unwrap_or_default()
 }
 
 fn list<'a>(message: &'a Value, key: &str) -> &'a [Value] {
@@ -198,8 +198,8 @@ pub(crate) fn merge(was_loaded: bool, parts: &[Part<'_>], listed: bool) -> Board
     let mut seen = HashSet::new();
     for part in parts {
         let live = *part.session == Session::Live;
-        let default_permission_mode = part.board.and_then(|b| b.permission_mode.clone());
-        board.hosts.push(Host { connected: live, default_permission_mode, ..part.host.clone() });
+        let settings = part.board.map(|b| b.settings.clone()).unwrap_or_default();
+        board.hosts.push(Host { connected: live, settings, ..part.host.clone() });
         board.sessions.insert(part.host.id.clone(), part.session.clone());
         if live {
             board.prompts.extend(part.prompts.iter().cloned());
@@ -282,7 +282,7 @@ pub(crate) mod tests {
         assert!(b.apply(&json!({ "type": "profiles_changed", "seq": 11, "profiles": [{ "id": "profile-1", "name": "Work" }], "configs": [] })));
         assert_eq!((b.profiles[0].name.as_str(), b.seq), ("Work", 11));
         assert!(b.apply(&json!({ "type": "settings_changed", "seq": 12, "settings": { "default_permission_mode": "auto" } })));
-        assert_eq!(merge(false, &[part("host-a", &Session::Live, Some(&b))], true).hosts[0].default_permission_mode.as_deref(), Some("auto"));
+        assert_eq!(merge(false, &[part("host-a", &Session::Live, Some(&b))], true).hosts[0].settings.default_permission_mode.as_deref(), Some("auto"));
     }
 
     #[test]

@@ -121,6 +121,17 @@ pub(crate) const SCENES: &[Scene] = &[
     ("task-rewound", parts::rewinds),
     ("rewind-which", parts::rewind_which),
     ("rewind-ask", parts::rewind_ask),
+    ("thread-agents", talk::agents),
+    ("thread-agents-open", talk::agents_open),
+    ("thread-agents-menu", talk::agents_menu),
+    ("thread-agent", talk::agent),
+    ("thread-folded", talk::turns_done),
+    ("thread-background", talk::background),
+    ("thread-approvals", talk::approvals),
+    ("thread-services", talk::services),
+    ("thread-quiz", talk::quizzes),
+    ("thread-suggested", talk::suggested),
+    ("thread-late", talk::late),
     ("memory", parts::memory),
     ("action-log", parts::actions),
     ("memory-commit", |s| {
@@ -321,8 +332,12 @@ macro_rules! read {
 }
 
 mod parts;
+mod talk;
+pub(crate) use parts::turns;
 #[cfg(test)]
-pub(crate) use parts::{memories, runs, turns};
+pub(crate) use parts::{memories, runs};
+#[cfg(test)]
+pub(crate) use talk::AGENT;
 
 pub(crate) fn task_ref(id: &str) -> TaskRef {
     TaskRef { host: STUDIO.into(), id: id.into() }

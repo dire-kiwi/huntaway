@@ -96,6 +96,11 @@ impl Zone {
     }
 }
 
+/// `Thu 24 Dec 2026` for a day written `2026-12-24`.
+pub fn day_of(day: &str) -> Option<String> {
+    Some(day.parse::<jiff::civil::Date>().ok()?.strftime("%a %-d %b %Y").to_string())
+}
+
 pub fn is_due(remind_at: Option<&str>, now: i64) -> bool {
     remind_at.and_then(epoch_ms).is_some_and(|at| at <= now)
 }

@@ -46,6 +46,8 @@ pub struct ThreadView {
     pub failed: Option<String>,
     /// The window's items without the context items a snapshot puts before them.
     pub items: Vec<Arc<Item>>,
+    /// Those: the calls before the window that something in it belongs to.
+    pub context: Vec<Arc<Item>>,
     pub requests: Vec<Arc<Request>>,
     /// The reply being written, not yet an item.
     pub preview: Option<String>,

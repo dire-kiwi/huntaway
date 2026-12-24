@@ -17,6 +17,7 @@ use crate::state::{Look, Over, Phase, State, TaskRef};
 use crate::{SIZE, composer, details, thread};
 
 mod parts;
+mod talk;
 
 type Calls = Arc<Mutex<Vec<(String, String, Value)>>>;
 

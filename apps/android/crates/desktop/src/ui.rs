@@ -200,14 +200,19 @@ pub fn check_line(key: impl Into<String>, label: &str, on: bool, lead: Option<El
 
 /// Something of a form that is on or off, with its box.
 pub fn check_box(key: impl Into<String>, label: &str, on: bool) -> El {
-    let mark = on.then(|| icon(&icons::CHECK, 11.0, rune::Color::WHITE));
-    let square = row().center().size(15.0, 15.0).radius(4.0).fill(if on { theme::accent() } else { theme::bg() });
     tap(key, label)
         .role("checkbox")
         .a11y_selected(on)
         .gap(8.0)
-        .child(square.border(1.0, if on { theme::accent() } else { theme::line_strong() }).children(mark))
+        .child(check_mark(on))
         .child(text(label.to_owned()).font(type_::NAV).color(theme::fg()).shrink().wrap())
+}
+
+/// The box of something that is ticked or not.
+pub fn check_mark(on: bool) -> El {
+    let mark = on.then(|| icon(&icons::CHECK, 11.0, rune::Color::WHITE));
+    let square = row().center().size(15.0, 15.0).radius(4.0).fill(if on { theme::accent() } else { theme::bg() });
+    square.border(1.0, if on { theme::accent() } else { theme::line_strong() }).children(mark)
 }
 
 /// A small heading in a menu or a list.

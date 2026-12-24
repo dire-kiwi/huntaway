@@ -1,16 +1,21 @@
 //! Pure rules over the model: one file for each of apps/mobile/src/logic, and `kanban`, `timeline` and `tools` for what
 //! only the desktop's board and thread show.
 
+pub mod agents;
 pub mod approval;
+pub mod asked;
 pub mod badges;
 pub mod board;
 pub mod connect;
 pub mod context;
 pub mod details;
+pub mod drafts;
 pub mod flows;
+pub mod fold;
 pub mod graph;
 pub mod kanban;
 pub mod message;
+pub mod modes;
 pub mod pages;
 pub mod patch;
 pub mod pens;
@@ -19,6 +24,7 @@ pub mod relations;
 pub mod review;
 pub mod rows;
 pub mod stacks;
+pub mod steps;
 pub mod thread;
 pub mod time;
 pub mod timeline;

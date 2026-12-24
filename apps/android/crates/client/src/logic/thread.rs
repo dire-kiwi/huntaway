@@ -58,6 +58,10 @@ pub fn meta<'a>(it: &'a Item, key: &str) -> Option<&'a str> {
     it.metadata.get(key)?.as_str()
 }
 
+pub fn meta_of<'a>(r: &'a Request, key: &str) -> Option<&'a str> {
+    r.metadata.get(key)?.as_str()
+}
+
 /// A tool's whole name, with the server it is on.
 fn whole_name(kind: &str, server: Option<&str>, name: &str) -> String {
     match (kind, server) {
@@ -71,8 +75,15 @@ pub fn tool_name(it: &Item) -> String {
     whole_name(&it.kind, it.server.as_deref(), &it.name)
 }
 
-/// The tool a permission is asked for. Whose it is matters to the answer, so never only its own name.
+/// The tool a permission is asked for. Whose it is matters to the answer, so an MCP server's tool
+/// never goes by its own name only.
 pub fn asked_tool(r: &Request) -> String {
+    if let Some(whole) = meta_of(r, "tool_name").filter(|n| !n.is_empty()) {
+        return whole.to_owned();
+    }
+    if r.kind == "app" {
+        return r.name.clone();
+    }
     whole_name(&r.kind, r.server.as_deref(), &r.name)
 }
 
@@ -104,7 +115,7 @@ pub fn is_open(r: &Request) -> bool {
 
 /// A question asked with the board's own tool, which `threads.answerQuestion` answers.
 pub fn is_board_question(r: &Request) -> bool {
-    r.kind_of == "question" && r.id.starts_with("legacy:")
+    r.kind_of == "question" && r.id.starts_with("legacy:") && meta_of(r, "tool_name").is_none()
 }
 
 fn row_of(it: &Arc<Item>) -> Option<Row> {

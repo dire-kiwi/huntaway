@@ -4,8 +4,11 @@
 #![forbid(unsafe_code)]
 
 mod action;
+mod agents;
+mod background;
 mod badges;
 mod board;
+mod cards;
 mod composer;
 mod connect;
 mod context;

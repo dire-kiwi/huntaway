@@ -96,6 +96,8 @@ pub struct BackgroundItem {
     pub description: Option<String>,
     pub command: Option<String>,
     pub since: Option<String>,
+    /// The agent waits for it.
+    pub waited: bool,
 }
 
 /// `StartFrom`, flat: `kind_of` says which of the others it has.
@@ -413,6 +415,35 @@ pub struct Config {
     pub config_dir: Option<String>,
 }
 
+/// A program that opens in a terminal of its own beside a task (`TerminalTool`).
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct TerminalTool {
+    pub id: String,
+    pub name: String,
+    pub command: String,
+}
+
+/// What a host is set to do (`HostSettings`).
+#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct HostSettings {
+    pub default_model: Option<String>,
+    pub default_effort: Option<String>,
+    /// What its tasks' agents ask before doing, unless their project or they say otherwise.
+    pub default_permission_mode: Option<String>,
+    pub image_generator: Option<String>,
+    pub scratch_host: Option<String>,
+    pub terminal_tools: Vec<TerminalTool>,
+    pub public_url: Option<String>,
+    pub release_prereleases: bool,
+    pub socks_proxy: Option<String>,
+    pub settings_sync: bool,
+    pub experiments: Vec<String>,
+    /// `projects`, or `access` for a computer that only shows the others' boards.
+    pub role: Option<String>,
+}
+
 /// A computer the hub knows (`Host` in packages/contracts/src/host.ts).
 #[derive(Clone, Debug, Default, PartialEq, Deserialize)]
 #[serde(default)]
@@ -425,8 +456,8 @@ pub struct Host {
     pub status_reason: Option<String>,
     pub protocol: Option<i64>,
     pub version: Option<String>,
-    /// What its tasks' agents ask before doing, unless their project or they say otherwise. From the host's own settings.
-    pub default_permission_mode: Option<String>,
+    /// The host's own settings, as its board says them.
+    pub settings: HostSettings,
     /// False on a host that runs no agents.
     pub agents: Option<bool>,
 }
@@ -469,6 +500,21 @@ pub struct FileChange {
     pub diff: Option<String>,
 }
 
+/// How a subagent that a call started is getting on (`SubagentState`).
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SubagentState {
+    /// `running`, `completed`, `failed` or `stopped`.
+    pub status: String,
+    pub background: Option<bool>,
+    pub agent_type: Option<String>,
+    pub model: Option<String>,
+    pub activity: Option<String>,
+    pub tool_uses: Option<f64>,
+    pub summary: Option<String>,
+    pub ended_at: Option<String>,
+}
+
 /// One item of a thread (packages/contracts/src/thread/Item.ts), flat: `kind_of` says which it is and the fields of the
 /// others are empty.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -487,6 +533,7 @@ pub struct Item {
     pub input: Value,
     pub status: String,
     pub result: Option<ToolResult>,
+    pub subagent: Option<SubagentState>,
     pub title: Option<String>,
     pub command: Option<String>,
     pub path: Option<String>,

@@ -36,7 +36,7 @@ pub fn open(s: &mut State, t: &TaskRef, message: Option<i64>) {
     s.over = Some(Over::Rewind(t.clone()));
 }
 
-fn turns(s: &State, t: &TaskRef) -> Got<Turns> {
+pub fn turns(s: &State, t: &TaskRef) -> Got<Turns> {
     s.read_as(&t.host, "checkpoints.turns", json!({ "task_id": t.id }), None)
 }
 

@@ -101,6 +101,8 @@ pub enum Over {
     Rules(TaskRef),
     /// How full the agent's context is.
     Context(TaskRef),
+    /// The subagents of its thread.
+    Agents(TaskRef),
     /// What another assistant knows, for this one's memory.
     Import(TaskRef),
     /// Which message to go back to, and how.
@@ -284,6 +286,12 @@ impl State {
         self.board.hosts.iter().find(|h| h.id == id)
     }
 
+    /// Whether something that is tried out is on, by the board's own settings.
+    pub fn experiment(&self, name: &str) -> bool {
+        let hub = self.board.local_host_id.as_deref().and_then(|id| self.host(id));
+        hub.is_some_and(|h| h.settings.experiments.iter().any(|e| e == name))
+    }
+
     pub fn project_of(&self, t: &Task) -> Option<&Project> {
         self.board.projects.iter().find(|p| p.host_id == t.host_id && Some(&p.id) == t.project_id.as_ref())
     }
@@ -328,6 +336,7 @@ impl State {
             self.open = Some(t);
             self.task.left();
             self.memory.left();
+            self.thread.left();
         }
     }
 
@@ -336,6 +345,14 @@ impl State {
         self.over = None;
         self.task.left();
         self.memory.left();
+        self.thread.left();
+    }
+
+    /// Out of what is read of the open task: a subagent's thread, then the task.
+    pub fn leave_task(&mut self, tx: &mut Tx) {
+        if self.open.clone().is_none_or(|t| !crate::agents::back(self, &t)) {
+            self.close_task(tx);
+        }
     }
 
     /// Closes what stands over the board and the task.
@@ -369,7 +386,7 @@ impl State {
     fn close_over_gone(&mut self) -> bool {
         let gone = match &self.over {
             Some(Over::CardMenu(t, _) | Over::Modes(t) | Over::Remind(t) | Over::TaskReminder(t) | Over::Asana(t) | Over::Rules(t)) => self.task(t).is_none(),
-            Some(Over::Context(t) | Over::Import(t) | Over::Rewind(t)) => self.task(t).is_none(),
+            Some(Over::Context(t) | Over::Agents(t) | Over::Import(t) | Over::Rewind(t)) => self.task(t).is_none(),
             Some(Over::Pick(pick)) => pick.task().is_some_and(|t| self.task(t).is_none()),
             Some(Over::Ask(ask)) => ask.task().is_some_and(|t| self.task(t).is_none()),
             Some(Over::Held(m)) => self.task(&m.task).is_none(),

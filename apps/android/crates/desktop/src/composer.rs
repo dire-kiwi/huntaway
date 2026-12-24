@@ -5,6 +5,7 @@ use std::collections::HashMap;
 
 use huntaway_client::logic::board::background_idle;
 use huntaway_client::logic::kanban::can_run_agents;
+use huntaway_client::logic::modes::{MODES, mode_label};
 use huntaway_client::logic::query::dependency_queued;
 use huntaway_client::logic::thread::after_send;
 use huntaway_client::model::Task;
@@ -20,21 +21,8 @@ use crate::theme::{self, type_};
 use crate::thread::{self, COLUMN};
 use crate::{icons, review, rewind, ui};
 
-/// What an agent may do without asking: each mode, its name and what it means (`PERMISSION_MODES` in packages/client).
-pub const MODES: [(&str, &str, &str); 6] = [
-    ("default", "Ask", "Approve each tool call in the thread"),
-    ("acceptEdits", "Accept edits", "Approve file edits automatically, ask for the rest"),
-    ("auto", "Auto", "Claude's classifier approves routine actions and blocks risky ones"),
-    ("plan", "Plan", "Explore read-only and propose a plan for approval first"),
-    ("dontAsk", "Don't ask", "Never prompt; deny anything not already allowed"),
-    ("bypassPermissions", "Bypass", "Approve everything without asking"),
-];
 /// The modes Shift+Tab goes round.
 const ROUND: [&str; 4] = ["default", "acceptEdits", "auto", "plan"];
-
-pub fn mode_label(mode: &str) -> &str {
-    MODES.iter().find(|m| m.0 == mode).map_or(mode, |m| m.1)
-}
 
 #[derive(Default)]
 pub struct Ui {

@@ -167,7 +167,7 @@ pub fn section(title: &str, body: Vec<El>) -> El {
 }
 
 /// A section that is folded and unfolded by its heading, as it was left the last time.
-fn folding(s: &State, id: &'static str, title: &str, at_first: bool, right: Option<El>, body: impl FnOnce() -> Vec<El>) -> El {
+pub fn folding(s: &State, id: &'static str, title: &str, at_first: bool, right: Option<El>, body: impl FnOnce() -> Vec<El>) -> El {
     let open = s.prefs.folds.get(id).copied().unwrap_or(at_first);
     let mark = ui::icon(if open { &icons::CHEVRON_DOWN } else { &icons::CHEVRON_RIGHT }, 12.0, theme::faint());
     let top =
@@ -303,6 +303,7 @@ pub fn key_items(s: &State, t: &TaskRef, task: &Arc<Task>, width: f32) -> El {
         let bare = url.trim_start_matches("https://").trim_start_matches("http://").to_owned();
         all.push(section("Preview", vec![row().w_full().gap(6.0).items_center().children(up).child(link_line("task/preview", &icons::GLOBE, bare, url))]));
     }
+    all.extend(crate::agents::section(s, t));
     all.extend(crate::flows::list(s, t, task).map(|lines| section("Workflows", lines)));
     all.extend(fanout(&of));
     all.extend(set(&of));

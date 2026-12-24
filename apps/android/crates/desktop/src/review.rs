@@ -410,6 +410,7 @@ pub fn aside(s: &State, task: &Arc<Task>, width: f32) -> Option<El> {
             .fill(theme::panel().alpha(0.5))
             .child(crate::details::section(over, std::iter::once(of_what).chain(branch).collect()))
             .children((!found.is_empty()).then(|| crate::details::section(latest, found)))
+            .children(crate::agents::section(s, &TaskRef::of(task)))
             .child(crate::details::section(
                 by,
                 vec![crate::details::fact("Cost", small(cost)), crate::details::fact("Session", small(session).wrap_anywhere().selectable(true))],

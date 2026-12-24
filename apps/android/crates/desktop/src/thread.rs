@@ -2,16 +2,20 @@
 //! built once for each version of what it draws, so a reply streaming in costs its own line and no other.
 
 use std::cell::RefCell;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
+use std::hash::{DefaultHasher, Hash, Hasher};
 use std::rc::Rc;
 use std::sync::Arc;
 
 use huntaway_client::ThreadView;
+use huntaway_client::logic::agents::{Subagent, subagents};
 use huntaway_client::logic::board::{agent_waiting, background_idle};
+use huntaway_client::logic::fold::{Turn, finished_turns, fold};
 use huntaway_client::logic::message::{Segment, segments, user_text};
 use huntaway_client::logic::rows::{Rows, same_thread};
 use huntaway_client::logic::thread::meta;
-use huntaway_client::logic::timeline::{Line, number, timeline};
+use huntaway_client::logic::timeline::{Line, lines_of, message_id, number, timeline};
+use huntaway_client::logic::turns::{Turns, has_turns};
 use huntaway_client::model::{Item, Status, Task};
 use rune::tok::TextStyle;
 use rune::{Cx, El, GrowthSpec, ScrollSpec, Tx, col, el, memo, row, text};
@@ -19,7 +23,7 @@ use rune::{Cx, El, GrowthSpec, ScrollSpec, Tx, col, el, memo, row, text};
 use crate::state::{State, TaskRef};
 use crate::theme::{self, type_};
 use crate::ui::{self, Kind, Look};
-use crate::{icons, markdown, requests, review, tools};
+use crate::{agents, cards, icons, markdown, requests, review, rewind, tools};
 
 /// The width of a thread's column with its margins: the composer is as wide, and what is said a margin narrower.
 pub const COLUMN: f32 = 768.0;
@@ -53,35 +57,93 @@ fn nothing(t: &Task) -> &'static str {
     }
 }
 
+type Agents = (Arc<ThreadView>, bool, Rc<Vec<Subagent>>);
+
 #[derive(Default)]
 pub struct Ui {
     /// The one task whose thread is open, and what is folded open in it.
     of: Option<TaskRef>,
     opened: HashSet<String>,
+    /// The subagent whose thread is read in place of the task's.
+    viewing: Option<String>,
     away: bool,
-    lines: RefCell<Option<Rc<Shown>>>,
+    /// The lines last drawn, of the task's thread and of its subagents' by their ids.
+    lines: RefCell<HashMap<Option<String>, Rc<Shown>>>,
+    agents: RefCell<Option<Agents>>,
 }
 
 /// The lines of a thread as it was last drawn, and the thread.
-struct Shown {
+pub struct Shown {
     task: TaskRef,
     of: Arc<ThreadView>,
-    rows: Rows<Line>,
+    /// The turns whose steps show, where finished ones are folded.
+    turns: Option<HashSet<String>>,
+    pub rows: Rows<Line>,
+}
+
+/// A learning subject's thread, whose turns are always folded.
+fn learning(task: &Task) -> bool {
+    task.task_type.as_deref() == Some("learning")
 }
 
 impl Ui {
-    fn lines(&self, t: &TaskRef, view: &Arc<ThreadView>) -> Rc<Shown> {
+    /// The lines of `parent`'s thread, or of the task's own.
+    pub fn lines(&self, s: &State, t: &TaskRef, view: &Arc<ThreadView>, parent: Option<&str>) -> Rc<Shown> {
+        let learns = s.task(t).is_some_and(|task| learning(task));
+        let turns = (learns || s.experiment("fold_turns")).then(|| {
+            let of_turn = |id: &String| id.strip_prefix("turn:").map(str::to_owned);
+            self.opened.iter().filter(|_| self.of.as_ref() == Some(t)).filter_map(of_turn).collect()
+        });
         let mut kept = self.lines.borrow_mut();
-        let was = kept.as_ref().filter(|k| k.task == *t);
-        if let Some(was) = was.filter(|w| same_thread(&w.of, view)) {
+        kept.retain(|_, k| k.task == *t);
+        let at = parent.map(str::to_owned);
+        let was = kept.get(&at);
+        if let Some(was) = was.filter(|w| w.turns == turns && same_thread(&w.of, view)) {
             return was.clone();
         }
-        let rows = Rows::next(timeline(&view.items, &view.requests), was.map(|w| &w.rows));
-        kept.insert(Rc::new(Shown { task: t.clone(), of: view.clone(), rows })).clone()
+        let lines = lines_of(&view.items, &view.requests, parent);
+        let lines = match &turns {
+            Some(opened) => fold(lines, learns, opened),
+            None => lines,
+        };
+        let shown = Rc::new(Shown { task: t.clone(), of: view.clone(), turns, rows: Rows::next(lines, was.map(|w| &w.rows)) });
+        kept.insert(at, shown.clone());
+        shown
     }
 
-    fn open(&self, t: &TaskRef, id: &str) -> bool {
+    /// The thread's subagents.
+    pub fn subagents(&self, view: &Arc<ThreadView>, running: bool) -> Rc<Vec<Subagent>> {
+        let mut kept = self.agents.borrow_mut();
+        if let Some((_, _, all)) = kept.as_ref().filter(|(of, ran, _)| *ran == running && Arc::ptr_eq(of, view)) {
+            return all.clone();
+        }
+        kept.insert((view.clone(), running, Rc::new(subagents(view, running)))).2.clone()
+    }
+
+    pub fn open(&self, t: &TaskRef, id: &str) -> bool {
         self.of.as_ref() == Some(t) && self.opened.contains(id)
+    }
+
+    /// What `t` has open, with nothing left of another task's.
+    fn on(&mut self, t: &TaskRef) -> &mut Self {
+        if self.of.as_ref() != Some(t) {
+            *self = Self { of: Some(t.clone()), ..Self::default() };
+        }
+        self
+    }
+
+    pub fn viewing(&self, t: &TaskRef) -> Option<&str> {
+        self.viewing.as_deref().filter(|_| self.of.as_ref() == Some(t))
+    }
+
+    pub fn view(&mut self, t: &TaskRef, id: Option<String>) {
+        let ui = self.on(t);
+        (ui.viewing, ui.away) = (id, false);
+    }
+
+    /// The task was left: it opens on its own thread.
+    pub fn left(&mut self) {
+        self.viewing = None;
     }
 
     /// What is folded open of `line`, as a number that changes with it.
@@ -96,13 +158,22 @@ impl Ui {
 
 /// Folds a line of the thread open or shut.
 pub fn toggle(s: &mut State, t: &TaskRef, id: &str) {
-    let ui = &mut s.thread;
-    if ui.of.as_ref() != Some(t) {
-        (ui.of, ui.opened) = (Some(t.clone()), HashSet::new());
-    }
+    let ui = s.thread.on(t);
     if !ui.opened.remove(id) {
         ui.opened.insert(id.to_owned());
     }
+}
+
+/// Unfolds subagents of the task's thread, the outermost first, with the turn and the calls that one is among. Says
+/// which line of the thread it is in.
+pub fn unfold(s: &mut State, t: &TaskRef, outer: &str, all: impl IntoIterator<Item = String>) -> Option<String> {
+    let view = s.threads.get(t)?;
+    let lines = timeline(&view.items, &view.requests);
+    let at = lines.iter().find(|l| matches!(l, Line::Tools(calls) if calls.iter().any(|c| c.id == outer)))?.key().to_owned();
+    let learns = s.task(t).is_some_and(|task| learning(task));
+    let turn = finished_turns(&lines, learns).into_iter().find(|turn| turn.folded.contains(&at)).map(|turn| turn.key);
+    s.thread.on(t).opened.extend(all.into_iter().chain([format!("{at}/all")]).chain(turn));
+    Some(at)
 }
 
 /// What the list draws after the thread's lines.
@@ -119,6 +190,18 @@ pub fn list_key(t: &TaskRef) -> String {
     format!("thread/{}/{}", t.host, t.id)
 }
 
+/// The list's key while `agent`'s thread is read in it.
+fn key_of(t: &TaskRef, agent: Option<&Subagent>) -> String {
+    agent.map_or_else(|| list_key(t), |a| format!("{}/{}", list_key(t), a.id))
+}
+
+/// What is said in the lines beside them: a line is drawn again when it changes.
+struct Beside {
+    task: Arc<Task>,
+    agents: Rc<Vec<Subagent>>,
+    turns: Option<Rc<Turns>>,
+}
+
 pub fn view(s: &State, t: &TaskRef, task: &Arc<Task>, width: f32, _: &mut Cx<State>) -> El {
     let fill = || col().key("thread").w_full().grow(1.0).min_h(0.0);
     let middle = |e: El| fill().center().px(32.0).child(e);
@@ -129,9 +212,11 @@ pub fn view(s: &State, t: &TaskRef, task: &Arc<Task>, width: f32, _: &mut Cx<Sta
     if !view.loaded {
         return middle(ui::spinner(20.0, theme::accent()));
     }
-    let shown = s.thread.lines(t, view);
+    let agent = agents::viewed(s, t);
+    let shown = s.thread.lines(s, t, view, agent.as_ref().map(|a| a.id.as_str()));
     let writing = view.preview.as_deref().is_some_and(|p| !p.is_empty());
     let tail = match () {
+        () if agent.is_some() => Tail::None,
         () if writing => Tail::Preview,
         () if !task.running || background_idle(task) => Tail::None,
         () => match agent_waiting(task) {
@@ -140,10 +225,11 @@ pub fn view(s: &State, t: &TaskRef, task: &Arc<Task>, width: f32, _: &mut Cx<Sta
         },
     };
     let inner = width.min(COLUMN) - 2.0 * SIDE;
-    if shown.rows.rows.is_empty() && !view.older && tail == Tail::None {
+    if agent.is_none() && shown.rows.rows.is_empty() && !view.older && tail == Tail::None {
         return middle(ui::prose(nothing(task)).align(rune::Align::Center).w(420.0));
     }
-    let list = list_key(t);
+    let list = key_of(t, agent.as_ref());
+    let bar = agent.as_ref().map(|a| agents::bar(s, t, a));
     let near = t.clone();
     let body = ui::scroller(list.clone())
         .grow(1.0)
@@ -158,7 +244,7 @@ pub fn view(s: &State, t: &TaskRef, task: &Arc<Task>, width: f32, _: &mut Cx<Sta
             }
             false
         })
-        .child(lines(t, task, shown, view, tail, inner).py(16.0));
+        .child(lines(s, t, task, shown, view, tail, agent, inner).py(16.0));
     let jump = s.thread.away.then(|| {
         ui::tap("thread/latest", "Jump to the latest")
             .key("thread/latest")
@@ -174,14 +260,18 @@ pub fn view(s: &State, t: &TaskRef, task: &Arc<Task>, width: f32, _: &mut Cx<Sta
             .child(ui::icon(&icons::ARROW_DOWN, 15.0, theme::fg()))
             .on_press(move |_: &mut State, tx: &mut Tx| tx.scroll_to_bottom(list.clone()))
     });
-    fill().child(body).children(jump)
+    fill().children(bar).child(col().w_full().grow(1.0).min_h(0.0).child(body).children(jump))
 }
 
-fn lines(t: &TaskRef, task: &Arc<Task>, shown: Rc<Shown>, view: &Arc<ThreadView>, tail: Tail, width: f32) -> El {
-    let first = usize::from(view.older);
+#[expect(clippy::too_many_arguments, reason = "what the list draws, each used once")]
+fn lines(s: &State, t: &TaskRef, task: &Arc<Task>, shown: Rc<Shown>, view: &Arc<ThreadView>, tail: Tail, agent: Option<Subagent>, width: f32) -> El {
+    // A subagent's thread starts with what it was asked and ends with what came of it.
+    let first = usize::from(view.older || agent.is_some());
     let last = shown.rows.rows.len();
-    let count = first + last + usize::from(tail != Tail::None);
-    let (keys, view, t, task) = (shown.clone(), view.clone(), t.clone(), task.clone());
+    let count = first + last + usize::from(tail != Tail::None || agent.is_some());
+    let (keys, view, t) = (shown.clone(), view.clone(), t.clone());
+    let turns = has_turns(task).then(|| rewind::turns(s, &t)).and_then(|got| got.is().cloned());
+    let beside = Beside { task: task.clone(), agents: agents::of(s, &t), turns };
     let tail_key = if tail == Tail::Preview { "preview" } else { "working" };
     col().key("rows").w_full().growth(GrowthSpec::default()).virtual_rows(
         count,
@@ -193,11 +283,12 @@ fn lines(t: &TaskRef, task: &Arc<Task>, shown: Rc<Shown>, view: &Arc<ThreadView>
         },
         move |s: &State, i| {
             let e = match i.checked_sub(first) {
-                None => earlier(&t, view.loading_older),
-                Some(i) if i < last => one(s, &t, &task, &shown.rows.rows[i], width),
-                Some(_) => match &tail {
-                    Tail::Preview => col().w_full().busy(true).child(markdown::view(view.preview.as_deref().unwrap_or_default(), width, true)),
-                    Tail::Waiting(why) => at_work(&format!("Waiting: {why}")),
+                None => col().w_full().gap(16.0).children(view.older.then(|| earlier(&t, view.loading_older))).children(agent.as_ref().map(agents::opening)),
+                Some(i) if i < last => one(s, &t, &beside, &shown.rows.rows[i], width),
+                Some(_) => match (&tail, &agent) {
+                    (_, Some(a)) => col().w_full().children(agents::ending(a, agents::spoke(&shown.rows.rows), width)),
+                    (Tail::Preview, _) => col().w_full().busy(true).child(markdown::view(view.preview.as_deref().unwrap_or_default(), width, true)),
+                    (Tail::Waiting(why), _) => at_work(&format!("Waiting: {why}")),
                     _ => at_work("Working…"),
                 },
             };
@@ -207,26 +298,88 @@ fn lines(t: &TaskRef, task: &Arc<Task>, shown: Rc<Shown>, view: &Arc<ThreadView>
     )
 }
 
-fn one(s: &State, t: &TaskRef, task: &Task, (line, version): &(Line, u64), width: f32) -> El {
+/// The lines of a subagent, as they show among its caller's. What it asks is asked in the task's own thread.
+pub fn inside(s: &State, t: &TaskRef, a: &Subagent, width: f32) -> (Vec<El>, bool) {
+    let (Some(view), Some(task)) = (s.threads.get(t), s.task(t)) else { return (Vec::new(), false) };
+    let shown = s.thread.lines(s, t, view, Some(&a.id));
+    let beside = Beside { task: task.clone(), agents: agents::of(s, t), turns: None };
+    let rows = shown.rows.rows.iter().filter(|(l, _)| !matches!(l, Line::Request(_)));
+    (rows.map(|one_of| one(s, t, &beside, one_of, width)).collect(), agents::spoke(&shown.rows.rows))
+}
+
+fn one(s: &State, t: &TaskRef, beside: &Beside, (line, version): &(Line, u64), width: f32) -> El {
     let key = line.key();
-    let form = if let Line::Request(r) = line { requests::version(s, t, r) } else { 0 };
-    let tree = matches!(line, Line::Tools(_)).then_some(task.worktree_path.as_deref()).flatten();
+    let form = match line {
+        Line::Request(r) => requests::version(s, t, r),
+        Line::Suggestions(it) => cards::suggestions_version(s, t, it),
+        _ => 0,
+    };
+    let tree = matches!(line, Line::Tools(_)).then_some(beside.task.worktree_path.as_deref()).flatten();
     let folds = s.thread.folds(t, line);
     let id = format!("{}/{}/{key}", t.host, t.id);
-    memo(id, (version, folds, form, tree, theme::dark(), width.to_bits()), || match line {
-        Line::User(it) => bubble(it),
+    let calls = if let Line::Tools(calls) = line { calls.as_slice() } else { &[] };
+    let started: Vec<&Subagent> = beside.agents.iter().filter(|a| calls.iter().any(|c| c.id == a.id)).collect();
+    let mark = if let Line::User(it) = line { going_back(t, beside, it) } else { None };
+    let running = matches!(line, Line::Turn(_)) && beside.task.running;
+    let mut more = DefaultHasher::new();
+    (&started, mark.as_ref().map(|(said, _)| *said), running).hash(&mut more);
+    let draw = || match line {
+        Line::User(it) => bubble(it, mark.map(|(_, e)| e)),
         Line::Text(it) => said(&it.text, width),
         Line::Thinking(it) => thinking(t, it, s.thread.open(t, key)),
         Line::Tools(calls) => {
             let all = s.thread.open(t, &format!("{key}/all"));
-            tools::group(t, key, calls, tree, all, |id| s.thread.open(t, id))
+            let own = |id: &str| started.iter().find(|a| a.id == id).map(|a| agents::line(s, t, a, width));
+            tools::group(t, key, calls, tree, all, |id| s.thread.open(t, id), own)
         }
         Line::Notice(it) => notice(t, it, s.thread.open(t, key)),
-        Line::Report(it) => report(it, width),
+        Line::Suggestions(it) => cards::suggestions(s, t, it),
+        Line::Report(it) => report(s, t, it, width),
         Line::Compact(it, end) => compact(t, it, end.as_deref(), s.thread.open(t, key), width),
         Line::TurnEnd(it) => turn_end(it),
         Line::Request(r) => requests::card(s, t, r, width),
+        Line::Turn(turn) => turn_line(t, turn, running, s.thread.open(t, key)),
+    };
+    // A subagent that is open has lines of its own, which change without their group's.
+    if started.iter().any(|a| s.thread.open(t, &a.id)) {
+        return col().key(id).w_full().child(draw());
+    }
+    memo(id, (version, folds, form, tree, more.finish(), theme::dark(), width.to_bits()), draw)
+}
+
+/// The way back to before a message, or that it was gone back over.
+fn going_back(t: &TaskRef, beside: &Beside, it: &Item) -> Option<(&'static str, El)> {
+    let id = message_id(&it.id)? as i64;
+    let turn = beside.turns.as_ref()?.turns.iter().find(|turn| turn.message_id == Some(id))?;
+    if turn.stale {
+        let said = text("rewound").font(TextStyle::new(11.0, 400.0)).color(theme::faint()).help("A rewind went back to before this message");
+        return Some(("rewound", said));
+    }
+    let who = t.clone();
+    turn.rewind.ok.then(|| {
+        let button = ui::icon_button(format!("rewind/{id}"), "Rewind to here", &icons::HISTORY, 24.0)
+            .help("Rewind to here: put the files back to how they were before this message")
+            .on_press(move |s: &mut State| rewind::open(s, &who, Some(id)));
+        ("back", button)
     })
+}
+
+/// A finished turn's steps in one line.
+fn turn_line(t: &TaskRef, turn: &Turn, running: bool, open: bool) -> El {
+    let (said, bad) = turn.said(running);
+    let label = bad.iter().fold(said.clone(), |all, bad| format!("{all} · {bad}"));
+    let font = TextStyle::new(12.5, 400.0);
+    let dot = |ink, help: &str| ui::dot(6.0, ink).help(help.to_owned());
+    let ended = bad.map(|bad| text(format!("· {bad}")).font(font).color(if turn.interrupted() { theme::faint() } else { theme::red() }));
+    let inside: Vec<El> = turn
+        .waited
+        .then(|| dot(theme::amber(), "A step waited for approval"))
+        .into_iter()
+        .chain(turn.failed.then(|| dot(theme::red(), "A step failed or was refused")))
+        .chain([text(said).font(font).color(theme::faint())])
+        .chain(ended)
+        .collect();
+    row().w_full().child(unfolds(t, &turn.key, &label, open, inside).help(if open { "Fold the steps" } else { "Show the steps" }))
 }
 
 fn earlier(t: &TaskRef, busy: bool) -> El {
@@ -236,7 +389,7 @@ fn earlier(t: &TaskRef, busy: bool) -> El {
     row().w_full().justify_center().child(button)
 }
 
-fn at_work(said: &str) -> El {
+pub fn at_work(said: &str) -> El {
     row()
         .w_full()
         .items_center()
@@ -245,7 +398,7 @@ fn at_work(said: &str) -> El {
         .child(text(said.to_owned()).font(TextStyle::new(12.5, 400.0)).color(theme::muted()).w(0.0).grow(1.0).truncate())
 }
 
-fn bubble(it: &Item) -> El {
+fn bubble(it: &Item, mark: Option<El>) -> El {
     let auto = it.metadata.get("auto") == Some(&serde_json::Value::Bool(true));
     let words = text(user_text(&it.text)).font(if auto { type_::BUBBLE.italic() } else { type_::BUBBLE });
     let words = words.color(if auto { theme::muted() } else { theme::fg() }).wrap_anywhere().selectable(true).shrink();
@@ -259,7 +412,7 @@ fn bubble(it: &Item) -> El {
         .border(1.0, if auto { theme::line() } else { theme::line_strong() })
         .child(words);
     let shape = if it.steered { shape.help("Sent while the agent was working; it read it here") } else { shape };
-    row().w_full().justify_end().child(shape)
+    row().w_full().justify_end().items_center().gap(8.0).children(mark).child(shape)
 }
 
 fn said(reply: &str, width: f32) -> El {
@@ -277,7 +430,7 @@ fn said(reply: &str, width: f32) -> El {
 }
 
 /// A line that folds open to more: its button.
-fn fold(t: &TaskRef, id: &str, label: &str, open: bool, inside: Vec<El>) -> El {
+fn unfolds(t: &TaskRef, id: &str, label: &str, open: bool, inside: Vec<El>) -> El {
     let (t, key) = (t.clone(), id.to_owned());
     ui::tap(format!("{id}/fold"), label)
         .expanded(open)
@@ -293,10 +446,15 @@ fn fold(t: &TaskRef, id: &str, label: &str, open: bool, inside: Vec<El>) -> El {
 }
 
 fn thinking(t: &TaskRef, it: &Item, open: bool) -> El {
-    let label = text("Thinking").font(TextStyle::new(12.5, 400.0)).color(theme::faint());
-    let head = fold(t, &it.id, "Thinking", open, vec![ui::icon(&icons::BRAIN, 13.0, theme::faint()), label]);
+    folded(t, &it.id, "Thinking", &icons::BRAIN, &it.text, open)
+}
+
+/// Words that fold away under what they are.
+pub fn folded(t: &TaskRef, id: &str, what: &str, glyph: &'static rune::Icon, words: &str, open: bool) -> El {
+    let label = text(what.to_owned()).font(TextStyle::new(12.5, 400.0)).color(theme::faint());
+    let head = unfolds(t, id, what, open, vec![ui::icon(glyph, 13.0, theme::faint()), label]);
     let body = open.then(|| {
-        let said = text(it.text.trim().to_owned()).font(TextStyle::new(12.5, 400.0).lh(19.0)).color(theme::muted()).w_full().wrap().selectable(true);
+        let said = text(words.trim().to_owned()).font(TextStyle::new(12.5, 400.0).lh(19.0)).color(theme::muted()).w_full().wrap().selectable(true);
         row().key("body").w_full().mt(6.0).gap(12.0).child(el().w(2.0).radius(1.0).fill(theme::line())).child(said.w(0.0).grow(1.0))
     });
     col().w_full().items_start().child(head).children(body)
@@ -315,11 +473,11 @@ fn notice(t: &TaskRef, it: &Item, open: bool) -> El {
     let Some(detail) = it.detail.as_deref().filter(|d| !d.is_empty()) else {
         return row().w_full().gap(6.0).child(mark).child(words.selectable(true));
     };
-    let head = fold(t, &it.id, &it.text, open, vec![mark, words]).max_w_full();
+    let head = unfolds(t, &it.id, &it.text, open, vec![mark, words]).max_w_full();
     col().w_full().items_start().child(head).children(open.then(|| tools::code(detail, failed).key("detail").mt(6.0)))
 }
 
-fn report(it: &Item, width: f32) -> El {
+fn report(s: &State, t: &TaskRef, it: &Item, width: f32) -> El {
     let of = |key, or| meta(it, key).unwrap_or(or);
     let outcome = of("outcome", "reported");
     let edge = match outcome {
@@ -328,8 +486,22 @@ fn report(it: &Item, width: f32) -> El {
         _ => theme::line(),
     };
     let says = if outcome == "asked" { "is waiting for you" } else { outcome };
-    let title = text(format!("Routine {} {says}", of("automation", "?"))).font(type_::SMALL).color(theme::muted()).w_full().truncate();
-    col().w_full().gap(4.0).px(14.0).py(10.0).radius(8.0).border(1.0, edge).child(title).child(markdown::view(of("text", &it.text), width - 28.0, false))
+    let title = text(format!("Routine {} {says}", of("automation", "?"))).font(type_::SMALL).color(theme::muted()).shrink().truncate();
+    let own = meta(it, "task_id").map(|id| TaskRef { host: t.host.clone(), id: id.to_owned() });
+    let own = own.map(|to| {
+        let key = meta(it, "key").map(str::to_owned).or_else(|| Some(s.task(&to)?.key.clone())).unwrap_or_default();
+        let words = text(key.clone()).font(type_::KEY).color(theme::faint());
+        let go = ui::tap(format!("report/{}", it.id), key).hover_brightness(1.4).help("Open its thread").child(words);
+        go.on_press(move |s: &mut State| s.open_task(to.clone()))
+    });
+    let head = row().w_full().items_center().gap(6.0).child(ui::icon(&icons::REPEAT, 12.0, theme::faint())).child(title).children(own);
+    let said = of("text", &it.text);
+    let body = if outcome == "reported" {
+        markdown::view(said, width - 28.0, false)
+    } else {
+        text(said.to_owned()).font(type_::SMALL).color(theme::muted()).w_full().wrap()
+    };
+    col().w_full().gap(4.0).px(14.0).py(10.0).radius(8.0).border(1.0, edge).child(head).child(body)
 }
 
 fn seconds(ms: Option<f64>) -> Option<String> {
@@ -378,5 +550,5 @@ fn compact(t: &TaskRef, it: &Item, end: Option<&Item>, open: bool, width: f32) -
         let said = markdown::view(kept, width - 24.0, false);
         col().key("kept").w_full().mt(8.0).px(12.0).py(8.0).radius(6.0).fill(theme::panel().alpha(0.6)).border(1.0, theme::line()).child(said)
     });
-    col().w_full().child(ruled(fold(t, &it.id, what, open, vec![mark, words]))).children(body)
+    col().w_full().child(ruled(unfolds(t, &it.id, what, open, vec![mark, words]))).children(body)
 }

@@ -155,8 +155,9 @@ fn line(t: &TaskRef, call: &Arc<Item>, cwd: Option<&str>, open: bool) -> El {
     col().key(call.id.clone()).w_full().px(4.0).child(head).children(body)
 }
 
-/// Tool calls with nothing between them. `open` says which are, and `all` whether the earlier ones show.
-pub fn group(t: &TaskRef, key: &str, calls: &[Arc<Item>], cwd: Option<&str>, all: bool, open: impl Fn(&str) -> bool) -> El {
+/// Tool calls with nothing between them. `open` says which are, `all` whether the earlier ones show, and `own` draws
+/// those that have a look of their own.
+pub fn group(t: &TaskRef, key: &str, calls: &[Arc<Item>], cwd: Option<&str>, all: bool, open: impl Fn(&str) -> bool, own: impl Fn(&str) -> Option<El>) -> El {
     let hidden = if all { 0 } else { calls.len().saturating_sub(SHOWN) };
     let more = (hidden > 0).then(|| {
         let (t, id) = (t.clone(), format!("{key}/all"));
@@ -174,5 +175,5 @@ pub fn group(t: &TaskRef, key: &str, calls: &[Arc<Item>], cwd: Option<&str>, all
         .fill(theme::panel().alpha(0.6))
         .border(1.0, theme::line())
         .children(more)
-        .children(calls[hidden..].iter().map(|c| line(t, c, cwd, open(&c.id))))
+        .children(calls[hidden..].iter().map(|c| own(&c.id).unwrap_or_else(|| line(t, c, cwd, open(&c.id)))))
 }

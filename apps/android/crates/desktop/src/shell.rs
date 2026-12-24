@@ -108,6 +108,7 @@ fn whole(s: &State, cx: &mut Cx<State>, layer: &mut Vec<El>) -> El {
         Some(Over::Asana(t)) => layer.extend(crate::links::view(s, t)),
         Some(Over::Rules(t)) => layer.push(crate::rules::view(s, t)),
         Some(Over::Context(t)) => layer.extend(crate::context::view(s, t)),
+        Some(Over::Agents(t)) => layer.push(crate::agents::menu(s, t)),
         Some(Over::Import(t)) => layer.extend(crate::memory::import_view(s, t)),
         Some(Over::Rewind(t)) => layer.extend(crate::rewind::view(s, t)),
         Some(Over::Ask(ask)) => layer.extend(dialogs::view(s, ask)),
@@ -145,7 +146,7 @@ pub fn on_key(s: &mut State, k: &KeyEvent, tx: &mut Tx) -> bool {
         } else if over {
             s.close_over(tx);
         } else {
-            s.close_task(tx);
+            s.leave_task(tx);
         }
         return closes;
     }

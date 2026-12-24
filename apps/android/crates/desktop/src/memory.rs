@@ -104,7 +104,6 @@ impl Ui {
     }
 
     /// As it is when a change is looked at, for a scene.
-    #[cfg(any(test, feature = "tooling"))]
     pub fn shows_history(&mut self, sha: &str) {
         self.history = true;
         self.viewing = Some(Commit { sha: sha.into(), author: "Assistant".into(), date: String::new(), message: "Note what they like".into() });

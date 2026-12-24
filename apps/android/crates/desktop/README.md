@@ -82,15 +82,11 @@ model or an effort. Of what is here:
 - A list to pick a task or an account from is searched as it opens, where the web has the browser's own.
 - An error of a task's Details that belongs to no field is in one bar at the top.
 - New task is a description, a title, a project and whether its agent starts.
-- A thread shows all of its turns, where the web folds finished ones. A subagent's own steps aren't shown; what it asks
-  is.
-- Questions the agent stopped waiting for can't be answered late. Quizzes, suggestions, interactive replies (A2UI),
-  images, HTML pages, and the cards for changing a project, deleting a task, workflows and automations are shown plainly
-  or not at all.
+- A connection an assistant asks for is checked and skipped, not set up. Interactive replies (A2UI), images and HTML
+  pages are shown plainly or not at all. A mail written in HTML is shown as text.
 - Moving a task with unmerged work to Done asks first, as on the web, but the host says so a moment later, so it waits
   while you type, have a text field's menu open, hold a mouse button or have a task open over the board. Its Cancel has
   the focus. A task that was moved or deleted meanwhile isn't asked about.
 - A review is marked read once its task is open in the window that has the focus; the web asks only that it can be seen.
-- A message is rewound to with `/rewind`; the thread has no buttons for it beside each message yet.
 - What a refused change of a task says is under the open task's header.
 - The composer completes no skills or files.

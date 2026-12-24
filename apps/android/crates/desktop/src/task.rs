@@ -19,7 +19,7 @@ use crate::action::{self, Action};
 use crate::state::{Over, State, TaskRef};
 use crate::theme::{self, type_};
 use crate::ui::{self, Kind, Look};
-use crate::{composer, context, details, dialogs, flows, icons, log, memory, review, thread};
+use crate::{agents, background, composer, context, details, dialogs, flows, icons, log, memory, review, thread};
 
 /// How wide a task is shown at most, and from which width on it has the column of what matters.
 const WIDE: f32 = 1400.0;
@@ -95,6 +95,10 @@ pub struct Ui {
     pub sent_checks: Option<String>,
     /// What was folded or unfolded, by its key.
     pub toggled: HashSet<String>,
+    /// Which of its background's buttons was pressed last, by its key.
+    pub doing: Option<String>,
+    /// A server that was shared, by its port, and the command that reaches it.
+    pub shared: Option<(u16, String)>,
 }
 
 impl Ui {
@@ -141,7 +145,7 @@ pub fn dialog(s: &State, t: &TaskRef, (width, height): (f32, f32), cx: &mut Cx<S
         .border_layout()
         .shadow(20.0, 60.0, rune::Color::BLACK.alpha(0.5));
     // One at a time: of two that are open, Rune may take the lower for the top one and keep every press from the other.
-    let card = if s.over.is_some() || s.popup.is_some() { card } else { card.modal_tx(true, State::close_task) };
+    let card = if s.over.is_some() || s.popup.is_some() { card } else { card.modal_tx(true, State::leave_task) };
     ui::over("task/over").center().child(card)
 }
 
@@ -193,7 +197,8 @@ pub fn panel(s: &State, t: &TaskRef, width: f32, cx: &mut Cx<State>) -> El {
     let talks = tab == Tab::Thread;
     let held = talks.then(|| details::held_bar(s, t, &task, room)).flatten();
     let summary = (talks && of.is_none()).then(|| review::summary_bar(s, t, &task, room)).flatten();
-    let talk = col().key("talk").w(room).h_full().children(held).children(summary).child(body).child(composer::view(s, t, &task));
+    let behind = talks.then(|| background::banner(s, t, &task)).flatten();
+    let talk = col().key("talk").w(room).h_full().children(held).child(body).children(summary).children(behind).child(composer::view(s, t, &task));
     let aside = column.then(|| {
         let beside = match of {
             Some(_) => review::aside(s, &task, ITEMS).unwrap_or_else(col),
@@ -297,6 +302,10 @@ fn header(s: &State, t: &TaskRef, task: &Arc<Task>, tab: &Tab, width: f32) -> Ve
     });
     let (size, glyph) = if s.beside { ("Expand over the board", &icons::MAXIMIZE_2) } else { ("Show beside the board", &icons::MINIMIZE_2) };
     let one_line = width >= ONE_LINE;
+    let column = width >= WITH_ITEMS && tab.has_column();
+    let controls = |s: &State, t: &TaskRef, task: &Arc<Task>, tab: &Tab| -> Vec<El> {
+        (!column).then(|| agents::pill(s, t)).flatten().into_iter().chain(controls(s, t, task, tab)).collect()
+    };
     let more = if one_line { controls(s, t, task, tab) } else { Vec::new() };
     let top = row()
         .key("task/header")
