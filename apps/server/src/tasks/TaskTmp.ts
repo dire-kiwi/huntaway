@@ -5,7 +5,7 @@ import type { Task, TaskId } from "@huntaway/contracts"
 import { NullableText, rowsOf } from "../platform/columns.ts"
 import { DataDir } from "../platform/DataDir.ts"
 import { ServerConfig } from "../platform/ServerConfig.ts"
-import { foldersIn, Leftovers } from "./Leftovers.ts"
+import { foldersIn, Leftovers, within } from "./Leftovers.ts"
 
 export const SWEEP = "10 minutes"
 export const REMOVING = ".removing-"
@@ -19,6 +19,18 @@ export const fnv1a = (bytes: Uint8Array): bigint => {
 export const rootIn = (temp: string, data: string): string => {
   const h = Number(fnv1a(new TextEncoder().encode(data)) & 0xffffffffn)
   return `${temp === "/" ? "" : temp}/ha-${h.toString(16).padStart(8, "0")}`
+}
+
+export const DISK_TEMP = "/var/tmp"
+
+/** Whether files in `dir` are held in memory, from the text of `/proc/self/mounts`. */
+export const inMemory = (mounts: string, dir: string): boolean => {
+  let [at, type] = ["", ""]
+  for (const line of mounts.split("\n")) {
+    const [, on, fsType] = line.split(" ")
+    if (on !== undefined && fsType !== undefined && on.length >= at.length && within(dir, [on])) [at, type] = [on, fsType]
+  }
+  return type === "tmpfs" || type === "ramfs"
 }
 
 export const folder = (id: string): string =>
@@ -49,16 +61,27 @@ export class TaskTmp extends Context.Service<TaskTmp>()("huntaway-server/tasks/T
       const background = yield* FiberSet.make()
       const me = process.geteuid?.() ?? -1
 
-      const root = config.taskTmpRoot ?? rootIn(config.tmpDir, dataDir.root)
+      // On disk when `/tmp` is in memory. A `$TMPDIR` that names another folder is kept.
+      const onDisk =
+        config.tmpDir === "/tmp" &&
+        (yield* Effect.all([fs.readFileString("/proc/self/mounts"), fs.realPath(DISK_TEMP), fs.access(DISK_TEMP, { writable: true })], { concurrency: 1 }).pipe(
+          Effect.map(([mounts, disk]) => inMemory(mounts, "/tmp") && !inMemory(mounts, disk)),
+          Effect.orElseSucceed(() => false),
+        ))
+      const root = config.taskTmpRoot ?? rootIn(onDisk ? DISK_TEMP : config.tmpDir, dataDir.root)
+      // Folders made before they moved to disk: nothing new goes there, and they're removed as their tasks finish.
+      const roots = [...new Set([root, rootIn(config.tmpDir, dataDir.root)])]
+      const dirs = (task: Pick<Task, "id" | "kind" | "parent_id">) => roots.map((r) => `${r}/${folder(owner(task))}`)
       const dir = (task: Pick<Task, "id" | "kind" | "parent_id">) => `${root}/${folder(owner(task))}`
-      const rootProblem: Effect.Effect<string | null> = fs.lstat(root).pipe(
-        Effect.map((m) =>
-          m.type !== "Directory" || m.uid._tag === "None" || m.uid.value !== me || (m.mode & 0o022) !== 0
-            ? `${root} isn't a folder of this user's that only they can write to`
-            : null,
-        ),
-        Effect.catch((e) => Effect.succeed(e.message)),
-      )
+      const rootProblem = (base: string): Effect.Effect<string | null> =>
+        fs.lstat(base).pipe(
+          Effect.map((m) =>
+            m.type !== "Directory" || m.uid._tag === "None" || m.uid.value !== me || (m.mode & 0o022) !== 0
+              ? `${base} isn't a folder of this user's that only they can write to`
+              : null,
+          ),
+          Effect.catch((e) => Effect.succeed(e.message)),
+        )
       const exists = (p: string) => fs.exists(p).pipe(Effect.orElseSucceed(() => false))
       const tasksOf = (name: string) =>
         readFolderTasks(sql`SELECT t.id, t.status, t.running, t.worktree_path,
@@ -71,21 +94,21 @@ export class TaskTmp extends Context.Service<TaskTmp>()("huntaway-server/tasks/T
           Effect.catchCause((cause) => Effect.as(Effect.logWarning(`folder ${name}: reading the tasks of a temp folder`, cause), false)),
         )
 
-      const take = (name: string) =>
+      const take = (base: string, name: string) =>
         Effect.gen(function* () {
-          const problem = yield* rootProblem
+          const problem = yield* rootProblem(base)
           if (problem !== null) {
             yield* Effect.logWarning(`not removing anything from the tasks' temp folders: ${problem}`)
             return null
           }
-          const from = `${root}/${name}`
+          const from = `${base}/${name}`
           const isDir = yield* fs.lstat(from).pipe(
             Effect.map((m) => m.type === "Directory"),
             Effect.orElseSucceed(() => false),
           )
           if (!isDir || !(yield* removable(name))) return null
           if (options.onRemovable !== undefined) yield* options.onRemovable
-          const away = `${root}/${REMOVING}${name}-${yield* random.uuidV4()}`
+          const away = `${base}/${REMOVING}${name}-${yield* random.uuidV4()}`
           const was = yield* leftovers.variants(from)
           const renamed = yield* fs.rename(from, away).pipe(
             Effect.as(true),
@@ -116,13 +139,13 @@ export class TaskTmp extends Context.Service<TaskTmp>()("huntaway-server/tasks/T
           ),
         )
 
-      const remove = Effect.fn("TaskTmp.remove")(function* (name: string) {
-        const taken = yield* take(name)
+      const removeIn = Effect.fn("TaskTmp.remove")(function* (base: string, name: string) {
+        const taken = yield* take(base, name)
         if (taken === null) return false
         const { away, from } = taken
         yield* Effect.gen(function* () {
           const worktrees = (yield* tasksOf(name)).flatMap((t) => (t.worktree_path !== null ? [t.worktree_path] : []))
-          yield* leftovers.stopTask({ tmp: [...from, away], worktrees, data_dir: dataDir.root, tmp_root: root }, `folder ${name}`)
+          yield* leftovers.stopTask({ tmp: [...from, away], worktrees, data_dir: dataDir.root, tmp_roots: roots }, `folder ${name}`)
         }).pipe(Effect.catchCause((cause) => Effect.logWarning(`folder ${name}: stopping what the task left running`, cause)))
         yield* removeAll(away).pipe(
           Effect.andThen(Effect.logInfo(`folder ${name}: removed a task's temp folder`)),
@@ -130,27 +153,35 @@ export class TaskTmp extends Context.Service<TaskTmp>()("huntaway-server/tasks/T
         )
         return true
       })
+      const remove = (name: string) =>
+        Effect.gen(function* () {
+          let removed = false
+          for (const r of roots) if (yield* exists(`${r}/${name}`)) removed = (yield* removeIn(r, name)) || removed
+          return removed
+        })
 
       const stopOrphans = Effect.gen(function* () {
-        const roots = yield* leftovers.variants(root)
+        const bases = (yield* Effect.forEach(roots, leftovers.variants, { concurrency: 1 })).flat()
         const procs = yield* leftovers.list
         if (procs === null) return
-        for (const name of foldersIn(procs, roots)) {
-          if (yield* exists(`${root}/${name}`)) continue
+        for (const name of foldersIn(procs, bases)) {
+          if ((yield* Effect.forEach(roots, (r) => exists(`${r}/${name}`), { concurrency: 1 })).includes(true)) continue
           const tasks = yield* tasksOf(name).pipe(Effect.orElseSucceed(() => null))
           if (tasks === null || !tasks.every((t) => t.status === "done" && t.running === 0)) continue
-          yield* leftovers.stopTask({ tmp: roots.map((x) => `${x}/${name}`), worktrees: [], data_dir: dataDir.root, tmp_root: root }, `folder ${name} (gone)`)
+          yield* leftovers.stopTask({ tmp: bases.map((x) => `${x}/${name}`), worktrees: [], data_dir: dataDir.root, tmp_roots: roots }, `folder ${name} (gone)`)
         }
       })
 
       return {
         root,
+        roots,
         dir,
+        dirs,
         ensure: Effect.fn("TaskTmp.ensure")(function* (task: Pick<Task, "id" | "kind" | "parent_id">) {
           const d = dir(task)
           return yield* Effect.gen(function* () {
             yield* fs.makeDirectory(root, { recursive: true, mode: 0o700 }).pipe(Effect.mapError((e) => e.message))
-            const problem = yield* rootProblem
+            const problem = yield* rootProblem(root)
             if (problem !== null) return yield* Effect.fail(problem)
             yield* fs.makeDirectory(d, { recursive: true, mode: 0o700 }).pipe(Effect.mapError((e) => e.message))
             return d
@@ -161,8 +192,7 @@ export class TaskTmp extends Context.Service<TaskTmp>()("huntaway-server/tasks/T
         }),
         changed: Effect.fn("TaskTmp.changed")(function* (task: Pick<Task, "id" | "kind" | "parent_id" | "status">) {
           if (task.kind === "task" && task.status !== "done") return
-          const name = folder(owner(task))
-          if (yield* exists(`${root}/${name}`)) yield* FiberSet.run(background, remove(name))
+          yield* FiberSet.run(background, remove(folder(owner(task))))
         }),
         idle: FiberSet.awaitEmpty(background),
         deleted: Effect.fn("TaskTmp.deleted")(function* (id: TaskId) {
@@ -171,18 +201,18 @@ export class TaskTmp extends Context.Service<TaskTmp>()("huntaway-server/tasks/T
         remove,
         sweep: Effect.gen(function* () {
           let n = 0
-          if (yield* exists(root)) {
-            const problem = yield* rootProblem
+          for (const base of roots) {
+            if (!(yield* exists(base))) continue
+            const problem = yield* rootProblem(base)
             if (problem !== null) {
               yield* Effect.logWarning(`not sweeping the tasks' temp folders: ${problem}`)
-              return 0
+              continue
             }
-            const entries = yield* fs.readDirectoryEntries(root).pipe(Effect.orElseSucceed(() => null))
-            if (entries === null) return 0
+            const entries = yield* fs.readDirectoryEntries(base).pipe(Effect.orElseSucceed(() => []))
             for (const e of entries) {
               if (e.type !== "Directory" || !oursByName(e.name)) continue
-              if (e.name.startsWith(REMOVING)) yield* removeAll(`${root}/${e.name}`).pipe(Effect.ignore)
-              else if (yield* remove(e.name)) n++
+              if (e.name.startsWith(REMOVING)) yield* removeAll(`${base}/${e.name}`).pipe(Effect.ignore)
+              else if (yield* removeIn(base, e.name)) n++
             }
           }
           yield* stopOrphans.pipe(Effect.catchCause((cause) => Effect.logWarning("stopping what done tasks left running", cause)))

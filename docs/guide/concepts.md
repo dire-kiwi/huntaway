@@ -657,10 +657,13 @@
     that doesn't use a worktree has nothing to start. `base_branch` and `start_from` replace each
     other. `projects.branches` lists the branches of a project's repository, latest first.
 - **Temp folders:** each task's agents get a temp folder of their own,
-  `<system temp>/ha-<hash of the data dir>/<first 12 hex digits of the task id>` (kept short, as
+  `<temp>/ha-<hash of the data dir>/<first 12 hex digits of the task id>` (kept short, as
   sockets in it can't have paths over 107 bytes), as `$TMPDIR` for its runs (Claude and
   Codex) and its terminals, so what they leave there (test servers' data, build and test output,
-  logs, browsers' profiles) doesn't pile up in `/tmp`. They're told to use it, Claude gets it as an
+  logs, browsers' profiles) doesn't pile up in `/tmp`. `<temp>` is the server's `$TMPDIR`, or `/tmp`
+  without one; where `/tmp` is held in memory (a tmpfs, as on Arch and Fedora) it's `/var/tmp`, on
+  disk, so what tasks leave doesn't use up RAM. Folders an earlier version made in `/tmp` go as
+  their tasks finish. They're told to use it, Claude gets it as an
   `--add-dir` and Codex as a writable root. Review threads share the folder of the task they
   review. It's deleted as soon as the task is done and no agent (its own or a reviewer) is running
   in it, or once the last one stops if the task went to _Done_ while it ran, and when the task is

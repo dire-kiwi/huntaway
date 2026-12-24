@@ -94,7 +94,12 @@ export class Images extends Context.Service<Images>()("huntaway-server/images/Im
         const realTarget = yield* fs
           .realPath(path.isAbsolute(source.path) ? source.path : path.resolve(workspace ?? "", source.path))
           .pipe(Effect.mapError(cantRead))
-        const allowed = [...(workspace === null ? [] : [workspace]), tmp.dir(task), dataDir.documents(task.id), ...(yield* attachments.dirsFor(task.id, ""))]
+        const allowed = [
+          ...(workspace === null ? [] : [workspace]),
+          ...tmp.dirs(task),
+          dataDir.documents(task.id),
+          ...(yield* attachments.dirsFor(task.id, "")),
+        ]
         const realRoots = (yield* Effect.forEach(
           allowed,
           (dir) =>

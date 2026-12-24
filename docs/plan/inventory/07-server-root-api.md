@@ -105,7 +105,7 @@ integrations, MCP) is reached through the route table and the startup list here.
 | `cua-driver/<version>/` | computer-use driver install | desktop.ts |
 | `outgoing.bundle`, `incoming.bundle` | git bundles for hub→host updates | update/admin.ts |
 | `demo/README.md` | demo project's folder (`--demo`) | demo.ts |
-| `task-tmp/` | only in tests; in production task temp folders are under the OS tmpdir | agent/task_tmp.ts |
+| `task-tmp/` | only in tests; in production task temp folders are under the OS tmpdir, or `/var/tmp` when `/tmp` is a tmpfs | agent/task_tmp.ts |
 
 Outside the data dir: `$TMPDIR/huntaway-serve.XXXXXX/{next,started}` (launcher's restart file and started marker).
 

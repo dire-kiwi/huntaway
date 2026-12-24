@@ -8,7 +8,7 @@ import { TestPlatform } from "@huntaway/testing"
 import { TaskId } from "@huntaway/contracts"
 import { DataDir } from "../platform/DataDir.ts"
 import { Leftovers } from "./Leftovers.ts"
-import { fnv1a, folder, REMOVING, rootIn, TaskTmp } from "./TaskTmp.ts"
+import { fnv1a, folder, inMemory, REMOVING, rootIn, TaskTmp } from "./TaskTmp.ts"
 import type { TaskTmpOptions } from "./TaskTmp.ts"
 import { AT, deq, eq, isFalse, isNull, isTrue, newTask, setTask, uuid } from "./tests/helpers.ts"
 import type { TaskStub } from "./tests/helpers.ts"
@@ -38,13 +38,39 @@ const isDir = (p: string) => {
 describe("TaskTmp", () => {
   it.effect("the path leaves room for sockets in it and root is per data dir and stable", () =>
     Effect.gen(function* () {
-      const d = `${rootIn("/tmp", "/home/someone-with-a-long-name/.local/share/issue-agent")}/${folder(yield* uuid)}`
-      eq(d.length, "/tmp/ha-0123abcd/0123456789ab".length, d)
+      const d = `${rootIn("/var/tmp", "/home/someone-with-a-long-name/.local/share/issue-agent")}/${folder(yield* uuid)}`
+      eq(d.length, "/var/tmp/ha-0123abcd/0123456789ab".length, d)
       isTrue(d.length + "/ia-ui-check-XXXXXX".length + "/org.chromium.Chromium.XXXXXX/SingletonSocket".length <= 100)
       eq(fnv1a(bytes("/home/me/.local/share/huntaway")), fnv1a(bytes("/home/me/.local/share/huntaway")))
       assert.notStrictEqual(fnv1a(bytes("/home/me/.local/share/huntaway")), fnv1a(bytes("/tmp/ia-test-x")))
       eq(fnv1a(bytes("")), 0xcbf29ce484222325n)
     }).pipe(Effect.provide(SecureRandom.layerWebCrypto)),
+  )
+
+  it("tells folders in memory from those on disk by the mount they're on", () => {
+    const arch = "/dev/mapper/root / btrfs rw 0 0\ntmpfs /tmp tmpfs rw,nosuid,nodev 0 0\ntmpfs /run tmpfs rw 0 0\n"
+    deq([inMemory(arch, "/tmp"), inMemory(arch, "/tmp/x"), inMemory(arch, "/var/tmp"), inMemory(arch, "/tmpx")], [true, true, false, false])
+    isFalse(inMemory("/dev/sda1 / ext4 rw 0 0\n", "/tmp"))
+    isTrue(inMemory("tmpfs / tmpfs rw 0 0\n", "/var/tmp"))
+    isFalse(inMemory(`${arch}/dev/sdb1 /tmp ext4 rw 0 0\n`, "/tmp"))
+    isFalse(inMemory("", "/tmp"))
+  })
+
+  test("folders in the old root go as their tasks finish, and nothing new is made there")(
+    Effect.gen(function* () {
+      const [tmp, open, done, moved] = [yield* TaskTmp, yield* newTask(), yield* newTask(), yield* newTask()]
+      const old = tmp.roots[1] ?? assert.fail("no old root")
+      for (const t of [open, done, moved]) touch(`${old}/${folder(t.id)}`)
+      chmodSync(old, 0o700)
+      const d = yield* ensureDir(moved)
+      eq(d, `${tmp.root}/${folder(moved.id)}`)
+      yield* setTask(done.id, { status: "done" })
+      eq(yield* tmp.sweep, 1)
+      deq(readdirSync(old).toSorted(), [open, moved].map((t) => folder(t.id)).toSorted())
+      yield* setTask(moved.id, { status: "done" })
+      yield* sync({ ...moved, status: "done" })
+      deq([existsSync(d), readdirSync(old)], [false, [folder(open.id)]])
+    }),
   )
 
   test("removes folders when done and idle, on delete, or once shared-prefix tasks are all done")(
