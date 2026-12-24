@@ -44,6 +44,15 @@ async fn serve(router: axum::Router) -> String {
     at.to_string()
 }
 
+/// The same Chrome without what a computer adds to each profile: it would unpack that into the temp folder, and leave it
+/// there when a test ends meanwhile.
+fn without_extensions(dir: &str, chrome: &str) -> String {
+    std::fs::create_dir_all(dir).unwrap();
+    let own = format!("{dir}/chrome");
+    script(&own, &format!("#!/bin/sh\nexec '{chrome}' --disable-extensions \"$@\"\n"));
+    own
+}
+
 struct Browsing {
     board: Board,
     site: String,
@@ -53,7 +62,7 @@ struct Browsing {
 impl Browsing {
     async fn with(chrome: String) -> Self {
         let board = board_with(|c| {
-            c.chrome_bin = Some(chrome);
+            c.chrome_bin = Some(if Path::new(&chrome).exists() { without_extensions(&c.home, &chrome) } else { chrome });
             c.chrome_sandbox = false;
         })
         .await;
