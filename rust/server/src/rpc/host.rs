@@ -5,8 +5,9 @@ use serde_json::Value;
 use super::session::Session;
 use super::{Answer, arg, one};
 use crate::app::App;
+use crate::contract::types::BrowserRole;
 use crate::error::{Res, defect};
-use crate::{analytics, plugins, speech, telemetry, update};
+use crate::{analytics, browser, plugins, speech, telemetry, update};
 
 pub async fn call(app: &App, session: &Session, name: &str, payload: Value) -> Res<Answer> {
     let nothing = || one(&Value::Null);
@@ -50,6 +51,10 @@ pub async fn call(app: &App, session: &Session, name: &str, payload: Value) -> R
         "speech.remove" => one(&speech::remove(app, &word("model"))?),
         "speech.select" => one(&speech::select(app, &word("model"))?),
         "speech.transcribe" => one(&speech::transcribe(app, &word("audio")).await?),
+
+        "browser.open" => one(&browser::ticket(app, BrowserRole::View, arg(payload)?)?),
+        "browser.pane" => one(&browser::ticket(app, BrowserRole::Desktop, arg(payload)?)?),
+        "browser.status" => one(&browser::status(app, &word("task_id"))?),
 
         "plugins.list" => one(&plugins::list(app).await),
         "plugins.page" => one(&plugins::page(app, &arg(payload)?, session).await?),

@@ -22,7 +22,7 @@ use rusqlite::Connection;
 use serde_json::{Value, json};
 
 use super::{Caller, IMAGES_SERVER, SERVERS, Told, Tool, no, schema};
-use crate::agents::access::{BOARD_SERVER, GH_SERVER};
+use crate::agents::access::{BOARD_SERVER, BROWSER_SERVER, GH_SERVER};
 use crate::agents::claude::launch::SETTINGS_SERVER;
 use crate::app::App;
 use crate::contract::types::{Task, TaskKind, TaskType};
@@ -84,6 +84,9 @@ pub async fn run(app: &App, server: &str, tool: &Tool, args: Value, caller: &Cal
     if server == SETTINGS_SERVER {
         return settings::run(app, tool, args, caller).await;
     }
+    if server == BROWSER_SERVER {
+        return crate::browser::tools::run(app, &tool.name, &args, caller).await;
+    }
     if server == IMAGES_SERVER {
         return images::run(app, tool, &args, caller).await;
     }
@@ -121,6 +124,7 @@ pub async fn run(app: &App, server: &str, tool: &Tool, args: Value, caller: &Cal
         "update_automation" => automations::update(app, caller, &args).await,
         "delete_automation" => automations::delete(app, caller, &args).await,
         "run_automation" => automations::run(app, caller, &args).await,
+        name @ ("html_preview" | "html_render") => crate::browser::html::run(app, name, &args).await,
         "request_connection" => connections::request(app, caller, &args).await,
         "suggest_task_actions" => suggestions::post(app, caller, &args),
         name if learning::TOOLS.contains(&name) => learning::run(app, caller, name, args),

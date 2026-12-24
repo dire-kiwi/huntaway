@@ -10,6 +10,7 @@ mod asana;
 mod assistant;
 mod automations;
 mod board;
+mod browser;
 mod cli;
 mod contract;
 mod docs;

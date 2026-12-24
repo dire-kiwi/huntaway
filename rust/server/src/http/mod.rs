@@ -47,6 +47,7 @@ pub fn router(app: App) -> Router {
             axum::routing::post(crate::automations::webhooks::hook).layer(DefaultBodyLimit::max(crate::automations::model::MAX_BODY)),
         )
         .route("/api/otlp/{run}/v1/{signal}", axum::routing::post(crate::telemetry::otlp::take))
+        .route("/api/browser/{ticket}", get(crate::browser::socket))
         .route("/api/lsp/{ticket}", get(crate::lsp::socket))
         .route("/api/terminal/{ticket}", get(crate::terminal::socket))
         .route("/plugins/{plugin}/{*path}", any(crate::plugins::route))

@@ -87,3 +87,75 @@ pub async fn unzip(archive: &Path, to: &Path) -> Result<(), String> {
     }
     out(proc("unzip").args(["-q".to_owned(), text(archive), "-d".into(), text(to)]), "unpacking the archive").await.map(|_| ())
 }
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Kind {
+    TarGz,
+    Zip,
+}
+/// A version of something that is fetched, checked, and kept in a folder of its own.
+pub struct Wanted<'a> {
+    pub version: &'a str,
+    pub url: &'a str,
+    pub bytes: u64,
+    pub sha256: &'a str,
+    pub kind: Kind,
+    /// A file it must have.
+    pub program: &'a str,
+    pub too_big: String,
+}
+
+/// Installs it as `root/<version>`, in place of the versions there were. Tells `on` what it does and what has come.
+pub async fn install(http: &reqwest::Client, root: &Path, w: &Wanted<'_>, on: &mut (dyn FnMut(&'static str, u64) + Send)) -> Result<(), String> {
+    let work = root.join(format!(".install-{}-{}", w.version, super::text::uuid()));
+    std::fs::create_dir_all(&work).map_err(|e| format!("making the install's folder: {e}"))?;
+    let done = unpacked(http, root, &work, w, on).await;
+    let _ = std::fs::remove_dir_all(&work);
+    done?;
+    let others = std::fs::read_dir(root).into_iter().flatten().flatten().filter(|e| {
+        let name = e.file_name().to_string_lossy().into_owned();
+        name != w.version && !name.starts_with('.')
+    });
+    others.for_each(|e| drop(std::fs::remove_dir_all(e.path())));
+    Ok(())
+}
+async fn unpacked(http: &reqwest::Client, root: &Path, work: &Path, w: &Wanted<'_>, on: &mut (dyn FnMut(&'static str, u64) + Send)) -> Result<(), String> {
+    let (archive, files) = (work.join("archive"), work.join("files"));
+    on("downloading", 0);
+    let f = Fetch {
+        url: w.url,
+        to: &archive,
+        headers: HeaderMap::new(),
+        stall: Duration::from_secs(60),
+        most: Some((w.bytes, w.too_big.clone())),
+        size: Some(w.bytes),
+    };
+    let fetched = fetch(http, f, &mut |received, _| on("downloading", received)).await;
+    let (received, sum) = fetched.map_err(|e| format!("downloading {}: {e}", w.url))?;
+    on("verifying", received);
+    if received != w.bytes {
+        return Err(format!("downloaded {received} bytes, not {}", w.bytes));
+    }
+    if sum != w.sha256 {
+        return Err(format!("the download's SHA-256 is {sum}, not {}", w.sha256));
+    }
+    on("unpacking", received);
+    std::fs::create_dir_all(&files).map_err(|e| format!("unpacking the archive: {e}"))?;
+    match w.kind {
+        Kind::Zip => unzip(&archive, &files).await?,
+        Kind::TarGz => {
+            if let Some(name) = unsafe_name(&tar_list(&archive).await?.0) {
+                return Err(format!("the archive has an unsafe path: {name}"));
+            }
+            untar(&archive, &files, 0).await?;
+        }
+    }
+    if !files.join(w.program).is_file() {
+        return Err(format!("the archive has no {}", w.program));
+    }
+    let to = root.join(w.version);
+    if to.exists() {
+        std::fs::remove_dir_all(&to).map_err(|e| format!("removing the old copy: {e}"))?;
+    }
+    std::fs::rename(&files, &to).map_err(|e| format!("putting the install in place: {e}"))
+}

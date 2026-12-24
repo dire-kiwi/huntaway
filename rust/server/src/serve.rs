@@ -29,18 +29,20 @@ pub async fn run(config: Config) -> Result<(), String> {
     let failed = |e: std::io::Error| e.to_string();
     let (mut stop, mut interrupt) = (signal(SignalKind::terminate()).map_err(failed)?, signal(SignalKind::interrupt()).map_err(failed)?);
     let router = crate::http::router(app.clone());
-    tokio::select! {
+    let done = tokio::select! {
         done = async { axum::serve(listener, router).await } => done.map_err(failed),
         _ = stop.recv() => Ok(()),
         _ = interrupt.recv() => Ok(()),
-    }
+    };
+    crate::browser::end(&app).await;
+    done
 }
 
 /// What goes on by itself while the server runs. The port is known by now, which agents are told.
 async fn begin(app: &App) {
     use crate::{
-        agents, assistant, automations, docs, git, github, mcp, merge, permissions, plugins, profiles, push, review, runs, servers, tasks, telemetry, terminal,
-        threads, update, workflows,
+        agents, assistant, automations, browser, docs, git, github, mcp, merge, permissions, plugins, profiles, push, review, runs, servers, tasks, telemetry,
+        terminal, threads, update, workflows,
     };
     if let Err(e) = git::worktrees::recover(app).await {
         crate::error!("worktrees", "taking up the worktrees being set up failed: {e}");
@@ -72,6 +74,7 @@ async fn begin(app: &App) {
     spawn("attachments", tasks::attachments::pruning(each()));
     spawn("push", push::watching(each()));
     spawn("servers", servers::scanning(each()));
+    spawn("browser", browser::tending(each()));
     spawn("terminal", terminal::reaping(each()));
     spawn("agents", agents::tools::catching_up(each()));
     spawn("automations", automations::scheduler::running(each()));

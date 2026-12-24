@@ -1,5 +1,6 @@
 // Writes what the board's MCP servers tell agents of their tools (their names, descriptions and arguments, and who may
-// use which), from apps/server, for the Rust server: src/mcp/tools.json. Run it after changing a tool there:
+// use which), from apps/server, for the Rust server: src/mcp/tools.json, and src/browser/preview.html. Run it after
+// changing a tool there:
 //
 //   node rust/server/tools.mjs            writes it
 //   node rust/server/tools.mjs --check    exits 1 when it is out of date
@@ -58,10 +59,18 @@ for (const [server, modules] of Object.entries(MODULES)) {
   servers[server] = { title: TITLES[server] ?? S.SERVER_INFO[server].name, instructions: S.SERVER_INFO[server]?.instructions ?? null, tools }
 }
 
-const file = here("src/mcp/tools.json")
-const text = `${JSON.stringify(servers, null, 1)}\n`
-if (!process.argv.includes("--check")) writeFileSync(file, text)
-else if (!existsSync(file) || readFileSync(file, "utf8") !== text) {
-  console.error("rust/server/src/mcp/tools.json is out of date: run node rust/server/tools.mjs")
-  process.exit(1)
+// What html_preview loads a page in: the page goes where the mark is, as text of an attribute.
+const { previewDocument } = await source("browser/HtmlRender")
+
+const files = {
+  "src/mcp/tools.json": `${JSON.stringify(servers, null, 1)}\n`,
+  "src/browser/preview.html": `${previewDocument("{{page}}")}\n`,
+}
+for (const [name, text] of Object.entries(files)) {
+  const file = here(name)
+  if (!process.argv.includes("--check")) writeFileSync(file, text)
+  else if (!existsSync(file) || readFileSync(file, "utf8") !== text) {
+    console.error(`rust/server/${name} is out of date: run node rust/server/tools.mjs`)
+    process.exit(1)
+  }
 }
