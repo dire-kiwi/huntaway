@@ -1320,8 +1320,12 @@ As built in 8.1 and 8.2 (`apps/server/src/update/`):
   (`CompressionStream`), as Node's modules are the entry points'. `Lag` measures the ticker's lateness with
   `Clock.currentTimeNanos` into a histogram of its own (no `monitorEventLoopDelay`); the routes' times on the thread and
   a stall's "busy" label are gone (requests are fibers that interleave), and so is `route_ms`; the stall log line and
-  `GET /api/debug/event-loop` (now `admin.eventLoop`) remain. `Disk` walks folders with the asynchronous `FileSystem`
-  (`lstat`, blocks, hard links once), not in a worker; the disk's size and free space come from `df -Pk`. Analytics'
+  `GET /api/debug/event-loop` (now `admin.eventLoop`) remain. `Disk` measures folders in a process of its own
+  (HE-182: `src/disk-worker.ts`, plain Node run by `ServerConfig.nodeBin` per report, at a lower priority), which gets
+  every folder of the report at once and shares them between up to 8 threads that walk with `lstatSync` (blocks, hard
+  links once): one asynchronous `lstat` per file through the server's thread pool took about 30 times as long, over a
+  minute for a board with millions of files. One such process runs at a time, as All asks for every profile's report at
+  once; the disk's size and free space come from `df -Pk`. Analytics'
   reads run on the board's connection (no worker either: `04-database.md`'s "slow reads go to a worker" is not built).
   A finished run's folder is reported kept 14 days (`Disk.RUNS_KEPT_DAYS`), the old constant. The CLI does not ask for
   a password on a terminal.

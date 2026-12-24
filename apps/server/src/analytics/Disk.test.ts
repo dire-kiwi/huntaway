@@ -38,8 +38,13 @@ describe("Disk", () => {
     yield* write(`${root}/sub/b`, 10_000)
     yield* write(`${root}/skipme/c`, 50_000)
     yield* fs.link(`${root}/a`, `${root}/sub/a-link`)
-    const [all, part] = [yield* disk.dirSize(root, []), yield* disk.dirSize(root, [`${root}/skipme`])]
-    eq([all?.files, part?.files, yield* disk.dirSize(`${root}/missing`, [])], [3, 2, null])
+    const [all, part, missing] = yield* disk.measure([
+      { root, skip: [] },
+      { root, skip: [`${root}/skipme`] },
+      { root: `${root}/missing`, skip: [] },
+    ])
+    eq([all?.files, part?.files, missing], [3, 2, null])
+    eq(yield* disk.measure([]), [])
     assert.isTrue((part?.bytes ?? 0) >= 20_000 && (part?.bytes ?? 0) < (all?.bytes ?? 0))
   })
 

@@ -1,15 +1,20 @@
-import { Clock, Context, Effect, FileSystem, Layer, Option, Path } from "effect"
-import { NotFound } from "@huntaway/contracts"
-import type { DiskProject, DiskReport, DiskSize, DiskWorktree, ProfileId } from "@huntaway/contracts"
+import { Clock, Context, Effect, FileSystem, Layer, Option, Path, Schema, Semaphore } from "effect"
+import { DiskSize, NotFound } from "@huntaway/contracts"
+import type { DiskProject, DiskReport, DiskWorktree, ProfileId } from "@huntaway/contracts"
 import { DataDir } from "../platform/DataDir.ts"
-import { Proc } from "../platform/Proc.ts"
+import { Proc, ProcFailed } from "../platform/Proc.ts"
+import { ServerConfig } from "../platform/ServerConfig.ts"
 import { AnalyticsRepo } from "./AnalyticsRepo.ts"
-import type { WorktreeRow } from "./AnalyticsRepo.ts"
 
 export const RUNS_KEPT_DAYS = 14
 
 type Walk = { readonly root: string; readonly skip: ReadonlyArray<string> }
 const allocated = (info: FileSystem.File.Info) => Number(Option.getOrElse(info.blocks, () => 0n)) * 512
+const whole = (w: { readonly path: string }): Walk => ({ root: w.path, skip: [] })
+const walkKey = (w: Walk) => `${w.root}\u0000${w.skip.join("\u0000")}`
+const encodeWalks = Schema.encodeEffect(Schema.fromJsonString(Schema.Array(Schema.Struct({ root: Schema.String, skip: Schema.Array(Schema.String) }))))
+const decodeSizes = Schema.decodeUnknownEffect(Schema.fromJsonString(Schema.Array(Schema.NullOr(DiskSize))))
+const workerFile = decodeURIComponent(new URL(`../disk-worker.${import.meta.url.endsWith(".js") ? "js" : "ts"}`, import.meta.url).pathname)
 const ZERO: DiskSize = { bytes: 0, files: 0 }
 const add = (a: DiskSize, b: DiskSize): DiskSize => ({ bytes: a.bytes + b.bytes, files: a.files + b.files })
 
@@ -20,6 +25,9 @@ export class Disk extends Context.Service<Disk>()("huntaway-server/analytics/Dis
     const repo = yield* AnalyticsRepo
     const dataDir = yield* DataDir
     const proc = yield* Proc
+    const config = yield* ServerConfig
+    // Every profile's report is asked for at once under All: one walk at a time keeps the threads to one worker's.
+    const walking = yield* Semaphore.make(1)
 
     const clean = (p: string) => {
       const n = path.normalize(p)
@@ -41,40 +49,13 @@ export class Disk extends Context.Service<Disk>()("huntaway-server/analytics/Dis
       )
     const resolveRel = (base: string, target: string) => (target.startsWith("/") ? target : path.join(base, target))
 
-    const dirSize = Effect.fnUntraced(function* (root: string, skip: ReadonlyArray<string>) {
-      const top = yield* Effect.option(fs.lstat(root))
-      if (Option.isNone(top) || top.value.type !== "Directory") return null
-      const skipped = new Set(skip.map(clean))
-      const seen = new Set<string>()
-      let bytes = 0
-      let files = 0
-      const stack = [root]
-      for (let dir = stack.pop(); dir !== undefined; dir = stack.pop()) {
-        const here = dir
-        const infos = yield* Effect.forEach(
-          yield* readNames(dir),
-          (name) => Effect.option(Effect.map(fs.lstat(path.join(here, name)), (info) => [path.join(here, name), info] as const)),
-          { concurrency: 16 },
-        )
-        for (const found of infos) {
-          if (Option.isNone(found)) continue
-          const [p, info] = found.value
-          if (info.type === "Directory") {
-            if (!skipped.has(clean(p))) stack.push(p)
-            bytes += allocated(info)
-            continue
-          }
-          if (Option.getOrElse(info.nlink, () => 1n) > 1n) {
-            const id = `${info.dev}:${Option.getOrElse(info.ino, () => 0n)}`
-            if (seen.has(id)) continue
-            seen.add(id)
-          }
-          bytes += allocated(info)
-          files += 1
-        }
-      }
-      return { bytes, files }
-    })
+    /** Each folder's size, in order (null for one that isn't there), measured by `disk-worker.ts` in a process of its own. */
+    const measure = Effect.fnUntraced(function* (walks: ReadonlyArray<Walk>) {
+      const stdin = yield* encodeWalks(walks.map((w) => ({ root: clean(w.root), skip: w.skip.map(clean) })))
+      const done = yield* walking.withPermit(proc.run(config.nodeBin, ["--disable-warning=ExperimentalWarning", workerFile], { stdin, timeout: "30 minutes" }))
+      if (done.code !== 0) return yield* new ProcFailed({ command: "disk-worker", reason: `exited with ${done.code}: ${done.stderr.trim().slice(-500)}` })
+      return yield* decodeSizes(done.stdout)
+    }, Effect.orDie)
 
     const gitDir = Effect.fnUntraced(function* (dir: string) {
       const dotGit = path.join(dir, ".git")
@@ -106,78 +87,77 @@ export class Disk extends Context.Service<Disk>()("huntaway-server/analytics/Dis
     const report = Effect.fn("Disk.report")(function* (profile: ProfileId) {
       if (!(yield* repo.profileExists(profile))) return yield* new NotFound({ what: "profile", id: profile })
       const started = yield* Clock.currentTimeMillis
-      const sizes = new Map<string, DiskSize | null>()
-      const size = (w: Walk) =>
-        Effect.gen(function* () {
-          const key = `${w.root}\u0000${w.skip.join("\u0000")}`
-          if (sizes.has(key)) return sizes.get(key) ?? null
-          const s = yield* dirSize(w.root, w.skip)
-          sizes.set(key, s)
-          return s
-        })
-      const sum = (walks: ReadonlyArray<Walk>) =>
-        Effect.gen(function* () {
-          let total = ZERO
-          for (const w of walks) total = add(total, (yield* size(w)) ?? ZERO)
-          return total
-        })
-      const owned = new Set<string>()
-      for (const p of yield* repo.ownedPaths) owned.add(yield* canonical(p))
-      const byProject = new Map<string | null, Array<string>>()
+      const owned = new Set(yield* Effect.forEach(yield* repo.ownedPaths, canonical, { concurrency: 16 }))
+      const byProject = new Map<string | null, Array<Walk>>()
       for (const r of yield* repo.profileRuns(profile)) {
-        const dir = dataDir.runDir(r.id)
-        if (yield* isDir(dir)) byProject.set(r.project_id, [...(byProject.get(r.project_id) ?? []), dir])
+        const run = { root: dataDir.runDir(r.id), skip: [] }
+        const others = byProject.get(r.project_id)
+        if (others === undefined) byProject.set(r.project_id, [run])
+        else others.push(run)
       }
-      const projects: Array<DiskProject> = []
-      for (const p of yield* repo.diskProjects(profile)) {
-        const tasks: Array<WorktreeRow> = []
-        for (const t of yield* repo.worktrees(p.id)) if (yield* isDir(t.path)) tasks.push(t)
-        const repoGit = yield* gitDir(p.repo_path)
-        const common = repoGit === null ? null : yield* commonDir(repoGit)
-        const stray: Array<string> = []
-        if (common !== null) {
-          for (const name of yield* readNames(p.worktrees_root)) {
-            const d = path.join(p.worktrees_root, name)
-            if ((yield* isDir(d)) && !owned.has(yield* canonical(d)) && (yield* linkedWorktreeOf(d, common))) stray.push(d)
-          }
-        }
-        stray.sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))
-        const projectDir = dataDir.projectDir(p.id)
-        const wtPaths = [...tasks.map((t) => t.path), ...stray]
-        const separate = [...wtPaths, p.worktrees_root, dataDir.root, projectDir, p.scratch_path]
-        const git = path.join(p.repo_path, ".git")
-        const other: Array<Walk> = [{ root: projectDir, skip: nested(projectDir, [...wtPaths, p.worktrees_root]) }]
-        if (!within(p.scratch_path, projectDir)) other.push({ root: p.scratch_path, skip: nested(p.scratch_path, wtPaths) })
-        const gitSize = yield* size({ root: git, skip: nested(git, separate) })
-        const worktrees: Array<DiskWorktree> = []
-        for (const t of tasks) {
-          worktrees.push({
-            task_id: t.id,
-            kind: t.kind,
-            number: t.number,
-            title: t.title,
-            status: t.status,
-            path: t.path,
-            size: (yield* size({ root: t.path, skip: [] })) ?? ZERO,
+      // Every folder first, measured together: the worker shares them between its threads.
+      const plans = yield* Effect.forEach(
+        yield* repo.diskProjects(profile),
+        Effect.fnUntraced(function* (p) {
+          const tasks = yield* Effect.filter(yield* repo.worktrees(p.id), (t) => isDir(t.path), { concurrency: 16 })
+          const repoGit = yield* gitDir(p.repo_path)
+          const common = repoGit === null ? null : yield* commonDir(repoGit)
+          const isStray = Effect.fnUntraced(function* (d: string, of: string) {
+            return (yield* isDir(d)) && !owned.has(yield* canonical(d)) && (yield* linkedWorktreeOf(d, of))
           })
-        }
-        for (const s of stray) {
-          worktrees.push({ task_id: null, kind: null, number: null, title: null, status: null, path: s, size: (yield* size({ root: s, skip: [] })) ?? ZERO })
-        }
-        worktrees.sort((a, b) => b.size.bytes - a.size.bytes)
-        const repoSize = yield* size({ root: p.repo_path, skip: [...nested(p.repo_path, separate), clean(git)] })
-        projects.push({
-          id: p.id,
-          name: p.name,
-          key: p.key,
-          repo_path: p.repo_path,
+          const inRoot = common === null ? [] : (yield* readNames(p.worktrees_root)).map((name) => path.join(p.worktrees_root, name))
+          const stray = common === null ? [] : (yield* Effect.filter(inRoot, (d) => isStray(d, common), { concurrency: 16 })).toSorted()
+          const projectDir = dataDir.projectDir(p.id)
+          const wtPaths = [...tasks.map((t) => t.path), ...stray]
+          const separate = [...wtPaths, p.worktrees_root, dataDir.root, projectDir, p.scratch_path]
+          const git = path.join(p.repo_path, ".git")
+          const other: Array<Walk> = [{ root: projectDir, skip: nested(projectDir, [...wtPaths, p.worktrees_root]) }]
+          if (!within(p.scratch_path, projectDir)) other.push({ root: p.scratch_path, skip: nested(p.scratch_path, wtPaths) })
+          return {
+            p,
+            repo: { root: p.repo_path, skip: [...nested(p.repo_path, separate), clean(git)] },
+            git: { root: git, skip: nested(git, separate) },
+            worktrees: [
+              ...tasks.map((t) => ({ task_id: t.id, kind: t.kind, number: t.number, title: t.title, status: t.status, path: t.path })),
+              ...stray.map((s) => ({ task_id: null, kind: null, number: null, title: null, status: null, path: s })),
+            ],
+            other,
+            runs: byProject.get(p.id) ?? [],
+          }
+        }),
+        { concurrency: 4 },
+      )
+      const scratch: Walk = { root: path.join(dataDir.profileDir(profile), "scratch"), skip: [] }
+      const backups: Walk = { root: dataDir.backups, skip: [] }
+      const loose = byProject.get(null) ?? []
+      const walks = new Map<string, Walk>()
+      for (const w of [
+        ...plans.flatMap((x) => [x.repo, x.git, ...x.worktrees.map(whole), ...x.other]),
+        scratch,
+        backups,
+        ...loose,
+        ...plans.flatMap((x) => x.runs),
+      ]) {
+        walks.set(walkKey(w), w)
+      }
+      const measured = yield* measure([...walks.values()])
+      const sizes = new Map([...walks.keys()].map((key, i) => [key, measured[i] ?? null]))
+      const size = (w: Walk) => sizes.get(walkKey(w)) ?? null
+      const sum = (of: ReadonlyArray<Walk>) => of.reduce((total, w) => add(total, size(w) ?? ZERO), ZERO)
+      const projects = plans.map((x): DiskProject => {
+        const [repoSize, gitSize] = [size(x.repo), size(x.git)]
+        return {
+          id: x.p.id,
+          name: x.p.name,
+          key: x.p.key,
+          repo_path: x.p.repo_path,
           repo: repoSize === null ? null : add(repoSize, gitSize ?? ZERO),
           git: gitSize,
-          worktrees,
-          other: yield* sum(other),
-          runs: yield* sum((byProject.get(p.id) ?? []).map((root) => ({ root, skip: [] }))),
-        })
-      }
+          worktrees: x.worktrees.map((w): DiskWorktree => ({ ...w, size: size(whole(w)) ?? ZERO })).toSorted((a, b) => b.size.bytes - a.size.bytes),
+          other: sum(x.other),
+          runs: sum(x.runs),
+        }
+      })
       let database = 0
       for (const f of [dataDir.database, `${dataDir.database}-wal`]) {
         const info = yield* Effect.option(fs.stat(f))
@@ -185,18 +165,18 @@ export class Disk extends Context.Service<Disk>()("huntaway-server/analytics/Dis
       }
       const out: DiskReport = {
         projects,
-        scratch: (yield* size({ root: path.join(dataDir.profileDir(profile), "scratch"), skip: [] })) ?? ZERO,
-        runs: yield* sum((byProject.get(null) ?? []).map((root) => ({ root, skip: [] }))),
+        scratch: size(scratch) ?? ZERO,
+        runs: sum(loose),
         runs_kept_days: RUNS_KEPT_DAYS,
         database,
-        backups: yield* dirSize(dataDir.backups, []),
+        backups: size(backups),
         filesystem: yield* filesystem,
         elapsed_ms: (yield* Clock.currentTimeMillis) - started,
       }
       return out
     })
 
-    return { report, dirSize }
+    return { report, measure }
   }),
 }) {
   static readonly layer = Layer.effect(this, this.make)
