@@ -5,7 +5,9 @@ use std::f32::consts::FRAC_PI_2;
 use std::rc::Rc;
 use std::sync::Arc;
 
+use huntaway_client::logic::badges::resolution_label;
 use huntaway_client::logic::board::{agent_waiting, iso, status_label, unread_in_review};
+use huntaway_client::logic::details::key_list;
 use huntaway_client::logic::kanban::{self, Columns, QUEUE, Scope, drop_position, duration, is_archived, time_ago};
 use huntaway_client::logic::query::{Query, Sort};
 use huntaway_client::logic::relations::{Stack, stacks};
@@ -27,7 +29,7 @@ use crate::stack::{self, Dragged};
 use crate::state::{Over, State, TaskRef};
 use crate::theme::{self, type_};
 use crate::ui::{self, Kind, Look};
-use crate::{controls, graph, icons, list, new_task, sidebar};
+use crate::{controls, details, graph, icons, list, new_task, sidebar};
 
 pub const HEADER: f32 = 48.0;
 const GAP: f32 = 12.0;
@@ -135,7 +137,7 @@ impl PartialEq for Asked {
 }
 
 /// How a task ends, and what that is called.
-const ENDS: [(&str, &str); 3] = [("done", "Done"), ("not_done", "Not done"), ("wont_fix", "Won't fix")];
+pub const ENDS: [(&str, &str); 3] = [("done", "Done"), ("not_done", "Not done"), ("wont_fix", "Won't fix")];
 
 /// The cards of the board that is shown: all there are, and what is left of them.
 pub struct Seen {
@@ -217,6 +219,12 @@ pub fn start(s: &mut State, m: Move) {
         s.over = Some(Over::Held(m));
         return;
     }
+    // One that ends without being merged leaves those that go to it without a place to go.
+    let leaves = !stays && m.to == Status::Done && m.resolution.is_some_and(|r| r != "done") && !waiting_on(s, &task).0.is_empty();
+    if leaves {
+        s.over = Some(Over::Unmerged(Asked::new(m, task.status)));
+        return;
+    }
     let could_merge = m.resolution.is_none_or(|r| r == "done") && task.kind == "task" && task.project_id.is_some() && task.task_type.is_none();
     match s.client.clone().filter(|_| m.to == Status::Done && !stays && could_merge) {
         None => go(s, &m),
@@ -272,8 +280,15 @@ fn go(s: &mut State, m: &Move) {
     let Some(client) = s.client.clone() else { return };
     let moved = client.update_task(&task.host_id, &task.id, patch);
     s.when(moved, move |s, answer, _| match answer {
-        Err(why) => s.kanban.error = Some(why.text),
-        Ok(_) if starts => call(s, &task.host_id, "tasks.send", json!({ "id": task.id, "text": "" })),
+        Err(why) => s.say_refused(&TaskRef::of(&task), why.text),
+        Ok(_) if starts => {
+            let answer = client.call(&task.host_id, "tasks.send", json!({ "id": task.id, "text": "" }));
+            s.when(answer, move |s, answer, _| {
+                if let Err(why) = answer {
+                    s.say_refused(&TaskRef::of(&task), why.text);
+                }
+            });
+        }
         Ok(_) => s.reread(&["git.mergeWork"]),
     });
 }
@@ -920,16 +935,6 @@ pub fn pr_label(url: &str) -> String {
     url.trim_end_matches('/').rsplit('/').next().filter(|n| n.parse::<u64>().is_ok()).map_or_else(|| "PR".to_owned(), |n| format!("#{n}"))
 }
 
-/// What the checks of its pull request came to, in a word and its colour.
-pub fn checks(t: &Task) -> Option<(&'static str, rune::Color)> {
-    match t.pr_checks.as_ref()?.outcome.as_str() {
-        "passed" => Some(("Checks passed", theme::green())),
-        "failed" => Some(("Checks failed", theme::red())),
-        "pending" => Some(("Checks running", theme::amber())),
-        _ => None,
-    }
-}
-
 pub fn cost(usd: f64) -> Option<String> {
     (usd > 0.0).then(|| format!("${usd:.2}"))
 }
@@ -1131,21 +1136,55 @@ pub fn held(s: &State, m: &Move) -> Option<El> {
     Some(ui::dialog("held", "The todo list isn't complete", 448.0, body, asks("held", "Move anyway", true, move |s| start(s, to.clone())), State::close_over))
 }
 
+/// What going on without `t`'s merge means for those that merge into it or land after it: a paragraph for each.
+fn waiting_on(s: &State, t: &Task) -> (Vec<String>, Vec<String>) {
+    let relations = s.relations();
+    let into = relations.reaching(&t.host_id, &t.id);
+    let after: Vec<Arc<Task>> = relations.open_levels(t).into_iter().cloned().collect();
+    let base = details::base_of(s, t, "its base branch");
+    let base = t.base_branch.as_ref().filter(|b| !b.is_empty()).unwrap_or(&base);
+    let (mut waits, mut goes) = (Vec::new(), Vec::new());
+    for (tasks, [one, many], stacked) in [(into, ["merges into", "merge into"], false), (after, ["lands after", "land after"], true)] {
+        let (keys, single) = (key_list(&tasks), tasks.len() == 1);
+        let how = if single { one } else { many };
+        let (merge, go) = if single { ("its merge waits", "it goes") } else { ("their merges wait", "they go") };
+        if tasks.is_empty() {
+            continue;
+        }
+        waits.push(format!("{keys} {how} it: {merge}, and you'll be asked where {go} now (where it was going, one of them in its place, or closed too)."));
+        goes.push(if stacked {
+            let them = if single { "it" } else { "them" };
+            format!("{keys} {how} it: the board restacks {them} onto {base} as if it were merged, without its commits.")
+        } else {
+            format!("{keys} {how} it: {} into {base} instead.", if single { "it merges" } else { "they merge" })
+        });
+    }
+    (waits, goes)
+}
+
 /// Asks whether to call a task done whose branch isn't merged. It comes by itself, once the host has said so, so a key
 /// meant for something else mustn't say yes.
 pub fn unmerged(s: &State, m: &Move) -> Option<El> {
     let task = s.task(&m.task)?;
+    let to = m.clone();
+    let done = move |s: &mut State| {
+        s.over = None;
+        go(s, &to);
+    };
+    let (waits, goes) = waiting_on(s, task);
+    let warn = |all: Vec<String>| all.into_iter().map(|said| text(said).font(type_::BODY).color(theme::amber_ink()).w_full().wrap());
+    if let Some(how) = m.resolution.filter(|r| *r != "done") {
+        let label = resolution_label(how).to_lowercase();
+        let body = std::iter::once(ui::prose(format!("{} is closed without being merged.", named(task)))).chain(warn(waits)).collect();
+        let (title, go) = (format!("Complete as {label}?"), format!("Complete as {label}"));
+        return Some(ui::dialog("unmerged", &title, 448.0, body, asks("unmerged", &go, false, done), State::close_over));
+    }
     let base = task.base_branch.clone().or_else(|| s.project_of(task)?.base_branch.clone()).unwrap_or_else(|| "its base branch".into());
     let pr = task.pr_url.as_ref().map_or_else(String::new, |url| format!(" (its pull request {} isn't merged)", pr_label(url)));
     let said = format!(
         "{} has work that isn't merged into {base}{pr}. Moving it to Done doesn't merge it: Ready for merge has its agent do that. Its branch and worktree are kept.",
         named(task)
     );
-    let to = m.clone();
-    let done = move |s: &mut State| {
-        s.over = None;
-        go(s, &to);
-    };
-    let body = vec![ui::prose(said)];
+    let body = std::iter::once(ui::prose(said)).chain(warn(goes)).collect();
     Some(ui::dialog("unmerged", "Move to Done without merging?", 448.0, body, asks("unmerged", "Move to Done", false, done), State::close_over))
 }

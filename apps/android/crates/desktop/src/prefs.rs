@@ -34,6 +34,10 @@ pub struct Prefs {
     pub pen: BTreeMap<String, String>,
     /// The lanes that are folded, as `<profile>/<pen>`.
     pub folded: BTreeSet<String>,
+    /// The sections of a task that were folded or unfolded by hand: whether each is open.
+    pub folds: BTreeMap<String, bool>,
+    /// What an assistant is done with isn't listed.
+    pub hides_tracked: bool,
 }
 
 impl Prefs {

@@ -11,9 +11,10 @@ use huntaway_client::{CallError, Client, Pending, ThreadView};
 use rune::{ElementInfo, Env, Ime, Key, KeyEvent, Mods, Runtime, Tx};
 use serde_json::{Value, json};
 
+use crate::board::Move;
 use crate::scenes::{self, LAPTOP, SCENES, STUDIO, TASK, change, task_ref};
 use crate::state::{Look, Over, Phase, State, TaskRef};
-use crate::{SIZE, composer, thread};
+use crate::{SIZE, composer, details, thread};
 
 type Calls = Arc<Mutex<Vec<(String, String, Value)>>>;
 
@@ -216,7 +217,14 @@ fn every_scene_draws_with_keys_of_its_own_and_names_for_its_controls() {
         assert!(rt.duplicate_keys().is_empty(), "{name}: {:?}", rt.duplicate_keys());
         for e in rt.elements() {
             let control = matches!(e.role, "button" | "link" | "tab" | "switch" | "radio" | "checkbox" | "textbox" | "textinput");
-            assert!(!control || e.accessible_name.is_some() || e.label.is_some(), "{name}: {} ({}, {:?}) has no name", e.path, e.role, e.key);
+            // What a secret field is called isn't told to a test either.
+            assert!(
+                !control || e.key.as_deref() == Some("asana/token") || e.accessible_name.is_some() || e.label.is_some(),
+                "{name}: {} ({}, {:?}) has no name",
+                e.path,
+                e.role,
+                e.key
+            );
         }
     });
 }
@@ -1837,4 +1845,271 @@ fn what_was_chosen_of_the_board_is_kept() {
     let kept = serde_json::to_value(&rt.state.prefs).unwrap();
     assert_eq!((&kept["view"], &kept["sort"]), (&json!("list"), &json!("cost")));
     assert_eq!(serde_json::from_value::<crate::prefs::Prefs>(kept).unwrap(), rt.state.prefs);
+}
+
+/// Brings what `key` names into the window and clicks it.
+fn reach(rt: &mut Runtime<State>, key: &str) {
+    let (_, height) = SIZE;
+    for _ in 0..40 {
+        let Some(e) = shown(rt).into_iter().find(|e| e.key.as_deref() == Some(key)) else { panic!("no {key}") };
+        let [x, y, w, h] = e.rect;
+        // Over the message field and under the header.
+        if y > 110.0 && y + h < height - 60.0 {
+            break;
+        }
+        let by = if y <= 110.0 { 160.0 } else { -160.0 };
+        rt.wheel(x + w / 2.0, 400.0, by);
+        settle(rt);
+    }
+    click(rt, key);
+}
+
+fn patch_of(calls: &Calls, id: &str) -> Value {
+    patches(calls).into_iter().rev().find(|(of, _)| of == id).expect("a patch").1
+}
+
+#[test]
+fn a_tasks_details_change_it() {
+    let mut rt = app("task-details");
+    let calls = agreeing(&mut rt);
+    reach(&mut rt, "details/label/diagram");
+    assert_eq!(patch_of(&calls, "b-6"), json!({ "labels": ["plan", "diagram"] }));
+    reach(&mut rt, "depends/b-2/drop");
+    assert_eq!(patch_of(&calls, "b-6"), json!({ "depends_on": ["b-3"] }));
+    reach(&mut rt, "pick/depends");
+    write(&mut rt, "carry");
+    press(&mut rt, Key::Enter, Mods::NONE);
+    assert_eq!(patch_of(&calls, "b-6"), json!({ "depends_on": ["b-2", "b-3", "b-5"] }));
+    assert_eq!(rt.state.over, None);
+    reach(&mut rt, "details/reminder/clear");
+    assert_eq!(patch_of(&calls, "b-6"), json!({ "remind_at": null, "reminder": null }));
+    reach(&mut rt, "asana/link/0/drop");
+    assert_eq!(patch_of(&calls, "b-6"), json!({ "external_links": [] }));
+    reach(&mut rt, "task/settle");
+    assert_eq!(patch_of(&calls, "b-6"), json!({ "settled": true }));
+    reach(&mut rt, "details/checks/fix");
+    assert_eq!(called(&calls, "tasks.fixChecks"), [json!({ "id": "b-6" })]);
+}
+
+#[test]
+fn a_field_of_the_details_saves_as_it_is_left() {
+    let mut rt = app("task-details");
+    let calls = agreeing(&mut rt);
+    reach(&mut rt, "details/preview");
+    press(&mut rt, Key::Text("a".into()), Mods { cmd: true, ..Mods::NONE });
+    write(&mut rt, " http://localhost:4000 ");
+    assert!(patches(&calls).is_empty(), "nothing is saved while it is written");
+    click(&mut rt, "details/title/edit");
+    assert_eq!(patches(&calls), [("b-6".into(), json!({ "preview_url": "http://localhost:4000" }))]);
+    // What comes from the board is shown, but not over what is being written.
+    let mut rt = app("task-details");
+    change(&mut rt.state, "b-6", |t| t.preview_url = Some("http://localhost:1".into()));
+    settle(&mut rt);
+    let _calls = agreeing(&mut rt);
+    settle(&mut rt);
+    assert_eq!(rt.state.task.fields[details::Field::Preview as usize].edit.text, "http://localhost:1");
+}
+
+#[test]
+fn a_title_and_a_description_are_kept_until_they_are_saved() {
+    let mut rt = app("task-details");
+    let (calls, [title, again, description]) = answering_each_late(&mut rt, "tasks.update");
+    click(&mut rt, "details/title/edit");
+    press(&mut rt, Key::Text("a".into()), Mods { cmd: true, ..Mods::NONE });
+    write(&mut rt, "The new bottom");
+    press(&mut rt, Key::Enter, Mods::NONE);
+    title.send(Err(refused("The host is away."))).unwrap();
+    settle(&mut rt);
+    assert!(shows(&rt, "Couldn't rename the task: The host is away.") && rt.state.task.title.text == "The new bottom");
+    press(&mut rt, Key::Enter, Mods::NONE);
+    again.send(Ok(Value::Null)).unwrap();
+    settle(&mut rt);
+    assert_eq!(rt.state.task.renames, None);
+    assert_eq!(patch_of(&calls, "b-6"), json!({ "title": "The new bottom" }));
+
+    click(&mut rt, "details/description/edit");
+    press(&mut rt, Key::Text("a".into()), Mods { cmd: true, ..Mods::NONE });
+    write(&mut rt, "Less");
+    press(&mut rt, Key::Enter, Mods { cmd: true, ..Mods::NONE });
+    assert!(rt.state.task.describing.is_some(), "it is open until it is saved");
+    description.send(Ok(Value::Null)).unwrap();
+    settle(&mut rt);
+    assert!(rt.state.task.describing.is_none());
+    assert_eq!(patch_of(&calls, "b-6"), json!({ "description": "Less" }));
+}
+
+#[test]
+fn a_title_is_renamed_in_the_header_and_escape_leaves_it() {
+    let mut rt = app("task-key-items");
+    let calls = agreeing(&mut rt);
+    let (x, y) = middle(&rt, "task/name");
+    for _ in 0..2 {
+        rt.pointer_move(x, y);
+        rt.pointer_down(x, y);
+        rt.pointer_up(x, y);
+        rt.frame(1.0 / 60.0);
+    }
+    settle(&mut rt);
+    write(&mut rt, "Nothing of it");
+    escape(&mut rt);
+    assert!(rt.state.open.is_some() && rt.state.task.renames.is_none() && patches(&calls).is_empty());
+    click(&mut rt, "task/unpin");
+    assert_eq!(patch_of(&calls, "b-6"), json!({ "title_pinned": false }));
+}
+
+#[test]
+fn a_status_is_picked_in_the_details_and_asked_about_there() {
+    let mut rt = app("task-details");
+    let calls = answering(&mut rt, |m| if m == "tasks.unmerged" { unmerged() } else { Ok(Value::Null) });
+    click(&mut rt, "details/status/done");
+    assert!(shows(&rt, "Move to Done without merging?") && shows(&rt, "HE-8 merges into it: it merges into main instead."), "over the open task");
+    click(&mut rt, "unmerged/go");
+    let patch = patch_of(&calls, "b-6");
+    assert_eq!(patch["status"], "done");
+
+    let mut rt = app("task-details");
+    change(&mut rt.state, "b-6", |t| (t.status, t.resolution) = (Status::Done, Some("done".into())));
+    let calls = agreeing(&mut rt);
+    settle(&mut rt);
+    click(&mut rt, "details/resolution/wont_fix");
+    assert_eq!(patch_of(&calls, "b-6")["resolution"], "wont_fix");
+}
+
+#[test]
+fn closing_a_task_that_others_go_to_is_asked_about() {
+    let mut rt = app("task-closes");
+    let calls = agreeing(&mut rt);
+    rt.state.over = None;
+    let to = Move { resolution: Some("wont_fix"), ..Move::to(task_ref("b-6"), Status::Done) };
+    crate::board::start(&mut rt.state, to);
+    settle(&mut rt);
+    assert!(shows(&rt, "Complete as won't fix?") && shows(&rt, "HE-7 lands after it: its merge waits"));
+    assert!(methods(&calls).is_empty());
+    click(&mut rt, "unmerged/go");
+    assert_eq!(patch_of(&calls, "b-6")["resolution"], "wont_fix");
+}
+
+#[test]
+fn what_went_to_a_closed_task_is_sent_on_or_closed() {
+    let mut rt = app("task-held");
+    let calls = agreeing(&mut rt);
+    reach(&mut rt, "held/onward");
+    assert_eq!(called(&calls, "tasks.mergeTarget"), [json!({ "id": "b-8", "to": "onward" })]);
+    reach(&mut rt, "pick/heir");
+    write(&mut rt, "HE-10");
+    press(&mut rt, Key::Enter, Mods::NONE);
+    reach(&mut rt, "held/heir");
+    reach(&mut rt, "held/close");
+    let to: Vec<Value> = called(&calls, "tasks.mergeTarget").into_iter().map(|p| p["to"].clone()).collect();
+    assert_eq!(to, ["onward", "b-10", "close"]);
+    // The thread asks too, where there is no column of details.
+    rt.state.beside = true;
+    click(&mut rt, "task/tab/thread");
+    assert!(shows(&rt, "was closed without being merged"));
+}
+
+#[test]
+fn a_worktree_is_torn_down_as_it_is_asked() {
+    let mut rt = app("task-details");
+    let calls = agreeing(&mut rt);
+    reach(&mut rt, "details/worktree/down");
+    click(&mut rt, "ask/branch");
+    click(&mut rt, "ask/go");
+    assert_eq!(called(&calls, "git.teardownWorktree"), [json!({ "id": "b-6", "force": false, "delete_branch": true })]);
+    assert_eq!(rt.state.over, None);
+}
+
+#[test]
+fn an_asana_task_is_found_and_linked() {
+    let mut rt = app("task-asana");
+    let found = json!([{ "gid": "9", "name": "Launch", "url": "u9" }, { "gid": "12", "name": "Print the posters", "url": "u12" }]);
+    let calls = answering(&mut rt, move |m| Ok(if m == "profiles.asanaTasks" { found.clone() } else { Value::Null }));
+    click(&mut rt, "asana/find");
+    write(&mut rt, "posters");
+    rt.state.links.waited();
+    settle(&mut rt);
+    assert_eq!(called(&calls, "profiles.asanaTasks").last().unwrap()["q"], "posters");
+    // The first is linked already.
+    press(&mut rt, Key::Enter, Mods::NONE);
+    assert!(rt.state.over.is_some());
+    press(&mut rt, Key::Down, Mods::NONE);
+    press(&mut rt, Key::Enter, Mods::NONE);
+    let links = patch_of(&calls, "b-6")["external_links"].clone();
+    assert_eq!((links.as_array().unwrap().len(), &links[1]), (2, &json!({ "provider": "asana", "id": "12", "url": "u12", "title": "Print the posters" })));
+
+    let mut rt = app("task-asana-connect");
+    let calls = agreeing(&mut rt);
+    click(&mut rt, "asana/token");
+    for c in " 1/abc ".chars() {
+        // A secret field takes no composed text.
+        press(&mut rt, Key::Text(c.to_string()), Mods::NONE);
+    }
+    click(&mut rt, "asana/connect");
+    assert_eq!(called(&calls, "profiles.update"), [json!({ "id": "work", "patch": { "asana_token": "1/abc" } })]);
+}
+
+#[test]
+fn an_assistants_rules_are_changed_as_one() {
+    let mut rt = app("assistant-rules");
+    let calls = agreeing(&mut rt);
+    click(&mut rt, "rules/2/never");
+    click(&mut rt, "rules/0/drop");
+    click(&mut rt, "rules/creates");
+    click(&mut rt, "rules/try");
+    write(&mut rt, "mcp__google__bulk_delete");
+    assert!(shows(&rt, "never (mcp__google__*delete*)"));
+    click(&mut rt, "rules/save");
+    let rule = |tool: &str, decision: &str| json!({ "tool": tool, "decision": decision });
+    let rules = [rule("mcp__google__*delete*", "never"), rule("mcp__google__send_gmail_message", "never"), rule("mcp__huntaway__create_task", "ask")];
+    assert_eq!(called(&calls, "approvalRules.set"), [json!({ "profile_id": "work", "update": { "rules": rules, "expiry_minutes": 240 } })]);
+    assert_eq!(rt.state.over, None);
+}
+
+#[test]
+fn what_an_assistant_follows_is_opened_hidden_and_taken_off() {
+    let mut rt = app("assistant");
+    let calls = agreeing(&mut rt);
+    click(&mut rt, "tracked/hide");
+    assert!(!shows(&rt, "Tidy the inbox") && rt.state.prefs.hides_tracked);
+    click(&mut rt, "tracked/clear");
+    let (x, y) = middle(&rt, "tracked/i-2");
+    menu_at(&mut rt, x, y);
+    click(&mut rt, "tracked/remove");
+    let ids: Vec<Value> = called(&calls, "tasks.removeTracked").into_iter().map(|p| p["ids"].clone()).collect();
+    assert_eq!(ids, [json!(["i-3"]), json!(["i-2"])]);
+    click(&mut rt, "tracked/i-1");
+    assert_eq!(rt.state.open, Some(task_ref("t-170")));
+}
+
+#[test]
+fn a_task_opens_on_its_details_until_it_is_begun() {
+    let mut rt = app("stacks");
+    rt.state.open_task(task_ref("b-3"));
+    settle(&mut rt);
+    assert_eq!(rt.state.task(&task_ref("b-3")).map(|t| crate::task::shown(&rt.state, t)), Some(crate::task::Tab::Details));
+    change(&mut rt.state, "b-3", |t| t.session_id = None);
+    let calls = agreeing(&mut rt);
+    settle(&mut rt);
+    click(&mut rt, "task/start");
+    assert_eq!(called(&calls, "tasks.send"), [json!({ "id": "b-3", "text": "" })]);
+    assert_eq!(rt.state.task.tab, Some(crate::task::Tab::Thread), "its thread is what comes next");
+    click(&mut rt, "task/remind-trigger");
+    click(&mut rt, "remind/In 1 hour");
+    assert!(patch_of(&calls, "b-3")["remind_at"].is_string());
+}
+
+/// Rune takes the lower of two modal dialogs for the top one once the pointer has been over it.
+#[test]
+fn what_opens_over_a_task_takes_the_clicks() {
+    for name in ["task", "task-details", "assistant"] {
+        let mut rt = app(name);
+        rt.pointer_move(700.0, 400.0);
+        settle(&mut rt);
+        rt.state.over = Some(Over::Disconnect);
+        settle(&mut rt);
+        click(&mut rt, "disconnect/cancel");
+        assert!(rt.state.over.is_none() && rt.state.open.is_some(), "{name}");
+        escape(&mut rt);
+        assert!(rt.state.open.is_none(), "{name}: it is modal again");
+    }
 }

@@ -302,11 +302,11 @@ fn merging(board: &Board, relations: &Relations, t: &Task, all: &mut Vec<Badge>)
     }
 }
 
-fn on_github(t: &Task) -> bool {
+pub fn on_github(t: &Task) -> bool {
     t.github_stack.is_some()
 }
 
-fn restacker(t: &Task) -> &'static str {
+pub fn restacker(t: &Task) -> &'static str {
     if on_github(t) { "GitHub" } else { "the board" }
 }
 

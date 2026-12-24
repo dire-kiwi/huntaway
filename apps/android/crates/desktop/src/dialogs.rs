@@ -26,6 +26,8 @@ pub enum Ask {
     Title(TaskRef),
     Reminder(TaskRef),
     Delete(TaskRef),
+    /// Whether to remove its worktree.
+    Teardown(TaskRef),
     /// Which project it goes to.
     Move(TaskRef),
     /// The name of a new pen, and the tasks that go in it.
@@ -40,7 +42,7 @@ pub enum Ask {
 impl Ask {
     pub fn task(&self) -> Option<&TaskRef> {
         match self {
-            Self::Title(t) | Self::Reminder(t) | Self::Delete(t) | Self::Move(t) => Some(t),
+            Self::Title(t) | Self::Reminder(t) | Self::Delete(t) | Self::Teardown(t) | Self::Move(t) => Some(t),
             _ => None,
         }
     }
@@ -52,6 +54,7 @@ pub struct Ui {
     pub first: TextEdit,
     pub second: TextEdit,
     pub on: bool,
+    pub also: bool,
     /// The picked project, as `<host id>/<project id>`.
     pub project: Option<String>,
     /// The copy that was made of a task before its original could be deleted.
@@ -78,7 +81,7 @@ fn filled(s: &State, ask: &Ask) -> Ui {
                 ui.second = field(of.bottom().stack_description.as_deref().unwrap_or(""));
             }
         }
-        Ask::Delete(_) | Ask::Move(_) | Ask::NewPen(_) | Ask::DeletePen(_) => {}
+        Ask::Delete(_) | Ask::Teardown(_) | Ask::Move(_) | Ask::NewPen(_) | Ask::DeletePen(_) => {}
     }
     ui
 }
@@ -349,6 +352,24 @@ pub fn view(s: &State, ask: &Ask) -> Option<El> {
             let body = said(delete_body(s, task?), "Couldn't delete the task: ");
             let foot = buttons(s, "Delete task", Kind::Danger, false, move |s, _| delete(s, &go));
             ui::dialog("ask", &format!("Delete {}?", task?.key), 448.0, body, foot, State::close_over)
+        }
+        Ask::Teardown(t) => {
+            let (go, on, also) = (t.clone(), s.asked.on, s.asked.also);
+            let branch = task?.branch.as_deref().unwrap_or("it was on");
+            let what = format!(
+                "Runs the project's teardown script, then removes the worktree directory. The branch {branch} is kept unless you delete it, so the agent \
+                 can pick up where it left off later."
+            );
+            let body = vec![
+                ui::prose(what),
+                ui::check_box("ask/force", "Discard uncommitted changes", on).on_press(move |s: &mut State| s.asked.on = !on),
+                ui::check_box("ask/branch", "Also delete the branch", also).on_press(move |s: &mut State| s.asked.also = !also),
+            ];
+            let foot = buttons(s, "Tear down", Kind::Danger, false, move |s, _| {
+                let payload = json!({ "id": go.id, "force": s.asked.on, "delete_branch": s.asked.also });
+                send(s, Ask::Teardown(go.clone()), &go.host, "git.teardownWorktree", payload);
+            });
+            ui::dialog("ask", "Tear down worktree", 512.0, said(body, "Couldn't tear it down: "), foot, State::close_over)
         }
         Ask::Move(t) => move_view(s, t, task?),
         Ask::NewPen(tasks) => {

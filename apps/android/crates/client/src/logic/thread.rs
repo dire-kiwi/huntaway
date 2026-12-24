@@ -334,6 +334,7 @@ mod tests {
             id: id.into(),
             name: "Work".into(),
             assistant_host: assistant.map(Into::into),
+            ..Profile::default()
         };
         let home = |host: &str, profile: &str| Some(AssistantHome::At { host: host.into(), profile: profile.into() });
         let hosts = [host("b", false, true), host("a", true, true), host("c", false, false)];

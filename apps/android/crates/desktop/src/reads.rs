@@ -64,6 +64,13 @@ impl Answer {
 }
 
 impl Reads {
+    /// Has `value` as an answer that came, for a scene.
+    pub fn put(&self, host: &str, method: &'static str, payload: Value, value: Value) {
+        let key = Key { host: host.to_owned(), method, payload: payload.to_string() };
+        let answer = Some(Rc::new(Ok(value)));
+        self.all.borrow_mut().insert(key, Read { payload, answer, asked: Some(0), ..Read::default() });
+    }
+
     pub fn begin_drawing(&self) {
         self.drawing.set(self.drawing.get() + 1);
     }

@@ -116,6 +116,28 @@ impl Relations {
         Self::of(&self.into, t, &t.id)
     }
 
+    /// The open ones that merge into the task `id` on `host` in the end: past those that did already.
+    pub fn reaching(&self, host: &str, id: &str) -> Vec<Arc<Task>> {
+        let (mut found, mut seen, mut next) = (Vec::new(), HashSet::from([id.to_owned()]), vec![id.to_owned()]);
+        while let Some(at) = next.pop() {
+            for t in self.into.get(&(host.to_owned(), at)).into_iter().flatten() {
+                if seen.insert(t.id.clone()) {
+                    if t.status != Status::Done {
+                        found.push(t.clone());
+                    } else if is_merged(t) {
+                        next.push(t.id.clone());
+                    }
+                }
+            }
+        }
+        found
+    }
+
+    /// Those that land after the task `id` on `host`.
+    pub fn levels(&self, host: &str, id: &str) -> &[Arc<Task>] {
+        self.above.get(&(host.to_owned(), id.to_owned())).map_or(&[], Vec::as_slice)
+    }
+
     /// Those that land after `t` and are still open.
     pub fn open_levels(&self, t: &Task) -> Vec<&Arc<Task>> {
         Self::of(&self.above, t, &t.id).iter().filter(|l| l.status != Status::Done).collect()

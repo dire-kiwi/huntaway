@@ -71,13 +71,16 @@ Shift+Enter starts a line, Alt+Enter queues, and Shift+Tab changes the permissio
 
 ## What differs from the web app
 
-Not in this slice: settings, terminals, diffs and the code editor, documents and plugins' pages, the Assistant,
-Analytics, the Guide, Threads, pens, the list, triage and graph views, filters and sorting, reminders, attachments and
-dictation, picking a model or an effort. Of what is here:
+Not here yet: settings, terminals, diffs and the code editor, documents and plugins' pages, the assistant's brief, memory
+and routines, reviews, workflows, Analytics, the Guide, Threads, the triage view, attachments and dictation, picking a
+model or an effort. Of what is here:
 
 - It has a light look. The web app is dark only. "This app" at the foot of the sidebar picks it, in place of Settings.
 - Search lists what it finds in a menu under its field.
-- A card has no badges for dependencies, reviews or stacks. Archived tasks are counted, not listed.
+- The board has no lasso, and a group's board isn't there. A stack's card is dragged by its tasks, not by the notes on
+  what it is stacked on.
+- A list to pick a task or an account from is searched as it opens, where the web has the browser's own.
+- An error of a task's Details that belongs to no field is in one bar at the top.
 - New task is a description, a title, a project and whether its agent starts.
 - A thread shows all of its turns, where the web folds finished ones. A subagent's own steps aren't shown; what it asks
   is.

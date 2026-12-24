@@ -34,6 +34,9 @@ pub struct FailedCheck {
 pub struct PrChecks {
     /// The pull request they are of: the task's may have become another since.
     pub url: String,
+    /// The commit they ran on, and when they were read as they are first.
+    pub head: String,
+    pub since: String,
     pub outcome: String,
     pub failed: Vec<FailedCheck>,
     pub more_failed: u32,
@@ -252,6 +255,8 @@ pub struct Task {
     pub work_dir: Option<String>,
     pub position: f64,
     pub title: String,
+    /// It was set by hand, so it doesn't follow the messages.
+    pub title_pinned: bool,
     pub description: String,
     pub status: Status,
     /// How a done task ended: `done`, `not_done` or `wont_fix`.
@@ -291,7 +296,11 @@ pub struct Task {
     /// `default`, `acceptEdits`, `plan`, `auto` or `bypassPermissions`; the project's own when there is none.
     pub permission_mode: Option<String>,
     pub claude_config_id: Option<String>,
+    /// The tools its agent was allowed for good.
+    pub auto_allow: Vec<String>,
     pub branch: Option<String>,
+    /// The branch that the tasks of its set share, before it has its own.
+    pub set_branch: Option<String>,
     /// What its branch goes into, when it isn't the project's own.
     pub base_branch: Option<String>,
     pub use_worktree: bool,
@@ -352,6 +361,9 @@ pub struct Profile {
     pub name: String,
     /// The host its assistant was put on, when it isn't the profile's own.
     pub assistant_host: Option<String>,
+    /// The Asana account it is connected to; whether it links tasks to Asana at all.
+    pub asana_user: Option<String>,
+    pub asana_enabled: Option<bool>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Deserialize)]
@@ -367,6 +379,11 @@ pub struct Project {
     /// The group it is listed under.
     pub group_name: Option<String>,
     pub permission_mode: Option<String>,
+    pub is_git: bool,
+    pub use_worktrees: bool,
+    /// Its reviews are a workflow's.
+    pub use_workflows: bool,
+    pub auto_review: bool,
 }
 
 /// A login an agent runs with (`AgentConfig` in packages/contracts/src/agentConfig.ts).
@@ -378,6 +395,7 @@ pub struct Config {
     pub name: String,
     /// `claude`, `codex` or `acp`.
     pub agent: String,
+    pub config_dir: Option<String>,
 }
 
 /// A computer the hub knows (`Host` in packages/contracts/src/host.ts).

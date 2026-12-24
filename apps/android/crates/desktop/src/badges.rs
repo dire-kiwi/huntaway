@@ -187,6 +187,16 @@ impl Asked {
     }
 }
 
+/// What is left to merge of the task, in words.
+pub fn work_line(s: &State, t: &Task) -> Option<El> {
+    let marks = t.status == Status::InReview && t.kind == "task" && t.project_id.is_some() && t.branch.is_some();
+    let answer = marks.then(|| s.read(&t.host_id, "git.mergeWork", json!({ "id": t.id }), Some(Duration::from_secs(60))))?;
+    let work = merge_work(answer.value()?)?;
+    let mark = work.parts.first().map(|(mark, _)| ui::icon(mark, 11.0, work.ink));
+    let said = text(work.all).font(type_::SMALL).color(work.ink).w(0.0).grow(1.0).wrap();
+    Some(row().key("work").w_full().gap(6.0).children(mark).child(said))
+}
+
 /// The page a task in review is looked at on.
 fn preview(t: &Task) -> Option<&str> {
     t.preview_url.as_deref().filter(|url| t.status == Status::InReview && !url.is_empty())

@@ -14,8 +14,10 @@ use serde_json::{Value, json};
 use crate::board::{Asked, Move};
 use crate::connect::Way;
 use crate::dialogs::{self, Ask};
+use crate::pick::Pick;
 use crate::prefs::View;
 use crate::state::{Look, Over, Phase, State, TaskRef};
+use crate::task::{Renames, Tab};
 use crate::{new_task, sidebar, thread};
 
 /// The clock every scene shows.
@@ -56,6 +58,57 @@ pub(crate) const SCENES: &[Scene] = &[
     ("board-project", |s| {
         board(s);
         s.picked = Some(Scope::Project { host: STUDIO.into(), id: "p-he".into() });
+    }),
+    ("task-details", detailed),
+    ("task-details-light", |s| {
+        detailed(s);
+        s.look = Look::Light;
+    }),
+    ("task-details-beside", |s| {
+        detailed(s);
+        s.beside = true;
+    }),
+    ("task-details-written", |s| {
+        detailed(s);
+        (s.task.renames, s.task.title) = (Some(Renames::Details), TextEdit::new("The bottom of the stack"));
+        (s.task.describing, s.task.description) = (Some("It was something else".into()), TextEdit::new("Ports the task view."));
+    }),
+    ("task-key-items", |s| {
+        detailed(s);
+        s.task.tab = Some(Tab::Thread);
+    }),
+    ("task-held", |s| {
+        badges(s);
+        change(s, "b-8", |t| t.merges_into = Some("b-9".into()));
+        s.open = Some(task_ref("b-10"));
+        s.task.tab = Some(Tab::Details);
+    }),
+    ("task-renamed", |s| {
+        opened(s, |_| {});
+        (s.task.renames, s.task.title) = (Some(Renames::Header), TextEdit::new("Port the desktop UI"));
+    }),
+    ("task-pick", |s| {
+        detailed(s);
+        s.over = Some(Over::Pick(Pick::DependsOn(task_ref("b-6"))));
+    }),
+    ("task-teardown", |s| {
+        detailed(s);
+        dialogs::begin(s, Ask::Teardown(task_ref("b-6")));
+    }),
+    ("task-asana", |s| asana(s, true)),
+    ("task-asana-connect", |s| asana(s, false)),
+    ("task-closes", |s| {
+        badges(s);
+        let to = Move { resolution: Some("wont_fix"), ..Move::to(task_ref("b-6"), model::Status::Done) };
+        s.over = Some(Over::Unmerged(Asked::new(to, model::Status::InReview)));
+    }),
+    ("assistant", assistant),
+    ("assistant-rules", |s| {
+        assistant(s);
+        s.task.tab = Some(Tab::Details);
+        s.prefs.folds.insert("rules".into(), true);
+        s.rules = crate::rules::Ui::of(serde_json::from_value(approval_rules()).expect("rules"));
+        s.over = Some(Over::Rules(task_ref("t-a")));
     }),
     ("board-empty", |s| {
         board(s);
@@ -349,6 +402,75 @@ fn badges(s: &mut State) {
         json!({ "task_type": "scratch", "running": true, "run_started_at": ago(30), "background_work": { "idle": true } }),
     );
     add(16, "done", "Left half done", json!({ "resolution": "not_done", "done_at": ago(100) }));
+}
+
+/// A task that has something in every section of its Details.
+fn detailed(s: &mut State) {
+    badges(s);
+    let url = "https://github.com/dire-kiwi/huntaway/pull/6";
+    change(s, "b-6", |t| {
+        t.description = "Ports **the task view**.\n\n- The sections of its Details\n- What is asked of a closed target".into();
+        t.title_pinned = true;
+        t.labels = vec!["plan".into()];
+        t.depends_on = vec!["b-2".into(), "b-3".into()];
+        t.pr_url = Some(url.into());
+        t.pr_checks = Some(read!(json!({
+            "url": url, "head": "154e63debc", "since": ago(12), "outcome": "failed", "pending": 2,
+            "failed": [{ "name": "test (ubuntu-latest)", "conclusion": "failure", "url": url }, { "name": "lint", "conclusion": "timed_out" }],
+        })));
+        (t.use_worktree, t.base_branch) = (true, Some("main".into()));
+        t.worktree_path = Some("/home/me/.local/share/huntaway/worktrees/6-the-bottom-of-a-stack".into());
+        (t.remind_at, t.reminder) = (Some(ago(-60 * 20)), Some("Ask how the merge went".into()));
+        t.todos = vec![read!(json!({ "text": "Port the sections", "status": "completed" })), read!(json!({ "text": "Test them", "status": "in_progress" }))];
+        t.cost_usd = 3.1;
+    });
+    s.open = Some(task_ref("b-6"));
+    s.task.tab = Some(Tab::Details);
+    let work = json!({ "base": "main", "commits": 3, "uncommitted": 1, "worktree": "there", "branch": "there" });
+    s.reads.put(STUDIO, "git.mergeWork", json!({ "id": "b-6" }), work);
+}
+
+/// A profile's assistant, with what it does and follows.
+fn assistant(s: &mut State) {
+    board(s);
+    let mut made = task([STUDIO, "t-a", "A-1", "p-he"], "in_review", 4, "Assistant", json!({ "task_type": "assistant" }));
+    let item = |id: &str, title: &str, status: &str, more: Value| -> model::TrackedItem {
+        let mut v = json!({ "id": id, "title": title, "status": status, "created_at": ago(90), "updated_at": ago(9) });
+        v.as_object_mut().expect("an object").extend(more.as_object().expect("an object").clone());
+        read!(v)
+    };
+    made.project_id = None;
+    made.tracked = vec![
+        item("i-1", "The desktop build in CI", "working", json!({ "task_id": "t-170", "task_key": "HE-170", "note": "Started this morning" })),
+        item("i-2", "A reply from the printer", "waiting_task", json!({ "note": "They said Thursday", "url": "https://example.com" })),
+        item("i-3", "Tidy the inbox", "done", json!({})),
+    ];
+    let board = Arc::make_mut(&mut s.board);
+    board.tasks.insert((STUDIO.to_owned(), made.id.clone()), Arc::new(made));
+    s.open = Some(task_ref("t-a"));
+    s.reads.put(STUDIO, "approvalRules.get", json!({ "profile_id": "work" }), approval_rules());
+}
+
+pub(crate) fn approval_rules() -> Value {
+    json!({
+        "rules": [{ "tool": "mcp__google", "decision": "allow" }, { "tool": "mcp__google__*delete*", "decision": "never" }, { "tool": "mcp__google__send_gmail_message", "decision": "ask" }],
+        "expiry_minutes": 240, "is_default": true, "board_server": "huntaway", "google_server": "google", "create_task_tools": ["create_task"],
+    })
+}
+
+/// The dialog that links the open task to one of Asana's.
+fn asana(s: &mut State, connected: bool) {
+    detailed(s);
+    for p in &mut Arc::make_mut(&mut s.board).profiles {
+        p.asana_user = connected.then(|| "Sam Reyes".into());
+    }
+    let found = json!([
+        { "gid": "9", "name": "Launch", "url": "https://app.asana.com/0/1/9", "completed": false, "projects": ["Website"], "workspace": "Work" },
+        { "gid": "10", "name": "Write the release notes", "url": "https://app.asana.com/0/1/10", "completed": false, "projects": ["Website", "Docs"], "workspace": "Work", "assignee": "Sam Reyes" },
+        { "gid": "11", "name": "Choose a date", "url": "https://app.asana.com/0/1/11", "completed": true, "projects": [], "workspace": "Work" },
+    ]);
+    s.reads.put(STUDIO, "profiles.asanaTasks", json!({ "profile_id": "work", "q": "" }), found);
+    s.over = Some(Over::Asana(task_ref("b-6")));
 }
 
 fn viewed(s: &mut State, view: View) {

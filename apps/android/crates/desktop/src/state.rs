@@ -16,8 +16,9 @@ use huntaway_client::{Board, BoardLink, CallError, Client, Pending, ThreadView};
 use rune::{PopupMenuRequest, Tx, Waker};
 use serde_json::{Value, json};
 
+use crate::pick::{self, Pick};
 use crate::prefs::Prefs;
-use crate::{board, composer, connect, dialogs, new_task, reads, requests, sidebar, task, thread};
+use crate::{board, composer, connect, details, dialogs, links, new_task, reads, requests, rules, sidebar, task, thread};
 
 /// A task by its host and id.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
@@ -88,6 +89,16 @@ pub enum Over {
     /// Which pen the picked tasks go in; the first of them.
     Picked(TaskRef),
     Ask(dialogs::Ask),
+    /// A list to pick one of.
+    Pick(Pick),
+    /// When to be reminded of the open task.
+    TaskReminder(TaskRef),
+    /// The menu of something an assistant works on, by its id, where the pointer was.
+    Tracked(String, [f32; 2]),
+    /// Which Asana task it is linked to.
+    Asana(TaskRef),
+    /// What the assistant may do without asking.
+    Rules(TaskRef),
     Projects,
     NewTask,
     AppMenu,
@@ -148,6 +159,9 @@ pub struct State {
     pub new_task: new_task::Ui,
     /// What is written in the open [`Over::Ask`].
     pub asked: dialogs::Ui,
+    pub pick: pick::Ui,
+    pub links: links::Ui,
+    pub rules: rules::Ui,
     pub waker: Option<Waker>,
     /// The link came with the launch or this is a scene or a test: nothing is kept.
     pub passing: bool,
@@ -304,14 +318,14 @@ impl State {
         self.kanban.leave_search();
         if self.open.as_ref() != Some(&t) {
             self.open = Some(t);
-            self.task.refused = None;
+            self.task.left();
         }
     }
 
     pub fn close_task(&mut self, _: &mut Tx) {
         self.open = None;
         self.over = None;
-        self.task.refused = None;
+        self.task.left();
     }
 
     /// Closes what stands over the board and the task.
@@ -335,7 +349,7 @@ impl State {
     }
 
     /// Says why a task wasn't changed: in the task while it is open, for it may cover the board, else over the board.
-    fn say_refused(&mut self, t: &TaskRef, why: String) {
+    pub fn say_refused(&mut self, t: &TaskRef, why: String) {
         let said = if self.open.as_ref() == Some(t) { &mut self.task.refused } else { &mut self.kanban.error };
         *said = Some(why);
     }
@@ -344,7 +358,8 @@ impl State {
     /// it: nothing would be drawn of it, and it would keep the keys from the board.
     fn close_over_gone(&mut self) -> bool {
         let gone = match &self.over {
-            Some(Over::CardMenu(t, _) | Over::Modes(t) | Over::Remind(t)) => self.task(t).is_none(),
+            Some(Over::CardMenu(t, _) | Over::Modes(t) | Over::Remind(t) | Over::TaskReminder(t) | Over::Asana(t) | Over::Rules(t)) => self.task(t).is_none(),
+            Some(Over::Pick(pick)) => pick.task().is_some_and(|t| self.task(t).is_none()),
             Some(Over::Ask(ask)) => ask.task().is_some_and(|t| self.task(t).is_none()),
             Some(Over::Held(m)) => self.task(&m.task).is_none(),
             Some(Over::Unmerged(asked)) => self.task(&asked.to.task).is_none_or(|t| t.status == asked.to.to),
@@ -364,7 +379,9 @@ impl State {
         waiting.retain(|asked| !asked.unmerged || self.task(&asked.to.task).is_some_and(|t| t.status == asked.from));
         self.kanban.unmerged = waiting;
         let Some(next) = self.kanban.unmerged.iter().position(|asked| asked.unmerged) else { return false };
-        let covered = self.popup.is_some() || self.over.is_some() || (self.open.is_some() && !self.beside);
+        // The open task's own question comes over it.
+        let own = self.open.as_ref() == Some(&self.kanban.unmerged[next].to.task);
+        let covered = self.popup.is_some() || self.over.is_some() || (self.open.is_some() && !self.beside && !own);
         if covered || tx.text_focused() || crate::shell::hand_busy(tx) {
             return false;
         }
@@ -419,6 +436,8 @@ impl State {
             tx.wake_after(Duration::from_millis((tick + step - now).unsigned_abs()));
             changed = true;
         }
+        details::follow(self);
+        changed |= links::poll(self, now, tx);
         changed |= self.sync_reads(now, tx);
         changed |= self.close_over_gone();
         changed |= self.ask_unmerged(tx);
