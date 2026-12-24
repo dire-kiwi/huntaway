@@ -30,12 +30,17 @@ pub fn tail(s: &str, max: usize) -> &str {
     if long <= max { s } else { s.char_indices().nth(long - max).map_or("", |(at, _)| &s[at..]) }
 }
 
+/// The start of a text, of at most `max` bytes.
+pub fn cut_at(text: &str, max: usize) -> &str {
+    &text[..(0..=max.min(text.len())).rev().find(|at| text.is_char_boundary(*at)).unwrap_or_default()]
+}
+
 /// At most `max` bytes, and how many were left out.
 pub fn cut(text: &str, max: usize) -> String {
     if text.len() <= max {
         return text.to_owned();
     }
-    let kept = &text[..(0..=max).rev().find(|at| text.is_char_boundary(*at)).unwrap_or_default()];
+    let kept = cut_at(text, max);
     format!("{kept}\n… [truncated {} bytes]", text.len() - kept.len())
 }
 
@@ -92,6 +97,23 @@ pub fn uri_component(s: &str) -> String {
         }
     }
     out
+}
+
+/// What `uri_component` made it from, when it was text.
+pub fn uri_decoded(s: &str) -> Option<String> {
+    let mut out = vec![];
+    let mut rest = s.as_bytes();
+    while let Some((first, more)) = rest.split_first() {
+        if *first == b'%' {
+            let digits = more.get(..2).filter(|d| d.iter().all(u8::is_ascii_hexdigit))?;
+            out.push(u8::from_str_radix(std::str::from_utf8(digits).ok()?, 16).ok()?);
+            rest = &more[2..];
+        } else {
+            out.push(*first);
+            rest = more;
+        }
+    }
+    String::from_utf8(out).ok()
 }
 
 pub fn uuid() -> String {

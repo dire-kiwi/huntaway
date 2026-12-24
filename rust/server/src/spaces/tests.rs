@@ -385,7 +385,7 @@ async fn a_viewer_goes_through_the_board() {
     assert_eq!(gone.status().as_u16(), 403);
 
     let offered = ["one".to_owned(), "two".to_owned()];
-    let (mut socket, chosen) = crate::platform::ws::dial(&format!("ws://127.0.0.1:{port}{path}ws"), &offered, secs(10)).await.unwrap();
+    let (mut socket, chosen) = crate::platform::ws::dial(&format!("ws://127.0.0.1:{port}{path}ws"), &offered, &[], secs(10)).await.unwrap();
     assert_eq!(chosen.as_deref(), Some("two"));
     socket.send("hi".into()).await.unwrap();
     assert_eq!(socket.next().await.unwrap().unwrap().to_text().unwrap(), "heard hi");

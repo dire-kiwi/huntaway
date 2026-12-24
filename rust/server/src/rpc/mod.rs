@@ -4,6 +4,7 @@
 mod calls;
 mod git;
 mod host;
+mod hosts;
 pub mod session;
 mod threads;
 

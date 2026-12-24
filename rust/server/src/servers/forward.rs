@@ -27,7 +27,7 @@ const START: Duration = Duration::from_secs(30);
 const EVERY: Duration = Duration::from_secs(5);
 const ASK: Duration = Duration::from_secs(10);
 /// Ends what it runs when the board does: its input is one of ours.
-const WATCHDOG: &str = r#"exec 3<&0 </dev/null; (read -r _ <&3; kill -KILL 0) & exec 3<&-; exec "$@""#;
+pub const WATCHDOG: &str = r#"exec 3<&0 </dev/null; (read -r _ <&3; kill -KILL 0) & exec 3<&-; exec "$@""#;
 
 /// What is shared now, by its task and port.
 pub type State = Mutex<HashMap<String, PortForward>>;

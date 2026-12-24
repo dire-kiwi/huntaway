@@ -41,7 +41,7 @@ pub fn picked<'a>(ids: &'a [String], pick: Option<&str>) -> Option<&'a str> {
 }
 
 /// Whether the assistant's agent is another after a change: the model and effort picked for the one don't suit the other.
-fn assistant_agent_moved(before: (&[String], Option<&str>), after: (&[String], Option<&str>), agents: &HashMap<String, Agent>) -> bool {
+pub fn assistant_agent_moved(before: (&[String], Option<&str>), after: (&[String], Option<&str>), agents: &HashMap<String, Agent>) -> bool {
     let agent = |(ids, pick)| picked(ids, pick).and_then(|id| agents.get(id)).copied().unwrap_or(Agent::Claude);
     agent(before) != agent(after)
 }
@@ -53,7 +53,7 @@ pub struct Moves {
     pub threads: bool,
 }
 
-fn moves(before: &Profile, after: &Profile) -> Moves {
+pub fn moves(before: &Profile, after: &Profile) -> Moves {
     let assistant =
         |p: &Profile| (picked(&p.claude_config_ids, p.assistant_config_id.as_deref()).map(str::to_owned), p.assistant_model.clone(), p.assistant_effort);
     let threads = |p: &Profile| picked(&p.claude_config_ids, p.threads_config_id.as_deref()).map(str::to_owned);
@@ -61,7 +61,7 @@ fn moves(before: &Profile, after: &Profile) -> Moves {
 }
 
 /// Moves the profile's assistant and pen threads to what they start with now, where they haven't started.
-async fn repick(app: &App, profile: &str, which: Moves) {
+pub async fn repick(app: &App, profile: &str, which: Moves) {
     if which.assistant || which.threads {
         crate::runs::repick::run(app, profile, which).await;
     }
@@ -78,9 +78,25 @@ fn assistant_host(app: &App, t: &Tx<'_>, v: Option<&String>) -> Res<Option<Strin
     }
 }
 
-fn insert(t: &Tx<'_>, id: &str, cols: Cols) -> Res<()> {
+pub fn insert(t: &Tx<'_>, id: &str, cols: Cols) -> Res<()> {
     t.insert("profiles", &cols.set("id", id).set("created_at", time::now()))?;
     named(t, id)
+}
+/// Notes the name it had until now.
+pub fn renamed(t: &Tx<'_>, id: &str, before: &str) -> Res<()> {
+    t.run("INSERT INTO profile_former_names (name, profile_id) VALUES (?, ?) ON CONFLICT (name) DO UPDATE SET profile_id = excluded.profile_id", [before, id])?;
+    named(t, id)
+}
+/// Sees to the folders of profiles that another host's settings made and deleted.
+pub fn settle(app: &App, made: &[String], deleted: &[String]) {
+    made.iter().for_each(|id| make_scratch(app, id));
+    if deleted.is_empty() {
+        return;
+    }
+    match app.read(|t| used_paths(t)) {
+        Ok(used) => deleted.iter().for_each(|id| remove_unused(&app.dir.profile(id), &used, "profile")),
+        Err(e) => warn!("profiles", "{e}"),
+    }
 }
 /// A name in use is nobody's former name.
 fn named(t: &Tx<'_>, id: &str) -> Res<()> {

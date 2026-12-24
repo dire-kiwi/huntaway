@@ -10,6 +10,7 @@ use crate::automations;
 use crate::contract::types::*;
 use crate::docs::task_documents;
 use crate::error::{Res, invalid};
+use crate::hosts;
 use crate::images;
 use crate::learning::{self, guide};
 use crate::permissions::{self, questions};
@@ -104,12 +105,12 @@ pub async fn call(app: &App, session: &Session, name: &str, payload: Value) -> R
 
         "assistant.get" => {
             let p: AssistantGetPayload = arg(payload)?;
-            one(&assistant::wire(app, &assistant::get(app, &Owner::new(&p.profile_id, p.project_id.as_deref()), p.here.unwrap_or(false)).await?)?)
+            hosts::assistant::get(app, &Owner::new(&p.profile_id, p.project_id.as_deref()), p.here.unwrap_or(false)).await
         }
         "assistant.send" => {
             let p: AssistantSendPayload = arg(payload)?;
             let owner = Owner::new(&p.profile_id, p.project_id.as_deref());
-            one(&assistant::wire(app, &assistant::send(app, &owner, &p.text, p.here.unwrap_or(false)).await?)?)
+            hosts::assistant::send(app, &owner, &p.text, p.here.unwrap_or(false)).await
         }
         "assistant.importMemory" => {
             let p: AssistantImportMemoryPayload = arg(payload)?;

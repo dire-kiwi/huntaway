@@ -1,11 +1,13 @@
 //! Who calls: the board's owner with its token, a paired device with its own, or a linked host.
 
 use std::collections::BTreeMap;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use serde_json::Value;
 
 use crate::app::App;
 use crate::error::{Error, Res};
+use crate::hosts::seal::{self, LINK_HEADER, SESSION_HEADER};
 use crate::platform::text::same_secret;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -26,7 +28,7 @@ pub struct Session {
 }
 
 pub const BOARD: &[&str] = &["read", "operate", "git", "terminal", "settings", "admin"];
-const DEVICE: &[&str] = &["read", "operate"];
+pub const DEVICE: &[&str] = &["read", "operate"];
 
 impl Session {
     pub fn new(kind: Kind, scopes: &[&str]) -> Self {
@@ -50,20 +52,26 @@ impl Session {
 
 /// A call's headers, their names in lowercase.
 #[derive(Clone, Debug, Default)]
-pub struct Headers(BTreeMap<String, String>);
+pub struct Headers {
+    given: BTreeMap<String, String>,
+    /// Which connection it came over, for what holds only on that one.
+    pub connection: u64,
+}
 
 impl Headers {
     pub fn of_http(headers: &axum::http::HeaderMap) -> Self {
-        Self(headers.iter().filter_map(|(k, v)| Some((k.as_str().to_ascii_lowercase(), v.to_str().ok()?.to_owned()))).collect())
+        static CONNECTION: AtomicU64 = AtomicU64::new(1);
+        let given = headers.iter().filter_map(|(k, v)| Some((k.as_str().to_ascii_lowercase(), v.to_str().ok()?.to_owned()))).collect();
+        Self { given, connection: CONNECTION.fetch_add(1, Ordering::Relaxed) }
     }
     pub fn get(&self, name: &str) -> Option<&str> {
-        self.0.get(name).map(String::as_str)
+        self.given.get(name).map(String::as_str)
     }
     pub fn set(&mut self, name: &str, value: &str) {
-        self.0.insert(name.to_ascii_lowercase(), value.to_owned());
+        self.given.insert(name.to_ascii_lowercase(), value.to_owned());
     }
     pub fn remove(&mut self, name: &str) {
-        self.0.remove(name);
+        self.given.remove(name);
     }
     /// Adds a request's own, which are a list of pairs.
     pub fn add(&mut self, pairs: &Value) {
@@ -81,6 +89,10 @@ impl Headers {
 }
 
 pub fn of(app: &App, headers: &Headers) -> Res<Session> {
+    let (link, sealed) = (headers.get(LINK_HEADER), headers.get(SESSION_HEADER));
+    if link.is_some() || sealed.is_some() {
+        return seal::open(&app.identity.token, link.unwrap_or_default(), sealed.unwrap_or_default()).ok_or(Error::Unauthorized);
+    }
     let given = headers.bearer().ok_or(Error::Unauthorized)?;
     if same_secret(given, &app.identity.token) {
         return Ok(Session::board());

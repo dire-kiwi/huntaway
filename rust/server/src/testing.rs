@@ -45,6 +45,8 @@ pub async fn board_with(change: impl FnOnce(&mut Config)) -> Board {
         task_tmp_root: Some(format!("{dir}/task-tmp")),
         more_env: vec![("GIT_SSH_COMMAND".into(), format!("{dir}/ssh")), ("GIT_SSH_VARIANT".into(), "ssh".into())],
         host: "127.0.0.1".into(),
+        // No host is looked for on the network a test runs on.
+        no_discovery: true,
         // Not there unless a test puts one there: nothing here runs the ones on this computer.
         gh_bin: format!("{dir}/gh"),
         claude_bin: format!("{dir}/claude"),

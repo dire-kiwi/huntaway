@@ -36,8 +36,12 @@ pub async fn relay(State(app): State<App>, Path(path): Path<Vec<String>>, reques
         };
         let offered = parts.headers.get(header::SEC_WEBSOCKET_PROTOCOL).and_then(|p| p.to_str().ok()).unwrap_or_default();
         let offered: Vec<String> = offered.split(',').map(str::trim).filter(|p| !p.is_empty()).map(str::to_owned).collect();
-        let Ok((space, chosen)) = ws::dial(&format!("ws://127.0.0.1:{port}{path}"), &offered, secs(15)).await else { return quiet() };
-        return upgrade.max_message_size(usize::MAX).max_frame_size(usize::MAX).protocols(chosen).on_upgrade(move |client| ws::pipe(client, space));
+        let Ok((space, chosen)) = ws::dial(&format!("ws://127.0.0.1:{port}{path}"), &offered, &[], secs(15)).await else { return quiet() };
+        return upgrade
+            .max_message_size(usize::MAX)
+            .max_frame_size(usize::MAX)
+            .protocols(chosen)
+            .on_upgrade(move |client| ws::pipe(client.into(), space.into(), None));
     }
     let mut asked = app.spaces.http.request(parts.method.clone(), format!("http://127.0.0.1:{port}{path}")).headers(request_headers(&parts.headers));
     if parts.method != Method::GET && parts.method != Method::HEAD {

@@ -1,7 +1,7 @@
 //! The server's log: a line on stderr for each thing worth knowing, with the module it is about. Telemetry follows it.
 
 use std::sync::atomic::{AtomicU8, Ordering};
-use std::sync::{Mutex, PoisonError};
+use std::sync::{LazyLock, Mutex, PoisonError};
 
 use tokio::sync::mpsc;
 
@@ -49,6 +49,13 @@ pub fn line(level: &'static str, module: &str, text: &str) {
     }
 }
 
+/// Whether to say too what is only of use when something is looked into: with `HUNTAWAY_DEBUG` set.
+pub static DEBUG: LazyLock<bool> = LazyLock::new(|| std::env::var_os("HUNTAWAY_DEBUG").is_some());
+
+#[macro_export]
+macro_rules! debug {
+    ($module:expr, $($arg:tt)+) => { if *$crate::platform::log::DEBUG { $crate::platform::log::line("info", $module, &format!($($arg)+)) } };
+}
 #[macro_export]
 macro_rules! info {
     ($module:expr, $($arg:tt)+) => { $crate::platform::log::line("info", $module, &format!($($arg)+)) };

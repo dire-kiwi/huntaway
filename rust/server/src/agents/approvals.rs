@@ -22,7 +22,7 @@ const LISTED: i64 = 200;
 const MAX_LISTED: i64 = 500;
 const COLUMNS: &str = "id, task_id, request_id, tool_name, summary, rule, decision, outcome, answered_by, created_at, decided_at";
 
-fn saved(c: &Connection, profile: &str) -> Res<Option<Rules>> {
+pub fn saved(c: &Connection, profile: &str) -> Res<Option<Rules>> {
     #[derive(Deserialize)]
     struct Saved {
         rules: Vec<ApprovalRule>,
@@ -32,7 +32,7 @@ fn saved(c: &Connection, profile: &str) -> Res<Option<Rules>> {
     let found = text.flatten().and_then(|t| serde_json::from_str::<Saved>(&t).ok());
     Ok(found.map(|s| Rules { rules: s.rules, expiry_minutes: s.expiry_minutes.unwrap_or(EXPIRY_MINUTES) }).filter(|r| r.expiry_minutes >= 0))
 }
-fn view(saved: Option<Rules>) -> ApprovalRulesView {
+pub fn view(saved: Option<Rules>) -> ApprovalRulesView {
     let is_default = saved.is_none();
     let Rules { rules, expiry_minutes } = saved.unwrap_or_else(rules::defaults);
     ApprovalRulesView {

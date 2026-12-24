@@ -28,6 +28,7 @@ pub enum Lock {
     Forward,
     Task,
     Run,
+    SshKey,
 }
 
 type Held = Arc<tokio::sync::Mutex<()>>;

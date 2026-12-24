@@ -50,13 +50,6 @@ pub async fn call(app: &App, session: &Session, headers: &Headers, name: &str, p
         }
         "host.defaultPrompts" => one(&json!({"start_prompt": DEFAULT_START, "review_prompt": DEFAULT_REVIEW, "merge_prompt": DEFAULT_MERGE})),
         "host.listDirs" => one(&folders::list(&app.config.home, payload["path"].as_str())?),
-        "devices.list" => one(&devices::list(app, session.device_id.clone())?),
-        "devices.startPairing" => one(&devices::start_pairing(app)),
-        "devices.stopPairing" => {
-            devices::stop_pairing(app);
-            nothing()
-        }
-        "devices.revoke" => one(&devices::revoke(app, &id)?),
 
         "profiles.list" => one(&app.read(|t| profiles::all(t))?),
         "profiles.create" => {
@@ -155,6 +148,7 @@ pub async fn call(app: &App, session: &Session, headers: &Headers, name: &str, p
             }
             one(&tasks::update(app, &p.id, &p.patch, &session.actor()).await?)
         }
+        _ if super::hosts::is_here(name) => Box::pin(super::hosts::call(app, session, headers, name, payload)).await,
         _ => Box::pin(super::threads::call(app, session, name, payload)).await,
     }
 }

@@ -83,7 +83,7 @@ fn built_in(app: &Inner) -> &[SkillRow] {
     })
 }
 /// The host's skills, with the board's own that none of them stands in for.
-fn global_skills(app: &Inner, c: &Connection) -> Res<Vec<SkillRow>> {
+pub fn global_skills(app: &Inner, c: &Connection) -> Res<Vec<SkillRow>> {
     let mut all = repo::skills(c, None)?;
     let own: Vec<_> = built_in(app).iter().filter(|b| !all.iter().any(|s| s.name == b.name)).cloned().collect();
     all.extend(own);
@@ -697,7 +697,7 @@ pub async fn remove_source(app: &Inner, id: &str) -> Res<()> {
 }
 
 /// Clones the sources that came without their files (from another host), and removes the clones of those that went.
-async fn catch_up(app: &Inner) -> Res<()> {
+pub async fn catch_up(app: &Inner) -> Res<()> {
     let sources = app.read(|t| repo::sources(t))?;
     for s in sources.iter().filter(|s| s.commit.as_deref() == Some("")) {
         if let Err(e) = update_source(app, &s.id).await {
