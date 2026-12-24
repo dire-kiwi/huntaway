@@ -133,6 +133,8 @@ pub enum Over {
     Agents(TaskRef),
     /// What another assistant knows, for this one's memory.
     Import(TaskRef),
+    /// What something in an interactive reply opened.
+    Reply(TaskRef, crate::interactive::Place),
     /// Which message to go back to, and how.
     Rewind(TaskRef),
     /// The tasks made from one prompt with this one, beside each other.
@@ -254,6 +256,7 @@ pub struct State {
     pub analytics: analytics::Ui,
     pub guide: guide::Ui,
     pub gallery: crate::gallery::Ui,
+    pub interactive: crate::interactive::Ui,
     pub learn: crate::learn::Ui,
     pub usage: Action,
     pub waker: Option<Waker>,
@@ -558,7 +561,7 @@ impl State {
                 | Over::Versions(t, _)
                 | Over::Briefs(t),
             ) => self.task(t).is_none(),
-            Some(Over::Compare(t) | Over::Context(t) | Over::Agents(t) | Over::Import(t) | Over::Rewind(t)) => self.task(t).is_none(),
+            Some(Over::Compare(t) | Over::Context(t) | Over::Agents(t) | Over::Import(t) | Over::Rewind(t) | Over::Reply(t, _)) => self.task(t).is_none(),
             Some(Over::ProjectMenu(host, id, _)) => self.project(host, id).is_none(),
             Some(Over::Ask(ask)) => ask.task().is_some_and(|t| self.task(t).is_none()),
             Some(Over::Held(m)) => self.task(&m.task).is_none(),

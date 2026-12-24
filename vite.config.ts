@@ -59,8 +59,9 @@ export default defineConfig({
   fmt: {
     printWidth: 160,
     semi: false,
-    // Recorded test data, kept as it was recorded; the plan and its spike are documents.
-    ignorePatterns: ["**/fixtures/**", "docs/plan/**", "pnpm-lock.yaml"],
+    // Recorded test data, kept as it was recorded, as is what packages/a2ui writes for the Rust crate; the plan and its
+    // spike are documents.
+    ignorePatterns: ["**/fixtures/**", "apps/android/crates/a2ui/data/**", "docs/plan/**", "pnpm-lock.yaml"],
   },
   lint: {
     // 97 Effect rules, every one at "error": correctness, anti-patterns and style.

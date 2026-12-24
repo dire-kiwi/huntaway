@@ -1,0 +1,710 @@
+[
+ {
+  "source": "root = Text(\"Hi\")",
+  "ok": true
+ },
+ {
+  "source": "surface(\"pick\")\nroot = Text(\"Hi\", \"caption\")",
+  "ok": true
+ },
+ {
+  "source": "surface(\"release-form\")\n$/form/title = \"v2\"\n$/form/notes = \"\"\n$/form/kinds = [\"patch\"]\nroot = Card(Column([title, notes, kinds, sure, row]))\ntitle = TextField(\"Title\", $/form/title, ?required(\"A title is needed.\"), ?length(3, 40, \"Between 3 and 40.\"))\nnotes = TextField(label=\"Notes\", value=$/form/notes, variant=\"longText\")\nkinds = ChoicePicker(label=\"Kind\", options=[\"patch\", \"minor\"], value=$/form/kinds, displayStyle=\"chips\")\nsure = CheckBox(\"I'm sure\", $/form/sure)\nrow = Row([Button(Text(\"Save\"), variant=\"primary\", action=Event(\"save\", {title: $/form/title, at: formatString(\"now ${/form/title}\")})), Button(Text(\"Site\"), action=openUrl(\"https://example.com\"))], justify=\"end\")",
+  "ok": true
+ },
+ {
+  "source": "surface(\"a\")\nroot = Choice(\"Which?\", [{label: \"Small\", value: \"small\"}, {label: \"Big\", value: \"big\"}], event=\"pick\", button=\"Go\", multiple=true)",
+  "ok": true
+ },
+ {
+  "source": "surface(\"a\")\nroot = Choice(\"Which?\", [\"Small\", \"Big\"])",
+  "ok": true
+ },
+ {
+  "source": "surface(\"a\")\nroot = Choice(\"Which?\", [\"One that is rather long to show as a chip\", \"b\", \"c\", \"d\", \"e\"])",
+  "ok": true
+ },
+ {
+  "source": "surface(\"a\")\nroot = Confirm(\"Merge?\", detail=\"Checks passed.\", confirm=\"Merge\", cancel=\"Not yet\", event=\"merge\")",
+  "ok": true
+ },
+ {
+  "source": "surface(\"a\")\nroot = Column([Choice(\"Q1\", [\"a\"]), Confirm(\"Sure?\")])",
+  "ok": true
+ },
+ {
+  "source": "surface(\"a\", update=true)\nroot = Choice(\"Again?\", [\"a\"])",
+  "error": "Surface not found for message: a"
+ },
+ {
+  "source": "surface(\"a\", update=true)\n$/x = 3",
+  "error": "Surface not found for message: a"
+ },
+ {
+  "source": "surface(\"a\", update=true)\n$/ = {x: 1}",
+  "error": "Surface not found for message: a"
+ },
+ {
+  "source": "surface(\"a\", update=true)\n$/ = 3",
+  "error": "Cannot assign a non-map value to the root data path '$/'."
+ },
+ {
+  "source": "surface(\"a\", sendDataModel=true)\nroot = Text(\"x\")",
+  "ok": true
+ },
+ {
+  "source": "surface(\"a\", extensions={b: 1})\nroot = Text(\"x\")",
+  "ok": true
+ },
+ {
+  "source": "surface(\"a\")\nroot = Text(\"x\")\nsurface(\"b\")\nroot = Text(\"y\")",
+  "ok": true
+ },
+ {
+  "source": "deleteSurface(\"a\")",
+  "ok": true
+ },
+ {
+  "source": "deleteSurface(surfaceId=\"a\")",
+  "ok": true
+ },
+ {
+  "source": "deleteSurface()",
+  "error": "deleteSurface() requires the id of the surface to delete."
+ },
+ {
+  "source": "surface(\"a\")\nroot = List(_template($/items, row), direction=\"horizontal\")\nrow = Text($name)\n$/items = [{name: \"One\"}, {name: \"Two\"}]",
+  "ok": true
+ },
+ {
+  "source": "surface(\"a\")\nroot = Column(_template($/items, Card(Text($name))))\n$/items = []",
+  "ok": true
+ },
+ {
+  "source": "surface(\"a\")\nroot = Tabs([{title: \"One\", child: Text(\"1\")}, {title: \"Two\", child: two}])\ntwo = Text(\"2\")",
+  "ok": true
+ },
+ {
+  "source": "surface(\"a\")\nroot = Modal(Button(Text(\"Open\"), action=Event(\"open\")), Text(\"Inside\"))",
+  "ok": true
+ },
+ {
+  "source": "surface(\"a\")\nroot = Slider(\"How many\", 1, 10, $/n)\n$/n = 4",
+  "ok": true
+ },
+ {
+  "source": "surface(\"a\")\nroot = Slider(max=10, value=$/n, label=\"N\", steps=5)\n$/n = 4",
+  "ok": true
+ },
+ {
+  "source": "surface(\"a\")\nroot = DateTimeInput($/when, enableDate=true, enableTime=true, label=\"When\")\n$/when = \"2026-01-02T03:04:05Z\"",
+  "ok": true
+ },
+ {
+  "source": "surface(\"a\")\nroot = Row([Icon(\"add\"), Divider(\"vertical\"), Image(\"https://example.com/a.png\", \"A picture\"), Video(\"https://example.com/a.mp4\"), AudioPlayer(\"https://example.com/a.mp3\", \"A sound\")])",
+  "ok": true
+ },
+ {
+  "source": "surface(\"a\")\nroot = Icon(\"nope\")",
+  "error": "Value 'nope' is not a valid enum choice for property 'name' of component 'Icon'. Allowed values are: ['accountCircle', 'add', 'arrowBack', 'arrowForward', 'attachFile', 'calendarToday', 'call', 'camera', 'check', 'close', 'delete', 'download', 'edit', 'event', 'error', 'fastForward', 'favorite', 'favoriteOff', 'folder', 'help', 'home', 'info', 'locationOn', 'lock', 'lockOpen', 'mail', 'menu', 'moreVert', 'moreHoriz', 'notificationsOff', 'notifications', 'pause', 'payment', 'person', 'phone', 'photo', 'play', 'print', 'refresh', 'rewind', 'search', 'send', 'settings', 'share', 'shoppingCart', 'skipNext', 'skipPrevious', 'star', 'starHalf', 'starOff', 'stop', 'upload', 'visibility', 'visibilityOff', 'volumeDown', 'volumeMute', 'volumeOff', 'volumeUp', 'warning']"
+ },
+ {
+  "source": "surface(\"a\")\nroot = Text(\"x\", weight=2)",
+  "ok": true
+ },
+ {
+  "source": "surface(\"a\")\nroot = Text(\"x\", 2)",
+  "ok": true
+ },
+ {
+  "source": "surface(\"a\")\nroot = Text(2)",
+  "error": "Validation failed for component 'Text' (root): text: Expected string, received number; text: Expected object, received number; text: Expected object, received number; text: Expected object, received number"
+ },
+ {
+  "source": "surface(\"a\")\nroot = Text(true)",
+  "error": "Validation failed for component 'Text' (root): text: Expected string, received boolean; text: Expected object, received boolean; text: Expected object, received boolean; text: Expected object, received boolean"
+ },
+ {
+  "source": "surface(\"a\")\nroot = Text([\"x\"])",
+  "error": "Validation failed for component 'Text' (root): text: Expected string, received array; text: Expected object, received array; text: Expected object, received array; text: Expected object, received array"
+ },
+ {
+  "source": "surface(\"a\")\nroot = Text({a: 1})",
+  "error": "Validation failed for component 'Text' (root): text: Either '@path' or 'path' must be provided."
+ },
+ {
+  "source": "surface(\"a\")\nroot = Text(\"x\", \"huge\")",
+  "error": "Value 'huge' is not a valid enum choice for property 'variant' of component 'Text'. Allowed values are: ['caption', 'body']"
+ },
+ {
+  "source": "surface(\"a\")\nroot = Text(\"x\", variant=$/v)",
+  "error": "Property 'variant' of component 'Text' does not support dynamic data bindings (paths)."
+ },
+ {
+  "source": "surface(\"a\")\nroot = Text(\"x\", colour=\"red\")",
+  "error": "Property 'colour' is not a valid property of component 'Text'."
+ },
+ {
+  "source": "surface(\"a\")\nroot = Text(\"x\", text=\"y\")",
+  "error": "Property 'text' of component 'Text' was provided multiple times."
+ },
+ {
+  "source": "surface(\"a\")\nroot = Text(\"x\", \"body\", 1, 2)",
+  "error": "Text takes at most 3 positional arguments (text, variant, weight), but component 'root' passes 4."
+ },
+ {
+  "source": "surface(\"a\")\nroot = Text(_, \"caption\")",
+  "error": "Validation failed for component 'Text' (root): text: Expected string, received undefined; text: Expected object, received undefined; text: Expected object, received undefined; text: Expected object, received undefined"
+ },
+ {
+  "source": "surface(\"a\")\nroot = Text()",
+  "error": "Component 'Text' is missing required property 'text'."
+ },
+ {
+  "source": "surface(\"a\")\nroot = Nope(\"x\")",
+  "error": "Component 'Nope' is not defined in the catalog."
+ },
+ {
+  "source": "surface(\"a\")\nroot = Text(nope(\"x\"))",
+  "error": "Function 'nope' is not defined in the catalog."
+ },
+ {
+  "source": "surface(\"a\")\nroot = Text(formatNumber($/n, 2, true))",
+  "ok": true
+ },
+ {
+  "source": "surface(\"a\")\nroot = Text(formatNumber(value=$/n, digits=2))",
+  "error": "Argument 'digits' is not a valid parameter of function 'formatNumber'."
+ },
+ {
+  "source": "surface(\"a\")\nroot = Text(formatNumber($/n, value=2))",
+  "error": "Argument 'value' of function 'formatNumber' was provided multiple times."
+ },
+ {
+  "source": "surface(\"a\")\nroot = Text(formatNumber(\"x\"))",
+  "error": "Validation failed for function 'formatNumber': value: Expected number, received string; value: Expected object, received string; value: Expected object, received string; value: Expected object, received string"
+ },
+ {
+  "source": "surface(\"a\")\nroot = Text(formatNumber())",
+  "error": "Validation failed for function 'formatNumber': value: Expected number, received undefined; value: Expected object, received undefined; value: Expected object, received undefined; value: Expected object, received undefined"
+ },
+ {
+  "source": "surface(\"a\")\nroot = Text(pluralize($/n, one=\"item\", other=\"items\"))",
+  "ok": true
+ },
+ {
+  "source": "surface(\"a\")\nroot = Card(missing)",
+  "error": "Component 'root' references non-existent component 'missing' in field 'child' (Dangling reference 'missing' in component 'root')"
+ },
+ {
+  "source": "surface(\"a\")\nroot = Card(Text(missing))",
+  "error": "Variable 'missing' is not assigned in surface."
+ },
+ {
+  "source": "surface(\"a\")\nroot = Column([missing, Text(\"x\")])",
+  "error": "Component 'root' references non-existent component 'missing' in field 'children[0]' (Dangling reference 'missing' in component 'root')"
+ },
+ {
+  "source": "surface(\"a\")\nroot = Column([a, a])\na = Text(\"x\")",
+  "ok": true
+ },
+ {
+  "source": "surface(\"a\")\nroot = Card(b)\nb = Card(root)",
+  "error": "Circular reference detected involving component 'b'"
+ },
+ {
+  "source": "surface(\"a\")\nroot = Card(root)",
+  "error": "Circular reference detected: Component 'root' references itself in field 'child' (Self-reference detected)"
+ },
+ {
+  "source": "surface(\"a\")\nroot = Text(\"x\")\nlost = Text(\"y\")",
+  "error": "Component 'lost' is not reachable from 'root' (Orphaned component 'lost' is not reachable from root)"
+ },
+ {
+  "source": "surface(\"a\")\nmain = Text(\"x\")",
+  "error": "Surface not found for message: a"
+ },
+ {
+  "source": "surface(\"a\")\nroot = Text(t)\nt = u\nu = \"words\"",
+  "ok": true
+ },
+ {
+  "source": "surface(\"a\")\nroot = Text(t)\nt = u\nu = t",
+  "error": "Variable 't' refers to itself through its own value."
+ },
+ {
+  "source": "surface(\"a\")\nroot = TextField(\"T\", $/t, ?email, ?regex(\"^a\", \"Starts with a.\"))",
+  "ok": true
+ },
+ {
+  "source": "surface(\"a\")\nroot = TextField(\"T\", $/t, ?numeric(1, 5))",
+  "ok": true
+ },
+ {
+  "source": "surface(\"a\")\nroot = TextField(\"T\", $/t, ?required($/other, \"Needs the other.\"))",
+  "ok": true
+ },
+ {
+  "source": "surface(\"a\")\nroot = TextField(\"T\", $/t, checks=[?required, ?email(\"No.\")])",
+  "ok": true
+ },
+ {
+  "source": "surface(\"a\")\nroot = TextField(\"T\", $/t, ?nope)",
+  "error": "Function 'nope' is not defined in the catalog."
+ },
+ {
+  "source": "surface(\"a\")\nroot = TextField(\"T\", $/t, ?length)",
+  "ok": true
+ },
+ {
+  "source": "surface(\"a\")\nroot = Text(\"x\", ?required)",
+  "error": "Component 'Text' does not accept checks."
+ },
+ {
+  "source": "surface(\"a\")\nroot = Button(Text(\"Go\"), action=Event(\"go\", {a: 1}), ?required($/x))",
+  "ok": true
+ },
+ {
+  "source": "surface(\"a\")\nroot = Button(Text(\"Go\"), Event(\"go\"))",
+  "error": "Component 'Button' is missing required property 'action'."
+ },
+ {
+  "source": "surface(\"a\")\nroot = Button(Text(\"Go\"), \"primary\", Event(\"go\", context={a: $/x}, userMessage=\"Hi\"))",
+  "ok": true
+ },
+ {
+  "source": "surface(\"a\")\nroot = Button(Text(\"Go\"), action=Event(\"go\", {a: 1}, context={b: 1}))",
+  "error": "Argument 'context' of function 'Event' was provided multiple times."
+ },
+ {
+  "source": "surface(\"a\")\nroot = Button(Text(\"Go\"), action=Event(\"go\", nope=1))",
+  "error": "Argument 'nope' is not a valid parameter of function 'Event'."
+ },
+ {
+  "source": "surface(\"a\")\nroot = Button(Text(\"Go\"), action=Event(1, 2, 3))",
+  "error": "Event accepts at most 2 positional arguments (name, context), got 3."
+ },
+ {
+  "source": "surface(\"a\")\nroot = Button(Text(\"Go\"), action=Event(\"go\", userMessage=3))",
+  "error": "Event userMessage must be a string, a $path data binding or a function call, got the number 3."
+ },
+ {
+  "source": "surface(\"a\")\nroot = Button(Text(\"Go\"), action=Event(3))",
+  "error": "Validation failed for component 'Button' (root): action.event.name: Expected string, received number; action.functionCall: Expected object, received undefined; action.functionCall: Expected object, received undefined; action: Unrecognized key(s) in object: 'event'"
+ },
+ {
+  "source": "surface(\"a\")\nroot = Button(Text(\"Go\"), action=\"go\")",
+  "error": "Validation failed for component 'Button' (root): action: Expected object, received string; action: Expected object, received string"
+ },
+ {
+  "source": "surface(\"a\")\nroot = Button(Text(\"Go\"))",
+  "error": "Component 'Button' is missing required property 'action'."
+ },
+ {
+  "source": "surface(\"a\")\nroot = Button(Text(\"Go\"), action=Event(\"go\", [{a: 1}, {b: 2}]))",
+  "ok": true
+ },
+ {
+  "source": "surface(\"a\")\nroot = ChoicePicker(options=[{label: \"A\"}], value=$/v)",
+  "error": "Validation failed for component 'ChoicePicker' (root): options.0.value: Expected string, received undefined"
+ },
+ {
+  "source": "surface(\"a\")\nroot = ChoicePicker(options=[{label: \"A\", value: \"a\", more: 1}], value=[\"a\"])",
+  "ok": true
+ },
+ {
+  "source": "surface(\"a\")\nroot = ChoicePicker(options=$/o, value=$/v)",
+  "error": "Property 'options' of component 'ChoicePicker' does not support dynamic data bindings (paths)."
+ },
+ {
+  "source": "surface(\"a\")\nroot = ChoicePicker(\"L\", options=[{label: $/l, value: \"a\"}], value=\"a\", filterable=\"yes\")",
+  "error": "Validation failed for component 'ChoicePicker' (root): value: Expected array, received string; value: Expected object, received string; value: Expected object, received string; value: Expected object, received string, filterable: Expected boolean, received string"
+ },
+ {
+  "source": "surface(\"a\")\nroot = Tabs([])",
+  "error": "Validation failed for component 'Tabs' (root): tabs: Array must contain at least 1 element(s)"
+ },
+ {
+  "source": "surface(\"a\")\nroot = Column(\"x\")",
+  "error": "Validation failed for component 'Column' (root): children: Expected array, received string; children: Expected object, received string"
+ },
+ {
+  "source": "surface(\"a\")\nroot = Column(Text(\"x\"))",
+  "error": "Validation failed for component 'Column' (root): children: Expected array, received string; children: Expected object, received string"
+ },
+ {
+  "source": "surface(\"a\")\nroot = Column([Text(\"x\")], justify=\"middle\")",
+  "error": "Value 'middle' is not a valid enum choice for property 'justify' of component 'Column'. Allowed values are: ['start', 'center', 'end', 'spaceBetween', 'spaceAround', 'spaceEvenly', 'stretch']"
+ },
+ {
+  "source": "surface(\"a\")\nroot = Text(\"x\", id=\"main\")",
+  "error": "Surface not found for message: a"
+ },
+ {
+  "source": "surface(\"a\")\nroot = Column([Text(\"x\", id=\"t\"), t])",
+  "ok": true
+ },
+ {
+  "source": "surface(\"a\")\nroot = Column([t, Text(\"x\", id=\"t\")])\nt = Text(\"y\")",
+  "error": "Generated inline component ID 't' collides with an existing component or variable ID."
+ },
+ {
+  "source": "surface(\"a\")\nroot = Text(\"x\", id=\"not an id\")",
+  "error": "Component id 'not an id' on 'Text' is not a valid UAX 31 identifier."
+ },
+ {
+  "source": "surface(\"a\")\nroot = Text(\"x\", id=\"\")",
+  "error": "id on component 'Text' must be a non-empty string."
+ },
+ {
+  "source": "surface(\"a\")\nroot = Text(\"x\", extensions={b: {c: 1}})",
+  "ok": true
+ },
+ {
+  "source": "surface(\"a\")\nroot = Text(\"x\", extensions=3)",
+  "error": "extensions on component 'Text' must be a map."
+ },
+ {
+  "source": "surface(\"a\")\nroot = Text(\"x\", catalogId=\"https://a2ui.org/catalogs/macros\")",
+  "error": "Component 'Text' is not in catalog 'https://a2ui.org/catalogs/macros'. It is defined in: 'https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json'."
+ },
+ {
+  "source": "surface(\"a\")\nroot = Text(\"x\", catalogId=\"nope\")",
+  "error": "Component 'Text' targets unknown catalog 'nope'. Active catalogs: 'https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json', 'https://a2ui.org/catalogs/macros'."
+ },
+ {
+  "source": "surface(\"a\", \"nope\")\nroot = Text(\"x\")",
+  "error": "surface() names catalog 'nope', but a surface names no catalog when several catalogs are active. Component and function names resolve across the active catalogs, or take catalogId=\"...\" when shared."
+ },
+ {
+  "source": "surface()",
+  "error": "surface() requires at least 1 argument: surface(\"surface_id\")."
+ },
+ {
+  "source": "surface(3)",
+  "error": "The first argument to surface() must be a string literal."
+ },
+ {
+  "source": "surface(\"a\", nope=1)\nroot = Text(\"x\")",
+  "error": "Unknown keyword argument 'nope' in surface()."
+ },
+ {
+  "source": "surface(\"a\", update=3)\nroot = Text(\"x\")",
+  "error": "The update argument to surface() must be a boolean."
+ },
+ {
+  "source": "openUrl(\"https://example.com\")",
+  "ok": true
+ },
+ {
+  "source": "surface(\"a\")\n$/a/b/0 = 1\n$/a/b/2 = 3\n$/a/c = \"x\"\nroot = Text($/a/c)",
+  "ok": true
+ },
+ {
+  "source": "surface(\"a\")\n$/a = 1\n$/a/b = 2\nroot = Text(\"x\")",
+  "error": "Cannot set path '$/a/b': segment 'a' is a primitive value."
+ },
+ {
+  "source": "surface(\"a\")\n$/a = [1]\n$/a/b = 2\nroot = Text(\"x\")",
+  "error": "Cannot use non-numeric segment 'b' on an array in path '$/a/b'."
+ },
+ {
+  "source": "surface(\"a\")\n$/a/99999 = 2\n$/a/0 = 1\nroot = Text(\"x\")",
+  "error": "Cannot set path '$/a/99999': array index '99999' exceeds maximum supported index (10000)."
+ },
+ {
+  "source": "surface(\"a\")\nroot = Text($/a~2b)",
+  "error": "Syntax error at line 2:15: token recognition error at: '~' (line 2) - Line 2, Col 15"
+ },
+ {
+  "source": "surface(\"a\")\n$/n = -1.50\n$/m = 1e3\n$/o = null\n$/p = true\nroot = Text(\"x\")",
+  "ok": true
+ },
+ {
+  "source": "surface(\"a\")\n$/s = r\"a\\n\"\n$/t = \"\"\"\n  Two \"lines\"\n  here\n\"\"\"\n$/u = \"\nx\n\"\n$/v = \"\\t\\q\\\\\"\nroot = Text(\"x\")",
+  "ok": true
+ },
+ {
+  "source": "# a comment\n// another\n-- and another\n/* and\n one */\nroot = Text(\"--not a comment\") -- after",
+  "ok": true
+ },
+ {
+  "source": "root = Column([\n  Text(\"a\"),\n  Text(\"b\"),\n])",
+  "ok": true
+ },
+ {
+  "source": "root = Col\numn([Text(\"a\")])",
+  "error": "Root target 'root' is not defined."
+ },
+ {
+  "source": "root = Column([a_long_\nname])\na_long_name = Text(\"x\")",
+  "ok": true
+ },
+ {
+  "source": "$/form/\ntitle = \"x\"\nroot = Text($/form/\ntitle)",
+  "ok": true
+ },
+ {
+  "source": "```\nroot = Text(\"fenced\")\n```",
+  "error": "Syntax error at line 1:0: token recognition error at: '`' (line 1) - Line 1, Col 0"
+ },
+ {
+  "source": "",
+  "error": "Root target 'root' is not defined."
+ },
+ {
+  "source": "# only a comment",
+  "error": "Root target 'root' is not defined."
+ },
+ {
+  "source": "\"a string\"",
+  "error": "Root target 'root' is not defined."
+ },
+ {
+  "source": "x = 3",
+  "error": "Root target 'root' is not defined."
+ },
+ {
+  "source": "root = \"words\"",
+  "error": "Root target 'root' is not defined."
+ },
+ {
+  "source": "root = Text(\"x\"); other = 3",
+  "ok": true
+ },
+ {
+  "source": "root = Text(\"half",
+  "error": "Syntax error at line 1:12: token recognition error at: '\"half' (line 1) - Line 1, Col 12"
+ },
+ {
+  "source": "root = Text(\"a\"))",
+  "error": "Failed to parse expression: Syntax error at line 1:16: extraneous input ')' expecting {<EOF>, '[', '{', '_', 'null', RAW_TRIPLE_STRING, TRIPLE_STRING, RAW_STRING, STANDARD_STRING, PATH, CHECK, NUMBER, BOOLEAN, IDENTIFIER} (line 1) - Line 1, Col 16"
+ },
+ {
+  "source": "root = Text(\"a\" \"b\")",
+  "error": "Failed to parse expression: Syntax error at line 1:16: extraneous input '\"b\"' expecting {',', ')'} (line 1) - Line 1, Col 16"
+ },
+ {
+  "source": "root = Text(",
+  "error": "Failed to parse expression: Syntax error at line 1:12: mismatched input '<EOF>' expecting {'[', '{', ')', '_', 'null', RAW_TRIPLE_STRING, TRIPLE_STRING, RAW_STRING, STANDARD_STRING, PATH, CHECK, NUMBER, BOOLEAN, IDENTIFIER} (line 1) - Line 1, Col 12"
+ },
+ {
+  "source": "root = ",
+  "error": "Failed to parse expression: Syntax error at line 1:7: mismatched input '<EOF>' expecting {'[', '{', '_', 'null', RAW_TRIPLE_STRING, TRIPLE_STRING, RAW_STRING, STANDARD_STRING, PATH, CHECK, NUMBER, BOOLEAN, IDENTIFIER} (line 1) - Line 1, Col 7"
+ },
+ {
+  "source": "root = [1,2",
+  "error": "Failed to parse expression: Syntax error at line 1:11: extraneous input '<EOF>' expecting {',', ']'} (line 1) - Line 1, Col 11"
+ },
+ {
+  "source": "root = {a 1}",
+  "error": "Failed to parse expression: Syntax error at line 1:10: missing ':' at '1' (line 1) - Line 1, Col 10"
+ },
+ {
+  "source": "root = {1:2}",
+  "error": "Failed to parse expression: Syntax error at line 1:8: mismatched input '1' expecting {'}', RAW_TRIPLE_STRING, TRIPLE_STRING, RAW_STRING, STANDARD_STRING, IDENTIFIER} (line 1) - Line 1, Col 8"
+ },
+ {
+  "source": "root == 3",
+  "error": "Failed to parse expression: Syntax error at line 1:6: extraneous input '=' expecting {'[', '{', '_', 'null', RAW_TRIPLE_STRING, TRIPLE_STRING, RAW_STRING, STANDARD_STRING, PATH, CHECK, NUMBER, BOOLEAN, IDENTIFIER} (line 1) - Line 1, Col 6"
+ },
+ {
+  "source": "root = )",
+  "error": "Failed to parse expression: Syntax error at line 1:7: mismatched input ')' expecting {'[', '{', '_', 'null', RAW_TRIPLE_STRING, TRIPLE_STRING, RAW_STRING, STANDARD_STRING, PATH, CHECK, NUMBER, BOOLEAN, IDENTIFIER} (line 1) - Line 1, Col 7"
+ },
+ {
+  "source": "root = Text(,)",
+  "error": "Failed to parse expression: Syntax error at line 1:12: extraneous input ',' expecting {'[', '{', ')', '_', 'null', RAW_TRIPLE_STRING, TRIPLE_STRING, RAW_STRING, STANDARD_STRING, PATH, CHECK, NUMBER, BOOLEAN, IDENTIFIER} (line 1) - Line 1, Col 12"
+ },
+ {
+  "source": "root = Text(a=)",
+  "error": "Failed to parse expression: Syntax error at line 1:14: mismatched input ')' expecting {'[', '{', '_', 'null', RAW_TRIPLE_STRING, TRIPLE_STRING, RAW_STRING, STANDARD_STRING, PATH, CHECK, NUMBER, BOOLEAN, IDENTIFIER} (line 1) - Line 1, Col 14"
+ },
+ {
+  "source": "{",
+  "error": "Failed to parse expression: Syntax error at line 1:1: mismatched input '<EOF>' expecting {'}', RAW_TRIPLE_STRING, TRIPLE_STRING, RAW_STRING, STANDARD_STRING, IDENTIFIER} (line 1) - Line 1, Col 1"
+ },
+ {
+  "source": "(",
+  "error": "Failed to parse expression: Syntax error at line 1:0: extraneous input '(' expecting {<EOF>, '[', '{', '_', 'null', RAW_TRIPLE_STRING, TRIPLE_STRING, RAW_STRING, STANDARD_STRING, PATH, CHECK, NUMBER, BOOLEAN, IDENTIFIER} (line 1) - Line 1, Col 0"
+ },
+ {
+  "source": "))",
+  "error": "Failed to parse expression: Syntax error at line 1:0: mismatched input ')' expecting {<EOF>, '[', '{', '_', 'null', RAW_TRIPLE_STRING, TRIPLE_STRING, RAW_STRING, STANDARD_STRING, PATH, CHECK, NUMBER, BOOLEAN, IDENTIFIER} (line 1) - Line 1, Col 0"
+ },
+ {
+  "source": "root = ?a(b=1)",
+  "error": "Failed to parse expression: Syntax error at line 1:11: mismatched input '=' expecting {',', ')'} (line 1) - Line 1, Col 11"
+ },
+ {
+  "source": "\"a\" = 3",
+  "error": "Failed to parse expression: Syntax error at line 1:4: extraneous input '=' expecting {<EOF>, '[', '{', '_', 'null', RAW_TRIPLE_STRING, TRIPLE_STRING, RAW_STRING, STANDARD_STRING, PATH, CHECK, NUMBER, BOOLEAN, IDENTIFIER} (line 1) - Line 1, Col 4"
+ },
+ {
+  "source": "root = & 3",
+  "error": "Syntax error at line 1:7: token recognition error at: '&' (line 1) - Line 1, Col 7"
+ },
+ {
+  "source": "Text(\"5\" tall\")\nx = 1",
+  "error": "Syntax error at line 1:13: token recognition error at: '\")\nx = 1' (line 1) - Line 1, Col 13"
+ },
+ {
+  "source": "root = a.b",
+  "error": "Syntax error at line 1:8: token recognition error at: '.b' (line 1) - Line 1, Col 8"
+ },
+ {
+  "source": "root = Text('a')",
+  "error": "Syntax error at line 1:12: token recognition error at: ''' (line 1) - Line 1, Col 12"
+ },
+ {
+  "source": "surface(\"a\"\nroot = Text(\"b\")",
+  "error": "Failed to parse expression: Syntax error at line 2:0: mismatched input 'root' expecting {',', ')'} (line 2) - Line 2, Col 0"
+ },
+ {
+  "source": "root = foo(1, 2, 3 4 5)",
+  "error": "Failed to parse expression: Syntax error at line 1:19: extraneous input '4' expecting {',', ')'} (line 1) - Line 1, Col 19"
+ },
+ {
+  "source": "root = {\"a\": 1 \"b\": 2}",
+  "error": "Failed to parse expression: Syntax error at line 1:15: mismatched input '\"b\"' expecting {',', '}'} (line 1) - Line 1, Col 15"
+ },
+ {
+  "source": "root = [1 2]",
+  "error": "Failed to parse expression: Syntax error at line 1:10: extraneous input '2' expecting {',', ']'} (line 1) - Line 1, Col 10"
+ },
+ {
+  "source": "root = ?",
+  "error": "Syntax error at line 1:7: token recognition error at: '?' (line 1) - Line 1, Col 7"
+ },
+ {
+  "source": "root = Text(\"x\")\nété = Text(\"y\")",
+  "error": "Component 'été' is not reachable from 'root' (Orphaned component 'été' is not reachable from root)"
+ },
+ {
+  "source": "root = Text(1e999)",
+  "error": "Root target 'root' is not defined."
+ },
+ {
+  "source": "root = Button(Text(\"x\"), action=Event(\"a\"), checks=[?not(not(not(not(not(not(true))))))])",
+  "error": "Recursion limit exceeded: functionCall depth > 5"
+ },
+ {
+  "source": "root = Card(Card(Card(Card(Card(Card(Card(Card(Card(Card(Card(Card(Card(Card(Card(Card(Card(Card(Card(Card(Text(\"deep\")))))))))))))))))))))",
+  "ok": true
+ },
+ {
+  "source": "root = Card(Card(Card(Card(Card(Card(Card(Card(Card(Card(Card(Card(Card(Card(Card(Card(Card(Card(Card(Card(Card(Card(Card(Card(Card(Card(Card(Card(Card(Card(Card(Card(Card(Card(Card(Card(Card(Card(Card(Card(Card(Card(Card(Card(Card(Card(Card(Card(Card(Card(Card(Text(\"deep\"))))))))))))))))))))))))))))))))))))))))))))))))))))",
+  "error": "Global recursion limit exceeded: logical depth > 50"
+ },
+ {
+  "source": "$/a = [[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[1]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]\nroot = Text(\"x\")",
+  "error": "Global recursion limit exceeded: Depth > 50"
+ },
+ {
+  "source": "root = Text(\"x\")\ndeleteSurface(\"gone\")",
+  "ok": true
+ },
+ {
+  "source": "surface(\"a\")\nroot = Text(\"x\")\ndeleteSurface(\"a\")\nsurface(\"a\")\nroot = Text(\"y\")",
+  "ok": true
+ },
+ {
+  "source": "surface(\"a\")\nroot = Text(\"x\")\nsurface(\"a\", update=true)\nroot = Card(t)\nt = Text(\"y\")",
+  "ok": true
+ },
+ {
+  "source": "root = Slider(value=$/n, max=\"ten\")",
+  "error": "Validation failed for component 'Slider' (root): max: Expected number, received string"
+ },
+ {
+  "source": "root = Slider(value=$/n, max=10, steps=1.5)",
+  "error": "Validation failed for component 'Slider' (root): steps: Expected integer, received float"
+ },
+ {
+  "source": "root = Text(\"x\", weight=\"wide\")",
+  "error": "Validation failed for component 'Text' (root): weight: Expected number, received string"
+ },
+ {
+  "source": "root = Image(\"https://example.com/a.png\", weight=2)",
+  "ok": true
+ },
+ {
+  "source": "root = Icon(\"star\")",
+  "ok": true
+ },
+ {
+  "source": "root = Icon(\"starry\")",
+  "error": "Value 'starry' is not a valid enum choice for property 'name' of component 'Icon'. Allowed values are: ['accountCircle', 'add', 'arrowBack', 'arrowForward', 'attachFile', 'calendarToday', 'call', 'camera', 'check', 'close', 'delete', 'download', 'edit', 'event', 'error', 'fastForward', 'favorite', 'favoriteOff', 'folder', 'help', 'home', 'info', 'locationOn', 'lock', 'lockOpen', 'mail', 'menu', 'moreVert', 'moreHoriz', 'notificationsOff', 'notifications', 'pause', 'payment', 'person', 'phone', 'photo', 'play', 'print', 'refresh', 'rewind', 'search', 'send', 'settings', 'share', 'shoppingCart', 'skipNext', 'skipPrevious', 'star', 'starHalf', 'starOff', 'stop', 'upload', 'visibility', 'visibilityOff', 'volumeDown', 'volumeMute', 'volumeOff', 'volumeUp', 'warning']"
+ },
+ {
+  "source": "root = Icon($/icon)",
+  "ok": true
+ },
+ {
+  "source": "root = Icon({svgPath: \"M0 0\"})",
+  "ok": true
+ },
+ {
+  "source": "root = Text(formatDate(\"2026-01-01\"))",
+  "error": "Validation failed for function 'formatDate': format: Expected string, received undefined; format: Expected object, received undefined; format: Expected object, received undefined; format: Expected object, received undefined"
+ },
+ {
+  "source": "root = Text(formatDate(null, \"yyyy\"))",
+  "error": "Validation failed for function 'formatDate': value: Expected string, received undefined; value: Expected number, received undefined; value: Expected boolean, received undefined; value: Expected array, received undefined; value: Expected object, received undefined; value: Expected object, received undefined; value: Expected object, received undefined; value: Expected object, received undefined"
+ },
+ {
+  "source": "root = Text(length(\"x\", 1.5))",
+  "error": "Validation failed for function 'length': min: Expected integer, received float"
+ },
+ {
+  "source": "root = Text(and([true]))",
+  "error": "Validation failed for function 'and': values: Array must contain at least 2 element(s)"
+ },
+ {
+  "source": "root = Text(and([\"x\", true]))",
+  "error": "Validation failed for function 'and': values.0: Expected boolean, received string; values.0: Expected object, received string; values.0: Expected object, received string; values.0: Expected object, received string"
+ },
+ {
+  "source": "root = Modal(Button(Text(\"Open\"), action=Event(\"o\")), Text(\"In it\"))",
+  "ok": true
+ },
+ {
+  "source": "root = Column([\"a\", 3])",
+  "error": "Validation failed for component 'Column' (root): children.1: Expected string, received number; children: Expected object, received array"
+ },
+ {
+  "source": "root = Column({path: 3})",
+  "error": "Validation failed for component 'Column' (root): children: Expected array, received object; children.componentId: Expected string, received undefined; children.path: Expected string, received number"
+ },
+ {
+  "source": "root = Tabs([{title: \"One\", child: Text(\"1\")}, {title: \"Two\"}])",
+  "error": "Validation failed for component 'Tabs' (root): tabs.1.child: Expected string, received undefined"
+ },
+ {
+  "source": "root = Text(\"x\", extensions={\"@nope\": 1})",
+  "error": "Extension key '@nope' on component 'Text' is not a valid UAX 31 identifier."
+ },
+ {
+  "source": "root = Text({\"@nope\": 1})",
+  "error": "Validation failed for component 'Text' (root): text: Either '@path' or 'path' must be provided."
+ },
+ {
+  "source": "root = Button(Text(\"x\"), action={event: {name: \"a\", more: 1}})",
+  "error": "Validation failed for component 'Button' (root): action.event: Unrecognized key(s) in object: 'more'"
+ },
+ {
+  "source": "root = Button(Text(\"x\"), action={other: 1})",
+  "error": "Validation failed for component 'Button' (root): action.event: Expected object, received undefined; action: Unrecognized key(s) in object: 'other'; action.functionCall: Expected object, received undefined; action.functionCall: Expected object, received undefined; action: Unrecognized key(s) in object: 'other'"
+ },
+ {
+  "source": "root = Button(Text(\"x\"), action={functionCall: openUrl(\"https://example.com\")})",
+  "error": "Validation failed for component 'Button' (root): action.functionCall: Either '@call' or 'call' must be provided."
+ },
+ {
+  "source": "root = Choice(\"Q?\", [\"a\"], button=3)",
+  "error": "Validation failed for component 'Choice' (root): button: Expected string, received number"
+ },
+ {
+  "source": "root = Choice(formatString(\"Which, ${/n}?\"), [\"a\"])",
+  "ok": true
+ }
+]

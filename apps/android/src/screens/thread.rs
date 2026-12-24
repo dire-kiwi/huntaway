@@ -249,8 +249,8 @@ fn bubble(it: &Item) -> El {
 
 fn said(reply: &str, width: f32) -> El {
     let parts = segments(reply).into_iter().map(|part| match part {
-        Segment::Markdown { text, offset } => markdown::view(text, width - 2.0 * space::LG, false).key(format!("md@{offset}")),
-        Segment::A2ui { offset, .. } => text("An interactive reply: open the task on the board in a browser to use it.")
+        Segment::Markdown { text, offset } => markdown::view(&text, width - 2.0 * space::LG, false).key(format!("md@{offset}")),
+        Segment::Block { offset, .. } => text("An interactive reply: open the task on the board in a browser to use it.")
             .key(format!("a2ui@{offset}"))
             .font(type_::FAINT.italic())
             .color(theme::faint())

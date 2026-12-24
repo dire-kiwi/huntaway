@@ -25,7 +25,7 @@ fn view(items: Value, requests: Value) -> ThreadView {
     }
 }
 
-fn put(s: &mut State, items: Value, requests: Value) {
+pub(super) fn put(s: &mut State, items: Value, requests: Value) {
     opened(s, |_| {});
     s.threads.insert(task_ref(TASK), Arc::new(view(items, requests)));
 }

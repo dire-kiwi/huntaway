@@ -302,6 +302,10 @@ pub(crate) const SCENES: &[Scene] = &[
     ("thread-suggested", talk::suggested),
     ("thread-late", talk::late),
     ("thread-made", talk::made),
+    ("reply-form", replies::form),
+    ("reply-cards", replies::cards),
+    ("reply-dialog", replies::dialog),
+    ("reply-stands", replies::stands),
     ("google-missing", talk::google_missing),
     ("google-connected", talk::google_connected),
     ("composer-commands", talk::commands),
@@ -545,6 +549,7 @@ mod panes;
 mod parts;
 mod profiles;
 pub mod project;
+pub(crate) mod replies;
 pub(crate) mod routines;
 mod settings;
 mod talk;

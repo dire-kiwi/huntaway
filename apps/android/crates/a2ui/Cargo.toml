@@ -1,0 +1,13 @@
+[package]
+name = "huntaway-a2ui"
+description = "A2UI Express in agents' replies: read, checked and resolved, for the apps and the server"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+indexmap = "2"
+regex = { version = "1", default-features = false, features = ["std", "unicode-gencat", "unicode-perl", "perf-literal"] }
+# `preserve_order`: a component's properties, an event's context and a data model keep the order they were written in, as
+# in JavaScript. The version is the client crate's, for its reason.
+serde_json = { version = ">=1.0.140, <1.0.147", features = ["preserve_order"] }

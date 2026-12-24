@@ -50,8 +50,9 @@ apps/
     src/state/            the registry, the board kept in the keychain, actions
     tests/                the pure logic's (Vitest, Node)
   android/                the apps on Rune, in Rust: the phone's (HE-177), in a Cargo workspace of its own (its README.md)
+    crates/a2ui/          huntaway-a2ui: packages/a2ui in Rust, held to it by fixtures that its tests write; no UI
     crates/client/        huntaway-client: the board's RPC, reducers and both apps' pure rules; no UI
-    crates/desktop/       huntaway-desktop: the desktop app's first slice, the board and a task's thread (HE-179)
+    crates/desktop/       huntaway-desktop: the desktop app, drawn by Rune (HE-179)
     crates/platform/      huntaway-platform: what Rune doesn't draw (web views, dictation), over JNI
     src/                  the screens, drawn with Rune; android/ the Kotlin and resources beside them
 packages/

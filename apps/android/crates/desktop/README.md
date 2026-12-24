@@ -1,7 +1,8 @@
 # Huntaway on your desktop, drawn natively
 
-`huntaway-desktop` is a first slice of the desktop app as one Rust program on [Rune](https://github.com/anomalyco/rune):
-the web board's columns and a task's thread, with no browser in it. It sits beside the Electron app
+`huntaway-desktop` is the desktop app as one Rust program on [Rune](https://github.com/anomalyco/rune), with no browser
+in it: the board, a task with its thread, changes, files and terminals, the assistants, Settings, workflows, analytics,
+the guide and learning. It sits beside the Electron app
 ([apps/desktop](../../../desktop)) and replaces nothing. The web app ([apps/web](../../../web)) says how it looks, what
 it says and what its keys do.
 
@@ -17,6 +18,7 @@ src/sidebar.rs     profiles, projects, the search for one, "This app"
 src/board.rs       the columns, the cards, and what moving one does
 src/task.rs        a task over the board or beside it; thread.rs, tools.rs, requests.rs and composer.rs are its thread
 src/changes.rs     a task's changes and the comments on them; code.rs its files; tree.rs the files beside either
+src/interactive.rs the forms, buttons and cards an agent puts in a reply (A2UI), over the crate ../a2ui
 src/terminal.rs    a task's terminal and its host's tools; vt.rs is the screen, vt_input.rs what keys and mouse send
 src/automations.rs a routine or an automation: its line, its runs and the dialog it is written in, over src/form.rs
 src/routines.rs    an assistant's routines; src/brief.rs, what it writes each morning
@@ -26,6 +28,11 @@ src/page.rs        what the window shows, a board or an assistant, and where eac
 src/sidebar.rs     the sidebar; projects.rs its menus, groups and search; inbox.rs the threads there in their place
 src/setup.rs       what a project shows until its folder can have worktrees; plugins.rs the pages of plugins
 src/compare.rs     the tasks made from one prompt, beside each other
+src/settings.rs    Settings and its tabs, in src/settings/; project.rs and add_project.rs a project's own
+src/flows.rs       workflows and the canvas they are edited on (graph.rs)
+src/analytics.rs   what was used and what the disk holds; usage.rs the accounts' limits in the sidebar
+src/learn.rs       the subjects that are learnt, in src/learn/; gallery.rs a project's images; guide.rs the guide
+src/notify.rs      the system's notifications
 src/saved.rs       what is written and not sent, in a file only you can read, for the next launch
 src/connect.rs     finding a board and pairing with it; keep.rs keeps its link in the system's keyring
 src/ui.rs          the building blocks; theme.rs the colours, icons.rs the icons (Lucide's, assets/LICENSE-lucide)
@@ -91,10 +98,9 @@ Shift+Insert paste, and Shift+Page Up and Page Down scroll it. Hold Shift to sel
 
 ## What differs from the web app
 
-Not here yet: settings, the editor of workflows, Analytics, the Guide and the triage view. Of what is
-here:
+The triage view, a placeholder on the web, isn't here. Of what is:
 
-- It has a light look. The web app is dark only. "This app" at the foot of the sidebar picks it, in place of Settings.
+- It has a light look. The web app is dark only. "This app" at the foot of the sidebar picks it.
 - Search lists what it finds in a menu under its field.
 - The board has no lasso. A stack's card is dragged by its tasks, not by the notes on
   what it is stacked on.
@@ -103,7 +109,10 @@ here:
 - New task's list of what completes a word is under what is written, not at the caret. A task that a closed dialog's host
   refused is what the dialog opens with next.
 - Rune draws no HTML: a page an agent drew opens in the system's browser, in the sandbox that the web board has it in,
-  and a mail written in HTML is shown as text. Interactive replies (A2UI) aren't drawn yet.
+  and a mail written in HTML is shown as text.
+- In an interactive reply, a picture, a film or a sound on the web is a link, as it is there; one that comes in the reply
+  itself is drawn when it is a picture, and is a link that does nothing otherwise. A date is written
+  (`2026-11-20T09:30`), not picked. The dialog a card opens has a title and a button that closes it.
 - A plan is drawn from the parts that plans are made of, its diagrams with Rune's own Mermaid. Of an artifact, and of a
   plan that is a page of its own, the text is shown, with a button that opens it in the browser. A question of a plan is
   read there and answered in the thread. A link to a document of the board opens in the browser.

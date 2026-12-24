@@ -27,6 +27,7 @@ mod panes;
 mod parts;
 mod profiles;
 mod project;
+mod replies;
 mod routines;
 mod settings;
 mod talk;
@@ -1408,7 +1409,8 @@ fn a_real_board_is_used_and_forgotten() {
     menu_at(&mut rt, x, y);
     choose(&mut rt, "move", "move/To do");
     until(&mut rt, &wakes, "the move", |rt| status(rt, &plain) == Some(Status::Todo));
-    assert_eq!(ask("tasks.get", json!({ "id": plain.id }))["status"], "todo");
+    // The card is there before the host has said yes.
+    until(&mut rt, &wakes, "the move on the board", |_| ask("tasks.get", json!({ "id": plain.id }))["status"] == "todo");
 
     // A permission, a question and a plan, each answered in its thread.
     let permission = make("Ask me for permission", "fake-ask-permission");
@@ -1438,6 +1440,18 @@ fn a_real_board_is_used_and_forgotten() {
             escape(&mut rt);
         }
     }
+
+    // A form in a reply, whose button the agent answers by drawing it again.
+    let form = make("Show me a form", "fake-a2ui");
+    until(&mut rt, &wakes, "the form's task", |rt| rt.state.task(&form).is_some());
+    rt.state.open_task(form);
+    until(&mut rt, &wakes, "the form", |rt| shows(rt, "Name the task"));
+    let button = shown(&rt).into_iter().find(|e| e.accessible_name.as_deref() == Some("Save") && e.role == "button");
+    click(&mut rt, &button.and_then(|e| e.key).expect("Save"));
+    until(&mut rt, &wakes, "what came of it", |rt| shows(rt, "Interactive reply updated below") && shows(rt, r#"Got {"name":"save""#));
+    assert!(shows(&rt, "Clicked “Save”"));
+    escape(&mut rt);
+
     click(&mut rt, "app-menu-trigger");
     click(&mut rt, "disconnect");
     click(&mut rt, "disconnect/go");

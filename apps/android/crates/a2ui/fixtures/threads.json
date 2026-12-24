@@ -1,0 +1,869 @@
+[
+ [
+  {
+   "entries": [
+    {
+     "kind": "block",
+     "key": "m1@0",
+     "source": "surface(\"pick\")\nroot = Button(Text(\"A\"), action=Event(\"a\", {n: 1}))"
+    }
+   ],
+   "views": [
+    {
+     "ok": true,
+     "surfaces": [
+      {
+       "id": "pick",
+       "answered": false,
+       "sending": false
+      }
+     ],
+     "superseded": false,
+     "removed": false
+    }
+   ],
+   "data": [
+    {
+     "id": "pick",
+     "data": {}
+    }
+   ]
+  },
+  {
+   "entries": [
+    {
+     "kind": "block",
+     "key": "m1@0",
+     "source": "surface(\"pick\")\nroot = Button(Text(\"A\"), action=Event(\"a\", {n: 1}))"
+    },
+    {
+     "kind": "action",
+     "key": "m2#0",
+     "surfaceId": "pick"
+    }
+   ],
+   "views": [
+    {
+     "ok": true,
+     "surfaces": [
+      {
+       "id": "pick",
+       "answered": true,
+       "sending": false
+      }
+     ],
+     "superseded": false,
+     "removed": false
+    }
+   ],
+   "data": [
+    {
+     "id": "pick",
+     "data": {}
+    }
+   ]
+  },
+  {
+   "entries": [
+    {
+     "kind": "block",
+     "key": "m1@0",
+     "source": "surface(\"pick\")\nroot = Button(Text(\"A\"), action=Event(\"a\", {n: 1}))"
+    },
+    {
+     "kind": "action",
+     "key": "m2#0",
+     "surfaceId": "pick"
+    },
+    {
+     "kind": "block",
+     "key": "m3@0",
+     "source": "surface(\"pick\", update=true)\nroot = Text(\"Picked A\")"
+    }
+   ],
+   "views": [
+    {
+     "ok": true,
+     "surfaces": [],
+     "superseded": true,
+     "removed": false
+    },
+    {
+     "ok": true,
+     "surfaces": [
+      {
+       "id": "pick",
+       "answered": false,
+       "sending": false
+      }
+     ],
+     "superseded": false,
+     "removed": false
+    }
+   ],
+   "data": [
+    {
+     "id": "pick",
+     "data": {}
+    }
+   ]
+  }
+ ],
+ [
+  {
+   "entries": [
+    {
+     "kind": "block",
+     "key": "m1@0",
+     "source": "surface(\"pick\")\nroot = Button(Text(\"A\"), action=Event(\"a\", {n: 1}))"
+    },
+    {
+     "kind": "block",
+     "key": "m3@0",
+     "source": "deleteSurface(\"pick\")"
+    }
+   ],
+   "views": [
+    {
+     "ok": true,
+     "surfaces": [],
+     "superseded": false,
+     "removed": true
+    },
+    {
+     "ok": true,
+     "surfaces": [],
+     "superseded": false,
+     "removed": false
+    }
+   ],
+   "data": []
+  },
+  {
+   "entries": [
+    {
+     "kind": "block",
+     "key": "m1@0",
+     "source": "surface(\"pick\")\nroot = Button(Text(\"A\"), action=Event(\"a\", {n: 1}))"
+    },
+    {
+     "kind": "block",
+     "key": "m3@0",
+     "source": "deleteSurface(\"pick\")"
+    },
+    {
+     "kind": "block",
+     "key": "m4@0",
+     "source": "surface(\"pick\")\nroot = Button(Text(\"A\"), action=Event(\"a\", {n: 1}))"
+    }
+   ],
+   "views": [
+    {
+     "ok": true,
+     "surfaces": [],
+     "superseded": true,
+     "removed": false
+    },
+    {
+     "ok": true,
+     "surfaces": [],
+     "superseded": false,
+     "removed": false
+    },
+    {
+     "ok": true,
+     "surfaces": [
+      {
+       "id": "pick",
+       "answered": false,
+       "sending": false
+      }
+     ],
+     "superseded": false,
+     "removed": false
+    }
+   ],
+   "data": [
+    {
+     "id": "pick",
+     "data": {}
+    }
+   ]
+  }
+ ],
+ [
+  {
+   "entries": [
+    {
+     "kind": "block",
+     "key": "m1@0",
+     "source": "root = Nope(\"x\")"
+    },
+    {
+     "kind": "block",
+     "key": "m2@0",
+     "source": "root = Text(\"ok\")"
+    }
+   ],
+   "views": [
+    {
+     "ok": false,
+     "error": "Component 'Nope' is not defined in the catalog."
+    },
+    {
+     "ok": true,
+     "surfaces": [
+      {
+       "id": "reply-m2@0",
+       "answered": false,
+       "sending": false
+      }
+     ],
+     "superseded": false,
+     "removed": false
+    }
+   ],
+   "data": [
+    {
+     "id": "reply-m2@0",
+     "data": {}
+    }
+   ]
+  }
+ ],
+ [
+  {
+   "entries": [
+    {
+     "kind": "block",
+     "key": "m3@0",
+     "source": "surface(\"pick\", update=true)\nroot = Text(\"Picked A\")"
+    }
+   ],
+   "views": [
+    {
+     "ok": false,
+     "error": "Surface not found for message: pick",
+     "missing": "pick"
+    }
+   ],
+   "data": []
+  },
+  {
+   "entries": [
+    {
+     "kind": "block",
+     "key": "m1@0",
+     "source": "surface(\"pick\")\nroot = Button(Text(\"A\"), action=Event(\"a\", {n: 1}))"
+    },
+    {
+     "kind": "block",
+     "key": "m3@0",
+     "source": "surface(\"pick\", update=true)\nroot = Text(\"Picked A\")"
+    }
+   ],
+   "views": [
+    {
+     "ok": true,
+     "surfaces": [],
+     "superseded": true,
+     "removed": false
+    },
+    {
+     "ok": true,
+     "surfaces": [
+      {
+       "id": "pick",
+       "answered": false,
+       "sending": false
+      }
+     ],
+     "superseded": false,
+     "removed": false
+    }
+   ],
+   "data": [
+    {
+     "id": "pick",
+     "data": {}
+    }
+   ]
+  }
+ ],
+ [
+  {
+   "entries": [
+    {
+     "kind": "block",
+     "key": "m1@0",
+     "source": "surface(\"pick\")\nroot = Button(Text(\"A\"), action=Event(\"a\", {n: 1}))"
+    },
+    {
+     "kind": "block",
+     "key": "m2@0",
+     "source": "surface(\"pick\")\nroot = Button(Text(\"A\"), action=Event(\"a\", {n: 1}))"
+    }
+   ],
+   "views": [
+    {
+     "ok": true,
+     "surfaces": [
+      {
+       "id": "pick",
+       "answered": false,
+       "sending": false
+      }
+     ],
+     "superseded": false,
+     "removed": false
+    },
+    {
+     "ok": false,
+     "error": "Surface pick already exists."
+    }
+   ],
+   "data": [
+    {
+     "id": "pick",
+     "data": {}
+    }
+   ]
+  }
+ ],
+ [
+  {
+   "entries": [
+    {
+     "kind": "block",
+     "key": "m1@0",
+     "source": "surface(\"pick\")\nroot = Button(Text(\"A\"), action=Event(\"a\", {n: 1}))"
+    },
+    {
+     "kind": "block",
+     "key": "m2@0",
+     "source": "surface(\"pick\", update=true)\n$/x = {y: [1, 2]}"
+    }
+   ],
+   "views": [
+    {
+     "ok": true,
+     "surfaces": [],
+     "superseded": true,
+     "removed": false
+    },
+    {
+     "ok": true,
+     "surfaces": [
+      {
+       "id": "pick",
+       "answered": false,
+       "sending": false
+      }
+     ],
+     "superseded": false,
+     "removed": false
+    }
+   ],
+   "data": [
+    {
+     "id": "pick",
+     "data": {
+      "x": {
+       "y": [
+        1,
+        2
+       ]
+      }
+     }
+    }
+   ]
+  }
+ ],
+ [
+  {
+   "entries": [
+    {
+     "kind": "block",
+     "key": "m1@0",
+     "source": "surface(\"a\")\nroot = Text(\"x\")\nsurface(\"b\")\nroot = Text(\"y\")"
+    },
+    {
+     "kind": "block",
+     "key": "m2@0",
+     "source": "surface(\"b\", update=true)\nroot = Text(\"z\")"
+    }
+   ],
+   "views": [
+    {
+     "ok": true,
+     "surfaces": [
+      {
+       "id": "a",
+       "answered": false,
+       "sending": false
+      }
+     ],
+     "superseded": false,
+     "removed": false
+    },
+    {
+     "ok": true,
+     "surfaces": [
+      {
+       "id": "b",
+       "answered": false,
+       "sending": false
+      }
+     ],
+     "superseded": false,
+     "removed": false
+    }
+   ],
+   "data": [
+    {
+     "id": "a",
+     "data": {}
+    },
+    {
+     "id": "b",
+     "data": {}
+    }
+   ]
+  }
+ ],
+ [
+  {
+   "entries": [
+    {
+     "kind": "block",
+     "key": "m1@0",
+     "source": "surface(\"c\")\nroot = Choice(\"Q?\", [{label: \"A\", value: 3}])"
+    },
+    {
+     "kind": "block",
+     "key": "m2@0",
+     "source": "surface(\"c\")\nroot = Text(\"x\")"
+    }
+   ],
+   "views": [
+    {
+     "ok": false,
+     "error": "Validation failed for component 'Choice' (root): options.0.value: Expected string, received number"
+    },
+    {
+     "ok": true,
+     "surfaces": [
+      {
+       "id": "c",
+       "answered": false,
+       "sending": false
+      }
+     ],
+     "superseded": false,
+     "removed": false
+    }
+   ],
+   "data": [
+    {
+     "id": "c",
+     "data": {}
+    }
+   ]
+  }
+ ],
+ [
+  {
+   "entries": [
+    {
+     "kind": "block",
+     "key": "m1@0",
+     "source": "surface(\"c\")\nroot = Column([a])\na = Text(\"x\")"
+    },
+    {
+     "kind": "block",
+     "key": "m2@0",
+     "source": "surface(\"c\", update=true)\na = Card(b)\nb = Text(\"y\")"
+    }
+   ],
+   "views": [
+    {
+     "ok": true,
+     "surfaces": [],
+     "superseded": true,
+     "removed": false
+    },
+    {
+     "ok": true,
+     "surfaces": [
+      {
+       "id": "c",
+       "answered": false,
+       "sending": false
+      }
+     ],
+     "superseded": false,
+     "removed": false
+    }
+   ],
+   "data": [
+    {
+     "id": "c",
+     "data": {}
+    }
+   ]
+  }
+ ],
+ [
+  {
+   "entries": [
+    {
+     "kind": "block",
+     "key": "m1@0",
+     "source": "surface(\"c\")\nroot = Column([a])\na = Text(\"x\")"
+    },
+    {
+     "kind": "block",
+     "key": "m2@0",
+     "source": "surface(\"c\", update=true)\nb = Text(\"y\")"
+    }
+   ],
+   "views": [
+    {
+     "ok": true,
+     "surfaces": [
+      {
+       "id": "c",
+       "answered": false,
+       "sending": false
+      }
+     ],
+     "superseded": false,
+     "removed": false
+    },
+    {
+     "ok": false,
+     "error": "Component 'b' is not reachable from 'root' (Orphaned component 'b' is not reachable from root)"
+    }
+   ],
+   "data": [
+    {
+     "id": "c",
+     "data": {}
+    }
+   ]
+  }
+ ],
+ [
+  {
+   "entries": [
+    {
+     "kind": "block",
+     "key": "m1@0",
+     "source": "surface(\"c\")\nroot = Text(\"x\")"
+    },
+    {
+     "kind": "block",
+     "key": "m2@0",
+     "source": "surface(\"c\", update=true)\nroot = Text(\"y\")\ndeleteSurface(\"c\")"
+    }
+   ],
+   "views": [
+    {
+     "ok": true,
+     "surfaces": [],
+     "superseded": false,
+     "removed": true
+    },
+    {
+     "ok": true,
+     "surfaces": [],
+     "superseded": false,
+     "removed": false
+    }
+   ],
+   "data": []
+  }
+ ],
+ [
+  {
+   "entries": [
+    {
+     "kind": "block",
+     "key": "m1@0",
+     "source": "openUrl(\"https://example.com\")"
+    }
+   ],
+   "views": [
+    {
+     "ok": false,
+     "error": "The block draws no surface."
+    }
+   ],
+   "data": []
+  }
+ ],
+ [
+  {
+   "entries": [
+    {
+     "kind": "block",
+     "key": "m1@0",
+     "source": "surface(\"c\")\nroot = Choice(\"Q?\", [\"a\"])\n$/choice/root = [\"a\"]"
+    },
+    {
+     "kind": "block",
+     "key": "m2@0",
+     "source": "surface(\"c\", update=true)\nroot = Choice(\"Again?\", [\"a\"])"
+    }
+   ],
+   "views": [
+    {
+     "ok": true,
+     "surfaces": [],
+     "superseded": true,
+     "removed": false
+    },
+    {
+     "ok": true,
+     "surfaces": [
+      {
+       "id": "c",
+       "answered": false,
+       "sending": false
+      }
+     ],
+     "superseded": false,
+     "removed": false
+    }
+   ],
+   "data": [
+    {
+     "id": "c",
+     "data": {}
+    }
+   ]
+  }
+ ],
+ [
+  {
+   "entries": [
+    {
+     "kind": "block",
+     "key": "m1@0",
+     "source": "surface(\"c\")\n$/a = 1\nroot = Text(\"x\")"
+    },
+    {
+     "kind": "block",
+     "key": "m2@0",
+     "source": "surface(\"c\", update=true)\n$/a/b = 1"
+    }
+   ],
+   "views": [
+    {
+     "ok": true,
+     "surfaces": [
+      {
+       "id": "c",
+       "answered": false,
+       "sending": false
+      }
+     ],
+     "superseded": false,
+     "removed": false
+    },
+    {
+     "ok": false,
+     "error": "Cannot set path '/a/b': segment 'a' is a primitive value."
+    }
+   ],
+   "data": [
+    {
+     "id": "c",
+     "data": {
+      "a": 1
+     }
+    }
+   ]
+  }
+ ],
+ [
+  {
+   "entries": [
+    {
+     "kind": "block",
+     "key": "m1@0",
+     "source": "surface(\"pick\")\nroot = Button(Text(\"A\"), action=Event(\"a\", {n: 1}))"
+    },
+    {
+     "kind": "block",
+     "key": "m2@0",
+     "source": "root = Text(\"z\")"
+    }
+   ],
+   "views": [
+    {
+     "ok": true,
+     "surfaces": [
+      {
+       "id": "pick",
+       "answered": false,
+       "sending": false
+      }
+     ],
+     "superseded": false,
+     "removed": false
+    },
+    {
+     "ok": true,
+     "surfaces": [
+      {
+       "id": "reply-m2@0",
+       "answered": false,
+       "sending": false
+      }
+     ],
+     "superseded": false,
+     "removed": false
+    }
+   ],
+   "data": [
+    {
+     "id": "pick",
+     "data": {}
+    },
+    {
+     "id": "reply-m2@0",
+     "data": {}
+    }
+   ]
+  },
+  {
+   "entries": [
+    {
+     "kind": "block",
+     "key": "m1@0",
+     "source": "surface(\"pick\")\nroot = Button(Text(\"A\"), action=Event(\"a\", {n: 1}))"
+    },
+    {
+     "kind": "block",
+     "key": "m2@0",
+     "source": "root = Text(\"zz\")"
+    }
+   ],
+   "views": [
+    {
+     "ok": true,
+     "surfaces": [
+      {
+       "id": "pick",
+       "answered": false,
+       "sending": false
+      }
+     ],
+     "superseded": false,
+     "removed": false
+    },
+    {
+     "ok": true,
+     "surfaces": [
+      {
+       "id": "reply-m2@0",
+       "answered": false,
+       "sending": false
+      }
+     ],
+     "superseded": false,
+     "removed": false
+    }
+   ],
+   "data": [
+    {
+     "id": "pick",
+     "data": {}
+    },
+    {
+     "id": "reply-m2@0",
+     "data": {}
+    }
+   ]
+  },
+  {
+   "entries": [
+    {
+     "kind": "block",
+     "key": "m1@0",
+     "source": "surface(\"pick\")\nroot = Button(Text(\"A\"), action=Event(\"a\", {n: 1}))"
+    }
+   ],
+   "views": [
+    {
+     "ok": true,
+     "surfaces": [
+      {
+       "id": "pick",
+       "answered": false,
+       "sending": false
+      }
+     ],
+     "superseded": false,
+     "removed": false
+    }
+   ],
+   "data": [
+    {
+     "id": "pick",
+     "data": {}
+    }
+   ]
+  }
+ ],
+ [
+  {
+   "entries": [
+    {
+     "kind": "block",
+     "key": "m1@0",
+     "source": "surface(\"release-form\")\n$/form/title = \"v2\"\n$/form/notes = \"\"\n$/form/kinds = [\"patch\"]\nroot = Card(Column([title, notes, kinds, sure, row]))\ntitle = TextField(\"Title\", $/form/title, ?required(\"A title is needed.\"), ?length(3, 40, \"Between 3 and 40.\"))\nnotes = TextField(label=\"Notes\", value=$/form/notes, variant=\"longText\")\nkinds = ChoicePicker(label=\"Kind\", options=[\"patch\", \"minor\"], value=$/form/kinds, displayStyle=\"chips\")\nsure = CheckBox(\"I'm sure\", $/form/sure)\nrow = Row([Button(Text(\"Save\"), variant=\"primary\", action=Event(\"save\", {title: $/form/title, at: formatString(\"now ${/form/title}\")})), Button(Text(\"Site\"), action=openUrl(\"https://example.com\"))], justify=\"end\")"
+    },
+    {
+     "kind": "block",
+     "key": "m2@0",
+     "source": "surface(\"release-form\", update=true)\n$/form/title = \"v3\"\n$/form/notes = null"
+    }
+   ],
+   "views": [
+    {
+     "ok": true,
+     "surfaces": [],
+     "superseded": true,
+     "removed": false
+    },
+    {
+     "ok": true,
+     "surfaces": [
+      {
+       "id": "release-form",
+       "answered": false,
+       "sending": false
+      }
+     ],
+     "superseded": false,
+     "removed": false
+    }
+   ],
+   "data": [
+    {
+     "id": "release-form",
+     "data": {
+      "form": {
+       "title": "v3",
+       "kinds": [
+        "patch"
+       ]
+      }
+     }
+    }
+   ]
+  }
+ ]
+]

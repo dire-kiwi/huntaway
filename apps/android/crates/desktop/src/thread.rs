@@ -13,7 +13,7 @@ use huntaway_client::logic::badges::wait_title;
 use huntaway_client::logic::board::{agent_waiting, background_idle};
 use huntaway_client::logic::fold::{Turn, finished_turns, fold};
 use huntaway_client::logic::links::{kept_image, kept_page};
-use huntaway_client::logic::message::{Attached, Segment, segments, split_attachments, user_text};
+use huntaway_client::logic::message::{Attached, Segment, clicks_of, segments, split_attachments};
 use huntaway_client::logic::rows::{Rows, same_thread};
 use huntaway_client::logic::thread::{meta, tool_name};
 use huntaway_client::logic::time::Zone;
@@ -26,7 +26,7 @@ use rune::{Cx, El, GrowthSpec, ScrollSpec, Tx, col, el, memo, row, text};
 use crate::state::{State, TaskRef};
 use crate::theme::{self, type_};
 use crate::ui::{self, Kind, Look};
-use crate::{agents, attach, cards, icons, markdown, requests, review, rewind, tools};
+use crate::{agents, attach, cards, icons, interactive, markdown, requests, review, rewind, tools};
 
 /// The width of a thread's column with its margins: the composer is as wide, and what is said a margin narrower.
 pub const COLUMN: f32 = 768.0;
@@ -154,6 +154,8 @@ impl Ui {
         let on = |id: &str| u64::from(self.open(t, id));
         match line {
             Line::Tools(calls) => calls.iter().fold(on(&format!("{}/all", line.key())), |sum, c| sum.wrapping_mul(31).wrapping_add(on(&c.id) + 1)),
+            // The clicks in it, each with what it sent the agent.
+            Line::User(it) if it.text.contains("a2ui-action") => (0..64).fold(0, |sum, i| sum << 1 | on(&format!("{}#{i}", it.id))),
             _ => on(line.key()),
         }
     }
@@ -316,6 +318,7 @@ fn one(s: &State, t: &TaskRef, beside: &Beside, (line, version): &(Line, u64), w
         Line::Request(r) => requests::version(s, t, r),
         Line::Suggestions(it) => cards::suggestions_version(s, t, it),
         Line::User(it) => attach::version(s, &t.host, &split_attachments(&it.text).1),
+        Line::Text(it) => interactive::version(s, t, &it.text),
         Line::Made(it) => attach::version(s, &t.host, &made(it).into_iter().collect::<Vec<_>>()),
         _ => 0,
     };
@@ -335,7 +338,7 @@ fn one(s: &State, t: &TaskRef, beside: &Beside, (line, version): &(Line, u64), w
     markdown::version().hash(&mut more);
     let draw = || match line {
         Line::User(it) => bubble(s, t, it, mark.map(|(_, e)| e)),
-        Line::Text(it) => said(&it.text, width),
+        Line::Text(it) => said(s, t, it, width),
         Line::Thinking(it) => thinking(t, it, s.thread.open(t, key)),
         Line::Tools(calls) => {
             let all = s.thread.open(t, &format!("{key}/all"));
@@ -442,8 +445,13 @@ pub fn at_work(said: &str) -> El {
 fn bubble(s: &State, t: &TaskRef, it: &Item, mark: Option<El>) -> El {
     let auto = it.metadata.get("auto") == Some(&serde_json::Value::Bool(true));
     let (said, files) = split_attachments(&it.text);
+    let (clicks, said) = clicks_of(&said).unwrap_or_else(|| (Vec::new(), said));
+    let clicked = clicks.iter().enumerate().map(|(i, click)| {
+        let id = format!("{}#{i}", it.id);
+        interactive::click(t, &id, click, s.thread.open(t, &id))
+    });
     let words = (!said.trim().is_empty()).then(|| {
-        let words = text(user_text(&said)).key("said").font(if auto { type_::BUBBLE.italic() } else { type_::BUBBLE });
+        let words = text(said).key("said").font(if auto { type_::BUBBLE.italic() } else { type_::BUBBLE });
         words.color(if auto { theme::muted() } else { theme::fg() }).wrap_anywhere().selectable(true)
     });
     let shape = col()
@@ -455,22 +463,17 @@ fn bubble(s: &State, t: &TaskRef, it: &Item, mark: Option<El>) -> El {
         .corners([16.0, 16.0, 6.0, 16.0])
         .fill(if auto { rune::Color::TRANSPARENT } else { theme::raised() })
         .border(1.0, if auto { theme::line() } else { theme::line_strong() })
+        .children(clicked)
         .children(words)
         .children(attach::list(s, &t.host, &files));
     let shape = if it.steered { shape.help("Sent while the agent was working; it read it here") } else { shape };
     row().w_full().justify_end().items_center().gap(8.0).children(mark).child(shape)
 }
 
-fn said(reply: &str, width: f32) -> El {
-    let parts = segments(reply).into_iter().map(|part| match part {
-        Segment::Markdown { text, offset } => markdown::view(text, width, false).key(format!("md@{offset}")),
-        Segment::A2ui { offset, .. } => text("An interactive reply: open the task on the board in a browser to use it.")
-            .key(format!("a2ui@{offset}"))
-            .font(type_::SMALL.italic())
-            .color(theme::faint())
-            .w_full()
-            .wrap()
-            .py(4.0),
+fn said(s: &State, t: &TaskRef, it: &Item, width: f32) -> El {
+    let parts = segments(&it.text).into_iter().map(|part| match part {
+        Segment::Markdown { text, offset } => markdown::view(&text, width, false).key(format!("md@{offset}")),
+        Segment::Block { source, closed, offset } => interactive::block(s, t, &it.id, &source, closed, offset, width),
     });
     col().w_full().children(parts)
 }

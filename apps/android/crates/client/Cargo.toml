@@ -5,6 +5,7 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+huntaway-a2ui = { path = "../a2ui" }
 # Local time, from the system's own zones.
 jiff = { version = "1", default-features = false, features = ["std", "tz-system", "tzdb-zoneinfo"] }
 regex = { version = "1", default-features = false, features = ["std", "unicode-gencat", "unicode-perl", "perf-literal"] }

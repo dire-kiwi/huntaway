@@ -39,6 +39,7 @@ mod graph;
 mod guide;
 pub mod icons;
 mod inbox;
+mod interactive;
 mod keep;
 mod learn;
 mod links;

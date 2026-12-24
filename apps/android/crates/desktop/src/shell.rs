@@ -135,6 +135,7 @@ fn whole(s: &State, cx: &mut Cx<State>, layer: &mut Vec<El>) -> El {
         Some(Over::Context(t)) => layer.extend(crate::context::view(s, t)),
         Some(Over::Agents(t)) => layer.push(crate::agents::menu(s, t)),
         Some(Over::Import(t)) => layer.extend(crate::memory::import_view(s, t)),
+        Some(Over::Reply(t, at)) => layer.extend(crate::interactive::dialog(s, t, at, (width, height))),
         Some(Over::Rewind(t)) => layer.extend(crate::rewind::view(s, t)),
         Some(Over::Ask(ask)) => layer.extend(dialogs::view(s, ask)),
         Some(Over::Projects) => layer.push(projects::search_view(s)),

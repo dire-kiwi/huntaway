@@ -7,8 +7,9 @@ phone): that README says what each shows. Both can be installed at once: this on
 `nz.huntaway.rune`.
 
 ```
+crates/a2ui        interactive replies: packages/a2ui in Rust, held to it by fixtures that its tests write; no UI
 crates/client      the board over its RPC, and the pure rules of apps/mobile/src/logic; no UI
-crates/desktop     the desktop app's first slice, on the same client (its README.md)
+crates/desktop     the desktop app, on the same client (its README.md)
 crates/platform    what Rune has no part for, through one JNI bridge: web views and speech recognition
 src/               the app: state.rs (the one State), shell.rs, ui.rs, theme.rs, screens/ (a file each), scenes.rs
 android/           the Kotlin of that bridge, the icon and the theme; rune.toml says what is packed
