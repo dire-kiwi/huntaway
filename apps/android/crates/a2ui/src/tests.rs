@@ -311,3 +311,40 @@ fn clicks_come_with_what_was_written_after_them() {
     assert!(message::action_of(&format!("{}\n\nalso", message::action_message(&a, None))).is_none());
     assert!(message::clicks_of("no clicks here").is_none());
 }
+
+#[test]
+fn what_is_too_deep_or_too_much_is_refused() {
+    // Within half the stack that an app's first thread has.
+    std::thread::Builder::new().stack_size(4 << 20).spawn(too_deep_or_too_much).unwrap().join().unwrap();
+}
+
+fn too_deep_or_too_much() {
+    let refused = |source: &str| compile(source, "s").and_then(|m| surface::Board::default().check(&m)).unwrap_err();
+    let nested = |open: &str, close: &str, n: usize| format!("{}\"x\"{}", open.repeat(n), close.repeat(n));
+    for (open, close) in [("[", "]"), ("{a: ", "}"), ("?length(", ")"), ("Card(", ")"), ("formatString(value=", ")")] {
+        for n in [60, 159, 160, 50_000] {
+            let why = refused(&format!("$/a = {}\nroot = {}", nested(open, close, n), nested(open, close, n)));
+            assert_eq!(why.contains("nested more than 160 deep"), n > 159, "{open} {n}: {why}");
+        }
+    }
+    // Never closed.
+    assert!(refused(&format!("root = {}", "[".repeat(50_000))).contains("nested more than 160 deep"));
+    // Through variables: a long chain of them, and one that doubles each time.
+    let chain = |first: &str, of: fn(usize) -> String, n: usize| (1..=n).fold(first.to_string(), |all, i| format!("{all}\nv{i} = {}", of(i - 1)));
+    for (chain, why) in [
+        (chain("v0 = 1", |i| format!("[v{i}]"), 9_000), "Values are nested more than 160 deep."),
+        (chain("v0 = 1", |i| format!("[v{i}, v{i}]"), 60), "There are more than 100000 values, with each variable's value where it is used."),
+        ("v0 = [v1]\nv1 = [v2]\nv2 = [v0]".into(), "Variable 'v2' refers to itself through its own value."),
+    ] {
+        let last = chain.lines().count() - 1;
+        assert_eq!(refused(&format!("{chain}\n$/a = v{last}\nroot = Text(\"x\")")), why);
+        // What nothing uses is no matter.
+        assert!(compile(&format!("{chain}\nroot = Text(\"x\")"), "s").is_ok());
+    }
+    // Paths make a map in another for each segment.
+    let path = |n: usize| "/a".repeat(n);
+    let mut data = Data::default();
+    assert!(data.set(&path(100), Some(json!(1))).is_ok() && data.get(&path(100)).is_some());
+    assert!(data.set(&path(101), Some(json!(1))).unwrap_err().ends_with("it has more than 100 segments."));
+    assert!(refused(&format!("${} = 1\nroot = Text(\"x\")", path(50_000))).ends_with("it has more than 100 segments."));
+}

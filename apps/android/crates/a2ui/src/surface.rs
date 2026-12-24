@@ -6,7 +6,7 @@ use indexmap::IndexMap;
 use serde_json::{Map, Value, json};
 
 use crate::catalog::{self, Holds};
-use crate::compile::index_of;
+use crate::compile::{LONGEST_PATH, index_of, too_long};
 use crate::validate;
 
 type Result<T> = std::result::Result<T, String>;
@@ -63,6 +63,9 @@ impl Data {
     pub fn set(&mut self, path: &str, value: Option<Value>) -> Result<()> {
         let value = value.filter(|v| !v.is_null());
         let mut keys = segments(path);
+        if keys.len() > LONGEST_PATH {
+            return Err(too_long(path));
+        }
         let Some(last) = keys.pop() else {
             self.0 = value.unwrap_or_else(|| json!({}));
             return Ok(());

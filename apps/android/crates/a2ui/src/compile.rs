@@ -1,12 +1,12 @@
 //! Express to A2UI's messages: `createSurface`, `updateComponents`, `updateDataModel`, `deleteSurface`.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use indexmap::IndexMap;
 use serde_json::{Map, Value, json};
 
 use crate::catalog::{self, Catalog, Holds, Kind, VERSION};
-use crate::syntax::{self, Call, Node, Statement, number};
+use crate::syntax::{self, Call, DEEPEST, Node, Statement, number};
 
 type Result<T> = std::result::Result<T, String>;
 type Symbols = IndexMap<String, Node>;
@@ -14,6 +14,8 @@ type Symbols = IndexMap<String, Node>;
 const NO_ROOT: &str = "Root target 'root' is not defined.";
 /// The longest list a data path makes.
 const LAST_INDEX: usize = 10_000;
+/// How many values a surface may be written with, each variable counted as what it stands for wherever it is used.
+const MOST: usize = 100_000;
 
 /// What a block says, as messages. A block that names no surface is drawn on `surface`.
 pub fn compile(source: &str, surface: &str) -> Result<Vec<Value>> {
@@ -179,6 +181,8 @@ impl Compiler {
         self.generated.clear();
         let ids = component_ids(&sheet.symbols)?;
         let reach = Reach { symbols: &sheet.symbols, ids: &ids };
+        let drawn = sheet.symbols.iter().filter(|(name, _)| ids.contains_key(*name)).map(|(_, node)| node);
+        measured(drawn.chain(sheet.data.values()).chain(&sheet.extensions), &reach)?;
         let mut components = Vec::new();
         for (name, node) in &sheet.symbols {
             if let Node::Call(call) = node
@@ -232,6 +236,7 @@ impl Compiler {
         self.calls += 1;
         let (none, ids) = (Symbols::new(), IndexMap::new());
         let reach = Reach { symbols: scope.map_or(&none, |s| &s.symbols), ids: &ids };
+        measured(call.args.iter().chain(call.named.values()), &reach)?;
         let mut call = call.clone();
         let id = match call.named.shift_remove("functionCallId") {
             None => format!("call_{}", self.calls),
@@ -690,6 +695,69 @@ fn component_ids(symbols: &Symbols) -> Result<IndexMap<String, String>> {
     Ok(ids)
 }
 
+/// Refuses values that would be too deep or too many with what their variables stand for in their place: a few lines can
+/// say either.
+fn measured<'a>(nodes: impl Iterator<Item = &'a Node>, reach: &Reach<'a>) -> Result<()> {
+    /// How deep a value is, and how many there are in it.
+    type Size = (usize, usize);
+    struct Sizes<'a, 'r> {
+        reach: &'r Reach<'a>,
+        known: HashMap<&'a str, Size>,
+        within: HashSet<&'a str>,
+    }
+    impl<'a> Sizes<'a, '_> {
+        fn of(&mut self, node: &'a Node, around: usize) -> Result<Size> {
+            let too_deep = || Err(format!("Values are nested more than {DEEPEST} deep."));
+            if around >= DEEPEST {
+                return too_deep();
+            }
+            let (deep, many) = match node {
+                Node::Variable(name) => self.variable(name, around)?,
+                Node::List(items) | Node::Check { args: items, .. } => self.all(items.iter(), around + 1)?,
+                Node::Map(entries) => self.all(entries.values(), around + 1)?,
+                Node::Call(call) => self.all(call.args.iter().chain(call.named.values()), around + 1)?,
+                _ => (0, 0),
+            };
+            if around + deep >= DEEPEST {
+                return too_deep();
+            }
+            Ok((deep + 1, many + 1))
+        }
+
+        /// Of values that stand in the same one, with `around` of them around each.
+        fn all(&mut self, nodes: impl Iterator<Item = &'a Node>, around: usize) -> Result<Size> {
+            let mut size: Size = (0, 0);
+            for node in nodes {
+                let (deep, many) = self.of(node, around)?;
+                size = (size.0.max(deep), size.1.saturating_add(many));
+            }
+            if size.1 >= MOST {
+                return Err(format!("There are more than {MOST} values, with each variable's value where it is used."));
+            }
+            Ok(size)
+        }
+
+        fn variable(&mut self, name: &'a str, around: usize) -> Result<Size> {
+            if self.reach.ids.contains_key(name) {
+                return Ok((0, 0));
+            }
+            if let Some(size) = self.known.get(name) {
+                return Ok(*size);
+            }
+            let Some(node) = self.reach.symbols.get(name) else { return Ok((0, 0)) };
+            if !self.within.insert(name) {
+                return Err(format!("Variable '{name}' refers to itself through its own value."));
+            }
+            let size = self.of(node, around + 1)?;
+            self.within.remove(name);
+            self.known.insert(name, size);
+            Ok(size)
+        }
+    }
+    let mut sizes = Sizes { reach, known: HashMap::new(), within: HashSet::new() };
+    sizes.all(nodes, 0).map(|_| ())
+}
+
 /// Whether an argument is a check, or a list of nothing else: `checks` takes them.
 fn take_checks(node: &Node, checks: &mut Vec<Node>) -> bool {
     fn is_check(node: &Node) -> bool {
@@ -795,6 +863,14 @@ fn step<'v>(at: &'v mut Value, key: &str, path: &str) -> Result<&'v mut Value> {
     Ok(&mut items[index])
 }
 
+/// How many segments a path may have where something is put: each makes a list or a map in another.
+pub const LONGEST_PATH: usize = 100;
+
+pub fn too_long(path: &str) -> String {
+    let start: String = path.chars().take(40).collect();
+    format!("Cannot set path '{start}…': it has more than {LONGEST_PATH} segments.")
+}
+
 /// A segment of a path as a place in a list.
 pub fn index_of(key: &str) -> Option<usize> {
     let digits = !key.is_empty() && key.bytes().all(|b| b.is_ascii_digit()) && (key == "0" || !key.starts_with('0'));
@@ -812,6 +888,9 @@ fn set_path(data: &mut Value, path: &str, value: Value) -> Result<()> {
         return Ok(());
     }
     let keys: Vec<&str> = clean.split('/').collect();
+    if keys.len() > LONGEST_PATH {
+        return Err(too_long(path));
+    }
     let mut at = data;
     for pair in keys.windows(2) {
         at = step(at, pair[0], path)?;

@@ -113,7 +113,7 @@ impl Kind {
 pub fn parse(source: &str) -> Result<Vec<Statement>, Fault> {
     let source = normalize(source);
     let (tokens, faults) = lex(&source);
-    let mut parser = Parser { tokens, at: 0 };
+    let mut parser = Parser { tokens, at: 0, depth: 0 };
     let first = |faults: Vec<(usize, Fault)>| faults.into_iter().next().map(|(_, f)| f);
     match parser.program() {
         // The tokens are read as the parser asks for them, one ahead: a fault among those it had read came first.
@@ -270,9 +270,15 @@ fn string(c: &[char], i: usize, raw: bool) -> Option<(Scanned, usize)> {
     None
 }
 
+/// How many values may stand in each other: they are walked with a call for each, and the stack has an end. A drawing has
+/// at most 50 components in each other, each a call, in a list, in a map at most.
+pub const DEEPEST: usize = 160;
+
 struct Parser {
     tokens: Vec<Token>,
     at: usize,
+    /// How many values are around the one at hand.
+    depth: usize,
 }
 
 /// A statement whose number is out of range is left out, as the original does with one its visitor throws on.
@@ -335,6 +341,16 @@ impl Parser {
     }
 
     fn value(&mut self, seen: &mut Seen) -> Result<Node, Fault> {
+        if self.depth >= DEEPEST {
+            return self.fault(0, format!("values are nested more than {DEEPEST} deep"));
+        }
+        self.depth += 1;
+        let value = self.one(seen);
+        self.depth -= 1;
+        value
+    }
+
+    fn one(&mut self, seen: &mut Seen) -> Result<Node, Fault> {
         let kind = self.kind(0);
         Ok(match kind {
             Kind::Open => {
