@@ -43,6 +43,7 @@ pub fn hand_busy(tx: &mut Tx) -> bool {
 }
 
 pub fn view(s: &State, cx: &mut Cx<State>) -> El {
+    s.reads.begin_drawing();
     theme::set_dark(s.look.is_dark(cx.system_dark()));
     let root = el().key("app").w_full().h_full().fill(theme::bg()).font(theme::type_::BODY);
     let root = root.on_window_focus(|s: &mut State, focused: bool, _: &mut Tx| {

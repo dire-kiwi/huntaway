@@ -4,6 +4,7 @@
 #![forbid(unsafe_code)]
 
 mod action;
+mod badges;
 mod board;
 mod composer;
 mod connect;
@@ -11,6 +12,7 @@ pub mod icons;
 mod keep;
 mod markdown;
 mod new_task;
+mod reads;
 mod requests;
 pub mod scenes;
 mod shell;
@@ -77,12 +79,12 @@ pub fn start() {
         // One that can't be used never leads to the kept board: it was given to use another.
         match std::env::var_os(BOARD).map(|link| handed(&link)) {
             Some(link) => handle.update(move |s, _| {
-                s.launched = true;
+                s.launch();
                 s.begin_with(link);
             }),
             None => keep::read(move |kept| {
                 handle.update(move |s, _| {
-                    s.launched = true;
+                    s.launch();
                     s.begin(kept);
                 });
             }),

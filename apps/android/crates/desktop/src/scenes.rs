@@ -62,6 +62,7 @@ pub(crate) const SCENES: &[Scene] = &[
         board(s);
         many(s, 5000);
     }),
+    ("board-badges", badges),
     ("board-error", |s| {
         board(s);
         s.kanban.error = Some("The host didn't answer in time.".into());
@@ -214,6 +215,60 @@ pub(crate) fn many(s: &mut State, count: usize) {
         let made = task([STUDIO, &format!("m-{i}"), &format!("HE-{}", 1000 + i), "p-he"], statuses[i % 5], minutes, &title, json!({}));
         board.tasks.insert((STUDIO.to_owned(), made.id.clone()), Arc::new(made));
     }
+}
+
+/// Tasks that hang on one another in every way there is.
+fn badges(s: &mut State) {
+    board(s);
+    let board = Arc::make_mut(&mut s.board);
+    board.tasks.clear();
+    let mut add = |id: u64, status: &str, title: &str, more: Value| {
+        let mut made = task([STUDIO, &format!("b-{id}"), &format!("HE-{id}"), "p-he"], status, id as i64, title, more);
+        made.number = id;
+        board.tasks.insert((STUDIO.to_owned(), made.id.clone()), Arc::new(made));
+    };
+    let after = |id: &str| json!({ "type": "task", "task_id": id });
+    add(1, "in_progress", "Plan the move to the new API", json!({ "labels": ["plan"], "running": true, "run_started_at": ago(3) }));
+    add(2, "done", "Read the old API's calls", json!({ "created_by": "b-1", "resolution": "done", "done_at": ago(60) }));
+    add(3, "todo", "Write the new client", json!({ "created_by": "b-1", "depends_on": ["b-1"] }));
+    add(4, "in_progress", "Use it in the app", json!({ "depends_on": ["b-3"], "waiting": true }));
+    add(
+        5,
+        "in_progress",
+        "Carry on tomorrow",
+        json!({ "waiting": true, "limit_reset_at": ago(-95), "model_fallback": { "from": "claude-fable-5-2", "to": "claude-opus-5-6", "reason": "refusal", "at": ago(9) } }),
+    );
+    add(
+        6,
+        "in_review",
+        "The bottom of a stack",
+        json!({ "branch": "ia/he-6", "worktree_state": "ready", "github_stack": 4, "preview_url": "http://localhost:5173", "review": { "thread_id": "r", "state": "running" }, "external_links": [{ "provider": "asana", "id": "9", "url": "https://app.asana.com/0/1/9", "title": "Launch" }] }),
+    );
+    add(
+        7,
+        "in_review",
+        "The level above it",
+        json!({ "branch": "ia/he-7", "github_stack": 4, "start_from": after("b-6"), "review": { "thread_id": "r", "state": "issues", "issues": ["One", "Two"] }, "pr_url": "https://github.com/dire-kiwi/huntaway/pull/7", "pr_checks": { "url": "https://github.com/dire-kiwi/huntaway/pull/7", "outcome": "failed", "failed": [{ "name": "test", "conclusion": "failure" }] } }),
+    );
+    add(
+        8,
+        "todo",
+        "Goes into the first one's branch",
+        json!({ "merges_into": "b-6", "starred": true, "remind_at": ago(-180), "reminder": "Ask about the date" }),
+    );
+    add(9, "done", "Not worth it", json!({ "resolution": "wont_fix", "done_at": ago(80) }));
+    add(10, "todo", "Its target was closed", json!({ "merges_into": "b-9", "remind_at": ago(1) }));
+    add(11, "backlog", "One prompt, two models", json!({ "fanout_id": "f", "model": "opus" }));
+    add(12, "todo", "One prompt, two models", json!({ "fanout_id": "f", "model": "sonnet" }));
+    add(13, "ready_for_merge", "The server's half", json!({ "merging": true }));
+    add(14, "needs_attention", "The app's half", json!({ "lead_id": "b-13", "attention_reason": "Which name?" }));
+    add(
+        15,
+        "in_progress",
+        "Look into the slow start",
+        json!({ "task_type": "scratch", "running": true, "run_started_at": ago(30), "background_work": { "idle": true } }),
+    );
+    add(16, "done", "Left half done", json!({ "resolution": "not_done", "done_at": ago(100) }));
 }
 
 fn ago(minutes: i64) -> String {

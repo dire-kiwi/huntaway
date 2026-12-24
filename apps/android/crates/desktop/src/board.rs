@@ -13,6 +13,7 @@ use rune::{Align, Cx, DragAutoScroll, El, Key, KeyEvent, PayloadHover, PayloadHo
 use rune_kit::{Menu, MenuItem};
 use serde_json::{Value, json};
 
+use crate::badges::{self, Asked as Said};
 use crate::state::{Over, State, TaskRef};
 use crate::theme::{self, type_};
 use crate::ui::{self, Kind, Look};
@@ -510,12 +511,16 @@ fn cards_view(s: &State, status: Status, cards: &[Arc<Task>], archived: usize, w
 }
 
 fn card(s: &State, t: &Arc<Task>, width: f32) -> El {
-    let open = s.open.as_ref().is_some_and(|o| o.id == t.id && o.host == t.host_id);
+    let who = TaskRef::of(t);
+    let open = s.open.as_ref() == Some(&who);
     let when = said_when(t, s.now);
     let agent = s.agent_of(t);
-    memo(format!("card/{}/{}", t.host_id, t.id), (s.boards, s.board.revision, &when, open, theme::dark(), width.to_bits()), || {
-        card_view(t, &when, agent, open, width)
-    })
+    let asked = Said::of(s, t);
+    let copied = s.copied.as_ref().is_some_and(|(t, _)| *t == who);
+    // What says how long something has yet to go says another thing each minute.
+    let minute = if t.remind_at.is_some() || t.limit_reset_at.is_some() { s.now / 60_000 } else { 0 };
+    let of = (s.boards, s.board.revision, &when, open, theme::dark(), width.to_bits(), minute, asked.key(), copied);
+    memo(format!("card/{}/{}", t.host_id, t.id), of, || card_view(s, t, &when, agent, &asked, [open, copied], width))
 }
 
 /// How long its agent has run, or how long ago anything happened.
@@ -527,41 +532,45 @@ fn said_when(t: &Task, now: i64) -> String {
     }
 }
 
-fn when_mark(t: &Task, when: &str) -> El {
-    let attention = t.status == Status::NeedsAttention;
-    let mark = if attention {
-        Some(ui::icon(&icons::CIRCLE_ALERT, 11.0, theme::status(t.status)))
-    } else {
-        t.running.then(|| ui::dot(6.0, theme::status(Status::InProgress)))
-    };
-    let ink = if attention { theme::status(t.status) } else { theme::faint() };
-    row().items_center().gap(4.0).children(mark).child(text(when.to_owned()).font(type_::FAINT).color(ink))
-}
-
-fn card_view(t: &Arc<Task>, when: &str, agent: &str, open: bool, width: f32) -> El {
+fn card_view(s: &State, t: &Arc<Task>, when: &str, agent: &str, asked: &Said, [open, copied]: [bool; 2], width: f32) -> El {
     let unread = unread_in_review(t);
     let review = theme::status(Status::InReview);
     let (fill, edge) = match t.status {
         Status::NeedsAttention => (theme::panel2(), theme::status(t.status).alpha(0.35)),
         _ if unread => (theme::tint(theme::column(), review, 0.1), review.alpha(0.8)),
+        _ if t.review.as_ref().is_some_and(|r| r.state == "running") => (theme::panel2(), review.alpha(0.4)),
         _ => (theme::panel2(), theme::line()),
     };
     let fresh = unread.then(|| ui::dot(8.0, review).role("img").label("New in review").help("New in review: not opened since it came here"));
+    let relations = s.relations();
+    let wide = badges::is_wide(width - 26.0);
+    let at = format!("card/{}/{}", t.host_id, t.id);
+    let marks = huntaway_client::logic::badges::badges(&s.board, &relations, t, s.now, &s.zone);
+    // What doesn't fit beside the state is cut off, the last first.
+    let marks = row().w(0.0).grow(1.0).items_center().gap(8.0).clip_rounded(0.0).children(marks.iter().map(|b| badges::badge(&at, t, b, wide)));
     let top = row()
         .w_full()
         .items_center()
-        .gap(5.0)
-        .children(fresh)
-        .child(ui::icon(icons::agent(agent), 11.0, theme::muted()))
-        .child(text(t.key.clone()).font(type_::KEY).color(theme::faint()))
-        .children(t.starred.then(|| row().key("star").role("img").label("Starred").help("Starred").child(ui::icon(&icons::STAR_ON, 11.0, theme::amber()))))
-        .child(spacer())
-        .child(when_mark(t, when));
+        .gap(8.0)
+        .child(
+            row()
+                .items_center()
+                .gap(4.0)
+                .children(fresh)
+                .child(ui::icon(icons::agent(agent), 11.0, theme::muted()))
+                .child(text(t.key.clone()).font(type_::KEY).color(theme::faint())),
+        )
+        .child(marks)
+        .child(badges::state(s, t, when, wide));
     let wont = t.status == Status::Done && t.resolution.as_deref() == Some("wont_fix");
     let title = text(t.title.clone()).font(type_::BODY).color(if wont { theme::muted() } else { theme::fg() }).w_full().wrap();
     let reason = t.attention_reason.as_ref().filter(|_| t.status == Status::NeedsAttention).map(|why| reason(why, 3));
-    let wait = agent_waiting(t).map(|w| {
-        let said = w.reason.as_deref().map_or_else(|| "Waiting".to_owned(), |r| format!("Waiting: {r}"));
+    let wait = agent_waiting(t).and_then(|w| {
+        let pr = w.pull_request.as_ref().map(|pr| format!("watching #{}", pr.number));
+        let said: Vec<String> = w.reason.clone().filter(|r| !r.is_empty()).into_iter().chain(pr).collect();
+        (!said.is_empty()).then(|| said.join(" · "))
+    });
+    let wait = wait.map(|said| {
         row()
             .w_full()
             .gap(5.0)
@@ -587,9 +596,11 @@ fn card_view(t: &Arc<Task>, when: &str, agent: &str, open: bool, width: f32) -> 
                 .children(reason.map(|e| e.mt(4.0)))
                 .children(wait)
                 .children((!t.todos.is_empty()).then(|| todos(t, 5).mt(4.0)))
-                .children(foot(t).map(|e| e.mt(4.0))),
+                .children(foot(t, &at, asked, copied).map(|e| e.mt(4.0))),
         );
-    movable(body, t, width)
+    let made = relations.progress(t).filter(|p| p.total > 0);
+    let bar = made.map(|p| badges::progress(p.done, p.total, width - 2.0).pin(Some(0.0), None, None, Some(0.0)));
+    movable(body.clip_rounded(8.0).children(bar), t, width)
 }
 
 /// What stands for a task and can be opened, have its menu, and be dragged to a column.
@@ -662,21 +673,11 @@ pub fn cost(usd: f64) -> Option<String> {
     (usd > 0.0).then(|| format!("${usd:.2}"))
 }
 
-fn foot(t: &Task) -> Option<El> {
-    let branch = t.branch.as_ref().map(|b| ui::icon(&icons::GIT_BRANCH, 12.0, theme::muted()).help(b.clone()));
-    let pr = t.pr_url.as_ref().map(|url| {
-        let ink = checks(t).map_or(theme::muted(), |(_, ink)| ink);
-        let said = checks(t).map_or_else(|| "Pull request".to_owned(), |(said, _)| said.to_owned());
-        row()
-            .items_center()
-            .gap(4.0)
-            .help(said)
-            .child(ui::icon(&icons::GIT_PULL_REQUEST, 12.0, ink))
-            .child(text(pr_label(url)).font(type_::FAINT).color(theme::faint()))
-    });
+fn foot(t: &Task, at: &str, asked: &Said, copied: bool) -> Option<El> {
+    let made = badges::artifacts(at, t, asked, copied);
     let spent = cost(t.cost_usd).map(|c| text(c).font(type_::FAINT).color(theme::faint()));
-    let any = branch.is_some() || pr.is_some() || spent.is_some();
-    any.then(|| row().w_full().items_center().gap(8.0).children(branch).children(pr).child(spacer()).children(spent))
+    (!made.is_empty() || spent.is_some())
+        .then(|| row().w_full().items_center().gap(8.0).child(row().w(0.0).grow(1.0).items_center().gap(8.0).clip_rounded(0.0).children(made)).children(spent))
 }
 
 /// What is ready for merge, under its button.

@@ -158,8 +158,10 @@ fn called(calls: &Calls, method: &str) -> Vec<Value> {
     calls.lock().unwrap().iter().filter(|(_, m, _)| m == method).map(|(_, _, payload)| payload.clone()).collect()
 }
 
+/// What was called, but for what is only read as it is drawn.
 fn methods(calls: &Calls) -> Vec<String> {
-    calls.lock().unwrap().iter().map(|(_, m, _)| m.clone()).collect()
+    let read = |m: &String| matches!(m.as_str(), "git.mergeWork" | "board.previewStatus");
+    calls.lock().unwrap().iter().map(|(_, m, _)| m.clone()).filter(|m| !read(m)).collect()
 }
 
 fn refused(text: &str) -> CallError {
@@ -214,6 +216,7 @@ fn what_comes_and_goes_moves_nothing_else() {
         ("connect", "connect-address"),
         ("board-empty", "board"),
         ("board", "board-error"),
+        ("board", "board-badges"),
         ("board", "reconnecting"),
         ("board", "search"),
         ("board", "new-task"),
@@ -248,6 +251,67 @@ fn a_profile_or_a_project_is_what_the_board_shows() {
     assert!(shows(&rt, "Payments API"));
     click(&mut rt, &format!("group/{STUDIO}/Services"));
     assert!(!shows(&rt, "Payments API"), "its group is folded");
+}
+
+#[test]
+fn a_badge_opens_the_task_it_names() {
+    let mut rt = app("board-badges");
+    let on = format!("{}/StackedOn", card("b-7"));
+    assert!(element(&rt, &on).accessible_name.is_some_and(|n| n.contains("stacked on HE-6")));
+    click(&mut rt, &on);
+    assert_eq!(rt.state.open, Some(task_ref("b-6")), "not the card's own");
+}
+
+#[test]
+fn a_cards_marks_open_the_pull_request_and_copy_the_branch() {
+    let mut rt = app("board-badges");
+    click(&mut rt, &format!("{}/pr", card("b-7")));
+    assert_eq!(rt.take_url_requests(), ["https://github.com/dire-kiwi/huntaway/pull/7"]);
+    click(&mut rt, &format!("{}/branch", card("b-7")));
+    assert_eq!(rt.state.copied.as_ref().map(|(t, _)| t.clone()), Some(task_ref("b-7")));
+    assert!(rt.state.open.is_none(), "neither opens the task");
+    rt.state.copied.as_mut().unwrap().1 = 0;
+    settle(&mut rt);
+    assert!(rt.state.copied.is_none(), "it is said for a moment");
+}
+
+#[test]
+fn a_task_in_review_says_what_is_left_to_merge() {
+    let mut rt = app("board-badges");
+    rt.state.focused = true;
+    let calls = answering(&mut rt, |method| match method {
+        "git.mergeWork" => Ok(json!({ "base": "main", "branch": "ok", "worktree": "ok", "commits": 3, "uncommitted": 1 })),
+        "board.previewStatus" => Ok(json!({ "up": true, "status": 200 })),
+        _ => Ok(Value::Null),
+    });
+    settle(&mut rt);
+    let said = element(&rt, &format!("{}/work", card("b-6"))).accessible_name.unwrap();
+    assert_eq!(said, "To merge: 3 commits not on main, 1 file with uncommitted changes");
+    let asked = |calls: &Calls| called(calls, "git.mergeWork").len();
+    assert_eq!(asked(&calls), 2, "once for each task in review: {:?}", called(&calls, "git.mergeWork"));
+    settle(&mut rt);
+    assert_eq!(asked(&calls), 2, "and not again at each drawing");
+    rt.state.reread(&["git.mergeWork"]);
+    settle(&mut rt);
+    assert_eq!(asked(&calls), 4);
+}
+
+#[test]
+fn a_read_that_is_refused_keeps_what_was_known() {
+    let mut rt = app("board-badges");
+    let refuse = Arc::new(Mutex::new(false));
+    let refusing = refuse.clone();
+    answering(&mut rt, move |method| match method {
+        "git.mergeWork" if *refusing.lock().unwrap() => Err(refused("The host is away.")),
+        "git.mergeWork" => Ok(json!({ "base": "main", "branch": "gone", "worktree": "gone", "commits": null, "uncommitted": null })),
+        _ => Ok(Value::Null),
+    });
+    settle(&mut rt);
+    assert!(shows(&rt, "branch gone"));
+    *refuse.lock().unwrap() = true;
+    rt.state.reread(&["git.mergeWork"]);
+    settle(&mut rt);
+    assert!(shows(&rt, "branch gone"));
 }
 
 #[test]
@@ -737,7 +801,8 @@ fn cards_that_make_room_are_moved_on_their_own_hosts() {
     let [x, y, w, h] = element(&rt, &card("t-165")).rect;
     drag(&mut rt, &card("t-170"), (x + w / 2.0, y + h - 6.0));
     let calls = calls.lock().unwrap();
-    let hosts: Vec<_> = calls.iter().map(|(host, _, payload)| (payload["id"].as_str().unwrap(), host.as_str())).collect();
+    let hosts: Vec<_> =
+        calls.iter().filter(|(_, method, _)| method == "tasks.update").map(|(host, _, payload)| (payload["id"].as_str().unwrap(), host.as_str())).collect();
     assert_eq!(hosts, [("t-9", LAPTOP), ("t-170", STUDIO)]);
 }
 

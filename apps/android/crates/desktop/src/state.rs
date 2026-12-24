@@ -1,18 +1,22 @@
 //! The app's one state, and how calls to the board come back into it. Nothing in a view waits.
 
+use std::cell::RefCell;
 use std::collections::HashMap;
+use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
 
 use huntaway_client::logic::board::unread_in_review;
 use huntaway_client::logic::kanban::Scope;
+use huntaway_client::logic::relations::Relations;
 use huntaway_client::logic::rows;
+use huntaway_client::logic::time::Zone;
 use huntaway_client::model::{Host, Project, Task};
 use huntaway_client::{Board, BoardLink, CallError, Client, Pending, ThreadView};
 use rune::{PopupMenuRequest, Tx, Waker};
 use serde_json::{Value, json};
 
-use crate::{board, composer, connect, new_task, requests, sidebar, task, thread};
+use crate::{board, composer, connect, new_task, reads, requests, sidebar, task, thread};
 
 /// A task by its host and id.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
@@ -88,6 +92,8 @@ pub enum Phase {
     Board,
 }
 
+/// Something worked out of the board, and the board (which one, its revision) it is of.
+type OfBoard<T> = RefCell<Option<((u64, u64), Rc<T>)>>;
 type Job = Box<dyn FnMut(&mut State, &mut Tx) -> bool>;
 
 #[derive(Default)]
@@ -102,6 +108,8 @@ pub struct State {
     pub threads: HashMap<TaskRef, Arc<ThreadView>>,
     /// The wall clock in milliseconds: to the second while an agent runs, else to the minute.
     pub now: i64,
+    /// Where the person is, as far as clocks go.
+    pub zone: Zone,
     pub look: Look,
     /// What the person chose to see; [`State::scope`] says what is seen.
     pub picked: Option<Scope>,
@@ -126,6 +134,11 @@ pub struct State {
     pub passing: bool,
     /// This is the app in its window, not a scene or a test: it may look for boards on the network.
     pub launched: bool,
+    pub reads: reads::Reads,
+    /// How the board's tasks hang together.
+    relations: OfBoard<Relations>,
+    /// The task whose branch was copied a moment ago, and until when to say so.
+    pub copied: Option<(TaskRef, i64)>,
     jobs: Vec<Job>,
     watches: HashMap<TaskRef, huntaway_client::Watch>,
 }
@@ -170,6 +183,7 @@ impl State {
             waker: old.waker,
             passing: old.passing,
             launched: old.launched,
+            zone: old.zone,
             ..Self::default()
         };
         connect::enter(self);
@@ -198,6 +212,26 @@ impl State {
             }
             true
         }));
+    }
+
+    /// This is the app in its window.
+    pub fn launch(&mut self) {
+        (self.launched, self.zone) = (true, Zone::local());
+    }
+
+    pub fn relations(&self) -> Rc<Relations> {
+        let of = (self.boards, self.board.revision);
+        let mut had = self.relations.borrow_mut();
+        match had.as_ref().filter(|(at, _)| *at == of) {
+            Some((_, relations)) => relations.clone(),
+            None => had.insert((of, Rc::new(Relations::new(&self.board)))).1.clone(),
+        }
+    }
+
+    /// Shows for a moment that `t`'s branch was copied.
+    pub fn copied(&mut self, t: TaskRef, tx: &mut Tx) {
+        self.copied = Some((t, crate::now() + 1200));
+        tx.wake_after(Duration::from_millis(1210));
     }
 
     pub fn task(&self, t: &TaskRef) -> Option<&Arc<Task>> {
@@ -273,10 +307,9 @@ impl State {
             self.task.refused = None;
         }
         let t = t.clone();
-        self.when(answer, move |s, answer, _| {
-            if let Err(why) = answer {
-                s.say_refused(&t, why.text);
-            }
+        self.when(answer, move |s, answer, _| match answer {
+            Ok(_) => s.reread(&["tasks.mergeWork"]),
+            Err(why) => s.say_refused(&t, why.text),
         });
     }
 
@@ -349,6 +382,7 @@ impl State {
             }
         }
         changed |= connect::poll(self);
+        changed |= self.copied.take_if(|(_, until)| *until <= now).is_some();
         let Some(client) = self.client.clone() else { return changed };
         let board = client.board();
         if board.revision != self.board.revision {
@@ -363,6 +397,7 @@ impl State {
             tx.wake_after(Duration::from_millis((tick + step - now).unsigned_abs()));
             changed = true;
         }
+        changed |= self.sync_reads(now, tx);
         changed |= self.close_over_gone();
         changed |= self.ask_unmerged(tx);
         self.mark_seen();
