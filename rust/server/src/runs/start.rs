@@ -77,7 +77,10 @@ async fn launch(app: &App, run: &Run, text: &str) -> Res<()> {
         return Err(unavailable("agents", "it was stopped while it was being prepared"));
     }
     shim::spawn(app, &dir, &ready.spec).await.map_err(|why| unavailable("agents", why))?;
-    app.tx(|t| run::set_phase(t, &run.id, Phase::Running))?;
+    app.tx(|t| {
+        crate::telemetry::of_task(t, &run.task_id, ready.told);
+        run::set_phase(t, &run.id, Phase::Running)
+    })?;
     if let Some(started) = ready.started {
         started.remember(app, &run.task_id)?;
     }

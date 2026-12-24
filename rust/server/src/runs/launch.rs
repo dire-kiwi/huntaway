@@ -3,6 +3,7 @@
 use std::path::Path;
 
 use rusqlite::Connection;
+use serde_json::{Value, json};
 
 use super::background;
 use super::dir::Spec;
@@ -24,7 +25,7 @@ use crate::settings::host as settings;
 use crate::tasks::kind::{self, Thread};
 use crate::tasks::repo::{self, Edit, put};
 use crate::tasks::{lanes, stack_threads, tmp};
-use crate::{assistant, git, learning, mcp, projects, threads};
+use crate::{assistant, git, learning, mcp, projects, telemetry, threads};
 
 /// A run that is ready to start.
 pub struct Prepared {
@@ -33,6 +34,16 @@ pub struct Prepared {
     pub rewind: Option<Rewind>,
     /// What an assistant's conversation is told by this run.
     pub started: Option<Started>,
+    /// What telemetry says of its start.
+    pub told: Value,
+}
+
+/// What telemetry says of a run's start.
+pub(super) fn start_row(runtime: Agent, run: &Run, task: &Task, l: &claude::Launch<'_>) -> Value {
+    json!({
+        "event": "run_start", "run_id": run.id, "kind": run.kind.as_str(), "runtime": runtime.as_str(), "model": l.model.as_deref().unwrap_or_default(),
+        "effort": l.effort.as_deref().unwrap_or_default(), "attrs": {"permission_mode": l.mode, "resume": task.session_id.is_some()},
+    })
 }
 
 pub(super) fn own(s: Option<&String>) -> Option<String> {
@@ -329,7 +340,7 @@ async fn claude(app: &App, run: &Run, text: &str) -> Res<Prepared> {
         Ok(Claude {
             program: app.config.claude_bin.clone(),
             api_env: api_env(t, c.config.as_ref())?,
-            telemetry_env: vec![],
+            telemetry_env: telemetry::claude_env(app, t, &task.id, &run.id, l.config_dir.as_deref()),
             resume_at: rewind.as_ref().and_then(|r| r.resume_at.clone()),
             output_style: tools::style_of(task, project, Some(&c.profile)),
             code_mode: if task.session_id.is_none() { experiment("code_mode") } else { began.is_some_and(|r| r.code_mode) },
@@ -341,7 +352,8 @@ async fn claude(app: &App, run: &Run, text: &str) -> Res<Prepared> {
     })?;
     let cols = Cols::new().set("config_dir", l.config_dir.as_deref().unwrap_or_default()).set("effort", claude::recorded_effort(effort.as_deref()));
     app.tx(|t| run::update(t, &run.id, &cols))?;
-    Ok(Prepared { spec: claude::launch(task, l, made), writes_documents: c.docs.is_some(), rewind, started: c.started })
+    let told = start_row(Agent::Claude, run, task, &l);
+    Ok(Prepared { told, spec: claude::launch(task, l, made), writes_documents: c.docs.is_some(), rewind, started: c.started })
 }
 
 /// Gets a run ready to start on a message.

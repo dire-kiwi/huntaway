@@ -39,6 +39,7 @@ mod servers;
 mod settings;
 mod speech;
 mod tasks;
+mod telemetry;
 mod terminal;
 #[cfg(test)]
 mod testing;

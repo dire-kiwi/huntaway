@@ -5,6 +5,9 @@ mod google_auth;
 mod hooks;
 mod mcp_stdio;
 mod rpc;
+mod service;
+mod ssh_host;
+mod telemetry;
 
 use crate::platform::config::{Args, Config, Flag, SERVE, VERSION, process_env};
 use crate::platform::data_dir::DataDir;
@@ -38,6 +41,13 @@ const COMMANDS: &[Command] = &[
         about: "Sign in to Google for the assistant's Gmail, Calendar and Drive, from a host that may have no browser",
         flags: google_auth::FLAGS,
     },
+    Command { name: "install-service", about: "Install a systemd user service that runs this host at login, with serve's flags (needs --port)", flags: SERVE },
+    Command { name: "ssh-host", about: "What a hub asks a machine it reached over SSH: its host, and its token", flags: ssh_host::FLAGS },
+    Command {
+        name: "telemetry",
+        about: "init|test|backfill: make the ClickHouse tables, check they can be written to, or send what came before",
+        flags: telemetry::FLAGS,
+    },
 ];
 
 fn help(command: Option<&Command>) -> String {
@@ -60,6 +70,10 @@ fn help(command: Option<&Command>) -> String {
 fn no(why: &str) -> u8 {
     eprintln!("huntaway: {why}");
     1
+}
+
+fn told(done: Result<(), String>) -> u8 {
+    done.map_or_else(|why| no(&why), |()| 0)
 }
 
 /// Runs what the arguments say, and answers the exit code.
@@ -95,6 +109,9 @@ pub async fn run(args: &[String]) -> u8 {
     match command.map_or("serve", |c| c.name) {
         "token" => token(own),
         "rpc" => rpc::run(own).await,
+        "install-service" => told(service::run(own).await),
+        "ssh-host" => told(ssh_host::run(own).await),
+        "telemetry" => told(telemetry::run(own).await),
         "google-auth" => google_auth::run(own).await,
         _ => match Args::read(SERVE, own).and_then(|given| Config::read(&given, own, &process_env)) {
             Ok(config) => match crate::serve::run(config).await {

@@ -14,6 +14,7 @@ use crate::platform::text::uuid;
 use crate::platform::time;
 use crate::profiles;
 use crate::tasks::repo as tasks;
+use crate::telemetry;
 
 /// How many of a profile's actions are kept.
 const KEEP: i64 = 5000;
@@ -127,8 +128,20 @@ pub fn record(t: &Tx<'_>, task: &Task, tool: &str, input: &serde_json::Value, ru
     t.insert("approval_log", &cols)?;
     let old = "DELETE FROM approval_log WHERE profile_id = ?1 AND id NOT IN (SELECT id FROM approval_log WHERE profile_id = ?1 ORDER BY created_at DESC, rowid DESC LIMIT ?2)";
     t.run(old, params![task.profile_id, KEEP])?;
+    if action.decided_at.is_some() {
+        of(t, &action, None);
+    }
     told(t, &task.profile_id, &action);
     Ok(())
+}
+/// Tells telemetry what came of an action, and how long the user was waited for.
+fn of(t: &Tx<'_>, a: &ApprovalAction, waited: Option<i64>) {
+    let attrs = serde_json::json!({"rule": a.rule, "by": a.answered_by});
+    let mut row = serde_json::json!({"event": "permission", "tool": a.tool_name, "status": a.decision, "outcome": a.outcome, "attrs": attrs});
+    if let Some(ms) = waited {
+        row["wait_ms"] = ms.into();
+    }
+    telemetry::of_task(t, &a.task_id, row);
 }
 fn told(t: &Tx<'_>, profile: &str, action: &ApprovalAction) {
     t.emit(serde_json::json!({"type": "approval_log", "profile_id": profile, "task_id": action.task_id, "action": action}));
@@ -157,6 +170,8 @@ pub fn settle(t: &Tx<'_>, request: &str, outcome: ActionOutcome, by: AnsweredBy,
         return Ok(());
     }
     if let Some(row) = t.row::<Row>(&format!("SELECT {COLUMNS}, profile_id FROM approval_log WHERE request_id = ?"), [request])? {
+        let (asked, decided) = (&row.action.created_at, row.action.decided_at.as_deref().unwrap_or_default());
+        of(t, &row.action, Some(telemetry::since(asked, decided)));
         told(t, &row.profile_id, &row.action);
     }
     Ok(())

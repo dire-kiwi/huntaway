@@ -1,5 +1,7 @@
 //! What the board does about each change of a task, a run or a project, one after the other (docs/plan/01-architecture.md).
 
+use serde_json::json;
+
 use crate::app::App;
 use crate::contract::types::{Status, Task, TaskKind};
 use crate::error::Res;
@@ -10,7 +12,7 @@ use crate::platform::changes::{Actor, Change};
 use crate::review::reviews;
 use crate::tasks::{lanes::is_merged, stack_threads, tmp};
 use crate::workflows::{self, engine};
-use crate::{agents, automations, error, github, permissions, runs, servers, terminal, threads, warn};
+use crate::{agents, automations, error, github, permissions, runs, servers, telemetry, terminal, threads, warn};
 
 /// Goes on with the rest when one of several things a change asks for fails.
 fn log(what: &str, done: Res<()>) {
@@ -63,6 +65,11 @@ async fn task_changed(app: &App, before: Option<&Task>, after: Option<&Task>, ca
     }
     if let Some(before) = before.filter(|_| moved) {
         log("the scripts of its status", status_scripts::changed(app, now, before.status));
+        let row = json!({"event": "task_status", "kind": now.kind, "status": now.status, "outcome": now.resolution, "attrs": {"from": before.status}});
+        app.tx(|t| {
+            telemetry::of_task(t, id, row);
+            Ok(())
+        })?;
     }
     if moved || was_running != now.running {
         tmp::changed(app, now);

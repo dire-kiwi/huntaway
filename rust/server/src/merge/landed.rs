@@ -7,7 +7,7 @@ use std::fmt::Write;
 use std::time::Duration;
 
 use rusqlite::Connection;
-use serde_json::Value;
+use serde_json::{Value, json};
 
 use super::{change, say};
 use crate::app::App;
@@ -95,6 +95,10 @@ async fn merged(app: &App, t: &Task, target: &Target) -> Res<bool> {
         return Ok(false);
     }
     say(app, id, "info", &format!("PR #{} was merged on GitHub, so the task is done.", target.number), Some(&target.url()));
+    app.tx(|tx| {
+        crate::telemetry::of_task(tx, id, json!({"event": "merge", "outcome": "merged", "attrs": {"pr": target.number}}));
+        Ok(())
+    })?;
     match remove_if_merged(app, id, true).await {
         Err(e) => say(app, id, "warning", "The worktree couldn't be removed", Some(&e.text())),
         Ok(Removal::Kept(why)) if why != "it has no worktree" => say(app, id, "info", &format!("The worktree was kept: {why}."), None),

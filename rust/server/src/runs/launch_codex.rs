@@ -1,16 +1,17 @@
 //! What a run of Codex's is started with.
 
 use super::dir::Spec;
-use super::launch::{Common, Prepared, common, own, stack_dirs};
+use super::launch::{Common, Prepared, common, own, stack_dirs, start_row};
 use super::run::{self, Run};
 use crate::agents::codex::{launch as codex, queries};
 use crate::agents::{approvals, models};
 use crate::app::App;
-use crate::contract::types::{PermissionMode, TaskKind};
+use crate::contract::types::{Agent, PermissionMode, TaskKind};
 use crate::error::Res;
 use crate::platform::proc::proc;
 use crate::platform::row::Cols;
 use crate::platform::text::some;
+use crate::telemetry;
 
 /// Folders of the agents' own, which a reviewer's sandbox keeps as they are.
 const AGENT_DIRS: [&str; 4] = [".git", ".claude", ".codex", ".agents"];
@@ -79,9 +80,10 @@ pub async fn prepare(app: &App, run: &Run, text: &str) -> Res<Prepared> {
         std::collections::BTreeMap::new()
     };
     let rewind = task.rewind.clone().filter(|r| task.session_id.as_ref() == Some(&r.session));
-    let (rules, began) = app.read(|t| {
+    let (rules, began, overrides) = app.read(|t| {
         let began = task.session_id.as_ref().map_or(Ok(None), |s| run::session_start(t, &task.id, s))?;
-        Ok((approvals::for_task(t, &task)?, began))
+        let overrides = telemetry::codex_overrides(app, t, &task.id, &run.id, l.config_dir.as_deref());
+        Ok((approvals::for_task(t, &task)?, began, overrides))
     })?;
     let extra = codex::Extra {
         program: app.config.codex_bin.clone(),
@@ -93,10 +95,11 @@ pub async fn prepare(app: &App, run: &Run, text: &str) -> Res<Prepared> {
         review_filesystem,
         session_board_tools: began.is_some_and(|r| r.board_tools),
         revert_before_turn: rewind.as_ref().and_then(|r| r.before_turn.clone()),
-        config_overrides: vec![],
+        config_overrides: overrides,
     };
     let cols = Cols::new().set("config_dir", l.config_dir.as_deref().unwrap_or_default()).set("effort", l.effort.as_deref().unwrap_or_default());
+    let told = start_row(Agent::Codex, run, &task, &l);
     let (spec, board_tools): (Spec, bool) = codex::launch(&task, l, extra)?;
     app.tx(|t| run::update(t, &run.id, &cols.set("board_tools", board_tools)))?;
-    Ok(Prepared { spec, writes_documents: docs.is_some(), rewind, started })
+    Ok(Prepared { told, spec, writes_documents: docs.is_some(), rewind, started })
 }

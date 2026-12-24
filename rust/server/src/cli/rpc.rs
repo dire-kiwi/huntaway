@@ -112,6 +112,15 @@ pub async fn run(args: &[String]) -> u8 {
     }
 }
 
+/// One call of a server on this computer: its answer, if it gave one.
+pub async fn ask(http: &reqwest::Client, base: &str, token: &str, name: &str, payload: &Value) -> Option<Value> {
+    let body = format!("{}\n", json!({"_tag": "Request", "id": "1", "tag": name, "payload": payload, "headers": []}));
+    let asked = http.post(format!("{base}/api/rpc")).bearer_auth(token).header("content-type", "application/ndjson").body(body);
+    let text = asked.timeout(std::time::Duration::from_secs(10)).send().await.ok()?.text().await.ok()?;
+    let exit = text.lines().filter_map(|l| serde_json::from_str::<Value>(l).ok()).find(|m| m["_tag"] == "Exit")?;
+    (exit["exit"]["_tag"] == "Success").then(|| exit["exit"]["value"].clone())
+}
+
 async fn call(url: reqwest::Url, token: &str, name: &str, payload: Value, streams: bool) -> u8 {
     let gone = |e: reqwest::Error| fail(1, &format!("{e} (is the test server running?)"));
     let body = format!("{}\n", json!({"_tag": "Request", "id": "1", "tag": name, "payload": payload, "headers": []}));

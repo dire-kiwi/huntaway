@@ -15,11 +15,12 @@ use self::counts::{ByModel, Counts, Spent};
 use crate::app::{App, Inner};
 use crate::contract::types::Agent;
 use crate::error::Res;
+use crate::platform::db::Tx;
 use crate::platform::row::Rows;
 use crate::platform::text::uuid;
 use crate::platform::time;
 use crate::tasks::repo;
-use crate::warn;
+use crate::{telemetry, warn};
 
 #[derive(serde::Deserialize)]
 struct Pending {
@@ -130,9 +131,10 @@ fn columns(agent: Agent, n: &Counts) -> (Option<f64>, Option<i64>, Option<i64>) 
     let split = n.split().filter(|_| agent == Agent::Claude);
     ((agent == Agent::Claude).then_some(n.cost), split.map(|s| s.0), split.map(|s| s.1))
 }
-fn save(c: &Connection, run: &str, counted: &Counted) -> Res<()> {
+/// Keeps a run's count: whether it hadn't been counted.
+fn save(c: &Connection, run: &str, counted: &Counted) -> Res<bool> {
     if c.count("SELECT COUNT(*) FROM runs WHERE id = ? AND usage_at IS NULL", [run])? == 0 {
-        return Ok(());
+        return Ok(false);
     }
     for (model, n) in &counted.models {
         let (cost, hour, minutes) = columns(counted.agent, n);
@@ -147,7 +149,55 @@ fn save(c: &Connection, run: &str, counted: &Counted) -> Res<()> {
         "UPDATE runs SET usage_at = ?, usage_session = ?, usage_snapshot = ?, usage_tail = ? WHERE id = ?",
         params![time::now(), counted.session, kept(&counted.snapshot), kept(&counted.tail), run],
     )
-    .map(drop)
+    .map(|_| true)
+}
+
+fn tokens_of(agent: Agent, model: &str, n: &Counts) -> Value {
+    json!({
+        "runtime": agent, "model": model, "input_tokens": n.input, "output_tokens": n.output, "cache_read_tokens": n.cache_read,
+        "cache_write_tokens": n.cache_write, "reasoning_tokens": n.reasoning, "cost_usd": if agent == Agent::Claude { n.cost } else { 0.0 },
+    })
+}
+/// Tells telemetry what a run used, and how it ended.
+fn tell(t: &Tx<'_>, run: &Pending, c: &Counted, exit: &Value) -> Res<()> {
+    #[derive(serde::Deserialize)]
+    struct Facts {
+        kind: String,
+        ended_at: Option<String>,
+        result_error: Option<String>,
+        saw_result: bool,
+        attention: Option<String>,
+        stop: String,
+        finished: bool,
+    }
+    let sql = "SELECT kind, ended_at, result_error, saw_result, attention, stop, finished FROM runs WHERE id = ?";
+    let Some(r) = t.row::<Facts>(sql, [&run.id])? else { return Ok(()) };
+    let ts = r.ended_at.unwrap_or_else(time::now);
+    let about = json!({"ts": ts, "run_id": run.id, "kind": r.kind, "session_id": c.session.as_deref().unwrap_or_default(), "estimated": c.estimated});
+    let (mut cost, mut main) = (0.0, None::<(&str, i64)>);
+    for (model, n) in &c.models {
+        cost += if c.agent == Agent::Claude { n.cost } else { 0.0 };
+        if main.is_none_or(|(_, most)| n.output > most) {
+            main = Some((model, n.output));
+        }
+        let row = telemetry::joined(about.clone(), tokens_of(c.agent, model, n));
+        telemetry::of_task(t, &run.task_id, telemetry::joined(row, json!({"event": "run_usage"})));
+    }
+    let status = if r.result_error.is_some() {
+        "error"
+    } else if r.saw_result {
+        "success"
+    } else {
+        "no_result"
+    };
+    let row = json!({
+        "event": "run_end", "runtime": c.agent, "model": main.map_or("", |m| m.0), "status": status, "outcome": r.attention.unwrap_or_default(),
+        "exit_code": exit["code"].as_i64().unwrap_or(-1), "duration_ms": telemetry::since(&run.created_at, &ts), "cost_usd": cost,
+        "error": r.result_error.unwrap_or_else(|| exit["error"].as_str().unwrap_or_default().to_owned()),
+        "attrs": {"signal": exit["signal"].as_i64(), "stopped": r.stop, "finished": r.finished},
+    });
+    telemetry::of_task(t, &run.task_id, telemetry::joined(about, row));
+    Ok(())
 }
 
 /// One task's runs are counted at a time, in order: each goes by the ones before.
@@ -165,7 +215,12 @@ pub async fn count_pending(app: &App, task: Option<&str>) -> Res<()> {
     })?;
     for run in pending {
         let (own, id) = (app.clone(), run.id.clone());
-        let done = tokio::task::spawn_blocking(move || count(&own, &run).and_then(|counted| own.tx(|t| save(t, &run.id, &counted))));
+        let done = tokio::task::spawn_blocking(move || {
+            count(&own, &run).and_then(|counted| {
+                let exit = json_of(&own.dir.run(&run.id).join("exit"));
+                own.tx(|t| if save(t, &run.id, &counted)? { tell(t, &run, &counted, &exit) } else { Ok(()) })
+            })
+        });
         let why = match done.await {
             Ok(Ok(())) => continue,
             Ok(Err(e)) => e.to_string(),
@@ -209,6 +264,12 @@ pub fn record_call(app: &Inner, purpose: &str, task: Option<&str>, config: Optio
                     minutes
                 ],
             )?;
+            let row = telemetry::joined(tokens_of(spent.agent, model, n), json!({"ts": at, "event": "side_call", "kind": purpose}));
+            match (task, config) {
+                (Some(task), _) => telemetry::of_task(t, task, row),
+                (None, Some(config)) => telemetry::of_config(t, config, row),
+                (None, None) => {}
+            }
         }
         Ok(())
     });

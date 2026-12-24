@@ -50,6 +50,7 @@ pub struct Inner {
     pub push: crate::push::State,
     pub servers: crate::servers::State,
     pub speech: crate::speech::State,
+    pub telemetry: crate::telemetry::State,
     pub terminals: crate::terminal::State,
     pub update: crate::update::State,
     /// The port it listens on, once it does.
@@ -76,6 +77,7 @@ impl Inner {
         let http = reqwest::Client::builder().user_agent("huntaway").build().map_err(|e| e.to_string())?;
         let about = settings::about::About::look(&config, &identity).await;
         let port = AtomicU16::new(config.port);
+        let telemetry = crate::telemetry::State::new(&config, &identity);
         Ok(Arc::new(Self {
             config,
             dir,
@@ -107,6 +109,7 @@ impl Inner {
             push: Default::default(),
             servers: Default::default(),
             speech: Default::default(),
+            telemetry,
             terminals: Default::default(),
             update: Default::default(),
             port,
@@ -115,7 +118,7 @@ impl Inner {
 
     /// One piece of work on the database, all of it or none.
     pub fn tx<T>(&self, f: impl FnOnce(&Tx<'_>) -> Res<T>) -> Res<T> {
-        self.db.tx(&Told { events: &self.events, changes: &self.changes, live: &self.live }, f)
+        self.db.tx(&Told { events: &self.events, changes: &self.changes, live: &self.live, telemetry: &self.telemetry }, f)
     }
 
     /// What the database has now, as one moment of it.

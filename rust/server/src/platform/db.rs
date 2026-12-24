@@ -12,6 +12,7 @@ use serde_json::Value;
 use super::changes::{Change, Changes};
 use super::events::Events;
 use crate::error::Res;
+use crate::telemetry;
 use crate::threads::live::Live;
 
 pub struct Db {
@@ -24,6 +25,8 @@ pub struct Tx<'a> {
     events: RefCell<Vec<Value>>,
     changes: RefCell<Vec<Change>>,
     said: RefCell<Vec<(String, Vec<Value>)>>,
+    /// Where telemetry goes from here: nowhere when this only reads.
+    telemetry: Option<&'a telemetry::State>,
 }
 
 /// Who is told of what was committed.
@@ -31,6 +34,7 @@ pub struct Told<'a> {
     pub events: &'a Events,
     pub changes: &'a Changes,
     pub live: &'a Live,
+    pub telemetry: &'a telemetry::State,
 }
 
 impl Deref for Tx<'_> {
@@ -57,8 +61,12 @@ impl Tx<'_> {
         self.said.borrow_mut().push((task.to_owned(), events.to_vec()));
     }
 
-    fn over(connection: &Connection) -> Tx<'_> {
-        Tx { connection, events: RefCell::default(), changes: RefCell::default(), said: RefCell::default() }
+    pub fn telemetry(&self) -> Option<&telemetry::State> {
+        self.telemetry
+    }
+
+    fn over<'a>(connection: &'a Connection, telemetry: Option<&'a telemetry::State>) -> Tx<'a> {
+        Tx { connection, events: RefCell::default(), changes: RefCell::default(), said: RefCell::default(), telemetry }
     }
 }
 
@@ -109,7 +117,7 @@ impl Db {
         let _alone = Alone::enter();
         let mut connection = self.connection.lock().unwrap_or_else(PoisonError::into_inner);
         let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
-        let tx = Tx::over(&transaction);
+        let tx = Tx::over(&transaction, Some(told.telemetry));
         let done = f(&tx)?;
         let Tx { events, changes, said, .. } = tx;
         transaction.commit()?;
@@ -130,6 +138,6 @@ impl Db {
         let _alone = Alone::enter();
         let mut connection = self.connection.lock().unwrap_or_else(PoisonError::into_inner);
         let transaction = connection.transaction()?;
-        f(&Tx::over(&transaction))
+        f(&Tx::over(&transaction, None))
     }
 }

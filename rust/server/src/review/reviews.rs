@@ -371,6 +371,11 @@ pub async fn submit(app: &App, thread: &Task, run: &str, given: &Submitted) -> R
             .set("label", some(&own.label))
             .set("effort", work_effort(t, &task.id, &at)?);
         t.insert("review_stats", &row)?;
+        let own = json!({
+            "ts": at, "event": "review", "run_id": run, "status": s.verdict, "effort": work_effort(t, &task.id, &at)?.unwrap_or_default(),
+            "attrs": {"round": review.started_at, "serious": s.issues.len(), "minor": minor, "reviewer": own.label, "thread_id": thread.id},
+        });
+        crate::telemetry::of_task(t, &task.id, own);
         let mut edit = Edit::of(task);
         put!(edit.review = Some(model::submitted(review, &thread.id, &s, &at)));
         Ok(Some((edit, ())))

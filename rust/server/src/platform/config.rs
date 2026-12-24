@@ -185,6 +185,8 @@ pub struct Config {
     pub desktop_locked: Option<bool>,
     pub telemetry_url: Option<String>,
     pub own_telemetry_env: bool,
+    /// From how many milliseconds being held up is worth a line in the log.
+    pub lag_log_ms: f64,
     pub claude_config_dir: Option<String>,
     pub codex_home: Option<String>,
 }
@@ -377,6 +379,7 @@ impl Config {
             desktop_locked: set("HUNTAWAY_DESKTOP_LOCKED").map(|v| v == "1"),
             telemetry_url: flag("telemetry-url"),
             own_telemetry_env: std::env::vars().any(|(k, v)| (k == "CLAUDE_CODE_ENABLE_TELEMETRY" || k.starts_with("OTEL_")) && !v.is_empty()),
+            lag_log_ms: set("HUNTAWAY_LAG_LOG_MS").and_then(|v| v.parse().ok()).filter(|ms: &f64| *ms >= 0.0).unwrap_or(250.0),
             claude_config_dir: path_of(env("CLAUDE_CONFIG_DIR")),
             codex_home: path_of(env("CODEX_HOME")),
             home,

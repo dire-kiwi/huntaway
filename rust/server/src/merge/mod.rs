@@ -10,6 +10,8 @@ pub mod targets;
 #[cfg(test)]
 mod tests;
 
+use serde_json::json;
+
 use crate::app::App;
 use crate::contract::types::*;
 use crate::error::Res;
@@ -24,7 +26,7 @@ use crate::tasks::lanes::{is_merged, start_task};
 use crate::tasks::repo::{self, Edit, put};
 use crate::tasks::sets::{lead_of, waits_for};
 use crate::workflows::facts;
-use crate::{runs, tasks, threads, warn};
+use crate::{runs, tasks, telemetry, threads, warn};
 
 /// Says something in a thread, which may be gone.
 fn say(app: &App, id: &str, level: &str, text: &str, detail: Option<&str>) {
@@ -89,7 +91,11 @@ async fn ask_to_merge(app: &App, rows: &[Task], task: &Task) -> Res<()> {
         Err(why) => Err(why),
     };
     match sent {
-        Ok(()) => Ok(()),
+        Ok(()) => app.tx(|t| {
+            let attrs = json!({"base": task.base_branch, "approved": task.merge_approval == Some(AssistantTaskMergeApproval::Approved)});
+            telemetry::of_task(t, &task.id, json!({"event": "merge", "outcome": "requested", "attrs": attrs}));
+            Ok(())
+        }),
         // It still merges, so the lane waits for the user to sort it out.
         Err(why) => failed(app, &task.id, format!("Couldn't start the merge: {}", first_line(&why))).await,
     }

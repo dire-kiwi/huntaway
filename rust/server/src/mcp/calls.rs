@@ -28,7 +28,7 @@ use crate::platform::text::{secs, uuid};
 use crate::platform::time;
 use crate::runs::{run, waits};
 use crate::tasks::repo;
-use crate::{info, profiles, warn};
+use crate::{info, profiles, telemetry, warn};
 
 /// How long the calls of a run that ended are kept.
 const KEEP: std::time::Duration = secs(3600);
@@ -357,6 +357,7 @@ async fn execute(app: &App, call: &Call) -> Done {
             (task, Err(no(why)))
         }
         Ok(Before::New(task)) => {
+            let began = std::time::Instant::now();
             let work = async {
                 match &call.from {
                     None => own_call(app, call, tool).await,
@@ -367,6 +368,19 @@ async fn execute(app: &App, call: &Call) -> Done {
                 crate::error!("mcp", "call {} ({}) failed", call.id, call.tool);
                 Err(no(format!("The board failed running {}", call.tool)))
             });
+            let row = json!({
+                "event": "board_tool", "run_id": call.run, "tool": call.tool, "status": if done.is_ok() { "ok" } else { "error" },
+                "duration_ms": u64::try_from(began.elapsed().as_millis()).unwrap_or(u64::MAX),
+            });
+            let told = app.tx(|t| {
+                if !task.is_empty() && telemetry::began_since(t, &now) {
+                    telemetry::of_task(t, &task, row);
+                }
+                Ok(())
+            });
+            if let Err(e) = told {
+                crate::warn!("mcp", "telling of call {}: {e}", call.id);
+            }
             (task, done)
         }
         Err(e) => {

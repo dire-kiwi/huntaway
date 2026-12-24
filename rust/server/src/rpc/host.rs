@@ -6,7 +6,7 @@ use super::session::Session;
 use super::{Answer, arg, one};
 use crate::app::App;
 use crate::error::{Res, defect};
-use crate::{analytics, plugins, speech, update};
+use crate::{analytics, plugins, speech, telemetry, update};
 
 pub async fn call(app: &App, session: &Session, name: &str, payload: Value) -> Res<Answer> {
     let nothing = || one(&Value::Null);
@@ -23,6 +23,10 @@ pub async fn call(app: &App, session: &Session, name: &str, payload: Value) -> R
             nothing()
         }
         "admin.update" => one(&update::update(app, &arg(payload)?).await?),
+        "admin.telemetry" => one(&telemetry::status(app)?),
+        "admin.updateTelemetry" => one(&telemetry::update(app, &arg(payload["patch"].clone())?)?),
+        "admin.testTelemetry" => one(&telemetry::test(app, &arg(payload["patch"].clone())?).await?),
+        "admin.eventLoop" => one(&app.telemetry.lag.report(app.config.lag_log_ms, payload["reset"] == true)),
         "admin.checkRelease" => {
             update::releases::check(app).await?;
             one(&update::status(app).await?)

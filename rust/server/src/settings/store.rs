@@ -20,7 +20,11 @@ pub fn get(c: &Connection, key: &str) -> Res<Option<String>> {
 
 /// Sets it, or forgets it when there is nothing in it.
 pub fn set(c: &Connection, key: &str, value: Option<&str>) -> Res<()> {
-    match value.and_then(some) {
+    set_as_is(c, key, value.and_then(some).as_deref())
+}
+/// Sets it with the spaces around it, as a password may have.
+pub fn set_as_is(c: &Connection, key: &str, value: Option<&str>) -> Res<()> {
+    match value {
         None => c.run("DELETE FROM settings WHERE key = ?", [key])?,
         Some(text) => c.run("INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value", params![key, text])?,
     };
