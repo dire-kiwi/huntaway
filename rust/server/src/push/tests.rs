@@ -49,7 +49,11 @@ fn device(board: &Board, endpoint: String, name: &str, events: Value) -> Device 
     let key = crypto::new_secret();
     let events = Some(serde_json::from_value(events).unwrap());
     let given = HubPushSubscribePayload { endpoint, keys: crypto::keys_of(&key, &AUTH), name: Some(name.into()), events };
-    Device { key, id: subscribe(board, &given).unwrap().id }
+    let id = subscribe(board, &given).unwrap().id;
+    // They are told in the order they came, which one millisecond for two of them doesn't say.
+    let at = "UPDATE push_subscriptions SET created_at = printf('2026-01-01T00:00:%02d.000Z', rowid) WHERE id = ?";
+    board.tx(|t| t.run(at, [&id])).unwrap();
+    Device { key, id }
 }
 fn off(more: Value) -> Value {
     let mut all = json!({"attention": false, "review": false, "merge": false, "done": false, "reports": false});
