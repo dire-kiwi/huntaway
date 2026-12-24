@@ -305,6 +305,8 @@ use serde_json::Value;
 
 pub const PROTOCOL: i64 = ${C.PROTOCOL};
 pub const EXPERIMENTS: &[&str] = &[${C.EXPERIMENTS.map((e) => JSON.stringify(e.id)).join(", ")}];
+/// The same with their names and descriptions, as JSON.
+pub const EXPERIMENTS_TOLD: &str = r##"${JSON.stringify(C.EXPERIMENTS)}"##;
 `
 const format = (code) => {
   const done = spawnSync("rustfmt", ["--edition", "2024", "--config-path", here(".")], { input: code, encoding: "utf8", maxBuffer: 1 << 28 })

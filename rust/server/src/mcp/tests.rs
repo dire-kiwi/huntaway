@@ -252,3 +252,144 @@ async fn a_reply_is_checked_as_the_board_draws_it() {
     let checked = a.call("a2ui_check", json!({"text": "Say <a2ui> here"})).await.unwrap();
     assert_eq!((&checked["ok"], &checked["block"]), (&json!(false), &json!(1)));
 }
+
+/// The profile's assistant at work, calling the settings server's tools.
+struct Settings(Agent);
+impl Settings {
+    async fn at_work() -> Self {
+        let a = Agent::at_work(0).await;
+        a.tx(|t| t.run("UPDATE tasks SET kind = 'task', task_type = 'assistant', project_id = NULL WHERE id = ?", [&a.task]));
+        Self(a)
+    }
+    fn is(&self, tool: &str, args: Value) -> Call {
+        Call { server: "settings".into(), ..self.0.is(tool, args) }
+    }
+    async fn ok(&self, tool: &str, args: Value) -> Value {
+        calls::call(&self.0.board, self.is(tool, args)).await.unwrap_or_else(|e| panic!("{tool}: {}", e.message))
+    }
+    async fn no(&self, tool: &str, args: Value) -> String {
+        calls::call(&self.0.board, self.is(tool, args)).await.unwrap_err().message
+    }
+    /// What comes of a call the user is asked about.
+    async fn asked(&self, tool: &str, args: Value, allow: bool) -> Result<Value, String> {
+        let (call, app) = (self.is(tool, args), (*self.0.board).clone());
+        let done = tokio::spawn(async move { calls::call(&app, call).await });
+        let open = loop {
+            tokio::task::yield_now().await;
+            if let Some(open) = permissions::pending(&self.0.board, None, None).unwrap().pop() {
+                break open;
+            }
+            assert!(!done.is_finished(), "{tool} didn't ask");
+        };
+        let answer = serde_json::from_value(json!({"decision": if allow { "allow" } else { "deny" }})).unwrap();
+        permissions::answer(&self.0.board, &open.id, &answer, crate::contract::types::AnsweredBy::User).await.unwrap();
+        done.await.unwrap().map_err(|e| e.message)
+    }
+    async fn denied(&self, tool: &str, args: Value) {
+        let why = self.asked(tool, args, false).await.unwrap_err();
+        assert!(why.contains("denied") || why.contains("didn't approve"), "{why}");
+    }
+}
+
+#[tokio::test]
+async fn settings_are_for_the_assistant() {
+    let a = Agent::at_work(0).await;
+    let call = Call { server: "settings".into(), ..a.is("get_host_settings", json!({})) };
+    assert!(calls::call(&a.board, call).await.unwrap_err().message.contains("only available to the profile's assistant"));
+    let s = Settings::at_work().await;
+    s.0.tx(|t| t.run("UPDATE tasks SET permission_mode = 'plan' WHERE id = ?", [&s.0.task]));
+    for (tool, args) in
+        [("get_host_settings", json!({})), ("get_approval_rules", json!({})), ("get_project", json!({"project_id": "COD"})), ("get_agent_tools", json!({}))]
+    {
+        assert!(s.ok(tool, args).await.is_object());
+    }
+    for (tool, args) in [("update_host_settings", json!({"default_model": "opus"})), ("update_project", json!({"project_id": "COD", "model": "opus"}))] {
+        assert!(s.no(tool, args).await.contains("plan mode"));
+    }
+}
+
+#[tokio::test]
+async fn the_hosts_settings_are_changed() {
+    let s = Settings::at_work().await;
+    let now = s.ok("get_host_settings", json!({})).await;
+    assert!(now["available_experiments"][0]["description"].is_string() && now["default_prompts"]["start_prompt"].is_string());
+    let now =
+        s.ok("update_host_settings", json!({"default_model": "opus", "default_effort": "high", "settings_sync": false, "enable_experiments": ["a2ui"]})).await;
+    assert_eq!((&now["default_model"], &now["settings_sync"], &now["experiments"]), (&json!("opus"), &json!(false), &json!(["a2ui"])));
+    let now = s.ok("update_host_settings", json!({"disable_experiments": ["a2ui"], "default_model": ""})).await;
+    assert_eq!((&now["default_model"], &now["experiments"]), (&Value::Null, &json!([])));
+    assert_eq!(s.no("update_host_settings", json!({})).await, "nothing to change");
+    s.denied("update_host_settings", json!({"default_permission_mode": "bypassPermissions", "reason": "Speed"})).await;
+    let args = json!({"default_permission_mode": "acceptEdits", "terminal_tools": [{"name": "lazygit", "command": "lazygit"}]});
+    let now = s.asked("update_host_settings", args, true).await.unwrap();
+    assert_eq!((&now["default_permission_mode"], now["terminal_tools"].as_array().unwrap().len()), (&json!("acceptEdits"), 1));
+}
+
+#[tokio::test]
+async fn profiles_and_their_rules_are_changed() {
+    let s = Settings::at_work().await;
+    s.0.tx(|t| t.run("INSERT INTO profiles (id, name, created_at) VALUES ('w', 'work', '')", []));
+    let named = async || -> Vec<(Value, Value)> {
+        s.ok("list_profiles", json!({})).await.as_array().unwrap().iter().map(|p| (p["name"].clone(), p["is_own"].clone())).collect()
+    };
+    assert_eq!(named().await, [(json!("Test"), json!(true))]);
+    for (tool, args) in [
+        ("update_profile", json!({"profile": "work", "name": "Hijacked"})),
+        ("get_approval_rules", json!({"profile": "w"})),
+        ("set_agent_tool_switch", json!({"scope": "profile", "scope_id": "work", "item_id": "s1", "enabled": false})),
+    ] {
+        let why = s.no(tool, args).await;
+        assert!(why.contains("let agents in profile Test use it"), "{why}");
+    }
+    s.0.tx(|t| t.run("UPDATE profiles SET agent_access = '[\"Test\"]' WHERE id = 'w'", []));
+    assert_eq!(named().await.len(), 2);
+    let now = s.ok("update_profile", json!({"default_model": "sonnet", "merge_approval": true, "tint": "#7c7cf8", "reviewers": null})).await;
+    assert_eq!((&now["default_model"], &now["merge_approval"], &now["tint"]), (&json!("sonnet"), &json!(true), &json!("#7c7cf8")));
+    assert_eq!(s.no("update_profile", json!({"name": " "})).await, "name can't be blank");
+    s.denied("update_profile", json!({"profile": "work", "agent_access": ["*"], "reason": "Open access"})).await;
+    let now = s.asked("update_profile", json!({"clone_dir": "/tmp/clones"}), true).await.unwrap();
+    assert_eq!(now["clone_dir"], "/tmp/clones");
+    let rules = json!({"rules": [{"tool": "Bash", "decision": "ask"}], "expiry_minutes": 45});
+    s.denied("set_approval_rules", rules.clone()).await;
+    let now = s.asked("set_approval_rules", rules, true).await.unwrap();
+    assert_eq!((&now["rules"], &now["expiry_minutes"]), (&json!([{"tool": "Bash", "decision": "ask"}]), &json!(45)));
+}
+
+#[tokio::test]
+async fn projects_skills_and_servers_are_changed() {
+    let s = Settings::at_work().await;
+    let patch =
+        json!({"output_style": "concise", "pull_requests": false, "watch_pull_requests": "failures", "merge_approval": true, "done_when_merged": false});
+    let mut args = patch.clone();
+    args["project_id"] = "COD".into();
+    let now = s.ok("update_project", args).await;
+    for (name, value) in patch.as_object().unwrap() {
+        assert_eq!(&now[name], value, "{name}");
+    }
+    let count = async |args| s.ok("list_projects", args).await.as_array().unwrap().len();
+    assert_eq!(s.ok("update_project", json!({"project_id": "COD", "archived": true})).await["archived"], true);
+    assert_eq!((count(json!({})).await, count(json!({"include_archived": true})).await), (0, 1));
+    s.ok("update_project", json!({"project_id": "COD", "archived": false})).await;
+    let why = s.no("update_project", json!({"project_id": "COD", "status_scripts": {"gone": "x"}})).await;
+    assert!(why.starts_with("unknown status \"gone\" in status_scripts; statuses are [\"backlog\", ") || why.contains("don't fit its schema"), "{why}");
+    let octo = json!({"project_id": "COD", "github_account": "octo", "reason": "Use octo"});
+    s.denied("update_project", octo.clone()).await;
+    assert_eq!(s.asked("update_project", octo, true).await.unwrap()["github_account"], "octo");
+
+    let doc = |body: &str| format!("---\nname: my-skill\ndescription: Test skill\n---\n{body}\n");
+    let skill = s.ok("add_skill", json!({"content": doc("First")})).await["id"].clone();
+    assert_eq!(s.ok("update_skill", json!({"id": skill, "content": doc("Second"), "enabled": false})).await["enabled"], false);
+    let off = json!({"scope": "project", "scope_id": "COD", "item_id": skill, "enabled": false});
+    assert_eq!(s.ok("set_agent_tool_switch", off).await["ok"], true);
+    s.ok("update_project_agent_tools", json!({"project_id": "COD", "disabled_skills": [skill]})).await;
+    assert_eq!(s.ok("get_agent_tools", json!({"project_id": "COD"})).await["disabled_skills"], json!([skill]));
+    assert_eq!(s.ok("remove_skill", json!({"id": skill})).await, json!({"ok": true, "removed": skill}));
+
+    let sentry = json!({"name": "sentry", "config": {"type": "http", "url": "https://mcp.sentry.dev"}, "enabled": false});
+    s.denied("add_mcp_server", sentry.clone()).await;
+    let server = s.asked("add_mcp_server", sentry, true).await.unwrap()["id"].clone();
+    let on = json!({"scope": "profile", "scope_id": "Test", "item_id": server, "enabled": true});
+    assert_eq!(s.asked("set_agent_tool_switch", on, true).await.unwrap()["ok"], true);
+    assert_eq!(s.asked("update_mcp_server", json!({"id": server, "auto_allow": true}), true).await.unwrap()["auto_allow"], true);
+    assert_eq!(s.asked("remove_mcp_server", json!({"id": server}), true).await.unwrap()["ok"], true);
+}

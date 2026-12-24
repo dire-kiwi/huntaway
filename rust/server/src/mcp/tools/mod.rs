@@ -7,6 +7,7 @@ mod learning;
 mod pens;
 mod projects;
 pub mod reach;
+mod settings;
 mod suggestions;
 mod task_json;
 mod task_model;
@@ -21,6 +22,7 @@ use serde_json::{Value, json};
 
 use super::{Caller, Told, Tool, no, schema};
 use crate::agents::access::{BOARD_SERVER, GH_SERVER};
+use crate::agents::claude::launch::SETTINGS_SERVER;
 use crate::app::App;
 use crate::contract::types::{Task, TaskKind, TaskType};
 use crate::error::Res;
@@ -38,9 +40,11 @@ const GUARDS: [&str; 3] = ["active_hours", "precheck", "budget_usd"];
 /// The arguments as the tool reads them: agents give some in a shorter way than they are asked to.
 fn prepared(server: &str, tool: &str, mut args: Value) -> Value {
     let Some(given) = args.as_object_mut() else { return json!({}) };
-    if server == BOARD_SERVER && tool != "get_task_field" {
+    if (server == BOARD_SERVER && tool != "get_task_field") || server == SETTINGS_SERVER {
         let kept: &[&str] = match tool {
             "update_project" => &NULLABLE,
+            "update_profile" => &["reviewers", "summarizers"],
+            "set_agent_tool_switch" => &["enabled"],
             "create_automation" | "update_automation" => &GUARDS,
             _ => &[],
         };
@@ -72,6 +76,9 @@ pub async fn run(app: &App, server: &str, tool: &Tool, args: Value, caller: &Cal
     schema::check(tool, &args)?;
     if server == GH_SERVER {
         return gh::run(app, tool, &args, caller).await;
+    }
+    if server == SETTINGS_SERVER {
+        return settings::run(app, tool, args, caller).await;
     }
     match tool.name.as_str() {
         "list_projects" => projects::list(app, caller, &args),

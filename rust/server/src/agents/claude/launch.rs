@@ -9,6 +9,7 @@ use crate::agents::tools::LEARNING_SKILLS;
 use crate::contract::types::{PermissionMode, Task, TaskKind, TaskType};
 use crate::mcp::{PluginServer, Served};
 use crate::prompts::learning::{BUILDER_KEPT_FROM, LEARNING_BUILDER, learning_builder};
+use crate::prompts::settings_agent::{SETTINGS_AGENT, SETTINGS_AGENT_KEPT_FROM, settings_agent_def};
 use crate::runs::dir::{Dir, McpRun, Spec};
 use crate::runs::input::message_line;
 use crate::runs::output::INIT_PREFIX;
@@ -143,6 +144,23 @@ pub fn builder(model: &str, in_project: bool) -> Value {
     }})
 }
 
+/// The assistant's subagent that has the settings server.
+fn settings_agent(mcp: &BoardMcp) -> Value {
+    let told = settings_agent_def();
+    let server = json!({
+        "type": "http",
+        "url": format!("{}{SETTINGS_SERVER}", mcp.url),
+        "headers": {"Authorization": format!("Bearer {}", mcp.secret)},
+        "timeout": BOARD_TIMEOUT_MS,
+    });
+    json!({SETTINGS_AGENT: {
+        "description": told.description,
+        "prompt": told.prompt,
+        "disallowedTools": SETTINGS_AGENT_KEPT_FROM.map(|t| tool_of(BOARD_SERVER, t)),
+        "mcpServers": [{SETTINGS_SERVER: server}],
+    }})
+}
+
 /// The line that gives Claude Code the board's own tools, over its input and output.
 fn initialize_line(run: &str, manifest: &Value) -> String {
     let request = json!({
@@ -228,7 +246,8 @@ pub fn launch(task: &Task, l: Launch<'_>, c: Claude) -> Spec {
         args.push("--chrome".into());
     }
     let mut pair = |flag: &str, value: Option<&str>| args.extend(value.into_iter().flat_map(|v| [flag.to_owned(), v.to_owned()]));
-    pair("--agents", c.agents.map(|a| a.to_string()).as_deref());
+    let agents = c.agents.or_else(|| active.settings.then(|| settings_agent(&l.mcp)));
+    pair("--agents", agents.map(|a| a.to_string()).as_deref());
     for dir in c.add_dirs.iter().chain(&tools.skills_dir).chain(&l.tmp) {
         pair("--add-dir", Some(dir));
     }

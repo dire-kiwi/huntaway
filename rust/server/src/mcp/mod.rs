@@ -148,7 +148,7 @@ fn introduction(app: &Inner, server: &str, protocol: &str, account: Option<&str>
 
 /// The servers of the board's that are there for agents now.
 pub fn served(_app: &Inner) -> Served {
-    Served { gh: true, ..Served::default() }
+    Served { gh: true, settings: true, ..Served::default() }
 }
 /// What the board's own server says of itself to a thread's agent.
 pub fn manifest(app: &Inner, task: &Task) -> Value {
