@@ -9,6 +9,7 @@ use crate::permissions::repo::Scope;
 use crate::platform::changes::{Actor, Change};
 use crate::review::reviews;
 use crate::tasks::{lanes::is_merged, stack_threads, tmp};
+use crate::workflows::{self, engine};
 use crate::{agents, error, github, permissions, runs, servers, threads, warn};
 
 /// Goes on with the rest when one of several things a change asks for fails.
@@ -74,10 +75,13 @@ async fn task_changed(app: &App, before: Option<&Task>, after: Option<&Task>, ca
     if now.kind == TaskKind::Task && now.status == Status::InReview && ((moved && !reviewed) || (was_running && !now.running)) {
         reviews::reconcile(app, id).await;
     }
+    if moved {
+        log("its workflows", workflows::start::moved(app, now, cause).await);
+    }
     Ok(())
 }
 
-async fn react(app: &App, change: Change) -> Res<()> {
+pub async fn react(app: &App, change: Change) -> Res<()> {
     match change {
         Change::RunExited { run, task, exit, error_tail } => {
             let ended = runs::ends::ended(app, &run, &task, &exit, &error_tail).await;
@@ -86,12 +90,22 @@ async fn react(app: &App, change: Change) -> Res<()> {
             ended
         }
         Change::Task { before, after, cause, notes } => task_changed(app, before.as_deref(), after.as_deref(), &cause, &notes).await,
-        Change::Project { before, after } => github::pulls::follow_previews(app, &before, &after),
-        Change::ReviewFinished { thread, run, outcome, attention } => reviews::finished(app, &thread, &run, &outcome, attention.as_deref()).await,
+        Change::Project { before, after } => {
+            log("the previews of its pull requests", github::pulls::follow_previews(app, &before, &after));
+            if after.use_workflows && !before.use_workflows { workflows::move_review_settings(app, &after) } else { Ok(()) }
+        }
+        Change::ReviewFinished { thread, run, outcome, attention } => {
+            log("its review", reviews::finished(app, &thread, &run, &outcome, attention.as_deref()).await);
+            engine::step_ended(app, &thread, &run, &outcome, attention.as_deref()).await
+        }
         Change::ReviewDue(task) => reviews::held(app, &task).await,
-        Change::PromptStarted { task, .. } => reviews::supersede(app, &task).await,
+        Change::PromptStarted { task, .. } => {
+            log("stopping its reviews", reviews::supersede(app, &task).await);
+            engine::supersede(app, &task).await
+        }
         Change::RestackAsk { task, text, reason } => targets::ask_to_restack(app, &task, text, reason).await,
-        Change::WorkflowWorkDone { .. } | Change::WorkflowRunSettled { .. } => Ok(()),
+        Change::WorkflowWorkDone { task, due, merge_finished } => engine::work_done(app, &task, due.as_ref(), merge_finished).await,
+        Change::WorkflowRunSettled { run, why, .. } => workflows::stop::release(app, &run, why.as_deref()).await,
     }
 }
 

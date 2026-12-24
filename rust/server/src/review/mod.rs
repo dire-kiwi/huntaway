@@ -29,7 +29,7 @@ use crate::{agents, runs, tasks, threads, warn};
 use model::{refused, unfit};
 
 /// Changes a task when `decide` says to, with what else it says. `None` when it doesn't, or the task is gone.
-async fn change<A>(app: &App, id: &str, decide: impl FnOnce(&Tx<'_>, &Task) -> Res<Option<(Edit, A)>>) -> Res<Option<(Task, A)>> {
+pub async fn change<A>(app: &App, id: &str, decide: impl FnOnce(&Tx<'_>, &Task) -> Res<Option<(Edit, A)>>) -> Res<Option<(Task, A)>> {
     let _held = app.lock(Lock::Task, id).await;
     app.tx(|t| {
         let Some(task) = repo::get(t, id)? else { return Ok(None) };
@@ -39,7 +39,7 @@ async fn change<A>(app: &App, id: &str, decide: impl FnOnce(&Tx<'_>, &Task) -> R
 }
 
 /// Says something in a thread, which may be gone.
-fn say(app: &App, id: &str, level: &str, text: &str, detail: Option<&str>) {
+pub fn say(app: &App, id: &str, level: &str, text: &str, detail: Option<&str>) {
     let said = app.tx(|t| match detail {
         Some(detail) => threads::notice_with(t, id, level, text, detail),
         None => threads::notice(t, id, level, text),
@@ -55,13 +55,13 @@ fn skip<A>(verb: &str, manual: bool, why: &str) -> Res<Option<A>> {
 }
 
 /// Where a task's work is.
-struct Work {
-    base: Option<String>,
-    own_start: bool,
+pub struct Work {
+    pub base: Option<String>,
+    pub own_start: bool,
     /// Its branch has no commits of its own.
-    elsewhere: bool,
+    pub elsewhere: bool,
 }
-async fn work_of(g: Git<'_>, task: &Task, project: &Project, head: &str) -> Res<Work> {
+pub async fn work_of(g: Git<'_>, task: &Task, project: &Project, head: &str) -> Res<Work> {
     let scope = changes::work_scope(g, task, Some(project)).await?;
     let elsewhere = match &scope.from {
         Some(from) => g.merge_base(from, "HEAD").await.as_deref() == Some(head),
@@ -122,14 +122,14 @@ async fn preflight(app: &App, id: &str, manual: bool, asked: &Asked) -> Res<Opti
 }
 
 /// Who looks at the changes: the agent a project's settings name, or as the task's own is.
-struct Who {
-    config_id: Option<String>,
-    model: Option<String>,
-    effort: Option<String>,
-    label: String,
-    claude: bool,
+pub struct Who {
+    pub config_id: Option<String>,
+    pub model: Option<String>,
+    pub effort: Option<String>,
+    pub label: String,
+    pub claude: bool,
 }
-fn who(c: &Connection, spec: &Reviewer, own: Option<&AgentConfig>) -> Res<Who> {
+pub fn who(c: &Connection, spec: &Reviewer, own: Option<&AgentConfig>) -> Res<Who> {
     let named = match &spec.claude_config_id {
         Some(id) => crate::profiles::configs::get(c, id)?,
         None => None,
@@ -145,12 +145,12 @@ fn who(c: &Connection, spec: &Reviewer, own: Option<&AgentConfig>) -> Res<Who> {
     })
 }
 impl Who {
-    fn has(&self, thread: &Task) -> bool {
+    pub fn has(&self, thread: &Task) -> bool {
         thread.claude_config_id == self.config_id && thread.model == self.model && thread.effort.map(Effort::as_str) == self.effort.as_deref()
     }
 }
 
-fn new_thread(t: &Tx<'_>, task: &Task, who: &Who, kind: Option<TaskType>, title: &str, variant: &str) -> Res<Task> {
+pub fn new_thread(t: &Tx<'_>, task: &Task, who: &Who, kind: Option<TaskType>, title: &str, variant: &str) -> Res<Task> {
     let (id, now) = (uuid(), time::now());
     let cols = Cols::new()
         .set("id", &id)
@@ -177,7 +177,7 @@ fn new_thread(t: &Tx<'_>, task: &Task, who: &Who, kind: Option<TaskType>, title:
 }
 
 /// Gives a thread its skills. The run its next one comes after: empty when it has had none.
-fn prepare(t: &Tx<'_>, thread: &str, label: &str, kind: &str, skills: &[String]) -> Res<String> {
+pub fn prepare(t: &Tx<'_>, thread: &str, label: &str, kind: &str, skills: &[String]) -> Res<String> {
     if run::has_active(t, thread)? {
         return Err(refused(format!("the {kind} thread's agent ({label}) is busy; wait for it to finish or stop it")));
     }
@@ -186,7 +186,7 @@ fn prepare(t: &Tx<'_>, thread: &str, label: &str, kind: &str, skills: &[String])
 }
 
 /// Has a thread start a conversation of its own.
-async fn reset(app: &App, thread: &str) -> Res<()> {
+pub async fn reset(app: &App, thread: &str) -> Res<()> {
     let forget = |_: &Tx<'_>, x: &Task| {
         let mut edit = Edit::of(x);
         put!(edit.session_id = None);
@@ -196,13 +196,13 @@ async fn reset(app: &App, thread: &str) -> Res<()> {
     app.tx(|t| agents::context::clear(t, thread))
 }
 
-fn run_after(c: &Connection, thread: &str, run: &str, after: Option<&str>) -> Res<bool> {
+pub fn run_after(c: &Connection, thread: &str, run: &str, after: Option<&str>) -> Res<bool> {
     let Some(after) = after else { return Ok(true) };
     let sql = "SELECT count(*) FROM runs WHERE id = ?1 AND task_id = ?2 AND seq > COALESCE((SELECT seq FROM runs WHERE id = ?3), -1)";
     Ok(c.count(sql, [run, thread, after])? > 0)
 }
 /// Whether the task's agent worked again since a run, or is at it.
-fn worked_since(c: &Connection, task: &str, last: Option<&str>) -> Res<bool> {
+pub fn worked_since(c: &Connection, task: &str, last: Option<&str>) -> Res<bool> {
     Ok(run::latest(c, task)?.is_some_and(|r| Some(r.id.as_str()) != last) || run::has_active(c, task)?)
 }
 

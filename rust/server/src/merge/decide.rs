@@ -92,7 +92,7 @@ pub fn lanes(f: &Facts<'_>) -> Plan {
     Plan { leave_run, summarise, start }
 }
 
-const fn column(status: Status) -> &'static str {
+pub const fn column(status: Status) -> &'static str {
     match status {
         Status::Backlog => "Backlog",
         Status::Todo => "To do",

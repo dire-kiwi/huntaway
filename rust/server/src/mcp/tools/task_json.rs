@@ -14,6 +14,8 @@ use crate::profiles::{self, configs};
 use crate::tasks::lanes::{self, Link, is_merged};
 use crate::tasks::{pens, repo};
 use crate::threads::readers;
+use crate::workflows::state::latest_runs;
+use crate::workflows::store as workflow_runs;
 
 pub const FIELD_LIMIT: usize = 2000;
 const FIELD_MAX: usize = 4000;
@@ -284,6 +286,20 @@ impl<'a> Teller<'a> {
         let created: Vec<&Task> = created.iter().filter(|x| boards.contains(&x.profile_id)).collect();
         if !created.is_empty() {
             set("created_tasks", created.into_iter().map(|x| self.summary(x).map(Value::from)).collect::<Res<_>>()?);
+        }
+        let runs = workflow_runs::of_task(c, &t.id)?;
+        let runs = latest_runs(&runs, false).into_iter().map(|r| {
+            let step = |n: &WorkflowNode| {
+                let own = r.nodes.get(n.id()).cloned().unwrap_or_default();
+                json!({"name": n.name(), "state": own.state, "port": own.port, "text": own.text, "issues": own.issues.unwrap_or_default()})
+            };
+            let steps: Vec<Value> = r.graph.nodes.iter().filter(|n| matches!(n, WorkflowNode::Agent { .. })).map(step).collect();
+            let name = workflow_runs::get(c, &r.workflow_id)?.map(|w| w.name);
+            Ok(json!({"workflow": name, "state": r.state, "started_at": r.created_at, "steps": steps}))
+        });
+        let runs = runs.collect::<Res<Vec<_>>>()?;
+        if !runs.is_empty() {
+            v.insert("workflows".into(), runs.into());
         }
         Ok(v)
     }

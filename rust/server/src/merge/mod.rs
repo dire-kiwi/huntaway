@@ -2,7 +2,7 @@
 //! Tasks moved to Ready for merge merge one at a time per lane (the branch they merge into), in the column's order. The
 //! queue is worked out from the task rows each time (`tasks::lanes`, `decide`) and never kept.
 
-mod decide;
+pub mod decide;
 pub mod gate;
 pub mod landed;
 mod request;

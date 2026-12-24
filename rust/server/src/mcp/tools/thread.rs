@@ -12,6 +12,7 @@ use crate::review::{model::Submitted, reviews};
 use crate::runs::{background, run};
 use crate::tasks::repo;
 use crate::threads::store;
+use crate::workflows::step;
 
 pub fn request_user_input(app: &App, caller: &Caller, args: &Value) -> Told<Value> {
     let (run, task) = caller.local("request_user_input")?;
@@ -38,7 +39,9 @@ pub fn finish_work(app: &App, caller: &Caller) -> Told<Value> {
 pub async fn submit_review(app: &App, caller: &Caller, args: &Value) -> Told<Value> {
     let (run, task) = caller.local("submit_review")?;
     if task.task_type == Some(TaskType::Workflow) {
-        return Err(no("workflows don't run on this host yet"));
+        let issues: Vec<String> = args["serious_issues"].as_array().into_iter().flatten().filter_map(|i| i.as_str().map(str::to_owned)).collect();
+        let verdict = args["verdict"].as_str().unwrap_or_default();
+        return Ok(step::submit(app, task, &run.id, verdict, args["summary"].as_str(), &issues)?);
     }
     let list = |name: &str| args[name].as_array().map(|l| l.iter().filter_map(|i| i.as_str().map(str::to_owned)).collect::<Vec<_>>());
     let given = Submitted {

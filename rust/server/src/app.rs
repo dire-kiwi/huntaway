@@ -41,6 +41,7 @@ pub struct Inner {
     pub restacks: crate::git::restack::Pending,
     pub links: crate::github::stacks::Links,
     pub mcp: crate::mcp::calls::State,
+    pub workflows: crate::workflows::engine::State,
     /// The port it listens on, once it does.
     port: AtomicU16,
 }
@@ -87,6 +88,7 @@ impl Inner {
             restacks: Default::default(),
             links: Default::default(),
             mcp: Default::default(),
+            workflows: Default::default(),
             port,
         }))
     }

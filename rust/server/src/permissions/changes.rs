@@ -121,18 +121,28 @@ async fn ask(app: &App, asker: Option<&Asker>, kind: &str, tool: &str, input: &V
     answer.map_err(|why| no(format!("The user didn't approve {}, so nothing was {nothing}: {why}", what(tool, input))))
 }
 /// What this call asked already, before the board restarted, say.
-fn saved(app: &App, asker: Option<&Asker>) -> Res<Option<Value>> {
+pub fn saved(app: &App, asker: Option<&Asker>) -> Res<Option<Value>> {
     asker.map_or(Ok(None), |a| app.read(|t| Ok(repo::asked(t, &a.call)?.map(|r| r.input()))))
 }
-fn approved<T: serde::de::DeserializeOwned>(input: Value) -> Told<T> {
+pub fn approved<T: serde::de::DeserializeOwned>(input: Value) -> Told<T> {
     serde_json::from_value(input).map_err(|_| no("the approved change doesn't read: call it again"))
 }
 
+/// The same without the key of a thread that has none.
+pub fn asked_by_thread(c: &Connection, asker: &Asker) -> Res<Value> {
+    let mut by = asked_by(c, Some(asker))?;
+    if by["key"].is_null()
+        && let Some(by) = by.as_object_mut()
+    {
+        by.shift_remove("key");
+    }
+    Ok(by)
+}
 fn asked_by(c: &Connection, asker: Option<&Asker>) -> Res<Value> {
     let task = asker.map_or(Ok(None), |a| tasks::repo::get(c, &a.run.task_id))?;
     Ok(task.map_or(Value::Null, |t| json!({"id": t.id, "key": (t.kind == TaskKind::Task).then_some(&t.key), "title": t.title})))
 }
-fn project_ref(app: &Inner, p: &Project) -> Value {
+pub fn project_ref(app: &Inner, p: &Project) -> Value {
     json!({"id": p.id, "key": p.key, "name": p.name, "host": app.identity.host_name})
 }
 

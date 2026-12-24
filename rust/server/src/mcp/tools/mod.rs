@@ -11,6 +11,7 @@ mod tasks;
 mod thread;
 mod tracking;
 pub mod wait;
+mod workflows;
 
 use rusqlite::Connection;
 use serde_json::{Value, json};
@@ -85,6 +86,11 @@ pub async fn run(app: &App, server: &str, tool: &Tool, args: Value, caller: &Cal
         "track_work" => tracking::track(app, caller, &args).await,
         "untrack_work" => tracking::untrack(app, caller, &args).await,
         "list_tracked_work" => tracking::list(app, caller).await,
+        "list_workflows" => workflows::list(app, caller, &args),
+        "create_workflow" => workflows::create(app, caller, &args).await,
+        "update_workflow" => workflows::update(app, caller, &args).await,
+        "delete_workflow" => workflows::delete(app, caller, &args).await,
+        "run_workflow" => workflows::run(app, caller, &args).await,
         "suggest_task_actions" => suggestions::post(app, caller, &args),
         name => Err(no(format!("{name} can't be used on this host yet"))),
     }

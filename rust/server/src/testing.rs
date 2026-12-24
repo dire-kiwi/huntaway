@@ -40,6 +40,7 @@ pub async fn board() -> Board {
         data_dir: format!("{dir}/data"),
         home: dir.clone(),
         task_tmp_root: Some(format!("{dir}/task-tmp")),
+        more_env: vec![("GIT_SSH_COMMAND".into(), format!("{dir}/ssh")), ("GIT_SSH_VARIANT".into(), "ssh".into())],
         host: "127.0.0.1".into(),
         // Not there unless a test puts one there: nothing here runs the ones on this computer.
         gh_bin: format!("{dir}/gh"),

@@ -10,9 +10,9 @@ use crate::contract::types::*;
 use crate::error::Res;
 use crate::permissions::{self, questions};
 use crate::profiles::usage;
-use crate::review::reviews;
 use crate::runs;
 use crate::tasks::{self, repo, stack_threads};
+use crate::workflows::{self, engine};
 
 /// The methods here, or those of git and GitHub.
 #[allow(clippy::too_many_lines, clippy::wildcard_imports)] // A table of the methods, each with its own payload.
@@ -116,7 +116,7 @@ pub async fn call(app: &App, session: &Session, name: &str, payload: Value) -> R
         "tasks.send" => one(&questions::send(app, &id, &word("text"), payload["queue"].as_bool().unwrap_or(false)).await?),
         "tasks.stop" => {
             app.read(|t| repo::need(t, &id))?;
-            one(&json!({"stopped": reviews::stop_task(app, &id).await?}))
+            one(&json!({"stopped": engine::stop_task(app, &id).await?}))
         }
         "tasks.dropQueued" => one(&runs::drop_queued(app, &id).await?),
         "tasks.stopBackground" => {
@@ -131,6 +131,21 @@ pub async fn call(app: &App, session: &Session, name: &str, payload: Value) -> R
             one(&stack_titles::update(app, &p.id, p.title.as_deref(), p.description.as_deref(), p.regenerate.unwrap_or(false)).await?)
         }
         "tasks.stackThread" => one(&stack_threads::thread(app, &id)?),
+        "workflows.list" => one(&workflows::list(app, &word("project_id"))?),
+        "workflows.get" => one(&workflows::get(app, &id)?),
+        "workflows.create" => {
+            let NewWorkflow { project_id, name, graph, enabled, .. } = arg::<WorkflowsCreatePayload>(payload)?.workflow;
+            one(&workflows::create(app, &project_id, &name, &graph, enabled.unwrap_or(true))?)
+        }
+        "workflows.update" => one(&workflows::update(app, &id, &arg::<WorkflowsUpdatePayload>(payload)?.patch).await?),
+        "workflows.delete" => {
+            workflows::delete(app, &id).await?;
+            nothing()
+        }
+        "workflows.run" => one(&engine::run(app, &id, &word("task_id")).await?),
+        "workflows.runsOfTask" => one(&engine::runs_of_task(app, &word("task_id"))?),
+        "workflows.stopRun" => one(&json!({"stopped": engine::stop_run(app, &id).await?})),
+
         _ => super::git::call(app, name, payload).await,
     }
 }

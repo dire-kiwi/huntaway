@@ -137,6 +137,8 @@ pub struct Config {
     pub shim_bin: Option<String>,
     /// Where the tasks' temp folders go, for tests: the system's temp folder otherwise.
     pub task_tmp_root: Option<String>,
+    /// More of the environment of agents, git and the like, for tests.
+    pub more_env: Vec<(String, String)>,
     pub claude_bin: String,
     pub gh_bin: String,
     pub codex_bin: String,
@@ -325,6 +327,7 @@ impl Config {
             login_shell: set("SHELL").unwrap_or_else(|| "/bin/sh".into()),
             shim_bin: path_of(flag("shim-bin")),
             task_tmp_root: None,
+            more_env: vec![],
             claude_bin: bin("claude-bin", "claude"),
             gh_bin: bin("gh-bin", "gh"),
             codex_bin: bin("codex-bin", "codex"),
@@ -366,15 +369,16 @@ impl Config {
         })
     }
 
-    /// Whether only this computer reaches it.
     /// A path of the user's, with their home in it.
     pub fn expand(&self, path: &str) -> String {
         expand(path, &self.home)
     }
     /// What an agent, git and the like don't get of this server's environment, which is about this server alone.
     pub fn agent_env(&self) -> Vec<(String, Option<String>)> {
-        SERVE_ENV.iter().map(|name| ((*name).to_owned(), None)).collect()
+        let own = SERVE_ENV.iter().map(|name| ((*name).to_owned(), None));
+        own.chain(self.more_env.iter().map(|(name, value)| (name.clone(), Some(value.clone())))).collect()
     }
+    /// Whether only this computer reaches it.
     pub fn is_loopback(&self) -> bool {
         self.host.starts_with("127.") || self.host == "localhost" || self.host == "::1"
     }

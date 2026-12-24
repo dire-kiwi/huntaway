@@ -152,6 +152,13 @@ pub fn set_thread_skills(c: &Connection, thread: &str, skills: &[String]) -> Res
     c.run(sql, [thread, &serde_json::to_string(skills)?]).map(drop)
 }
 
+/// The project's MCP servers a thread doesn't get.
+pub fn set_thread_servers_off(c: &Connection, thread: &str, off: &[String]) -> Res<()> {
+    let sql = "INSERT INTO thread_tools (task_id, disabled_mcp_servers) VALUES (?1, ?2)
+        ON CONFLICT(task_id) DO UPDATE SET disabled_mcp_servers = excluded.disabled_mcp_servers";
+    c.run(sql, [thread, &serde_json::to_string(off)?]).map(drop)
+}
+
 pub fn project_profile(c: &Connection, project: &str) -> Res<Option<String>> {
     c.one("SELECT profile_id FROM projects WHERE id = ?", [project])
 }
