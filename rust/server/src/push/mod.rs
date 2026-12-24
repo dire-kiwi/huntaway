@@ -178,7 +178,7 @@ async fn deliver(app: &Inner, to: &Row, message: &Value, urgent: bool) -> Result
     let request = request.header("content-type", "application/octet-stream").header("content-encoding", "aes128gcm").header("ttl", "86400");
     let request = request.header("urgency", if urgent { "high" } else { "normal" }).header("topic", &topic[..32]);
     let unreached = |e: reqwest::Error| {
-        let why = if e.is_timeout() { "timed out".into() } else { e.without_url().to_string() };
+        let why = crate::error::request(&e);
         failed(format!("couldn't reach the push service: {why}"))
     };
     let answer = request.body(body).send().await.map_err(unreached)?;

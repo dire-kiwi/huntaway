@@ -121,7 +121,7 @@ pub fn status(app: &Inner) -> Res<SpeechStatus> {
 }
 
 async fn fetch(app: &Inner, m: &Model, part: &Path) -> Result<(), String> {
-    let downloading = |e: reqwest::Error| format!("downloading it: {}", e.without_url());
+    let downloading = |e: reqwest::Error| format!("downloading it: {}", crate::error::request(&e));
     let saving = |e: std::io::Error| format!("saving it: {e}");
     let answer = app.http.get(&m.url).send().await.map_err(downloading)?;
     if !answer.status().is_success() {

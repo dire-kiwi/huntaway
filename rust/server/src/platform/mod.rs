@@ -1,5 +1,6 @@
 //! What every area stands on: the config, the data folder, the database, events, locks, processes and the log.
 
+pub mod archive;
 pub mod backup;
 pub mod changes;
 pub mod config;

@@ -15,7 +15,7 @@ const CAPABILITIES: &[&str] = &["settings_sync", "mesh", "device_pairing", "imag
 
 pub struct About {
     pub health: Health,
-    updates_from: Option<UpdatesFrom>,
+    pub updates_from: Option<UpdatesFrom>,
     clis: Vec<String>,
 }
 

@@ -51,6 +51,7 @@ pub struct Inner {
     pub servers: crate::servers::State,
     pub speech: crate::speech::State,
     pub terminals: crate::terminal::State,
+    pub update: crate::update::State,
     /// The port it listens on, once it does.
     port: AtomicU16,
 }
@@ -107,6 +108,7 @@ impl Inner {
             servers: Default::default(),
             speech: Default::default(),
             terminals: Default::default(),
+            update: Default::default(),
             port,
         }))
     }

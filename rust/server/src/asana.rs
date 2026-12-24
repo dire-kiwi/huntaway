@@ -21,8 +21,9 @@ fn no_task() -> Error {
 
 async fn get(app: &App, token: &str, path: &str, query: &[(&str, &str)]) -> Res<Value> {
     let asked = app.http.get(format!("{}{path}", app.config.asana_url)).query(query).bearer_auth(token).timeout(Duration::from_secs(15));
-    let other =
-        |e: reqwest::Error| failed(if e.is_timeout() { "Asana: Asana took more than 15 seconds".into() } else { format!("Asana: {}", e.without_url()) });
+    let other = |e: reqwest::Error| {
+        failed(if e.is_timeout() { "Asana: Asana took more than 15 seconds".into() } else { format!("Asana: {}", crate::error::request(&e)) })
+    };
     let answer = asked.send().await.map_err(other)?;
     let status = answer.status();
     let mut body: Value = answer.json().await.unwrap_or_default();

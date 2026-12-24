@@ -91,6 +91,7 @@ pub const SERVE_ENV: &[&str] = &[
     "HUNTAWAY_CHROME_RELEASE",
     "HUNTAWAY_CHROME_SANDBOX",
     "HUNTAWAY_TASK_ID",
+    "HUNTAWAY_TOOK_OVER",
 ];
 
 #[derive(Clone, Debug, Deserialize)]
@@ -130,6 +131,8 @@ pub struct Config {
     pub cache_dir: String,
     pub config_home: String,
     pub runtime_dir: Option<String>,
+    /// What the system's own paths are under, for tests: nothing otherwise.
+    pub system_root: String,
     pub tmp_dir: String,
     pub user: String,
     pub cwd: String,
@@ -326,6 +329,7 @@ impl Config {
             config_home: set("XDG_CONFIG_HOME").unwrap_or_else(|| format!("{home}/.config")),
             // SAFETY: a plain system call that can't fail.
             runtime_dir: set("XDG_RUNTIME_DIR").or_else(|| Some(format!("/run/user/{}", unsafe { libc::getuid() }))),
+            system_root: String::new(),
             tmp_dir: if tmp.len() > 1 { tmp.trim_end_matches('/').to_owned() } else { tmp },
             user: set("USER").unwrap_or_else(|| "user".into()),
             cwd: std::env::current_dir().map(|d| d.to_string_lossy().into_owned()).unwrap_or_default(),

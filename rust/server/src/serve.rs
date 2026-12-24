@@ -8,6 +8,8 @@ use crate::info;
 use crate::platform::config::Config;
 
 pub async fn run(config: Config) -> Result<(), String> {
+    crate::update::restarts::adopt();
+    crate::update::releases::start_installed(&config, &std::path::Path::new(&config.data_dir).join("app"));
     let progress = |step: serde_json::Value| println!("HUNTAWAY_PROGRESS {step}");
     let app = Inner::open(config, &progress).await?;
     crate::profiles::at_start(&app).map_err(|e| e.text())?;
@@ -38,7 +40,7 @@ pub async fn run(config: Config) -> Result<(), String> {
 async fn begin(app: &App) {
     use crate::{
         agents, assistant, automations, docs, git, github, mcp, merge, permissions, plugins, profiles, push, review, runs, servers, tasks, terminal, threads,
-        workflows,
+        update, workflows,
     };
     if let Err(e) = git::worktrees::recover(app).await {
         crate::error!("worktrees", "taking up the worktrees being set up failed: {e}");
@@ -74,6 +76,11 @@ async fn begin(app: &App) {
     spawn("connections", assistant::connections::sweeping(each()));
     spawn("documents", docs::task_documents::tidying(each()));
     spawn("titles", agents::stack_titles::resuming(each()));
+    if let Err(e) = update::releases::settle(app) {
+        crate::warn!("release", "settling the release this server runs: {e}");
+    }
+    spawn("release", update::releases::watching(each()));
+    spawn("update", update::following(each()));
     if !app.config.no_agents {
         spawn("runs", runs::start::starting_unblocked(each()));
         spawn("merged", merge::landed::watching(each()));

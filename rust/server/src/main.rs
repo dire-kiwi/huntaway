@@ -43,6 +43,7 @@ mod terminal;
 #[cfg(test)]
 mod testing;
 mod threads;
+mod update;
 mod workflows;
 
 use std::process::ExitCode;

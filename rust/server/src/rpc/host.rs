@@ -6,15 +6,39 @@ use super::session::Session;
 use super::{Answer, arg, one};
 use crate::app::App;
 use crate::error::{Res, defect};
-use crate::{analytics, plugins, speech};
+use crate::{analytics, plugins, speech, update};
 
 pub async fn call(app: &App, session: &Session, name: &str, payload: Value) -> Res<Answer> {
+    let nothing = || one(&Value::Null);
     let word = |name: &str| payload[name].as_str().unwrap_or_default().to_owned();
     match name {
         "analytics.report" => one(&analytics::report(app, &arg(payload)?)?),
         "analytics.contextStats" => one(&analytics::context(app, &arg(payload)?)?),
         "analytics.tokenStats" => one(&analytics::tokens(app, &arg(payload)?)?),
         "analytics.diskUsage" => one(&analytics::disk::report(app, &word("profile_id")).await?),
+
+        "admin.status" => one(&update::status(app).await?),
+        "admin.restart" => {
+            update::restart(app, payload["rebuild"] == true)?;
+            nothing()
+        }
+        "admin.update" => one(&update::update(app, &arg(payload)?).await?),
+        "admin.checkRelease" => {
+            update::releases::check(app).await?;
+            one(&update::status(app).await?)
+        }
+        "admin.updateRelease" => {
+            update::releases::update(app, &word("version"))?;
+            nothing()
+        }
+        "admin.rollback" => {
+            update::releases::rollback(app)?;
+            nothing()
+        }
+        "admin.installService" => {
+            update::service::install_and_switch(app)?;
+            nothing()
+        }
 
         "speech.status" => one(&speech::status(app)?),
         "speech.download" => one(&speech::download(app, &word("model"))?),

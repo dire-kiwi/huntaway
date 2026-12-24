@@ -134,6 +134,12 @@ fn filesystem(dir: &Path) -> Option<DiskReportFilesystem> {
     Some(DiskReportFilesystem { total: bytes(info.f_blocks), free: bytes(info.f_bavail) })
 }
 
+/// How much room there is where a folder is, in bytes.
+#[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "it was a whole number of bytes")]
+pub fn free(dir: &Path) -> Option<u64> {
+    filesystem(dir).map(|f| f.free as u64)
+}
+
 fn measured(app: &App, profile: &str) -> Res<DiskReport> {
     let started = Instant::now();
     let text = |path: PathBuf| path.to_string_lossy().into_owned();

@@ -17,7 +17,7 @@ use crate::platform::text::{secs, some};
 pub async fn token_request(http: &reqwest::Client, uri: &str, form: &[(&str, &str)]) -> Result<TokenAnswer, String> {
     let asked = http.post(uri).header("accept", "application/json").form(form).timeout(secs(30)).send().await;
     let answer = asked.map_err(|e| {
-        let why = if e.is_timeout() { "it took too long to answer".into() } else { e.without_url().to_string() };
+        let why = if e.is_timeout() { "it took too long to answer".into() } else { crate::error::request(&e) };
         format!("reaching {uri}: {why}")
     })?;
     let status = answer.status();

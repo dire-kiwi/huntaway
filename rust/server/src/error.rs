@@ -105,6 +105,23 @@ impl Error {
     }
 }
 
+/// Why a request failed: what is under it, as `reqwest` itself says little more than that it did; and not its URL, which
+/// may hold a secret.
+pub fn request(e: &reqwest::Error) -> String {
+    if e.is_timeout() {
+        return "timed out".into();
+    }
+    let mut cause: &dyn std::error::Error = e;
+    while let Some(under) = cause.source() {
+        cause = under;
+    }
+    match e.status() {
+        Some(status) => format!("HTTP {}", status.as_u16()),
+        None if std::ptr::addr_eq(cause, e) => "the request failed".into(),
+        None => cause.to_string(),
+    }
+}
+
 pub fn not_found(what: &str, id: &str) -> Error {
     Error::NotFound { what: what.into(), id: id.into() }
 }

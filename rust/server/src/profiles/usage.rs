@@ -91,7 +91,7 @@ async fn answer(request: RequestBuilder, what: &str) -> Result<(u16, String), St
     };
     match tokio::time::timeout(Duration::from_secs(10), asked).await {
         Err(_) => Err(format!("{what} request failed: timed out")),
-        Ok(Err(e)) => Err(format!("{what} request failed: {}", e.without_url())),
+        Ok(Err(e)) => Err(format!("{what} request failed: {}", crate::error::request(&e))),
         Ok(Ok(got)) => Ok(got),
     }
 }
