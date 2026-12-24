@@ -21,6 +21,7 @@ mod profiles;
 mod projects;
 mod prompts;
 mod reactor;
+mod review;
 mod rpc;
 mod runs;
 mod serve;

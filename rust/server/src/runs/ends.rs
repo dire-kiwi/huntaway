@@ -8,7 +8,7 @@ use crate::app::App;
 use crate::contract::types::{Resolution, Status, Task, TaskKind, Todo};
 use crate::error::Res;
 use crate::git::{base, checkpoints};
-use crate::platform::changes::{Actor, Change, ReviewOutcome, RunExit, WorkflowDue};
+use crate::platform::changes::{Actor, Change, RunExit, WorkflowDue};
 use crate::platform::lock::Lock;
 use crate::platform::time::{self, is_ahead};
 use crate::runs::output::TurnEnd;
@@ -218,11 +218,7 @@ pub async fn ended(app: &App, id: &str, task: &str, exit: &RunExit, tail: &str) 
     crate::mcp::ended(app, &run);
     app.live.end_preview(task);
     if run.kind == Kind::Review {
-        let outcome = match finish::outcome_of(&run, exit, tail, false) {
-            Outcome::Ok => ReviewOutcome::Ok,
-            Outcome::Cancelled => ReviewOutcome::Cancelled,
-            Outcome::Failed(why) => ReviewOutcome::Failed(why),
-        };
+        let outcome = finish::outcome_of(&run, exit, tail, false).into();
         app.changes.offer(Change::ReviewFinished { thread: task.into(), run: id.into(), outcome, attention: run.attention.clone() });
     }
     release_followers(app, &run).await?;

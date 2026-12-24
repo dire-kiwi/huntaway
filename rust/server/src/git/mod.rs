@@ -22,4 +22,4 @@ pub mod view;
 pub mod worktrees;
 
 #[cfg(test)]
-mod tests;
+pub mod tests;

@@ -143,6 +143,14 @@ pub struct ThreadTools {
 pub fn thread_tools(c: &Connection, thread: &str) -> Res<ThreadTools> {
     Ok(c.row("SELECT skills, disabled_mcp_servers FROM thread_tools WHERE task_id = ?", [thread])?.unwrap_or_default())
 }
+pub fn set_thread_skills(c: &Connection, thread: &str, skills: &[String]) -> Res<()> {
+    let sql = if skills.is_empty() {
+        "UPDATE thread_tools SET skills = ?2 WHERE task_id = ?1"
+    } else {
+        "INSERT INTO thread_tools (task_id, skills) VALUES (?1, ?2) ON CONFLICT(task_id) DO UPDATE SET skills = excluded.skills"
+    };
+    c.run(sql, [thread, &serde_json::to_string(skills)?]).map(drop)
+}
 
 pub fn project_profile(c: &Connection, project: &str) -> Res<Option<String>> {
     c.one("SELECT profile_id FROM projects WHERE id = ?", [project])

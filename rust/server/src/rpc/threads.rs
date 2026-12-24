@@ -9,6 +9,7 @@ use crate::contract::types::*;
 use crate::error::Res;
 use crate::permissions::{self, questions};
 use crate::profiles::usage;
+use crate::review::reviews;
 use crate::runs;
 use crate::tasks::{self, repo, stack_threads};
 
@@ -104,7 +105,7 @@ pub async fn call(app: &App, session: &Session, name: &str, payload: Value) -> R
         "tasks.send" => one(&questions::send(app, &id, &word("text"), payload["queue"].as_bool().unwrap_or(false)).await?),
         "tasks.stop" => {
             app.read(|t| repo::need(t, &id))?;
-            one(&json!({"stopped": runs::stop(app, &id).await?}))
+            one(&json!({"stopped": reviews::stop_task(app, &id).await?}))
         }
         "tasks.dropQueued" => one(&runs::drop_queued(app, &id).await?),
         "tasks.stopBackground" => {

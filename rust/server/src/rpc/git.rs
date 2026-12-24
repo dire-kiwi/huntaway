@@ -9,6 +9,7 @@ use crate::error::{Res, defect};
 use crate::git::run::git;
 use crate::git::{base, checkpoints, start, tree, view, worktrees};
 use crate::github::pulls;
+use crate::review::{fanout, reviews, summaries, watching};
 use crate::{projects, tasks};
 
 /// The methods here, or a defect: the last place a name is looked for in.
@@ -25,6 +26,22 @@ pub async fn call(app: &App, name: &str, payload: Value) -> Res<Answer> {
         }
         "projects.removeMergedWorktrees" => one(&worktrees::remove_merged(app, &id).await?),
         "tasks.unmerged" => one(&json!({"unmerged": pulls::unmerged(app, &tasks::get(app, &id)?).await?})),
+
+        "tasks.review" => match reviews::start(app, &id, true).await? {
+            Some(task) => one(&task),
+            None => one(&tasks::get(app, &id)?),
+        },
+        "tasks.extendReview" => one(&reviews::extend(app, &id).await?),
+        "tasks.summarize" => match summaries::start(app, &id, true).await? {
+            Some(task) => one(&task),
+            None => one(&tasks::get(app, &id)?),
+        },
+        "tasks.fixChecks" => one(&watching::fix_checks(app, &id).await?),
+        "tasks.fanout" => one(&fanout::facts(app, &id).await?),
+        "tasks.pickFanout" => {
+            let p: TasksPickFanoutPayload = arg(payload)?;
+            one(&fanout::pick(app, &p.id, &p.pick).await?)
+        }
 
         "git.setupWorktree" => one(&worktrees::setup(app, &id, true).await?),
         "git.teardownWorktree" => one(&worktrees::teardown(app, &id, is("force"), is("delete_branch"), true).await?),

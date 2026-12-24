@@ -12,7 +12,7 @@ use crate::platform::changes::Actor;
 use crate::testing::{Board, board};
 use crate::{projects, tasks, threads};
 
-fn sh(dir: &str, args: &[&str]) -> String {
+pub fn sh(dir: &str, args: &[&str]) -> String {
     let name = |c: &mut Command| {
         c.env("GIT_CONFIG_GLOBAL", "/dev/null").envs([
             ("GIT_AUTHOR_NAME", "A"),
@@ -27,21 +27,21 @@ fn sh(dir: &str, args: &[&str]) -> String {
     assert!(out.status.success(), "git {args:?}: {}", String::from_utf8_lossy(&out.stderr));
     String::from_utf8_lossy(&out.stdout).trim().to_owned()
 }
-fn commit(dir: &str, file: &str, text: &str) -> String {
+pub fn commit(dir: &str, file: &str, text: &str) -> String {
     std::fs::write(Path::new(dir).join(file), text).unwrap();
     sh(dir, &["add", "-A"]);
     sh(dir, &["commit", "-q", "-m", file]);
     sh(dir, &["rev-parse", "HEAD"])
 }
 
-struct Repo {
-    board: Board,
-    project: Project,
+pub struct Repo {
+    pub board: Board,
+    pub project: Project,
     /// Where it is, and the one it is pushed to.
-    dir: String,
-    origin: String,
+    pub dir: String,
+    pub origin: String,
 }
-async fn repo() -> Repo {
+pub async fn repo() -> Repo {
     let board = board().await;
     let root = Path::new(&board.config.home).canonicalize().unwrap().to_string_lossy().into_owned();
     let (dir, origin) = (format!("{root}/repo"), format!("{root}/origin.git"));
@@ -58,30 +58,30 @@ async fn repo() -> Repo {
     Repo { board, project, dir, origin }
 }
 impl Repo {
-    async fn task(&self, more: Value) -> Task {
+    pub async fn task(&self, more: Value) -> Task {
         let mut new = json!({"project_id": self.project.id, "title": "A task", "use_worktree": true});
         new.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
         tasks::create(&self.board, &serde_json::from_value(new).unwrap(), &Actor::User).await.unwrap()
     }
-    async fn ready(&self, more: Value) -> Task {
+    pub async fn ready(&self, more: Value) -> Task {
         let task = self.task(more).await;
         worktrees::setup(&self.board, &task.id, true).await.unwrap()
     }
-    fn now(&self, t: &Task) -> Task {
+    pub fn now(&self, t: &Task) -> Task {
         tasks::get(&self.board, &t.id).unwrap()
     }
-    async fn update(&self, t: &Task, patch: Value) -> Task {
+    pub async fn update(&self, t: &Task, patch: Value) -> Task {
         tasks::update(&self.board, &t.id, &serde_json::from_value(patch).unwrap(), &Actor::User).await.unwrap()
     }
-    fn notices(&self, t: &Task) -> Vec<String> {
+    pub fn notices(&self, t: &Task) -> Vec<String> {
         let page = threads::page(&self.board, &t.id, i64::MAX, 100).unwrap();
         page["items"].as_array().unwrap().iter().filter_map(|i| i["text"].as_str().map(str::to_owned)).collect()
     }
 }
-fn wt(t: &Task) -> &str {
+pub fn wt(t: &Task) -> &str {
     t.worktree_path.as_deref().expect("a worktree")
 }
-fn branch(t: &Task) -> &str {
+pub fn branch(t: &Task) -> &str {
     t.branch.as_deref().expect("a branch")
 }
 

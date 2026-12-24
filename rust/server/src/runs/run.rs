@@ -4,6 +4,7 @@ use rusqlite::{Connection, ToSql, params};
 use serde::Deserialize;
 
 use crate::error::{Res, defect};
+use crate::platform::changes::ReviewOutcome;
 use crate::platform::row::{Cols, Rows};
 
 macro_rules! words {
@@ -77,6 +78,15 @@ pub enum Outcome {
     Ok,
     Cancelled,
     Failed(String),
+}
+impl From<Outcome> for ReviewOutcome {
+    fn from(outcome: Outcome) -> Self {
+        match outcome {
+            Outcome::Ok => Self::Ok,
+            Outcome::Cancelled => Self::Cancelled,
+            Outcome::Failed(why) => Self::Failed(why),
+        }
+    }
 }
 
 const COLUMNS: &str = "seq, id, task_id, kind, status AS phase, out_offset, stop, stop_id, between_turns, saw_result, result_error, attention, finished,

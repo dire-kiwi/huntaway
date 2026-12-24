@@ -33,6 +33,10 @@ pub async fn board() -> Board {
         home: dir.clone(),
         task_tmp_root: Some(format!("{dir}/task-tmp")),
         host: "127.0.0.1".into(),
+        // Not there unless a test puts one there: nothing here runs the ones on this computer.
+        gh_bin: format!("{dir}/gh"),
+        claude_bin: format!("{dir}/claude"),
+        shim_bin: Some(format!("{dir}/ia-shim")),
         ..Config::default()
     };
     let app = Inner::open(config, &|_| {}).await.expect("a board opens");

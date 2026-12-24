@@ -59,11 +59,14 @@ pub async fn uncommitted(g: Git<'_>) -> Tried<Vec<String>> {
     Ok(found)
 }
 
-/// Refuses when a worktree has commits that no branch, tag or remote has.
-pub async fn no_strays(g: Git<'_>) -> Tried<()> {
+/// How many commits a worktree has that no branch, tag or remote has.
+pub async fn strays(g: Git<'_>) -> Tried<usize> {
     let why = |e: String| format!("checking the worktree for commits on no branch: {e}");
     let count = g.out(&["rev-list", "--count", "HEAD", "--not", "--branches", "--remotes", "--tags"]).await.map_err(why)?;
-    match count.trim().parse().map_err(|e| why(format!("{e}")))? {
+    count.trim().parse().map_err(|e| why(format!("{e}")))
+}
+pub async fn no_strays(g: Git<'_>) -> Tried<()> {
+    match strays(g).await? {
         0 => Ok(()),
         n => Err(format!("worktree has {} on no branch (a detached HEAD), which would be lost", plural(n, "commit"))),
     }

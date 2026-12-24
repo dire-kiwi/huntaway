@@ -6,6 +6,7 @@ use crate::error::Res;
 use crate::git::{base, restack, status_scripts};
 use crate::permissions::repo::Scope;
 use crate::platform::changes::{Actor, Change};
+use crate::review::reviews;
 use crate::tasks::{lanes::is_merged, stack_threads, tmp};
 use crate::{agents, error, github, permissions, runs, servers, threads, warn};
 
@@ -64,7 +65,10 @@ async fn task_changed(app: &App, before: Option<&Task>, after: Option<&Task>, ca
     if before.is_some_and(|b| b.title_pinned) && !now.title_pinned {
         agents::titles::refresh_later(app, id);
     }
-    let _ = cause;
+    let reviewed = *cause == Actor::Board && before.is_some_and(|b| b.status == Status::InProgress && !b.running);
+    if now.kind == TaskKind::Task && now.status == Status::InReview && ((moved && !reviewed) || (was_running && !now.running)) {
+        reviews::reconcile(app, id).await;
+    }
     Ok(())
 }
 
@@ -78,10 +82,10 @@ async fn react(app: &App, change: Change) -> Res<()> {
         }
         Change::Task { before, after, cause, notes } => task_changed(app, before.as_deref(), after.as_deref(), &cause, &notes).await,
         Change::Project { before, after } => github::pulls::follow_previews(app, &before, &after),
-        Change::ReviewFinished { .. }
-        | Change::ReviewDue(_)
-        | Change::PromptStarted { .. }
-        | Change::RestackAsk { .. }
+        Change::ReviewFinished { thread, run, outcome, attention } => reviews::finished(app, &thread, &run, &outcome, attention.as_deref()).await,
+        Change::ReviewDue(task) => reviews::held(app, &task).await,
+        Change::PromptStarted { task, .. } => reviews::supersede(app, &task).await,
+        Change::RestackAsk { .. }
         | Change::WorkflowWorkDone { .. }
         | Change::WorkflowRunSettled { .. } => Ok(()),
     }
