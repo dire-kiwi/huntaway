@@ -16,7 +16,8 @@ async fn with_codex(item: &str) -> (Board, Task) {
         script(
             &c.codex_bin,
             &format!(
-                r#"while read -r line; do
+                r#"#!/bin/sh
+while read -r line; do
   echo "$line" >> {asked}
   id=$(echo "$line" | sed -n 's/.*"id":\([0-9]*\).*/\1/p')
   case "$line" in
