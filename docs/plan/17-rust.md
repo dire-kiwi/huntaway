@@ -2,7 +2,7 @@
 
 HE-179. The board's owner asked for a desktop app drawn by Rune at feature parity with the one there is, and then for the
 server to be written again in Rust. Both stand beside what they are to replace: `apps/web` and `apps/desktop` are
-unchanged, and `apps/server` goes on being the server until the Rust one passes the same tests.
+unchanged, and `apps/server` goes on being the server until its owner moves a board to the Rust one, which passes the same tests.
 
 ## The desktop app
 
