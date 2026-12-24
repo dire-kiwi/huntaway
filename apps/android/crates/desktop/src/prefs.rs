@@ -48,6 +48,8 @@ pub struct Prefs {
     pub browser_share: Option<u8>,
     /// The page that each task's browser was last at, by `<host>:<task>`, the newest last.
     pub browsed: Vec<(String, String)>,
+    /// How the items of each assistant's briefs were rated, by `<host>:<task>` and then `<kind>:<topic>`: `up` or `down`.
+    pub rated: BTreeMap<String, BTreeMap<String, String>>,
 }
 
 impl Prefs {

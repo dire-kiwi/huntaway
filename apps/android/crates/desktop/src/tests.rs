@@ -20,6 +20,7 @@ mod documents;
 mod files;
 mod panes;
 mod parts;
+mod routines;
 mod talk;
 mod write;
 

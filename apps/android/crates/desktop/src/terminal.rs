@@ -304,7 +304,7 @@ pub fn follow(s: &mut State, now: i64, tx: &mut Tx) -> bool {
         s.terminals.panes.push(Pane::new(of.clone()));
     }
     let ready: Vec<bool> = s.terminals.panes.iter().map(|p| status(s, &p.of).is().is_some_and(|st| st.available)).collect();
-    let (wake, looked_at, covered) = (s.wake(), s.focused, s.over.is_some() || s.popup.is_some());
+    let (wake, looked_at, covered) = (s.wake(), s.focused, s.over.is_some() || !s.top.is_empty() || s.popup.is_some());
     let mut panes = std::mem::take(&mut s.terminals.panes);
     let (mut changed, mut told, mut next) = (false, false, None::<i64>);
     for (pane, ready) in panes.iter_mut().zip(ready) {

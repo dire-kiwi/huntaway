@@ -44,6 +44,11 @@ impl Zone {
         self.say(iso, "%a %-d %b, %H:%M")
     }
 
+    /// `Thu 24 Dec`
+    pub fn day(&self, iso: &str) -> String {
+        self.say(iso, "%a %-d %b")
+    }
+
     /// `15:11`
     pub fn time(&self, iso: &str) -> String {
         self.say(iso, "%H:%M")

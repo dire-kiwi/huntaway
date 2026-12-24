@@ -16,7 +16,7 @@ use crate::connect::Way;
 use crate::dialogs::{self, Ask};
 use crate::pick::Pick;
 use crate::prefs::View;
-use crate::state::{Look, Over, Phase, State, TaskRef};
+use crate::state::{Look, Over, Phase, State, TaskRef, Top};
 use crate::task::{Renames, Tab};
 use crate::{new_task, sidebar, thread};
 
@@ -89,7 +89,7 @@ pub(crate) const SCENES: &[Scene] = &[
     }),
     ("task-pick", |s| {
         detailed(s);
-        s.over = Some(Over::Pick(Pick::DependsOn(task_ref("b-6"))));
+        s.top.push(Top::Pick(Pick::DependsOn(task_ref("b-6"))));
     }),
     ("task-teardown", |s| {
         detailed(s);
@@ -150,6 +150,18 @@ pub(crate) const SCENES: &[Scene] = &[
     ("diagram", documents::diagram),
     ("diagram-odd", documents::diagram_odd),
     ("document-none", documents::none),
+    ("routines", routines::list),
+    ("routines-unfolded", routines::unfolded),
+    ("routines-none", routines::none),
+    ("routine-edit", routines::edited),
+    ("routine-webhook", routines::hook),
+    ("automation-new", routines::made),
+    ("brief", routines::brief),
+    ("brief-light", |s| {
+        routines::brief(s);
+        s.look = Look::Light;
+    }),
+    ("brief-none", routines::brief_none),
     ("terminal", panes::shell),
     ("terminal-connecting", panes::connecting),
     ("terminal-tool", panes::tool),
@@ -397,6 +409,7 @@ pub(crate) mod documents;
 pub(crate) mod files;
 mod panes;
 mod parts;
+pub(crate) mod routines;
 mod talk;
 pub(crate) use parts::turns;
 #[cfg(test)]

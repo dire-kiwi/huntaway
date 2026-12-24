@@ -78,23 +78,33 @@ pub struct Ui {
     zoom: Option<f32>,
     /// The agent's last reply is shown.
     reply: bool,
-    /// The page of a document, once it was read.
-    page: RefCell<Option<(Rc<Document>, Rc<Page>)>>,
+    page: Paged<Document>,
+}
+
+/// The page of a document, once it was read.
+pub struct Paged<T>(RefCell<Option<(Rc<T>, Rc<Page>)>>);
+
+impl<T> Default for Paged<T> {
+    fn default() -> Self {
+        Self(RefCell::new(None))
+    }
+}
+
+impl<T> Paged<T> {
+    pub fn of(&self, doc: &Rc<T>, content: &str) -> Rc<Page> {
+        let mut had = self.0.borrow_mut();
+        if let Some((_, page)) = had.as_ref().filter(|(of, _)| Rc::ptr_eq(of, doc)) {
+            return page.clone();
+        }
+        let page = Rc::new(html::read(content));
+        *had = Some((doc.clone(), page.clone()));
+        page
+    }
 }
 
 impl Ui {
     fn version(&self, label: Label) -> Option<u64> {
         self.version.filter(|(of, _)| *of == label).map(|(_, version)| version)
-    }
-
-    fn page(&self, doc: &Rc<Document>) -> Rc<Page> {
-        let mut had = self.page.borrow_mut();
-        if let Some((_, page)) = had.as_ref().filter(|(of, _)| Rc::ptr_eq(of, doc)) {
-            return page.clone();
-        }
-        let page = Rc::new(html::read(doc.content.as_deref().unwrap_or_default()));
-        *had = Some((doc.clone(), page.clone()));
-        page
     }
 }
 
@@ -137,7 +147,7 @@ pub fn tab(s: &State, t: &TaskRef, task: &Task, label: Label, width: f32) -> El 
     if label == Label::Diagram {
         return shell(head, body(diagram_view(s, content, width)));
     }
-    let page = s.task.document.page(doc);
+    let page = s.task.document.page.of(doc, content);
     let whole = label == Label::Artifact || html::is_whole(content);
     let more = (whole || page.partial).then(|| in_browser(t, task, label, whole));
     let inner = width.min(TEXT + 2.0 * SIDE) - 2.0 * SIDE;
@@ -389,7 +399,7 @@ fn strip(s: &State, t: &TaskRef, task: &Task, width: f32) -> El {
 }
 
 /// The blocks of a page, `at` being the one's name that they are in.
-fn blocks(s: &State, all: &[Block], at: &str, width: f32) -> Vec<El> {
+pub fn blocks(s: &State, all: &[Block], at: &str, width: f32) -> Vec<El> {
     all.iter().enumerate().map(|(i, it)| block(s, it, &format!("{at}/{i}"), width).key(format!("block/{i}"))).collect()
 }
 

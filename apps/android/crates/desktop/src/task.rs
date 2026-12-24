@@ -20,7 +20,8 @@ use crate::state::{Over, State, TaskRef};
 use crate::theme::{self, type_};
 use crate::ui::{self, Kind, Look};
 use crate::{
-    agents, background, browser, changes, code, composer, context, desk, details, dialogs, document, flows, icons, log, memory, review, terminal, thread,
+    agents, background, brief, browser, changes, code, composer, context, desk, details, dialogs, document, flows, icons, log, memory, review, routines,
+    terminal, thread,
 };
 
 /// How wide a task is shown at most, and from which width on it has the column of what matters.
@@ -39,7 +40,11 @@ pub enum Tab {
     Thread,
     Changes,
     Code,
+    /// What an assistant writes each morning.
+    Brief,
     Memory,
+    /// What an assistant does by itself.
+    Routines,
     Review,
     /// What the steps of a workflow write, by the tab's name.
     Flow(String),
@@ -58,7 +63,9 @@ impl Tab {
             Self::Thread => "Thread",
             Self::Changes => "Changes",
             Self::Code => "Code",
+            Self::Brief => "Brief",
             Self::Memory => "Memory",
+            Self::Routines => "Routines",
             Self::Review => "Review",
             Self::Flow(name) | Self::Tool(name) => name,
             Self::Actions => "Actions",
@@ -76,7 +83,7 @@ impl Tab {
 
     /// Whether the column of what matters stands beside it.
     fn has_column(&self) -> bool {
-        !matches!(self, Self::Document(_) | Self::Memory | Self::Changes | Self::Code | Self::Terminal | Self::Tool(_))
+        !matches!(self, Self::Document(_) | Self::Brief | Self::Memory | Self::Changes | Self::Code | Self::Terminal | Self::Tool(_))
     }
 }
 
@@ -106,6 +113,8 @@ pub struct Ui {
     /// The tab it opened on: it stays as the task moves on.
     opened: Option<Tab>,
     pub document: document::Ui,
+    pub brief: brief::Ui,
+    pub routines: routines::Ui,
     pub aside: Option<Aside>,
     pub renames: Option<Renames>,
     pub title: TextEdit,
@@ -169,7 +178,7 @@ pub fn dialog(s: &State, t: &TaskRef, (width, height): (f32, f32), cx: &mut Cx<S
         .border_layout()
         .shadow(20.0, 60.0, rune::Color::BLACK.alpha(0.5));
     // One at a time: of two that are open, Rune may take the lower for the top one and keep every press from the other.
-    let card = if s.over.is_some() || s.popup.is_some() { card } else { card.modal_tx(true, State::leave_task) };
+    let card = if s.over.is_some() || ui::covered() { card } else { card.modal_tx(true, State::leave_task) };
     ui::over("task/over").center().child(card)
 }
 
@@ -179,6 +188,8 @@ fn tabs(s: &State, task: &Task) -> Vec<Tab> {
         return vec![Tab::Thread];
     }
     let Facts { assistant, code, .. } = Facts::of(task);
+    // A project's assistant has neither a brief nor routines.
+    let own = assistant && task.assistant_project_id.is_none();
     let code = code && task.task_type.as_deref() != Some("routine");
     let flows = flows::runs(s, &TaskRef::of(task), task);
     let flows = flows.iter().flat_map(|runs| runs.tabs()).map(|name| Tab::Flow(name.to_owned()));
@@ -186,7 +197,9 @@ fn tabs(s: &State, task: &Task) -> Vec<Tab> {
     documents
         .chain([Tab::Thread])
         .chain([Tab::Changes, Tab::Code].into_iter().filter(|_| code))
+        .chain(own.then_some(Tab::Brief))
         .chain(assistant.then_some(Tab::Memory))
+        .chain(own.then_some(Tab::Routines))
         .chain(rules::has_tab(task, s.project_of(task)).then_some(Tab::Review))
         .chain(flows)
         .chain(assistant.then_some(Tab::Actions))
@@ -254,7 +267,9 @@ pub fn panel(s: &State, t: &TaskRef, width: f32, cx: &mut Cx<State>) -> El {
         Tab::Document(label) => whole(&tab.key(), document::tab(s, t, &task, *label, room)),
         Tab::Changes => whole("changed", changes::tab(s, t, &task, room)),
         Tab::Code => whole("read", code::tab(s, t, room)),
+        Tab::Brief => whole("brief", brief::tab(s, t, &task, room)),
         Tab::Memory => memory::tab(s, t, &task, room),
+        Tab::Routines => whole("routines", routines::tab(s, &task)),
         Tab::Review => whole("reviewed", review::tab(s, t, &task, room)),
         Tab::Flow(name) => whole(&tab.key(), flows::tab(s, t, &task, name, room)),
         Tab::Terminal => whole("terminal", terminal::tab(s, t, &task, None, room)),

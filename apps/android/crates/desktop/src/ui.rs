@@ -1,7 +1,7 @@
 //! The board's parts, ported from apps/web/src/components/ui. Each returns an [`El`] the caller hangs its handler on.
 //! A control's key is its automation id and must be the only one of its name on screen.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 
 use rune::tok::TextStyle;
 use rune::{Align, Color, El, Icon, ScrollSpec, Side, TextEdit, Tx, col, el, row, text, text_input};
@@ -10,6 +10,21 @@ use rune_kit::{Kit, Loader, PaletteSeed};
 use crate::icons;
 use crate::state::State;
 use crate::theme::{self, type_};
+
+thread_local! {
+    /// Something stands over what is being drawn.
+    static COVERED: Cell<bool> = const { Cell::new(false) };
+}
+
+/// Says whether something stands over what is drawn from now on. Of two dialogs that keep every press, Rune may take the
+/// lower for the one on top: only the last is one that does.
+pub fn cover(covered: bool) {
+    COVERED.set(covered);
+}
+
+pub fn covered() -> bool {
+    COVERED.get()
+}
 
 thread_local! {
     /// Rune's component kit in the board's colours, dark and light, once each is used.
@@ -150,10 +165,10 @@ pub fn dialog(key: &str, title: &str, width: f32, body: Vec<El>, footer: El, clo
         .fill(theme::panel())
         .border(1.0, theme::line_strong())
         .shadow(16.0, 48.0, Color::BLACK.alpha(0.5))
-        .modal_tx(true, close)
         .child(text(title.to_owned()).role("heading").font(TextStyle::new(15.0, 600.0)).color(theme::fg()).w_full().wrap())
         .children(body)
         .child(footer);
+    let card = if covered() { card } else { card.modal_tx(true, close) };
     over(format!("{key}/over")).center().padding(24.0).child(card)
 }
 

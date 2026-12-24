@@ -1,11 +1,13 @@
 //! A button that opens a list to pick one of, with a search: the web app's `<select>`, for lists of any length.
 
+use std::rc::Rc;
+
 use huntaway_client::logic::details::{dependable, held, targets};
 use huntaway_client::model::Task;
 use rune::{Align, Color, El, Key, KeyEvent, Side, TextEdit, Tx, col, row, text};
 use serde_json::{Value, json};
 
-use crate::state::{Over, State, TaskRef};
+use crate::state::{State, TaskRef, Top};
 use crate::theme::{self, type_};
 use crate::{details, icons, ui};
 
@@ -13,8 +15,10 @@ use crate::{details, icons, ui};
 const MOST: usize = 100;
 
 /// What is picked.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone)]
 pub enum Pick {
+    /// One of a form's own.
+    Of(Choice),
     /// Another task that this one waits for.
     DependsOn(TaskRef),
     /// The task whose branch this one's work goes into.
@@ -23,6 +27,17 @@ pub enum Pick {
     Heir(details::Gone),
     /// The login its agent runs with.
     Config(TaskRef),
+}
+
+type Then = Rc<dyn Fn(&mut State, &str)>;
+
+/// The choices of a field of a form, by an id and what each is called.
+#[derive(Clone)]
+pub struct Choice {
+    pub key: String,
+    pub lines: Rc<Vec<(String, String)>>,
+    pub now: String,
+    pub then: Then,
 }
 
 pub struct Line {
@@ -41,8 +56,9 @@ pub struct Ui {
 
 impl Pick {
     /// The key of the button that opens it.
-    fn key(&self) -> &'static str {
+    fn key(&self) -> &str {
         match self {
+            Self::Of(choice) => &choice.key,
             Self::DependsOn(_) => "pick/depends",
             Self::MergesInto(_) => "pick/into",
             Self::Heir(_) => "pick/heir",
@@ -53,7 +69,7 @@ impl Pick {
     pub fn task(&self) -> Option<&TaskRef> {
         match self {
             Self::DependsOn(t) | Self::MergesInto(t) | Self::Config(t) => Some(t),
-            Self::Heir(_) => None,
+            Self::Heir(_) | Self::Of(_) => None,
         }
     }
 
@@ -61,6 +77,7 @@ impl Pick {
         let of = |t: &Task, on: bool| Line { id: t.id.clone(), label: format!("{} {}", t.key, t.title), lead: Some(ui::status_icon(t.status, 13.0)), on };
         let plain = |id: &str, label: String, on: bool| Line { id: id.into(), label, lead: None, on };
         match self {
+            Self::Of(choice) => choice.lines.iter().map(|(id, label)| plain(id, label.clone(), *id == choice.now)).collect(),
             Self::DependsOn(t) => s.task(t).map_or_else(Vec::new, |t| dependable(&s.board, t).iter().map(|t| of(t, false)).collect()),
             Self::MergesInto(t) => {
                 let Some(task) = s.task(t) else { return Vec::new() };
@@ -81,6 +98,7 @@ impl Pick {
 
     fn choose(&self, s: &mut State, id: &str) {
         match self {
+            Self::Of(choice) => (choice.then)(s, id),
             Self::DependsOn(t) => {
                 let Some(task) = s.task(t) else { return };
                 let all: Vec<&str> = task.depends_on.iter().map(String::as_str).chain([id]).collect();
@@ -111,9 +129,12 @@ fn found(s: &State, pick: &Pick) -> Vec<Line> {
 
 /// The button: `label` says what is picked with it, `now` what is.
 pub fn button(pick: Pick, label: &str, now: &str, help: &str) -> El {
+    opener(pick, label, now).w(0.0).grow(1.0).help(help)
+}
+
+/// A field that shows what is picked, and opens the list.
+pub fn opener(pick: Pick, label: &str, now: &str) -> El {
     ui::tap(pick.key(), format!("{label}: {now}"))
-        .w(0.0)
-        .grow(1.0)
         .h(28.0)
         .px(8.0)
         .gap(6.0)
@@ -121,32 +142,44 @@ pub fn button(pick: Pick, label: &str, now: &str, help: &str) -> El {
         .fill(theme::panel())
         .border(1.0, theme::line())
         .hover(theme::hover())
-        .help(help)
         .child(text(now.to_owned()).font(type_::SMALL).color(theme::muted()).w(0.0).grow(1.0).truncate())
         .child(ui::icon(&icons::CHEVRON_DOWN, 11.0, theme::faint()))
         .on_press(move |s: &mut State, tx: &mut Tx| {
-            s.pick = Ui::default();
-            s.over = Some(Over::Pick(pick.clone()));
-            tx.focus_when_shown(SEARCH, true);
+            let all = pick.lines(s);
+            s.pick = Ui { at: all.iter().position(|l| l.on).unwrap_or(0), ..Ui::default() };
+            tx.focus_when_shown(if searched(&pick, all.len()) { SEARCH } else { LIST }, true);
+            s.top.push(Top::Pick(pick.clone()));
         })
 }
 
 const SEARCH: &str = "pick/search";
+const LIST: &str = "pick";
+/// A form's list is searched once it has more lines than this.
+const FEW: usize = 8;
+
+fn searched(pick: &Pick, count: usize) -> bool {
+    count > FEW || !matches!(pick, Pick::Of(_))
+}
+
+fn open(s: &State) -> Option<&Pick> {
+    if let Some(Top::Pick(pick)) = s.top.last() { Some(pick) } else { None }
+}
 
 fn take(s: &mut State, at: usize, tx: &mut Tx) {
-    let Some(Over::Pick(pick)) = s.over.clone() else { return };
+    let Some(pick) = open(s).cloned() else { return };
     if let Some(line) = found(s, &pick).into_iter().nth(at) {
-        s.close_over(tx);
+        s.close_top(tx);
         pick.choose(s, &line.id);
     }
 }
 
-fn on_key(s: &mut State, k: &KeyEvent, _: &mut Tx) -> bool {
-    let Some(Over::Pick(pick)) = &s.over else { return false };
+fn on_key(s: &mut State, k: &KeyEvent, tx: &mut Tx) -> bool {
+    let Some(pick) = open(s) else { return false };
     let count = found(s, pick).len().clamp(1, MOST);
     match k.key {
         Key::Down => s.pick.at = (s.pick.at + 1) % count,
         Key::Up => s.pick.at = (s.pick.at + count - 1) % count,
+        Key::Enter => take(s, s.pick.at, tx),
         _ => return false,
     }
     true
@@ -177,14 +210,16 @@ pub fn view(s: &State, pick: &Pick) -> El {
     let search = ui::input(SEARCH, "Search", "Search", &s.pick.q)
         .single_line()
         .on_edit(|s: &mut State| &mut s.pick.q)
-        .on_input_change(|s: &mut State, _: &mut Tx| s.pick.at = 0)
-        .on_submit(|s: &mut State, tx: &mut Tx| take(s, s.pick.at, tx));
-    ui::popover("pick", pick.key(), Side::Bottom, Align::Start, 340.0)
+        .on_input_change(|s: &mut State, _: &mut Tx| s.pick.at = 0);
+    let search = searched(pick, pick.lines(s).len()).then(|| row().key("search").w_full().child(search));
+    ui::popover(LIST, pick.key(), Side::Bottom, Align::Start, 340.0)
         .role("dialog")
         .label("Pick one")
-        .modal_tx(true, State::close_over)
+        .modal_tx(true, State::close_top)
+        .focusable(true)
+        .no_focus_ring()
         .on_key_preview(on_key)
-        .child(row().w_full().child(search))
+        .children(search)
         .child(ui::scroller("pick/list").role("listbox").label("Choices").max_h(320.0).children(all.into_iter().take(MOST).enumerate().map(line)))
         .children(none.then(|| col().key("pick/none").child(small("Nothing by that name".into()))))
         .children((more > 0).then(|| col().key("pick/more").child(small(format!("{more} more: type to narrow the list")))))

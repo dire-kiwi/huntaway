@@ -315,6 +315,7 @@ name = "huntaway-desktop"
 version = "0.1.0"
 dependencies = [
  "alacritty_terminal",
+ "getrandom 0.4.4",
  "huntaway-client",
  "rune",
  "rune-kit",

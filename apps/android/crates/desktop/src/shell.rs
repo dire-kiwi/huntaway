@@ -6,7 +6,7 @@ use std::time::Duration;
 use rune::{Cx, El, Key, KeyEvent, Tx, WindowPointerEvent, WindowPointerKind, col, el, row};
 use rune_kit::Menu;
 
-use crate::state::{Over, Phase, State};
+use crate::state::{Over, Phase, State, Top};
 use crate::{board, changes, code, compare, connect, controls, dialogs, new_task, pens, requests, sidebar, stack, task, theme, ui};
 use huntaway_client::model::Status;
 
@@ -69,6 +69,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
 }
 
 fn whole(s: &State, cx: &mut Cx<State>, layer: &mut Vec<El>) -> El {
+    ui::cover(!s.top.is_empty() || s.popup.is_some());
     let (width, height) = cx.window_size();
     let room = width - sidebar::WIDTH - 1.0;
     let line = |key: &str| el().key(key.to_owned()).w(1.0).h_full().fill(theme::line());
@@ -103,7 +104,6 @@ fn whole(s: &State, cx: &mut Cx<State>, layer: &mut Vec<El>) -> El {
         Some(Over::PenMenu(key, at)) => pens::tab_menu(s, key, *at, layer),
         Some(Over::Pens) => layer.push(pens::inactive_menu(s)),
         Some(Over::Picked(first)) => board::picked_menu(s, first, layer),
-        Some(Over::Pick(pick)) => layer.push(crate::pick::view(s, pick)),
         Some(Over::TaskReminder(t)) => task::remind_menu(s, t, layer),
         Some(Over::Tracked(id, at)) => crate::details::tracked_menu(s, id, *at, layer),
         Some(Over::Asana(t)) => layer.extend(crate::links::view(s, t)),
@@ -120,11 +120,20 @@ fn whole(s: &State, cx: &mut Cx<State>, layer: &mut Vec<El>) -> El {
         Some(Over::Modes(t)) => crate::composer::modes_menu(s, t, layer),
         Some(Over::Model(t)) => crate::models::models_menu(s, t, layer),
         Some(Over::Versions(t, label)) => crate::document::versions_menu(s, t, *label, layer),
+        Some(Over::Briefs(t)) => crate::brief::days_menu(s, t, layer),
         Some(Over::Effort(t)) => crate::models::efforts_menu(s, t, layer),
         Some(Over::Picture(host, f)) => layer.push(crate::attach::lightbox(s, host, f, (width, height))),
         Some(Over::Google(of)) => layer.push(crate::google::dialog(s, of)),
         Some(Over::PlanModes(id)) => requests::modes_menu(s, id, layer),
         Some(Over::Disconnect) => layer.push(sidebar::disconnect(s)),
+    }
+    for (i, top) in s.top.iter().enumerate() {
+        ui::cover(i + 1 < s.top.len() || s.popup.is_some());
+        match top {
+            Top::Pick(pick) => layer.push(crate::pick::view(s, pick)),
+            Top::Confirm(asked) => layer.push(crate::confirm::view(s, asked)),
+            Top::Automation => layer.extend(crate::automations::editor(s, height)),
+        }
     }
     main
 }
@@ -134,7 +143,7 @@ pub fn on_key(s: &mut State, k: &KeyEvent, tx: &mut Tx) -> bool {
     if s.phase != Phase::Board {
         return false;
     }
-    let over = s.over.is_some();
+    let over = s.over.is_some() || !s.top.is_empty();
     let dialog = over || (s.open.is_some() && !s.beside);
     if k.is_command('k') && !k.mods.shift && !k.mods.alt {
         if !dialog {
@@ -156,6 +165,8 @@ pub fn on_key(s: &mut State, k: &KeyEvent, tx: &mut Tx) -> bool {
         let closes = over || picked || s.open.is_some();
         if picked {
             s.kanban.picked.clear();
+        } else if !s.top.is_empty() {
+            s.close_top(tx);
         } else if over {
             s.close_over(tx);
         } else {

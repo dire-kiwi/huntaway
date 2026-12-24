@@ -19,12 +19,15 @@ use huntaway_client::{Board, BoardLink, CallError, Client, Pending, ThreadView};
 use rune::{Key, KeyEvent, Mods, PopupMenuRequest, Tx, Waker};
 use serde_json::{Value, json};
 
+use crate::action::Action;
+use crate::confirm::Confirm;
 use crate::pick::{self, Pick};
 use crate::prefs::Prefs;
 use crate::reads::Got;
 use crate::saved::Written;
 use crate::{
-    attach, board, composer, connect, details, dialogs, dictate, google, links, memory, new_task, reads, requests, rewind, rules, sidebar, task, thread,
+    attach, automations, board, composer, connect, details, dialogs, dictate, google, links, memory, new_task, reads, requests, rewind, rules, sidebar, task,
+    thread,
 };
 
 /// A task by its host and id.
@@ -70,6 +73,16 @@ impl Look {
     }
 }
 
+/// What can stand over a dialog.
+pub enum Top {
+    /// A list to pick one of.
+    Pick(Pick),
+    /// Whether to do what can't be undone.
+    Confirm(Rc<Confirm>),
+    /// A routine or an automation, as it is written.
+    Automation,
+}
+
 /// The one dialog or menu that can be open over the board and the task.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Over {
@@ -96,8 +109,6 @@ pub enum Over {
     /// Which pen the picked tasks go in; the first of them.
     Picked(TaskRef),
     Ask(dialogs::Ask),
-    /// A list to pick one of.
-    Pick(Pick),
     /// When to be reminded of the open task.
     TaskReminder(TaskRef),
     /// The menu of something an assistant works on, by its id, where the pointer was.
@@ -127,6 +138,8 @@ pub enum Over {
     Effort(TaskRef),
     /// The versions of a document of the open task.
     Versions(TaskRef, Label),
+    /// The days a brief was written on.
+    Briefs(TaskRef),
     /// A picture, by its host, over everything.
     Picture(String, Attached),
     /// How an assistant's Google account is connected.
@@ -200,6 +213,10 @@ pub struct State {
     /// What is written in the open [`Over::Ask`].
     pub asked: dialogs::Ui,
     pub pick: pick::Ui,
+    /// What stands over all else, the last on top.
+    pub top: Vec<Top>,
+    pub confirming: Action,
+    pub automations: automations::Ui,
     pub links: links::Ui,
     pub rules: rules::Ui,
     pub memory: memory::Ui,
@@ -397,6 +414,7 @@ impl State {
         self.kanban.leave_search();
         if self.open.as_ref() != Some(&t) {
             self.open = Some(t);
+            self.top.clear();
             self.task.left();
             self.memory.left();
             self.thread.left();
@@ -408,6 +426,7 @@ impl State {
     pub fn close_task(&mut self, _: &mut Tx) {
         self.open = None;
         self.over = None;
+        self.top.clear();
         self.task.left();
         self.memory.left();
         self.thread.left();
@@ -430,6 +449,11 @@ impl State {
     pub fn close_over(&mut self, _: &mut Tx) {
         self.over = None;
         self.kanban.sub = None;
+    }
+
+    /// Closes what stands on top.
+    pub fn close_top(&mut self, _: &mut Tx) {
+        self.top.pop();
     }
 
     /// `tasks.update`, shown at once; a refusal is said by [`State::say_refused`].
@@ -471,10 +495,10 @@ impl State {
                 | Over::Rules(t)
                 | Over::Model(t)
                 | Over::Effort(t)
-                | Over::Versions(t, _),
+                | Over::Versions(t, _)
+                | Over::Briefs(t),
             ) => self.task(t).is_none(),
             Some(Over::Compare(t) | Over::Context(t) | Over::Agents(t) | Over::Import(t) | Over::Rewind(t)) => self.task(t).is_none(),
-            Some(Over::Pick(pick)) => pick.task().is_some_and(|t| self.task(t).is_none()),
             Some(Over::Ask(ask)) => ask.task().is_some_and(|t| self.task(t).is_none()),
             Some(Over::Held(m)) => self.task(&m.task).is_none(),
             Some(Over::Unmerged(asked)) => self.task(&asked.to.task).is_none_or(|t| t.status == asked.to.to),
@@ -483,7 +507,12 @@ impl State {
         if gone {
             self.over = None;
         }
-        gone
+        let lost = |top: &Top| matches!(top, Top::Pick(pick) if pick.task().is_some_and(|t| self.task(t).is_none()));
+        let lost = self.top.iter().position(lost);
+        if let Some(at) = lost {
+            self.top.truncate(at);
+        }
+        gone || lost.is_some()
     }
 
     /// Asks about unmerged work once nothing is in the way: the host says so late, and the person may have opened
@@ -496,7 +525,7 @@ impl State {
         let Some(next) = self.kanban.unmerged.iter().position(|asked| asked.unmerged) else { return false };
         // The open task's own question comes over it.
         let own = self.open.as_ref() == Some(&self.kanban.unmerged[next].to.task);
-        let covered = self.popup.is_some() || self.over.is_some() || (self.open.is_some() && !self.beside && !own);
+        let covered = self.popup.is_some() || self.over.is_some() || !self.top.is_empty() || (self.open.is_some() && !self.beside && !own);
         if covered || tx.text_focused() || crate::shell::hand_busy(tx) {
             return false;
         }

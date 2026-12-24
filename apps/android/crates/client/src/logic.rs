@@ -4,6 +4,7 @@
 pub mod agents;
 pub mod approval;
 pub mod asked;
+pub mod automations;
 pub mod badges;
 pub mod base64;
 pub mod board;

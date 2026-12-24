@@ -18,6 +18,8 @@ src/board.rs       the columns, the cards, and what moving one does
 src/task.rs        a task over the board or beside it; thread.rs, tools.rs, requests.rs and composer.rs are its thread
 src/changes.rs     a task's changes and the comments on them; code.rs its files; tree.rs the files beside either
 src/terminal.rs    a task's terminal and its host's tools; vt.rs is the screen, vt_input.rs what keys and mouse send
+src/automations.rs a routine or an automation: its line, its runs and the dialog it is written in, over src/form.rs
+src/routines.rs    an assistant's routines; src/brief.rs, what it writes each morning
 src/document.rs    a plan, an artifact or a diagram: what client/src/logic/html.rs reads of its page
 src/browser.rs     a task's browser, streamed from its host; desk.rs what its agent sees on the host's desktop
 src/compare.rs     the tasks made from one prompt, beside each other
@@ -86,9 +88,8 @@ Shift+Insert paste, and Shift+Page Up and Page Down scroll it. Hold Shift to sel
 
 ## What differs from the web app
 
-Not here yet: settings, plugins' pages, the assistant's brief and
-routines, the editors of workflows and automations, Analytics, the Guide, Threads and the triage view. Of what is
-here:
+Not here yet: settings, plugins' pages, the editor of workflows, Analytics, the Guide, Threads and the triage view. Of
+what is here:
 
 - It has a light look. The web app is dark only. "This app" at the foot of the sidebar picks it, in place of Settings.
 - Search lists what it finds in a menu under its field.
@@ -102,6 +103,8 @@ here:
 - A plan is drawn from the parts that plans are made of, its diagrams with Rune's own Mermaid. Of an artifact, and of a
   plan that is a page of its own, the text is shown, with a button that opens it in the browser. A question of a plan is
   read there and answered in the thread. A link to a document of the board opens in the browser.
+- An assistant's brief is its text, with a button that opens the page in the browser.
+- The times of a routine are in one field, between commas, and the days of a brief are ones of a menu.
 - Rune draws 17 kinds of Mermaid diagrams: one it doesn't know is shown as it is written.
 - Moving a task with unmerged work to Done asks first, as on the web, but the host says so a moment later, so it waits
   while you type, have a text field's menu open, hold a mouse button or have a task open over the board. Its Cancel has
