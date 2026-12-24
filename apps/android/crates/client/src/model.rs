@@ -23,8 +23,19 @@ pub enum Status {
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
+pub struct FailedCheck {
+    pub name: String,
+    pub conclusion: String,
+    pub url: Option<String>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct PrChecks {
+    /// The pull request they are of: the task's may have become another since.
+    pub url: String,
     pub outcome: String,
+    pub failed: Vec<FailedCheck>,
     pub more_failed: u32,
     pub pending: u32,
     pub passed: u32,
@@ -44,12 +55,163 @@ pub struct AgentWait {
     pub reason: Option<String>,
     pub since: String,
     pub until: String,
+    pub tasks: Vec<WaitTask>,
+    pub command: Option<String>,
+    pub pull_request: Option<WaitPr>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct WaitTask {
+    pub id: String,
+    pub key: String,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct WaitPr {
+    pub url: String,
+    pub repo: String,
+    pub number: u64,
+    /// `checks_failed`, `checks_passed`, `comments` or `conflicts`.
+    pub events: Vec<String>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct BackgroundWork {
     pub idle: bool,
+    pub tasks: Vec<BackgroundItem>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct BackgroundItem {
+    pub id: Option<String>,
+    /// `shell`, `subagent` or `other`.
+    pub kind: String,
+    pub description: Option<String>,
+    pub command: Option<String>,
+    pub since: Option<String>,
+}
+
+/// `StartFrom`, flat: `kind_of` says which of the others it has.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct StartFrom {
+    /// `branch`, `task`, `pull_request` or `commit`.
+    #[serde(rename = "type")]
+    pub kind_of: String,
+    pub branch: Option<String>,
+    pub task_id: Option<String>,
+    pub number: Option<u64>,
+    pub repo: Option<String>,
+    pub commit: Option<String>,
+}
+
+/// A page of another service that is about the task (`ExternalLink`).
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ExternalLink {
+    pub provider: String,
+    pub id: String,
+    pub url: String,
+    pub title: String,
+}
+
+/// Work the agent keeps an eye on (`TrackedItem`).
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct TrackedItem {
+    pub id: String,
+    pub title: String,
+    pub note: Option<String>,
+    /// `working`, `waiting_user`, `waiting_task`, `done` or `failed`.
+    pub status: String,
+    pub task_id: Option<String>,
+    pub task_key: Option<String>,
+    pub url: Option<String>,
+    pub created_at: String,
+    pub updated_at: String,
+}
+
+/// How full the agent's context is (`Context`).
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Context {
+    pub tokens: u64,
+    pub max_tokens: Option<u64>,
+    pub compact_at: Option<u64>,
+    pub model: Option<String>,
+    pub updated_at: String,
+}
+
+/// The model a run went on with when its own wouldn't (`ModelFallback`).
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ModelFallback {
+    pub from: String,
+    pub to: String,
+    /// `refusal` or `error`.
+    pub reason: String,
+    pub at: String,
+}
+
+/// A server its agent left listening (`TaskServer`).
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct TaskServer {
+    pub port: u16,
+    pub address: String,
+    pub pid: i64,
+    pub pgid: i64,
+    pub command: String,
+    pub since: String,
+    pub detached: bool,
+    pub forwarded: Option<String>,
+}
+
+/// An automatic review and what each of its reviewers found (`Review`).
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Review {
+    pub thread_id: String,
+    /// `running`, `passed`, `issues`, `failed` or `stopped`.
+    pub state: String,
+    pub head: Option<String>,
+    pub summary: Option<String>,
+    pub issues: Vec<String>,
+    pub verdict: Option<String>,
+    pub fixes: u32,
+    pub extra_rounds: u32,
+    pub updated_at: String,
+    pub started_at: Option<String>,
+    pub reviewers: Vec<ReviewerRun>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ReviewerRun {
+    pub thread_id: String,
+    pub label: String,
+    pub state: String,
+    pub summary: Option<String>,
+    pub issues: Vec<String>,
+    pub verdict: Option<String>,
+}
+
+/// What an agent wrote about the task's changes (`ChangeSummary`).
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ChangeSummary {
+    pub thread_id: String,
+    pub label: String,
+    pub name: Option<String>,
+    /// `running`, `done`, `failed` or `stopped`.
+    pub state: String,
+    pub head: Option<String>,
+    pub text: Option<String>,
+    pub updated_at: String,
 }
 
 /// A message for a running agent that it hasn't read yet (`Steer`).
@@ -75,7 +237,19 @@ pub struct Task {
     /// The task a review or a subtask belongs to.
     pub parent_id: Option<String>,
     pub task_type: Option<String>,
+    /// `plan`, `artifact` or `diagram`: what its documents are.
+    pub labels: Vec<String>,
+    /// The group of projects a group task plans for.
+    pub group_name: Option<String>,
+    pub number: u64,
     pub key: String,
+    pub pen_id: Option<String>,
+    pub fanout_id: Option<String>,
+    /// The task whose agent made it.
+    pub created_by: Option<String>,
+    /// The first task of the set it is in.
+    pub lead_id: Option<String>,
+    pub work_dir: Option<String>,
     pub position: f64,
     pub title: String,
     pub description: String,
@@ -86,6 +260,14 @@ pub struct Task {
     pub attention_reason: Option<String>,
     pub pr_url: Option<String>,
     pub pr_checks: Option<PrChecks>,
+    pub preview_url: Option<String>,
+    pub external_links: Vec<ExternalLink>,
+    pub tracked: Vec<TrackedItem>,
+    pub context: Option<Context>,
+    pub document_at: Option<String>,
+    pub remind_at: Option<String>,
+    /// What to be reminded of.
+    pub reminder: Option<String>,
     pub todos: Vec<Todo>,
     pub starred: bool,
     pub cost_usd: f64,
@@ -97,18 +279,47 @@ pub struct Task {
     pub steerable: bool,
     pub agent_wait: Option<AgentWait>,
     pub background_work: Option<BackgroundWork>,
+    /// When the usage limit that stopped its agent is over.
+    pub limit_reset_at: Option<String>,
+    pub model_fallback: Option<ModelFallback>,
+    pub servers: Vec<TaskServer>,
     pub queued_message: Option<String>,
     pub steering: Vec<Steer>,
     pub model: Option<String>,
+    pub effort: Option<String>,
+    pub output_style: Option<String>,
     /// `default`, `acceptEdits`, `plan`, `auto` or `bypassPermissions`; the project's own when there is none.
     pub permission_mode: Option<String>,
     pub claude_config_id: Option<String>,
     pub branch: Option<String>,
     /// What its branch goes into, when it isn't the project's own.
     pub base_branch: Option<String>,
+    pub use_worktree: bool,
     pub worktree_path: Option<String>,
+    /// `none`, `setting_up`, `ready`, `tearing_down` or `error`.
+    pub worktree_state: String,
+    pub worktree_error: Option<String>,
+    /// What its branch began at.
+    pub start_from: Option<StartFrom>,
+    /// The task whose branch its own goes into.
+    pub merges_into: Option<String>,
+    /// `due` or `conflict`: its branch has to go onto the one below again.
+    pub restack: Option<String>,
+    pub github_stack: Option<u64>,
+    pub stack_title: Option<String>,
+    pub stack_description: Option<String>,
+    pub stack_pinned: bool,
+    /// The tasks that must be merged before its agent starts.
+    pub depends_on: Vec<String>,
     pub merging: bool,
+    /// It left the merge queue to change something and goes back once it has.
+    pub remerge: bool,
+    /// `pending` or `approved`.
+    pub merge_approval: Option<String>,
+    pub review: Option<Review>,
     pub review_unread: bool,
+    pub settled_at: Option<String>,
+    pub summaries: Vec<ChangeSummary>,
     pub detail_omitted: bool,
     pub created_at: String,
     pub updated_at: String,

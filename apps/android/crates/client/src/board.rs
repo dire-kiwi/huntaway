@@ -1,13 +1,13 @@
 //! One host's board as its `board.watch` builds it (packages/client/src/board/hostBoard.ts), and every host's merged
 //! (packages/client/src/board/board.ts).
 
-use std::cmp::Ordering;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use serde_json::Value;
 
 use crate::Board;
+use crate::logic::query::by_name;
 use crate::model::{Config, Host, Profile, Project, Prompt, Session, Task};
 use crate::wire::{lenient, number, patched, text};
 
@@ -208,29 +208,6 @@ pub(crate) fn merge(was_loaded: bool, parts: &[Part<'_>], listed: bool) -> Board
 /// Whether the hub or the host itself says it speaks another protocol.
 pub(crate) fn needs_update(host: &Host) -> bool {
     !host.local && (host.status == "needs_update" || host.protocol.is_some_and(|p| p != crate::wire::PROTOCOL))
-}
-
-/// Without regard to case, and numbers by their value: "alpha 9" before "Alpha 10".
-fn by_name(a: &str, b: &str) -> Ordering {
-    let (a, b) = (a.to_lowercase(), b.to_lowercase());
-    let (mut a, mut b) = (a.as_str(), b.as_str());
-    loop {
-        let ((x, rest_a), (y, rest_b)) = (chunk(a), chunk(b));
-        let order = match (x.parse::<u128>(), y.parse::<u128>()) {
-            (Ok(x), Ok(y)) => x.cmp(&y),
-            _ => x.cmp(y),
-        };
-        if order != Ordering::Equal || x.is_empty() {
-            return order;
-        }
-        (a, b) = (rest_a, rest_b);
-    }
-}
-
-/// The run of digits `text` starts with, else its first character.
-fn chunk(text: &str) -> (&str, &str) {
-    let digits = text.bytes().take_while(u8::is_ascii_digit).count();
-    text.split_at(if digits > 0 { digits } else { text.chars().next().map_or(0, char::len_utf8) })
 }
 
 #[cfg(test)]

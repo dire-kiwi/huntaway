@@ -310,7 +310,7 @@ mod tests {
         assert_eq!(agent_note(&Task { status: Status::NeedsAttention, ..running.clone() }), None);
         let wait = Some(AgentWait { reason: Some("CI".into()), ..AgentWait::default() });
         assert_eq!(agent_note(&Task { agent_wait: wait, ..running.clone() }), Some((AgentState::Waiting, "Waiting: CI".into())));
-        let background_work = Some(BackgroundWork { idle: true });
+        let background_work = Some(BackgroundWork { idle: true, ..BackgroundWork::default() });
         assert_eq!(agent_note(&Task { background_work, ..running }), Some((AgentState::Idle, "Idle, background work goes on".into())));
     }
 
