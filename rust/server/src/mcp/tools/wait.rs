@@ -15,8 +15,7 @@ use tokio::time::Instant;
 use super::reach::Reach;
 use super::task_json::Teller;
 use super::{look, trimmed};
-use crate::agents::approvals;
-use crate::agents::rules;
+use crate::agents::{access, approvals, rules};
 use crate::app::App;
 use crate::contract::types::*;
 use crate::error::Res;
@@ -394,19 +393,12 @@ async fn waited(app: &App, caller: &Caller, run: &Run, wanted: Wanted) -> Told<(
     done
 }
 
-/// Whether Claude Code itself asks about a wait's command: in auto mode, where the tool isn't allowed beforehand.
-fn is_asked_by_its_cli(args: &[String]) -> bool {
-    let auto = args.windows(2).any(|w| w[0] == "--permission-mode" && w[1] == "auto");
-    let Some(at) = args.iter().position(|a| a == "--allowedTools").filter(|_| auto) else { return false };
-    let mut allowed = args[at + 1..].iter().take_while(|a| !a.starts_with("--")).flat_map(|a| a.split([',', ' ']));
-    !allowed.any(|t| crate::agents::BOARD_SERVERS.iter().any(|s| t == format!("mcp__{s}") || t == format!("mcp__{s}__wait")))
-}
 /// Has the user approve a command as they would one of the agent's own, unless its CLI has asked already.
 async fn approve_command(app: &App, caller: &Caller, run: &Run, task: &Task, command: &str, reason: &str) -> Told<()> {
     let dir = app.run_dir(&run.id);
     let own = match dir.read_json::<Value>("codex.json") {
         Some(codex) => codex["review_waits"] == true,
-        None => !dir.is_acp() && dir.args().is_some_and(|args| is_asked_by_its_cli(&args)),
+        None => !dir.is_acp() && dir.args().is_some_and(|args| access::approves_own_waits(&args)),
     };
     let ruled =
         look(
@@ -556,13 +548,5 @@ mod tests {
         let ended = changed(&[w(Status::InProgress, Some("1"))], now).unwrap();
         assert_eq!(ended.note(&[w(Status::InProgress, None)]), "HE-1 changed status; HE-1's review passed (see tasks).");
         assert_eq!(changed(&[w(Status::InReview, Some("2"))], &[]), Some(Ended::Tasks { tasks: vec!["t".into()], reviews: vec![] }));
-    }
-
-    #[test]
-    fn who_asks_about_its_command() {
-        let args = |tools: &str, mode: &str| ["--permission-mode", mode, "--allowedTools", tools, "--model", "x"].map(str::to_owned);
-        assert!(is_asked_by_its_cli(&args("Read,mcp__huntaway__get_task", "auto")));
-        assert!(!is_asked_by_its_cli(&args("mcp__huntaway", "auto")));
-        assert!(!is_asked_by_its_cli(&args("Read", "default")));
     }
 }

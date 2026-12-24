@@ -297,7 +297,6 @@ impl From<Error> for ToolError {
 #[derive(Clone, Debug, Default)]
 pub struct Caller {
     pub call: String,
-    pub server: String,
     pub own: Option<(Run, Task)>,
     pub profile_id: Option<String>,
     pub profile: String,

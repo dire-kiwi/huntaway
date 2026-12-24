@@ -269,6 +269,7 @@ pub fn entries(c: &Connection, task: &str) -> Res<Vec<Entry>> {
 pub fn requests(c: &Connection, task: &str) -> Res<Vec<Value>> {
     jsons(c, "SELECT data FROM thread_requests WHERE task_id = ? ORDER BY pos", [task])
 }
+#[cfg(test)]
 pub fn open_requests(c: &Connection, task: &str) -> Res<Vec<Value>> {
     jsons(c, "SELECT data FROM thread_requests WHERE task_id = ? AND open = 1 ORDER BY pos", [task])
 }
@@ -430,25 +431,6 @@ pub fn messaged_since(c: &Connection, task: &str, at: &str) -> Res<bool> {
 /// Whether anything was said to the agent after this write.
 pub fn moved_on(c: &Connection, task: &str, write_no: i64) -> Res<bool> {
     Ok(c.count("SELECT EXISTS(SELECT 1 FROM thread_items WHERE task_id = ? AND +type = 'user_message' AND write_no > ?)", params![task, write_no])? == 1)
-}
-/// What was said to the profile's agents in a time, by task.
-pub fn user_messages_between(c: &Connection, profile: &str, from: &str, to: &str) -> Res<Vec<(String, Entry)>> {
-    #[derive(Deserialize)]
-    struct Row {
-        task_id: String,
-        pos: i64,
-        write_no: Option<i64>,
-        created_at: String,
-        data: String,
-        meta: Option<Meta>,
-    }
-    let rows: Vec<Row> = c.rows(
-        "SELECT i.task_id, i.pos, i.write_no, i.created_at, i.data, i.meta FROM thread_items i JOIN tasks t ON t.id = i.task_id
-          WHERE i.type = 'user_message' AND i.created_at >= ? AND i.created_at < ? AND t.profile_id = ? ORDER BY i.created_at, i.task_id, i.pos",
-        [from, to, profile],
-    )?;
-    let read = |r: Row| Ok((r.task_id, entry(ItemRow { pos: r.pos, write_no: r.write_no, created_at: r.created_at, data: r.data, meta: r.meta })?));
-    rows.into_iter().map(read).collect()
 }
 pub fn open_questions(c: &Connection, task: &str) -> Res<Vec<Value>> {
     jsons(c, "SELECT data FROM thread_requests WHERE task_id = ? AND +type = 'question' AND open = 1 ORDER BY pos", [task])

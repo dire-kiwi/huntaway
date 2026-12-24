@@ -23,11 +23,9 @@ pub enum Lock {
     Summary,
     Workspace,
     Workflows,
-    WorkflowRun,
     Suggestions,
     Forward,
     Task,
-    Run,
     SshKey,
 }
 

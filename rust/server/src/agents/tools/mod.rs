@@ -6,7 +6,7 @@ pub mod files;
 pub mod found;
 pub mod repo;
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock, PoisonError};
 use std::time::Duration;
@@ -725,8 +725,6 @@ pub async fn catching_up(app: App) -> Res<()> {
         }
     }
 }
-
-pub type Seen = BTreeMap<String, SeenTools>;
 
 #[cfg(test)]
 mod tests {

@@ -58,10 +58,6 @@ impl State {
     fn wake(&self) {
         self.settled.send_modify(|n| *n += 1);
     }
-    /// The request a call waits for the answer of.
-    pub fn asking(&self, call: &str) -> Option<String> {
-        held(&self.asking).get(call).cloned()
-    }
 }
 
 /// Who asks: a run, by the id of its call, and the request of its CLI that takes the answer.

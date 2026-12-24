@@ -18,7 +18,7 @@ use crate::contract::types::{
     ConflictReason, LearningObjective, LearningSubject, LearningSubjectDetail, Mark, NewSubject, QuizQuestion, Status, SubjectPatch, SubjectStatus, Task,
     TaskType,
 };
-use crate::error::{Error, Res, conflict, defect, invalid, not_found, unavailable};
+use crate::error::{Error, Res, conflict, invalid, not_found, unavailable};
 use crate::platform::changes::Actor;
 use crate::platform::db::Tx;
 use crate::platform::row::{Cols, Rows};
@@ -248,7 +248,7 @@ pub async fn create(app: &App, new: &NewSubject) -> Res<LearningSubject> {
         edit.task.profile_id.clone_from(profile);
         edit.task.project_id = project.cloned();
         let family = if project.is_some() { Family::Project } else { Family::Scratch };
-        let task = repo::insert(t, &thread, &NewRow { family, edit, generate_title: false }, &now)?;
+        let task = repo::insert(t, &thread, &NewRow { family, edit }, &now)?;
         let row = Cols::new()
             .set("id", &id)
             .set("profile_id", profile)
@@ -359,10 +359,4 @@ pub fn reads(app: &Inner, c: &Connection, thread: &str) -> Res<Reads> {
         folders.extend(c.one::<String>("SELECT repo_path FROM projects WHERE id = ? AND archived_at IS NULL", [id])?.map(|p| app.config.expand(&p)));
     }
     Ok(Reads { builder: row.build_model.as_deref().and_then(some), folders })
-}
-
-/// The folder of a learning thread's own files.
-pub fn folder(app: &Inner, s: &LearningSubject) -> Res<String> {
-    let thread = s.task_id.as_ref().ok_or_else(|| defect("the subject has no thread"))?;
-    Ok(app.dir.documents(thread).display().to_string())
 }

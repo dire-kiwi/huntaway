@@ -12,7 +12,7 @@ use serde_json::{Value, json};
 
 use crate::app::App;
 use crate::contract::types::{Agent, PermissionMode, Task, Todo, TodoStatus};
-use crate::error::{Error, Res, not_found};
+use crate::error::{Res, not_found};
 use crate::platform::db::Tx;
 use crate::platform::{text::secs, time};
 use crate::rpc::{Answer, stream};
@@ -179,9 +179,6 @@ pub fn open_request(t: &Tx<'_>, task: &str, mut request: Value) -> Res<i64> {
     Ok(n)
 }
 
-pub fn not_open(task: &str, request: &str) -> Error {
-    Error::Tagged(json!({"_tag": "RequestNotOpen", "task_id": task, "request_id": request, "reason": "this request is no longer open"}))
-}
 /// Answers false when it was closed already, or isn't there.
 pub fn resolve_request(t: &Tx<'_>, task: &str, id: &str, resolution: &Value) -> Res<bool> {
     check(t, task)?;

@@ -7,11 +7,13 @@ use std::sync::LazyLock;
 use serde::Deserialize;
 use serde_json::Value;
 
+#[allow(dead_code, reason = "the whole contract is written out, also what only its clients use")]
 pub mod types;
 
 /// What a string enum of the contract can do: be read from its word, shown, and kept in a column.
 macro_rules! word {
     ($name:ident) => {
+        #[allow(dead_code, reason = "most words are only decoded")]
         impl $name {
             pub fn read(word: &str) -> Option<Self> {
                 Self::ALL.iter().copied().find(|x| x.as_str() == word)
@@ -82,8 +84,6 @@ pub struct Method {
     #[serde(default)]
     pub streams: bool,
     pub payload: Shape,
-    pub success: Shape,
-    pub errors: Vec<String>,
 }
 
 #[derive(Deserialize)]

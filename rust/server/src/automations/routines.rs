@@ -59,7 +59,7 @@ fn new_thread(t: &Tx<'_>, assistant: &Task, run: &str, title: String) -> Res<Tas
     put!(edit.model = picked.model);
     put!(edit.effort = picked.effort);
     put!(edit.claude_config_id = picked.claude_config_id);
-    let thread = repo::insert(t, &uuid(), &NewRow { family: Family::Assistant, edit, generate_title: false }, &time::now())?;
+    let thread = repo::insert(t, &uuid(), &NewRow { family: Family::Assistant, edit }, &time::now())?;
     store::set_run_task(t, run, Some(&thread.id))?;
     repo::told(t, &thread);
     Ok(thread)

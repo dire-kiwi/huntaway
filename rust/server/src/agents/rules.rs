@@ -163,18 +163,6 @@ pub fn summarize(input: &Value) -> String {
     }
 }
 
-/// The calls that a line's results say were blocked by a rule.
-pub fn blocked_calls(line: &Value) -> Vec<String> {
-    let text = |content: &Value| match content {
-        Value::String(s) => s.clone(),
-        Value::Array(parts) => parts.iter().filter_map(|p| p["text"].as_str()).collect::<Vec<_>>().join("\n"),
-        _ => String::new(),
-    };
-    let results = line["message"]["content"].as_array().into_iter().flatten();
-    let blocked = results.filter(|b| b["type"] == "tool_result" && b["is_error"] == true && text(&b["content"]).contains(BLOCKED));
-    blocked.filter_map(|b| b["tool_use_id"].as_str().map(str::to_owned)).collect()
-}
-
 pub fn blocked_reason(pattern: &str) -> String {
     format!(
         "{BLOCKED} (never: {pattern}). Don't retry it or try another way to do the same thing: carry on without it, and tell the user what you couldn't do."
@@ -340,12 +328,5 @@ mod tests {
     /// The fields in the order they are written.
     fn order() -> String {
         json!(ApprovalRule { tool: "mcp__a".into(), decision: Allow }).to_string().trim_matches(['{', '}']).to_owned()
-    }
-
-    #[test]
-    fn a_blocked_call_is_known_by_its_result() {
-        let line = |text: &str| json!({"message": {"content": [{"type": "tool_result", "is_error": true, "tool_use_id": "t", "content": [{"type": "text", "text": text}]}]}});
-        assert_eq!(blocked_calls(&line(&blocked_reason("x"))), ["t"]);
-        assert!(blocked_calls(&line("No such file")).is_empty());
     }
 }

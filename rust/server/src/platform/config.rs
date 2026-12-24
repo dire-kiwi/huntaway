@@ -162,8 +162,6 @@ pub struct Config {
     pub update_from: Option<String>,
     pub release_repo: Option<String>,
     pub release_api: String,
-    /// It runs from a release, rather than a checkout.
-    pub release: bool,
     pub platform: String,
     pub desktop_version: Option<String>,
     pub desktop_shell: Option<String>,
@@ -358,7 +356,6 @@ impl Config {
             update_from: flag("update-from").as_deref().and_then(untrailed),
             release_repo,
             release_api: set("HUNTAWAY_RELEASE_API").as_deref().and_then(untrailed).unwrap_or_else(|| "https://api.github.com".into()),
-            release: build.is_some(),
             platform: platform(),
             desktop_version: set("HUNTAWAY_DESKTOP_VERSION"),
             desktop_shell: set("HUNTAWAY_DESKTOP_SHELL"),

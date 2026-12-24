@@ -101,7 +101,7 @@ fn replay(session: &[Value], asks_all: bool, rebuild_at: Option<usize>) -> Repla
                     continue;
                 }
                 write_no += 1;
-                let ends = ends_turn(&line);
+                let ends = line["type"] == "result";
                 let made = translate(&mut state, &line, &Ctx { write_no, at: AT.into(), stopping: ends && stopping, ..Ctx::default() });
                 out.snapshot.write(&made.written);
                 out.effects.extend(made.effects);

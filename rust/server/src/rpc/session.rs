@@ -70,9 +70,6 @@ impl Headers {
     pub fn set(&mut self, name: &str, value: &str) {
         self.given.insert(name.to_ascii_lowercase(), value.to_owned());
     }
-    pub fn remove(&mut self, name: &str) {
-        self.given.remove(name);
-    }
     /// Adds a request's own, which are a list of pairs.
     pub fn add(&mut self, pairs: &Value) {
         for pair in pairs.as_array().into_iter().flatten() {

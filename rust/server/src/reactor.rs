@@ -109,13 +109,13 @@ pub async fn react(app: &App, change: Change) -> Res<()> {
             engine::step_ended(app, &thread, &run, &outcome, attention.as_deref()).await
         }
         Change::ReviewDue(task) => reviews::held(app, &task).await,
-        Change::PromptStarted { task, .. } => {
+        Change::PromptStarted(task) => {
             log("stopping its reviews", reviews::supersede(app, &task).await);
             engine::supersede(app, &task).await
         }
         Change::RestackAsk { task, text, reason } => targets::ask_to_restack(app, &task, text, reason).await,
         Change::WorkflowWorkDone { task, due, merge_finished } => engine::work_done(app, &task, due.as_ref(), merge_finished).await,
-        Change::WorkflowRunSettled { run, why, .. } => workflows::stop::release(app, &run, why.as_deref()).await,
+        Change::WorkflowRunSettled { run, why } => workflows::stop::release(app, &run, why.as_deref()).await,
     }
 }
 
@@ -130,7 +130,6 @@ pub async fn reacting(app: App) -> Res<()> {
             Err(e) => warn!("reactor", "handling a change failed: {e}"),
             Ok(Ok(())) => {}
         }
-        app.changes.done();
     }
     Ok(())
 }

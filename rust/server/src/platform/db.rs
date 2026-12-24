@@ -93,10 +93,6 @@ impl Db {
         Self::over(Connection::open(file)?)
     }
 
-    pub fn in_memory() -> rusqlite::Result<Self> {
-        Self::over(Connection::open_in_memory()?)
-    }
-
     fn over(connection: Connection) -> rusqlite::Result<Self> {
         connection.busy_timeout(std::time::Duration::from_secs(5))?;
         connection.pragma_update(None, "journal_mode", "WAL")?;

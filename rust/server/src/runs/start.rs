@@ -210,7 +210,7 @@ fn start(app: &App, id: &str, message: Option<&Outgoing>, kind: Kind, take: Take
         let after = write(t, &before, edit, &at)?;
         tasks::moved(t, &before, &after, &actor(message));
         if kind == Kind::Prompt && after.kind == TaskKind::Task {
-            t.change(Change::PromptStarted { task: id.to_owned(), run: run.id.clone() });
+            t.change(Change::PromptStarted(id.to_owned()));
         }
         Ok((run, combined.text, after))
     })?;
@@ -661,11 +661,6 @@ pub async fn wait_for_reset(app: &App, id: &str) -> Res<Task> {
     wait_for_limit(app, &task, config.as_ref().map_or("its config", |c| &c.name), until, None)
 }
 
-/// Has the next message start a new conversation.
-pub async fn new_session(app: &App, id: &str) -> Res<Task> {
-    let _held = app.lock(Lock::Task, id).await;
-    renew(app, id)
-}
 /// Has an agent sum its conversation up, by the board itself.
 pub async fn compact(app: &App, id: &str, why: &str) -> Res<Task> {
     let _held = app.lock(Lock::Task, id).await;

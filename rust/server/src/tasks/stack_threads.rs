@@ -233,7 +233,7 @@ fn thread_in(t: &Tx<'_>, id: &str) -> Res<Task> {
     put!(edit.parent_id = Some(bottom.id.clone()));
     put!(edit.use_worktree = false);
     put!(edit.claude_config_id = configs.first().cloned());
-    let made = repo::insert(t, &uuid(), &NewRow { family: Family::Project, edit, generate_title: false }, &time::now())?;
+    let made = repo::insert(t, &uuid(), &NewRow { family: Family::Project, edit }, &time::now())?;
     repo::told(t, &made);
     Ok(made)
 }

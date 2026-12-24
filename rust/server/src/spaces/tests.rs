@@ -12,7 +12,7 @@ use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use futures_util::{SinkExt, StreamExt};
 use rusqlite::Connection;
-use serde_json::json;
+use serde_json::{Map, json};
 use tokio::net::TcpListener;
 
 use super::wire::{Fields, Message};
@@ -651,7 +651,7 @@ async fn an_agent_asks_for_sign_ins() {
 
     let (said, failed, _) = h
         .asked("space_request_sign_ins", args, |asked| {
-            let mut input: BTreeMap<String, Value> = serde_json::from_value(asked.clone()).unwrap();
+            let mut input: Map<String, Value> = serde_json::from_value(asked.clone()).unwrap();
             input.insert("sites".into(), json!(["github.com", "google.com", "other.com"]));
             PermissionAnswer { input: Some(input), ..yes(asked) }
         })

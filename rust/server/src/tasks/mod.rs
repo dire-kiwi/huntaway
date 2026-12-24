@@ -130,7 +130,7 @@ fn created_by(row: &mut NewRow, by: &Actor) {
     }
 }
 
-/// Makes a task. Whether its title is only a placeholder is `NewRow::generate_title`, for who names it.
+/// Makes a task. Without a title it has a placeholder, until one is written from its description.
 pub async fn create(app: &App, input: &NewTask, by: &Actor) -> Res<Task> {
     if let Some(also) = input.also_in.as_ref().filter(|a| !a.is_empty()) {
         return create_set(app, input, also, by).await;

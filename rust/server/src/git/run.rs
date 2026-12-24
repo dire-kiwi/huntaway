@@ -98,11 +98,6 @@ impl Git<'_> {
     pub async fn remotes(&self) -> Vec<String> {
         self.ok(&["remote"]).await.unwrap_or_default().lines().filter_map(some).collect()
     }
-
-    pub async fn valid_branch_name(&self, name: &str) -> bool {
-        !name.contains("@{")
-            && self.bare().args(["check-ref-format", "--branch", name]).cwd("/").without("GIT_DIR").without("GIT_WORK_TREE").run().await.is_ok_and(|o| o.ok())
-    }
 }
 
 pub fn canonical(path: &str) -> Option<String> {

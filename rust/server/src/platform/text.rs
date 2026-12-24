@@ -59,15 +59,6 @@ pub fn plural(n: usize, one: &str) -> String {
     if n == 1 { format!("{n} {one}") } else { format!("{n} {one}s") }
 }
 
-/// "a", "a and b", "a, b and c".
-pub fn and<S: AsRef<str>>(list: &[S]) -> String {
-    match list {
-        [] => String::new(),
-        [one] => one.as_ref().to_owned(),
-        [all @ .., last] => format!("{} and {}", all.iter().map(AsRef::as_ref).collect::<Vec<_>>().join(", "), last.as_ref()),
-    }
-}
-
 /// A command's word for a shell.
 pub fn quote(s: &str) -> String {
     if !s.is_empty() && s.chars().all(|c| c.is_ascii_alphanumeric() || "_@%+=:,./-".contains(c)) {
@@ -193,7 +184,6 @@ mod tests {
         assert_eq!(head("héllo", 2), "hé");
         assert_eq!(tail("héllo", 4), "éllo");
         assert_eq!(clip("hello world", 6), "hello…");
-        assert_eq!(and(&["a", "b", "c"]), "a, b and c");
         assert_eq!(quote("it's"), r"'it'\''s'");
     }
 }

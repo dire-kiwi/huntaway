@@ -9,7 +9,7 @@ use super::google;
 use crate::app::{App, Inner};
 use crate::contract::types::*;
 use crate::error::{Error, Res, conflict, not_found};
-use crate::permissions::questions::{self, How, QUESTION_ID};
+use crate::permissions::questions::{self, QUESTION_ID};
 use crate::platform::db::Tx;
 use crate::platform::row::Rows;
 use crate::platform::text::secs;
@@ -104,7 +104,7 @@ async fn settle(app: &App, task: &str, card: &Value, how: Settled) -> Res<Task> 
     }
     match runs::send(app, task, Outgoing { text: how.text, source: "board", ..Outgoing::default() }).await {
         Ok(sent) => {
-            app.tx(|t| questions::settle(t, task, How::Replied))?;
+            app.tx(|t| questions::settle(t, task))?;
             Ok(sent)
         }
         Err(e) => {

@@ -13,7 +13,10 @@ use crate::warn;
 
 pub fn service(config: &Config) -> Option<Router> {
     let built = || config.source_dir.as_ref().map(|d| format!("{d}/apps/web/dist"));
-    let root = PathBuf::from(config.ui_dir.clone().or_else(built).unwrap_or_default());
+    let Some(root) = config.ui_dir.clone().or_else(built).map(PathBuf::from) else {
+        warn!("http", "no UI to serve: give --ui-dir");
+        return None;
+    };
     if !root.join("index.html").is_file() {
         warn!("http", "no built UI in {}: run pnpm build, or give --ui-dir", root.display());
         return None;

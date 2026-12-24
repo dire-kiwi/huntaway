@@ -7,10 +7,6 @@ mod texts;
 
 pub use texts::*;
 
-/// How long a text is in JavaScript, which the lengths in the prompts' code are of.
-fn utf16(s: &str) -> i64 {
-    i64::try_from(s.encode_utf16().count()).unwrap_or(i64::MAX)
-}
 /// A text without its last characters.
 fn drop_last(s: &str, n: usize) -> String {
     let mut chars = s.chars();

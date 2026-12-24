@@ -4,7 +4,7 @@ use super::dir::Spec;
 use super::launch::{Common, Prepared, common, own, stack_dirs, start_row};
 use super::run::{self, Run};
 use crate::agents::codex::{launch as codex, queries};
-use crate::agents::{approvals, models};
+use crate::agents::{access, approvals, models};
 use crate::app::App;
 use crate::contract::types::{Agent, PermissionMode, TaskKind};
 use crate::error::Res;
@@ -38,13 +38,6 @@ async fn ignored_dirs(cwd: &str) -> Vec<String> {
     let ignored = git(cwd, &["check-ignore", "-z", "--stdin"], Some(&dirs.join("\0"))).await.unwrap_or_default();
     ignored.split('\0').filter(|p| !p.is_empty()).map(|p| format!("{cwd}/{p}")).collect()
 }
-/// The package managers' caches, which exist from now on.
-fn cache_dirs(home: &str) -> Vec<String> {
-    let base = |name: &str, usual: &str| std::env::var(name).ok().filter(|d| d.starts_with('/')).unwrap_or_else(|| format!("{home}/{usual}"));
-    let (cargo, data) = (base("CARGO_HOME", ".cargo"), base("XDG_DATA_HOME", ".local/share"));
-    let all = [base("XDG_CACHE_HOME", ".cache"), format!("{home}/.npm"), format!("{cargo}/registry"), format!("{cargo}/git"), format!("{data}/pnpm")];
-    all.into_iter().filter(|d| std::fs::create_dir_all(d).is_ok()).collect()
-}
 
 pub async fn prepare(app: &App, run: &Run, text: &str) -> Res<Prepared> {
     let (c, mut l) = common(app, run, text, true, false).await?;
@@ -63,7 +56,9 @@ pub async fn prepare(app: &App, run: &Run, text: &str) -> Res<Prepared> {
 
     let cwd = app.config.expand(&l.cwd);
     let git_dir = git_dir(&cwd).await;
-    let cache_dirs = cache_dirs(&app.config.home);
+    // They exist from now on.
+    let cache_dirs = access::cache_dirs(&app.config.home, |name| std::env::var(name).ok());
+    let cache_dirs: Vec<String> = cache_dirs.into_iter().filter(|d| std::fs::create_dir_all(d).is_ok()).collect();
     let mut work_dirs: Vec<String> = app.read(|t| stack_dirs(t, &task))?.iter().map(|d| app.config.expand(d)).collect();
     for dir in granted.iter().filter_map(|t| t.worktree_path.as_ref()).map(|d| app.config.expand(d)) {
         let common = self::git_dir(&dir).await;

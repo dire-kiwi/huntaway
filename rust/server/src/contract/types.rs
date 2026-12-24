@@ -765,7 +765,7 @@ pub struct AssistantMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub created_at: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub metadata: Option<BTreeMap<String, Value>>,
+    pub metadata: Option<serde_json::Map<String, Value>>,
     pub r#type: String,
     pub text: String,
 }
@@ -2398,7 +2398,7 @@ pub struct Compaction {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub created_at: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub metadata: Option<BTreeMap<String, Value>>,
+    pub metadata: Option<serde_json::Map<String, Value>>,
     pub r#type: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub trigger: Option<ItemTrigger>,
@@ -4306,7 +4306,7 @@ pub enum Item {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         created_at: Option<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
-        metadata: Option<BTreeMap<String, Value>>,
+        metadata: Option<serde_json::Map<String, Value>>,
         text: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         steered: Option<bool>,
@@ -4319,7 +4319,7 @@ pub enum Item {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         created_at: Option<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
-        metadata: Option<BTreeMap<String, Value>>,
+        metadata: Option<serde_json::Map<String, Value>>,
         text: String,
     },
     #[serde(rename = "reasoning")]
@@ -4330,7 +4330,7 @@ pub enum Item {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         created_at: Option<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
-        metadata: Option<BTreeMap<String, Value>>,
+        metadata: Option<serde_json::Map<String, Value>>,
         text: String,
     },
     #[serde(rename = "tool_call")]
@@ -4341,7 +4341,7 @@ pub enum Item {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         created_at: Option<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
-        metadata: Option<BTreeMap<String, Value>>,
+        metadata: Option<serde_json::Map<String, Value>>,
         name: String,
         kind: ToolKind,
         input: Value,
@@ -4375,7 +4375,7 @@ pub enum Item {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         created_at: Option<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
-        metadata: Option<BTreeMap<String, Value>>,
+        metadata: Option<serde_json::Map<String, Value>>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         trigger: Option<ItemTrigger>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -4391,7 +4391,7 @@ pub enum Item {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         created_at: Option<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
-        metadata: Option<BTreeMap<String, Value>>,
+        metadata: Option<serde_json::Map<String, Value>>,
         level: ItemLevel,
         text: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -4407,7 +4407,7 @@ pub enum Item {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         created_at: Option<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
-        metadata: Option<BTreeMap<String, Value>>,
+        metadata: Option<serde_json::Map<String, Value>>,
         ok: bool,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         interrupted: Option<bool>,
@@ -5232,7 +5232,7 @@ pub struct Notice {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub created_at: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub metadata: Option<BTreeMap<String, Value>>,
+    pub metadata: Option<serde_json::Map<String, Value>>,
     pub r#type: String,
     pub level: ItemLevel,
     pub text: String,
@@ -5380,7 +5380,7 @@ pub struct PermissionAnswer {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub feedback: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub input: Option<BTreeMap<String, Value>>,
+    pub input: Option<serde_json::Map<String, Value>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub automation: Option<PermissionAnswerAutomation>,
 }
@@ -5488,7 +5488,7 @@ pub struct PermissionRequest {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub created_at: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub metadata: Option<BTreeMap<String, Value>>,
+    pub metadata: Option<serde_json::Map<String, Value>>,
     pub r#type: String,
     pub name: String,
     pub kind: ToolKind,
@@ -6388,7 +6388,7 @@ pub struct QuestionRequest {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub created_at: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub metadata: Option<BTreeMap<String, Value>>,
+    pub metadata: Option<serde_json::Map<String, Value>>,
     pub r#type: String,
     pub questions: Vec<Value>,
 }
@@ -6941,7 +6941,7 @@ pub enum SavedEvent {
     #[serde(rename = "item.added")]
     ItemAdded { thread_id: String, seq: i64, item: Item },
     #[serde(rename = "item.updated")]
-    ItemUpdated { thread_id: String, seq: i64, item_id: String, patch: BTreeMap<String, Value> },
+    ItemUpdated { thread_id: String, seq: i64, item_id: String, patch: serde_json::Map<String, Value> },
     #[serde(rename = "request.opened")]
     RequestOpened { thread_id: String, seq: i64, request: ThreadRequest },
     #[serde(rename = "request.resolved")]
@@ -8679,7 +8679,7 @@ pub enum ThreadEvent {
     #[serde(rename = "item.added")]
     ItemAdded { thread_id: String, seq: i64, item: Item },
     #[serde(rename = "item.updated")]
-    ItemUpdated { thread_id: String, seq: i64, item_id: String, patch: BTreeMap<String, Value> },
+    ItemUpdated { thread_id: String, seq: i64, item_id: String, patch: serde_json::Map<String, Value> },
     #[serde(rename = "request.opened")]
     RequestOpened { thread_id: String, seq: i64, request: ThreadRequest },
     #[serde(rename = "request.resolved")]
@@ -8752,7 +8752,7 @@ pub enum ThreadRequest {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         created_at: Option<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
-        metadata: Option<BTreeMap<String, Value>>,
+        metadata: Option<serde_json::Map<String, Value>>,
         name: String,
         kind: ToolKind,
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -8773,7 +8773,7 @@ pub enum ThreadRequest {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         created_at: Option<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
-        metadata: Option<BTreeMap<String, Value>>,
+        metadata: Option<serde_json::Map<String, Value>>,
         questions: Vec<Value>,
     },
     #[serde(rename = "plan")]
@@ -8788,7 +8788,7 @@ pub enum ThreadRequest {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         created_at: Option<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
-        metadata: Option<BTreeMap<String, Value>>,
+        metadata: Option<serde_json::Map<String, Value>>,
         plan: String,
     },
 }
@@ -8968,7 +8968,7 @@ pub struct ToolCall {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub created_at: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub metadata: Option<BTreeMap<String, Value>>,
+    pub metadata: Option<serde_json::Map<String, Value>>,
     pub r#type: String,
     pub name: String,
     pub kind: ToolKind,
@@ -9270,7 +9270,7 @@ pub struct TurnResult {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub created_at: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub metadata: Option<BTreeMap<String, Value>>,
+    pub metadata: Option<serde_json::Map<String, Value>>,
     pub r#type: String,
     pub ok: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -9503,7 +9503,7 @@ pub struct UserMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub created_at: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub metadata: Option<BTreeMap<String, Value>>,
+    pub metadata: Option<serde_json::Map<String, Value>>,
     pub r#type: String,
     pub text: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]

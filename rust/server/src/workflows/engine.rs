@@ -45,6 +45,7 @@ impl State {
         held(&self.chains).remove(run);
     }
     /// Until nothing goes on beside the reactor.
+    #[cfg(test)]
     pub async fn idle(&self) {
         let _ = self.going.subscribe().wait_for(|n| *n == 0).await;
     }

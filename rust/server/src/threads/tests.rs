@@ -94,8 +94,6 @@ async fn what_was_said_is_read_back() {
             out
         })?;
         assert_eq!(readers::last_assistant_text(t, "t")?.as_deref(), Some("Done"));
-        assert_eq!(readers::said_in_turn(t, "t", end.0)?.as_deref(), Some("Done"));
-        assert_eq!(readers::last_turn_end(t, "t")?, Some((end.0, readers::TurnEnd::Reply)));
         let all = readers::user_replies(t, "t", None)?;
         assert_eq!(all.replies, [(Some("Which\none?".into()), "The first".into()), (None, "Please".into())]);
         assert_eq!(all.since.as_deref(), Some("Done"));

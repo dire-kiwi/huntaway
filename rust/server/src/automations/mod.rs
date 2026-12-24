@@ -71,12 +71,6 @@ pub fn zone(app: &Inner) -> TimeZone {
 fn changed(t: &Tx<'_>, a: &Stored) {
     t.emit(json!({"type": "automations_changed", "project_id": a.project_id, "profile_id": a.profile_id, "automation_id": a.id}));
 }
-fn told(app: &App, a: &Stored) -> Res<()> {
-    app.tx(|t| {
-        changed(t, a);
-        Ok(())
-    })
-}
 
 pub fn run_wire(c: &Connection, r: &Ran) -> Res<AutomationRun> {
     let mut shown = r.run.clone();

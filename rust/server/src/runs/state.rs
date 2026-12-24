@@ -96,11 +96,6 @@ impl Runs {
         all.remove(run).map(|l| l.work).filter(|w| !w.is_finished())
     }
 
-    /// Whether anything still starts, for the tests to wait for.
-    pub fn is_launching(&self) -> bool {
-        held(&self.launches).values().any(|l| !l.work.is_finished())
-    }
-
     pub fn is_set(&self, timer: Timer, run: &str) -> bool {
         held(&self.timers).get(&(timer, run.to_owned())).is_some_and(|t| !t.is_finished())
     }

@@ -147,15 +147,6 @@ fn told(t: &Tx<'_>, profile: &str, action: &ApprovalAction) {
     t.emit(serde_json::json!({"type": "approval_log", "profile_id": profile, "task_id": action.task_id, "action": action}));
 }
 
-/// Logs a call that a CLI's hook refused by a rule.
-pub fn blocked(t: &Tx<'_>, task: &Task, tool: &str, input: &serde_json::Value) -> Res<()> {
-    let Some(held) = for_task(t, task)?.filter(|_| !rules::is_board_tool(tool)) else { return Ok(()) };
-    match rules::decide(&held.rules, tool).filter(|r| r.decision == RuleDecision::Never) {
-        Some(rule) => record(t, task, tool, input, rule, Came::Settled(ActionOutcome::Blocked, AnsweredBy::Rule)),
-        None => Ok(()),
-    }
-}
-
 /// Logs the answer to what the user was asked, with what they changed it to.
 pub fn settle(t: &Tx<'_>, request: &str, outcome: ActionOutcome, by: AnsweredBy, edited: Option<&serde_json::Value>) -> Res<()> {
     #[derive(Deserialize)]

@@ -1,8 +1,5 @@
 //! Huntaway: a kanban board for orchestrating Claude Code and Codex agents. The server, in Rust (docs/plan/17-rust.md).
 
-// Parts of the areas that are here already wait for those that aren't yet (docs/plan/17-rust.md).
-#![allow(dead_code)]
-
 mod agents;
 mod analytics;
 mod app;
@@ -13,6 +10,7 @@ mod board;
 mod browser;
 mod cli;
 mod contract;
+mod demo;
 mod desktop;
 mod docs;
 mod error;

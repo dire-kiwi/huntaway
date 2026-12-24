@@ -25,7 +25,7 @@ pub const MAX_SIZE: u64 = 5 << 20;
 #[derive(Default)]
 pub struct State(Mutex<HashMap<(String, String), (u64, i64)>>);
 
-fn file_name(label: DocumentLabel) -> &'static str {
+pub fn file_name(label: DocumentLabel) -> &'static str {
     match label {
         DocumentLabel::Plan => "plan.html",
         DocumentLabel::Artifact => "artifact.html",

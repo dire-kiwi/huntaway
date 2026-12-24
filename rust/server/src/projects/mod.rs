@@ -10,8 +10,8 @@ use std::time::Duration;
 use serde_json::json;
 
 use crate::app::App;
-use crate::contract::types::{ConflictReason, NewProject, Project, ProjectPatch};
-use crate::error::{Error, Res, conflict, invalid};
+use crate::contract::types::{NewProject, Project, ProjectPatch};
+use crate::error::{Error, Res, invalid};
 use crate::platform::changes::Change;
 use crate::platform::config::expand;
 use crate::platform::db::Tx;
@@ -424,12 +424,4 @@ pub fn watch(app: &App) {
             tokio::time::sleep(Duration::from_secs(3600)).await;
         }
     });
-}
-
-/// Refuses work in a project that is archived.
-pub fn unarchived(project: &Project) -> Res<()> {
-    match project.archived_at {
-        Some(_) => Err(conflict(ConflictReason::Archived, format!("the project \"{}\" is archived; unarchive it in the board's settings first", project.name))),
-        None => Ok(()),
-    }
 }

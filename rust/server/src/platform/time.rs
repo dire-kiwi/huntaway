@@ -1,13 +1,9 @@
-//! Time as the board writes it: UTC, in milliseconds, as JavaScript's `toISOString` has it. Tests move it on.
-
-use std::sync::atomic::{AtomicI64, Ordering};
+//! Time as the board writes it: UTC, in milliseconds, as JavaScript's `toISOString` has it.
 
 use jiff::Timestamp;
 
-static AHEAD: AtomicI64 = AtomicI64::new(0);
-
 pub fn now_ms() -> i64 {
-    Timestamp::now().as_millisecond() + AHEAD.load(Ordering::Relaxed)
+    Timestamp::now().as_millisecond()
 }
 
 pub fn now() -> String {
@@ -27,11 +23,6 @@ pub fn parse(text: &str) -> Option<i64> {
 /// As the board writes it, whatever zone or precision it came with.
 pub fn normal(text: &str) -> Option<String> {
     parse(text).map(iso)
-}
-
-/// Moves this process's clock on, for tests.
-pub fn advance(ms: i64) {
-    AHEAD.fetch_add(ms, Ordering::Relaxed);
 }
 
 /// Whether a time some program wrote is still to come.

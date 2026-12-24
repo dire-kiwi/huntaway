@@ -87,7 +87,7 @@ fn make(app: &Inner, profile: &Profile, project: Option<&Project>) -> Res<Task> 
         put!(edit.effort = profile.assistant_effort);
         put!(edit.assistant_project_id = owner.project.clone());
         edit.task.profile_id.clone_from(&profile.id);
-        let made = repo::insert(t, &id, &NewRow { family: Family::Assistant, edit, generate_title: false }, &time::now())?;
+        let made = repo::insert(t, &id, &NewRow { family: Family::Assistant, edit }, &time::now())?;
         repo::told(t, &made);
         Ok(made)
     })

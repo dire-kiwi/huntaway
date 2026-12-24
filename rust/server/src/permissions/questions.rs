@@ -66,21 +66,15 @@ pub fn ask(t: &Tx<'_>, task: &str, call: &str, c: &Card) -> Res<()> {
     threads::open_request(t, task, json!({"type": "question", "questions": [asked], "metadata": metadata})).map(drop)
 }
 
-#[derive(Clone, Copy, Debug)]
-pub enum How {
-    Replied,
-    Replaced,
-    Expired,
-}
-/// Closes a thread's open questions without an answer.
-pub fn settle(t: &Tx<'_>, task: &str, how: How) -> Res<()> {
-    let said = match how {
-        How::Replied => "Answered with a message instead",
-        How::Replaced => REPLACED,
-        How::Expired => "Expired: its run ended before it was answered",
-    };
+/// Closes a thread's open questions, which a message of the user's answered instead.
+pub fn settle(t: &Tx<'_>, task: &str) -> Res<()> {
     for (_, open) in readers::open_questions(t, task)? {
-        threads::resolve_request(t, task, open["id"].as_str().unwrap_or_default(), &json!({"outcome": "cancel", "message": said}))?;
+        threads::resolve_request(
+            t,
+            task,
+            open["id"].as_str().unwrap_or_default(),
+            &json!({"outcome": "cancel", "message": "Answered with a message instead"}),
+        )?;
     }
     Ok(())
 }
@@ -153,7 +147,7 @@ pub async fn answer(app: &App, task: &str, id: &str, choices: &[String], text: O
     match acted {
         Ok(sent) => {
             app.tx(|t| {
-                settle(t, task, How::Replied)?;
+                settle(t, task)?;
                 quiz.map_or(Ok(()), |(card, choices, text)| quiz::record(t, &card, &choices, text.as_deref()))
             })?;
             Ok(sent)
@@ -170,7 +164,7 @@ pub async fn answer(app: &App, task: &str, id: &str, choices: &[String], text: O
 pub async fn send(app: &App, task: &str, text: &str, queue: bool) -> Res<Task> {
     let sent = crate::runs::send(app, task, Outgoing { queue, ..Outgoing::user(text) }).await?;
     if reaches_agent(text) {
-        app.tx(|t| settle(t, task, How::Replied))?;
+        app.tx(|t| settle(t, task))?;
         if !queue {
             super::skip(app, task)?;
         }

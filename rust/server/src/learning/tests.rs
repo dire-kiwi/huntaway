@@ -100,8 +100,12 @@ async fn teacher() -> Teacher {
         run::insert(t, "r", &thread, run::Kind::Prompt, 0, &time::now())
     })
     .unwrap();
-    let folder = super::folder(&on, &subject).unwrap();
+    let folder = folder(&on, &subject);
     Teacher { on, subject, thread, folder }
+}
+/// The folder of a learning thread's own files.
+fn folder(app: &App, s: &LearningSubject) -> String {
+    app.dir.documents(s.task_id.as_ref().unwrap()).display().to_string()
 }
 impl Teacher {
     async fn call(&self, tool: &str, args: Value) -> Told<Value> {
@@ -300,7 +304,7 @@ async fn an_editor_keeps_what_the_user_types_apart() {
     assert_eq!([tag(guide::file(&a, id, &none)), tag(guide::save_file(&a, id, &none, "x"))], ["no file"; 2]);
 
     let rockets = a.made(json!({"profile_id": "p", "name": "Rockets"})).await.unwrap();
-    write(&format!("{}/examples/pump.py", super::folder(&a, &rockets).unwrap()), "print(42)\n");
+    write(&format!("{}/examples/pump.py", folder(&a, &rockets)), "print(42)\n");
     assert_eq!(guide::file(&a, &rockets.id, &on(GuideRoot::Work, "examples/pump.py")).unwrap().language.as_deref(), Some("python"));
     assert!(guide::file(&a, &rockets.id, &file).unwrap_err().text().contains("there is no repository for repo:src/run.ts"));
     let roots = files::Roots { repo: None, work: None };

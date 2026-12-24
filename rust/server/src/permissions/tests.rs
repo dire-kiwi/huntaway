@@ -43,7 +43,7 @@ async fn the_user_is_asked_and_the_task_goes_on() {
     let (b, asker) = asking().await;
     let decision = ask_then(&b, &asker, bash(), |app, open| {
         assert_eq!(status(&b), (Status::NeedsAttention, Some("Approve Bash?".into())));
-        let edited = PermissionAnswer { input: Some([("command".to_owned(), json!("ls -a"))].into()), ..yes() };
+        let edited = PermissionAnswer { input: json!({"command": "ls -a"}).as_object().cloned(), ..yes() };
         settle_answer(app, &open.id, &edited, AnsweredBy::User).unwrap();
         assert_eq!(settle_answer(app, &open.id, &yes(), AnsweredBy::User).err(), Some(not_pending()));
     })

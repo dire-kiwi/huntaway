@@ -216,7 +216,6 @@ fn column(value: &Value) -> Sql {
 pub struct NewRow {
     pub family: Family,
     pub edit: Edit,
-    pub generate_title: bool,
 }
 
 pub fn insert(c: &Connection, id: &str, row: &NewRow, now: &str) -> Res<Task> {

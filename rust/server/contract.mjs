@@ -213,7 +213,9 @@ const rust = (schema) => {
       case "array":
         return `Vec<${rust(s.items)}>`
       case "object":
-        return `BTreeMap<String, ${rust(s.values)}>`
+        // What is of any kind keeps the order it came in, as a tool's input that the user edited.
+        const values = rust(s.values)
+        return values === "Value" ? "serde_json::Map<String, Value>" : `BTreeMap<String, ${values}>`
       default:
         return "Value"
     }

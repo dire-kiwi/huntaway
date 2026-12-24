@@ -115,9 +115,6 @@ pub fn has_active(c: &Connection, task: &str) -> Res<bool> {
 pub fn latest(c: &Connection, task: &str) -> Res<Option<Run>> {
     first(c, "task_id = ? ORDER BY seq DESC LIMIT 1", [task])
 }
-pub fn latest_of(c: &Connection, task: &str, kind: Kind) -> Res<Option<Run>> {
-    first(c, "task_id = ? AND kind = ? ORDER BY seq DESC LIMIT 1", params![task, kind])
-}
 pub fn live(c: &Connection, task: &str) -> Res<Option<Run>> {
     Ok(latest(c, task)?.filter(Run::is_live))
 }

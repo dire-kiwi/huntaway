@@ -152,7 +152,7 @@ async fn send(app: &App, run: &RunState, id: &str, message: &str, max_rounds: i6
         let why = why.text();
         say(app, &task.id, "error", &format!("The workflow \"{}\" couldn't send its message to the agent", w.name), Some(&why));
         let why = format!("couldn't send its message to the agent: {}", why.lines().next().unwrap_or_default());
-        app.changes.offer(Change::WorkflowRunSettled { run: run.id.clone(), task: task.id.clone(), why: Some(why) });
+        app.changes.offer(Change::WorkflowRunSettled { run: run.id.clone(), why: Some(why) });
     }
     Ok(None)
 }
@@ -309,7 +309,7 @@ fn over(app: &App, run: &RunState) -> Res<()> {
     } else {
         say(app, &run.task_id, "warning", &format!("The workflow \"{name}\" finished with steps that failed"), Some(&failed.join("\n")));
     }
-    app.changes.offer(Change::WorkflowRunSettled { run: run.id.clone(), task: run.task_id.clone(), why: None });
+    app.changes.offer(Change::WorkflowRunSettled { run: run.id.clone(), why: None });
     Ok(())
 }
 

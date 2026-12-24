@@ -216,7 +216,7 @@ fn insert_thread(t: &Tx<'_>, profile: &str, task_type: TaskType, title: String) 
     put!(edit.task_type = Some(task_type));
     put!(edit.title_pinned = true);
     put!(edit.claude_config_id = thread_config(t, profile)?);
-    let task = repo::insert(t, &uuid(), &NewRow { family: Family::Scratch, edit, generate_title: false }, &time::now())?;
+    let task = repo::insert(t, &uuid(), &NewRow { family: Family::Scratch, edit }, &time::now())?;
     repo::told(t, &task);
     Ok(task)
 }

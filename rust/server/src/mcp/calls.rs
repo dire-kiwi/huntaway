@@ -198,7 +198,6 @@ async fn own_call(app: &App, call: &Call, tool: Option<&Tool>) -> Done {
         let Some(profile) = profiles::get(t, &task.profile_id)? else { return Ok(Err("unknown profile".into())) };
         Ok(Ok(Caller {
             call: call.id.clone(),
-            server: call.server.clone(),
             mode: mode_of(t, &task)?,
             hops: run.hops,
             unlimited_hops: unlimited_hops(t, &task)?,
@@ -253,7 +252,6 @@ fn remote_caller(c: &Connection, app: &App, id: &str, profile: &str, hops: i64, 
     }
     Ok(Caller {
         call: id.into(),
-        server: BOARD_SERVER.into(),
         own: None,
         profile_id: own.map(|p| p.id.clone()),
         profile: profile.into(),

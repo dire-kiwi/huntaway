@@ -13,6 +13,9 @@ pub async fn run(config: Config) -> Result<(), String> {
     let progress = |step: serde_json::Value| println!("HUNTAWAY_PROGRESS {step}");
     let app = Inner::open(config, &progress).await?;
     crate::profiles::at_start(&app).map_err(|e| e.text())?;
+    if app.config.demo {
+        crate::demo::seed(&app).await.map_err(|e| e.text())?;
+    }
     crate::projects::watch(&app);
     // The runs of the server before this one report to a board that reacts to it.
     crate::app::spawn("reactor", crate::reactor::reacting(app.clone()));
@@ -46,6 +49,9 @@ async fn begin(app: &App) {
     };
     if let Err(e) = git::worktrees::recover(app).await {
         crate::error!("worktrees", "taking up the worktrees being set up failed: {e}");
+    }
+    if let Err(e) = permissions::expire_orphans(app) {
+        crate::error!("permissions", "ending what ended runs asked failed: {e}");
     }
     if let Err(e) = runs::start::reattach(app).await {
         crate::error!("runs", "taking up the runs there were failed: {e}");

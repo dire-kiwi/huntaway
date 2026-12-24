@@ -3,7 +3,7 @@
 
 use std::sync::{Mutex, PoisonError};
 
-use tokio::sync::{mpsc, watch};
+use tokio::sync::mpsc;
 
 use crate::contract::types::{Project, Task};
 
@@ -62,10 +62,7 @@ pub enum Change {
         attention: Option<String>,
     },
     ReviewDue(String),
-    PromptStarted {
-        task: String,
-        run: String,
-    },
+    PromptStarted(String),
     RestackAsk {
         task: String,
         text: String,
@@ -78,7 +75,6 @@ pub enum Change {
     },
     WorkflowRunSettled {
         run: String,
-        task: String,
         why: Option<String>,
     },
     Project {
@@ -90,33 +86,22 @@ pub enum Change {
 pub struct Changes {
     sender: mpsc::UnboundedSender<Change>,
     receiver: Mutex<Option<mpsc::UnboundedReceiver<Change>>>,
-    waiting: watch::Sender<usize>,
 }
 
 impl Default for Changes {
     fn default() -> Self {
         let (sender, receiver) = mpsc::unbounded_channel();
-        Self { sender, receiver: Mutex::new(Some(receiver)), waiting: watch::Sender::new(0) }
+        Self { sender, receiver: Mutex::new(Some(receiver)) }
     }
 }
 
 impl Changes {
     pub fn offer(&self, change: Change) {
-        self.waiting.send_modify(|n| *n += 1);
         let _ = self.sender.send(change);
     }
 
     /// The changes, for the one who reacts to them.
     pub fn take(&self) -> Option<mpsc::UnboundedReceiver<Change>> {
         self.receiver.lock().unwrap_or_else(PoisonError::into_inner).take()
-    }
-
-    pub fn done(&self) {
-        self.waiting.send_modify(|n| *n = n.saturating_sub(1));
-    }
-
-    /// Until every change offered so far was reacted to.
-    pub async fn idle(&self) {
-        let _ = self.waiting.subscribe().wait_for(|n| *n == 0).await;
     }
 }

@@ -474,10 +474,9 @@ pub struct CreateFacts {
 pub fn create(input: &NewTask, facts: &CreateFacts, now: &str) -> Res<NewRow> {
     let description = input.description.clone().unwrap_or_default();
     let given = input.title.as_deref().and_then(some);
-    let generate_title = given.is_none() && !description.trim().is_empty();
     let title = match given {
         Some(title) => title,
-        None if generate_title => checks::placeholder_title(&description),
+        None if !description.trim().is_empty() => checks::placeholder_title(&description),
         None if matches!(facts.place, Place::Scratch) => "New scratch task".into(),
         None => return Err(invalid("title", "title or description is required")),
     };
@@ -519,7 +518,7 @@ pub fn create(input: &NewTask, facts: &CreateFacts, now: &str) -> Res<NewRow> {
                 return Err(invalid("use_worktree", "a scratch task can't have a worktree or dependencies"));
             }
             put!(edit.task_type = Some(TaskType::Scratch));
-            return Ok(NewRow { family: Family::Scratch, edit, generate_title });
+            return Ok(NewRow { family: Family::Scratch, edit });
         }
         Place::Group { group, projects } => {
             let group = some(group).filter(|_| *projects > 0).ok_or_else(|| invalid("group", "group must name a group of the profile's projects"))?;
@@ -530,7 +529,7 @@ pub fn create(input: &NewTask, facts: &CreateFacts, now: &str) -> Res<NewRow> {
                 return Err(invalid("task_type", "a group task can't be a scratch task"));
             }
             put!(edit.group_name = Some(group));
-            return Ok(NewRow { family: Family::Group, edit, generate_title });
+            return Ok(NewRow { family: Family::Group, edit });
         }
         Place::Project(project) => project,
     };
@@ -555,7 +554,7 @@ pub fn create(input: &NewTask, facts: &CreateFacts, now: &str) -> Res<NewRow> {
     put!(edit.depends_on = checks::dependencies(&tasks, None, Some(&project.id), depends_on)?);
     put!(edit.start_from = start.or_else(|| target.map(|t| StartFrom::Task { task_id: t.id.clone() })));
     put!(edit.merges_into = target.map(|t| t.id.clone()));
-    Ok(NewRow { family: Family::Project, edit, generate_title })
+    Ok(NewRow { family: Family::Project, edit })
 }
 
 /// How the project's other tasks change when one is deleted.
@@ -677,7 +676,7 @@ mod tests {
         let facts = CreateFacts { place: Place::Project(Box::new(project())), profile_id: "me".into(), configs: vec!["c".into()], tasks: vec![] };
         let row = create(&input, &facts, NOW).unwrap();
         let t = &row.edit.task;
-        assert_eq!((t.title.as_str(), row.generate_title, t.use_worktree, t.claude_config_id.as_deref()), ("Do it", true, true, Some("c")));
+        assert_eq!((t.title.as_str(), t.use_worktree, t.claude_config_id.as_deref()), ("Do it", true, Some("c")));
         assert_eq!(row.edit.cols().unwrap().get("labels"), Some(&rusqlite::types::Value::Text("[]".into())));
         assert_eq!(create(&NewTask::default(), &facts, NOW).unwrap_err().text(), "title or description is required");
     }

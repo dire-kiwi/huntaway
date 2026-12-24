@@ -90,19 +90,6 @@ impl Out {
     pub fn warn(&self, why: &str) {
         (self.warn)(why);
     }
-    #[cfg(test)]
-    pub fn kept() -> (Self, Kept) {
-        let kept = Kept::default();
-        let (lines, warnings) = (kept.lines.clone(), kept.warnings.clone());
-        let out = Self { line: Arc::new(move |v: &Value| held(&lines).push(v.clone())), warn: Arc::new(move |w: &str| held(&warnings).push(w.to_owned())) };
-        (out, kept)
-    }
-}
-#[cfg(test)]
-#[derive(Clone, Default)]
-pub struct Kept {
-    pub lines: Arc<Mutex<Vec<Value>>>,
-    pub warnings: Arc<Mutex<Vec<String>>>,
 }
 
 fn said(status: std::io::Result<std::process::ExitStatus>) -> String {

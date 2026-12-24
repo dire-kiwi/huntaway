@@ -102,11 +102,6 @@ pub fn decode(line: &str) -> Result<Value, Problem> {
     if fine { Ok(v) } else { Err(Problem::Malformed(format!("{kind}/{sub}"))) }
 }
 
-/// Whether a line ends its turn, so that `Ctx` says what the turn was.
-pub fn ends_turn(line: &Value) -> bool {
-    line["type"] == "result"
-}
-
 struct Step<'a> {
     d: Draft<'a>,
     effects: Vec<Effect>,

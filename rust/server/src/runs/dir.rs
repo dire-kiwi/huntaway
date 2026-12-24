@@ -171,12 +171,6 @@ impl Dir {
     pub fn exists(&self) -> bool {
         self.path.exists()
     }
-    pub fn remove(&self) -> Res<()> {
-        match fs::remove_dir_all(&self.path) {
-            Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(self.failed(".")(e)),
-            _ => Ok(()),
-        }
-    }
     pub fn make(&self) -> Res<()> {
         crate::platform::data_dir::private_dir(&self.path).map_err(self.failed("."))
     }
@@ -314,6 +308,7 @@ impl Dir {
         self.read(name)?.trim().parse().ok().filter(|pid| *pid > 1)
     }
 
+    #[cfg(test)]
     pub fn awaited(&self) -> Option<String> {
         some(&self.read("awaited")?)
     }
@@ -339,7 +334,7 @@ mod tests {
     struct Temp(Dir);
     impl Drop for Temp {
         fn drop(&mut self) {
-            let _ = self.0.remove();
+            let _ = fs::remove_dir_all(&self.0.path);
         }
     }
     impl std::ops::Deref for Temp {

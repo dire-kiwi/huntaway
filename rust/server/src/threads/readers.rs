@@ -3,7 +3,7 @@
 use std::collections::VecDeque;
 
 use rusqlite::Connection;
-use serde_json::{Value, json};
+use serde_json::Value;
 
 use super::store::{self, Entry, Meta, Scan, text, write_no_of};
 use crate::error::Res;
@@ -146,43 +146,6 @@ pub fn last_assistant_text(c: &Connection, task: &str) -> Res<Option<String>> {
 pub fn said_since_asked(c: &Connection, task: &str) -> Res<Option<String>> {
     scan(c, task, everything_said(), |e| said(e, false).next().and_then(last_text).flatten())
 }
-/// What the agent said last in the turn that ended with this write.
-pub fn said_in_turn(c: &Connection, task: &str, write_no: i64) -> Res<Option<String>> {
-    let Some(end) = store::item(c, task, &store::write_id(write_no))?.filter(|e| e.kind() == "turn_result") else { return Ok(None) };
-    scan(c, task, Scan { upto: Some(end.pos), ..everything_said() }, |e| {
-        for s in said(e, true) {
-            match s {
-                Said::User { .. } => return None,
-                Said::Agent(text) => return Some(text),
-                Said::Ended { pos, .. } if pos != end.pos => return None,
-                Said::Ended { text: None, .. } => {}
-                Said::Ended { text, .. } => return text,
-            }
-        }
-        None
-    })
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum TurnEnd {
-    Reply,
-    Compact,
-    Failed,
-}
-fn turn_end(e: &Entry) -> TurnEnd {
-    if e.meta.compact {
-        TurnEnd::Compact
-    } else if e.item["ok"] == true && e.item["interrupted"] != true {
-        TurnEnd::Reply
-    } else {
-        TurnEnd::Failed
-    }
-}
-/// The write that ended the last turn, and how.
-pub fn last_turn_end(c: &Connection, task: &str) -> Res<Option<(i64, TurnEnd)>> {
-    let last = store::newest(c, task, Scan { types: &["turn_result"], ..Scan::default() }, 1)?.pop();
-    Ok(last.and_then(|e| Some((write_no_of(e.id())?, turn_end(&e)))))
-}
 
 /// The user's messages, each with what the agent had said before it.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -271,21 +234,13 @@ fn tool_use(e: &Entry) -> ToolUse {
     let result = e.item["result"]["content"].as_str().map(|t| (t.to_owned(), text(&e.item, "status") != "completed"));
     ToolUse { id: call_id(e).to_owned(), name: tool_name(&e.item), input: e.item["input"].clone(), result }
 }
-impl ToolUse {
-    pub fn blocks(&self) -> (Value, Option<Value>) {
-        let call = json!({"type": "tool_use", "id": self.id, "name": self.name, "input": self.input});
-        (call, self.result.as_ref().map(|(content, error)| json!({"type": "tool_result", "tool_use_id": self.id, "content": content, "is_error": error})))
-    }
-}
+impl ToolUse {}
 pub fn tool_calls_since(c: &Connection, task: &str, since: Option<&str>) -> Res<Vec<ToolUse>> {
     Ok(store::tool_calls_since(c, task, since)?.iter().map(tool_use).collect())
 }
 fn call_with(c: &Connection, task: &str, id: &str, ok: impl Fn(&Value) -> bool) -> Res<Option<ToolUse>> {
     let calls = Scan { types: &["tool_call"], id: Some(id), ..Scan::default() };
     scan(c, task, calls, |mut e| Iterator::find(&mut e, |e| call_id(e) == id && ok(&e.item)).map(tool_use))
-}
-pub fn tool_call(c: &Connection, task: &str, id: &str) -> Res<Option<ToolUse>> {
-    call_with(c, task, id, |_| true)
 }
 /// The call that started a subagent, by its own id or its task's.
 pub fn subagent_call(c: &Connection, task: &str, call: Option<&str>, subagent_task: Option<&str>) -> Res<Option<String>> {
@@ -301,10 +256,6 @@ pub fn subagent_call(c: &Connection, task: &str, call: Option<&str>, subagent_ta
     Ok(call_with(c, task, &id, |t| matches!(tool_name(t).as_str(), "Agent" | "Task"))?.map(|_| id))
 }
 
-pub fn user_messages_between(c: &Connection, profile: &str, from: &str, to: &str) -> Res<Vec<(String, String, UserMessage)>> {
-    let rows = store::user_messages_between(c, profile, from, to)?;
-    Ok(rows.iter().filter_map(|(task, e)| Some((e.created_at.clone(), task.clone(), message(e)?))).collect())
-}
 /// The board's open questions in a thread, each with the write that asked it.
 pub fn open_questions(c: &Connection, task: &str) -> Res<Vec<(i64, Value)>> {
     let own = |r: Value| {

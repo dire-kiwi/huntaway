@@ -23,15 +23,15 @@ pub async fn stop(app: &App, id: &str, why: &str, move_on: bool) -> Res<bool> {
         let threads = r.end_nodes(why, &at);
         r.detail = Some(why.to_owned());
         r.finish(WorkflowRunState::Stopped, &at);
-        Ok(Some((r.task_id.clone(), threads)))
+        Ok(Some(threads))
     })?;
-    let Some((task, threads)) = stopped else { return Ok(false) };
+    let Some(threads) = stopped else { return Ok(false) };
     app.workflows.forget(id);
     for thread in &threads {
         runs::stop(app, thread).await?;
     }
     if move_on {
-        app.changes.offer(Change::WorkflowRunSettled { run: id.to_owned(), task, why: None });
+        app.changes.offer(Change::WorkflowRunSettled { run: id.to_owned(), why: None });
     }
     Ok(true)
 }
