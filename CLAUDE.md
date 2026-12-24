@@ -14,8 +14,8 @@ the web and a model remember is v3, and the names differ (`Context.Service`, `Ef
 `node_modules/effect/src/` describe v4; [docs/plan/spike/](docs/plan/spike/README.md) has shapes that ran.
 
 - The workspace: pnpm (`apps/server`, `apps/web`, `packages/{contracts,client,shared,testing}`) with Vite+ (`vp`), and
-  a Cargo workspace for `rust/shim` (`ia-shim`) and `rust/server` (the server being written again in Rust, for test
-  servers only until it is done: [docs/plan/17-rust.md](docs/plan/17-rust.md)). [docs/plan/02-repository.md](docs/plan/02-repository.md) has what goes
+  a Cargo workspace for `rust/shim` (`ia-shim`) and `rust/server` (the server written again in Rust, for test
+  servers only until a board is moved to it: [docs/plan/17-rust.md](docs/plan/17-rust.md)). [docs/plan/02-repository.md](docs/plan/02-repository.md) has what goes
   in which package.
 - `pnpm check` is the whole static check (format, lint, type check, Effect's rules). **Every rule is an error, and a
   warning fails the check.** Do not suppress or loosen a rule to get green: a suppression is for one line, with its

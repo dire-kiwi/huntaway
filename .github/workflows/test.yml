@@ -218,7 +218,7 @@ jobs:
     needs: tree
     if: needs.tree.outputs.skip != 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -227,6 +227,15 @@ jobs:
 
       - name: pnpm test:e2e
         run: pnpm test:e2e
+
+      # The same tests again, of the server written in Rust (docs/plan/17-rust.md).
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+
+      - name: Build the Rust server
+        run: rustup toolchain install stable --profile minimal && rustup default stable && cargo build -p huntaway-server --locked
+
+      - name: pnpm test:e2e, with the Rust server
+        run: HUNTAWAY_TEST_BIN=$PWD/target/debug/huntaway pnpm test:e2e
 
   # The browser checks in apps/web/tests/ui (`pnpm test:ui`, which builds the UI first) against test servers of this
   # checkout, in Playwright's Chromium (the runners have no /usr/bin/chromium). Split between three runners, each running

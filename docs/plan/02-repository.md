@@ -64,6 +64,7 @@ packages/
   testing/                @huntaway/testing: fake agent CLIs, fake gh and GitHub, git and board fixtures, test layers
 rust/
   shim/                   ia-shim, unchanged
+  server/                 huntaway-server: the server again in Rust, beside apps/server (HE-179, 17-rust.md)
 skills/                   the board's built-in skills (HE-126, HE-129: agents/BuiltinSkills.ts): learning-guide, learning-quiz
 scripts/                  test-server, ui-check, package-server, install scripts, release checks
 docs/
@@ -120,7 +121,8 @@ Leaving: `zustand` (atoms replace the store) and the server's direct dependency 
 | `playwright`         | 1.64.1                 | `tests/ui` and Vitest's browser mode                                                        |
 | `electron-builder`   | ^26                    | Desktop packages                                                                            |
 
-Rust: `ia-shim` keeps its one dependency (`libc`), edition 2024, Rust 1.89+. `apps/android` is apart from it, with its
+Rust: `ia-shim` keeps its one dependency (`libc`), edition 2024, Rust 1.89+. `huntaway-server` is in the same workspace, on
+the same stable toolchain, with the dependencies its `Cargo.toml` lists (axum, tokio, rusqlite, reqwest). `apps/android` is apart from it, with its
 own `Cargo.lock` and `rust-toolchain.toml`: Cranelift is a nightly's codegen backend, and the shim stays on stable. It
 pins `rune` by revision of its `dev` branch (Rune is pre-release and never rewrites `dev`). The desktop app is a member of
 that workspace rather than a folder beside it, so that both apps have one revision of Rune, one lockfile, one build of
@@ -182,7 +184,7 @@ configuration, which was run in [the spike](spike/lint/README.md). Markdown unde
 
 `.github/workflows/test.yml`, with the same shape as the old one because the same things make it fast: a `tree` job
 that skips the rest when exactly these files have already passed, then `check`, `server`, `packages`, `web`,
-`ui (1/3 to 3/3)`, `e2e` and `rust` in parallel, then `green` to record the pass. Self-hosted runners for
+`ui (1/3 to 3/3)`, `e2e` (against `apps/server`, then against the Rust server) and `rust` in parallel, then `green` to record the pass. Self-hosted runners for
 the owner's branches. `.github/workflows/release.yml` builds a release ([Releases](#releases)).
 
 The server's browser tests (`apps/server/src/browser`) use the runner image's Chromium (`CHROMIUM=/usr/bin/chromium`

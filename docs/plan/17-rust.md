@@ -27,7 +27,8 @@ the menus only macOS has, a badge on the dock (Linux has none), and cutting work
 `rust/shim`. It takes the same flags and variables, has the same data folder and database, and speaks the same RPC, so the
 clients, `scripts/test-server.sh` and the whole-server tests don't know which server they have.
 
-**Until every area below is there, it is for test servers only.** Give it a data folder of its own: never a board's.
+**Every area is there, and it is for test servers only** until its owner chooses to move a board to it. Either server can
+open a data folder the other made, but not both at once: give a trial of it a copy, or a folder of its own.
 
 ### Decisions
 
@@ -37,7 +38,11 @@ clients, `scripts/test-server.sh` and the whole-server tests don't know which se
   against its shape before it reaches the code, as `effect/rpc` does.
 - **So do the prompts.** What agents are told is the code of `apps/server/src/prompts`. `node rust/server/prompts.mjs`
   writes it again in Rust, one module for each file, with a few hundred examples of what each says to test it by; CI fails
-  when they are out of date. `memory.ts` and `pullRequests.ts` are left for writing by hand, with their areas.
+  when they are out of date. `memory.ts` and `pullRequests.ts` are written by hand.
+- **And the tools' descriptions.** `node rust/server/tools.mjs` writes the names, descriptions and argument shapes of every
+  tool agents are given (`src/mcp/tools.json`) and the page HTML previews are shown in, with the same check in CI.
+- **JSON keeps its order.** An object with any fields (a tool's input, say) is a map in the order it came, as in
+  JavaScript: an edited input goes back to the agent as it was shown.
 - **The same database, the same migrations.** Either server can open a data folder the other made.
 - **One connection, short work.** A call to SQLite is microseconds here, so it is made where it is wanted, under a lock that
   is never held across an `await`. `app.tx(|t| …)` is one transaction; what it says with `t.emit` (events for the board) and
@@ -49,42 +54,70 @@ clients, `scripts/test-server.sh` and the whole-server tests don't know which se
   what it was (a status given again keeps its date), and only those are written.
 - **Locks are by kind and id**, always taken in the order `platform::lock::Lock` lists them.
 - **Errors are the contract's**, plus `Defect` for this server's own faults, which clients see as text.
-- **A method that isn't there yet** is answered as one an older host doesn't know, and the clients say that it needs an update.
+- **What a message is made of is shared with the Rust apps.** A2UI is read by `apps/android/crates/a2ui`, the same crate.
+- **Adapters are the program itself.** Codex and ACP agents, the hooks and the ssh side of a host run as `huntaway <word>`,
+  under `ia-shim` where they ran under it before.
+- **Plugins stay in TypeScript**, in a Node process beside the server ([15-plugins.md](15-plugins.md#with-the-rust-server)).
+- **Speech** runs in a worker process that loads transcribe.cpp's library when it is wanted, and never links it.
+- **Terminals** are the system's own PTYs, and Chrome, Cua Driver and Docker are spoken to directly, with no Node package.
+- **A restart** (an update, or one asked for) replaces the program in place, with the same process id. There is no launcher
+  watching it: a server that crashes is started again by systemd where `install-service` set that up, and not otherwise.
+- **An update from source** builds with cargo. Releases still package `apps/server` (`scripts/package-server.sh`), so an
+  update from a release goes back to that server: packaging the Rust one comes with the choice to move to it.
+- **Nothing is allowed to be unused**, but for the contract's own types: a function nothing calls is an area not connected.
 
-Known to differ: websockets aren't compressed (tungstenite has no permessage-deflate), a payload that doesn't fit is
-described in other words, and a field that may be left out is left out where the old server sent `null`.
+### What differs
+
+- Websockets aren't compressed: tungstenite has no permessage-deflate.
+- A payload that doesn't fit is refused in other words, and a field that may be left out is left out where `null` was sent.
+- One automation that fails doesn't hold up the others of the same minute.
+- An agent's process that a signal ended is shown with 128 and the signal's number.
+- The server's own lag is how late a 50 ms timer runs, not Node's event loop delay, and there is no JavaScript heap to report.
+- A speech model is checked against its checksum as it downloads, rather than after.
+- Chrome isn't let update its own components, and input is sent to it without waiting for each answer.
+- Deleting a Space deletes the records of what was teleported to it.
+- A link between hosts is made anew after six days, before what let it in runs out.
+- `HUNTAWAY_DEBUG=1` has the log say more.
 
 ### What is there
 
-| Area | In `rust/server/src` | State |
-| --- | --- | --- |
-| Config, data folder, identity, migrations and their backup | `platform` | done |
-| RPC over websocket and HTTP, sessions, the UI's files | `rpc`, `http` | done, but for calls passed on by other hosts |
-| `board.watch`: snapshots, replay, compact, deltas | `board.rs` | done |
-| Host settings, folders, devices | `settings`, `hosts/devices.rs` | done |
-| Profiles, agent configs, Asana | `profiles`, `asana.rs` | done, but for config archives and models |
-| Projects | `projects` | done, but for moving a repository, cloning and GitHub |
-| Tasks, sets, pens, references, their temp folders | `tasks` | done |
-| `huntaway serve`, `token`, `rpc` | `cli`, `serve.rs` | done |
-| Threads: their events, requests, watching and paging | `threads` | done |
-| Claude Code's output, read into a thread | `agents/claude` | done |
-| Prompts: the texts, and each thread's system prompt | `prompts`, `agents/prompt` | done, but for the assistant's memory |
-| Skills and MCP servers, usage limits, the context meter, token counts | `agents`, `profiles` | done |
-| Titles, a stack's too | `agents` | done, for Claude Code |
-| Permissions, questions, approval rules | `permissions`, `agents` | done |
-| Runs: starting, steering, queueing, compacting, ending them; taking them up after a restart | `runs` | done, for Claude Code |
-| The reactor: what each change sets off | `reactor.rs` | done for the areas that are here |
-| Codex, ACP, the board's tools | | to come |
-| Git: worktrees, changes, checkpoints, reviews, merges, GitHub | `git` | to come |
-| Hosts, workflows, automations, the assistant, learning, the rest | | to come |
+| Area | In `rust/server/src` |
+| --- | --- |
+| Config, data folder, identity, migrations and their backup, the database, locks, processes | `platform` |
+| RPC over websocket and HTTP, sessions, the UI's files, relays | `rpc`, `http` |
+| `board.watch`: snapshots, replay, compact, deltas | `board.rs` |
+| Host settings, folders | `settings` |
+| Profiles, agent configs, sign-ins, config archives; Asana | `profiles`, `asana.rs` |
+| Projects; tasks, sets, pens, stacks, references and their temp folders | `projects`, `tasks` |
+| Threads: their events, requests, watching and paging | `threads` |
+| Claude Code, Codex and ACP agents, their models, usage and titles; skills and tools | `agents` |
+| Prompts: the texts, and each thread's system prompt | `prompts`, `agents/prompt` |
+| Permissions, questions, approval rules | `permissions`, `agents` |
+| Runs: starting, steering, queueing, compacting, ending them; taking them up after a restart | `runs` |
+| Git: worktrees, changes, checkpoints; reviews; the merge queue; GitHub | `git`, `review`, `merge`, `github` |
+| The board's MCP servers, and calls that outlive a connection | `mcp` |
+| Workflows, automations, webhooks | `workflows`, `automations` |
+| The assistant and its memory, briefs, suggestions; learning | `assistant`, `learning` |
+| Documents, images, attachments, plugins | `docs`, `images`, `plugins` |
+| Terminals, language servers, a task's dev servers | `terminal`, `lsp`, `servers` |
+| The browser, HTML tools, desktop control, Spaces, teleport | `browser`, `desktop`, `spaces` |
+| Push, speech, analytics, telemetry, updates | `push`, `speech`, `analytics`, `telemetry`, `update` |
+| Hosts, the links between them, devices, settings sync | `hosts` |
+| What each change sets off | `reactor.rs` |
+| `huntaway serve`, `token`, `rpc`, `install-service`, `ssh-host`, the hooks; `--demo` | `cli`, `serve.rs`, `demo` |
 
 ### Checking it
 
 ```sh
 cargo test -p huntaway-server
 cargo build -p huntaway-server
+HUNTAWAY_TEST_BIN=$PWD/target/debug/huntaway pnpm test:e2e
+HUNTAWAY_TEST_BIN=$PWD/target/debug/huntaway pnpm test:ui
 HUNTAWAY_TEST_BIN=$PWD/target/debug/huntaway scripts/test-server.sh --seed --no-agents > $TMPDIR/server-env
 ```
 
-The areas are compared by making the same calls to both servers and reading the answers side by side, ids and times aside;
-the whole-server tests (`pnpm test:e2e`) come next, run against `target/debug/huntaway`.
+The whole-server tests and the web client's browser checks don't know which server they have; CI runs the first against
+both. Only the tests of the Node launcher and of building a release package are `apps/server`'s own.
+
+Not tried by any test, for want of the thing itself: a real Docker daemon, Cua Driver and keyring, a push service and
+ClickHouse, Codex and Antigravity making images, macOS, and an update from a published release.
