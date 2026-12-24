@@ -53,6 +53,11 @@ pub(crate) fn spec() -> AppSpec<State> {
     spec
 }
 
+/// The app with what [`spec`] can't say, for its window and for tests.
+pub(crate) fn app() -> App<State> {
+    App::new(spec()).on_window_pointer(shell::on_pointer)
+}
+
 /// The board that [`BOARD`] hands over, or why it is none.
 fn handed(link: &OsStr) -> Result<BoardLink, String> {
     link.to_str().ok_or_else(|| "That isn't text.".to_owned()).and_then(parse_board_link).map_err(|why| format!("{BOARD} has no board's link in it. {why}"))
@@ -61,7 +66,7 @@ fn handed(link: &OsStr) -> Result<BoardLink, String> {
 pub fn start() {
     // Rune's flags (`--scene`, `--snap`): what they draw is made up, so nothing kept is read and no board is looked for.
     let drawing = std::env::args().skip(1).any(|arg| arg.starts_with("--"));
-    let app = App::new(spec()).app_id("nz.dire.huntaway.desktop").on_popup_menu(|s: &mut State, menu, _| {
+    let app = app().app_id("nz.dire.huntaway.desktop").on_popup_menu(|s: &mut State, menu, _| {
         s.popup = Some(menu.clone());
     });
     let handle = app.handle();

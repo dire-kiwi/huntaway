@@ -29,8 +29,9 @@ const HITS: usize = 12;
 #[derive(Default)]
 pub struct Ui {
     pub error: Option<String>,
-    /// Moves to Done of tasks with work that isn't merged, which wait to be asked about ([`Over::Unmerged`]).
-    pub unmerged: Vec<Move>,
+    /// Moves to Done that wait for the host to say whether the task's work is merged, and then to be asked about
+    /// ([`Over::Unmerged`]): the last one of each task.
+    pub unmerged: Vec<Asked>,
     /// Where the card that is dragged would go: a column, and the card it would stand before.
     drop: Option<(Status, Option<String>)>,
     backlog: bool,
@@ -69,6 +70,29 @@ impl Move {
     }
 }
 
+/// A move to Done that is held up for the task's unmerged work.
+#[derive(Clone, Debug)]
+pub struct Asked {
+    pub to: Move,
+    /// Where the task was. Once it is elsewhere, the move is overtaken.
+    pub from: Status,
+    /// The host has said that there is some.
+    pub unmerged: bool,
+    call: Rc<()>,
+}
+
+impl Asked {
+    pub fn new(to: Move, from: Status) -> Self {
+        Self { to, from, unmerged: false, call: Rc::new(()) }
+    }
+}
+
+impl PartialEq for Asked {
+    fn eq(&self, other: &Self) -> bool {
+        Rc::ptr_eq(&self.call, &other.call)
+    }
+}
+
 /// How a task ends, and what that is called.
 const ENDS: [(&str, &str); 3] = [("done", "Done"), ("not_done", "Not done"), ("wont_fix", "Won't fix")];
 
@@ -101,6 +125,7 @@ pub fn start(s: &mut State, m: Move) {
             return;
         }
     }
+    s.kanban.unmerged.retain(|asked| asked.to.task != m.task);
     if !m.anyway && !held_todos(&task, m.to).is_empty() {
         s.over = Some(Over::Held(m));
         return;
@@ -109,13 +134,20 @@ pub fn start(s: &mut State, m: Move) {
     match s.client.clone().filter(|_| m.to == Status::Done && !stays && could_merge) {
         None => go(s, &m),
         Some(client) => {
-            let asked = client.call(&task.host_id, "tasks.unmerged", json!({ "id": task.id }));
-            s.when(asked, move |s, answer, _| {
+            let answer = client.call(&task.host_id, "tasks.unmerged", json!({ "id": task.id }));
+            let asked = Asked::new(m, task.status);
+            s.kanban.unmerged.push(asked.clone());
+            s.when(answer, move |s, answer, _| {
+                // The task was moved again since: that move is what counts.
+                let Some(at) = s.kanban.unmerged.iter().position(|a| *a == asked) else { return };
                 // A host that can't say doesn't hold the move up.
                 if answer.is_ok_and(|a| a["unmerged"] == true) {
-                    s.kanban.unmerged.push(m);
-                } else {
-                    go(s, &m);
+                    s.kanban.unmerged[at].unmerged = true;
+                    return;
+                }
+                s.kanban.unmerged.remove(at);
+                if s.task(&asked.to.task).is_some_and(|t| t.status != asked.to.to) {
+                    go(s, &asked.to);
                 }
             });
         }

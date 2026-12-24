@@ -1,16 +1,55 @@
 //! The window: the sidebar, the board, the open task over or beside it, what stands over them all, and the keys.
 
-use rune::{Cx, El, Key, KeyEvent, Tx, col, el, row};
+use std::cell::Cell;
+use std::time::Duration;
+
+use rune::{Cx, El, Key, KeyEvent, Tx, WindowPointerEvent, WindowPointerKind, col, el, row};
 use rune_kit::Menu;
 
 use crate::state::{Over, Phase, State};
 use crate::{board, connect, new_task, requests, sidebar, task, theme, ui};
 use huntaway_client::model::Status;
 
+/// What the mouse's buttons, or a finger, are doing.
+#[derive(Clone, Copy, PartialEq)]
+enum Hand {
+    Free,
+    Down,
+    /// Let go since the last poll: what that does may still be to come.
+    Up,
+}
+
+thread_local! {
+    /// Beside the state, for the window's pointer observer has none and a poll isn't told.
+    static HAND: Cell<Hand> = const { Cell::new(Hand::Free) };
+}
+
+pub fn on_pointer(e: &WindowPointerEvent) {
+    match e.kind() {
+        WindowPointerKind::Down => HAND.set(Hand::Down),
+        WindowPointerKind::Up => HAND.set(Hand::Up),
+        _ => {}
+    }
+}
+
+/// Whether a click or a drag is under way, which a dialog that opens by itself would break off. Asked by the poll.
+pub fn hand_busy(tx: &mut Tx) -> bool {
+    let hand = HAND.get();
+    if hand == Hand::Up {
+        HAND.set(Hand::Free);
+        tx.wake_after(Duration::ZERO);
+    }
+    hand != Hand::Free || tx.is_app_dragging()
+}
+
 pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     theme::set_dark(s.look.is_dark(cx.system_dark()));
     let root = el().key("app").w_full().h_full().fill(theme::bg()).font(theme::type_::BODY);
-    let root = root.on_window_focus(|s: &mut State, focused: bool, _: &mut Tx| s.focused = focused);
+    let root = root.on_window_focus(|s: &mut State, focused: bool, _: &mut Tx| {
+        s.focused = focused;
+        // A button let go over another window may never be heard of here.
+        HAND.set(Hand::Free);
+    });
     let mut layer = Vec::new();
     let body = match s.phase {
         Phase::Starting => col().w_full().h_full().center().child(ui::spinner(22.0, theme::accent())),
@@ -52,7 +91,7 @@ fn whole(s: &State, cx: &mut Cx<State>, layer: &mut Vec<El>) -> El {
         None => {}
         Some(Over::CardMenu(t, at)) => board::card_menu(s, t, *at, layer),
         Some(Over::Held(m)) => layer.extend(board::held(s, m)),
-        Some(Over::Unmerged(m)) => layer.extend(board::unmerged(s, m)),
+        Some(Over::Unmerged(m)) => layer.extend(board::unmerged(s, &m.to)),
         Some(Over::Queue) => layer.push(board::queue(s)),
         Some(Over::Projects) => layer.push(sidebar::search_view(s)),
         Some(Over::NewTask) => layer.push(new_task::view(s)),

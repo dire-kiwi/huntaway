@@ -10,7 +10,7 @@ use huntaway_client::{Board, BoardLink, FoundBoard, ThreadView, model};
 use rune::TextEdit;
 use serde_json::{Value, json};
 
-use crate::board::Move;
+use crate::board::{Asked, Move};
 use crate::connect::Way;
 use crate::state::{Look, Over, Phase, State, TaskRef};
 use crate::{new_task, sidebar, thread};
@@ -76,7 +76,7 @@ pub(crate) const SCENES: &[Scene] = &[
     }),
     ("card-menu", |s| over(s, Over::CardMenu(task_ref(TASK), [700.0, 300.0]))),
     ("held", |s| over(s, Over::Held(Move::to(task_ref(TASK), model::Status::InReview)))),
-    ("unmerged", |s| over(s, Over::Unmerged(Move::to(task_ref("t-165"), model::Status::Done)))),
+    ("unmerged", |s| over(s, Over::Unmerged(Asked::new(Move::to(task_ref("t-165"), model::Status::Done), model::Status::InReview)))),
     ("queue", |s| over(s, Over::Queue)),
     ("projects", |s| {
         board(s);

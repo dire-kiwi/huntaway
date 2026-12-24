@@ -1,5 +1,6 @@
 //! The app without a window: every scene draws, and what a person does with the mouse and the keys, and gets from it.
 
+use std::collections::VecDeque;
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -7,7 +8,7 @@ use std::time::{Duration, Instant};
 use huntaway_client::logic::kanban::{QUEUE, Scope};
 use huntaway_client::model::{Session, Status};
 use huntaway_client::{CallError, Client, Pending, ThreadView};
-use rune::{App, ElementInfo, Env, Ime, Key, KeyEvent, Mods, Runtime, Tx};
+use rune::{ElementInfo, Env, Ime, Key, KeyEvent, Mods, Runtime, Tx};
 use serde_json::{Value, json};
 
 use crate::scenes::{self, LAPTOP, SCENES, STUDIO, TASK, change, task_ref};
@@ -18,7 +19,7 @@ type Calls = Arc<Mutex<Vec<(String, String, Value)>>>;
 
 /// The app as `scene` leaves it, everything at rest.
 fn app(scene: &str) -> Runtime<State> {
-    let mut rt = App::new(crate::spec()).headless_runtime(SIZE, Env::new(true, 1.0));
+    let mut rt = crate::app().headless_runtime(SIZE, Env::new(true, 1.0));
     rt.set_strict_keys(true);
     rt.enable_key_warnings();
     rt.state.passing = true;
@@ -64,17 +65,28 @@ fn agreeing(rt: &mut Runtime<State>) -> Calls {
     answering(rt, |_| Ok(Value::Null))
 }
 
-/// Gives the app a board that agrees to every call, but answers `method` only through what this returns.
+/// Gives the app a board that agrees to every call, but answers the first of `method` only through what this returns.
 fn answering_late(rt: &mut Runtime<State>, method: &'static str) -> (Calls, Sender<Result<Value, CallError>>) {
-    let (answer, pending) = Pending::channel();
-    let (calls, pending) = (Calls::default(), Mutex::new(Some(pending)));
+    let (calls, [answer]) = answering_each_late(rt, method);
+    (calls, answer)
+}
+
+/// [`answering_late`] for the first `N` calls of `method`, each with an answer of its own.
+fn answering_each_late<const N: usize>(rt: &mut Runtime<State>, method: &'static str) -> (Calls, [Sender<Result<Value, CallError>>; N]) {
+    let mut held = VecDeque::new();
+    let answers = std::array::from_fn(|_| {
+        let (answer, pending) = Pending::channel();
+        held.push_back(pending);
+        answer
+    });
+    let (calls, held) = (Calls::default(), Mutex::new(held));
     let log = calls.clone();
     rt.state.client = Some(Client::fake((*rt.state.board).clone(), move |host, called, payload| {
         log.lock().unwrap().push((host.into(), called.into(), payload.clone()));
-        let held = if called == method { pending.lock().unwrap().take() } else { None };
+        let held = if called == method { held.lock().unwrap().pop_front() } else { None };
         held.unwrap_or_else(|| Pending::ready(Ok(Value::Null)))
     }));
-    (calls, answer)
+    (calls, answers)
 }
 
 /// Takes the answers that have come, and draws until all is at rest.
@@ -186,7 +198,7 @@ fn every_scene_draws_with_keys_of_its_own_and_names_for_its_controls() {
 #[test]
 fn every_scene_draws_in_a_small_window() {
     for (name, start) in SCENES {
-        let mut rt = App::new(crate::spec()).headless_runtime((760.0, 480.0), Env::new(false, 1.0));
+        let mut rt = crate::app().headless_runtime((760.0, 480.0), Env::new(false, 1.0));
         start(&mut rt.state);
         settle(&mut rt);
         assert!(!shown(&rt).is_empty(), "{name}");
@@ -990,6 +1002,181 @@ fn a_late_question_doesnt_take_the_keys_of_what_is_written() {
     }
 }
 
+const UNMERGED: &str = "Move to Done without merging?";
+
+/// Marks a card done from its menu.
+fn finish(rt: &mut Runtime<State>, id: &str) {
+    let (x, y) = middle(rt, &card(id));
+    menu_at(rt, x, y);
+    click(rt, "end/done");
+}
+
+fn unmerged() -> Result<Value, CallError> {
+    Ok(json!({ "unmerged": true }))
+}
+
+/// t-165 was marked done, the host has just said that it isn't merged, and "Look" is written to t-178 beside the board.
+fn a_question_waits() -> (Runtime<State>, Calls) {
+    let mut rt = app("board");
+    let (calls, answer) = answering_late(&mut rt, "tasks.unmerged");
+    finish(&mut rt, "t-165");
+    rt.state.beside = true;
+    click(&mut rt, &card("t-178"));
+    click(&mut rt, &composer::owner(&task_ref("t-178")));
+    write(&mut rt, "Look");
+    answer.send(unmerged()).unwrap();
+    settle(&mut rt);
+    assert!(rt.state.over.is_none());
+    (rt, calls)
+}
+
+#[test]
+fn a_late_question_doesnt_break_off_a_click_or_a_drag() {
+    let (mut rt, calls) = a_question_waits();
+    let (x, y) = middle(&rt, &format!("{}/send", composer::owner(&task_ref("t-178"))));
+    rt.pointer_move(x, y);
+    rt.pointer_down(x, y);
+    // As long as a hand holds it.
+    settle(&mut rt);
+    assert!(rt.state.over.is_none(), "the button is held");
+    rt.pointer_up(x, y);
+    settle(&mut rt);
+    assert_eq!(called(&calls, "tasks.send"), [json!({ "id": "t-178", "text": "Look" })]);
+    assert!(shows(&rt, UNMERGED), "it comes once the click is done");
+
+    let (mut rt, calls) = a_question_waits();
+    let (from_x, from_y) = middle(&rt, &card("t-178"));
+    let (x, y) = middle(&rt, &card(TASK));
+    rt.pointer_move(from_x, from_y);
+    rt.pointer_down(from_x, from_y);
+    for step in 1..=10 {
+        let gone = step as f32 / 10.0;
+        rt.pointer_move(from_x + (x - from_x) * gone, from_y + (y - from_y) * gone);
+        settle(&mut rt);
+        assert!(rt.state.over.is_none(), "the card is dragged");
+    }
+    rt.pointer_up(x, y);
+    settle(&mut rt);
+    let moved = called(&calls, "tasks.update");
+    assert_eq!((&moved[0]["id"], &moved[0]["patch"]["status"]), (&json!("t-178"), &json!("in_progress")));
+    assert!(shows(&rt, UNMERGED));
+}
+
+/// Takes the task off the board, as another client of it would.
+fn delete(rt: &mut Runtime<State>, id: &str) {
+    let board = Arc::make_mut(&mut rt.state.board);
+    board.revision += 1;
+    board.tasks.remove(&(STUDIO.to_owned(), id.to_owned())).unwrap();
+}
+
+#[test]
+fn a_task_that_is_gone_isnt_asked_about() {
+    // While its question waits behind another task, and while it is asked.
+    for asked in [false, true] {
+        let mut rt = app("board");
+        let (_, answer) = answering_late(&mut rt, "tasks.unmerged");
+        finish(&mut rt, "t-165");
+        if !asked {
+            click(&mut rt, &card("t-178"));
+        }
+        answer.send(unmerged()).unwrap();
+        settle(&mut rt);
+        assert_eq!(shows(&rt, UNMERGED), asked);
+        delete(&mut rt, "t-165");
+        agreeing(&mut rt);
+        settle(&mut rt);
+        if !asked {
+            click(&mut rt, "task/close");
+        }
+        assert_eq!(rt.state.over, None);
+        typed(&mut rt, "c");
+        assert_eq!(rt.state.over, Some(Over::NewTask), "the keys are the board's");
+    }
+}
+
+#[test]
+fn a_task_that_was_moved_since_isnt_asked_about() {
+    for to in [Status::Done, QUEUE] {
+        let mut rt = app("board");
+        let (_, answer) = answering_late(&mut rt, "tasks.unmerged");
+        finish(&mut rt, "t-165");
+        click(&mut rt, &card("t-178"));
+        answer.send(unmerged()).unwrap();
+        settle(&mut rt);
+        change(&mut rt.state, "t-165", |t| t.status = to);
+        let calls = agreeing(&mut rt);
+        settle(&mut rt);
+        click(&mut rt, "task/close");
+        assert!(rt.state.over.is_none() && called(&calls, "tasks.update").is_empty(), "{to:?}");
+    }
+    // It is moved to Done elsewhere while it is asked about, or while the host is still to answer.
+    for (says, asked) in [(true, true), (true, false), (false, false)] {
+        let mut rt = app("board");
+        let (_, answer) = answering_late(&mut rt, "tasks.unmerged");
+        finish(&mut rt, "t-165");
+        let answers = || answer.send(Ok(json!({ "unmerged": says }))).unwrap();
+        if asked {
+            answers();
+            settle(&mut rt);
+            assert!(shows(&rt, UNMERGED));
+        }
+        change(&mut rt.state, "t-165", |t| t.status = Status::Done);
+        let calls = agreeing(&mut rt);
+        settle(&mut rt);
+        if !asked {
+            answers();
+            settle(&mut rt);
+        }
+        assert!(rt.state.over.is_none() && called(&calls, "tasks.update").is_empty(), "{says} {asked}");
+    }
+}
+
+#[test]
+fn a_task_is_asked_about_once_for_its_last_move() {
+    let mut rt = app("board");
+    let (calls, [first, second]) = answering_each_late(&mut rt, "tasks.unmerged");
+    finish(&mut rt, "t-165");
+    finish(&mut rt, "t-165");
+    for answer in [first, second] {
+        answer.send(unmerged()).unwrap();
+        settle(&mut rt);
+    }
+    click(&mut rt, "unmerged/cancel");
+    assert_eq!(rt.state.over, None);
+    assert!(called(&calls, "tasks.update").is_empty());
+
+    // Moved somewhere else before the host answers: it stays there, whatever the answer.
+    for says in [false, true] {
+        let mut rt = app("board");
+        let (calls, answer) = answering_late(&mut rt, "tasks.unmerged");
+        finish(&mut rt, "t-165");
+        let (x, y) = middle(&rt, &card("t-165"));
+        menu_at(&mut rt, x, y);
+        click(&mut rt, "move/Needs attention");
+        answer.send(Ok(json!({ "unmerged": says }))).unwrap();
+        settle(&mut rt);
+        assert_eq!(rt.state.over, None);
+        let moved = called(&calls, "tasks.update");
+        assert_eq!((moved.len(), &moved[0]["patch"]["status"]), (1, &json!("needs_attention")));
+    }
+
+    // Two tasks are both asked about.
+    let mut rt = app("board");
+    let (_, answers) = answering_each_late::<2>(&mut rt, "tasks.unmerged");
+    for id in ["t-165", "t-170"] {
+        finish(&mut rt, id);
+    }
+    for answer in answers {
+        answer.send(unmerged()).unwrap();
+    }
+    settle(&mut rt);
+    for id in ["t-165", "t-170"] {
+        assert!(matches!(&rt.state.over, Some(Over::Unmerged(asked)) if asked.to.task == task_ref(id)), "{id}");
+        click(&mut rt, "unmerged/cancel");
+    }
+    assert_eq!(rt.state.over, None);
+}
+
 #[test]
 fn a_permission_says_which_server_a_tool_is_on() {
     let rt = app("task-permission-server");
@@ -1058,7 +1245,7 @@ fn a_handed_board_that_cant_be_used_never_leads_to_the_kept_one() {
     for link in ["", "  ", "/?token=", "ftp://127.0.0.1"] {
         let why = crate::handed(link.as_ref());
         assert!(why.is_err(), "{link:?}");
-        let mut rt = App::new(crate::spec()).headless_runtime(SIZE, Env::new(true, 1.0));
+        let mut rt = crate::app().headless_runtime(SIZE, Env::new(true, 1.0));
         rt.state.begin_with(why);
         settle(&mut rt);
         assert_eq!((rt.state.phase, rt.state.client.is_none(), rt.state.passing), (Phase::Connect, true, true));

@@ -65,7 +65,7 @@ pub enum Over {
     /// The agent's todos aren't done: whether to move the task all the same.
     Held(board::Move),
     /// A done task's work isn't merged: whether to call it done all the same.
-    Unmerged(board::Move),
+    Unmerged(board::Asked),
     /// What is ready for merge.
     Queue,
     Projects,
@@ -286,14 +286,33 @@ impl State {
         *said = Some(why);
     }
 
+    /// Closes what stands over the board for a task that isn't there any more, or that is already where it asks to move
+    /// it: nothing would be drawn of it, and it would keep the keys from the board.
+    fn close_over_gone(&mut self) -> bool {
+        let gone = match &self.over {
+            Some(Over::CardMenu(t, _) | Over::Modes(t)) => self.task(t).is_none(),
+            Some(Over::Held(m)) => self.task(&m.task).is_none(),
+            Some(Over::Unmerged(asked)) => self.task(&asked.to.task).is_none_or(|t| t.status == asked.to.to),
+            _ => false,
+        };
+        if gone {
+            self.over = None;
+        }
+        gone
+    }
+
     /// Asks about unmerged work once nothing is in the way: the host says so late, and the person may have opened
-    /// something since, or be typing.
-    fn ask_unmerged(&mut self, tx: &Tx) -> bool {
+    /// something since, be typing, or be in the middle of a click. A task that was moved meanwhile isn't asked about.
+    fn ask_unmerged(&mut self, tx: &mut Tx) -> bool {
+        let mut waiting = std::mem::take(&mut self.kanban.unmerged);
+        waiting.retain(|asked| !asked.unmerged || self.task(&asked.to.task).is_some_and(|t| t.status == asked.from));
+        self.kanban.unmerged = waiting;
+        let Some(next) = self.kanban.unmerged.iter().position(|asked| asked.unmerged) else { return false };
         let covered = self.over.is_some() || (self.open.is_some() && !self.beside);
-        if covered || tx.text_focused() || self.kanban.unmerged.is_empty() {
+        if covered || tx.text_focused() || crate::shell::hand_busy(tx) {
             return false;
         }
-        self.over = Some(Over::Unmerged(self.kanban.unmerged.remove(0)));
+        self.over = Some(Over::Unmerged(self.kanban.unmerged.remove(next)));
         true
     }
 
@@ -343,6 +362,7 @@ impl State {
             tx.wake_after(Duration::from_millis((tick + step - now).unsigned_abs()));
             changed = true;
         }
+        changed |= self.close_over_gone();
         changed |= self.ask_unmerged(tx);
         self.mark_seen();
         self.watches.retain(|t, _| Some(t) == self.open.as_ref());
