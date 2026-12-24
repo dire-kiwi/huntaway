@@ -10,6 +10,7 @@ use huntaway_client::logic::board::unread_in_review;
 use huntaway_client::logic::comments::Review;
 use huntaway_client::logic::kanban::Scope;
 use huntaway_client::logic::message::Attached;
+use huntaway_client::logic::query::Kind as Label;
 use huntaway_client::logic::relations::Relations;
 use huntaway_client::logic::rows;
 use huntaway_client::logic::time::Zone;
@@ -124,6 +125,8 @@ pub enum Over {
     Model(TaskRef),
     /// How hard it can think.
     Effort(TaskRef),
+    /// The versions of a document of the open task.
+    Versions(TaskRef, Label),
     /// A picture, by its host, over everything.
     Picture(String, Attached),
     /// How an assistant's Google account is connected.
@@ -467,7 +470,8 @@ impl State {
                 | Over::Asana(t)
                 | Over::Rules(t)
                 | Over::Model(t)
-                | Over::Effort(t),
+                | Over::Effort(t)
+                | Over::Versions(t, _),
             ) => self.task(t).is_none(),
             Some(Over::Compare(t) | Over::Context(t) | Over::Agents(t) | Over::Import(t) | Over::Rewind(t)) => self.task(t).is_none(),
             Some(Over::Pick(pick)) => pick.task().is_some_and(|t| self.task(t).is_none()),
@@ -534,6 +538,7 @@ impl State {
         changed |= connect::poll(self);
         changed |= self.copied.take_if(|(_, until)| *until <= now).is_some();
         crate::saved::follow(self, now, tx);
+        task::follow(self);
         let Some(client) = self.client.clone() else { return changed | self.follow_panes(now, tx) };
         let board = client.board();
         if board.revision != self.board.revision {

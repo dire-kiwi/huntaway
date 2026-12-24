@@ -119,6 +119,7 @@ fn whole(s: &State, cx: &mut Cx<State>, layer: &mut Vec<El>) -> El {
         Some(Over::AppMenu) => sidebar::app_menu(s, layer),
         Some(Over::Modes(t)) => crate::composer::modes_menu(s, t, layer),
         Some(Over::Model(t)) => crate::models::models_menu(s, t, layer),
+        Some(Over::Versions(t, label)) => crate::document::versions_menu(s, t, *label, layer),
         Some(Over::Effort(t)) => crate::models::efforts_menu(s, t, layer),
         Some(Over::Picture(host, f)) => layer.push(crate::attach::lightbox(s, host, f, (width, height))),
         Some(Over::Google(of)) => layer.push(crate::google::dialog(s, of)),

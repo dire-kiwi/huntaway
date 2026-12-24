@@ -44,7 +44,6 @@ const KEEP: Duration = Duration::from_secs(24 * 3600);
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Ground {
     Board,
-    #[expect(dead_code, reason = "documents and mails, which come with their tabs")]
     Own,
 }
 

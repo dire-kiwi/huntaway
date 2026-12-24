@@ -16,6 +16,7 @@ use crate::scenes::{self, LAPTOP, SCENES, STUDIO, TASK, change, task_ref};
 use crate::state::{Look, Over, Phase, State, TaskRef};
 use crate::{SIZE, composer, details, thread};
 
+mod documents;
 mod files;
 mod panes;
 mod parts;

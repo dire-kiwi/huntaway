@@ -177,7 +177,7 @@ pub fn modes_menu(s: &State, t: &TaskRef, layer: &mut Vec<El>) {
 /// Shows a menu that closes whatever [`Over`] had opened it.
 pub fn menu(menu: Menu, layer: &mut Vec<El>) {
     let closes = |s: &mut State, _: &mut Tx| {
-        if matches!(s.over, Some(Over::Modes(_) | Over::PlanModes(_) | Over::Model(_) | Over::Effort(_))) {
+        if matches!(s.over, Some(Over::Modes(_) | Over::PlanModes(_) | Over::Model(_) | Over::Effort(_) | Over::Versions(..))) {
             s.over = None;
         }
     };

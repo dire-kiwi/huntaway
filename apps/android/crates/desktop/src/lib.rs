@@ -23,6 +23,7 @@ mod desk;
 mod details;
 mod dialogs;
 mod dictate;
+mod document;
 mod film;
 mod flows;
 mod frame;

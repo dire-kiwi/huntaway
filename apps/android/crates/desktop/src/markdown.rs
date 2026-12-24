@@ -120,11 +120,15 @@ fn tasks_in(run: &str) -> Vec<TextLink> {
     task_keys(run).into_iter().filter_map(link).collect()
 }
 
+/// The look of a text in a column `width` points wide, and of the diagrams in it.
+pub fn look(width: f32) -> MarkdownStyle {
+    STYLES.with(|all| all.borrow_mut()[usize::from(theme::dark())].get_or_insert_with(style).clone().text_width(width))
+}
+
 /// `text` in a column `width` points wide. `streaming` while more of it is still to come.
 pub fn view(text: &str, width: f32, streaming: bool) -> El {
-    let look = STYLES.with(|all| all.borrow_mut()[usize::from(theme::dark())].get_or_insert_with(style).clone().text_width(width));
     Markdown::new(text)
-        .style(look)
+        .style(look(width))
         .streaming(streaming)
         .hard_breaks(true)
         .html_as_text(true)

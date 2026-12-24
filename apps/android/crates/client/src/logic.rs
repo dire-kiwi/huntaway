@@ -16,6 +16,7 @@ pub mod files;
 pub mod flows;
 pub mod fold;
 pub mod graph;
+pub mod html;
 pub mod kanban;
 pub mod links;
 pub mod message;

@@ -141,6 +141,15 @@ pub(crate) const SCENES: &[Scene] = &[
         files::symbol(s);
         s.look = Look::Light;
     }),
+    ("plan", documents::plan),
+    ("plan-light", |s| {
+        documents::plan(s);
+        s.look = Look::Light;
+    }),
+    ("artifact", documents::artifact),
+    ("diagram", documents::diagram),
+    ("diagram-odd", documents::diagram_odd),
+    ("document-none", documents::none),
     ("terminal", panes::shell),
     ("terminal-connecting", panes::connecting),
     ("terminal-tool", panes::tool),
@@ -384,6 +393,7 @@ macro_rules! read {
     };
 }
 
+pub(crate) mod documents;
 pub(crate) mod files;
 mod panes;
 mod parts;

@@ -364,7 +364,7 @@ fn download(s: &mut State, host: &str, f: &Attached, tx: &mut Tx) {
     });
 }
 
-fn save(name: &str, bytes: Arc<[u8]>, tx: &mut Tx) {
+pub fn save(name: &str, bytes: Arc<[u8]>, tx: &mut Tx) {
     let options = FileDialogOptions { title: format!("Save {name}"), file_name: Some(name.to_owned()), ..FileDialogOptions::default() };
     let name = name.to_owned();
     tx.save_file(options, move |s: &mut State, picked, _| {

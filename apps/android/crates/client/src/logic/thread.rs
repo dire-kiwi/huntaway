@@ -140,6 +140,18 @@ fn row_of(it: &Arc<Item>) -> Option<Row> {
     }
 }
 
+/// What the agent said last, whole: one kept from an earlier board can be in several parts.
+pub fn last_reply(items: &[Arc<Item>]) -> Option<String> {
+    let said = || items.iter().filter(|it| it.kind_of == "assistant_message" && it.parent_id.is_none());
+    let message = |id: &str| id.strip_prefix("legacy:").map(|n| n.split(':').next().unwrap_or_default().to_owned());
+    let last = said().next_back()?;
+    let text = match message(&last.id) {
+        None => last.text.clone(),
+        Some(of) => said().filter(|it| message(&it.id).as_ref() == Some(&of)).map(|it| it.text.as_str()).collect::<Vec<_>>().join("\n"),
+    };
+    Some(text).filter(|text| !text.trim().is_empty())
+}
+
 /// The thread's rows, oldest first: a request after the tool call that asked it, or where it came in time, and tool
 /// calls next to each other in one row.
 pub fn thread_rows(items: &[Arc<Item>], requests: &[Arc<Request>]) -> Vec<Row> {
@@ -286,6 +298,17 @@ mod tests {
         let (Row::Tools(run), Row::Tools(last)) = (&rows[1], &rows[3]) else { panic!("{rows:?}") };
         assert_eq!(tools_summary(run), ToolsSummary { label: "2 steps, 1 failed".into(), running: false, failed: 1 });
         assert_eq!(tools_summary(last), ToolsSummary { label: "1 step".into(), running: true, failed: 0 });
+    }
+
+    #[test]
+    fn the_last_reply_is_whole() {
+        let said = |id: &str, text: &str, parent: Option<&str>| -> Arc<Item> {
+            Arc::new(serde_json::from_value(serde_json::json!({ "id": id, "type": "assistant_message", "text": text, "parent_id": parent })).unwrap())
+        };
+        assert_eq!(last_reply(&[]), None);
+        assert_eq!(last_reply(&[said("a", "one", None), said("b", "two", None), said("c", "a subagent's", Some("x"))]).as_deref(), Some("two"));
+        let old = [said("legacy:4", "one", None), said("legacy:41:0", "two", None), said("legacy:41:2", "three", None)];
+        assert_eq!(last_reply(&old).as_deref(), Some("two\nthree"));
     }
 
     #[test]

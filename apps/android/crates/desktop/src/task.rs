@@ -6,7 +6,7 @@ use std::sync::Arc;
 use huntaway_client::logic::board::background_idle;
 use huntaway_client::logic::details::{Facts, opening_tab};
 use huntaway_client::logic::kanban::can_run_agents;
-use huntaway_client::logic::query::dependency_queued;
+use huntaway_client::logic::query::{Kind as Label, dependency_queued, labels};
 use huntaway_client::logic::review as rules;
 use huntaway_client::logic::time::is_due;
 use huntaway_client::model::{Status, Task};
@@ -19,7 +19,9 @@ use crate::action::{self, Action};
 use crate::state::{Over, State, TaskRef};
 use crate::theme::{self, type_};
 use crate::ui::{self, Kind, Look};
-use crate::{agents, background, browser, changes, code, composer, context, desk, details, dialogs, flows, icons, log, memory, review, terminal, thread};
+use crate::{
+    agents, background, browser, changes, code, composer, context, desk, details, dialogs, document, flows, icons, log, memory, review, terminal, thread,
+};
 
 /// How wide a task is shown at most, and from which width on it has the column of what matters.
 const WIDE: f32 = 1400.0;
@@ -32,6 +34,8 @@ const EDGE: f32 = 32.0;
 /// A part of a task's view.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Tab {
+    /// What its agent made to be read, by its label.
+    Document(Label),
     Thread,
     Changes,
     Code,
@@ -50,6 +54,7 @@ pub enum Tab {
 impl Tab {
     fn name(&self) -> &str {
         match self {
+            Self::Document(label) => label.label(),
             Self::Thread => "Thread",
             Self::Changes => "Changes",
             Self::Code => "Code",
@@ -71,7 +76,7 @@ impl Tab {
 
     /// Whether the column of what matters stands beside it.
     fn has_column(&self) -> bool {
-        !matches!(self, Self::Memory | Self::Changes | Self::Code | Self::Terminal | Self::Tool(_))
+        !matches!(self, Self::Document(_) | Self::Memory | Self::Changes | Self::Code | Self::Terminal | Self::Tool(_))
     }
 }
 
@@ -96,8 +101,11 @@ pub struct Ui {
     pub refused: Option<String>,
     /// What is under way for each task, by a name.
     acts: HashMap<(TaskRef, &'static str), Action>,
-    /// The tab that was picked for the open task; the one it opens on without it.
+    /// The tab that was picked for the open task; the one it opened on without it.
     pub tab: Option<Tab>,
+    /// The tab it opened on: it stays as the task moves on.
+    opened: Option<Tab>,
+    pub document: document::Ui,
     pub aside: Option<Aside>,
     pub renames: Option<Renames>,
     pub title: TextEdit,
@@ -174,7 +182,9 @@ fn tabs(s: &State, task: &Task) -> Vec<Tab> {
     let code = code && task.task_type.as_deref() != Some("routine");
     let flows = flows::runs(s, &TaskRef::of(task), task);
     let flows = flows.iter().flat_map(|runs| runs.tabs()).map(|name| Tab::Flow(name.to_owned()));
-    std::iter::once(Tab::Thread)
+    let documents = labels(task).into_iter().filter(|_| task.document_at.is_some()).map(Tab::Document);
+    documents
+        .chain([Tab::Thread])
         .chain([Tab::Changes, Tab::Code].into_iter().filter(|_| code))
         .chain(assistant.then_some(Tab::Memory))
         .chain(rules::has_tab(task, s.project_of(task)).then_some(Tab::Review))
@@ -184,10 +194,26 @@ fn tabs(s: &State, task: &Task) -> Vec<Tab> {
         .collect()
 }
 
+/// The tab that `task` opens on, as it is now.
+fn first(task: &Task) -> Tab {
+    match opening_tab(task) {
+        "details" => Tab::Details,
+        "thread" => Tab::Thread,
+        // The first of them is the one whose document is there to be read.
+        _ => labels(task).first().map_or(Tab::Thread, |label| Tab::Document(*label)),
+    }
+}
+
+/// Notes which tab the open task opened on, once the task is known.
+pub fn follow(s: &mut State) {
+    if s.task.opened.is_none() {
+        s.task.opened = s.open.as_ref().and_then(|t| s.task(t)).map(|task| first(task));
+    }
+}
+
 /// The tab that is shown of `task`: its thread in place of one that isn't there.
 pub fn shown(s: &State, task: &Task) -> Tab {
-    let first = || if opening_tab(task) == "details" { Tab::Details } else { Tab::Thread };
-    let tab = s.task.tab.clone().unwrap_or_else(first);
+    let tab = s.task.tab.clone().or_else(|| s.task.opened.clone()).unwrap_or_else(|| first(task));
     let there = match &tab {
         Tab::Tool(id) => terminal::is_open(s, &TaskRef::of(task), id),
         tab => *tab == Tab::Thread || tabs(s, task).contains(tab),
@@ -225,6 +251,7 @@ pub fn panel(s: &State, t: &TaskRef, width: f32, cx: &mut Cx<State>) -> El {
     let whole = |key: &str, e: El| col().key(key.to_owned()).w(room).grow(1.0).min_h(0.0).child(e);
     let body = match &tab {
         Tab::Thread => thread::view(s, t, &task, room, cx),
+        Tab::Document(label) => whole(&tab.key(), document::tab(s, t, &task, *label, room)),
         Tab::Changes => whole("changed", changes::tab(s, t, &task, room)),
         Tab::Code => whole("read", code::tab(s, t, room)),
         Tab::Memory => memory::tab(s, t, &task, room),
@@ -273,6 +300,7 @@ fn strip(s: &State, task: &Task, tab: &Tab) -> El {
     let one = |t: Tab| {
         let on = t == *tab;
         let mark = match &t {
+            Tab::Document(label) => Some(ui::icon(document::icon(*label), 11.0, if on { theme::fg() } else { theme::muted() })),
             Tab::Review => review::dot(s, task).map(|ink| ui::dot(6.0, ink)),
             Tab::Flow(_) => Some(ui::icon(&icons::WORKFLOW, 11.0, if on { theme::fg() } else { theme::muted() }).help("A workflow's tab")),
             _ => None,
