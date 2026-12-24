@@ -76,11 +76,12 @@ fn resolution(request: &Value, result: &Value) -> Value {
     json!({"outcome": "answer", "answers": answers})
 }
 
+/// What the board makes of a run's lines.
 #[derive(Default)]
-struct Replay {
+pub struct Replay {
     state: State,
-    snapshot: Snapshot,
-    effects: Vec<Effect>,
+    pub snapshot: Snapshot,
+    pub effects: Vec<Effect>,
     ctx: Ctx,
     turn: bool,
 }
@@ -92,6 +93,11 @@ impl Replay {
     fn number(&mut self) -> String {
         self.ctx.write_no += 1;
         write_id(self.ctx.write_no)
+    }
+    /// Takes in lines of an adapter's.
+    pub fn said(&mut self, lines: &[Value]) {
+        self.ctx.at = AT.into();
+        lines.iter().for_each(|l| self.line(&decode(&l.to_string()).unwrap()));
     }
     fn line(&mut self, line: &Line) {
         if line.numbered() {

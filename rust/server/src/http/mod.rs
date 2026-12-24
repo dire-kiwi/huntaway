@@ -1,6 +1,6 @@
 //! The HTTP the server answers: the RPC, the UI, and the odd plain route.
 
-mod ui;
+pub mod ui;
 
 use std::time::Duration;
 

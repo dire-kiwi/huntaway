@@ -10,6 +10,7 @@ pub mod finish;
 pub mod hooks;
 pub mod input;
 pub mod launch;
+mod launch_acp;
 mod launch_codex;
 pub mod listen;
 pub mod output;

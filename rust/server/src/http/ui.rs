@@ -54,7 +54,7 @@ fn content_type(extension: &str) -> &'static str {
     }
 }
 
-fn unescaped(path: &str) -> Option<String> {
+pub fn unescaped(path: &str) -> Option<String> {
     let mut out = Vec::with_capacity(path.len());
     let mut bytes = path.bytes();
     while let Some(b) = bytes.next() {

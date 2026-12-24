@@ -10,9 +10,25 @@ import { BOARD_TOOLS_METHOD } from "../items.ts"
 import { boardTools } from "../requests.ts"
 import { defaultSpec } from "../spec.ts"
 import type { CodexSpec } from "../spec.ts"
-import { at, byMethod, eq, firstParam, is, isRequest, type Line, lines, liveTest, parse, replyOf, text, turnStatuses, userMsg } from "../tests/adapterTest.ts"
+import {
+  at,
+  byMethod,
+  eq,
+  firstParam,
+  is,
+  isRequest,
+  type Line,
+  lines,
+  liveTest,
+  parse,
+  replyOf,
+  runs,
+  text,
+  turnStatuses,
+  userMsg,
+} from "../tests/adapterTest.ts"
 
-const ENTRY = new URL("../../../codex-run.ts", import.meta.url).pathname
+const [RUN, ARGS] = runs("codex-run")
 const BOARD_SERVER = { type: "http", url: "http://127.0.0.1:1/mcp/run/huntaway", headers: { Authorization: "Bearer x" } }
 const TOOLS = boardTools({
   initializeResult: { instructions: "The board." },
@@ -62,7 +78,7 @@ const drive = (
         writeFileSync(join(dir, "mcp.json"), text({ mcpServers: { huntaway: BOARD_SERVER } }))
         const log = join(dir, "sent.jsonl")
         writeFileSync(log, "")
-        const child = spawn(process.execPath, ["--disable-warning=ExperimentalWarning", ENTRY, join(dir, "codex.json")], {
+        const child = spawn(RUN, [...ARGS, join(dir, "codex.json")], {
           env: { ...process.env, HUNTAWAY_CODEX_BIN: program(dir), ...env(log) },
           stdio: ["pipe", "pipe", "inherit"],
         })
@@ -223,7 +239,7 @@ describe("codex-run", () => {
         (dir) =>
           Effect.callback<{ readonly code: number | null; readonly err: string }>((resume) => {
             writeFileSync(join(dir, "codex.json"), "{}")
-            const child = spawn(process.execPath, ["--disable-warning=ExperimentalWarning", ENTRY, join(dir, "codex.json")], {
+            const child = spawn(RUN, [...ARGS, join(dir, "codex.json")], {
               stdio: ["ignore", "ignore", "pipe"],
             })
             let err = ""

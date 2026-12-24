@@ -28,6 +28,12 @@ impl Drop for Board {
     }
 }
 
+/// Puts a program there.
+pub fn script(path: &str, text: &str) {
+    std::fs::write(path, text).expect("a program");
+    std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755)).expect("a program to run");
+}
+
 pub async fn board() -> Board {
     let dir = format!("{}/huntaway-test-{}", std::env::temp_dir().display(), uuid());
     let config = Config {
@@ -54,8 +60,7 @@ impl Board {
         let log = "test\\tRun tests\\t2026-11-01T01:02:05.0000000Z FAILED a::b\\n";
         let script =
             format!("#!/bin/sh\ncase \"$1\" in\n  api) cat {home}/answer.json ;;\n  run) printf '{log}' ;;\n  pr) echo \"$@\" >> {home}/calls ;;\nesac\n");
-        std::fs::write(&self.config.gh_bin, script).expect("a gh");
-        std::fs::set_permissions(&self.config.gh_bin, std::fs::Permissions::from_mode(0o755)).expect("a gh to run");
+        self::script(&self.config.gh_bin, &script);
     }
     /// Ends a thread's run as if its agent had: its id.
     pub fn end_run(&self, thread: &str) -> String {

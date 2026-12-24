@@ -65,6 +65,7 @@ async fn begin(app: &App) {
         spawn("merged", merge::landed::watching(each()));
         spawn("in review", review::watching::watching(each()));
         spawn("compaction", runs::compaction::compacting(each()));
+        spawn("usage window", agents::usage_window::restarting(each()));
     }
     let stacks = git::restack::resume(app).and_then(|()| github::stacks::link_all(app));
     if let Err(e) = stacks {

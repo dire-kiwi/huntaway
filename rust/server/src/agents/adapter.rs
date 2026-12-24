@@ -153,12 +153,14 @@ impl Process {
         if let Some(stdout) = child.stdout.take() {
             tokio::spawn(each_line(stdout, out));
         }
-        if let (Some(stderr), Some(err)) = (child.stderr.take(), err) {
-            tokio::spawn(each_line(stderr, err));
-        }
+        let errors = child.stderr.take().zip(err).map(|(stderr, err)| tokio::spawn(each_line(stderr, err)));
         let (ended, exit) = watch::channel(None);
         tokio::spawn(async move {
             let status = child.wait().await;
+            // Its last errors say why, though something it left behind may keep them open.
+            if let Some(errors) = errors {
+                let _ = tokio::time::timeout(Duration::from_millis(500), errors).await;
+            }
             ended.send_replace(Some(said(status)));
         });
         Ok(Self { pid, leads, input: Some(input), exit })

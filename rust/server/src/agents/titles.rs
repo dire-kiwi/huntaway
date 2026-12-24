@@ -8,8 +8,8 @@ use std::time::Duration;
 use regex::Regex;
 use serde_json::Value;
 
-use super::codex;
 use super::tokens::{counts::Spent, record_call};
+use super::{acp, codex};
 use crate::app::{App, Inner};
 use crate::contract::types::*;
 use crate::platform::changes::Actor;
@@ -136,7 +136,7 @@ pub async fn ask(app: &Inner, task: &Task, system: &str, input: &str) -> Result<
     let config = app.read(|t| config_of(t, task)).map_err(|e| e.text())?;
     let (reply, spent) = match &config {
         Some(c) if c.agent == Agent::Codex => codex::queries::title(app, c, system, input).await,
-        Some(c) if c.agent == Agent::Acp => (Err("no".into()), None),
+        Some(c) if c.agent == Agent::Acp => acp::queries::title(app, c, system, input).await,
         _ => ask_claude(app, config.as_ref(), system, input).await,
     };
     if let Some(spent) = spent {

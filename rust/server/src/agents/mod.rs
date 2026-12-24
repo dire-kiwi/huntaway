@@ -14,17 +14,16 @@ pub mod stack_titles;
 pub mod titles;
 pub mod tokens;
 pub mod tools;
+pub mod usage_window;
 
 use crate::app::Inner;
 use crate::contract::types::{Agent, AgentConfig, AgentModel, UsageLimit};
-use crate::platform::text::words;
 
 pub use access::BOARD_SERVERS;
 
 /// Whether an ACP config's agent is Antigravity, which has settings and limits of its own.
 pub fn is_antigravity(config: &AgentConfig) -> bool {
-    let words = words(config.command.as_deref().unwrap_or_default());
-    let program = words.first().map_or("agy", String::as_str);
+    let (program, _) = acp::command_line(config.command.as_deref());
     config.agent == Agent::Acp && matches!(program.rsplit('/').next(), Some("agy" | "antigravity"))
 }
 
@@ -32,7 +31,7 @@ pub fn is_antigravity(config: &AgentConfig) -> bool {
 pub async fn limits(app: &Inner, config: &AgentConfig) -> Result<(Option<String>, Vec<UsageLimit>), String> {
     match config.agent {
         Agent::Codex => codex::queries::used(app, config).await,
-        _ => Err("Only Antigravity's limits can be read".into()),
+        _ => acp::queries::used(app, config).await,
     }
 }
 
@@ -41,6 +40,6 @@ pub async fn offered(app: &Inner, config: &AgentConfig) -> Result<Vec<AgentModel
     match config.agent {
         Agent::Claude => Ok(vec![]),
         Agent::Codex => codex::queries::models(app, config).await,
-        Agent::Acp => Err("no".into()),
+        Agent::Acp => acp::queries::models(app, config).await,
     }
 }

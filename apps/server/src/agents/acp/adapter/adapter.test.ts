@@ -19,13 +19,14 @@ import {
   liveTest,
   parse,
   replyOf,
+  runs,
   text,
   turnStatuses,
   userMsg,
 } from "../../codex/tests/adapterTest.ts"
 import type { AcpSpec } from "../spec.ts"
 
-const ENTRY = new URL("../../../acp-run.ts", import.meta.url).pathname
+const [RUN, ARGS] = runs("acp-run")
 type OnLine = (v: Line, write: (line: unknown) => void, end: () => void) => void
 const BASE_SPEC: Omit<AcpSpec, "cwd"> = {
   program: FAKE_ACP,
@@ -57,7 +58,7 @@ const drive = (d: Drive) =>
         writeFileSync(join(dir, "acp.json"), text(spec))
         const log = join(dir, "sent.jsonl")
         writeFileSync(log, "")
-        const child = spawn(process.execPath, ["--disable-warning=ExperimentalWarning", ENTRY, ...(d.args ?? []), join(dir, "acp.json")], {
+        const child = spawn(RUN, [...ARGS, ...(d.args ?? []), join(dir, "acp.json")], {
           env: { ...process.env, FAKE_ACP_LOG: log, ...d.env },
           stdio: ["pipe", "pipe", "pipe"],
         })

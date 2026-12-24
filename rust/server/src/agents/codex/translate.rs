@@ -616,4 +616,4 @@ impl Step<'_> {
 
 #[cfg(test)]
 #[path = "translate_tests.rs"]
-mod tests;
+pub mod tests;

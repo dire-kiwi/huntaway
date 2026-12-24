@@ -24,15 +24,15 @@ const LIMIT: Duration = Duration::from_secs(20);
 const TITLE_LIMIT: Duration = Duration::from_secs(60);
 
 /// What was asked lately, by the folder of the login it is about.
-struct Lately<T>(LazyLock<Mutex<HashMap<String, (Instant, T)>>>);
+pub struct Lately<T>(LazyLock<Mutex<HashMap<String, (Instant, T)>>>);
 impl<T: Clone> Lately<T> {
-    const fn new() -> Self {
+    pub const fn new() -> Self {
         Self(LazyLock::new(Mutex::default))
     }
-    fn get(&self, key: &str, within: Duration) -> Option<T> {
+    pub fn get(&self, key: &str, within: Duration) -> Option<T> {
         held(&self.0).get(key).filter(|(at, _)| at.elapsed() < within).map(|(_, value)| value.clone())
     }
-    fn keep(&self, key: &str, value: &T) {
+    pub fn keep(&self, key: &str, value: &T) {
         held(&self.0).insert(key.to_owned(), (Instant::now(), value.clone()));
     }
 }

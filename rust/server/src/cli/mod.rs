@@ -2,6 +2,7 @@
 
 mod adapters;
 mod hooks;
+mod mcp_stdio;
 mod rpc;
 
 use crate::platform::config::{Args, Config, Flag, SERVE, VERSION, process_env};
@@ -62,6 +63,8 @@ pub async fn run(args: &[String]) -> u8 {
         Some("approval-hook") => return hooks::approval(args.get(1)),
         Some("gh-hook") => return hooks::gh(),
         Some("codex-run") => return adapters::codex(args.get(1)).await,
+        Some("acp-run") => return adapters::acp(&args[1..]).await,
+        Some("mcp-stdio") => return mcp_stdio::run(args.get(1)).await,
         Some("gh-run") => return hooks::gh_run(&args[1..]),
         _ => {}
     }

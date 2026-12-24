@@ -12,7 +12,7 @@ use crate::agents::prompt::{self, Told};
 use crate::agents::{access, approvals, models, tools};
 use crate::app::{App, Inner};
 use crate::contract::types::*;
-use crate::error::{Error, Res, external, unavailable};
+use crate::error::{Error, Res, external};
 use crate::platform::db::Tx;
 use crate::platform::lock::Lock;
 use crate::platform::row::{Cols, Rows};
@@ -347,7 +347,7 @@ pub async fn prepare(app: &App, run: &Run, text: &str) -> Res<Prepared> {
     match config.map_or(Agent::Claude, |c| c.agent) {
         Agent::Claude => claude(app, run, text).await,
         Agent::Codex => super::launch_codex::prepare(app, run, text).await,
-        Agent::Acp => Err(unavailable("agents", "ACP agents can't be started here yet")),
+        Agent::Acp => super::launch_acp::prepare(app, run, text).await,
     }
 }
 

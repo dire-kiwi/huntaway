@@ -10,6 +10,7 @@ import { createInterface } from "node:readline"
 import { FAKE_ACP, fakeAgent, TestMcp, TestTools } from "@huntaway/testing"
 import { Identity } from "./platform/Identity.ts"
 import { RunDir } from "./runs/RunDir.ts"
+import { runs } from "./agents/codex/tests/adapterTest.ts"
 import { McpHttpRoute } from "./mcp/transport/http.ts"
 
 // `huntaway mcp-stdio <url>` (mcp-stdio.ts) against the board's own MCP server over HTTP (mcp/transport/http.ts, with
@@ -17,9 +18,9 @@ import { McpHttpRoute } from "./mcp/transport/http.ts"
 // streams, a long call not holding up another; and an ACP agent (fake-acp under `acp-run`) calling a board tool through
 // it, as Antigravity, which takes no http MCP servers, does, and over http as one that takes them does.
 
-const MCP_STDIO = new URL("./mcp-stdio.ts", import.meta.url).pathname
-const ACP_RUN = new URL("./acp-run.ts", import.meta.url).pathname
-const LAUNCHER = new URL("../bin/huntaway", import.meta.url).pathname
+const [MCP_STDIO, MCP_STDIO_ARGS] = runs("mcp-stdio")
+const [ACP_RUN, ACP_RUN_ARGS] = runs("acp-run")
+const LAUNCHER = process.env["HUNTAWAY_TEST_BIN"] || new URL("../bin/huntaway", import.meta.url).pathname
 
 const Json = Schema.fromJsonString(Schema.Unknown)
 const parse = (line: string): unknown => Option.getOrUndefined(Schema.decodeOption(Json)(line))
@@ -49,7 +50,7 @@ const bridge = (url: string, headers: Readonly<Record<string, string>>) =>
     Effect.gen(function* () {
       const out = yield* Queue.unbounded<unknown>()
       const exited = yield* Queue.unbounded<number | null>()
-      const child = spawn(process.execPath, ["--disable-warning=ExperimentalWarning", MCP_STDIO, url], {
+      const child = spawn(MCP_STDIO, [...MCP_STDIO_ARGS, url], {
         env: { ...process.env, HUNTAWAY_MCP_HEADERS: text(headers) },
         stdio: ["pipe", "pipe", "inherit"],
       })
@@ -149,7 +150,7 @@ const acpCall = (server: { readonly url: string; readonly headers: Readonly<Reco
         writeFileSync(join(dir, "acp.json"), text(spec))
         const log = join(dir, "sent.jsonl")
         writeFileSync(log, "")
-        const child = spawn(process.execPath, ["--disable-warning=ExperimentalWarning", ACP_RUN, join(dir, "acp.json")], {
+        const child = spawn(ACP_RUN, [...ACP_RUN_ARGS, join(dir, "acp.json")], {
           env: { ...process.env, FAKE_ACP_LOG: log, HUNTAWAY_EXE: LAUNCHER, ...env },
           stdio: ["pipe", "pipe", "inherit"],
         })
