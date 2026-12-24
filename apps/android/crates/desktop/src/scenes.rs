@@ -14,6 +14,7 @@ use serde_json::{Value, json};
 use crate::board::{Asked, Move};
 use crate::connect::Way;
 use crate::dialogs::{self, Ask};
+use crate::local::said::Step;
 use crate::page::Page;
 use crate::pick::Pick;
 use crate::prefs::View;
@@ -35,6 +36,15 @@ pub(crate) type Scene = (&'static str, fn(&mut State));
 pub(crate) const SCENES: &[Scene] = &[
     ("starting", |_| {}),
     ("connect", connect),
+    ("connect-here", |s| {
+        connect(s);
+        s.connect.here = Some(crate::local::pretend_offer());
+    }),
+    ("local-starting", |s| {
+        let more = "1.2 GB of 3.1 GB, so that it can go back if the new version is no good";
+        crate::local::pretend(s, Some(Step { what: "Backing up the database".into(), more: Some(more.into()), part: Some(0.4) }));
+    }),
+    ("local-failed", |s| crate::local::pretend(s, None)),
     ("connect-looking", |s| {
         connect(s);
         s.connect.found.clear();

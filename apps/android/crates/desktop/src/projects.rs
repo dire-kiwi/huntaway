@@ -17,6 +17,7 @@ use crate::dialogs::{self, Ask};
 use crate::sidebar::{avatar, badges, key_chip, tally};
 use crate::state::{Over, State};
 use crate::theme::{self, type_};
+use crate::windows::{self, At};
 use crate::{icons, ui};
 
 /// Shows a project: its board, or its threads in the threads workspace.
@@ -313,6 +314,10 @@ pub fn menu(s: &State, host: &str, id: &str, [x, y]: [f32; 2], layer: &mut Vec<E
     } else {
         line("Hide from sidebar", "hide", marked(|m, p| set(&mut m.hidden, mark(p), true)))
     };
+    if let Some(profile) = profile_of(&s.board, host, &p.profile_id) {
+        let at = At::new(profile, Scope::Project { host: host.to_owned(), id: id.to_owned() });
+        menu = menu.item(line(windows::NEW, "window", move |s, _| windows::open(s, Some(&at))));
+    }
     let gone = p.clone();
     menu.item(hides).item(line("Archive…", "archive", move |s, _| archive(s, &gone))).build_overlay(&ui::kit(), layer);
 }

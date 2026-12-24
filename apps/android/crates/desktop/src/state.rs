@@ -22,6 +22,7 @@ use serde_json::{Value, json};
 
 use crate::action::Action;
 use crate::confirm::Confirm;
+use crate::local::place::Place;
 use crate::page::{self, Page, Stands};
 use crate::pick::{self, Pick};
 use crate::prefs::Prefs;
@@ -142,6 +143,8 @@ pub enum Over {
     Projects,
     /// A project's menu in the sidebar, by its host and id, where the pointer was.
     ProjectMenu(String, String, [f32; 2]),
+    /// The menu of a profile, by its name.
+    ProfileMenu(String, [f32; 2]),
     /// A group's, by its host and name.
     GroupMenu(String, String, [f32; 2]),
     /// The menu of a task that the sidebar lists: with a star, a reminder or in the inbox.
@@ -174,6 +177,8 @@ pub enum Phase {
     #[default]
     Starting,
     Connect,
+    /// The server of this computer starts, or didn't.
+    Local,
     Board,
 }
 
@@ -213,6 +218,9 @@ pub struct State {
     /// A text field's own menu (Linux has no native one).
     pub popup: Option<PopupMenuRequest>,
     pub connect: connect::Ui,
+    pub local: crate::local::Ui,
+    pub windows: crate::windows::Ui,
+    pub forwards: crate::forward::Forwards,
     pub sidebar: sidebar::Ui,
     pub inbox: inbox::Ui,
     pub setup: crate::setup::Ui,
@@ -280,9 +288,20 @@ impl State {
             return;
         }
         (self.look, self.prefs) = (kept.look, kept.prefs);
+        let named = || self.launched.then(Place::here).flatten()?.elsewhere;
         match kept.link {
+            _ if kept.here => self.use_this_computer(),
             Some(link) => self.use_board(link),
-            None => connect::enter(self),
+            // The Electron app's own setting, which is read again at each launch.
+            None if !self.passing
+                && let Some((url, token)) = named() =>
+            {
+                self.use_board(BoardLink { url, token })
+            }
+            None => {}
+        }
+        if self.phase == Phase::Starting {
+            connect::enter(self);
         }
     }
 
@@ -313,6 +332,7 @@ impl State {
             look: old.look,
             prefs: old.prefs,
             focused: old.focused,
+            local: old.local,
             waker: old.waker,
             passing: old.passing,
             launched: old.launched,
@@ -326,8 +346,9 @@ impl State {
     /// Keeps the link and the look for the next launch.
     pub fn keep(&self) {
         if !self.passing {
-            let link = (self.phase == Phase::Board).then(|| self.link.clone());
-            crate::keep::write(crate::keep::Kept { link, look: self.look, prefs: self.prefs.clone() });
+            let here = self.is_here();
+            let link = (self.phase == Phase::Board && !here).then(|| self.link.clone());
+            crate::keep::write(crate::keep::Kept { link, here, look: self.look, prefs: self.prefs.clone() });
         }
     }
 
@@ -628,7 +649,7 @@ impl State {
                 self.jobs.push(job);
             }
         }
-        changed |= connect::poll(self) | project::workflows::poll(self, tx) | analytics::poll(self, tx) | guide::poll(self, tx);
+        changed |= connect::poll(self) | crate::local::poll(self) | project::workflows::poll(self, tx) | analytics::poll(self, tx) | guide::poll(self, tx);
         changed |= self.copied.take_if(|(_, until)| *until <= now).is_some();
         crate::saved::follow(self, now, tx);
         let Some(client) = self.client.clone() else {

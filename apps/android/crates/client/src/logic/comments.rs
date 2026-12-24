@@ -116,6 +116,21 @@ impl Review {
         self.comments.is_empty() && self.drafts.is_empty()
     }
 
+    /// Adds those of another review of the same changes.
+    pub fn join(&mut self, other: Self) {
+        for c in other.comments {
+            if !self.comments.iter().any(|had| had.note == c.note && had.on == c.on) {
+                self.comments.push(Comment { id: self.fresh(), ..c });
+            }
+        }
+        for d in other.drafts {
+            if !self.drafts.iter().any(|had| had.note == d.note && had.on == d.on) {
+                // What it changes is under another id now.
+                self.drafts.push(Draft { id: self.fresh(), of: None, ..d });
+            }
+        }
+    }
+
     /// An id that none of them has.
     fn fresh(&self) -> String {
         let used = |id: &str| self.comments.iter().any(|c| c.id == id) || self.drafts.iter().any(|d| d.id == id);

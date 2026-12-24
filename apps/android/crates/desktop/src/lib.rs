@@ -32,6 +32,7 @@ mod document;
 mod film;
 mod flows;
 mod form;
+mod forward;
 mod frame;
 mod gallery;
 mod google;
@@ -44,6 +45,7 @@ mod keep;
 mod learn;
 mod links;
 mod list;
+mod local;
 mod log;
 mod markdown;
 mod memory;
@@ -85,8 +87,10 @@ mod ui;
 mod usage;
 mod vt;
 mod vt_input;
+mod windows;
 
 use std::ffi::OsStr;
+use std::time::Duration;
 
 use huntaway_client::BoardLink;
 use huntaway_client::logic::connect::parse_board_link;
@@ -94,8 +98,15 @@ use rune::{App, AppSpec, Tx};
 use state::State;
 
 pub(crate) const SIZE: (f32, f32) = (1440.0, 900.0);
+/// What the system knows the app by.
+const ID: &str = "nz.dire.huntaway.desktop";
 /// Where a link to a board can be handed to the app, token and all, for this launch only: nothing of it is kept.
 const BOARD: &str = "HUNTAWAY_BOARD";
+/// What a new window shows first (`windows.rs`).
+const AT: &str = "HUNTAWAY_AT";
+
+/// For this computer's server to stop in, once the last window is closed.
+const STOP: Duration = Duration::from_secs(12);
 
 fn now() -> i64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as i64)
@@ -128,7 +139,7 @@ fn handed(link: &OsStr) -> Result<BoardLink, String> {
 pub fn start() {
     // Rune's flags (`--scene`, `--snap`): what they draw is made up, so nothing kept is read and no board is looked for.
     let drawing = std::env::args().skip(1).any(|arg| arg.starts_with("--"));
-    let app = app().app_id("nz.dire.huntaway.desktop").on_quit(|s: &mut State, _| saved::quit(s));
+    let app = app().app_id(ID).on_quit(|s: &mut State, _| saved::quit(s)).on_quit_cleanup(STOP, |s, done, _| local::release(s, move || done.finish()));
     let handle = app.handle();
     // Read after the first frame: a slow store never holds the launch up, and scenes never look at it.
     app.on_ready(move |_| {
@@ -143,7 +154,10 @@ pub fn start() {
                 crate::notify::begin(s, clicks);
                 s.begin_with(link);
             }),
-            None => keep::read(move |kept| {
+            None => keep::read(move |mut kept| {
+                if let Some(at) = windows::At::given() {
+                    at.put(&mut kept.prefs);
+                }
                 let written = saved::read();
                 handle.update(move |s, _| {
                     s.launch();

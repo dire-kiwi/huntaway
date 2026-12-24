@@ -5,6 +5,7 @@ use huntaway_client::{BoardLink, FoundBoard, Search};
 use rune::tok::TextStyle;
 use rune::{El, TextEdit, Tx, col, row, spacer, text};
 
+use crate::local::{self, Offer};
 use crate::state::{Phase, State};
 use crate::theme::{self, type_};
 use crate::ui::{self, Kind, Look};
@@ -20,6 +21,8 @@ pub enum Way {
 pub struct Ui {
     search: Option<Search>,
     pub found: Vec<FoundBoard>,
+    /// The board of this computer, which needs no PIN.
+    pub here: Option<Offer>,
     pub looking: bool,
     /// The host of the found board whose PIN is asked for.
     pub open: Option<String>,
@@ -33,7 +36,7 @@ pub struct Ui {
 /// Starts the screen, with a search.
 pub fn enter(s: &mut State) {
     s.phase = Phase::Connect;
-    s.connect = Ui::default();
+    s.connect = Ui { here: local::offer(s), ..Ui::default() };
     look(s);
 }
 
@@ -105,7 +108,9 @@ pub fn view(s: &State) -> El {
         .gap(12.0)
         .child(ui::icon(&crate::icons::HUNTAWAY, 32.0, theme::accent()))
         .child(text("Connect a board").role("heading").font(TextStyle::new(20.0, 600.0)).color(theme::fg()));
-    let body = col().w(460.0).max_w_full().gap(18.0).py(64.0).child(title).child(on_this_network(s)).child(ui::line()).child(by_address(s));
+    let here = s.connect.here.iter().flat_map(|offer| [local::offered(offer), ui::line().key("connect/here-line")]);
+    let body = col().w(460.0).max_w_full().gap(18.0).py(64.0).child(title).children(here);
+    let body = body.child(on_this_network(s)).child(ui::line()).child(by_address(s));
     ui::scroller("connect/scroll").h_full().items_center().px(20.0).child(body)
 }
 

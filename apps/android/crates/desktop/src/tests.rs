@@ -31,6 +31,7 @@ mod replies;
 mod routines;
 mod settings;
 mod talk;
+mod windows;
 mod workflow;
 mod write;
 
@@ -1341,6 +1342,30 @@ fn until(rt: &mut Runtime<State>, wakes: &Receiver<()>, what: &str, mut there: i
     }
 }
 
+/// With `HUNTAWAY_DESKTOP_DIR`, `HUNTAWAY_DATA_DIR`, `HUNTAWAY_PORT` and `HUNTAWAY_SERVER_BIN` of its own: the places it
+/// has without them are a real board's.
+#[test]
+#[ignore = "starts a server"]
+fn this_computers_server_is_started_and_stopped() {
+    let place = crate::local::place::Place::here().expect("a home");
+    let scratch = std::env::temp_dir();
+    assert!(place.data.starts_with(&scratch) && place.config.starts_with(&scratch) && place.port != crate::local::place::PORT, "that is a real board");
+    let mut rt = app("connect");
+    let (tx, wakes) = channel();
+    rt.state.waker = Some(Arc::new(move || tx.send(()).unwrap_or_default()));
+    (rt.state.launched, rt.state.passing) = (true, true);
+    rt.state.connect.here = crate::local::offer(&rt.state);
+    settle(&mut rt);
+    click(&mut rt, "local/use");
+    assert!(shows(&rt, "Huntaway"));
+    until(&mut rt, &wakes, "board", |rt| rt.state.phase == Phase::Board && rt.state.board.loaded);
+    assert!(rt.state.is_here() && std::net::TcpStream::connect(("127.0.0.1", place.port)).is_ok());
+    let (tell, told) = channel();
+    crate::local::release(&mut rt.state, move || tell.send(()).unwrap_or_default());
+    assert!(told.recv_timeout(Duration::from_secs(20)).is_ok());
+    assert!(std::net::TcpStream::connect(("127.0.0.1", place.port)).is_err(), "it still listens");
+}
+
 /// `eval "$(scripts/test-server.sh --seed --demo --fake-claude)"`, then
 /// `HUNTAWAY_TEST_PIN=$(huntaway rpc hub.devices.startPairing | jq -r .pin) cargo test -p huntaway-desktop real_board -- --ignored`.
 #[test]
@@ -1609,6 +1634,20 @@ fn an_archived_task_comes_back_as_it_is_opened_and_moved() {
     settle(&mut rt);
     choose(&mut rt, "move", "move/To do");
     assert_eq!(patches(&calls)[0].1["status"], "todo");
+}
+
+#[test]
+fn a_lasting_thread_stays_in_its_project_and_an_assistants_is_not_deleted() {
+    let mut rt = app("board");
+    let mut has = |kind: Option<&str>| {
+        rt.state.over = None;
+        change(&mut rt.state, "t-178", |t| t.task_type = kind.map(str::to_owned));
+        settle(&mut rt);
+        rt.state.over = Some(Over::CardMenu(task_ref("t-178"), [700.0, 300.0]));
+        settle(&mut rt);
+        (shows(&rt, "Move to project…"), shows(&rt, "Delete…"))
+    };
+    assert_eq!([has(None), has(Some("pen")), has(Some("assistant"))], [(true, true), (false, true), (false, false)]);
 }
 
 #[test]

@@ -76,6 +76,8 @@ pub struct Prefs {
     /// What is left of the logins' plans isn't shown in the sidebar.
     pub hides_usage: bool,
     pub notify: notify::Settings,
+    /// How many steps larger everything is than it is at first.
+    pub zoom: i8,
     /// The keys that were changed.
     pub keys: shortcuts::Changed,
 }

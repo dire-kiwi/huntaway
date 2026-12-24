@@ -1,6 +1,9 @@
 //! What goes on beside a task's agent: commands in its background and the servers it left listening
 //! (apps/web/src/components/task/thread/Background.tsx).
 
+use std::path::PathBuf;
+
+use huntaway_client::Pending;
 use huntaway_client::logic::board::epoch_ms;
 use huntaway_client::logic::kanban::duration;
 use huntaway_client::model::{BackgroundItem, Task, TaskServer};
@@ -8,7 +11,9 @@ use rune::{El, Icon, Tx, col, row, text};
 use serde_json::json;
 
 use crate::action::Action;
+use crate::forward::Of;
 use crate::state::{State, TaskRef};
+use crate::task::{Here, Shared};
 use crate::theme::{self, type_};
 use crate::{badges, icons, task, ui};
 
@@ -60,6 +65,66 @@ fn line(key: String, glyph: &'static Icon, said: Vec<El>, help: String, does: Ve
         .child(ui::icon(glyph, 12.0, theme::muted()))
         .child(row().w(0.0).grow(1.0).gap(5.0).help(help).children(said))
         .children(does)
+}
+
+/// Makes the shared server one of this computer's, and opens it.
+fn share_with(s: &mut State, t: &TaskRef, address: String, port: u16) {
+    let shared = Shared { port, command: format!("tailcat forward {address} {port}"), here: Here::Not };
+    if !s.launched {
+        s.task.shared = Some(shared);
+        return;
+    }
+    s.task.shared = Some(Shared { here: Here::Starting, ..shared });
+    let (forwards, of) = (s.forwards.clone(), Of { board: s.link.url.clone(), host: t.host.clone(), port });
+    let (tell, pending) = Pending::<Result<String, String>>::channel();
+    let wake = s.wake();
+    let _started = rune::task::spawn("forward", move || {
+        let bin = std::env::var_os("HUNTAWAY_TAILCAT").filter(|bin| !bin.is_empty()).map(PathBuf::from);
+        let _gone = tell.send(Ok(forwards.forward(&of, &address, bin, &crate::local::path())));
+        wake();
+    });
+    s.when(pending, move |s, answer, tx| {
+        let Some(shared) = s.task.shared.as_mut().filter(|shared| shared.port == port) else { return };
+        shared.here = match answer {
+            Ok(Ok(url)) => {
+                let _opened = tx.open_url(&url);
+                Here::At(url)
+            }
+            Ok(Err(why)) => Here::Failed(why),
+            Err(why) => Here::Failed(why.text),
+        };
+    });
+}
+
+/// Where a shared server is reached.
+fn shared_with(shared: &Shared) -> El {
+    let dim = |said: String| text(said).font(type_::SMALL).color(theme::faint());
+    let port = shared.port;
+    let body = col().key("shared").w_full().pl(20.0).gap(4.0);
+    let why = match &shared.here {
+        Here::Starting => return body.child(dim("Forwarding it here with tailcat…".into()).role("status")),
+        Here::At(url) => {
+            let link = badges::link(
+                format!("server/here/{port}"),
+                url.clone(),
+                url,
+                format!("Open {url}"),
+                vec![text(url.clone()).font(type_::SMALL).color(theme::accent())],
+            );
+            return body.child(row().items_center().gap(6.0).child(dim("Forwarded here with tailcat:".into())).child(link));
+        }
+        Here::Failed(why) => Some(ui::error_text(why).key("why")),
+        Here::Not => None,
+    };
+    let copies = shared.command.clone();
+    let how = format!(
+        "Run this on the computer to reach it from, with tailcat, then open localhost:{port} there. The address is a key to the server: keep it to \
+         yourself."
+    );
+    let copy = small_button(format!("server/copy/{port}"), "Copy", &icons::COPY, false, "Copy the command")
+        .on_press(move |_: &mut State, tx: &mut Tx| tx.copy(copies.clone()));
+    let code = text(shared.command.clone()).font(type_::KEY).color(theme::muted()).w(0.0).grow(1.0).truncate().help(shared.command.clone());
+    body.children(why).child(dim(how).w_full().wrap()).child(row().w_full().items_center().gap(8.0).child(code).child(copy))
 }
 
 /// The strip over the composer.
@@ -114,9 +179,12 @@ pub fn banner(s: &State, t: &TaskRef, task: &Task) -> Option<El> {
             let help = format!("Share this server with tailcat, so that it's localhost:{port} on this computer too, wherever the board's host is");
             small_button(key.clone(), "Forward port", &icons::CABLE, busy && off == Some(key.as_str()), &help).on_press(move |s: &mut State| {
                 s.task.doing = Some(key.clone());
+                let of = who.clone();
                 task::act(s, &who, "background", "tasks.forwardServer", json!({ "id": who.id, "port": port }), move |s, answer| {
-                    let share = answer.and_then(|a| Some(format!("tailcat forward {} {}", a["address"].as_str()?, a["port"].as_u64()?)));
-                    s.task.shared = share.map(|command| (port, command));
+                    let share = answer.and_then(|a| Some((a["address"].as_str()?.to_owned(), u16::try_from(a["port"].as_u64()?).ok()?)));
+                    if let Some((address, port)) = share {
+                        share_with(s, &of, address, port);
+                    }
                 });
             })
         });
@@ -126,17 +194,7 @@ pub fn banner(s: &State, t: &TaskRef, task: &Task) -> Option<El> {
             s.task.doing = Some(key.clone());
             task::act(s, &who, "background", "tasks.stopServer", json!({ "id": who.id, "port": port }), |_, _| {});
         });
-        let shared = s.task.shared.as_ref().filter(|(of, _)| *of == port && server.forwarded.is_some()).map(|(_, command)| {
-            let copies = command.clone();
-            let how = format!(
-                "Run this on the computer to reach it from, with tailcat, then open localhost:{port} there. The address is a key to the server: keep it to \
-                 yourself."
-            );
-            let copy = small_button(format!("server/copy/{port}"), "Copy", &icons::COPY, false, "Copy the command")
-                .on_press(move |_: &mut State, tx: &mut Tx| tx.copy(copies.clone()));
-            let code = text(command.clone()).font(type_::KEY).color(theme::muted()).w(0.0).grow(1.0).truncate().help(command.clone());
-            col().key("shared").w_full().pl(20.0).gap(4.0).child(dim(how).w_full().wrap()).child(row().w_full().items_center().gap(8.0).child(code).child(copy))
-        });
+        let shared = s.task.shared.as_ref().filter(|shared| shared.port == port && server.forwarded.is_some()).map(shared_with);
         let does = std::iter::once(open).chain(forward).chain([stop]).collect();
         col().key(format!("server/{port}")).w_full().gap(6.0).child(line("line".into(), &icons::GLOBE, said, help, does)).children(shared)
     });

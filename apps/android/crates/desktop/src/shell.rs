@@ -9,8 +9,8 @@ use rune_kit::Menu;
 use crate::page::{self, Page, Stands};
 use crate::state::{Over, Phase, State, Top};
 use crate::{
-    analytics, board, changes, code, compare, connect, controls, dialogs, gallery, guide, inbox, learn, new_task, pens, plugins, project, projects, requests,
-    settings, setup, sidebar, stack, task, theme, ui,
+    analytics, board, changes, code, compare, connect, controls, dialogs, gallery, guide, inbox, learn, local, new_task, pens, plugins, project, projects,
+    requests, settings, setup, sidebar, stack, task, theme, ui, windows,
 };
 use huntaway_client::logic::shortcuts::{self, Shortcut};
 use huntaway_client::model::Status;
@@ -49,6 +49,7 @@ pub fn hand_busy(tx: &mut Tx) -> bool {
 
 pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     s.reads.begin_drawing();
+    cx.zoom(windows::zoom(&s.prefs));
     crate::markdown::begin_drawing(s);
     theme::set(theme::Look { dark: s.look.is_dark(cx.system_dark()), tint: settings::profiles::tint(s) });
     let root = el().key("app").w_full().h_full().fill(theme::bg()).font(theme::type_::BODY);
@@ -61,6 +62,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     let body = match s.phase {
         Phase::Starting => col().w_full().h_full().center().child(ui::spinner(22.0, theme::accent())),
         Phase::Connect => connect::view(s),
+        Phase::Local => local::view(s),
         Phase::Board => whole(s, cx, &mut layer),
     };
     if let Some(request) = &s.popup {
@@ -141,6 +143,7 @@ fn whole(s: &State, cx: &mut Cx<State>, layer: &mut Vec<El>) -> El {
         Some(Over::Projects) => layer.push(projects::search_view(s)),
         Some(Over::ProjectMenu(host, id, at)) => projects::menu(s, host, id, *at, layer),
         Some(Over::GroupMenu(host, name, at)) => projects::group_menu(s, host, name, *at, layer),
+        Some(Over::ProfileMenu(name, at)) => sidebar::profile_menu(name, *at, layer),
         Some(Over::MarkedMenu(t, at)) => inbox::menu(s, t, *at, layer),
         Some(Over::NewTask) => layer.push(new_task::view(s, height)),
         Some(Over::AppMenu) => sidebar::app_menu(s, layer),
@@ -170,6 +173,9 @@ fn whole(s: &State, cx: &mut Cx<State>, layer: &mut Vec<El>) -> El {
 
 /// The web board's keys (apps/web/src/shortcuts.ts), for what is here. None of them while a text field is typed in.
 pub fn on_key(s: &mut State, k: &KeyEvent, tx: &mut Tx) -> bool {
+    if windows::on_key(s, k, tx) {
+        return true;
+    }
     if s.phase != Phase::Board {
         return false;
     }

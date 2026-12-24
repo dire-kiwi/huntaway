@@ -143,8 +143,26 @@ pub struct Ui {
     pub toggled: HashSet<String>,
     /// Which of its background's buttons was pressed last, by its key.
     pub doing: Option<String>,
-    /// A server that was shared, by its port, and the command that reaches it.
-    pub shared: Option<(u16, String)>,
+    /// A server that was shared.
+    pub shared: Option<Shared>,
+}
+
+/// A server of the open task that was shared with tailcat.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Shared {
+    pub port: u16,
+    /// What reaches it from any computer.
+    pub command: String,
+    pub here: Here,
+}
+
+/// Whether a shared server is reached on this computer.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Here {
+    Not,
+    Starting,
+    At(String),
+    Failed(String),
 }
 
 impl Ui {

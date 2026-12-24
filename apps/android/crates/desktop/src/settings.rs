@@ -391,6 +391,8 @@ pub fn help_view(anchor: &str, label: &str, said: &str) -> El {
     let parts = said.split('\n').map(|p| text(p.to_owned()).font(TextStyle::new(12.5, 400.0).lh(18.0)).color(theme::fg()).w_full().wrap());
     let card =
         ui::popover("help", anchor, Side::Bottom, Align::Start, 320.0).role("dialog").label(format!("About {label}")).padding(12.0).gap(8.0).children(parts);
+    let more = (label == "Workflows").then(|| crate::guide::link("help/guide", "Workflows in the guide", "workflows", "").self_start());
+    let card = card.children(more);
     if ui::covered() { card } else { card.modal_tx(true, State::close_top) }
 }
 

@@ -12,6 +12,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use super::{Dialog, Heading, act, bar, busy, faint, going, link, open, panel as page, part, refused, shut, warning};
+use crate::local::said::Step;
 use crate::reads::Got;
 use crate::state::State;
 use crate::theme::{self, type_};
@@ -614,12 +615,14 @@ fn steps(asked: &Asked) -> &'static [(&'static str, &'static str)] {
     }
 }
 
-fn progress(asked: &Asked, job: &Job, down: bool) -> El {
+/// `starts` is what a server of this computer says as it comes back.
+fn progress(asked: &Asked, job: &Job, down: bool, starts: Option<&Step>) -> El {
     let all = steps(asked);
     let now = if down { "waiting" } else { job.phase.as_str() };
     let at = all.iter().position(|(id, _)| *id == now).unwrap_or(0);
     let to = asked.to.as_ref().filter(|_| asked.way == Way::Release).map_or_else(|| "the release".to_owned(), |v| format!("v{v}"));
     let (what, more) = match now {
+        "waiting" if let Some(step) = starts => (format!("{}…", step.what), step.more.as_deref().unwrap_or_default()),
         "starting" if asked.way == Way::Update => ("Fetching the update…".to_owned(), ""),
         "downloading" => (format!("Downloading {to}…"), ""),
         "verifying" => ("Checking the download…".into(), "Its sha256, and what it holds"),
@@ -768,7 +771,7 @@ pub fn restart_view(s: &State, host: &str) -> El {
             if job.failed() {
                 body.push(ui::error_text(&phase(&job.phase)).key("failed"));
             } else {
-                body.push(progress(asked, job, is_down(s, host)));
+                body.push(progress(asked, job, is_down(s, host), crate::local::starting(s).filter(|_| s.board.local_host_id.as_deref() == Some(host))));
             }
             if s.settings.server.watching.get(host).is_some_and(|w| w.late) {
                 body.push(

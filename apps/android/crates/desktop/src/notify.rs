@@ -14,8 +14,9 @@ use rune_notify::{Click, Identity, Notification};
 use serde_json::Value;
 
 use crate::state::{State, TaskRef};
+use crate::windows;
 
-const APP: &str = "nz.dire.huntaway.desktop";
+use crate::ID as APP;
 /// At most one sound in so many milliseconds.
 const QUIET: i64 = 1_000;
 
@@ -121,7 +122,7 @@ fn present(s: &mut State, t: &TaskRef, task: &Task, e: Event) {
     let set = s.prefs.notify;
     let looked_at = s.focused && s.open.as_ref() == Some(t);
     let moved = s.notify.moved.get(t).is_some_and(|(to, at)| *to == e.status() && crate::now() - at < MOVED);
-    if !set.wants(e) || looked_at || moved {
+    if !set.wants(e) || looked_at || moved || !windows::speaks(s) {
         return;
     }
     if set.mode.sounds() {

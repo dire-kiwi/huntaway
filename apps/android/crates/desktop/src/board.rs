@@ -7,6 +7,7 @@ use std::sync::Arc;
 
 use huntaway_client::logic::badges::resolution_label;
 use huntaway_client::logic::board::{agent_waiting, iso, status_label, unread_in_review};
+use huntaway_client::logic::details::Facts;
 use huntaway_client::logic::details::key_list;
 use huntaway_client::logic::kanban::{self, Columns, QUEUE, Scope, drop_position, duration, is_archived, time_ago};
 use huntaway_client::logic::query::{Query, Sort};
@@ -1144,12 +1145,16 @@ pub fn card_menu(s: &State, t: &TaskRef, [x, y]: [f32; 2], layer: &mut Vec<El>) 
         menu = menu.item(sub_menu(s, "Pen", "pen", Some(&icons::FENCE), pens));
     }
     menu = menu.separator().item(menu_icon(MenuItem::new("Set title…").key("title"), &icons::PENCIL).on_select_tx(asks(Ask::Title(t.clone()))));
-    if task.kind == "task" {
+    let facts = Facts::of(task);
+    if task.kind == "task" && !facts.lasting {
         menu = menu.item(menu_icon(MenuItem::new("Move to project…").key("project"), &icons::FOLDER_INPUT).on_select_tx(asks(Ask::Move(t.clone()))));
     }
-    menu.separator()
-        .item(menu_icon(MenuItem::new("Delete…").key("delete").danger(true), &icons::TRASH_2).on_select_tx(asks(Ask::Delete(t.clone()))))
-        .build_overlay(&ui::kit(), layer);
+    // An assistant's thread goes with its profile or project.
+    if !facts.assistant {
+        let delete = menu_icon(MenuItem::new("Delete…").key("delete").danger(true), &icons::TRASH_2);
+        menu = menu.separator().item(delete.on_select_tx(asks(Ask::Delete(t.clone()))));
+    }
+    menu.build_overlay(&ui::kit(), layer);
 }
 
 fn named(task: &Task) -> String {

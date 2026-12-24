@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::scenes::AGENT;
+use crate::task::{Here, Shared};
 
 fn t() -> TaskRef {
     task_ref(TASK)
@@ -105,7 +106,13 @@ fn a_server_on_another_computer_is_shared_with_this_one() {
     settle(&mut rt);
     click(&mut rt, "server/forward/5173");
     assert_eq!(called(&calls, "tasks.forwardServer"), [json!({ "id": TASK, "port": 5173 })]);
-    assert_eq!(rt.state.task.shared, Some((5173, "tailcat forward feed 5173".into())));
+    assert_eq!(rt.state.task.shared, Some(Shared { port: 5173, command: "tailcat forward feed 5173".into(), here: Here::Not }));
+    // The board has said that it is shared.
+    rt.state.client = None;
+    change(&mut rt.state, TASK, |t| t.servers[0].forwarded = Some("feed".into()));
+    rt.state.task.shared = Some(Shared { port: 5173, command: String::new(), here: Here::At("http://127.0.0.1:5173/".into()) });
+    settle(&mut rt);
+    assert!(shows(&rt, "Forwarded here with tailcat:") && shows(&rt, "http://127.0.0.1:5173/"));
     // One that listens on every address is reached where the board is; one that doesn't isn't.
     let servers = &rt.state.task(&t()).unwrap().servers;
     let at: Vec<String> = servers.iter().map(|s| crate::background::address(s, &rt.state.link.url)).collect();
@@ -353,8 +360,9 @@ fn googles_set_up_is_gone_through_and_the_request_looks_again() {
     assert!(shows(&rt, "Connected as sam@example.com") && !shows(&rt, "How to connect"));
     click(&mut rt, "google/check");
     assert_eq!(called(&calls, "assistant.google").last().unwrap()["check"], true);
-    click(&mut rt, "google/done");
+    click(&mut rt, "google/settings");
     assert_eq!(called(&calls, "threads.checkConnection"), [json!({ "task_id": TASK, "request_id": "legacy:44" })]);
+    assert_eq!((&rt.state.page, &rt.state.over), (&crate::page::Page::Settings(crate::settings::Tab::Assistant), &None));
 }
 
 #[test]

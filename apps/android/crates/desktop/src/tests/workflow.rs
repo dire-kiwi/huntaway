@@ -335,3 +335,12 @@ fn a_column_has_no_prompt_where_nobody_is_told_anything() {
     let work = step(&made(&calls).1, "work");
     assert_eq!((work.said("status"), work.said("prompt"), work.more.get("done_when")), ("needs_attention", "", None));
 }
+
+#[test]
+fn the_help_leads_to_the_guide() {
+    let mut rt = app("project-workflows");
+    click(&mut rt, "help/Workflows");
+    click(&mut rt, "help/guide");
+    assert_eq!(rt.state.page, crate::page::Page::Guide("workflows".into()));
+    assert!(rt.state.top.is_empty());
+}

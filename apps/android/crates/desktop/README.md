@@ -8,7 +8,8 @@ it says and what its keys do.
 
 ![The board, here and on the web](screenshots/board.webp)
 
-It connects to a board that runs already, as the phone app does; it starts no server.
+It connects to a board that runs already, as the phone app does, or finds this computer's own and starts its server when
+it doesn't run, as the Electron app does.
 
 ```
 src/lib.rs         the window and what runs once it is up
@@ -35,6 +36,8 @@ src/learn.rs       the subjects that are learnt, in src/learn/; gallery.rs a pro
 src/notify.rs      the system's notifications
 src/saved.rs       what is written and not sent, in a file only you can read, for the next launch
 src/connect.rs     finding a board and pairing with it; keep.rs keeps its link in the system's keyring
+src/local.rs       this computer's server: found, started, watched and stopped, in src/local/
+src/windows.rs     more windows, the zoom and full screen; forward.rs, a port of another computer's made one of this
 src/ui.rs          the building blocks; theme.rs the colours, icons.rs the icons (Lucide's, assets/LICENSE-lucide)
 src/scenes.rs      the app's states on a made-up board, for pictures and tests
 ```
@@ -63,6 +66,26 @@ A board that is paired with is kept in the system's keyring. One given in `HUNTA
 server, whose address and token `scripts/test-server.sh --seed --demo --fake-claude` prints. One that
 can't be read, or is empty, is said on the connect screen: the app never opens the kept board instead.
 
+### This computer's board
+
+"Use this computer's board" on the connect screen is remembered: the app then finds the server at each launch or starts
+it, with what the Electron app starts it with. Both read `desktop.json` in `~/.config/huntaway-effect` (`port`,
+`dataDir`, `host`, `serverBin`, `serverUrl` and `token`, `skipDbBackup`), and `HUNTAWAY_PORT` and `HUNTAWAY_DATA_DIR` go
+before it. The server is, in turn, `HUNTAWAY_SERVER_BIN`; an update in the data folder or the one the app was packed
+with; and that of the checkout the app was built in.
+
+**Without those it is the real board, on port 7879 and in `~/.local/share/huntaway-effect`.** To try it, set
+`HUNTAWAY_DESKTOP_DIR`, `HUNTAWAY_DATA_DIR` and `HUNTAWAY_PORT` to others.
+
+The server outlives the window that started it and stops with the last one that uses it. Agents go on without it.
+`native-server.log` beside `desktop.json` has what it said, its token too, so only you can read it.
+
+### Packing it
+
+`scripts/desktop.sh` builds it optimised and makes a tarball of the program, its icon and its menu entry, with a server
+of [scripts/package-server.sh](../../../../scripts/package-server.sh) inside when `--server` names one. It isn't part
+of a release yet, and doesn't update itself: the server it carries does, as with the Electron app.
+
 On Linux it needs a GPU driver for Vulkan and, to build, nothing but Rust and a C compiler.
 
 ## Its keys
@@ -70,6 +93,8 @@ On Linux it needs a GPU driver for Vulkan and, to build, nothing but Rust and a 
 The web board's, for what is here: `c` New task, `/` search tasks, `g` or Ctrl+K go to a project, `p` and `P` the next
 and the last profile, `1`–`9` answer the question that waits, Escape closes what is open. In the composer, Enter sends,
 Shift+Enter starts a line, Alt+Enter queues, and Shift+Tab changes the permission mode.
+
+Ctrl+Shift+N opens a window, Ctrl+`=`, Ctrl+`-` and Ctrl+0 change the size of everything, and F11 fills the screen.
 
 In Changes, `j` and `k` go from file to file, `t` finds one, `n` comments on the picked lines, `|` puts the diff side by
 side, and Escape goes back to all the files. After a click in the diff the arrow keys move a line at a time, and Enter
@@ -94,12 +119,18 @@ Shift+Insert paste, and Shift+Page Up and Page Down scroll it. Hold Shift to sel
   in `src/tests/panes.rs` opens a task's terminal and its browser; it signs in with the board's token, as a paired
   device may use neither.
 
+- `this_computers_server_is_started_and_stopped`, also in `src/tests.rs`, starts the checkout's server in a folder and on
+  a port of its own.
+
 `screenshots/` has the same test board in this app and the web app: the board, a thread, and each kind of request.
 
 ## What differs from the web app
 
 The triage view, a placeholder on the web, isn't here. Of what is:
 
+- The Electron app opens this computer's board by itself. This one asks the first time, for it can use another's.
+- Each window is a process. The first of those on a board shows its notifications, and what is written in a window and
+  not sent stays in that window, until a later launch has it.
 - It has a light look. The web app is dark only. "This app" at the foot of the sidebar picks it.
 - Search lists what it finds in a menu under its field.
 - The board has no lasso. A stack's card is dragged by its tasks, not by the notes on

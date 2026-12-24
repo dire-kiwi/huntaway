@@ -14,12 +14,13 @@ use serde_json::{Value, json};
 use crate::prefs::Prefs;
 use crate::state::Look;
 
-const SERVICE: &str = "nz.dire.huntaway.desktop";
 const ACCOUNT: &str = "board";
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Kept {
     pub link: Option<BoardLink>,
+    /// The board is that of this computer, whose link its server says.
+    pub here: bool,
     pub look: Look,
     pub prefs: Prefs,
 }
@@ -34,7 +35,8 @@ fn lock<T>(of: &Mutex<T>) -> MutexGuard<'_, T> {
 
 /// Reads what was kept and hands it to `then`, on another thread.
 pub fn read(then: impl FnOnce(Kept) + Send + 'static) {
-    let _started = task::spawn("kept-read", move || then(Credentials::system().read(SERVICE).ok().flatten().map_or_else(Kept::default, |c| parse(c.secret()))));
+    let _started =
+        task::spawn("kept-read", move || then(Credentials::system().read(crate::ID).ok().flatten().map_or_else(Kept::default, |c| parse(c.secret()))));
 }
 
 pub fn write(kept: Kept) {
@@ -44,13 +46,13 @@ pub fn write(kept: Kept) {
         let Some(kept) = lock(&NEWEST).take() else { return };
         let store = Credentials::system();
         // A computer that can't keep the link asks for it again at the next launch.
-        let _kept = if kept == Kept::default() { store.delete(SERVICE).map(|_| ()) } else { store.write(SERVICE, ACCOUNT, said(&kept).as_bytes()) };
+        let _kept = if kept == Kept::default() { store.delete(crate::ID).map(|_| ()) } else { store.write(crate::ID, ACCOUNT, said(&kept).as_bytes()) };
     });
 }
 
 fn said(kept: &Kept) -> String {
     let link = kept.link.as_ref().map(|l| json!({ "url": l.url, "token": l.token }));
-    json!({ "link": link, "look": kept.look.name(), "board": kept.prefs }).to_string()
+    json!({ "link": link, "here": kept.here, "look": kept.look.name(), "board": kept.prefs }).to_string()
 }
 
 fn parse(secret: &[u8]) -> Kept {
@@ -61,6 +63,7 @@ fn parse(secret: &[u8]) -> Kept {
     prefs.keys = shortcuts::sound(prefs.keys);
     Kept {
         link: text(&link["url"]).zip(text(&link["token"])).map(|(url, token)| BoardLink { url, token }),
+        here: said["here"] == true,
         look: Look::named(said["look"].as_str().unwrap_or("")),
         prefs,
     }
@@ -74,6 +77,7 @@ mod tests {
     fn reads_back_what_it_wrote_and_nothing_from_rubbish() {
         let kept = Kept {
             link: Some(BoardLink { url: "http://10.0.0.2:7879".into(), token: "a\"b".into() }),
+            here: true,
             look: Look::Light,
             prefs: Prefs { backlog: true, pen: [("Work".into(), "launch".into())].into(), ..Prefs::default() },
         };

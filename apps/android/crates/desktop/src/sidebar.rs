@@ -20,6 +20,7 @@ use crate::learn::Whose;
 use crate::page::{PROJECT_ASSISTANTS, Page};
 use crate::state::{Look, Over, State, TaskRef};
 use crate::theme::{self, type_};
+use crate::windows::{self, At};
 use crate::{add_project, icons, inbox, learn, plugins, projects, ui};
 
 pub const WIDTH: f32 = 240.0;
@@ -332,7 +333,9 @@ pub fn view(s: &State) -> El {
             _ => format!("All of {name}'s tasks"),
         };
         let line = item(format!("profile/{name}"), name, on, avatar(name, active), status_bar(counts)).children(bar).help(help);
+        let of = to.clone();
         line.on_press(move |s: &mut State| s.switch(&to))
+            .on_secondary_press(move |s: &mut State, p: PointerPress, _: &mut Tx| s.over = Some(Over::ProfileMenu(of.clone(), [p.x, p.y])))
     });
     let inbox = shown.as_deref().map(|name| inbox::all(s, name)).unwrap_or_default();
     col()
@@ -450,6 +453,22 @@ pub fn foot(s: &State) -> El {
     col().w_full().padding(8.0).gap(4.0).children(crate::settings::server::offered(s)).child(row)
 }
 
+/// What can be done with a profile.
+pub fn profile_menu(name: &str, [x, y]: [f32; 2], layer: &mut Vec<El>) {
+    let closes = |s: &mut State, _: &mut Tx| {
+        if matches!(s.over, Some(Over::ProfileMenu(..))) {
+            s.over = None;
+        }
+    };
+    let at = At::new(name, Scope::Profile(name.to_owned()));
+    let opens = MenuItem::new(windows::NEW).key("window").on_select_tx(move |s: &mut State, tx: &mut Tx| {
+        s.close_over(tx);
+        windows::open(s, Some(&at));
+    });
+    let menu = Menu::new("profile-menu").label(name.to_owned()).at(x, y).open(true).min_width(180.0).on_close_tx(closes);
+    menu.focus_return(format!("profile/{name}")).item(opens).build_overlay(&ui::kit(), layer);
+}
+
 /// The app's own menu: how it looks, and leaving the board.
 pub fn app_menu(s: &State, layer: &mut Vec<El>) {
     let closes = |s: &mut State, _: &mut Tx| {
@@ -473,6 +492,12 @@ pub fn app_menu(s: &State, layer: &mut Vec<El>) {
             },
         ));
     }
+    let keys = |keys: &str| if cfg!(target_os = "macos") { keys.replace("Ctrl+", "⌘") } else { keys.to_owned() };
+    let new = MenuItem::new("New window").key("window").shortcut(keys("Ctrl+Shift+N")).on_select_tx(|s: &mut State, _: &mut Tx| {
+        s.over = None;
+        windows::open(s, None);
+    });
+    menu = menu.separator().item(new);
     let leave = MenuItem::new("Disconnect").key("disconnect").icon(&icons::LOG_OUT).danger(true);
     menu.separator().item(leave.on_select_tx(|s: &mut State, _: &mut Tx| s.over = Some(Over::Disconnect))).build_overlay(&ui::kit(), layer);
 }
@@ -719,13 +744,19 @@ pub fn step(s: &mut State, by: isize) {
 
 /// Asks before the board is left.
 pub fn disconnect(s: &State) -> El {
-    let said = format!("The app forgets {} and its token. The board itself, its tasks and its agents go on.", s.link.url);
+    let said = if s.is_here() {
+        "The app no longer opens this computer's board by itself, and stops its server unless another window uses it. The board, its tasks and its agents stay."
+            .to_owned()
+    } else {
+        format!("The app forgets {} and its token. The board itself, its tasks and its agents go on.", s.link.url)
+    };
     let footer = row()
         .w_full()
         .justify_end()
         .gap(8.0)
         .child(ui::button("disconnect/cancel", "Cancel", ui::Kind::Ghost, ui::Look::default()).on_press(State::close_over))
         .child(ui::button("disconnect/go", "Disconnect", ui::Kind::Danger, ui::Look::default()).autofocus().on_press(|s: &mut State| {
+            crate::local::release(s, || {});
             s.leave_board();
             s.keep();
         }));

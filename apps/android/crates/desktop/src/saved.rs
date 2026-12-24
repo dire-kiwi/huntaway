@@ -2,9 +2,10 @@
 //! with its files, the comments on its changes, and new tasks.
 
 use std::collections::BTreeMap;
+use std::fs::{DirBuilder, File, OpenOptions};
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, PoisonError};
+use std::sync::{Mutex, OnceLock, PoisonError};
 use std::time::Duration;
 
 use huntaway_client::logic::comments::Review;
@@ -18,7 +19,10 @@ use crate::state::{State, TaskRef};
 
 /// How long what is written can go unkept, in milliseconds.
 const EVERY: i64 = 500;
-const FILE: &str = "drafts.json";
+/// How many windows can keep what is written in each.
+const SLOTS: usize = 32;
+/// Which of the files is this window's: held as long as it is open.
+static SLOT: OnceLock<(usize, File)> = OnceLock::new();
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -61,6 +65,22 @@ impl Written {
         Self { messages: messages.collect(), comments, new_tasks: new_task::drafts(s) }
     }
 
+    /// Adds what another window had. What both wrote of one task stands one below the other.
+    fn add(&mut self, other: Self) {
+        for (of, theirs) in other.messages {
+            let ours = self.messages.entry(of).or_default();
+            if ours.text != theirs.text {
+                let between = if ours.text.is_empty() || theirs.text.is_empty() { "" } else { "\n\n" };
+                ours.text = format!("{}{between}{}", ours.text, theirs.text);
+            }
+            ours.files.extend(theirs.files.into_iter().filter(|f| !ours.files.contains(f)).collect::<Vec<_>>());
+        }
+        for (of, theirs) in other.comments {
+            self.comments.entry(of).or_default().join(theirs);
+        }
+        self.new_tasks.extend(other.new_tasks.into_iter().filter(|d| !self.new_tasks.contains(d)).collect::<Vec<_>>());
+    }
+
     /// Puts it back where it was written.
     pub fn put(self, s: &mut State) {
         for (of, m) in &self.messages {
@@ -96,16 +116,47 @@ pub fn follow(s: &mut State, now: i64, tx: &mut Tx) {
 }
 
 fn folder() -> Option<PathBuf> {
-    Some(AppDirs::new("nz.dire.huntaway.desktop")?.state().to_owned())
+    Some(AppDirs::new(crate::ID)?.state().to_owned())
 }
 
-/// Reads what was kept: slow, so not on the UI thread.
+/// Reads what was kept, and what windows that are closed now left: slow, so not on the UI thread.
 pub fn read() -> Written {
-    folder().map(|dir| read_in(&dir)).unwrap_or_default()
+    let Some(dir) = folder() else { return Written::default() };
+    let Some((slot, lock)) = (0..SLOTS).find_map(|n| Some((n, claim(&dir, n)?))) else { return Written::default() };
+    let had = gather(&dir, slot);
+    let _first = SLOT.set((slot, lock));
+    had
 }
 
-fn read_in(dir: &Path) -> Written {
-    std::fs::read(dir.join(FILE)).ok().and_then(|had| serde_json::from_slice(&had).ok()).unwrap_or_default()
+fn file(slot: usize) -> String {
+    if slot == 0 { "drafts.json".into() } else { format!("drafts-{}.json", slot + 1) }
+}
+
+/// Takes one of the files, unless another window has it.
+fn claim(dir: &Path, slot: usize) -> Option<File> {
+    folders(dir).ok()?;
+    let lock = options().open(dir.join(format!("{}.lock", file(slot)))).ok()?;
+    lock.try_lock().ok().map(|()| lock)
+}
+
+/// What `slot` has, with what is in the files that no window has, which go.
+fn gather(dir: &Path, slot: usize) -> Written {
+    let mut all = read_in(dir, slot);
+    for other in (0..SLOTS).filter(|n| *n != slot && dir.join(file(*n)).is_file()) {
+        let Some(_lock) = claim(dir, other) else { continue };
+        let theirs = read_in(dir, other);
+        let mut both = all.clone();
+        both.add(theirs);
+        if write_in(dir, slot, &both).is_ok() {
+            all = both;
+            let _gone = std::fs::remove_file(dir.join(file(other)));
+        }
+    }
+    all
+}
+
+fn read_in(dir: &Path, slot: usize) -> Written {
+    std::fs::read(dir.join(file(slot))).ok().and_then(|had| serde_json::from_slice(&had).ok()).unwrap_or_default()
 }
 
 /// The newest to keep, and the lock its writer holds: two saves in a row leave the second.
@@ -120,9 +171,9 @@ fn write(it: Written) {
 fn flush() {
     let _writing = WRITING.lock().unwrap_or_else(PoisonError::into_inner);
     let Some(it) = NEWEST.lock().unwrap_or_else(PoisonError::into_inner).take() else { return };
-    if let Some(dir) = folder() {
+    if let Some((dir, (slot, _))) = folder().zip(SLOT.get()) {
         // A disk that can't keep it changes nothing of what is being written.
-        let _kept = write_in(&dir, &it);
+        let _kept = write_in(&dir, *slot, &it);
     }
 }
 
@@ -138,27 +189,35 @@ pub fn quit(s: &mut State) {
     flush();
 }
 
-fn write_in(dir: &Path, it: &Written) -> std::io::Result<()> {
-    let to = dir.join(FILE);
+/// The folder, which only this person can look into, as its files.
+fn folders(dir: &Path) -> std::io::Result<()> {
+    let mut folders = DirBuilder::new();
+    folders.recursive(true);
+    #[cfg(unix)]
+    std::os::unix::fs::DirBuilderExt::mode(&mut folders, 0o700);
+    folders.create(dir)
+}
+
+fn options() -> OpenOptions {
+    let mut options = OpenOptions::new();
+    options.write(true).create(true);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+    options
+}
+
+fn write_in(dir: &Path, slot: usize, it: &Written) -> std::io::Result<()> {
+    let to = dir.join(file(slot));
     if *it == Written::default() {
         return match std::fs::remove_file(to) {
             Err(why) if why.kind() != std::io::ErrorKind::NotFound => Err(why),
             _ => Ok(()),
         };
     }
-    let (mut folders, mut options) = (std::fs::DirBuilder::new(), std::fs::OpenOptions::new());
-    folders.recursive(true);
-    options.write(true).create(true).truncate(true);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
-        folders.mode(0o700);
-        options.mode(0o600);
-    }
-    folders.create(dir)?;
+    folders(dir)?;
     // Whole or not at all, whatever happens in between.
-    let part = dir.join(format!("{FILE}.part"));
-    let mut file = options.open(&part)?;
+    let part = dir.join(format!("{}.part", file(slot)));
+    let mut file = options().truncate(true).open(&part)?;
     file.write_all(&serde_json::to_vec(it)?)?;
     file.sync_all()?;
     std::fs::rename(part, to)
@@ -180,19 +239,36 @@ mod tests {
         assert_eq!(is.messages.keys().collect::<Vec<_>>(), ["local/t1"], "nothing written isn't kept");
 
         let dir = std::env::temp_dir().join(format!("huntaway-drafts-{}", std::process::id()));
-        assert!(write_in(&dir, &is).is_ok());
+        assert!(write_in(&dir, 0, &is).is_ok());
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
-            assert_eq!(std::fs::metadata(dir.join(FILE)).map(|m| m.permissions().mode() & 0o777).ok(), Some(0o600));
+            assert_eq!(std::fs::metadata(dir.join(file(0))).map(|m| m.permissions().mode() & 0o777).ok(), Some(0o600));
         }
         let mut next = State::default();
-        read_in(&dir).put(&mut next);
+        read_in(&dir, 0).put(&mut next);
         assert_eq!(Written::of(&next), is);
 
-        assert!(write_in(&dir, &Written::default()).is_ok());
-        assert!(!dir.join(FILE).exists(), "a file of nothing isn't left behind");
-        assert_eq!(read_in(&dir), Written::default());
+        assert!(write_in(&dir, 0, &Written::default()).is_ok());
+        assert!(!dir.join(file(0)).exists(), "a file of nothing isn't left behind");
+        assert_eq!(read_in(&dir, 0), Written::default());
+        assert!(std::fs::remove_dir_all(dir).is_ok());
+    }
+
+    #[test]
+    fn each_window_has_a_file_and_what_a_closed_one_left_is_taken_over() {
+        let dir = std::env::temp_dir().join(format!("huntaway-slots-{}", std::process::id()));
+        let said = |text: &str| Written { messages: [("local/t1".to_owned(), Message { text: text.into(), files: Vec::new() })].into(), ..Written::default() };
+        let one = claim(&dir, 0);
+        assert!(one.is_some() && claim(&dir, 0).is_none(), "it is taken");
+        let two = claim(&dir, 1);
+        assert!(two.is_some() && write_in(&dir, 0, &said("one")).is_ok() && write_in(&dir, 1, &said("two")).is_ok());
+        assert_eq!(gather(&dir, 0), said("one"), "the second window is still there");
+        // As when its window is closed: a program that another test starts may have a copy of it for a moment.
+        assert!(two.is_some_and(|lock| lock.unlock().is_ok()));
+        assert_eq!(gather(&dir, 0), said("one\n\ntwo"));
+        assert!(!dir.join(file(1)).exists() && read_in(&dir, 0) == said("one\n\ntwo"));
+        assert_eq!(gather(&dir, 0), said("one\n\ntwo"), "and only once");
         assert!(std::fs::remove_dir_all(dir).is_ok());
     }
 }

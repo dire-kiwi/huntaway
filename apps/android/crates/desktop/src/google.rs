@@ -10,7 +10,9 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use crate::action::{self, Action};
+use crate::page::Page;
 use crate::reads::Got;
+use crate::settings::Tab;
 use crate::state::{Over, State, TaskRef};
 use crate::theme::{self, type_};
 use crate::ui::{self, Kind, Look};
@@ -216,5 +218,10 @@ pub fn card(s: &State, of: &Of) -> El {
 
 pub fn dialog(s: &State, of: &Of) -> El {
     let done = ui::button("google/done", "Done", Kind::Primary, Look::default()).on_press(close);
-    ui::dialog("google", "Google for the assistant", 560.0, vec![card(s, of).key("card")], row().w_full().justify_end().child(done), close)
+    let settings = ui::button("google/settings", "Open Settings → Assistant", Kind::Ghost, Look::default()).on_press(|s: &mut State, tx: &mut Tx| {
+        close(s, tx);
+        s.visit(Page::Settings(Tab::Assistant));
+    });
+    let foot = row().w_full().child(settings).child(spacer()).child(done);
+    ui::dialog("google", "Google for the assistant", 560.0, vec![card(s, of).key("card")], foot, close)
 }

@@ -343,6 +343,7 @@ dependencies = [
  "rune",
  "rune-kit",
  "rune-notify",
+ "rustix",
  "serde",
  "serde_json",
 ]

@@ -10,6 +10,7 @@ use serde_json::{Value, json};
 
 use super::{STUDIO, State, TASK, ago, change, opened, task_ref, turns};
 use crate::state::Over;
+use crate::task::{Here, Shared};
 
 pub(crate) const AGENT: &str = "legacy:31:s1";
 
@@ -114,7 +115,7 @@ pub(crate) fn background(s: &mut State) {
             ),
         ];
     });
-    s.task.shared = Some((8080, "tailcat forward abcdef0123456789 8080".into()));
+    s.task.shared = Some(Shared { port: 8080, command: "tailcat forward abcdef0123456789 8080".into(), here: Here::Failed("tailcat: no such share".into()) });
 }
 
 /// A thread that asks for each of `asked`: a tool's request with its input, or a question of the board's.
