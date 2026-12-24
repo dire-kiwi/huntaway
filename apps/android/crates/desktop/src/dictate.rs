@@ -34,6 +34,13 @@ pub struct Ui {
     error: Option<String>,
 }
 
+impl Ui {
+    /// What is said now is for `at`.
+    pub fn is_for(&self, at: &Place) -> bool {
+        self.place.as_ref() == Some(at)
+    }
+}
+
 #[derive(Default)]
 enum Phase {
     #[default]

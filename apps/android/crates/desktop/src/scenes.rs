@@ -18,7 +18,7 @@ use crate::pick::Pick;
 use crate::prefs::View;
 use crate::state::{Look, Over, Phase, State, TaskRef, Top};
 use crate::task::{Renames, Tab};
-use crate::{new_task, projects, thread};
+use crate::{projects, thread};
 
 /// The clock every scene shows.
 pub(crate) const NOW: i64 = 1_795_000_000_000;
@@ -344,10 +344,14 @@ pub(crate) const SCENES: &[Scene] = &[
         pages::arranged(s);
         projects::begin_search(s);
     }),
-    ("new-task", |s| {
-        board(s);
-        new_task::begin(s, model::Status::Todo);
+    ("new-task", |s| parts::new_task(s, "Draw the board's columns at the width of their cards /plan ^high #HE-178 !opus", None)),
+    ("new-task-light", |s| {
+        parts::new_task(s, "Draw the board's columns at the width of their cards /plan in:nowhere from:main", None);
+        s.look = Look::Light;
     }),
+    ("new-task-empty", |s| parts::new_task(s, "", None)),
+    ("new-task-words", |s| parts::new_task(s, "Draw the logo again !opus !", None)),
+    ("new-task-set", |s| parts::new_task(s, "Call the setting the same everywhere", Some("One name for the setting"))),
     ("app-menu", |s| over(s, Over::AppMenu)),
     ("disconnect", |s| over(s, Over::Disconnect)),
     ("task", |s| opened(s, |_| {})),
@@ -659,7 +663,7 @@ pub(crate) fn board(s: &mut State) {
 /// A task by its host, id, key and project.
 fn task([host, id, key, project]: [&str; 4], status: &str, minutes: i64, title: &str, more: Value) -> model::Task {
     let mut v = json!({
-        "host_id": host, "id": id, "key": key, "kind": "task", "profile_id": if project == "p-site" { "home" } else { "work" }, "project_id": project,
+        "host_id": host, "id": id, "key": key, "number": key.rsplit('-').next().and_then(|n| n.parse::<i64>().ok()), "kind": "task", "profile_id": if project == "p-site" { "home" } else { "work" }, "project_id": project,
         "title": title, "status": status, "position": minutes, "session_id": "0f1e2d3c-4b5a", "created_at": ago(minutes + 90), "updated_at": ago(minutes),
         "last_activity_at": ago(minutes),
     });

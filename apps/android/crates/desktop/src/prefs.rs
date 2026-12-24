@@ -3,6 +3,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use huntaway_client::logic::inbox;
+use huntaway_client::logic::new_task::Last;
 use huntaway_client::logic::query::Sort;
 use huntaway_client::logic::relations::Stack;
 use huntaway_client::logic::sidebar::Marks;
@@ -64,6 +65,8 @@ pub struct Prefs {
     pub inbox_sort: inbox::Sort,
     /// Which threads each profile's inbox lists.
     pub inbox_only: BTreeMap<String, inbox::Only>,
+    /// What was picked for the last new task, by where it went.
+    pub new_task: Last,
 }
 
 impl Prefs {

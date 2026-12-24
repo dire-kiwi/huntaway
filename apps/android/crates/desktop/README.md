@@ -100,7 +100,8 @@ here:
   what it is stacked on.
 - A list to pick a task or an account from is searched as it opens, where the web has the browser's own.
 - An error of a task's Details that belongs to no field is in one bar at the top.
-- New task is a description, a title, a project and whether its agent starts.
+- New task's list of what completes a word is under what is written, not at the caret. A task that a closed dialog's host
+  refused is what the dialog opens with next.
 - Rune draws no HTML: a page an agent drew opens in the system's browser, in the sandbox that the web board has it in,
   and a mail written in HTML is shown as text. Interactive replies (A2UI) aren't drawn yet.
 - A plan is drawn from the parts that plans are made of, its diagrams with Rune's own Mermaid. Of an artifact, and of a

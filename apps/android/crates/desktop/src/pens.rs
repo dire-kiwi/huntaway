@@ -45,6 +45,13 @@ pub fn shown(s: &State) -> (Vec<Tab>, Shows) {
     (tabs, shows)
 }
 
+/// The name of the pen whose board is shown.
+pub fn shown_name(s: &State) -> Option<String> {
+    let Some(Scope::Profile(_)) = s.scope() else { return None };
+    let (tabs, Shows::Pen(at)) = shown(s) else { return None };
+    tabs.get(at).map(|t| t.name.clone())
+}
+
 /// The shown profile's pen of this key.
 pub fn tab(s: &State, key: &str) -> Option<Tab> {
     pens::tabs(&s.board, s.profile()?).into_iter().find(|t| t.key == key)

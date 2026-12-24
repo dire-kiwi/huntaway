@@ -17,7 +17,7 @@ use serde_json::{Value, json};
 
 use crate::state::{Over, State, TaskRef};
 use crate::theme::{self, type_};
-use crate::{composer, frame, icons, ui};
+use crate::{composer, frame, icons, new_task, ui};
 
 /// The most a file can hold (`MAX_ATTACHMENT_BYTES`).
 const MOST: u64 = 10 << 20;
@@ -29,18 +29,22 @@ const KEEP: i64 = 5 * 60_000;
 pub enum Place {
     /// The message being written to a task's agent.
     Message(TaskRef),
+    /// The new task's description.
+    NewTask,
 }
 
 impl Place {
     fn files<'a>(&self, s: &'a mut State) -> &'a mut Files {
         match self {
             Self::Message(t) => &mut s.composer.draft(t).files,
+            Self::NewTask => &mut s.new_task.files,
         }
     }
 
     pub fn edit<'a>(&self, s: &'a mut State) -> &'a mut TextEdit {
         match self {
             Self::Message(t) => &mut s.composer.draft(t).edit,
+            Self::NewTask => &mut s.new_task.description,
         }
     }
 
@@ -48,12 +52,14 @@ impl Place {
     pub fn field(&self) -> String {
         match self {
             Self::Message(t) => composer::owner(t),
+            Self::NewTask => new_task::DESCRIPTION.into(),
         }
     }
 
-    fn host(&self) -> &str {
+    fn host(&self, s: &State) -> String {
         match self {
-            Self::Message(t) => &t.host,
+            Self::Message(t) => t.host.clone(),
+            Self::NewTask => new_task::owner(s).0.clone(),
         }
     }
 }
@@ -71,6 +77,11 @@ pub struct Files {
 }
 
 impl Files {
+    /// None of them, for the next that is written in the same place: what is still on its way isn't its.
+    pub fn next(&self, ready: Vec<Attached>) -> Self {
+        Self { ready, count: self.count, ..Self::default() }
+    }
+
     pub fn is_empty(&self) -> bool {
         self.ready.is_empty() && self.coming.is_empty()
     }
@@ -142,7 +153,7 @@ fn upload(s: &mut State, at: &Place, name: String, read: impl FnOnce(&str) -> Re
             Err(why) => return failed(s, &at, why.text),
         };
         let Some(client) = s.client.clone() else { return failed(s, &at, "The board went away.".into()) };
-        let sent = client.call(at.host(), "attachments.upload", json!({ "name": name, "data": data }));
+        let sent = client.call(&at.host(s), "attachments.upload", json!({ "name": name, "data": data }));
         s.when(sent, move |s, answer, _| match answer {
             Err(why) => failed(s, &at, why.text),
             Ok(it) => {
@@ -217,10 +228,11 @@ pub fn draft(s: &State, at: &Place, files: &Files) -> Option<El> {
             .on_press(off);
         row().key(key).child(shape).child(away)
     };
+    let host = at.host(s);
     let ready = files.ready.iter().map(|f| {
         let (from, id) = (at.clone(), f.id.clone());
         let off = move |s: &mut State| from.files(s).ready.retain(|f| f.id != id);
-        one(format!("file/{}", f.id), &f.name, thumb(s, at.host(), f), Box::new(off))
+        one(format!("file/{}", f.id), &f.name, thumb(s, &host, f), Box::new(off))
     });
     let coming = files.coming.iter().map(|(id, name)| {
         let (at, id) = (at.clone(), *id);

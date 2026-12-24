@@ -323,7 +323,7 @@ fn rest(of: &Of) -> Vec<El> {
     let ordinary = task.kind == "task";
     all.extend(f.assistant.then(|| tracked(of)));
     all.extend(todos(task));
-    let asana = links::uses_asana(s, task);
+    let asana = links::uses_asana(s, &links::Of::Task((*t).clone()));
     if ordinary && ((asana && !f.lasting) || !task.external_links.is_empty()) {
         all.push(section("Asana", links::section(s, t, task, asana)));
     }

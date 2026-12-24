@@ -6,10 +6,10 @@ use serde_json::{Value, json};
 
 use crate::action::{self, Action};
 use crate::reads::Answer;
-use crate::state::{Over, State, TaskRef};
+use crate::state::{Over, State, TaskRef, Top};
 use crate::theme::{self, type_};
 use crate::ui::{self, Kind, Look};
-use crate::{badges, icons};
+use crate::{badges, icons, new_task};
 
 const TOKENS: &str = "https://app.asana.com/0/my-apps";
 /// How long after the last letter a search starts.
@@ -29,6 +29,45 @@ pub struct Ui {
     action: Action,
 }
 
+/// What an Asana task is linked to.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Of {
+    Task(TaskRef),
+    /// The task that is being written.
+    New,
+}
+
+impl Of {
+    fn profile<'a>(&self, s: &'a State) -> Option<&'a Profile> {
+        let (host, id) = match self {
+            Self::Task(t) => s.task(t).map(|t| (&t.host_id, &t.profile_id))?,
+            Self::New => new_task::owner(s),
+        };
+        s.board.profiles.iter().find(|p| p.host_id == *host && p.id == *id)
+    }
+
+    fn links<'a>(&self, s: &'a State) -> Option<&'a [ExternalLink]> {
+        match self {
+            Self::Task(t) => s.task(t).map(|t| t.external_links.as_slice()),
+            Self::New => Some(new_task::links(s)),
+        }
+    }
+
+    fn close(&self) -> fn(&mut State, &mut Tx) {
+        match self {
+            Self::Task(_) => State::close_over,
+            Self::New => State::close_top,
+        }
+    }
+}
+
+/// Opens the dialog for the task that is being written.
+pub fn open_new(s: &mut State, tx: &mut Tx) {
+    s.links = Ui::default();
+    s.top.push(Top::Asana);
+    tx.focus_when_shown(FIND, true);
+}
+
 #[cfg(test)]
 impl Ui {
     /// Nothing more has been written for long enough.
@@ -37,12 +76,8 @@ impl Ui {
     }
 }
 
-fn profile<'a>(s: &'a State, t: &Task) -> Option<&'a Profile> {
-    s.board.profiles.iter().find(|p| p.host_id == t.host_id && p.id == t.profile_id)
-}
-
-pub fn uses_asana(s: &State, t: &Task) -> bool {
-    profile(s, t).is_none_or(|p| p.asana_enabled != Some(false))
+pub fn uses_asana(s: &State, of: &Of) -> bool {
+    of.profile(s).is_none_or(|p| p.asana_enabled != Some(false))
 }
 
 fn save(s: &mut State, t: &TaskRef, links: &[ExternalLink]) {
@@ -102,26 +137,32 @@ fn is_refused(answer: &Answer) -> bool {
     }
 }
 
-fn is_linked(t: &Task, found: &Value) -> bool {
-    t.external_links.iter().any(|l| l.provider == "asana" && found["gid"] == l.id.as_str())
+fn is_linked(links: &[ExternalLink], found: &Value) -> bool {
+    links.iter().any(|l| l.provider == "asana" && found["gid"] == l.id.as_str())
 }
 
-fn link(s: &mut State, t: &TaskRef, at: usize) {
-    let Some(task) = s.task(t).cloned() else { return };
-    let Some(p) = profile(s, &task) else { return };
+fn link(s: &mut State, of: &Of, at: usize) {
+    let (Some(p), Some(links)) = (of.profile(s), of.links(s)) else { return };
     let answer = found(s, p);
-    let Some(one) = answer.value().and_then(|v| v.get(at)).filter(|one| s.links.typed.is_none() && !is_linked(&task, one)) else { return };
+    let Some(one) = answer.value().and_then(|v| v.get(at)).filter(|one| s.links.typed.is_none() && !is_linked(links, one)) else { return };
     let said = |key: &str| one[key].as_str().unwrap_or_default().to_owned();
     let new = ExternalLink { provider: "asana".into(), id: said("gid"), url: said("url"), title: said("name") };
-    let mut links = task.external_links.clone();
-    links.push(new);
-    s.over = None;
-    save(s, t, &links);
+    match of {
+        Of::Task(t) => {
+            let links: Vec<ExternalLink> = links.iter().cloned().chain([new]).collect();
+            s.over = None;
+            save(s, t, &links);
+        }
+        Of::New => {
+            s.top.pop();
+            new_task::linked(s, new, &said("notes"));
+        }
+    }
 }
 
-fn connect(s: &mut State, t: &TaskRef) {
+fn connect(s: &mut State, of: &Of) {
     let token = s.links.token.text.trim().to_owned();
-    let Some(p) = s.task(t).and_then(|t| profile(s, t)).cloned() else { return };
+    let Some(p) = of.profile(s).cloned() else { return };
     if token.is_empty() || s.links.action.busy() {
         return;
     }
@@ -141,23 +182,23 @@ fn connect(s: &mut State, t: &TaskRef) {
     );
 }
 
-pub fn view(s: &State, t: &TaskRef) -> Option<El> {
-    let task = s.task(t)?;
-    let (body, foot) = match profile(s, task) {
+pub fn view(s: &State, of: &Of) -> Option<El> {
+    let linked = of.links(s)?;
+    let (body, foot) = match of.profile(s) {
         None => (vec![ui::prose("This task's profile isn't on this host.")], None),
-        Some(p) if p.asana_user.is_none() => connecting(s, t, p, false),
+        Some(p) if p.asana_user.is_none() => connecting(s, of, p, false),
         Some(p) => {
             let answer = found(s, p);
-            if is_refused(&answer) { connecting(s, t, p, true) } else { (search(s, t, task, p, &answer), None) }
+            if is_refused(&answer) { connecting(s, of, p, true) } else { (search(s, of, linked, p, &answer), None) }
         }
     };
-    let foot = foot.unwrap_or_else(|| ui::button("asana/cancel", "Cancel", Kind::Ghost, Look::default()).on_press(State::close_over));
-    Some(ui::dialog("asana", "Link an Asana task", 576.0, body, row().w_full().justify_end().child(foot), State::close_over))
+    let foot = foot.unwrap_or_else(|| ui::button("asana/cancel", "Cancel", Kind::Ghost, Look::default()).on_press(of.close()));
+    Some(ui::dialog("asana", "Link an Asana task", 576.0, body, row().w_full().justify_end().child(foot), of.close()))
 }
 
 /// The fields and the button that connect a profile to Asana.
-fn connecting(s: &State, t: &TaskRef, p: &Profile, expired: bool) -> (Vec<El>, Option<El>) {
-    let (go, enter) = (t.clone(), t.clone());
+fn connecting(s: &State, of: &Of, p: &Profile, expired: bool) -> (Vec<El>, Option<El>) {
+    let (go, enter) = (of.clone(), of.clone());
     let lead = if expired { "Asana no longer accepts this profile's token. " } else { "" };
     let said =
         format!("{lead}Connect the {} profile to Asana with a personal access token. It's kept on this host, and used to find the tasks you link.", p.name);
@@ -174,8 +215,8 @@ fn connecting(s: &State, t: &TaskRef, p: &Profile, expired: bool) -> (Vec<El>, O
     (body.into_iter().chain(why).collect(), Some(foot))
 }
 
-fn search(s: &State, t: &TaskRef, task: &Task, p: &Profile, answer: &Answer) -> Vec<El> {
-    let who = t.clone();
+fn search(s: &State, of: &Of, linked: &[ExternalLink], p: &Profile, answer: &Answer) -> Vec<El> {
+    let who = of.clone();
     let count = answer.value().and_then(Value::as_array).map_or(0, Vec::len);
     let field = ui::input(FIND, "Search Asana", "Search Asana tasks, or paste a task's link", &s.links.find)
         .single_line()
@@ -202,7 +243,7 @@ fn search(s: &State, t: &TaskRef, task: &Task, p: &Profile, answer: &Answer) -> 
                 .role("listbox")
                 .label("Asana tasks")
                 .max_h(320.0)
-                .children(all.as_array().into_iter().flatten().enumerate().map(|(i, one)| choice(s, t, task, i, one))),
+                .children(all.as_array().into_iter().flatten().enumerate().map(|(i, one)| choice(s, of, linked, i, one))),
         },
         Answer::Asking => faint("Looking…".into()).key("asana/wait"),
     };
@@ -210,12 +251,12 @@ fn search(s: &State, t: &TaskRef, task: &Task, p: &Profile, answer: &Answer) -> 
     vec![field, list, row().w_full().gap(8.0).child(account).child(faint("↑↓ to move, Enter to link".into()))]
 }
 
-fn choice(s: &State, t: &TaskRef, task: &Task, i: usize, one: &Value) -> El {
+fn choice(s: &State, of: &Of, links: &[ExternalLink], i: usize, one: &Value) -> El {
     let said = |key: &str| one[key].as_str().unwrap_or_default().to_owned();
     let name = if said("name").is_empty() { "(untitled)".to_owned() } else { said("name") };
     let projects = one["projects"].as_array().into_iter().flatten().filter_map(Value::as_str).collect::<Vec<_>>().join(", ");
     let place: Vec<String> = [projects, said("workspace"), said("assignee")].into_iter().filter(|p| !p.is_empty()).collect();
-    let (linked, done, who) = (is_linked(task, one), one["completed"] == true, t.clone());
+    let (linked, done, who) = (is_linked(links, one), one["completed"] == true, of.clone());
     let mark = if done { ui::icon(&icons::CIRCLE_CHECK, 13.0, theme::green()) } else { ui::dot(9.0, theme::line_strong()) };
     let words = col()
         .w(0.0)

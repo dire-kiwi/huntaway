@@ -81,6 +81,8 @@ pub enum Top {
     Pick(Pick),
     /// Whether to do what can't be undone.
     Confirm(Rc<Confirm>),
+    /// An Asana task for the one that is being written.
+    Asana,
     /// A routine or an automation, as it is written.
     Automation,
 }
@@ -224,6 +226,8 @@ pub struct State {
     pub pictures: attach::Pictures,
     pub requests: requests::Ui,
     pub new_task: new_task::Ui,
+    /// The new tasks that were written and not made, by where they go.
+    pub new_drafts: Vec<(String, new_task::Draft)>,
     /// What is written in the open [`Over::Ask`].
     pub asked: dialogs::Ui,
     pub pick: pick::Ui,
@@ -610,6 +614,7 @@ impl State {
         let Some(client) = self.client.clone() else {
             changed |= crate::setup::follow(self) | page::follow(self);
             task::follow(self);
+            changed |= new_task::follow(self, tx);
             return changed | self.follow_panes(now, tx);
         };
         let board = client.board();
@@ -629,6 +634,7 @@ impl State {
         }
         details::follow(self);
         memory::follow(self);
+        changed |= new_task::follow(self, tx);
         changed |= links::poll(self, now, tx) | crate::dictate::poll(self, tx);
         self.pictures.tidy(now);
         changed |= self.sync_reads(now, tx);

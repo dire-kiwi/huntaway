@@ -18,6 +18,7 @@ use crate::{SIZE, composer, details, thread};
 
 mod documents;
 mod files;
+mod new_task;
 mod pages;
 mod panes;
 mod parts;
@@ -143,6 +144,15 @@ fn press(rt: &mut Runtime<State>, key: Key, mods: Mods) {
 /// A key as it is typed: into the field that has the focus, else to the app.
 fn typed(rt: &mut Runtime<State>, key: &str) {
     press(rt, Key::Text(key.into()), Mods { shift: key.chars().any(char::is_uppercase), ..Mods::NONE });
+}
+
+/// Opens the New task dialog with its shortcut, on the place that it offers first.
+fn begin_task(rt: &mut Runtime<State>) {
+    typed(rt, "c");
+    if !rt.state.top.is_empty() {
+        press(rt, Key::Enter, Mods::NONE);
+        settle(rt);
+    }
 }
 
 fn escape(rt: &mut Runtime<State>) {
@@ -503,7 +513,7 @@ fn the_keys_are_the_web_boards() {
     escape(&mut rt);
     assert!(rt.state.over.is_none());
 
-    typed(&mut rt, "c");
+    begin_task(&mut rt);
     assert_eq!(rt.state.over, Some(Over::NewTask));
     assert!(rt.has_focus(), "ready to type");
     typed(&mut rt, "g");
@@ -688,22 +698,6 @@ fn shift_tab_changes_what_the_agent_may_do() {
 }
 
 #[test]
-fn a_new_task_is_made_in_its_project_and_opened() {
-    let mut rt = app("board");
-    let calls = answering(&mut rt, |_| Ok(json!({ "id": "t-new" })));
-    click(&mut rt, "column/To do/new");
-    write(&mut rt, "Write the notes");
-    assert!(element(&rt, "new/create").disabled, "it has no project yet");
-    click(&mut rt, &format!("new/project/{LAPTOP}/p-notes"));
-    click(&mut rt, "new/start");
-    click(&mut rt, "new/create");
-    settle(&mut rt);
-    let task = json!({ "project_id": "p-notes", "description": "Write the notes", "status": "todo" });
-    assert_eq!(called(&calls, "tasks.create"), [json!({ "task": task })]);
-    assert_eq!((&rt.state.over, &rt.state.open), (&None, &Some(TaskRef { host: LAPTOP.into(), id: "t-new".into() })));
-}
-
-#[test]
 fn a_reply_that_streams_in_keeps_the_threads_foot_in_sight() {
     let mut rt = app("task-streaming");
     let view = |rt: &mut Runtime<State>, said: String| news(rt, |v| v.preview = Some(said));
@@ -860,7 +854,7 @@ fn a_late_word_on_unmerged_work_leaves_what_was_opened_since() {
         let (x, y) = middle(&rt, &card("t-165"));
         menu_at(&mut rt, x, y);
         choose(&mut rt, "move", "end/done");
-        typed(&mut rt, "c");
+        begin_task(&mut rt);
         write(&mut rt, "Write the notes");
         answer.send(Ok(json!({ "unmerged": unmerged }))).unwrap();
         settle(&mut rt);
@@ -981,7 +975,7 @@ fn a_thread_that_is_opened_again_shows_what_was_settled_meanwhile() {
 fn enter_starts_a_line_where_several_are_written() {
     let mut rt = app("board");
     let calls = answering(&mut rt, |_| Ok(json!({ "id": "t-new" })));
-    typed(&mut rt, "c");
+    begin_task(&mut rt);
     let lines = |rt: &mut Runtime<State>| {
         write(rt, "one");
         press(rt, Key::Enter, Mods::NONE);
@@ -989,8 +983,6 @@ fn enter_starts_a_line_where_several_are_written() {
     };
     lines(&mut rt);
     assert_eq!(rt.state.new_task.description.text, "one\ntwo");
-    click(&mut rt, &format!("new/project/{STUDIO}/p-he"));
-    click(&mut rt, "new/description");
     press(&mut rt, Key::Enter, Mods { cmd: true, ctrl: true, ..Mods::NONE });
     assert_eq!(called(&calls, "tasks.create")[0]["task"]["description"], "one\ntwo");
 
@@ -1001,83 +993,6 @@ fn enter_starts_a_line_where_several_are_written() {
     assert!(called(&calls, "permissions.answer").is_empty());
     press(&mut rt, Key::Enter, Mods { cmd: true, ctrl: true, ..Mods::NONE });
     assert_eq!(called(&calls, "permissions.answer")[0]["answer"]["feedback"], "one\ntwo");
-}
-
-#[test]
-fn a_host_that_runs_no_agents_isnt_asked_to_start_one() {
-    let mut rt = app("board");
-    let calls = answering(&mut rt, |_| Ok(json!({ "id": "t-new" })));
-    for host in &mut Arc::make_mut(&mut rt.state.board).hosts {
-        host.agents = Some(host.id != LAPTOP);
-    }
-    typed(&mut rt, "c");
-    write(&mut rt, "Write the notes");
-    let starts = |rt: &Runtime<State>| shown(rt).iter().any(|e| e.key.as_deref() == Some("new/start"));
-    click(&mut rt, &format!("new/project/{STUDIO}/p-he"));
-    assert!(starts(&rt) && shows(&rt, "Create and start"));
-    click(&mut rt, &format!("new/project/{LAPTOP}/p-notes"));
-    assert!(!starts(&rt) && !shows(&rt, "Create and start"));
-    click(&mut rt, "new/create");
-    assert_eq!(called(&calls, "tasks.create")[0]["task"].get("start"), None);
-}
-
-#[test]
-fn a_new_task_that_is_refused_behind_its_closed_dialog_isnt_lost() {
-    let mut rt = app("board-project");
-    let (_, answer) = answering_late(&mut rt, "tasks.create");
-    typed(&mut rt, "c");
-    write(&mut rt, "Write the notes");
-    click(&mut rt, "new/create");
-    click(&mut rt, "new/cancel");
-    let written = |rt: &Runtime<State>| rt.state.new_task.description.text.clone();
-    answer.send(Err(refused("The host is away."))).unwrap();
-    settle(&mut rt);
-    assert!(shows(&rt, "The new task wasn't made: The host is away."));
-    typed(&mut rt, "c");
-    assert_eq!(written(&rt), "Write the notes");
-    click(&mut rt, "new/cancel");
-    typed(&mut rt, "c");
-    assert_eq!(written(&rt), "", "given up by the person");
-}
-
-/// "First" is being made, and more was written in the dialog since it was opened again.
-fn a_second_draft() -> (Runtime<State>, Sender<Result<Value, CallError>>) {
-    let mut rt = app("board-project");
-    let (_, answer) = answering_late(&mut rt, "tasks.create");
-    typed(&mut rt, "c");
-    write(&mut rt, "First");
-    click(&mut rt, "new/create");
-    for field in ["new/description", "new/title"] {
-        click(&mut rt, field);
-        write(&mut rt, " and more");
-        assert!(!shows(&rt, "and more"), "what was sent isn't written on");
-    }
-    assert_eq!(rt.state.new_task.description.text, "First");
-    click(&mut rt, "new/cancel");
-    typed(&mut rt, "c");
-    write(&mut rt, "Second");
-    assert_eq!(rt.state.new_task.description.text, "Second");
-    (rt, answer)
-}
-
-#[test]
-fn a_second_draft_outlives_the_first_ones_making() {
-    let (mut rt, answer) = a_second_draft();
-    answer.send(Ok(json!({ "id": "t-178" }))).unwrap();
-    settle(&mut rt);
-    write(&mut rt, " one");
-    assert_eq!((&rt.state.over, &rt.state.open), (&Some(Over::NewTask), &None));
-    assert_eq!(rt.state.new_task.description.text, "Second one");
-    assert!(!element(&rt, "new/create").disabled);
-
-    let (mut rt, answer) = a_second_draft();
-    answer.send(Err(refused("The host is away."))).unwrap();
-    settle(&mut rt);
-    assert_eq!(rt.state.new_task.description.text, "Second");
-    click(&mut rt, "new/cancel");
-    assert!(shows(&rt, "The new task wasn't made: The host is away."));
-    typed(&mut rt, "c");
-    assert_eq!(rt.state.new_task.description.text, "First", "the refused one comes back");
 }
 
 #[test]

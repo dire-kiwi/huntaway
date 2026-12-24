@@ -220,3 +220,20 @@ pub(super) fn actions(s: &mut State) {
     );
     s.task.tab = Some(Tab::Actions);
 }
+
+/// The New task dialog on Huntaway's board, with `text` written: of a set with Payments API when it has a title.
+pub(super) fn new_task(s: &mut State, text: &str, set: Option<&str>) {
+    board(s);
+    let board = std::sync::Arc::make_mut(&mut s.board);
+    for p in &mut board.projects {
+        (p.is_git, p.has_commits, p.use_worktrees) = (true, true, true);
+    }
+    for p in &mut board.profiles {
+        p.claude_config_ids = vec!["c-claude".into(), "c-codex".into()];
+    }
+    s.reads.put(STUDIO, "configs.models", json!({ "id": "c-codex" }), json!([{ "id": "gpt-6.2-sol", "label": "GPT-6.2 Sol", "efforts": ["low", "high"] }]));
+    s.reads.put(STUDIO, "speech.status", json!(null), json!({ "active": "base" }));
+    s.picked = Some(huntaway_client::logic::kanban::Scope::Project { host: STUDIO.into(), id: "p-he".into() });
+    crate::new_task::begin(s, huntaway_client::model::Status::Todo);
+    crate::new_task::fill(s, text, set.map(|title| ("p-api", title)));
+}

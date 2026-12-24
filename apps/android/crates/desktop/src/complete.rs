@@ -34,6 +34,11 @@ impl Picker {
         if self.of == of { self.at.min(count.saturating_sub(1)) } else { 0 }
     }
 
+    /// The text was changed: a closed list may open again.
+    pub fn reopen(&mut self) {
+        self.closed = None;
+    }
+
     fn go(&mut self, of: String, to: usize) {
         (self.at, self.of) = (to, of);
     }
@@ -139,13 +144,13 @@ pub fn commands_view(t: &TaskRef, menu: &Commands, picker: &Picker) -> El {
 }
 
 /// A line of a list. The keyboard goes back to the field when it is pressed.
-fn option(key: String, label: String, lit: bool) -> El {
+pub fn option(key: String, label: String, lit: bool) -> El {
     let line = row().key(key).role("option").label(label).a11y_selected(lit).w_full().items_center().gap(8.0);
     if lit { line.fill(theme::hover()) } else { line }
 }
 
 /// Moves in a list of `count`, or says that a line of it is taken. Nothing for a key that isn't the list's.
-fn step(k: &KeyEvent, at: usize, count: usize) -> Option<Step> {
+pub fn step(k: &KeyEvent, at: usize, count: usize) -> Option<Step> {
     let plain = !k.mods.shift && !k.mods.alt && !k.mods.ctrl && !k.mods.cmd;
     Some(match k.key {
         Key::Escape => Step::Close,
@@ -156,7 +161,7 @@ fn step(k: &KeyEvent, at: usize, count: usize) -> Option<Step> {
     })
 }
 
-enum Step {
+pub enum Step {
     To(usize),
     Take,
     Close,
@@ -210,7 +215,7 @@ pub fn typed(commands: &mut Picker, refs: &mut Picker, written: &str) {
     if skills::asked(written, None).is_none() {
         commands.closed = None;
     }
-    refs.closed = None;
+    refs.reopen();
 }
 
 /// The `@` being typed in `edit`, and what it offers.

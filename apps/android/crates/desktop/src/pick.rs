@@ -144,12 +144,15 @@ pub fn opener(pick: Pick, label: &str, now: &str) -> El {
         .hover(theme::hover())
         .child(text(now.to_owned()).font(type_::SMALL).color(theme::muted()).w(0.0).grow(1.0).truncate())
         .child(ui::icon(&icons::CHEVRON_DOWN, 11.0, theme::faint()))
-        .on_press(move |s: &mut State, tx: &mut Tx| {
-            let all = pick.lines(s);
-            s.pick = Ui { at: all.iter().position(|l| l.on).unwrap_or(0), ..Ui::default() };
-            tx.focus_when_shown(if searched(&pick, all.len()) { SEARCH } else { LIST }, true);
-            s.top.push(Top::Pick(pick.clone()));
-        })
+        .on_press(move |s: &mut State, tx: &mut Tx| open_list(s, pick.clone(), tx))
+}
+
+/// Opens the list, at what is picked.
+pub fn open_list(s: &mut State, pick: Pick, tx: &mut Tx) {
+    let all = pick.lines(s);
+    s.pick = Ui { at: all.iter().position(|l| l.on).unwrap_or(0), ..Ui::default() };
+    tx.focus_when_shown(if searched(&pick, all.len()) { SEARCH } else { LIST }, true);
+    s.top.push(Top::Pick(pick));
 }
 
 const SEARCH: &str = "pick/search";

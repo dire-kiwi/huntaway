@@ -25,7 +25,7 @@ pub fn lists(config: Option<&Config>) -> bool {
     config.is_some_and(|c| matches!(c.agent.as_str(), "codex" | "acp"))
 }
 
-fn claudes(model: &str) -> bool {
+pub fn claudes(model: &str) -> bool {
     let m = model.trim().to_lowercase();
     ALIASES.contains(&m.as_str()) || m == "default" || m == "opusplan" || m.starts_with("claude")
 }

@@ -118,7 +118,7 @@ fn whole(s: &State, cx: &mut Cx<State>, layer: &mut Vec<El>) -> El {
         Some(Over::Picked(first)) => board::picked_menu(s, first, layer),
         Some(Over::TaskReminder(t)) => task::remind_menu(s, t, layer),
         Some(Over::Tracked(id, at)) => crate::details::tracked_menu(s, id, *at, layer),
-        Some(Over::Asana(t)) => layer.extend(crate::links::view(s, t)),
+        Some(Over::Asana(t)) => layer.extend(crate::links::view(s, &crate::links::Of::Task(t.clone()))),
         Some(Over::Rules(t)) => layer.push(crate::rules::view(s, t)),
         Some(Over::Compare(t)) => layer.extend(crate::compare::view(s, t, (width, height))),
         Some(Over::Context(t)) => layer.extend(crate::context::view(s, t)),
@@ -130,7 +130,7 @@ fn whole(s: &State, cx: &mut Cx<State>, layer: &mut Vec<El>) -> El {
         Some(Over::ProjectMenu(host, id, at)) => projects::menu(s, host, id, *at, layer),
         Some(Over::GroupMenu(host, name, at)) => projects::group_menu(s, host, name, *at, layer),
         Some(Over::MarkedMenu(t, at)) => inbox::menu(s, t, *at, layer),
-        Some(Over::NewTask) => layer.push(new_task::view(s)),
+        Some(Over::NewTask) => layer.push(new_task::view(s, height)),
         Some(Over::AppMenu) => sidebar::app_menu(s, layer),
         Some(Over::Modes(t)) => crate::composer::modes_menu(s, t, layer),
         Some(Over::Model(t)) => crate::models::models_menu(s, t, layer),
@@ -147,6 +147,7 @@ fn whole(s: &State, cx: &mut Cx<State>, layer: &mut Vec<El>) -> El {
         match top {
             Top::Pick(pick) => layer.push(crate::pick::view(s, pick)),
             Top::Confirm(asked) => layer.push(crate::confirm::view(s, asked)),
+            Top::Asana => layer.extend(crate::links::view(s, &crate::links::Of::New)),
             Top::Automation => layer.extend(crate::automations::editor(s, height)),
         }
     }

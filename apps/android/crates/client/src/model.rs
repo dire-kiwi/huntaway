@@ -376,6 +376,7 @@ pub struct Profile {
     /// The logins its threads can have, the default first.
     pub claude_config_ids: Vec<String>,
     pub default_model: Option<String>,
+    pub default_output_style: Option<String>,
     /// The profiles whose agents can use its board; `*` is all of them.
     pub agent_access: Vec<String>,
     /// The host its assistant was put on, when it isn't the profile's own.
@@ -400,6 +401,7 @@ pub struct Project {
     /// The group it is listed under.
     pub group_name: Option<String>,
     pub model: Option<String>,
+    pub output_style: Option<String>,
     /// The logins its threads can have, when they aren't the profile's.
     pub claude_config_ids: Option<Vec<String>>,
     pub permission_mode: Option<String>,

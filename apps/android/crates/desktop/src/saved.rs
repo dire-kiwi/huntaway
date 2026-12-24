@@ -1,5 +1,5 @@
 //! What a person has written and not sent, kept between launches in a file that only they can read: each task's message
-//! with its files, and the comments on its changes.
+//! with its files, the comments on its changes, and new tasks.
 
 use std::collections::BTreeMap;
 use std::io::Write;
@@ -13,6 +13,7 @@ use rune::dirs::AppDirs;
 use rune::{TextEdit, Tx, task};
 use serde::{Deserialize, Serialize};
 
+use crate::new_task::{self, Draft};
 use crate::state::{State, TaskRef};
 
 /// How long what is written can go unkept, in milliseconds.
@@ -32,6 +33,8 @@ struct Message {
 pub struct Written {
     messages: BTreeMap<String, Message>,
     comments: BTreeMap<String, Review>,
+    /// By where they go. A place has several when one was refused after another was written.
+    new_tasks: Vec<(String, Draft)>,
 }
 
 /// What was kept last.
@@ -54,7 +57,8 @@ fn named(name: &str) -> Option<TaskRef> {
 impl Written {
     pub fn of(s: &State) -> Self {
         let messages = s.composer.written().map(|(t, d)| (name(t), Message { text: d.edit.text.clone(), files: d.files.ready.clone() }));
-        Self { messages: messages.collect(), comments: s.comments.iter().map(|(t, r)| (name(t), r.clone())).collect() }
+        let comments = s.comments.iter().map(|(t, r)| (name(t), r.clone())).collect();
+        Self { messages: messages.collect(), comments, new_tasks: new_task::drafts(s) }
     }
 
     /// Puts it back where it was written.
@@ -66,6 +70,7 @@ impl Written {
             draft.files.ready.clone_from(&m.files);
         }
         s.comments = self.comments.iter().filter_map(|(of, r)| Some((named(of)?, r.clone()))).collect();
+        s.new_drafts.clone_from(&self.new_tasks);
         s.saved.had = self;
     }
 }
