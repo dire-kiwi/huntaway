@@ -6,8 +6,8 @@ use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::PathBuf;
 use std::sync::OnceLock;
 
-use serde::Serialize;
 use serde::de::DeserializeOwned;
+use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
 use crate::app::Inner;
@@ -70,7 +70,8 @@ pub struct Spec {
 }
 
 /// What the board's MCP servers need to know of the run that calls them.
-#[derive(Clone, Debug, Default, PartialEq, Serialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct McpRun {
     pub cwd: String,
     pub github_account: Option<String>,
@@ -315,6 +316,13 @@ impl Dir {
 
     pub fn awaited(&self) -> Option<String> {
         some(&self.read("awaited")?)
+    }
+    pub fn mcp_run(&self) -> Option<McpRun> {
+        self.read_json("mcp-run.json")
+    }
+    /// What its agent's program was started with.
+    pub fn args(&self) -> Option<Vec<String>> {
+        serde_json::from_value(self.read_json::<Value>("spec.json")?["args"].take()).ok()
     }
     pub fn is_codex(&self) -> bool {
         self.has("codex.json")

@@ -5,6 +5,7 @@ use serde_json::{Value, json};
 use super::{Answer, Session, arg, one};
 use crate::agents::{approvals, context, prompt, stack_titles, tools};
 use crate::app::App;
+use crate::assistant::{suggestions, tracked};
 use crate::contract::types::*;
 use crate::error::Res;
 use crate::permissions::{self, questions};
@@ -87,6 +88,16 @@ pub async fn call(app: &App, session: &Session, name: &str, payload: Value) -> R
         }
         "projects.setupThread" => one(&runs::setup::start(app, &id, payload["message"].as_str().unwrap_or_default()).await?),
 
+        "threads.actOnSuggestion" => {
+            let p: ThreadsActOnSuggestionPayload = arg(payload)?;
+            let index = usize::try_from(p.index).unwrap_or(usize::MAX);
+            suggestions::act(app, &p.task_id, &p.item_id, index, p.choice, session.actor(), p.todos_override == Some(true)).await?;
+            nothing()
+        }
+        "tasks.removeTracked" => {
+            let p: TasksRemoveTrackedPayload = arg(payload)?;
+            one(&tracked::remove(app, &p.id, &p.ids).await?)
+        }
         "threads.answerQuestion" => {
             let p: ThreadsAnswerQuestionPayload = arg(payload)?;
             let (choices, text) = (p.choices.unwrap_or_default(), p.text.flatten());

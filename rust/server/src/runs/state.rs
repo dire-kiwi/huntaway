@@ -2,7 +2,7 @@
 
 use std::collections::{HashMap, HashSet};
 use std::pin::Pin;
-use std::sync::{Mutex, PoisonError};
+use std::sync::Mutex;
 use std::time::Duration;
 
 use tokio::task::AbortHandle;
@@ -10,6 +10,7 @@ use tokio::task::AbortHandle;
 use super::output::Kept;
 use crate::app::App;
 use crate::error::Res;
+use crate::platform::lock::held;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Timer {
@@ -35,10 +36,6 @@ pub struct Runs {
     timers: Mutex<HashMap<(Timer, String), AbortHandle>>,
     launches: Mutex<HashMap<String, AbortHandle>>,
     writes_documents: Mutex<HashSet<String>>,
-}
-
-fn held<T>(lock: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
-    lock.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 impl Runs {

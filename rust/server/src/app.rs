@@ -40,6 +40,7 @@ pub struct Inner {
     pub status_scripts: crate::git::status_scripts::Waiting,
     pub restacks: crate::git::restack::Pending,
     pub links: crate::github::stacks::Links,
+    pub mcp: crate::mcp::calls::State,
     /// The port it listens on, once it does.
     port: AtomicU16,
 }
@@ -85,6 +86,7 @@ impl Inner {
             status_scripts: Default::default(),
             restacks: Default::default(),
             links: Default::default(),
+            mcp: Default::default(),
             port,
         }))
     }

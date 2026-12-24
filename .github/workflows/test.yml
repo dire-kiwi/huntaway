@@ -170,7 +170,7 @@ jobs:
 
       # What the Rust server reads and writes is made from packages/contracts (docs/plan/17-rust.md).
       - name: The Rust server's contract is up to date
-        run: node rust/server/contract.mjs --check && node rust/server/prompts.mjs --check
+        run: node rust/server/contract.mjs --check && node rust/server/prompts.mjs --check && node rust/server/tools.mjs --check
 
       # macOS's filesystem doesn't tell case apart, so an import of ./Pens there found pens.ts beside Pens.tsx and the
       # release's macOS build failed (HE-11) while Linux built. Paths that differ only in case, or in case and a

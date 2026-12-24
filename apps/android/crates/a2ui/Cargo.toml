@@ -1,9 +1,10 @@
 [package]
 name = "huntaway-a2ui"
 description = "A2UI Express in agents' replies: read, checked and resolved, for the apps and the server"
-version.workspace = true
-edition.workspace = true
-license.workspace = true
+# Said here rather than taken from the apps' workspace, which the server's stable cargo can't read (`cargo-features`).
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
 
 [dependencies]
 indexmap = "2"

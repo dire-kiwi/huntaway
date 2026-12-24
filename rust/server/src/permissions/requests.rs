@@ -4,16 +4,13 @@ use serde_json::{Value, json};
 
 use super::prompts::EXPIRED;
 use super::repo::{self, Scope};
-use super::{Asker, Use, decide, expire, held};
+use super::{Asker, Use, decide, expire};
 use crate::app::{App, spawn};
 use crate::error::Res;
+use crate::mcp::calls::control_id;
+use crate::platform::lock::held;
 use crate::runs::run::Run;
 use crate::threads::store::request;
-
-/// The id that a request of an agent's CLI is known by here.
-fn call_of(run: &str, request: &str) -> String {
-    format!("stdio:{run}:{request}")
-}
 
 /// Answers a request of Claude Code's; false when its agent takes no more input.
 pub fn respond(app: &App, run: &str, response: &Value) -> bool {
@@ -32,6 +29,7 @@ pub fn handle(app: &App, run: &Run, line: &Value) {
     let id = line["request_id"].as_str().unwrap_or_default().to_owned();
     let asked = &line["request"];
     match (asked["subtype"].as_str(), asked["tool_name"].as_str()) {
+        (Some("mcp_message"), _) => crate::mcp::control::handle(app, run, &id, asked),
         (Some("can_use_tool"), Some(tool)) => {
             let usage =
                 Use { tool: tool.into(), input: asked["input"].clone(), tool_use_id: asked["tool_use_id"].as_str().map(str::to_owned), ..Use::default() };
@@ -43,7 +41,7 @@ pub fn handle(app: &App, run: &Run, line: &Value) {
 
 /// Decides about a tool and tells the agent's CLI, once, however often it asks.
 fn answer(app: &App, run: &Run, control: String, usage: Use) {
-    let call = call_of(&run.id, &control);
+    let call = control_id(&run.id, &control);
     if !held(&app.asks.answering).insert(call.clone()) {
         return;
     }
@@ -79,9 +77,9 @@ async fn answered(app: &App, run: &Run, control: &str, call: &str, usage: &Use) 
 
 /// The agent's CLI took a request back.
 pub fn cancel(app: &App, run: &Run, control: &str) -> Res<()> {
-    let call = call_of(&run.id, control);
+    let call = control_id(&run.id, control);
     if !held(&app.asks.answering).contains(&call) {
-        return Ok(());
+        return crate::mcp::calls::cancel(app, &run.id, &call);
     }
     held(&app.asks.cancelled).insert(call.clone());
     expire(app, Scope::Call(&call))

@@ -72,6 +72,9 @@ impl Dir {
     pub fn waited(&self) -> Vec<String> {
         self.read_json::<Vec<Value>>("background-waited").unwrap_or_default().iter().filter_map(|v| v.as_str().map(str::to_owned)).collect()
     }
+    pub fn set_waited(&self, ids: &[String]) {
+        self.keep("background-waited", (!ids.is_empty()).then(|| json!(ids).to_string()));
+    }
     pub fn killed(&self) -> Vec<Job> {
         self.some_jobs("background-killed")
     }

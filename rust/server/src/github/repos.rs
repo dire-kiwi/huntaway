@@ -477,7 +477,7 @@ mod tests {
         let status =
             json!({"hosts": {"github.com": [{"login": "me", "active": true, "state": "success"}], "ghe.x.com": [{"login": "you", "state": "error"}, {}]}});
         let found: Vec<_> = accounts_of(&status).into_iter().map(|a| (a.account, a.active, a.ok)).collect();
-        assert_eq!(found, [("ghe.x.com/you".to_owned(), false, false), ("me".into(), true, true)]);
+        assert_eq!(found, [("me".to_owned(), true, true), ("ghe.x.com/you".into(), false, false)]);
         let of = |name: &str, at: Option<&str>| GithubRepo { full_name: name.into(), pushed_at: at.map(str::to_owned), ..GithubRepo::default() };
         let sorted = latest_first(vec![of("o/a", None), of("o/b", Some("2026-01-01")), of("o/c", Some("2026-02-01")), of("O/B", None)]);
         assert_eq!(sorted.iter().map(|r| r.full_name.as_str()).collect::<Vec<_>>(), ["o/c", "o/b", "o/a"]);

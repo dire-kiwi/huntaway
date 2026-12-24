@@ -16,6 +16,20 @@ pub fn is_codex(model: &str) -> bool {
     m.starts_with("gpt-") || m.starts_with("codex") || o || is_codex_alias(&m)
 }
 
+/// The newest of the models that an alias stands for (`astra` is the last `gpt-…-astra`).
+pub fn latest_codex<'a>(models: &'a [String], alias: &str) -> Option<&'a str> {
+    let alias = alias.trim().to_lowercase();
+    if !is_codex_alias(&alias) {
+        return None;
+    }
+    let version = |id: &str| -> Option<Vec<u64>> {
+        let id = id.to_lowercase();
+        let version = id.strip_prefix("gpt-")?.strip_suffix(&alias)?.strip_suffix('-')?;
+        version.split('.').map(|n| n.parse().ok()).collect()
+    };
+    models.iter().filter_map(|m| Some((version(m)?, m.as_str()))).max().map(|(_, m)| m)
+}
+
 /// A Claude model's id as it is said (`claude-opus-4-8` is Opus 4.8); any other as it is.
 pub fn model_name(id: &str) -> String {
     let name = || {
@@ -35,6 +49,14 @@ pub fn model_name(id: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_alias_is_the_newest_of_its_models() {
+        let models = ["gpt-6.3-astra", "gpt-6.10-astra", "gpt-6.10-sol", "gpt-7-mini-astra"].map(str::to_owned);
+        assert_eq!(latest_codex(&models, "Astra"), Some("gpt-6.10-astra"));
+        assert_eq!(latest_codex(&models, "terra"), None);
+        assert_eq!(latest_codex(&models, "mini"), None);
+    }
 
     #[test]
     fn a_model_is_said_by_its_name() {

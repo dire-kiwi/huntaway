@@ -1,6 +1,7 @@
 //! What an agent asks before it does it, and the answers (docs/plan/06-agents.md): by the thread's permission mode, the
 //! user's approval rules, or the user.
 
+pub mod changes;
 pub mod prompts;
 pub mod questions;
 pub mod repo;
@@ -8,7 +9,7 @@ pub mod requests;
 
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
-use std::sync::{Mutex, PoisonError};
+use std::sync::Mutex;
 use std::time::Duration;
 
 use rusqlite::Connection;
@@ -25,6 +26,7 @@ use crate::contract::types::*;
 use crate::error::{Error, Res, conflict, invalid, not_found};
 use crate::platform::changes::Actor;
 use crate::platform::db::Tx;
+use crate::platform::lock::held;
 use crate::platform::text::{some, uuid};
 use crate::platform::time;
 use crate::prompts::plan_answer::{PLAN_APPROVED_LATE, keep_planning_late, keep_planning_note};
@@ -51,9 +53,6 @@ impl Default for State {
     fn default() -> Self {
         Self { settled: tokio::sync::watch::channel(0).0, asking: Mutex::default(), answering: Mutex::default(), cancelled: Mutex::default() }
     }
-}
-fn held<T>(lock: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
-    lock.lock().unwrap_or_else(PoisonError::into_inner)
 }
 impl State {
     fn wake(&self) {

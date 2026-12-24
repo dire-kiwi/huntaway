@@ -319,7 +319,7 @@ mod tests {
 
     #[test]
     fn a_call_is_said_in_a_line() {
-        assert_eq!(summarize(&json!({"b": [1, 2], "a": "x\n  y", "c": null})), "a: x y, b: [1,2]");
+        assert_eq!(summarize(&json!({"b": [1, 2], "a": "x\n  y", "c": null})), "b: [1,2], a: x y");
         assert_eq!(summarize(&json!({"message": "Send?", "arguments": {"to": "me"}})), "to: me");
         assert_eq!(summarize(&json!({"a": "é".repeat(90)})), format!("a: {}…", "é".repeat(80)));
     }

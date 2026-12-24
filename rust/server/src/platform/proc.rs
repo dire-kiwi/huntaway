@@ -145,7 +145,12 @@ pub fn code(status: std::process::ExitStatus) -> i32 {
 }
 
 /// A process group that goes when this does, unless it was let go.
-struct Group(Option<u32>);
+pub struct Group(Option<u32>);
+impl Group {
+    pub fn of(pid: Option<u32>) -> Self {
+        Self(pid)
+    }
+}
 
 impl Drop for Group {
     fn drop(&mut self) {

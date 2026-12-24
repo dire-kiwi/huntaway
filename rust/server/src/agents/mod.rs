@@ -32,6 +32,12 @@ pub async fn limits(_app: &Inner, config: &AgentConfig) -> Result<(Option<String
     Err(format!("{name}'s usage can't be read here yet"))
 }
 
+/// The ids of the models a config offers, of an agent that is asked for them.
+#[allow(clippy::unused_async, reason = "Codex and the ACP agents are asked, once they are ported")]
+pub async fn offered(_app: &Inner, config: &AgentConfig) -> Result<Vec<String>, String> {
+    Err(format!("{}'s models can't be read here yet", config.name))
+}
+
 /// The skills Codex finds for a folder.
 #[allow(clippy::unused_async, reason = "Codex is asked, once it is ported")]
 pub async fn codex_skills(_app: &Inner, _config: &AgentConfig, _cwd: &str) -> Result<Vec<TaskSkill>, String> {

@@ -265,7 +265,7 @@ mod tests {
         assert_eq!(line("pr_create", &json!({"body": "x"})), "! give a title with the body, or neither to fill both from the commits");
         assert_eq!(line("pr_merge", &json!({"pr": "4", "repo": "o/r", "method": "squash"})), "pr merge 4 --repo=o/r --squash");
         assert_eq!(line("pr_view", &json!({"pr": "-x"})), "! bad pr: -x");
-        assert_eq!(line("api", &json!({"endpoint": "x", "fields": {"b": 1, "a": "z", "c": null}})), "api x --raw-field a=z --field b=1 --field c=null");
+        assert_eq!(line("api", &json!({"endpoint": "x", "fields": {"b": 1, "a": "z", "c": null}})), "api x --field b=1 --raw-field a=z --field c=null");
         assert_eq!(line("git_push", &json!({"branch": "a:b"})), "! branch must be a branch name");
         assert_eq!(line("git_push", &json!({})), "push -u origin HEAD");
         assert_eq!(line("gh", &json!({"args": ["pr", 1]})), "! args must be a list of strings");

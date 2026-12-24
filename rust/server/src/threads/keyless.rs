@@ -65,7 +65,7 @@ mod tests {
         without("quiz_ask", &mut call);
         assert_eq!(call["input"], json!({"question": "1 + 1"}));
         assert_eq!(result(RESULT, "nothing of the sort"), UNKEPT);
-        assert_eq!(result(RESULT, r#"{"questions":[{"expected":"2"}]}"#), r#"{"questions":[{"check":null,"expected":null}]}"#);
+        assert_eq!(result(RESULT, r#"{"questions":[{"expected":"2"}]}"#), r#"{"questions":[{"expected":null,"check":null}]}"#);
         assert!(!holds(&json!({"name": "quiz_ask", "server": "another"})));
     }
 }

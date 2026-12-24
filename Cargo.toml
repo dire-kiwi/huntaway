@@ -2,6 +2,8 @@
 # under, and the server written again in Rust (rust/server, docs/plan/17-rust.md).
 [workspace]
 members = ["rust/server", "rust/shim"]
+# The apps' own workspace, whose crate `a2ui` the server uses.
+exclude = ["apps/android"]
 resolver = "3"
 
 # The server's dependencies are optimised even in a build for tests: SQLite and the hashes are slow without.

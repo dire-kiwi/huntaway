@@ -203,7 +203,7 @@ pub fn record_checks(t: &Tx<'_>, task: &str, target: &Target, head: &str, checks
 
 /// Reads the pull request for a wait, and what is news to the agent since it was last told: that is kept for the call
 /// until it gives it.
-async fn poll(app: &Inner, task: &str, call: &str, events: &[&str], reader: &Reader) -> Tried<Option<News>> {
+pub async fn poll(app: &Inner, task: &str, call: &str, events: &[&str], reader: &Reader) -> Tried<Option<News>> {
     let pr = read(app, reader).await?;
     let key = reader.target.key();
     app.tx(|t| {
