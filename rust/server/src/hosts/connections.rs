@@ -5,7 +5,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use axum::extract::{Path, State as Given, WebSocketUpgrade};
+use axum::extract::{Path, State as Given};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use serde_json::json;
@@ -579,12 +579,16 @@ impl Drop for Attached {
 }
 
 /// `GET /api/link/stream/{id}`: a socket that was asked for.
-pub async fn arrives(Given(app): Given<App>, Path(id): Path<String>, headers: HeaderMap, upgrade: WebSocketUpgrade) -> Response {
+pub async fn arrives(Given(app): Given<App>, Path(id): Path<String>, headers: HeaderMap, upgrade: crate::http::Upgrade) -> Response {
     let headers = Headers::of_http(&headers);
     let known = headers.bearer().is_some_and(|t| same_secret(t, &app.identity.hub_token) || same_secret(t, &app.identity.token));
     if !known {
         return crate::http::json(StatusCode::UNAUTHORIZED, &json!({"error": "unauthorized"}));
     }
+    let upgrade = match upgrade {
+        Ok(upgrade) => upgrade,
+        Err(no) => return no.into_response(),
+    };
     let waiting = held(&app.hosts.connections.waiting).remove(&id);
     let Some(waiting) = waiting else { return crate::http::json(StatusCode::NOT_FOUND, &json!({"error": "no such request for a socket"})) };
     let upgraded = upgrade.max_message_size(MAX_MESSAGE).max_frame_size(MAX_MESSAGE).on_upgrade(async move |socket| {

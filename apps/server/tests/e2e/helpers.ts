@@ -3,6 +3,7 @@ import * as NodeWS from "@effect/platform-node/NodeWS"
 import { SqliteClient } from "@effect/sql-sqlite-node"
 import { it } from "@effect/vitest"
 import { createHmac } from "node:crypto"
+import { pathToFileURL } from "node:url"
 import { Deferred, Effect, FileSystem, Layer, Option, Path, Queue, Ref, Schedule, Schema, Stream } from "effect"
 import type { Duration, Scope } from "effect"
 import { FetchHttpClient, Headers, HttpClient, HttpClientRequest } from "effect/http"
@@ -29,7 +30,11 @@ import type { Host, HostId, Snapshot, Task, TaskId } from "@huntaway/contracts"
 import { FAKE_CLAUDE } from "@huntaway/testing"
 import { CliRpcs, httpRpcClientLayer } from "../../src/cli/rpc.ts"
 
-export const launcherUrl = new URL("../../bin/huntaway", import.meta.url)
+/** What the tests start: this server's launcher, or the server at `HUNTAWAY_TEST_BIN` (rust/server). */
+const other = process.env["HUNTAWAY_TEST_BIN"]
+export const isOwn = !other
+export const ownLauncherUrl = new URL("../../bin/huntaway", import.meta.url)
+export const launcherUrl = other ? pathToFileURL(other) : ownLauncherUrl
 export const HOST_SERVE = ["--no-agents", "--no-discovery"] as const
 export const BoardRpcs = PublicRpcs.merge(HostRpcs, HubRpcs)
 export const RelayedRpcs = HostRpcs.merge(LinkRpcs)

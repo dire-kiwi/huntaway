@@ -117,11 +117,14 @@ pub async fn serve(State(app): State<App>, Path((run, server)): Path<(String, St
     let nothing = || reply(StatusCode::NOT_FOUND, &json!({"error": "not found"}));
     let text = |name: header::HeaderName| headers.get(name).and_then(|v| v.to_str().ok()).unwrap_or_default();
     let is_plugins = !SERVERS.contains_key(&server);
-    if is_plugins && !plugins::serves(&app, &server) {
-        return nothing();
-    }
     if !text(header::AUTHORIZATION).strip_prefix("Bearer ").is_some_and(|secret| app.identity.is_run_secret(&run, secret)) {
         return reply(StatusCode::UNAUTHORIZED, &json!({"error": "unauthorized"}));
+    }
+    if is_plugins {
+        plugins::ready(&app).await;
+        if !plugins::serves(&app, &server) {
+            return nothing();
+        }
     }
     let Some(settings) = app.run_dir(&run).mcp_run() else { return reply(StatusCode::NOT_FOUND, &json!({"error": "unknown run"})) };
     if !is_given(&settings, &server) {

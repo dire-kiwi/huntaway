@@ -8,10 +8,10 @@ use std::process::Stdio;
 use std::sync::Mutex;
 use std::time::Duration;
 
-use axum::extract::ws::{CloseFrame, Message, Utf8Bytes, WebSocket, WebSocketUpgrade};
+use axum::extract::ws::{CloseFrame, Message, Utf8Bytes, WebSocket};
 use axum::extract::{Path, State as Shared};
 use axum::http::StatusCode;
-use axum::response::Response;
+use axum::response::{IntoResponse, Response};
 use futures_util::stream::{SplitSink, SplitStream};
 use futures_util::{SinkExt, StreamExt};
 use serde_json::{Value, json};
@@ -160,9 +160,13 @@ fn rooted(message: String, t: &Ticket) -> String {
 }
 
 /// `GET /api/lsp/:ticket`.
-pub async fn socket(Shared(app): Shared<App>, Path(ticket): Path<String>, upgrade: WebSocketUpgrade) -> Response {
+pub async fn socket(Shared(app): Shared<App>, Path(ticket): Path<String>, upgrade: crate::http::Upgrade) -> Response {
     let Some(ticket) = held(&app.lsp.0).remove(&ticket).filter(|t| t.made.elapsed() < TICKET) else {
         return crate::http::json(StatusCode::FORBIDDEN, &json!({"error": "no such language server ticket, or it expired"}));
+    };
+    let upgrade = match upgrade {
+        Ok(upgrade) => upgrade,
+        Err(no) => return no.into_response(),
     };
     upgrade.max_message_size(MAX_MESSAGE).max_frame_size(MAX_MESSAGE).on_upgrade(async move |socket| serve(&app, &ticket, socket).await)
 }

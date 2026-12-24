@@ -2,8 +2,9 @@ import { assert, describe, it } from "vite-plus/test"
 import { spawnSync } from "node:child_process"
 import { performance } from "node:perf_hooks"
 import { fileURLToPath } from "node:url"
+import { launcherUrl } from "./helpers.ts"
 
-const BIN = fileURLToPath(new URL("../../bin/huntaway", import.meta.url))
+const BIN = fileURLToPath(launcherUrl)
 const RULES = '[{"tool": "mcp__google__*send*", "decision": "ask"}, {"tool": "mcp__google__*delete*", "decision": "never"}]'
 const CALL = '{"hook_event_name": "PreToolUse", "tool_name": "mcp__google__delete_mail", "tool_input": {}}'
 

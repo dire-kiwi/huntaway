@@ -9,10 +9,10 @@ use std::sync::Mutex;
 use std::time::Duration;
 
 use axum::body::Bytes;
-use axum::extract::ws::{CloseFrame, Message, WebSocketUpgrade};
+use axum::extract::ws::{CloseFrame, Message};
 use axum::extract::{Path, Query, State as Shared};
 use axum::http::StatusCode;
-use axum::response::Response;
+use axum::response::{IntoResponse, Response};
 use futures_util::{Sink, SinkExt, Stream, StreamExt};
 use serde_json::json;
 use tokio::sync::{Notify, mpsc};
@@ -316,7 +316,12 @@ async fn serve(app: &App, task: &Task, tool: Option<&TerminalTool>, size: Size, 
 }
 
 /// `GET /api/terminal/:ticket?cols&rows`.
-pub async fn socket(Shared(app): Shared<App>, Path(ticket): Path<String>, Query(asked): Query<HashMap<String, String>>, upgrade: WebSocketUpgrade) -> Response {
+pub async fn socket(
+    Shared(app): Shared<App>,
+    Path(ticket): Path<String>,
+    Query(asked): Query<HashMap<String, String>>,
+    upgrade: crate::http::Upgrade,
+) -> Response {
     let no = |status: StatusCode, why: String| crate::http::json(status, &json!({"error": why}));
     let ticket = held(&app.terminals.tickets).remove(&ticket).filter(|t| t.made.elapsed() < TICKET);
     let Some(ticket) = ticket else { return no(StatusCode::FORBIDDEN, "no such terminal ticket, or it expired".into()) };
@@ -326,6 +331,10 @@ pub async fn socket(Shared(app): Shared<App>, Path(ticket): Path<String>, Query(
     if let Some(why) = tmux::problem(&app) {
         return no(StatusCode::SERVICE_UNAVAILABLE, why);
     }
+    let upgrade = match upgrade {
+        Ok(upgrade) => upgrade,
+        Err(no) => return no.into_response(),
+    };
     let size = Size { cols: size_of(asked.get("cols"), 80), rows: size_of(asked.get("rows"), 24) };
     upgrade.on_upgrade(async move |socket| {
         let (to, from) = socket.split();

@@ -73,7 +73,7 @@ async fn launch(app: &App, run: &Run, text: &str) -> Res<()> {
     app.runs.set_writes_documents(&run.id, ready.writes_documents);
     let dir = app.run_dir(&run.id);
     dir.prepare(&app.config.version, &ready.spec)?;
-    if app.read(|t| run::get(t, &run.id))?.is_none_or(|r| r.stop != Stop::None) {
+    if app.read(|t| run::get(t, &run.id))?.is_none_or(|r| r.stop != Stop::None) || !app.runs.comes_up(&run.id) {
         return Err(unavailable("agents", "it was stopped while it was being prepared"));
     }
     shim::spawn(app, &dir, &ready.spec).await.map_err(|why| unavailable("agents", why))?;
@@ -106,8 +106,13 @@ async fn rewound(app: &App, task: &str, used: Option<&Rewind>) {
 /// Starts a run's agent on its own, and follows it; a launch that fails or is given up on ends the run.
 fn launch_later(app: &App, run: Run, text: String) {
     let (work, own) = (app.clone(), run.clone());
-    let made = tokio::spawn(async move { launch(&work, &own, &text).await });
+    let (go, noted) = tokio::sync::oneshot::channel::<()>();
+    let made = tokio::spawn(async move {
+        let _ = noted.await;
+        launch(&work, &own, &text).await
+    });
     app.runs.launching(&run.id, made.abort_handle());
+    let _ = go.send(());
     let app = app.clone();
     tokio::spawn(async move {
         let done = made.await;
@@ -559,7 +564,7 @@ pub async fn send_queued(app: &App, id: &str) -> Res<Task> {
 
 fn stop_held(app: &App, id: &str, kill: bool) -> Res<bool> {
     let Some(run) = app.read(|t| run::live(t, id))? else { return Ok(false) };
-    if let Some(launch) = app.runs.take_launch(&run.id) {
+    if let Some(launch) = app.runs.take_launch(&run.id, kill) {
         let cols = Cols::new().set("stop", Stop::Requested).set("stop_id", format!("stop-{}", uuid()));
         app.tx(|t| run::update(t, &run.id, &cols))?;
         launch.abort();

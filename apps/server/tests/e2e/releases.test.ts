@@ -5,7 +5,7 @@ import { createHash } from "node:crypto"
 import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { createServer } from "node:http"
 import { tmpdir } from "node:os"
-import { e2eDataDir, itLive, launcherUrl, launchServer, rpc, withSocket } from "./helpers.ts"
+import { e2eDataDir, itLive, launcherUrl, launchServer, ownLauncherUrl, rpc, withSocket } from "./helpers.ts"
 
 const entry = new URL("../../src/entry.ts", import.meta.url)
 const PLATFORM = `${process.platform === "darwin" ? "mac" : process.platform}-${process.arch}`
@@ -21,7 +21,7 @@ const tarball = (version: string, kind: Kind): Buffer => {
     const root = `${dir}/${top}`
     mkdirSync(`${root}/server/src`, { recursive: true })
     mkdirSync(`${root}/ui`)
-    copyFileSync(launcherUrl, `${root}/huntaway`)
+    copyFileSync(ownLauncherUrl, `${root}/huntaway`)
     chmodSync(`${root}/huntaway`, 0o755)
     writeFileSync(`${root}/ia-shim`, "not run: the test servers run no agents\n")
     writeFileSync(`${root}/ui/index.html`, `<html>release ${version}</html>\n`)

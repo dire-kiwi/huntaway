@@ -28,13 +28,20 @@ pub enum Timer {
 
 pub type Later = Pin<Box<dyn Future<Output = Res<()>> + Send>>;
 
+/// A run's agent being started.
+struct Launch {
+    work: AbortHandle,
+    /// It is prepared, and its process comes up: from here on it is stopped as one that runs.
+    comes_up: bool,
+}
+
 #[derive(Default)]
 pub struct Runs {
     kept: Mutex<HashMap<String, Kept>>,
     /// The model each task's messages went on with, when its own didn't answer.
     fallbacks: Mutex<HashMap<String, Option<String>>>,
     timers: Mutex<HashMap<(Timer, String), AbortHandle>>,
-    launches: Mutex<HashMap<String, AbortHandle>>,
+    launches: Mutex<HashMap<String, Launch>>,
     writes_documents: Mutex<HashSet<String>>,
 }
 
@@ -73,17 +80,25 @@ impl Runs {
 
     pub fn launching(&self, run: &str, launch: AbortHandle) {
         let mut all = held(&self.launches);
-        all.retain(|_, l| !l.is_finished());
-        all.insert(run.to_owned(), launch);
+        all.retain(|_, l| !l.work.is_finished());
+        all.insert(run.to_owned(), Launch { work: launch, comes_up: false });
     }
-    /// Takes the launch of a run that is still being started, for it to be given up on.
-    pub fn take_launch(&self, run: &str) -> Option<AbortHandle> {
-        held(&self.launches).remove(run).filter(|l| !l.is_finished())
+    /// Notes that a run is prepared; not when it was given up on.
+    pub fn comes_up(&self, run: &str) -> bool {
+        held(&self.launches).get_mut(run).map(|l| l.comes_up = true).is_some()
+    }
+    /// Takes the launch of a run that is still being prepared (or comes up, for one to `kill`), for it to be given up on.
+    pub fn take_launch(&self, run: &str, kill: bool) -> Option<AbortHandle> {
+        let mut all = held(&self.launches);
+        if all.get(run).is_some_and(|l| l.comes_up && !kill) {
+            return None;
+        }
+        all.remove(run).map(|l| l.work).filter(|w| !w.is_finished())
     }
 
     /// Whether anything still starts, for the tests to wait for.
     pub fn is_launching(&self) -> bool {
-        held(&self.launches).values().any(|l| !l.is_finished())
+        held(&self.launches).values().any(|l| !l.work.is_finished())
     }
 
     pub fn is_set(&self, timer: Timer, run: &str) -> bool {

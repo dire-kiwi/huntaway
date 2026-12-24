@@ -1,12 +1,14 @@
 //! `POST /api/hooks/<automation>/<token>`: a delivery to an automation, from anybody who has its URL.
 
 use axum::body::Bytes;
+use axum::extract::rejection::BytesRejection;
 use axum::extract::{Path, State};
 use axum::http::{HeaderMap, StatusCode, Uri};
 use axum::response::Response;
 use serde_json::{Value, json};
 
 use super::delivery::Delivery;
+use super::model::MAX_BODY;
 use super::{Raw, receive, signed, store};
 use crate::app::App;
 use crate::contract::types::{AutomationRunStatus as Ran, Trigger};
@@ -59,7 +61,14 @@ pub async fn deliver(app: &App, id: &str, token: &str, headers: &HeaderMap, quer
     })
 }
 
-pub async fn hook(State(app): State<App>, Path((id, token)): Path<(String, String)>, uri: Uri, headers: HeaderMap, body: Bytes) -> Response {
+pub async fn hook(
+    State(app): State<App>,
+    Path((id, token)): Path<(String, String)>,
+    uri: Uri,
+    headers: HeaderMap,
+    body: Result<Bytes, BytesRejection>,
+) -> Response {
+    let Ok(body) = body else { return http::json(StatusCode::PAYLOAD_TOO_LARGE, &json!({"error": format!("the body is over {MAX_BODY} bytes")})) };
     // Whoever sends it may go away once it is sent.
     let answer = tokio::spawn(async move {
         let answer = deliver(&app, &id, &token, &headers, uri.query(), &body, time::now_ms()).await;

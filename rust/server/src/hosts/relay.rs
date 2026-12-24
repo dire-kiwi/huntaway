@@ -3,9 +3,9 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use axum::extract::{Path, State as Given, WebSocketUpgrade};
+use axum::extract::{Path, State as Given};
 use axum::http::StatusCode;
-use axum::response::Response;
+use axum::response::{IntoResponse, Response};
 use serde_json::json;
 
 use super::connections::{self, Live, Via, attached_over, is_live, is_path, is_stream, offline, own, shared_with};
@@ -173,7 +173,7 @@ async fn revoked(app: &App, t: &Ticket) {
 }
 
 /// `GET /api/relay/{ticket}`: the socket a ticket is for.
-pub async fn relay(Given(app): Given<App>, Path(ticket): Path<String>, upgrade: WebSocketUpgrade) -> Response {
+pub async fn relay(Given(app): Given<App>, Path(ticket): Path<String>, upgrade: crate::http::Upgrade) -> Response {
     let found = held(&app.hosts.tickets).remove(&ticket);
     let Some(t) = found.filter(|t| t.expires > time::now_ms() && t.guard.as_ref().is_none_or(|g| holds(&app, g))) else {
         return answer(StatusCode::NOT_FOUND, &json!({"error": "no such relay ticket, or it was used or has expired"}));
@@ -185,6 +185,10 @@ pub async fn relay(Given(app): Given<App>, Path(ticket): Path<String>, upgrade: 
     if let Some(Err(e)) = hop.map(|id| connections::live(&app, id)) {
         return answer(StatusCode::SERVICE_UNAVAILABLE, &json!({"error": format!("host {e}")}));
     }
+    let upgrade = match upgrade {
+        Ok(upgrade) => upgrade,
+        Err(no) => return no.into_response(),
+    };
     upgrade.max_message_size(MAX_MESSAGE).max_frame_size(MAX_MESSAGE).on_upgrade(move |socket| async move {
         let mut client = End::from(socket);
         let other = match opened(&app, &t).await {

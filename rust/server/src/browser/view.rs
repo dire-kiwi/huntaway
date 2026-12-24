@@ -5,10 +5,10 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
-use axum::extract::ws::{CloseFrame, Message, WebSocket, WebSocketUpgrade};
+use axum::extract::ws::{CloseFrame, Message, WebSocket};
 use axum::extract::{Path, Query, State as Shared};
 use axum::http::StatusCode;
-use axum::response::Response;
+use axum::response::{IntoResponse, Response};
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use futures_util::stream::{SplitSink, SplitStream};
@@ -37,9 +37,13 @@ pub struct Asked {
     url: String,
 }
 
-pub async fn socket(Shared(app): Shared<App>, Path(ticket): Path<String>, Query(asked): Query<Asked>, upgrade: WebSocketUpgrade) -> Response {
+pub async fn socket(Shared(app): Shared<App>, Path(ticket): Path<String>, Query(asked): Query<Asked>, upgrade: crate::http::Upgrade) -> Response {
     let Some(mut ticket) = held(&app.browsers.tickets).remove(&ticket).filter(|t| t.made.elapsed() < TICKET) else {
         return crate::http::json(StatusCode::FORBIDDEN, &json!({"error": "no such browser ticket, or it expired"}));
+    };
+    let upgrade = match upgrade {
+        Ok(upgrade) => upgrade,
+        Err(no) => return no.into_response(),
     };
     let side = |own: Option<i64>, asked: &str, or: i64| {
         #[expect(clippy::cast_possible_truncation, reason = "a size, which is kept within bounds after")]
