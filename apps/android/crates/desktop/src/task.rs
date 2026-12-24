@@ -24,6 +24,8 @@ const EDGE: f32 = 32.0;
 #[derive(Default)]
 pub struct Ui {
     pub seen: Option<Seen>,
+    /// Why the open task wasn't changed the last time.
+    pub refused: Option<String>,
     /// Starting or stopping each task's agent.
     agents: HashMap<TaskRef, Action>,
 }
@@ -64,7 +66,9 @@ pub fn panel(s: &State, t: &TaskRef, width: f32, cx: &mut Cx<State>) -> El {
     let room = if items { width - ITEMS - 1.0 } else { width };
     let talk = col().key("talk").w(room).h_full().child(thread::view(s, t, &task, room, cx)).child(composer::view(s, t, &task));
     let aside = items.then(|| row().key("aside").h_full().child(el().w(1.0).h_full().fill(theme::line())).child(key_items(s, &task)));
-    shell.child(header(s, t, &task)).child(ui::line()).child(row().w_full().grow(1.0).min_h(0.0).child(talk).children(aside))
+    let refused = s.task.refused.as_ref().map(|why| ui::error_bar("task/refused", why, |s| s.task.refused = None));
+    let head = shell.child(header(s, t, &task)).child(ui::line().key("task/line")).children(refused);
+    head.child(row().key("task/body").w_full().grow(1.0).min_h(0.0).child(talk).children(aside))
 }
 
 fn header(s: &State, t: &TaskRef, task: &Task) -> El {

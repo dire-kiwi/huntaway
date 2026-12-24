@@ -76,10 +76,7 @@ pub(crate) const SCENES: &[Scene] = &[
     }),
     ("card-menu", |s| over(s, Over::CardMenu(task_ref(TASK), [700.0, 300.0]))),
     ("held", |s| over(s, Over::Held(Move::to(task_ref(TASK), model::Status::InReview)))),
-    ("unmerged", |s| {
-        board(s);
-        s.kanban.unmerged = Some(Move::to(task_ref("t-165"), model::Status::Done));
-    }),
+    ("unmerged", |s| over(s, Over::Unmerged(Move::to(task_ref("t-165"), model::Status::Done)))),
     ("queue", |s| over(s, Over::Queue)),
     ("projects", |s| {
         board(s);
@@ -116,6 +113,18 @@ pub(crate) const SCENES: &[Scene] = &[
         });
     }),
     ("task-permission", |s| opened(s, |v| v.requests.retain(|r| r.id == "q-1"))),
+    ("task-permission-server", |s| {
+        opened(s, |v| {
+            v.requests.retain(|r| r.id == "q-1");
+            let asked = Arc::make_mut(&mut v.requests[0]);
+            (asked.name, asked.kind, asked.server) = ("send".into(), "mcp".into(), Some("outside_mail".into()));
+            asked.input = json!({ "to": "someone@example.com", "text": "The build is done." });
+        });
+    }),
+    ("task-refused", |s| {
+        opened(s, |_| {});
+        s.task.refused = Some("The host didn't answer in time.".into());
+    }),
     ("task-question", |s| opened(s, |v| v.requests.retain(|r| r.id == "q-2"))),
     ("task-plan", |s| opened(s, |v| v.requests.retain(|r| r.id == "q-3"))),
     ("task-settled", |s| opened(s, settle)),

@@ -58,12 +58,22 @@ pub fn meta<'a>(it: &'a Item, key: &str) -> Option<&'a str> {
     it.metadata.get(key)?.as_str()
 }
 
-pub fn tool_name(it: &Item) -> String {
-    match (it.kind.as_str(), &it.server) {
-        ("mcp", Some(server)) => format!("mcp__{server}__{}", it.name),
-        ("app", _) => format!("mcp__app__{}", it.name),
-        _ => it.name.clone(),
+/// A tool's whole name, with the server it is on.
+fn whole_name(kind: &str, server: Option<&str>, name: &str) -> String {
+    match (kind, server) {
+        ("mcp", Some(server)) => format!("mcp__{server}__{name}"),
+        ("app", _) => format!("mcp__app__{name}"),
+        _ => name.to_owned(),
     }
+}
+
+pub fn tool_name(it: &Item) -> String {
+    whole_name(&it.kind, it.server.as_deref(), &it.name)
+}
+
+/// The tool a permission is asked for. Whose it is matters to the answer, so never only its own name.
+pub fn asked_tool(r: &Request) -> String {
+    whole_name(&r.kind, r.server.as_deref(), &r.name)
 }
 
 pub fn short_tool_name(name: &str) -> &str {

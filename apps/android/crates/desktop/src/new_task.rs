@@ -1,6 +1,8 @@
 //! The New task dialog: a project, what to do, a title if the person has one, and whether to start now. The web board's
 //! has far more (agent, model, attachments, dependencies): apps/web/src/components/layout/NewTaskModal.tsx.
 
+use std::rc::Rc;
+
 use huntaway_client::logic::board::{project_key, projects_of, status_label};
 use huntaway_client::logic::kanban::{Scope, can_run_agents};
 use huntaway_client::model::{Project, Status};
@@ -13,6 +15,7 @@ use crate::state::{Over, State, TaskRef};
 use crate::theme::{self, type_};
 use crate::ui::{self, Kind, Look};
 
+/// What is written for a new task.
 #[derive(Default)]
 pub struct Ui {
     /// The picked project's `<host id>/<project id>`.
@@ -21,10 +24,23 @@ pub struct Ui {
     pub description: TextEdit,
     status: Status,
     later: bool,
-    pub busy: bool,
+    /// Its task is being made, by the call this stands for. What was sent isn't written on meanwhile.
+    making: Option<Rc<()>>,
     pub error: Option<String>,
-    /// It was refused after the dialog was closed: the next opening has it as it was.
+    /// It was refused where nobody saw it: the next opening has it as it was.
     refused: bool,
+    /// Those whose dialog was closed before their task was made, while another is written.
+    aside: Vec<Self>,
+}
+
+impl Ui {
+    pub fn busy(&self) -> bool {
+        self.making.is_some()
+    }
+
+    fn is_made_by(&self, call: &Rc<()>) -> bool {
+        self.making.as_ref().is_some_and(|making| Rc::ptr_eq(making, call))
+    }
 }
 
 const DESCRIPTION: &str = "new/description";
@@ -34,11 +50,18 @@ pub fn open(s: &mut State, status: Status, tx: &mut Tx) {
     tx.focus_when_shown(DESCRIPTION, false);
 }
 
-/// Opens the dialog empty, on the project the board shows or the only one there is. What was written stays until its
-/// task is made: while that runs, and after it was refused with the dialog closed.
+/// Opens the dialog empty, on the project the board shows or the only one there is, or with what was refused since it
+/// was closed. What is still being made is put aside: it is another task's.
 pub fn begin(s: &mut State, status: Status) {
     s.over = Some(Over::NewTask);
-    if s.new_task.busy || std::mem::take(&mut s.new_task.refused) {
+    let mut last = std::mem::take(&mut s.new_task);
+    let mut aside = std::mem::take(&mut last.aside);
+    if last.busy() || last.refused {
+        aside.push(last);
+    }
+    if let Some(at) = aside.iter().position(|n| n.refused) {
+        s.new_task = Ui { refused: false, ..aside.remove(at) };
+        s.new_task.aside = aside;
         return;
     }
     let mine = projects_of(&s.board.profiles, &s.board.projects, s.profile());
@@ -52,7 +75,7 @@ pub fn begin(s: &mut State, status: Status) {
             }
         }
     };
-    s.new_task = Ui { project, status, later: status == Status::Backlog, ..Ui::default() };
+    s.new_task = Ui { project, status, later: status == Status::Backlog, aside, ..Ui::default() };
 }
 
 fn ready(s: &State) -> bool {
@@ -70,7 +93,7 @@ fn agents(s: &State) -> bool {
 }
 
 fn create(s: &mut State, _: &mut Tx) {
-    if s.new_task.busy || !ready(s) {
+    if s.new_task.busy() || !ready(s) {
         return;
     }
     let project = picked(s).map(|p| (p.host_id.clone(), p.id.clone()));
@@ -84,24 +107,31 @@ fn create(s: &mut State, _: &mut Tx) {
         task["start"] = true.into();
     }
     let pending = client.call(&host, "tasks.create", json!({ "task": task }));
-    s.new_task.busy = true;
+    let call = Rc::new(());
+    s.new_task.making = Some(call.clone());
     s.new_task.error = None;
     s.when(pending, move |s, answer, tx| {
-        s.new_task.busy = false;
-        let open = s.over == Some(Over::NewTask);
+        let shown = s.over == Some(Over::NewTask) && s.new_task.is_made_by(&call);
         match answer {
             // It goes to the new task only from the dialog that made it, not from wherever the person has gone since.
             Ok(made) => {
-                if open && let Some(id) = made["id"].as_str() {
+                s.new_task.aside.retain(|n| !n.is_made_by(&call));
+                if s.new_task.is_made_by(&call) {
+                    s.new_task.making = None;
+                }
+                if shown && let Some(id) = made["id"].as_str() {
                     tx.blur();
                     s.open_task(TaskRef { host, id: id.to_owned() });
                 }
             }
             Err(why) => {
-                if !open {
+                if !shown {
                     s.kanban.error = Some(format!("The new task wasn't made: {}", why.text));
                 }
-                (s.new_task.refused, s.new_task.error) = (!open, Some(why.text));
+                let n = &mut s.new_task;
+                if let Some(n) = if n.is_made_by(&call) { Some(n) } else { n.aside.iter_mut().find(|n| n.is_made_by(&call)) } {
+                    (n.making, n.refused, n.error) = (None, !shown, Some(why.text));
+                }
             }
         }
     });
@@ -129,9 +159,10 @@ pub fn view(s: &State) -> El {
         row().key("new/projects").role("group").label("Project").w_full().flex_wrap().gap(6.0).children(chips)
     });
     let said = "What should the agent do?";
-    let description = ui::input(DESCRIPTION, said, said, &n.description).min_h(120.0).on_edit(|s: &mut State| &mut s.new_task.description);
+    let description = ui::input(DESCRIPTION, said, said, &n.description).min_h(120.0).read_only(n.busy()).on_edit(|s: &mut State| &mut s.new_task.description);
     let title = ui::input("new/title", "Title", "Title (optional: the board writes one)", &n.title)
         .single_line()
+        .read_only(n.busy())
         .on_edit(|s: &mut State| &mut s.new_task.title)
         .on_submit(create);
     let runs = agents(s);
@@ -169,7 +200,7 @@ pub fn view(s: &State) -> El {
         .child(title)
         .child(text(format!("It goes in {}.", status_label(n.status))).font(TextStyle::new(12.0, 400.0)).color(theme::faint()))
         .children(n.error.as_ref().map(|why| ui::error_text(why).key("new/error")));
-    let look = Look { busy: n.busy, disabled: !ready(s), ..Look::default() };
+    let look = Look { busy: n.busy(), disabled: !ready(s), ..Look::default() };
     let footer = row()
         .w_full()
         .items_center()

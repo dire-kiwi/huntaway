@@ -5,7 +5,7 @@ use std::collections::HashMap;
 use std::hash::{BuildHasher, BuildHasherDefault, DefaultHasher};
 use std::sync::Arc;
 
-use huntaway_client::logic::thread::{input_text, is_board_question, is_open, short_tool_name};
+use huntaway_client::logic::thread::{asked_tool, input_text, is_board_question, is_open};
 use huntaway_client::logic::timeline::{Line, answer_of, plan_parts, request_status, timeline};
 use huntaway_client::model::{Question, Request, Status, Task};
 use rune::tok::TextStyle;
@@ -163,8 +163,8 @@ fn failure(form: &Form) -> Option<El> {
 
 fn permission(asker: &str, t: &TaskRef, r: &Request, form: &Form) -> El {
     let open = is_open(r);
-    let name = short_tool_name(&r.name).to_owned();
-    let mono = |ink| text(name.clone()).font(TextStyle::new(13.0, 400.0).mono()).color(ink);
+    let name = asked_tool(r);
+    let mono = |ink| text(name.clone()).font(TextStyle::new(13.0, 400.0).mono()).color(ink).w(0.0).grow(1.0).wrap_anywhere();
     let plain = |said: String, ink| text(said).font(TextStyle::new(13.0, 400.0)).color(ink);
     let said = if open {
         vec![plain(format!("{asker} wants to use"), theme::fg()), mono(theme::fg())]
@@ -184,7 +184,7 @@ fn permission(asker: &str, t: &TaskRef, r: &Request, form: &Form) -> El {
         let what = what.lines().next().unwrap_or_default().to_owned();
         return card.children((!what.is_empty()).then(|| text(what).key("what").font(type_::TOOL_CODE).color(theme::faint()).w_full().truncate().mt(4.0)));
     }
-    let given = tools::given(&r.name, &r.input).or_else(|| r.title.as_deref().map(|title| tools::code(title, false)));
+    let given = tools::given(&name, &r.input).or_else(|| r.title.as_deref().map(|title| tools::code(title, false)));
     card = card.children(given.map(|e| e.key("given").mt(8.0)));
     let busy = form.busy();
     let off = Look { disabled: busy, ..Look::default() };
@@ -198,7 +198,7 @@ fn permission(asker: &str, t: &TaskRef, r: &Request, form: &Form) -> El {
         .gap(8.0)
         .mt(12.0)
         .child(press("allow", "Allow", Kind::Primary, Look { icon: Some(&icons::CHECK), busy, disabled: false }, "allow"))
-        .child(press("always", &format!("Always allow {name} for this thread"), Kind::Secondary, off, "allow_always"))
+        .child(press("always", &format!("Always allow {name} for this thread"), Kind::Secondary, off, "allow_always").max_w_full())
         .child(press("deny", "Deny", Kind::Danger, off, "deny"));
     card.child(buttons).children(failure(form))
 }

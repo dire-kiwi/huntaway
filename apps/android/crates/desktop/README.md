@@ -84,4 +84,8 @@ dictation, picking a model or an effort. Of what is here:
 - Questions the agent stopped waiting for can't be answered late. Quizzes, suggestions, interactive replies (A2UI),
   images, HTML pages, and the cards for changing a project, deleting a task, workflows and automations are shown plainly
   or not at all.
+- Moving a task with unmerged work to Done asks first, as on the web, but not while you type or have a task open over the
+  board: the host says so a moment later. Its Cancel has the focus.
+- A review is marked read once its task is open in the window that has the focus; the web asks only that it can be seen.
+- What a refused change of a task says is under the open task's header.
 - The composer completes no skills or files.

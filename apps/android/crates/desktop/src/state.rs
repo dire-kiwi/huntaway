@@ -64,6 +64,8 @@ pub enum Over {
     CardMenu(TaskRef, [f32; 2]),
     /// The agent's todos aren't done: whether to move the task all the same.
     Held(board::Move),
+    /// A done task's work isn't merged: whether to call it done all the same.
+    Unmerged(board::Move),
     /// What is ready for merge.
     Queue,
     Projects,
@@ -106,6 +108,8 @@ pub struct State {
     pub open: Option<TaskRef>,
     /// The open task is beside the board rather than over it.
     pub beside: bool,
+    /// The window has the keyboard: what it shows is being looked at.
+    pub focused: bool,
     pub over: Option<Over>,
     /// A text field's own menu (Linux has no native one).
     pub popup: Option<PopupMenuRequest>,
@@ -159,7 +163,15 @@ impl State {
     /// Lets go of the board and all that showed it.
     pub fn leave_board(&mut self) {
         let old = std::mem::take(self);
-        *self = Self { boards: old.boards, look: old.look, waker: old.waker, passing: old.passing, launched: old.launched, ..Self::default() };
+        *self = Self {
+            boards: old.boards,
+            look: old.look,
+            focused: old.focused,
+            waker: old.waker,
+            passing: old.passing,
+            launched: old.launched,
+            ..Self::default()
+        };
         connect::enter(self);
     }
 
@@ -235,42 +247,65 @@ impl State {
 
     pub fn open_task(&mut self, t: TaskRef) {
         self.over = None;
+        self.kanban.leave_search();
         if self.open.as_ref() != Some(&t) {
             self.open = Some(t);
+            self.task.refused = None;
         }
     }
 
     pub fn close_task(&mut self, _: &mut Tx) {
         self.open = None;
         self.over = None;
+        self.task.refused = None;
     }
 
-    /// Closes what stands over the board and the task, or else the question about unmerged work that waited behind it.
+    /// Closes what stands over the board and the task.
     pub fn close_over(&mut self, _: &mut Tx) {
-        if self.over.take().is_none() {
-            self.kanban.unmerged = None;
-        }
+        self.over = None;
     }
 
-    /// `tasks.update`, shown at once; a refusal is said over the board.
+    /// `tasks.update`, shown at once; a refusal is said by [`State::say_refused`].
     pub fn update_task(&mut self, t: &TaskRef, patch: Value) {
         let Some(client) = &self.client else { return };
         let answer = client.update_task(&t.host, &t.id, patch);
-        self.when(answer, |s, answer, _| {
+        if self.open.as_ref() == Some(t) {
+            self.task.refused = None;
+        }
+        let t = t.clone();
+        self.when(answer, move |s, answer, _| {
             if let Err(why) = answer {
-                s.kanban.error = Some(why.text);
+                s.say_refused(&t, why.text);
             }
         });
     }
 
-    /// A task in review is seen while it is open: its host is told once for each time it comes there.
+    /// Says why a task wasn't changed: in the task while it is open, for it may cover the board, else over the board.
+    fn say_refused(&mut self, t: &TaskRef, why: String) {
+        let said = if self.open.as_ref() == Some(t) { &mut self.task.refused } else { &mut self.kanban.error };
+        *said = Some(why);
+    }
+
+    /// Asks about unmerged work once nothing is in the way: the host says so late, and the person may have opened
+    /// something since, or be typing.
+    fn ask_unmerged(&mut self, tx: &Tx) -> bool {
+        let covered = self.over.is_some() || (self.open.is_some() && !self.beside);
+        if covered || tx.text_focused() || self.kanban.unmerged.is_empty() {
+            return false;
+        }
+        self.over = Some(Over::Unmerged(self.kanban.unmerged.remove(0)));
+        true
+    }
+
+    /// A task in review is seen while it is open in a window that is looked at: its host is told once for each time it
+    /// comes there.
     fn mark_seen(&mut self) {
         let fresh = self.open.as_ref().and_then(|open| self.task(open)).is_some_and(|t| unread_in_review(t));
         // Until the host answers, that it is read is only what this app shows; a refusal isn't asked for again.
         if self.task.seen.as_ref().is_some_and(|seen| Some(&seen.task) != self.open.as_ref() || !fresh && !seen.telling) {
             self.task.seen = None;
         }
-        let (Some(open), Some(client)) = (self.open.clone().filter(|_| fresh && self.task.seen.is_none()), &self.client) else { return };
+        let (Some(open), Some(client)) = (self.open.clone().filter(|_| fresh && self.focused && self.task.seen.is_none()), &self.client) else { return };
         let answer = client.update_task(&open.host, &open.id, json!({ "review_unread": false }));
         self.task.seen = Some(task::Seen { task: open.clone(), telling: true });
         self.when(answer, move |s, answer, _| {
@@ -278,7 +313,7 @@ impl State {
                 seen.telling = false;
             }
             if let Err(why) = answer {
-                s.kanban.error = Some(why.text);
+                s.say_refused(&open, why.text);
             }
         });
     }
@@ -308,6 +343,7 @@ impl State {
             tx.wake_after(Duration::from_millis((tick + step - now).unsigned_abs()));
             changed = true;
         }
+        changed |= self.ask_unmerged(tx);
         self.mark_seen();
         self.watches.retain(|t, _| Some(t) == self.open.as_ref());
         self.threads.retain(|t, _| Some(t) == self.open.as_ref());

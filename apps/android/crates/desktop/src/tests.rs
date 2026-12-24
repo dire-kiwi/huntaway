@@ -22,6 +22,7 @@ fn app(scene: &str) -> Runtime<State> {
     rt.set_strict_keys(true);
     rt.enable_key_warnings();
     rt.state.passing = true;
+    rt.window_focus(true);
     scene_of(scene)(&mut rt.state);
     settle(&mut rt);
     rt
@@ -76,12 +77,7 @@ fn answering_late(rt: &mut Runtime<State>, method: &'static str) -> (Calls, Send
     (calls, answer)
 }
 
-/// Takes the answers that have come, and draws.
-fn poll(rt: &mut Runtime<State>) {
-    rt.state.sync(scenes::NOW, &mut Tx::at(0.0));
-    settle(rt);
-}
-
+/// Takes the answers that have come, and draws until all is at rest.
 fn settle(rt: &mut Runtime<State>) {
     rt.invalidate();
     for _ in 0..60 {
@@ -288,7 +284,6 @@ fn a_task_dropped_on_in_progress_starts_its_agent() {
     let calls = agreeing(&mut rt);
     let (x, _) = middle(&rt, &card("t-177"));
     drag(&mut rt, &card("t-178"), (x, SIZE.1 - 80.0));
-    rt.state.sync(scenes::NOW, &mut Tx::at(0.0));
     settle(&mut rt);
     assert_eq!(called(&calls, "tasks.update")[0]["patch"]["status"], "in_progress");
     assert_eq!(called(&calls, "tasks.send"), [json!({ "id": "t-178", "text": "" })]);
@@ -311,7 +306,6 @@ fn a_refused_move_says_why() {
     answering(&mut rt, |_| Err(refused("The host is away.")));
     let to = middle(&rt, "board/queue");
     drag(&mut rt, &card("t-165"), to);
-    rt.state.sync(scenes::NOW, &mut Tx::at(0.0));
     settle(&mut rt);
     assert!(shows(&rt, "The host is away."));
     click(&mut rt, "board/error/close");
@@ -342,9 +336,8 @@ fn done_asks_about_work_that_isnt_merged() {
         menu_at(&mut rt, x, y);
         assert!(shows(&rt, "Move HE-165 to"));
         click(&mut rt, "end/done");
-        rt.state.sync(scenes::NOW, &mut Tx::at(0.0));
         settle(&mut rt);
-        assert_eq!(rt.state.kanban.unmerged.is_some(), asks);
+        assert_eq!(matches!(rt.state.over, Some(Over::Unmerged(_))), asks);
         if asks {
             assert!(called(&calls, "tasks.update").is_empty());
             click(&mut rt, "unmerged/go");
@@ -436,9 +429,7 @@ fn a_task_in_review_is_seen_once_it_is_open() {
     let mut rt = app("board");
     let calls = agreeing(&mut rt);
     click(&mut rt, &card("t-165"));
-    for _ in 0..3 {
-        rt.state.sync(scenes::NOW, &mut Tx::at(0.0));
-    }
+    settle(&mut rt);
     assert_eq!(called(&calls, "tasks.update"), [json!({ "id": "t-165", "patch": { "review_unread": false } })]);
 }
 
@@ -456,7 +447,6 @@ fn a_permission_is_answered_once() {
     let mut rt = app("task-permission");
     answering(&mut rt, |_| Err(refused("It was answered already.")));
     click(&mut rt, "q-1/allow");
-    rt.state.sync(scenes::NOW, &mut Tx::at(0.0));
     settle(&mut rt);
     assert!(shows(&rt, "It was answered already."));
 }
@@ -529,7 +519,6 @@ fn a_message_is_sent_queued_or_kept_when_it_fails() {
     write(&mut rt, "of it");
     assert!(called(&calls, "tasks.send").is_empty());
     press(&mut rt, Key::Enter, Mods::NONE);
-    rt.state.sync(scenes::NOW, &mut Tx::at(0.0));
     settle(&mut rt);
     assert_eq!(called(&calls, "tasks.send"), [json!({ "id": TASK, "text": "Two lines\nof it" })]);
     assert_eq!(rt.state.composer.text(&task_ref(TASK)), "");
@@ -542,7 +531,6 @@ fn a_message_is_sent_queued_or_kept_when_it_fails() {
     click(&mut rt, &field);
     write(&mut rt, "Hello");
     click(&mut rt, &format!("{field}/send"));
-    rt.state.sync(scenes::NOW, &mut Tx::at(0.0));
     settle(&mut rt);
     assert!(shows(&rt, "The host is away."));
     assert_eq!(rt.state.composer.text(&task_ref(TASK)), "Hello");
@@ -557,7 +545,6 @@ fn the_agent_is_stopped_and_a_queued_message_comes_back() {
     click(&mut rt, &format!("{field}/stop"));
     assert_eq!(called(&calls, "tasks.stop"), [json!({ "id": TASK })]);
     click(&mut rt, &format!("{field}/unqueue"));
-    rt.state.sync(scenes::NOW, &mut Tx::at(0.0));
     assert_eq!(called(&calls, "tasks.dropQueued"), [json!({ "id": TASK })]);
     assert_eq!(rt.state.composer.text(&task_ref(TASK)), "Check it in light mode too.\n\nAnd in a small window.");
 
@@ -565,7 +552,7 @@ fn the_agent_is_stopped_and_a_queued_message_comes_back() {
     let mut rt = app("task-queued");
     answering(&mut rt, |_| Ok(json!({ "queued_message": null })));
     click(&mut rt, &format!("{field}/unqueue"));
-    poll(&mut rt);
+    settle(&mut rt);
     assert_eq!(rt.state.composer.text(&task_ref(TASK)), "");
 }
 
@@ -588,7 +575,6 @@ fn a_new_task_is_made_in_its_project_and_opened() {
     click(&mut rt, &format!("new/project/{LAPTOP}/p-notes"));
     click(&mut rt, "new/start");
     click(&mut rt, "new/create");
-    rt.state.sync(scenes::NOW, &mut Tx::at(0.0));
     settle(&mut rt);
     let task = json!({ "project_id": "p-notes", "description": "Write the notes", "status": "todo" });
     assert_eq!(called(&calls, "tasks.create"), [json!({ "task": task })]);
@@ -754,7 +740,7 @@ fn a_late_word_on_unmerged_work_leaves_what_was_opened_since() {
         typed(&mut rt, "c");
         write(&mut rt, "Write the notes");
         answer.send(Ok(json!({ "unmerged": unmerged }))).unwrap();
-        poll(&mut rt);
+        settle(&mut rt);
         assert_eq!((&rt.state.over, rt.state.new_task.description.text.as_str()), (&Some(Over::NewTask), "Write the notes"));
         assert_eq!(called(&calls, "tasks.update").len(), usize::from(!unmerged));
         // The question comes once the dialog is out of its way.
@@ -791,12 +777,12 @@ fn a_task_that_comes_back_to_review_while_it_is_open_is_seen_again() {
     let mut rt = app("board");
     agreeing(&mut rt);
     click(&mut rt, &card("t-165"));
-    poll(&mut rt);
+    settle(&mut rt);
     for (status, unread, told) in [(Status::InReview, false, 0), (Status::InProgress, false, 0), (Status::InReview, true, 1)] {
         change(&mut rt.state, "t-165", |t| (t.status, t.review_unread) = (status, unread));
         let calls = agreeing(&mut rt);
         for _ in 0..3 {
-            poll(&mut rt);
+            settle(&mut rt);
         }
         assert_eq!(called(&calls, "tasks.update").len(), told, "{status:?}");
     }
@@ -805,7 +791,7 @@ fn a_task_that_comes_back_to_review_while_it_is_open_is_seen_again() {
     let calls = answering(&mut rt, |_| Err(refused("The host is away.")));
     click(&mut rt, &card("t-165"));
     for _ in 0..5 {
-        poll(&mut rt);
+        settle(&mut rt);
     }
     assert_eq!(called(&calls, "tasks.update").len(), 1);
 }
@@ -828,7 +814,7 @@ fn a_refused_start_is_said_of_its_own_task() {
     answering(&mut rt, |_| Err(refused("The host is away.")));
     click(&mut rt, &card("t-178"));
     click(&mut rt, "task/start");
-    poll(&mut rt);
+    settle(&mut rt);
     assert!(shows(&rt, "The host is away."));
     rt.state.open_task(task_ref("t-179"));
     settle(&mut rt);
@@ -858,12 +844,12 @@ fn a_thread_that_is_opened_again_shows_what_was_settled_meanwhile() {
     let client = rt.state.client.clone().unwrap();
     client.set_thread(STUDIO, "t-170", ThreadView { loaded: true, items: scenes::messages(0, 2), ..ThreadView::default() });
     rt.state.open_task(task_ref("t-170"));
-    poll(&mut rt);
+    settle(&mut rt);
     assert!(shows(&rt, "Message number 1."));
     scenes::settle(&mut view);
     client.set_thread(STUDIO, TASK, view);
     rt.state.open_task(task_ref(TASK));
-    poll(&mut rt);
+    settle(&mut rt);
     assert!(shows(&rt, "Permission for"));
     assert!(!shown(&rt).iter().any(|e| e.key.as_deref() == Some("q-1/allow")), "it is settled");
 }
@@ -921,17 +907,150 @@ fn a_new_task_that_is_refused_behind_its_closed_dialog_isnt_lost() {
     click(&mut rt, "new/create");
     click(&mut rt, "new/cancel");
     let written = |rt: &Runtime<State>| rt.state.new_task.description.text.clone();
-    typed(&mut rt, "c");
-    assert_eq!((written(&rt).as_str(), rt.state.new_task.busy), ("Write the notes", true), "it is still being made");
-    click(&mut rt, "new/cancel");
     answer.send(Err(refused("The host is away."))).unwrap();
-    poll(&mut rt);
+    settle(&mut rt);
     assert!(shows(&rt, "The new task wasn't made: The host is away."));
     typed(&mut rt, "c");
     assert_eq!(written(&rt), "Write the notes");
     click(&mut rt, "new/cancel");
     typed(&mut rt, "c");
     assert_eq!(written(&rt), "", "given up by the person");
+}
+
+/// "First" is being made, and more was written in the dialog since it was opened again.
+fn a_second_draft() -> (Runtime<State>, Sender<Result<Value, CallError>>) {
+    let mut rt = app("board-project");
+    let (_, answer) = answering_late(&mut rt, "tasks.create");
+    typed(&mut rt, "c");
+    write(&mut rt, "First");
+    click(&mut rt, "new/create");
+    for field in ["new/description", "new/title"] {
+        click(&mut rt, field);
+        write(&mut rt, " and more");
+        assert!(!shows(&rt, "and more"), "what was sent isn't written on");
+    }
+    assert_eq!(rt.state.new_task.description.text, "First");
+    click(&mut rt, "new/cancel");
+    typed(&mut rt, "c");
+    write(&mut rt, "Second");
+    assert_eq!(rt.state.new_task.description.text, "Second");
+    (rt, answer)
+}
+
+#[test]
+fn a_second_draft_outlives_the_first_ones_making() {
+    let (mut rt, answer) = a_second_draft();
+    answer.send(Ok(json!({ "id": "t-178" }))).unwrap();
+    settle(&mut rt);
+    write(&mut rt, " one");
+    assert_eq!((&rt.state.over, &rt.state.open), (&Some(Over::NewTask), &None));
+    assert_eq!(rt.state.new_task.description.text, "Second one");
+    assert!(!element(&rt, "new/create").disabled);
+
+    let (mut rt, answer) = a_second_draft();
+    answer.send(Err(refused("The host is away."))).unwrap();
+    settle(&mut rt);
+    assert_eq!(rt.state.new_task.description.text, "Second");
+    click(&mut rt, "new/cancel");
+    assert!(shows(&rt, "The new task wasn't made: The host is away."));
+    typed(&mut rt, "c");
+    assert_eq!(rt.state.new_task.description.text, "First", "the refused one comes back");
+}
+
+#[test]
+fn a_late_question_doesnt_take_the_keys_of_what_is_written() {
+    for beside in [false, true] {
+        let mut rt = app("board");
+        let (calls, answer) = answering_late(&mut rt, "tasks.unmerged");
+        let (x, y) = middle(&rt, &card("t-165"));
+        menu_at(&mut rt, x, y);
+        click(&mut rt, "end/done");
+        rt.state.beside = beside;
+        click(&mut rt, &card("t-178"));
+        let field = composer::owner(&task_ref("t-178"));
+        click(&mut rt, &field);
+        write(&mut rt, "Look");
+        answer.send(Ok(json!({ "unmerged": true }))).unwrap();
+        settle(&mut rt);
+        typed(&mut rt, " ");
+        write(&mut rt, "here");
+        assert_eq!(rt.state.composer.text(&task_ref("t-178")), "Look here");
+        assert!(!shows(&rt, "Move to Done without merging?"));
+        // It is asked once nothing is written and no task is over the board, and a key that was meant for something else
+        // doesn't say yes.
+        click(&mut rt, "task/star");
+        assert_eq!(shows(&rt, "Move to Done without merging?"), beside);
+        if !beside {
+            click(&mut rt, "task/close");
+            assert!(shows(&rt, "Move to Done without merging?"));
+        }
+        typed(&mut rt, " ");
+        assert!(!shows(&rt, "Move to Done without merging?"));
+        assert_eq!(called(&calls, "tasks.update"), [json!({ "id": "t-178", "patch": { "starred": true } })]);
+    }
+}
+
+#[test]
+fn a_permission_says_which_server_a_tool_is_on() {
+    let rt = app("task-permission-server");
+    let whole = "mcp__outside_mail__send";
+    assert!(shown(&rt).iter().any(|e| e.text.as_deref() == Some(whole)));
+    assert!(shown(&rt).iter().any(|e| e.label.as_deref() == Some(&format!("Permission for {whole}"))));
+    assert_eq!(element(&rt, "q-1/always").label, Some(format!("Always allow {whole} for this thread")));
+
+    // However long the name is, its card holds it, and says all of it.
+    let mut rt = app("task-permission-server");
+    news(&mut rt, |view| Arc::make_mut(&mut view.requests[0]).name = "send_a_message_to_everyone_on_the_list_and_wait_for_their_answers".into());
+    rt.state.beside = true;
+    settle(&mut rt);
+    let end = |e: ElementInfo| e.rect[0] + e.rect[2];
+    let edge = end(element(&rt, "composer"));
+    let named = shown(&rt).into_iter().find(|e| e.text.as_deref().is_some_and(|t| t.starts_with(whole))).unwrap();
+    assert!(named.rect[3] > 30.0, "it goes on on more lines");
+    assert!(end(named) <= edge && end(element(&rt, "q-1/always")) <= edge);
+}
+
+#[test]
+fn a_refused_change_is_said_in_the_task_that_is_open() {
+    let mut rt = app("task");
+    answering(&mut rt, |_| Err(refused("The host is away.")));
+    click(&mut rt, &composer::owner(&task_ref(TASK)));
+    press(&mut rt, Key::Tab, Mods { shift: true, ..Mods::NONE });
+    assert_eq!(element(&rt, "task/refused").rect[0], element(&rt, "task/header").rect[0]);
+    assert!(shows(&rt, "The host is away.") && rt.state.kanban.error.is_none());
+    click(&mut rt, "task/refused/close");
+    assert!(!shows(&rt, "The host is away."));
+    click(&mut rt, "task/star");
+    assert!(shows(&rt, "The host is away."));
+    agreeing(&mut rt);
+    click(&mut rt, "task/star");
+    assert!(!shows(&rt, "The host is away."), "it went well this time");
+}
+
+#[test]
+fn a_review_isnt_read_in_a_window_nobody_looks_at() {
+    let mut rt = app("board");
+    let calls = agreeing(&mut rt);
+    rt.window_focus(false);
+    settle(&mut rt);
+    rt.state.open_task(task_ref("t-165"));
+    settle(&mut rt);
+    assert!(called(&calls, "tasks.update").is_empty());
+    rt.window_focus(true);
+    settle(&mut rt);
+    assert_eq!(called(&calls, "tasks.update"), [json!({ "id": "t-165", "patch": { "review_unread": false } })]);
+    rt.state.leave_board();
+    assert!(rt.state.focused, "it is still this window");
+}
+
+#[test]
+fn a_task_that_is_opened_isnt_under_what_was_searched_for() {
+    let mut rt = app("search");
+    agreeing(&mut rt);
+    let found = |rt: &Runtime<State>| shown(rt).iter().any(|e| e.key.as_deref() == Some("board/found"));
+    assert!(found(&rt));
+    click(&mut rt, &card("t-178"));
+    assert_eq!((found(&rt), &rt.state.open), (false, &Some(task_ref("t-178"))));
 }
 
 #[test]

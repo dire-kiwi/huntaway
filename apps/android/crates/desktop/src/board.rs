@@ -29,9 +29,8 @@ const HITS: usize = 12;
 #[derive(Default)]
 pub struct Ui {
     pub error: Option<String>,
-    /// A move to Done of a task with work that isn't merged: whether to make it all the same. It is asked once nothing
-    /// else is open, for the host may say so only after the person has gone on to something.
-    pub unmerged: Option<Move>,
+    /// Moves to Done of tasks with work that isn't merged, which wait to be asked about ([`Over::Unmerged`]).
+    pub unmerged: Vec<Move>,
     /// Where the card that is dragged would go: a column, and the card it would stand before.
     drop: Option<(Status, Option<String>)>,
     backlog: bool,
@@ -43,7 +42,11 @@ pub struct Ui {
 impl Ui {
     /// The board shows another project's tasks.
     pub fn left(&mut self) {
-        *self = Self { backlog: self.backlog, unmerged: self.unmerged.take(), ..Self::default() };
+        *self = Self { backlog: self.backlog, unmerged: std::mem::take(&mut self.unmerged), ..Self::default() };
+    }
+
+    pub fn leave_search(&mut self) {
+        (self.search, self.hit) = (TextEdit::default(), 0);
     }
 }
 
@@ -110,7 +113,7 @@ pub fn start(s: &mut State, m: Move) {
             s.when(asked, move |s, answer, _| {
                 // A host that can't say doesn't hold the move up.
                 if answer.is_ok_and(|a| a["unmerged"] == true) {
-                    s.kanban.unmerged = Some(m);
+                    s.kanban.unmerged.push(m);
                 } else {
                     go(s, &m);
                 }
@@ -161,18 +164,7 @@ fn call(s: &mut State, host: &str, method: &str, payload: Value) {
 
 pub fn view(s: &State, width: f32, cx: &mut Cx<State>) -> El {
     let columns = columns(s);
-    let error = s.kanban.error.as_ref().map(|why| {
-        row()
-            .key("board/error")
-            .w_full()
-            .items_center()
-            .gap(8.0)
-            .px(EDGE)
-            .py(6.0)
-            .fill(theme::red().alpha(0.1))
-            .child(ui::error_text(why).w(0.0).grow(1.0))
-            .child(ui::icon_button("board/error/close", "Dismiss", &icons::X, 24.0).on_press(|s: &mut State| s.kanban.error = None))
-    });
+    let error = s.kanban.error.as_ref().map(|why| ui::error_bar("board/error", why, |s| s.kanban.error = None));
     let body = match s.scope() {
         None if s.board.loaded => col().w_full().grow(1.0).center().child(ui::prose("This board has no profile yet.").w(280.0)),
         None => col().w_full().grow(1.0).center().child(ui::spinner(22.0, theme::accent())),
@@ -254,7 +246,7 @@ fn search_key(s: &mut State, k: &KeyEvent, tx: &mut Tx) -> bool {
         Key::Down => s.kanban.hit = (s.kanban.hit + 1).min(last),
         Key::Up => s.kanban.hit = s.kanban.hit.saturating_sub(1),
         Key::Escape => {
-            s.kanban.search = TextEdit::default();
+            s.kanban.leave_search();
             tx.blur();
         }
         _ => return false,
@@ -265,7 +257,6 @@ fn search_key(s: &mut State, k: &KeyEvent, tx: &mut Tx) -> bool {
 fn open_hit(s: &mut State, at: usize, tx: &mut Tx) {
     if let Some(t) = hits(s).get(at) {
         let t = TaskRef::of(t);
-        s.kanban.search = TextEdit::default();
         tx.blur();
         s.open_task(t);
     }
@@ -737,13 +728,12 @@ fn named(task: &Task) -> String {
     format!("{} {}", task.key, task.title)
 }
 
-fn asks(key: &str, go: &str, act: impl Fn(&mut State) + 'static) -> El {
-    row()
-        .w_full()
-        .justify_end()
-        .gap(8.0)
-        .child(ui::button(format!("{key}/cancel"), "Cancel", Kind::Ghost, Look::default()).on_press(State::close_over))
-        .child(ui::button(format!("{key}/go"), go, Kind::Primary, Look::default()).autofocus().on_press(move |s: &mut State| act(s)))
+/// The buttons of a question. A key that is pressed as it comes up answers with `first`: whether to go on.
+fn asks(key: &str, go: &str, first: bool, act: impl Fn(&mut State) + 'static) -> El {
+    let focus = |button: El, on: bool| if on { button.autofocus() } else { button };
+    let cancel = ui::button(format!("{key}/cancel"), "Cancel", Kind::Ghost, Look::default()).on_press(State::close_over);
+    let go = ui::button(format!("{key}/go"), go, Kind::Primary, Look::default()).on_press(move |s: &mut State| act(s));
+    row().w_full().justify_end().gap(8.0).child(focus(cancel, !first)).child(focus(go, first))
 }
 
 /// Asks whether to move a task whose agent has todos left.
@@ -767,12 +757,12 @@ pub fn held(s: &State, m: &Move) -> Option<El> {
         ui::prose(format!("Its agent can finish {ends}. You can move it to {} anyway.", status_label(m.to))),
     ];
     let to = Move { anyway: true, ..m.clone() };
-    Some(ui::dialog("held", "The todo list isn't complete", 448.0, body, asks("held", "Move anyway", move |s| start(s, to.clone())), State::close_over))
+    Some(ui::dialog("held", "The todo list isn't complete", 448.0, body, asks("held", "Move anyway", true, move |s| start(s, to.clone())), State::close_over))
 }
 
-/// Asks whether to call a task done whose branch isn't merged.
-pub fn unmerged(s: &State) -> Option<El> {
-    let m = s.kanban.unmerged.as_ref()?;
+/// Asks whether to call a task done whose branch isn't merged. It comes by itself, once the host has said so, so a key
+/// meant for something else mustn't say yes.
+pub fn unmerged(s: &State, m: &Move) -> Option<El> {
     let task = s.task(&m.task)?;
     let base = task.base_branch.clone().or_else(|| s.project_of(task)?.base_branch.clone()).unwrap_or_else(|| "its base branch".into());
     let pr = task.pr_url.as_ref().map_or_else(String::new, |url| format!(" (its pull request {} isn't merged)", pr_label(url)));
@@ -780,11 +770,11 @@ pub fn unmerged(s: &State) -> Option<El> {
         "{} has work that isn't merged into {base}{pr}. Moving it to Done doesn't merge it: Ready for merge has its agent do that. Its branch and worktree are kept.",
         named(task)
     );
-    let done = |s: &mut State| {
-        if let Some(m) = s.kanban.unmerged.take() {
-            go(s, &m);
-        }
+    let to = m.clone();
+    let done = move |s: &mut State| {
+        s.over = None;
+        go(s, &to);
     };
     let body = vec![ui::prose(said)];
-    Some(ui::dialog("unmerged", "Move to Done without merging?", 448.0, body, asks("unmerged", "Move to Done", done), State::close_over))
+    Some(ui::dialog("unmerged", "Move to Done without merging?", 448.0, body, asks("unmerged", "Move to Done", false, done), State::close_over))
 }

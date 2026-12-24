@@ -7,6 +7,7 @@ use rune::tok::TextStyle;
 use rune::{Align, Color, El, Icon, ScrollSpec, Side, TextEdit, Tx, col, el, row, text, text_input};
 use rune_kit::{Kit, Loader, PaletteSeed};
 
+use crate::icons;
 use crate::state::State;
 use crate::theme::{self, type_};
 
@@ -81,7 +82,7 @@ pub fn button(key: impl Into<String>, title: &str, kind: Kind, look: Look) -> El
     let body = tap(key, title).center().gap(6.0).h(28.0).px(10.0).radius(6.0).fill(fill).border(1.0, line).hover(theme::hover()).disabled(off);
     let body = if off { body.opacity(0.5) } else { body };
     let mark = if look.busy { Some(spinner(13.0, ink)) } else { look.icon.map(|i| icon(i, 13.0, ink)) };
-    body.children(mark).child(text(title.to_owned()).font(type_::BUTTON).color(ink))
+    body.children(mark).child(text(title.to_owned()).font(type_::BUTTON).color(ink).shrink().truncate())
 }
 
 /// A square button of one icon, which says what it does when the pointer rests on it.
@@ -96,6 +97,20 @@ pub fn tag(what: &str, ink: Color, fill: Color) -> El {
 
 pub fn error_text(what: &str) -> El {
     text(what.to_owned()).role("alert").font(type_::SMALL).color(theme::red()).w_full().wrap().selectable(true)
+}
+
+/// Why something was refused, across the top of where it was asked for, until `close`.
+pub fn error_bar(key: &str, why: &str, close: impl Fn(&mut State) + 'static) -> El {
+    row()
+        .key(key.to_owned())
+        .w_full()
+        .items_center()
+        .gap(8.0)
+        .px(16.0)
+        .py(6.0)
+        .fill(theme::red().alpha(0.1))
+        .child(error_text(why).w(0.0).grow(1.0))
+        .child(icon_button(format!("{key}/close"), "Dismiss", &icons::X, 24.0).on_press(close))
 }
 
 /// A text field over `edit`. Hang `.on_edit(|s: &mut State| &mut …)` on it.

@@ -10,6 +10,7 @@ use huntaway_client::model::Status;
 pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     theme::set_dark(s.look.is_dark(cx.system_dark()));
     let root = el().key("app").w_full().h_full().fill(theme::bg()).font(theme::type_::BODY);
+    let root = root.on_window_focus(|s: &mut State, focused: bool, _: &mut Tx| s.focused = focused);
     let mut layer = Vec::new();
     let body = match s.phase {
         Phase::Starting => col().w_full().h_full().center().child(ui::spinner(22.0, theme::accent())),
@@ -48,9 +49,10 @@ fn whole(s: &State, cx: &mut Cx<State>, layer: &mut Vec<El>) -> El {
     }
     layer.extend(board::found(s));
     match &s.over {
-        None => layer.extend(board::unmerged(s)),
+        None => {}
         Some(Over::CardMenu(t, at)) => board::card_menu(s, t, *at, layer),
         Some(Over::Held(m)) => layer.extend(board::held(s, m)),
+        Some(Over::Unmerged(m)) => layer.extend(board::unmerged(s, m)),
         Some(Over::Queue) => layer.push(board::queue(s)),
         Some(Over::Projects) => layer.push(sidebar::search_view(s)),
         Some(Over::NewTask) => layer.push(new_task::view(s)),
@@ -67,7 +69,7 @@ pub fn on_key(s: &mut State, k: &KeyEvent, tx: &mut Tx) -> bool {
     if s.phase != Phase::Board {
         return false;
     }
-    let over = s.over.is_some() || s.kanban.unmerged.is_some();
+    let over = s.over.is_some();
     let dialog = over || (s.open.is_some() && !s.beside);
     if k.is_command('k') && !k.mods.shift && !k.mods.alt {
         if !dialog {
