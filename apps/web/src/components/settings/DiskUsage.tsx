@@ -95,7 +95,7 @@ function diskOf(profile: string | null, reports: ReadonlyArray<Answered<DiskRepo
     }
   }
   projects.sort((a, b) => b.total - a.total)
-  return { projects, scratch, runs, filesystems, errors, elapsedMs }
+  return { projects, scratch, runs, filesystems, errors, elapsedMs, answered: reports.length > 0 }
 }
 
 const diskAtom = Atom.family((key: { readonly profile: string | null; readonly targets: ReadonlyArray<Target> }) =>
@@ -157,7 +157,7 @@ export function DiskUsage({ profile = null }: { profile?: string | null }) {
         <span className="text-[12px] text-faint">
           {loading
             ? "Measuring…"
-            : data && at
+            : data?.answered && at
               ? `Measured at ${localeTimeString(at, { hour: "numeric", minute: "2-digit" }, [])}, in ${data.elapsedMs < 1000 ? `${data.elapsedMs} ms` : `${(data.elapsedMs / 1000).toFixed(1)}s`}`
               : ""}
         </span>
@@ -178,7 +178,7 @@ export function DiskUsage({ profile = null }: { profile?: string | null }) {
             </div>
           ))}
           {reclaimed && <ReclaimedList reclaimed={reclaimed} onClose={() => setReclaimed(null)} />}
-          {data && (
+          {data && (data.answered || data.errors.length === 0) && (
             <>
               <Tiles data={data} />
               <Bars projects={data.projects} />

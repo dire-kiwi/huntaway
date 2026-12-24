@@ -98,9 +98,12 @@ export default defineConfig({
     overrides: [
       // Plain TypeScript by design: no Effect, so the Effect-native rules do not apply.
       {
-        files: ["packages/shared/**", "apps/server/src/hooks/**"],
+        // HE-182: and the disk report's walk, a process of its own.
+        files: ["packages/shared/**", "apps/server/src/hooks/**", "apps/server/src/disk-worker.ts"],
         rules: { ...off(effectNative), "no-restricted-imports": restrict([noEffect, noTesting, noApps]) },
       },
+      // The rule is about a window's `postMessage`: a worker thread's takes no target origin.
+      { files: ["apps/server/src/disk-worker.ts"], rules: { "unicorn/require-post-message-target-origin": "off" } },
       // HE-77: A2UI (Express blocks, the macros ported from the Python SDK) is a port of plain code over @a2ui/agent, which
       // the server and the web app both run: plain TypeScript too, with no effect import.
       {

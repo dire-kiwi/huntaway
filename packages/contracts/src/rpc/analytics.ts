@@ -1,10 +1,9 @@
 import { Schema } from "effect"
 import { RpcGroup } from "effect/rpc"
-import { NotFound } from "../errors.ts"
 import { ProfileId } from "../ids.ts"
 import { NullInt, NullNum, NullStr } from "../schema.ts"
 import { Auth } from "../session.ts"
-import { ErrNI, readRpc } from "./helpers.ts"
+import { ErrNI, ErrNU, readRpc } from "./helpers.ts"
 
 const AnalyticsRange = { profile_id: ProfileId, from: Schema.String, to: Schema.String }
 
@@ -157,5 +156,5 @@ export class AnalyticsRpcs extends RpcGroup.make(
   readRpc("analytics.report", { payload: AnalyticsRange, success: AnalyticsReport, error: ErrNI }),
   readRpc("analytics.contextStats", { payload: AnalyticsRange, success: ContextReport, error: ErrNI }),
   readRpc("analytics.tokenStats", { payload: AnalyticsRange, success: TokenReport, error: ErrNI }),
-  readRpc("analytics.diskUsage", { payload: { profile_id: ProfileId }, success: DiskReport, error: NotFound }),
+  readRpc("analytics.diskUsage", { payload: { profile_id: ProfileId }, success: DiskReport, error: ErrNU }),
 ).middleware(Auth) {}
