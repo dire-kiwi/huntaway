@@ -1,10 +1,12 @@
 //! The agents' CLIs.
 
 pub mod access;
+pub mod approvals;
 pub mod claude;
 pub mod context;
 pub mod models;
 pub mod prompt;
+pub mod rules;
 pub mod tools;
 
 use crate::app::Inner;

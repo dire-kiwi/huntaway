@@ -35,6 +35,7 @@ pub struct Inner {
     pub usage: crate::profiles::usage::Known,
     pub runs: crate::runs::state::Runs,
     pub tools: crate::agents::tools::State,
+    pub asks: crate::permissions::State,
     /// The port it listens on, once it does.
     port: AtomicU16,
 }
@@ -75,6 +76,7 @@ impl Inner {
             usage: Default::default(),
             runs: Default::default(),
             tools: Default::default(),
+            asks: Default::default(),
             port,
         }))
     }
