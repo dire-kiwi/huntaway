@@ -18,8 +18,8 @@ async fn with_codex(item: &str) -> (Board, Task) {
             &format!(
                 r#"#!/bin/sh
 while read -r line; do
-  echo "$line" >> {asked}
-  id=$(echo "$line" | sed -n 's/.*"id":\([0-9]*\).*/\1/p')
+  printf '%s\n' "$line" >> {asked}
+  id=$(printf '%s\n' "$line" | sed -n 's/.*"id":\([0-9]*\).*/\1/p')
   case "$line" in
     *thread/start*) echo '{{"id":'$id',"result":{{"thread":{{"id":"t1"}}}}}}';;
     *turn/start*) echo '{{"id":'$id',"result":{{}}}}'
