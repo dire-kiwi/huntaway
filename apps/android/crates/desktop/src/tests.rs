@@ -1062,6 +1062,31 @@ fn a_late_question_doesnt_break_off_a_click_or_a_drag() {
     assert!(shows(&rt, UNMERGED));
 }
 
+#[test]
+fn a_late_question_doesnt_come_over_a_fields_own_menu() {
+    let (mut rt, calls) = a_question_waits();
+    let (x, y) = middle(&rt, &composer::owner(&task_ref("t-178")));
+    menu_at(&mut rt, x, y);
+    assert!(rt.state.popup.is_some() && rt.state.over.is_none());
+    let (x, y) = {
+        let item = shown(&rt).into_iter().find(|e| e.text.as_deref() == Some("Select All")).expect("the field's menu");
+        (item.rect[0] + item.rect[2] / 2.0, item.rect[1] + item.rect[3] / 2.0)
+    };
+    rt.pointer_move(x, y);
+    rt.pointer_down(x, y);
+    settle(&mut rt);
+    rt.pointer_up(x, y);
+    settle(&mut rt);
+    assert!(rt.state.popup.is_none() && rt.state.over.is_none());
+    write(&mut rt, "All of it");
+    assert_eq!(rt.state.composer.text(&task_ref("t-178")), "All of it", "it was selected, and the field has the focus");
+    // The move wasn't lost: it is asked about once the field is left.
+    click(&mut rt, "task/close");
+    assert!(shows(&rt, UNMERGED));
+    click(&mut rt, "unmerged/go");
+    assert_eq!(called(&calls, "tasks.update")[0]["patch"]["status"], "done");
+}
+
 /// Takes the task off the board, as another client of it would.
 fn delete(rt: &mut Runtime<State>, id: &str) {
     let board = Arc::make_mut(&mut rt.state.board);

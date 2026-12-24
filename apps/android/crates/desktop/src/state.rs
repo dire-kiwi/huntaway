@@ -302,13 +302,14 @@ impl State {
     }
 
     /// Asks about unmerged work once nothing is in the way: the host says so late, and the person may have opened
-    /// something since, be typing, or be in the middle of a click. A task that was moved meanwhile isn't asked about.
+    /// something since, be typing or in a field's own menu, or be in the middle of a click. A task that was moved
+    /// meanwhile isn't asked about.
     fn ask_unmerged(&mut self, tx: &mut Tx) -> bool {
         let mut waiting = std::mem::take(&mut self.kanban.unmerged);
         waiting.retain(|asked| !asked.unmerged || self.task(&asked.to.task).is_some_and(|t| t.status == asked.from));
         self.kanban.unmerged = waiting;
         let Some(next) = self.kanban.unmerged.iter().position(|asked| asked.unmerged) else { return false };
-        let covered = self.over.is_some() || (self.open.is_some() && !self.beside);
+        let covered = self.popup.is_some() || self.over.is_some() || (self.open.is_some() && !self.beside);
         if covered || tx.text_focused() || crate::shell::hand_busy(tx) {
             return false;
         }

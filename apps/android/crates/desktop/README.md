@@ -85,8 +85,8 @@ dictation, picking a model or an effort. Of what is here:
   images, HTML pages, and the cards for changing a project, deleting a task, workflows and automations are shown plainly
   or not at all.
 - Moving a task with unmerged work to Done asks first, as on the web, but the host says so a moment later, so it waits
-  while you type, hold a mouse button or have a task open over the board. Its Cancel has the focus. A task that was moved
-  or deleted meanwhile isn't asked about.
+  while you type, have a text field's menu open, hold a mouse button or have a task open over the board. Its Cancel has
+  the focus. A task that was moved or deleted meanwhile isn't asked about.
 - A review is marked read once its task is open in the window that has the focus; the web asks only that it can be seen.
 - What a refused change of a task says is under the open task's header.
 - The composer completes no skills or files.
