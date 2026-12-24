@@ -9,6 +9,7 @@ use crate::error::{Res, defect};
 use crate::git::run::git;
 use crate::git::{base, checkpoints, start, tree, view, worktrees};
 use crate::github::pulls;
+use crate::merge::targets;
 use crate::review::{fanout, reviews, summaries, watching};
 use crate::{projects, tasks};
 
@@ -36,6 +37,8 @@ pub async fn call(app: &App, name: &str, payload: Value) -> Res<Answer> {
             Some(task) => one(&task),
             None => one(&tasks::get(app, &id)?),
         },
+        "tasks.mergeTarget" => one(&targets::set_target(app, &id, &word("to")).await?),
+        "tasks.mergeStack" => one(&targets::merge_stack(app, &id).await?),
         "tasks.fixChecks" => one(&watching::fix_checks(app, &id).await?),
         "tasks.fanout" => one(&fanout::facts(app, &id).await?),
         "tasks.pickFanout" => {

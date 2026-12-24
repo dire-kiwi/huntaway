@@ -4,6 +4,7 @@ use crate::app::App;
 use crate::contract::types::{Status, Task, TaskKind};
 use crate::error::Res;
 use crate::git::{base, restack, status_scripts};
+use crate::merge::{self, targets};
 use crate::permissions::repo::Scope;
 use crate::platform::changes::{Actor, Change};
 use crate::review::reviews;
@@ -32,6 +33,10 @@ async fn task_changed(app: &App, before: Option<&Task>, after: Option<&Task>, ca
     if let Some(merged) = after.filter(|t| is_merged(t) && before.is_none_or(|b| !is_merged(b))) {
         log("restacking what lands after it", restack::dependants(app, merged).await);
     }
+    if let Some(after) = after {
+        log("what merges into it", targets::task_changed(app, before, after).await);
+    }
+    log("the merge queue", merge::task_changed(app, before, after).await);
     log("a stack's title", agents::stack_titles::changed(app, before, after));
     for thread in stack_threads::settle(app, before, after).await? {
         log("deleting a stack's thread", crate::tasks::unless_gone(runs::deletion::delete(app, &thread, false, Actor::Board).await).map(drop));
@@ -85,9 +90,8 @@ async fn react(app: &App, change: Change) -> Res<()> {
         Change::ReviewFinished { thread, run, outcome, attention } => reviews::finished(app, &thread, &run, &outcome, attention.as_deref()).await,
         Change::ReviewDue(task) => reviews::held(app, &task).await,
         Change::PromptStarted { task, .. } => reviews::supersede(app, &task).await,
-        Change::RestackAsk { .. }
-        | Change::WorkflowWorkDone { .. }
-        | Change::WorkflowRunSettled { .. } => Ok(()),
+        Change::RestackAsk { task, text, reason } => targets::ask_to_restack(app, &task, text, reason).await,
+        Change::WorkflowWorkDone { .. } | Change::WorkflowRunSettled { .. } => Ok(()),
     }
 }
 

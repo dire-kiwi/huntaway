@@ -5,7 +5,9 @@ use rusqlite::Connection;
 use serde_json::{Value, json};
 
 use super::model::{self, Issues, Submitted, decide_extend, decide_issues, end_part, found, in_progress, listed, part, refused, unfit};
-use super::{Asked, Ready, change, left_behind, new_thread, preflight, prepare, recovered_outcome, reset, run_after, say, skip, stop_threads, who, worked_since};
+use super::{
+    Asked, Ready, change, left_behind, new_thread, preflight, prepare, recovered_outcome, reset, run_after, say, skip, stop_threads, who, worked_since,
+};
 use crate::app::App;
 use crate::contract::types::*;
 use crate::error::Res;
@@ -23,7 +25,7 @@ use crate::prompts::review_fixes::review_fixes;
 use crate::runs::{self, queue::Outgoing, run};
 use crate::tasks::repo::{self, Edit, put};
 use crate::threads::readers;
-use crate::{warn, tasks};
+use crate::{tasks, warn};
 
 const ASKED: Asked = Asked {
     verb: "review",

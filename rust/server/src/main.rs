@@ -15,6 +15,7 @@ mod github;
 mod hosts;
 mod http;
 mod mcp;
+mod merge;
 mod permissions;
 mod platform;
 mod profiles;

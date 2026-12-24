@@ -97,7 +97,7 @@ pub fn combine(mut r: Review) -> Review {
         ReviewState::Failed
     };
     let each: Vec<String> = r.reviewers.iter().filter_map(|p| Some(format!("**{}:** {}", p.label, p.summary.as_ref()?))).collect();
-    r.summary = if several { Some(each.join("\n\n")).filter(|_| !each.is_empty()) } else { r.reviewers.first().and_then(|p| p.summary.clone()) };
+    r.summary = if several { (!each.is_empty()).then(|| each.join("\n\n")) } else { r.reviewers.first().and_then(|p| p.summary.clone()) };
     (r.state, r.issues, r.verdict) = (state, issues, None);
     if state == ReviewState::Passed {
         (r.fixes, r.extra_rounds) = (0, 0);

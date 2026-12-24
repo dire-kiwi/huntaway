@@ -36,12 +36,15 @@ pub async fn run(config: Config) -> Result<(), String> {
 
 /// What goes on by itself while the server runs. The port is known by now, which agents are told.
 async fn begin(app: &App) {
-    use crate::{agents, git, github, permissions, profiles, review, runs, tasks, threads};
+    use crate::{agents, git, github, merge, permissions, profiles, review, runs, tasks, threads};
     if let Err(e) = git::worktrees::recover(app).await {
         crate::error!("worktrees", "taking up the worktrees being set up failed: {e}");
     }
     if let Err(e) = runs::start::reattach(app).await {
         crate::error!("runs", "taking up the runs there were failed: {e}");
+    }
+    if let Err(e) = merge::resume(app).await {
+        crate::error!("merge", "taking up the merge queues failed: {e}");
     }
     if let Err(e) = review::recover(app).await {
         crate::error!("review", "settling the reviews there were failed: {e}");
@@ -55,6 +58,7 @@ async fn begin(app: &App) {
     spawn("titles", agents::stack_titles::resuming(each()));
     if !app.config.no_agents {
         spawn("runs", runs::start::starting_unblocked(each()));
+        spawn("merged", merge::landed::watching(each()));
         spawn("in review", review::watching::watching(each()));
         spawn("compaction", runs::compaction::compacting(each()));
     }

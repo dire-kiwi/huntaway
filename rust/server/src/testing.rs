@@ -1,6 +1,7 @@
 //! A board to test on: its own data folder, gone with it, and nothing running.
 
 use std::ops::Deref;
+use std::os::unix::fs::PermissionsExt;
 
 use serde_json::{Value, json};
 
@@ -8,6 +9,7 @@ use crate::app::{App, Inner};
 use crate::platform::config::Config;
 use crate::platform::row::Rows;
 use crate::platform::{text::uuid, time};
+use crate::runs::run;
 use crate::threads::store::{Metas, Written, patched, text};
 
 pub struct Board {
@@ -45,6 +47,26 @@ pub async fn board() -> Board {
 }
 
 impl Board {
+    /// Has `gh` answer each query with this, a job's log with a line, and note the `gh pr` commands it is given.
+    pub fn fake_gh(&self, answer: &Value) {
+        let home = &self.config.home;
+        std::fs::write(format!("{home}/answer.json"), answer.to_string()).expect("an answer");
+        let log = "test\\tRun tests\\t2026-11-01T01:02:05.0000000Z FAILED a::b\\n";
+        let script =
+            format!("#!/bin/sh\ncase \"$1\" in\n  api) cat {home}/answer.json ;;\n  run) printf '{log}' ;;\n  pr) echo \"$@\" >> {home}/calls ;;\nesac\n");
+        std::fs::write(&self.config.gh_bin, script).expect("a gh");
+        std::fs::set_permissions(&self.config.gh_bin, std::fs::Permissions::from_mode(0o755)).expect("a gh to run");
+    }
+    /// Ends a thread's run as if its agent had: its id.
+    pub fn end_run(&self, thread: &str) -> String {
+        self.tx(|t| {
+            let run = run::latest(t, thread)?.expect("a run").id;
+            run::end(t, &run, &time::now())?;
+            t.run("UPDATE tasks SET running = 0 WHERE id = ?", [thread])?;
+            Ok(run)
+        })
+        .expect("an ended run")
+    }
     /// A scratch thread with this id.
     pub fn thread(&self, id: &str) {
         let now = time::now();

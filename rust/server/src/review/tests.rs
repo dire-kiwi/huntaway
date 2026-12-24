@@ -1,7 +1,5 @@
 //! Reviews, summaries and picks on a board with a real repository. Agents don't start here: a run is ended by hand.
 
-use std::os::unix::fs::PermissionsExt;
-
 use serde_json::{Value, json};
 
 use super::model::{Submitted, combine, mentions_minor, submission, variant_key};
@@ -10,10 +8,9 @@ use crate::contract::types::*;
 use crate::git::tests::{Repo, branch, commit, repo, sh, wt};
 use crate::platform::changes::{Actor, ReviewOutcome};
 use crate::platform::row::Rows;
-use crate::platform::time;
 use crate::runs::run;
-use crate::tasks::repo::{self as rows, Edit, put};
 use crate::tasks;
+use crate::tasks::repo::{self as rows, Edit, put};
 use crate::threads::readers;
 
 fn threads_of(r: &Repo, task: &Task) -> Vec<Task> {
@@ -24,15 +21,8 @@ fn asked(r: &Repo, thread: &str) -> String {
 }
 /// Ends a thread's run and says so, as its agent's end does.
 async fn ends(r: &Repo, thread: &str, outcome: ReviewOutcome) {
-    let run = r.board.read(|t| run::latest(t, thread)).unwrap().expect("a run");
-    let idle = |t: &Task| {
-        let mut edit = Edit::of(t);
-        put!(edit.running = false);
-        Some(edit)
-    };
-    r.board.tx(|t| run::end(t, &run.id, &time::now())).unwrap();
-    tasks::change(&r.board, thread, Actor::Board, idle).await.unwrap();
-    reviews::finished(&r.board, thread, &run.id, &outcome, None).await.unwrap();
+    let run = r.board.end_run(thread);
+    reviews::finished(&r.board, thread, &run, &outcome, None).await.unwrap();
 }
 async fn submit(r: &Repo, thread: &Task, given: Value) {
     let run = r.board.read(|t| run::latest(t, &thread.id)).unwrap().expect("a run");
@@ -53,7 +43,10 @@ async fn at(r: &Repo, t: &Task, status: Status) {
 #[tokio::test]
 async fn a_review_waits_for_every_reviewer_and_sends_what_they_found_back() {
     let r = repo().await;
-    set(&r, r#"UPDATE projects SET reviewers = '[{"model": "opus", "prompt": "Look at the locks."}, {"model": "haiku", "skills": ["careful"]}]', review_rounds = 1, auto_summary = 1"#);
+    set(
+        &r,
+        r#"UPDATE projects SET reviewers = '[{"model": "opus", "prompt": "Look at the locks."}, {"model": "haiku", "skills": ["careful"]}]', review_rounds = 1, auto_summary = 1"#,
+    );
     let t = r.ready(json!({"description": "Do it."})).await;
     commit(wt(&t), "b.txt", "two\n");
     at(&r, &t, Status::InReview).await;
@@ -81,9 +74,7 @@ async fn a_review_waits_for_every_reviewer_and_sends_what_they_found_back() {
     assert_eq!(noted, [1, 0]);
 
     // The agent went on with nothing changed; the next review of the same agents is in the same threads.
-    let own = r.board.read(|c| run::latest(c, &t.id)).unwrap().unwrap();
-    r.board.tx(|c| run::end(c, &own.id, &time::now())).unwrap();
-    set(&r, "UPDATE tasks SET running = 0");
+    r.board.end_run(&t.id);
     assert!(reviews::start(&r.board, &t.id, false).await.unwrap().is_none(), "that commit was reviewed");
     commit(wt(&t), "b.txt", "three\n");
     set(&r, "UPDATE projects SET auto_review = 1");
@@ -152,13 +143,8 @@ async fn what_the_server_stopped_during_is_settled() {
     assert!(late.text().contains("no review is in progress"));
 }
 
-/// A `gh` that answers a query with what is in a file, and a job's log with a line.
 fn fake_gh(r: &Repo, pull: &Value) {
-    let home = &r.board.config.home;
-    std::fs::write(format!("{home}/pull.json"), json!({"data": {"viewer": {"login": "me"}, "repository": {"pullRequest": pull}}}).to_string()).unwrap();
-    let script = format!("#!/bin/sh\ncase \"$1\" in\n  api) cat {home}/pull.json ;;\n  run) printf 'test\\tRun tests\\t2026-11-01T01:02:05.0000000Z FAILED a::b\\n' ;;\n  pr) echo \"$@\" >> {home}/calls ;;\nesac\n");
-    std::fs::write(&r.board.config.gh_bin, script).unwrap();
-    std::fs::set_permissions(&r.board.config.gh_bin, std::fs::Permissions::from_mode(0o755)).unwrap();
+    r.board.fake_gh(&json!({"data": {"viewer": {"login": "me"}, "repository": {"pullRequest": pull}}}));
 }
 fn pull(conclusion: &str, comments: &Value) -> Value {
     let suite = json!({"databaseId": 1, "status": "COMPLETED", "workflowRun": {"workflow": {"name": "CI"}}});
@@ -183,7 +169,8 @@ async fn news_of_a_pull_request_wakes_the_agent_of_a_task_in_review() {
     let refused = watching::fix_checks(&r.board, &t.id).await.unwrap_err();
     assert!(refused.text().contains("no checks have failed on o/r#7"), "{}", refused.text());
 
-    let comment = |id: &str, of: &str| json!({"id": id, "author": {"__typename": "User", "login": "ann"}, "authorAssociation": of, "body": "Rename it", "createdAt": id});
+    let comment =
+        |id: &str, of: &str| json!({"id": id, "author": {"__typename": "User", "login": "ann"}, "authorAssociation": of, "body": "Rename it", "createdAt": id});
     fake_gh(&r, &pull("SUCCESS", &json!([comment("1", "NONE")])));
     watching::sweep(&r.board, &mut seen, 240_000).await.unwrap();
     assert!(!r.now(&t).running, "anyone can comment");
@@ -192,9 +179,8 @@ async fn news_of_a_pull_request_wakes_the_agent_of_a_task_in_review() {
     let woken = asked(&r, &t.id);
     assert!(r.now(&t).running && woken.contains("FAILED a::b") && woken.contains("ann's comment") && woken.contains("Rename it"), "{woken}");
 
-    let own = r.board.read(|c| run::latest(c, &t.id)).unwrap().unwrap();
-    r.board.tx(|c| run::end(c, &own.id, &time::now())).unwrap();
-    set(&r, "UPDATE tasks SET running = 0, status = 'in_review'");
+    r.board.end_run(&t.id);
+    set(&r, "UPDATE tasks SET status = 'in_review'");
     watching::sweep(&r.board, &mut seen, 480_000).await.unwrap();
     assert!(!r.now(&t).running, "it was told that");
     watching::fix_checks(&r.board, &t.id).await.unwrap();

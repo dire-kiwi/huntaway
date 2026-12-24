@@ -22,8 +22,8 @@ use crate::platform::row::Rows;
 use crate::platform::text::{plural, secs};
 use crate::platform::time;
 use crate::runs::{self, run};
-use crate::tasks::repo::{self, Edit, put};
 use crate::tasks;
+use crate::tasks::repo::{self, Edit, put};
 
 const LISTED: usize = 20;
 const REMOTE: Duration = secs(60);

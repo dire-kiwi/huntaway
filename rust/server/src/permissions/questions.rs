@@ -17,7 +17,8 @@ use crate::threads::{self, readers, store};
 pub const APPROVE: &str = "Approve";
 pub const DENY: &str = "Deny";
 const MAX_OPTIONS: usize = 9;
-const QUESTION_ID: &str = "q";
+pub const REPLACED: &str = "Replaced by a later question";
+pub const QUESTION_ID: &str = "q";
 
 /// What the tool is given.
 #[derive(Clone, Debug, Default, Deserialize)]
@@ -74,7 +75,7 @@ pub enum How {
 pub fn settle(t: &Tx<'_>, task: &str, how: How) -> Res<()> {
     let said = match how {
         How::Replied => "Answered with a message instead",
-        How::Replaced => "Replaced by a later question",
+        How::Replaced => REPLACED,
         How::Expired => "Expired: its run ended before it was answered",
     };
     for (_, open) in readers::open_questions(t, task)? {
@@ -138,7 +139,12 @@ pub async fn answer(app: &App, task: &str, id: &str, choices: &[String], text: O
         }
         Ok((asked, reply(&q.question, &choices, text.as_deref())))
     })?;
-    match crate::runs::send(app, task, Outgoing::user(message)).await {
+    let acted = if asked["metadata"]["merge_approval"] == true {
+        crate::merge::gate::decide(app, task, choices.iter().any(|c| c.trim() == APPROVE)).await
+    } else {
+        crate::runs::send(app, task, Outgoing::user(message)).await
+    };
+    match acted {
         Ok(sent) => {
             app.tx(|t| settle(t, task, How::Replied))?;
             Ok(sent)
