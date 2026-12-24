@@ -85,6 +85,8 @@ pub enum Top {
     Asana,
     /// A routine or an automation, as it is written.
     Automation,
+    /// What there is to know of something, beside the element of the key `anchor`.
+    Help { anchor: String, label: String, said: &'static str },
 }
 
 /// The one dialog or menu that can be open over the board and the task.
@@ -209,6 +211,8 @@ pub struct State {
     pub inbox: inbox::Ui,
     pub setup: crate::setup::Ui,
     pub plugins: crate::plugins::Ui,
+    pub settings: crate::settings::Ui,
+    pub notify: crate::notify::Ui,
     pub kanban: board::Ui,
     pub task: task::Ui,
     pub thread: thread::Ui,
@@ -500,7 +504,8 @@ impl State {
 
     /// `tasks.update`, shown at once; a refusal is said by [`State::say_refused`].
     pub fn update_task(&mut self, t: &TaskRef, patch: Value) {
-        let Some(client) = &self.client else { return };
+        let Some(client) = self.client.clone() else { return };
+        crate::notify::note_move(self, t, &patch);
         let answer = client.update_task(&t.host, &t.id, patch);
         if self.open.as_ref() == Some(t) {
             self.task.refused = None;
@@ -619,12 +624,14 @@ impl State {
         };
         let board = client.board();
         if board.revision != self.board.revision {
-            self.board = board;
+            let before = std::mem::replace(&mut self.board, board);
+            crate::notify::observe(self, &before);
             changed = true;
         }
+        crate::notify::follow(self, now, tx);
         changed |= crate::setup::follow(self) | page::follow(self);
         task::follow(self);
-        let running = self.board.tasks.values().any(|t| t.running && t.run_started_at.is_some());
+        let running = self.board.tasks.values().any(|t| t.running && t.run_started_at.is_some()) || crate::settings::network::counts_down(self);
         let step = if running { 1000 } else { 60_000 };
         let tick = now - now.rem_euclid(step);
         if tick != self.now {

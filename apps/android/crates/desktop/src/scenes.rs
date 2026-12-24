@@ -59,6 +59,22 @@ pub(crate) const SCENES: &[Scene] = &[
         board(s);
         s.picked = Some(Scope::Project { host: STUDIO.into(), id: "p-he".into() });
     }),
+    ("settings-archived", |s| settings::shown(s, settings::Tab::Archived)),
+    ("settings-assistant", |s| settings::shown(s, settings::Tab::Assistant)),
+    ("settings-experiments", |s| settings::shown(s, settings::Tab::Experiments)),
+    ("settings-help", |s| {
+        settings::shown(s, settings::Tab::Notifications);
+        s.top.push(Top::Help { anchor: "help/When a task".into(), label: "When a task".into(), said: "What it is.\nAnd more." });
+    }),
+    ("settings-keys", |s| settings::shown(s, settings::Tab::Shortcuts)),
+    ("settings-network", |s| settings::shown(s, settings::Tab::Network)),
+    ("settings-notifications", |s| settings::shown(s, settings::Tab::Notifications)),
+    ("settings-notifications-light", |s| {
+        settings::shown(s, settings::Tab::Notifications);
+        s.look = Look::Light;
+    }),
+    ("settings-plugins", |s| settings::shown(s, settings::Tab::Plugins)),
+    ("settings-voice", |s| settings::shown(s, settings::Tab::Voice)),
     ("task-details", detailed),
     ("task-details-light", |s| {
         detailed(s);
@@ -437,6 +453,7 @@ pub(crate) mod pages;
 mod panes;
 mod parts;
 pub(crate) mod routines;
+mod settings;
 mod talk;
 pub(crate) use parts::turns;
 #[cfg(test)]
@@ -761,6 +778,7 @@ fn fixture() -> Board {
             project(STUDIO, "p-site", "home", "Website", "WEB", None),
         ],
         tasks: tasks.into_iter().map(|t| ((t.host_id.clone(), t.id.clone()), Arc::new(t))).collect(),
+        archived: Vec::new(),
         prompts: Vec::new(),
         pens: Vec::new(),
     }

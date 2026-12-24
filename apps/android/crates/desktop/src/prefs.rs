@@ -7,6 +7,7 @@ use huntaway_client::logic::new_task::Last;
 use huntaway_client::logic::query::Sort;
 use huntaway_client::logic::relations::Stack;
 use huntaway_client::logic::sidebar::Marks;
+use huntaway_client::logic::{notify, shortcuts};
 use serde::{Deserialize, Serialize};
 
 use crate::page::Place;
@@ -67,6 +68,9 @@ pub struct Prefs {
     pub inbox_only: BTreeMap<String, inbox::Only>,
     /// What was picked for the last new task, by where it went.
     pub new_task: Last,
+    pub notify: notify::Settings,
+    /// The keys that were changed.
+    pub keys: shortcuts::Changed,
 }
 
 impl Prefs {

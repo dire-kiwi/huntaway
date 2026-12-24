@@ -7,6 +7,7 @@ use std::sync::Arc;
 use huntaway_client::logic::badges::{harness_labels, plural, resolution_label};
 use huntaway_client::logic::board::status_label;
 use huntaway_client::logic::kanban::duration;
+use huntaway_client::logic::shortcuts::{self, Shortcut};
 use huntaway_client::model::{Status, Task};
 use rune::tok::TextStyle;
 use rune::{Color, El, Key, KeyEvent, Tx, col, el, row, spacer, text};
@@ -179,8 +180,8 @@ pub fn on_key(s: &mut State, k: &KeyEvent) -> bool {
     match &k.key {
         Key::Right => step(s, 1),
         Key::Left => step(s, -1),
-        Key::Text(said) if said == "j" => step(s, 1),
-        Key::Text(said) if said == "k" => step(s, -1),
+        Key::Text(said) if shortcuts::is(&s.prefs.keys, Shortcut::CompareNext, said) => step(s, 1),
+        Key::Text(said) if shortcuts::is(&s.prefs.keys, Shortcut::ComparePrevious, said) => step(s, -1),
         Key::Text(said) if said == "|" => s.prefer(|p| p.split = !p.split),
         Key::Text(said) => {
             let nth = said.parse::<usize>().ok().and_then(|n| n.checked_sub(1));

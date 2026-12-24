@@ -398,6 +398,7 @@ pub struct Project {
     pub former_keys: Vec<String>,
     pub repo_path: String,
     pub base_branch: Option<String>,
+    pub archived_at: Option<String>,
     /// The group it is listed under.
     pub group_name: Option<String>,
     pub model: Option<String>,
@@ -469,6 +470,8 @@ pub struct Host {
     pub connected: bool,
     pub status: String,
     pub status_reason: Option<String>,
+    /// Its agents may use the other hosts' boards.
+    pub uplink: bool,
     pub protocol: Option<i64>,
     pub version: Option<String>,
     /// The host's own settings, as its board says them.

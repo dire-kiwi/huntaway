@@ -12,7 +12,7 @@ use serde_json::{Value, json};
 use crate::action::{self, Action};
 use crate::state::{State, TaskRef};
 use crate::theme;
-use crate::{form, icons, inbox, plugins, ui};
+use crate::{form, icons, inbox, plugins, settings, ui};
 
 /// What a host needs for a project's assistant.
 pub const PROJECT_ASSISTANTS: &str = "project_assistants";
@@ -34,6 +34,7 @@ pub enum Page {
         id: String,
         path: String,
     },
+    Settings(settings::Tab),
 }
 
 /// Where a profile was left.
@@ -90,7 +91,7 @@ impl State {
             self.shut_task();
         }
         match &page {
-            Page::Board | Page::Plugin { .. } => {}
+            Page::Board | Page::Plugin { .. } | Page::Settings(_) => {}
             Page::Assistant(name) => self.picked = Some(Scope::Profile(name.clone())),
             Page::ProjectAssistant { host, id } => self.picked = Some(Scope::Project { host: host.clone(), id: id.clone() }),
         }
@@ -166,7 +167,7 @@ impl State {
 /// The thread of the page's assistant, and the call that makes it.
 fn thread_of(s: &State) -> (Option<TaskRef>, Option<(String, Value)>) {
     match &s.page {
-        Page::Board | Page::Plugin { .. } => (None, None),
+        Page::Board | Page::Plugin { .. } | Page::Settings(_) => (None, None),
         Page::Assistant(name) => {
             let Some(home) = assistant_home(&s.board, name) else { return (None, None) };
             let makes = home.profile.as_ref().ok().map(|id| (home.host.clone(), json!({ "profile_id": id, "here": true })));
@@ -227,7 +228,7 @@ fn said(s: &State) -> String {
     let opening = "Opening the assistant…".to_owned();
     let error = s.paging.error.as_ref();
     match &s.page {
-        Page::Board | Page::Plugin { .. } => String::new(),
+        Page::Board | Page::Plugin { .. } | Page::Settings(_) => String::new(),
         _ if !s.board.loaded => opening,
         Page::Assistant(name) => match (error, assistant_home(&s.board, name)) {
             (Some(why), _) => format!("Couldn't open {name}'s assistant: {why}"),

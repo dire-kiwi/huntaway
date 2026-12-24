@@ -25,12 +25,20 @@ const AGAIN: Duration = Duration::from_secs(30);
 pub struct Plugin {
     pub id: String,
     pub name: String,
+    pub version: String,
     pub description: Option<String>,
     pub nav: Option<Nav>,
     pub settings: Option<Nav>,
     /// It has a part in a task's Details.
     pub task: bool,
     pub error: Option<String>,
+    pub mcp: Option<Mcp>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(default)]
+pub struct Mcp {
+    pub tools: Vec<String>,
 }
 
 #[derive(Clone, Debug, Default, Deserialize)]

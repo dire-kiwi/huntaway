@@ -23,7 +23,7 @@ pub(crate) struct HostBoard {
     pub configs: Vec<Config>,
     pub pens: Vec<Pen>,
     pub settings: HostSettings,
-    pub archived: HashSet<String>,
+    pub archived: Vec<Project>,
     pub tasks: HashMap<String, Arc<Task>>,
 }
 
@@ -64,7 +64,9 @@ impl HostBoard {
                 let had = (self.projects.len(), self.tasks.len());
                 self.projects.retain(|p| p.id != id);
                 self.tasks.retain(|_, t| t.project_id.as_deref() != Some(id));
-                self.archived.remove(id) || had != (self.projects.len(), self.tasks.len())
+                let old = self.archived.len();
+                self.archived.retain(|p| p.id != id);
+                (old, had) != (self.archived.len(), (self.projects.len(), self.tasks.len()))
             }
             "profiles_changed" => {
                 let (profiles, configs) = (self.profiles_of(message), self.configs_of(message));
@@ -121,13 +123,20 @@ impl HostBoard {
         list(message, "pens").iter().map(|p| Pen { host_id: self.host_id.clone(), ..lenient(p) }).collect()
     }
 
+    fn projects_of(&self, message: &Value, key: &str) -> Vec<Project> {
+        list(message, key).iter().map(|p| Project { host_id: self.host_id.clone(), ..lenient(p) }).collect()
+    }
+
     fn put_project(&mut self, value: &Value) -> bool {
         let project = Project { host_id: self.host_id.clone(), ..lenient(value) };
         let at = self.projects.iter().position(|p| p.id == project.id);
-        if !text(value, "archived_at").is_empty() {
-            return self.archived.insert(project.id) | at.map(|at| self.projects.remove(at)).is_some();
+        let was = self.archived.iter().position(|p| p.id == project.id).map(|at| self.archived.remove(at));
+        if project.archived_at.is_some() {
+            let changed = was.as_ref() != Some(&project);
+            self.archived.push(project);
+            return changed | at.map(|at| self.projects.remove(at)).is_some();
         }
-        let back = self.archived.remove(&project.id);
+        let back = was.is_some();
         match at {
             Some(at) if self.projects[at] == project => back,
             Some(at) => {
@@ -152,8 +161,8 @@ impl HostBoard {
             configs: self.configs_of(message),
             pens: self.pens_of(message),
             settings: settings_of(message),
-            projects: list(message, "projects").iter().map(|p| Project { host_id: self.host_id.clone(), ..lenient(p) }).collect(),
-            archived: list(message, "archived_projects").iter().map(|p| text(p, "id").to_owned()).collect(),
+            projects: self.projects_of(message, "projects"),
+            archived: self.projects_of(message, "archived_projects"),
             tasks: HashMap::with_capacity(tasks.len()),
         };
         for task in tasks {
@@ -207,10 +216,11 @@ pub(crate) fn merge(was_loaded: bool, parts: &[Part<'_>], listed: bool) -> Board
         let Some(own) = part.board else { continue };
         board.profiles.extend(own.profiles.iter().cloned());
         board.projects.extend(own.projects.iter().cloned());
+        board.archived.extend(own.archived.iter().cloned());
         board.configs.extend(own.configs.iter().cloned());
         board.pens.extend(own.pens.iter().cloned());
         for (id, task) in &own.tasks {
-            if !task.project_id.as_ref().is_some_and(|p| own.archived.contains(p)) && seen.insert(id) {
+            if !task.project_id.as_ref().is_some_and(|p| own.archived.iter().any(|a| a.id == *p)) && seen.insert(id) {
                 board.tasks.insert((own.host_id.clone(), id.clone()), task.clone());
             }
         }
@@ -274,7 +284,7 @@ pub(crate) mod tests {
         assert!(b.apply(&json!({ "type": "project", "seq": 7, "project": other(Value::Null) })));
         assert_eq!(keys(&b), ["DEMO", "OTH"]);
         assert!(b.apply(&json!({ "type": "project", "seq": 8, "project": other(json!("2026-11-03T00:00:00.000Z")) })));
-        assert_eq!((keys(&b), b.archived.contains("project-2")), (vec!["DEMO"], true));
+        assert_eq!((keys(&b), b.archived.iter().any(|p| p.id == "project-2")), (vec!["DEMO"], true));
         assert!(b.apply(&json!({ "type": "project", "seq": 9, "project": other(Value::Null) })));
         assert_eq!((keys(&b), b.archived.len()), (vec!["DEMO", "OTH"], 0));
         assert!(b.apply(&json!({ "type": "project_deleted", "seq": 10, "id": "project-1" })));

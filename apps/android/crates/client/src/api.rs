@@ -31,6 +31,8 @@ pub struct Board {
     pub sessions: HashMap<String, Session>,
     pub profiles: Vec<Profile>,
     pub projects: Vec<Project>,
+    /// The projects that were taken off the board; none of their tasks are on it.
+    pub archived: Vec<Project>,
     pub configs: Vec<Config>,
     pub pens: Vec<Pen>,
     /// By `(host id, task id)`.

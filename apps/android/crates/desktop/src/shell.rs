@@ -9,8 +9,10 @@ use rune_kit::Menu;
 use crate::page::{self, Page, Stands};
 use crate::state::{Over, Phase, State, Top};
 use crate::{
-    board, changes, code, compare, connect, controls, dialogs, inbox, new_task, pens, plugins, projects, requests, setup, sidebar, stack, task, theme, ui,
+    board, changes, code, compare, connect, controls, dialogs, inbox, new_task, pens, plugins, projects, requests, settings, setup, sidebar, stack, task,
+    theme, ui,
 };
+use huntaway_client::logic::shortcuts::{self, Shortcut};
 use huntaway_client::model::Status;
 
 /// What the mouse's buttons, or a finger, are doing.
@@ -88,6 +90,7 @@ fn whole(s: &State, cx: &mut Cx<State>, layer: &mut Vec<El>) -> El {
         (Some(t), _) => task::panel(s, t, board, cx).w(board).key("page"),
         (None, Page::Board) if s.prefs.threads => inbox::empty(s, board).key("page"),
         (None, Page::Board) => board::view(s, board, cx).key("board"),
+        (None, Page::Settings(tab)) => settings::view(s, *tab, board).key("page"),
         (None, Page::Plugin { id, path }) => plugins::view(s, id, path, board).key("page"),
         (None, _) => page::view(s, board),
     };
@@ -148,6 +151,7 @@ fn whole(s: &State, cx: &mut Cx<State>, layer: &mut Vec<El>) -> El {
             Top::Pick(pick) => layer.push(crate::pick::view(s, pick)),
             Top::Confirm(asked) => layer.push(crate::confirm::view(s, asked)),
             Top::Asana => layer.extend(crate::links::view(s, &crate::links::Of::New)),
+            Top::Help { anchor, label, said } => layer.push(settings::help_view(anchor, label, said)),
             Top::Automation => layer.extend(crate::automations::editor(s, height)),
         }
     }
@@ -158,6 +162,9 @@ fn whole(s: &State, cx: &mut Cx<State>, layer: &mut Vec<El>) -> El {
 pub fn on_key(s: &mut State, k: &KeyEvent, tx: &mut Tx) -> bool {
     if s.phase != Phase::Board {
         return false;
+    }
+    if s.top.is_empty() && settings::keys::on_key(s, k) {
+        return true;
     }
     let over = s.over.is_some() || !s.top.is_empty();
     let dialog = over || s.covers();
@@ -200,13 +207,15 @@ pub fn on_key(s: &mut State, k: &KeyEvent, tx: &mut Tx) -> bool {
     if dialog {
         return false;
     }
-    match said.as_str() {
-        "p" => sidebar::step(s, 1),
-        "P" => sidebar::step(s, -1),
-        "g" => projects::search(s, tx),
-        "c" => new_task::open(s, Status::Todo, tx),
-        "/" => tx.focus("board/search", false),
-        _ => return false,
+    let is = |of| shortcuts::is(&s.prefs.keys, of, said);
+    match () {
+        () if is(Shortcut::NextProfile) => sidebar::step(s, 1),
+        () if is(Shortcut::PreviousProfile) => sidebar::step(s, -1),
+        () if is(Shortcut::Assistant) => return sidebar::to_assistant(s),
+        () if is(Shortcut::Projects) => projects::search(s, tx),
+        () if is(Shortcut::NewTask) => new_task::open(s, Status::Todo, tx),
+        () if is(Shortcut::Search) => tx.focus("board/search", false),
+        () => return false,
     }
     true
 }

@@ -1,6 +1,8 @@
 //! How an assistant's Google account is connected (apps/web/src/components/task/GoogleCard.tsx): what the host says of
 //! it, a test of its sign-in, and what is left to do by hand.
 
+use std::collections::HashMap;
+
 use huntaway_client::model::Request;
 use rune::tok::TextStyle;
 use rune::{El, Tx, col, row, spacer, text};
@@ -51,32 +53,40 @@ struct File {
     path: String,
 }
 
+/// What was asked of each account, by its host and profile.
 #[derive(Default)]
 pub struct Ui {
+    all: HashMap<(String, String), One>,
+}
+
+#[derive(Default)]
+struct One {
     action: Action,
     /// It sets up the server, rather than checking the sign-in.
     sets_up: bool,
-    /// What the last action answered, by the host and the profile it is of.
-    answered: Option<((String, String), Status)>,
+    /// What the last action answered.
+    answered: Option<Status>,
 }
 
 fn act(s: &mut State, of: &Of, sets_up: bool) {
-    if s.google.action.busy() {
+    let whose = (of.host.clone(), of.profile.clone());
+    let one = s.google.all.entry(whose.clone()).or_default();
+    if one.action.busy() {
         return;
     }
-    s.google.sets_up = sets_up;
+    one.sets_up = sets_up;
     let (method, payload) = if sets_up {
         ("assistant.setupGoogle", json!({ "profile_id": of.profile }))
     } else {
         ("assistant.google", json!({ "profile_id": of.profile, "check": true }))
     };
-    let whose = (of.host.clone(), of.profile.clone());
+    let to = whose.clone();
     let then = move |s: &mut State, answer: Option<Value>, _: &mut Tx| {
         if let Some(status) = answer.and_then(|a| serde_json::from_value(a).ok()) {
-            s.google.answered = Some((whose, status));
+            s.google.all.entry(to).or_default().answered = Some(status);
         }
     };
-    action::run(s, &of.host, method, payload, |s| &mut s.google.action, then);
+    action::run(s, &of.host, method, payload, move |s| &mut s.google.all.entry(whose.clone()).or_default().action, then);
 }
 
 /// Opens it for the request of an assistant.
@@ -114,7 +124,7 @@ fn small(said: impl Into<String>, ink: rune::Color) -> El {
     text(said.into()).font(type_::SMALL.lh(18.0)).color(ink).w_full().wrap()
 }
 
-fn how(st: &Status) -> El {
+fn how(st: &Status, at: &str) -> El {
     let ink = theme::muted();
     let file = &st.client_secret.path;
     let first = format!(
@@ -127,14 +137,14 @@ fn how(st: &Status) -> El {
         .w_full()
         .gap(10.0)
         .child(small("How to connect", theme::fg()))
-        .child(step(1, vec![small(first, ink), command("google/mode", &format!("chmod 600 {file}"))]))
+        .child(step(1, vec![small(first, ink), command(&format!("{at}/mode"), &format!("chmod 600 {file}"))]))
         .child(step(
             2,
             vec![
                 small("Forward the sign-in's port from this machine:", ink),
-                command("google/forward", &format!("ssh -N -L {port}:127.0.0.1:{port} {}", st.host)),
+                command(&format!("{at}/forward"), &format!("ssh -N -L {port}:127.0.0.1:{port} {}", st.host)),
                 small(format!("then sign in on {}, and open the link it prints here:", st.host), ink),
-                command("google/consent", &st.consent_command),
+                command(&format!("{at}/consent"), &st.consent_command),
             ],
         ))
         .child(step(3, vec![small("Check again.", ink)]))
@@ -144,18 +154,21 @@ fn how(st: &Status) -> El {
 pub fn card(s: &State, of: &Of) -> El {
     let whose = (of.host.clone(), of.profile.clone());
     let read = s.read_as::<Status>(&of.host, "assistant.google", json!({ "profile_id": of.profile }), None);
-    let acted = s.google.answered.as_ref().filter(|(w, _)| *w == whose).map(|(_, st)| st);
+    let none = One::default();
+    let ui = s.google.all.get(&whose).unwrap_or(&none);
+    let acted = ui.answered.as_ref();
+    // Settings show those of all profiles beside each other.
+    let at = if of.asked.is_some() { "google".to_owned() } else { format!("google/{}/{}", of.host, of.profile) };
     let refused = if let (Got::Refused(why), None) = (&read, acted) { Some(why.to_string()) } else { None };
-    let why = s.google.action.error.clone().or(refused);
+    let why = ui.action.error.clone().or(refused);
     let error = why.map(|why| ui::error_text(&why).key("error"));
     let Some(st) = acted.or_else(|| read.is().map(|st| &**st)) else {
         return col().w_full().child(error.unwrap_or_else(|| ui::spinner(14.0, theme::faint()).key("reading")));
     };
-    let ui = &s.google;
     let press = |key: &str, title: &str, kind, sets_up: bool, help: &str| {
         let of = of.clone();
         let look = Look { icon: None, busy: ui.action.busy() && ui.sets_up == sets_up, disabled: ui.action.busy() };
-        ui::button(format!("google/{key}"), title, kind, look).help(help.to_owned()).on_press(move |s: &mut State| act(s, &of, sets_up))
+        ui::button(format!("{at}/{key}"), title, kind, look).help(help.to_owned()).on_press(move |s: &mut State| act(s, &of, sets_up))
     };
     let light = match () {
         () if !st.connected => theme::faint(),
@@ -191,7 +204,7 @@ pub fn card(s: &State, of: &Of) -> El {
         .children((st.verified == Some(true)).then(|| small("Google took its sign-in just now.", theme::green()).key("verified")))
         .children(wrong)
         .children(server)
-        .children((!st.connected).then(|| how(st)))
+        .children((!st.connected).then(|| how(st, &at)))
         .children(error)
 }
 

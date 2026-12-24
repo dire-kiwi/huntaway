@@ -6,6 +6,7 @@
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use huntaway_client::BoardLink;
+use huntaway_client::logic::shortcuts;
 use rune::credentials::Credentials;
 use rune::task;
 use serde_json::{Value, json};
@@ -56,10 +57,12 @@ fn parse(secret: &[u8]) -> Kept {
     let said: Value = serde_json::from_slice(secret).unwrap_or_default();
     let text = |v: &Value| v.as_str().map(str::to_owned);
     let link = &said["link"];
+    let mut prefs: Prefs = serde_json::from_value(said["board"].clone()).unwrap_or_default();
+    prefs.keys = shortcuts::sound(prefs.keys);
     Kept {
         link: text(&link["url"]).zip(text(&link["token"])).map(|(url, token)| BoardLink { url, token }),
         look: Look::named(said["look"].as_str().unwrap_or("")),
-        prefs: serde_json::from_value(said["board"].clone()).unwrap_or_default(),
+        prefs,
     }
 }
 

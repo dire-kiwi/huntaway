@@ -270,9 +270,19 @@ fn assistant_line(s: &State, profile: &str) -> Option<El> {
     Some(line.help(help).on_press(move |s: &mut State| s.visit(page.clone())))
 }
 
+/// Goes to the assistant of the profile that is shown, where it has one.
+pub fn to_assistant(s: &mut State) -> bool {
+    let name = s.profile().filter(|name| assistant_home(&s.board, name).is_some()).map(str::to_owned);
+    let there = name.is_some();
+    if let Some(name) = name {
+        s.visit(Page::Assistant(name));
+    }
+    there
+}
+
 /// The pages that aren't boards.
 pub fn entries(s: &State, profile: &str) -> El {
-    col().key("entries").w_full().px(8.0).pb(2.0).gap(2.0).children(assistant_line(s, profile)).children(plugins::entries(s))
+    col().key("entries").w_full().px(8.0).pb(2.0).gap(2.0).children(assistant_line(s, profile)).children(plugins::entries(s)).child(crate::settings::entry(s))
 }
 
 pub fn view(s: &State) -> El {

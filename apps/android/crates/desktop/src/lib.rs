@@ -43,6 +43,7 @@ mod markdown;
 mod memory;
 mod models;
 mod new_task;
+mod notify;
 mod page;
 mod patch;
 mod pens;
@@ -58,6 +59,7 @@ mod routines;
 mod rules;
 mod saved;
 pub mod scenes;
+mod settings;
 mod setup;
 mod shell;
 mod sidebar;
@@ -124,17 +126,19 @@ pub fn start() {
         if drawing {
             return;
         }
-        let handle = handle.clone();
+        let (handle, clicks) = (handle.clone(), handle.clone());
         // One that can't be used never leads to the kept board: it was given to use another.
         match std::env::var_os(BOARD).map(|link| handed(&link)) {
             Some(link) => handle.update(move |s, _| {
                 s.launch();
+                crate::notify::begin(s, clicks);
                 s.begin_with(link);
             }),
             None => keep::read(move |kept| {
                 let written = saved::read();
                 handle.update(move |s, _| {
                     s.launch();
+                    crate::notify::begin(s, clicks);
                     written.put(s);
                     s.begin(kept);
                 });

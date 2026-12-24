@@ -23,6 +23,7 @@ mod pages;
 mod panes;
 mod parts;
 mod routines;
+mod settings;
 mod talk;
 mod write;
 
