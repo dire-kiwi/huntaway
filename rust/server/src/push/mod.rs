@@ -23,6 +23,7 @@ use crate::platform::lock::held;
 use crate::platform::row::{Cols, Rows, json as text_of};
 use crate::platform::text::{head, secs, uuid};
 use crate::platform::time;
+use crate::settings::store;
 use crate::tasks::repo;
 use crate::{info, warn};
 
@@ -90,11 +91,8 @@ fn vapid(app: &Inner) -> Res<&Vapid> {
     if let Some(key) = app.push.key.get() {
         return Ok(key);
     }
-    let text: Option<String> = app.tx(|t| {
-        t.run("INSERT INTO settings (key, value) VALUES ('vapid_key', ?) ON CONFLICT(key) DO NOTHING", [Vapid::new_text()])?;
-        t.one("SELECT value FROM settings WHERE key = 'vapid_key'", [])
-    })?;
-    let key = Vapid::read(&text.unwrap_or_default()).ok_or_else(|| Error::Defect("the VAPID key isn't a P-256 key".into()))?;
+    let text = app.tx(|t| store::get_or_make(t, "vapid_key", Vapid::new_text))?;
+    let key = Vapid::read(&text).ok_or_else(|| Error::Defect("the VAPID key isn't a P-256 key".into()))?;
     Ok(app.push.key.get_or_init(|| key))
 }
 pub fn info(app: &Inner) -> Res<PushInfo> {

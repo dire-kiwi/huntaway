@@ -4,6 +4,7 @@
 #![allow(dead_code)]
 
 mod agents;
+mod analytics;
 mod app;
 mod asana;
 mod assistant;
@@ -35,6 +36,7 @@ mod runs;
 mod serve;
 mod servers;
 mod settings;
+mod speech;
 mod tasks;
 mod terminal;
 #[cfg(test)]

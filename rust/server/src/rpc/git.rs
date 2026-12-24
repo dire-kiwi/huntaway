@@ -2,10 +2,11 @@
 
 use serde_json::{Value, json};
 
+use super::session::Session;
 use super::{Answer, arg, one};
 use crate::app::App;
 use crate::contract::types::*;
-use crate::error::{Res, defect};
+use crate::error::Res;
 use crate::git::run::git;
 use crate::git::{base, checkpoints, start, tree, view, worktrees};
 use crate::github::{pulls, repos};
@@ -15,7 +16,7 @@ use crate::{profiles, projects, tasks};
 
 /// The methods here, or a defect: the last place a name is looked for in.
 #[allow(clippy::too_many_lines, clippy::wildcard_imports)] // A table of the methods, each with its own payload.
-pub async fn call(app: &App, name: &str, payload: Value) -> Res<Answer> {
+pub async fn call(app: &App, session: &Session, name: &str, payload: Value) -> Res<Answer> {
     let word = |key: &str| payload[key].as_str().unwrap_or_default().to_owned();
     let is = |key: &str| payload[key] == true;
     let (id, task) = (word("id"), word("task_id"));
@@ -86,6 +87,6 @@ pub async fn call(app: &App, name: &str, payload: Value) -> Res<Answer> {
         }
         "checkpoints.cancelRewind" => one(&checkpoints::cancel_rewind(app, &task).await?),
 
-        _ => Err(defect(format!("Unknown request tag: {name}"))),
+        _ => super::host::call(app, session, name, payload).await,
     }
 }

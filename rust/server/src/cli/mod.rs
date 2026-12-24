@@ -70,6 +70,7 @@ pub async fn run(args: &[String]) -> u8 {
         Some("gh-hook") => return hooks::gh(),
         Some("codex-run") => return adapters::codex(args.get(1)).await,
         Some("acp-run") => return adapters::acp(&args[1..]).await,
+        Some("speech-worker") => return crate::speech::worker::run(args.get(1)),
         Some("mcp-stdio") => return mcp_stdio::run(args.get(1)).await,
         Some("gh-run") => return hooks::gh_run(&args[1..]),
         _ => {}
