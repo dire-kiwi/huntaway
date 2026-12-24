@@ -45,6 +45,7 @@ pub struct Inner {
     pub automations: crate::automations::State,
     pub memory: crate::assistant::memory::State,
     pub documents: crate::docs::task_documents::State,
+    pub lsp: crate::lsp::State,
     /// The port it listens on, once it does.
     port: AtomicU16,
 }
@@ -95,6 +96,7 @@ impl Inner {
             automations: Default::default(),
             memory: Default::default(),
             documents: Default::default(),
+            lsp: Default::default(),
             port,
         }))
     }

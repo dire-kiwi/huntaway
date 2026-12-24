@@ -9,7 +9,8 @@ use crate::assistant::{self, Owner, brief, connections, google, memory, suggesti
 use crate::automations;
 use crate::contract::types::*;
 use crate::docs::task_documents;
-use crate::error::Res;
+use crate::error::{Res, invalid};
+use crate::learning::{self, guide};
 use crate::permissions::{self, questions};
 use crate::profiles::usage;
 use crate::runs;
@@ -30,6 +31,34 @@ pub async fn call(app: &App, session: &Session, name: &str, payload: Value) -> R
     let id = word("id");
     match name {
         "host.usage" => one(&usage::list(app, payload["refresh"].as_bool().unwrap_or(false)).await?),
+
+        "learning.subjects" => match (payload["project_id"].as_str(), payload["profile_id"].as_str()) {
+            (Some(id), None) => one(&learning::list(app, &learning::Of::Project(id))?),
+            (None, Some(id)) => one(&learning::list(app, &learning::Of::Profile(id))?),
+            _ => Err(invalid("project_id", "give a project or a profile, not both")),
+        },
+        "learning.subject" => one(&learning::get(app, &id)?),
+        "learning.create" => one(&learning::create(app, &arg::<LearningCreatePayload>(payload)?.subject).await?),
+        "learning.update" => one(&learning::update(app, &id, &arg::<LearningUpdatePayload>(payload)?.patch).await?),
+        "learning.remove" => {
+            learning::remove(app, &id, session.actor()).await?;
+            nothing()
+        }
+        "learning.guide" => one(&guide::get(app, &id)?),
+        "learning.ask" => one(&guide::ask(app, &id, &arg::<LearningAskPayload>(payload)?.question).await?),
+        "learning.reply" => one(&guide::reply(app, &id, &word("text")).await?),
+        "learning.resolve" => one(&guide::resolve(app, &id, payload["resolved"] == true)?),
+        "learning.removeComment" => {
+            guide::remove_comment(app, &id)?;
+            nothing()
+        }
+        "learning.file" => one(&guide::file(app, &id, &arg::<LearningFilePayload>(payload)?.file)?),
+        "learning.saveFile" => {
+            let p: LearningSaveFilePayload = arg(payload)?;
+            one(&guide::save_file(app, &id, &p.file, &p.content)?)
+        }
+        "learning.resetFile" => one(&guide::reset_file(app, &id, &arg::<LearningFilePayload>(payload)?.file)?),
+        "learning.languageServer" => one(&guide::language_server(app, &id, &word("language"))?),
 
         "assistant.get" => {
             let p: AssistantGetPayload = arg(payload)?;

@@ -5,8 +5,10 @@ use serde_json::{Map, Value, json};
 use crate::agents::access::*;
 use crate::agents::rules;
 use crate::agents::rules::Rules;
+use crate::agents::tools::LEARNING_SKILLS;
 use crate::contract::types::{PermissionMode, Task, TaskKind, TaskType};
 use crate::mcp::{PluginServer, Served};
+use crate::prompts::learning::{BUILDER_KEPT_FROM, LEARNING_BUILDER, learning_builder};
 use crate::runs::dir::{Dir, McpRun, Spec};
 use crate::runs::input::message_line;
 use crate::runs::output::INIT_PREFIX;
@@ -127,6 +129,18 @@ pub fn mcp_run(base: McpRun, active: &Served, task: &Task) -> McpRun {
         assistant: own && matches!(task.task_type, Some(TaskType::Assistant | TaskType::Routine)),
         ..base
     }
+}
+
+/// The subagent that builds a learning subject's material, on a model of its own.
+pub fn builder(model: &str, in_project: bool) -> Value {
+    let told = learning_builder(&model.to_owned(), in_project);
+    json!({LEARNING_BUILDER: {
+        "description": told.description,
+        "prompt": told.prompt,
+        "model": told.model,
+        "skills": LEARNING_SKILLS,
+        "disallowedTools": BUILDER_KEPT_FROM.map(|t| tool_of(BOARD_SERVER, t)),
+    }})
 }
 
 /// The line that gives Claude Code the board's own tools, over its input and output.

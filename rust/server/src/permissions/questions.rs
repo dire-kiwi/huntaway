@@ -7,6 +7,7 @@ use serde_json::{Value, json};
 use crate::app::App;
 use crate::contract::types::{ConflictReason, Question, QuestionOption, Task};
 use crate::error::{Res, conflict, invalid, not_found};
+use crate::learning::quiz;
 use crate::platform::db::Tx;
 use crate::platform::row::Rows;
 use crate::platform::text::some;
@@ -120,7 +121,7 @@ fn reply(question: &str, choices: &[String], text: Option<&str>) -> String {
 
 pub async fn answer(app: &App, task: &str, id: &str, choices: &[String], text: Option<&str>) -> Res<Task> {
     let answered = || conflict(ConflictReason::NotPending, "this question has been answered already");
-    let (asked, message) = app.tx(|t| {
+    let (asked, message, quiz) = app.tx(|t| {
         repo::need(t, task)?;
         let ours = |r: &Value| r["type"] == "question" && !r["metadata"]["call_id"].is_null() && r["metadata"]["connection"].is_null();
         let asked = store::request(t, task, id)?.filter(ours).ok_or_else(|| not_found("question", id))?;
@@ -137,7 +138,12 @@ pub async fn answer(app: &App, task: &str, id: &str, choices: &[String], text: O
         if !threads::resolve_request(t, task, id, &json!({"outcome": "answer", "answers": {QUESTION_ID: all}}))? {
             return Err(answered());
         }
-        Ok((asked, reply(&q.question, &choices, text.as_deref())))
+        let quiz = quiz::card_of(&asked);
+        let said = match &quiz {
+            Some(card) => quiz::answered(card, &choices, text.as_deref()),
+            None => reply(&q.question, &choices, text.as_deref()),
+        };
+        Ok((asked, said, quiz.map(|card| (card, choices, text))))
     })?;
     let acted = if asked["metadata"]["merge_approval"] == true {
         crate::merge::gate::decide(app, task, choices.iter().any(|c| c.trim() == APPROVE)).await
@@ -146,7 +152,10 @@ pub async fn answer(app: &App, task: &str, id: &str, choices: &[String], text: O
     };
     match acted {
         Ok(sent) => {
-            app.tx(|t| settle(t, task, How::Replied))?;
+            app.tx(|t| {
+                settle(t, task, How::Replied)?;
+                quiz.map_or(Ok(()), |(card, choices, text)| quiz::record(t, &card, &choices, text.as_deref()))
+            })?;
             Ok(sent)
         }
         Err(e) => {

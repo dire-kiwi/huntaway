@@ -3,6 +3,7 @@
 mod automations;
 mod connections;
 mod gh;
+mod learning;
 mod pens;
 mod projects;
 pub mod reach;
@@ -108,6 +109,7 @@ pub async fn run(app: &App, server: &str, tool: &Tool, args: Value, caller: &Cal
         "run_automation" => automations::run(app, caller, &args).await,
         "request_connection" => connections::request(app, caller, &args).await,
         "suggest_task_actions" => suggestions::post(app, caller, &args),
+        name if learning::TOOLS.contains(&name) => learning::run(app, caller, name, args),
         name => Err(no(format!("{name} can't be used on this host yet"))),
     }
 }

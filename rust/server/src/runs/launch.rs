@@ -16,7 +16,7 @@ use crate::contract::types::*;
 use crate::error::{Error, Res, external};
 use crate::platform::db::Tx;
 use crate::platform::lock::Lock;
-use crate::platform::row::{Cols, Rows};
+use crate::platform::row::Cols;
 use crate::platform::text::{some, uuid};
 use crate::profiles::{self, configs};
 use crate::prompts::lost_background::LostWork;
@@ -24,7 +24,7 @@ use crate::settings::host as settings;
 use crate::tasks::kind::{self, Thread};
 use crate::tasks::repo::{self, Edit, put};
 use crate::tasks::{lanes, stack_threads, tmp};
-use crate::{assistant, git, mcp, projects, threads};
+use crate::{assistant, git, learning, mcp, projects, threads};
 
 /// A run that is ready to start.
 pub struct Prepared {
@@ -297,16 +297,6 @@ pub(super) async fn common<'a>(app: &'a App, run: &'a Run, text: &str, codex: bo
     Ok((Common { task, project, profile, host, config, docs, granted, started }, shared))
 }
 
-fn learning(c: &Connection, thread: &str) -> Res<Vec<String>> {
-    let named: Option<String> = c.one("SELECT projects FROM learning_subjects WHERE task_id = ?", [thread])?;
-    let ids: Vec<String> = named.and_then(|n| serde_json::from_str(&n).ok()).unwrap_or_default();
-    let mut paths = vec![];
-    for id in ids {
-        paths.extend(c.one::<String>("SELECT repo_path FROM projects WHERE id = ? AND archived_at IS NULL", [id])?);
-    }
-    Ok(paths)
-}
-
 async fn claude(app: &App, run: &Run, text: &str) -> Res<Prepared> {
     let (c, mut l) = common(app, run, text, false, false).await?;
     let (task, project) = (&c.task, c.project.as_ref());
@@ -321,12 +311,15 @@ async fn claude(app: &App, run: &Run, text: &str) -> Res<Prepared> {
     let is_learning = kind::of(task) == Thread::Learning;
     let made = app.read(|t| {
         let mut dirs: Vec<String> = vec![];
+        let mut agents = None;
         if let (Some(group), None, TaskKind::Task) = (&task.group_name, project, task.kind) {
             let all = projects::repo::of_profile(t, &c.profile.id)?;
             dirs.extend(all.into_iter().filter(|p| p.group_name.as_ref() == Some(group) && p.archived_at.is_none()).map(|p| p.repo_path));
         }
         if is_learning {
-            dirs.extend(learning(t, &task.id)?.iter().map(|p| app.config.expand(p)));
+            let reads = learning::reads(app, t, &task.id)?;
+            dirs.extend(reads.folders);
+            agents = reads.builder.map(|model| claude::builder(&model, project.is_some()));
         }
         dirs.extend(stack_dirs(t, task)?.iter().map(|p| app.config.expand(p)));
         dirs.extend(c.granted.iter().filter_map(|t| t.worktree_path.as_ref()).map(|p| app.config.expand(p)));
@@ -340,7 +333,7 @@ async fn claude(app: &App, run: &Run, text: &str) -> Res<Prepared> {
             output_style: tools::style_of(task, project, Some(&c.profile)),
             code_mode: if task.session_id.is_none() { experiment("code_mode") } else { began.is_some_and(|r| r.code_mode) },
             chrome: experiment("claude_chrome"),
-            agents: None,
+            agents,
             rules: approvals::for_task(t, task)?,
             add_dirs: dirs,
         })
