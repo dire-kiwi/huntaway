@@ -64,7 +64,8 @@ jobs:
           [ "$skip" = true ] || echo "Tree ${tree:-(unknown)} has no passed run yet: running in full" | tee -a "$GITHUB_STEP_SUMMARY"
           echo "skip=$skip" >> "$GITHUB_OUTPUT"
 
-  # The Rust workspace (the root's Cargo.toml): ia-shim, which the server runs agents under.
+  # The Rust workspace (the root's Cargo.toml): ia-shim, which the server runs agents under, and the server written again
+  # in Rust (docs/plan/17-rust.md).
   rust:
     needs: tree
     if: needs.tree.outputs.skip != 'true'
@@ -94,11 +95,14 @@ jobs:
           if [ -d target ] && [ "$(du -sm target | cut -f1)" -gt 20480 ]; then rm -rf target; fi
 
       - name: Rust toolchain
-        run: rustup toolchain install stable --profile minimal && rustup default stable
+        run: rustup toolchain install stable --profile minimal -c rustfmt -c clippy && rustup default stable
 
       # Self-hosted runners keep their target directory instead.
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         if: runner.environment == 'github-hosted'
+
+      - name: The Rust server's format and lints
+        run: cargo fmt -p huntaway-server --check && cargo clippy -p huntaway-server --all-targets --locked -- -D warnings
 
       # Each test binary runs in a TMPDIR of its own and fails if it leaves anything in it (.cargo/test-runner).
       - name: cargo test
@@ -163,6 +167,10 @@ jobs:
 
       - name: pnpm check
         run: pnpm check
+
+      # What the Rust server reads and writes is made from packages/contracts (docs/plan/17-rust.md).
+      - name: The Rust server's contract is up to date
+        run: node rust/server/contract.mjs --check
 
       # macOS's filesystem doesn't tell case apart, so an import of ./Pens there found pens.ts beside Pens.tsx and the
       # release's macOS build failed (HE-11) while Linux built. Paths that differ only in case, or in case and a

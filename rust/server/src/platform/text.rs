@@ -1,0 +1,111 @@
+//! Small things done to text all over the server.
+
+use std::time::Duration;
+
+/// A title as a folder or branch name: lowercase ASCII letters and digits, a dash between runs of anything else, at most
+/// `max` long.
+pub fn slug(s: &str, max: usize) -> String {
+    let mut out = String::new();
+    for c in s.chars() {
+        if c.is_ascii_alphanumeric() {
+            out.push(c.to_ascii_lowercase());
+        } else if !out.is_empty() && !out.ends_with('-') {
+            out.push('-');
+        }
+        if out.len() >= max {
+            break;
+        }
+    }
+    out.trim_matches('-').to_owned()
+}
+
+/// The first `max` characters.
+pub fn head(s: &str, max: usize) -> &str {
+    s.char_indices().nth(max).map_or(s, |(at, _)| &s[..at])
+}
+
+/// The last `max` characters.
+pub fn tail(s: &str, max: usize) -> &str {
+    let long = s.chars().count();
+    if long <= max { s } else { s.char_indices().nth(long - max).map_or("", |(at, _)| &s[at..]) }
+}
+
+/// At most `max` characters, the last an ellipsis when it was cut.
+pub fn clip(s: &str, max: usize) -> String {
+    if s.chars().count() <= max { s.to_owned() } else { format!("{}…", head(s, max.saturating_sub(1)).trim_end()) }
+}
+
+/// The text, or nothing when it is blank.
+pub fn some(s: &str) -> Option<String> {
+    let s = s.trim();
+    (!s.is_empty()).then(|| s.to_owned())
+}
+
+pub fn plural(n: usize, one: &str) -> String {
+    if n == 1 { format!("{n} {one}") } else { format!("{n} {one}s") }
+}
+
+/// "a", "a and b", "a, b and c".
+pub fn and<S: AsRef<str>>(list: &[S]) -> String {
+    match list {
+        [] => String::new(),
+        [one] => one.as_ref().to_owned(),
+        [all @ .., last] => format!("{} and {}", all.iter().map(AsRef::as_ref).collect::<Vec<_>>().join(", "), last.as_ref()),
+    }
+}
+
+/// A command's word for a shell.
+pub fn quote(s: &str) -> String {
+    if !s.is_empty() && s.chars().all(|c| c.is_ascii_alphanumeric() || "_@%+=:,./-".contains(c)) {
+        s.to_owned()
+    } else {
+        format!("'{}'", s.replace('\'', r"'\''"))
+    }
+}
+
+pub fn secs(n: u64) -> Duration {
+    Duration::from_secs(n)
+}
+
+pub fn hash(text: impl AsRef<[u8]>) -> String {
+    use sha2::Digest;
+    hex::encode(sha2::Sha256::digest(text.as_ref()))
+}
+
+pub fn uuid() -> String {
+    uuid::Uuid::new_v4().to_string()
+}
+
+/// `n` random bytes in hex.
+pub fn random_hex(n: usize) -> String {
+    use rand::RngCore;
+    let mut bytes = vec![0; n];
+    rand::rng().fill_bytes(&mut bytes);
+    hex::encode(bytes)
+}
+
+/// Whether two secrets are the same, in a time that doesn't say how much of them is.
+pub fn same_secret(a: &str, b: &str) -> bool {
+    a.len() == b.len() && a.bytes().zip(b.bytes()).fold(0, |d, (x, y)| d | (x ^ y)) == 0
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn titles_as_slugs() {
+        assert_eq!(slug("Port the desktop UI: board & thread", 40), "port-the-desktop-ui-board-thread");
+        assert_eq!(slug("--Hé llo--", 40), "h-llo");
+        assert_eq!(slug("abcdef", 3), "abc");
+    }
+
+    #[test]
+    fn cut_at_characters() {
+        assert_eq!(head("héllo", 2), "hé");
+        assert_eq!(tail("héllo", 4), "éllo");
+        assert_eq!(clip("hello world", 6), "hello…");
+        assert_eq!(and(&["a", "b", "c"]), "a, b and c");
+        assert_eq!(quote("it's"), r"'it'\''s'");
+    }
+}

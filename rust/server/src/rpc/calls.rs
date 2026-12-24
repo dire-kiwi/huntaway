@@ -1,0 +1,143 @@
+//! What each method does. One that isn't here yet is answered as a method this host doesn't know, which the clients say.
+
+use serde_json::{Value, json};
+
+use super::{Answer, Headers, Session, arg, one};
+use crate::app::App;
+use crate::contract::types::*;
+use crate::error::{Res, defect, not_found};
+use crate::hosts::devices;
+use crate::platform::config::Config;
+use crate::profiles::{self, configs};
+use crate::settings::{about, folders, host};
+use crate::tasks::{pens, refs};
+use crate::{asana, board, projects, tasks};
+
+fn local(config: &Config, host: &str) -> bool {
+    let name = host.rsplit_once(':').filter(|(_, port)| port.bytes().all(|b| b.is_ascii_digit())).map_or(host, |(name, _)| name);
+    let four = |s: &str| s.starts_with("127.") && s.split('.').count() == 4 && s.split('.').all(|p| !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit()));
+    !config.is_loopback() || name.eq_ignore_ascii_case("localhost") || name == "[::1]" || four(name)
+}
+
+#[allow(clippy::too_many_lines, clippy::wildcard_imports)] // A table of the methods, each with its own payload.
+pub async fn call(app: &App, session: &Session, headers: &Headers, name: &str, payload: Value) -> Res<Answer> {
+    let nothing = || one(&Value::Null);
+    // The payload was checked against the contract, so what must be there is.
+    let word = |key: &str| payload[key].as_str().unwrap_or_default().to_owned();
+    let id = word("id");
+    match name {
+        "public.health" => one(&app.about.health),
+        "public.openToken" => {
+            if app.config.open_token && local(&app.config, headers.get("host").unwrap_or_default()) {
+                one(&json!({"token": app.identity.token}))
+            } else {
+                Err(not_found("route", "public.openToken"))
+            }
+        }
+        "public.pair" => {
+            let p: PublicPairPayload = arg(payload)?;
+            one(&devices::pair(app, &p.pin, &p.name)?)
+        }
+        "board.watch" => Ok(board::watch(app, arg(payload)?)),
+
+        "host.info" => one(&app.read(|t| about::info(app, t))?),
+        "host.settings" => one(&app.read(|t| host::get(t))?),
+        "host.updateSettings" => {
+            let p: HostUpdateSettingsPayload = arg(payload)?;
+            one(&host::update(app, &p.patch)?)
+        }
+        "host.listDir" => one(&folders::list(&app.config.home, payload["path"].as_str())?),
+        "devices.list" => one(&devices::list(app, session.device_id.clone())?),
+        "devices.startPairing" => one(&devices::start_pairing(app)),
+        "devices.stopPairing" => {
+            devices::stop_pairing(app);
+            nothing()
+        }
+        "devices.revoke" => one(&devices::revoke(app, &id)?),
+
+        "profiles.list" => one(&app.read(|t| profiles::all(t))?),
+        "profiles.create" => {
+            let p: ProfilesCreatePayload = arg(payload)?;
+            one(&profiles::create(app, &p.profile)?)
+        }
+        "profiles.update" => {
+            let p: ProfilesUpdatePayload = arg(payload)?;
+            one(&profiles::update(app, &p.id, &p.patch).await?)
+        }
+        "profiles.delete" => {
+            profiles::delete(app, &id)?;
+            nothing()
+        }
+        "profiles.asanaTasks" => {
+            let p: ProfilesAsanaTasksPayload = arg(payload)?;
+            one(&asana::search(app, &p.profile_id, &p.q).await?)
+        }
+        "configs.list" => one(&configs::list(app)?),
+        "configs.create" => {
+            let p: ConfigsCreatePayload = arg(payload)?;
+            one(&configs::create(app, &p.config)?)
+        }
+        "configs.update" => {
+            let p: ConfigsUpdatePayload = arg(payload)?;
+            one(&configs::update(app, &p.id, &p.patch)?)
+        }
+        "configs.delete" => {
+            configs::delete(app, &id).await?;
+            nothing()
+        }
+
+        "projects.list" => {
+            let p: ProjectsListPayload = arg(payload)?;
+            one(&projects::list(app, &p.profile_id, p.archived.unwrap_or(false))?)
+        }
+        "projects.get" => one(&projects::refresh_git(app, &id).await?),
+        "projects.create" => {
+            let p: ProjectsCreatePayload = arg(payload)?;
+            one(&projects::create(app, &p.project).await?)
+        }
+        "projects.update" => {
+            let p: ProjectsUpdatePayload = arg(payload)?;
+            one(&projects::update(app, &p.id, &p.patch).await?)
+        }
+        "projects.delete" => {
+            projects::delete(app, &id).await?;
+            nothing()
+        }
+
+        "pens.list" => one(&pens::list(app, &word("profile_id"))?),
+        "pens.create" => {
+            let p: PensCreatePayload = arg(payload)?;
+            one(&pens::create(app, &p.pen)?)
+        }
+        "pens.update" => {
+            let p: PensUpdatePayload = arg(payload)?;
+            one(&pens::update(app, &p.id, &p.patch).await?)
+        }
+        "pens.delete" => {
+            pens::delete(app, &id, session.actor()).await?;
+            nothing()
+        }
+        "pens.thread" => one(&pens::root_thread(app, &word("profile_id"))?),
+        "pens.penThread" => one(&pens::pen_thread(app, &id)?),
+
+        "tasks.list" => {
+            let p: TasksListPayload = arg(payload)?;
+            one(&tasks::list(app, &p.filter)?)
+        }
+        "tasks.get" => one(&app.read(|t| refs::resolve(t, &id))?),
+        "tasks.create" => {
+            let p: TasksCreatePayload = arg(payload)?;
+            one(&tasks::create(app, &p.task, &session.actor()).await?)
+        }
+        "tasks.update" => {
+            let p: TasksUpdatePayload = arg(payload)?;
+            one(&tasks::update(app, &p.id, &p.patch, &session.actor()).await?)
+        }
+        "tasks.delete" => {
+            let p: TasksDeletePayload = arg(payload)?;
+            tasks::delete(app, &p.id, session.actor()).await?;
+            nothing()
+        }
+        _ => Err(defect(format!("Unknown request tag: {name}"))),
+    }
+}

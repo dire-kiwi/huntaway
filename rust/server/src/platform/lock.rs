@@ -1,0 +1,43 @@
+//! Locks by what they are for: one piece of work at a time on a task, a run, a repository. Taken in the order they are
+//! listed here, so that no two wait for each other, and never taken again by who holds one.
+
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex, PoisonError};
+
+use tokio::sync::OwnedMutexGuard;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum Lock {
+    Folder,
+    Project,
+    Merges,
+    Restack,
+    Worktree,
+    Review,
+    Summary,
+    Workspace,
+    Workflows,
+    WorkflowRun,
+    Suggestions,
+    Forward,
+    Task,
+    Run,
+}
+
+type Held = Arc<tokio::sync::Mutex<()>>;
+
+#[derive(Default)]
+pub struct Locks(Mutex<HashMap<(Lock, String), Held>>);
+
+impl Locks {
+    pub async fn hold(&self, kind: Lock, id: &str) -> OwnedMutexGuard<()> {
+        let lock = {
+            let mut all = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+            if all.len() > 256 {
+                all.retain(|_, l| Arc::strong_count(l) > 1);
+            }
+            all.entry((kind, id.to_owned())).or_default().clone()
+        };
+        lock.lock_owned().await
+    }
+}

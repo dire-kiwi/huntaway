@@ -1,0 +1,102 @@
+//! The server's parts, as every area gets at them.
+
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU16, Ordering};
+
+use tokio::sync::OwnedMutexGuard;
+
+use crate::error::Res;
+use crate::platform::changes::Changes;
+use crate::platform::config::Config;
+use crate::platform::data_dir::DataDir;
+use crate::platform::db::{Db, Tx};
+use crate::platform::events::Events;
+use crate::platform::identity::Identity;
+use crate::platform::lock::{Lock, Locks};
+use crate::platform::migrations;
+use crate::settings;
+
+pub type App = Arc<Inner>;
+
+pub struct Inner {
+    pub config: Config,
+    pub dir: DataDir,
+    pub identity: Identity,
+    pub db: Db,
+    pub events: Events,
+    pub changes: Changes,
+    pub locks: Locks,
+    pub http: reqwest::Client,
+    pub about: settings::about::About,
+    pub config_urls: crate::profiles::configs::Urls,
+    pub devices: crate::hosts::devices::Devices,
+    /// The port it listens on, once it does.
+    port: AtomicU16,
+}
+
+impl Inner {
+    /// Opens the data folder and its database, brought up to this version.
+    pub async fn open(config: Config, progress: migrations::Progress<'_>) -> Result<App, String> {
+        let dir = DataDir::open(&config.data_dir)?;
+        let identity = Identity::open(&config, &dir)?;
+        let file = dir.database();
+        let db = Db::open(&file).map_err(|e| format!("can't open the database {}: {e}", file.display()))?;
+        for ending in ["", "-wal", "-shm"] {
+            use std::os::unix::fs::PermissionsExt;
+            let _ = std::fs::set_permissions(format!("{}{ending}", file.display()), std::fs::Permissions::from_mode(0o600));
+        }
+        db.raw(|c| migrations::run(c, &migrations::all(), &config, &dir, progress))?;
+        progress(serde_json::json!({"step": "start"}));
+        Self::over(config, dir, identity, db).await
+    }
+
+    pub async fn over(config: Config, dir: DataDir, identity: Identity, db: Db) -> Result<App, String> {
+        let http = reqwest::Client::builder().user_agent("huntaway").build().map_err(|e| e.to_string())?;
+        let about = settings::about::About::look(&config, &identity).await;
+        let port = AtomicU16::new(config.port);
+        Ok(Arc::new(Self {
+            config,
+            dir,
+            identity,
+            db,
+            events: Events::default(),
+            changes: Changes::default(),
+            locks: Locks::default(),
+            http,
+            about,
+            config_urls: Default::default(),
+            devices: Default::default(),
+            port,
+        }))
+    }
+
+    /// One piece of work on the database, all of it or none.
+    pub fn tx<T>(&self, f: impl FnOnce(&Tx<'_>) -> Res<T>) -> Res<T> {
+        self.db.tx(&self.events, &self.changes, f)
+    }
+
+    /// What the database has now, as one moment of it.
+    pub fn read<T>(&self, f: impl FnOnce(&Tx<'_>) -> Res<T>) -> Res<T> {
+        self.db.read(f)
+    }
+
+    pub async fn lock(&self, kind: Lock, id: &str) -> OwnedMutexGuard<()> {
+        self.locks.hold(kind, id).await
+    }
+
+    pub fn port(&self) -> u16 {
+        self.port.load(Ordering::Relaxed)
+    }
+    pub fn listening(&self, port: u16) {
+        self.port.store(port, Ordering::Relaxed);
+    }
+}
+
+/// Runs something on its own: what goes wrong is logged, as nobody waits for it.
+pub fn spawn(module: &'static str, work: impl Future<Output = Res<()>> + Send + 'static) {
+    tokio::spawn(async move {
+        if let Err(e) = work.await {
+            crate::error!(module, "{e}");
+        }
+    });
+}

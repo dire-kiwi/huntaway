@@ -1,6 +1,10 @@
-# The Rust that stays beside the TypeScript server (apps/server): ia-shim (rust/shim), the per-run supervisor the server
-# runs agents under. The Rust server (server/src/) was removed in HA-179, and the connection broker (rust/broker) in
-# HA-339; see apps/server/PORTING.md.
+# The Rust beside the TypeScript server (apps/server): ia-shim (rust/shim), the per-run supervisor the server runs agents
+# under, and the server written again in Rust (rust/server, docs/plan/17-rust.md).
 [workspace]
-members = ["rust/shim"]
+members = ["rust/server", "rust/shim"]
 resolver = "3"
+
+# The server's dependencies are optimised even in a build for tests: SQLite and the hashes are slow without.
+[profile.dev.package."*"]
+opt-level = 1
+debug = false
