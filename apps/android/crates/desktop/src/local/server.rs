@@ -109,6 +109,7 @@ impl Server {
             shown: shown.clone(),
             wake,
             child: None,
+            ended: None,
             failed: Vec::new(),
             restarts: Vec::new(),
             windows: None,
@@ -261,6 +262,8 @@ struct Run {
     shown: Arc<Mutex<Shown>>,
     wake: Wake,
     child: Option<Child>,
+    /// The last one that this window started and saw end.
+    ended: Option<u32>,
     /// The versions that didn't start, to note once another has.
     failed: Vec<String>,
     /// When it was started again.
@@ -378,7 +381,11 @@ impl Run {
             }
             let was_ours = self.record().is_some();
             // One that installs an update stops listening for a while, and its process stays.
-            if self.ours().is_some() || probe(self.place.port) != Probe::Refused {
+            let alive = self.ours().is_some();
+            if alive || probe(self.place.port) != Probe::Refused {
+                if was_ours && !alive {
+                    self.lose();
+                }
                 if std::mem::take(&mut away) >= AWAY {
                     let link = BoardLink { url: self.place.url(), token: self.token() };
                     self.show(|s| (s.now, s.away) = (Now::Up(link), false));
@@ -421,7 +428,11 @@ impl Run {
             }
         }
         match self.start(skip_backup) {
-            Err(Halt::Fault(_) | Halt::Early(_)) if probe(self.place.port) == Probe::Up => Ok(self.token()),
+            Err(Halt::Fault(_) | Halt::Early(_)) if probe(self.place.port) == Probe::Up => {
+                // Someone else's was quicker, which may be why this one ended.
+                self.forget_dead();
+                Ok(self.token())
+            }
             other => other,
         }
     }
@@ -591,8 +602,29 @@ impl Run {
     /// How the server that this window started ended, if it did.
     fn reaped(&mut self) -> Option<ExitStatus> {
         let ended = self.child.as_mut()?.try_wait().ok()??;
-        self.child = None;
+        self.ended = self.child.take().map(|child| child.id());
         Some(ended)
+    }
+
+    /// The one that the app started is gone and something else has its port: that is watched as someone else's. Not while a
+    /// window starts another, whose note this could take for the old one.
+    fn lose(&mut self) {
+        let turn = private(&self.place.config, "native-start.lock", false).ok().filter(|file| file.try_lock().is_ok());
+        if turn.is_some() {
+            self.forget_dead();
+        }
+    }
+
+    /// Takes the note away of a server that is known to have ended.
+    fn forget_dead(&mut self) {
+        let _ended = self.reaped();
+        let Some((pid, at)) = self.record() else { return };
+        let child = self.child.as_ref().is_some_and(|c| c.id() == pid);
+        // Without when it began there is no telling whether another window's still runs.
+        let gone = self.ended == Some(pid) || !at.is_empty() && born(pid).is_none_or(|now| now != at);
+        if !child && gone {
+            let _none = std::fs::remove_file(self.place.config.join(RECORD));
+        }
     }
 
     /// Notes for the other windows, and for later ones, which process the server is.

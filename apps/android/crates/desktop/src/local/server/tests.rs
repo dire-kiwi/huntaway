@@ -239,6 +239,42 @@ fn one_that_someone_else_started_is_waited_for_until_another_is_asked_for() {
 }
 
 #[test]
+fn one_that_took_the_port_before_the_apps_own_is_someone_elses() {
+    let dir = Folder::new("server-raced");
+    let taken = dir.0.join("taken");
+    script(&dir, "server", &format!("until [ -e '{}' ]; do sleep 0.01; done; exit 1", taken.display()));
+    dir.put("data/auth_token", "theirs");
+    let port = free();
+    let window = Window::open(place(&dir, port), PATIENT);
+    window.until(|s| s.now == Now::Starting(Step::new("Starting the server")));
+    let theirs = answering(port, 10);
+    dir.put("taken", "");
+    assert_eq!(window.up().token, "theirs");
+    assert!(!dir.0.join("config").join(RECORD).exists(), "what the app started is over");
+    window.until(|s| s.away);
+    assert!(theirs.join().is_ok());
+    assert_eq!(runs(&dir).len(), 1, "no second one was started beside it");
+    window.close();
+}
+
+#[test]
+fn one_that_takes_over_from_the_apps_own_is_someone_elses() {
+    let dir = Folder::new("server-taken-over");
+    script(&dir, "server", READY);
+    dir.put("data/auth_token", "theirs");
+    let port = free();
+    let window = Window::open(place(&dir, port), PATIENT);
+    assert_eq!(window.up().token, "abc");
+    // It is only asked once the app's own is gone.
+    let theirs = answering(port, 3);
+    signal(runs(&dir)[0], true);
+    window.until(|s| s.away);
+    assert!(theirs.join().is_ok());
+    assert_eq!(runs(&dir).len(), 1);
+    window.close();
+}
+
+#[test]
 fn an_update_that_does_not_start_is_noted_and_the_one_before_it_runs() {
     let dir = Folder::new("server-update");
     for version in ["9.0.0", "9.1.0"] {
