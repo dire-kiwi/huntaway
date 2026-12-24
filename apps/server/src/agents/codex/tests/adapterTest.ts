@@ -27,9 +27,8 @@ export const replyOf = (out: ReadonlyArray<Line>): unknown =>
 export const turnStatuses = (out: ReadonlyArray<Line>) => byMethod(out, "turn/completed").map((v) => at(v, "params", "turn", "status"))
 export const liveTest = <E>(name: string, effect: Effect.Effect<void, E>, ms = 30_000) => it.live(name, () => effect, ms)
 
-/** What runs `entry` (`codex-run`…): this server's own, or that of the server at `HUNTAWAY_TEST_BIN` (rust/server). */
-export const runs = (entry: string): readonly [string, ReadonlyArray<string>] => {
-  const bin = process.env["HUNTAWAY_TEST_BIN"]
+/** What runs `entry` (`codex-run`…): this server's own, or that of the server at `bin`, `HUNTAWAY_TEST_BIN` (rust/server). */
+export const runs = (entry: string, bin: string | undefined): readonly [string, ReadonlyArray<string>] => {
   const file = new URL(`../../../${entry}.ts`, import.meta.url).pathname
   return bin ? [bin, [entry]] : [process.execPath, ["--disable-warning=ExperimentalWarning", file]]
 }

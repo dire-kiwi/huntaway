@@ -18,8 +18,8 @@ import { McpHttpRoute } from "./mcp/transport/http.ts"
 // streams, a long call not holding up another; and an ACP agent (fake-acp under `acp-run`) calling a board tool through
 // it, as Antigravity, which takes no http MCP servers, does, and over http as one that takes them does.
 
-const [MCP_STDIO, MCP_STDIO_ARGS] = runs("mcp-stdio")
-const [ACP_RUN, ACP_RUN_ARGS] = runs("acp-run")
+const [MCP_STDIO, MCP_STDIO_ARGS] = runs("mcp-stdio", process.env["HUNTAWAY_TEST_BIN"])
+const [ACP_RUN, ACP_RUN_ARGS] = runs("acp-run", process.env["HUNTAWAY_TEST_BIN"])
 const LAUNCHER = process.env["HUNTAWAY_TEST_BIN"] || new URL("../bin/huntaway", import.meta.url).pathname
 
 const Json = Schema.fromJsonString(Schema.Unknown)

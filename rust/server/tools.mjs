@@ -18,7 +18,21 @@ const T = await source("mcp/tool")
 const S = await source("mcp/McpServers")
 const { BOARD_TOOLS } = await import(pathToFileURL(from.resolve("@huntaway/shared")).href)
 
-const BOARD = ["questions", "connections", "tracking", "wait", "projects", "tasks", "pens", "suggestions", "a2ui", "review", "learning", "automations", "workflows"]
+const BOARD = [
+  "questions",
+  "connections",
+  "tracking",
+  "wait",
+  "projects",
+  "tasks",
+  "pens",
+  "suggestions",
+  "a2ui",
+  "review",
+  "learning",
+  "automations",
+  "workflows",
+]
 const MODULES = {
   huntaway: [...BOARD.map((name) => `mcp/tools/${name}`), "browser/HtmlRender"],
   gh: ["mcp/tools/gh"],
@@ -31,7 +45,14 @@ const MODULES = {
 // Changes to projects are the settings server's.
 const NOT_THE_BOARDS = new Set(["update_project", "create_project"])
 
-const flags = { rerunnable: T.Rerunnable, reviewers: T.ForReviewers, reviewers_only: T.ReviewersOnly, learning: T.LearningOnly, assistant: T.AssistantOnly, planning: T.ForPlanning }
+const flags = {
+  rerunnable: T.Rerunnable,
+  reviewers: T.ForReviewers,
+  reviewers_only: T.ReviewersOnly,
+  learning: T.LearningOnly,
+  assistant: T.AssistantOnly,
+  planning: T.ForPlanning,
+}
 const said = (tool) => {
   const { name, description, inputSchema } = T.listed(tool)
   const on = Object.entries(flags).filter(([, key]) => T.annotation(tool, key))

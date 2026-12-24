@@ -28,7 +28,7 @@ import {
   userMsg,
 } from "../tests/adapterTest.ts"
 
-const [RUN, ARGS] = runs("codex-run")
+const [RUN, ARGS] = runs("codex-run", process.env["HUNTAWAY_TEST_BIN"])
 const BOARD_SERVER = { type: "http", url: "http://127.0.0.1:1/mcp/run/huntaway", headers: { Authorization: "Bearer x" } }
 const TOOLS = boardTools({
   initializeResult: { instructions: "The board." },

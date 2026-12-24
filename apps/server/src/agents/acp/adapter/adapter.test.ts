@@ -26,7 +26,7 @@ import {
 } from "../../codex/tests/adapterTest.ts"
 import type { AcpSpec } from "../spec.ts"
 
-const [RUN, ARGS] = runs("acp-run")
+const [RUN, ARGS] = runs("acp-run", process.env["HUNTAWAY_TEST_BIN"])
 type OnLine = (v: Line, write: (line: unknown) => void, end: () => void) => void
 const BASE_SPEC: Omit<AcpSpec, "cwd"> = {
   program: FAKE_ACP,
