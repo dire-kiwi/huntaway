@@ -1,4 +1,4 @@
-//! A task's terminal and its host's tools.
+//! What a task shows in the room beside its thread: terminals, its browser and its host's desktop.
 
 use huntaway_client::{Heard, Peer, Said};
 use rune::Runtime;
@@ -235,11 +235,154 @@ fn a_program_that_asked_has_the_mouse_unless_shift_is_held() {
     assert_eq!(bytes(&peer), "^[<64;1;1M");
 }
 
+/// The browser of the open task, with a page in it.
+fn browsing() -> (Runtime<State>, Peer) {
+    let mut rt = app("task");
+    let _calls = hosted(&mut rt);
+    click(&mut rt, "task/browser");
+    assert!(shows(&rt, "Opening the task's browser…") && element(&rt, "browser/address").focused);
+    let peer = peer(&rt);
+    peer.tell(Heard::Open);
+    say(&mut rt, &peer, json!({ "type": "page", "url": "about:blank", "title": "", "loading": false }));
+    say(&mut rt, &peer, json!({ "type": "viewport", "width": 600, "height": 300 }));
+    (rt, peer)
+}
+
+fn say(rt: &mut Runtime<State>, peer: &Peer, what: Value) {
+    peer.tell(Heard::Text(what.to_string()));
+    settle(rt);
+}
+
+/// A page of 300 by 150, half as large as the page says it is, drawn once it is decoded.
+fn painted(rt: &mut Runtime<State>, peer: &Peer) {
+    let (tx, wakes) = channel();
+    rt.state.waker = Some(Arc::new(move || tx.send(()).unwrap_or_default()));
+    let png = rune::ClipboardImage::from_rgba(300, 150, &[200; 300 * 150 * 4]).unwrap().png().to_vec();
+    peer.said();
+    peer.tell(Heard::Bytes(png));
+    until(rt, &wakes, "the page", |rt| rt.find("browser/page").is_some());
+    assert_eq!(texts(peer), [json!({ "type": "ack" })], "the next is sent once this one is taken");
+}
+
+#[test]
+fn a_browser_opens_at_its_room_and_goes_where_it_is_told() {
+    let (mut rt, peer) = browsing();
+    assert_eq!((peer.door.method, peer.door.path), ("browser.open", "/api/browser/"));
+    let (width, height) = (peer.door.payload["width"].as_u64().unwrap(), peer.door.payload["height"].as_u64().unwrap());
+    assert!((500..800).contains(&width) && (500..900).contains(&height), "{width} by {height}");
+    assert_eq!(peer.door.search, format!("?width={width}&height={height}"));
+    write(&mut rt, "file:///etc/passwd");
+    press(&mut rt, Key::Enter, Mods::NONE);
+    assert!(texts(&peer).is_empty(), "it isn't a page");
+    press(&mut rt, Key::Escape, Mods::NONE);
+    assert!(rt.state.open.is_some() && rt.state.browser.address.text.is_empty());
+    click(&mut rt, "browser/address");
+    write(&mut rt, "5173");
+    press(&mut rt, Key::Enter, Mods::NONE);
+    assert_eq!(texts(&peer), [json!({ "type": "navigate", "url": "http://localhost:5173/" })]);
+    say(&mut rt, &peer, json!({ "type": "page", "url": "http://localhost:5173/a", "title": "A", "loading": true }));
+    assert_eq!(rt.state.browser.address.text, "http://localhost:5173/a");
+    click(&mut rt, "browser/reload");
+    click(&mut rt, "browser/back");
+    assert_eq!(texts(&peer), [json!({ "type": "go", "go": "stop" }), json!({ "type": "go", "go": "back" })]);
+    say(&mut rt, &peer, json!({ "type": "error", "message": "That page can't be reached." }));
+    assert!(shows(&rt, "That page can't be reached."));
+
+    click(&mut rt, "browser/close");
+    peer.said();
+    assert!(peer.is_left() && rt.find("browser").is_none());
+    click(&mut rt, "task/browser");
+    let again = rt.state.client.as_ref().unwrap().peers().remove(0);
+    assert_eq!(again.door.payload["url"], "http://localhost:5173/a", "where it was");
+    assert!(again.door.search.ends_with("&url=http%3A%2F%2Flocalhost%3A5173%2Fa"));
+}
+
+#[test]
+fn the_page_has_the_mouse_and_the_keys() {
+    let (mut rt, peer) = browsing();
+    painted(&mut rt, &peer);
+    let (x, y) = middle(&rt, "browser/page");
+    rt.pointer_move(x, y);
+    settle(&mut rt);
+    peer.said();
+    rt.pointer_down(x, y);
+    rt.pointer_up(x, y);
+    settle(&mut rt);
+    let said = texts(&peer);
+    let of = |i: usize| (said[i]["action"].as_str().unwrap(), said[i]["button"].as_str().unwrap(), said[i]["buttons"].as_u64().unwrap());
+    assert_eq!((of(0), of(1)), (("down", "left", 1), ("up", "left", 0)));
+    let near = |v: &Value, to: f64| (v.as_f64().unwrap() - to).abs() < 2.0;
+    assert!(near(&said[0]["x"], 300.0) && near(&said[0]["y"], 150.0), "{said:?}");
+    typed(&mut rt, "c");
+    press(&mut rt, Key::Escape, Mods::NONE);
+    write(&mut rt, "ā");
+    let said = texts(&peer);
+    let keys: Vec<_> = said.iter().map(|k| (k["type"].as_str().unwrap(), k["key"].as_str().unwrap_or_default())).collect();
+    assert_eq!(keys, [("key", "c"), ("key", "Escape"), ("text", "")]);
+    assert_eq!((said[0]["text"].clone(), said[2]["text"].clone()), (json!("c"), json!("ā")));
+    assert!(rt.state.open.is_some() && rt.state.over.is_none(), "none of it is the app's");
+    rt.wheel_event(rune::WheelEvent::new(0.0, -30.0).at(x, y));
+    settle(&mut rt);
+    assert_eq!(texts(&peer)[0]["dy"], 30.0, "down the page");
+}
+
+#[test]
+fn a_browser_says_why_it_shows_nothing() {
+    let (mut rt, peer) = browsing();
+    say(&mut rt, &peer, json!({ "type": "desktop" }));
+    peer.tell(Heard::Closed { code: Some(1000), why: String::new() });
+    settle(&mut rt);
+    assert!(shows(&rt, "open in the desktop app on its host"));
+    let mut rt = app("browser-failed");
+    let _calls = hosted(&mut rt);
+    assert!(shows(&rt, "There is no Chromium for this host.") && rt.state.client.as_ref().unwrap().peers().is_empty());
+    click(&mut rt, "browser/again");
+    self::peer(&rt).tell(Heard::Closed { code: None, why: "no route".into() });
+    settle(&mut rt);
+    assert!(shows(&rt, "no route"));
+}
+
+#[test]
+fn the_line_beside_the_browser_shares_the_width_out() {
+    let mut rt = app("browser");
+    let wide = |rt: &Runtime<State>| element(rt, "browser").rect[2];
+    let (before, (x, y)) = (wide(&rt), middle(&rt, "browser/share"));
+    rt.pointer_move(x, y);
+    rt.pointer_down(x, y);
+    rt.pointer_move(x - 60.0, y);
+    rt.pointer_move(x - 120.0, y);
+    rt.pointer_up(x - 120.0, y);
+    settle(&mut rt);
+    assert!((wide(&rt) - before - 120.0).abs() < 10.0, "{before} to {}", wide(&rt));
+    assert!(rt.state.prefs.browser_share.is_some());
+}
+
+#[test]
+fn a_desktop_is_looked_at_while_it_shows() {
+    let mut rt = app("desktop");
+    assert!(shows(&rt, "window 7 of pid 4120") && shows(&rt, "Click “Save” in Text Editor") && shows(&rt, "· failed"));
+    let calls = answering(&mut rt, |method| {
+        Ok(match method {
+            "desktop.frame" => json!({ "frame": null, "reason": "The screen is locked.", "unchanged": true }),
+            "desktop.status" => json!({ "enabled": true, "installed": {} }),
+            _ => Value::Null,
+        })
+    });
+    settle(&mut rt);
+    assert_eq!(called(&calls, "desktop.frame")[0], json!({ "task_id": TASK, "if_none_match": "a" }));
+    assert!(shows(&rt, "The screen is locked.") && shows(&rt, "window 7 of pid 4120"), "the last picture stays");
+    click(&mut rt, "task/desktop");
+    assert!(!shows(&rt, "What it did"));
+    click(&mut rt, "task/browser");
+    click(&mut rt, "task/desktop");
+    assert!(shows(&rt, "What it did") && rt.find("browser").is_none(), "one of them at a time");
+}
+
 /// `eval "$(scripts/test-server.sh --seed --demo --fake-claude)"`, then `cargo test -p huntaway-desktop real_shell -- --ignored`.
 /// The board's own token: a device that was paired has no terminals.
 #[test]
 #[ignore = "needs a test server with the fake agent"]
-fn a_real_shell_is_typed_to() {
+fn a_real_shell_is_typed_to_and_a_real_page_opens() {
     let env = |name: &str| std::env::var(format!("HUNTAWAY_TEST_{name}")).expect(name);
     let mut rt = app("connect");
     let (tx, wakes) = channel();
@@ -270,4 +413,13 @@ fn a_real_shell_is_typed_to() {
     until(&mut rt, &wakes, "what the shell says", |rt| rt.state.terminals.text().contains("kia-42"));
     click(&mut rt, "terminal/end");
     until(&mut rt, &wakes, "the end of the shell", |rt| shows(rt, "Session ended."));
+
+    click(&mut rt, "task/tab/thread");
+    click(&mut rt, "task/browser");
+    write(&mut rt, &format!("{}/api/health", env("URL")));
+    until(&mut rt, &wakes, "the browser", |rt| rt.find("browser/page").is_some());
+    click(&mut rt, "browser/address");
+    write(&mut rt, &format!("{}/api/health", env("URL")));
+    press(&mut rt, Key::Enter, Mods::NONE);
+    until(&mut rt, &wakes, "the page", |rt| rt.state.browser.address.text.ends_with("/api/health") && rt.state.prefs.browsed.len() == 1);
 }

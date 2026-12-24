@@ -44,6 +44,10 @@ pub struct Prefs {
     pub ignored: bool,
     /// Tasks that are compared are shown one at a time.
     pub alone: bool,
+    /// The browser's part of a task's width, in hundredths.
+    pub browser_share: Option<u8>,
+    /// The page that each task's browser was last at, by `<host>:<task>`, the newest last.
+    pub browsed: Vec<(String, String)>,
 }
 
 impl Prefs {

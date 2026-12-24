@@ -132,6 +132,54 @@ pub fn document_path<'a>(url: &'a str, base: &str) -> Option<&'a str> {
     (d == "d" && slug.is_some()).then_some(path)
 }
 
+/// The page that what was written in an address bar means: a web address, or a port of the host's own (`browserUrl` in
+/// packages/shared/src/misc.ts). The host reads it again as it opens it.
+pub fn browser_url(written: &str) -> Option<String> {
+    let s = written.trim();
+    if s.is_empty() || s.contains(char::is_whitespace) {
+        return None;
+    }
+    let port = s.strip_prefix(':').unwrap_or(s);
+    let digits = port.bytes().take_while(u8::is_ascii_digit).count();
+    let full = if (1..=5).contains(&digits) && matches!(port.as_bytes().get(digits), None | Some(b'/')) {
+        format!("http://localhost:{port}")
+    } else if let Some((scheme, _)) = s.split_once("://").filter(|(scheme, _)| is_scheme(scheme)) {
+        if !matches!(scheme.to_ascii_lowercase().as_str(), "http" | "https") {
+            return None;
+        }
+        s.to_owned()
+    } else {
+        // `mailto:` and the like; `box:8080` is a host and its port.
+        if s.split_once(':').is_some_and(|(scheme, rest)| is_scheme(scheme) && !rest.starts_with(|c: char| c.is_ascii_digit())) {
+            return None;
+        }
+        format!("{}://{s}", if is_near(s) { "http" } else { "https" })
+    };
+    let (scheme, rest) = full.split_once("://")?;
+    let at = rest.find(['/', '?', '#']).unwrap_or(rest.len());
+    let host = &rest[..at];
+    let (name, port) = match host.rsplit_once(':') {
+        Some((name, port)) if !port.contains(']') => (name, port),
+        _ => (host, ""),
+    };
+    let bad = name.is_empty() || host.contains(['<', '>', '^', '|', '%', '\\', '"']) || !port.is_empty() && port.parse::<u16>().is_err();
+    let slash = if rest[at..].starts_with('/') { "" } else { "/" };
+    (!bad).then(|| format!("{}://{}{slash}{}", scheme.to_ascii_lowercase(), host.to_lowercase(), &rest[at..]))
+}
+
+fn is_scheme(what: &str) -> bool {
+    what.starts_with(|c: char| c.is_ascii_alphabetic()) && what.bytes().all(|b| b.is_ascii_alphanumeric() || b"+.-".contains(&b))
+}
+
+/// A host of this computer or its network, where there is seldom a certificate.
+fn is_near(s: &str) -> bool {
+    let s = s.to_lowercase();
+    let host = s.split([':', '/']).next().unwrap_or_default();
+    let second = || s.strip_prefix("172.")?.split_once('.')?.0.parse::<u8>().ok();
+    let starts = ["localhost", "127.", "0.0.0.0", "[::1]", "10.", "192.168."].iter().any(|near| s.starts_with(near));
+    starts || second().is_some_and(|n| (16..=31).contains(&n)) || host.ends_with(".local")
+}
+
 /// `attachments/<id>/<name>` in a tool's answer, for a name that ends in one of `kinds`.
 fn kept(answer: &str, kinds: &[&str]) -> Option<Attached> {
     answer.match_indices("attachments").find_map(|(at, word)| {
@@ -164,6 +212,29 @@ mod tests {
     use serde_json::json;
 
     use super::*;
+
+    #[test]
+    fn an_address_bar_takes_ports_and_hosts() {
+        for (written, page) in [
+            ("5173", "http://localhost:5173/"),
+            (":3000", "http://localhost:3000/"),
+            ("8080/api/health", "http://localhost:8080/api/health"),
+            ("localhost:8080/x", "http://localhost:8080/x"),
+            ("192.168.1.4:9000", "http://192.168.1.4:9000/"),
+            ("172.20.0.2", "http://172.20.0.2/"),
+            ("172.32.0.2", "https://172.32.0.2/"),
+            ("box.local", "http://box.local/"),
+            ("[::1]:80", "http://[::1]:80/"),
+            (" Example.com ", "https://example.com/"),
+            ("example.com?q=1", "https://example.com/?q=1"),
+            ("http://example.com/a?b=1", "http://example.com/a?b=1"),
+        ] {
+            assert_eq!(browser_url(written).as_deref(), Some(page), "{written}");
+        }
+        for bad in ["", "two words", "file:///etc/passwd", "javascript:alert(1)", "mailto:a@b.c", "http://", "http://box:99999", "https://a<b"] {
+            assert_eq!(browser_url(bad), None, "{bad}");
+        }
+    }
 
     #[test]
     fn keys_are_words_of_their_own() {

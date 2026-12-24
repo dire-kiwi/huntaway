@@ -147,6 +147,16 @@ pub(crate) const SCENES: &[Scene] = &[
     ("terminal-ended", panes::ended),
     ("terminal-lost", panes::lost),
     ("terminal-unavailable", panes::unavailable),
+    ("browser", panes::browsed),
+    ("browser-light", |s| {
+        panes::browsed(s);
+        s.look = Look::Light;
+    }),
+    ("browser-empty", panes::browser_empty),
+    ("browser-installing", panes::browser_installing),
+    ("browser-failed", panes::browser_failed),
+    ("desktop", panes::watched),
+    ("desktop-none", panes::unwatched),
     ("compare", files::compared),
     ("compare-light", |s| {
         files::compared(s);

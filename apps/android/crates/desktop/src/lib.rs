@@ -9,6 +9,7 @@ mod attach;
 mod background;
 mod badges;
 mod board;
+mod browser;
 mod cards;
 mod changes;
 mod code;
@@ -18,9 +19,11 @@ mod composer;
 mod connect;
 mod context;
 mod controls;
+mod desk;
 mod details;
 mod dialogs;
 mod dictate;
+mod film;
 mod flows;
 mod frame;
 mod google;
@@ -92,7 +95,7 @@ pub(crate) fn spec() -> AppSpec<State> {
 
 /// The app with what [`spec`] can't say, for its window and for tests.
 pub(crate) fn app() -> App<State> {
-    App::new(spec()).on_window_pointer(shell::on_pointer).on_ime(terminal::on_ime).on_popup_menu(|s: &mut State, menu, _| s.popup = Some(menu.clone()))
+    App::new(spec()).on_window_pointer(shell::on_pointer).on_ime(browser::on_ime).on_popup_menu(|s: &mut State, menu, _| s.popup = Some(menu.clone()))
 }
 
 /// The board that [`BOARD`] hands over, or why it is none.

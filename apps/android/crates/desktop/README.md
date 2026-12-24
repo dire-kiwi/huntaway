@@ -18,6 +18,7 @@ src/board.rs       the columns, the cards, and what moving one does
 src/task.rs        a task over the board or beside it; thread.rs, tools.rs, requests.rs and composer.rs are its thread
 src/changes.rs     a task's changes and the comments on them; code.rs its files; tree.rs the files beside either
 src/terminal.rs    a task's terminal and its host's tools; vt.rs is the screen, vt_input.rs what keys and mouse send
+src/browser.rs     a task's browser, streamed from its host; desk.rs what its agent sees on the host's desktop
 src/compare.rs     the tasks made from one prompt, beside each other
 src/saved.rs       what is written and not sent, in a file only you can read, for the next launch
 src/connect.rs     finding a board and pairing with it; keep.rs keeps its link in the system's keyring
@@ -76,14 +77,15 @@ Shift+Insert paste, and Shift+Page Up and Page Down scroll it. Hold Shift to sel
   ```
 
 - Against a real server with the fake agent: `a_real_board_is_used_and_forgotten` in `src/tests.rs` says how. It pairs,
-  watches a change made elsewhere arrive, moves a card, sends a message, and answers a permission, a question and a plan. `a_real_shell_is_typed_to` in
-  `src/tests/panes.rs` opens a task's terminal; it signs in with the board's token, as a paired device has no terminals.
+  watches a change made elsewhere arrive, moves a card, sends a message, and answers a permission, a question and a plan. `a_real_shell_…`
+  in `src/tests/panes.rs` opens a task's terminal and its browser; it signs in with the board's token, as a paired
+  device may use neither.
 
 `screenshots/` has the same test board in this app and the web app: the board, a thread, and each kind of request.
 
 ## What differs from the web app
 
-Not here yet: settings, a task's browser and its agent's desktop, documents and plugins' pages, the assistant's brief and
+Not here yet: settings, documents and plugins' pages, the assistant's brief and
 routines, the editors of workflows and automations, Analytics, the Guide, Threads and the triage view. Of what is
 here:
 
@@ -106,5 +108,7 @@ here:
 - Beside each other, compared tasks each scroll by themselves, under what is said of them.
 - A terminal's cursor blinks only while it has the keyboard. The tools that are open are forgotten when the app quits,
   and their host ends them a while later.
+- A task's browser is always streamed from its host. In the Electron app it is a pane of the app's own when the task is
+  on this computer.
 - Back in the Code tab also goes to the README that a folder opened with.
 - A picture or a file is saved with the system's dialog, where the web downloads it.

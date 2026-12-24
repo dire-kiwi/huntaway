@@ -19,7 +19,7 @@ use crate::action::{self, Action};
 use crate::state::{Over, State, TaskRef};
 use crate::theme::{self, type_};
 use crate::ui::{self, Kind, Look};
-use crate::{agents, background, changes, code, composer, context, details, dialogs, flows, icons, log, memory, review, terminal, thread};
+use crate::{agents, background, browser, changes, code, composer, context, desk, details, dialogs, flows, icons, log, memory, review, terminal, thread};
 
 /// How wide a task is shown at most, and from which width on it has the column of what matters.
 const WIDE: f32 = 1400.0;
@@ -75,6 +75,13 @@ impl Tab {
     }
 }
 
+/// What stands beside a task in place of what matters of it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Aside {
+    Browser,
+    Desktop,
+}
+
 /// Where the title is being written.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Renames {
@@ -91,6 +98,7 @@ pub struct Ui {
     acts: HashMap<(TaskRef, &'static str), Action>,
     /// The tab that was picked for the open task; the one it opens on without it.
     pub tab: Option<Tab>,
+    pub aside: Option<Aside>,
     pub renames: Option<Renames>,
     pub title: TextEdit,
     /// The description as it was when it began to be changed.
@@ -201,8 +209,19 @@ pub fn panel(s: &State, t: &TaskRef, width: f32, cx: &mut Cx<State>) -> El {
     };
     let tab = shown(s, &task);
     let of = review::kind(&task);
-    let column = width >= WITH_ITEMS && tab.has_column() && (of.is_none() || review::parent(s, &task).is_some());
-    let room = if column { width - ITEMS - 1.0 } else { width };
+    let with = s.task.aside.filter(|_| of.is_none());
+    let column = with.is_none() && width >= WITH_ITEMS && tab.has_column() && (of.is_none() || review::parent(s, &task).is_some());
+    let share = match with {
+        Some(Aside::Browser) => browser::share(s),
+        _ => 0.5,
+    };
+    let room = if column {
+        width - ITEMS - 1.0
+    } else if with.is_some() {
+        (width * (1.0 - share)).round()
+    } else {
+        width
+    };
     let whole = |key: &str, e: El| col().key(key.to_owned()).w(room).grow(1.0).min_h(0.0).child(e);
     let body = match &tab {
         Tab::Thread => thread::view(s, t, &task, room, cx),
@@ -231,9 +250,22 @@ pub fn panel(s: &State, t: &TaskRef, width: f32, cx: &mut Cx<State>) -> El {
         };
         row().key("aside").h_full().child(el().w(1.0).h_full().fill(theme::line())).child(beside)
     });
+    let beside = with.map(|with| match with {
+        Aside::Browser => browser::view(s),
+        Aside::Desktop => desk::view(s, t),
+    });
+    // In a narrow window it takes the thread's place.
+    let (talk, beside) = match beside {
+        None => (Some(talk), None),
+        Some(it) if width < WITH_ITEMS => (None, Some(col().key("with").w(width).h_full().child(it))),
+        Some(it) => {
+            let split = (with == Some(Aside::Browser)).then(|| browser::splitter(s, width));
+            (Some(talk), Some(row().key("with").w(width - room).h_full().children(split).child(col().grow(1.0).min_w(0.0).h_full().child(it))))
+        }
+    };
     let refused = s.task.refused.as_ref().map(|why| ui::error_bar("task/refused", why, |s| s.task.refused = None));
     let head = shell.children(header(s, t, &task, &tab, width)).child(ui::line().key("task/line")).children(refused);
-    head.child(row().key("task/body").w_full().grow(1.0).min_h(0.0).child(talk).children(aside))
+    head.child(row().key("task/body").w_full().grow(1.0).min_h(0.0).children(talk).children(beside).children(aside))
 }
 
 /// The tabs, the shown one on a ground of its own.
@@ -326,7 +358,7 @@ fn header(s: &State, t: &TaskRef, task: &Arc<Task>, tab: &Tab, width: f32) -> Ve
     });
     let (size, glyph) = if s.beside { ("Expand over the board", &icons::MAXIMIZE_2) } else { ("Show beside the board", &icons::MINIMIZE_2) };
     let one_line = width >= ONE_LINE;
-    let column = width >= WITH_ITEMS && tab.has_column();
+    let column = s.task.aside.is_none() && width >= WITH_ITEMS && tab.has_column();
     let controls = |s: &State, t: &TaskRef, task: &Arc<Task>, tab: &Tab| -> Vec<El> {
         (!column).then(|| agents::pill(s, t)).flatten().into_iter().chain(controls(s, t, task, tab)).collect()
     };
@@ -398,7 +430,16 @@ fn controls(s: &State, t: &TaskRef, task: &Arc<Task>, tab: &Tab) -> Vec<El> {
         None => ui::icon_button(REMIND, "Remind me", &icons::BELL, 28.0),
     };
     let bell = bell.on_press(move |s: &mut State| s.over = Some(Over::TaskReminder(who.clone())));
-    settles.into_iter().chain([bell]).chain(full).chain([strip(s, task, tab)]).chain(terminal::buttons(s, t, tab)).chain(run_button(s, t, task)).collect()
+    settles
+        .into_iter()
+        .chain([bell])
+        .chain(full)
+        .chain([strip(s, task, tab)])
+        .chain(terminal::buttons(s, t, tab))
+        .chain([browser::button(s)])
+        .chain(desk::button(s, task))
+        .chain(run_button(s, t, task))
+        .collect()
 }
 
 const REMIND: &str = "task/remind-trigger";

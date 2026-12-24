@@ -187,6 +187,8 @@ pub struct State {
     pub code: crate::code::Ui,
     pub compare: crate::compare::Ui,
     pub terminals: crate::terminal::Ui,
+    pub browser: crate::browser::Ui,
+    pub desk: crate::desk::Ui,
     pub saved: crate::saved::Saved,
     pub dictation: dictate::Ui,
     pub pictures: attach::Pictures,
@@ -532,7 +534,7 @@ impl State {
         changed |= connect::poll(self);
         changed |= self.copied.take_if(|(_, until)| *until <= now).is_some();
         crate::saved::follow(self, now, tx);
-        let Some(client) = self.client.clone() else { return changed | self.follow_files(now, tx) };
+        let Some(client) = self.client.clone() else { return changed | self.follow_panes(now, tx) };
         let board = client.board();
         if board.revision != self.board.revision {
             self.board = board;
@@ -551,7 +553,7 @@ impl State {
         changed |= links::poll(self, now, tx) | crate::dictate::poll(self, tx);
         self.pictures.tidy(now);
         changed |= self.sync_reads(now, tx);
-        changed |= self.seek() | self.follow_files(now, tx);
+        changed |= self.seek() | self.follow_panes(now, tx);
         changed |= self.close_over_gone();
         changed |= self.ask_unmerged(tx);
         self.mark_seen();
@@ -568,8 +570,9 @@ impl State {
         changed
     }
 
-    fn follow_files(&mut self, now: i64, tx: &mut Tx) -> bool {
-        crate::changes::follow(self, now) | crate::code::follow(self) | crate::compare::follow(self, now) | crate::terminal::follow(self, now, tx)
+    fn follow_panes(&mut self, now: i64, tx: &mut Tx) -> bool {
+        let files = crate::changes::follow(self, now) | crate::code::follow(self) | crate::compare::follow(self, now);
+        files | crate::terminal::follow(self, now, tx) | crate::browser::follow(self, now, tx) | crate::desk::follow(self, now, tx)
     }
 
     /// Loads a page of the open thread's older items.
