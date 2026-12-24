@@ -110,6 +110,27 @@ pub(crate) const SCENES: &[Scene] = &[
         s.rules = crate::rules::Ui::of(serde_json::from_value(approval_rules()).expect("rules"));
         s.over = Some(Over::Rules(task_ref("t-a")));
     }),
+    ("task-review", parts::reviewed),
+    ("task-review-round", parts::round),
+    ("task-summary", parts::summed),
+    ("review-thread", parts::reviewer),
+    ("summary-thread", parts::summarizer),
+    ("task-workflow", parts::flows),
+    ("task-context", parts::context),
+    ("task-context-open", parts::context_open),
+    ("task-rewound", parts::rewinds),
+    ("rewind-which", parts::rewind_which),
+    ("rewind-ask", parts::rewind_ask),
+    ("memory", parts::memory),
+    ("action-log", parts::actions),
+    ("memory-commit", |s| {
+        parts::memory(s);
+        s.memory.shows_history("abcdef1234");
+    }),
+    ("memory-import", |s| {
+        parts::memory(s);
+        s.over = Some(Over::Import(task_ref("t-a")));
+    }),
     ("board-empty", |s| {
         board(s);
         Arc::make_mut(&mut s.board).tasks.clear();
@@ -298,6 +319,10 @@ macro_rules! read {
         serde_json::from_value($v).expect("a scene's fixture has the model's shape")
     };
 }
+
+mod parts;
+#[cfg(test)]
+pub(crate) use parts::{memories, runs, turns};
 
 pub(crate) fn task_ref(id: &str) -> TaskRef {
     TaskRef { host: STUDIO.into(), id: id.into() }

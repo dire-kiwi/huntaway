@@ -162,7 +162,7 @@ fn section_with(title: &str, right: Option<El>, body: Vec<El>) -> El {
     framed(title, row().w_full().h(18.0).items_center().child(head(title)).child(spacer()).children(right), body)
 }
 
-fn section(title: &str, body: Vec<El>) -> El {
+pub fn section(title: &str, body: Vec<El>) -> El {
     section_with(title, None, body)
 }
 
@@ -182,11 +182,11 @@ fn folding(s: &State, id: &'static str, title: &str, at_first: bool, right: Opti
     framed(id, top, if open { body() } else { Vec::new() })
 }
 
-fn small(said: impl Into<String>) -> El {
+pub fn small(said: impl Into<String>) -> El {
     text(said.into()).font(type_::SMALL).color(theme::muted()).w_full().wrap()
 }
 
-fn faint(said: impl Into<String>) -> El {
+pub fn faint(said: impl Into<String>) -> El {
     text(said.into()).font(type_::SMALL).color(theme::faint()).w_full().wrap()
 }
 
@@ -199,7 +199,7 @@ fn mono(said: impl Into<String>) -> El {
 }
 
 /// A name and what it is.
-fn fact(name: &str, what: El) -> El {
+pub fn fact(name: &str, what: El) -> El {
     row()
         .key(name.to_owned())
         .w_full()
@@ -217,11 +217,11 @@ fn word(key: impl Into<String>, label: &str) -> El {
     ui::tap(key, label).hover_brightness(1.4).child(text(label.to_owned()).font(type_::SMALL).color(theme::accent()))
 }
 
-fn small_button(key: &str, title: &str, kind: Kind, look: Look) -> El {
+pub fn small_button(key: &str, title: &str, kind: Kind, look: Look) -> El {
     ui::button(key, title, kind, look).h(26.0).px(8.0)
 }
 
-fn error_of(a: Option<&Action>, lead: &str) -> Option<El> {
+pub fn error_of(a: Option<&Action>, lead: &str) -> Option<El> {
     a.and_then(|a| a.error.as_ref()).map(|why| ui::error_text(&format!("{lead}{why}")).key("error"))
 }
 
@@ -303,6 +303,7 @@ pub fn key_items(s: &State, t: &TaskRef, task: &Arc<Task>, width: f32) -> El {
         let bare = url.trim_start_matches("https://").trim_start_matches("http://").to_owned();
         all.push(section("Preview", vec![row().w_full().gap(6.0).items_center().children(up).child(link_line("task/preview", &icons::GLOBE, bare, url))]));
     }
+    all.extend(crate::flows::list(s, t, task).map(|lines| section("Workflows", lines)));
     all.extend(fanout(&of));
     all.extend(set(&of));
     all.extend(made(&of));
@@ -338,6 +339,7 @@ fn rest(of: &Of) -> Vec<El> {
     if ordinary && f.code {
         all.push(section("Depends on", depends(of, false)));
     }
+    all.extend(crate::flows::list(s, t, task).map(|lines| section("Workflows", lines)));
     if !f.lasting {
         let mark = task.preview_url.as_ref().and_then(|url| preview_dot(of, url));
         all.push(section_with("Preview", mark, vec![field(s, t, Field::Preview, "Preview address", "https://… (where to try this task)")]));
@@ -480,6 +482,7 @@ fn status_notes(of: &Of) -> Vec<El> {
         let line = row().w_full().gap(8.0).child(small(format!("Reminder {}{what}", s.zone.date_time(at))).w(0.0).grow(1.0)).child(clear);
         all.push(col().key("note/reminder").w_full().px(10.0).py(8.0).radius(6.0).fill(theme::hover()).child(line));
     }
+    all.extend((task.status == Status::NeedsAttention).then(|| crate::review::more_rounds(s, t, task)).flatten());
     all
 }
 

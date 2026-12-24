@@ -71,8 +71,8 @@ Shift+Enter starts a line, Alt+Enter queues, and Shift+Tab changes the permissio
 
 ## What differs from the web app
 
-Not here yet: settings, terminals, diffs and the code editor, documents and plugins' pages, the assistant's brief, memory
-and routines, reviews, workflows, Analytics, the Guide, Threads, the triage view, attachments and dictation, picking a
+Not here yet: settings, terminals, the Changes and Code tabs, documents and plugins' pages, the assistant's brief and
+routines, the editors of workflows and automations, Analytics, the Guide, Threads, the triage view, attachments and dictation, picking a
 model or an effort. Of what is here:
 
 - It has a light look. The web app is dark only. "This app" at the foot of the sidebar picks it, in place of Settings.
@@ -91,5 +91,6 @@ model or an effort. Of what is here:
   while you type, have a text field's menu open, hold a mouse button or have a task open over the board. Its Cancel has
   the focus. A task that was moved or deleted meanwhile isn't asked about.
 - A review is marked read once its task is open in the window that has the focus; the web asks only that it can be seen.
+- A message is rewound to with `/rewind`; the thread has no buttons for it beside each message yet.
 - What a refused change of a task says is under the open task's header.
 - The composer completes no skills or files.

@@ -1,12 +1,14 @@
 //! What the board is asked for as it is drawn: a view names a call, gets the answer there is, and the poll asks for what
 //! has none or is old. The web app's `query` atoms.
 
+use std::any::Any;
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
 use std::time::Duration;
 
 use huntaway_client::{CallError, Pending};
+use serde::de::DeserializeOwned;
 use serde_json::Value;
 
 use crate::state::State;
@@ -27,6 +29,8 @@ struct Key {
 struct Read {
     payload: Value,
     answer: Option<Rc<Result<Value, CallError>>>,
+    /// The answer as the view that asked reads it.
+    parsed: RefCell<Option<Rc<dyn Any>>>,
     pending: Option<Pending<Value>>,
     /// When it was last asked for.
     asked: Option<i64>,
@@ -63,6 +67,24 @@ impl Answer {
     }
 }
 
+/// What a query has come to, read as a `T`.
+#[derive(Clone, Debug)]
+pub enum Got<T> {
+    Asking,
+    Refused(String),
+    Is(Rc<T>),
+}
+
+impl<T> Got<T> {
+    pub fn is(&self) -> Option<&Rc<T>> {
+        if let Self::Is(it) = self { Some(it) } else { None }
+    }
+
+    pub fn refused(&self) -> Option<&str> {
+        if let Self::Refused(why) = self { Some(why) } else { None }
+    }
+}
+
 impl Reads {
     /// Has `value` as an answer that came, for a scene.
     pub fn put(&self, host: &str, method: &'static str, payload: Value, value: Value) {
@@ -91,6 +113,31 @@ impl State {
         read.answer.clone().map_or(Answer::Asking, Answer::Got)
     }
 
+    /// `read`, with the answer as a `T`, which is made of it once.
+    pub fn read_as<T: DeserializeOwned + 'static>(&self, host: &str, method: &'static str, payload: Value, every: Option<Duration>) -> Got<T> {
+        let key = Key { host: host.to_owned(), method, payload: payload.to_string() };
+        let Answer::Got(answer) = self.read(host, method, payload, every) else { return Got::Asking };
+        let value = match answer.as_ref() {
+            Ok(value) => value,
+            Err(why) => return Got::Refused(why.text.clone()),
+        };
+        let all = self.reads.all.borrow();
+        let parsed = all.get(&key).map(|read| &read.parsed);
+        if let Some(it) = parsed.and_then(|p| p.borrow().clone()).and_then(|it| it.downcast::<T>().ok()) {
+            return Got::Is(it);
+        }
+        match T::deserialize(value) {
+            Ok(it) => {
+                let it = Rc::new(it);
+                if let Some(p) = parsed {
+                    *p.borrow_mut() = Some(it.clone());
+                }
+                Got::Is(it)
+            }
+            Err(why) => Got::Refused(format!("The host's answer isn't one this app knows: {why}")),
+        }
+    }
+
     /// Has what `methods` answered asked for again: something changed it. What is shown stays until then.
     pub fn reread(&self, methods: &[&str]) {
         for (key, read) in self.reads.all.borrow_mut().iter_mut() {
@@ -115,6 +162,7 @@ impl State {
                 let keeps = answer.is_err() && read.answer.as_ref().is_some_and(|had| had.is_ok());
                 if !keeps && read.answer.as_deref() != Some(&answer) {
                     read.answer = Some(Rc::new(answer));
+                    read.parsed.take();
                     changed = true;
                 }
             }

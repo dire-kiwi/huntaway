@@ -149,6 +149,13 @@ pub struct Context {
     pub updated_at: String,
 }
 
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Rewind {
+    pub turn: i64,
+    pub message_id: i64,
+}
+
 /// The model a run went on with when its own wouldn't (`ModelFallback`).
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -214,6 +221,9 @@ pub struct ChangeSummary {
     pub state: String,
     pub head: Option<String>,
     pub text: Option<String>,
+    pub skills: Vec<String>,
+    /// It was asked by words of the project's own.
+    pub custom_prompt: bool,
     pub updated_at: String,
 }
 
@@ -331,6 +341,8 @@ pub struct Task {
     pub review_unread: bool,
     pub settled_at: Option<String>,
     pub summaries: Vec<ChangeSummary>,
+    /// Its conversation goes on from before a turn with the next run.
+    pub rewind: Option<Rewind>,
     pub detail_omitted: bool,
     pub created_at: String,
     pub updated_at: String,
@@ -384,6 +396,9 @@ pub struct Project {
     /// Its reviews are a workflow's.
     pub use_workflows: bool,
     pub auto_review: bool,
+    pub auto_summary: Option<bool>,
+    /// How often a review's issues are sent to the agent to fix.
+    pub review_rounds: Option<u32>,
 }
 
 /// A login an agent runs with (`AgentConfig` in packages/contracts/src/agentConfig.ts).

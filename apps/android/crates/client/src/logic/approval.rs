@@ -103,6 +103,48 @@ pub fn expiry_said(minutes: i64) -> String {
     }
 }
 
+/// A call that the rules asked about or turned away (`ApprovalAction`).
+#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct Logged {
+    pub id: String,
+    pub task_id: String,
+    pub tool_name: String,
+    pub summary: String,
+    pub rule: String,
+    pub decision: String,
+    /// `pending`, `allowed`, `denied`, `expired`, `skipped` or `blocked`.
+    pub outcome: String,
+    pub answered_by: Option<String>,
+    pub created_at: String,
+}
+
+impl Logged {
+    /// How it ended, and by whom.
+    pub fn said(&self) -> String {
+        let by = self.answered_by.as_deref();
+        let who = |by| match by {
+            "user" => "you, on the board",
+            "push" => "you, from a notification",
+            "telegram" => "you, on Telegram",
+            "mode" => "Don't ask mode",
+            "rule" => "a never rule",
+            other => other,
+        };
+        match (self.outcome.as_str(), by) {
+            ("pending", _) => "Waiting for your answer".into(),
+            ("blocked", _) => "Blocked by a never rule".into(),
+            ("skipped", _) => "Skipped: you sent a message instead of answering".into(),
+            ("expired", Some("expiry")) => "Expired: nobody answered it in time".into(),
+            ("expired", Some("ended")) => "Expired: its run ended first".into(),
+            ("expired", _) => "Expired".into(),
+            ("allowed", Some(by)) => format!("Allowed by {}", who(by)),
+            ("denied", Some(by)) => format!("Denied by {}", who(by)),
+            (other, _) => other.into(),
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

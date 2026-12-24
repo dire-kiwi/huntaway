@@ -5,6 +5,7 @@ use std::collections::HashMap;
 
 use huntaway_client::logic::board::background_idle;
 use huntaway_client::logic::kanban::can_run_agents;
+use huntaway_client::logic::query::dependency_queued;
 use huntaway_client::logic::thread::after_send;
 use huntaway_client::model::Task;
 use rune::tok::TextStyle;
@@ -17,7 +18,7 @@ use crate::requests::inherited;
 use crate::state::{Over, State, TaskRef};
 use crate::theme::{self, type_};
 use crate::thread::{self, COLUMN};
-use crate::{icons, ui};
+use crate::{icons, review, rewind, ui};
 
 /// What an agent may do without asking: each mode, its name and what it means (`PERMISSION_MODES` in packages/client).
 pub const MODES: [(&str, &str, &str); 6] = [
@@ -41,15 +42,15 @@ pub struct Ui {
 }
 
 #[derive(Default)]
-struct Draft {
-    edit: TextEdit,
+pub struct Draft {
+    pub edit: TextEdit,
     sending: Action,
     stopping: Action,
     unqueueing: Action,
 }
 
 impl Ui {
-    fn draft(&mut self, t: &TaskRef) -> &mut Draft {
+    pub fn draft(&mut self, t: &TaskRef) -> &mut Draft {
         self.drafts.entry(t.clone()).or_default()
     }
 
@@ -70,13 +71,18 @@ fn working(task: &Task) -> bool {
 
 /// A task no agent has worked on starts with no more words than its description.
 fn starts_empty(s: &State, task: &Task) -> bool {
-    task.session_id.is_none() && !task.running && s.host(&task.host_id).is_some_and(can_run_agents)
+    let lasts = matches!(task.task_type.as_deref(), Some("assistant" | "pens" | "pen" | "stack"));
+    task.kind == "task" && !lasts && task.session_id.is_none() && !task.running && s.host(&task.host_id).is_some_and(can_run_agents)
 }
 
 fn send(s: &mut State, t: &TaskRef, queue: bool) {
     let Some(task) = s.task(t).cloned() else { return };
     let empty = starts_empty(s, &task);
     let draft = s.composer.draft(t);
+    if rewind::is_command(&draft.edit.text) {
+        draft.edit = TextEdit::default();
+        return rewind::open(s, t, None);
+    }
     let sent = draft.edit.text.clone();
     if draft.sending.busy() || (sent.trim().is_empty() && !empty) || s.client.is_none() {
         return;
@@ -213,10 +219,18 @@ fn waiting(mark: El, said: &str, how: &str, right: Option<El>) -> El {
 }
 
 fn placeholder(s: &State, task: &Task) -> &'static str {
+    let typed = |of: &str| task.kind == "task" && task.task_type.as_deref() == Some(of);
     match () {
         () if working(task) && task.steerable => "Message the agent: it reads it after its current step, or Alt+Enter to queue it for after its turn…",
         () if working(task) && task.queued_message.is_some() => "Add to the queued message…",
         () if working(task) => "Queue a message for when the agent finishes…",
+        () if dependency_queued(task) => "Queue a message for when its agent starts…",
+        () if review::kind(task) == Some(review::Of::Review) => "Ask the reviewer about its findings…",
+        () if review::kind(task) == Some(review::Of::Summary) => "Ask about the changes…",
+        () if review::kind(task) == Some(review::Of::Step) => "Ask about its findings…",
+        () if typed("assistant") => "Message your assistant…",
+        () if typed("pens") => "What are you working on? E.g. today it's the pricing page and the footer fix",
+        () if typed("pen") => "Ask about this pen's tasks, or what to do next: e.g. how's it going, or add a task for the footer fix",
         () if starts_empty(s, task) => "Add extra instructions, or press Enter to start",
         () => "Reply to the agent…",
     }
@@ -324,6 +338,6 @@ pub fn view(s: &State, t: &TaskRef, task: &Task) -> El {
         .children(queued)
         .child(field)
         .child(bar);
-    let inner = col().w_full().max_w(COLUMN).children(errors).child(shape);
+    let inner = col().w_full().max_w(COLUMN).children(rewind::note(s, t, task)).children(errors).child(shape);
     row().key("composer").w_full().justify_center().px(20.0).pb(16.0).pt(4.0).child(inner)
 }

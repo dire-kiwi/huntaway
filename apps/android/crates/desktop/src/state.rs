@@ -18,7 +18,7 @@ use serde_json::{Value, json};
 
 use crate::pick::{self, Pick};
 use crate::prefs::Prefs;
-use crate::{board, composer, connect, details, dialogs, links, new_task, reads, requests, rules, sidebar, task, thread};
+use crate::{board, composer, connect, details, dialogs, links, memory, new_task, reads, requests, rewind, rules, sidebar, task, thread};
 
 /// A task by its host and id.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
@@ -99,6 +99,12 @@ pub enum Over {
     Asana(TaskRef),
     /// What the assistant may do without asking.
     Rules(TaskRef),
+    /// How full the agent's context is.
+    Context(TaskRef),
+    /// What another assistant knows, for this one's memory.
+    Import(TaskRef),
+    /// Which message to go back to, and how.
+    Rewind(TaskRef),
     Projects,
     NewTask,
     AppMenu,
@@ -162,6 +168,8 @@ pub struct State {
     pub pick: pick::Ui,
     pub links: links::Ui,
     pub rules: rules::Ui,
+    pub memory: memory::Ui,
+    pub rewind: rewind::Ui,
     pub waker: Option<Waker>,
     /// The link came with the launch or this is a scene or a test: nothing is kept.
     pub passing: bool,
@@ -319,6 +327,7 @@ impl State {
         if self.open.as_ref() != Some(&t) {
             self.open = Some(t);
             self.task.left();
+            self.memory.left();
         }
     }
 
@@ -326,6 +335,7 @@ impl State {
         self.open = None;
         self.over = None;
         self.task.left();
+        self.memory.left();
     }
 
     /// Closes what stands over the board and the task.
@@ -359,6 +369,7 @@ impl State {
     fn close_over_gone(&mut self) -> bool {
         let gone = match &self.over {
             Some(Over::CardMenu(t, _) | Over::Modes(t) | Over::Remind(t) | Over::TaskReminder(t) | Over::Asana(t) | Over::Rules(t)) => self.task(t).is_none(),
+            Some(Over::Context(t) | Over::Import(t) | Over::Rewind(t)) => self.task(t).is_none(),
             Some(Over::Pick(pick)) => pick.task().is_some_and(|t| self.task(t).is_none()),
             Some(Over::Ask(ask)) => ask.task().is_some_and(|t| self.task(t).is_none()),
             Some(Over::Held(m)) => self.task(&m.task).is_none(),
@@ -437,6 +448,7 @@ impl State {
             changed = true;
         }
         details::follow(self);
+        memory::follow(self);
         changed |= links::poll(self, now, tx);
         changed |= self.sync_reads(now, tx);
         changed |= self.close_over_gone();

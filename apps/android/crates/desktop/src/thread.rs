@@ -19,7 +19,7 @@ use rune::{Cx, El, GrowthSpec, ScrollSpec, Tx, col, el, memo, row, text};
 use crate::state::{State, TaskRef};
 use crate::theme::{self, type_};
 use crate::ui::{self, Kind, Look};
-use crate::{icons, markdown, requests, tools};
+use crate::{icons, markdown, requests, review, tools};
 
 /// The width of a thread's column with its margins: the composer is as wide, and what is said a margin narrower.
 pub const COLUMN: f32 = 768.0;
@@ -27,7 +27,31 @@ const SIDE: f32 = 20.0;
 /// How far up the thread the way back to its foot shows, and how near its top older messages load.
 const AWAY: f32 = 400.0;
 const NEAR_TOP: f32 = 800.0;
-const NOTHING: &str = "No agent has worked on this yet. Press Start or send instructions below; the task description is included automatically.";
+
+/// What stands in the place of a thread nothing was said in yet.
+fn nothing(t: &Task) -> &'static str {
+    match (review::kind(t), t.task_type.as_deref()) {
+        (Some(review::Of::Review), _) => "No review has run yet.",
+        (Some(review::Of::Summary), _) => "No summary has been written yet.",
+        (Some(review::Of::Step), _) => "This step hasn't run yet.",
+        (None, Some("assistant")) => {
+            "This is your assistant: one conversation that lasts, outside every project. Ask it anything; it hands code work to project tasks."
+        }
+        (None, Some("pens")) => {
+            "This thread keeps your pens: the tabs over the profile's board. Tell it what you're working on, or what to park, and it puts those tasks in \
+             pens, makes, renames and orders them, and hides the ones you're not on."
+        }
+        (None, Some("pen")) => {
+            "This is the pen's own thread: one conversation that lasts, about the tasks in this pen. Its agent can say how they're going, add tasks to the \
+             pen, start or chase them, and keep notes on what the pen is for."
+        }
+        (None, Some("stack")) => {
+            "This is the stack's own thread: one conversation that lasts, about the stack as a whole. Ask it to restack the levels onto each other, push \
+             them or put their pull requests right; the levels' agents hand it that work too."
+        }
+        _ => "No agent has worked on this yet. Press Start or send instructions below; the task description is included automatically.",
+    }
+}
 
 #[derive(Default)]
 pub struct Ui {
@@ -117,7 +141,7 @@ pub fn view(s: &State, t: &TaskRef, task: &Arc<Task>, width: f32, _: &mut Cx<Sta
     };
     let inner = width.min(COLUMN) - 2.0 * SIDE;
     if shown.rows.rows.is_empty() && !view.older && tail == Tail::None {
-        return middle(ui::prose(NOTHING).align(rune::Align::Center).w(420.0));
+        return middle(ui::prose(nothing(task)).align(rune::Align::Center).w(420.0));
     }
     let list = list_key(t);
     let near = t.clone();

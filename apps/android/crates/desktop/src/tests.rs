@@ -16,6 +16,8 @@ use crate::scenes::{self, LAPTOP, SCENES, STUDIO, TASK, change, task_ref};
 use crate::state::{Look, Over, Phase, State, TaskRef};
 use crate::{SIZE, composer, details, thread};
 
+mod parts;
+
 type Calls = Arc<Mutex<Vec<(String, String, Value)>>>;
 
 /// The app as `scene` leaves it, everything at rest.
@@ -167,7 +169,7 @@ fn called(calls: &Calls, method: &str) -> Vec<Value> {
 
 /// What was called, but for what is only read as it is drawn.
 fn methods(calls: &Calls) -> Vec<String> {
-    let read = |m: &String| matches!(m.as_str(), "git.mergeWork" | "board.previewStatus");
+    let read = |m: &String| matches!(m.as_str(), "git.mergeWork" | "board.previewStatus" | "workflows.runsOfTask" | "checkpoints.turns");
     calls.lock().unwrap().iter().map(|(_, m, _)| m.clone()).filter(|m| !read(m)).collect()
 }
 

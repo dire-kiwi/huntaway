@@ -1,12 +1,13 @@
 //! An open task (apps/web/src/components/task/TaskView.tsx): its header, its tabs and what matters of it beside them.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use huntaway_client::logic::board::background_idle;
 use huntaway_client::logic::details::{Facts, opening_tab};
 use huntaway_client::logic::kanban::can_run_agents;
 use huntaway_client::logic::query::dependency_queued;
+use huntaway_client::logic::review as rules;
 use huntaway_client::logic::time::is_due;
 use huntaway_client::model::{Status, Task};
 use rune::tok::TextStyle;
@@ -18,7 +19,7 @@ use crate::action::{self, Action};
 use crate::state::{Over, State, TaskRef};
 use crate::theme::{self, type_};
 use crate::ui::{self, Kind, Look};
-use crate::{composer, details, dialogs, icons, thread};
+use crate::{composer, context, details, dialogs, flows, icons, log, memory, review, thread};
 
 /// How wide a task is shown at most, and from which width on it has the column of what matters.
 const WIDE: f32 = 1400.0;
@@ -29,25 +30,40 @@ const ONE_LINE: f32 = 1060.0;
 const EDGE: f32 = 32.0;
 
 /// A part of a task's view.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Tab {
     Thread,
+    Memory,
+    Review,
+    /// What the steps of a workflow write, by the tab's name.
+    Flow(String),
+    /// What the approval rules asked about.
+    Actions,
     Details,
 }
 
 impl Tab {
-    fn name(self) -> &'static str {
+    fn name(&self) -> &str {
         match self {
             Self::Thread => "Thread",
+            Self::Memory => "Memory",
+            Self::Review => "Review",
+            Self::Flow(name) => name,
+            Self::Actions => "Actions",
             Self::Details => "Details",
         }
     }
 
-    fn key(self) -> &'static str {
+    fn key(&self) -> String {
         match self {
-            Self::Thread => "task/tab/thread",
-            Self::Details => "task/tab/details",
+            Self::Flow(name) => format!("task/tab/flow/{name}"),
+            _ => format!("task/tab/{}", self.name().to_lowercase()),
         }
+    }
+
+    /// Whether the column of what matters stands beside it.
+    fn has_column(&self) -> bool {
+        *self != Self::Memory
     }
 }
 
@@ -77,11 +93,19 @@ pub struct Ui {
     pub heir: Option<String>,
     /// The commit whose failed checks the agent was sent.
     pub sent_checks: Option<String>,
+    /// What was folded or unfolded, by its key.
+    pub toggled: HashSet<String>,
 }
 
 impl Ui {
     pub fn of(&self, t: &TaskRef, name: &'static str) -> Option<&Action> {
         self.acts.get(&(t.clone(), name))
+    }
+
+    pub fn toggle(&mut self, at: &str) {
+        if !self.toggled.remove(at) {
+            self.toggled.insert(at.to_owned());
+        }
     }
 
     /// Another task is open: nothing that was written of the last one is kept.
@@ -121,13 +145,28 @@ pub fn dialog(s: &State, t: &TaskRef, (width, height): (f32, f32), cx: &mut Cx<S
     ui::over("task/over").center().child(card)
 }
 
-fn tabs() -> Vec<Tab> {
-    vec![Tab::Thread, Tab::Details]
+/// The parts of `task`, in the web board's order. A thread of one, such as a reviewer's, is only that.
+fn tabs(s: &State, task: &Task) -> Vec<Tab> {
+    if review::kind(task).is_some() {
+        return vec![Tab::Thread];
+    }
+    let assistant = Facts::of(task).assistant;
+    let flows = flows::runs(s, &TaskRef::of(task), task);
+    let flows = flows.iter().flat_map(|runs| runs.tabs()).map(|name| Tab::Flow(name.to_owned()));
+    std::iter::once(Tab::Thread)
+        .chain(assistant.then_some(Tab::Memory))
+        .chain(rules::has_tab(task, s.project_of(task)).then_some(Tab::Review))
+        .chain(flows)
+        .chain(assistant.then_some(Tab::Actions))
+        .chain([Tab::Details])
+        .collect()
 }
 
-/// The tab that is shown of `task`.
+/// The tab that is shown of `task`: its thread in place of one that isn't there.
 pub fn shown(s: &State, task: &Task) -> Tab {
-    s.task.tab.unwrap_or_else(|| if opening_tab(task) == "details" { Tab::Details } else { Tab::Thread })
+    let first = || if opening_tab(task) == "details" { Tab::Details } else { Tab::Thread };
+    let tab = s.task.tab.clone().unwrap_or_else(first);
+    if tab == Tab::Thread || tabs(s, task).contains(&tab) { tab } else { Tab::Thread }
 }
 
 /// The task in `width` points.
@@ -139,28 +178,46 @@ pub fn panel(s: &State, t: &TaskRef, width: f32, cx: &mut Cx<State>) -> El {
         return shell.child(row().w_full().padding(10.0).justify_end().child(close)).child(col().w_full().grow(1.0).center().child(said));
     };
     let tab = shown(s, &task);
-    let column = width >= WITH_ITEMS;
+    let of = review::kind(&task);
+    let column = width >= WITH_ITEMS && tab.has_column() && (of.is_none() || review::parent(s, &task).is_some());
     let room = if column { width - ITEMS - 1.0 } else { width };
-    let body = match tab {
+    let whole = |key: &str, e: El| col().key(key.to_owned()).w(room).grow(1.0).min_h(0.0).child(e);
+    let body = match &tab {
         Tab::Thread => thread::view(s, t, &task, room, cx),
-        Tab::Details => col().key("details").w(room).grow(1.0).min_h(0.0).child(details::tab(s, t, &task, room, column)),
+        Tab::Memory => memory::tab(s, t, &task, room),
+        Tab::Review => whole("reviewed", review::tab(s, t, &task, room)),
+        Tab::Flow(name) => whole(&tab.key(), flows::tab(s, t, &task, name, room)),
+        Tab::Actions => whole("logged", log::tab(s, t, &task, room)),
+        Tab::Details => whole("details", details::tab(s, t, &task, room, column)),
     };
-    let held = (tab == Tab::Thread).then(|| details::held_bar(s, t, &task, room)).flatten();
-    let talk = col().key("talk").w(room).h_full().children(held).child(body).child(composer::view(s, t, &task));
+    let talks = tab == Tab::Thread;
+    let held = talks.then(|| details::held_bar(s, t, &task, room)).flatten();
+    let summary = (talks && of.is_none()).then(|| review::summary_bar(s, t, &task, room)).flatten();
+    let talk = col().key("talk").w(room).h_full().children(held).children(summary).child(body).child(composer::view(s, t, &task));
     let aside = column.then(|| {
-        let beside = if tab == Tab::Details { details::side(s, t, &task, ITEMS) } else { details::key_items(s, t, &task, ITEMS) };
+        let beside = match of {
+            Some(_) => review::aside(s, &task, ITEMS).unwrap_or_else(col),
+            None if tab == Tab::Details => details::side(s, t, &task, ITEMS),
+            None => details::key_items(s, t, &task, ITEMS),
+        };
         row().key("aside").h_full().child(el().w(1.0).h_full().fill(theme::line())).child(beside)
     });
     let refused = s.task.refused.as_ref().map(|why| ui::error_bar("task/refused", why, |s| s.task.refused = None));
-    let head = shell.children(header(s, t, &task, tab, width)).child(ui::line().key("task/line")).children(refused);
+    let head = shell.children(header(s, t, &task, &tab, width)).child(ui::line().key("task/line")).children(refused);
     head.child(row().key("task/body").w_full().grow(1.0).min_h(0.0).child(talk).children(aside))
 }
 
 /// The tabs, the shown one on a ground of its own.
-fn strip(tab: Tab) -> El {
+fn strip(s: &State, task: &Task, tab: &Tab) -> El {
     let one = |t: Tab| {
-        let on = t == tab;
-        ui::tap(t.key(), t.name())
+        let on = t == *tab;
+        let mark = match &t {
+            Tab::Review => review::dot(s, task).map(|ink| ui::dot(6.0, ink)),
+            Tab::Flow(_) => Some(ui::icon(&icons::WORKFLOW, 11.0, if on { theme::fg() } else { theme::muted() }).help("A workflow's tab")),
+            _ => None,
+        };
+        let name = text(t.name().to_owned()).font(type_::SMALL).color(if on { theme::fg() } else { theme::muted() });
+        ui::tap(t.key(), t.name().to_owned())
             .role("tab")
             .a11y_selected(on)
             .h(24.0)
@@ -168,10 +225,12 @@ fn strip(tab: Tab) -> El {
             .radius(6.0)
             .fill(if on { theme::raised() } else { Color::TRANSPARENT })
             .hover(theme::hover())
-            .child(text(t.name()).font(type_::SMALL).color(if on { theme::fg() } else { theme::muted() }))
-            .on_press(move |s: &mut State| s.task.tab = Some(t))
+            .gap(5.0)
+            .children(mark)
+            .child(name)
+            .on_press(move |s: &mut State| s.task.tab = Some(t.clone()))
     };
-    row().key("task/tabs").role("tablist").label("Task").items_center().gap(2.0).children(tabs().into_iter().map(one))
+    row().key("task/tabs").role("tablist").label("Task").items_center().gap(2.0).children(tabs(s, task).into_iter().map(one))
 }
 
 /// Where the task is: its project, its group or its profile.
@@ -183,13 +242,26 @@ fn place(s: &State, task: &Task) -> Option<String> {
     task.group_name.clone().filter(|_| Facts::of(task).group).or_else(|| profile.map(|p| p.name.clone()))
 }
 
-fn header(s: &State, t: &TaskRef, task: &Arc<Task>, tab: Tab, width: f32) -> Vec<El> {
+fn header(s: &State, t: &TaskRef, task: &Arc<Task>, tab: &Tab, width: f32) -> Vec<El> {
+    let of = review::kind(task);
     let place = place(s, task).map(|name| {
         row().key("project").items_center().gap(8.0).child(text(name).font(type_::NAV).color(theme::muted()).max_w(180.0).truncate()).child(ui::icon(
             &icons::CHEVRON_RIGHT,
             13.0,
             theme::faint(),
         ))
+    });
+    // A reviewer's thread is found by the task it reviews.
+    let from = review::parent(s, task).filter(|_| of.is_some()).map(|parent| {
+        let to = TaskRef::of(&parent);
+        let back = ui::tap("task/back", format!("Back to {}", parent.key))
+            .gap(6.0)
+            .hover_brightness(1.4)
+            .help(format!("Back to {} {}", parent.key, parent.title))
+            .child(ui::icon(&icons::CHEVRON_LEFT, 14.0, theme::muted()))
+            .child(text(parent.key.clone()).font(TextStyle::new(12.0, 400.0).mono()).color(theme::muted()))
+            .on_press(move |s: &mut State| s.open_task(to.clone()));
+        row().key("of").items_center().gap(8.0).child(back).child(ui::icon(&icons::CHEVRON_RIGHT, 13.0, theme::faint()))
     });
     let (who, starred) = (t.clone(), task.starred);
     let star = ui::tap("task/star", if starred { "Remove star" } else { "Star" })
@@ -202,7 +274,9 @@ fn header(s: &State, t: &TaskRef, task: &Arc<Task>, tab: Tab, width: f32) -> Vec
         .child(if starred { ui::icon(&icons::STAR_ON, 14.0, theme::amber()) } else { ui::icon(&icons::STAR, 14.0, theme::faint()) })
         .on_press(move |s: &mut State| s.update_task(&who, json!({ "starred": !starred })));
     let scratch = Facts::of(task).scratch.then(|| ui::tag("scratch", theme::accent(), theme::accent().alpha(0.1)).key("scratch"));
-    let title = if s.task.renames == Some(Renames::Header) {
+    let title = if of.is_some() {
+        text(review::title(s, task)).key("task/name").role("heading").font(TextStyle::new(13.5, 500.0)).color(theme::fg()).shrink().truncate()
+    } else if s.task.renames == Some(Renames::Header) {
         details::title_field(s, t).key("task/title").w(0.0).grow(1.0).min_h(28.0).h(28.0).py(4.0)
     } else {
         text(task.title.clone())
@@ -233,12 +307,13 @@ fn header(s: &State, t: &TaskRef, task: &Arc<Task>, tab: Tab, width: f32) -> Vec
         .pl(16.0)
         .pr(12.0)
         .children(place)
+        .children(from)
         .child(ui::icon(icons::agent(s.agent_of(task)), 13.0, theme::muted()))
-        .child(text(task.key.clone()).font(TextStyle::new(12.0, 400.0).mono()).color(theme::faint()).selectable(true))
+        .children(of.is_none().then(|| text(task.key.clone()).font(TextStyle::new(12.0, 400.0).mono()).color(theme::faint()).selectable(true)))
         .children(scratch)
         .child(title)
         .children(pin)
-        .child(star)
+        .children(of.is_none().then_some(star))
         .child(spacer().key("space"))
         .children(more)
         .child(ui::icon_button("task/size", size, glyph, 28.0).on_press(|s: &mut State| s.beside = !s.beside))
@@ -259,7 +334,11 @@ fn header(s: &State, t: &TaskRef, task: &Arc<Task>, tab: Tab, width: f32) -> Vec
 }
 
 /// What can be done with the task, and its tabs.
-fn controls(s: &State, t: &TaskRef, task: &Arc<Task>, tab: Tab) -> Vec<El> {
+fn controls(s: &State, t: &TaskRef, task: &Arc<Task>, tab: &Tab) -> Vec<El> {
+    let full = context::pill(s, t, task);
+    if review::kind(task).is_some() {
+        return full.into_iter().chain(run_button(s, t, task)).collect();
+    }
     let facts = Facts::of(task);
     let small = |key: &str, title: &str, glyph, help: &str| {
         ui::button(key, title, Kind::Ghost, Look { icon: Some(glyph), ..Look::default() }).h(26.0).px(8.0).help(help.to_owned())
@@ -286,7 +365,7 @@ fn controls(s: &State, t: &TaskRef, task: &Arc<Task>, tab: Tab) -> Vec<El> {
         None => ui::icon_button(REMIND, "Remind me", &icons::BELL, 28.0),
     };
     let bell = bell.on_press(move |s: &mut State| s.over = Some(Over::TaskReminder(who.clone())));
-    settles.into_iter().chain([bell, strip(tab)]).chain(run_button(s, t, task)).collect()
+    settles.into_iter().chain([bell]).chain(full).chain([strip(s, task, tab)]).chain(run_button(s, t, task)).collect()
 }
 
 const REMIND: &str = "task/remind-trigger";
@@ -311,12 +390,13 @@ fn run_button(s: &State, t: &TaskRef, task: &Arc<Task>) -> Option<El> {
         })
     };
     let reviewing = task.review.as_ref().is_some_and(|r| r.state == "running") || task.summaries.iter().any(|s| s.state == "running");
-    if task.running || reviewing {
+    let flows = flows::runs(s, t, task).is_some_and(|runs| runs.running());
+    if task.running || reviewing || flows {
         let idle = background_idle(task);
         let help = match (idle, task.running) {
             (true, _) => "Stop the agent's run, and the background work it left going with it. The agent is told what stopped with your next message.",
             (_, true) => "Stop the agent. It keeps what it has done, and carries on with your next message.",
-            _ => "Stop the review and the summaries",
+            _ => "Stop the review, the summaries and the task's workflows",
         };
         let stop = acts("task/stop", if idle { "Stop all" } else { "Stop" }, Kind::Secondary, &icons::SQUARE, "tasks.stop", json!({ "id": t.id }));
         return Some(stop.help(help));
@@ -327,7 +407,7 @@ fn run_button(s: &State, t: &TaskRef, task: &Arc<Task>) -> Option<El> {
         let help = "Its agent starts once the tasks it depends on are merged";
         return Some(row().key("task/queued").items_center().gap(5.0).px(8.0).help(help).child(mark).child(words));
     }
-    let can = s.host(&t.host).is_some_and(can_run_agents) && task.session_id.is_none() && task.status != Status::Done;
+    let can = review::kind(task).is_none() && s.host(&t.host).is_some_and(can_run_agents) && task.session_id.is_none() && task.status != Status::Done;
     (can && !facts.lasting && task.task_type.as_deref() != Some("routine"))
         .then(|| acts("task/start", "Start", Kind::Primary, &icons::PLAY, "tasks.send", json!({ "id": t.id, "text": "" })))
 }
