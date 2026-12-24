@@ -213,6 +213,7 @@ dependencies = [
  "huntaway-client",
  "rune",
  "rune-kit",
+ "serde",
  "serde_json",
 ]
 

@@ -16,7 +16,8 @@ use huntaway_client::{Board, BoardLink, CallError, Client, Pending, ThreadView};
 use rune::{PopupMenuRequest, Tx, Waker};
 use serde_json::{Value, json};
 
-use crate::{board, composer, connect, new_task, reads, requests, sidebar, task, thread};
+use crate::prefs::Prefs;
+use crate::{board, composer, connect, dialogs, new_task, reads, requests, sidebar, task, thread};
 
 /// A task by its host and id.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
@@ -72,6 +73,21 @@ pub enum Over {
     Unmerged(board::Asked),
     /// What is ready for merge.
     Queue,
+    /// What waits for its reminder.
+    Reminders,
+    /// When to be reminded of a task that was dropped on them.
+    Remind(TaskRef),
+    Filter,
+    Sort,
+    /// A stack's menu, by its key, where the pointer was.
+    StackMenu(String, [f32; 2]),
+    /// A pen's menu, by the profile and its key, where the pointer was.
+    PenMenu(String, Option<(f32, f32)>),
+    /// The pens that aren't active.
+    Pens,
+    /// Which pen the picked tasks go in; the first of them.
+    Picked(TaskRef),
+    Ask(dialogs::Ask),
     Projects,
     NewTask,
     AppMenu,
@@ -111,6 +127,7 @@ pub struct State {
     /// Where the person is, as far as clocks go.
     pub zone: Zone,
     pub look: Look,
+    pub prefs: Prefs,
     /// What the person chose to see; [`State::scope`] says what is seen.
     pub picked: Option<Scope>,
     pub open: Option<TaskRef>,
@@ -129,6 +146,8 @@ pub struct State {
     pub composer: composer::Ui,
     pub requests: requests::Ui,
     pub new_task: new_task::Ui,
+    /// What is written in the open [`Over::Ask`].
+    pub asked: dialogs::Ui,
     pub waker: Option<Waker>,
     /// The link came with the launch or this is a scene or a test: nothing is kept.
     pub passing: bool,
@@ -149,7 +168,7 @@ impl State {
         if self.phase != Phase::Starting {
             return;
         }
-        self.look = kept.look;
+        (self.look, self.prefs) = (kept.look, kept.prefs);
         match kept.link {
             Some(link) => self.use_board(link),
             None => connect::enter(self),
@@ -160,7 +179,7 @@ impl State {
     pub fn begin_with(&mut self, link: Result<BoardLink, String>) {
         self.passing = true;
         let (link, why) = link.map_or_else(|why| (None, Some(why)), |link| (Some(link), None));
-        self.begin(crate::keep::Kept { link, look: Look::System });
+        self.begin(crate::keep::Kept { link, ..Default::default() });
         self.connect.error = why.map(|why| (connect::Way::Address, why));
     }
 
@@ -179,6 +198,7 @@ impl State {
         *self = Self {
             boards: old.boards,
             look: old.look,
+            prefs: old.prefs,
             focused: old.focused,
             waker: old.waker,
             passing: old.passing,
@@ -193,7 +213,7 @@ impl State {
     pub fn keep(&self) {
         if !self.passing {
             let link = (self.phase == Phase::Board).then(|| self.link.clone());
-            crate::keep::write(crate::keep::Kept { link, look: self.look });
+            crate::keep::write(crate::keep::Kept { link, look: self.look, prefs: self.prefs.clone() });
         }
     }
 
@@ -297,6 +317,7 @@ impl State {
     /// Closes what stands over the board and the task.
     pub fn close_over(&mut self, _: &mut Tx) {
         self.over = None;
+        self.kanban.sub = None;
     }
 
     /// `tasks.update`, shown at once; a refusal is said by [`State::say_refused`].
@@ -308,7 +329,7 @@ impl State {
         }
         let t = t.clone();
         self.when(answer, move |s, answer, _| match answer {
-            Ok(_) => s.reread(&["tasks.mergeWork"]),
+            Ok(_) => s.reread(&["git.mergeWork"]),
             Err(why) => s.say_refused(&t, why.text),
         });
     }
@@ -323,7 +344,8 @@ impl State {
     /// it: nothing would be drawn of it, and it would keep the keys from the board.
     fn close_over_gone(&mut self) -> bool {
         let gone = match &self.over {
-            Some(Over::CardMenu(t, _) | Over::Modes(t)) => self.task(t).is_none(),
+            Some(Over::CardMenu(t, _) | Over::Modes(t) | Over::Remind(t)) => self.task(t).is_none(),
+            Some(Over::Ask(ask)) => ask.task().is_some_and(|t| self.task(t).is_none()),
             Some(Over::Held(m)) => self.task(&m.task).is_none(),
             Some(Over::Unmerged(asked)) => self.task(&asked.to.task).is_none_or(|t| t.status == asked.to.to),
             _ => false,

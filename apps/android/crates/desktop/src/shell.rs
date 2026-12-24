@@ -7,7 +7,7 @@ use rune::{Cx, El, Key, KeyEvent, Tx, WindowPointerEvent, WindowPointerKind, col
 use rune_kit::Menu;
 
 use crate::state::{Over, Phase, State};
-use crate::{board, connect, new_task, requests, sidebar, task, theme, ui};
+use crate::{board, connect, controls, dialogs, new_task, pens, requests, sidebar, stack, task, theme, ui};
 use huntaway_client::model::Status;
 
 /// What the mouse's buttons, or a finger, are doing.
@@ -87,13 +87,22 @@ fn whole(s: &State, cx: &mut Cx<State>, layer: &mut Vec<El>) -> El {
     if let Some(t) = open.filter(|_| !s.beside) {
         layer.push(task::dialog(s, t, (width, height), cx));
     }
-    layer.extend(board::found(s));
+    layer.extend(controls::found(s));
     match &s.over {
         None => {}
         Some(Over::CardMenu(t, at)) => board::card_menu(s, t, *at, layer),
         Some(Over::Held(m)) => layer.extend(board::held(s, m)),
         Some(Over::Unmerged(m)) => layer.extend(board::unmerged(s, &m.to)),
         Some(Over::Queue) => layer.push(board::queue(s)),
+        Some(Over::Reminders) => layer.push(board::reminders(s)),
+        Some(Over::Remind(t)) => layer.extend(dialogs::remind_menu(s, t)),
+        Some(Over::Filter) => layer.push(controls::filter_menu(s, &board::Seen::of(s))),
+        Some(Over::Sort) => layer.push(controls::sort_menu(s)),
+        Some(Over::StackMenu(key, at)) => stack::menu(s, key, *at, layer),
+        Some(Over::PenMenu(key, at)) => pens::tab_menu(s, key, *at, layer),
+        Some(Over::Pens) => layer.push(pens::inactive_menu(s)),
+        Some(Over::Picked(first)) => board::picked_menu(s, first, layer),
+        Some(Over::Ask(ask)) => layer.extend(dialogs::view(s, ask)),
         Some(Over::Projects) => layer.push(sidebar::search_view(s)),
         Some(Over::NewTask) => layer.push(new_task::view(s)),
         Some(Over::AppMenu) => sidebar::app_menu(s, layer),
@@ -121,8 +130,11 @@ pub fn on_key(s: &mut State, k: &KeyEvent, tx: &mut Tx) -> bool {
         return false;
     }
     if k.key == Key::Escape {
-        let closes = over || s.open.is_some();
-        if over {
+        let picked = !over && !s.kanban.picked.is_empty();
+        let closes = over || picked || s.open.is_some();
+        if picked {
+            s.kanban.picked.clear();
+        } else if over {
             s.close_over(tx);
         } else {
             s.close_task(tx);

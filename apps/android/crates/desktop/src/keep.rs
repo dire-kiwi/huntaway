@@ -10,6 +10,7 @@ use rune::credentials::Credentials;
 use rune::task;
 use serde_json::{Value, json};
 
+use crate::prefs::Prefs;
 use crate::state::Look;
 
 const SERVICE: &str = "nz.dire.huntaway.desktop";
@@ -19,6 +20,7 @@ const ACCOUNT: &str = "board";
 pub struct Kept {
     pub link: Option<BoardLink>,
     pub look: Look,
+    pub prefs: Prefs,
 }
 
 /// The newest thing to keep, and the lock its writer holds: two saves in a row leave the second, whichever thread is quicker.
@@ -47,7 +49,7 @@ pub fn write(kept: Kept) {
 
 fn said(kept: &Kept) -> String {
     let link = kept.link.as_ref().map(|l| json!({ "url": l.url, "token": l.token }));
-    json!({ "link": link, "look": kept.look.name() }).to_string()
+    json!({ "link": link, "look": kept.look.name(), "board": kept.prefs }).to_string()
 }
 
 fn parse(secret: &[u8]) -> Kept {
@@ -57,6 +59,7 @@ fn parse(secret: &[u8]) -> Kept {
     Kept {
         link: text(&link["url"]).zip(text(&link["token"])).map(|(url, token)| BoardLink { url, token }),
         look: Look::named(said["look"].as_str().unwrap_or("")),
+        prefs: serde_json::from_value(said["board"].clone()).unwrap_or_default(),
     }
 }
 
@@ -66,7 +69,11 @@ mod tests {
 
     #[test]
     fn reads_back_what_it_wrote_and_nothing_from_rubbish() {
-        let kept = Kept { link: Some(BoardLink { url: "http://10.0.0.2:7879".into(), token: "a\"b".into() }), look: Look::Light };
+        let kept = Kept {
+            link: Some(BoardLink { url: "http://10.0.0.2:7879".into(), token: "a\"b".into() }),
+            look: Look::Light,
+            prefs: Prefs { backlog: true, pen: [("Work".into(), "launch".into())].into(), ..Prefs::default() },
+        };
         assert_eq!(parse(said(&kept).as_bytes()), kept);
         assert_eq!(parse(said(&Kept::default()).as_bytes()), Kept::default());
         assert_eq!(parse(b"\xff not json"), Kept::default());

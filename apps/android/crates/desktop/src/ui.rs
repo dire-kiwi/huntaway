@@ -180,3 +180,53 @@ pub fn popover(key: &str, anchor: &str, side: Side, align: Align, width: f32) ->
 pub fn prose(what: impl Into<String>) -> El {
     text(what.into()).font(type_::BODY).color(theme::muted()).w_full().wrap()
 }
+
+/// A line of a list that is on or off.
+pub fn check_line(key: impl Into<String>, label: &str, on: bool, lead: Option<El>) -> El {
+    let mark = if on { Some(icon(&icons::CHECK, 12.0, theme::accent())) } else { None };
+    tap(key, label)
+        .role("checkbox")
+        .a11y_selected(on)
+        .w_full()
+        .h(28.0)
+        .px(8.0)
+        .gap(8.0)
+        .radius(6.0)
+        .hover(theme::hover())
+        .child(row().center().size(14.0, 14.0).children(mark))
+        .children(lead)
+        .child(text(label.to_owned()).font(type_::NAV).color(theme::fg()).w(0.0).grow(1.0).truncate())
+}
+
+/// Something of a form that is on or off, with its box.
+pub fn check_box(key: impl Into<String>, label: &str, on: bool) -> El {
+    let mark = on.then(|| icon(&icons::CHECK, 11.0, rune::Color::WHITE));
+    let square = row().center().size(15.0, 15.0).radius(4.0).fill(if on { theme::accent() } else { theme::bg() });
+    tap(key, label)
+        .role("checkbox")
+        .a11y_selected(on)
+        .gap(8.0)
+        .child(square.border(1.0, if on { theme::accent() } else { theme::line_strong() }).children(mark))
+        .child(text(label.to_owned()).font(type_::NAV).color(theme::fg()).shrink().wrap())
+}
+
+/// A small heading in a menu or a list.
+pub fn group(what: &str) -> El {
+    text(what.to_owned()).font(type_::HEADING).color(theme::faint()).px(8.0).pt(8.0).pb(4.0)
+}
+
+/// A control of the board's header: an icon, and words where there is room.
+pub fn control(key: &str, title: &str, glyph: &'static Icon, words: Option<String>, on: bool) -> El {
+    let ink = if on { theme::fg() } else { theme::muted() };
+    tap(key, title)
+        .h(28.0)
+        .px(8.0)
+        .gap(6.0)
+        .radius(6.0)
+        .border(1.0, if on { theme::accent().alpha(0.4) } else { theme::line() })
+        .fill(if on { theme::accent().alpha(0.08) } else { Color::TRANSPARENT })
+        .hover(theme::hover())
+        .help(title)
+        .child(icon(glyph, 13.0, if on { theme::accent() } else { ink }))
+        .children(words.map(|w| text(w).font(type_::BUTTON).color(ink)))
+}

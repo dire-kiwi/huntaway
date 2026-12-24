@@ -8,7 +8,7 @@ use serde_json::Value;
 
 use crate::Board;
 use crate::logic::query::by_name;
-use crate::model::{Config, Host, Profile, Project, Prompt, Session, Task};
+use crate::model::{Config, Host, Pen, Profile, Project, Prompt, Session, Task};
 use crate::wire::{lenient, number, patched, text};
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -21,6 +21,7 @@ pub(crate) struct HostBoard {
     pub profiles: Vec<Profile>,
     pub projects: Vec<Project>,
     pub configs: Vec<Config>,
+    pub pens: Vec<Pen>,
     pub permission_mode: Option<String>,
     pub archived: HashSet<String>,
     pub tasks: HashMap<String, Arc<Task>>,
@@ -71,6 +72,14 @@ impl HostBoard {
                 (self.profiles, self.configs) = (profiles, configs);
                 changed
             }
+            "pens" => {
+                let of = text(message, "profile_id");
+                let mut pens: Vec<Pen> = self.pens.iter().filter(|p| p.profile_id != of).cloned().collect();
+                pens.extend(self.pens_of(message));
+                let changed = pens != self.pens;
+                self.pens = pens;
+                changed
+            }
             "settings_changed" => {
                 let mode = mode_of(message);
                 let changed = mode != self.permission_mode;
@@ -108,6 +117,10 @@ impl HostBoard {
         list(message, "configs").iter().map(|c| Config { host_id: self.host_id.clone(), ..lenient(c) }).collect()
     }
 
+    fn pens_of(&self, message: &Value) -> Vec<Pen> {
+        list(message, "pens").iter().map(|p| Pen { host_id: self.host_id.clone(), ..lenient(p) }).collect()
+    }
+
     fn put_project(&mut self, value: &Value) -> bool {
         let project = Project { host_id: self.host_id.clone(), ..lenient(value) };
         let at = self.projects.iter().position(|p| p.id == project.id);
@@ -137,6 +150,7 @@ impl HostBoard {
             loaded: true,
             profiles: self.profiles_of(message),
             configs: self.configs_of(message),
+            pens: self.pens_of(message),
             permission_mode: mode_of(message),
             projects: list(message, "projects").iter().map(|p| Project { host_id: self.host_id.clone(), ..lenient(p) }).collect(),
             archived: list(message, "archived_projects").iter().map(|p| text(p, "id").to_owned()).collect(),
@@ -194,6 +208,7 @@ pub(crate) fn merge(was_loaded: bool, parts: &[Part<'_>], listed: bool) -> Board
         board.profiles.extend(own.profiles.iter().cloned());
         board.projects.extend(own.projects.iter().cloned());
         board.configs.extend(own.configs.iter().cloned());
+        board.pens.extend(own.pens.iter().cloned());
         for (id, task) in &own.tasks {
             if !task.project_id.as_ref().is_some_and(|p| own.archived.contains(p)) && seen.insert(id) {
                 board.tasks.insert((own.host_id.clone(), id.clone()), task.clone());
@@ -268,6 +283,21 @@ pub(crate) mod tests {
         assert_eq!((b.profiles[0].name.as_str(), b.seq), ("Work", 11));
         assert!(b.apply(&json!({ "type": "settings_changed", "seq": 12, "settings": { "default_permission_mode": "auto" } })));
         assert_eq!(merge(false, &[part("host-a", &Session::Live, Some(&b))], true).hosts[0].default_permission_mode.as_deref(), Some("auto"));
+    }
+
+    #[test]
+    fn pens_come_with_the_snapshot_and_change_a_profile_at_a_time() {
+        let mut message = snapshot(1, &[]);
+        message["pens"] =
+            json!([{ "id": "pen-1", "profile_id": "profile-1", "name": "Launch" }, { "id": "pen-2", "profile_id": "profile-2", "name": "Later" }]);
+        let mut b = board_of("host-a", &[message]);
+        let names = |b: &HostBoard| b.pens.iter().map(|p| format!("{} {}", p.host_id, p.name)).collect::<Vec<_>>();
+        assert_eq!(names(&b), ["host-a Launch", "host-a Later"]);
+        assert!(
+            b.apply(&json!({ "type": "pens", "seq": 2, "profile_id": "profile-1", "pens": [{ "id": "pen-1", "profile_id": "profile-1", "name": "Release" }] }))
+        );
+        assert_eq!(names(&b), ["host-a Later", "host-a Release"]);
+        assert_eq!(merge(false, &[part("host-a", &Session::Live, Some(&b))], true).pens.len(), 2);
     }
 
     #[test]

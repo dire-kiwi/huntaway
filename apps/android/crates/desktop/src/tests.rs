@@ -114,6 +114,12 @@ fn menu_at(rt: &mut Runtime<State>, x: f32, y: f32) {
     settle(rt);
 }
 
+/// Clicks a line of the open menu's submenu.
+fn choose(rt: &mut Runtime<State>, sub: &str, line: &str) {
+    click(rt, sub);
+    click(rt, line);
+}
+
 fn write(rt: &mut Runtime<State>, text: &str) {
     rt.ime(Ime::Commit(text.into()));
     settle(rt);
@@ -169,8 +175,12 @@ fn refused(text: &str) -> CallError {
 }
 
 /// Drags the card `from` to a point, in steps as a hand does, and lets it go there.
-fn drag(rt: &mut Runtime<State>, from: &str, (x, y): (f32, f32)) {
-    let (from_x, from_y) = middle(rt, from);
+fn drag(rt: &mut Runtime<State>, from: &str, to: (f32, f32)) {
+    let at = middle(rt, from);
+    drag_from(rt, from, at, to);
+}
+
+fn drag_from(rt: &mut Runtime<State>, from: &str, (from_x, from_y): (f32, f32), (x, y): (f32, f32)) {
     rt.pointer_move(from_x, from_y);
     rt.pointer_down(from_x, from_y);
     for step in 1..=10 {
@@ -185,26 +195,40 @@ fn drag(rt: &mut Runtime<State>, from: &str, (x, y): (f32, f32)) {
     settle(rt);
 }
 
+/// Checks each of `all`, a few at a time.
+fn each<T: Sync>(all: &[T], check: impl Fn(&T) + Sync) {
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    std::thread::scope(|scope| {
+        for _ in 0..4 {
+            scope.spawn(|| {
+                while let Some(one) = all.get(next.fetch_add(1, std::sync::atomic::Ordering::Relaxed)) {
+                    check(one);
+                }
+            });
+        }
+    });
+}
+
 #[test]
 fn every_scene_draws_with_keys_of_its_own_and_names_for_its_controls() {
-    for (name, _) in SCENES {
+    each(SCENES, |(name, _)| {
         let rt = app(name);
         assert!(rt.duplicate_keys().is_empty(), "{name}: {:?}", rt.duplicate_keys());
         for e in rt.elements() {
             let control = matches!(e.role, "button" | "link" | "tab" | "switch" | "radio" | "checkbox" | "textbox" | "textinput");
             assert!(!control || e.accessible_name.is_some() || e.label.is_some(), "{name}: {} ({}, {:?}) has no name", e.path, e.role, e.key);
         }
-    }
+    });
 }
 
 #[test]
 fn every_scene_draws_in_a_small_window() {
-    for (name, start) in SCENES {
+    each(SCENES, |(name, start)| {
         let mut rt = crate::app().headless_runtime((760.0, 480.0), Env::new(false, 1.0));
         start(&mut rt.state);
         settle(&mut rt);
         assert!(!shown(&rt).is_empty(), "{name}");
-    }
+    });
 }
 
 #[test]
@@ -221,6 +245,13 @@ fn what_comes_and_goes_moves_nothing_else() {
         ("board", "search"),
         ("board", "new-task"),
         ("board", "board-project"),
+        ("board", "board-query"),
+        ("board", "pens"),
+        ("pens", "pens-lanes"),
+        ("pens", "board-picked"),
+        ("board", "list"),
+        ("list", "graph"),
+        ("stacks", "board-badges"),
         ("board", "task"),
         ("board", "task-beside"),
         ("task", "task-beside"),
@@ -230,13 +261,14 @@ fn what_comes_and_goes_moves_nothing_else() {
         ("task-older", "task-tools"),
         ("task-permission", "task-question"),
     ];
-    for (before, after) in pairs.into_iter().flat_map(|(a, b)| [(a, b), (b, a)]) {
+    let ways: Vec<_> = pairs.into_iter().flat_map(|(a, b)| [(a, b), (b, a)]).collect();
+    each(&ways, |(before, after)| {
         let mut rt = app(before);
         rt.state = State::default();
         rt.state.passing = true;
         scene_of(after)(&mut rt.state);
         settle(&mut rt);
-    }
+    });
 }
 
 #[test]
@@ -410,8 +442,8 @@ fn done_asks_about_work_that_isnt_merged() {
         let calls = answering(&mut rt, move |method| Ok(if method == "tasks.unmerged" { json!({ "unmerged": unmerged }) } else { Value::Null }));
         let (x, y) = middle(&rt, &card("t-165"));
         menu_at(&mut rt, x, y);
-        assert!(shows(&rt, "Move HE-165 to"));
-        click(&mut rt, "end/done");
+        assert!(shows(&rt, "Move to"));
+        choose(&mut rt, "move", "end/done");
         settle(&mut rt);
         assert_eq!(matches!(rt.state.over, Some(Over::Unmerged(_))), asks);
         if asks {
@@ -427,7 +459,7 @@ fn done_asks_about_work_that_isnt_merged() {
 fn a_cards_menu_moves_it_and_stars_it() {
     let mut rt = app("card-menu");
     let calls = agreeing(&mut rt);
-    click(&mut rt, "move/Needs attention");
+    choose(&mut rt, "move", "move/Needs attention");
     assert_eq!(called(&calls, "tasks.update")[0]["patch"]["status"], "needs_attention");
     rt.state.over = Some(Over::CardMenu(task_ref("t-170"), [700.0, 300.0]));
     settle(&mut rt);
@@ -813,7 +845,7 @@ fn a_late_word_on_unmerged_work_leaves_what_was_opened_since() {
         let (calls, answer) = answering_late(&mut rt, "tasks.unmerged");
         let (x, y) = middle(&rt, &card("t-165"));
         menu_at(&mut rt, x, y);
-        click(&mut rt, "end/done");
+        choose(&mut rt, "move", "end/done");
         typed(&mut rt, "c");
         write(&mut rt, "Write the notes");
         answer.send(Ok(json!({ "unmerged": unmerged }))).unwrap();
@@ -838,7 +870,7 @@ fn a_task_ready_for_merge_can_be_taken_back() {
     let calls = agreeing(&mut rt);
     let (x, y) = middle(&rt, &row);
     menu_at(&mut rt, x, y);
-    click(&mut rt, "move/In review");
+    choose(&mut rt, "move", "move/In review");
     assert_eq!(called(&calls, "tasks.update")[0]["patch"]["status"], "in_review");
 
     let mut rt = app("queue");
@@ -1041,7 +1073,7 @@ fn a_late_question_doesnt_take_the_keys_of_what_is_written() {
         let (calls, answer) = answering_late(&mut rt, "tasks.unmerged");
         let (x, y) = middle(&rt, &card("t-165"));
         menu_at(&mut rt, x, y);
-        click(&mut rt, "end/done");
+        choose(&mut rt, "move", "end/done");
         rt.state.beside = beside;
         click(&mut rt, &card("t-178"));
         let field = composer::owner(&task_ref("t-178"));
@@ -1073,7 +1105,7 @@ const UNMERGED: &str = "Move to Done without merging?";
 fn finish(rt: &mut Runtime<State>, id: &str) {
     let (x, y) = middle(rt, &card(id));
     menu_at(rt, x, y);
-    click(rt, "end/done");
+    choose(rt, "move", "end/done");
 }
 
 fn unmerged() -> Result<Value, CallError> {
@@ -1242,7 +1274,7 @@ fn a_task_is_asked_about_once_for_its_last_move() {
         finish(&mut rt, "t-165");
         let (x, y) = middle(&rt, &card("t-165"));
         menu_at(&mut rt, x, y);
-        click(&mut rt, "move/Needs attention");
+        choose(&mut rt, "move", "move/Needs attention");
         answer.send(Ok(json!({ "unmerged": says }))).unwrap();
         settle(&mut rt);
         assert_eq!(rt.state.over, None);
@@ -1425,7 +1457,7 @@ fn a_real_board_is_used_and_forgotten() {
     // Moved to Backlog by its menu, and seen there by the other client.
     let (x, y) = middle(&rt, &card(&plain));
     menu_at(&mut rt, x, y);
-    click(&mut rt, "move/To do");
+    choose(&mut rt, "move", "move/To do");
     until(&mut rt, &wakes, "the move", |rt| status(rt, &plain) == Some(Status::Todo));
     assert_eq!(ask("tasks.get", json!({ "id": plain.id }))["status"], "todo");
 
@@ -1467,7 +1499,8 @@ fn a_real_board_is_used_and_forgotten() {
 #[test]
 fn a_hurried_hand_breaks_nothing() {
     let env = |name: &str, or: u64| std::env::var(name).ok().and_then(|v| v.parse().ok()).unwrap_or(or);
-    for seed in env("HURRY_SEED", 1)..env("HURRY_SEED", 1) + env("HURRY_RUNS", 6) {
+    let seeds: Vec<_> = (env("HURRY_SEED", 1)..env("HURRY_SEED", 1) + env("HURRY_RUNS", 10)).collect();
+    each(&seeds, |&seed| {
         let mut state = seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1;
         let mut random = move |below: usize| {
             state ^= state << 13;
@@ -1475,7 +1508,8 @@ fn a_hurried_hand_breaks_nothing() {
             state ^= state << 17;
             (state >> 16) as usize % below.max(1)
         };
-        let mut rt = app(["board", "task", "task-beside", "card-menu", "new-task"][random(5)]);
+        let starts = ["board", "task", "task-beside", "card-menu", "new-task", "pens", "pens-lanes", "stacks", "graph", "list-badges"];
+        let mut rt = app(starts[random(starts.len())]);
         answering(&mut rt, |_| Ok(json!({ "id": "t-new" })));
         let mut done = Vec::new();
         for _ in 0..60 {
@@ -1516,7 +1550,7 @@ fn a_hurried_hand_breaks_nothing() {
         let mut fresh = app("starting");
         std::mem::swap(&mut rt.state, &mut fresh.state);
         assert_eq!(drawn, at_rest(&mut fresh), "seed {seed} drew what a new start doesn't, after {done:?}");
-    }
+    });
 }
 
 /// What is in the window once nothing moves: each element's path and text. Not where, which how far it was scrolled says.
@@ -1534,4 +1568,273 @@ fn clickable(e: &ElementInfo) -> bool {
     let [x, y, w, h] = e.rect;
     let inside = x >= 0.0 && y >= 0.0 && x + w <= SIZE.0 && y + h <= SIZE.1;
     ours && inside && !e.exiting && !says(&e.accessible_name) && !says(&e.text) && !says(&e.label) && e.key.as_deref() != Some("task/pr")
+}
+
+/// The cards that are shown, by their tasks' ids, in the order they stand in.
+fn cards(rt: &Runtime<State>) -> Vec<String> {
+    let ids = shown(rt).into_iter().filter_map(|e| e.key?.strip_prefix("card/")?.split_once('/').map(|(_, id)| id.to_owned()));
+    ids.filter(|id| !id.contains('/')).collect()
+}
+
+fn patches(calls: &Calls) -> Vec<(String, Value)> {
+    called(calls, "tasks.update").iter().map(|c| (c["id"].as_str().unwrap().to_owned(), c["patch"].clone())).collect()
+}
+
+fn hold(rt: &mut Runtime<State>, key: &str) {
+    rt.physical_input(rune::PhysicalInput::Modifiers(Mods { cmd: true, ..Mods::NONE }));
+    click(rt, key);
+    rt.physical_input(rune::PhysicalInput::Modifiers(Mods::NONE));
+}
+
+#[test]
+fn a_filter_leaves_the_tasks_it_names_until_it_is_cleared() {
+    let mut rt = app("board");
+    click(&mut rt, "board/filter");
+    click(&mut rt, "filter/In review");
+    click(&mut rt, "filter/Has a pull request");
+    escape(&mut rt);
+    assert_eq!(cards(&rt), ["t-165"]);
+    assert!(shows(&rt, "1 of 13 tasks"));
+    click(&mut rt, &format!("project/{STUDIO}/p-he"));
+    assert!(cards(&rt).len() > 1, "each board has a filter of its own");
+    click(&mut rt, "profile/Work");
+    assert_eq!(cards(&rt), ["t-165"], "and keeps it");
+    click(&mut rt, "chips/clear");
+    assert!(cards(&rt).len() > 5);
+}
+
+#[test]
+fn a_sorted_board_takes_a_card_to_a_column_and_to_no_place_in_it() {
+    let mut rt = app("board");
+    let calls = agreeing(&mut rt);
+    click(&mut rt, "board/sort");
+    click(&mut rt, "sort/title");
+    assert!(middle(&rt, &card("t-179")).1 < middle(&rt, &card("t-178")).1);
+    let [x, y, w, h] = element(&rt, &card("t-165")).rect;
+    drag(&mut rt, &card("t-170"), (x + w / 2.0, y + h - 6.0));
+    let moved = &patches(&calls)[0];
+    assert_eq!((moved.0.as_str(), &moved.1["status"]), ("t-170", &json!("in_review")));
+    let last = rt.state.board.tasks.values().filter(|t| t.status == Status::InReview).map(|t| t.position).fold(0.0, f64::max);
+    assert!(moved.1["position"].as_f64().unwrap() > last || rt.state.prefs.sort.id() == "title", "at its end");
+    drag(&mut rt, &card("t-179"), (x, y + 400.0));
+    let to = middle(&rt, &card("t-178"));
+    drag(&mut rt, &card("t-178"), (to.0, to.1 + 300.0));
+    assert_eq!(patches(&calls).len(), 2, "one that stays in its column isn't moved");
+}
+
+#[test]
+fn the_list_and_the_graph_show_the_same_tasks() {
+    let mut rt = app("board");
+    click(&mut rt, "view/List");
+    assert!(!cards(&rt).contains(&"t-14".to_owned()), "the backlog is folded");
+    click(&mut rt, "list/Backlog");
+    assert!(cards(&rt).contains(&"t-14".to_owned()));
+    click(&mut rt, &card("t-165"));
+    assert_eq!(rt.state.open, Some(task_ref("t-165")));
+    let mut rt = app("graph");
+    click(&mut rt, &format!("node/{STUDIO}/b-7"));
+    assert_eq!(rt.state.open, Some(task_ref("b-7")));
+}
+
+#[test]
+fn an_archived_task_comes_back_as_it_is_opened_and_moved() {
+    let mut rt = app("list-badges");
+    change(&mut rt.state, "b-9", |t| t.done_at = Some(huntaway_client::logic::board::iso(scenes::NOW - 9 * 86_400_000)));
+    settle(&mut rt);
+    let calls = agreeing(&mut rt);
+    rt.state.over = Some(Over::CardMenu(task_ref("b-9"), [700.0, 300.0]));
+    settle(&mut rt);
+    choose(&mut rt, "move", "move/To do");
+    assert_eq!(patches(&calls)[0].1["status"], "todo");
+}
+
+#[test]
+fn picked_cards_go_in_a_pen_together() {
+    let mut rt = app("pens");
+    let calls = agreeing(&mut rt);
+    hold(&mut rt, &card("t-178"));
+    hold(&mut rt, &card("t-168"));
+    hold(&mut rt, &card("t-172"));
+    hold(&mut rt, &card("t-172"));
+    assert!(rt.state.open.is_none() && shows(&rt, "2 tasks picked"));
+    click(&mut rt, "picked-menu-trigger");
+    click(&mut rt, "pen/release");
+    let release = || json!({ "pen": "Release" });
+    assert_eq!(patches(&calls), [("t-178".into(), release()), ("t-168".into(), release())]);
+    assert!(!shows(&rt, "picked"));
+    hold(&mut rt, &card("t-178"));
+    escape(&mut rt);
+    assert!(rt.state.kanban.picked.is_empty());
+}
+
+#[test]
+fn a_card_dropped_on_a_tab_goes_in_its_pen_or_out_of_every_one() {
+    let mut rt = app("pens");
+    let calls = agreeing(&mut rt);
+    let to = middle(&rt, "pens/tab/release-trigger");
+    drag(&mut rt, &card("t-178"), to);
+    let all = middle(&rt, "pens/all");
+    drag(&mut rt, &card("t-165"), all);
+    drag(&mut rt, &card("t-168"), all);
+    assert_eq!(patches(&calls), [("t-178".into(), json!({ "pen": "Release" })), ("t-165".into(), json!({ "pen": null }))]);
+}
+
+#[test]
+fn a_pens_tab_shows_its_tasks_and_what_can_be_done_with_it() {
+    let mut rt = app("pens");
+    let calls = agreeing(&mut rt);
+    let tab = "pens/tab/rune port-trigger";
+    click(&mut rt, tab);
+    assert_eq!(cards(&rt).len(), 2);
+    click(&mut rt, tab);
+    click(&mut rt, "rename");
+    write(&mut rt, " again");
+    press(&mut rt, Key::Enter, Mods::NONE);
+    assert_eq!(called(&calls, "pens.update"), [json!({ "id": "pen-rune", "patch": { "name": "Rune port again" } })]);
+
+    let mut rt = app("pens");
+    let calls = agreeing(&mut rt);
+    for (sub, line) in [(None, "active"), (Some("color"), "color/teal"), (None, "Move right"), (None, "delete")] {
+        rt.state.over = Some(Over::PenMenu("rune port".into(), None));
+        settle(&mut rt);
+        if let Some(sub) = sub {
+            click(&mut rt, sub);
+        }
+        click(&mut rt, line);
+    }
+    click(&mut rt, "ask/go");
+    let patches: Vec<_> = called(&calls, "pens.update").iter().map(|c| (c["id"].clone(), c["patch"].clone())).collect();
+    let of = |id: &str, patch: Value| (json!(id), patch);
+    assert_eq!(patches, [of("pen-rune", json!({ "active": false })), of("pen-rune", json!({ "color": "teal" })), of("pen-rune", json!({ "index": 1 }))]);
+    assert_eq!(called(&calls, "pens.delete"), [json!({ "id": "pen-rune" })]);
+}
+
+#[test]
+fn a_new_pen_takes_the_task_it_was_made_for() {
+    let mut rt = app("pens");
+    let calls = agreeing(&mut rt);
+    rt.state.over = Some(Over::CardMenu(task_ref("t-178"), [700.0, 300.0]));
+    settle(&mut rt);
+    choose(&mut rt, "pen", "pen-new");
+    write(&mut rt, "Today");
+    click(&mut rt, "ask/go");
+    assert_eq!(patches(&calls), [("t-178".into(), json!({ "pen": "Today" }))]);
+    assert!(rt.state.over.is_none());
+    click(&mut rt, "pens/inactive");
+    click(&mut rt, "pens/activate/some day");
+    assert_eq!(called(&calls, "pens.update"), [json!({ "id": "pen-later", "patch": { "active": true } })]);
+}
+
+#[test]
+fn a_card_dropped_in_a_lane_goes_in_its_pen_and_its_column() {
+    let mut rt = app("pens-lanes");
+    let calls = agreeing(&mut rt);
+    let (to_x, to_y) = (middle(&rt, &card("t-177")).0, middle(&rt, &card("t-170")).1);
+    drag(&mut rt, &card("t-165"), (to_x, to_y));
+    let patches = patches(&calls);
+    assert_eq!(patches[0], ("t-165".into(), json!({ "pen": "Release" })));
+    assert_eq!((patches[1].0.as_str(), &patches[1].1["status"]), ("t-165", &json!("in_progress")));
+    click(&mut rt, "lane/release/fold");
+    assert!(!cards(&rt).contains(&"t-170".to_owned()));
+}
+
+#[test]
+fn a_stack_is_one_card_until_it_is_spread_and_merges_as_one() {
+    let mut rt = app("stacks");
+    let calls = agreeing(&mut rt);
+    let key = crate::board::Seen::of(&rt.state).stacks[0].key();
+    assert!(!cards(&rt).contains(&"b-6".to_owned()));
+    let stack = format!("stack/{key}");
+    let drag_stack = |rt: &mut Runtime<State>| {
+        let ([x, y, w, _], to) = (element(rt, &stack).rect, middle(rt, "board/queue"));
+        drag_from(rt, &stack, (x + w / 2.0, y + 8.0), to);
+    };
+    drag_stack(&mut rt);
+    assert!(shows(&rt, "The stack can't merge yet") && called(&calls, "tasks.mergeStack").is_empty());
+    for id in ["b-6", "b-7"] {
+        change(&mut rt.state, id, |t| {
+            t.review = None;
+            t.pr_checks = None;
+        });
+    }
+    change(&mut rt.state, "b-8", |t| t.merges_into = None);
+    let calls = agreeing(&mut rt);
+    settle(&mut rt);
+    drag_stack(&mut rt);
+    assert_eq!(rt.state.kanban.error, None);
+    assert_eq!(called(&calls, "tasks.mergeStack"), [json!({ "id": "b-6" })]);
+    click(&mut rt, &format!("stack/{key}/spread"));
+    assert!(cards(&rt).contains(&"b-6".to_owned()) && cards(&rt).contains(&"b-7".to_owned()));
+    assert!(rt.state.open.is_none());
+}
+
+#[test]
+fn a_card_dropped_on_the_reminders_is_asked_when() {
+    let mut rt = app("board");
+    let calls = agreeing(&mut rt);
+    let to = middle(&rt, "board/reminders");
+    drag(&mut rt, &card("t-165"), to);
+    click(&mut rt, "remind/In 1 hour");
+    let (who, patch) = patches(&calls).remove(0);
+    let at = huntaway_client::logic::board::epoch_ms(patch["remind_at"].as_str().unwrap()).unwrap();
+    assert!(who == "t-165" && (at - rt.state.now - 3_600_000).abs() < 60_000, "an hour from now");
+    drag(&mut rt, &card("t-165"), to);
+    click(&mut rt, "remind/At…");
+    assert!(matches!(&rt.state.over, Some(Over::Ask(crate::dialogs::Ask::Reminder(_)))));
+    rt.state.asked.first = rune::TextEdit::new("soon");
+    settle(&mut rt);
+    click(&mut rt, "ask/go");
+    assert_eq!(patches(&calls).len(), 1, "that is no time");
+}
+
+#[test]
+fn a_task_is_deleted_with_its_branch_if_asked() {
+    let mut rt = app("task-beside");
+    let calls = answering(
+        &mut rt,
+        |method| if method == "tasks.delete" { Err(CallError { tag: "NotFound".into(), text: "No task.".into() }) } else { Ok(Value::Null) },
+    );
+    let (x, y) = middle(&rt, &card(TASK));
+    menu_at(&mut rt, x, y);
+    click(&mut rt, "delete");
+    click(&mut rt, "ask/branch");
+    click(&mut rt, "ask/go");
+    assert_eq!(called(&calls, "tasks.delete"), [json!({ "id": TASK, "delete_branch": true })]);
+    assert!(rt.state.over.is_none() && rt.state.open.is_none(), "one that is gone already is deleted too");
+}
+
+#[test]
+fn a_task_moves_to_a_project_of_another_host_with_what_is_attached() {
+    let mut rt = app("board");
+    change(&mut rt.state, "t-178", |t| t.description = "As here.\n\nAttached files:\n- /data/attachments/a1/shot.png".into());
+    let calls = answering(&mut rt, |method| {
+        Ok(match method {
+            "attachments.get" => json!({ "name": "shot.png", "data": "QQ==" }),
+            "attachments.upload" => json!({ "path": "/there/attachments/b2/shot.png" }),
+            "tasks.create" => json!({ "id": "new", "key": "RN-20" }),
+            _ => Value::Null,
+        })
+    });
+    rt.state.over = Some(Over::CardMenu(task_ref("t-178"), [700.0, 300.0]));
+    settle(&mut rt);
+    click(&mut rt, "project");
+    click(&mut rt, &format!("ask/to/{LAPTOP}/p-notes"));
+    click(&mut rt, "ask/go");
+    let made = &called(&calls, "tasks.create")[0]["task"];
+    assert_eq!((&made["project_id"], &made["status"]), (&json!("p-notes"), &json!("todo")));
+    let said = made["description"].as_str().unwrap();
+    assert!(said.contains("/there/attachments/b2/shot.png") && !said.contains("/data/"), "{said}");
+    assert_eq!(called(&calls, "tasks.delete"), [json!({ "id": "t-178" })]);
+    assert_eq!(rt.state.open, Some(TaskRef { host: LAPTOP.into(), id: "new".into() }));
+}
+
+#[test]
+fn what_was_chosen_of_the_board_is_kept() {
+    let mut rt = app("board");
+    click(&mut rt, "view/List");
+    click(&mut rt, "board/sort");
+    click(&mut rt, "sort/cost");
+    let kept = serde_json::to_value(&rt.state.prefs).unwrap();
+    assert_eq!((&kept["view"], &kept["sort"]), (&json!("list"), &json!("cost")));
+    assert_eq!(serde_json::from_value::<crate::prefs::Prefs>(kept).unwrap(), rt.state.prefs);
 }

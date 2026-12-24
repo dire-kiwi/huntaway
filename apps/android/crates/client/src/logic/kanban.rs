@@ -5,6 +5,8 @@ use std::cmp::Reverse;
 use std::sync::Arc;
 
 use super::board::epoch_ms;
+use super::query::{Query, Sort};
+use super::time::is_due;
 use crate::Board;
 use crate::model::{Host, Status, Task};
 
@@ -49,20 +51,20 @@ impl Scope {
     }
 }
 
-/// The cards of each status in their order, the archived left out and counted.
+/// The cards of each status in their order, and the archived ones, the last done first.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Columns {
     cards: Vec<(Status, Vec<Arc<Task>>)>,
-    pub archived: usize,
+    pub archived: Vec<Arc<Task>>,
 }
 
 impl Columns {
     pub fn new(tasks: Vec<Arc<Task>>, now: i64) -> Self {
         let mut cards: Vec<(Status, Vec<Arc<Task>>)> = COLUMNS.into_iter().chain([QUEUE]).map(|s| (s, Vec::new())).collect();
-        let mut archived = 0;
+        let mut archived = Vec::new();
         for t in tasks {
             if is_archived(&t, now) {
-                archived += 1;
+                archived.push(t);
             } else if let Some((_, column)) = cards.iter_mut().find(|(s, _)| *s == t.status) {
                 column.push(t);
             }
@@ -70,7 +72,34 @@ impl Columns {
         for (_, column) in &mut cards {
             column.sort_by(|a, b| a.position.total_cmp(&b.position).then_with(|| a.created_at.cmp(&b.created_at)).then_with(|| a.id.cmp(&b.id)));
         }
+        let done = |t: &Task| t.done_at.clone().unwrap_or_else(|| t.updated_at.clone());
+        archived.sort_by_cached_key(|t| (Reverse(done(t)), t.id.clone()));
         Self { cards, archived }
+    }
+
+    /// What of them a board narrowed to `query` shows, sorted. While `snoozing` a task with a reminder is away until then.
+    pub fn shown(&self, query: &Query, sort: Sort, snoozing: Option<i64>) -> Self {
+        let away = |t: &Task| snoozing.is_some_and(|now| t.remind_at.is_some() && !is_due(t.remind_at.as_deref(), now));
+        let of = |status: Status, cards: &[Arc<Task>]| -> Vec<_> {
+            cards.iter().filter(|t| query.shows_status(status) && query.keeps(t) && !away(t)).cloned().collect()
+        };
+        let sorted = |mut shown: Vec<Arc<Task>>| {
+            sort.apply(&mut shown);
+            shown
+        };
+        Self { cards: self.cards.iter().map(|(status, cards)| (*status, sorted(of(*status, cards)))).collect(), archived: of(Status::Done, &self.archived) }
+    }
+
+    /// Every task, the archived too.
+    pub fn all(&self) -> impl Iterator<Item = &Arc<Task>> {
+        self.cards.iter().flat_map(|(_, cards)| cards).chain(&self.archived)
+    }
+
+    /// Those with a reminder, the soonest first.
+    pub fn reminders(&self, query: &Query) -> Vec<Arc<Task>> {
+        let mut all: Vec<_> = self.all().filter(|t| t.remind_at.is_some() && query.keeps(t)).cloned().collect();
+        all.sort_by_cached_key(|t| (t.remind_at.as_deref().and_then(epoch_ms), t.id.clone()));
+        all
     }
 
     pub fn of(&self, status: Status) -> &[Arc<Task>] {
@@ -216,8 +245,29 @@ mod tests {
             NOW,
         );
         assert_eq!(ids(c.of(Status::Todo)), ["a", "b", "c"]);
-        assert_eq!((ids(c.of(Status::Done)), ids(c.of(QUEUE)), c.archived), (vec!["new"], vec!["q"], 1));
+        assert_eq!((ids(c.of(Status::Done)), ids(c.of(QUEUE)), ids(&c.archived)), (vec!["new"], vec!["q"], vec!["old"]));
         assert!(c.of(Status::InReview).is_empty());
+    }
+
+    #[test]
+    fn a_narrowed_board_has_what_was_asked_for_and_a_reminder_keeps_a_task_away() {
+        let c = Columns::new(
+            vec![
+                task("a", json!({ "position": 1, "title": "Zebra", "starred": true })),
+                task("b", json!({ "position": 2, "title": "Apple" })),
+                task("c", json!({ "position": 3, "title": "Later", "remind_at": iso(NOW + 60_000) })),
+                task("d", json!({ "position": 4, "title": "Now", "remind_at": iso(NOW) })),
+                task("e", json!({ "status": "done", "starred": true })),
+            ],
+            NOW,
+        );
+        let everything = Query::default();
+        assert_eq!(ids(c.shown(&everything, Sort::Manual, Some(NOW)).of(Status::Todo)), ["a", "b", "d"]);
+        assert_eq!(ids(c.shown(&everything, Sort::Title, None).of(Status::Todo)), ["b", "c", "d", "a"]);
+        assert_eq!(ids(&c.reminders(&everything)), ["d", "c"]);
+        let starred = Query { flags: vec![super::super::query::Flag::Starred], statuses: vec![Status::Todo], ..Query::default() };
+        let shown = c.shown(&starred, Sort::Manual, None);
+        assert_eq!((ids(shown.of(Status::Todo)), shown.all().count(), c.all().count()), (vec!["a"], 1, 5));
     }
 
     #[test]

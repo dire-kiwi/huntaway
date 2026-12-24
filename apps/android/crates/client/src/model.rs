@@ -309,6 +309,8 @@ pub struct Task {
     pub stack_title: Option<String>,
     pub stack_description: Option<String>,
     pub stack_pinned: bool,
+    /// The merge of the whole stack that this level is in.
+    pub stack_run: Option<String>,
     /// The tasks that must be merged before its agent starts.
     pub depends_on: Vec<String>,
     pub merging: bool,
@@ -326,6 +328,20 @@ pub struct Task {
     pub last_activity_at: String,
     /// The project whose assistant this thread is.
     pub assistant_project_id: Option<String>,
+}
+
+/// Tasks of a profile that a person keeps together. Those of one name on several hosts are shown as one.
+#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct Pen {
+    pub host_id: String,
+    pub id: String,
+    pub profile_id: String,
+    pub name: String,
+    pub position: f64,
+    pub active: bool,
+    pub thread_id: Option<String>,
+    pub color: Option<String>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Deserialize)]

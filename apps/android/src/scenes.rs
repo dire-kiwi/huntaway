@@ -316,6 +316,7 @@ fn fixture() -> Board {
             project(STUDIO, "p-site", "home", "Website", "WEB"),
         ],
         tasks: tasks.into_iter().map(|t| ((t.host_id.clone(), t.id.clone()), Arc::new(t))).collect(),
+        pens: Vec::new(),
         prompts: vec![
             prompt(
                 STUDIO,

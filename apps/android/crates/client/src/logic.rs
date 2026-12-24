@@ -4,12 +4,15 @@
 pub mod badges;
 pub mod board;
 pub mod connect;
+pub mod graph;
 pub mod kanban;
 pub mod message;
 pub mod pages;
+pub mod pens;
 pub mod query;
 pub mod relations;
 pub mod rows;
+pub mod stacks;
 pub mod thread;
 pub mod time;
 pub mod timeline;

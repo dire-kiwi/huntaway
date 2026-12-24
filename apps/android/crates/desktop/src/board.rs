@@ -1,31 +1,49 @@
 //! The board of columns (apps/web/src/components/board): its header, the cards, and what moving one does.
 
+use std::collections::HashMap;
 use std::f32::consts::FRAC_PI_2;
 use std::rc::Rc;
 use std::sync::Arc;
 
-use huntaway_client::logic::board::{agent_waiting, status_label, unread_in_review};
-use huntaway_client::logic::kanban::{self, Columns, QUEUE, Scope, drop_position, duration, search, time_ago};
+use huntaway_client::logic::board::{agent_waiting, iso, status_label, unread_in_review};
+use huntaway_client::logic::kanban::{self, Columns, QUEUE, Scope, drop_position, duration, is_archived, time_ago};
+use huntaway_client::logic::query::{Query, Sort};
+use huntaway_client::logic::relations::{Stack, stacks};
+use huntaway_client::logic::stacks::{Entry, Merge, entries, merge_check};
 use huntaway_client::logic::thread::held_todos;
+use huntaway_client::logic::time::is_due;
 use huntaway_client::model::{Status, Task};
 use rune::tok::TextStyle;
-use rune::{Align, Cx, DragAutoScroll, El, Key, KeyEvent, PayloadHover, PayloadHoverPhase, PointerPress, Side, TextEdit, Tx, col, el, memo, row, spacer, text};
-use rune_kit::{Menu, MenuItem};
+use rune::{Align, Cx, DragAutoScroll, El, PayloadHover, PayloadHoverPhase, PointerPress, Side, TextEdit, Tx, col, el, memo, row, spacer, text};
+use rune_kit::{Menu, MenuEntry, MenuItem};
 use serde_json::{Value, json};
 
 use crate::badges::{self, Asked as Said};
+use crate::controls::{ROOMY, WIDE, opens};
+use crate::dialogs::{self, Ask, menu_icon};
+use crate::pens::{self, Shows};
+use crate::prefs::View;
+use crate::stack::{self, Dragged};
 use crate::state::{Over, State, TaskRef};
 use crate::theme::{self, type_};
 use crate::ui::{self, Kind, Look};
-use crate::{icons, new_task, sidebar};
+use crate::{controls, graph, icons, list, new_task, sidebar};
 
 pub const HEADER: f32 = 48.0;
 const GAP: f32 = 12.0;
 const EDGE: f32 = 16.0;
 const COLUMN: f32 = 240.0;
 const STRIP: f32 = 40.0;
-/// How many of what a search finds are listed.
-const HITS: usize = 12;
+
+/// Where a card that is dragged would go.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Spot {
+    to: Status,
+    /// The card it would stand before.
+    before: Option<String>,
+    /// The pen whose lane it is in, by its key.
+    lane: Option<String>,
+}
 
 #[derive(Default)]
 pub struct Ui {
@@ -33,22 +51,42 @@ pub struct Ui {
     /// Moves to Done that wait for the host to say whether the task's work is merged, and then to be asked about
     /// ([`Over::Unmerged`]): the last one of each task.
     pub unmerged: Vec<Asked>,
-    /// Where the card that is dragged would go: a column, and the card it would stand before.
-    drop: Option<(Status, Option<String>)>,
-    backlog: bool,
+    pub drop: Option<Spot>,
+    /// The stack whose card is dragged, by its key.
+    pub stack: Option<String>,
+    /// The pen whose tab a card is dragged over, by its key; the empty one for no pen.
+    pub over_pen: Option<String>,
+    /// A card is dragged over the reminders.
+    over_bin: bool,
+    /// What each board is narrowed to.
+    pub queries: HashMap<Scope, Query>,
+    /// The tasks that something is to be done with together.
+    pub picked: Vec<TaskRef>,
+    /// The open submenu of the open menu.
+    pub sub: Option<&'static str>,
     pub search: TextEdit,
     /// Which of what the search found Enter opens.
-    hit: usize,
+    pub hit: usize,
 }
 
 impl Ui {
     /// The board shows another project's tasks.
     pub fn left(&mut self) {
-        *self = Self { backlog: self.backlog, unmerged: std::mem::take(&mut self.unmerged), ..Self::default() };
+        let (unmerged, queries) = (std::mem::take(&mut self.unmerged), std::mem::take(&mut self.queries));
+        *self = Self { unmerged, queries, ..Self::default() };
     }
 
     pub fn leave_search(&mut self) {
         (self.search, self.hit) = (TextEdit::default(), 0);
+    }
+
+    pub fn is_over(&self, to: Status, lane: Option<&str>) -> bool {
+        self.drop.as_ref().is_some_and(|at| at.to == to && at.lane.as_deref() == lane)
+    }
+
+    /// The card that is dragged would stand before `t`.
+    pub fn goes_before(&self, t: &Task) -> bool {
+        self.drop.as_ref().is_some_and(|at| at.before.as_ref() == Some(&t.id))
     }
 }
 
@@ -63,11 +101,13 @@ pub struct Move {
     pub resolution: Option<&'static str>,
     /// Even with its todos open.
     pub anyway: bool,
+    /// It was taken from the reminders: it has none any more.
+    pub wakes: bool,
 }
 
 impl Move {
     pub fn to(task: TaskRef, to: Status) -> Self {
-        Self { task, to, before: None, resolution: None, anyway: false }
+        Self { task, to, before: None, resolution: None, anyway: false, wakes: false }
     }
 }
 
@@ -97,27 +137,72 @@ impl PartialEq for Asked {
 /// How a task ends, and what that is called.
 const ENDS: [(&str, &str); 3] = [("done", "Done"), ("not_done", "Not done"), ("wont_fix", "Won't fix")];
 
-/// The cards of the board's scope, as its columns have them.
-fn columns(s: &State) -> Columns {
-    Columns::new(s.scope().map_or_else(Vec::new, |scope| scope.tasks(&s.board)), s.now)
+/// The cards of the board that is shown: all there are, and what is left of them.
+pub struct Seen {
+    pub all: Columns,
+    pub shown: Columns,
+    pub query: Query,
+    /// Those of the columns; none where each level has its own card anyway.
+    pub stacks: Rc<[Arc<Stack>]>,
+    entries: Vec<(Status, Vec<Entry>)>,
+    pub tabs: Vec<huntaway_client::logic::pens::Tab>,
+    pub shows: Shows,
 }
 
-/// The column `m` goes to without the moved card, and the place it would take there.
+impl Seen {
+    pub fn of(s: &State) -> Self {
+        let mut tasks = s.scope().map_or_else(Vec::new, |scope| scope.tasks(&s.board));
+        let (tabs, shows) = pens::shown(s);
+        match &shows {
+            Shows::All => {}
+            Shows::Pen(i) => tasks.retain(|t| tabs[*i].has(t)),
+            Shows::Lanes(lanes) => tasks.retain(|t| lanes.iter().any(|i| tabs[*i].has(t))),
+        }
+        let columns = s.prefs.view == View::Board;
+        let mut found = if columns && !matches!(shows, Shows::Lanes(_)) { stacks(&tasks) } else { Vec::new() };
+        found.sort_by_cached_key(Stack::key);
+        let found: Rc<[Arc<Stack>]> = found.into_iter().map(Arc::new).collect();
+        let (query, sort) = (s.query(), s.prefs.sort);
+        let all = Columns::new(tasks, s.now);
+        let shown = all.shown(&query, sort, columns.then_some(s.now));
+        let gathered: Vec<_> = found.iter().filter(|st| s.prefs.gathers(st)).cloned().collect();
+        let entries = entries(&shown, &gathered, &query, sort, s.now);
+        Self { all, shown, query, stacks: found, entries, tabs, shows }
+    }
+
+    fn entries(&self, status: Status) -> &[Entry] {
+        self.entries.iter().find(|(at, _)| *at == status).map_or(&[], |(_, all)| all)
+    }
+}
+
+/// The column `m` goes to without the moved card, and the place it would take there: before the card it was dropped on,
+/// else after the last one that is shown.
 fn place(s: &State, m: &Move) -> (Vec<Arc<Task>>, usize) {
-    let column: Vec<_> = columns(s).of(m.to).iter().filter(|t| TaskRef::of(t) != m.task).cloned().collect();
-    let at = m.before.as_ref().and_then(|id| column.iter().position(|t| t.id == *id)).unwrap_or(column.len());
+    let seen = Seen::of(s);
+    let column: Vec<_> = seen.all.of(m.to).iter().filter(|t| TaskRef::of(t) != m.task).cloned().collect();
+    let at = |id: &str| column.iter().position(|t| t.id == id);
+    let last = seen.entries(m.to).iter().rev().map(|e| &e.task).find(|t| TaskRef::of(t) != m.task);
+    let at = m.before.as_deref().and_then(at).or_else(|| last.and_then(|t| at(&t.id)).map(|i| i + 1)).unwrap_or(column.len());
     (column, at)
+}
+
+/// `t` left the board for the archive, and a move to Done brings it back.
+fn comes_back(s: &State, t: &Task, to: Status) -> bool {
+    to == Status::Done && is_archived(t, s.now)
 }
 
 /// Moves a card, after asking about what the move would leave undone.
 pub fn start(s: &mut State, m: Move) {
     s.over = None;
     let Some(task) = s.task(&m.task).cloned() else { return };
-    let stays = task.status == m.to;
+    let stays = task.status == m.to && !comes_back(s, &task, m.to);
     if m.before.as_ref() == Some(&task.id) || (stays && m.resolution.is_some_and(|r| task.resolution.as_deref() == Some(r))) {
         return;
     }
-    if stays && m.resolution.is_none() {
+    if stays && m.resolution.is_none() && !m.wakes {
+        if s.prefs.sort != Sort::Manual {
+            return;
+        }
         let (column, at) = place(s, &m);
         let (position, moves) = drop_position(&column, at);
         let between =
@@ -126,6 +211,7 @@ pub fn start(s: &mut State, m: Move) {
             return;
         }
     }
+    s.kanban.error = None;
     s.kanban.unmerged.retain(|asked| asked.to.task != m.task);
     if !m.anyway && !held_todos(&task, m.to).is_empty() {
         s.over = Some(Over::Held(m));
@@ -159,7 +245,14 @@ pub fn start(s: &mut State, m: Move) {
 fn go(s: &mut State, m: &Move) {
     let Some(task) = s.task(&m.task).cloned() else { return };
     let mut patch = json!({ "status": m.to });
-    if task.status != m.to || m.resolution.is_none() {
+    let back = comes_back(s, &task, m.to);
+    if back {
+        patch["done_at"] = iso(crate::now()).into();
+    }
+    if m.wakes {
+        patch["remind_at"] = Value::Null;
+    }
+    if back || task.status != m.to || m.resolution.is_none() {
         let (column, at) = place(s, m);
         let (position, moves) = drop_position(&column, at);
         patch["position"] = position.into();
@@ -181,12 +274,12 @@ fn go(s: &mut State, m: &Move) {
     s.when(moved, move |s, answer, _| match answer {
         Err(why) => s.kanban.error = Some(why.text),
         Ok(_) if starts => call(s, &task.host_id, "tasks.send", json!({ "id": task.id, "text": "" })),
-        Ok(_) => {}
+        Ok(_) => s.reread(&["git.mergeWork"]),
     });
 }
 
 /// A call whose refusal is said over the board.
-fn call(s: &mut State, host: &str, method: &str, payload: Value) {
+pub fn call(s: &mut State, host: &str, method: &str, payload: Value) {
     let Some(client) = s.client.clone() else { return };
     s.when(client.call(host, method, payload), |s, answer, _| {
         if let Err(why) = answer {
@@ -196,17 +289,77 @@ fn call(s: &mut State, host: &str, method: &str, payload: Value) {
 }
 
 pub fn view(s: &State, width: f32, cx: &mut Cx<State>) -> El {
-    let columns = columns(s);
+    let seen = Seen::of(s);
     let error = s.kanban.error.as_ref().map(|why| ui::error_bar("board/error", why, |s| s.kanban.error = None));
     let body = match s.scope() {
         None if s.board.loaded => col().w_full().grow(1.0).center().child(ui::prose("This board has no profile yet.").w(280.0)),
         None => col().w_full().grow(1.0).center().child(ui::spinner(22.0, theme::accent())),
-        Some(_) => kanban_view(s, &columns, width, cx).key("board/columns"),
+        Some(_) => match (s.prefs.view, &seen.shows) {
+            (View::List, _) => list::view(s, &seen, width),
+            (View::Graph, _) => graph::view(s, &seen, width),
+            (View::Board, Shows::Lanes(lanes)) => lanes_view(s, &seen, lanes, width),
+            (View::Board, _) => kanban_view(s, &seen, width, cx).key("board/columns"),
+        },
     };
-    col().w(width).h_full().fill(theme::bg()).child(header(s, &columns, width)).child(ui::line()).children(error).child(body)
+    let controls = (width < WIDE && s.scope().is_some())
+        .then(|| row().key("board/controls").w_full().items_center().gap(6.0).px(20.0).py(6.0).children(controls::query_controls(s, &seen.query)));
+    col()
+        .w(width)
+        .h_full()
+        .fill(theme::bg())
+        .child(header(s, &seen, width))
+        .child(ui::line())
+        .children(controls)
+        .children(controls::chips(s, &seen))
+        .children(pens::bar(s, &seen))
+        .children(error)
+        .child(body)
+        .children(picked_bar(s))
 }
 
-fn header(s: &State, columns: &Columns, width: f32) -> El {
+/// What is done with the tasks that are picked.
+fn picked_bar(s: &State) -> Option<El> {
+    let first = s.kanban.picked.first()?.clone();
+    let count = s.kanban.picked.len();
+    let pen = ui::button("picked-menu-trigger", "Pen", Kind::Secondary, Look { icon: Some(&icons::FENCE), ..Look::default() });
+    let pen = pen.on_press(move |s: &mut State| {
+        s.kanban.sub = None;
+        s.over = Some(Over::Picked(first.clone()));
+    });
+    let clear = ui::button("picked/clear", "Clear", Kind::Ghost, Look::default()).on_press(|s: &mut State| s.kanban.picked.clear());
+    let said = text(format!("{count} task{} picked", if count == 1 { "" } else { "s" })).font(type_::SMALL).color(theme::fg());
+    Some(
+        row()
+            .key("picked")
+            .w_full()
+            .items_center()
+            .gap(8.0)
+            .px(20.0)
+            .py(8.0)
+            .fill(theme::panel())
+            .child(said)
+            .child(text("Ctrl+click picks more, Escape clears").font(type_::FAINT).color(theme::faint()))
+            .child(spacer())
+            .child(pen)
+            .child(clear),
+    )
+}
+
+/// The pens that the picked tasks can go in.
+pub fn picked_menu(s: &State, first: &TaskRef, layer: &mut Vec<El>) {
+    let mut menu =
+        Menu::new("picked-menu").label("Pen").open(true).min_width(200.0).focus_return("picked-menu-trigger").on_close_tx(|s: &mut State, _: &mut Tx| {
+            if matches!(s.over, Some(Over::Picked(_))) {
+                s.over = None;
+            }
+        });
+    for item in pens::menu_items(s, first) {
+        menu = menu.item(item);
+    }
+    menu.build_overlay(&ui::kit(), layer);
+}
+
+fn header(s: &State, seen: &Seen, width: f32) -> El {
     let title = match s.scope() {
         Some(Scope::Project { host, id }) => s.board.projects.iter().find(|p| p.host_id == host && p.id == id).map(|p| {
             let path = text(p.repo_path.clone()).font(TextStyle::new(11.5, 400.0).mono()).color(theme::faint()).shrink().truncate_head();
@@ -225,34 +378,9 @@ fn header(s: &State, columns: &Columns, width: f32) -> El {
         let name = text(name).role("heading").font(type_::TITLE).color(theme::fg()).truncate();
         row().key("title").w(0.0).grow(1.0).items_center().gap(10.0).child(mark).child(name).children((width > 760.0).then_some(more))
     });
-    let ready = columns.of(QUEUE).len();
-    let over = s.kanban.drop.as_ref().is_some_and(|(to, _)| *to == QUEUE);
-    let queue = ui::tap("board/queue", format!("Ready for merge, {ready}"))
-        .h(28.0)
-        .px(8.0)
-        .gap(6.0)
-        .radius(6.0)
-        .fill(if over { theme::accent().alpha(0.1) } else { theme::panel() })
-        .border(1.0, if over { theme::accent().alpha(0.6) } else { theme::line() })
-        .hover(theme::hover())
-        .child(ui::status_icon(QUEUE, 13.0))
-        .child(text("Ready for merge").font(type_::BUTTON).color(theme::muted()))
-        .child(text(ready.to_string()).font(TextStyle::new(12.0, 400.0)).color(theme::faint()))
-        .on_press(|s: &mut State| s.over = if s.over == Some(Over::Queue) { None } else { Some(Over::Queue) });
-    let find = ui::input("board/search", "Search tasks", "Search tasks", &s.kanban.search)
-        .single_line()
-        .font(TextStyle::new(12.5, 400.0))
-        .min_h(28.0)
-        .h(28.0)
-        .pt(7.0)
-        .pb(3.0)
-        .pl(28.0)
-        .radius(6.0)
-        .fill(theme::panel())
-        .on_edit(|s: &mut State| &mut s.kanban.search)
-        .on_input_change(|s: &mut State, _: &mut Tx| s.kanban.hit = 0)
-        .on_submit(|s: &mut State, tx: &mut Tx| open_hit(s, s.kanban.hit, tx));
-    let find = el().w(192.0).on_key_preview(search_key).child(find).child(el().absolute(8.0, 7.5).child(ui::icon(&icons::SEARCH, 13.0, theme::faint())));
+    let board = s.prefs.view == View::Board && s.scope().is_some();
+    let bins = if board { vec![reminders_button(s, seen, width), queue_button(s, seen, width)] } else { Vec::new() };
+    let controls = if width >= WIDE && s.scope().is_some() { controls::query_controls(s, &seen.query) } else { Vec::new() };
     let new = ui::button("board/new", "New task", Kind::Primary, Look { icon: Some(&icons::PLUS), ..Look::default() })
         .on_press(|s: &mut State, tx: &mut Tx| new_task::open(s, Status::Todo, tx));
     row()
@@ -263,79 +391,64 @@ fn header(s: &State, columns: &Columns, width: f32) -> El {
         .gap(6.0)
         .px(20.0)
         .children(title.or_else(|| Some(spacer().key("title"))))
-        .child(target(queue, QUEUE, None))
-        .child(find)
+        .children(bins)
+        .children(controls)
+        .children((!seen.stacks.is_empty()).then(|| controls::stacks_switch(s, width)))
+        .child(controls::view_toggle(s, width))
         .child(new)
 }
 
-fn hits(s: &State) -> Vec<Arc<Task>> {
-    s.scope().map_or_else(Vec::new, |scope| search(&s.board, &scope, &s.kanban.search.text, s.now))
+fn bin(key: &str, title: &str, mark: El, words: Option<&str>, count: usize, hot: bool) -> El {
+    ui::tap(key, title)
+        .h(28.0)
+        .px(8.0)
+        .gap(6.0)
+        .radius(6.0)
+        .fill(if hot { theme::accent().alpha(0.1) } else { theme::panel() })
+        .border(1.0, if hot { theme::accent().alpha(0.6) } else { theme::line() })
+        .hover(theme::hover())
+        .help(title)
+        .child(mark)
+        .children(words.map(|w| text(w.to_owned()).font(type_::BUTTON).color(theme::muted())))
+        .child(text(count.to_string()).font(TextStyle::new(12.0, 400.0)).color(if count > 0 { theme::fg() } else { theme::faint() }))
 }
 
-/// The arrows go through what the search found, and Escape leaves it.
-fn search_key(s: &mut State, k: &KeyEvent, tx: &mut Tx) -> bool {
-    let last = hits(s).len().min(HITS).saturating_sub(1);
-    match k.key {
-        Key::Down => s.kanban.hit = (s.kanban.hit + 1).min(last),
-        Key::Up => s.kanban.hit = s.kanban.hit.saturating_sub(1),
-        Key::Escape => {
-            s.kanban.leave_search();
-            tx.blur();
-        }
-        _ => return false,
-    }
-    true
+fn queue_button(s: &State, seen: &Seen, width: f32) -> El {
+    let ready: usize = seen.entries(QUEUE).iter().map(|e| e.stack.as_ref().map_or(1, |st| st.open().count())).sum();
+    let mark = ui::status_icon(QUEUE, 13.0);
+    let button =
+        bin("board/queue", &format!("Ready for merge, {ready}"), mark, (width > 760.0).then_some("Ready for merge"), ready, s.kanban.is_over(QUEUE, None));
+    target(button.on_press(opens(Over::Queue)), QUEUE, None, None)
 }
 
-fn open_hit(s: &mut State, at: usize, tx: &mut Tx) {
-    if let Some(t) = hits(s).get(at) {
-        let t = TaskRef::of(t);
-        tx.blur();
-        s.open_task(t);
-    }
+/// The tasks that wait for their reminder. A card that is dropped on it is asked when to remind of it.
+fn reminders_button(s: &State, seen: &Seen, width: f32) -> El {
+    let all = seen.all.reminders(&seen.query);
+    let due = all.iter().filter(|t| is_due(t.remind_at.as_deref(), s.now)).count();
+    let ink = if due > 0 { theme::amber() } else { theme::muted() };
+    let mark = ui::icon(if due > 0 { &icons::BELL_RING } else { &icons::BELL }, 13.0, ink);
+    let title = if due > 0 { format!("Reminders, {}, {due} due", all.len()) } else { format!("Reminders, {}", all.len()) };
+    bin("board/reminders", &title, mark, (width >= ROOMY).then_some("Reminders"), all.len(), s.kanban.over_bin)
+        .on_press(opens(Over::Reminders))
+        .accepts_payload(|_: &State, p| p.is::<TaskRef>())
+        .on_payload_hover(|s: &mut State, h: &PayloadHover, _: &mut Tx| s.kanban.over_bin = h.phase() != PayloadHoverPhase::Leave)
+        .on_payload_drop_as(|s: &mut State, t: &TaskRef, _, _: &mut Tx| {
+            s.kanban.over_bin = false;
+            s.over = Some(Over::Remind(t.clone()));
+        })
 }
 
-/// What the search found, under its field.
-pub fn found(s: &State) -> Option<El> {
-    if s.kanban.search.text.trim().is_empty() {
-        return None;
-    }
-    let found = hits(s);
-    let more = found.len().saturating_sub(HITS);
-    let line = |(i, t): (usize, &Arc<Task>)| {
-        let on = i == s.kanban.hit;
-        ui::tap(format!("hit/{}/{}", t.host_id, t.id), format!("{} {}", t.key, t.title))
-            .a11y_selected(on)
-            .w_full()
-            .gap(8.0)
-            .px(8.0)
-            .h(30.0)
-            .radius(6.0)
-            .fill(if on { theme::raised() } else { rune::Color::TRANSPARENT })
-            .hover(theme::hover())
-            .child(ui::status_icon(t.status, 13.0))
-            .child(text(t.key.clone()).font(type_::KEY).color(theme::faint()))
-            .child(text(t.title.clone()).font(type_::NAV).color(theme::fg()).w(0.0).grow(1.0).truncate())
-            .on_press(move |s: &mut State, tx: &mut Tx| open_hit(s, i, tx))
-    };
-    let small = |said: String| text(said).font(type_::SMALL).color(theme::faint()).px(8.0).py(6.0);
-    let body = ui::popover("board/found", "board/search", Side::Bottom, Align::End, 420.0)
-        .role("listbox")
-        .label("Tasks found")
-        .children(found.iter().take(HITS).enumerate().map(line))
-        .children(found.is_empty().then(|| small("No task matches.".into()).key("none")))
-        .children((more > 0).then(|| small(format!("{more} more")).key("more")));
-    Some(body)
-}
-
-/// Takes the cards that are dropped on `e`: before the card `before`, or at the end of the column.
-fn target(e: El, to: Status, before: Option<(String, Option<String>)>) -> El {
-    let at = before.clone();
-    e.accepts_payload(|_: &State, p| p.is::<TaskRef>())
+/// Takes the cards that are dropped on `e`: before the card `before`, or at the end of the column. In the lane of a pen
+/// they go in that pen too.
+pub fn target(e: El, to: Status, lane: Option<&Rc<(String, String)>>, before: Option<(String, Option<String>)>) -> El {
+    let (at, over, into) = (before.clone(), lane.cloned(), lane.cloned());
+    let shape = e
+        .accepts_payload(|_: &State, p| p.is::<TaskRef>() || p.is::<Dragged>())
         .on_payload_hover(move |s: &mut State, h: &PayloadHover, _: &mut Tx| {
+            let placed = s.prefs.sort == Sort::Manual && s.kanban.stack.is_none();
             let now = match (h.phase(), h.point()) {
                 (PayloadHoverPhase::Leave, _) | (_, None) => None,
-                (_, Some(p)) => Some((to, side(&at, p.y, p.h))),
+                (_, Some(p)) => Some(Spot { to, before: side(&at, p.y, p.h).filter(|_| placed), lane: over.as_ref().map(|l| l.0.clone()) }),
             };
             if s.kanban.drop != now {
                 s.kanban.drop = now;
@@ -343,8 +456,19 @@ fn target(e: El, to: Status, before: Option<(String, Option<String>)>) -> El {
         })
         .on_payload_drop_as(move |s: &mut State, t: &TaskRef, p, _: &mut Tx| {
             s.kanban.drop = None;
-            start(s, Move { before: side(&before, p.y, p.h), ..Move::to(t.clone(), to) });
-        })
+            if let Some(lane) = &into {
+                pens::put(s, std::slice::from_ref(t), Some(&lane.1));
+            }
+            let wakes = s.prefs.view == View::Board && s.task(t).is_some_and(|t| t.remind_at.is_some() && !is_due(t.remind_at.as_deref(), s.now));
+            let before = side(&before, p.y, p.h).filter(|_| s.prefs.sort == Sort::Manual);
+            start(s, Move { before, wakes, ..Move::to(t.clone(), to) });
+        });
+    shape.on_payload_drop_as(move |s: &mut State, of: &Dragged, _, _: &mut Tx| {
+        (s.kanban.drop, s.kanban.stack) = (None, None);
+        if to == QUEUE {
+            stack::merge(s, &of.0);
+        }
+    })
 }
 
 /// The card a drop at `y` of a card `h` high goes before: this one from its upper half, the next one from its lower.
@@ -361,29 +485,48 @@ fn as_strip(status: Status, count: usize, backlog_open: bool) -> bool {
     }
 }
 
-fn kanban_view(s: &State, columns: &Columns, width: f32, cx: &mut Cx<State>) -> El {
-    let strip = |status| as_strip(status, columns.of(status).len(), s.kanban.backlog);
-    let strips = kanban::COLUMNS.into_iter().filter(|c| strip(*c)).count() as f32;
-    let wide = kanban::COLUMNS.len() as f32 - strips;
-    let room = width - 2.0 * EDGE - GAP * (wide + strips - 1.0) - STRIP * strips;
-    let each = (room / wide).floor().max(COLUMN);
+/// How wide a column is, with so many of them folded.
+fn column_width(width: f32, strips: usize) -> f32 {
+    let (all, strips) = (kanban::COLUMNS.len() as f32, strips as f32);
+    let room = width - 2.0 * EDGE - GAP * (all - 1.0) - STRIP * strips;
+    (room / (all - strips)).floor().max(COLUMN)
+}
+
+/// The columns that a filter leaves.
+fn shown_columns(seen: &Seen) -> Vec<Status> {
+    kanban::COLUMNS.into_iter().filter(|c| seen.query.shows_status(*c)).collect()
+}
+
+fn shape_of(status: Status, over: bool) -> El {
+    col()
+        .key(format!("column/{}", status_label(status)))
+        .role("group")
+        .label(status_label(status))
+        .radius(12.0)
+        .fill(if over { theme::tint(theme::panel(), theme::accent(), 0.03) } else { theme::column() })
+        .border(1.0, if over { theme::accent().alpha(0.4) } else { theme::line().alpha(0.7) })
+}
+
+fn kanban_view(s: &State, seen: &Seen, width: f32, cx: &mut Cx<State>) -> El {
     let _ = cx;
-    let all = kanban::COLUMNS.into_iter().map(|status| {
-        let cards = columns.of(status);
-        let over = s.kanban.drop.as_ref().is_some_and(|(to, _)| *to == status);
-        let shape = col()
-            .key(format!("column/{}", status_label(status)))
-            .role("group")
-            .label(status_label(status))
-            .h_full()
-            .radius(12.0)
-            .fill(if over { theme::tint(theme::panel(), theme::accent(), 0.03) } else { theme::column() })
-            .border(1.0, if over { theme::accent().alpha(0.4) } else { theme::line().alpha(0.7) });
+    let columns = shown_columns(seen);
+    let strip = |status| as_strip(status, seen.entries(status).len(), s.prefs.backlog || seen.query.shows_only(status));
+    let strips = columns.iter().filter(|c| strip(**c)).count() + kanban::COLUMNS.len() - columns.len();
+    let each = if columns.len() == kanban::COLUMNS.len() {
+        column_width(width, strips)
+    } else {
+        let folded = columns.iter().filter(|c| strip(**c)).count() as f32;
+        let wide = (columns.len() as f32 - folded).max(1.0);
+        ((width - 2.0 * EDGE - GAP * (columns.len() as f32 - 1.0) - STRIP * folded) / wide).floor().clamp(COLUMN, 420.0)
+    };
+    let all = columns.into_iter().map(|status| {
+        let cards = seen.entries(status);
+        let shape = shape_of(status, s.kanban.is_over(status, None)).h_full();
         if strip(status) {
-            return target(shape.w(STRIP).child(strip_view(status, cards.len())), status, None);
+            return target(shape.w(STRIP).child(strip_view(status, cards.len())), status, None, None);
         }
-        let archived = if status == Status::Done { columns.archived } else { 0 };
-        target(shape.w(each).child(column_head(status, cards.len())).child(cards_view(s, status, cards, archived, each)), status, None)
+        let body = shape.w(each).child(column_head(status, cards.len())).children(refused_stack(s, status)).child(cards_view(s, seen, status, each));
+        target(body, status, None, None)
     });
     row()
         .w_full()
@@ -395,6 +538,95 @@ fn kanban_view(s: &State, columns: &Columns, width: f32, cx: &mut Cx<State>) -> 
         .child(row().h_full().gap(GAP).padding(EDGE).children(all))
 }
 
+/// Why the stack that is dragged over a column can't go there.
+fn refused_stack(s: &State, status: Status) -> Option<El> {
+    let key = s.kanban.stack.as_ref().filter(|_| s.kanban.is_over(status, None))?;
+    let why = if status == QUEUE {
+        match merge_check(&s.board, &stack::by_key(s, key)?) {
+            Merge::Ready => return None,
+            Merge::No { why, .. } => format!("The stack can't merge yet. {why}"),
+        }
+    } else {
+        "A gathered stack only moves to Ready for merge, which merges it. Spread it to move one of its levels.".into()
+    };
+    let said = text(why).font(type_::SMALL).color(theme::amber_ink()).w_full().wrap();
+    Some(
+        row()
+            .key("refused")
+            .w_full()
+            .px(8.0)
+            .pt(4.0)
+            .child(row().w_full().px(8.0).py(6.0).radius(6.0).border(1.0, theme::status(Status::NeedsAttention).alpha(0.4)).child(said)),
+    )
+}
+
+/// A row of columns for each pen.
+fn lanes_view(s: &State, seen: &Seen, lanes: &[usize], width: f32) -> El {
+    let columns = shown_columns(seen);
+    let strip = |status| as_strip(status, seen.shown.of(status).len(), s.prefs.backlog);
+    let each = column_width(width, columns.iter().filter(|c| strip(**c)).count());
+    let heads = columns.iter().map(|status| {
+        let (status, count) = (*status, seen.shown.of(*status).len());
+        let shape = row().key(format!("lanes/{}", status_label(status))).h(38.0).radius(12.0).fill(theme::column()).border(1.0, theme::line().alpha(0.7));
+        if strip(status) {
+            let opens = status == Status::Backlog;
+            let mark = ui::tap(format!("column/{}/open", status_label(status)), status_label(status))
+                .center()
+                .size(STRIP, 36.0)
+                .help(format!("{}: {count}", status_label(status)));
+            let mark = mark.child(ui::status_icon(status, 14.0));
+            return shape.w(STRIP).child(if opens { mark.on_press(|s: &mut State| s.prefer(|p| p.backlog = true)) } else { mark });
+        }
+        shape.w(each).child(column_head(status, count).pt(0.0).h(36.0))
+    });
+    let lane = |i: &usize| {
+        let tab = &seen.tabs[*i];
+        let of = Rc::new((tab.key.clone(), tab.name.clone()));
+        let open = !pens::is_folded(s, &tab.key);
+        let tasks = |status: Status| seen.shown.of(status).iter().filter(|t| tab.has(t)).cloned().collect::<Vec<_>>();
+        let count: usize = columns.iter().map(|c| tasks(*c).len()).sum();
+        let key = tab.key.clone();
+        let head = ui::tap(format!("lane/{}/fold", tab.key), format!("The {} pen", tab.name))
+            .a11y_selected(open)
+            .h(26.0)
+            .gap(6.0)
+            .px(4.0)
+            .child(ui::icon(if open { &icons::CHEVRON_DOWN } else { &icons::CHEVRON_RIGHT }, 13.0, theme::faint()))
+            .child(ui::icon(&icons::FENCE, 13.0, pens::color(tab.color)))
+            .child(text(tab.name.clone()).font(TextStyle::new(12.5, 500.0)).color(theme::fg()))
+            .child(text(count.to_string()).font(TextStyle::new(12.0, 400.0)).color(theme::faint()))
+            .on_press(move |s: &mut State| pens::fold(s, &key));
+        let row_ = open.then(|| {
+            row().gap(GAP).items_stretch().children(columns.iter().map(|status| {
+                let (status, tasks) = (*status, tasks(*status));
+                let shape = shape_of(status, s.kanban.is_over(status, Some(&tab.key))).min_h(56.0);
+                if strip(status) {
+                    let count = text(tasks.len().to_string()).font(TextStyle::new(12.0, 400.0)).color(theme::faint());
+                    return target(shape.w(STRIP).items_center().pt(8.0).child(count), status, Some(&of), None);
+                }
+                let ends =
+                    s.kanban.is_over(status, Some(&tab.key)) && s.kanban.drop.as_ref().is_some_and(|at| at.before.is_none()) && s.prefs.sort == Sort::Manual;
+                let slots = tasks.iter().enumerate().map(|(i, t)| {
+                    let before = s.kanban.is_over(status, Some(&tab.key)) && s.kanban.goes_before(t);
+                    let slot = col()
+                        .key(format!("{}/{}", t.host_id, t.id))
+                        .w_full()
+                        .gap(8.0)
+                        .children(before.then(|| drop_line(status).key("before")))
+                        .child(card(s, t, each - 16.0));
+                    target(slot, status, Some(&of), Some((t.id.clone(), tasks.get(i + 1).map(|t| t.id.clone()))))
+                });
+                let shape = shape.w(each).padding(8.0).gap(8.0).children(slots).children(ends.then(|| drop_line(status).key("after")));
+                target(shape, status, Some(&of), None)
+            }))
+        });
+        col().key(format!("lane/{}", tab.key)).gap(6.0).child(head).children(row_)
+    };
+    let nothing = lanes.is_empty().then(|| dialogs::hint(pens::no_lanes(s)).key("no-lanes"));
+    let body = col().gap(12.0).padding(EDGE).child(row().key("heads").gap(GAP).children(heads)).children(nothing).children(lanes.iter().map(lane));
+    ui::scroller("board/lanes").grow(1.0).scroll_drag_auto_scroll(DragAutoScroll::new(36.0, 700.0)).child(row().w_full().scroll_x().child(body))
+}
+
 fn column_head(status: Status, count: usize) -> El {
     let label = status_label(status);
     let adds = matches!(status, Status::Backlog | Status::Todo).then(|| {
@@ -402,7 +634,7 @@ fn column_head(status: Status, count: usize) -> El {
             .on_press(move |s: &mut State, tx: &mut Tx| new_task::open(s, status, tx))
     });
     let folds = (status == Status::Backlog)
-        .then(|| ui::icon_button("column/fold", "Collapse the backlog", &icons::CHEVRON_LEFT, 24.0).on_press(|s: &mut State| s.kanban.backlog = false));
+        .then(|| ui::icon_button("column/fold", "Collapse the backlog", &icons::CHEVRON_LEFT, 24.0).on_press(|s: &mut State| s.prefer(|p| p.backlog = false)));
     row()
         .key("head")
         .w_full()
@@ -441,7 +673,7 @@ fn strip_view(status: Status, count: usize) -> El {
         .child(name);
     let shape = shape.w_full().h_full().items_start().radius(12.0).help(title).child(body);
     match status {
-        Status::Backlog => shape.on_press(|s: &mut State| s.kanban.backlog = true),
+        Status::Backlog => shape.on_press(|s: &mut State| s.prefer(|p| p.backlog = true)),
         Status::Todo => shape.on_press(|s: &mut State, tx: &mut Tx| new_task::open(s, Status::Todo, tx)),
         _ => shape,
     }
@@ -451,55 +683,71 @@ fn drop_line(status: Status) -> El {
     el().w_full().h(2.0).radius(1.0).fill(theme::status(status))
 }
 
-fn cards_view(s: &State, status: Status, cards: &[Arc<Task>], archived: usize, width: f32) -> El {
-    let cards: Rc<[Arc<Task>]> = cards.into();
+/// What a card in a column stands under and in: its pen, and its level of a stack that is spread.
+fn dressed(s: &State, t: &Arc<Task>, stacks: &[Arc<Stack>], labelled: bool, width: f32) -> El {
+    let pen = labelled.then(|| pens::label(s, t)).flatten();
+    let spread = stacks.iter().find(|st| st.has(t) && !s.prefs.gathers(st));
+    let card = card(s, t, width);
+    let card = match spread {
+        Some(of) => el().w_full().pt(10.0).child(card).child(stack::mark(of, t).pin(Some(1.0), Some(8.0), None, None)),
+        None => card,
+    };
+    col().w_full().children(pen).child(card)
+}
+
+fn cards_view(s: &State, seen: &Seen, status: Status, width: f32) -> El {
+    let cards: Rc<[Entry]> = seen.entries(status).into();
     let count = cards.len();
     let keys = cards.clone();
-    let before = s.kanban.drop.as_ref().filter(|(to, _)| *to == status).map(|(_, before)| before.clone());
-    let end = before == Some(None);
+    let stacks = seen.stacks.clone();
+    let labelled = seen.shows == Shows::All;
+    let before = s.kanban.drop.as_ref().filter(|at| at.to == status && s.kanban.stack.is_none()).map(|at| at.before.clone());
+    let end = before == Some(None) && s.prefs.sort == Sort::Manual;
     let list = col().key("cards").w_full().growth(rune::el::GrowthSpec::default()).virtual_rows(
         count,
         84.0,
-        move |_: &State, i| format!("{}/{}", keys[i].host_id, keys[i].id).into(),
+        move |_: &State, i| keys[i].stack.as_ref().map_or_else(|| format!("{}/{}", keys[i].task.host_id, keys[i].task.id), |st| st.key()).into(),
         move |s: &State, i| {
-            let t = &cards[i];
+            let Entry { task: t, stack, hidden } = &cards[i];
             let here = before.as_ref().is_some_and(|b| b.as_ref() == Some(&t.id));
             let after = end && i + 1 == count;
-            let next = cards.get(i + 1).map(|t| t.id.clone());
+            let next = cards.get(i + 1).map(|e| e.task.id.clone());
             let line = |on: bool| on.then(|| drop_line(status));
+            let card = match stack {
+                Some(of) => stack::card(s, of, *hidden, width - 16.0),
+                None => dressed(s, t, &stacks, labelled, width - 16.0),
+            };
             let slot = col()
                 .w_full()
                 .px(8.0)
                 .pb(8.0)
                 .children(line(here).map(|l| l.key("before").mb(8.0)))
-                .child(card(s, t, width - 16.0))
+                .child(card)
                 .children(line(after).map(|l| l.key("after").mt(8.0)));
-            target(slot, status, Some((t.id.clone(), next)))
+            target(slot, status, None, Some((t.id.clone(), next)))
         },
     );
     let nothing = (count == 0).then(|| {
         let said = match status {
+            _ if !seen.all.of(status).is_empty() => "No matching tasks",
             Status::InProgress => "Drop a task here to start its agent",
-            QUEUE => "Drop a task here to have its agent merge it",
             _ => "No tasks",
         };
-        col()
-            .key("empty")
-            .w_full()
-            .px(8.0)
-            .children(end.then(|| drop_line(status)))
-            .child(text(said).font(type_::SMALL).color(theme::faint()).align(Align::Center).w_full().wrap().px(8.0).py(24.0))
+        col().key("empty").w_full().px(8.0).children(end.then(|| drop_line(status))).child(dialogs::hint(said))
     });
+    let archived = if status == Status::Done { seen.shown.archived.len() } else { 0 };
     let old = (archived > 0).then(|| {
-        row()
-            .key("archived")
+        ui::tap("board/archived", format!("{archived} archived"))
             .w_full()
             .center()
             .gap(6.0)
             .py(6.0)
-            .help("Tasks done for two days or more are in the web board's list view")
+            .radius(6.0)
+            .hover(theme::hover())
+            .help("Tasks done for two days or more are in the list view")
             .child(ui::icon(&icons::ARCHIVE, 12.0, theme::faint()))
             .child(text(format!("{archived} archived")).font(TextStyle::new(12.0, 400.0)).color(theme::faint()))
+            .on_press(|s: &mut State| s.prefer(|p| (p.view, p.archived) = (View::List, true)))
     });
     ui::scroller(format!("cards/{}", status_label(status)))
         .grow(1.0)
@@ -512,7 +760,7 @@ fn cards_view(s: &State, status: Status, cards: &[Arc<Task>], archived: usize, w
 
 fn card(s: &State, t: &Arc<Task>, width: f32) -> El {
     let who = TaskRef::of(t);
-    let open = s.open.as_ref() == Some(&who);
+    let open = s.open.as_ref() == Some(&who) || s.kanban.picked.contains(&who);
     let when = said_when(t, s.now);
     let agent = s.agent_of(t);
     let asked = Said::of(s, t);
@@ -524,7 +772,7 @@ fn card(s: &State, t: &Arc<Task>, width: f32) -> El {
 }
 
 /// How long its agent has run, or how long ago anything happened.
-fn said_when(t: &Task, now: i64) -> String {
+pub fn said_when(t: &Task, now: i64) -> String {
     let since = t.run_started_at.as_deref().filter(|_| t.running).and_then(huntaway_client::logic::board::epoch_ms);
     match since {
         Some(since) => duration(now - since),
@@ -565,11 +813,7 @@ fn card_view(s: &State, t: &Arc<Task>, when: &str, agent: &str, asked: &Said, [o
     let wont = t.status == Status::Done && t.resolution.as_deref() == Some("wont_fix");
     let title = text(t.title.clone()).font(type_::BODY).color(if wont { theme::muted() } else { theme::fg() }).w_full().wrap();
     let reason = t.attention_reason.as_ref().filter(|_| t.status == Status::NeedsAttention).map(|why| reason(why, 3));
-    let wait = agent_waiting(t).and_then(|w| {
-        let pr = w.pull_request.as_ref().map(|pr| format!("watching #{}", pr.number));
-        let said: Vec<String> = w.reason.clone().filter(|r| !r.is_empty()).into_iter().chain(pr).collect();
-        (!said.is_empty()).then(|| said.join(" · "))
-    });
+    let wait = wait_said(t);
     let wait = wait.map(|said| {
         row()
             .w_full()
@@ -603,11 +847,28 @@ fn card_view(s: &State, t: &Arc<Task>, when: &str, agent: &str, asked: &Said, [o
     movable(body.clip_rounded(8.0).children(bar), t, width)
 }
 
-/// What stands for a task and can be opened, have its menu, and be dragged to a column.
-fn movable(e: El, t: &Arc<Task>, width: f32) -> El {
+/// What its agent waits for.
+pub fn wait_said(t: &Task) -> Option<String> {
+    let w = agent_waiting(t)?;
+    let pr = w.pull_request.as_ref().map(|pr| format!("watching #{}", pr.number));
+    let said: Vec<String> = w.reason.clone().filter(|r| !r.is_empty()).into_iter().chain(pr).collect();
+    (!said.is_empty()).then(|| said.join(" · "))
+}
+
+/// Takes `t` among the picked tasks, or out of them.
+fn pick(s: &mut State, t: &TaskRef) {
+    huntaway_client::logic::query::toggle(&mut s.kanban.picked, t.clone());
+}
+
+/// What stands for a task and can be opened, picked, have its menu, and be dragged to a column.
+pub fn movable(e: El, t: &Arc<Task>, width: f32) -> El {
     let (opens, menu, ghost) = (TaskRef::of(t), TaskRef::of(t), t.clone());
-    e.on_press(move |s: &mut State| s.open_task(opens.clone()))
-        .on_secondary_press(move |s: &mut State, p: PointerPress, _: &mut Tx| {
+    e.on_press(move |s: &mut State, tx: &mut Tx| if tx.mods().cmd { pick(s, &opens) } else { s.open_task(opens.clone()) })
+        .on_secondary_press(move |s: &mut State, p: PointerPress, tx: &mut Tx| {
+            if tx.mods().cmd {
+                return pick(s, &menu);
+            }
+            s.kanban.sub = None;
             s.over = Some(Over::CardMenu(menu.clone(), [p.x, p.y]));
         })
         .drag_payload(TaskRef::of(t))
@@ -680,80 +941,157 @@ fn foot(t: &Task, at: &str, asked: &Said, copied: bool) -> Option<El> {
         .then(|| row().w_full().items_center().gap(8.0).child(row().w(0.0).grow(1.0).items_center().gap(8.0).clip_rounded(0.0).children(made)).children(spent))
 }
 
-/// What is ready for merge, under its button.
-pub fn queue(s: &State) -> El {
-    let columns = columns(s);
-    let cards = columns.of(QUEUE);
-    let line = |t: &Arc<Task>| {
-        let e = ui::tap(format!("queue/{}/{}", t.host_id, t.id), format!("{} {}", t.key, t.title))
-            .w_full()
-            .gap(8.0)
-            .px(8.0)
-            .py(6.0)
-            .radius(6.0)
-            .hover(theme::hover())
-            .child(text(t.key.clone()).font(type_::KEY).color(theme::faint()))
-            .child(text(t.title.clone()).font(type_::BODY).color(theme::fg()).w(0.0).grow(1.0).wrap());
-        // It covers columns that the task may be on its way to.
-        movable(e, t, COLUMN - 16.0).on_payload_drag_start(|s: &mut State, _, _: &mut Tx| s.over = None)
-    };
-    let none = cards.is_empty().then(|| {
-        text("Drop a task here to have its agent merge it").font(type_::SMALL).color(theme::faint()).align(Align::Center).w_full().wrap().px(8.0).py(20.0)
-    });
-    ui::popover("queue", "board/queue", Side::Bottom, Align::Start, 290.0)
+/// A line of a bin: a task that can be opened, or dragged out of it.
+fn bin_line(at: &str, t: &Arc<Task>, more: Option<El>) -> El {
+    let e = ui::tap(format!("{at}/{}/{}", t.host_id, t.id), format!("{} {}", t.key, t.title)).w_full().px(8.0).py(6.0).radius(6.0).hover(theme::hover()).child(
+        col().w_full().gap(3.0).children(more).child(
+            row()
+                .w_full()
+                .gap(8.0)
+                .child(text(t.key.clone()).font(type_::KEY).color(theme::faint()))
+                .child(text(t.title.clone()).font(type_::BODY).color(theme::fg()).w(0.0).grow(1.0).wrap()),
+        ),
+    );
+    // It covers columns that the task may be on its way to.
+    movable(e, t, COLUMN - 16.0).on_payload_drag_start(|s: &mut State, _, _: &mut Tx| s.over = None)
+}
+
+fn bin_view(key: &str, anchor: &str, name: &str, note: &str, empty: &str, lines: Vec<El>) -> El {
+    let none = lines.is_empty().then(|| dialogs::hint(empty));
+    ui::popover(key, anchor, Side::Bottom, Align::Start, 290.0)
         .role("dialog")
-        .label("Ready for merge")
+        .label(name.to_owned())
         .child(
             row()
                 .w_full()
                 .px(8.0)
                 .py(4.0)
-                .child(text("Ready for merge").font(TextStyle::new(12.5, 500.0)).color(theme::fg()))
+                .child(text(name.to_owned()).font(TextStyle::new(12.5, 500.0)).color(theme::fg()))
                 .child(spacer())
-                .child(text("top merges first").font(type_::FAINT).color(theme::faint())),
+                .child(text(note.to_owned()).font(type_::FAINT).color(theme::faint())),
         )
-        .children(cards.iter().map(line))
+        .child(ui::scroller(format!("{key}/list")).max_h(520.0).children(lines))
         .children(none)
 }
 
-/// A card's menu: where it can go, and its star.
-pub fn card_menu(s: &State, t: &TaskRef, [x, y]: [f32; 2], layer: &mut Vec<El>) {
-    let Some(task) = s.task(t) else { return };
-    let closes = |s: &mut State, _: &mut Tx| {
-        if matches!(s.over, Some(Over::CardMenu(..))) {
-            s.over = None;
-        }
+/// What is ready for merge, under its button.
+pub fn queue(s: &State) -> El {
+    let seen = Seen::of(s);
+    let line = |e: &Entry| match &e.stack {
+        Some(of) => el().key(of.key()).w_full().px(4.0).pb(6.0).child(stack::card(s, of, e.hidden, 268.0)),
+        None => bin_line("queue", &e.task, None),
     };
-    let mut menu = Menu::new("card-menu").label(format!("{} {}", task.key, task.title)).at(x, y).open(true).min_width(200.0).on_close_tx(closes);
-    let from = if task.status == QUEUE { "board/queue".to_owned() } else { format!("card/{}/{}", t.host, t.id) };
-    menu = menu.focus_return(from).group_label(format!("Move {} to", task.key));
-    for status in kanban::COLUMNS.into_iter().filter(|c| *c != Status::Done).flat_map(|c| if c == Status::InReview { vec![c, QUEUE] } else { vec![c] }) {
-        let to = Move::to(t.clone(), status);
-        let item = MenuItem::new(status_label(status))
-            .key(format!("move/{}", status_label(status)))
-            .lead(ui::status_icon(status, 13.0))
-            .checked(task.status == status);
-        menu = menu.item(item.on_select_tx(move |s: &mut State, _: &mut Tx| {
-            s.over = None;
-            if s.task(&to.task).is_some_and(|t| t.status != to.to) {
-                start(s, to.clone());
-            }
-        }));
+    let lines = seen.entries(QUEUE).iter().map(line).collect();
+    bin_view("queue", "board/queue", "Ready for merge", "top merges first", "Drop a task here to have its agent merge it", lines)
+}
+
+/// The tasks with a reminder, the soonest first.
+pub fn reminders(s: &State) -> El {
+    let seen = Seen::of(s);
+    let line = |t: &Arc<Task>| {
+        let at = t.remind_at.as_deref().unwrap_or("");
+        let ink = if is_due(Some(at), s.now) { theme::amber() } else { theme::faint() };
+        let what = t.reminder.as_ref().filter(|r| !r.is_empty()).map(|r| format!(" · {r}")).unwrap_or_default();
+        let when = row().w_full().items_center().gap(5.0).child(ui::icon(&icons::BELL, 11.0, ink));
+        bin_line(
+            "reminder",
+            t,
+            Some(when.child(text(format!("{}{what}", s.zone.reminder(at, s.now))).font(type_::FAINT).color(ink).w(0.0).grow(1.0).truncate())),
+        )
+    };
+    let lines = seen.all.reminders(&seen.query).iter().map(line).collect();
+    bin_view("reminders", "board/reminders", "Reminders", "soonest first", "Drop a task here to be reminded of it", lines)
+}
+
+/// A line of an open menu that has a menu of its own.
+pub fn sub_menu(s: &State, label: &str, key: &'static str, glyph: Option<&'static rune::Icon>, items: Vec<MenuItem>) -> MenuItem {
+    let items = items.into_iter().map(MenuEntry::item).collect();
+    let item = MenuItem::new(label).key(key).submenu(items, s.kanban.sub == Some(key)).submenu_min_width(180.0);
+    let item = item.on_submenu(move |s: &mut State, open: bool| {
+        if open {
+            s.kanban.sub = Some(key);
+        } else if s.kanban.sub == Some(key) {
+            s.kanban.sub = None;
+        }
+    });
+    match glyph {
+        Some(glyph) => menu_icon(item, glyph),
+        None => item,
     }
-    menu = menu.separator().group_label("Complete as");
+}
+
+/// Where a task can go: a column, or done in one of the ways it can end.
+fn move_items(t: &TaskRef, task: &Task) -> Vec<MenuItem> {
+    let mut all: Vec<MenuItem> = dialogs::places()
+        .map(|status| {
+            let to = Move::to(t.clone(), status);
+            let item = MenuItem::new(status_label(status))
+                .key(format!("move/{}", status_label(status)))
+                .lead(ui::status_icon(status, 13.0))
+                .checked(task.status == status);
+            item.on_select_tx(move |s: &mut State, tx: &mut Tx| {
+                s.close_over(tx);
+                if s.task(&to.task).is_some_and(|t| t.status != to.to) {
+                    start(s, to.clone());
+                }
+            })
+        })
+        .collect();
     for (how, label) in ENDS {
         let to = Move { resolution: Some(how), ..Move::to(t.clone(), Status::Done) };
         let on = task.status == Status::Done && task.resolution.as_deref().unwrap_or("done") == how;
         let item = MenuItem::new(label).key(format!("end/{how}")).lead(ui::status_icon(Status::Done, 13.0)).checked(on);
-        menu = menu.item(item.on_select_tx(move |s: &mut State, _: &mut Tx| start(s, to.clone())));
+        all.push(item.on_select_tx(move |s: &mut State, tx: &mut Tx| {
+            s.close_over(tx);
+            start(s, to.clone());
+        }));
     }
-    let (starred, who) = (task.starred, t.clone());
-    let star = MenuItem::new(if starred { "Remove star" } else { "Star" }).key("star").icon(&icons::STAR);
+    all
+}
+
+/// What can be done with a task, on its card and in its own view.
+pub fn card_menu(s: &State, t: &TaskRef, [x, y]: [f32; 2], layer: &mut Vec<El>) {
+    let Some(task) = s.task(t) else { return };
+    let closes = |s: &mut State, _: &mut Tx| {
+        if matches!(s.over, Some(Over::CardMenu(..))) {
+            (s.over, s.kanban.sub) = (None, None);
+        }
+    };
+    let patches = |patch: Value| {
+        let t = t.clone();
+        move |s: &mut State, tx: &mut Tx| {
+            s.close_over(tx);
+            s.update_task(&t, patch.clone());
+        }
+    };
+    let asks = |ask: Ask| move |s: &mut State, tx: &mut Tx| dialogs::open(s, ask.clone(), tx);
+    let from = if task.status == QUEUE { "board/queue".to_owned() } else { format!("card/{}/{}", t.host, t.id) };
+    let settled = task.settled_at.is_some();
+    let star = MenuItem::new(if task.starred { "Unstar" } else { "Star" }).key("star");
+    let settle = MenuItem::new(if settled { "Move back to inbox" } else { "Settle" }).key("settle");
+    let mut menu = Menu::new("card-menu")
+        .label(format!("{} {}", task.key, task.title))
+        .at(x, y)
+        .open(true)
+        .min_width(210.0)
+        .on_close_tx(closes)
+        .focus_return(from)
+        .group_label(task.key.clone())
+        .item(sub_menu(s, "Move to", "move", Some(&icons::ARROW_RIGHT), move_items(t, task)))
+        .separator()
+        .item(menu_icon(star, &icons::STAR).on_select_tx(patches(json!({ "starred": !task.starred }))))
+        .item(sub_menu(s, "Remind me", "remind", Some(dialogs::bell()), dialogs::remind_items(s, t)))
+        .item(menu_icon(settle, &icons::INBOX).on_select_tx(patches(json!({ "settled": !settled }))));
+    let pens = pens::menu_items(s, t);
+    if !pens.is_empty() {
+        menu = menu.item(sub_menu(s, "Pen", "pen", Some(&icons::FENCE), pens));
+    }
+    menu = menu.separator().item(menu_icon(MenuItem::new("Set title…").key("title"), &icons::PENCIL).on_select_tx(asks(Ask::Title(t.clone()))));
+    if task.kind == "task" {
+        menu = menu.item(menu_icon(MenuItem::new("Move to project…").key("project"), &icons::FOLDER_INPUT).on_select_tx(asks(Ask::Move(t.clone()))));
+    }
     menu.separator()
-        .item(star.on_select_tx(move |s: &mut State, _: &mut Tx| {
-            s.over = None;
-            s.update_task(&who, json!({ "starred": !starred }));
-        }))
+        .item(menu_icon(MenuItem::new("Delete…").key("delete").danger(true), &icons::TRASH_2).on_select_tx(asks(Ask::Delete(t.clone()))))
         .build_overlay(&ui::kit(), layer);
 }
 

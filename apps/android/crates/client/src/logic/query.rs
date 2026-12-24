@@ -67,7 +67,8 @@ fn some(text: Option<&String>) -> bool {
     text.is_some_and(|t| !t.is_empty())
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum Sort {
     #[default]
     Manual,
@@ -173,6 +174,11 @@ impl Query {
 
     pub fn shows_status(&self, status: Status) -> bool {
         self.statuses.is_empty() || self.statuses.contains(&status)
+    }
+
+    /// It is asked for by name.
+    pub fn shows_only(&self, status: Status) -> bool {
+        self.statuses.contains(&status)
     }
 
     /// Whether `t` stays, whatever its status is: a status that isn't shown has no column.

@@ -14,6 +14,17 @@ impl Action {
     pub fn busy(&self) -> bool {
         self.running > 0
     }
+
+    pub fn begin(&mut self) {
+        self.running += 1;
+        self.error = None;
+    }
+
+    /// One of its calls was answered, `why` it was refused if it was.
+    pub fn end(&mut self, why: Option<String>) {
+        self.running = self.running.saturating_sub(1);
+        self.error = why;
+    }
 }
 
 /// Calls `method` on `host` for the action at `at`; `then` runs with what it answered, or nothing when it was refused.
@@ -26,13 +37,10 @@ pub fn run(
     then: impl FnOnce(&mut State, Option<Value>, &mut rune::Tx) + 'static,
 ) {
     let Some(client) = s.client.clone() else { return };
-    let action = at(s);
-    action.running += 1;
-    action.error = None;
+    at(s).begin();
     s.when(client.call(host, method, payload), move |s, answer, tx| {
-        let action = at(s);
-        action.running = action.running.saturating_sub(1);
-        let answer = answer.map_err(|e| action.error = Some(e.text)).ok();
+        let (answer, why) = answer.map_or_else(|why| (None, Some(why.text)), |answer| (Some(answer), None));
+        at(s).end(why);
         then(s, answer, tx);
     });
 }

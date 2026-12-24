@@ -6,12 +6,15 @@ use std::sync::Arc;
 
 use huntaway_client::logic::board::iso;
 use huntaway_client::logic::kanban::Scope;
+use huntaway_client::logic::query::Query;
 use huntaway_client::{Board, BoardLink, FoundBoard, ThreadView, model};
 use rune::TextEdit;
 use serde_json::{Value, json};
 
 use crate::board::{Asked, Move};
 use crate::connect::Way;
+use crate::dialogs::{self, Ask};
+use crate::prefs::View;
 use crate::state::{Look, Over, Phase, State, TaskRef};
 use crate::{new_task, sidebar, thread};
 
@@ -62,7 +65,80 @@ pub(crate) const SCENES: &[Scene] = &[
         board(s);
         many(s, 5000);
     }),
-    ("board-badges", badges),
+    ("board-badges", |s| {
+        badges(s);
+        s.prefs.spread = true;
+    }),
+    ("stacks", badges),
+    ("board-narrow", |s| {
+        board(s);
+        s.prefs.backlog = true;
+    }),
+    ("board-query", |s| {
+        board(s);
+        let query = Query { statuses: vec![model::Status::NeedsAttention, model::Status::InProgress], ..Query::default() };
+        s.kanban.queries.insert(Scope::Profile("Work".into()), query);
+    }),
+    ("board-picked", |s| {
+        pens(s);
+        s.kanban.picked = vec![task_ref("t-165"), task_ref("t-178")];
+    }),
+    ("filter", |s| over(s, Over::Filter)),
+    ("sort", |s| over(s, Over::Sort)),
+    ("list", |s| viewed(s, View::List)),
+    ("list-badges", |s| {
+        badges(s);
+        s.prefs.view = View::List;
+        s.prefs.archived = true;
+    }),
+    ("graph", |s| {
+        badges(s);
+        s.prefs.view = View::Graph;
+    }),
+    ("graph-empty", |s| viewed(s, View::Graph)),
+    ("stack-menu", |s| {
+        badges(s);
+        s.over = Some(Over::StackMenu(a_stack(s), [900.0, 300.0]));
+    }),
+    ("stack-ask", |s| {
+        badges(s);
+        let key = a_stack(s);
+        dialogs::begin(s, Ask::Stack(key));
+    }),
+    ("pens", pens),
+    ("pens-lanes", |s| {
+        pens(s);
+        s.prefs.pen.insert("Work".into(), " active".into());
+    }),
+    ("pens-one", |s| {
+        pens(s);
+        s.prefs.pen.insert("Work".into(), "rune port".into());
+    }),
+    ("pens-menu", |s| {
+        pens(s);
+        s.over = Some(Over::PenMenu("rune port".into(), None));
+    }),
+    ("pens-inactive", |s| {
+        pens(s);
+        s.over = Some(Over::Pens);
+    }),
+    ("reminders", |s| {
+        badges(s);
+        s.over = Some(Over::Reminders);
+    }),
+    ("remind", |s| over(s, Over::Remind(task_ref("t-165")))),
+    ("ask-title", |s| asked(s, Ask::Title(task_ref(TASK)))),
+    ("ask-reminder", |s| asked(s, Ask::Reminder(task_ref(TASK)))),
+    ("ask-delete", |s| asked(s, Ask::Delete(task_ref(TASK)))),
+    ("ask-move", |s| asked(s, Ask::Move(task_ref("t-178")))),
+    ("ask-pen", |s| {
+        pens(s);
+        dialogs::begin(s, Ask::NewPen(vec![task_ref("t-178")]));
+    }),
+    ("ask-pen-delete", |s| {
+        pens(s);
+        dialogs::begin(s, Ask::DeletePen("rune port".into()));
+    }),
     ("board-error", |s| {
         board(s);
         s.kanban.error = Some("The host didn't answer in time.".into());
@@ -76,6 +152,10 @@ pub(crate) const SCENES: &[Scene] = &[
         s.kanban.search = TextEdit::new("rune");
     }),
     ("card-menu", |s| over(s, Over::CardMenu(task_ref(TASK), [700.0, 300.0]))),
+    ("card-menu-move", |s| {
+        over(s, Over::CardMenu(task_ref(TASK), [500.0, 300.0]));
+        s.kanban.sub = Some("move");
+    }),
     ("held", |s| over(s, Over::Held(Move::to(task_ref(TASK), model::Status::InReview)))),
     ("unmerged", |s| over(s, Over::Unmerged(Asked::new(Move::to(task_ref("t-165"), model::Status::Done), model::Status::InReview)))),
     ("queue", |s| over(s, Over::Queue)),
@@ -271,6 +351,36 @@ fn badges(s: &mut State) {
     add(16, "done", "Left half done", json!({ "resolution": "not_done", "done_at": ago(100) }));
 }
 
+fn viewed(s: &mut State, view: View) {
+    board(s);
+    s.prefs.view = view;
+}
+
+fn asked(s: &mut State, ask: Ask) {
+    board(s);
+    dialogs::begin(s, ask);
+}
+
+fn a_stack(s: &State) -> String {
+    crate::board::Seen::of(s).stacks.first().expect("the scene has a stack").key()
+}
+
+/// A profile with two active pens and one that isn't, and tasks in them.
+pub(crate) fn pens(s: &mut State) {
+    board(s);
+    let pen = |id: &str, name: &str, position: f64, active: bool, color: Option<&str>| -> model::Pen {
+        read!(json!({ "host_id": STUDIO, "id": id, "profile_id": "work", "name": name, "position": position, "active": active, "color": color }))
+    };
+    Arc::make_mut(&mut s.board).pens = vec![
+        pen("pen-rune", "Rune port", 1.0, true, None),
+        pen("pen-release", "Release", 2.0, true, Some("green")),
+        pen("pen-later", "Some day", 3.0, false, None),
+    ];
+    for (id, pen) in [(TASK, "pen-rune"), ("t-165", "pen-rune"), ("t-160", "pen-release"), ("t-170", "pen-release"), ("t-179", "pen-later")] {
+        change(s, id, |t| t.pen_id = Some(pen.into()));
+    }
+}
+
 fn ago(minutes: i64) -> String {
     iso(NOW - minutes * 60_000)
 }
@@ -385,6 +495,7 @@ fn fixture() -> Board {
         ],
         tasks: tasks.into_iter().map(|t| ((t.host_id.clone(), t.id.clone()), Arc::new(t))).collect(),
         prompts: Vec::new(),
+        pens: Vec::new(),
     }
 }
 
