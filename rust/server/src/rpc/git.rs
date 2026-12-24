@@ -8,10 +8,10 @@ use crate::contract::types::*;
 use crate::error::{Res, defect};
 use crate::git::run::git;
 use crate::git::{base, checkpoints, start, tree, view, worktrees};
-use crate::github::pulls;
+use crate::github::{pulls, repos};
 use crate::merge::targets;
 use crate::review::{fanout, reviews, summaries, watching};
-use crate::{projects, tasks};
+use crate::{profiles, projects, tasks};
 
 /// The methods here, or a defect: the last place a name is looked for in.
 #[allow(clippy::too_many_lines, clippy::wildcard_imports)] // A table of the methods, each with its own payload.
@@ -21,6 +21,14 @@ pub async fn call(app: &App, name: &str, payload: Value) -> Res<Answer> {
     let (id, task) = (word("id"), word("task_id"));
     match name {
         "board.previewStatus" => one(&pulls::preview_status(app, &word("url")).await?),
+        "profiles.githubAccounts" => one(&repos::accounts(app).await),
+        "profiles.githubRepos" => {
+            let p: ProfilesGithubReposPayload = arg(payload)?;
+            let account = profiles::checks::github_account(p.account.flatten().as_ref())?;
+            one(&repos::list(app, account, p.q.flatten().as_deref()).await)
+        }
+        "projects.clone" => one(&repos::clone_project(app, arg(payload["clone"].clone())?).await?),
+        "projects.createOnGithub" => one(&repos::create_project(app, arg(payload["project"].clone())?).await?),
         "projects.branches" => {
             let project = projects::get(app, &id)?;
             one(&start::branches(git(app, &app.config.expand(&project.repo_path))).await)
